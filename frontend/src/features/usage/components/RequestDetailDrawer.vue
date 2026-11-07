@@ -311,10 +311,8 @@
                   <RequestHeadersContent
                     :detail="detail"
                     :view-mode="viewMode"
-                    :data-source="dataSource"
                     :current-header-data="currentHeaderData ?? null"
                     :current-expand-depth="currentExpandDepth"
-                    :has-provider-headers="hasProviderHeaders"
                     :header-stats="headerStats"
                     :is-dark="isDark"
                   />
@@ -398,7 +396,6 @@
                     v-else
                     :data="null"
                     :body-document="currentRequestBody"
-                    :view-mode="viewMode"
                     :expand-depth="currentExpandDepth"
                     :is-dark="isDark"
                     :empty-message="t('ui.noRequestBodyInformation')"
@@ -414,10 +411,8 @@
                     v-if="viewMode === 'compare'"
                     :detail="detail"
                     :view-mode="viewMode"
-                    :data-source="dataSource"
                     :current-header-data="currentResponseHeaderData ?? null"
                     :current-expand-depth="currentExpandDepth"
-                    :has-provider-headers="hasProviderResponseHeaders"
                     :header-stats="responseHeaderStats"
                     :is-dark="isDark"
                     :client-headers="detail.client_response_headers"
@@ -429,7 +424,6 @@
                   <JsonContent
                     v-else
                     :data="currentResponseHeaderData"
-                    :view-mode="viewMode"
                     :expand-depth="currentExpandDepth"
                     :is-dark="isDark"
                     :empty-message="t('ui.noResponseHeadersaf5d1b5')"
@@ -514,7 +508,6 @@
                     v-else
                     :data="null"
                     :body-document="currentResponseBody"
-                    :view-mode="viewMode"
                     :expand-depth="currentExpandDepth"
                     :is-dark="isDark"
                     :empty-message="t('ui.noResponseBodyInformation')"
@@ -528,7 +521,6 @@
                 >
                   <JsonContent
                     :data="metadataPanelData"
-                    :view-mode="viewMode"
                     :expand-depth="currentExpandDepth"
                     :is-dark="isDark"
                     :empty-message="t('ui.noMetadata')"
@@ -559,7 +551,6 @@ import axios from 'axios'
 import Button from '@/components/ui/button.vue'
 import Drawer from '@/components/ui/drawer/Drawer.vue'
 import { useClipboard } from '@/composables/useClipboard'
-import { useDarkMode } from '@/composables/useDarkMode'
 import Card from '@/components/ui/card.vue'
 import Badge from '@/components/ui/badge.vue'
 import Skeleton from '@/components/ui/skeleton.vue'
@@ -621,6 +612,8 @@ import HorizontalRequestTimeline from './HorizontalRequestTimeline.vue'
 import ReplayDialog from './ReplayDialog.vue'
 import RequestCostOverviewCard from './RequestCostOverviewCard.vue'
 import UsageModelDisplay from './UsageModelDisplay.vue'
+import { useDarkMode } from '@/composables/useDarkMode'
+import { useStreamBadgeVariant } from '../composables/useStreamBadgeVariant'
 
 const props = defineProps<{
   isOpen: boolean
@@ -983,14 +976,9 @@ watch(activeTab, (newTab) => {
   dataSource.value = getDefaultDataSourceForTab(newTab)
 })
 
-const { isDark } = useDarkMode()
 
-function streamBadgeVariant(isStream: boolean): 'secondary' | 'outline' {
-  if (isDark.value) {
-    return isStream ? 'outline' : 'secondary'
-  }
-  return isStream ? 'secondary' : 'outline'
-}
+const { isDark } = useDarkMode()
+const streamBadgeVariant = useStreamBadgeVariant()
 
 const traceRequestMetadata = computed<Record<string, unknown> | null>(() => {
   const meta = detail.value?.metadata
