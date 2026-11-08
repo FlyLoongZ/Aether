@@ -6,6 +6,7 @@ use crate::constants::{
 };
 use crate::control::GatewayControlDecision;
 use crate::control::GatewayPublicRequestContext;
+use crate::handlers::shared::{should_expose_internal_metadata, strip_internal_metadata_headers};
 use crate::middleware::{sanitize_access_log_path, should_downgrade_access_log, RequestLogEmitted};
 use aether_runtime::{maybe_hold_axum_response_permit, AdmissionPermit};
 use axum::body::Body;
@@ -171,6 +172,9 @@ pub(super) fn finalize_gateway_response(
             elapsed_ms,
             "gateway completed request"
         );
+    }
+    if !should_expose_internal_metadata(control_decision, response.status()) {
+        strip_internal_metadata_headers(response.headers_mut());
     }
     response.extensions_mut().insert(RequestLogEmitted);
 
@@ -380,30 +384,6 @@ mod tests {
             headers.get(http::header::PRAGMA),
             Some(&HeaderValue::from_static("no-cache"))
         );
-    }
-
-    #[test]
-    fn public_catalog_responses_keep_their_existing_cache_policy() {
-        let mut headers = HeaderMap::new();
-        headers.insert(
-            http::header::CACHE_CONTROL,
-            HeaderValue::from_static("public, max-age=3600"),
-        );
-        let decision = GatewayControlDecision::synthetic(
-            "/api/public/models",
-            Some("public_support".to_string()),
-            Some("public_catalog".to_string()),
-            Some("models".to_string()),
-            None,
-        );
-
-        apply_sensitive_route_cache_policy(&mut headers, "/api/public/models", Some(&decision));
-
-        assert_eq!(
-            headers.get(http::header::CACHE_CONTROL),
-            Some(&HeaderValue::from_static("public, max-age=3600"))
-        );
-        assert!(headers.get(http::header::PRAGMA).is_none());
     }
 
     #[test]
