@@ -4,8 +4,8 @@ mod auth_api_key_secret;
 mod catalog;
 mod email_templates;
 mod external_models;
-pub(crate) mod health_monitor;
 mod identity_oauth_provider_secret;
+mod internal_metadata;
 mod module_status;
 mod multipart;
 mod normalize;
@@ -27,7 +27,8 @@ mod usage_stats;
 
 pub(crate) use self::admin_proxy::{
     attach_admin_audit_response, build_admin_proxy_auth_required_response,
-    build_unhandled_admin_proxy_response, mark_sensitive_admin_response_no_store,
+    build_admin_route_not_found_response, build_unhandled_admin_proxy_response,
+    mark_sensitive_admin_response_no_store,
 };
 pub(crate) use self::api_keys::{
     api_key_placeholder_display, generate_gateway_api_key_plaintext,
@@ -54,6 +55,9 @@ pub(crate) use self::external_models::OFFICIAL_EXTERNAL_MODEL_PROVIDERS;
 pub(crate) use self::identity_oauth_provider_secret::{
     decrypt_or_migrate_identity_oauth_provider_client_secret,
     identity_oauth_provider_secret_binding_matches, seal_identity_oauth_provider_client_secret,
+};
+pub(crate) use self::internal_metadata::{
+    should_expose_internal_metadata, strip_internal_metadata_headers,
 };
 pub(crate) use self::module_status::{
     module_enabled_config_key, read_module_enabled, REFERRAL_ENABLED_CONFIG_KEY,
