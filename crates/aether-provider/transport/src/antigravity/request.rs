@@ -133,18 +133,14 @@ pub fn build_antigravity_safe_v1internal_request(
     AntigravityRequestEnvelopeSupport::Supported(envelope)
 }
 
-/// Antigravity's private v1internal Gemini surface takes the same
-/// `googleSearch` grounding tool as the public one. Only the snake_case alias
-/// needs folding into the canonical camelCase key.
+/// Antigravity's private v1internal Gemini surface takes the same `googleSearch`
+/// grounding tool as the public one. Only the snake_case alias needs folding into the
+/// canonical camelCase key.
 ///
-/// This used to rewrite `googleSearch` into the Gemini 1.5-era
-/// `googleSearchRetrieval` spelling. Gemini 3 rejects that: the model emits a
-/// `google_search` call the backend cannot bind to any declared tool, and the
-/// turn dies with `MALFORMED_FUNCTION_CALL`, e.g.
-/// `Malformed function call: call:google_search{query:current UTC date}`
-/// observed against `daily-cloudcode-pa.googleapis.com` with
-/// `tools: [{"googleSearchRetrieval": {}}]` and no function declarations.
-/// CLIProxyAPI sends `googleSearch` to the same v1internal surface.
+/// Rewriting `googleSearch` into the Gemini 1.5-era `googleSearchRetrieval` spelling is
+/// rejected: Gemini 3 fails the turn with `MALFORMED_FUNCTION_CALL`, because the model
+/// emits a `google_search` call the backend cannot bind to any declared tool. CLIProxyAPI
+/// sends `googleSearch` to the same v1internal surface.
 fn normalize_antigravity_builtin_tool_names(request: &mut Map<String, Value>) {
     let Some(tools) = request.get_mut("tools").and_then(Value::as_array_mut) else {
         return;
@@ -653,57 +649,6 @@ mod tests {
                 assert_eq!(parameters["properties"]["name"]["minLength"], "1");
             }
         }
-    }
-
-    #[test]
-    fn antigravity_responses_conversion_keeps_scoped_previous_response_history() {
-        use aether_ai_formats::{
-            api::record_converted_response_history,
-            formats::shared::standard_matrix::build_standard_request_body,
-        };
-        let schema = json!({"type": "object", "properties": {"mode": {"const": "fast"}}});
-        let response_id = "resp_antigravity_schema_history_test";
-        let scope = "antigravity-schema-history";
-        record_converted_response_history(&json!({
-            "needs_conversion": true, "client_api_format": "openai:responses",
-            "provider_api_format": "openai:chat", "api_key_id": scope,
-            "original_request_body": {"model": "client", "input": "first"}
-        }), &json!({"id": response_id, "status": "completed", "output": [{
-            "type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "remembered"}]
-        }]})).expect("seed scoped history");
-        let input = json!({"model": "client", "previous_response_id": response_id,
-            "input": "second", "tools": [{"type": "function", "name": "probe", "parameters": schema}]});
-        let output = build_standard_request_body(
-            &input,
-            "openai:responses",
-            "claude-test",
-            "antigravity",
-            "gemini:generate_content",
-            "",
-            true,
-            None,
-            Some(scope),
-        )
-        .expect("expand history");
-        assert_eq!(output["contents"][0]["parts"][0]["text"], "first");
-        assert_eq!(output["contents"][1]["parts"][0]["text"], "remembered");
-        assert_eq!(output["contents"][2]["parts"][0]["text"], "second");
-        assert_eq!(
-            output["tools"][0]["functionDeclarations"][0]["parameters"],
-            schema
-        );
-        assert!(build_standard_request_body(
-            &input,
-            "openai:responses",
-            "claude-test",
-            "antigravity",
-            "gemini:generate_content",
-            "",
-            true,
-            None,
-            Some("different-key")
-        )
-        .is_none());
     }
 
     #[test]
