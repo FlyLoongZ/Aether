@@ -16,11 +16,11 @@ fn usage_sql_preserves_nonzero_lifecycle_updated_revision() {
         super::super::LIST_USAGE_AUDITS_PREFIX,
         super::super::LIST_RECENT_USAGE_AUDITS_PREFIX,
     ] {
-        assert!(sql
-            .contains("COALESCE(\n    NULLIF(\"usage\".updated_at_unix_secs, 0),\n    GREATEST("));
-        assert!(
-            !sql.contains("GREATEST(\n    COALESCE(NULLIF(\"usage\".updated_at_unix_secs, 0), 0),")
-        );
+        assert!(sql.contains("COALESCE(\n    NULLIF(\"usage\".updated_at_unix_secs, 0),"));
+        assert!(sql.contains(
+            "CAST(EXTRACT(EPOCH FROM usage_settlement_snapshots.finalized_at) AS BIGINT)"
+        ));
+        assert!(!sql.contains("\"usage\".finalized_at"));
     }
 }
 
@@ -274,11 +274,8 @@ fn usage_sql_qualifies_shared_usage_columns_for_single_record_fetches() {
         super::super::FIND_BY_ID_SQL,
     ] {
         assert!(sql.contains("\"usage\".request_id"));
-        assert!(
-                sql.contains(
-                    "COALESCE(usage_settlement_snapshots.billing_status, \"usage\".billing_status) AS billing_status"
-                )
-            );
+        assert!(sql.contains("usage_settlement_snapshots.billing_status AS billing_status"));
+        assert!(!sql.contains("\"usage\".billing_status"));
         assert!(sql
             .contains("CAST(usage_settlement_snapshots.output_price_per_1m AS DOUBLE PRECISION)"));
         assert!(sql.contains("EXTRACT(EPOCH FROM \"usage\".created_at)"));

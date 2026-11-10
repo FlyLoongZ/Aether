@@ -1,4 +1,5 @@
--- Schema state at migration 20261103000000: derived from pg_dump of a
+-- Schema state at migration 20261103000000 plus the 20261118000000 and
+-- 20261118000100 usage retirement backfills: derived from pg_dump of a
 -- PostgreSQL 18.x reference database and then post-processed (see
 -- ../../README.md).
 -- Retired capture and proxy tables are intentionally omitted.
@@ -2308,28 +2309,14 @@ CREATE TABLE public.usage (
     provider_api_key_id character varying(36),
     input_tokens integer DEFAULT 0,
     output_tokens integer DEFAULT 0,
-    input_output_total_tokens integer DEFAULT 0,
     cache_creation_input_tokens integer DEFAULT 0,
     cache_read_input_tokens integer DEFAULT 0,
     input_cost_usd numeric(20,8) DEFAULT '0'::double precision,
     output_cost_usd numeric(20,8) DEFAULT '0'::double precision,
-    cache_cost_usd numeric(20,8) DEFAULT '0'::double precision,
     cache_creation_cost_usd numeric(20,8) DEFAULT '0'::double precision,
     cache_read_cost_usd numeric(20,8) DEFAULT '0'::double precision,
-    request_cost_usd numeric(20,8) DEFAULT '0'::double precision,
     total_cost_usd numeric(20,8) DEFAULT '0'::double precision,
-    actual_input_cost_usd numeric(20,8) DEFAULT '0'::double precision,
-    actual_output_cost_usd numeric(20,8) DEFAULT '0'::double precision,
-    actual_cache_creation_cost_usd numeric(20,8) DEFAULT '0'::double precision,
-    actual_cache_read_cost_usd numeric(20,8) DEFAULT '0'::double precision,
-    actual_request_cost_usd numeric(20,8) DEFAULT '0'::double precision,
     actual_total_cost_usd numeric(20,8) DEFAULT '0'::double precision,
-    rate_multiplier numeric(10,6) DEFAULT '1'::double precision,
-    input_price_per_1m numeric(20,8),
-    output_price_per_1m numeric(20,8),
-    cache_creation_price_per_1m numeric(20,8),
-    cache_read_price_per_1m numeric(20,8),
-    price_per_request numeric(20,8),
     request_type character varying(50),
     api_format character varying(50),
     is_stream boolean DEFAULT false,
@@ -2337,17 +2324,12 @@ CREATE TABLE public.usage (
     error_message text,
     response_time_ms integer,
     status character varying(20) DEFAULT 'completed'::character varying NOT NULL,
-    request_headers jsonb,
-    provider_request_headers jsonb,
-    response_headers jsonb,
     request_metadata jsonb,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     first_byte_time_ms integer,
-    client_response_headers jsonb,
     endpoint_api_format character varying(50),
     has_format_conversion boolean DEFAULT false,
     billing_status character varying(20) DEFAULT 'pending'::character varying NOT NULL,
-    finalized_at timestamp with time zone,
     error_category character varying(50),
     api_family character varying(50),
     endpoint_kind character varying(50),
@@ -2355,27 +2337,9 @@ CREATE TABLE public.usage (
     provider_endpoint_kind character varying(50),
     cache_creation_input_tokens_5m integer DEFAULT 0 NOT NULL,
     cache_creation_input_tokens_1h integer DEFAULT 0 NOT NULL,
-    cache_creation_ephemeral_5m_input_tokens integer DEFAULT 0 NOT NULL,
-    cache_creation_ephemeral_1h_input_tokens integer DEFAULT 0 NOT NULL,
-    wallet_id character varying(36),
-    wallet_balance_before numeric(20,8),
-    wallet_balance_after numeric(20,8),
-    wallet_recharge_balance_before numeric(20,8),
-    wallet_recharge_balance_after numeric(20,8),
-    wallet_gift_balance_before numeric(20,8),
-    wallet_gift_balance_after numeric(20,8),
     username character varying(100),
     api_key_name character varying(200),
-    input_context_tokens integer DEFAULT 0 NOT NULL,
     total_tokens integer DEFAULT 0 NOT NULL,
-    cache_creation_cost_usd_5m numeric(20,8) DEFAULT '0'::numeric NOT NULL,
-    cache_creation_cost_usd_1h numeric(20,8) DEFAULT '0'::numeric NOT NULL,
-    actual_cache_creation_cost_usd_5m numeric(20,8) DEFAULT '0'::numeric NOT NULL,
-    actual_cache_creation_cost_usd_1h numeric(20,8) DEFAULT '0'::numeric NOT NULL,
-    actual_cache_cost_usd numeric(20,8) DEFAULT '0'::numeric NOT NULL,
-    cache_creation_price_per_1m_5m numeric(20,8),
-    cache_creation_price_per_1m_1h numeric(20,8),
-    created_at_unix_ms bigint DEFAULT 0 NOT NULL,
     updated_at_unix_secs bigint DEFAULT 0 NOT NULL,
     upstream_is_stream boolean,
     failure_origin text,
@@ -2442,74 +2406,14 @@ COMMENT ON COLUMN public.usage.total_cost_usd IS 'DEPRECATED: billing cost mirro
 COMMENT ON COLUMN public.usage.actual_total_cost_usd IS 'DEPRECATED: billing cost mirror. Use public.usage_settlement_snapshots.billing_actual_total_cost_usd or public.usage_billing_facts.actual_total_cost_usd.';
 
 
---
--- Name: COLUMN usage.rate_multiplier; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.usage.rate_multiplier IS 'DEPRECATED: settlement pricing owner moved to public.usage_settlement_snapshots.rate_multiplier. Legacy compatibility only; do not write new values.';
 
 
---
--- Name: COLUMN usage.input_price_per_1m; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.usage.input_price_per_1m IS 'DEPRECATED: settlement pricing owner moved to public.usage_settlement_snapshots.input_price_per_1m. Legacy compatibility only; do not write new values.';
 
 
---
--- Name: COLUMN usage.output_price_per_1m; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.usage.output_price_per_1m IS 'DEPRECATED: settlement pricing owner moved to public.usage_settlement_snapshots.output_price_per_1m. Legacy compatibility only; do not write new values.';
 
 
---
--- Name: COLUMN usage.cache_creation_price_per_1m; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.usage.cache_creation_price_per_1m IS 'DEPRECATED: settlement pricing owner moved to public.usage_settlement_snapshots.cache_creation_price_per_1m. Legacy compatibility only; do not write new values.';
 
 
---
--- Name: COLUMN usage.cache_read_price_per_1m; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.usage.cache_read_price_per_1m IS 'DEPRECATED: settlement pricing owner moved to public.usage_settlement_snapshots.cache_read_price_per_1m. Legacy compatibility only; do not write new values.';
-
-
---
--- Name: COLUMN usage.price_per_request; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.usage.price_per_request IS 'DEPRECATED: settlement pricing owner moved to public.usage_settlement_snapshots.price_per_request. Legacy compatibility only; do not write new values.';
-
-
---
--- Name: COLUMN usage.request_headers; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.usage.request_headers IS 'DEPRECATED: HTTP audit owner moved to public.usage_http_headers.client_request. Legacy compatibility only; do not write new values.';
-
-
---
--- Name: COLUMN usage.provider_request_headers; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.usage.provider_request_headers IS 'DEPRECATED: HTTP audit owner moved to public.usage_http_headers.provider_request. Legacy compatibility only; do not write new values.';
-
-
---
--- Name: COLUMN usage.response_headers; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.usage.response_headers IS 'DEPRECATED: HTTP audit owner moved to public.usage_http_headers.provider_response. Legacy compatibility only; do not write new values.';
-
-
---
--- Name: COLUMN usage.client_response_headers; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.usage.client_response_headers IS 'DEPRECATED: HTTP audit owner moved to public.usage_http_headers.client_response. Legacy compatibility only; do not write new values.';
 
 
 --
@@ -2518,12 +2422,6 @@ COMMENT ON COLUMN public.usage.client_response_headers IS 'DEPRECATED: HTTP audi
 
 COMMENT ON COLUMN public.usage.billing_status IS 'DEPRECATED: authoritative owner moved to public.usage_settlement_snapshots.billing_status. Compatibility/index mirror only; do not write new values.';
 
-
---
--- Name: COLUMN usage.finalized_at; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.usage.finalized_at IS 'DEPRECATED: authoritative owner moved to public.usage_settlement_snapshots.finalized_at. Compatibility/index mirror only; do not write new values.';
 
 
 --
@@ -2540,53 +2438,11 @@ COMMENT ON COLUMN public.usage.cache_creation_input_tokens_5m IS 'DEPRECATED: bi
 COMMENT ON COLUMN public.usage.cache_creation_input_tokens_1h IS 'DEPRECATED: billing dimension mirror. Use public.usage_settlement_snapshots.billing_cache_creation_1h_tokens or public.usage_billing_facts.cache_creation_input_tokens_1h.';
 
 
---
--- Name: COLUMN usage.wallet_id; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.usage.wallet_id IS 'DEPRECATED: settlement owner moved to public.usage_settlement_snapshots.wallet_id. Legacy compatibility only; do not write new values.';
 
 
---
--- Name: COLUMN usage.wallet_balance_before; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.usage.wallet_balance_before IS 'DEPRECATED: settlement owner moved to public.usage_settlement_snapshots.wallet_balance_before. Legacy compatibility only; do not write new values.';
 
 
---
--- Name: COLUMN usage.wallet_balance_after; Type: COMMENT; Schema: public; Owner: -
---
 
-COMMENT ON COLUMN public.usage.wallet_balance_after IS 'DEPRECATED: settlement owner moved to public.usage_settlement_snapshots.wallet_balance_after. Legacy compatibility only; do not write new values.';
-
-
---
--- Name: COLUMN usage.wallet_recharge_balance_before; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.usage.wallet_recharge_balance_before IS 'DEPRECATED: settlement owner moved to public.usage_settlement_snapshots.wallet_recharge_balance_before. Legacy compatibility only; do not write new values.';
-
-
---
--- Name: COLUMN usage.wallet_recharge_balance_after; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.usage.wallet_recharge_balance_after IS 'DEPRECATED: settlement owner moved to public.usage_settlement_snapshots.wallet_recharge_balance_after. Legacy compatibility only; do not write new values.';
-
-
---
--- Name: COLUMN usage.wallet_gift_balance_before; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.usage.wallet_gift_balance_before IS 'DEPRECATED: settlement owner moved to public.usage_settlement_snapshots.wallet_gift_balance_before. Legacy compatibility only; do not write new values.';
-
-
---
--- Name: COLUMN usage.wallet_gift_balance_after; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.usage.wallet_gift_balance_after IS 'DEPRECATED: settlement owner moved to public.usage_settlement_snapshots.wallet_gift_balance_after. Legacy compatibility only; do not write new values.';
 
 
 --
@@ -2726,7 +2582,7 @@ CREATE OR REPLACE VIEW public.usage_billing_facts AS
     usage_rows.status,
     COALESCE(settlement.billing_status, usage_rows.billing_status) AS billing_status,
     usage_rows.created_at,
-    COALESCE(settlement.finalized_at, usage_rows.finalized_at) AS finalized_at,
+    settlement.finalized_at AS finalized_at,
     GREATEST(COALESCE(settlement.billing_input_tokens, (usage_rows.input_tokens)::bigint, (0)::bigint), (0)::bigint) AS input_tokens,
     GREATEST(COALESCE(settlement.billing_effective_input_tokens, (
         CASE
@@ -2825,11 +2681,11 @@ CREATE OR REPLACE VIEW public.usage_billing_facts AS
     COALESCE((settlement.billing_cache_read_cost_usd)::double precision, (usage_rows.cache_read_cost_usd)::double precision, (0)::double precision) AS cache_read_cost_usd,
     COALESCE((settlement.billing_total_cost_usd)::double precision, (usage_rows.total_cost_usd)::double precision, (0)::double precision) AS total_cost_usd,
     COALESCE((settlement.billing_actual_total_cost_usd)::double precision, (usage_rows.actual_total_cost_usd)::double precision, (0)::double precision) AS actual_total_cost_usd,
-    COALESCE((settlement.output_price_per_1m)::double precision, (usage_rows.output_price_per_1m)::double precision) AS output_price_per_1m,
-    COALESCE((settlement.input_price_per_1m)::double precision, (usage_rows.input_price_per_1m)::double precision) AS input_price_per_1m,
-    COALESCE((settlement.cache_creation_price_per_1m)::double precision, (usage_rows.cache_creation_price_per_1m)::double precision) AS cache_creation_price_per_1m,
-    COALESCE((settlement.cache_read_price_per_1m)::double precision, (usage_rows.cache_read_price_per_1m)::double precision) AS cache_read_price_per_1m,
-    COALESCE((settlement.price_per_request)::double precision, (usage_rows.price_per_request)::double precision) AS price_per_request,
+    (settlement.output_price_per_1m)::double precision AS output_price_per_1m,
+    (settlement.input_price_per_1m)::double precision AS input_price_per_1m,
+    (settlement.cache_creation_price_per_1m)::double precision AS cache_creation_price_per_1m,
+    (settlement.cache_read_price_per_1m)::double precision AS cache_read_price_per_1m,
+    (settlement.price_per_request)::double precision AS price_per_request,
     settlement.billing_pricing_source,
     settlement.billing_rule_id,
     settlement.billing_rule_version,
@@ -2842,7 +2698,7 @@ CREATE OR REPLACE VIEW public.usage_billing_facts AS
 -- Name: VIEW usage_billing_facts; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON VIEW public.usage_billing_facts IS 'Canonical billing read model. Token/cost fields prefer usage_settlement_snapshots.billing_* and fall back to deprecated usage mirrors for legacy rows.';
+COMMENT ON VIEW public.usage_billing_facts IS 'Canonical billing read model. Token and cost fields prefer usage_settlement_snapshots.billing_* and fall back to legacy usage mirrors; settlement-only fields read usage_settlement_snapshots.';
 
 
 --
@@ -5504,12 +5360,6 @@ CREATE INDEX idx_usage_api_format_created_id_desc ON public.usage USING btree (a
 CREATE INDEX idx_usage_apikey_created ON public.usage USING btree (api_key_id, created_at);
 
 
---
--- Name: idx_usage_billing_finalized_wallet; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_usage_billing_finalized_wallet ON public.usage USING btree (billing_status, finalized_at, wallet_id);
-
 
 --
 -- Name: idx_usage_billing_status; Type: INDEX; Schema: public; Owner: -
@@ -5622,12 +5472,6 @@ CREATE INDEX idx_usage_user_created ON public.usage USING btree (user_id, create
 
 CREATE INDEX idx_usage_user_created_id_desc ON public.usage USING btree (user_id, created_at DESC, id);
 
-
---
--- Name: idx_usage_wallet_finalized; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_usage_wallet_finalized ON public.usage USING btree (wallet_id, finalized_at);
 
 
 --
@@ -6301,12 +6145,6 @@ CREATE INDEX ix_usage_settlement_snapshots_wallet_id ON public.usage_settlement_
 
 CREATE INDEX ix_usage_status ON public.usage USING btree (status);
 
-
---
--- Name: ix_usage_wallet_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX ix_usage_wallet_id ON public.usage USING btree (wallet_id);
 
 
 --
