@@ -2107,15 +2107,12 @@ INSERT INTO "usage" (
   input_tokens,
   output_tokens,
   total_tokens,
-  input_output_total_tokens,
-  input_context_tokens,
   cache_creation_input_tokens,
   cache_creation_input_tokens_5m,
   cache_creation_input_tokens_1h,
   cache_read_input_tokens,
   cache_creation_cost_usd,
   cache_read_cost_usd,
-  output_price_per_1m,
   total_cost_usd,
   actual_total_cost_usd,
   status_code,
@@ -2125,12 +2122,7 @@ INSERT INTO "usage" (
   first_byte_time_ms,
   status,
   billing_status,
-  request_headers,
-  provider_request_headers,
-  response_headers,
-  client_response_headers,
   request_metadata,
-  finalized_at,
   created_at,
   updated_at_unix_secs
 )
@@ -2171,7 +2163,7 @@ INSERT INTO "usage" (
 const SELECT_STALE_PENDING_USAGE_BATCH_SQL: &str = r#"
 SELECT
   usage.request_id,
-  COALESCE(usage_settlement_snapshots.billing_status, usage.billing_status) AS billing_status
+  usage_settlement_snapshots.billing_status AS billing_status
 FROM usage
 LEFT JOIN usage_settlement_snapshots
   ON usage_settlement_snapshots.request_id = usage.request_id
@@ -2235,11 +2227,8 @@ WITH updated_usage AS (
         error_message = NULL,
         error_category = $4,
         billing_status = 'void',
-        finalized_at = $2,
         total_cost_usd = 0,
-        request_cost_usd = 0,
-        actual_total_cost_usd = 0,
-        actual_request_cost_usd = 0
+        actual_total_cost_usd = 0
     WHERE request_id = $1
     RETURNING request_id
 )
@@ -2304,8 +2293,6 @@ struct PreparedPendingUsage {
     input_tokens: i32,
     output_tokens: i32,
     total_tokens: i32,
-    input_output_total_tokens: i32,
-    input_context_tokens: i32,
     cache_creation_input_tokens: i32,
     cache_creation_ephemeral_5m_input_tokens: i32,
     cache_creation_ephemeral_1h_input_tokens: i32,
@@ -2313,7 +2300,6 @@ struct PreparedPendingUsage {
     response_time_ms: Option<i32>,
     first_byte_time_ms: Option<i32>,
     routing_candidate_index: Option<i32>,
-    finalized_at_unix_secs: Option<f64>,
     created_at_unix_ms: Option<f64>,
     updated_at_unix_secs: i64,
 }
@@ -2376,12 +2362,6 @@ impl PreparedPendingUsage {
         } else {
             cache_creation_input_tokens
         };
-        let input_output_total_tokens = checked_pending_usage_sum(&[input_tokens, output_tokens])?;
-        let input_context_tokens = checked_pending_usage_sum(&[
-            input_tokens,
-            effective_cache_creation_tokens,
-            cache_read_input_tokens,
-        ])?;
         let total_tokens = match usage.total_tokens {
             Some(value) => to_i32(value)?,
             None => checked_pending_usage_sum(&[
@@ -2398,7 +2378,6 @@ impl PreparedPendingUsage {
             .candidate_index
             .map(to_i32)
             .transpose()?;
-        let finalized_at_unix_secs = usage.finalized_at_unix_secs.map(|value| value as f64);
         let created_at_unix_ms = usage.created_at_unix_ms.map(|value| value as f64);
         let updated_at_unix_secs = i64::try_from(usage.updated_at_unix_secs).map_err(|_| {
             DataLayerError::InvalidInput(format!(
@@ -2413,8 +2392,6 @@ impl PreparedPendingUsage {
             input_tokens,
             output_tokens,
             total_tokens,
-            input_output_total_tokens,
-            input_context_tokens,
             cache_creation_input_tokens,
             cache_creation_ephemeral_5m_input_tokens,
             cache_creation_ephemeral_1h_input_tokens,
@@ -2422,7 +2399,6 @@ impl PreparedPendingUsage {
             response_time_ms,
             first_byte_time_ms,
             routing_candidate_index,
-            finalized_at_unix_secs,
             created_at_unix_ms,
             updated_at_unix_secs,
         })
@@ -8881,7 +8857,6 @@ ORDER BY "usage".user_id ASC
                         .bind(usage.cache_read_input_tokens.map(to_i32).transpose()?)
                         .bind(usage.cache_creation_cost_usd)
                         .bind(usage.cache_read_cost_usd)
-                        .bind(None::<f64>)
                         .bind(usage.total_cost_usd)
                         .bind(usage.actual_total_cost_usd)
                         .bind(usage.status_code.map(i32::from))
@@ -8891,12 +8866,7 @@ ORDER BY "usage".user_id ASC
                         .bind(usage.first_byte_time_ms.map(to_i32).transpose()?)
                         .bind(&usage.status)
                         .bind(&usage.billing_status)
-                        .bind(None::<String>)
-                        .bind(None::<String>)
-                        .bind(None::<String>)
-                        .bind(None::<String>)
                         .bind(&request_metadata_json)
-                        .bind(usage.finalized_at_unix_secs.map(|value| value as f64))
                         .bind(usage.created_at_unix_ms.map(|value| value as f64))
                         .bind(i64::try_from(usage.updated_at_unix_secs).map_err(|_| {
                             DataLayerError::InvalidInput(format!(
@@ -9271,15 +9241,12 @@ ORDER BY "usage".user_id ASC
                 .push_bind(row.input_tokens)
                 .push_bind(row.output_tokens)
                 .push_bind(row.total_tokens)
-                .push_bind(row.input_output_total_tokens)
-                .push_bind(row.input_context_tokens)
                 .push_bind(row.cache_creation_input_tokens)
                 .push_bind(row.cache_creation_ephemeral_5m_input_tokens)
                 .push_bind(row.cache_creation_ephemeral_1h_input_tokens)
                 .push_bind(row.cache_read_input_tokens)
                 .push_bind(row.usage.cache_creation_cost_usd.unwrap_or_default())
                 .push_bind(row.usage.cache_read_cost_usd)
-                .push_bind(0.0_f64)
                 .push_bind(row.usage.total_cost_usd.unwrap_or_default())
                 .push_bind(row.usage.actual_total_cost_usd)
                 .push_bind(row.usage.status_code.map(i32::from))
@@ -9289,20 +9256,9 @@ ORDER BY "usage".user_id ASC
                 .push_bind(row.first_byte_time_ms)
                 .push_bind(row.usage.status.clone())
                 .push_bind(row.usage.billing_status.clone())
-                // The four header mirrors are always NULL here: the HTTP audit row
-                // owns them, and the body columns no longer exist at all.
-                .push("CAST(NULL AS jsonb)")
-                .push("CAST(NULL AS jsonb)")
-                .push("CAST(NULL AS jsonb)")
-                .push("CAST(NULL AS jsonb)")
                 .push("CAST(")
                 .push_bind_unseparated(row.prepared.request_metadata_json.clone())
                 .push_unseparated(" AS jsonb)")
-                .push("CASE WHEN ")
-                .push_bind_unseparated(row.finalized_at_unix_secs)
-                .push_unseparated("::double precision IS NULL THEN NULL ELSE TO_TIMESTAMP(")
-                .push_bind_unseparated(row.finalized_at_unix_secs)
-                .push_unseparated("::double precision) END")
                 .push("COALESCE(TO_TIMESTAMP(")
                 .push_bind_unseparated(row.created_at_unix_ms)
                 .push_unseparated("::double precision), NOW())")
@@ -9850,7 +9806,6 @@ DO UPDATE SET
   )
   WHERE "usage".billing_status = 'pending'
   AND "usage".status IN ('pending', 'streaming')
-  AND "usage".finalized_at IS NULL
   AND EXCLUDED.updated_at_unix_secs >= COALESCE(
     NULLIF("usage".updated_at_unix_secs, 0),
     CAST(EXTRACT(EPOCH FROM "usage".created_at) AS BIGINT)
@@ -12206,8 +12161,8 @@ async fn apply_api_key_last_used_delta_in_tx(
 
 // Build the usage read model from the split storage layout.
 //
-// Query projections already prefer the newer audit/snapshot owners and only fall back to
-// deprecated `public.usage` mirror columns for historical rows that predate the split schema.
+// Query projections read the newer audit/snapshot owners directly; deprecated `public.usage`
+// mirror columns are not part of the runtime read model.
 //
 // Some read paths intentionally project only the core usage fields. For the newer adjunct
 // audit/snapshot columns, treat a missing projection the same as SQL NULL so older callers and
