@@ -22,7 +22,6 @@ use aether_gateway_frontdoor::{
     HttpConnectionBudget,
 };
 use aether_runtime::{prometheus_response, ConcurrencyError};
-use aether_runtime_state::RuntimeSemaphoreError;
 
 use super::{api, handlers::proxy::proxy_request, middleware, state::AppState};
 
@@ -53,7 +52,6 @@ pub fn build_router_with_state(state: AppState) -> Router {
     router = api::mount_ai_routes(router);
     router = api::mount_public_support_routes(router);
     router = api::mount_oauth_routes(router);
-    router = api::mount_internal_routes(router);
     router = api::mount_admin_routes(router);
     let mut router = router
         .route("/{*path}", any(proxy_request))
@@ -157,7 +155,6 @@ pub(crate) async fn metrics(
 #[derive(Debug)]
 pub(crate) enum RequestAdmissionError {
     Local(ConcurrencyError),
-    Distributed(RuntimeSemaphoreError),
 }
 
 pub async fn serve_tcp(bind: &str) -> Result<(), Box<dyn std::error::Error>> {

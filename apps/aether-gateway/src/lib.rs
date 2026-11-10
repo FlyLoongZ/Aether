@@ -28,7 +28,6 @@ mod handlers;
 mod headers;
 mod image_capabilities;
 mod important_notification;
-mod internal_gateway_auth;
 mod local_auth_token;
 mod log_ids;
 mod maintenance;
@@ -83,11 +82,6 @@ pub(crate) use self::error::{ApiError, GatewayError};
 pub(crate) use self::execution_runtime::{
     append_execution_contract_fields_to_value, append_local_failover_policy_to_value,
     MAX_ERROR_BODY_BYTES, MAX_STREAM_PREFETCH_FRAMES,
-};
-pub use self::execution_runtime::{
-    build_execution_runtime_router, build_execution_runtime_router_with_request_concurrency_limit,
-    build_execution_runtime_router_with_request_gates, serve_execution_runtime_tcp,
-    serve_execution_runtime_unix,
 };
 pub(crate) use self::fallback_metrics::{GatewayFallbackMetricKind, GatewayFallbackReason};
 pub use self::frontdoor_loop_guard::set_gateway_frontdoor_app_port;

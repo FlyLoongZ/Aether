@@ -6,10 +6,10 @@ mod email_templates;
 mod external_models;
 mod identity_oauth_provider_secret;
 mod internal_metadata;
+mod management_tokens;
 mod module_status;
 mod multipart;
 mod normalize;
-mod payloads;
 mod payment_currency;
 mod payment_direct;
 #[cfg(test)]
@@ -20,6 +20,7 @@ mod payment_order_stripe_secret;
 mod provider_catalog_credential;
 mod provider_ops_credential;
 pub(crate) mod provider_pool;
+mod proxy_execution_path;
 mod request_utils;
 mod runtime_secret;
 mod stateless_policy;
@@ -62,6 +63,7 @@ pub(crate) use self::identity_oauth_provider_secret::{
 pub(crate) use self::internal_metadata::{
     should_expose_internal_metadata, strip_internal_metadata_headers,
 };
+pub(crate) use self::management_tokens::build_management_token_payload;
 pub(crate) use self::module_status::{
     module_enabled_config_key, read_module_enabled, REFERRAL_ENABLED_CONFIG_KEY,
 };
@@ -74,9 +76,6 @@ pub(crate) use self::normalize::{
     ip_rule_pattern_matches, ip_rules_allow, json_ip_rules_allow, normalize_feature_settings,
     normalize_ip_rules, normalize_json_array, normalize_json_object, normalize_string_list,
     normalize_user_self_feature_settings_update, parse_json_ip_rules,
-};
-pub(crate) use self::payloads::{
-    InternalGatewayAuthContextRequest, InternalGatewayExecuteRequest, InternalGatewayResolveRequest,
 };
 pub(crate) use self::payment_currency::{
     effective_payment_exchange_rate, normalize_payment_currency, stripe_amount_to_major,
@@ -116,6 +115,7 @@ pub(crate) use self::provider_ops_credential::{
     ProviderOpsCredentialBinding, PROVIDER_OPS_PERSISTENT_SECRET_FIELDS,
     PROVIDER_OPS_TRANSIENT_METADATA_FIELDS, PROVIDER_OPS_TRANSIENT_SECRET_FIELDS,
 };
+pub(crate) use self::proxy_execution_path::resolve_local_proxy_execution_path;
 pub(crate) use self::request_utils::{
     json_string_list, local_proxy_route_requires_buffered_body,
     mark_external_models_official_providers, query_param_bool, query_param_optional_bool,
