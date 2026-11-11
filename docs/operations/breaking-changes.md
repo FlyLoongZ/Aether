@@ -19,6 +19,23 @@ a default.
   `docker-compose.single-node.yml` fallback is removed.
 
 
+## Secrets
+
+- New secret writes use the `aether-secret:v1` envelope: AES-256-GCM with a
+  PBKDF2-HMAC-SHA256 (600k) root key, HKDF-SHA256 per-message keys, and
+  associated data binding the envelope version, key id, and typed field
+  context. `AETHER_SECRET`-style business prefixes are no longer added to new
+  writes.
+- Existing `aether-*-v2/v3/v4` prefixes and legacy Python-Fernet ciphertexts
+  remain readable. They are lazy-migrated only on the existing read paths that
+  already rewrite a record; there is no destructive bulk rewrite.
+- System configuration secrets (`system_config`, SMTP, LDAP bind, Bark device
+  key) are now written as `aether-secret:v1`; plaintext legacy values continue
+  to migrate on read.
+- S3 backup files now use the `v3` envelope and a 600k + HKDF-derived root key.
+  Existing `v2` backup envelopes remain readable until the legacy Fernet
+  compatibility layer is removed.
+
 ## Deployment and control plane
 
 - The gateway runs in single-node mode only. `AETHER_GATEWAY_DEPLOYMENT_TOPOLOGY`,
@@ -84,11 +101,13 @@ a default.
 
 ## Backups
 
-- Backup restores accept only the v2 AES-256-GCM envelope with a key ID.
+- Backup restores accept the v2 and v3 AES-256-GCM envelopes with a key ID.
   Version 1 backups, the keyring `legacy_v1` field, and legacy v1 key
   candidates are no longer supported.
-- Legacy plaintext backup objects are still migrated to encrypted objects by
-  the backup task; that security migration is independent of v1 restore.
+- New backups use the v3 envelope and a 600k + HKDF-derived root key.
+- Automatic migration of legacy plaintext backup objects is removed.
+  Pre-existing plaintext objects are left untouched for explicit operator
+  cleanup.
 
 ## Configuration import
 
@@ -96,6 +115,12 @@ a default.
 - User exports use `1.7`; versions `1.5` and `1.6` remain importable for
   recovery. Versions `1.3` and `1.4` are rejected.
 - Legacy OAuth provider normalization for exports `2.0`-`2.2` is removed.
+
+## Local proxy fallback
+
+- The removed `local_proxy_passthrough_removed` execution path is gone. An
+  unmatched local route now returns the ordinary `404 Route not found`
+  response instead of `501`.
 
 ## Routing
 
