@@ -2,7 +2,7 @@ use aether_admin::provider::redaction::{
     admin_json_field_has_contextual_secrets, admin_json_field_is_sensitive,
     admin_proxy_credential_field, AdminProxyCredentialField,
 };
-use aether_crypto::looks_like_python_fernet_ciphertext;
+use aether_crypto::{looks_like_python_fernet_ciphertext, SecretKey};
 use aether_data_contracts::repository::provider_catalog::{
     ProviderCatalogProxyCasUpdate, StoredProviderCatalogEndpoint, StoredProviderCatalogKey,
     StoredProviderCatalogProvider,
@@ -14,7 +14,8 @@ use url::Url;
 
 use super::AppState;
 use crate::handlers::shared::{
-    open_runtime_secret_payload, runtime_secret_payload_is_sealed, seal_runtime_secret_payload,
+    open_runtime_secret_payload, runtime_secret_payload_is_sealed,
+    runtime_secret_uses_previous_key, seal_runtime_secret_payload,
 };
 use crate::GatewayError;
 
@@ -164,7 +165,14 @@ impl AppState {
                 provider.proxy = projection.runtime;
                 return Ok(provider);
             }
-            self.require_catalog_proxy_migration_writer(CatalogProxyScope::Provider)?;
+            if !self.has_provider_catalog_data_writer() {
+                // The row is readable; it just cannot be rewritten from this
+                // process (read-only replica or offline reader). Serve it and
+                // leave the rewrite to `secrets rotate`, which owns a writer.
+                warn_catalog_proxy_rewrite_skipped(CatalogProxyScope::Provider);
+                provider.proxy = projection.runtime;
+                return Ok(provider);
+            }
             let update = ProviderCatalogProxyCasUpdate {
                 record_id: provider.id.clone(),
                 expected_proxy: provider.proxy.clone(),
@@ -210,7 +218,14 @@ impl AppState {
                 endpoint.proxy = projection.runtime;
                 return Ok(endpoint);
             }
-            self.require_catalog_proxy_migration_writer(CatalogProxyScope::Endpoint)?;
+            if !self.has_provider_catalog_data_writer() {
+                // The row is readable; it just cannot be rewritten from this
+                // process (read-only replica or offline reader). Serve it and
+                // leave the rewrite to `secrets rotate`, which owns a writer.
+                warn_catalog_proxy_rewrite_skipped(CatalogProxyScope::Endpoint);
+                endpoint.proxy = projection.runtime;
+                return Ok(endpoint);
+            }
             let update = ProviderCatalogProxyCasUpdate {
                 record_id: endpoint.id.clone(),
                 expected_proxy: endpoint.proxy.clone(),
@@ -277,7 +292,14 @@ impl AppState {
                 key.proxy = projection.runtime;
                 return Ok(key);
             }
-            self.require_catalog_proxy_migration_writer(CatalogProxyScope::Key)?;
+            if !self.has_provider_catalog_data_writer() {
+                // The row is readable; it just cannot be rewritten from this
+                // process (read-only replica or offline reader). Serve it and
+                // leave the rewrite to `secrets rotate`, which owns a writer.
+                warn_catalog_proxy_rewrite_skipped(CatalogProxyScope::Key);
+                key.proxy = projection.runtime;
+                return Ok(key);
+            }
             let update = ProviderCatalogProxyCasUpdate {
                 record_id: key.id.clone(),
                 expected_proxy: key.proxy.clone(),
@@ -310,20 +332,6 @@ impl AppState {
         Err(catalog_proxy_migration_unstable_error(
             CatalogProxyScope::Key,
         ))
-    }
-
-    fn require_catalog_proxy_migration_writer(
-        &self,
-        scope: CatalogProxyScope,
-    ) -> Result<(), GatewayError> {
-        if self.has_provider_catalog_data_writer() {
-            Ok(())
-        } else {
-            Err(GatewayError::Internal(format!(
-                "stored {} proxy credentials require migration but the catalog writer is unavailable",
-                scope.label()
-            )))
-        }
     }
 
     fn protect_catalog_proxy(
@@ -544,9 +552,43 @@ impl AppState {
             }));
         }
 
+        if source == CatalogProxySource::Stored && value.starts_with(CATALOG_PROXY_SECRET_V2_PREFIX)
+        {
+            let plaintext = open_catalog_proxy_secret_v2(self, scope, record_id, field, value)
+                .ok_or_else(|| catalog_proxy_storage_error(scope))?;
+            // A v2 wrapper carries no cryptographic meaning — the record type is
+            // already bound by the purpose — so it always drains on first read,
+            // not only when the previous root key sealed it.
+            let protected = seal_catalog_proxy_secret_v2(self, scope, record_id, field, &plaintext)
+                .ok_or_else(|| catalog_proxy_encryption_error(scope))?;
+            return Ok(Some(CatalogProxyCredential {
+                plaintext,
+                protected,
+                migration_required: true,
+            }));
+        }
         if source == CatalogProxySource::Stored && catalog_proxy_secret_is_v2(value) {
             let plaintext = open_catalog_proxy_secret_v2(self, scope, record_id, field, value)
                 .ok_or_else(|| catalog_proxy_storage_error(scope))?;
+            // Bound purpose, current format: nothing to rewrite unless the
+            // previous root key sealed it.
+            let sealed = if SecretKey::matches_envelope(value) {
+                value
+            } else {
+                value
+                    .strip_prefix(CATALOG_PROXY_SECRET_V2_PREFIX)
+                    .unwrap_or(value)
+            };
+            if runtime_secret_uses_previous_key(self.encryption_key(), sealed) {
+                let protected =
+                    seal_catalog_proxy_secret_v2(self, scope, record_id, field, &plaintext)
+                        .ok_or_else(|| catalog_proxy_encryption_error(scope))?;
+                return Ok(Some(CatalogProxyCredential {
+                    plaintext,
+                    protected,
+                    migration_required: true,
+                }));
+            }
             return Ok(Some(CatalogProxyCredential {
                 plaintext,
                 protected: value.to_string(),
@@ -577,18 +619,43 @@ impl AppState {
             });
         }
 
+        // A stored value that reached this point is not any known ciphertext: it
+        // used to be accepted as plaintext, which turned a damaged row into a
+        // working credential. Only an incoming (request-supplied) plaintext is
+        // still sealed here.
+        if source == CatalogProxySource::Stored {
+            return Err(catalog_proxy_storage_error(scope));
+        }
         let protected = seal_catalog_proxy_secret_v2(self, scope, record_id, field, value)
             .ok_or_else(|| catalog_proxy_encryption_error(scope))?;
         Ok(Some(CatalogProxyCredential {
             plaintext: value.to_string(),
             protected,
-            migration_required: source == CatalogProxySource::Stored,
+            migration_required: false,
         }))
     }
 }
 
+/// Seals an endpoint proxy password the way the gateway stores it.
+///
+/// Fixtures used to seed the password in clear text and rely on the reader's
+/// plaintext fallback, which is gone: a stored value that is not recognised
+/// ciphertext is now rejected instead of being used as the password.
+#[cfg(test)]
+pub(crate) fn seal_endpoint_proxy_password_for_tests(
+    record_id: &str,
+    plaintext: &str,
+) -> Option<String> {
+    let purpose = catalog_proxy_bound_purpose(CatalogProxyScope::Endpoint, record_id, "password");
+    crate::handlers::shared::seal_runtime_secret_payload_with_encryption_key(
+        Some(crate::tests::DEV_FERNET_KEY),
+        &purpose,
+        plaintext,
+    )
+}
+
 fn catalog_proxy_secret_is_v2(value: &str) -> bool {
-    value.starts_with(CATALOG_PROXY_SECRET_V2_PREFIX)
+    SecretKey::matches_envelope(value) || value.starts_with(CATALOG_PROXY_SECRET_V2_PREFIX)
 }
 
 fn catalog_proxy_bound_purpose(scope: CatalogProxyScope, record_id: &str, field: &str) -> String {
@@ -611,7 +678,6 @@ fn seal_catalog_proxy_secret_v2(
     }
     let purpose = catalog_proxy_bound_purpose(scope, record_id, field);
     seal_runtime_secret_payload(state, &purpose, plaintext)
-        .map(|sealed| format!("{CATALOG_PROXY_SECRET_V2_PREFIX}{sealed}"))
 }
 
 fn open_catalog_proxy_secret_v2(
@@ -623,8 +689,12 @@ fn open_catalog_proxy_secret_v2(
 ) -> Option<String> {
     // The distinct outer envelope is security-significant: a v2 binding failure
     // must never be retried with the unbound legacy purpose.
-    let sealed = stored.strip_prefix(CATALOG_PROXY_SECRET_V2_PREFIX)?;
     let purpose = catalog_proxy_bound_purpose(scope, record_id, field);
+    let sealed = if SecretKey::matches_envelope(stored) {
+        stored
+    } else {
+        stored.strip_prefix(CATALOG_PROXY_SECRET_V2_PREFIX)?
+    };
     open_runtime_secret_payload(state, &purpose, sealed)
         .filter(|plaintext| !plaintext.contains('\0'))
 }
@@ -1046,6 +1116,14 @@ fn catalog_proxy_encryption_error(scope: CatalogProxyScope) -> GatewayError {
     ))
 }
 
+/// A wrapped proxy credential was read but could not be rewritten here.
+fn warn_catalog_proxy_rewrite_skipped(scope: CatalogProxyScope) {
+    tracing::warn!(
+        scope = scope.label(),
+        "stored proxy credential needs rewriting but no catalog writer is attached"
+    );
+}
+
 fn catalog_proxy_migration_changed_error(scope: CatalogProxyScope) -> GatewayError {
     GatewayError::Internal(format!(
         "stored {} proxy changed during credential migration",
@@ -1071,6 +1149,8 @@ mod tests {
     };
     use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
     use serde_json::{json, Value};
+
+    use crate::handlers::shared::encrypt_catalog_secret_with_fallbacks;
 
     use super::{
         catalog_proxy_secret_is_v2, open_catalog_proxy_secret_v2, seal_catalog_proxy_secret_v2,
@@ -1149,7 +1229,11 @@ mod tests {
     }
 
     fn encryption_state() -> AppState {
-        crate::tests::support::credential_fixture_state()
+        state_with_repository(Arc::new(InMemoryProviderCatalogReadRepository::seed(
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+        )))
     }
 
     #[tokio::test]
@@ -1245,12 +1329,14 @@ mod tests {
     #[tokio::test]
     async fn legacy_unbound_proxy_ciphertext_is_migrated_to_record_bound_v2_with_cas() {
         let encryptor = encryption_state();
-        let legacy_password = seal_runtime_secret_payload(
-            &encryptor,
-            PROVIDER_PROXY_PASSWORD_PURPOSE,
-            "legacy-unbound-password",
-        )
-        .expect("legacy password should seal");
+        let legacy_password = format!(
+            "aether-runtime-secret-v1:{}",
+            encrypt_catalog_secret_with_fallbacks(
+                &encryptor,
+                &format!("{PROVIDER_PROXY_PASSWORD_PURPOSE}\0legacy-unbound-password"),
+            )
+            .expect("legacy password should seal")
+        );
         let provider = sample_provider(
             "provider-legacy-envelope",
             Some(json!({

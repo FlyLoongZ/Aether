@@ -1,6 +1,6 @@
 use aes_gcm::aead::{Aead, Generate, KeyInit, Payload};
 use aes_gcm::{Aes256Gcm, Nonce};
-use aether_crypto::derive_python_fernet_key;
+use aether_crypto::{derive_python_fernet_key, derive_root_key, derive_subkey};
 use bytes::Bytes;
 use chrono::{DateTime, SecondsFormat, Utc};
 use hmac::{Hmac, Mac};
@@ -18,14 +18,15 @@ use super::BackupRestoreScope;
 // V2: magic || version || fixed-length key ID || nonce || ciphertext/tag.
 const BACKUP_ENVELOPE_MAGIC: &[u8; 8] = b"AETHERBK";
 const BACKUP_ENVELOPE_VERSION_V2: u8 = 2;
+const BACKUP_ENVELOPE_VERSION_V3: u8 = 3;
 const BACKUP_ENVELOPE_KEY_ID_LEN: usize = 16;
 const BACKUP_ENVELOPE_NONCE_LEN: usize = 12;
 const BACKUP_ENCRYPTION_CONTEXT_V2: &[u8] = b"aether-s3-backup-aes-256-gcm-v2";
+const BACKUP_ENCRYPTION_CONTEXT_V3: &[u8] = b"aether-s3-backup-aes-256-gcm-v3";
 const BACKUP_KEY_ID_CONTEXT: &[u8] = b"aether-s3-backup-key-id-v1";
-const BACKUP_ENCRYPTION_NAME: &str = "aes-256-gcm-v2";
+const BACKUP_ENCRYPTION_NAME: &str = "aes-256-gcm-v3";
 const MAX_V2_CANDIDATES: usize = 256;
 const MAX_BACKUP_OBJECTS_PER_PREFIX: usize = 10_000;
-const MAX_ENCRYPTED_VARIANTS_PER_LEGACY_OBJECT: usize = 32;
 const ZSTD_MAX_WINDOW_LOG: u32 = 27;
 const MIN_NEW_BACKUP_ENCRYPTION_SECRET_BYTES: usize = 32;
 const INSECURE_NEW_BACKUP_ENCRYPTION_SECRETS: &[&str] = &[
@@ -40,6 +41,7 @@ type HmacSha256 = Hmac<Sha256>;
 pub struct BackupDecryptionKey {
     secret: String,
     v2_key_id: [u8; BACKUP_ENVELOPE_KEY_ID_LEN],
+    v3_key_id: [u8; BACKUP_ENVELOPE_KEY_ID_LEN],
 }
 
 impl BackupDecryptionKey {
@@ -56,7 +58,15 @@ impl BackupDecryptionKey {
             .map_err(|_| BackupRestoreError::InvalidKeyMaterial)?;
         let v2_key_id =
             derive_backup_key_id(&v2_key).map_err(|_| BackupRestoreError::InvalidKeyMaterial)?;
-        Ok(Self { secret, v2_key_id })
+        let v3_key = derive_backup_encryption_key_v3(&secret, BACKUP_ENCRYPTION_CONTEXT_V3)
+            .map_err(|_| BackupRestoreError::InvalidKeyMaterial)?;
+        let v3_key_id =
+            derive_backup_key_id(&v3_key).map_err(|_| BackupRestoreError::InvalidKeyMaterial)?;
+        Ok(Self {
+            secret,
+            v2_key_id,
+            v3_key_id,
+        })
     }
 }
 
@@ -66,6 +76,7 @@ impl std::fmt::Debug for BackupDecryptionKey {
             .debug_struct("BackupDecryptionKey")
             .field("secret", &"[REDACTED]")
             .field("v2_key_id", &encode_key_id(&self.v2_key_id))
+            .field("v3_key_id", &encode_key_id(&self.v3_key_id))
             .finish()
     }
 }
@@ -177,20 +188,8 @@ pub(crate) struct BackupRunResult {
     pub(crate) compression: String,
     pub(crate) encryption: String,
     pub(crate) key_id: String,
-    pub(crate) legacy_encrypted_copies_created: usize,
-    pub(crate) legacy_encrypted_copies_verified: usize,
-    pub(crate) legacy_plaintext_objects_deleted: usize,
-    pub(crate) legacy_plaintext_objects_retained: usize,
     pub(crate) retention_cleanup_candidates: usize,
     pub(crate) versioned_storage_cleanup_required: bool,
-}
-
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
-struct LegacyMigrationResult {
-    encrypted_copies_created: usize,
-    encrypted_copies_verified: usize,
-    plaintext_objects_deleted: usize,
-    plaintext_objects_retained: usize,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -212,11 +211,6 @@ pub(crate) enum BackupExecutionError {
 
     #[error("S3 backup compression `{0}` is not supported; expected `zstd`")]
     UnknownCompression(String),
-
-    #[error(
-        "legacy backup `{key}` has more than {limit} encrypted variants; refusing unbounded verification"
-    )]
-    TooManyEncryptedVariants { key: String, limit: usize },
 }
 
 pub(crate) async fn run_backup_with_store<S>(
@@ -252,8 +246,6 @@ where
         Bytes::from(upload_bytes),
     )
     .await?;
-    let legacy_migration =
-        migrate_legacy_plaintext_backups(config, store, encryption_secret).await?;
     let retention_cleanup_candidates =
         count_retention_cleanup_candidates(config, store, &object_key).await?;
 
@@ -268,14 +260,8 @@ where
         compression,
         encryption: BACKUP_ENCRYPTION_NAME.to_string(),
         key_id: encode_key_id(&key_id),
-        legacy_encrypted_copies_created: legacy_migration.encrypted_copies_created,
-        legacy_encrypted_copies_verified: legacy_migration.encrypted_copies_verified,
-        legacy_plaintext_objects_deleted: legacy_migration.plaintext_objects_deleted,
-        legacy_plaintext_objects_retained: legacy_migration.plaintext_objects_retained,
         retention_cleanup_candidates,
-        versioned_storage_cleanup_required: legacy_migration.plaintext_objects_deleted > 0
-            || legacy_migration.plaintext_objects_retained > 0
-            || retention_cleanup_candidates > 0,
+        versioned_storage_cleanup_required: retention_cleanup_candidates > 0,
     })
 }
 
@@ -301,11 +287,11 @@ pub(crate) fn encrypt_backup_bytes(
     object_key: &str,
     plaintext: &[u8],
 ) -> Result<(Vec<u8>, [u8; BACKUP_ENVELOPE_KEY_ID_LEN]), BackupExecutionError> {
-    let key = derive_backup_encryption_key(encryption_secret, BACKUP_ENCRYPTION_CONTEXT_V2)?;
+    let key = derive_backup_encryption_key_v3(encryption_secret, BACKUP_ENCRYPTION_CONTEXT_V3)?;
     let key_id = derive_backup_key_id(&key)?;
     let cipher = Aes256Gcm::new_from_slice(&key).map_err(|_| BackupExecutionError::Encryption)?;
     let nonce = Nonce::try_generate().map_err(|_| BackupExecutionError::Encryption)?;
-    let aad = backup_envelope_aad(BACKUP_ENVELOPE_VERSION_V2, Some(&key_id), object_key)?;
+    let aad = backup_envelope_aad(BACKUP_ENVELOPE_VERSION_V3, Some(&key_id), object_key)?;
     let ciphertext = cipher
         .encrypt(
             &nonce,
@@ -337,6 +323,19 @@ fn derive_backup_encryption_key(
         .map_err(|_| BackupExecutionError::Encryption)?;
     mac.update(context);
     Ok(mac.finalize().into_bytes().into())
+}
+
+fn derive_backup_encryption_key_v3(
+    encryption_secret: &str,
+    context: &[u8],
+) -> Result<[u8; 32], BackupExecutionError> {
+    let encryption_secret = encryption_secret.trim();
+    if encryption_secret.is_empty() {
+        return Err(BackupExecutionError::Encryption);
+    }
+    let root_key = derive_root_key(encryption_secret);
+    let salt = Sha256::digest(b"aether-s3-backup:v3");
+    Ok(derive_subkey(&root_key, &salt, context))
 }
 
 fn derive_backup_key_id(
@@ -452,10 +451,11 @@ fn decrypt_backup_bytes(
         .get(BACKUP_ENVELOPE_MAGIC.len())
         .copied()
         .ok_or(BackupExecutionError::Encryption)?;
-    if version != BACKUP_ENVELOPE_VERSION_V2 {
-        return Err(BackupExecutionError::Encryption);
-    }
-    let context = BACKUP_ENCRYPTION_CONTEXT_V2;
+    let context = match version {
+        BACKUP_ENVELOPE_VERSION_V2 => BACKUP_ENCRYPTION_CONTEXT_V2,
+        BACKUP_ENVELOPE_VERSION_V3 => BACKUP_ENCRYPTION_CONTEXT_V3,
+        _ => return Err(BackupExecutionError::Encryption),
+    };
     let key_id_len = BACKUP_ENVELOPE_KEY_ID_LEN;
     let envelope_header_len = BACKUP_ENVELOPE_MAGIC.len() + 1 + key_id_len;
     let header_len = envelope_header_len + BACKUP_ENVELOPE_NONCE_LEN;
@@ -469,7 +469,11 @@ fn decrypt_backup_bytes(
     if envelope.get(..envelope_header_len) != Some(&aad[..envelope_header_len]) {
         return Err(BackupExecutionError::Encryption);
     }
-    let key = derive_backup_encryption_key(encryption_secret, context)?;
+    let key = if version == BACKUP_ENVELOPE_VERSION_V3 {
+        derive_backup_encryption_key_v3(encryption_secret, context)?
+    } else {
+        derive_backup_encryption_key(encryption_secret, context)?
+    };
     if key_id.is_some_and(|expected| derive_backup_key_id(&key).ok() != Some(expected)) {
         return Err(BackupExecutionError::Encryption);
     }
@@ -511,7 +515,7 @@ pub fn restore_backup_json(
 
     let version = envelope[BACKUP_ENVELOPE_MAGIC.len()];
     let (compressed, key_id) = match version {
-        BACKUP_ENVELOPE_VERSION_V2 => {
+        BACKUP_ENVELOPE_VERSION_V2 | BACKUP_ENVELOPE_VERSION_V3 => {
             let key_id_start = BACKUP_ENVELOPE_MAGIC.len() + 1;
             let key_id_end = key_id_start + BACKUP_ENVELOPE_KEY_ID_LEN;
             let key_id_bytes = envelope
@@ -522,7 +526,13 @@ pub fn restore_backup_json(
             let encoded_key_id = encode_key_id(&key_id);
             let candidate = candidates
                 .iter()
-                .find(|candidate| candidate.v2_key_id == key_id)
+                .find(|candidate| {
+                    if version == BACKUP_ENVELOPE_VERSION_V3 {
+                        candidate.v3_key_id == key_id
+                    } else {
+                        candidate.v2_key_id == key_id
+                    }
+                })
                 .ok_or_else(|| BackupRestoreError::UnknownKeyId(encoded_key_id.clone()))?;
             let compressed = decrypt_backup_bytes(&candidate.secret, object_key, envelope)
                 .map_err(|_| BackupRestoreError::AuthenticationFailed)?;
@@ -595,113 +605,6 @@ fn decompress_backup_json(
     Ok(json_bytes)
 }
 
-async fn migrate_legacy_plaintext_backups<S>(
-    config: &S3BackupConfig,
-    store: &S,
-    encryption_secret: &str,
-) -> Result<LegacyMigrationResult, BackupExecutionError>
-where
-    S: BackupObjectStore + ?Sized,
-{
-    let keys = store
-        .list_keys_limited(&config.prefix, MAX_BACKUP_OBJECTS_PER_PREFIX)
-        .await?;
-    let mut legacy_plaintext_keys = Vec::new();
-    let mut encrypted_keys = Vec::new();
-    for scope in [BackupScope::Config, BackupScope::Users, BackupScope::Data] {
-        legacy_plaintext_keys.extend(
-            scope.matching_legacy_plaintext_backup_keys(&config.prefix, keys.iter().cloned()),
-        );
-        encrypted_keys
-            .extend(scope.matching_encrypted_backup_keys(&config.prefix, keys.iter().cloned()));
-    }
-    legacy_plaintext_keys.sort();
-    legacy_plaintext_keys.dedup();
-    encrypted_keys.sort();
-    encrypted_keys.dedup();
-
-    let mut result = LegacyMigrationResult::default();
-    for key in legacy_plaintext_keys {
-        let plaintext = store
-            .get_object_limited(&key, DEFAULT_BACKUP_MAX_ENCRYPTED_BYTES)
-            .await?;
-        let candidates: Vec<_> = encrypted_keys
-            .iter()
-            .filter(|encrypted_key| is_encrypted_variant_of_legacy_key(&key, encrypted_key))
-            .collect();
-        if candidates.len() > MAX_ENCRYPTED_VARIANTS_PER_LEGACY_OBJECT {
-            return Err(BackupExecutionError::TooManyEncryptedVariants {
-                key,
-                limit: MAX_ENCRYPTED_VARIANTS_PER_LEGACY_OBJECT,
-            });
-        }
-        let mut matching_encrypted_copy_exists = false;
-        for candidate in candidates {
-            let existing = store
-                .get_object_limited(candidate, DEFAULT_BACKUP_MAX_ENCRYPTED_BYTES)
-                .await?;
-            if decrypt_backup_bytes(encryption_secret, candidate, &existing)
-                .is_ok_and(|decrypted| decrypted.as_slice() == &plaintext[..])
-            {
-                matching_encrypted_copy_exists = true;
-                break;
-            }
-        }
-
-        if matching_encrypted_copy_exists {
-            result.encrypted_copies_verified += 1;
-            store.delete_object(&key).await?;
-            result.plaintext_objects_deleted += 1;
-            continue;
-        }
-
-        let encrypted_key = format!("{key}.aes256gcm");
-        let (encrypted, _) = encrypt_backup_bytes(encryption_secret, &encrypted_key, &plaintext)?;
-        let created_key =
-            put_encrypted_object_without_overwrite(store, &encrypted_key, Bytes::from(encrypted))
-                .await?;
-        let stored_encrypted = store
-            .get_object_limited(&created_key, DEFAULT_BACKUP_MAX_ENCRYPTED_BYTES)
-            .await?;
-        let verified_plaintext =
-            decrypt_backup_bytes(encryption_secret, &created_key, stored_encrypted.as_ref())
-                .map_err(|_| BackupExecutionError::Encryption)?;
-        if verified_plaintext.as_slice() != plaintext.as_ref() {
-            return Err(BackupExecutionError::Encryption);
-        }
-        encrypted_keys.push(created_key);
-        result.encrypted_copies_created += 1;
-        store.delete_object(&key).await?;
-        result.plaintext_objects_deleted += 1;
-    }
-    Ok(result)
-}
-
-fn is_encrypted_variant_of_legacy_key(legacy_key: &str, encrypted_key: &str) -> bool {
-    const LEGACY_SUFFIX: &str = ".json.zst";
-    const ENCRYPTED_SUFFIX: &str = ".json.zst.aes256gcm";
-
-    if encrypted_key == format!("{legacy_key}.aes256gcm") {
-        return true;
-    }
-
-    let Some(legacy_stem) = legacy_key.strip_suffix(LEGACY_SUFFIX) else {
-        return false;
-    };
-    let Some(digest) = encrypted_key
-        .strip_prefix(legacy_stem)
-        .and_then(|rest| rest.strip_prefix('-'))
-        .and_then(|rest| rest.strip_suffix(ENCRYPTED_SUFFIX))
-    else {
-        return false;
-    };
-
-    digest.len() == 64
-        && digest
-            .bytes()
-            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-}
-
 async fn count_retention_cleanup_candidates<S>(
     config: &S3BackupConfig,
     store: &S,
@@ -753,7 +656,7 @@ mod tests {
     use super::{
         decrypt_backup_bytes, encrypt_backup_bytes, restore_backup_json, run_backup_with_store,
         validate_new_backup_encryption_secret, BackupDecryptionKey, BackupRestoreError,
-        BackupRestoreLimits, BACKUP_ENVELOPE_MAGIC, BACKUP_ENVELOPE_VERSION_V2,
+        BackupRestoreLimits, BACKUP_ENVELOPE_MAGIC, BACKUP_ENVELOPE_VERSION_V3,
     };
     use aether_crypto::DEVELOPMENT_ENCRYPTION_KEY;
     use bytes::Bytes;
@@ -785,7 +688,56 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn backup_executor_encrypts_then_deletes_legacy_plaintext_objects() {
+    async fn legacy_v2_backup_envelope_still_restores() {
+        use aes_gcm::aead::{Aead, KeyInit};
+        use aes_gcm::{Aes256Gcm, Nonce};
+
+        let object_key = "prod/aether-data-backup-20260524-010000.json.zst.aes256gcm";
+        let compressed = compressed_json(
+            json!({"version": "1.0", "exported_at": "2026-05-24T03:15:00Z", "value": 7}),
+        );
+        let secret = TEST_NEW_BACKUP_ENCRYPTION_SECRET;
+        let key = super::derive_backup_encryption_key(secret, super::BACKUP_ENCRYPTION_CONTEXT_V2)
+            .unwrap();
+        let key_id = super::derive_backup_key_id(&key).unwrap();
+        let aad = super::backup_envelope_aad(
+            super::BACKUP_ENVELOPE_VERSION_V2,
+            Some(&key_id),
+            object_key,
+        )
+        .unwrap();
+        let cipher = Aes256Gcm::new_from_slice(&key).unwrap();
+        let nonce_bytes = [0_u8; super::BACKUP_ENVELOPE_NONCE_LEN];
+        let nonce = <&Nonce<_>>::try_from(nonce_bytes.as_slice()).unwrap();
+        let ciphertext = cipher
+            .encrypt(
+                nonce,
+                aes_gcm::aead::Payload {
+                    msg: &compressed,
+                    aad: &aad,
+                },
+            )
+            .unwrap();
+        let header_len = super::BACKUP_ENVELOPE_MAGIC.len() + 1 + super::BACKUP_ENVELOPE_KEY_ID_LEN;
+        let mut envelope = Vec::new();
+        envelope.extend_from_slice(&aad[..header_len]);
+        envelope.extend_from_slice(&nonce_bytes);
+        envelope.extend_from_slice(&ciphertext);
+
+        let restored = restore_backup_json(
+            object_key,
+            &envelope,
+            &[BackupDecryptionKey::current(secret).unwrap()],
+            BackupRestoreLimits::default(),
+        )
+        .unwrap();
+        assert_eq!(restored.envelope_version, super::BACKUP_ENVELOPE_VERSION_V2);
+        let json: serde_json::Value = serde_json::from_slice(restored.json_bytes()).unwrap();
+        assert_eq!(json["value"], 7);
+    }
+
+    #[tokio::test]
+    async fn backup_executor_encrypts_without_touching_legacy_plaintext_objects() {
         let store = FakeBackupObjectStore::default();
         store
             .put_object(
@@ -834,27 +786,20 @@ mod tests {
         assert_eq!(result.export_version, "1.0");
         assert_eq!(result.exported_at, "2026-05-24T03:15:00Z");
         assert_eq!(result.compression, "zstd");
-        assert_eq!(result.encryption, "aes-256-gcm-v2");
+        assert_eq!(result.encryption, "aes-256-gcm-v3");
         assert_eq!(result.key_id.len(), 32);
         assert!(result.key_id.bytes().all(|byte| byte.is_ascii_hexdigit()));
-        assert_eq!(result.legacy_encrypted_copies_created, 2);
-        assert_eq!(result.legacy_encrypted_copies_verified, 0);
-        assert_eq!(result.legacy_plaintext_objects_deleted, 2);
-        assert_eq!(result.legacy_plaintext_objects_retained, 0);
-        assert_eq!(result.retention_cleanup_candidates, 1);
-        assert!(result.versioned_storage_cleanup_required);
+        assert_eq!(result.retention_cleanup_candidates, 0);
+        assert!(!result.versioned_storage_cleanup_required);
 
         let keys = store.list_keys_limited("prod/", 10).await.unwrap();
         assert!(keys
-            .iter()
-            .any(|key| key == "prod/aether-config-backup-20260524-010000.json.zst.aes256gcm"));
-        assert!(!keys
             .iter()
             .any(|key| key == "prod/aether-config-backup-20260524-010000.json.zst"));
         assert!(keys
             .iter()
             .any(|key| key == "prod/aether-data-backup-20260523-191500.json.zst.aes256gcm"));
-        assert!(!keys
+        assert!(keys
             .iter()
             .any(|key| key == "prod/aether-data-backup-20260524-010000.json.zst"));
 
@@ -877,109 +822,6 @@ mod tests {
         let decoded: serde_json::Value =
             serde_json::from_slice(&decoded).expect("decrypted backup should contain JSON");
         assert_eq!(decoded["version"], "1.0");
-
-        let migrated_copy = store
-            .object_bytes("prod/aether-config-backup-20260524-010000.json.zst.aes256gcm")
-            .await
-            .expect("legacy backup should be migrated");
-        assert_eq!(
-            decrypt_backup_bytes(
-                TEST_NEW_BACKUP_ENCRYPTION_SECRET,
-                "prod/aether-config-backup-20260524-010000.json.zst.aes256gcm",
-                &migrated_copy,
-            )
-            .expect("migrated backup should decrypt")
-            .as_slice(),
-            b"keep-config".as_slice()
-        );
-    }
-
-    #[tokio::test]
-    async fn legacy_migration_never_overwrites_an_existing_encrypted_object() {
-        let store = FakeBackupObjectStore::default();
-        let legacy_key = "prod/aether-data-backup-20260524-010000.json.zst";
-        let preferred_encrypted_key = "prod/aether-data-backup-20260524-010000.json.zst.aes256gcm";
-        store
-            .put_object(legacy_key, Bytes::from_static(b"legacy payload"))
-            .await
-            .unwrap();
-        store
-            .put_object(
-                preferred_encrypted_key,
-                Bytes::from_static(b"existing encrypted object"),
-            )
-            .await
-            .unwrap();
-
-        let config = sample_backup_config(BackupScope::Data, 10);
-        let migration =
-            super::migrate_legacy_plaintext_backups(&config, &store, DEVELOPMENT_ENCRYPTION_KEY)
-                .await
-                .expect("legacy backup should migrate without overwriting");
-
-        assert_eq!(migration.encrypted_copies_created, 1);
-        assert_eq!(migration.encrypted_copies_verified, 0);
-        assert_eq!(migration.plaintext_objects_deleted, 1);
-        assert_eq!(migration.plaintext_objects_retained, 0);
-        assert!(store.object_bytes(legacy_key).await.is_none());
-        assert_eq!(
-            store.object_bytes(preferred_encrypted_key).await.as_deref(),
-            Some(b"existing encrypted object".as_slice())
-        );
-
-        let keys = store.list_keys_limited("prod/", 10).await.unwrap();
-        let collision_key = keys
-            .iter()
-            .find(|key| {
-                key.starts_with("prod/aether-data-backup-20260524-010000-")
-                    && key.ends_with(".json.zst.aes256gcm")
-            })
-            .expect("migration should create a collision-safe encrypted object");
-        let migrated_bytes = store.object_bytes(collision_key).await.unwrap();
-        assert_eq!(
-            decrypt_backup_bytes(DEVELOPMENT_ENCRYPTION_KEY, collision_key, &migrated_bytes)
-                .expect("collision-safe backup should decrypt")
-                .as_slice(),
-            b"legacy payload".as_slice()
-        );
-    }
-
-    #[tokio::test]
-    async fn legacy_migration_retry_reuses_matching_encrypted_copy() {
-        let store = FakeBackupObjectStore::default();
-        let legacy_key = "prod/aether-users-backup-20260524-010000.json.zst";
-        let encrypted_key = "prod/aether-users-backup-20260524-010000.json.zst.aes256gcm";
-        let (encrypted, _) = super::encrypt_backup_bytes(
-            DEVELOPMENT_ENCRYPTION_KEY,
-            encrypted_key,
-            b"legacy payload",
-        )
-        .expect("test payload should encrypt");
-        store
-            .put_object(legacy_key, Bytes::from_static(b"legacy payload"))
-            .await
-            .unwrap();
-        store
-            .put_object(encrypted_key, Bytes::from(encrypted.clone()))
-            .await
-            .unwrap();
-
-        let config = sample_backup_config(BackupScope::Data, 10);
-        let migration =
-            super::migrate_legacy_plaintext_backups(&config, &store, DEVELOPMENT_ENCRYPTION_KEY)
-                .await
-                .expect("retry should recognize the existing encrypted copy");
-
-        assert_eq!(migration.encrypted_copies_created, 0);
-        assert_eq!(migration.encrypted_copies_verified, 1);
-        assert_eq!(migration.plaintext_objects_deleted, 1);
-        assert_eq!(migration.plaintext_objects_retained, 0);
-        assert!(store.object_bytes(legacy_key).await.is_none());
-        assert_eq!(
-            store.object_bytes(encrypted_key).await.as_deref(),
-            Some(encrypted.as_slice())
-        );
-        assert_eq!(store.list_keys_limited("prod/", 10).await.unwrap().len(), 1);
     }
 
     #[tokio::test]
@@ -1064,7 +906,7 @@ mod tests {
 
         assert_eq!(
             first[BACKUP_ENVELOPE_MAGIC.len()],
-            BACKUP_ENVELOPE_VERSION_V2
+            BACKUP_ENVELOPE_VERSION_V3
         );
         assert_eq!(first_id, second_id);
         assert_ne!(
@@ -1085,7 +927,7 @@ mod tests {
             BackupRestoreLimits::default(),
         )
         .unwrap();
-        assert_eq!(restored.envelope_version, BACKUP_ENVELOPE_VERSION_V2);
+        assert_eq!(restored.envelope_version, BACKUP_ENVELOPE_VERSION_V3);
         assert_eq!(restored.scope(), super::BackupRestoreScope::Data);
         let expected_key_id = super::encode_key_id(&first_id);
         assert_eq!(restored.key_id.as_deref(), Some(expected_key_id.as_str()));
