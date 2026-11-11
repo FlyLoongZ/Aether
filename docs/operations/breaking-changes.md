@@ -49,6 +49,24 @@ a default.
   authentication. Legacy tokens must be reissued with explicit permissions;
   the former frozen full-permission fallback is removed.
 
+## Users
+
+- User exports use version `1.7`. Versions `1.5`, `1.6` and `1.7` are
+  importable; per-user policy fields in older payloads are ignored.
+- User imports may carry `password_hash` and API key material. Credentials are
+  validated before use (bcrypt password hash, canonical lowercase SHA-256 key
+  hash, plaintext matching the key hash) and are written as-is; payloads that
+  declare `credential_state=not_exported` while carrying credentials are
+  rejected. Payloads without credentials still import a tombstone, so the
+  account must reset its password.
+- Per-user access policies are no longer supported. User authorization is
+  derived from user groups only.
+- The `public.users` columns `allowed_providers`, `allowed_providers_mode`,
+  `allowed_api_formats`, `allowed_api_formats_mode`, `allowed_models`,
+  `allowed_models_mode`, `rate_limit`, and `rate_limit_mode` are dropped.
+- Admin user responses no longer include top-level per-user policy fields;
+  `effective_policy` remains the read-only, group-derived policy view.
+
 ## Request candidate traces
 
 - Legacy candidate trace values `tunnel`, `tunnel_affinity`, `local_tunnel`,
@@ -75,8 +93,8 @@ a default.
 ## Configuration import
 
 - Admin config exports accept only version `2.3`.
-- User exports accept `1.5` (recovery backups) and `1.6`; versions `1.3` and
-  `1.4` are rejected.
+- User exports use `1.7`; versions `1.5` and `1.6` remain importable for
+  recovery. Versions `1.3` and `1.4` are rejected.
 - Legacy OAuth provider normalization for exports `2.0`-`2.2` is removed.
 
 ## Routing
@@ -94,13 +112,32 @@ a default.
   `input_context_tokens`, the unused split cost/price fields, and
   `created_at_unix_ms`), the legacy `usage` HTTP header mirrors, and the
   settlement wallet/rate/price/timestamp mirrors are dropped from
-  `public.usage`. Fresh databases never create them; upgraded databases drop
-  them in the usage retirement backfills.
+  `public.usage`. Fresh databases drop them while replaying the retirement
+  migrations; upgraded databases drop them in the same retirement backfills.
 - `usage_billing_facts` now reads wallet, rate, price, and finalized timestamp
   fields only from `usage_settlement_snapshots`. `billing_status` remains on
   `usage` as the write-arbitration state rather than a settlement mirror.
-- The billing token/cost mirrors and `username` / `api_key_name` remain in this
-  release; the display columns are historical snapshots.
+- The deprecated billing mirrors (`input_tokens`, `output_tokens`,
+  `total_tokens`, the cache token variants, `input_cost_usd`, `output_cost_usd`,
+  `cache_creation_cost_usd`, `cache_read_cost_usd`, `total_cost_usd`, and
+  `actual_total_cost_usd`) are dropped from `public.usage`. Token and cost
+  values are read only from `usage_settlement_snapshots`. Two kinds of
+  historical row therefore display zero or empty values after the upgrade:
+  rows with **no** settlement snapshot, and rows whose snapshot exists but kept
+  `billing_*` columns `NULL` (early settlements only wrote the wallet fields).
+  The drop runs before the values could be copied into the snapshot, so both
+  cases are irreversible; the mirror columns were the last copy.
+- `username` and `api_key_name` remain as historical display snapshots so
+  audit rows stay readable after users or API keys are deleted.
+
+## Wallet
+
+- Wallet daily usage reads now use `APP_TIMEZONE` (the maintenance timezone)
+  instead of the fixed `Asia/Shanghai` calendar. Historical ledger rows written
+  under a different timezone are not rewritten, so those dates may no longer
+  appear in the current calendar view.
+- Wallet today windows, flow grouping, and zero-value today entries all use the
+  configured timezone, including DST-aware local-midnight boundaries.
 
 ## Format conversion
 

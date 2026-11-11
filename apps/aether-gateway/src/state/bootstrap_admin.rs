@@ -313,10 +313,6 @@ impl AppState {
                 username.clone(),
                 password_hash,
                 "admin".to_string(),
-                None,
-                None,
-                None,
-                None,
             )
             .await
         {
@@ -387,9 +383,6 @@ mod tests {
             ),
             "admin".to_string(),
             "local".to_string(),
-            None,
-            None,
-            None,
             true,
             false,
             Some(chrono::Utc::now()),
@@ -464,9 +457,6 @@ mod tests {
             ),
             "user".to_string(),
             "local".to_string(),
-            None,
-            None,
-            None,
             true,
             false,
             Some(chrono::Utc::now()),
