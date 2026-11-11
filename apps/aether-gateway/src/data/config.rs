@@ -1,5 +1,5 @@
-use aether_data::driver::postgres::PostgresPoolConfig;
 use aether_data::DataLayerConfig;
+use aether_data::PostgresPoolConfig;
 use std::fmt;
 
 #[derive(Clone, Default)]

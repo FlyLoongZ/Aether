@@ -74,22 +74,24 @@ async fn compensate_standalone_api_key_creation(
     api_key_id: &str,
 ) -> Result<(), GatewayError> {
     let wallet = state
-        .find_wallet(aether_data::repository::wallet::WalletLookupKey::ApiKeyId(
-            api_key_id,
-        ))
+        .find_wallet(
+            aether_data_contracts::repository::wallet::WalletLookupKey::ApiKeyId(api_key_id),
+        )
         .await?;
     if let Some(wallet) = wallet {
         let removed = state
             .delete_wallet_if_unreferenced(
                 &wallet.id,
-                aether_data::repository::wallet::WalletLookupKey::ApiKeyId(api_key_id),
+                aether_data_contracts::repository::wallet::WalletLookupKey::ApiKeyId(api_key_id),
             )
             .await?;
         if !removed
             && state
-                .find_wallet(aether_data::repository::wallet::WalletLookupKey::WalletId(
-                    &wallet.id,
-                ))
+                .find_wallet(
+                    aether_data_contracts::repository::wallet::WalletLookupKey::WalletId(
+                        &wallet.id,
+                    ),
+                )
                 .await?
                 .is_some()
         {
@@ -213,7 +215,7 @@ pub(super) async fn build_admin_create_api_key_response(
 
     let Some(created) = state
         .create_standalone_api_key(
-            aether_data::repository::auth::CreateStandaloneApiKeyRecord {
+            aether_data_contracts::repository::auth::CreateStandaloneApiKeyRecord {
                 user_id: operator_id,
                 api_key_id,
                 key_hash,
@@ -451,9 +453,9 @@ pub(super) async fn build_admin_update_api_key_response(
     }
 
     let mut wallet = state
-        .find_wallet(aether_data::repository::wallet::WalletLookupKey::ApiKeyId(
-            &api_key_id,
-        ))
+        .find_wallet(
+            aether_data_contracts::repository::wallet::WalletLookupKey::ApiKeyId(&api_key_id),
+        )
         .await?;
     if field_presence.contains("unlimited_balance") {
         if !state.has_auth_wallet_write_capability() {
@@ -488,7 +490,7 @@ pub(super) async fn build_admin_update_api_key_response(
 
     let Some(updated) = state
         .update_standalone_api_key_basic(
-            aether_data::repository::auth::UpdateStandaloneApiKeyBasicRecord {
+            aether_data_contracts::repository::auth::UpdateStandaloneApiKeyBasicRecord {
                 api_key_id: api_key_id.clone(),
                 key_encrypted: None,
                 key_encrypted_present: false,
@@ -528,9 +530,9 @@ pub(super) async fn build_admin_update_api_key_response(
 
     if wallet.is_none() {
         wallet = state
-            .find_wallet(aether_data::repository::wallet::WalletLookupKey::ApiKeyId(
-                &api_key_id,
-            ))
+            .find_wallet(
+                aether_data_contracts::repository::wallet::WalletLookupKey::ApiKeyId(&api_key_id),
+            )
             .await?;
     }
     let mut payload = build_admin_api_key_detail_payload(state, &updated, wallet.as_ref());
@@ -640,7 +642,7 @@ mod tests {
         AuthApiKeyReadRepository, AuthApiKeyWriteRepository, CreateStandaloneApiKeyRecord,
         InMemoryAuthApiKeySnapshotRepository,
     };
-    use aether_data::repository::wallet::{StoredWalletSnapshot, WalletLookupKey};
+    use aether_data_contracts::repository::wallet::{StoredWalletSnapshot, WalletLookupKey};
     use std::sync::Arc;
 
     async fn seed_standalone_key(

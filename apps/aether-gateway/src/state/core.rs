@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::sync::Mutex as StdMutex;
 use std::time::Duration;
 
-use aether_data::repository::proxy_nodes::{
+use aether_data_contracts::repository::proxy_nodes::{
     ProxyNodeManualCreateMutation, ProxyNodeManualUpdateMutation, ProxyNodeTrafficMutation,
     StoredProxyNode,
 };
@@ -950,7 +950,7 @@ impl AppState {
 
     pub(crate) async fn read_admin_system_stats(
         &self,
-    ) -> Result<aether_data::repository::system::AdminSystemStats, GatewayError> {
+    ) -> Result<aether_data_contracts::repository::system::AdminSystemStats, GatewayError> {
         self.data
             .read_admin_system_stats()
             .await
@@ -959,8 +959,9 @@ impl AppState {
 
     pub(crate) async fn purge_admin_system_data(
         &self,
-        target: aether_data::repository::system::AdminSystemPurgeTarget,
-    ) -> Result<aether_data::repository::system::AdminSystemPurgeSummary, GatewayError> {
+        target: aether_data_contracts::repository::system::AdminSystemPurgeTarget,
+    ) -> Result<aether_data_contracts::repository::system::AdminSystemPurgeSummary, GatewayError>
+    {
         let summary = self
             .data
             .purge_admin_system_data(target)
@@ -968,10 +969,10 @@ impl AppState {
             .map_err(|err| GatewayError::Internal(err.to_string()))?;
         if matches!(
             target,
-            aether_data::repository::system::AdminSystemPurgeTarget::Config
-                | aether_data::repository::system::AdminSystemPurgeTarget::Users
-                | aether_data::repository::system::AdminSystemPurgeTarget::Usage
-                | aether_data::repository::system::AdminSystemPurgeTarget::Stats
+            aether_data_contracts::repository::system::AdminSystemPurgeTarget::Config
+                | aether_data_contracts::repository::system::AdminSystemPurgeTarget::Users
+                | aether_data_contracts::repository::system::AdminSystemPurgeTarget::Usage
+                | aether_data_contracts::repository::system::AdminSystemPurgeTarget::Stats
         ) {
             self.system_config_cache.invalidate_all();
             self.invalidate_provider_routing_caches();
@@ -981,8 +982,10 @@ impl AppState {
 
     pub(crate) async fn export_admin_system_usage_aggregates(
         &self,
-    ) -> Result<aether_data::repository::system::AdminSystemUsageAggregateSnapshot, GatewayError>
-    {
+    ) -> Result<
+        aether_data_contracts::repository::system::AdminSystemUsageAggregateSnapshot,
+        GatewayError,
+    > {
         self.data
             .export_admin_system_usage_aggregates()
             .await
@@ -991,12 +994,14 @@ impl AppState {
 
     pub(crate) async fn import_admin_system_usage_aggregates(
         &self,
-        snapshot: &aether_data::repository::system::AdminSystemUsageAggregateSnapshot,
+        snapshot: &aether_data_contracts::repository::system::AdminSystemUsageAggregateSnapshot,
         user_id_map: &std::collections::BTreeMap<String, String>,
         api_key_id_map: &std::collections::BTreeMap<String, String>,
-        mode: aether_data::repository::system::AdminSystemUsageAggregateImportMode,
-    ) -> Result<aether_data::repository::system::AdminSystemUsageAggregateImportSummary, GatewayError>
-    {
+        mode: aether_data_contracts::repository::system::AdminSystemUsageAggregateImportMode,
+    ) -> Result<
+        aether_data_contracts::repository::system::AdminSystemUsageAggregateImportSummary,
+        GatewayError,
+    > {
         self.data
             .import_admin_system_usage_aggregates(snapshot, user_id_map, api_key_id_map, mode)
             .await

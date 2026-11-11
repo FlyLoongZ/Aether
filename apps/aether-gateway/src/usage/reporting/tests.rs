@@ -1073,14 +1073,15 @@ async fn submit_sync_report_deletes_gemini_file_mapping_locally_on_success() {
             "req-gemini-files-delete-123",
         ),
     ]));
-    let mut mapping = aether_data::repository::gemini_file_mappings::StoredGeminiFileMapping::new(
-        "mapping-gemini-files-delete-123".to_string(),
-        "files/delete-me".to_string(),
-        "key-reporting-tests-123".to_string(),
-        1_700_000_000,
-        1_700_172_800,
-    )
-    .expect("gemini file mapping should build");
+    let mut mapping =
+        aether_data_contracts::repository::gemini_file_mappings::StoredGeminiFileMapping::new(
+            "mapping-gemini-files-delete-123".to_string(),
+            "files/delete-me".to_string(),
+            "key-reporting-tests-123".to_string(),
+            1_700_000_000,
+            1_700_172_800,
+        )
+        .expect("gemini file mapping should build");
     mapping.user_id = Some("user-reporting-tests-123".to_string());
     let gemini_file_mapping_repository =
         Arc::new(InMemoryGeminiFileMappingRepository::seed([mapping]));
