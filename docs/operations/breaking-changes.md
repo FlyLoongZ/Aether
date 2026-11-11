@@ -27,8 +27,17 @@ a default.
   context. `AETHER_SECRET`-style business prefixes are no longer added to new
   writes.
 - Existing `aether-*-v2/v3/v4` prefixes and legacy Python-Fernet ciphertexts
-  remain readable. They are lazy-migrated only on the existing read paths that
-  already rewrite a record; there is no destructive bulk rewrite.
+  remain readable **in this release only**. Every read of a prefixed record now
+  re-seals it as a bare `aether-secret:v1` envelope and reports the record as
+  migrated, so the prefix drains on first touch instead of surviving until the
+  compatibility layer is dropped. Run `aether-gateway secrets verify` before
+  upgrading past this release: it reports any record still carrying a prefix
+  (`legacy-format`) and exits non-zero while such records exist, and
+  `aether-gateway secrets rotate` rewrites them without waiting for traffic.
+  The next release removes the prefix readers entirely; a deployment that
+  upgrades with `legacy-format` residue left will fail to read those provider
+  credentials, payment gateway keys, OAuth client secrets and proxy node
+  passwords.
 - System configuration secrets (`system_config`, SMTP, LDAP bind, Bark device
   key) are now written as `aether-secret:v1`; plaintext legacy values continue
   to migrate on read.
@@ -76,6 +85,11 @@ a default.
   declare `credential_state=not_exported` while carrying credentials are
   rejected. Payloads without credentials still import a tombstone, so the
   account must reset its password.
+- Overwrite imports no longer disable existing API keys. A user export without
+  credential material carries a tombstone hash and an `is_active` flag that says
+  nothing about the key running in this deployment, so an existing key keeps its
+  current hash and active state; only newly created keys are forced inactive
+  when their credentials were not exported.
 - Per-user access policies are no longer supported. User authorization is
   derived from user groups only.
 - The `public.users` columns `allowed_providers`, `allowed_providers_mode`,
@@ -93,11 +107,28 @@ a default.
 
 ## Video tasks
 
-- The `python-sync-report` truth-source mode and
-  `AETHER_GATEWAY_VIDEO_TASK_TRUTH_SOURCE_MODE` are removed. Video tasks always
-  use the Rust-authoritative path with local polling and reads.
-- The `aether-video-tasks-v1` encrypted file envelope is rejected. Only the v2
-  envelope is readable.
+- AI video generation support is removed. The `openai:video`, `gemini:video`, and
+  `xai:video` surfaces, `/v1/videos*`, `/openai/v1/videos*`, `/v1beta/operations*`,
+  and `:predictLongRunning` are no longer served; the admin video-task APIs,
+  `admin:video_tasks:*` permissions, and the async video-task poller are gone.
+- Migration `20261119030000_remove_video_support` drops `public.video_tasks` and
+  cleans video endpoints, provider models, billing rules/collectors, per-format
+  credential grants, and video pricing from global model configs. Management tokens
+  that only carried `admin:video_tasks:*` fall back to `admin:monitoring:read`.
+- The same migration removes the video formats from `user_groups.allowed_api_formats`
+  and deletes global models whose provider models all served video formats. Global
+  models that still have another format attached are untouched (a legacy provider
+  model row without an `api_format` also keeps its global model).
+- Deleting the video provider endpoints also deletes the `request_candidates` rows that
+  referenced them (`request_candidates_endpoint_id_fkey` is `ON DELETE CASCADE`), so
+  candidate traces for historical video requests are gone. This matches what the admin
+  endpoint delete does today. Usage rows keep their video `api_format` and cost history,
+  because the usage identity foreign keys were decoupled in
+  `20260522000000_decouple_usage_identity_foreign_keys`, and `usage.provider_endpoint_id`
+  is a denormalized attribution column that intentionally survives endpoint deletion.
+- `AETHER_GATEWAY_VIDEO_TASK_POLLER_INTERVAL_MS`,
+  `AETHER_GATEWAY_VIDEO_TASK_POLLER_BATCH_SIZE`, and
+  `AETHER_GATEWAY_VIDEO_TASK_STORE_PATH` are removed together with their CLI flags.
 
 ## Backups
 
@@ -112,8 +143,9 @@ a default.
 ## Configuration import
 
 - Admin config exports accept only version `2.3`.
-- User exports use `1.7`; versions `1.5` and `1.6` remain importable for
-  recovery. Versions `1.3` and `1.4` are rejected.
+- User exports use `1.7`; versions `1.5`, `1.6` and `1.7` are importable,
+  including payloads that carry validated user credentials. Versions `1.3` and
+  `1.4` are rejected.
 - Legacy OAuth provider normalization for exports `2.0`-`2.2` is removed.
 
 ## Local proxy fallback
@@ -187,3 +219,25 @@ a default.
   a `responses_websocket_previous_response_rejected` warning. Same-socket
   continuation keeps working.
 
+## Removed endpoints and inputs
+
+- The anonymous catalog and capability endpoints are gone:
+  `/api/public/providers`, `/api/public/models`, `/api/public/search/models`,
+  `/api/public/stats`, `/api/public/global-models`, `/api/capabilities*` and
+  `/v1/providers*` return `404 Route not found`.
+- `/api/users/me/health/v2/*`, `/api/admin/endpoints/health/v2/*`,
+  `/_gateway/health` and `/.well-known/aether/frontdoor.json` are removed; the
+  readiness probe only reports process status.
+- The one-click CLI install surface is removed: `/install/*`, `/i/*`,
+  `/install-tunnel` and the per-key install session API no longer exist.
+- `--database-driver` / `AETHER_DATABASE_DRIVER` are no longer accepted; the
+  only backend is PostgreSQL selected by `DATABASE_URL`.
+- `AETHER_GATEWAY_VIDEO_TASK_TRUTH_SOURCE_MODE` and the video task pollers are
+  gone with the video surface.
+- Admin monitoring responses no longer carry the `internal_gateway` object.
+- S3 backup restore accepts envelopes `v2` (`AETHER_GATEWAY_DATA_ENCRYPTION_KEY`
+  is **not** a restore key any more) and `v3`; `v1` files are rejected with a
+  generic envelope error. Pre-existing plaintext backup objects are no longer
+  listed or counted, so operators must clean them up explicitly.
+- `AETHER_GATEWAY_DIRECT_H2C_*` and `AETHER_GATEWAY_DIRECT_PASSTHROUGH_*` are no
+  longer read; the legacy direct passthrough stream path is removed.
