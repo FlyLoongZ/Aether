@@ -1,26 +1,15 @@
 //! Which credential channel each fixed provider type accepts, and for which api
 //! formats.
 //!
-//! This is one table because it used to be seven. The same knowledge was
-//! encoded as a Rust enum keyed by provider (`ProviderApiFormatInheritance`),
-//! as a `match` in the in-memory candidate repository, and as five inline
-//! `OR` chains inside the candidate-selection SQL. They had already drifted:
-//! `vertex_ai` and `xai` accept `api_key` credentials at the
-//! transport layer and in the candidate gate, but the inheritance enum did not
-//! list `api_key`, so a key of that kind evaluated to "serves no formats". That
-//! answer is not only wrong on a catalog page — the key create/update handlers
-//! reconcile the key's explicit `api_formats` against it, so the scope of a
-//! working key could be emptied by an unrelated provider edit.
-//!
 //! Two questions are answered from the same rows, and they must agree:
 //!
-//! - may a key of this `auth_type` inherit the provider's endpoint formats
-//!   (i.e. does the channel exist for this provider at all);
+//! - may a key of this `auth_type` inherit the provider's endpoint formats, which
+//!   asks whether the channel exists for this provider at all;
 //! - may that channel serve this api format.
 //!
-//! Everything not listed here is a non-fixed provider: any non-OAuth channel
-//! may serve any format, which is the rule the SQL's `NOT IN (...)` arm and the
-//! in-memory `_ =>` arm both encoded by hand.
+//! Everything not listed here is a non-fixed provider: any non-OAuth channel may
+//! serve any format, which the SQL's `NOT IN (...)` arm and the in-memory `_ =>`
+//! arm both encode.
 
 /// One credential channel of one fixed provider type.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -46,7 +35,6 @@ const XAI_FORMATS: &[&str] = &[
     "openai:responses",
     "openai:responses:compact",
     "openai:image",
-    "openai:video",
 ];
 const GEMINI_GENERATE_CONTENT: &[&str] = &["gemini:generate_content"];
 const VERTEX_FORMATS: &[&str] = &["gemini:generate_content", "gemini:embedding"];
@@ -108,12 +96,12 @@ pub fn provider_auth_channel(
 ///
 /// A provider outside the table never inherits: it has no fixed endpoint set to
 /// inherit from, so its keys must declare their own `api_formats`. That is a
-/// different question from [`provider_auth_channel_allows`], which asks whether
-/// a key may *serve* a format — a non-fixed provider's key may, it just has to
-/// say so itself.
+/// different question from [`provider_auth_channel_allows`], which asks whether a
+/// key may *serve* a format; a non-fixed provider's key may, it just has to say so
+/// itself.
 ///
-/// `auth_config_configured` only matters for channels the table marks as
-/// requiring configuration; other channels ignore it.
+/// `auth_config_configured` only matters for channels the table marks as requiring
+/// configuration.
 pub fn provider_accepts_auth_type(
     provider_type: &str,
     auth_type: &str,
