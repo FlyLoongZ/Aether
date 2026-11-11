@@ -1,5 +1,6 @@
 use super::*;
-use crate::repository::{users::StoredUserAuthRecord, wallet::StoredWalletSnapshot};
+use aether_data_contracts::repository::users::StoredUserAuthRecord;
+use aether_data_contracts::repository::wallet::StoredWalletSnapshot;
 
 async fn bind_in_transaction(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,

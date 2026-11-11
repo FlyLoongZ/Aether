@@ -655,11 +655,12 @@ impl AppState {
 mod tests {
     use std::sync::Arc;
 
-    use aether_data::repository::auth::{
+    use aether_data_contracts::repository::auth::{
         AuthApiKeyLookupKey, AuthApiKeyReadRepository, CreateUserApiKeyRecord,
-        InMemoryAuthApiKeySnapshotRepository, StoredAuthApiKeySnapshot,
+        StoredAuthApiKeySnapshot,
     };
     use aether_data_contracts::repository::users::StoredUserAuthRecord;
+    use aether_data_memory::auth::InMemoryAuthApiKeySnapshotRepository;
 
     use crate::data::GatewayDataState;
     use crate::AppState;

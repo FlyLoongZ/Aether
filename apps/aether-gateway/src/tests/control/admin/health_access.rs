@@ -2,14 +2,15 @@ use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use aether_crypto::encrypt_python_fernet_plaintext;
-use aether_data::repository::auth_modules::InMemoryAuthModuleReadRepository;
-use aether_data::repository::candidates::InMemoryRequestCandidateRepository;
-use aether_data::repository::management_tokens::{
-    InMemoryManagementTokenRepository, ManagementTokenListQuery, ManagementTokenReadRepository,
-};
-use aether_data::repository::provider_catalog::InMemoryProviderCatalogReadRepository;
 use aether_data_contracts::repository::candidates::RequestCandidateStatus;
+use aether_data_contracts::repository::management_tokens::{
+    ManagementTokenListQuery, ManagementTokenReadRepository,
+};
 use aether_data_contracts::repository::provider_catalog::ProviderCatalogReadRepository;
+use aether_data_memory::auth_modules::InMemoryAuthModuleReadRepository;
+use aether_data_memory::candidates::InMemoryRequestCandidateRepository;
+use aether_data_memory::management_tokens::InMemoryManagementTokenRepository;
+use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
 use axum::body::Body;
 use axum::routing::any;
 use axum::{extract::Request, Router};

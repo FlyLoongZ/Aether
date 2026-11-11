@@ -1,7 +1,6 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, RwLock};
 
-use aether_data::repository::routing_profiles::InMemoryRoutingGroupRepository;
 use aether_data_contracts::repository::candidates::RequestCandidateRepository;
 use aether_data_contracts::repository::pool_scores::PoolMemberScoreRepository;
 use aether_data_contracts::repository::quota::ProviderQuotaRepository;
@@ -9,6 +8,7 @@ use aether_data_contracts::repository::routing_profiles::{
     StoredRoutingGroup, StoredRoutingGroupBinding, StoredRoutingGroupVersion,
 };
 use aether_data_contracts::repository::usage::UsageRepository;
+use aether_data_memory::routing_profiles::InMemoryRoutingGroupRepository;
 use aether_routing_core::RoutingGroupConfig;
 
 use super::{

@@ -23,9 +23,6 @@ use crate::handlers::shared::provider_pool::{
 };
 use crate::orchestration::LocalExecutionCandidateMetadata;
 use crate::{AppState, LocalExecutionRuntimeMissDiagnostic};
-use aether_data::repository::candidate_selection::InMemoryMinimalCandidateSelectionReadRepository;
-use aether_data::repository::pool_scores::InMemoryPoolMemberScoreRepository;
-use aether_data::repository::provider_catalog::InMemoryProviderCatalogReadRepository;
 use aether_data_contracts::repository::candidate_selection::{
     StoredMinimalCandidateSelectionRow, StoredPoolKeyCandidateOrder,
 };
@@ -35,6 +32,9 @@ use aether_data_contracts::repository::pool_scores::{
 use aether_data_contracts::repository::provider_catalog::{
     StoredProviderCatalogEndpoint, StoredProviderCatalogKey, StoredProviderCatalogProvider,
 };
+use aether_data_memory::candidate_selection::InMemoryMinimalCandidateSelectionReadRepository;
+use aether_data_memory::pool_scores::InMemoryPoolMemberScoreRepository;
+use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
 use aether_pool_core::POOL_ACCOUNT_EXHAUSTED_SKIP_REASON;
 use aether_provider_pool::ProviderPoolService;
 use aether_provider_transport::snapshot::{
@@ -2007,11 +2007,11 @@ async fn pool_key_cursor_reserve_minimum_quota_filters_pages_and_sticky_hits() {
                 }
                 let reserve_reached = reserve_enabled && used_percent >= 99.0;
                 assert_eq!(
-                    returned.contains(&"key-low".to_string()),
+                    returned.iter().any(|key| key == "key-low"),
                     !reserve_reached,
                     "reserve={reserve_enabled}, sticky={sticky}, used={used_percent}"
                 );
-                assert!(returned.contains(&"key-ready".to_string()));
+                assert!(returned.iter().any(|key| key == "key-ready"));
                 if reserve_reached {
                     assert_eq!(
                         cursor

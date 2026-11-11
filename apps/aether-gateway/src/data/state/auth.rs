@@ -2732,17 +2732,16 @@ mod tests {
     use std::sync::Arc;
 
     use super::*;
-    use aether_data::repository::auth::{
-        InMemoryAuthApiKeySnapshotRepository, StoredAuthApiKeyExportRecord,
-        StoredAuthApiKeySnapshot,
+    use aether_data_contracts::repository::auth::{
+        StoredAuthApiKeyExportRecord, StoredAuthApiKeySnapshot,
     };
-    use aether_data::repository::users::{
-        InMemoryUserReadRepository, StoredUserAuthRecord, StoredUserGroup, UpsertUserGroupRecord,
-        UserReadRepository,
+    use aether_data_contracts::repository::users::{
+        StoredUserAuthRecord, StoredUserGroup, UpsertUserGroupRecord, UserReadRepository,
     };
-    use aether_data::repository::wallet::{
-        InMemoryWalletRepository, WalletLookupKey, WalletReadRepository,
-    };
+    use aether_data_contracts::repository::wallet::{WalletLookupKey, WalletReadRepository};
+    use aether_data_memory::auth::InMemoryAuthApiKeySnapshotRepository;
+    use aether_data_memory::users::InMemoryUserReadRepository;
+    use aether_data_memory::wallet::InMemoryWalletRepository;
 
     use crate::data::GatewayDataState;
 

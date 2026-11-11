@@ -1303,10 +1303,6 @@ mod tests {
     };
     use std::time::Duration;
 
-    use aether_data::repository::{
-        global_models::InMemoryGlobalModelReadRepository,
-        provider_catalog::InMemoryProviderCatalogReadRepository,
-    };
     use aether_data::DataLayerError;
     use aether_data_contracts::repository::candidate_selection::{
         MinimalCandidateSelectionReadRepository, StoredMinimalCandidateSelectionRow,
@@ -1319,6 +1315,8 @@ mod tests {
     use aether_data_contracts::repository::provider_catalog::{
         StoredProviderCatalogEndpoint, StoredProviderCatalogKey, StoredProviderCatalogProvider,
     };
+    use aether_data_memory::global_models::InMemoryGlobalModelReadRepository;
+    use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
     use async_trait::async_trait;
 
     use crate::cache::{CandidatePageCacheKey, SchedulerAffinityTarget};

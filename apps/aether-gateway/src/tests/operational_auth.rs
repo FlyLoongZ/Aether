@@ -1,9 +1,9 @@
 use std::sync::Arc;
 
-use aether_data::repository::management_tokens::{
-    InMemoryManagementTokenRepository, StoredManagementToken, StoredManagementTokenUserSummary,
-    StoredManagementTokenWithUser,
+use aether_data_contracts::repository::management_tokens::{
+    StoredManagementToken, StoredManagementTokenUserSummary, StoredManagementTokenWithUser,
 };
+use aether_data_memory::management_tokens::InMemoryManagementTokenRepository;
 use base64::Engine as _;
 use hmac::{KeyInit, Mac};
 use sha2::{Digest, Sha256};

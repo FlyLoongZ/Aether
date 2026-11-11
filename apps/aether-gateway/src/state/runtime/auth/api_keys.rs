@@ -178,11 +178,11 @@ mod tests {
     use std::collections::BTreeMap;
     use std::sync::Arc;
 
-    use aether_data::repository::auth::{
+    use aether_data_contracts::repository::auth::{
         AuthApiKeyExportSummary, AuthApiKeyLookupKey, AuthApiKeyReadRepository,
-        InMemoryAuthApiKeySnapshotRepository, StandaloneApiKeyExportListQuery,
-        StoredAuthApiKeyExportRecord, StoredAuthApiKeySnapshot,
+        StandaloneApiKeyExportListQuery, StoredAuthApiKeyExportRecord, StoredAuthApiKeySnapshot,
     };
+    use aether_data_memory::auth::InMemoryAuthApiKeySnapshotRepository;
     use async_trait::async_trait;
 
     use crate::AppState;

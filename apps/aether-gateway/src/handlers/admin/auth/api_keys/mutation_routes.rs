@@ -638,11 +638,11 @@ mod tests {
     use crate::data::GatewayDataState;
     use crate::handlers::admin::request::AdminAppState;
     use crate::state::AppState;
-    use aether_data::repository::auth::{
+    use aether_data_contracts::repository::auth::{
         AuthApiKeyReadRepository, AuthApiKeyWriteRepository, CreateStandaloneApiKeyRecord,
-        InMemoryAuthApiKeySnapshotRepository,
     };
     use aether_data_contracts::repository::wallet::{StoredWalletSnapshot, WalletLookupKey};
+    use aether_data_memory::auth::InMemoryAuthApiKeySnapshotRepository;
     use std::sync::Arc;
 
     async fn seed_standalone_key(

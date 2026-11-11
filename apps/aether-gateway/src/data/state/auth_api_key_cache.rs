@@ -283,7 +283,7 @@ impl AuthApiKeyReadRepository for CachedAuthApiKeyReadRepository {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aether_data::repository::auth::InMemoryAuthApiKeySnapshotRepository;
+    use aether_data_memory::auth::InMemoryAuthApiKeySnapshotRepository;
 
     fn sample_snapshot(api_key_id: &str, user_id: &str) -> StoredAuthApiKeySnapshot {
         StoredAuthApiKeySnapshot::new(

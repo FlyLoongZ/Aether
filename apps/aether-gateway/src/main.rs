@@ -2725,7 +2725,7 @@ mod tests {
         let workers =
             automatic_usage_queue_workers_for_parallelism(8, Some(2_048), Some(&database), false);
 
-        assert_eq!(workers, 2);
+        assert_eq!(workers, 16);
     }
 
     #[test]

@@ -1260,7 +1260,8 @@ mod tests {
     use std::sync::Arc;
     use std::time::Duration;
 
-    use aether_data::repository::users::{InMemoryUserReadRepository, UpsertUserGroupRecord};
+    use aether_data_contracts::repository::users::UpsertUserGroupRecord;
+    use aether_data_memory::users::InMemoryUserReadRepository;
 
     use crate::control::GatewayControlAuthContext;
     use crate::data::GatewayDataState;

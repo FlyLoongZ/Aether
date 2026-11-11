@@ -2765,11 +2765,12 @@ mod tests {
         STRIPE_CLIENT_SECRET_ENCRYPTED_KEY, WALLET_RECHARGE_ORDER_KIND,
     };
     use aether_crypto::DEVELOPMENT_ENCRYPTION_KEY;
-    use aether_data::repository::auth::InMemoryAuthApiKeySnapshotRepository;
-    use aether_data::repository::wallet::{
-        CreateWalletRechargeOrderInput, CreateWalletRechargeOrderOutcome, InMemoryWalletRepository,
-        StoredAdminPaymentOrder, WalletReadRepository, WalletWriteRepository,
+    use aether_data_contracts::repository::wallet::{
+        CreateWalletRechargeOrderInput, CreateWalletRechargeOrderOutcome, StoredAdminPaymentOrder,
+        WalletReadRepository, WalletWriteRepository,
     };
+    use aether_data_memory::auth::InMemoryAuthApiKeySnapshotRepository;
+    use aether_data_memory::wallet::InMemoryWalletRepository;
     use chrono::Utc;
     use serde_json::json;
     use std::sync::Arc;
