@@ -92,6 +92,19 @@ fn validate_identity_component(
 fn payment_order_stripe_secret_purpose(
     binding: &PaymentOrderStripeSecretBinding,
 ) -> Result<String, &'static str> {
+    for value in [
+        Some(binding.payment_provider.as_str()),
+        Some(binding.order_no.as_str()),
+        binding.user_id.as_deref(),
+        Some(binding.order_kind.as_str()),
+    ]
+    .into_iter()
+    .flatten()
+    {
+        if value.contains('\0') {
+            return Err("payment order Stripe secret binding contains reserved framing");
+        }
+    }
     let user_binding = match binding.user_id.as_deref() {
         Some(user_id) => format!(
             "user-id-present=1\0user-id-bytes={}\0{user_id}",
@@ -150,6 +163,7 @@ pub(crate) fn open_payment_order_stripe_client_secret(
     let (plaintext, protected, migration_required) = if SecretKey::matches_envelope(stored) {
         let opened = super::open_runtime_secret_payload_with_key_state(
             state.encryption_key(),
+            state.previous_encryption_key(),
             &purpose,
             stored,
         )
@@ -169,11 +183,10 @@ pub(crate) fn open_payment_order_stripe_client_secret(
     } else if let Some(sealed) = stored.strip_prefix(PAYMENT_ORDER_STRIPE_SECRET_ENVELOPE_V2) {
         let plaintext = open_runtime_secret_payload(state, &purpose, sealed)
             .ok_or("payment order Stripe client secret authentication failed")?;
-        (
-            plaintext,
-            stored.to_string(),
-            observed.as_bytes() != stored.as_bytes(),
-        )
+        // The wrapper only distinguished record types; the binding is already
+        // carried by the purpose. Re-seal so the wrapper drains on first read.
+        let protected = seal_payment_order_stripe_client_secret(state, binding, &plaintext)?;
+        (plaintext, protected, true)
     } else {
         if stored.starts_with(PAYMENT_ORDER_STRIPE_SECRET_ENVELOPE_FAMILY) {
             return Err("unsupported payment order Stripe client secret envelope");

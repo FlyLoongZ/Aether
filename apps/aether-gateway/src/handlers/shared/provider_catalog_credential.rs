@@ -44,6 +44,11 @@ fn provider_catalog_credential_purpose(
     if key_id.is_empty() {
         return Err("provider catalog credential key_id is empty");
     }
+    for value in [provider_id, key_id] {
+        if value.contains('\0') {
+            return Err("provider catalog credential binding contains reserved framing");
+        }
+    }
     Ok(format!(
         "{PROVIDER_CATALOG_CREDENTIAL_PURPOSE_V2}\0provider-id-bytes={}\0{provider_id}\0key-id-bytes={}\0{key_id}\0field={}",
         provider_id.len(),
@@ -78,6 +83,7 @@ pub(crate) fn open_provider_catalog_credential(
     if SecretKey::matches_envelope(stored) {
         let opened = super::open_runtime_secret_payload_with_key_state(
             state.encryption_key(),
+            state.previous_encryption_key(),
             &purpose,
             stored,
         )
@@ -112,10 +118,16 @@ pub(crate) fn open_provider_catalog_credential(
         if plaintext.contains('\0') {
             return Err("provider catalog credential contains reserved framing");
         }
+        // The outer wrapper only distinguishes record types, and the record type
+        // is already expressed by the purpose binding. Re-seal under the current
+        // format so the wrapper drains on first read instead of surviving until
+        // a later release stops reading it.
+        let protected =
+            seal_provider_catalog_credential(state, provider_id, key_id, field, &plaintext)?;
         return Ok(ProviderCatalogCredentialProjection {
             plaintext,
-            protected: stored.to_string(),
-            migration_required: false,
+            protected,
+            migration_required: true,
         });
     }
     if stored.starts_with(PROVIDER_CATALOG_CREDENTIAL_ENVELOPE_FAMILY) {
@@ -148,7 +160,7 @@ pub(crate) fn open_provider_catalog_credential(
 mod tests {
     use super::{
         open_provider_catalog_credential, seal_provider_catalog_credential,
-        ProviderCatalogCredentialField,
+        ProviderCatalogCredentialField, PROVIDER_CATALOG_CREDENTIAL_ENVELOPE_V2,
     };
     use crate::handlers::shared::{
         encrypt_catalog_secret_with_fallbacks, seal_runtime_secret_payload,
@@ -157,6 +169,60 @@ mod tests {
 
     fn state_with_encryption_key() -> AppState {
         crate::tests::support::credential_fixture_state()
+    }
+
+    #[test]
+    fn purpose_rejects_reserved_framing_in_the_binding() {
+        // The purpose is used as associated data, so a NUL inside a component
+        // could forge the framing of a different binding.
+        let state = state_with_encryption_key();
+        let error = seal_provider_catalog_credential(
+            &state,
+            "provider-1\0key-id-bytes=2\0x",
+            "key-1",
+            ProviderCatalogCredentialField::ApiKey,
+            "secret-value",
+        )
+        .expect_err("reserved framing must be rejected");
+        assert!(error.contains("reserved framing"), "{error}");
+    }
+
+    #[test]
+    fn wrapped_v2_shell_drains_on_first_read() {
+        let state = state_with_encryption_key();
+        let sealed = seal_provider_catalog_credential(
+            &state,
+            "provider-1",
+            "key-1",
+            ProviderCatalogCredentialField::ApiKey,
+            "secret-value",
+        )
+        .expect("credential should seal");
+        // The wrapper was written by 2026-09 builds and is still in deployed
+        // databases. A later release stops reading it, so a read must rewrite
+        // the record even when the current key already sealed it.
+        let wrapped = format!("{PROVIDER_CATALOG_CREDENTIAL_ENVELOPE_V2}{sealed}");
+        let opened = open_provider_catalog_credential(
+            &state,
+            "provider-1",
+            "key-1",
+            ProviderCatalogCredentialField::ApiKey,
+            &wrapped,
+        )
+        .expect("wrapped credential should open");
+        assert_eq!(opened.plaintext, "secret-value");
+        assert!(opened.migration_required, "the wrapper must drain on read");
+        assert!(opened.protected.starts_with("aether-secret:v1:"));
+
+        let reopened = open_provider_catalog_credential(
+            &state,
+            "provider-1",
+            "key-1",
+            ProviderCatalogCredentialField::ApiKey,
+            &opened.protected,
+        )
+        .expect("rewritten credential should open");
+        assert!(!reopened.migration_required);
     }
 
     #[test]
