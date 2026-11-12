@@ -22,10 +22,16 @@ impl PostgresSessionTimeouts {
     }
 
     fn apply(self, options: PgConnectOptions) -> PgConnectOptions {
-        options.options([
-            ("statement_timeout", self.statement_ms),
-            ("lock_timeout", self.lock_ms),
-        ])
+        // Pin the session zone: every aggregate bucket, expression index and
+        // `AT TIME ZONE`-less `date_trunc` in this crate assumes UTC. Without this
+        // the same query produces different buckets depending on which host ran
+        // it (`docker-compose.yml` sets `TZ: Asia/Shanghai`).
+        options
+            .options([
+                ("statement_timeout", self.statement_ms),
+                ("lock_timeout", self.lock_ms),
+            ])
+            .options([("TimeZone", "UTC")])
     }
 }
 
@@ -50,6 +56,30 @@ fn read_timeout_env(name: &str, default: u32) -> Result<u32, DataLayerError> {
             format!("{name} must contain a valid integer"),
         )),
     }
+}
+
+const BACKFILL_STATEMENT_TIMEOUT_ENV: &str =
+    "AETHER_GATEWAY_DATA_POSTGRES_BACKFILL_STATEMENT_TIMEOUT_MS";
+
+/// Bounds the statement time on a backfill connection.
+///
+/// `acquire_postgres_migration_connection` clears both timeouts because some
+/// migrations legitimately run for a long time. Backfills do not need that: a
+/// single statement that never returns holds the advisory lock and the statement
+/// itself, so a hard cap is what keeps a bad backfill from wedging the upgrade.
+pub async fn configure_postgres_backfill_connection(
+    conn: &mut sqlx::PgConnection,
+) -> Result<(), sqlx::Error> {
+    let statement_ms = read_timeout_env(BACKFILL_STATEMENT_TIMEOUT_ENV, 1_800_000)
+        .map_err(|error| sqlx::Error::Configuration(Box::new(error)))?;
+    sqlx::query(
+        "SELECT set_config('statement_timeout', $1, false), set_config('lock_timeout', $2, false)",
+    )
+    .bind(format!("{statement_ms}ms"))
+    .bind("5s")
+    .execute(conn)
+    .await?;
+    Ok(())
 }
 
 /// Migration and historical backfill connections are discarded on every exit path,
@@ -163,7 +193,11 @@ mod tests {
         .apply(sqlx::postgres::PgConnectOptions::new().options([("search_path", "audit")]));
         assert_eq!(
             options.get_options(),
-            Some("-c search_path=audit -c statement_timeout=30000 -c lock_timeout=3000")
+            // The session zone is pinned as well: every aggregate bucket in this crate
+            // assumes UTC, so it is applied to every session that gets deadlines.
+            Some(
+                "-c search_path=audit -c statement_timeout=30000 -c lock_timeout=3000 -c TimeZone=UTC"
+            )
         );
     }
 
