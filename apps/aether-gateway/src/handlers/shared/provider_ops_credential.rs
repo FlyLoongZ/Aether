@@ -226,6 +226,7 @@ pub(crate) fn open_provider_ops_credential(
     if SecretKey::matches_envelope(stored) {
         let opened = super::open_runtime_secret_payload_with_key_state(
             state.encryption_key(),
+            state.previous_encryption_key(),
             &purpose,
             stored,
         )
@@ -254,10 +255,13 @@ pub(crate) fn open_provider_ops_credential(
         if plaintext.contains('\0') {
             return Err("Provider Ops credential 包含保留分隔符");
         }
+        // The wrapper carries no cryptographic meaning: the record type is
+        // already bound by the purpose. Re-seal so it drains on first read.
+        let protected = seal_provider_ops_credential(state, binding, field, &plaintext)?;
         return Ok(ProviderOpsCredentialProjection {
             plaintext,
-            protected: stored.to_string(),
-            migration_required: false,
+            protected,
+            migration_required: true,
         });
     }
     if stored.starts_with(PROVIDER_OPS_CREDENTIAL_ENVELOPE_FAMILY) {
@@ -267,12 +271,14 @@ pub(crate) fn open_provider_ops_credential(
         return Err("Aether secret envelope 的 Provider Ops 记录绑定错误");
     }
 
-    let plaintext = if looks_like_python_fernet_ciphertext(stored) {
-        decrypt_catalog_secret_with_fallbacks(state.encryption_key(), stored)
-            .ok_or("历史 Provider Ops credential 密文无法解密")?
-    } else {
-        stored.to_string()
-    };
+    // Only authenticated ciphertext is accepted. Treating "does not look like
+    // Fernet" as plaintext turned a truncated or edited ciphertext into a usable
+    // credential and re-sealed the damage permanently.
+    if !looks_like_python_fernet_ciphertext(stored) {
+        return Err("Provider Ops credential 不是受支持的密文格式");
+    }
+    let plaintext = decrypt_catalog_secret_with_fallbacks(state.encryption_key(), stored)
+        .ok_or("历史 Provider Ops credential 密文无法解密")?;
     if plaintext.contains('\0') {
         return Err("历史 Provider Ops credential 包含保留分隔符");
     }

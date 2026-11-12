@@ -36,6 +36,13 @@ fn auth_api_key_secret_purpose(
     if key_hash.is_empty() {
         return Err("API-key secret hash is empty");
     }
+    // The purpose is the envelope's associated data: a NUL inside a component
+    // would let it forge the `field`/`*-bytes` framing of another binding.
+    for value in [user_id, api_key_id, key_hash] {
+        if value.contains('\0') {
+            return Err("API-key secret binding contains reserved framing");
+        }
+    }
     let scope = if is_standalone { "standalone" } else { "user" };
     Ok(format!(
         "{AUTH_API_KEY_SECRET_PURPOSE_V2}\0scope={scope}\0owner-bytes={}\0{user_id}\0api-key-id-bytes={}\0{api_key_id}\0hash-bytes={}\0{key_hash}\0field=key",
@@ -86,17 +93,22 @@ pub(crate) fn open_auth_api_key_secret(
     let (plaintext, protected, migration_required) = if SecretKey::matches_envelope(stored)
         || stored.starts_with(AUTH_API_KEY_SECRET_ENVELOPE_V2)
     {
-        let sealed = if SecretKey::matches_envelope(stored) {
-            stored
-        } else {
+        let wrapped = !SecretKey::matches_envelope(stored);
+        let sealed = if wrapped {
             stored
                 .strip_prefix(AUTH_API_KEY_SECRET_ENVELOPE_V2)
                 .expect("checked API-key envelope prefix")
+        } else {
+            stored
         };
-        let opened =
-            open_runtime_secret_payload_with_key_state(state.encryption_key(), &purpose, sealed)
-                .ok_or("API-key secret authentication failed")?;
-        if opened.sealed_with_current_key {
+        let opened = open_runtime_secret_payload_with_key_state(
+            state.encryption_key(),
+            state.previous_encryption_key(),
+            &purpose,
+            sealed,
+        )
+        .ok_or("API-key secret authentication failed")?;
+        if opened.sealed_with_current_key && !wrapped {
             (
                 opened.plaintext,
                 stored.to_string(),

@@ -66,6 +66,7 @@ fn seal_proxy_node_secret_v2_with_encryption_key(
 
 fn open_proxy_node_secret_v2_with_encryption_key(
     encryption_key: Option<&str>,
+    previous_encryption_key: Option<&str>,
     scope: &str,
     field: &str,
     node_id: &str,
@@ -79,7 +80,12 @@ fn open_proxy_node_secret_v2_with_encryption_key(
     } else {
         stored.strip_prefix(PROXY_NODE_SECRET_V2_PREFIX)?
     };
-    open_runtime_secret_payload_with_encryption_key(encryption_key, &purpose, sealed)
+    open_runtime_secret_payload_with_encryption_key(
+        encryption_key,
+        previous_encryption_key,
+        &purpose,
+        sealed,
+    )
 }
 
 fn incoming_proxy_node_secret_is_ciphertext(value: &str) -> bool {
@@ -88,6 +94,25 @@ fn incoming_proxy_node_secret_is_ciphertext(value: &str) -> bool {
         || value.starts_with(PROXY_NODE_SECRET_ENVELOPE_FAMILY_PREFIX)
         || value.starts_with(RUNTIME_SECRET_ENVELOPE_FAMILY_PREFIX)
         || looks_like_python_fernet_ciphertext(value)
+}
+
+/// Seals a proxy node password the way the gateway stores it.
+///
+/// Test fixtures used to write the password in clear text, which the reader
+/// accepted through a plaintext fallback. That fallback is gone (a value that is
+/// not ciphertext is now rejected), so fixtures have to store what production
+/// stores: a bare `aether-secret:v1` envelope bound to the node.
+#[cfg(test)]
+pub(crate) fn seal_proxy_node_password_for_tests(node_id: &str, plaintext: &str) -> String {
+    seal_proxy_node_secret_v2_with_encryption_key(
+        // Same fallback the runtime uses when no key is configured.
+        Some(crate::tests::DEV_FERNET_KEY),
+        PROXY_NODE_PASSWORD_SCOPE,
+        PROXY_NODE_PASSWORD_FIELD,
+        node_id,
+        plaintext,
+    )
+    .expect("proxy node password should seal for tests")
 }
 
 impl AppState {
@@ -145,16 +170,22 @@ impl AppState {
                     .unwrap_or(&observed);
                 let plaintext = open_proxy_node_secret_v2_with_encryption_key(
                     self.encryption_key(),
+                    self.previous_encryption_key(),
                     PROXY_NODE_PASSWORD_SCOPE,
                     PROXY_NODE_PASSWORD_FIELD,
                     &persistent_node_id,
                     &observed,
                 )
                 .ok_or_else(proxy_node_password_error)?;
-                if !runtime_secret_uses_previous_key(self.encryption_key(), sealed) {
+                // Re-seal below unless this is already the bare envelope sealed
+                // by the current key: a v2 wrapper must drain on first read even
+                // when the key is current, because a later release stops reading
+                // the wrapper entirely.
+                if SecretKey::matches_envelope(&observed)
+                    && !runtime_secret_uses_previous_key(self.encryption_key(), sealed)
+                {
                     return Ok(Some(plaintext));
                 }
-                // Sealed by the previous root key: re-seal below.
                 plaintext
             } else {
                 if observed_shape.starts_with(PROXY_NODE_SECRET_ENVELOPE_FAMILY_PREFIX)
@@ -164,16 +195,19 @@ impl AppState {
                 {
                     return Err(proxy_node_password_error());
                 }
-                if runtime_secret_payload_is_sealed(&observed) {
-                    open_runtime_secret_payload_with_encryption_key(
-                        self.encryption_key(),
-                        PROXY_NODE_PASSWORD_LEGACY_SECRET_PURPOSE,
-                        &observed,
-                    )
-                    .ok_or_else(proxy_node_password_error)?
-                } else {
-                    observed.clone()
+                // Anything that is neither the bound envelope nor a legacy
+                // sealed payload is rejected: "not ciphertext" used to mean
+                // "plaintext", which accepted damaged ciphertext as a password.
+                if !runtime_secret_payload_is_sealed(&observed) {
+                    return Err(proxy_node_password_error());
                 }
+                open_runtime_secret_payload_with_encryption_key(
+                    self.encryption_key(),
+                    self.previous_encryption_key(),
+                    PROXY_NODE_PASSWORD_LEGACY_SECRET_PURPOSE,
+                    &observed,
+                )
+                .ok_or_else(proxy_node_password_error)?
             };
             let encrypted = seal_proxy_node_secret_v2_with_encryption_key(
                 self.encryption_key(),
