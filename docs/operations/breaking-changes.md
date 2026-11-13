@@ -71,6 +71,12 @@ a default.
 
 ## Management tokens
 
+- Escalated admin route kinds now also cover OAuth flow starts, device
+  authorization, the OAuth import/poll task status reads, and
+  `GET /api/admin/usage/records`. Management tokens with
+  `admin:provider_oauth:write` / `admin:provider_oauth:read` or
+  `admin:usage:read` lose access to exactly those routes and need the matching
+  `:admin` permission.
 - Tokens whose `permissions` value is SQL `NULL` are rejected during
   authentication. Legacy tokens must be reissued with explicit permissions;
   the former frozen full-permission fallback is removed.
@@ -189,6 +195,25 @@ a default.
 
 ## Wallet
 
+- Wallet fields on user and API-key writes (`unlimited`, `initial_gift_usd`,
+  `limit_mode`, `unlimited_balance`) take effect only for callers that may
+  adjust wallet balances (`admin:wallets:write` or `admin:wallets:admin`).
+  A management token holding only `admin:users:write` / `admin:api_keys:write`
+  no longer creates unlimited accounts, hands out gifts, or switches a key
+  wallet to unlimited: the fields are ignored and an
+  `admin_wallet_field_ignored` warning is logged. The request itself still
+  succeeds, and local (JWT) admin sessions are unaffected.
+- `POST /api/admin/api-keys` (standalone keys) requires an explicit wallet mode:
+  `initial_balance_usd` or `unlimited_balance`. Omitting both used to create an
+  unlimited key and now fails with `400`. A key created with only
+  `initial_balance_usd` is finite.
+- `POST /api/admin/payments/redeem-codes/batches` now requires
+  `admin:payments:admin` instead of `admin:payments:write`. A redeem-code batch
+  credits `amount_usd * count` to wallets as codes are redeemed, so it is
+  treated like the other money-shaping payment routes
+  (`update_epay_gateway`, `update_payment_gateway`) rather than as a delegated
+  write. Tokens with `admin:payments:write` must be reissued with
+  `admin:payments:admin` to keep creating batches.
 - Wallet daily usage reads now use `APP_TIMEZONE` (the maintenance timezone)
   instead of the fixed `Asia/Shanghai` calendar. Historical ledger rows written
   under a different timezone are not rewritten, so those dates may no longer
