@@ -7,6 +7,7 @@ use super::shared::{
 use crate::handlers::admin::request::{AdminAppState, AdminRequestContext};
 use crate::handlers::admin::shared::{
     attach_admin_audit_response, mark_sensitive_admin_response_no_store,
+    may_adjust_wallet_balances, warn_dropped_wallet_fields,
 };
 use crate::handlers::admin::users::{
     default_admin_user_api_key_name, format_optional_unix_secs_iso8601,
@@ -51,17 +52,23 @@ fn normalize_standalone_initial_balance(
     initial_balance_usd: Option<f64>,
     unlimited_balance: Option<bool>,
 ) -> Result<(f64, bool), String> {
-    let unlimited = unlimited_balance.unwrap_or(initial_balance_usd.is_none());
-    if unlimited {
-        return Ok((0.0, true));
+    // Both fields missing used to mean "unlimited". A typo in the field name, an
+    // older front-end or a script that forgot the field then silently produced a
+    // key that spends without limit, which is the opposite of the safe default.
+    match (initial_balance_usd, unlimited_balance) {
+        (None, None) => Err(
+            "必须显式指定 initial_balance_usd（有限额度）或 unlimited_balance（无限额度）"
+                .to_string(),
+        ),
+        (_, Some(true)) => Ok((0.0, true)),
+        (Some(initial_balance_usd), _) => {
+            if !initial_balance_usd.is_finite() || initial_balance_usd <= 0.0 {
+                return Err("initial_balance_usd 必须大于 0".to_string());
+            }
+            Ok((initial_balance_usd, false))
+        }
+        (None, Some(false)) => Err("initial_balance_usd 必须大于 0".to_string()),
     }
-    let Some(initial_balance_usd) = initial_balance_usd else {
-        return Err("initial_balance_usd 必须大于 0".to_string());
-    };
-    if !initial_balance_usd.is_finite() || initial_balance_usd <= 0.0 {
-        return Err("initial_balance_usd 必须大于 0".to_string());
-    }
-    Ok((initial_balance_usd, false))
 }
 
 /// Compensate the rows created by a standalone API-key request when wallet
@@ -178,6 +185,22 @@ pub(super) async fn build_admin_create_api_key_response(
     ) {
         Ok(value) => value,
         Err(detail) => return Ok(build_admin_api_keys_bad_request_response(detail)),
+    };
+    // Both fields mint balance for the new key's wallet, so they need a wallet
+    // permission, not just `admin:api_keys:write`. A key created without one gets
+    // a finite wallet with no balance instead of failing the request.
+    let (initial_balance_usd, unlimited_balance) = if may_adjust_wallet_balances(request_context) {
+        (initial_balance_usd, unlimited_balance)
+    } else {
+        let mut dropped: Vec<&'static str> = Vec::new();
+        if payload.unlimited_balance.is_some() || unlimited_balance {
+            dropped.push("unlimited_balance");
+        }
+        if payload.initial_balance_usd.is_some() {
+            dropped.push("initial_balance_usd");
+        }
+        warn_dropped_wallet_fields(request_context, "create_api_key", None, &dropped);
+        (0.0, false)
     };
     let expires_at_unix_secs =
         match parse_standalone_api_key_expires_at(payload.expires_at.as_deref()) {
@@ -457,7 +480,17 @@ pub(super) async fn build_admin_update_api_key_response(
             aether_data_contracts::repository::wallet::WalletLookupKey::ApiKeyId(&api_key_id),
         )
         .await?;
-    if field_presence.contains("unlimited_balance") {
+    let wants_wallet_limit_change =
+        field_presence.contains("unlimited_balance") && may_adjust_wallet_balances(request_context);
+    if field_presence.contains("unlimited_balance") && !wants_wallet_limit_change {
+        warn_dropped_wallet_fields(
+            request_context,
+            "update_api_key",
+            Some(&api_key_id),
+            &["unlimited_balance"],
+        );
+    }
+    if wants_wallet_limit_change {
         if !state.has_auth_wallet_write_capability() {
             return Ok(build_admin_api_keys_data_unavailable_response());
         }
@@ -692,6 +725,28 @@ mod tests {
             1,
         )
         .expect("wallet should build")
+    }
+
+    #[test]
+    fn standalone_key_creation_requires_an_explicit_wallet_mode() {
+        use super::normalize_standalone_initial_balance;
+
+        // The regression: both fields absent used to mean "unlimited", so a typo
+        // or an old client silently created a key without spending limits.
+        assert!(normalize_standalone_initial_balance(None, None).is_err());
+
+        assert_eq!(
+            normalize_standalone_initial_balance(Some(12.5), None).expect("funded key"),
+            (12.5, false)
+        );
+        assert_eq!(
+            normalize_standalone_initial_balance(None, Some(true)).expect("unlimited key"),
+            (0.0, true)
+        );
+        // Asking for a finite wallet without saying how much is still nonsense.
+        assert!(normalize_standalone_initial_balance(None, Some(false)).is_err());
+        assert!(normalize_standalone_initial_balance(Some(0.0), None).is_err());
+        assert!(normalize_standalone_initial_balance(Some(f64::INFINITY), None).is_err());
     }
 
     #[tokio::test]
