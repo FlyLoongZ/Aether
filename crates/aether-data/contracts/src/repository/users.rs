@@ -1,4 +1,4 @@
-use aether_cache::{optional_strings_weight, value_weight, CacheWeight};
+use aether_contracts::cache_weight::{optional_strings_weight, value_weight, CacheWeight};
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use serde_json::Value;

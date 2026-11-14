@@ -1,32 +1,22 @@
 //! Whole-table snapshots with coalesced reloads.
 
 use crate::once_map::{OnceMap, OnceMapError};
-use crate::weight::CacheWeight;
+use aether_contracts::cache_weight::CacheWeight;
 use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
 
 /// One version of a whole-table read.
 ///
-/// Callers get an `Arc` to the current version and a version is replaced as a
-/// unit, so a read can never see half of one configuration and half of another.
+/// Callers get an `Arc` to the current version and a version is replaced as a unit, so a read
+/// can never see half of one configuration and half of another.
 ///
-/// The implementation is a [`OnceMap`] with a single key, on purpose: it already
-/// provides everything a snapshot needs and that a hand-written version kept
-/// getting wrong.
-///
-/// - **An invalidation outlives an older load.** A load that started before
-///   `invalidate` (or `store`) carries the generation it started under, so its
-///   result is handed to its own caller but never installed. A write can no
-///   longer be followed by the pre-write table appearing with a fresh
-///   timestamp.
-/// - **Reloads are coalesced, failures included.** Concurrent misses share one
-///   loader run and its outcome, so a backend outage costs one attempt per wave
-///   instead of one attempt per caller.
-/// - **A load is bounded.** [`Snapshot::with_load_timeout`] turns a hung loader
-///   into a bounded failure instead of a lock everyone queues behind.
-/// - **A failed reload keeps the previous version.** Only a successful load
-///   replaces the stored one.
+/// The implementation is a [`OnceMap`] with a single key, which already provides what a
+/// snapshot needs: an invalidation outlives an older load, because a load carries the
+/// generation it started under and its result is never installed; reloads are coalesced,
+/// failures included, so a backend outage costs one attempt per wave instead of one per
+/// caller; a load is bounded by [`Snapshot::with_load_timeout`]; and a failed reload keeps the
+/// previous version.
 pub struct Snapshot<T, E> {
     inner: OnceMap<(), T, E>,
 }

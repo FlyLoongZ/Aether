@@ -1,4 +1,4 @@
-use aether_cache::{value_weight, CacheWeight};
+use aether_contracts::cache_weight::{value_weight, CacheWeight};
 use async_trait::async_trait;
 
 const WALLET_REDACTED_DEBUG_VALUE: &str = "[REDACTED]";
