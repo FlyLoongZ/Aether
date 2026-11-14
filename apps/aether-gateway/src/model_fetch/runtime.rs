@@ -388,19 +388,27 @@ async fn fetch_and_persist_key_models(
                     "gateway model fetch transport snapshot unavailable"
                 );
             }
-            Err(error) if is_nonfatal_legacy_credential_error(&error) => {
-                skipped_invalid_credential = true;
-                warn!(
-                    event_name = "model_fetch_skipped_invalid_credential",
-                    log_type = "ops",
-                    provider_id = %target.provider.id,
-                    endpoint_id = %endpoint.id,
-                    key_id = %target.key.id,
-                    reason = "invalid_stored_credential",
-                    "gateway skipped model fetch for an invalid stored credential"
-                );
+            Err(error) => {
+                // The port returns the cross-crate contract; the fetcher is the
+                // boundary that turns it back into a `GatewayError`, so the
+                // legacy-credential classification below keeps working on the
+                // richer type.
+                let error: GatewayError = error.into();
+                if is_nonfatal_legacy_credential_error(&error) {
+                    skipped_invalid_credential = true;
+                    warn!(
+                        event_name = "model_fetch_skipped_invalid_credential",
+                        log_type = "ops",
+                        provider_id = %target.provider.id,
+                        endpoint_id = %endpoint.id,
+                        key_id = %target.key.id,
+                        reason = "invalid_stored_credential",
+                        "gateway skipped model fetch for an invalid stored credential"
+                    );
+                } else {
+                    return Err(error);
+                }
             }
-            Err(error) => return Err(error),
         }
     }
 
@@ -880,14 +888,14 @@ mod tests {
         async fn list_provider_catalog_providers(
             &self,
             _active_only: bool,
-        ) -> Result<Vec<StoredProviderCatalogProvider>, GatewayError> {
+        ) -> Result<Vec<StoredProviderCatalogProvider>, aether_contracts::ContractError> {
             Ok(self.providers.as_ref().clone())
         }
 
         async fn list_provider_catalog_endpoints_by_provider_ids(
             &self,
             provider_ids: &[String],
-        ) -> Result<Vec<StoredProviderCatalogEndpoint>, GatewayError> {
+        ) -> Result<Vec<StoredProviderCatalogEndpoint>, aether_contracts::ContractError> {
             Ok(self
                 .endpoints
                 .iter()
@@ -905,13 +913,14 @@ mod tests {
             provider_id: &str,
             endpoint_id: &str,
             key_id: &str,
-        ) -> Result<Option<GatewayProviderTransportSnapshot>, GatewayError> {
+        ) -> Result<Option<GatewayProviderTransportSnapshot>, aether_contracts::ContractError>
+        {
             if let Some(error) = self.transport_errors.get(&(
                 provider_id.to_string(),
                 endpoint_id.to_string(),
                 key_id.to_string(),
             )) {
-                return Err(GatewayError::Internal(error.clone()));
+                return Err(aether_contracts::ContractError::Internal(error.clone()));
             }
             Ok(self
                 .transports
@@ -930,10 +939,12 @@ mod tests {
             last_models_fetch_at_unix_secs: Option<u64>,
             last_models_fetch_error: Option<&str>,
             updated_at_unix_secs: Option<u64>,
-        ) -> Result<(), GatewayError> {
+        ) -> Result<(), aether_contracts::ContractError> {
             let mut keys = self.keys.lock().expect("keys mutex");
             let Some(key) = keys.iter_mut().find(|item| item.id == key_id) else {
-                return Err(GatewayError::Internal("key not found".to_string()));
+                return Err(aether_contracts::ContractError::Internal(
+                    "key not found".to_string(),
+                ));
             };
             key.allowed_models = allowed_models.cloned();
             key.last_models_fetch_at_unix_secs = last_models_fetch_at_unix_secs;
@@ -949,10 +960,12 @@ mod tests {
             last_models_fetch_at_unix_secs: u64,
             upstream_metadata_updates: &[ProviderCatalogUpstreamMetadataNamespaceUpdate],
             updated_at_unix_secs: Option<u64>,
-        ) -> Result<(), GatewayError> {
+        ) -> Result<(), aether_contracts::ContractError> {
             let mut keys = self.keys.lock().expect("keys mutex");
             let Some(key) = keys.iter_mut().find(|key| key.id == key_id) else {
-                return Err(GatewayError::Internal("key not found".to_string()));
+                return Err(aether_contracts::ContractError::Internal(
+                    "key not found".to_string(),
+                ));
             };
             key.allowed_models = allowed_models.cloned();
             key.last_models_fetch_at_unix_secs = Some(last_models_fetch_at_unix_secs);

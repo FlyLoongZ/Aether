@@ -212,10 +212,9 @@ impl<'a> AdminAppState<'a> {
         &self,
         key_id: &str,
     ) -> Result<bool, GatewayError> {
-        crate::oauth::ProviderOAuthRepository::clear_provider_catalog_key_oauth_invalid_marker(
-            self, key_id,
-        )
-        .await
+        self.app()
+            .clear_provider_catalog_key_oauth_invalid_marker(key_id)
+            .await
     }
 
     pub(crate) async fn force_local_oauth_refresh_entry(
@@ -223,8 +222,7 @@ impl<'a> AdminAppState<'a> {
         transport: &AdminGatewayProviderTransportSnapshot,
     ) -> Result<Option<crate::provider_transport::CachedOAuthEntry>, AdminLocalOAuthRefreshError>
     {
-        crate::oauth::ProviderOAuthRepository::force_local_oauth_refresh_entry(self, transport)
-            .await
+        self.app().force_local_oauth_refresh_entry(transport).await
     }
 
     pub(crate) async fn save_provider_oauth_state(
@@ -585,7 +583,7 @@ impl<'a> AdminAppState<'a> {
         Option<aether_data_contracts::repository::provider_catalog::StoredProviderCatalogKey>,
         String,
     > {
-        crate::oauth::ProviderOAuthRepository::find_duplicate_provider_oauth_key(
+        crate::admin_api::find_duplicate_provider_oauth_key(
             self,
             provider_id,
             auth_config,
@@ -608,7 +606,7 @@ impl<'a> AdminAppState<'a> {
         Option<aether_data_contracts::repository::provider_catalog::StoredProviderCatalogKey>,
         GatewayError,
     > {
-        crate::oauth::ProviderOAuthRepository::create_provider_oauth_catalog_key(
+        crate::admin_api::create_provider_oauth_catalog_key(
             self,
             provider_id,
             provider_type,
@@ -635,7 +633,7 @@ impl<'a> AdminAppState<'a> {
         Option<aether_data_contracts::repository::provider_catalog::StoredProviderCatalogKey>,
         GatewayError,
     > {
-        crate::oauth::ProviderOAuthRepository::update_existing_provider_oauth_catalog_key(
+        crate::admin_api::update_existing_provider_oauth_catalog_key(
             self,
             existing_key,
             provider_type,
@@ -654,7 +652,7 @@ impl<'a> AdminAppState<'a> {
         key_id: &str,
         proxy_override: Option<&ProxySnapshot>,
     ) -> Result<(bool, Option<String>), GatewayError> {
-        crate::oauth::ProviderOAuthRepository::refresh_provider_oauth_account_state_after_update(
+        crate::admin_api::refresh_provider_oauth_account_state_after_update(
             self,
             provider,
             key_id,

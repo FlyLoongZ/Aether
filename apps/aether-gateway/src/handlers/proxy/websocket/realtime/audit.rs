@@ -46,7 +46,7 @@ impl RealtimeSessionAudit {
         let request_id = self.plan.request_id.clone();
         let event = self.build_terminal_event(terminal);
         let usage_runtime = std::sync::Arc::clone(&state.usage_runtime);
-        let usage_data = std::sync::Arc::clone(state.usage_lifecycle_data_state());
+        let usage_data = state.usage_runtime_access();
         let task = tokio::spawn(async move {
             usage_runtime
                 .record_terminal_event_direct(usage_data.as_ref(), event)

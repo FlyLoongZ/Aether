@@ -221,7 +221,43 @@ pub(crate) enum GatewayError {
     Internal(String),
 }
 
+/// Boundary conversion for crates that were extracted out of this binary.
+///
+/// Extracted crates return [`aether_contracts::ContractError`] because they
+/// cannot name `GatewayError`. Converting once here keeps every existing
+/// `GatewayError` call site untouched. The reverse direction is not provided:
+/// writing it here would be legal, but it would invite the crates to model their
+/// errors after the app's classification.
+impl From<aether_contracts::ContractError> for GatewayError {
+    fn from(error: aether_contracts::ContractError) -> Self {
+        match error {
+            aether_contracts::ContractError::Client { status, message } => Self::Client {
+                status: StatusCode::from_u16(status).unwrap_or(StatusCode::BAD_REQUEST),
+                message,
+            },
+            aether_contracts::ContractError::Internal(message) => Self::Internal(message),
+        }
+    }
+}
+
 impl GatewayError {
+    /// Narrow this error to the cross-crate contract.
+    ///
+    /// Used at the boundary of every crate that was extracted out of this
+    /// binary: the crate returns `ContractError`, the app converts once here.
+    /// The reverse conversion (`ContractError -> GatewayError`) is implemented
+    /// as `From` because it is the direction the app is allowed to take.
+    pub(crate) fn into_contract_error(self) -> aether_contracts::ContractError {
+        match self {
+            Self::Client { status, message } => aether_contracts::ContractError::Client {
+                status: status.as_u16(),
+                message,
+            },
+            Self::Internal(message) => aether_contracts::ContractError::Internal(message),
+            other => aether_contracts::ContractError::Internal(other.into_message()),
+        }
+    }
+
     pub(crate) fn into_message(self) -> String {
         match self {
             Self::UpstreamUnavailable { message, .. }

@@ -6,8 +6,8 @@ pub(crate) use crate::handlers::admin::{
     provider_type_supports_quota_refresh, reconcile_admin_fixed_provider_template_endpoints,
     refresh_provider_oauth_account_state_after_update, refresh_provider_pool_quota_locally,
     store_admin_provider_ops_balance_cache, update_existing_provider_oauth_catalog_key,
-    AdminAppState, AdminGatewayProviderTransportSnapshot, AdminLocalOAuthRefreshError,
-    AdminRouteRequest, AdminStatsTimeRange, AdminSystemImportLockError, SystemExportMode,
+    AdminAppState, AdminRouteRequest, AdminStatsTimeRange, AdminSystemImportLockError,
+    SystemExportMode,
 };
 
 #[cfg(test)]

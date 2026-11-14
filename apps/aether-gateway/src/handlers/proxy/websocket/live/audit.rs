@@ -500,7 +500,7 @@ async fn persist_live_audit_event(
     }
     let request_id = event.request_id.clone();
     let usage_runtime = std::sync::Arc::clone(&state.usage_runtime);
-    let usage_data = std::sync::Arc::clone(state.usage_lifecycle_data_state());
+    let usage_data = state.usage_runtime_access();
     let write_request_id = request_id.clone();
     let usage_producer = usage_runtime.track_producer();
     let task = tokio::spawn(async move {
@@ -567,7 +567,7 @@ fn spawn_live_audit_event_detached(state: &AppState, event: UsageEvent, audit_sc
         return;
     };
     let usage_runtime = std::sync::Arc::clone(&state.usage_runtime);
-    let usage_data = std::sync::Arc::clone(state.usage_lifecycle_data_state());
+    let usage_data = state.usage_runtime_access();
     let usage_producer = usage_runtime.track_producer();
     runtime.spawn(async move {
         let _usage_producer = usage_producer;

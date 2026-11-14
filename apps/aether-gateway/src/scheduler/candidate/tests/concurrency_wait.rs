@@ -159,7 +159,7 @@ impl SchedulerRuntimeState for CountingState {
     async fn read_provider_quota_snapshot(
         &self,
         _provider_id: &str,
-    ) -> Result<Option<StoredProviderQuotaSnapshot>, GatewayError> {
+    ) -> Result<Option<StoredProviderQuotaSnapshot>, aether_contracts::ContractError> {
         self.quota_reads.fetch_add(1, Ordering::SeqCst);
         Ok(None)
     }
@@ -167,7 +167,7 @@ impl SchedulerRuntimeState for CountingState {
     async fn read_provider_catalog_providers_by_ids(
         &self,
         provider_ids: &[String],
-    ) -> Result<Vec<StoredProviderCatalogProvider>, GatewayError> {
+    ) -> Result<Vec<StoredProviderCatalogProvider>, aether_contracts::ContractError> {
         self.provider_reads.fetch_add(1, Ordering::SeqCst);
         Ok(provider_ids
             .iter()
@@ -178,7 +178,7 @@ impl SchedulerRuntimeState for CountingState {
     async fn read_provider_catalog_keys_by_ids(
         &self,
         _key_ids: &[String],
-    ) -> Result<Vec<StoredProviderCatalogKey>, GatewayError> {
+    ) -> Result<Vec<StoredProviderCatalogKey>, aether_contracts::ContractError> {
         self.key_reads.fetch_add(1, Ordering::SeqCst);
         Ok(Vec::new())
     }
@@ -186,7 +186,7 @@ impl SchedulerRuntimeState for CountingState {
     async fn read_recent_request_candidates(
         &self,
         limit: usize,
-    ) -> Result<Vec<StoredRequestCandidate>, GatewayError> {
+    ) -> Result<Vec<StoredRequestCandidate>, aether_contracts::ContractError> {
         assert_eq!(
             limit, 128,
             "polls must use the same sample as full selection"
@@ -199,7 +199,7 @@ impl SchedulerRuntimeState for CountingState {
             .pop_front()
             .unwrap_or(RecentReadAction::Keep);
         if matches!(action, RecentReadAction::Fail) {
-            return Err(GatewayError::Internal(
+            return Err(aether_contracts::ContractError::Internal(
                 "recent candidates failed".to_string(),
             ));
         }

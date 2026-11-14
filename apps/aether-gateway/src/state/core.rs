@@ -624,6 +624,16 @@ impl AppState {
         &self.data
     }
 
+    /// The usage lifecycle view of the data layer, narrowed to the trait the
+    /// usage runtime actually needs.
+    ///
+    /// Callers that only record usage events should take this instead of
+    /// [`Self::usage_lifecycle_data_state`]: it keeps the whole repository
+    /// surface out of the HTTP layers (notably the proxy/websocket tree).
+    pub(crate) fn usage_runtime_access(&self) -> Arc<dyn aether_usage_runtime::UsageRuntimeAccess> {
+        self.data.clone()
+    }
+
     pub fn with_frontdoor_cors_config(mut self, config: FrontdoorCorsConfig) -> Self {
         self.frontdoor_cors = Some(Arc::new(config));
         self
