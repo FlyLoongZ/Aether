@@ -1,6 +1,5 @@
 mod http_executor;
 mod identity_repo;
-mod provider_repo;
 mod proxy;
 mod state_store;
 
@@ -11,7 +10,6 @@ pub(crate) use identity_repo::{
     list_identity_oauth_links, lock_identity_oauth_mutation, resolve_identity_oauth_login_user,
     unbind_identity_oauth, IdentityOAuthAccountError,
 };
-pub(crate) use provider_repo::ProviderOAuthRepository;
 pub(crate) use proxy::{
     resolve_identity_oauth_network_context, resolve_provider_oauth_operation_proxy_snapshot,
 };

@@ -241,6 +241,22 @@ impl CodexCatalogRuntime for AppState {
         self.runtime_state.as_ref()
     }
 
+    /// `cfg(test)` is correct **here**: this crate is the one under test, so the
+    /// flag is set for its own test targets. The catalog implementation cannot
+    /// do this itself — it is a dependency, and dependencies are always compiled
+    /// without `cfg(test)`. That asymmetry is exactly why the timings are
+    /// injected instead of being constants gated on `cfg(test)`.
+    fn codex_catalog_timings(&self) -> aether_model_fetch::CodexCatalogTimings {
+        #[cfg(test)]
+        {
+            aether_model_fetch::CodexCatalogTimings::for_tests()
+        }
+        #[cfg(not(test))]
+        {
+            aether_model_fetch::CodexCatalogTimings::default()
+        }
+    }
+
     async fn read_codex_catalog_transport_snapshot(
         &self,
         provider_id: &str,
@@ -303,35 +319,39 @@ impl ModelFetchRuntimeState for AppState {
     async fn list_provider_catalog_providers(
         &self,
         active_only: bool,
-    ) -> Result<Vec<StoredProviderCatalogProvider>, GatewayError> {
-        AppState::list_provider_catalog_providers(self, active_only).await
+    ) -> Result<Vec<StoredProviderCatalogProvider>, aether_contracts::ContractError> {
+        AppState::list_provider_catalog_providers(self, active_only)
+            .await
+            .map_err(GatewayError::into_contract_error)
     }
 
     async fn list_provider_catalog_providers_for_model_fetch(
         &self,
         active_only: bool,
-    ) -> Result<Vec<StoredProviderCatalogProvider>, GatewayError> {
+    ) -> Result<Vec<StoredProviderCatalogProvider>, aether_contracts::ContractError> {
         self.data
             .list_provider_catalog_providers(active_only)
             .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
+            .map_err(|err| aether_contracts::ContractError::Internal(err.to_string()))
     }
 
     async fn list_provider_catalog_endpoints_by_provider_ids(
         &self,
         provider_ids: &[String],
-    ) -> Result<Vec<StoredProviderCatalogEndpoint>, GatewayError> {
-        AppState::list_provider_catalog_endpoints_by_provider_ids(self, provider_ids).await
+    ) -> Result<Vec<StoredProviderCatalogEndpoint>, aether_contracts::ContractError> {
+        AppState::list_provider_catalog_endpoints_by_provider_ids(self, provider_ids)
+            .await
+            .map_err(GatewayError::into_contract_error)
     }
 
     async fn list_provider_catalog_endpoints_for_model_fetch(
         &self,
         provider_ids: &[String],
-    ) -> Result<Vec<StoredProviderCatalogEndpoint>, GatewayError> {
+    ) -> Result<Vec<StoredProviderCatalogEndpoint>, aether_contracts::ContractError> {
         self.data
             .list_provider_catalog_endpoints_by_provider_ids(provider_ids)
             .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
+            .map_err(|err| aether_contracts::ContractError::Internal(err.to_string()))
     }
 
     async fn list_provider_catalog_keys_for_model_fetch(
@@ -349,8 +369,10 @@ impl ModelFetchRuntimeState for AppState {
         provider_id: &str,
         endpoint_id: &str,
         key_id: &str,
-    ) -> Result<Option<GatewayProviderTransportSnapshot>, GatewayError> {
-        AppState::read_provider_transport_snapshot(self, provider_id, endpoint_id, key_id).await
+    ) -> Result<Option<GatewayProviderTransportSnapshot>, aether_contracts::ContractError> {
+        AppState::read_provider_transport_snapshot(self, provider_id, endpoint_id, key_id)
+            .await
+            .map_err(GatewayError::into_contract_error)
     }
 
     async fn read_recent_codex_catalog_client_version(
@@ -370,7 +392,7 @@ impl ModelFetchRuntimeState for AppState {
         last_models_fetch_at_unix_secs: Option<u64>,
         last_models_fetch_error: Option<&str>,
         updated_at_unix_secs: Option<u64>,
-    ) -> Result<(), GatewayError> {
+    ) -> Result<(), aether_contracts::ContractError> {
         AppState::update_provider_catalog_key_model_fetch_state(
             self,
             key_id,
@@ -379,7 +401,8 @@ impl ModelFetchRuntimeState for AppState {
             last_models_fetch_error,
             updated_at_unix_secs,
         )
-        .await?;
+        .await
+        .map_err(GatewayError::into_contract_error)?;
         Ok(())
     }
 
@@ -390,7 +413,7 @@ impl ModelFetchRuntimeState for AppState {
         last_models_fetch_at_unix_secs: u64,
         upstream_metadata_updates: &[ProviderCatalogUpstreamMetadataNamespaceUpdate],
         updated_at_unix_secs: Option<u64>,
-    ) -> Result<(), GatewayError> {
+    ) -> Result<(), aether_contracts::ContractError> {
         AppState::update_provider_catalog_key_model_fetch_success(
             self,
             key_id,
@@ -399,7 +422,8 @@ impl ModelFetchRuntimeState for AppState {
             upstream_metadata_updates,
             updated_at_unix_secs,
         )
-        .await?;
+        .await
+        .map_err(GatewayError::into_contract_error)?;
         Ok(())
     }
 
@@ -552,29 +576,37 @@ impl SchedulerRuntimeState for AppState {
     async fn read_provider_quota_snapshot(
         &self,
         provider_id: &str,
-    ) -> Result<Option<StoredProviderQuotaSnapshot>, GatewayError> {
-        AppState::read_provider_quota_snapshot(self, provider_id).await
+    ) -> Result<Option<StoredProviderQuotaSnapshot>, aether_contracts::ContractError> {
+        AppState::read_provider_quota_snapshot(self, provider_id)
+            .await
+            .map_err(GatewayError::into_contract_error)
     }
 
     async fn read_provider_catalog_providers_by_ids(
         &self,
         provider_ids: &[String],
-    ) -> Result<Vec<StoredProviderCatalogProvider>, GatewayError> {
-        AppState::read_provider_catalog_providers_by_ids(self, provider_ids).await
+    ) -> Result<Vec<StoredProviderCatalogProvider>, aether_contracts::ContractError> {
+        AppState::read_provider_catalog_providers_by_ids(self, provider_ids)
+            .await
+            .map_err(GatewayError::into_contract_error)
     }
 
     async fn read_provider_catalog_keys_by_ids(
         &self,
         key_ids: &[String],
-    ) -> Result<Vec<StoredProviderCatalogKey>, GatewayError> {
-        AppState::read_provider_catalog_keys_by_ids(self, key_ids).await
+    ) -> Result<Vec<StoredProviderCatalogKey>, aether_contracts::ContractError> {
+        AppState::read_provider_catalog_keys_by_ids(self, key_ids)
+            .await
+            .map_err(GatewayError::into_contract_error)
     }
 
     async fn read_recent_request_candidates(
         &self,
         limit: usize,
-    ) -> Result<Vec<StoredRequestCandidate>, GatewayError> {
-        AppState::read_recent_runtime_request_candidates(self, limit).await
+    ) -> Result<Vec<StoredRequestCandidate>, aether_contracts::ContractError> {
+        AppState::read_recent_runtime_request_candidates(self, limit)
+            .await
+            .map_err(GatewayError::into_contract_error)
     }
 
     fn provider_key_rpm_reset_at(&self, key_id: &str, now_unix_secs: u64) -> Option<u64> {
