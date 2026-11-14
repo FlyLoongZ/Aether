@@ -1,4 +1,9 @@
 //! Heap accounting for cache values.
+//!
+//! Living in the contracts layer keeps [`CacheWeight`] available to every crate
+//! that defines a cacheable value without making those crates depend on the
+//! cache implementation. `aether-cache` re-exports this module so existing
+//! `aether_cache::CacheWeight` paths keep working.
 
 /// Approximate heap footprint of a value, including buffers it owns.
 ///

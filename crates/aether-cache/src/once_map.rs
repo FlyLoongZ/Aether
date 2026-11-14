@@ -2,7 +2,7 @@
 
 use crate::budget::CacheBudget;
 use crate::housekeeper::{Housekeeping, Progress, REAP_BATCH};
-use crate::weight::CacheWeight;
+use aether_contracts::cache_weight::CacheWeight;
 use std::borrow::Borrow;
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::future::Future;
@@ -146,27 +146,21 @@ const MAX_EVICTIONS_PER_INSERT: usize = 32;
 
 /// Keyed cache with request coalescing and write-through invalidation.
 ///
-/// A hit returns `Arc<V>`, so reads never clone the value. A miss is served by
-/// exactly one caller running the loader; the rest wait and share the result.
+/// A hit returns `Arc<V>`, so reads never clone the value. A miss is served by exactly one
+/// caller running the loader; the rest wait and share the result.
+/// Every operation takes its window from the call site, and an entry's own window is a ceiling
+/// on its life: a read sees the entry while it is younger than both the reader's window and the
+/// window it was written with. Retention is also bounded by `capacity_bytes` and, when one is
+/// installed, by a shared [`CacheBudget`].
 ///
-/// Every operation takes its window from the call site, and an entry's own
-/// window is a ceiling on its life: a read sees the entry while it is younger
-/// than both the reader's window and the window it was written with. Retention
-/// is additionally bounded by `capacity_bytes` and, when one is installed, by a
-/// shared [`CacheBudget`].
+/// Reclamation happens on write, so the hot path never pays for a timer: entries are indexed by
+/// their own deadline, so a write drops what has passed without scanning the table. A cache
+/// nobody writes to any more is reclaimed by the process-wide housekeeper
+/// ([`start_housekeeper`](crate::start_housekeeper)) or by [`OnceMap::run_pending_tasks`].
 ///
-/// Reclamation happens on write, so the hot path never pays for a timer: entries
-/// are indexed by their own deadline, which means a write drops what has passed
-/// without scanning the table and no live entry can hide an expired one behind
-/// it. The one case a write cannot cover is a cache nobody writes to any more,
-/// so every map also registers with the process-wide housekeeper
-/// ([`start_housekeeper`](crate::start_housekeeper)) that reclaims it while it
-/// sits idle, and [`OnceMap::run_pending_tasks`] does the same on demand.
-///
-/// Flights are coalesced per `(key, load kind)`, never per key alone: a caller
-/// only joins a load that promises the same thing it does. [`OnceMap::reload`]
-/// therefore never inherits the result of a [`OnceMap::get_or_load`], and the
-/// cold load's `None` can never stand in for an authoritative answer.
+/// Flights are coalesced per `(key, load kind)`, never per key alone: [`OnceMap::reload`] never
+/// inherits the result of a [`OnceMap::get_or_load`], and the cold load's `None` can never stand
+/// in for an authoritative answer.
 pub struct OnceMap<K, V, E> {
     inner: Arc<Inner<K, V, E>>,
 }
@@ -230,19 +224,17 @@ struct Store<K, V> {
     entries: HashMap<K, Entry<V>>,
     /// Keys dropped by an application write or an invalidation.
     ///
-    /// A tombstone keeps the key's generation alive while a load could still
-    /// publish under it, so a load that started before the mutation cannot
-    /// repopulate the key. Once no load is in flight the tombstone is swept.
+    /// A tombstone keeps the key's generation alive while a load could still publish
+    /// under it, so a load that started before the mutation cannot repopulate the
+    /// key. Once no load is in flight the tombstone is swept.
     tombstones: HashMap<K, Tombstone>,
-    /// Every live entry, ordered by `(deadline, seq)` in nanoseconds since
-    /// `base`.
+    /// Every live entry, ordered by `(deadline, seq)` in nanoseconds since `base`.
     ///
-    /// The index is deadline-ordered rather than insertion-ordered for two
-    /// reasons: a long window can no longer keep an already-expired neighbour
-    /// resident, and the write path then knows exactly which entries have to go
-    /// without walking the table. `seq` identifies the entry that owns the
-    /// node, and a node is removed together with its entry, so the index cannot
-    /// drift away from `entries`.
+    /// The index is deadline-ordered rather than insertion-ordered so a long window
+    /// cannot keep an already-expired neighbour resident, and so the write path knows
+    /// which entries have to go without walking the table. `seq` identifies the entry
+    /// that owns the node, and a node is removed together with its entry, so the
+    /// index cannot drift away from `entries`.
     expiry: BTreeMap<(u128, u64), K>,
     tomb_order: VecDeque<(K, u64)>,
     seq: u64,
@@ -668,15 +660,14 @@ where
 
     /// Reclaims what this cache has already outlived, now.
     ///
-    /// Expired entries and expired tombstones go, anything over
-    /// `capacity_bytes` goes, and the structural maintenance a write would have
-    /// done runs afterwards. The process-wide housekeeper does this for every
-    /// cache while it is idle; call it directly when the reclaim has to happen
-    /// *now* — after a bulk write, or in a test — or when the host prefers to
-    /// drive reclamation from its own periodic task.
+    /// Expired entries and expired tombstones go, anything over `capacity_bytes`
+    /// goes, and the structural maintenance a write would have done runs afterwards.
+    /// The process-wide housekeeper does this for every cache while it is idle; call
+    /// it directly when the reclaim has to happen now, such as after a bulk write or
+    /// in a test.
     ///
-    /// A cache that is being written right now is left alone: reclamation never
-    /// waits for the store lock, and the next write reclaims instead.
+    /// A cache that is being written right now is left alone: reclamation never waits
+    /// for the store lock, and the next write reclaims instead.
     pub fn run_pending_tasks(&self) {
         let now = Instant::now();
         loop {
@@ -911,11 +902,11 @@ where
     /// Runs the loader even when a value is cached, coalescing only with other
     /// reloads of the same key.
     ///
-    /// Callers that must not act on a stale value at all — authorization, for
-    /// one — use this instead of lowering the window and losing the ability to
-    /// serve the stale window at all. It never joins a [`OnceMap::get_or_load`]
-    /// in flight: that load is allowed to resolve to "nothing", while this one
-    /// is not, so inheriting its answer would silently skip the reload.
+    /// Callers that must not act on a stale value at all, authorization for one, use
+    /// this instead of lowering the window and losing the ability to serve the stale
+    /// window. It never joins a [`OnceMap::get_or_load`] in flight: that load is
+    /// allowed to resolve to "nothing", while this one is not, so inheriting its
+    /// answer would silently skip the reload.
     pub async fn reload<F, Fut>(
         &self,
         key: K,
@@ -1963,7 +1954,7 @@ mod tests {
     use super::{Admission, OnceMap, OnceMapError};
     use crate::budget::CacheBudget;
     use crate::housekeeper::{Progress, REAP_BATCH};
-    use crate::weight::CacheWeight;
+    use aether_contracts::cache_weight::CacheWeight;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
     use std::time::{Duration, Instant};

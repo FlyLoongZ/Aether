@@ -98,6 +98,21 @@ pub fn codex_client_originator() -> String {
     codex_client_profile().originator
 }
 
+/// Key under the `codex` metadata namespace that identifies a credential
+/// generation. Credential rotation bumps it, which invalidates cached catalog
+/// scopes derived from the previous credentials.
+pub const CODEX_CREDENTIAL_GENERATION_KEY: &str = "credential_generation";
+
+/// The credential generation recorded in a codex metadata blob, if any.
+pub fn codex_credential_generation(codex: Option<&serde_json::Value>) -> Option<&str> {
+    codex
+        .and_then(serde_json::Value::as_object)
+        .and_then(|codex| codex.get(CODEX_CREDENTIAL_GENERATION_KEY))
+        .and_then(serde_json::Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+}
+
 #[cfg(test)]
 mod tests {
     use super::{CodexClientKind, CodexClientProfile};

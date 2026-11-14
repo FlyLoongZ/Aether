@@ -1,9 +1,13 @@
+pub mod cache_weight;
+mod contract_error;
 mod error;
 mod frame;
 mod plan;
 mod result;
 mod usage;
 
+pub use cache_weight::{optional_strings_weight, value_weight, vec_weight, CacheWeight};
+pub use contract_error::ContractError;
 pub use error::{ExecutionError, ExecutionErrorKind, ExecutionPhase};
 pub use frame::{StreamFrame, StreamFramePayload, StreamFrameType};
 pub use plan::{
