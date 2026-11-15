@@ -78,51 +78,10 @@ impl GatewayLocalCandidatePreselectionPort<'_> {
     }
 }
 
-/// A Responses compaction request carries the OpenAI-only `compaction_trigger`
-/// control item.  It must stay on an OpenAI Responses endpoint: treating it as
-/// an ordinary cross-format request would make Gemini/Claude candidates look
-/// eligible and defer the inevitable lossy-conversion failure until payload
-/// construction.
-fn request_candidate_api_formats_for_operation(
-    client_api_format: &str,
-    require_streaming: bool,
-    request_operation: Option<&str>,
-) -> Vec<String> {
-    let candidate_api_formats =
-        crate::ai_serving::request_candidate_api_formats(client_api_format, require_streaming)
-            .into_iter()
-            .map(str::to_string)
-            .collect::<Vec<_>>();
-
-    restrict_candidate_api_formats_for_operation(
-        client_api_format,
-        request_operation,
-        candidate_api_formats,
-    )
-}
-
-fn restrict_candidate_api_formats_for_operation(
-    client_api_format: &str,
-    request_operation: Option<&str>,
-    candidate_api_formats: Vec<String>,
-) -> Vec<String> {
-    let is_responses_compaction = request_operation.is_some_and(|operation| {
-        operation.eq_ignore_ascii_case(crate::ai_serving::OPENAI_RESPONSES_OPERATION_COMPACT)
-    });
-    let is_standard_responses_client =
-        crate::ai_serving::normalize_api_format_alias(client_api_format) == "openai:responses";
-    if !(is_responses_compaction && is_standard_responses_client) {
-        return candidate_api_formats;
-    }
-
-    candidate_api_formats
-        .into_iter()
-        .filter(|candidate_api_format| {
-            crate::ai_serving::normalize_api_format_alias(candidate_api_format)
-                == "openai:responses"
-        })
-        .collect()
-}
+pub(crate) use aether_ai_formats::planner_pure::{
+    matches_client_api_format, request_candidate_api_formats_for_operation,
+    restrict_candidate_api_formats_for_operation,
+};
 
 #[async_trait]
 impl AiCandidatePreselectionPort for GatewayLocalCandidatePreselectionPort<'_> {
@@ -1301,18 +1260,6 @@ async fn acquire_candidate_planning_gate(
             gate: "gateway_candidate_planning",
             queue_budget_ms: budget.as_millis() as u64,
         }),
-    }
-}
-
-fn matches_client_api_format(
-    use_api_format_alias_match: bool,
-    candidate_api_format: &str,
-    client_api_format: &str,
-) -> bool {
-    if use_api_format_alias_match {
-        crate::ai_serving::api_format_alias_matches(candidate_api_format, client_api_format)
-    } else {
-        candidate_api_format == client_api_format
     }
 }
 

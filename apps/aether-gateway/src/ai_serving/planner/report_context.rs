@@ -18,8 +18,7 @@ use aether_scheduler_core::{ClientSessionAffinity, SchedulerRankingOutcome};
 use serde_json::{Map, Value};
 
 use crate::ai_serving::{
-    request_origin_from_headers, request_path_implies_stream_request, sanitize_request_path,
-    sanitize_request_path_and_query, sanitize_request_query_string, ExecutionRuntimeAuthContext,
+    request_origin_from_headers, request_path_implies_stream_request, ExecutionRuntimeAuthContext,
     RequestOrigin,
 };
 use crate::client_session_affinity::{
@@ -259,29 +258,9 @@ fn collect_report_context_original_headers(headers: &http::HeaderMap) -> BTreeMa
     crate::ai_serving::collect_control_headers(headers)
 }
 
-fn insert_request_path_fields(
-    extra_fields: &mut Map<String, Value>,
-    request_path: Option<&str>,
-    request_query_string: Option<&str>,
-) {
-    let Some(path) = request_path.and_then(sanitize_request_path) else {
-        return;
-    };
-    let query = request_query_string.and_then(sanitize_request_query_string);
-    let path_and_query = sanitize_request_path_and_query(path.as_str(), query.as_deref())
-        .unwrap_or_else(|| path.clone());
-    extra_fields
-        .entry("request_path".to_string())
-        .or_insert_with(|| Value::String(path.clone()));
-    if let Some(query) = query.clone() {
-        extra_fields
-            .entry("request_query_string".to_string())
-            .or_insert_with(|| Value::String(query.to_string()));
-    }
-    extra_fields
-        .entry("request_path_and_query".to_string())
-        .or_insert_with(|| Value::String(path_and_query));
-}
+pub(crate) use aether_ai_formats::planner_pure::{
+    insert_native_client_envelope_name, insert_request_path_fields,
+};
 
 #[cfg(test)]
 pub(crate) fn provider_stream_event_api_format_for_provider_type(
@@ -295,21 +274,6 @@ pub(crate) fn insert_provider_stream_event_api_format(
     provider_type: &str,
 ) {
     insert_ai_provider_stream_event_api_format(extra_fields, provider_type);
-}
-
-pub(crate) fn insert_native_client_envelope_name(
-    extra_fields: &mut Map<String, Value>,
-    envelope_name: &str,
-    request_path: &str,
-) {
-    if envelope_name.eq_ignore_ascii_case("antigravity:v1internal")
-        && request_path == "/v1internal:streamGenerateContent"
-    {
-        extra_fields.insert(
-            "client_envelope_name".to_string(),
-            Value::String(envelope_name.to_string()),
-        );
-    }
 }
 
 #[cfg(test)]

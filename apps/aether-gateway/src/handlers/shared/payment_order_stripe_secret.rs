@@ -7,7 +7,9 @@ use super::{
 };
 
 pub(crate) const STRIPE_CLIENT_SECRET_ENCRYPTED_KEY: &str = "_stripe_client_secret_encrypted";
-const MAX_STRIPE_CLIENT_SECRET_BYTES: usize = 1024;
+
+pub(crate) use aether_contracts::handler_values::normalize_stripe_client_secret;
+
 const PAYMENT_ORDER_STRIPE_SECRET_ENVELOPE_FAMILY: &str =
     "aether-payment-order-stripe-client-secret-";
 const PAYMENT_ORDER_STRIPE_SECRET_ENVELOPE_V2: &str =
@@ -124,16 +126,6 @@ fn payment_order_stripe_secret_purpose(
         STRIPE_CLIENT_SECRET_ENCRYPTED_KEY.len(),
         STRIPE_CLIENT_SECRET_ENCRYPTED_KEY,
     ))
-}
-
-pub(crate) fn normalize_stripe_client_secret(value: &str) -> Option<&str> {
-    let value = value.trim();
-    (!value.is_empty()
-        && value.len() <= MAX_STRIPE_CLIENT_SECRET_BYTES
-        && value.starts_with("pi_")
-        && value.contains("_secret_")
-        && !value.chars().any(char::is_control))
-    .then_some(value)
 }
 
 pub(crate) fn seal_payment_order_stripe_client_secret(

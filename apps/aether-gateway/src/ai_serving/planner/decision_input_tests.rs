@@ -11,6 +11,7 @@ use aether_data_memory::routing_profiles::InMemoryRoutingGroupRepository;
 use aether_provider_transport::snapshot::{
     GatewayProviderTransportEndpoint, GatewayProviderTransportKey, GatewayProviderTransportProvider,
 };
+use serde_json::json;
 
 #[test]
 fn explicit_routing_selection_cache_key_is_principal_specific() {

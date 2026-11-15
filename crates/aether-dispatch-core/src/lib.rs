@@ -1,6 +1,7 @@
 pub mod candidate;
 pub mod effects;
 pub mod pool;
+pub mod pure;
 pub mod sequence;
 
 pub use candidate::{

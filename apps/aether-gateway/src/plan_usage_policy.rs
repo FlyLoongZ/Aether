@@ -1,32 +1,39 @@
-use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
 use aether_data_contracts::repository::billing::{
-    nonnegative_usd_to_usage_policy_cost_units, parse_usage_policy_entitlements, UsagePolicyMetric,
-    UsagePolicyWindow, UserPlanEntitlementRecord, USAGE_POLICY_COST_UNITS_PER_USD,
+    nonnegative_usd_to_usage_policy_cost_units, USAGE_POLICY_COST_UNITS_PER_USD,
 };
 use aether_data_contracts::repository::settlement::{
     ReconcileUsagePolicyCostInput, ReleaseUsagePolicyRequestAdmissionInput,
     ReserveUsagePolicyCostInput, ReserveUsagePolicyCostOutcome, ReserveUsagePolicyRequestInput,
-    ReserveUsagePolicyRequestOutcome, UsagePolicyCostReservationState, UsagePolicyCostWindow,
-    UsagePolicyRequestWindow,
+    ReserveUsagePolicyRequestOutcome, UsagePolicyCostReservationState,
 };
 use aether_runtime::AdmissionPermit;
 use aether_runtime_state::{
     RuntimeSemaphoreConfig, RuntimeSemaphoreError, UsageLimitCheck, UsageLimitInput,
     UsageLimitReleaseInput, UsageLimitRule,
 };
-use chrono::{Datelike, TimeZone, Utc, Weekday};
 use tracing::warn;
+
+pub(crate) use aether_billing::plan_policy::{
+    compile_effective_policy, durable_request_rule, request_rule_uses_runtime_state,
+    runtime_cost_rule, runtime_request_rule, EffectivePlanUsagePolicy, PlanUsagePolicyRejection,
+};
+
+// The rule shapes are only constructed by the policy tests now; production code
+// goes through the compiler functions in `aether_billing::plan_policy`.
+#[cfg(test)]
+use aether_billing::plan_policy::{EffectiveCostRule, EffectiveRequestRule};
+#[cfg(test)]
+use aether_data_contracts::repository::billing::{UsagePolicyWindow, UserPlanEntitlementRecord};
 
 use crate::control::GatewayControlDecision;
 use crate::{AppState, GatewayError};
 
 const POLICY_CACHE_TTL: Duration = Duration::from_secs(5);
 const CONCURRENCY_GATE: &str = "plan_usage_concurrency";
-const DEFAULT_CALENDAR_TIMEZONE: &str = "Asia/Shanghai";
 const COST_RESERVATION_TTL_SECS: u64 = 24 * 60 * 60;
 const COST_RESERVATION_SAFE_HISTORY_SECS: u64 = 32 * 24 * 60 * 60;
 
@@ -156,82 +163,6 @@ pub(crate) struct HttpPlanUsageAdmission {
 pub(crate) struct PlanUsageAdmission {
     pub(crate) permit: Option<AdmissionPermit>,
     pub(crate) policy_snapshot: Option<PlanUsagePolicySnapshot>,
-}
-
-#[derive(Debug, Clone, PartialEq, Default)]
-pub(crate) struct EffectivePlanUsagePolicy {
-    request_rules: Vec<EffectiveRequestRule>,
-    cost_rules: Vec<EffectiveCostRule>,
-    concurrency_limit: Option<u64>,
-    valid_until_unix_secs: Option<u64>,
-}
-
-impl aether_cache::CacheWeight for EffectivePlanUsagePolicy {
-    fn cache_weight(&self) -> usize {
-        let rules = self
-            .request_rules
-            .iter()
-            .map(|rule| rule.identity.capacity())
-            .sum::<usize>()
-            + self
-                .cost_rules
-                .iter()
-                .map(|rule| rule.identity.capacity())
-                .sum::<usize>()
-            + (self.request_rules.capacity() * std::mem::size_of::<EffectiveRequestRule>())
-            + (self.cost_rules.capacity() * std::mem::size_of::<EffectiveCostRule>());
-        aether_cache::value_weight::<Self>(rules)
-    }
-}
-
-#[derive(Debug, Clone, PartialEq)]
-struct EffectiveRequestRule {
-    identity: String,
-    window: UsagePolicyWindow,
-    limit: u64,
-    entitlement_period: Option<(u64, u64)>,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-struct EffectiveCostRule {
-    identity: String,
-    window: UsagePolicyWindow,
-    limit_cost_units: u64,
-    entitlement_period: Option<(u64, u64)>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct RuntimeRequestRule {
-    key: String,
-    limit: u64,
-    window_seconds: u64,
-    retention_seconds: u64,
-    retry_after: u64,
-    window: &'static str,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct DurableRequestRule {
-    window: UsagePolicyRequestWindow,
-    retry_after: u64,
-    label: &'static str,
-    influence_ends_at_unix_secs: u64,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct RuntimeCostRule {
-    window: UsagePolicyCostWindow,
-    retry_after: u64,
-    label: &'static str,
-    influence_ends_at_unix_secs: u64,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct PlanUsagePolicyRejection {
-    pub(crate) metric: &'static str,
-    pub(crate) limit: f64,
-    pub(crate) retry_after: u64,
-    pub(crate) window: &'static str,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -586,6 +517,20 @@ impl From<GatewayError> for PlanUsageAdmissionError {
     }
 }
 
+/// The rule compiler lives in `aether-billing` and cannot name `GatewayError`,
+/// so the boundary conversion lives here.
+impl From<aether_billing::plan_policy::PlanPolicyError> for GatewayError {
+    fn from(value: aether_billing::plan_policy::PlanPolicyError) -> Self {
+        Self::Internal(value.to_string())
+    }
+}
+
+impl From<aether_billing::plan_policy::PlanPolicyError> for PlanUsageAdmissionError {
+    fn from(value: aether_billing::plan_policy::PlanPolicyError) -> Self {
+        Self::Gateway(value.into())
+    }
+}
+
 pub(crate) async fn check_and_acquire_plan_usage_policy_admission(
     state: &AppState,
     decision: Option<&GatewayControlDecision>,
@@ -902,10 +847,6 @@ pub(crate) async fn check_and_acquire_http_plan_usage_policy(
     })
 }
 
-fn request_rule_uses_runtime_state(rule: &&EffectiveRequestRule) -> bool {
-    matches!(rule.window, UsagePolicyWindow::Rolling { seconds } if seconds <= 60)
-}
-
 async fn release_runtime_usage_limits_best_effort(
     state: &AppState,
     rules: &[UsageLimitRule<'_>],
@@ -945,7 +886,9 @@ async fn load_effective_policy(
                 .list_user_plan_entitlements(user_id)
                 .await?
                 .unwrap_or_default();
-            compile_effective_policy(&entitlements, now_unix_secs).map(Some)
+            compile_effective_policy(&entitlements, now_unix_secs)
+                .map(Some)
+                .map_err(GatewayError::from)
         })
         .await
         .map(|policy| policy.unwrap_or_default())?;
@@ -968,440 +911,6 @@ async fn load_effective_policy(
         return Ok(policy);
     }
     Ok(policy)
-}
-
-fn compile_effective_policy(
-    entitlements: &[UserPlanEntitlementRecord],
-    now_unix_secs: u64,
-) -> Result<EffectivePlanUsagePolicy, GatewayError> {
-    let mut request_rules = BTreeMap::<String, EffectiveRequestRule>::new();
-    let mut cost_rules = BTreeMap::<String, EffectiveCostRule>::new();
-    let mut concurrency_limit = None::<u64>;
-    let mut valid_until_unix_secs = None::<u64>;
-
-    for entitlement in entitlements.iter().filter(|entitlement| {
-        entitlement.status == "active"
-            && entitlement.starts_at_unix_secs <= now_unix_secs
-            && entitlement.expires_at_unix_secs > now_unix_secs
-    }) {
-        valid_until_unix_secs = Some(
-            valid_until_unix_secs.map_or(entitlement.expires_at_unix_secs, |current| {
-                current.min(entitlement.expires_at_unix_secs)
-            }),
-        );
-        let policies = parse_usage_policy_entitlements(&entitlement.entitlements_snapshot)
-            .map_err(|error| GatewayError::Internal(error.to_string()))?;
-        for policy in policies {
-            for rule in policy.rules {
-                match rule.metric {
-                    UsagePolicyMetric::Concurrency => {
-                        let limit = rule.request_limit().ok_or_else(|| {
-                            GatewayError::Internal(
-                                "validated concurrency usage policy lost its integer limit"
-                                    .to_string(),
-                            )
-                        })?;
-                        concurrency_limit =
-                            Some(concurrency_limit.map_or(limit, |current| current.min(limit)));
-                    }
-                    UsagePolicyMetric::RequestCount => {
-                        let limit = rule.request_limit().ok_or_else(|| {
-                            GatewayError::Internal(
-                                "validated request-count usage policy lost its integer limit"
-                                    .to_string(),
-                            )
-                        })?;
-                        let (identity, entitlement_period) = match &rule.window {
-                            UsagePolicyWindow::SubscriptionPeriod => (
-                                format!("subscription:{}", entitlement.id),
-                                Some((
-                                    entitlement.starts_at_unix_secs,
-                                    entitlement.expires_at_unix_secs,
-                                )),
-                            ),
-                            window => (window_identity(window), None),
-                        };
-                        let candidate = EffectiveRequestRule {
-                            identity: identity.clone(),
-                            window: rule.window,
-                            limit,
-                            entitlement_period,
-                        };
-                        request_rules
-                            .entry(identity)
-                            .and_modify(|current| {
-                                if candidate.limit < current.limit {
-                                    *current = candidate.clone();
-                                }
-                            })
-                            .or_insert(candidate);
-                    }
-                    UsagePolicyMetric::ActualCostUsd => {
-                        let limit_cost_units = rule.cost_limit_units().ok_or_else(|| {
-                            GatewayError::Internal(
-                                "validated cost usage policy lost its fixed-point limit"
-                                    .to_string(),
-                            )
-                        })?;
-                        let (identity, entitlement_period) = match &rule.window {
-                            UsagePolicyWindow::SubscriptionPeriod => (
-                                format!("subscription:{}", entitlement.id),
-                                Some((
-                                    entitlement.starts_at_unix_secs,
-                                    entitlement.expires_at_unix_secs,
-                                )),
-                            ),
-                            window => (window_identity(window), None),
-                        };
-                        let candidate = EffectiveCostRule {
-                            identity: identity.clone(),
-                            window: rule.window,
-                            limit_cost_units,
-                            entitlement_period,
-                        };
-                        cost_rules
-                            .entry(identity)
-                            .and_modify(|current| {
-                                if candidate.limit_cost_units < current.limit_cost_units {
-                                    *current = candidate.clone();
-                                }
-                            })
-                            .or_insert(candidate);
-                    }
-                }
-            }
-        }
-    }
-
-    Ok(EffectivePlanUsagePolicy {
-        request_rules: request_rules.into_values().collect(),
-        cost_rules: cost_rules.into_values().collect(),
-        concurrency_limit,
-        valid_until_unix_secs,
-    })
-}
-
-fn window_identity(window: &UsagePolicyWindow) -> String {
-    match window {
-        UsagePolicyWindow::Rolling { seconds } => format!("rolling:{seconds}"),
-        UsagePolicyWindow::CalendarDay { timezone } => {
-            format!(
-                "calendar_day:{}",
-                effective_timezone_name(timezone.as_deref())
-            )
-        }
-        UsagePolicyWindow::CalendarWeek {
-            timezone,
-            week_start,
-        } => format!(
-            "calendar_week:{}:{week_start}",
-            effective_timezone_name(timezone.as_deref())
-        ),
-        UsagePolicyWindow::CalendarMonth { timezone } => {
-            format!(
-                "calendar_month:{}",
-                effective_timezone_name(timezone.as_deref())
-            )
-        }
-        UsagePolicyWindow::SubscriptionPeriod => "subscription_period".to_string(),
-        UsagePolicyWindow::Concurrent => "concurrent".to_string(),
-    }
-}
-
-fn runtime_request_rule(
-    user_id: &str,
-    rule: &EffectiveRequestRule,
-    now_unix_secs: u64,
-) -> Result<RuntimeRequestRule, PlanUsageAdmissionError> {
-    let (bucket, window_seconds, retry_after, window) = match &rule.window {
-        UsagePolicyWindow::Rolling { seconds } => (
-            "sliding".to_string(),
-            *seconds,
-            *seconds,
-            rolling_label(*seconds),
-        ),
-        UsagePolicyWindow::CalendarDay { timezone } => {
-            calendar_bucket(now_unix_secs, timezone.as_deref(), CalendarWindow::Day, 1)?
-        }
-        UsagePolicyWindow::CalendarWeek {
-            timezone,
-            week_start,
-        } => calendar_bucket(
-            now_unix_secs,
-            timezone.as_deref(),
-            CalendarWindow::Week,
-            *week_start,
-        )?,
-        UsagePolicyWindow::CalendarMonth { timezone } => {
-            calendar_bucket(now_unix_secs, timezone.as_deref(), CalendarWindow::Month, 1)?
-        }
-        UsagePolicyWindow::SubscriptionPeriod => {
-            let (starts_at, expires_at) = rule.entitlement_period.ok_or_else(|| {
-                PlanUsageAdmissionError::Gateway(GatewayError::Internal(
-                    "subscription period usage policy is missing its entitlement period"
-                        .to_string(),
-                ))
-            })?;
-            let window_seconds = expires_at.saturating_sub(starts_at).max(1);
-            let remaining = expires_at.saturating_sub(now_unix_secs).max(1);
-            (
-                starts_at.to_string(),
-                window_seconds,
-                remaining,
-                "subscription_period",
-            )
-        }
-        UsagePolicyWindow::Concurrent => {
-            return Err(PlanUsageAdmissionError::Gateway(GatewayError::Internal(
-                "concurrent window reached request counter compiler".to_string(),
-            )));
-        }
-    };
-    Ok(RuntimeRequestRule {
-        key: format!("plan-usage:user:{{{user_id}}}:{}:{bucket}", rule.identity),
-        limit: rule.limit,
-        window_seconds: window_seconds.max(1),
-        retention_seconds: retry_after.max(1),
-        retry_after: retry_after.max(1),
-        window,
-    })
-}
-
-fn durable_request_rule(
-    rule: &EffectiveRequestRule,
-    admitted_at_unix_secs: u64,
-) -> Result<DurableRequestRule, PlanUsageAdmissionError> {
-    let (starts_at, ends_at, retry_after, label) =
-        usage_window_bounds(&rule.window, rule.entitlement_period, admitted_at_unix_secs)
-            .map_err(PlanUsageAdmissionError::Gateway)?;
-    Ok(DurableRequestRule {
-        window: UsagePolicyRequestWindow {
-            starts_at_unix_secs: starts_at,
-            ends_at_unix_secs: ends_at,
-            limit_requests: rule.limit,
-        },
-        retry_after,
-        label,
-        influence_ends_at_unix_secs: match &rule.window {
-            UsagePolicyWindow::Rolling { seconds } => admitted_at_unix_secs
-                .saturating_add(*seconds)
-                .saturating_add(1),
-            _ => ends_at,
-        },
-    })
-}
-
-fn runtime_cost_rule(
-    rule: &EffectiveCostRule,
-    admitted_at_unix_secs: u64,
-) -> Result<RuntimeCostRule, GatewayError> {
-    let (starts_at, ends_at, retry_after, label) =
-        usage_window_bounds(&rule.window, rule.entitlement_period, admitted_at_unix_secs)?;
-    Ok(RuntimeCostRule {
-        window: UsagePolicyCostWindow {
-            window_id: format!("{}:{starts_at}", rule.identity),
-            starts_at_unix_secs: starts_at,
-            ends_at_unix_secs: ends_at,
-            limit_cost_units: rule.limit_cost_units,
-        },
-        retry_after,
-        label,
-        influence_ends_at_unix_secs: match &rule.window {
-            UsagePolicyWindow::Rolling { seconds } => admitted_at_unix_secs
-                .saturating_add(*seconds)
-                .saturating_add(1),
-            _ => ends_at,
-        },
-    })
-}
-
-fn usage_window_bounds(
-    window: &UsagePolicyWindow,
-    entitlement_period: Option<(u64, u64)>,
-    now_unix_secs: u64,
-) -> Result<(u64, u64, u64, &'static str), GatewayError> {
-    match window {
-        UsagePolicyWindow::Rolling { seconds } => Ok((
-            now_unix_secs.saturating_sub(*seconds),
-            now_unix_secs.saturating_add(1),
-            *seconds,
-            rolling_label(*seconds),
-        )),
-        UsagePolicyWindow::CalendarDay { timezone } => {
-            calendar_window_bounds(now_unix_secs, timezone.as_deref(), CalendarWindow::Day, 1)
-        }
-        UsagePolicyWindow::CalendarWeek {
-            timezone,
-            week_start,
-        } => calendar_window_bounds(
-            now_unix_secs,
-            timezone.as_deref(),
-            CalendarWindow::Week,
-            *week_start,
-        ),
-        UsagePolicyWindow::CalendarMonth { timezone } => {
-            calendar_window_bounds(now_unix_secs, timezone.as_deref(), CalendarWindow::Month, 1)
-        }
-        UsagePolicyWindow::SubscriptionPeriod => {
-            let (starts_at, ends_at) = entitlement_period.ok_or_else(|| {
-                GatewayError::Internal(
-                    "subscription period cost policy is missing its entitlement period".to_string(),
-                )
-            })?;
-            Ok((
-                starts_at,
-                ends_at,
-                ends_at.saturating_sub(now_unix_secs).max(1),
-                "subscription_period",
-            ))
-        }
-        UsagePolicyWindow::Concurrent => Err(GatewayError::Internal(
-            "concurrent window reached cost policy compiler".to_string(),
-        )),
-    }
-}
-
-fn rolling_label(seconds: u64) -> &'static str {
-    match seconds {
-        1 => "qps",
-        60 => "rpm",
-        _ => "rolling",
-    }
-}
-
-#[derive(Clone, Copy)]
-enum CalendarWindow {
-    Day,
-    Week,
-    Month,
-}
-
-fn calendar_bucket(
-    now_unix_secs: u64,
-    timezone: Option<&str>,
-    kind: CalendarWindow,
-    week_start: u8,
-) -> Result<(String, u64, u64, &'static str), PlanUsageAdmissionError> {
-    let timezone = effective_timezone_name(timezone)
-        .parse::<chrono_tz::Tz>()
-        .map_err(|_| {
-            PlanUsageAdmissionError::Gateway(GatewayError::Internal(
-                "usage policy contains an invalid timezone".to_string(),
-            ))
-        })?;
-    let now = Utc
-        .timestamp_opt(i64::try_from(now_unix_secs).unwrap_or(i64::MAX), 0)
-        .single()
-        .ok_or_else(|| {
-            PlanUsageAdmissionError::Gateway(GatewayError::Internal(
-                "usage policy timestamp is out of range".to_string(),
-            ))
-        })?
-        .with_timezone(&timezone);
-    let current_date = now.date_naive();
-    let (start_date, end_date, label) = match kind {
-        CalendarWindow::Day => (
-            current_date,
-            current_date.succ_opt().ok_or_else(date_overflow)?,
-            "calendar_day",
-        ),
-        CalendarWindow::Week => {
-            let current = weekday_number(current_date.weekday());
-            let elapsed = (current + 7 - u32::from(week_start)) % 7;
-            let start = current_date - chrono::Duration::days(i64::from(elapsed));
-            (
-                start,
-                start
-                    .checked_add_days(chrono::Days::new(7))
-                    .ok_or_else(date_overflow)?,
-                "calendar_week",
-            )
-        }
-        CalendarWindow::Month => {
-            let start = current_date.with_day(1).ok_or_else(date_overflow)?;
-            let (year, month) = if start.month() == 12 {
-                (start.year() + 1, 1)
-            } else {
-                (start.year(), start.month() + 1)
-            };
-            (
-                start,
-                chrono::NaiveDate::from_ymd_opt(year, month, 1).ok_or_else(date_overflow)?,
-                "calendar_month",
-            )
-        }
-    };
-    let start = timezone
-        .from_local_datetime(&start_date.and_hms_opt(0, 0, 0).ok_or_else(date_overflow)?)
-        .earliest()
-        .ok_or_else(date_overflow)?;
-    let end = timezone
-        .from_local_datetime(&end_date.and_hms_opt(0, 0, 0).ok_or_else(date_overflow)?)
-        .latest()
-        .ok_or_else(date_overflow)?;
-    let end_unix = u64::try_from(end.timestamp()).map_err(|_| date_overflow())?;
-    let start_unix = u64::try_from(start.timestamp()).map_err(|_| date_overflow())?;
-    let window_seconds = end_unix.saturating_sub(start_unix).max(1);
-    let remaining = end_unix.saturating_sub(now_unix_secs).max(1);
-    Ok((
-        start.timestamp().to_string(),
-        window_seconds,
-        remaining,
-        label,
-    ))
-}
-
-fn calendar_window_bounds(
-    now_unix_secs: u64,
-    timezone: Option<&str>,
-    kind: CalendarWindow,
-    week_start: u8,
-) -> Result<(u64, u64, u64, &'static str), GatewayError> {
-    let (start, window_seconds, retry_after, label) =
-        calendar_bucket(now_unix_secs, timezone, kind, week_start).map_err(
-            |error| match error {
-                PlanUsageAdmissionError::Gateway(error) => error,
-                PlanUsageAdmissionError::Runtime(error) => {
-                    GatewayError::Internal(error.to_string())
-                }
-                PlanUsageAdmissionError::Rejected(_) => GatewayError::Internal(
-                    "calendar usage policy compilation unexpectedly rejected a request".to_string(),
-                ),
-            },
-        )?;
-    let starts_at_unix_secs = start.parse::<u64>().map_err(|_| {
-        GatewayError::Internal("calendar usage policy produced an invalid epoch".to_string())
-    })?;
-    Ok((
-        starts_at_unix_secs,
-        starts_at_unix_secs.saturating_add(window_seconds),
-        retry_after,
-        label,
-    ))
-}
-
-fn effective_timezone_name(explicit: Option<&str>) -> String {
-    explicit
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .map(ToOwned::to_owned)
-        .or_else(|| {
-            std::env::var("APP_TIMEZONE")
-                .ok()
-                .map(|value| value.trim().to_string())
-                .filter(|value| value.parse::<chrono_tz::Tz>().is_ok())
-        })
-        .unwrap_or_else(|| DEFAULT_CALENDAR_TIMEZONE.to_string())
-}
-
-fn weekday_number(weekday: Weekday) -> u32 {
-    weekday.num_days_from_monday() + 1
-}
-
-fn date_overflow() -> PlanUsageAdmissionError {
-    PlanUsageAdmissionError::Gateway(GatewayError::Internal(
-        "usage policy calendar window is out of range".to_string(),
-    ))
 }
 
 #[cfg(test)]

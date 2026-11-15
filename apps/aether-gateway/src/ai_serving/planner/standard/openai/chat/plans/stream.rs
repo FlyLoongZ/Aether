@@ -427,13 +427,7 @@ fn target_select_tie_break(
     hash_string(hash, identity.candidate_id)
 }
 
-fn hash_string(mut hash: u64, value: &str) -> u64 {
-    for byte in value.as_bytes() {
-        hash ^= u64::from(*byte);
-        hash = hash.wrapping_mul(0x100_0000_01B3);
-    }
-    hash
-}
+pub(crate) use aether_ai_formats::planner_pure::hash_string;
 
 fn target_select_score(
     seed: u64,

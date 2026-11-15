@@ -20,9 +20,9 @@ use crate::ai_serving::planner::materialization_policy::{
     build_local_candidate_persistence_policy, LocalCandidatePersistencePolicyKind,
 };
 use crate::ai_serving::{
-    extract_pool_sticky_session_token, request_candidate_api_formats,
-    resolve_local_decision_execution_runtime_auth_context, CandidateFailureDiagnostic,
-    ExecutionRuntimeAuthContext, GatewayControlDecision, PlannerAppState,
+    extract_pool_sticky_session_token, resolve_local_decision_execution_runtime_auth_context,
+    CandidateFailureDiagnostic, ExecutionRuntimeAuthContext, GatewayControlDecision,
+    PlannerAppState,
 };
 use crate::client_session_affinity::client_session_affinity_from_parts;
 use crate::clock::current_unix_secs;
@@ -236,13 +236,7 @@ pub(super) async fn build_local_openai_image_candidate_attempt_source<'a>(
     Ok(Some((source, candidate_count)))
 }
 
-fn image_candidate_api_formats(api_format: &str) -> Vec<&'static str> {
-    if api_format.trim().eq_ignore_ascii_case("openai:image") {
-        vec!["openai:image", "gemini:generate_content"]
-    } else {
-        request_candidate_api_formats(api_format, false)
-    }
-}
+pub(crate) use aether_ai_formats::planner_pure::image_candidate_api_formats;
 
 pub(super) async fn mark_skipped_local_openai_image_candidate(
     state: &AppState,

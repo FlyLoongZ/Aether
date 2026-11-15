@@ -1,7 +1,16 @@
-use serde_json::{json, Value};
+//! Payment-gateway config projection helpers.
+//!
+//! The JSON projection/flag helpers are pure value coercion and live in
+//! `aether_contracts::handler_values`.  The two HTTPS-URL validators stay here
+//! because they call `aether_http::is_private_or_reserved_ip`, which the leaf
+//! contracts crate must not depend on.
 
-const REFUND_ENABLED_KEY: &str = "refund_enabled";
-const ALLOW_USER_REFUND_KEY: &str = "allow_user_refund";
+pub(crate) use aether_contracts::handler_values::{
+    payment_gateway_allow_user_refund, payment_gateway_channels_config_json,
+    payment_gateway_channels_json, payment_gateway_config_json,
+    payment_gateway_provider_for_payment_method, payment_gateway_refund_enabled,
+    payment_gateway_secret_keys_json,
+};
 
 pub(crate) fn normalize_payment_https_url(value: &str, field: &str) -> Result<String, String> {
     let trimmed = value.trim();
@@ -38,87 +47,6 @@ pub(crate) fn normalize_payment_callback_base_url(value: &str) -> Result<String,
         return Err("callback_base_url must not contain a query string".to_string());
     }
     Ok(normalized.trim_end_matches('/').to_string())
-}
-
-fn json_bool(value: Option<&Value>) -> bool {
-    match value {
-        Some(Value::Bool(value)) => *value,
-        Some(Value::Number(value)) => value.as_u64().is_some_and(|value| value != 0),
-        Some(Value::String(value)) => matches!(
-            value.trim().to_ascii_lowercase().as_str(),
-            "1" | "true" | "yes" | "on"
-        ),
-        _ => false,
-    }
-}
-
-pub(crate) fn payment_gateway_channels_json(value: &Value) -> Value {
-    value
-        .as_object()
-        .and_then(|object| object.get("channels"))
-        .cloned()
-        .unwrap_or_else(|| value.clone())
-}
-
-pub(crate) fn payment_gateway_config_json(value: &Value) -> Value {
-    value
-        .as_object()
-        .and_then(|object| object.get("config"))
-        .cloned()
-        .unwrap_or_else(|| json!({}))
-}
-
-pub(crate) fn payment_gateway_secret_keys_json(value: &Value) -> Value {
-    value
-        .as_object()
-        .and_then(|object| object.get("secret_keys"))
-        .cloned()
-        .unwrap_or_else(|| json!([]))
-}
-
-pub(crate) fn payment_gateway_refund_enabled(value: &Value) -> bool {
-    json_bool(
-        value
-            .as_object()
-            .and_then(|object| object.get(REFUND_ENABLED_KEY)),
-    )
-}
-
-pub(crate) fn payment_gateway_allow_user_refund(value: &Value) -> bool {
-    payment_gateway_refund_enabled(value)
-        && json_bool(
-            value
-                .as_object()
-                .and_then(|object| object.get(ALLOW_USER_REFUND_KEY)),
-        )
-}
-
-pub(crate) fn payment_gateway_channels_config_json(
-    channels: Value,
-    config: Value,
-    secret_keys: Value,
-    refund_enabled: bool,
-    allow_user_refund: bool,
-) -> Value {
-    json!({
-        "channels": channels,
-        "config": config,
-        "secret_keys": secret_keys,
-        "refund_enabled": refund_enabled,
-        "allow_user_refund": refund_enabled && allow_user_refund,
-    })
-}
-
-pub(crate) fn payment_gateway_provider_for_payment_method(
-    payment_method: &str,
-) -> Option<&'static str> {
-    match payment_method.trim().to_ascii_lowercase().as_str() {
-        "epay" => Some("epay"),
-        "alipay" => Some("alipay"),
-        "wxpay" => Some("wxpay"),
-        "stripe" => Some("stripe"),
-        _ => None,
-    }
 }
 
 #[cfg(test)]

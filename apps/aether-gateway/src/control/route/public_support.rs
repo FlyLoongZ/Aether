@@ -1,23 +1,11 @@
 use super::{classified, is_gemini_models_route, is_gemini_operation_route, ClassifiedRoute};
 
-fn has_single_segment_after_prefix(path: &str, prefix: &str) -> bool {
-    let trimmed = path.trim_end_matches('/');
-    let Some(segment) = trimmed.strip_prefix(prefix) else {
-        return false;
-    };
-    !segment.is_empty() && !segment.contains('/')
-}
-
-fn has_single_nested_suffix_after_prefix(path: &str, prefix: &str, suffix: &str) -> bool {
-    let trimmed = path.trim_end_matches('/');
-    let Some(rest) = trimmed.strip_prefix(prefix) else {
-        return false;
-    };
-    let Some((segment, actual_suffix)) = rest.split_once('/') else {
-        return false;
-    };
-    !segment.is_empty() && !segment.contains('/') && actual_suffix == suffix
-}
+// The trimmed-path variants live in `aether-gateway-control`; this surface hands
+// them untrimmed paths, so keep the local spelling.
+use aether_gateway_control::control_pure::{
+    has_single_nested_suffix_after_prefix,
+    has_single_segment_after_prefix_trimmed as has_single_segment_after_prefix,
+};
 
 pub(super) fn classify_public_support_route(
     method: &http::Method,

@@ -17,17 +17,7 @@ use crate::ai_serving::transport::{
 };
 use crate::{AiExecutionDecision, GatewayError};
 
-fn effective_stream_accept_mode(
-    payload_upstream_is_stream: bool,
-    provider_request_body: &serde_json::Value,
-) -> bool {
-    payload_upstream_is_stream
-        || provider_request_body
-            .as_object()
-            .and_then(|body| body.get("stream"))
-            .and_then(serde_json::Value::as_bool)
-            .unwrap_or(false)
-}
+pub(crate) use aether_ai_formats::planner_pure::effective_stream_accept_mode;
 
 pub(crate) fn build_openai_chat_stream_plan_from_decision(
     parts: &http::request::Parts,

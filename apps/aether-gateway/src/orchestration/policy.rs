@@ -4,13 +4,16 @@ use aether_contracts::ExecutionPlan;
 use serde_json::{json, Value};
 use tracing::debug;
 
-use aether_routing_core::{RoutingExecutionPolicy, RoutingFailoverRules};
+use aether_routing_core::RoutingFailoverRules;
+
+pub(crate) use aether_dispatch_core::pure::{
+    codex_cyber_flag_passthrough_enabled, parse_status_code_list, parse_status_code_set,
+    parse_u64_value, responses_websocket_enabled, routing_execution_policy_from_report_context,
+    ROUTING_EXECUTION_POLICY_REPORT_FIELD,
+};
 
 use crate::provider_transport::GatewayProviderTransportSnapshot;
 use crate::AppState;
-
-pub(crate) const RESPONSES_WEBSOCKET_CONFIG_KEY: &str = "responses_websocket";
-pub(crate) const ROUTING_EXECUTION_POLICY_REPORT_FIELD: &str = "routing_execution_policy";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct LocalFailoverPolicy {
@@ -97,15 +100,6 @@ pub(crate) async fn resolve_local_failover_policy(
         "gateway loaded local failover policy from transport snapshot"
     );
     policy
-}
-
-pub(crate) fn routing_execution_policy_from_report_context(
-    report_context: Option<&Value>,
-) -> Option<RoutingExecutionPolicy> {
-    report_context
-        .and_then(Value::as_object)
-        .and_then(|object| object.get(ROUTING_EXECUTION_POLICY_REPORT_FIELD))
-        .and_then(|value| serde_json::from_value(value.clone()).ok())
 }
 
 pub(crate) fn local_failover_policy_from_transport(
@@ -282,15 +276,6 @@ pub(crate) fn append_local_failover_policy_to_value(
     Value::Object(object)
 }
 
-fn parse_status_code_list(value: &Value) -> BTreeSet<u16> {
-    value
-        .as_array()
-        .into_iter()
-        .flat_map(|values| values.iter())
-        .filter_map(|value| parse_u64_value(value).and_then(|value| u16::try_from(value).ok()))
-        .collect()
-}
-
 fn local_failover_policy_to_value(policy: &LocalFailoverPolicy) -> Value {
     json!({
         "routing_rules": policy.routing_rules,
@@ -306,25 +291,6 @@ fn local_failover_policy_to_value(policy: &LocalFailoverPolicy) -> Value {
         "retry_client_errors_by_default": policy.retry_client_errors_by_default,
         "preserve_last_upstream_error_on_exhaustion": policy.preserve_last_upstream_error_on_exhaustion,
     })
-}
-
-pub(crate) fn codex_cyber_flag_passthrough_enabled(
-    provider_type: &str,
-    provider_config: Option<&Value>,
-) -> bool {
-    if !provider_type.trim().eq_ignore_ascii_case("codex") {
-        return false;
-    }
-    provider_config
-        .and_then(|config| config.get("codex"))
-        .and_then(Value::as_object)
-        .and_then(|codex| {
-            codex
-                .get("pass_through_cyber_flag_interrupt")
-                .or_else(|| codex.get("passthrough_cyber_flag_interrupt"))
-                .and_then(Value::as_bool)
-        })
-        .unwrap_or(true)
 }
 
 /// Selects the protocol adapter responsible for one eligible Responses
@@ -350,18 +316,6 @@ impl ResponsesWebSocketAdapter {
             Self::Codex => provider_type.trim().eq_ignore_ascii_case("codex"),
         }
     }
-}
-
-/// Whether a provider explicitly enables the standard Responses WebSocket
-/// bridge. The setting is provider-scoped so rollout remains opt-in per
-/// verified upstream.
-pub(crate) fn responses_websocket_enabled(provider_config: Option<&Value>) -> bool {
-    provider_config
-        .and_then(|config| config.get(RESPONSES_WEBSOCKET_CONFIG_KEY))
-        .and_then(Value::as_object)
-        .and_then(|responses| responses.get("enabled"))
-        .and_then(Value::as_bool)
-        .unwrap_or(false)
 }
 
 /// Returns the enabled Responses WebSocket adapter for a provider. The shared
@@ -430,24 +384,6 @@ fn parse_regex_rule(
         pattern: pattern.to_string(),
         status_codes,
     })
-}
-
-fn parse_status_code_set(
-    rules: &serde_json::Map<String, serde_json::Value>,
-    keys: &[&str],
-) -> BTreeSet<u16> {
-    keys.iter()
-        .filter_map(|key| rules.get(*key))
-        .filter_map(Value::as_array)
-        .flat_map(|values| values.iter())
-        .filter_map(|value| parse_u64_value(value).and_then(|value| u16::try_from(value).ok()))
-        .collect()
-}
-
-fn parse_u64_value(value: &serde_json::Value) -> Option<u64> {
-    value
-        .as_u64()
-        .or_else(|| value.as_i64().and_then(|value| u64::try_from(value).ok()))
 }
 
 #[cfg(test)]

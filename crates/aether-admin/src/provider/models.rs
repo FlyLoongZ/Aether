@@ -1,5 +1,5 @@
+use aether_contracts::handler_values::unix_secs_to_rfc3339;
 use aether_data_contracts::repository::global_models::StoredAdminProviderModel;
-use chrono::{SecondsFormat, Utc};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 
@@ -10,14 +10,6 @@ const EMBEDDING_API_FORMATS: &[&str] = &[
     "doubao:embedding",
     "aliyun:multimodal_embedding",
 ];
-
-fn unix_secs_to_rfc3339(unix_secs: u64) -> Option<String> {
-    let timestamp = i64::try_from(unix_secs).ok()?;
-    Some(
-        chrono::DateTime::<Utc>::from_timestamp(timestamp, 0)?
-            .to_rfc3339_opts(SecondsFormat::Secs, true),
-    )
-}
 
 fn model_tiered_pricing_first_tier_value(
     tiered_pricing: Option<&Value>,

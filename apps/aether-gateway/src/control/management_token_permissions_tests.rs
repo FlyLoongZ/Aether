@@ -1249,7 +1249,11 @@ fn admin_referral_queries_and_wallet_links_require_only_read_permissions() {
 /// keeps the test honest about what the code actually does instead of duplicating
 /// a hand-maintained copy that can drift.
 fn escalated_route_kinds_from_source() -> Vec<(String, String)> {
-    let source = include_str!("management_token_permissions.rs");
+    // The escalation table moved to `aether-gateway-control`; the guard follows
+    // it so it keeps asserting against the code that actually runs.
+    let source = include_str!(
+        "../../../../crates/aether-gateway/control/src/management_token_permissions.rs"
+    );
     let start = source
         .find("let requires_admin_permission = matches!(")
         .expect("escalation list should exist");

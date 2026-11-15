@@ -3,7 +3,7 @@ use std::future::Future;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-use aether_cache::{optional_strings_weight, value_weight, CacheWeight, OnceMap, OnceMapError};
+use aether_cache::{OnceMap, OnceMapError};
 
 use crate::control::{GatewayControlAuthContext, GatewayLocalAuthRejection};
 use crate::GatewayError;
@@ -11,22 +11,6 @@ use crate::GatewayError;
 pub(crate) const AUTH_CONTEXT_CACHE_TTL: Duration = Duration::from_secs(60);
 const AUTH_CONTEXT_CACHE_CAPACITY_BYTES: usize = 8 * 1024 * 1024;
 const AUTH_CONTEXT_CACHE_MAX_INFLIGHT: usize = 1024;
-
-impl CacheWeight for GatewayControlAuthContext {
-    fn cache_weight(&self) -> usize {
-        let strings = self.user_id.capacity()
-            + self.api_key_id.capacity()
-            + self.username.as_ref().map_or(0, String::capacity)
-            + self.api_key_name.as_ref().map_or(0, String::capacity)
-            + self
-                .verified_api_key_hash
-                .as_ref()
-                .map_or(0, CacheWeight::cache_weight);
-        let lists = optional_strings_weight(self.allowed_models.as_ref())
-            + optional_strings_weight(self.ip_rules.as_ref());
-        value_weight::<Self>(strings + lists)
-    }
-}
 
 /// Whether `auth_context` is a rejection rather than a usable principal.
 ///

@@ -5,9 +5,16 @@ use aether_data_contracts::repository::provider_catalog::{
     StoredProviderCatalogEndpoint, StoredProviderCatalogProvider,
 };
 use axum::http::Uri;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use serde_json::Value;
 use tracing::{debug, info, warn};
+
+use aether_gateway_control::control_pure::{
+    allowed_provider_value_matches_requested_provider, allows_missing_data_backed_auth_context,
+    api_format_matches, api_key_is_expired, auth_gate_api_format, auth_gate_identity_only,
+    contains_api_format_or_alias, deny_refreshed_auth_context,
+    extract_local_admin_client_device_id, local_admin_user_agent, normalize_api_format_alias,
+};
 
 use crate::wallet_runtime::{
     local_rejection_from_wallet_access, resolve_wallet_auth_gate_uncached,
@@ -22,7 +29,6 @@ use super::gate::GatewayLocalAuthRejection;
 use super::principal::derive_principal_candidate;
 use super::types::{GatewayCredentialCarrier, GatewayPrincipalCandidate};
 use crate::cache::{is_negative_auth_context, AUTH_CONTEXT_CACHE_TTL};
-use crate::headers::header_value_str;
 use crate::local_auth_token::{
     decode_local_auth_token, local_auth_token_identity_matches_user, LocalAuthTokenType,
 };
@@ -64,70 +70,9 @@ impl AntigravityBearerBridgeConfig {
     }
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
-pub(crate) struct GatewayControlAuthContext {
-    pub(crate) user_id: String,
-    pub(crate) api_key_id: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) username: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) api_key_name: Option<String>,
-    pub(crate) balance_remaining: Option<f64>,
-    pub(crate) access_allowed: bool,
-    #[serde(skip)]
-    pub(crate) user_rate_limit: Option<i32>,
-    #[serde(skip)]
-    pub(crate) api_key_rate_limit: Option<i32>,
-    #[serde(skip)]
-    pub(crate) api_key_is_standalone: bool,
-    #[serde(skip)]
-    pub(crate) admin_bypass_limits: bool,
-    #[serde(skip)]
-    pub(crate) local_rejection: Option<GatewayLocalAuthRejection>,
-    #[serde(skip)]
-    pub(crate) allowed_models: Option<Vec<String>>,
-    #[serde(skip)]
-    pub(crate) ip_rules: Option<Vec<String>>,
-    /// Credential verifier that established this API-key identity. Long-lived
-    /// executions use it to prove that a later row with the same IDs is still
-    /// the record authenticated by the original request.
-    #[serde(skip)]
-    pub(crate) verified_api_key_hash: Option<VerifiedApiKeyHash>,
-}
-
-#[derive(Clone)]
-pub(crate) struct VerifiedApiKeyHash(String);
-
-impl VerifiedApiKeyHash {
-    fn new(value: String) -> Self {
-        Self(value)
-    }
-
-    fn as_str(&self) -> &str {
-        self.0.as_str()
-    }
-}
-
-impl aether_cache::CacheWeight for VerifiedApiKeyHash {
-    fn cache_weight(&self) -> usize {
-        aether_cache::value_weight::<Self>(self.0.capacity())
-    }
-}
-
-impl std::fmt::Debug for VerifiedApiKeyHash {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str("VerifiedApiKeyHash([REDACTED])")
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct GatewayAdminPrincipalContext {
-    pub(crate) user_id: String,
-    pub(crate) user_role: String,
-    pub(crate) session_id: Option<String>,
-    pub(crate) management_token_id: Option<String>,
-    pub(crate) management_token_permissions: Option<Vec<String>>,
-}
+pub(crate) use aether_gateway_control::{
+    GatewayAdminPrincipalContext, GatewayControlAuthContext, VerifiedApiKeyHash,
+};
 
 pub(in super::super) enum ControlDecisionAuthResolution {
     Resolved(GatewayControlDecision),
@@ -311,13 +256,6 @@ fn log_local_auth_rejection(trace_id: &str, decision: &GatewayControlDecision) {
     );
 }
 
-fn allows_missing_data_backed_auth_context(decision: &GatewayControlDecision) -> bool {
-    matches!(
-        decision.route_kind.as_deref(),
-        Some("chat" | "cli" | "compact")
-    )
-}
-
 async fn resolve_local_admin_principal(
     state: &AppState,
     headers: &http::HeaderMap,
@@ -414,31 +352,6 @@ async fn resolve_local_admin_principal_from_claims(
         management_token_id: None,
         management_token_permissions: None,
     }))
-}
-
-fn extract_local_admin_client_device_id(headers: &http::HeaderMap, uri: &Uri) -> Option<String> {
-    let header_value = header_value_str(headers, "x-client-device-id");
-    let query_value = uri.query().and_then(|query| {
-        url::form_urlencoded::parse(query.as_bytes())
-            .find(|(key, _)| key == "client_device_id")
-            .map(|(_, value)| value.into_owned())
-    });
-    let candidate = header_value.or(query_value)?;
-    let candidate = candidate.trim();
-    if candidate.is_empty()
-        || candidate.len() > 128
-        || !candidate
-            .chars()
-            .all(|ch| ch.is_ascii_alphanumeric() || ch == '-' || ch == '_')
-    {
-        return None;
-    }
-    Some(candidate.to_string())
-}
-
-fn local_admin_user_agent(headers: &http::HeaderMap) -> Option<String> {
-    header_value_str(headers, http::header::USER_AGENT.as_str())
-        .map(|value| value.chars().take(1000).collect())
 }
 
 #[cfg(test)]
@@ -682,15 +595,6 @@ pub(crate) async fn refresh_execution_runtime_auth_context_with_snapshot(
     .await;
     refreshed.verified_api_key_hash = verified_api_key_hash;
     Ok((refreshed, Some(snapshot)))
-}
-
-fn deny_refreshed_auth_context(
-    mut auth_context: GatewayControlAuthContext,
-) -> GatewayControlAuthContext {
-    auth_context.access_allowed = false;
-    auth_context.local_rejection = Some(GatewayLocalAuthRejection::InvalidApiKey);
-    auth_context.balance_remaining = None;
-    auth_context
 }
 
 fn put_cached_auth_context(
@@ -1035,37 +939,6 @@ async fn build_data_backed_auth_context(
     }
 }
 
-fn api_key_is_expired(expires_at_unix_secs: Option<u64>, now_unix_secs: u64) -> bool {
-    expires_at_unix_secs.is_some_and(|expires_at| expires_at <= now_unix_secs)
-}
-
-fn contains_api_format_or_alias(items: &[String], target: &str) -> bool {
-    items.iter().any(|item| api_format_matches(item, target))
-}
-
-fn normalize_api_format_alias(value: &str) -> String {
-    crate::ai_serving::normalize_api_format_alias(value)
-}
-
-fn auth_gate_api_format(auth_endpoint_signature: &str) -> String {
-    let normalized = normalize_api_format_alias(auth_endpoint_signature);
-    match normalized.as_str() {
-        "antigravity:v1internal" => "gemini:generate_content".to_string(),
-        _ => normalized,
-    }
-}
-
-fn auth_gate_identity_only(auth_endpoint_signature: &str) -> bool {
-    matches!(
-        auth_endpoint_signature.trim().to_ascii_lowercase().as_str(),
-        "aether:ccswitch_usage"
-    )
-}
-
-fn api_format_matches(left: &str, right: &str) -> bool {
-    aether_scheduler_core::api_format_matches_allowed_value(left, right)
-}
-
 async fn auth_snapshot_allows_requested_provider(
     state: &AppState,
     snapshot: &crate::data::auth::GatewayAuthApiKeySnapshot,
@@ -1156,18 +1029,6 @@ async fn auth_snapshot_allows_requested_provider(
     endpoints.iter().any(|endpoint| {
         endpoint_matches_requested_provider(endpoint, &requested_api_format, requested_provider)
     })
-}
-
-fn allowed_provider_value_matches_requested_provider(
-    allowed_value: &str,
-    requested_provider: &str,
-) -> bool {
-    aether_scheduler_core::provider_matches_allowed_value(
-        allowed_value,
-        requested_provider,
-        requested_provider,
-        requested_provider,
-    )
 }
 
 fn provider_matches_requested_provider(

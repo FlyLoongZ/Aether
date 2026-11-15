@@ -1,4 +1,5 @@
 use crate::observability::usage::admin_usage_total_tokens;
+use aether_contracts::handler_values::query_param_value;
 use aether_data_contracts::repository::auth::StoredAuthApiKeySnapshot;
 use aether_data_contracts::repository::{
     provider_catalog::StoredProviderCatalogProvider,
@@ -16,7 +17,6 @@ use axum::{
 };
 use chrono::{Datelike, Utc};
 use serde_json::json;
-use url::form_urlencoded;
 
 pub const MIN_PERCENTILE_SAMPLES: usize = 10;
 
@@ -109,19 +109,6 @@ pub struct AdminStatsTimeSeriesBucket {
     pub cache_read_tokens: u64,
     pub total_cost: f64,
     pub total_response_time_ms: f64,
-}
-
-fn query_param_value(query: Option<&str>, key: &str) -> Option<String> {
-    let query = query?;
-    for (entry_key, value) in form_urlencoded::parse(query.as_bytes()) {
-        if entry_key == key {
-            let value = value.trim();
-            if !value.is_empty() {
-                return Some(value.to_string());
-            }
-        }
-    }
-    None
 }
 
 pub fn parse_tz_offset_minutes(query: Option<&str>) -> Result<i32, String> {

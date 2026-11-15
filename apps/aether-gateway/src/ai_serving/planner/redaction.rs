@@ -52,14 +52,7 @@ impl ChatPiiRedactionFeatureSettings {
     }
 }
 
-pub(crate) fn request_identity_response_encoding_when_redacted(
-    headers: &mut std::collections::BTreeMap<String, String>,
-    redacted: bool,
-) {
-    if redacted {
-        headers.insert("accept-encoding".to_string(), "identity".to_string());
-    }
-}
+pub(crate) use aether_ai_formats::planner_pure::request_identity_response_encoding_when_redacted;
 
 /// Removes credential-bearing URL components before attaching an upstream URL
 /// to a diagnostic event. Endpoint query parameters remain untouched on the

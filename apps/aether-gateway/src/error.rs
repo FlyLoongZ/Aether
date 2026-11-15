@@ -258,12 +258,13 @@ impl GatewayError {
         }
     }
 
-    pub(crate) fn into_message(self) -> String {
+    /// Human-readable message. Allocates: every variant owns its text.
+    pub(crate) fn message(&self) -> String {
         match self {
             Self::UpstreamUnavailable { message, .. }
             | Self::ControlUnavailable { message, .. }
             | Self::Client { message, .. }
-            | Self::Internal(message) => message,
+            | Self::Internal(message) => message.clone(),
             Self::PlanUsageLimited(rejection) => format!(
                 "subscription plan {} limit {} reached for {} window; retry after {} seconds",
                 rejection.metric, rejection.limit, rejection.window, rejection.retry_after
@@ -284,7 +285,26 @@ impl GatewayError {
             Self::LastActiveAdminDeleteDenied => "不能删除最后一个管理员账户".to_string(),
         }
     }
+
+    pub(crate) fn into_message(self) -> String {
+        self.message()
+    }
 }
+
+/// Standard-error surface for the app's own error type.
+///
+/// The cross-crate boundary is only half built without this: extracted crates
+/// return [`aether_contracts::ContractError`] (which implements
+/// `Display + std::error::Error`), so the app must be able to hold its own
+/// errors as standard errors too — in `Box<dyn Error>`, in `?` into any error
+/// channel, and in `tracing` fields that expect `std::error::Error`.
+impl std::fmt::Display for GatewayError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message())
+    }
+}
+
+impl std::error::Error for GatewayError {}
 
 impl IntoResponse for GatewayError {
     fn into_response(self) -> Response<Body> {
@@ -468,6 +488,25 @@ mod tests {
         gateway_error_fingerprint, log_gateway_internal_error, parse_gateway_error_detail_logging,
         redact_error_debug, redact_error_detail, redact_error_str, GatewayError,
     };
+
+    #[test]
+    fn gateway_error_is_a_standard_error() {
+        // The cross-crate boundary is symmetric only if both sides can be held
+        // as standard errors; `ContractError` already can, so `GatewayError` must too.
+        for error in [
+            GatewayError::Internal("boom".to_string()),
+            GatewayError::Client {
+                status: StatusCode::BAD_REQUEST,
+                message: "bad".to_string(),
+            },
+            GatewayError::LastActiveAdminDeleteDenied,
+        ] {
+            let message = error.message();
+            assert_eq!(error.to_string(), message);
+            let boxed: Box<dyn std::error::Error + Send + Sync> = Box::new(error);
+            assert!(!boxed.to_string().is_empty());
+        }
+    }
 
     #[test]
     fn detail_logging_only_accepts_lowercase_true_and_false() {

@@ -496,13 +496,7 @@ pub(crate) fn candidate_auth_channel_skip_reason(
         .then_some("auth_channel_mismatch")
 }
 
-fn normalize_request_auth_channel(value: &str) -> Option<&'static str> {
-    match value.trim().to_ascii_lowercase().as_str() {
-        "api_key" | "api-key" | "apikey" => Some("api_key"),
-        "bearer_like" | "bearer-like" | "bearer" | "oauth" => Some("bearer_like"),
-        _ => None,
-    }
-}
+pub(crate) use aether_ai_formats::planner_pure::normalize_request_auth_channel;
 
 fn resolve_transport_request_auth_channel(
     transport: &GatewayProviderTransportSnapshot,

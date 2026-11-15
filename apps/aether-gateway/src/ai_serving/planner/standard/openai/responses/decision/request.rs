@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use aether_contracts::ResolvedTransportProfile;
-use serde_json::{json, Value};
+use serde_json::Value;
 use tracing::debug;
 
 use crate::ai_serving::planner::antigravity::{
@@ -69,69 +69,11 @@ use super::support::{
 };
 use super::LocalOpenAiResponsesSpec;
 
-fn response_function_tool_names(body: &Value) -> Vec<String> {
-    body.get("tools")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter(|tool| tool.get("type").and_then(Value::as_str) == Some("function"))
-        .filter_map(|tool| tool.get("name").and_then(Value::as_str))
-        .map(ToOwned::to_owned)
-        .collect()
-}
-
-fn chat_function_tool_names(body: &Value) -> Vec<String> {
-    body.get("tools")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(|tool| {
-            tool.get("function")
-                .and_then(|function| function.get("name"))
-                .and_then(Value::as_str)
-        })
-        .map(ToOwned::to_owned)
-        .collect()
-}
-
-fn response_input_call_ids(body: &Value) -> Vec<String> {
-    body.get("input")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter(|item| {
-            matches!(
-                item.get("type").and_then(Value::as_str),
-                Some("function_call" | "function_call_output")
-            )
-        })
-        .filter_map(|item| item.get("call_id").and_then(Value::as_str))
-        .map(ToOwned::to_owned)
-        .collect()
-}
-
-fn chat_message_call_ids(body: &Value) -> Vec<String> {
-    let mut call_ids = Vec::new();
-    for message in body
-        .get("messages")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-    {
-        if let Some(tool_calls) = message.get("tool_calls").and_then(Value::as_array) {
-            call_ids.extend(
-                tool_calls
-                    .iter()
-                    .filter_map(|tool_call| tool_call.get("id").and_then(Value::as_str))
-                    .map(ToOwned::to_owned),
-            );
-        }
-        if let Some(tool_call_id) = message.get("tool_call_id").and_then(Value::as_str) {
-            call_ids.push(tool_call_id.to_string());
-        }
-    }
-    call_ids
-}
+pub(crate) use aether_ai_formats::planner_pure::{
+    build_openai_image_provider_body_from_openai_responses_body, chat_function_tool_names,
+    chat_message_call_ids, openai_image_operation_from_summary, response_function_tool_names,
+    response_input_call_ids,
+};
 
 fn log_responses_to_chat_tool_conversion(trace_id: &str, inbound: &Value, outbound: &Value) {
     let inbound_tool_names = response_function_tool_names(inbound);
@@ -1128,209 +1070,6 @@ async fn resolve_openai_responses_to_openai_image_payload_parts(
     })
 }
 
-fn collect_openai_responses_image_prompt_and_images(
-    input: Option<&Value>,
-) -> Option<(String, Vec<Value>)> {
-    let input = input?;
-    let mut prompt_parts = Vec::new();
-    let mut images = Vec::new();
-    collect_openai_responses_image_input(input, &mut prompt_parts, &mut images);
-    let prompt = prompt_parts.join("\n").trim().to_string();
-    (!prompt.is_empty()).then_some((prompt, images))
-}
-
-fn collect_openai_responses_image_input(
-    value: &Value,
-    prompt_parts: &mut Vec<String>,
-    images: &mut Vec<Value>,
-) {
-    match value {
-        Value::String(text) => {
-            let text = text.trim();
-            if !text.is_empty() {
-                prompt_parts.push(text.to_string());
-            }
-        }
-        Value::Array(items) => {
-            for item in items {
-                collect_openai_responses_image_input(item, prompt_parts, images);
-            }
-        }
-        Value::Object(object) => {
-            let item_type = object
-                .get("type")
-                .and_then(Value::as_str)
-                .map(str::trim)
-                .unwrap_or_default();
-            if matches!(item_type, "input_text" | "text") {
-                if let Some(text) = object
-                    .get("text")
-                    .and_then(Value::as_str)
-                    .map(str::trim)
-                    .filter(|value| !value.is_empty())
-                {
-                    prompt_parts.push(text.to_string());
-                }
-            } else if matches!(item_type, "input_image" | "image_url") {
-                collect_openai_image_input_object(object, images);
-            }
-            if let Some(content) = object.get("content") {
-                collect_openai_responses_image_input(content, prompt_parts, images);
-            }
-        }
-        _ => {}
-    }
-}
-
-fn collect_openai_image_input_object(
-    object: &serde_json::Map<String, Value>,
-    images: &mut Vec<Value>,
-) {
-    if let Some(url) = object
-        .get("image_url")
-        .and_then(|value| {
-            value
-                .as_str()
-                .or_else(|| value.get("url").and_then(Value::as_str))
-        })
-        .or_else(|| object.get("url").and_then(Value::as_str))
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-    {
-        images.push(json!({
-            "type": "input_image",
-            "image_url": url,
-        }));
-    } else if let Some(file_id) = object
-        .get("file_id")
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-    {
-        images.push(json!({
-            "type": "input_image",
-            "file_id": file_id,
-        }));
-    }
-}
-
-fn build_openai_image_provider_body_from_openai_responses_body(
-    body_json: &Value,
-    requested_model: &str,
-    upstream_is_stream: bool,
-) -> Option<(Value, Value)> {
-    let object = body_json.as_object()?;
-    let tool = openai_responses_image_generation_tool(object);
-    let (prompt, images) = collect_openai_responses_image_prompt_and_images(object.get("input"))?;
-    let operation = if images.is_empty() {
-        OpenAiImageOperation::Generate
-    } else {
-        OpenAiImageOperation::Edit
-    };
-    if let Some(action) = tool
-        .as_ref()
-        .and_then(|tool| tool.get("action"))
-        .and_then(Value::as_str)
-    {
-        let expected = operation.as_str();
-        if !action.trim().eq_ignore_ascii_case(expected) {
-            return None;
-        }
-    }
-
-    let mut body = serde_json::Map::new();
-    let requested_model = requested_model.trim();
-    if requested_model.is_empty() {
-        return None;
-    }
-    body.insert(
-        "model".to_string(),
-        Value::String(requested_model.to_string()),
-    );
-    body.insert("prompt".to_string(), Value::String(prompt));
-    for key in [
-        "background",
-        "quality",
-        "size",
-        "output_format",
-        "output_compression",
-        "moderation",
-        "input_fidelity",
-        "partial_images",
-        "n",
-        "user",
-    ] {
-        if let Some(value) = tool
-            .as_ref()
-            .and_then(|tool| tool.get(key))
-            .or_else(|| object.get(key))
-        {
-            body.insert(key.to_string(), value.clone());
-        }
-    }
-    if operation == OpenAiImageOperation::Edit {
-        let image_urls = openai_image_inputs_as_api_urls(&images);
-        if image_urls.len() != images.len() {
-            return None;
-        }
-        body.insert("images".to_string(), Value::Array(image_urls));
-    }
-    if upstream_is_stream {
-        body.insert("stream".to_string(), Value::Bool(true));
-    }
-    let mut summary = serde_json::Map::new();
-    summary.insert(
-        "operation".to_string(),
-        Value::String(operation.as_str().to_string()),
-    );
-    for key in ["output_format", "partial_images", "size", "quality"] {
-        let tool_value = tool.as_ref().and_then(|tool| tool.get(key));
-        if let Some(value) = tool_value.or_else(|| object.get(key)) {
-            summary.insert(key.to_string(), value.clone());
-        }
-    }
-
-    Some((Value::Object(body), Value::Object(summary)))
-}
-
-fn openai_image_operation_from_summary(summary: &Value) -> Option<OpenAiImageOperation> {
-    match summary.get("operation")?.as_str()? {
-        "generate" => Some(OpenAiImageOperation::Generate),
-        "edit" => Some(OpenAiImageOperation::Edit),
-        _ => None,
-    }
-}
-
-fn openai_responses_image_generation_tool(
-    object: &serde_json::Map<String, Value>,
-) -> Option<serde_json::Map<String, Value>> {
-    object
-        .get("tools")
-        .and_then(Value::as_array)?
-        .iter()
-        .filter_map(Value::as_object)
-        .find(|tool| {
-            tool.get("type")
-                .and_then(Value::as_str)
-                .is_some_and(|value| value.trim().eq_ignore_ascii_case("image_generation"))
-        })
-        .cloned()
-}
-
-fn openai_image_inputs_as_api_urls(images: &[Value]) -> Vec<Value> {
-    images
-        .iter()
-        .filter_map(|image| {
-            image
-                .get("image_url")
-                .and_then(Value::as_str)
-                .map(str::trim)
-                .filter(|value| !value.is_empty())
-                .map(|value| json!({ "image_url": value }))
-        })
-        .collect()
-}
-
 #[allow(clippy::too_many_arguments)]
 async fn build_kiro_openai_responses_payload_parts(
     state: &AppState,
@@ -1488,6 +1227,7 @@ async fn build_kiro_openai_responses_payload_parts(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     #[test]
     fn openai_responses_image_bridge_builds_images_api_body() {

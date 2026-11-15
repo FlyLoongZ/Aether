@@ -230,8 +230,10 @@ fn gateway_does_not_log_raw_request_queries_or_credential_bearing_urls() {
 
 #[test]
 fn identity_oauth_does_not_persist_raw_userinfo_claims() {
-    let source = fs::read_to_string(gateway_src("oauth/identity_repo.rs"))
-        .expect("identity OAuth repository should be readable");
+    // The repository moved into `aether-oauth` (it used to reach 15 operations
+    // straight off `AppState`); the guard follows it so the invariant keeps
+    // holding at the new home.
+    let source = read_workspace_file("crates/aether-oauth/src/gateway/identity_repo.rs");
     assert!(
         !source.contains("claims.raw"),
         "identity OAuth must persist only dedicated claim fields, never raw userinfo JSON"

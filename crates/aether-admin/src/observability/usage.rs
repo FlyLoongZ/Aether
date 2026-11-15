@@ -4,6 +4,7 @@ use aether_ai_formats::UPSTREAM_IS_STREAM_KEY;
 use aether_billing::{
     normalize_input_tokens_for_billing, normalize_total_input_context_for_cache_hit_rate,
 };
+use aether_contracts::handler_values::query_param_value;
 use aether_data_contracts::repository::users::StoredUserSummary;
 use aether_data_contracts::repository::{
     provider_catalog::{StoredProviderCatalogEndpoint, StoredProviderCatalogProvider},
@@ -20,7 +21,6 @@ use axum::{
 };
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
-use url::form_urlencoded;
 
 pub const ADMIN_USAGE_DATA_UNAVAILABLE_DETAIL: &str = "Admin usage data unavailable";
 
@@ -61,19 +61,6 @@ pub fn admin_usage_bad_request_response(detail: impl Into<String>) -> Response<B
         Json(json!({ "detail": detail.into() })),
     )
         .into_response()
-}
-
-fn query_param_value(query: Option<&str>, key: &str) -> Option<String> {
-    let query = query?;
-    for (entry_key, value) in form_urlencoded::parse(query.as_bytes()) {
-        if entry_key == key {
-            let value = value.trim();
-            if !value.is_empty() {
-                return Some(value.to_string());
-            }
-        }
-    }
-    None
 }
 
 fn unix_secs_to_rfc3339(unix_secs: u64) -> Option<String> {

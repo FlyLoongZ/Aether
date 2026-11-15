@@ -15,43 +15,137 @@ const AUTH_PRICING_VALIDATION_CACHE_TTL: std::time::Duration = std::time::Durati
 // short TTL boundary.
 const AUTH_CAPACITY_CACHE_STALE_TTL: std::time::Duration = std::time::Duration::from_secs(60);
 
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) enum GatewayLocalAuthRejection {
-    InvalidApiKey,
-    LockedApiKey,
-    WalletUnavailable,
-    BalanceDenied { remaining: Option<f64> },
-    ProviderNotAllowed { provider: String },
-    ApiFormatNotAllowed { api_format: String },
-    ModelNotAllowed { model: String },
-    IpNotAllowed { remote_ip: String },
-}
+pub(crate) use aether_gateway_control::auth_predicates::{
+    authorization_task_type, execution_plan_cost_upper_bound_cache_key,
+    execution_plan_pricing_validation_cache_key, json_token_count_upper_bound,
+    max_output_tokens_from_request, openai_request_input_is_self_contained,
+    output_choice_count_upper_bound, report_context_string_field,
+};
+pub(crate) use aether_gateway_control::control_pure::{
+    push_unique_api_format, should_buffer_request_for_local_auth, trusted_auth_local_rejection,
+};
+pub(crate) use aether_gateway_control::GatewayLocalAuthRejection;
 
-pub(crate) fn trusted_auth_local_rejection(
-    decision: Option<&GatewayControlDecision>,
-    _headers: &http::HeaderMap,
-) -> Option<GatewayLocalAuthRejection> {
-    let decision = decision?;
-    if decision.route_class.as_deref() != Some("ai_public") {
-        return None;
-    }
-
-    decision
-        .local_auth_rejection
-        .clone()
-        .or_else(|| decision.auth_context.as_ref()?.local_rejection.clone())
-}
-
-pub(crate) fn should_buffer_request_for_local_auth(
-    decision: Option<&GatewayControlDecision>,
-    headers: &http::HeaderMap,
+fn model_directive_base_model_is_allowed_for_request(
+    decision: &GatewayControlDecision,
+    requested_model: &str,
+    allowed_models: &[String],
 ) -> bool {
-    let Some(decision) = decision else {
+    let Some(client_api_format) = decision
+        .auth_endpoint_signature
+        .as_deref()
+        .map(crate::ai_serving::normalize_api_format_alias)
+        .filter(|value| !value.trim().is_empty())
+    else {
         return false;
     };
-    decision.route_class.as_deref() == Some("ai_public")
-        && decision.route_kind.as_deref() != Some("files")
-        && crate::headers::is_json_request(headers)
+    for api_format in candidate_api_formats_for_model_resolution(&client_api_format) {
+        let resolution = decision
+            .model_directive_policy
+            .resolve_reasoning(&api_format, Some(requested_model));
+        if resolution
+            .base_model()
+            .is_some_and(|base_model| contains_string(allowed_models, base_model))
+        {
+            return true;
+        }
+    }
+    false
+}
+
+async fn request_model_resolves_to_allowed_model(
+    state: &AppState,
+    decision: &GatewayControlDecision,
+    requested_model: &str,
+    allowed_models: &[String],
+) -> Result<bool, GatewayError> {
+    let Some(client_api_format) = decision
+        .auth_endpoint_signature
+        .as_deref()
+        .map(crate::ai_serving::normalize_api_format_alias)
+        .filter(|value| !value.trim().is_empty())
+    else {
+        return Ok(false);
+    };
+
+    // Global model names are a reserved routing namespace, so authorization has to
+    // resolve a request the same way candidate planning will: a provider whose own
+    // model carries the requested name only as an upstream alias must not make the
+    // request resolve to that provider's global model.
+    let mut reserved_global_model_names: BTreeMap<String, Option<String>> = BTreeMap::new();
+    for api_format in candidate_api_formats_for_model_resolution(&client_api_format) {
+        let resolution = decision
+            .model_directive_policy
+            .resolve_reasoning(&api_format, Some(requested_model));
+        let routing_model = resolution.base_model().unwrap_or(requested_model);
+        let rows = {
+            // Model alias authorization runs before candidate planning, so its database read must
+            // participate in the same foreground DB admission budget as the rest of auth. Keep
+            // the permit scoped to this one read; callers do not hold this gate, and releasing it
+            // here avoids carrying a DB permit through pure filtering or subsequent formats.
+            let _permit = state.acquire_auth_snapshot_load_gate().await?;
+            state
+                .list_minimal_candidate_selection_rows_for_api_format(&api_format)
+                .await?
+        };
+        let reserved_global_model_name = match reserved_global_model_names.get(routing_model) {
+            Some(cached) => cached.clone(),
+            None => {
+                let reserved_global_model_name =
+                    crate::data::candidate_selection::resolve_reserved_global_model_name(
+                        state.data.as_ref(),
+                        &rows,
+                        routing_model,
+                    )
+                    .await
+                    .map_err(|err| GatewayError::Internal(err.to_string()))?;
+                reserved_global_model_names.insert(
+                    routing_model.to_string(),
+                    reserved_global_model_name.clone(),
+                );
+                reserved_global_model_name
+            }
+        };
+        let matching_rows = rows
+            .into_iter()
+            .filter(|row| {
+                aether_scheduler_core::row_supports_requested_model_with_reserved_global_model(
+                    row,
+                    routing_model,
+                    &api_format,
+                    false,
+                    None,
+                    reserved_global_model_name.as_deref(),
+                )
+            })
+            .collect::<Vec<_>>();
+        let Some(resolved_global_model) =
+            aether_scheduler_core::resolve_requested_global_model_name_with_reserved_global_model(
+                &matching_rows,
+                routing_model,
+                &api_format,
+                false,
+                None,
+                reserved_global_model_name.as_deref(),
+            )
+        else {
+            continue;
+        };
+        if contains_string(allowed_models, &resolved_global_model) {
+            return Ok(true);
+        }
+    }
+
+    Ok(false)
+}
+
+fn candidate_api_formats_for_model_resolution(client_api_format: &str) -> Vec<String> {
+    let mut api_formats = Vec::new();
+    push_unique_api_format(&mut api_formats, client_api_format);
+    for api_format in crate::ai_serving::request_candidate_api_formats(client_api_format, false) {
+        push_unique_api_format(&mut api_formats, api_format);
+    }
+    api_formats
 }
 
 pub(crate) async fn request_model_local_rejection(
@@ -581,311 +675,6 @@ async fn load_execution_plan_billing_context(
             .map_err(|err| GatewayError::Internal(err.to_string()))?,
     };
     Ok(context)
-}
-
-fn execution_plan_cost_upper_bound_cache_key(
-    plan: &aether_contracts::ExecutionPlan,
-    model_id: Option<&str>,
-    global_model_name: Option<&str>,
-    api_format: &str,
-    input_tokens: i64,
-    max_output_tokens: Option<i64>,
-    requested_processing_tier: Option<&str>,
-    cache_ttl_minutes: Option<i64>,
-) -> String {
-    format!(
-        "{}\x1f{}\x1f{}\x1f{}\x1f{}\x1f{}\x1f{}\x1f{}\x1f{}",
-        plan.provider_id,
-        plan.key_id,
-        model_id.unwrap_or(""),
-        global_model_name.unwrap_or(""),
-        api_format,
-        input_tokens,
-        max_output_tokens
-            .map(|value| value.to_string())
-            .unwrap_or_else(|| "none".to_string()),
-        requested_processing_tier.unwrap_or("standard"),
-        cache_ttl_minutes
-            .map(|value| value.to_string())
-            .unwrap_or_else(|| "none".to_string()),
-    )
-}
-
-fn execution_plan_pricing_validation_cache_key(
-    plan: &aether_contracts::ExecutionPlan,
-    model_id: Option<&str>,
-    global_model_name: Option<&str>,
-    requested_processing_tier: Option<&str>,
-) -> String {
-    format!(
-        "pricing-validation\x1f{}\x1f{}\x1f{}\x1f{}\x1f{}",
-        plan.provider_id,
-        plan.key_id,
-        model_id.unwrap_or(""),
-        global_model_name.unwrap_or(""),
-        requested_processing_tier.unwrap_or("standard"),
-    )
-}
-
-fn authorization_task_type<'a>(
-    api_format: &str,
-    report_context: Option<&'a serde_json::Value>,
-) -> Option<&'a str> {
-    if report_context
-        .and_then(|context| context.get("image_request"))
-        .is_some()
-        || api_format == "openai:image"
-    {
-        return None;
-    }
-    if api_format.ends_with(":embedding") {
-        return Some("embedding");
-    }
-    if api_format.ends_with(":rerank") {
-        return Some("rerank");
-    }
-    Some("chat")
-}
-
-fn report_context_string_field<'a>(
-    report_context: Option<&'a serde_json::Value>,
-    key: &str,
-) -> Option<&'a str> {
-    report_context
-        .and_then(|context| context.get(key))
-        .and_then(serde_json::Value::as_str)
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-}
-
-fn max_output_tokens_from_request(value: &serde_json::Value) -> Option<u64> {
-    ["max_tokens", "max_completion_tokens", "max_output_tokens"]
-        .iter()
-        .filter_map(|field| value.get(*field).and_then(serde_json::Value::as_u64))
-        .filter(|value| *value > 0)
-        .max()
-}
-
-fn output_choice_count_upper_bound(api_format: &str, value: &serde_json::Value) -> u64 {
-    if api_format != "openai:chat" {
-        return 1;
-    }
-    value
-        .get("n")
-        .and_then(serde_json::Value::as_u64)
-        .filter(|value| *value > 0)
-        .unwrap_or(1)
-}
-
-fn openai_request_input_is_self_contained(api_format: &str, value: &serde_json::Value) -> bool {
-    if !api_format.starts_with("openai:") {
-        return false;
-    }
-    let Some(object) = value.as_object() else {
-        return true;
-    };
-    if ["previous_response_id", "conversation"]
-        .iter()
-        .any(|key| object.get(*key).is_some_and(has_reference_value))
-    {
-        return false;
-    }
-    if object
-        .get("prompt")
-        .and_then(serde_json::Value::as_object)
-        .and_then(|prompt| prompt.get("id"))
-        .is_some_and(has_reference_value)
-    {
-        return false;
-    }
-    !contains_indirect_request_input(value)
-}
-
-fn contains_indirect_request_input(value: &serde_json::Value) -> bool {
-    match value {
-        serde_json::Value::Array(items) => items.iter().any(contains_indirect_request_input),
-        serde_json::Value::Object(object) => {
-            let item_type = object
-                .get("type")
-                .and_then(serde_json::Value::as_str)
-                .map(|value| value.trim().to_ascii_lowercase());
-            if item_type.as_deref().is_some_and(|item_type| {
-                matches!(
-                    item_type,
-                    "url"
-                        | "item_reference"
-                        | "input_file"
-                        | "input_image"
-                        | "input_audio"
-                        | "image_url"
-                        | "file_search"
-                        | "web_search"
-                        | "web_search_preview"
-                        | "computer_use"
-                        | "computer_use_preview"
-                        | "code_interpreter"
-                        | "mcp"
-                        | "image_generation"
-                )
-            }) {
-                return true;
-            }
-            if ["file_id", "file_uri", "fileUri", "vector_store_ids"]
-                .iter()
-                .any(|key| object.get(*key).is_some_and(has_reference_value))
-            {
-                return true;
-            }
-            object.values().any(contains_indirect_request_input)
-        }
-        _ => false,
-    }
-}
-
-fn has_reference_value(value: &serde_json::Value) -> bool {
-    match value {
-        serde_json::Value::Null => false,
-        serde_json::Value::String(value) => !value.trim().is_empty(),
-        serde_json::Value::Array(values) => !values.is_empty(),
-        serde_json::Value::Object(values) => !values.is_empty(),
-        _ => true,
-    }
-}
-
-fn json_token_count_upper_bound(value: &serde_json::Value) -> u64 {
-    serde_json::to_vec(value)
-        .map(|bytes| u64::try_from(bytes.len()).unwrap_or(u64::MAX))
-        .unwrap_or(u64::MAX)
-}
-
-fn model_directive_base_model_is_allowed_for_request(
-    decision: &GatewayControlDecision,
-    requested_model: &str,
-    allowed_models: &[String],
-) -> bool {
-    let Some(client_api_format) = decision
-        .auth_endpoint_signature
-        .as_deref()
-        .map(crate::ai_serving::normalize_api_format_alias)
-        .filter(|value| !value.trim().is_empty())
-    else {
-        return false;
-    };
-    for api_format in candidate_api_formats_for_model_resolution(&client_api_format) {
-        let resolution = decision
-            .model_directive_policy
-            .resolve_reasoning(&api_format, Some(requested_model));
-        if resolution
-            .base_model()
-            .is_some_and(|base_model| contains_string(allowed_models, base_model))
-        {
-            return true;
-        }
-    }
-    false
-}
-
-async fn request_model_resolves_to_allowed_model(
-    state: &AppState,
-    decision: &GatewayControlDecision,
-    requested_model: &str,
-    allowed_models: &[String],
-) -> Result<bool, GatewayError> {
-    let Some(client_api_format) = decision
-        .auth_endpoint_signature
-        .as_deref()
-        .map(crate::ai_serving::normalize_api_format_alias)
-        .filter(|value| !value.trim().is_empty())
-    else {
-        return Ok(false);
-    };
-
-    // Global model names are a reserved routing namespace, so authorization has to
-    // resolve a request the same way candidate planning will: a provider whose own
-    // model carries the requested name only as an upstream alias must not make the
-    // request resolve to that provider's global model.
-    let mut reserved_global_model_names: BTreeMap<String, Option<String>> = BTreeMap::new();
-    for api_format in candidate_api_formats_for_model_resolution(&client_api_format) {
-        let resolution = decision
-            .model_directive_policy
-            .resolve_reasoning(&api_format, Some(requested_model));
-        let routing_model = resolution.base_model().unwrap_or(requested_model);
-        let rows = {
-            // Model alias authorization runs before candidate planning, so its database read must
-            // participate in the same foreground DB admission budget as the rest of auth. Keep
-            // the permit scoped to this one read; callers do not hold this gate, and releasing it
-            // here avoids carrying a DB permit through pure filtering or subsequent formats.
-            let _permit = state.acquire_auth_snapshot_load_gate().await?;
-            state
-                .list_minimal_candidate_selection_rows_for_api_format(&api_format)
-                .await?
-        };
-        let reserved_global_model_name = match reserved_global_model_names.get(routing_model) {
-            Some(cached) => cached.clone(),
-            None => {
-                let reserved_global_model_name =
-                    crate::data::candidate_selection::resolve_reserved_global_model_name(
-                        state.data.as_ref(),
-                        &rows,
-                        routing_model,
-                    )
-                    .await
-                    .map_err(|err| GatewayError::Internal(err.to_string()))?;
-                reserved_global_model_names.insert(
-                    routing_model.to_string(),
-                    reserved_global_model_name.clone(),
-                );
-                reserved_global_model_name
-            }
-        };
-        let matching_rows = rows
-            .into_iter()
-            .filter(|row| {
-                aether_scheduler_core::row_supports_requested_model_with_reserved_global_model(
-                    row,
-                    routing_model,
-                    &api_format,
-                    false,
-                    None,
-                    reserved_global_model_name.as_deref(),
-                )
-            })
-            .collect::<Vec<_>>();
-        let Some(resolved_global_model) =
-            aether_scheduler_core::resolve_requested_global_model_name_with_reserved_global_model(
-                &matching_rows,
-                routing_model,
-                &api_format,
-                false,
-                None,
-                reserved_global_model_name.as_deref(),
-            )
-        else {
-            continue;
-        };
-        if contains_string(allowed_models, &resolved_global_model) {
-            return Ok(true);
-        }
-    }
-
-    Ok(false)
-}
-
-fn candidate_api_formats_for_model_resolution(client_api_format: &str) -> Vec<String> {
-    let mut api_formats = Vec::new();
-    push_unique_api_format(&mut api_formats, client_api_format);
-    for api_format in crate::ai_serving::request_candidate_api_formats(client_api_format, false) {
-        push_unique_api_format(&mut api_formats, api_format);
-    }
-    api_formats
-}
-
-fn push_unique_api_format(api_formats: &mut Vec<String>, api_format: &str) {
-    let api_format = crate::ai_serving::normalize_api_format_alias(api_format);
-    if api_format.is_empty() || api_formats.iter().any(|value| value == &api_format) {
-        return;
-    }
-    api_formats.push(api_format);
 }
 
 #[cfg(test)]

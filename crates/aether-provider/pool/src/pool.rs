@@ -6,10 +6,10 @@ use chrono::{TimeZone, Utc};
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::redaction::{
+use crate::redaction::{
     admin_provider_status_snapshot_safe_json, admin_secret_safe_json, admin_secret_safe_proxy,
 };
-use super::status as provider_status;
+use crate::status as provider_status;
 
 #[derive(Debug, Default, Clone, serde::Deserialize)]
 pub struct AdminPoolResolveSelectionRequest {
@@ -166,7 +166,7 @@ pub fn admin_pool_key_account_quota_exhausted(
     key: &StoredProviderCatalogKey,
     provider_type: &str,
 ) -> bool {
-    aether_provider_pool::provider_pool_key_account_quota_exhausted(key, provider_type)
+    crate::provider_pool_key_account_quota_exhausted(key, provider_type)
 }
 
 pub fn admin_pool_key_minimum_quota_reached(
@@ -174,18 +174,14 @@ pub fn admin_pool_key_minimum_quota_reached(
     provider_type: &str,
     provider_model_name: Option<&str>,
 ) -> bool {
-    aether_provider_pool::provider_pool_key_minimum_quota_reached(
-        key,
-        provider_type,
-        provider_model_name,
-    )
+    crate::provider_pool_key_minimum_quota_reached(key, provider_type, provider_model_name)
 }
 
 pub fn admin_pool_key_quota_hard_blocked(
     key: &StoredProviderCatalogKey,
     provider_type: &str,
 ) -> bool {
-    aether_provider_pool::provider_pool_key_quota_hard_blocked(key, provider_type)
+    crate::provider_pool_key_quota_hard_blocked(key, provider_type)
 }
 
 pub fn admin_pool_key_model_quota_exhausted(
@@ -193,11 +189,7 @@ pub fn admin_pool_key_model_quota_exhausted(
     provider_type: &str,
     provider_model_name: &str,
 ) -> Option<bool> {
-    aether_provider_pool::provider_pool_key_model_quota_exhausted(
-        key,
-        provider_type,
-        provider_model_name,
-    )
+    crate::provider_pool_key_model_quota_exhausted(key, provider_type, provider_model_name)
 }
 
 pub fn admin_pool_key_model_quota_hard_blocked(
@@ -205,11 +197,7 @@ pub fn admin_pool_key_model_quota_hard_blocked(
     provider_type: &str,
     provider_model_name: &str,
 ) -> bool {
-    aether_provider_pool::provider_pool_key_model_quota_hard_blocked(
-        key,
-        provider_type,
-        provider_model_name,
-    )
+    crate::provider_pool_key_model_quota_hard_blocked(key, provider_type, provider_model_name)
 }
 
 fn admin_pool_has_proxy(key: &StoredProviderCatalogKey) -> bool {
@@ -1203,7 +1191,7 @@ pub fn build_admin_pool_key_payload(
 }
 
 pub fn build_admin_pool_scheduling_presets_payload() -> Value {
-    aether_provider_pool::build_admin_pool_scheduling_presets_payload()
+    crate::build_admin_pool_scheduling_presets_payload()
 }
 
 pub fn admin_pool_batch_delete_task_parts(request_path: &str) -> Option<(String, String)> {

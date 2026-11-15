@@ -223,7 +223,7 @@ async fn an_exhausted_format_is_not_read_again() {
         .with_data_state_for_tests(data_state);
     let auth_snapshot = unrestricted_auth_snapshot();
     let model_directive_policy =
-        crate::system_features::ModelDirectivePolicySnapshot::load(&app).await;
+        crate::system_features::load_model_directive_policy_snapshot(&app).await;
     let mut cursor = LocalCandidatePreselectionPageCursor::new(
         PlannerAppState::new(&app),
         &model_directive_policy,
@@ -271,7 +271,7 @@ async fn restart_scan_clears_exhaustion_and_drops_the_pinned_version() {
         .with_data_state_for_tests(data_state);
     let auth_snapshot = unrestricted_auth_snapshot();
     let model_directive_policy =
-        crate::system_features::ModelDirectivePolicySnapshot::load(&app).await;
+        crate::system_features::load_model_directive_policy_snapshot(&app).await;
     let mut cursor = LocalCandidatePreselectionPageCursor::new(
         PlannerAppState::new(&app),
         &model_directive_policy,
@@ -330,7 +330,7 @@ async fn a_pinned_version_supplies_every_row_the_request_can_use() {
         .with_data_state_for_tests(data_state);
     let auth_snapshot = unrestricted_auth_snapshot();
     let model_directive_policy =
-        crate::system_features::ModelDirectivePolicySnapshot::load(&app).await;
+        crate::system_features::load_model_directive_policy_snapshot(&app).await;
     let mut cursor = LocalCandidatePreselectionPageCursor::new(
         PlannerAppState::new(&app),
         &model_directive_policy,
@@ -403,7 +403,7 @@ async fn paged_preselection_resolves_the_full_version_before_windows_and_budget(
             GatewayDataState::with_minimal_candidate_selection_reader_for_tests(repository),
         );
         let auth = unrestricted_auth_snapshot();
-        let directives = crate::system_features::ModelDirectivePolicySnapshot::load(&app).await;
+        let directives = crate::system_features::load_model_directive_policy_snapshot(&app).await;
         let mut cursor = LocalCandidatePreselectionPageCursor::new(
             PlannerAppState::new(&app),
             &directives,
@@ -453,7 +453,7 @@ async fn routing_policy_excludes_group_disabled_providers_from_candidate_pages()
         );
     let auth_snapshot = unrestricted_auth_snapshot();
     let model_directive_policy =
-        crate::system_features::ModelDirectivePolicySnapshot::load(&app).await;
+        crate::system_features::load_model_directive_policy_snapshot(&app).await;
     let config = serde_json::from_value(serde_json::json!({
         "disabled_providers": ["provider-disabled"],
         "model_policies": [{
@@ -542,7 +542,7 @@ async fn model_provider_enablement_filters_candidate_pages_without_affecting_oth
         GatewayDataState::with_minimal_candidate_selection_reader_for_tests(repository),
     );
     let auth = unrestricted_auth_snapshot();
-    let directives = crate::system_features::ModelDirectivePolicySnapshot::load(&app).await;
+    let directives = crate::system_features::load_model_directive_policy_snapshot(&app).await;
     let config = serde_json::from_value(serde_json::json!({
         "disabled_providers": ["provider-legacy-disabled"],
         "model_policies": [
@@ -644,7 +644,7 @@ async fn routing_policy_collects_candidate_pages_before_final_ranking() {
         );
     let auth_snapshot = unrestricted_auth_snapshot();
     let model_directive_policy =
-        crate::system_features::ModelDirectivePolicySnapshot::load(&app).await;
+        crate::system_features::load_model_directive_policy_snapshot(&app).await;
     let routing_policy = ResolvedRoutingPolicy {
         billing_multiplier: 1.0,
         group_name: None,
@@ -709,7 +709,7 @@ async fn one_pin_serves_a_scan_that_is_bounded_by_the_row_budget() {
         );
     let auth_snapshot = unrestricted_auth_snapshot();
     let model_directive_policy =
-        crate::system_features::ModelDirectivePolicySnapshot::load(&app).await;
+        crate::system_features::load_model_directive_policy_snapshot(&app).await;
     let routing_policy = ResolvedRoutingPolicy {
         billing_multiplier: 1.0,
         group_name: None,
@@ -794,7 +794,7 @@ async fn priority_page_cache_requires_fixed_order_or_explicit_affinity() {
         .with_data_state_for_tests(data_state);
     let auth_snapshot = unrestricted_auth_snapshot();
     let model_directive_policy =
-        crate::system_features::ModelDirectivePolicySnapshot::load(&app).await;
+        crate::system_features::load_model_directive_policy_snapshot(&app).await;
     let mut cursor = LocalCandidatePreselectionPageCursor::new(
         PlannerAppState::new(&app),
         &model_directive_policy,
@@ -918,7 +918,7 @@ async fn paged_preselection_keeps_a_global_model_name_from_a_provider_alias() {
         .with_data_state_for_tests(data_state);
     let auth_snapshot = unrestricted_auth_snapshot();
     let model_directive_policy =
-        crate::system_features::ModelDirectivePolicySnapshot::load(&app).await;
+        crate::system_features::load_model_directive_policy_snapshot(&app).await;
     let mut cursor = LocalCandidatePreselectionPageCursor::new(
         PlannerAppState::new(&app),
         &model_directive_policy,
@@ -1139,7 +1139,7 @@ async fn a_directive_mapping_row_is_found_in_the_pinned_version() {
         .with_data_state_for_tests(data_state);
     let auth_snapshot = unrestricted_auth_snapshot();
     let model_directive_policy =
-        crate::system_features::ModelDirectivePolicySnapshot::load(&app).await;
+        crate::system_features::load_model_directive_policy_snapshot(&app).await;
     let mut cursor = LocalCandidatePreselectionPageCursor::new(
         PlannerAppState::new(&app),
         &model_directive_policy,
@@ -1206,7 +1206,7 @@ async fn paged_preselection_prefers_operation_scoped_mapping_for_compaction() {
         .with_data_state_for_tests(data_state);
     let auth_snapshot = unrestricted_auth_snapshot();
     let model_directive_policy =
-        crate::system_features::ModelDirectivePolicySnapshot::load(&app).await;
+        crate::system_features::load_model_directive_policy_snapshot(&app).await;
     let mut cursor = LocalCandidatePreselectionPageCursor::new(
         PlannerAppState::new(&app),
         &model_directive_policy,
@@ -1277,7 +1277,7 @@ async fn custom_policy_suffix_uses_the_same_base_model_for_candidate_selection()
         .with_data_state_for_tests(data_state);
     let auth_snapshot = unrestricted_auth_snapshot();
     let model_directive_policy =
-        crate::system_features::ModelDirectivePolicySnapshot::load(&app).await;
+        crate::system_features::load_model_directive_policy_snapshot(&app).await;
     let mut cursor = LocalCandidatePreselectionPageCursor::new(
         PlannerAppState::new(&app),
         &model_directive_policy,
@@ -1339,7 +1339,7 @@ async fn claude_request_uses_cross_format_key_when_same_provider_messages_key_la
         .with_data_state_for_tests(data_state);
     let auth_snapshot = unrestricted_auth_snapshot();
     let model_directive_policy =
-        crate::system_features::ModelDirectivePolicySnapshot::load(&app).await;
+        crate::system_features::load_model_directive_policy_snapshot(&app).await;
     let mut cursor = LocalCandidatePreselectionPageCursor::new(
         PlannerAppState::new(&app),
         &model_directive_policy,
@@ -1418,7 +1418,7 @@ async fn first_page_includes_cross_format_candidates_that_keep_conversion_priori
         .with_data_state_for_tests(data_state);
     let auth_snapshot = unrestricted_auth_snapshot();
     let model_directive_policy =
-        crate::system_features::ModelDirectivePolicySnapshot::load(&app).await;
+        crate::system_features::load_model_directive_policy_snapshot(&app).await;
     let mut cursor = LocalCandidatePreselectionPageCursor::new(
         PlannerAppState::new(&app),
         &model_directive_policy,
@@ -1550,7 +1550,7 @@ async fn fixed_order_prefers_codex_responses_when_conversion_keeps_priority() {
         .with_data_state_for_tests(data_state);
     let auth_snapshot = unrestricted_auth_snapshot();
     let model_directive_policy =
-        crate::system_features::ModelDirectivePolicySnapshot::load(&app).await;
+        crate::system_features::load_model_directive_policy_snapshot(&app).await;
     let routing_policy = ResolvedRoutingPolicy {
         billing_multiplier: 1.0,
         group_name: None,

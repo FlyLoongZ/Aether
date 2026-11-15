@@ -10,6 +10,7 @@ use super::super::config::admin_provider_ops_config_object;
 use super::super::support::AdminProviderOpsExecuteActionRequest;
 use crate::handlers::admin::request::AdminAppState;
 use crate::GatewayError;
+use aether_contracts::handler_values::query_param_bool;
 use axum::{
     body::{Body, Bytes},
     http,
@@ -152,19 +153,6 @@ pub(super) async fn handle_admin_provider_ops_action(
     };
 
     Ok(Some(Json(payload).into_response()))
-}
-
-fn query_param_bool(query: Option<&str>, key: &str, default: bool) -> bool {
-    let Some(query) = query else {
-        return default;
-    };
-    for (entry_key, value) in url::form_urlencoded::parse(query.as_bytes()) {
-        if entry_key == key {
-            let normalized = value.trim().to_ascii_lowercase();
-            return matches!(normalized.as_str(), "1" | "true" | "yes" | "on");
-        }
-    }
-    default
 }
 
 fn bad_request_detail_response(detail: &str) -> Response<Body> {

@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use aether_contracts::ResolvedTransportProfile;
-use serde_json::{json, Value};
+use serde_json::Value;
 
 use crate::ai_serving::planner::antigravity::{
     build_antigravity_v1internal_provider_request, AntigravityV1InternalRequestError,
@@ -1137,168 +1137,9 @@ async fn resolve_openai_chat_to_openai_image_payload_parts(
     }))
 }
 
-fn build_openai_image_provider_body_from_openai_chat_body(
-    body_json: &Value,
-    requested_model: &str,
-    upstream_is_stream: bool,
-) -> Option<(Value, Value)> {
-    let (prompt, images) = collect_openai_chat_image_prompt_and_images(body_json)?;
-    let operation = if images.is_empty() {
-        "generate"
-    } else {
-        "edit"
-    };
-    let mut image_options = serde_json::Map::new();
-    copy_openai_chat_image_option(body_json, &mut image_options, "size");
-    copy_openai_chat_image_option(body_json, &mut image_options, "quality");
-    copy_openai_chat_image_option(body_json, &mut image_options, "background");
-    copy_openai_chat_image_option(body_json, &mut image_options, "output_format");
-    copy_openai_chat_image_option(body_json, &mut image_options, "output_compression");
-    copy_openai_chat_image_option(body_json, &mut image_options, "moderation");
-    copy_openai_chat_image_option(body_json, &mut image_options, "input_fidelity");
-    copy_openai_chat_image_option(body_json, &mut image_options, "partial_images");
-
-    let mut body = serde_json::Map::new();
-    let requested_model = requested_model.trim();
-    if requested_model.is_empty() {
-        return None;
-    }
-    body.insert(
-        "model".to_string(),
-        Value::String(requested_model.to_string()),
-    );
-    body.insert("prompt".to_string(), Value::String(prompt));
-    body.extend(image_options.clone());
-    if operation == "edit" {
-        let image_urls = openai_image_inputs_as_api_urls(&images);
-        if image_urls.len() != images.len() {
-            return None;
-        }
-        body.insert("images".to_string(), Value::Array(image_urls));
-    }
-    if upstream_is_stream {
-        body.insert("stream".to_string(), Value::Bool(true));
-    }
-    if let Some(user) = body_json
-        .get("user")
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-    {
-        body.insert("user".to_string(), Value::String(user.to_string()));
-    }
-
-    let mut summary = serde_json::Map::new();
-    summary.insert(
-        "operation".to_string(),
-        Value::String(operation.to_string()),
-    );
-    for key in ["output_format", "partial_images", "size", "quality"] {
-        if let Some(value) = image_options.get(key) {
-            summary.insert(key.to_string(), value.clone());
-        }
-    }
-    Some((Value::Object(body), Value::Object(summary)))
-}
-
-fn openai_image_operation_from_summary(summary: &Value) -> Option<OpenAiImageOperation> {
-    match summary.get("operation")?.as_str()? {
-        "generate" => Some(OpenAiImageOperation::Generate),
-        "edit" => Some(OpenAiImageOperation::Edit),
-        _ => None,
-    }
-}
-
-fn copy_openai_chat_image_option(
-    body_json: &Value,
-    image_options: &mut serde_json::Map<String, Value>,
-    key: &str,
-) {
-    if let Some(value) = body_json.get(key) {
-        image_options.insert(key.to_string(), value.clone());
-    }
-}
-
-fn collect_openai_chat_image_prompt_and_images(body_json: &Value) -> Option<(String, Vec<Value>)> {
-    let messages = body_json.get("messages").and_then(Value::as_array)?;
-    let mut prompt_parts = Vec::new();
-    let mut images = Vec::new();
-    for message in messages.iter().filter_map(Value::as_object) {
-        let role = message
-            .get("role")
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .unwrap_or_default();
-        let content = message.get("content");
-        if matches!(role, "system" | "developer" | "user") {
-            if let Some(text) = crate::ai_serving::extract_openai_text_content(content)
-                .map(|value| value.trim().to_string())
-                .filter(|value| !value.is_empty())
-            {
-                prompt_parts.push(text);
-            }
-        }
-        if role == "user" {
-            collect_openai_chat_image_inputs(content, &mut images);
-        }
-    }
-    let prompt = prompt_parts.join("\n").trim().to_string();
-    (!prompt.is_empty()).then_some((prompt, images))
-}
-
-fn collect_openai_chat_image_inputs(content: Option<&Value>, images: &mut Vec<Value>) {
-    let Some(parts) = content.and_then(Value::as_array) else {
-        return;
-    };
-    for part in parts.iter().filter_map(Value::as_object) {
-        let part_type = part
-            .get("type")
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .unwrap_or_default();
-        if matches!(part_type, "image_url" | "input_image") {
-            if let Some(url) = part
-                .get("image_url")
-                .and_then(|value| {
-                    value
-                        .as_str()
-                        .or_else(|| value.get("url").and_then(Value::as_str))
-                })
-                .map(str::trim)
-                .filter(|value| !value.is_empty())
-            {
-                images.push(serde_json::json!({
-                    "type": "input_image",
-                    "image_url": url,
-                }));
-            } else if let Some(file_id) = part
-                .get("file_id")
-                .and_then(Value::as_str)
-                .map(str::trim)
-                .filter(|value| !value.is_empty())
-            {
-                images.push(serde_json::json!({
-                    "type": "input_image",
-                    "file_id": file_id,
-                }));
-            }
-        }
-    }
-}
-
-fn openai_image_inputs_as_api_urls(images: &[Value]) -> Vec<Value> {
-    images
-        .iter()
-        .filter_map(|image| {
-            image
-                .get("image_url")
-                .and_then(Value::as_str)
-                .map(str::trim)
-                .filter(|value| !value.is_empty())
-                .map(|value| json!({ "image_url": value }))
-        })
-        .collect()
-}
+pub(crate) use aether_ai_formats::planner_pure::{
+    build_openai_image_provider_body_from_openai_chat_body, openai_image_operation_from_summary,
+};
 
 #[allow(clippy::too_many_arguments)]
 async fn build_kiro_openai_chat_cross_format_payload_parts(
@@ -1448,6 +1289,7 @@ mod tests {
         GatewayProviderTransportProvider, GatewayProviderTransportSnapshot,
     };
     use aether_scheduler_core::SchedulerMinimalCandidateSelectionCandidate;
+    use serde_json::json;
 
     fn sample_auth_snapshot() -> crate::ai_serving::GatewayAuthApiKeySnapshot {
         crate::ai_serving::GatewayAuthApiKeySnapshot {
