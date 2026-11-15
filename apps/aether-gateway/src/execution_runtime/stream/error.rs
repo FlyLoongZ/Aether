@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 
 use aether_contracts::{StreamFrame, StreamFramePayload};
+use aether_provider_transport::client_response_headers::remove_header_case_insensitive;
 use axum::http::StatusCode;
 use base64::Engine as _;
 use futures_util::StreamExt;
@@ -55,17 +56,6 @@ fn header_value_case_insensitive<'a>(
         .map(|(_, value)| value.as_str())
         .map(str::trim)
         .filter(|value| !value.is_empty())
-}
-
-fn remove_header_case_insensitive(headers: &mut BTreeMap<String, String>, name: &str) {
-    let keys = headers
-        .keys()
-        .filter(|key| key.eq_ignore_ascii_case(name))
-        .cloned()
-        .collect::<Vec<_>>();
-    for key in keys {
-        headers.remove(&key);
-    }
 }
 
 pub(super) fn should_synthesize_non_success_stream_error_body(

@@ -1,14 +1,13 @@
-use super::{
-    classified, classified_with_request_auth_channel, detect_claude_client_surface,
-    is_gemini_models_route, ClassifiedRoute,
-};
-use crate::ai_serving::ApiOperation;
-use aether_gateway_control::control_pure::{
-    claude_request_auth_channel, is_gemini_files_method, is_websocket_upgrade_request,
-    realtime_query_has_codex_live_intent, realtime_query_is_codex_v2,
+use aether_ai_formats::ApiOperation;
+
+use super::{classified, classified_with_request_auth_channel, ClassifiedRoute};
+use crate::control_pure::{
+    claude_request_auth_channel, detect_claude_client_surface, is_gemini_files_method,
+    is_gemini_models_route, is_websocket_upgrade_request, realtime_query_has_codex_live_intent,
+    realtime_query_is_codex_v2,
 };
 
-pub(super) fn classify_ai_public_route(
+pub fn classify_ai_public_route(
     method: &http::Method,
     normalized_path: &str,
     query: Option<&str>,
@@ -227,8 +226,8 @@ fn classify_antigravity_v1internal_route(
 
 #[cfg(test)]
 mod tests {
-    use axum::http::header::{CONNECTION, UPGRADE};
-    use axum::http::{HeaderMap, HeaderValue, Method};
+    use http::header::{CONNECTION, UPGRADE};
+    use http::{HeaderMap, HeaderValue, Method};
 
     use super::classify_ai_public_route;
 

@@ -1,6 +1,7 @@
 use crate::ai_serving::GatewayControlDecision;
-use crate::execution_runtime::ResponseHeaderContext;
-use crate::{usage::GatewaySyncReportRequest, GatewayError};
+use crate::GatewayError;
+use aether_provider_transport::client_response_headers::ResponseHeaderContext;
+use aether_usage_runtime::GatewaySyncReportRequest;
 
 pub(crate) use crate::ai_serving::finalize::common::{
     build_local_success_outcome, build_local_success_outcome_with_conversion_report,

@@ -405,6 +405,7 @@ dependencies = [
  "aether-data-memory",
  "aether-provider-transport",
  "aether-routing-core",
+ "aether-runtime",
  "aether-runtime-state",
  "aether-scheduler-core",
  "aether-usage-runtime",
@@ -428,6 +429,8 @@ name = "aether-gateway-execution"
 version = "0.1.0"
 dependencies = [
  "aether-contracts",
+ "aether-dispatch-core",
+ "aether-usage-runtime",
  "bytes",
  "serde_json",
 ]
@@ -469,6 +472,7 @@ dependencies = [
 name = "aether-http"
 version = "0.1.0"
 dependencies = [
+ "http",
  "reqwest",
  "serde",
  "tokio",
@@ -676,6 +680,7 @@ dependencies = [
  "aether-cache",
  "aether-contracts",
  "aether-data-contracts",
+ "aether-provider-pool",
  "aether-routing-core",
  "aether-wallet",
  "async-trait",
@@ -684,6 +689,8 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.11.1",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]

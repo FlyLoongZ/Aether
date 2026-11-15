@@ -8,5 +8,7 @@ description = "Gateway execution lifecycle and stream framing components"
 
 [dependencies]
 aether-contracts.workspace = true
+aether-dispatch-core.workspace = true
+aether-usage-runtime.workspace = true
 bytes.workspace = true
 serde_json.workspace = true

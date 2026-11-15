@@ -43,27 +43,27 @@ const FAILED_FLUSH_RETRY_BASE_DELAY_MS: u64 = 100;
 const FAILED_FLUSH_RETRY_MAX_DELAY_MS: u64 = 30_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum RequestCandidateWriteMode {
+pub enum RequestCandidateWriteMode {
     Sync,
     Async,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum RequestCandidateQueueFullPolicy {
+pub enum RequestCandidateQueueFullPolicy {
     Drop,
     Sync,
 }
 
 #[derive(Debug, Clone)]
-pub(crate) struct RequestCandidateQueueConfig {
-    pub(crate) mode: RequestCandidateWriteMode,
-    pub(crate) capacity: usize,
-    pub(crate) batch_size: usize,
-    pub(crate) db_batch_size: usize,
-    pub(crate) flush_interval: Duration,
-    pub(crate) workers: usize,
-    pub(crate) db_write_concurrency_limit: Option<usize>,
-    pub(crate) full_policy: RequestCandidateQueueFullPolicy,
+pub struct RequestCandidateQueueConfig {
+    pub mode: RequestCandidateWriteMode,
+    pub capacity: usize,
+    pub batch_size: usize,
+    pub db_batch_size: usize,
+    pub flush_interval: Duration,
+    pub workers: usize,
+    pub db_write_concurrency_limit: Option<usize>,
+    pub full_policy: RequestCandidateQueueFullPolicy,
 }
 
 impl Default for RequestCandidateQueueConfig {
@@ -82,7 +82,7 @@ impl Default for RequestCandidateQueueConfig {
 }
 
 impl RequestCandidateQueueConfig {
-    pub(crate) fn from_env() -> Self {
+    pub fn from_env() -> Self {
         Self {
             mode: match env_string(MODE_ENV).as_deref() {
                 Some("sync") | Some("inline") => RequestCandidateWriteMode::Sync,
@@ -111,7 +111,7 @@ impl RequestCandidateQueueConfig {
         }
     }
 
-    pub(crate) fn async_enabled(&self) -> bool {
+    pub fn async_enabled(&self) -> bool {
         matches!(self.mode, RequestCandidateWriteMode::Async)
     }
 }
@@ -208,7 +208,7 @@ enum RequestCandidatePriorityEnqueueError {
 }
 
 #[derive(Clone)]
-pub(crate) struct RequestCandidateQueueRuntime {
+pub struct RequestCandidateQueueRuntime {
     senders: Vec<mpsc::Sender<UpsertRequestCandidateRecord>>,
     active_senders: Vec<mpsc::Sender<RequestCandidateActiveQueueMessage>>,
     terminal_senders: Vec<mpsc::Sender<RequestCandidateTerminalQueueRecord>>,
@@ -238,7 +238,7 @@ impl std::fmt::Debug for RequestCandidateQueueRuntime {
 }
 
 impl RequestCandidateQueueRuntime {
-    pub(crate) fn spawn(
+    pub fn spawn(
         repository: Arc<dyn RequestCandidateWriteRepository>,
         mut config: RequestCandidateQueueConfig,
     ) -> Arc<Self> {
@@ -284,7 +284,7 @@ impl RequestCandidateQueueRuntime {
         runtime
     }
 
-    pub(crate) async fn enqueue_or_fallback(
+    pub async fn enqueue_or_fallback(
         &self,
         record: UpsertRequestCandidateRecord,
     ) -> Result<(), aether_data::DataLayerError> {
@@ -373,7 +373,7 @@ impl RequestCandidateQueueRuntime {
     /// The bounded priority lane keeps a synchronous fast path. A returned
     /// record must be handed to the async enqueue path, which waits for
     /// admission without dropping lifecycle state.
-    pub(crate) fn try_enqueue_priority_status(
+    pub fn try_enqueue_priority_status(
         &self,
         record: UpsertRequestCandidateRecord,
     ) -> Result<(), Box<UpsertRequestCandidateRecord>> {
@@ -666,7 +666,7 @@ impl RequestCandidateQueueRuntime {
         }
     }
 
-    pub(crate) fn pending_writes(&self) -> usize {
+    pub fn pending_writes(&self) -> usize {
         [
             self.metrics.pending_current.load(Ordering::Acquire),
             self.metrics
@@ -684,7 +684,7 @@ impl RequestCandidateQueueRuntime {
         .fold(0_usize, usize::saturating_add)
     }
 
-    pub(crate) fn metric_samples(&self) -> Vec<MetricSample> {
+    pub fn metric_samples(&self) -> Vec<MetricSample> {
         vec![
             MetricSample::new(
                 "request_candidate_queue_depth",
@@ -2517,5 +2517,5 @@ fn should_log_queue_counter(value: u64) -> bool {
 }
 
 #[cfg(test)]
-#[path = "request_candidate_queue/tests.rs"]
+#[path = "candidate_queue/tests.rs"]
 mod tests;

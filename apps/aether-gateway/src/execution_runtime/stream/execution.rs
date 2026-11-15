@@ -10,6 +10,7 @@ use std::task::{Context, Poll};
 use std::time::{Duration, Instant};
 
 use aether_ai_serving::{AiAttemptExecutionOutcome, AiAttemptRetryScope};
+use aether_contracts::unix_time::current_unix_ms as current_request_candidate_unix_ms;
 use aether_contracts::{
     ExecutionPlan, ExecutionResponseObservation, ExecutionStreamTerminalSummary,
     ExecutionTelemetry, StandardizedUsage, StreamFrame, StreamFramePayload, UsageTokenSource,
@@ -66,23 +67,12 @@ use self::execution_failures::{
     handle_prefetch_provider_private_stream_error, handle_prefetch_stream_failure,
     submit_midstream_stream_failure, StreamFailureReport,
 };
-use crate::ai_serving::api::{
-    extract_provider_private_stream_error_body, maybe_bridge_standard_sync_json_to_stream,
-    maybe_build_provider_private_stream_normalizer, maybe_build_stream_response_rewriter,
-    normalize_provider_private_report_context, StreamingStandardTerminalObserver,
-    CLAUDE_CHAT_STREAM_PLAN_KIND, CLAUDE_CLI_STREAM_PLAN_KIND, GEMINI_CHAT_STREAM_PLAN_KIND,
-    GEMINI_INTERACTIONS_STREAM_PLAN_KIND, OPENAI_CHAT_STREAM_PLAN_KIND,
-    OPENAI_IMAGE_STREAM_PLAN_KIND, OPENAI_RESPONSES_COMPACT_STREAM_PLAN_KIND,
-    OPENAI_RESPONSES_STREAM_PLAN_KIND, UPSTREAM_IS_STREAM_KEY,
-};
-use crate::ai_serving::is_openai_responses_family_format;
+use crate::ai_serving::api::maybe_build_stream_response_rewriter;
 use crate::ai_serving::record_local_runtime_candidate_skip_reason;
 #[cfg(test)]
 pub(crate) use crate::api::response::build_client_response;
 use crate::api::response::{attach_control_metadata_headers, build_client_response_from_parts};
-use crate::clock::current_unix_ms as current_request_candidate_unix_ms;
 use crate::constants::{CONTROL_CANDIDATE_ID_HEADER, CONTROL_REQUEST_ID_HEADER};
-use crate::control::GatewayControlDecision;
 use crate::execution_runtime::attempt_cancellation::AttemptCancellationGuard;
 use crate::execution_runtime::build_direct_execution_frame_stream;
 use crate::execution_runtime::kiro_cache::{
@@ -124,15 +114,12 @@ use crate::execution_runtime::{
 use crate::execution_runtime::{
     MAX_ERROR_BODY_BYTES, MAX_STREAM_PREFETCH_BYTES, MAX_STREAM_PREFETCH_FRAMES,
 };
-use crate::log_ids::short_request_id;
 use crate::orchestration::{
-    apply_local_execution_effect, build_local_error_flow_metadata, classify_failure_disposition,
-    spawn_local_oauth_success_effect, trace_upstream_response_body, with_error_flow_report_context,
-    with_upstream_response_report_context, FailureDisposition, FailureTokenAction,
+    apply_local_execution_effect, spawn_local_oauth_success_effect, trace_upstream_response_body,
     LocalAdaptiveRateLimitEffect, LocalAdaptiveSuccessEffect, LocalAttemptFailureEffect,
-    LocalExecutionEffect, LocalExecutionEffectContext, LocalFailoverAnalysis,
-    LocalHealthFailureEffect, LocalHealthSuccessEffect, LocalOAuthInvalidationEffect,
-    LocalOAuthSuccessEffect, LocalPoolErrorEffect,
+    LocalExecutionEffect, LocalExecutionEffectContext, LocalHealthFailureEffect,
+    LocalHealthSuccessEffect, LocalOAuthInvalidationEffect, LocalOAuthSuccessEffect,
+    LocalPoolErrorEffect,
 };
 use crate::provider_pool_demand::{
     acquire_provider_pool_execution_guard, ProviderPoolInFlightAdmission, ProviderPoolInFlightGuard,
@@ -152,9 +139,28 @@ use crate::stage_metrics::{
     attach_stage_trace_to_report_context, observe_gateway_stage_ms, observe_gateway_stage_trace_ms,
     RequestStageTrace,
 };
-use crate::usage::submit_stream_report;
-use crate::usage::{GatewayStreamReportRequest, GatewaySyncReportRequest};
 use crate::{AppState, GatewayError, GEMINI_FILES_DOWNLOAD_PLAN_KIND};
+use aether_ai_formats::api::is_openai_responses_family_format;
+use aether_ai_formats::api::{
+    extract_provider_private_stream_error_body, maybe_bridge_standard_sync_json_to_stream,
+    maybe_build_provider_private_stream_normalizer, normalize_provider_private_report_context,
+    StreamingStandardTerminalObserver, CLAUDE_CHAT_STREAM_PLAN_KIND, CLAUDE_CLI_STREAM_PLAN_KIND,
+    GEMINI_CHAT_STREAM_PLAN_KIND, GEMINI_INTERACTIONS_STREAM_PLAN_KIND,
+    OPENAI_CHAT_STREAM_PLAN_KIND, OPENAI_IMAGE_STREAM_PLAN_KIND,
+    OPENAI_RESPONSES_COMPACT_STREAM_PLAN_KIND, OPENAI_RESPONSES_STREAM_PLAN_KIND,
+};
+use aether_ai_formats::UPSTREAM_IS_STREAM_KEY;
+use aether_dispatch_core::pure::{
+    build_local_error_flow_metadata, classify_failure_disposition, with_error_flow_report_context,
+    with_upstream_response_report_context, FailureDisposition, FailureTokenAction,
+    LocalFailoverAnalysis,
+};
+use aether_gateway_control::GatewayControlDecision;
+use aether_gateway_frontdoor::short_request_id;
+use aether_usage_runtime::{
+    report_failure::{stream_analytics_context, sync_analytics_context},
+    submit_stream_report, GatewayStreamReportRequest, GatewaySyncReportRequest,
+};
 
 /// Settlement labels for a stream attempt whose future is dropped before the
 /// transport reaches a terminal state.
@@ -407,8 +413,7 @@ fn build_sync_terminal_usage_seeds(
     report_context: Option<&serde_json::Value>,
     payload: &GatewaySyncReportRequest,
 ) -> (TerminalUsageContextSeed, SyncTerminalUsagePayloadSeed) {
-    let analytics_context =
-        crate::usage::reporting::failure::sync_analytics_context(report_context, payload);
+    let analytics_context = sync_analytics_context(report_context, payload);
     let report_context_with_diagnostics =
         attach_current_request_diagnostics_to_report_context(analytics_context.as_ref());
     let context_seed = build_terminal_usage_context_seed(
@@ -551,11 +556,7 @@ async fn record_stream_terminal_usage(
     cancelled: bool,
 ) {
     crate::execution_runtime::mark_stream_candidate_watchdog_terminal_started();
-    let analytics_context = crate::usage::reporting::failure::stream_analytics_context(
-        report_context,
-        payload,
-        cancelled,
-    );
+    let analytics_context = stream_analytics_context(report_context, payload, cancelled);
     let context_seed = build_terminal_usage_context_seed(plan, analytics_context.as_ref());
     let payload_seed = build_stream_terminal_usage_payload_seed(payload);
     state
@@ -668,7 +669,7 @@ fn with_stream_error_trace_context(
     body_json: Option<&Value>,
     body_bytes: &[u8],
     response_text: Option<&str>,
-    local_failover_analysis: crate::orchestration::LocalFailoverAnalysis,
+    local_failover_analysis: LocalFailoverAnalysis,
 ) -> Option<Value> {
     let body = trace_upstream_response_body(body_json, body_bytes);
     let upstream_context = with_upstream_response_report_context(
@@ -5521,7 +5522,7 @@ async fn execute_stream_from_frame_stream_with_retry_scope(
     }
     let prefetch_for_cyber_failover =
         is_openai_responses_family_format(plan.provider_api_format.as_str())
-            && crate::orchestration::routing_execution_policy_from_report_context(
+            && aether_dispatch_core::pure::routing_execution_policy_from_report_context(
                 report_context.as_ref(),
             )
             .is_some_and(|policy| policy.cyber_continue_failover);
@@ -5977,8 +5978,8 @@ async fn execute_stream_from_frame_stream_with_retry_scope(
                             if prefetch_success_patterns.iter().any(|pattern| pattern.is_match(&response_text))
                                 && crate::orchestration::classify_local_failover(
                                     &prefetch_failover_policy,
-                                    crate::orchestration::LocalFailoverInput::new(status_code, Some(&response_text)),
-                                ) == crate::orchestration::LocalFailoverClassification::RetrySuccessPattern
+                                    aether_dispatch_core::pure::LocalFailoverInput::new(status_code, Some(&response_text)),
+                                ) == aether_dispatch_core::pure::LocalFailoverClassification::RetrySuccessPattern
                             {
                                 record_prefetch_success_failover(state, &plan, report_context.as_ref(), stream_elapsed_ms_since(stream_started_at)).await;
                                 if let Some(retry_scope) = retry_scope_out.as_deref_mut() {

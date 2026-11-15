@@ -54,40 +54,43 @@ fn catalog_covers_known_admin_auth_scopes() {
 
 #[test]
 fn catalog_covers_admin_route_signatures_from_route_sources() {
+    // The route classifier family moved to `aether-gateway-control`; the guard
+    // follows it so the permission catalogue keeps being checked against the code
+    // that actually classifies routes.
     let route_sources = [
-        ("route/admin.rs", include_str!("route/admin.rs")),
-        ("route/oauth.rs", include_str!("route/oauth.rs")),
+        ("route/admin.rs", include_str!("../../../../crates/aether-gateway/control/src/route_classification/admin/mod.rs")),
+        ("route/oauth.rs", include_str!("../../../../crates/aether-gateway/control/src/route_classification/oauth.rs")),
         (
             "route/public_support.rs",
-            include_str!("route/public_support.rs"),
+            include_str!("../../../../crates/aether-gateway/control/src/route_classification/public_support.rs"),
         ),
         (
             "route/admin/basic_families.rs",
-            include_str!("route/admin/basic_families.rs"),
+            include_str!("../../../../crates/aether-gateway/control/src/route_classification/admin/basic_families.rs"),
         ),
         (
             "route/admin/endpoints_families.rs",
-            include_str!("route/admin/endpoints_families.rs"),
+            include_str!("../../../../crates/aether-gateway/control/src/route_classification/admin/endpoints_families.rs"),
         ),
         (
             "route/admin/model_provider_families.rs",
-            include_str!("route/admin/model_provider_families.rs"),
+            include_str!("../../../../crates/aether-gateway/control/src/route_classification/admin/model_provider_families.rs"),
         ),
         (
             "route/admin/observability_families.rs",
-            include_str!("route/admin/observability_families.rs"),
+            include_str!("../../../../crates/aether-gateway/control/src/route_classification/admin/observability_families.rs"),
         ),
         (
             "route/admin/operations_families.rs",
-            include_str!("route/admin/operations_families.rs"),
+            include_str!("../../../../crates/aether-gateway/control/src/route_classification/admin/operations_families.rs"),
         ),
         (
             "route/admin/provider_ops_routes.rs",
-            include_str!("route/admin/provider_ops_routes.rs"),
+            include_str!("../../../../crates/aether-gateway/control/src/route_classification/admin/provider_ops_routes.rs"),
         ),
         (
             "route/admin/system_families.rs",
-            include_str!("route/admin/system_families.rs"),
+            include_str!("../../../../crates/aether-gateway/control/src/route_classification/admin/system_families.rs"),
         ),
     ];
     let mut route_scopes = BTreeSet::new();
@@ -1325,17 +1328,17 @@ fn escalated_route_kinds_from_source() -> Vec<(String, String)> {
 /// control-plane classifier.
 fn classified_route_kinds_from_source() -> Vec<(String, String)> {
     let sources = [
-        include_str!("route/oauth.rs"),
-        include_str!("route/ai.rs"),
-        include_str!("route/public_support.rs"),
-        include_str!("route/admin/basic_families.rs"),
-        include_str!("route/admin/endpoints_families.rs"),
-        include_str!("route/admin/model_provider_families.rs"),
-        include_str!("route/admin/observability_families.rs"),
-        include_str!("route/admin/operations_families.rs"),
-        include_str!("route/admin/provider_ops_routes.rs"),
-        include_str!("route/admin/routing_families.rs"),
-        include_str!("route/admin/system_families.rs"),
+        include_str!("../../../../crates/aether-gateway/control/src/route_classification/oauth.rs"),
+        include_str!("../../../../crates/aether-gateway/control/src/route_classification/ai.rs"),
+        include_str!("../../../../crates/aether-gateway/control/src/route_classification/public_support.rs"),
+        include_str!("../../../../crates/aether-gateway/control/src/route_classification/admin/basic_families.rs"),
+        include_str!("../../../../crates/aether-gateway/control/src/route_classification/admin/endpoints_families.rs"),
+        include_str!("../../../../crates/aether-gateway/control/src/route_classification/admin/model_provider_families.rs"),
+        include_str!("../../../../crates/aether-gateway/control/src/route_classification/admin/observability_families.rs"),
+        include_str!("../../../../crates/aether-gateway/control/src/route_classification/admin/operations_families.rs"),
+        include_str!("../../../../crates/aether-gateway/control/src/route_classification/admin/provider_ops_routes.rs"),
+        include_str!("../../../../crates/aether-gateway/control/src/route_classification/admin/routing_families.rs"),
+        include_str!("../../../../crates/aether-gateway/control/src/route_classification/admin/system_families.rs"),
     ];
     let mut pairs = Vec::new();
     for source in sources {

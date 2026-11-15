@@ -131,14 +131,16 @@ impl MinimalCandidateSelectionRowSource for CountingState {
     async fn pin_minimal_candidate_selection_rows_for_api_format(
         &self,
         api_format: &str,
-    ) -> Result<Arc<Vec<StoredMinimalCandidateSelectionRow>>, DataLayerError> {
+    ) -> Result<Arc<Vec<StoredMinimalCandidateSelectionRow>>, aether_contracts::ContractError> {
         let read = self.row_reads.fetch_add(1, Ordering::SeqCst) + 1;
         if read == 1 && !self.first_row_delay.is_zero() {
             tokio::time::sleep(self.first_row_delay).await;
         }
         if self.row_error_at == Some(read) {
-            return Err(DataLayerError::Postgres(
-                "candidate query failed".to_string(),
+            // The port speaks `ContractError`; the data layer's own `Display` is
+            // what the message carries, exactly as the real implementation does.
+            return Err(aether_contracts::ContractError::Internal(
+                DataLayerError::Postgres("candidate query failed".to_string()).to_string(),
             ));
         }
         Ok(Arc::new(
@@ -155,7 +157,7 @@ impl MinimalCandidateSelectionRowSource for CountingState {
     async fn read_minimal_candidate_selection_rows_for_api_format(
         &self,
         _api_format: &str,
-    ) -> Result<Vec<StoredMinimalCandidateSelectionRow>, DataLayerError> {
+    ) -> Result<Vec<StoredMinimalCandidateSelectionRow>, aether_contracts::ContractError> {
         self.format_reads.fetch_add(1, Ordering::SeqCst);
         Ok(self.rows.lock().unwrap().clone())
     }

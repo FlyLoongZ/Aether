@@ -55,18 +55,16 @@ pub fn resolve_requested_global_model_name_with_model_directives_and_request_ope
 
 /// Global model names are a reserved routing namespace.
 ///
-/// A provider model can also be reached by its upstream name
-/// (`provider_model_name`) or by one of its `provider_model_mappings` entries.
-/// Neither of those names is published in the model catalog, which lists global
-/// model names only, so they must not capture a request that names a global
-/// model: `gemini-3.8-flash` belongs to the providers bound to that global
-/// model, not to a provider that merely renames its own model to
-/// `gemini-3.8-flash` on the way upstream.
+/// A provider model can also be reached by its upstream name (`provider_model_name`) or by
+/// one of its `provider_model_mappings` entries. Neither is published in the model catalog,
+/// which lists global model names only, so they must not capture a request that names a
+/// global model: `gemini-3.8-flash` belongs to the providers bound to that global model,
+/// not to a provider that merely renames its own model to `gemini-3.8-flash` upstream.
 ///
-/// `reserved_global_model_name` carries the canonical global model name when the
-/// requested name is one of them, which puts every row bound to a different
-/// global model out of the running. `None` keeps all matching rules available,
-/// which is what a request for a provider-side alias needs.
+/// `reserved_global_model_name` carries the canonical global model name when the requested
+/// name is one of them, which puts every row bound to a different global model out of the
+/// running. `None` keeps all matching rules available, which is what a request for a
+/// provider-side alias needs.
 pub fn resolve_requested_global_model_name_with_reserved_global_model(
     rows: &[StoredMinimalCandidateSelectionRow],
     requested_model_name: &str,

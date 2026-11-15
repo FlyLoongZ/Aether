@@ -75,10 +75,10 @@ use super::{
     OPENAI_CHAT_STREAM_PLAN_KIND, OPENAI_RESPONSES_STREAM_PLAN_KIND,
     POST_STOP_MAX_EMPTY_CHUNKS_PER_POLL, PROVIDER_STREAM_ERROR_INSPECTION_MAX_BYTES,
 };
-use crate::control::GatewayControlDecision;
 use crate::stage_metrics::RequestStageTrace;
 use crate::AppState;
 use aether_crypto::encrypt_python_fernet_plaintext;
+use aether_gateway_control::GatewayControlDecision;
 
 fn provider_catalog_for_plan(
     plan: &ExecutionPlan,
@@ -201,9 +201,13 @@ async fn stream_error_finalize_applies_client_header_rules_without_changing_prov
     let state = AppState::new()
         .expect("app state should build")
         .with_data_state_for_tests(
-            crate::data::GatewayDataState::with_provider_catalog_repository_for_tests(Arc::new(
-                InMemoryProviderCatalogReadRepository::seed(vec![], vec![endpoint], vec![]),
-            )),
+            aether_gateway_data::GatewayDataState::with_provider_catalog_repository_for_tests(
+                Arc::new(InMemoryProviderCatalogReadRepository::seed(
+                    vec![],
+                    vec![endpoint],
+                    vec![],
+                )),
+            ),
         );
     let provider_headers = BTreeMap::from([
         ("content-type".to_string(), "application/json".to_string()),
@@ -211,7 +215,7 @@ async fn stream_error_finalize_applies_client_header_rules_without_changing_prov
         ("x-original".to_string(), "upstream-value".to_string()),
     ]);
     let mut client_headers = provider_headers.clone();
-    assert!(crate::provider_transport::apply_local_header_rules(
+    assert!(aether_provider_transport::apply_local_header_rules(
         &mut client_headers,
         Some(&json!([
             {"action": "drop", "key": "x-private"},
@@ -472,10 +476,11 @@ async fn execute_prefetched_codex_cyber_policy_failure(
     };
     let plan = codex_cyber_policy_plan(request_id);
     let provider_catalog = provider_catalog_for_plan(&plan, None);
-    let data_state = crate::data::GatewayDataState::with_provider_transport_reader_for_tests(
-        Arc::new(provider_catalog),
-        DEV_FERNET_KEY,
-    );
+    let data_state =
+        aether_gateway_data::GatewayDataState::with_provider_transport_reader_for_tests(
+            Arc::new(provider_catalog),
+            DEV_FERNET_KEY,
+        );
     let state = AppState::new()
         .expect("app state should build")
         .with_data_state_for_tests(data_state);
@@ -529,7 +534,7 @@ async fn execute_prefetched_codex_cyber_policy_failure(
                 "cyber_continue_failover": continue_failover
             }
         })),
-        crate::clock::current_unix_ms(),
+        aether_contracts::unix_time::current_unix_ms(),
         Instant::now(),
         RequestStageTrace::from_env(),
         true,
@@ -559,10 +564,11 @@ async fn execute_prefetched_transport_failure(
         })
     });
     let provider_catalog = provider_catalog_for_plan(&plan, provider_config);
-    let data_state = crate::data::GatewayDataState::with_provider_transport_reader_for_tests(
-        Arc::new(provider_catalog),
-        DEV_FERNET_KEY,
-    );
+    let data_state =
+        aether_gateway_data::GatewayDataState::with_provider_transport_reader_for_tests(
+            Arc::new(provider_catalog),
+            DEV_FERNET_KEY,
+        );
     let state = AppState::new()
         .expect("app state should build")
         .with_data_state_for_tests(data_state);
@@ -610,7 +616,7 @@ async fn execute_prefetched_transport_failure(
             "provider_api_format": "claude:messages",
             "client_api_format": "claude:messages"
         })),
-        crate::clock::current_unix_ms(),
+        aether_contracts::unix_time::current_unix_ms(),
         Instant::now(),
         RequestStageTrace::from_env(),
         true,
@@ -653,10 +659,11 @@ async fn execute_prefetched_http_status_failure(
             "failover_rules": failover_rules,
         })),
     );
-    let data_state = crate::data::GatewayDataState::with_provider_transport_reader_for_tests(
-        Arc::new(provider_catalog),
-        DEV_FERNET_KEY,
-    );
+    let data_state =
+        aether_gateway_data::GatewayDataState::with_provider_transport_reader_for_tests(
+            Arc::new(provider_catalog),
+            DEV_FERNET_KEY,
+        );
     let state = AppState::new()
         .expect("app state should build")
         .with_data_state_for_tests(data_state);
@@ -703,7 +710,7 @@ async fn execute_prefetched_http_status_failure(
             "provider_api_format": "claude:messages",
             "client_api_format": "claude:messages"
         })),
-        crate::clock::current_unix_ms(),
+        aether_contracts::unix_time::current_unix_ms(),
         Instant::now(),
         RequestStageTrace::from_env(),
         true,
@@ -777,10 +784,11 @@ async fn execute_stream_precommit_for_format(
         ..Default::default()
     });
     let provider_catalog = provider_catalog_for_plan(&plan, provider_config);
-    let data_state = crate::data::GatewayDataState::with_provider_transport_reader_for_tests(
-        Arc::new(provider_catalog),
-        DEV_FERNET_KEY,
-    );
+    let data_state =
+        aether_gateway_data::GatewayDataState::with_provider_transport_reader_for_tests(
+            Arc::new(provider_catalog),
+            DEV_FERNET_KEY,
+        );
     let state = AppState::new()
         .unwrap()
         .with_data_state_for_tests(data_state);
@@ -827,7 +835,7 @@ async fn execute_stream_precommit_for_format(
             "provider_api_format": api_format, "client_api_format": api_format,
             "routing_execution_policy": routing_policy,
         })),
-        crate::clock::current_unix_ms(),
+        aether_contracts::unix_time::current_unix_ms(),
         Instant::now(),
         RequestStageTrace::from_env(),
         true,
@@ -917,7 +925,7 @@ async fn prefetch_handoff_keeps_audit_usage_and_private_conversion() {
         let state = AppState::new()
             .unwrap()
             .with_data_state_for_tests(
-                crate::data::GatewayDataState::with_usage_repository_for_tests(Arc::clone(
+                aether_gateway_data::GatewayDataState::with_usage_repository_for_tests(Arc::clone(
                     &repository,
                 ))
                 .with_provider_catalog_reader(Arc::new(catalog))
@@ -972,7 +980,7 @@ async fn prefetch_handoff_keeps_audit_usage_and_private_conversion() {
             OPENAI_RESPONSES_STREAM_PLAN_KIND,
             Some("openai_responses_stream_success".into()),
             Some(context),
-            crate::clock::current_unix_ms(),
+            aether_contracts::unix_time::current_unix_ms(),
             Instant::now(),
             RequestStageTrace::from_env(),
             false,
@@ -1345,7 +1353,7 @@ fn direct_anthropic_test_finalizer(request_id: &str) -> DirectPassthroughFinaliz
         candidate_id: plan.candidate_id.clone(),
         request_candidate_status_snapshot: None,
         deferred_request_candidate_status_record: None,
-        candidate_started_unix_secs: crate::clock::current_unix_ms(),
+        candidate_started_unix_secs: aether_contracts::unix_time::current_unix_ms(),
         status_code: 200,
         provider_headers: BTreeMap::from([(
             "content-type".to_string(),
@@ -1783,10 +1791,11 @@ async fn execute_native_anthropic_prefetch_stream_with_terminal_error(
 ) -> AiAttemptExecutionOutcome<axum::http::Response<Body>> {
     let plan = native_anthropic_stream_plan(request_id);
     let provider_catalog = provider_catalog_for_plan(&plan, None);
-    let data_state = crate::data::GatewayDataState::with_provider_transport_reader_for_tests(
-        Arc::new(provider_catalog),
-        DEV_FERNET_KEY,
-    );
+    let data_state =
+        aether_gateway_data::GatewayDataState::with_provider_transport_reader_for_tests(
+            Arc::new(provider_catalog),
+            DEV_FERNET_KEY,
+        );
     let state = AppState::new()
         .expect("app state should build")
         .with_data_state_for_tests(data_state);
@@ -1836,7 +1845,7 @@ async fn execute_native_anthropic_prefetch_stream_with_terminal_error(
             "provider_api_format": "claude:messages",
             "client_api_format": "claude:messages"
         })),
-        crate::clock::current_unix_ms(),
+        aether_contracts::unix_time::current_unix_ms(),
         Instant::now(),
         RequestStageTrace::from_env(),
         true,
@@ -1946,7 +1955,7 @@ async fn non_agent_stream_401_is_not_prefetched_and_body_passes_through() {
     let state = AppState::new()
         .expect("state should build")
         .with_data_state_for_tests(
-            crate::data::GatewayDataState::with_provider_transport_reader_for_tests(
+            aether_gateway_data::GatewayDataState::with_provider_transport_reader_for_tests(
                 Arc::new(repository),
                 DEV_FERNET_KEY,
             ),
@@ -2018,8 +2027,10 @@ async fn agent_identity_stream_non_task_401_replays_original_body_without_refres
     let state = AppState::new()
         .expect("state should build")
         .with_data_state_for_tests(
-            crate::data::GatewayDataState::with_provider_catalog_repository_for_tests(repository)
-                .with_encryption_key_for_tests(DEV_FERNET_KEY),
+            aether_gateway_data::GatewayDataState::with_provider_catalog_repository_for_tests(
+                repository,
+            )
+            .with_encryption_key_for_tests(DEV_FERNET_KEY),
         )
         .with_oauth_refresh_coordinator_for_tests(oauth_refresh);
 
@@ -2120,8 +2131,10 @@ async fn agent_identity_stream_invalid_task_refreshes_and_retries_once() {
     let state = AppState::new()
         .expect("state should build")
         .with_data_state_for_tests(
-            crate::data::GatewayDataState::with_provider_catalog_repository_for_tests(repository)
-                .with_encryption_key_for_tests(DEV_FERNET_KEY),
+            aether_gateway_data::GatewayDataState::with_provider_catalog_repository_for_tests(
+                repository,
+            )
+            .with_encryption_key_for_tests(DEV_FERNET_KEY),
         )
         .with_oauth_refresh_coordinator_for_tests(oauth_refresh);
     let transport = state
@@ -2280,8 +2293,10 @@ async fn native_anthropic_embedded_auth_error_refreshes_oauth_and_retries_once()
     let state = AppState::new()
         .expect("state should build")
         .with_data_state_for_tests(
-            crate::data::GatewayDataState::with_provider_catalog_repository_for_tests(repository)
-                .with_encryption_key_for_tests(DEV_FERNET_KEY),
+            aether_gateway_data::GatewayDataState::with_provider_catalog_repository_for_tests(
+                repository,
+            )
+            .with_encryption_key_for_tests(DEV_FERNET_KEY),
         )
         .with_oauth_refresh_coordinator_for_tests(oauth_refresh);
 
@@ -2387,8 +2402,10 @@ async fn native_anthropic_http_permission_error_does_not_refresh_oauth() {
     let state = AppState::new()
         .expect("state should build")
         .with_data_state_for_tests(
-            crate::data::GatewayDataState::with_provider_catalog_repository_for_tests(repository)
-                .with_encryption_key_for_tests(DEV_FERNET_KEY),
+            aether_gateway_data::GatewayDataState::with_provider_catalog_repository_for_tests(
+                repository,
+            )
+            .with_encryption_key_for_tests(DEV_FERNET_KEY),
         )
         .with_oauth_refresh_coordinator_for_tests(oauth_refresh);
 
@@ -2450,10 +2467,11 @@ async fn native_anthropic_oauth_pending_events_do_not_start_a_second_precommit_w
     let request_id = "anthropic-oauth-single-precommit";
     let plan = native_anthropic_stream_plan(request_id);
     let provider_catalog = provider_catalog_for_plan(&plan, None);
-    let data_state = crate::data::GatewayDataState::with_provider_transport_reader_for_tests(
-        Arc::new(provider_catalog),
-        DEV_FERNET_KEY,
-    );
+    let data_state =
+        aether_gateway_data::GatewayDataState::with_provider_transport_reader_for_tests(
+            Arc::new(provider_catalog),
+            DEV_FERNET_KEY,
+        );
     let state = AppState::new()
         .expect("app state should build")
         .with_data_state_for_tests(data_state);
@@ -2507,7 +2525,7 @@ async fn native_anthropic_oauth_pending_events_do_not_start_a_second_precommit_w
                 "provider_api_format": "claude:messages",
                 "client_api_format": "claude:messages"
             })),
-            crate::clock::current_unix_ms(),
+            aether_contracts::unix_time::current_unix_ms(),
             Instant::now(),
             RequestStageTrace::from_env(),
             true,
@@ -2572,8 +2590,10 @@ async fn native_anthropic_embedded_auth_error_does_not_refresh_api_key() {
     let state = AppState::new()
         .expect("state should build")
         .with_data_state_for_tests(
-            crate::data::GatewayDataState::with_provider_catalog_repository_for_tests(repository)
-                .with_encryption_key_for_tests(DEV_FERNET_KEY),
+            aether_gateway_data::GatewayDataState::with_provider_catalog_repository_for_tests(
+                repository,
+            )
+            .with_encryption_key_for_tests(DEV_FERNET_KEY),
         );
 
     let execution = execute_in_process_stream_with_oauth_retry(
@@ -2785,7 +2805,7 @@ async fn inline_first_chunk_does_not_wait_for_candidate_streaming_persistence() 
     let state = AppState::new()
         .expect("app state should build")
         .with_data_state_for_tests(
-            crate::data::GatewayDataState::with_request_candidate_and_usage_repository_for_tests(
+            aether_gateway_data::GatewayDataState::with_request_candidate_and_usage_repository_for_tests(
                 Arc::clone(&request_candidate_repository),
                 Arc::clone(&usage_repository),
             ),
@@ -2813,7 +2833,7 @@ async fn inline_first_chunk_does_not_wait_for_candidate_streaming_persistence() 
         candidate_id: plan.candidate_id.clone(),
         request_candidate_status_snapshot,
         deferred_request_candidate_status_record: None,
-        candidate_started_unix_secs: crate::clock::current_unix_ms(),
+        candidate_started_unix_secs: aether_contracts::unix_time::current_unix_ms(),
         status_code: 200,
         provider_headers: BTreeMap::new(),
         headers: BTreeMap::new(),
@@ -2935,7 +2955,7 @@ async fn frame_stream_records_deferred_pending_before_waiting_for_headers() {
     let state = AppState::new()
         .expect("app state should build")
         .with_data_state_for_tests(
-            crate::data::GatewayDataState::with_usage_repository_for_tests(Arc::clone(
+            aether_gateway_data::GatewayDataState::with_usage_repository_for_tests(Arc::clone(
                 &usage_repository,
             )),
         )
@@ -2974,7 +2994,7 @@ async fn frame_stream_records_deferred_pending_before_waiting_for_headers() {
                 "provider_api_format": "openai:responses",
                 "client_api_format": "openai:responses",
             })),
-            crate::clock::current_unix_ms(),
+            aether_contracts::unix_time::current_unix_ms(),
             Instant::now(),
             RequestStageTrace::from_env(),
             false,
@@ -3018,7 +3038,7 @@ async fn sync_terminal_handoff_survives_cancellation_during_admission_backpressu
     let state = AppState::new()
         .expect("app state should build")
         .with_data_state_for_tests(
-            crate::data::GatewayDataState::with_usage_repository_for_tests(Arc::clone(
+            aether_gateway_data::GatewayDataState::with_usage_repository_for_tests(Arc::clone(
                 &usage_repository,
             )),
         )
@@ -3540,10 +3560,11 @@ async fn malformed_antigravity_function_call_streams_thought_then_fails_in_band(
             }
         })),
     );
-    let data_state = crate::data::GatewayDataState::with_provider_transport_reader_for_tests(
-        Arc::new(provider_catalog),
-        "development-key",
-    );
+    let data_state =
+        aether_gateway_data::GatewayDataState::with_provider_transport_reader_for_tests(
+            Arc::new(provider_catalog),
+            "development-key",
+        );
     let state = AppState::new()
         .expect("app state should build")
         .with_data_state_for_tests(data_state);
@@ -3596,7 +3617,7 @@ async fn malformed_antigravity_function_call_streams_thought_then_fails_in_band(
             "client_api_format": "openai:responses",
             "needs_conversion": true
         })),
-        crate::clock::current_unix_ms(),
+        aether_contracts::unix_time::current_unix_ms(),
         Instant::now(),
         RequestStageTrace::from_env(),
         true,
@@ -4892,7 +4913,7 @@ async fn native_anthropic_hanging_tail_does_not_delay_body_eof_and_is_bounded() 
     let state = AppState::new()
         .expect("app state should build")
         .with_data_state_for_tests(
-            crate::data::GatewayDataState::with_usage_repository_for_tests(Arc::clone(
+            aether_gateway_data::GatewayDataState::with_usage_repository_for_tests(Arc::clone(
                 &usage_repository,
             ))
             .with_provider_catalog_reader(Arc::new(provider_catalog))
@@ -4955,7 +4976,7 @@ async fn native_anthropic_hanging_tail_does_not_delay_body_eof_and_is_bounded() 
             "provider_api_format": "claude:messages",
             "client_api_format": "claude:messages"
         })),
-        crate::clock::current_unix_ms(),
+        aether_contracts::unix_time::current_unix_ms(),
         Instant::now(),
         RequestStageTrace::from_env(),
         false,
@@ -5017,7 +5038,7 @@ async fn native_anthropic_unterminated_oversized_tail_respects_read_budget() {
     let state = AppState::new()
         .expect("app state should build")
         .with_data_state_for_tests(
-            crate::data::GatewayDataState::with_usage_repository_for_tests(Arc::clone(
+            aether_gateway_data::GatewayDataState::with_usage_repository_for_tests(Arc::clone(
                 &usage_repository,
             ))
             .with_provider_catalog_reader(Arc::new(provider_catalog))
@@ -5088,7 +5109,7 @@ async fn native_anthropic_unterminated_oversized_tail_respects_read_budget() {
             "provider_api_format": "claude:messages",
             "client_api_format": "claude:messages"
         })),
-        crate::clock::current_unix_ms(),
+        aether_contracts::unix_time::current_unix_ms(),
         Instant::now(),
         RequestStageTrace::from_env(),
         false,
@@ -5802,7 +5823,7 @@ async fn execute_stream_from_frame_stream_does_not_finalize_rewritten_tool_call_
     let state = AppState::new()
         .expect("app state should build")
         .with_data_state_for_tests(
-            crate::data::GatewayDataState::with_request_candidate_and_usage_repository_for_tests(
+            aether_gateway_data::GatewayDataState::with_request_candidate_and_usage_repository_for_tests(
                 Arc::clone(&request_candidate_repository),
                 Arc::clone(&usage_repository),
             ),
@@ -5898,7 +5919,7 @@ async fn execute_stream_from_frame_stream_does_not_finalize_rewritten_tool_call_
             "client_api_format": "claude:messages",
             "needs_conversion": true,
         })),
-        crate::clock::current_unix_ms(),
+        aether_contracts::unix_time::current_unix_ms(),
         Instant::now(),
         RequestStageTrace::from_env(),
         true,
@@ -6010,7 +6031,7 @@ async fn openai_image_stream_ignores_plan_total_timeout() {
                 "operation": "generate"
             }
         })),
-        crate::clock::current_unix_ms(),
+        aether_contracts::unix_time::current_unix_ms(),
         Instant::now(),
         RequestStageTrace::from_env(),
         true,
@@ -6037,7 +6058,7 @@ async fn execute_stream_from_frame_stream_honors_client_disconnect_policy() {
         let state = AppState::new()
         .expect("app state should build")
         .with_data_state_for_tests(
-            crate::data::GatewayDataState::with_request_candidate_and_usage_repository_for_tests(
+            aether_gateway_data::GatewayDataState::with_request_candidate_and_usage_repository_for_tests(
                 Arc::clone(&request_candidate_repository),
                 Arc::clone(&usage_repository),
             ),
@@ -6115,7 +6136,7 @@ async fn execute_stream_from_frame_stream_honors_client_disconnect_policy() {
                     "provider_api_format": "openai:chat",
                     "client_api_format": "openai:chat"
                 })),
-                crate::clock::current_unix_ms(),
+                aether_contracts::unix_time::current_unix_ms(),
                 Instant::now(),
                 RequestStageTrace::from_env(),
                 true,
@@ -6253,7 +6274,7 @@ async fn split_done_then_downstream_close_is_recorded_success() {
     let state = AppState::new()
         .expect("app state should build")
         .with_data_state_for_tests(
-            crate::data::GatewayDataState::with_request_candidate_and_usage_repository_for_tests(
+            aether_gateway_data::GatewayDataState::with_request_candidate_and_usage_repository_for_tests(
                 Arc::clone(&request_candidate_repository),
                 Arc::clone(&usage_repository),
             ),
@@ -6327,7 +6348,7 @@ async fn split_done_then_downstream_close_is_recorded_success() {
             "provider_api_format": "openai:chat",
             "client_api_format": "openai:chat"
         })),
-        crate::clock::current_unix_ms(),
+        aether_contracts::unix_time::current_unix_ms(),
         Instant::now(),
         RequestStageTrace::from_env(),
         true,
@@ -6404,7 +6425,7 @@ async fn image_stream_downstream_close_after_done_is_recorded_success() {
     let state = AppState::new()
         .expect("app state should build")
         .with_data_state_for_tests(
-            crate::data::GatewayDataState::with_request_candidate_and_usage_repository_for_tests(
+            aether_gateway_data::GatewayDataState::with_request_candidate_and_usage_repository_for_tests(
                 Arc::clone(&request_candidate_repository),
                 Arc::clone(&usage_repository),
             ),
@@ -6468,7 +6489,7 @@ async fn image_stream_downstream_close_after_done_is_recorded_success() {
                 "quality": "medium"
             }
         })),
-        crate::clock::current_unix_ms(),
+        aether_contracts::unix_time::current_unix_ms(),
         Instant::now(),
         RequestStageTrace::from_env(),
         true,
@@ -6589,7 +6610,7 @@ async fn execute_execution_runtime_stream_records_first_data_as_streaming_before
     let state = AppState::new()
         .expect("app state should build")
         .with_data_state_for_tests(
-            crate::data::GatewayDataState::with_request_candidate_and_usage_repository_for_tests(
+            aether_gateway_data::GatewayDataState::with_request_candidate_and_usage_repository_for_tests(
                 Arc::clone(&request_candidate_repository),
                 Arc::clone(&usage_repository),
             ),
@@ -6755,7 +6776,7 @@ async fn execute_execution_runtime_stream_records_first_stream_event_before_visi
     let state = AppState::new()
         .expect("app state should build")
         .with_data_state_for_tests(
-            crate::data::GatewayDataState::with_request_candidate_and_usage_repository_for_tests(
+            aether_gateway_data::GatewayDataState::with_request_candidate_and_usage_repository_for_tests(
                 Arc::clone(&request_candidate_repository),
                 Arc::clone(&usage_repository),
             ),
@@ -7003,7 +7024,7 @@ async fn execute_execution_runtime_stream_rewrites_redirect_to_structured_failur
     let state = AppState::new()
         .expect("app state should build")
         .with_data_state_for_tests(
-            crate::data::GatewayDataState::with_request_candidate_and_usage_repository_for_tests(
+            aether_gateway_data::GatewayDataState::with_request_candidate_and_usage_repository_for_tests(
                 Arc::clone(&request_candidate_repository),
                 Arc::clone(&usage_repository),
             )

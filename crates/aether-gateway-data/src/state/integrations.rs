@@ -1,5 +1,6 @@
 use aether_billing::enrich_usage_event_with_billing;
 use aether_billing::BillingModelContextLookup;
+use aether_contracts::ContractError;
 use aether_data::DataLayerError;
 use aether_data_contracts::repository::audit::RequestAuditReader;
 use aether_data_contracts::repository::auth::{
@@ -29,8 +30,17 @@ use async_trait::async_trait;
 use serde_json::Value;
 
 use super::GatewayDataState;
-use crate::candidate_selection::MinimalCandidateSelectionRowSource;
 use aether_provider_transport::ProviderTransportSnapshotSource;
+use aether_scheduler_core::candidate_runtime::row_selection::MinimalCandidateSelectionRowSource;
+
+/// The row-source port lives in `aether_scheduler_core`, so its failures cross
+/// that boundary as [`ContractError`]. The data layer's own error is kept
+/// intact inside the message rather than flattened to a variant: the gateway
+/// only ever logs it, and `DataLayerError`'s `Display` is what carries the
+/// backend's diagnosis.
+fn candidate_row_source_error(error: DataLayerError) -> ContractError {
+    ContractError::Internal(error.to_string())
+}
 
 const REQUEST_RECORD_LEVEL_KEY: &str = "request_record_level";
 const LEGACY_REQUEST_LOG_LEVEL_KEY: &str = "request_log_level";
@@ -131,26 +141,29 @@ impl MinimalCandidateSelectionRowSource for GatewayDataState {
     async fn read_minimal_candidate_selection_rows_for_api_format(
         &self,
         api_format: &str,
-    ) -> Result<Vec<StoredMinimalCandidateSelectionRow>, DataLayerError> {
+    ) -> Result<Vec<StoredMinimalCandidateSelectionRow>, ContractError> {
         self.list_minimal_candidate_selection_rows_for_api_format(api_format)
             .await
+            .map_err(candidate_row_source_error)
     }
 
     async fn pin_minimal_candidate_selection_rows_for_api_format(
         &self,
         api_format: &str,
-    ) -> Result<std::sync::Arc<Vec<StoredMinimalCandidateSelectionRow>>, DataLayerError> {
+    ) -> Result<std::sync::Arc<Vec<StoredMinimalCandidateSelectionRow>>, ContractError> {
         self.pin_minimal_candidate_selection_rows_for_api_format(api_format)
             .await
+            .map_err(candidate_row_source_error)
     }
 
     async fn read_reserved_global_model_name(
         &self,
         model_name: &str,
-    ) -> Result<Option<String>, DataLayerError> {
+    ) -> Result<Option<String>, ContractError> {
         Ok(self
             .get_public_global_model_by_name(model_name)
-            .await?
+            .await
+            .map_err(candidate_row_source_error)?
             .map(|global_model| global_model.name))
     }
 }

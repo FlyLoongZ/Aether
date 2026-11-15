@@ -1,9 +1,9 @@
 use aether_contracts::{ExecutionPlan, ExecutionResult};
-
-use crate::orchestration::{
-    resolve_local_failover_analysis_for_attempt, LocalFailoverAnalysis,
-    LocalFailoverClassification, LocalFailoverDecision,
+use aether_dispatch_core::pure::{
+    LocalFailoverAnalysis, LocalFailoverClassification, LocalFailoverDecision,
 };
+
+use crate::orchestration::resolve_local_failover_analysis_for_attempt;
 use crate::AppState;
 
 pub(super) fn openai_image_success_disables_local_success_failover(
@@ -344,11 +344,11 @@ mod tests {
         should_retry_next_local_candidate_sync, should_stop_local_candidate_failover_stream,
         should_stop_local_candidate_failover_sync,
     };
-    use crate::data::GatewayDataState;
     use crate::orchestration::{
         resolve_local_failover_policy, LocalFailoverPolicy, LocalFailoverRegexRule,
     };
     use crate::AppState;
+    use aether_gateway_data::GatewayDataState;
 
     fn sample_plan() -> aether_contracts::ExecutionPlan {
         aether_contracts::ExecutionPlan {
@@ -734,7 +734,7 @@ mod tests {
 
         assert_eq!(
             analysis.decision,
-            crate::orchestration::LocalFailoverDecision::StopLocalFailover
+            aether_dispatch_core::pure::LocalFailoverDecision::StopLocalFailover
         );
         assert!(
             !should_retry_next_local_candidate_sync(

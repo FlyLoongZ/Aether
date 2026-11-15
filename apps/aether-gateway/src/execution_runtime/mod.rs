@@ -45,19 +45,18 @@ pub(crate) use self::fallback::{
     should_retry_next_local_candidate_stream,
 };
 pub(crate) use self::response_header_rules::{
-    apply_endpoint_response_header_rules, attach_provider_response_headers_to_report_context,
+    attach_provider_response_headers_to_report_context, endpoint_response_header_rules_from_config,
 };
-pub(crate) use crate::orchestration::{
-    append_local_failover_policy_to_value, LocalFailoverDecision,
-};
+pub(crate) use crate::orchestration::append_local_failover_policy_to_value;
 pub(crate) use aether_ai_serving::AdaptationMode;
 pub(crate) use aether_ai_serving::{ConversionMode, ExecutionStrategy};
+pub(crate) use aether_dispatch_core::pure::LocalFailoverDecision;
 
 pub(crate) fn ai_attempt_retry_scope_from_failure_disposition(
-    disposition: crate::orchestration::FailureDisposition,
+    disposition: aether_dispatch_core::pure::FailureDisposition,
 ) -> aether_ai_serving::AiAttemptRetryScope {
-    use crate::orchestration::{FailureRetryAction, FailureScope};
     use aether_ai_serving::AiAttemptRetryScope;
+    use aether_dispatch_core::pure::{FailureRetryAction, FailureScope};
 
     match disposition.failure_scope {
         FailureScope::Credential | FailureScope::CredentialModel => AiAttemptRetryScope::Credential,
@@ -76,9 +75,9 @@ pub(crate) fn ai_attempt_retry_scope_from_failure_disposition(
 #[cfg(test)]
 mod retry_scope_tests {
     use aether_ai_serving::AiAttemptRetryScope;
+    use aether_dispatch_core::pure::{classify_failure_disposition, LocalFailoverClassification};
 
     use super::ai_attempt_retry_scope_from_failure_disposition;
-    use crate::orchestration::{classify_failure_disposition, LocalFailoverClassification};
 
     #[test]
     fn anthropic_failure_scope_survives_runtime_mapping() {

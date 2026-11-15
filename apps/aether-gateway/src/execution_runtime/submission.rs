@@ -1,21 +1,23 @@
 use std::collections::BTreeMap;
 
-use crate::ai_serving::api::{
-    build_core_error_body_for_client_format, core_error_background_report_kind,
-    core_error_default_client_api_format, core_success_background_report_kind,
-    is_core_error_finalize_kind, maybe_compile_sync_finalize_response,
-    normalize_provider_private_response_value as unwrap_local_finalize_response_value,
-    LocalCoreSyncErrorKind,
-};
+use crate::ai_serving::api::maybe_compile_sync_finalize_response;
 use crate::api::response::build_client_response_from_parts;
-use crate::control::GatewayControlDecision;
 use crate::execution_runtime::{
     prepare_final_client_headers, ClientResponseBodyMode, ResponseHeaderContext,
 };
-use crate::usage::spawn_sync_report;
-use crate::{usage::GatewaySyncReportRequest, AppState, GatewayError};
+use crate::{AppState, GatewayError};
+use aether_ai_formats::api::{
+    build_core_error_body_for_client_format, core_error_background_report_kind,
+    core_error_default_client_api_format, core_success_background_report_kind,
+    is_core_error_finalize_kind,
+    normalize_provider_private_response_value as unwrap_local_finalize_response_value,
+    LocalCoreSyncErrorKind,
+};
 use aether_contracts::ExecutionPlan;
-use aether_usage_runtime::decode_internal_report_body_base64;
+use aether_gateway_control::GatewayControlDecision;
+use aether_usage_runtime::{
+    decode_internal_report_body_base64, spawn_sync_report, GatewaySyncReportRequest,
+};
 use axum::body::Body;
 use axum::http::{Response, StatusCode};
 use tracing::warn;
@@ -43,6 +45,7 @@ async fn local_json_response_headers(
         Some(body_json),
     )
     .await
+    .map_err(GatewayError::from)
 }
 
 pub(super) async fn maybe_build_local_core_error_response(
@@ -306,7 +309,7 @@ fn local_core_sync_finalize_has_invalid_provider_success(
         return Ok(false);
     }
     let provider_api_format = resolve_local_sync_provider_api_format(payload);
-    if crate::ai_serving::normalize_api_format_alias(&provider_api_format)
+    if aether_ai_formats::api::normalize_api_format_alias(&provider_api_format)
         != "gemini:generate_content"
     {
         return Ok(false);
@@ -387,7 +390,8 @@ pub(crate) fn align_gemini_error_code_with_status(
     body: &mut serde_json::Value,
     status_code: u16,
 ) {
-    if crate::ai_serving::normalize_api_format_alias(client_api_format) != "gemini:generate_content"
+    if aether_ai_formats::api::normalize_api_format_alias(client_api_format)
+        != "gemini:generate_content"
     {
         return;
     }
@@ -877,14 +881,14 @@ mod tests {
 
     use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogEndpoint;
     use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
+    use aether_usage_runtime::GatewaySyncReportRequest;
     use axum::body::to_bytes;
     use serde_json::json;
 
     use super::{maybe_build_local_core_error_response, submit_local_core_error_or_sync_finalize};
-    use crate::control::GatewayControlDecision;
     use crate::execution_runtime::ResponseHeaderContext;
-    use crate::usage::GatewaySyncReportRequest;
     use crate::AppState;
+    use aether_gateway_control::GatewayControlDecision;
 
     fn test_decision() -> GatewayControlDecision {
         GatewayControlDecision::synthetic(
@@ -1015,7 +1019,7 @@ mod tests {
         let state = AppState::new()
             .expect("state should build")
             .with_data_state_for_tests(
-                crate::data::GatewayDataState::with_provider_catalog_repository_for_tests(
+                aether_gateway_data::GatewayDataState::with_provider_catalog_repository_for_tests(
                     Arc::new(InMemoryProviderCatalogReadRepository::seed(
                         vec![],
                         vec![endpoint],

@@ -6,8 +6,8 @@ use axum::http::Response;
 use serde_json::Value;
 
 use crate::api::response::{attach_control_metadata_headers, build_client_response_from_parts};
-use crate::control::GatewayControlDecision;
 use crate::{AppState, GatewayError};
+use aether_gateway_control::GatewayControlDecision;
 
 use super::submission::{
     align_gemini_error_code_with_status, build_client_error_body_for_provider_error,
@@ -186,8 +186,8 @@ mod tests {
     use serde_json::json;
 
     use super::{build_exhaustion_fallback, ExhaustionFallbackInput};
-    use crate::control::GatewayControlDecision;
     use crate::AppState;
+    use aether_gateway_control::GatewayControlDecision;
 
     fn test_plan(client_api_format: &str, provider_api_format: &str) -> ExecutionPlan {
         ExecutionPlan {

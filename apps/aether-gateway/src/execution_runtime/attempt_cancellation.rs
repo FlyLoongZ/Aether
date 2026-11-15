@@ -17,20 +17,19 @@
 use std::sync::Arc;
 use std::time::Instant;
 
+use aether_contracts::unix_time::current_unix_ms as current_request_candidate_unix_ms;
 use aether_contracts::ExecutionPlan;
 use aether_data_contracts::repository::candidates::RequestCandidateStatus;
 use aether_scheduler_core::{request_candidate_instant, SchedulerRequestCandidateStatusUpdate};
 use aether_usage_runtime::{
-    build_usage_event_data_seed_describing_request_bodies, captured_body_from_value, UsageEvent,
-    UsageEventData, UsageEventType,
+    build_usage_event_data_seed_describing_request_bodies, captured_body_from_value,
+    report_failure::with_analytics_failure, UsageEvent, UsageEventData, UsageEventType,
 };
 use serde_json::{json, Value};
 use tracing::warn;
 
-use crate::clock::current_unix_ms as current_request_candidate_unix_ms;
 use crate::execution_runtime::attempt_lifecycle::CLIENT_CANCELLED_STATUS_CODE;
 use crate::execution_runtime::transport_failure::StreamCandidateWatchdogProgress;
-use crate::log_ids::short_request_id;
 use crate::request_candidate_runtime::{
     record_local_request_candidate_status_snapshot, LocalRequestCandidateStatusSnapshot,
 };
@@ -38,6 +37,7 @@ use crate::request_diagnostics::{
     attach_request_diagnostics_to_report_context, current_request_diagnostics, RequestDiagnostics,
 };
 use crate::AppState;
+use aether_gateway_frontdoor::short_request_id;
 
 fn elapsed_ms_since(started_at: Instant) -> u64 {
     started_at.elapsed().as_millis().min(u128::from(u64::MAX)) as u64
@@ -181,7 +181,7 @@ async fn settle_cancelled_attempt(
         usage_data.request_metadata.take(),
         request_diagnostics.as_ref(),
     );
-    usage_data.request_metadata = crate::usage::reporting::failure::with_analytics_failure(
+    usage_data.request_metadata = with_analytics_failure(
         usage_data.request_metadata.as_ref(),
         "unknown",
         "finalize",
@@ -319,7 +319,7 @@ mod tests {
         AppState::new()
             .expect("gateway state should build")
             .with_data_state_for_tests(
-                crate::data::GatewayDataState::with_request_candidate_and_usage_repository_for_tests(
+                aether_gateway_data::GatewayDataState::with_request_candidate_and_usage_repository_for_tests(
                     Arc::clone(request_candidate_repository),
                     Arc::clone(usage_repository),
                 ),
@@ -338,7 +338,7 @@ mod tests {
         AppState::new()
             .expect("gateway state should build")
             .with_data_state_for_tests(
-                crate::data::GatewayDataState::with_request_candidate_and_usage_repository_for_tests(
+                aether_gateway_data::GatewayDataState::with_request_candidate_and_usage_repository_for_tests(
                     Arc::clone(request_candidate_repository),
                     Arc::clone(usage_repository),
                 )

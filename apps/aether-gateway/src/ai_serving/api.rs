@@ -25,33 +25,28 @@ pub(crate) use crate::ai_serving::{
     AiExecutionDecision,
 };
 pub(crate) use crate::ai_serving::{
-    maybe_bridge_standard_sync_json_to_stream, maybe_build_provider_private_stream_normalizer,
-    maybe_build_stream_response_rewriter, maybe_build_sync_finalize_outcome,
-    maybe_compile_sync_finalize_response, LocalCoreSyncFinalizeOutcome,
+    maybe_bridge_standard_sync_json_to_stream, maybe_build_stream_response_rewriter,
+    maybe_build_sync_finalize_outcome, maybe_compile_sync_finalize_response,
+    LocalCoreSyncFinalizeOutcome,
 };
 pub(crate) use crate::ai_serving::{AiStreamAttempt, AiSyncAttempt};
 pub(crate) use aether_ai_formats::api::{
-    build_core_error_body_for_client_format, core_error_background_report_kind,
-    core_error_default_client_api_format, core_success_background_report_kind,
-    encode_kiro_sse_events, extract_provider_private_stream_error_body,
-    implicit_sync_finalize_report_kind, is_core_error_finalize_kind,
-    normalize_provider_private_report_context, normalize_provider_private_response_value,
+    build_core_error_body_for_client_format, normalize_provider_private_response_value,
     provider_private_response_allows_sync_finalize, resolve_claude_stream_spec,
     resolve_claude_sync_spec, resolve_gemini_stream_spec, resolve_gemini_sync_spec,
     resolve_local_same_format_stream_spec, resolve_local_same_format_sync_spec,
     sanitize_request_query_string, LocalCoreSyncErrorKind, LocalStandardSpec,
     StreamingStandardTerminalObserver, CLAUDE_CHAT_STREAM_PLAN_KIND, CLAUDE_CLI_STREAM_PLAN_KIND,
-    GEMINI_CHAT_STREAM_PLAN_KIND, GEMINI_FILES_DOWNLOAD_PLAN_KIND,
-    GEMINI_INTERACTIONS_STREAM_PLAN_KIND, OPENAI_CHAT_STREAM_PLAN_KIND,
+    GEMINI_CHAT_STREAM_PLAN_KIND, GEMINI_FILES_DOWNLOAD_PLAN_KIND, OPENAI_CHAT_STREAM_PLAN_KIND,
     OPENAI_IMAGE_STREAM_PLAN_KIND, OPENAI_RESPONSES_COMPACT_STREAM_PLAN_KIND,
     OPENAI_RESPONSES_STREAM_PLAN_KIND,
 };
+pub(crate) use aether_ai_formats::CODEX_RESPONSES_LITE_HEADER;
 /// Codex client identity accessors re-exported for out-of-crate probe binaries,
 /// which must reach the runtime profile through this seam.
 pub use aether_ai_formats::{codex_client_originator, codex_client_user_agent};
 /// Codex 动态客户端画像 API 只允许经此根缝进入 gateway，避免其它模块直接依赖 formats crate。
 pub(crate) use aether_ai_formats::{codex_client_version, set_codex_cli_version};
-pub(crate) use aether_ai_formats::{CODEX_RESPONSES_LITE_HEADER, UPSTREAM_IS_STREAM_KEY};
 
 pub(crate) fn parse_direct_request_body(
     parts: &http::request::Parts,

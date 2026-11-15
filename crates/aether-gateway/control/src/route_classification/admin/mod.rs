@@ -1,22 +1,12 @@
-use axum::http;
-
 use super::{classified, ClassifiedRoute};
 
-#[path = "admin/basic_families.rs"]
 mod basic_families;
-#[path = "admin/endpoints_families.rs"]
 mod endpoints_families;
-#[path = "admin/model_provider_families.rs"]
 mod model_provider_families;
-#[path = "admin/observability_families.rs"]
 mod observability_families;
-#[path = "admin/operations_families.rs"]
 mod operations_families;
-#[path = "admin/provider_ops_routes.rs"]
 mod provider_ops_routes;
-#[path = "admin/routing_families.rs"]
 mod routing_families;
-#[path = "admin/system_families.rs"]
 mod system_families;
 
 use basic_families::classify_admin_basic_family_route;
@@ -28,7 +18,7 @@ use provider_ops_routes::classify_admin_provider_ops_routes;
 use routing_families::classify_admin_routing_family_route;
 use system_families::classify_admin_system_family_route;
 
-pub(super) fn classify_admin_route(
+pub fn classify_admin_route(
     method: &http::Method,
     normalized_path: &str,
 ) -> Option<ClassifiedRoute> {

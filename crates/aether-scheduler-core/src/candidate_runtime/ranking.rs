@@ -1,19 +1,17 @@
-use aether_scheduler_core::{
+use crate::{
     apply_scheduler_candidate_ranking, effective_provider_key_health_score,
     provider_key_health_bucket, requested_capability_priority_for_candidate,
-    SchedulerAffinityTarget, SchedulerRankableCandidate, SchedulerRankingContext,
-    SchedulerRankingMode,
+    SchedulerAffinityTarget, SchedulerMinimalCandidateSelectionCandidate, SchedulerOrderingConfig,
+    SchedulerRankableCandidate, SchedulerRankingContext, SchedulerRankingMode,
+    SchedulerSchedulingMode,
 };
-
-use crate::scheduler::config::{SchedulerOrderingConfig, SchedulerSchedulingMode};
 
 use super::affinity::{
     scheduler_candidate_affinity_hash, scheduler_candidate_matches_affinity_target,
 };
 use super::runtime::CandidateRuntimeSelectionSnapshot;
-use super::SchedulerMinimalCandidateSelectionCandidate;
 
-pub(super) fn rank_scheduler_candidates(
+pub fn rank_scheduler_candidates(
     candidates: &mut [SchedulerMinimalCandidateSelectionCandidate],
     runtime_snapshot: &CandidateRuntimeSelectionSnapshot,
     ordering_config: SchedulerOrderingConfig,

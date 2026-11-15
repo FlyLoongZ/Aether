@@ -1,13 +1,14 @@
-use super::{classified, is_gemini_models_route, is_gemini_operation_route, ClassifiedRoute};
+use super::{classified, ClassifiedRoute};
 
-// The trimmed-path variants live in `aether-gateway-control`; this surface hands
-// them untrimmed paths, so keep the local spelling.
-use aether_gateway_control::control_pure::{
+// The trimmed-path variants live alongside this module; this surface hands them
+// untrimmed paths, so keep the local spelling.
+use crate::control_pure::{
     has_single_nested_suffix_after_prefix,
     has_single_segment_after_prefix_trimmed as has_single_segment_after_prefix,
+    is_gemini_models_route, is_gemini_operation_route,
 };
 
-pub(super) fn classify_public_support_route(
+pub fn classify_public_support_route(
     method: &http::Method,
     normalized_path: &str,
     public_models_auth_signature: &str,

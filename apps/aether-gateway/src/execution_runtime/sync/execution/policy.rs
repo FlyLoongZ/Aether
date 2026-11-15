@@ -22,7 +22,7 @@ pub(super) fn decode_execution_result_body(
     decode_execution_result_body_with_limit(
         body,
         headers,
-        crate::headers::max_internal_buffered_body_bytes(),
+        aether_http::max_internal_buffered_body_bytes(),
     )
 }
 

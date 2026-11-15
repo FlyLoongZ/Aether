@@ -1,108 +1,33 @@
+//! Control-route resolution: the imperative shell around route classification.
+//!
+//! Path and shape classification itself is pure and lives in
+//! `aether_gateway_control::route_classification`. What remains here are the two
+//! steps that need host state:
+//!
+//! * `resolve_control_route` attaches the query string, loads the
+//!   model-directive policy snapshot for AI-public routes, and resolves the
+//!   authentication context.
+//! * `classify_control_route` composes the four classifiers and then reads the
+//!   gateway credential carrier out of the request headers.
+
 use axum::http::Uri;
 
-use crate::ai_serving::{ApiOperation, ClientSurface};
 use crate::{AppState, GatewayError};
-
-mod admin;
-mod ai;
-mod oauth;
-mod public_support;
 
 use super::auth::{
     resolve_control_decision_auth, resolve_gateway_credential_carrier,
     ControlDecisionAuthResolution,
 };
 
-pub(super) use aether_gateway_control::control_pure::{
-    detect_claude_client_surface, detect_public_models_auth_signature, is_gemini_models_route,
-    is_gemini_operation_route,
+pub(super) use aether_gateway_control::control_pure::detect_public_models_auth_signature;
+
+// The four `classify_*` entry points `classify_control_route` calls, re-exported
+// so the rest of `control/` keeps naming them through this module.
+pub(super) use aether_gateway_control::route_classification::{
+    classify_admin_route, classify_ai_public_route, classify_oauth_route,
+    classify_public_support_route,
 };
 pub(crate) use aether_gateway_control::GatewayControlDecision;
-
-#[derive(Debug, Clone)]
-pub(super) struct ClassifiedRoute {
-    route_class: &'static str,
-    route_family: &'static str,
-    route_kind: &'static str,
-    request_auth_channel: Option<&'static str>,
-    client_surface: Option<ClientSurface>,
-    api_operation: Option<ApiOperation>,
-    auth_endpoint_signature: String,
-    execution_runtime_candidate: bool,
-}
-
-pub(super) fn classified(
-    route_class: &'static str,
-    route_family: &'static str,
-    route_kind: &'static str,
-    auth_endpoint_signature: impl Into<String>,
-    execution_runtime_candidate: bool,
-) -> ClassifiedRoute {
-    ClassifiedRoute {
-        route_class,
-        route_family,
-        route_kind,
-        request_auth_channel: None,
-        client_surface: None,
-        api_operation: None,
-        auth_endpoint_signature: auth_endpoint_signature.into(),
-        execution_runtime_candidate,
-    }
-}
-
-pub(super) fn classified_with_request_auth_channel(
-    route_class: &'static str,
-    route_family: &'static str,
-    route_kind: &'static str,
-    request_auth_channel: &'static str,
-    auth_endpoint_signature: impl Into<String>,
-    execution_runtime_candidate: bool,
-) -> ClassifiedRoute {
-    ClassifiedRoute {
-        route_class,
-        route_family,
-        route_kind,
-        request_auth_channel: Some(request_auth_channel),
-        client_surface: None,
-        api_operation: None,
-        auth_endpoint_signature: auth_endpoint_signature.into(),
-        execution_runtime_candidate,
-    }
-}
-
-impl ClassifiedRoute {
-    pub(super) fn with_client_surface(mut self, client_surface: ClientSurface) -> Self {
-        self.client_surface = Some(client_surface);
-        self
-    }
-
-    pub(super) fn with_api_operation(mut self, api_operation: ApiOperation) -> Self {
-        self.api_operation = Some(api_operation);
-        self
-    }
-}
-
-impl ClassifiedRoute {
-    fn into_decision(self, public_path: String) -> GatewayControlDecision {
-        GatewayControlDecision {
-            public_path,
-            public_query_string: None,
-            route_class: Some(self.route_class.to_string()),
-            route_family: Some(self.route_family.to_string()),
-            route_kind: Some(self.route_kind.to_string()),
-            client_surface: self.client_surface,
-            api_operation: self.api_operation,
-            gateway_credential_carrier: None,
-            request_auth_channel: self.request_auth_channel.map(str::to_string),
-            auth_endpoint_signature: Some(self.auth_endpoint_signature),
-            execution_runtime_candidate: self.execution_runtime_candidate,
-            auth_context: None,
-            admin_principal: None,
-            local_auth_rejection: None,
-            model_directive_policy: Default::default(),
-        }
-    }
-}
 
 pub(crate) async fn resolve_control_route(
     state: &AppState,
@@ -139,14 +64,11 @@ pub(crate) fn classify_control_route(
 
     let public_models_auth_signature = detect_public_models_auth_signature(uri, headers);
 
-    let classified = public_support::classify_public_support_route(
-        method,
-        &normalized_path,
-        &public_models_auth_signature,
-    )
-    .or_else(|| oauth::classify_oauth_route(method, &normalized_path))
-    .or_else(|| admin::classify_admin_route(method, &normalized_path))
-    .or_else(|| ai::classify_ai_public_route(method, &normalized_path, uri.query(), headers))?;
+    let classified =
+        classify_public_support_route(method, &normalized_path, &public_models_auth_signature)
+            .or_else(|| classify_oauth_route(method, &normalized_path))
+            .or_else(|| classify_admin_route(method, &normalized_path))
+            .or_else(|| classify_ai_public_route(method, &normalized_path, uri.query(), headers))?;
 
     let mut decision = classified.into_decision(normalized_path);
     if let Some(signature) = decision.auth_endpoint_signature.as_deref() {

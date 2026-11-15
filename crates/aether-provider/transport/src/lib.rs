@@ -6,6 +6,7 @@ mod auth_config;
 mod cache;
 pub mod claude_code;
 pub mod client_identity;
+pub mod client_response_headers;
 mod codex_fingerprint;
 pub mod conversion;
 mod diagnostics;
@@ -56,6 +57,11 @@ pub use anthropic_compat::{
 pub use auth::{build_passthrough_headers, ensure_upstream_auth_header};
 pub use auth_config::apply_local_auth_config_header_overrides;
 pub use cache::{provider_transport_snapshot_looks_refreshed, ProviderTransportSnapshotCacheKey};
+pub use client_response_headers::{
+    apply_endpoint_response_header_rules, normalize_content_headers,
+    prepare_client_response_headers, prepare_final_client_headers, ClientResponseBodyMode,
+    EndpointResponseHeaderRulesSource, ResponseHeaderContext,
+};
 pub use codex_fingerprint::{
     apply_codex_fingerprint_convergence, apply_codex_fingerprint_convergence_with_context,
     codex_fingerprint_convergence_enabled, CodexFingerprintConvergenceContext,

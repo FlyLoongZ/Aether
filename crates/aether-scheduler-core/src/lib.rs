@@ -2,6 +2,7 @@ mod affinity;
 mod affinity_policy;
 mod auth;
 mod candidate;
+pub mod candidate_runtime;
 mod health;
 mod model;
 mod order;
@@ -35,6 +36,23 @@ pub use candidate::{
     requested_capability_priority_for_candidate, CandidateRuntimeSelectabilityInput,
     EnumerateMinimalCandidateSelectionInput, SchedulerMinimalCandidateSelectionCandidate,
     SchedulerPriorityMode,
+};
+pub use candidate_runtime::row_selection::{
+    auth_snapshot_constraints, enumerate_minimal_candidate_selection_with_required_capabilities,
+    enumerate_minimal_candidate_selection_with_required_capabilities_for_request_operation,
+    read_global_model_names_for_api_format, read_global_model_names_for_required_capability,
+    read_requested_model_rows, resolve_reserved_global_model_name,
+    MinimalCandidateSelectionRowSource, REQUESTED_MODEL_MAX_COLLECTED_ROWS,
+};
+pub use candidate_runtime::{
+    is_auth_api_key_concurrency_limit_skip_reason, is_exact_all_skipped_by_auth_limit,
+    list_selectable_candidates_for_required_capability_without_requested_model,
+    list_selectable_candidates_for_required_capability_without_requested_model_with_auth_limit_signal,
+    list_selectable_candidates_with_skip_reasons,
+    list_selectable_candidates_with_skip_reasons_for_request_operation,
+    list_selectable_enumerated_candidates_with_skip_reasons, select_with_auth_concurrency_wait,
+    wait_for_auth_api_key_concurrency_retry, SchedulerSkippedCandidate,
+    API_KEY_CONCURRENCY_LIMIT_SKIP_REASON, AUTH_API_KEY_CONCURRENCY_LIMIT_SKIP_REASON,
 };
 pub use health::{
     aggregate_provider_key_health_score, any_provider_key_circuit_open_at,

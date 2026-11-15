@@ -959,7 +959,10 @@ impl<'a> LocalCandidatePreselectionPageCursor<'a> {
             .data
             .pin_minimal_candidate_selection_rows_for_api_format(normalized_api_format)
             .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))?;
+            // `GatewayDataState` has an inherent method of this name returning
+            // `DataLayerError`; inherent methods win over the trait, so map that
+            // error type here (its Display carries the real message).
+            .map_err(|error| GatewayError::Internal(error.to_string()))?;
         self.pinned_api_format_rows
             .insert(normalized_api_format.to_string(), Arc::clone(&rows));
         Ok(rows)
@@ -1040,7 +1043,10 @@ impl<'a> LocalCandidatePreselectionPageCursor<'a> {
                 routing_model,
             )
             .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))?;
+            // `GatewayDataState` has an inherent method of this name returning
+            // `DataLayerError`; inherent methods win over the trait, so map that
+            // error type here (its Display carries the real message).
+            .map_err(|error| GatewayError::Internal(error.to_string()))?;
         self.reserved_global_model_names.insert(
             routing_model.to_string(),
             reserved_global_model_name.clone(),

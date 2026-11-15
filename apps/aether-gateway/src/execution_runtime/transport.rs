@@ -35,7 +35,6 @@ use serde_json::Value;
 use sha2::Digest as _;
 use thiserror::Error;
 
-use crate::ai_serving::api::extract_provider_private_stream_error_body;
 #[cfg(test)]
 use crate::execution_runtime::remote_compat::execute_sync_plan_via_remote_execution_runtime;
 use crate::execution_runtime::stream_read_timeout::resolve_stream_idle_timeout;
@@ -43,6 +42,7 @@ use crate::frontdoor_loop_guard::gateway_frontdoor_self_loop_guard_error;
 use crate::stage_metrics::observe_gateway_stage_ms;
 use crate::upstream_admission::UpstreamTargetAdmissionPermit;
 use crate::{AppState, GatewayError};
+use aether_ai_formats::api::extract_provider_private_stream_error_body;
 
 pub(crate) use aether_provider_transport::execution_pure::{
     apply_upstream_response_body_limit, browser_transport_profile_name,
@@ -529,7 +529,7 @@ impl std::fmt::Display for UpstreamResponseBodyPhase {
 pub(crate) fn execution_plan_response_body_limit_bytes(plan: &ExecutionPlan) -> usize {
     effective_response_body_limit_bytes(
         execution_transport_header_value(&plan.headers, EXECUTION_RESPONSE_BODY_LIMIT_HEADER),
-        crate::headers::max_internal_buffered_body_bytes(),
+        aether_http::max_internal_buffered_body_bytes(),
     )
 }
 
@@ -540,7 +540,7 @@ pub(crate) fn append_upstream_response_body_chunk(
     append_upstream_response_body_chunk_with_limit(
         body,
         chunk,
-        crate::headers::max_internal_buffered_body_bytes(),
+        aether_http::max_internal_buffered_body_bytes(),
     )
 }
 
@@ -736,12 +736,13 @@ impl DirectSyncExecutionRuntime {
         let response_body_limit_bytes = execution_plan_response_body_limit_bytes(plan);
 
         let started_at = Instant::now();
-        let request_started_at_unix_ms = crate::clock::current_unix_ms();
+        let request_started_at_unix_ms = aether_contracts::unix_time::current_unix_ms();
         let request_order_id = uuid::Uuid::now_v7().to_string();
         with_non_stream_total_timeout(plan, async move {
             let response = send_request_inner(plan, body_bytes, false).await?;
             let ttfb_ms = started_at.elapsed().as_millis() as u64;
-            let response_headers_observed_at_unix_ms = crate::clock::current_unix_ms();
+            let response_headers_observed_at_unix_ms =
+                aether_contracts::unix_time::current_unix_ms();
             let status_code = response.status_code();
             let headers = response.headers();
             let response_observation = ExecutionResponseObservation {
@@ -803,7 +804,7 @@ impl DirectSyncExecutionRuntime {
         );
 
         let started_at = Instant::now();
-        let request_started_at_unix_ms = crate::clock::current_unix_ms();
+        let request_started_at_unix_ms = aether_contracts::unix_time::current_unix_ms();
         let request_order_id = uuid::Uuid::now_v7().to_string();
         let response = send_request(plan, body_bytes).await?;
         observe_gateway_stage_ms(
@@ -813,7 +814,7 @@ impl DirectSyncExecutionRuntime {
         let status_code = response.status_code();
         let upstream_content_length = response.content_length();
         let headers = response.headers();
-        let response_headers_observed_at_unix_ms = crate::clock::current_unix_ms();
+        let response_headers_observed_at_unix_ms = aether_contracts::unix_time::current_unix_ms();
 
         let stream_summary_report_context = build_stream_summary_report_context(plan);
 
@@ -1303,7 +1304,7 @@ pub(crate) fn build_request_body(
     if plan.body.json_body.is_some() && plan.body.body_bytes_b64.is_some() {
         return Err(ExecutionRuntimeTransportError::RequestBodyAmbiguous);
     }
-    let body_limit = crate::headers::max_internal_buffered_body_bytes();
+    let body_limit = aether_http::max_internal_buffered_body_bytes();
     let mut body_bytes = if let Some(json_body) = plan.body.json_body.as_ref() {
         serialize_json_body_with_limit(json_body, body_limit)?
     } else if let Some(body_b64) = plan.body.body_bytes_b64.as_deref() {
@@ -1354,7 +1355,7 @@ pub(crate) fn resolve_non_stream_total_timeout_for_request(
         return None;
     }
     let default_timeout_ms =
-        if crate::ai_serving::is_openai_responses_compact_format(provider_api_format) {
+        if aether_ai_formats::api::is_openai_responses_compact_format(provider_api_format) {
             DEFAULT_CODEX_COMPACT_TOTAL_TIMEOUT_MS
         } else {
             DEFAULT_NON_STREAM_TOTAL_TIMEOUT_MS
@@ -2520,7 +2521,7 @@ pub(crate) fn build_request_headers(
     }
     for (key, value) in headers {
         let normalized_key = key.trim().to_ascii_lowercase();
-        if crate::headers::should_skip_request_header(&normalized_key)
+        if aether_provider_transport::should_skip_request_header(&normalized_key)
             || is_hop_by_hop_header(&normalized_key)
             || connection_declared.contains(&normalized_key)
             || normalized_key == "content-encoding"
@@ -2574,7 +2575,7 @@ pub(crate) fn collect_response_headers(headers: &HeaderMap) -> BTreeMap<String, 
     header_map_to_string_map(headers)
         .into_iter()
         .filter(|(name, _)| {
-            !crate::headers::should_skip_response_header(name)
+            !aether_http::should_skip_response_header(name)
                 && !connection_declared.contains(&name.to_ascii_lowercase())
         })
         .collect()
@@ -2623,7 +2624,7 @@ pub(crate) fn decode_response_body_bytes<'a>(
     decode_response_body_bytes_with_limit(
         headers,
         body_bytes,
-        crate::headers::max_internal_buffered_body_bytes(),
+        aether_http::max_internal_buffered_body_bytes(),
     )
 }
 

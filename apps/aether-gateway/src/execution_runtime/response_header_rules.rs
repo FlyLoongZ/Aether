@@ -1,11 +1,19 @@
+//! Endpoint response header rules.
+//!
+//! Only the config lookup stays in the app: it reads the provider catalog, so it
+//! is implemented as the `EndpointResponseHeaderRulesSource` port in
+//! `state::response_header_rules_port`. Applying the rules (and the final client
+//! header pipeline) moved down to `aether-provider-transport` so that
+//! `ai_serving` and `execution_runtime` no longer have to reference each other.
+
 use std::collections::BTreeMap;
-use std::time::Duration;
 
-use aether_contracts::ExecutionPlan;
 use serde_json::{Map, Value};
-use tracing::warn;
 
-use crate::{AppState, GatewayError};
+// Re-exported as the app-side path for the moved rule application. The test at
+// the bottom of this file is its only user.
+#[cfg(test)]
+pub(crate) use aether_provider_transport::client_response_headers::apply_endpoint_response_header_rules;
 
 const RESPONSE_HEADER_RULES_KEY: &str = "response_header_rules";
 const RESPONSE_HEADER_RULES_CAMEL_KEY: &str = "responseHeaderRules";
@@ -14,122 +22,13 @@ const PROVIDER_REQUEST_STARTED_AT_UNIX_MS_CONTEXT_KEY: &str = "provider_request_
 const PROVIDER_REQUEST_ORDER_ID_CONTEXT_KEY: &str = "provider_request_order_id";
 const PROVIDER_RESPONSE_HEADERS_OBSERVED_AT_UNIX_MS_CONTEXT_KEY: &str =
     "provider_response_headers_observed_at_unix_ms";
-const RESPONSE_HEADER_RULE_PROTECTED_KEYS: &[&str] = &["content-length", "content-encoding"];
-const RESPONSE_HEADER_RULES_CACHE_TTL: Duration = Duration::from_secs(5);
 
-fn endpoint_response_header_rules_from_config(config: Option<&Value>) -> Option<&Value> {
+pub(crate) fn endpoint_response_header_rules_from_config(config: Option<&Value>) -> Option<&Value> {
     let config = config?.as_object()?;
     config
         .get(RESPONSE_HEADER_RULES_KEY)
         .or_else(|| config.get(RESPONSE_HEADER_RULES_CAMEL_KEY))
         .filter(|value| !value.is_null())
-}
-
-async fn read_endpoint_response_header_rules(state: &AppState, endpoint_id: &str) -> Option<Value> {
-    let endpoint_id = endpoint_id.trim();
-    if endpoint_id.is_empty() {
-        return None;
-    }
-    let endpoint_id = endpoint_id.to_string();
-
-    let endpoint_id_for_load = endpoint_id.clone();
-    match state
-        .endpoint_response_header_rules_cache
-        .get_or_load(endpoint_id, RESPONSE_HEADER_RULES_CACHE_TTL, || async {
-            state
-                .read_provider_catalog_endpoints_by_ids(std::slice::from_ref(&endpoint_id_for_load))
-                .await
-                .map(|endpoints| {
-                    endpoints.into_iter().next().and_then(|endpoint| {
-                        endpoint_response_header_rules_from_config(endpoint.config.as_ref())
-                            .cloned()
-                    })
-                })
-        })
-        .await
-    {
-        Ok(rules) => rules,
-        Err(err) => {
-            warn!(
-                event_name = "response_header_rules_endpoint_read_failed",
-                log_type = "ops",
-                endpoint_id = %endpoint_id_for_load,
-                error = ?err,
-                "gateway failed to read endpoint response header rules; skipping response header edits"
-            );
-            None
-        }
-    }
-}
-
-pub(crate) async fn apply_endpoint_response_header_rules(
-    state: &AppState,
-    plan: &ExecutionPlan,
-    headers: &mut BTreeMap<String, String>,
-    response_body: Option<&Value>,
-) -> Result<(), GatewayError> {
-    let Some(rules) = read_endpoint_response_header_rules(state, plan.endpoint_id.as_str()).await
-    else {
-        return Ok(());
-    };
-
-    let Some(rules) = rules.as_array() else {
-        warn!(
-            event_name = "response_header_rules_invalid_shape",
-            log_type = "ops",
-            endpoint_id = %plan.endpoint_id,
-            "gateway skipped endpoint response header rules because response_header_rules is not an array"
-        );
-        return Ok(());
-    };
-
-    apply_response_header_rules(headers, rules, response_body, &plan.endpoint_id)
-}
-
-fn apply_response_header_rules(
-    headers: &mut BTreeMap<String, String>,
-    rules: &[Value],
-    response_body: Option<&Value>,
-    endpoint_id: &str,
-) -> Result<(), GatewayError> {
-    // Historical/imported configurations can bypass admin validation. Skip only
-    // malformed rules, so valid drops and edits still protect the response.
-    let rules = Value::Array(
-        rules
-            .iter()
-            .enumerate()
-            .filter_map(|(index, rule)| {
-                match aether_provider_transport::rules::validate_response_header_rule(rule) {
-                    Ok(()) => Some(rule.clone()),
-                    Err(reason) => {
-                        warn!(
-                            event_name = "response_header_rule_invalid",
-                            log_type = "ops",
-                            endpoint_id,
-                            rule_index = index + 1,
-                            reason,
-                            "gateway skipped an invalid response header rule"
-                        );
-                        None
-                    }
-                }
-            })
-            .collect(),
-    );
-    let empty_body = Value::Null;
-    let body = response_body.unwrap_or(&empty_body);
-    if !crate::provider_transport::apply_local_header_rules(
-        headers,
-        Some(&rules),
-        RESPONSE_HEADER_RULE_PROTECTED_KEYS,
-        body,
-        response_body,
-    ) {
-        return Err(GatewayError::Internal(
-            "response_header_rules 应用失败".to_string(),
-        ));
-    }
-    Ok(())
 }
 
 pub(crate) fn attach_provider_response_headers_to_report_context(
@@ -172,16 +71,56 @@ pub(crate) fn attach_provider_response_headers_to_report_context(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use std::sync::Arc;
+
+    use aether_contracts::{ExecutionPlan, RequestBody};
+    use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogEndpoint;
+    use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
+    use axum::body::Body;
     use serde_json::json;
 
-    #[test]
-    fn invalid_legacy_response_header_rules_do_not_break_client_responses() {
-        let mut headers = BTreeMap::from([
-            ("content-type".to_string(), "application/json".to_string()),
-            ("x-private".to_string(), "provider-only".to_string()),
-        ]);
-        let rules = json!([
+    use super::*;
+
+    fn legacy_rules_plan() -> ExecutionPlan {
+        ExecutionPlan {
+            request_id: "trace-legacy-rules".to_string(),
+            candidate_id: None,
+            provider_name: Some("openai".to_string()),
+            provider_id: "test-provider".to_string(),
+            endpoint_id: "endpoint-test".to_string(),
+            key_id: "test-key".to_string(),
+            method: "POST".to_string(),
+            url: "https://internal.gateway.invalid/v1/chat/completions".to_string(),
+            headers: BTreeMap::from([(
+                "authorization".to_string(),
+                "Bearer internal-gateway".to_string(),
+            )]),
+            content_type: Some("application/json".to_string()),
+            content_encoding: None,
+            body: RequestBody::from_json(json!({})),
+            stream: false,
+            client_api_format: "openai:chat".to_string(),
+            provider_api_format: "openai:chat".to_string(),
+            model_name: Some("gpt-5".to_string()),
+            proxy: None,
+            transport_profile: None,
+            timeouts: None,
+        }
+    }
+
+    /// Rules that only ever reach the catalog through imports or the historical
+    /// admin path, i.e. rules that were never validated.
+    fn state_with_legacy_rules(plan: &ExecutionPlan) -> crate::AppState {
+        let mut endpoint = StoredProviderCatalogEndpoint::new(
+            plan.endpoint_id.clone(),
+            plan.provider_id.clone(),
+            plan.provider_api_format.clone(),
+            None,
+            None,
+            true,
+        )
+        .expect("endpoint should build");
+        endpoint.config = Some(json!({"response_header_rules": [
             {"action": "set", "key": "bad header", "value": "secret"},
             {"action": "set", "key": "x-bad-value", "value": "secret\r\nInjected: true"},
             {"action": "rename", "from": "content-type", "to": "bad target:"},
@@ -190,18 +129,35 @@ mod tests {
             {"action": "rename", "from": "x-marker", "to": "x-renamed"},
             {"action": "set", "key": "content-encoding", "value": "gzip"},
             {"action": "rename", "from": "x-renamed", "to": "content-encoding"}
+        ]}));
+        crate::AppState::new()
+            .expect("state should build")
+            .with_data_state_for_tests(
+                aether_gateway_data::GatewayDataState::with_provider_catalog_repository_for_tests(
+                    Arc::new(InMemoryProviderCatalogReadRepository::seed(
+                        vec![],
+                        vec![endpoint],
+                        vec![],
+                    )),
+                ),
+            )
+    }
+
+    #[tokio::test]
+    async fn invalid_legacy_response_header_rules_do_not_break_client_responses() {
+        let plan = legacy_rules_plan();
+        let state = state_with_legacy_rules(&plan);
+        let mut headers = BTreeMap::from([
+            ("content-type".to_string(), "application/json".to_string()),
+            ("x-private".to_string(), "provider-only".to_string()),
         ]);
-        apply_response_header_rules(
-            &mut headers,
-            rules.as_array().unwrap(),
-            None,
-            "endpoint-test",
-        )
-        .expect("invalid rules should be skipped");
+        apply_endpoint_response_header_rules(&state, &plan, &mut headers, None)
+            .await
+            .expect("invalid rules should be skipped");
         let response = crate::api::response::build_client_response_from_parts(
             200,
             &headers,
-            axum::body::Body::empty(),
+            Body::empty(),
             "trace-test",
             None,
         )

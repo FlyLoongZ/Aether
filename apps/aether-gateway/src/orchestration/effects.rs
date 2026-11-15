@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex as StdMutex, Weak};
 use std::time::Duration;
@@ -38,7 +38,6 @@ use super::{
     project_local_adaptive_success, project_local_failure_health, project_local_key_circuit_closed,
     project_local_key_circuit_failure, project_local_success_health,
     resolve_local_failover_analysis_for_attempt, LocalFailoverAnalysis,
-    LocalFailoverClassification,
 };
 use crate::ai_serving::extract_pool_sticky_session_token;
 use crate::client_session_affinity::{
@@ -206,79 +205,13 @@ static ADAPTIVE_SUCCESS_PERSIST_MIN_INTERVAL: LazyLock<Duration> = LazyLock::new
     )
 });
 
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct LocalExecutionEffectContext<'a> {
-    pub(crate) plan: &'a ExecutionPlan,
-    pub(crate) report_context: Option<&'a Value>,
-}
+pub(crate) use aether_gateway_execution::local_effects::{
+    LocalAdaptiveRateLimitEffect, LocalAdaptiveSuccessEffect, LocalAttemptFailureEffect,
+    LocalExecutionEffect, LocalExecutionEffectContext, LocalHealthFailureEffect,
+    LocalHealthSuccessEffect, LocalOAuthInvalidationEffect, LocalOAuthSuccessEffect,
+    LocalPoolErrorEffect, LocalStreamFailureEffect,
+};
 
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct LocalPoolErrorEffect<'a> {
-    pub(crate) status_code: u16,
-    pub(crate) classification: LocalFailoverClassification,
-    pub(crate) headers: &'a BTreeMap<String, String>,
-    pub(crate) error_body: Option<&'a str>,
-}
-
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct LocalAttemptFailureEffect {
-    pub(crate) status_code: u16,
-    pub(crate) classification: LocalFailoverClassification,
-}
-
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct LocalAdaptiveRateLimitEffect<'a> {
-    pub(crate) status_code: u16,
-    pub(crate) classification: LocalFailoverClassification,
-    pub(crate) headers: Option<&'a BTreeMap<String, String>>,
-}
-
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct LocalHealthFailureEffect {
-    pub(crate) status_code: u16,
-    pub(crate) classification: LocalFailoverClassification,
-}
-
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct LocalHealthSuccessEffect;
-
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct LocalAdaptiveSuccessEffect;
-
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct LocalOAuthInvalidationEffect<'a> {
-    pub(crate) status_code: u16,
-    pub(crate) response_text: Option<&'a str>,
-}
-
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct LocalOAuthSuccessEffect<'a> {
-    pub(crate) status_code: u16,
-    pub(crate) request_started_at_unix_ms: Option<u64>,
-    pub(crate) request_order_id: Option<&'a str>,
-}
-
-#[derive(Debug, Clone, Copy)]
-pub(crate) enum LocalExecutionEffect<'a> {
-    AttemptFailure(LocalAttemptFailureEffect),
-    AdaptiveRateLimit(LocalAdaptiveRateLimitEffect<'a>),
-    HealthFailure(LocalHealthFailureEffect),
-    HealthSuccess(LocalHealthSuccessEffect),
-    AdaptiveSuccess(LocalAdaptiveSuccessEffect),
-    OauthInvalidation(LocalOAuthInvalidationEffect<'a>),
-    #[cfg_attr(not(test), allow(dead_code))]
-    OauthSuccess(LocalOAuthSuccessEffect<'a>),
-    PoolSuccessSync {
-        payload: &'a GatewaySyncReportRequest,
-    },
-    PoolSuccessStream {
-        payload: &'a GatewayStreamReportRequest,
-    },
-    PoolError(LocalPoolErrorEffect<'a>),
-    PoolStreamTimeout,
-}
-
-#[derive(Debug)]
 struct OwnedLocalOAuthSuccessEffect {
     status_code: u16,
     provider_id: String,
@@ -347,34 +280,6 @@ pub(crate) fn spawn_local_oauth_success_effect(
 /// normal stream failure gets them from the HTTP response. Keeping this type at
 /// the orchestration boundary prevents each transport from rebuilding the
 /// health, adaptive, OAuth, and pool effect sequence independently.
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct LocalStreamFailureEffect<'a> {
-    pub(crate) status_code: u16,
-    pub(crate) headers: &'a BTreeMap<String, String>,
-    pub(crate) response_text: Option<&'a str>,
-    pub(crate) stream_timeout: bool,
-}
-
-impl<'a> LocalStreamFailureEffect<'a> {
-    pub(crate) const fn new(
-        status_code: u16,
-        headers: &'a BTreeMap<String, String>,
-        response_text: Option<&'a str>,
-    ) -> Self {
-        Self {
-            status_code,
-            headers,
-            response_text,
-            stream_timeout: false,
-        }
-    }
-
-    pub(crate) const fn with_stream_timeout(mut self) -> Self {
-        self.stream_timeout = true;
-        self
-    }
-}
-
 struct PoolFeedbackContext {
     pool_config: AdminProviderPoolConfig,
     sticky_session_token: Option<String>,

@@ -5,6 +5,7 @@ use aether_contracts::{
     ExecutionPlan, ExecutionResult, ExecutionTelemetry, RequestBody, StreamFrame,
     StreamFramePayload, StreamFrameType,
 };
+use aether_provider_transport::client_response_headers::remove_header_case_insensitive;
 use axum::body::Bytes;
 use base64::Engine as _;
 use futures_util::stream::{self, BoxStream};
@@ -739,17 +740,6 @@ fn build_mcp_headers_from_plan(
     }
 }
 
-fn remove_header_case_insensitive(headers: &mut BTreeMap<String, String>, target: &str) {
-    let matching_keys = headers
-        .keys()
-        .filter(|name| name.eq_ignore_ascii_case(target))
-        .cloned()
-        .collect::<Vec<_>>();
-    for key in matching_keys {
-        headers.remove(&key);
-    }
-}
-
 fn detect_kiro_web_search_request(
     plan: &ExecutionPlan,
     report_context: Option<&Value>,
@@ -990,7 +980,7 @@ fn execution_result_body_json(result: &ExecutionResult) -> Option<Value> {
     // forged execution result cannot trigger an unbounded base64 allocation.
     let bytes = decode_base64_body_with_limit(
         body,
-        crate::headers::max_internal_buffered_body_bytes().min(MAX_KIRO_MCP_JSON_BYTES),
+        aether_http::max_internal_buffered_body_bytes().min(MAX_KIRO_MCP_JSON_BYTES),
     )
     .ok()?;
     serde_json::from_slice(&bytes).ok()
@@ -1016,7 +1006,7 @@ fn build_web_search_sse_body(
         input_tokens,
         cache_usage,
     );
-    crate::ai_serving::api::encode_kiro_sse_events(events)
+    aether_ai_formats::api::encode_kiro_sse_events(events)
 }
 
 fn build_web_search_events(

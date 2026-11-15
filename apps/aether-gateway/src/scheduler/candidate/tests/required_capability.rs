@@ -19,8 +19,8 @@ use crate::data::GatewayDataState;
 use crate::scheduler::affinity::SCHEDULER_AFFINITY_TTL;
 use crate::AppState;
 
-use super::super::affinity::build_scheduler_affinity_cache_key;
 use super::super::{
+    build_scheduler_affinity_cache_key,
     list_selectable_candidates_for_required_capability_without_requested_model,
     list_selectable_candidates_for_required_capability_without_requested_model_with_auth_limit_signal,
 };

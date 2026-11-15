@@ -24,7 +24,7 @@ use crate::execution_runtime::ResponseHeaderContext;
 use crate::tests::support::{
     encode_kiro_error_frame, encode_kiro_event_frame, encode_kiro_exception_frame,
 };
-use crate::usage::GatewaySyncReportRequest;
+use aether_usage_runtime::GatewaySyncReportRequest;
 
 fn test_decision() -> GatewayControlDecision {
     GatewayControlDecision {

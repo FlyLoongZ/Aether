@@ -1,103 +1,29 @@
-use aether_data::DataLayerError;
+//! Requested-model row windows and scan budgets.
+//!
+//! Row reading, global-model-name resolution and minimal candidate enumeration
+//! live in `aether_scheduler_core::candidate_runtime::row_selection` and are
+//! re-exported below so `aether_gateway_data::candidate_selection::…` keeps
+//! resolving. What stays here is the paging arithmetic: how one pinned version
+//! of a format's rows is cut into windows, and how a request charges those
+//! windows against a scan budget.
+
 use aether_data_contracts::repository::candidate_selection::StoredMinimalCandidateSelectionRow;
-use aether_scheduler_core::{
-    auth_constraints_allow_api_format, collect_global_model_names_for_required_capability,
-    enumerate_minimal_candidate_selection_with_model_directives, normalize_api_format,
-    resolve_requested_global_model_name_with_reserved_global_model,
-    row_supports_requested_model_with_model_directives_and_request_operation,
-    EnumerateMinimalCandidateSelectionInput, SchedulerAuthConstraints,
-    SchedulerMinimalCandidateSelectionCandidate,
+use aether_scheduler_core::row_supports_requested_model_with_model_directives_and_request_operation;
+
+pub use aether_scheduler_core::candidate_runtime::row_selection::{
+    auth_snapshot_constraints, enumerate_minimal_candidate_selection_with_required_capabilities,
+    enumerate_minimal_candidate_selection_with_required_capabilities_for_request_operation,
+    read_global_model_names_for_api_format, read_global_model_names_for_required_capability,
+    read_requested_model_rows, resolve_reserved_global_model_name,
+    MinimalCandidateSelectionRowSource, REQUESTED_MODEL_MAX_COLLECTED_ROWS,
 };
-use async_trait::async_trait;
-use std::collections::BTreeSet;
-use std::sync::Arc;
-
-use super::auth::GatewayAuthApiKeySnapshot;
-
-#[async_trait]
-pub trait MinimalCandidateSelectionRowSource {
-    async fn read_minimal_candidate_selection_rows_for_api_format(
-        &self,
-        api_format: &str,
-    ) -> Result<Vec<StoredMinimalCandidateSelectionRow>, DataLayerError>;
-
-    /// One immutable version of a format's rows, for a caller that pages
-    /// through it. See
-    /// [`aether_data_contracts::repository::candidate_selection::MinimalCandidateSelectionReadRepository::pin_api_format_rows`]
-    /// for why paging needs it; the sources without a snapshot answer by
-    /// reading the format once.
-    async fn pin_minimal_candidate_selection_rows_for_api_format(
-        &self,
-        api_format: &str,
-    ) -> Result<Arc<Vec<StoredMinimalCandidateSelectionRow>>, DataLayerError> {
-        Ok(Arc::new(
-            self.read_minimal_candidate_selection_rows_for_api_format(api_format)
-                .await?,
-        ))
-    }
-
-    /// Returns the canonical global model name when `model_name` is one, so the
-    /// caller can keep provider-side aliases out of a request that names a
-    /// global model. Sources without a global model reader answer `None`, which
-    /// leaves matching unrestricted.
-    async fn read_reserved_global_model_name(
-        &self,
-        _model_name: &str,
-    ) -> Result<Option<String>, DataLayerError> {
-        Ok(None)
-    }
-}
-
-/// Resolves the reserved global model name for `routing_model`.
-///
-/// Rows already in hand answer the question for free whenever one of them is
-/// bound to a global model of that exact name; only a request that no local row
-/// claims as a global model needs the lookup, which keeps the extra read off the
-/// path every ordinary request takes.
-pub async fn resolve_reserved_global_model_name(
-    source: &(impl MinimalCandidateSelectionRowSource + Sync),
-    rows: &[StoredMinimalCandidateSelectionRow],
-    routing_model: &str,
-) -> Result<Option<String>, DataLayerError> {
-    if rows
-        .iter()
-        .any(|row| row.global_model_name == routing_model)
-    {
-        return Ok(Some(routing_model.to_string()));
-    }
-    source.read_reserved_global_model_name(routing_model).await
-}
 
 pub const REQUESTED_MODEL_CANDIDATE_PAGE_SIZE: u32 = 256;
-/// How many rows one api format may collect before the search for a requested
-/// name gives up.
-///
-/// The unit is deliberately the rows the plan collected — matching the query
-/// shape's own predicate, after the alias is known — and not the rows the
-/// storage scanned. A storage-side "rows examined" counter cannot be
-/// compared across backends (the in-memory repository examines every row, the
-/// SQL one examines whatever the index chose), so a budget denominated in it
-/// would mean something different depending on which backend answered.
-///
-/// Elasticsearch's `terminate_after` draws the line in the same place: it
-/// counts collected documents, before sorting, and documents that the count is
-/// a per-shard collection budget rather than a scan estimate.
-pub const REQUESTED_MODEL_MAX_COLLECTED_ROWS: u32 = 2048;
 
 /// One window of candidate rows read from the data layer.
-///
-/// The three fields answer three different questions and must never be derived
-/// from one another:
-///
-/// - `rows` — the rows this request may consider, after per-request filtering;
-/// - `scanned_rows` — how much of the query shape's row set this window has
-///   consumed, which is what a caller charges against its scan budget;
-/// - `scan_exhausted` — whether the query shape had nothing left after it.
-///
-/// A short window usually means the shape is exhausted, but not always: a
-/// window can come back full while the shape still has nothing more that
-/// matches. Treating "page is not full" as "stop looking" is how a bounded scan
-/// silently turns into a partial answer.
+/// `rows` are the rows this request may consider, `scanned_rows` what the window
+/// consumed against the scan budget, `scan_exhausted` whether nothing is left.
+/// A full window does not prove the shape is exhausted.
 #[derive(Debug, Clone)]
 pub struct RequestedModelCandidateRowsPage {
     pub rows: Vec<StoredMinimalCandidateSelectionRow>,
@@ -106,10 +32,9 @@ pub struct RequestedModelCandidateRowsPage {
 }
 
 /// How much of one API format's row set a single request may walk.
-///
-/// The budget is the *cost* bound of a plan, not the bound of its result: when
-/// it runs out the scan stops even though rows remain, and callers must report
-/// that as "the budget ended" rather than as "there is nothing else".
+/// The budget bounds a plan's cost, not its result: when it runs out the scan
+/// stops even though rows remain, and callers must report "the budget ended"
+/// rather than "there is nothing else".
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CandidateScanBudget {
     used: u32,
@@ -134,69 +59,10 @@ impl CandidateScanBudget {
     }
 }
 
-pub async fn read_requested_model_rows(
-    state: &(impl MinimalCandidateSelectionRowSource + Sync),
-    api_format: &str,
-    requested_model_name: &str,
-    enable_model_directives: bool,
-    request_operation: Option<&str>,
-) -> Result<Option<(String, Vec<StoredMinimalCandidateSelectionRow>)>, DataLayerError> {
-    // Resolve against the complete pinned version before collection: broad
-    // global-model mappings must not fill the budget ahead of a higher-rank
-    // exact match or rows belonging to the reserved global-model namespace.
-    let all_rows = state
-        .pin_minimal_candidate_selection_rows_for_api_format(api_format)
-        .await?;
-    let reserved_global_model_name =
-        resolve_reserved_global_model_name(state, &all_rows, requested_model_name).await?;
-    let Some(resolved_global_model_name) =
-        resolve_requested_global_model_name_with_reserved_global_model(
-            &all_rows,
-            requested_model_name,
-            api_format,
-            enable_model_directives,
-            request_operation,
-            reserved_global_model_name.as_deref(),
-        )
-    else {
-        return Ok(None);
-    };
-
-    let mut seen = BTreeSet::new();
-    let rows = all_rows
-        .iter()
-        .filter(|row| row.global_model_name == resolved_global_model_name)
-        .filter(|row| {
-            row_supports_requested_model_with_model_directives_and_request_operation(
-                row,
-                requested_model_name,
-                api_format,
-                enable_model_directives,
-                request_operation,
-            )
-        })
-        .take(REQUESTED_MODEL_MAX_COLLECTED_ROWS as usize)
-        .filter(|row| {
-            seen.insert((
-                row.endpoint_id.clone(),
-                row.key_id.clone(),
-                row.model_id.clone(),
-            ))
-        })
-        .cloned()
-        .collect();
-
-    Ok(Some((resolved_global_model_name, rows)))
-}
-
 /// The request-level filter, including the request operation.
-///
 /// A model mapping may be scoped to one operation (`compact` is the live
-/// example). Leaving the operation out of the predicate does not mean "any
-/// operation": `mapping_scope_matches` only accepts an operation-scoped mapping
-/// when the request names a matching operation, so an unscoped call quietly
-/// drops those rows. Every window therefore carries the operation the request
-/// asked for.
+/// example), and `mapping_scope_matches` accepts an operation-scoped mapping only
+/// when the request names it, so an unscoped call quietly drops those rows.
 fn filter_rows_for_requested_model_for_operation(
     rows: Vec<StoredMinimalCandidateSelectionRow>,
     requested_model_name: &str,
@@ -235,11 +101,9 @@ pub fn requested_model_candidate_names(
 }
 
 /// One requested-model window, cut from a pinned version.
-///
-/// The predicate is the one the query shape uses — it filters on the alias
-/// being tried, before the request-level filter runs — so the offsets here
-/// address exactly the rows the data layer would have returned for the same
-/// window.
+/// The predicate is the one the query shape uses, filtering on the alias being
+/// tried before the request-level filter runs, so the offsets here address
+/// exactly the rows the data layer would have returned for the same window.
 #[allow(clippy::too_many_arguments)]
 pub fn requested_model_page_from_rows(
     all_rows: &[StoredMinimalCandidateSelectionRow],
@@ -327,181 +191,13 @@ fn finish_requested_model_window(
     }
 }
 
-#[cfg(any(test, feature = "testkit"))]
-pub async fn enumerate_minimal_candidate_selection_with_required_capabilities(
-    state: &(impl MinimalCandidateSelectionRowSource + Sync),
-    api_format: &str,
-    requested_model_name: &str,
-    require_streaming: bool,
-    auth_snapshot: Option<&GatewayAuthApiKeySnapshot>,
-    required_capabilities: Option<&serde_json::Value>,
-    enable_model_directives: bool,
-) -> Result<Vec<SchedulerMinimalCandidateSelectionCandidate>, DataLayerError> {
-    enumerate_minimal_candidate_selection_with_required_capabilities_for_request_operation(
-        state,
-        api_format,
-        requested_model_name,
-        require_streaming,
-        auth_snapshot,
-        required_capabilities,
-        enable_model_directives,
-        None,
-    )
-    .await
-}
-
-pub async fn enumerate_minimal_candidate_selection_with_required_capabilities_for_request_operation(
-    state: &(impl MinimalCandidateSelectionRowSource + Sync),
-    api_format: &str,
-    requested_model_name: &str,
-    require_streaming: bool,
-    auth_snapshot: Option<&GatewayAuthApiKeySnapshot>,
-    required_capabilities: Option<&serde_json::Value>,
-    enable_model_directives: bool,
-    request_operation: Option<&str>,
-) -> Result<Vec<SchedulerMinimalCandidateSelectionCandidate>, DataLayerError> {
-    let normalized_api_format = normalize_api_format(api_format);
-    if normalized_api_format.is_empty() {
-        return Ok(Vec::new());
-    }
-
-    if !auth_constraints_allow_api_format(
-        auth_snapshot.map(auth_snapshot_constraints).as_ref(),
-        &normalized_api_format,
-    ) {
-        return Ok(Vec::new());
-    }
-
-    let Some((resolved_global_model_name, rows)) = read_requested_model_rows(
-        state,
-        &normalized_api_format,
-        requested_model_name,
-        enable_model_directives,
-        request_operation,
-    )
-    .await?
-    else {
-        return Ok(Vec::new());
-    };
-    let auth_constraints = auth_snapshot.map(auth_snapshot_constraints);
-    enumerate_minimal_candidate_selection_with_model_directives(
-        EnumerateMinimalCandidateSelectionInput {
-            rows,
-            normalized_api_format: &normalized_api_format,
-            request_operation,
-            requested_model_name,
-            resolved_global_model_name: resolved_global_model_name.as_str(),
-            require_streaming,
-            required_capabilities,
-            auth_constraints: auth_constraints.as_ref(),
-        },
-        enable_model_directives,
-    )
-}
-
-pub async fn read_global_model_names_for_required_capability(
-    state: &(impl MinimalCandidateSelectionRowSource + Sync),
-    api_format: &str,
-    required_capability: &str,
-    require_streaming: bool,
-    auth_snapshot: Option<&GatewayAuthApiKeySnapshot>,
-) -> Result<Vec<String>, DataLayerError> {
-    let normalized_api_format = normalize_api_format(api_format);
-    let required_capability = required_capability.trim();
-    if normalized_api_format.is_empty() || required_capability.is_empty() {
-        return Ok(Vec::new());
-    }
-
-    if !auth_constraints_allow_api_format(
-        auth_snapshot.map(auth_snapshot_constraints).as_ref(),
-        &normalized_api_format,
-    ) {
-        return Ok(Vec::new());
-    }
-
-    let rows = state
-        .read_minimal_candidate_selection_rows_for_api_format(&normalized_api_format)
-        .await?;
-    let auth_constraints = auth_snapshot.map(auth_snapshot_constraints);
-    Ok(collect_global_model_names_for_required_capability(
-        rows,
-        &normalized_api_format,
-        required_capability,
-        require_streaming,
-        auth_constraints.as_ref(),
-    ))
-}
-
-pub async fn read_global_model_names_for_api_format(
-    state: &(impl MinimalCandidateSelectionRowSource + Sync),
-    api_format: &str,
-    require_streaming: bool,
-    auth_snapshot: Option<&GatewayAuthApiKeySnapshot>,
-) -> Result<Vec<String>, DataLayerError> {
-    let normalized_api_format = normalize_api_format(api_format);
-    if normalized_api_format.is_empty() {
-        return Ok(Vec::new());
-    }
-
-    if !auth_constraints_allow_api_format(
-        auth_snapshot.map(auth_snapshot_constraints).as_ref(),
-        &normalized_api_format,
-    ) {
-        return Ok(Vec::new());
-    }
-
-    let rows = state
-        .read_minimal_candidate_selection_rows_for_api_format(&normalized_api_format)
-        .await?;
-    let auth_constraints = auth_snapshot.map(auth_snapshot_constraints);
-    let mut model_names = BTreeSet::new();
-
-    for row in rows {
-        if require_streaming && !row.supports_streaming() {
-            continue;
-        }
-        if !aether_scheduler_core::auth_constraints_allow_provider(
-            auth_constraints.as_ref(),
-            &row.provider_id,
-            &row.provider_name,
-            &row.provider_type,
-        ) {
-            continue;
-        }
-        if !aether_scheduler_core::auth_constraints_allow_model(
-            auth_constraints.as_ref(),
-            &row.global_model_name,
-            &row.global_model_name,
-        ) {
-            continue;
-        }
-        model_names.insert(row.global_model_name);
-    }
-
-    Ok(model_names.into_iter().collect())
-}
-
-pub fn auth_snapshot_constraints(snapshot: &GatewayAuthApiKeySnapshot) -> SchedulerAuthConstraints {
-    SchedulerAuthConstraints {
-        allowed_providers: snapshot
-            .effective_allowed_providers()
-            .map(|items| items.to_vec()),
-        allowed_api_formats: snapshot
-            .effective_allowed_api_formats()
-            .map(|items| items.to_vec()),
-        allowed_models: snapshot
-            .effective_allowed_models()
-            .map(|items| items.to_vec()),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::{
         read_requested_model_rows, requested_model_page_from_rows,
         MinimalCandidateSelectionRowSource, StoredMinimalCandidateSelectionRow,
     };
-    use aether_data::DataLayerError;
+    use aether_contracts::ContractError;
     use async_trait::async_trait;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
@@ -537,7 +233,7 @@ mod tests {
         async fn read_minimal_candidate_selection_rows_for_api_format(
             &self,
             _api_format: &str,
-        ) -> Result<Vec<StoredMinimalCandidateSelectionRow>, DataLayerError> {
+        ) -> Result<Vec<StoredMinimalCandidateSelectionRow>, ContractError> {
             self.format_reads.fetch_add(1, Ordering::SeqCst);
             Ok(self.format_rows.clone())
         }
@@ -545,7 +241,7 @@ mod tests {
         async fn pin_minimal_candidate_selection_rows_for_api_format(
             &self,
             _api_format: &str,
-        ) -> Result<Arc<Vec<StoredMinimalCandidateSelectionRow>>, DataLayerError> {
+        ) -> Result<Arc<Vec<StoredMinimalCandidateSelectionRow>>, ContractError> {
             self.pins.fetch_add(1, Ordering::SeqCst);
             Ok(Arc::new(self.format_rows.clone()))
         }

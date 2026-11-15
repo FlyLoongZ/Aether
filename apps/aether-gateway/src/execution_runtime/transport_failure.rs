@@ -13,11 +13,11 @@ use axum::body::Body;
 use axum::http::{Response, StatusCode};
 use serde_json::{json, Value};
 
-use crate::ai_serving::{build_core_error_body_for_client_format, LocalCoreSyncErrorKind};
 use crate::api::response::{attach_control_metadata_headers, build_client_response_from_parts};
-use crate::control::GatewayControlDecision;
 use crate::request_diagnostics::attach_current_request_diagnostics_and_candidate_timing_to_report_context;
 use crate::{AppState, GatewayError};
+use aether_ai_formats::api::{build_core_error_body_for_client_format, LocalCoreSyncErrorKind};
+use aether_gateway_control::GatewayControlDecision;
 
 use super::submission::align_gemini_error_code_with_status;
 

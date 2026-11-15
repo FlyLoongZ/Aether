@@ -15,10 +15,7 @@ use futures_util::{Stream, StreamExt};
 use serde_json::Value;
 use tracing::warn;
 
-use crate::ai_serving::api::{
-    maybe_bridge_standard_sync_json_to_stream, maybe_build_provider_private_stream_normalizer,
-    normalize_provider_private_report_context, StreamingStandardTerminalObserver,
-};
+use crate::ai_serving::api::maybe_bridge_standard_sync_json_to_stream;
 use crate::execution_runtime::ndjson::encode_stream_frame_ndjson;
 use crate::execution_runtime::stream::ClientVisibleStreamCompletionTracker;
 use crate::execution_runtime::stream_read_timeout::{
@@ -31,6 +28,10 @@ use crate::execution_runtime::transport::{
 };
 use crate::execution_runtime::DirectUpstreamStreamExecution;
 use crate::GatewayError;
+use aether_ai_formats::api::{
+    maybe_build_provider_private_stream_normalizer, normalize_provider_private_report_context,
+    StreamingStandardTerminalObserver,
+};
 
 pub(crate) use aether_provider_transport::execution_pure::{
     response_body_is_json, response_headers_indicate_sse, rewrite_headers_for_bridged_sse_response,
@@ -576,7 +577,7 @@ fn should_treat_upstream_response_as_stream(
     report_context
         .get("envelope_name")
         .and_then(Value::as_str)
-        .is_some_and(|value| value.eq_ignore_ascii_case(crate::ai_serving::KIRO_ENVELOPE_NAME))
+        .is_some_and(|value| value.eq_ignore_ascii_case(aether_ai_formats::api::KIRO_ENVELOPE_NAME))
 }
 
 fn should_buffer_non_stream_response(
@@ -716,7 +717,7 @@ fn maybe_bridge_non_sse_sync_json_to_stream(
     body_bytes: &[u8],
     provider_api_format: &str,
     report_context: &Value,
-) -> Result<Option<crate::ai_serving::SyncToStreamBridgeOutcome>, GatewayError> {
+) -> Result<Option<aether_ai_formats::api::SyncToStreamBridgeOutcome>, GatewayError> {
     if !(200..300).contains(&status_code) || body_bytes.is_empty() {
         return Ok(None);
     }
@@ -746,7 +747,9 @@ fn maybe_bridge_non_sse_sync_json_to_stream(
 fn observe_stream_chunk(
     observer: &mut StreamingStandardTerminalObserver,
     report_context: &Value,
-    private_stream_normalizer: Option<&mut crate::ai_serving::ProviderPrivateStreamNormalizer<'_>>,
+    private_stream_normalizer: Option<
+        &mut aether_ai_formats::api::ProviderPrivateStreamNormalizer<'_>,
+    >,
     observer_buffered: &mut Vec<u8>,
     chunk: &[u8],
 ) {
@@ -768,7 +771,9 @@ fn observe_stream_chunk(
 fn finalize_stream_terminal_summary(
     observer: &mut StreamingStandardTerminalObserver,
     report_context: &Value,
-    private_stream_normalizer: Option<&mut crate::ai_serving::ProviderPrivateStreamNormalizer<'_>>,
+    private_stream_normalizer: Option<
+        &mut aether_ai_formats::api::ProviderPrivateStreamNormalizer<'_>,
+    >,
     observer_buffered: &mut Vec<u8>,
 ) -> Option<ExecutionStreamTerminalSummary> {
     if let Some(normalizer) = private_stream_normalizer {
@@ -863,8 +868,8 @@ mod tests {
         should_buffer_non_stream_response, should_treat_upstream_response_as_stream,
         STREAM_USAGE_OBSERVER_MAX_LINE_BYTES, UPSTREAM_STREAM_READ_ERROR_MESSAGE,
     };
-    use crate::ai_serving::api::StreamingStandardTerminalObserver;
     use crate::execution_runtime::transport::DirectSyncExecutionRuntime;
+    use aether_ai_formats::api::StreamingStandardTerminalObserver;
 
     #[test]
     fn buffers_a_fixed_length_json_body_without_the_content_length_header() {

@@ -12,59 +12,12 @@ use axum::body::Bytes;
 use flate2::read::{DeflateDecoder, GzDecoder, ZlibDecoder};
 use uuid::Uuid;
 
-const MAX_REQUEST_BODY_MB_ENV: &str = "AETHER_MAX_REQUEST_BODY_MB";
-const MAX_REDACTED_SYNC_RESPONSE_BODY_MB_ENV: &str = "AETHER_MAX_REDACTED_SYNC_RESPONSE_BODY_MB";
-const MAX_INTERNAL_BUFFERED_BODY_MB_ENV: &str = "AETHER_MAX_INTERNAL_BUFFERED_BODY_MB";
 const TRUSTED_PROXY_CIDRS_ENV: &str = "AETHER_TRUSTED_PROXY_CIDRS";
-const DEFAULT_MAX_REQUEST_BODY_BYTES: u64 = 256 * 1024 * 1024;
-const DEFAULT_MAX_REDACTED_SYNC_RESPONSE_BODY_BYTES: u64 = 64 * 1024 * 1024;
-const DEFAULT_MAX_INTERNAL_BUFFERED_BODY_BYTES: u64 = 64 * 1024 * 1024;
-// A finite ceiling remains in force even when an operator uses the historical
-// `0`/oversized value to request an effectively unlimited body.  This protects
-// direct execution-runtime and internal aggregation paths that do not hold a
-// frontdoor body-budget permit.  It does not apply to streaming bodies.
-const MAX_CONFIGURED_BUFFERED_BODY_BYTES: u64 = 256 * 1024 * 1024;
 const MAX_REQUEST_CONTENT_ENCODINGS: usize = 8;
 
-/// Operator cap applied after Content-Encoding decoding, and to uncompressed
-/// bodies as-is. A configured zero disables the optional lower cap, while the
-/// finite safety ceiling still prevents an unbounded allocation.
-static MAX_REQUEST_BODY_BYTES: LazyLock<u64> = LazyLock::new(|| {
-    body_limit_bytes_from_env(MAX_REQUEST_BODY_MB_ENV, DEFAULT_MAX_REQUEST_BODY_BYTES)
-});
-
-static MAX_REDACTED_SYNC_RESPONSE_BODY_BYTES: LazyLock<u64> = LazyLock::new(|| {
-    body_limit_bytes_from_env(
-        MAX_REDACTED_SYNC_RESPONSE_BODY_MB_ENV,
-        DEFAULT_MAX_REDACTED_SYNC_RESPONSE_BODY_BYTES,
-    )
-});
-
-static MAX_INTERNAL_BUFFERED_BODY_BYTES: LazyLock<u64> = LazyLock::new(|| {
-    body_limit_bytes_from_env(
-        MAX_INTERNAL_BUFFERED_BODY_MB_ENV,
-        DEFAULT_MAX_INTERNAL_BUFFERED_BODY_BYTES,
-    )
-});
-
-fn body_limit_bytes_from_env(name: &str, default_bytes: u64) -> u64 {
-    let value = std::env::var(name).ok();
-    body_limit_bytes(value.as_deref(), default_bytes)
-}
-
-fn body_limit_bytes(value: Option<&str>, default_bytes: u64) -> u64 {
-    let configured = match value.map(str::trim).filter(|value| !value.is_empty()) {
-        Some("0") => MAX_CONFIGURED_BUFFERED_BODY_BYTES,
-        Some(value) => match value.parse::<u64>() {
-            Ok(value) if value > 0 => value
-                .checked_mul(1024 * 1024)
-                .unwrap_or(MAX_CONFIGURED_BUFFERED_BODY_BYTES),
-            _ => default_bytes,
-        },
-        None => default_bytes,
-    };
-    configured.min(MAX_CONFIGURED_BUFFERED_BODY_BYTES)
-}
+// The three operator body limits live in `aether_http::body_limits`: one
+// parser, one finite safety ceiling. Re-exported here so every
+// `crate::headers::max_*_bytes()` call site keeps working unchanged.
 
 static TRUSTED_PROXY_CIDRS: LazyLock<Vec<String>> = LazyLock::new(|| {
     std::env::var(TRUSTED_PROXY_CIDRS_ENV)
@@ -76,19 +29,9 @@ static TRUSTED_PROXY_CIDRS: LazyLock<Vec<String>> = LazyLock::new(|| {
         .collect()
 });
 
-pub(crate) fn max_request_body_bytes() -> u64 {
-    *MAX_REQUEST_BODY_BYTES
-}
-
-pub(crate) fn max_redacted_sync_response_body_bytes() -> u64 {
-    *MAX_REDACTED_SYNC_RESPONSE_BODY_BYTES
-}
-
-pub(crate) fn max_internal_buffered_body_bytes() -> usize {
-    usize::try_from(*MAX_INTERNAL_BUFFERED_BODY_BYTES)
-        .unwrap_or(usize::MAX)
-        .min(usize::try_from(MAX_CONFIGURED_BUFFERED_BODY_BYTES).unwrap_or(usize::MAX))
-}
+pub(crate) use aether_http::{
+    max_internal_buffered_body_bytes, max_redacted_sync_response_body_bytes, max_request_body_bytes,
+};
 
 pub(crate) fn extract_or_generate_trace_id(headers: &http::HeaderMap) -> String {
     header_value_str(headers, TRACE_ID_HEADER).unwrap_or_else(|| Uuid::new_v4().to_string())
@@ -258,65 +201,10 @@ fn truncate_chars(value: &str, max_chars: usize) -> String {
     value.chars().take(max_chars).collect()
 }
 
-pub(crate) fn should_skip_request_header(name: &str) -> bool {
-    crate::provider_transport::should_skip_request_header(name)
-}
-
-pub(crate) fn should_skip_response_header(name: &str) -> bool {
-    let name = name.to_ascii_lowercase();
-    name == "set-cookie"
-        || name.starts_with("x-aether-")
-        // CORS is a gateway policy. If an upstream can supply these fields,
-        // it can opt an otherwise-disallowed browser origin into reading a
-        // credentialed gateway response after the CORS middleware declines
-        // to add its own headers.
-        || name.starts_with("access-control-")
-        // Browser security policy is owned by the gateway.  Besides weakening
-        // active-content protections, an upstream-controlled report-only
-        // policy / Reporting API endpoint can make a browser disclose gateway
-        // URLs and diagnostics to an attacker-controlled collector.
-        || name.starts_with("content-security-policy")
-        // These response headers are interpreted by common reverse proxies
-        // and application servers as privileged internal redirects or local
-        // file-send instructions. Upstream providers are untrusted at this
-        // boundary and must not be able to make the gateway's front proxy
-        // fetch an internal URL or disclose a local file.
-        || name.starts_with("x-accel-")
-        || matches!(
-            name.as_str(),
-            "accept-ch"
-                | "alt-svc"
-                | "authentication-info"
-                | "connection"
-                | "clear-site-data"
-                | "content-length"
-                | "critical-ch"
-                | "keep-alive"
-                | "nel"
-                | "proxy-authenticate"
-                | "proxy-authentication-info"
-                | "proxy-authorization"
-                | "proxy-connection"
-                | "referrer-policy"
-                | "refresh"
-                | "report-to"
-                | "reporting-endpoints"
-                | "strict-transport-security"
-                | "te"
-                | "timing-allow-origin"
-                | "trailer"
-                | "transfer-encoding"
-                | "upgrade"
-                | "x-content-type-options"
-                | "x-httpd-send-file"
-                | "x-lighttpd-send-file"
-                | "x-litespeed-location"
-                | "x-reproxy-url"
-                | "x-send-file"
-                | "x-sendfile"
-                | "x-sendfile2"
-        )
-}
+// The upstream response header boundary is shared with the provider transport
+// crate; see `aether_http::should_skip_response_header` for the rules and why
+// each blocked field is blocked.
+pub(crate) use aether_http::should_skip_response_header;
 
 pub(crate) fn collect_control_headers(headers: &http::HeaderMap) -> BTreeMap<String, String> {
     let connection_declared = aether_http::connection_declared_header_names(
@@ -1172,29 +1060,6 @@ mod tests {
     }
 
     #[test]
-    fn body_limits_use_safe_default_and_finite_unlimited_override() {
-        let default = 64 * 1024 * 1024;
-        assert_eq!(super::body_limit_bytes(None, default), default);
-        assert_eq!(super::body_limit_bytes(Some("invalid"), default), default);
-        assert_eq!(
-            super::body_limit_bytes(Some("0"), default),
-            super::MAX_CONFIGURED_BUFFERED_BODY_BYTES
-        );
-        assert_eq!(
-            super::body_limit_bytes(Some("999999999999"), default),
-            super::MAX_CONFIGURED_BUFFERED_BODY_BYTES
-        );
-    }
-
-    #[test]
-    fn positive_body_limit_is_converted_from_mibibytes() {
-        assert_eq!(
-            super::body_limit_bytes(Some(" 8 "), 64 * 1024 * 1024),
-            8 * 1024 * 1024
-        );
-    }
-
-    #[test]
     fn finite_unlimited_limit_rejects_values_above_safety_ceiling() {
         let mut headers = HeaderMap::new();
         headers.insert(
@@ -1203,7 +1068,7 @@ mod tests {
         );
         super::check_request_content_length_with_limit(
             &headers,
-            super::MAX_CONFIGURED_BUFFERED_BODY_BYTES,
+            aether_http::MAX_CONFIGURED_BUFFERED_BODY_BYTES,
         )
         .expect_err("body above the finite safety ceiling should be rejected");
 
@@ -1211,7 +1076,7 @@ mod tests {
         let decoded = super::decoded_request_body_bytes_with_limit(
             &HeaderMap::new(),
             body,
-            super::MAX_CONFIGURED_BUFFERED_BODY_BYTES,
+            aether_http::MAX_CONFIGURED_BUFFERED_BODY_BYTES,
         )
         .expect("body within the finite safety ceiling should pass");
         assert_eq!(decoded.as_ref(), body);

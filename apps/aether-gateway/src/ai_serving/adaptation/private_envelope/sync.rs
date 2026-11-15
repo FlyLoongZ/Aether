@@ -2,7 +2,8 @@ use aether_usage_runtime::decode_internal_report_body_base64;
 use base64::Engine as _;
 use serde_json::Value;
 
-use crate::{usage::GatewaySyncReportRequest, GatewayError};
+use crate::GatewayError;
+use aether_usage_runtime::GatewaySyncReportRequest;
 
 use super::{
     maybe_build_provider_private_stream_normalizer, normalize_provider_private_report_context,
