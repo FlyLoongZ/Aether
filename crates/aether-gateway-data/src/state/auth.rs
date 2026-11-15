@@ -17,9 +17,9 @@ use aether_data_contracts::repository::auth::ResolvedAuthApiKeySnapshotReader;
 /// first wallet.  The wallet id is only exposed when this invocation created
 /// the row, which gives callers a safe compensation token without exposing an
 /// existing wallet as their own work.
-pub(crate) struct LdapAuthProvisioningResult {
-    pub(crate) user: StoredUserAuthRecord,
-    pub(crate) owned_wallet_id: Option<String>,
+pub struct LdapAuthProvisioningResult {
+    pub user: StoredUserAuthRecord,
+    pub owned_wallet_id: Option<String>,
 }
 
 fn auth_user_wallet_matches(wallet: &StoredWalletSnapshot, user_id: &str) -> bool {
@@ -31,14 +31,14 @@ use aether_data_contracts::repository::users::{
 };
 
 #[derive(Debug, Clone, Default)]
-pub(crate) struct GatewayUserEffectiveListPolicies {
-    pub(crate) allowed_providers: Option<Vec<String>>,
-    pub(crate) allowed_api_formats: Option<Vec<String>>,
-    pub(crate) allowed_models: Option<Vec<String>>,
+pub struct GatewayUserEffectiveListPolicies {
+    pub allowed_providers: Option<Vec<String>>,
+    pub allowed_api_formats: Option<Vec<String>>,
+    pub allowed_models: Option<Vec<String>>,
 }
 
 impl GatewayDataState {
-    pub(crate) async fn is_other_user_auth_email_taken(
+    pub async fn is_other_user_auth_email_taken(
         &self,
         email: &str,
         user_id: &str,
@@ -52,7 +52,7 @@ impl GatewayDataState {
             .is_some_and(|user| user.id != user_id))
     }
 
-    pub(crate) async fn is_other_user_auth_username_taken(
+    pub async fn is_other_user_auth_username_taken(
         &self,
         username: &str,
         user_id: &str,
@@ -66,7 +66,7 @@ impl GatewayDataState {
             .is_some_and(|user| user.id != user_id))
     }
 
-    pub(crate) async fn find_active_user_auth_by_email_ci(
+    pub async fn find_active_user_auth_by_email_ci(
         &self,
         email: &str,
     ) -> Result<Option<StoredUserAuthRecord>, DataLayerError> {
@@ -76,7 +76,7 @@ impl GatewayDataState {
         repository.find_active_user_auth_by_email_ci(email).await
     }
 
-    pub(crate) async fn find_user_auth_by_username(
+    pub async fn find_user_auth_by_username(
         &self,
         username: &str,
     ) -> Result<Option<StoredUserAuthRecord>, DataLayerError> {
@@ -86,7 +86,7 @@ impl GatewayDataState {
         repository.find_user_auth_by_username(username).await
     }
 
-    pub(crate) async fn find_user_auth_by_id(
+    pub async fn find_user_auth_by_id(
         &self,
         user_id: &str,
     ) -> Result<Option<StoredUserAuthRecord>, DataLayerError> {
@@ -96,7 +96,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn find_user_auth_by_identifier(
+    pub async fn find_user_auth_by_identifier(
         &self,
         identifier: &str,
     ) -> Result<Option<StoredUserAuthRecord>, DataLayerError> {
@@ -106,7 +106,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_user_groups(
+    pub async fn list_user_groups(
         &self,
     ) -> Result<Vec<aether_data_contracts::repository::users::StoredUserGroup>, DataLayerError>
     {
@@ -116,7 +116,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn find_user_group_by_id(
+    pub async fn find_user_group_by_id(
         &self,
         group_id: &str,
     ) -> Result<Option<aether_data_contracts::repository::users::StoredUserGroup>, DataLayerError>
@@ -127,7 +127,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_user_groups_by_ids(
+    pub async fn list_user_groups_by_ids(
         &self,
         group_ids: &[String],
     ) -> Result<Vec<aether_data_contracts::repository::users::StoredUserGroup>, DataLayerError>
@@ -138,7 +138,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn create_user_group(
+    pub async fn create_user_group(
         &self,
         record: aether_data_contracts::repository::users::UpsertUserGroupRecord,
     ) -> Result<Option<aether_data_contracts::repository::users::StoredUserGroup>, DataLayerError>
@@ -149,7 +149,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn update_user_group(
+    pub async fn update_user_group(
         &self,
         group_id: &str,
         record: aether_data_contracts::repository::users::UpsertUserGroupRecord,
@@ -161,7 +161,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn restore_user_group_if_matches(
+    pub async fn restore_user_group_if_matches(
         &self,
         expected: &aether_data_contracts::repository::users::StoredUserGroup,
         restored: &aether_data_contracts::repository::users::StoredUserGroup,
@@ -176,14 +176,14 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn delete_user_group(&self, group_id: &str) -> Result<bool, DataLayerError> {
+    pub async fn delete_user_group(&self, group_id: &str) -> Result<bool, DataLayerError> {
         match &self.user_reader {
             Some(repository) => repository.delete_user_group(group_id).await,
             None => Ok(false),
         }
     }
 
-    pub(crate) async fn list_user_group_members(
+    pub async fn list_user_group_members(
         &self,
         group_id: &str,
     ) -> Result<Vec<aether_data_contracts::repository::users::StoredUserGroupMember>, DataLayerError>
@@ -194,7 +194,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn replace_user_group_members(
+    pub async fn replace_user_group_members(
         &self,
         group_id: &str,
         user_ids: &[String],
@@ -210,7 +210,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_user_groups_for_user(
+    pub async fn list_user_groups_for_user(
         &self,
         user_id: &str,
     ) -> Result<Vec<aether_data_contracts::repository::users::StoredUserGroup>, DataLayerError>
@@ -221,7 +221,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_user_group_memberships_by_user_ids(
+    pub async fn list_user_group_memberships_by_user_ids(
         &self,
         user_ids: &[String],
     ) -> Result<
@@ -238,7 +238,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn replace_user_groups_for_user(
+    pub async fn replace_user_groups_for_user(
         &self,
         user_id: &str,
         group_ids: &[String],
@@ -254,7 +254,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn restore_user_groups_if_matches(
+    pub async fn restore_user_groups_if_matches(
         &self,
         user_id: &str,
         expected_group_ids: &[String],
@@ -270,7 +270,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn add_user_to_group(
+    pub async fn add_user_to_group(
         &self,
         group_id: &str,
         user_id: &str,
@@ -281,7 +281,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_user_oauth_links(
+    pub async fn list_user_oauth_links(
         &self,
         user_id: &str,
     ) -> Result<Vec<StoredUserOAuthLinkSummary>, DataLayerError> {
@@ -292,7 +292,7 @@ impl GatewayDataState {
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub(crate) async fn resolve_enabled_oauth_linked_user(
+    pub async fn resolve_enabled_oauth_linked_user(
         &self,
         provider_type: &str,
         provider_user_id: &str,
@@ -320,7 +320,7 @@ impl GatewayDataState {
             .await
     }
 
-    pub(crate) async fn create_oauth_auth_user(
+    pub async fn create_oauth_auth_user(
         &self,
         email: Option<String>,
         email_verified: bool,
@@ -335,7 +335,7 @@ impl GatewayDataState {
             .await
     }
 
-    pub(crate) async fn has_oauth_links_for_provider(
+    pub async fn has_oauth_links_for_provider(
         &self,
         provider_type: &str,
     ) -> Result<bool, DataLayerError> {
@@ -346,7 +346,7 @@ impl GatewayDataState {
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub(crate) async fn bind_user_oauth_link(
+    pub async fn bind_user_oauth_link(
         &self,
         user_id: &str,
         provider_type: &str,
@@ -376,7 +376,7 @@ impl GatewayDataState {
             .await
     }
 
-    pub(crate) async fn upgrade_oauth_email_verification_if_matches(
+    pub async fn upgrade_oauth_email_verification_if_matches(
         &self,
         user_id: &str,
         verified_email: &str,
@@ -390,7 +390,7 @@ impl GatewayDataState {
             .await
     }
 
-    pub(crate) async fn delete_user_oauth_link(
+    pub async fn delete_user_oauth_link(
         &self,
         user_id: &str,
         provider_type: &str,
@@ -410,7 +410,7 @@ impl GatewayDataState {
             .await
     }
 
-    pub(crate) async fn read_user_preferences(
+    pub async fn read_user_preferences(
         &self,
         user_id: &str,
     ) -> Result<Option<StoredUserPreferenceRecord>, DataLayerError> {
@@ -428,7 +428,7 @@ impl GatewayDataState {
         repository.read_user_preferences(user_id).await
     }
 
-    pub(crate) async fn write_user_preferences(
+    pub async fn write_user_preferences(
         &self,
         preferences: &StoredUserPreferenceRecord,
     ) -> Result<Option<StoredUserPreferenceRecord>, DataLayerError> {
@@ -446,7 +446,7 @@ impl GatewayDataState {
         repository.write_user_preferences(preferences).await
     }
 
-    pub(crate) async fn find_active_provider_name(
+    pub async fn find_active_provider_name(
         &self,
         provider_id: &str,
     ) -> Result<Option<String>, DataLayerError> {
@@ -457,7 +457,7 @@ impl GatewayDataState {
             .map(|provider| provider.name))
     }
 
-    pub(crate) async fn find_user_session(
+    pub async fn find_user_session(
         &self,
         user_id: &str,
         session_id: &str,
@@ -468,7 +468,7 @@ impl GatewayDataState {
         repository.find_user_session(user_id, session_id).await
     }
 
-    pub(crate) async fn list_user_sessions(
+    pub async fn list_user_sessions(
         &self,
         user_id: &str,
     ) -> Result<Vec<StoredUserSessionRecord>, DataLayerError> {
@@ -478,7 +478,7 @@ impl GatewayDataState {
         repository.list_user_sessions(user_id).await
     }
 
-    pub(crate) async fn create_user_session(
+    pub async fn create_user_session(
         &self,
         session: &StoredUserSessionRecord,
     ) -> Result<Option<StoredUserSessionRecord>, DataLayerError> {
@@ -488,7 +488,7 @@ impl GatewayDataState {
         repository.create_user_session(session).await
     }
 
-    pub(crate) async fn create_user_session_if_password_matches(
+    pub async fn create_user_session_if_password_matches(
         &self,
         session: &StoredUserSessionRecord,
         expected_password_hash: &str,
@@ -501,7 +501,7 @@ impl GatewayDataState {
             .await
     }
 
-    pub(crate) async fn update_user_model_capability_settings(
+    pub async fn update_user_model_capability_settings(
         &self,
         user_id: &str,
         settings: Option<serde_json::Value>,
@@ -514,7 +514,7 @@ impl GatewayDataState {
             .await
     }
 
-    pub(crate) async fn update_user_feature_settings(
+    pub async fn update_user_feature_settings(
         &self,
         user_id: &str,
         settings: Option<serde_json::Value>,
@@ -527,7 +527,7 @@ impl GatewayDataState {
             .await
     }
 
-    pub(crate) async fn update_local_auth_user_profile(
+    pub async fn update_local_auth_user_profile(
         &self,
         user_id: &str,
         email_present: bool,
@@ -544,7 +544,7 @@ impl GatewayDataState {
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub(crate) async fn restore_local_auth_user_state_if_matches(
+    pub async fn restore_local_auth_user_state_if_matches(
         &self,
         expected_auth: &aether_data_contracts::repository::users::StoredUserAuthRecord,
         restored_auth: &aether_data_contracts::repository::users::StoredUserAuthRecord,
@@ -572,7 +572,7 @@ impl GatewayDataState {
             .await
     }
 
-    pub(crate) async fn restore_local_auth_user_password_hash_if_matches(
+    pub async fn restore_local_auth_user_password_hash_if_matches(
         &self,
         user_id: &str,
         expected_password_hash: Option<&str>,
@@ -592,7 +592,7 @@ impl GatewayDataState {
             .await
     }
 
-    pub(crate) async fn reset_local_auth_user_password_and_revoke_sessions(
+    pub async fn reset_local_auth_user_password_and_revoke_sessions(
         &self,
         user_id: &str,
         password_hash: String,
@@ -606,7 +606,7 @@ impl GatewayDataState {
             .await
     }
 
-    pub(crate) async fn change_local_auth_password_and_revoke_sessions(
+    pub async fn change_local_auth_password_and_revoke_sessions(
         &self,
         user_id: &str,
         current_session_id: &str,
@@ -629,7 +629,7 @@ impl GatewayDataState {
     }
 
     #[allow(dead_code)]
-    pub(crate) async fn create_local_auth_user(
+    pub async fn create_local_auth_user(
         &self,
         email: Option<String>,
         email_verified: bool,
@@ -644,7 +644,7 @@ impl GatewayDataState {
             .await
     }
 
-    pub(crate) async fn create_local_auth_user_with_settings(
+    pub async fn create_local_auth_user_with_settings(
         &self,
         email: Option<String>,
         email_verified: bool,
@@ -666,7 +666,7 @@ impl GatewayDataState {
             .await
     }
 
-    pub(crate) async fn update_local_auth_user_admin_fields(
+    pub async fn update_local_auth_user_admin_fields(
         &self,
         user_id: &str,
         role: Option<String>,
@@ -680,7 +680,7 @@ impl GatewayDataState {
             .await
     }
 
-    pub(crate) async fn touch_auth_user_last_login(
+    pub async fn touch_auth_user_last_login(
         &self,
         user_id: &str,
         logged_in_at: chrono::DateTime<chrono::Utc>,
@@ -693,7 +693,7 @@ impl GatewayDataState {
             .await
     }
 
-    pub(crate) async fn get_or_create_ldap_auth_user_with_wallet_outcome(
+    pub async fn get_or_create_ldap_auth_user_with_wallet_outcome(
         &self,
         email: String,
         username: String,
@@ -763,7 +763,7 @@ impl GatewayDataState {
     }
 
     #[allow(dead_code)]
-    pub(crate) async fn initialize_auth_user_wallet(
+    pub async fn initialize_auth_user_wallet(
         &self,
         user_id: &str,
         initial_gift_usd: f64,
@@ -777,7 +777,7 @@ impl GatewayDataState {
             .await
     }
 
-    pub(crate) async fn initialize_auth_user_wallet_with_outcome(
+    pub async fn initialize_auth_user_wallet_with_outcome(
         &self,
         user_id: &str,
         initial_gift_usd: f64,
@@ -791,7 +791,7 @@ impl GatewayDataState {
             .await
     }
 
-    pub(crate) async fn initialize_auth_api_key_wallet(
+    pub async fn initialize_auth_api_key_wallet(
         &self,
         api_key_id: &str,
         initial_gift_usd: f64,
@@ -805,7 +805,7 @@ impl GatewayDataState {
             .await
     }
 
-    pub(crate) async fn initialize_auth_api_key_wallet_with_outcome(
+    pub async fn initialize_auth_api_key_wallet_with_outcome(
         &self,
         api_key_id: &str,
         initial_gift_usd: f64,
@@ -819,7 +819,7 @@ impl GatewayDataState {
             .await
     }
 
-    pub(crate) async fn delete_provisional_auth_user_wallet(
+    pub async fn delete_provisional_auth_user_wallet(
         &self,
         wallet_id: &str,
         user_id: &str,
@@ -834,7 +834,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn delete_wallet_if_unreferenced(
+    pub async fn delete_wallet_if_unreferenced(
         &self,
         wallet_id: &str,
         owner: aether_data_contracts::repository::wallet::WalletLookupKey<'_>,
@@ -849,7 +849,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn delete_wallet_if_snapshot_matches_and_unreferenced(
+    pub async fn delete_wallet_if_snapshot_matches_and_unreferenced(
         &self,
         expected: &StoredWalletSnapshot,
         owner: aether_data_contracts::repository::wallet::WalletLookupKey<'_>,
@@ -864,7 +864,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn restore_wallet_if_snapshot_matches(
+    pub async fn restore_wallet_if_snapshot_matches(
         &self,
         before: &StoredWalletSnapshot,
         after: &StoredWalletSnapshot,
@@ -880,7 +880,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn update_auth_user_wallet_limit_mode(
+    pub async fn update_auth_user_wallet_limit_mode(
         &self,
         user_id: &str,
         limit_mode: &str,
@@ -893,7 +893,7 @@ impl GatewayDataState {
             .await
     }
 
-    pub(crate) async fn update_auth_api_key_wallet_limit_mode(
+    pub async fn update_auth_api_key_wallet_limit_mode(
         &self,
         api_key_id: &str,
         limit_mode: &str,
@@ -907,7 +907,7 @@ impl GatewayDataState {
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub(crate) async fn update_auth_user_wallet_snapshot(
+    pub async fn update_auth_user_wallet_snapshot(
         &self,
         user_id: &str,
         balance: f64,
@@ -942,7 +942,7 @@ impl GatewayDataState {
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub(crate) async fn update_auth_api_key_wallet_snapshot(
+    pub async fn update_auth_api_key_wallet_snapshot(
         &self,
         api_key_id: &str,
         balance: f64,
@@ -976,14 +976,14 @@ impl GatewayDataState {
             .await
     }
 
-    pub(crate) async fn count_active_admin_users(&self) -> Result<u64, DataLayerError> {
+    pub async fn count_active_admin_users(&self) -> Result<u64, DataLayerError> {
         let Some(repository) = self.user_reader.as_ref() else {
             return Ok(0);
         };
         repository.count_active_admin_users().await
     }
 
-    pub(crate) async fn count_active_local_admin_users_with_valid_password(
+    pub async fn count_active_local_admin_users_with_valid_password(
         &self,
     ) -> Result<u64, DataLayerError> {
         let Some(repository) = self.user_reader.as_ref() else {
@@ -994,17 +994,14 @@ impl GatewayDataState {
             .await
     }
 
-    pub(crate) async fn count_user_pending_refunds(
-        &self,
-        user_id: &str,
-    ) -> Result<u64, DataLayerError> {
+    pub async fn count_user_pending_refunds(&self, user_id: &str) -> Result<u64, DataLayerError> {
         let Some(repository) = self.wallet_reader.as_ref() else {
             return Ok(0);
         };
         repository.count_pending_refunds_by_user_id(user_id).await
     }
 
-    pub(crate) async fn count_user_pending_payment_orders(
+    pub async fn count_user_pending_payment_orders(
         &self,
         user_id: &str,
     ) -> Result<u64, DataLayerError> {
@@ -1016,17 +1013,14 @@ impl GatewayDataState {
             .await
     }
 
-    pub(crate) async fn delete_local_auth_user(
-        &self,
-        user_id: &str,
-    ) -> Result<bool, DataLayerError> {
+    pub async fn delete_local_auth_user(&self, user_id: &str) -> Result<bool, DataLayerError> {
         let Some(repository) = self.user_reader.as_ref() else {
             return Ok(false);
         };
         repository.delete_local_auth_user(user_id).await
     }
 
-    pub(crate) async fn delete_local_auth_user_if_wallet_absent(
+    pub async fn delete_local_auth_user_if_wallet_absent(
         &self,
         user_id: &str,
     ) -> Result<bool, DataLayerError> {
@@ -1102,7 +1096,7 @@ impl GatewayDataState {
     /// created.  A missing wallet id is intentionally fail-closed: a concurrent initializer may
     /// have created a valid wallet after this operation started, and an owner-only structural
     /// lookup would then be able to delete that wallet.
-    pub(crate) async fn rollback_provisional_auth_user_with_wallet(
+    pub async fn rollback_provisional_auth_user_with_wallet(
         &self,
         user_id: &str,
         wallet_id: Option<&str>,
@@ -1185,7 +1179,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn register_local_auth_user_with_wallet_outcome(
+    pub async fn register_local_auth_user_with_wallet_outcome(
         &self,
         email: Option<String>,
         email_verified: bool,
@@ -1238,7 +1232,7 @@ impl GatewayDataState {
         Ok(Some((user, initialized.wallet, initialized.created)))
     }
 
-    pub(crate) async fn touch_user_session(
+    pub async fn touch_user_session(
         &self,
         user_id: &str,
         session_id: &str,
@@ -1254,7 +1248,7 @@ impl GatewayDataState {
             .await
     }
 
-    pub(crate) async fn update_user_session_device_label(
+    pub async fn update_user_session_device_label(
         &self,
         user_id: &str,
         session_id: &str,
@@ -1270,7 +1264,7 @@ impl GatewayDataState {
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub(crate) async fn rotate_user_session_refresh_token(
+    pub async fn rotate_user_session_refresh_token(
         &self,
         user_id: &str,
         session_id: &str,
@@ -1298,7 +1292,7 @@ impl GatewayDataState {
             .await
     }
 
-    pub(crate) async fn revoke_user_session(
+    pub async fn revoke_user_session(
         &self,
         user_id: &str,
         session_id: &str,
@@ -1313,7 +1307,7 @@ impl GatewayDataState {
             .await
     }
 
-    pub(crate) async fn revoke_all_user_sessions(
+    pub async fn revoke_all_user_sessions(
         &self,
         user_id: &str,
         revoked_at: chrono::DateTime<chrono::Utc>,
@@ -1327,7 +1321,7 @@ impl GatewayDataState {
             .await
     }
 
-    pub(crate) async fn list_enabled_oauth_module_providers(
+    pub async fn list_enabled_oauth_module_providers(
         &self,
     ) -> Result<Vec<StoredOAuthProviderModuleConfig>, DataLayerError> {
         match &self.auth_module_reader {
@@ -1336,7 +1330,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn get_ldap_module_config(
+    pub async fn get_ldap_module_config(
         &self,
     ) -> Result<Option<StoredLdapModuleConfig>, DataLayerError> {
         match &self.auth_module_reader {
@@ -1345,7 +1339,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn compare_and_swap_ldap_module_config(
+    pub async fn compare_and_swap_ldap_module_config(
         &self,
         expected: Option<&StoredLdapModuleConfig>,
         replacement: &StoredLdapModuleConfig,
@@ -1360,7 +1354,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn delete_ldap_module_config_if_matches(
+    pub async fn delete_ldap_module_config_if_matches(
         &self,
         expected: &StoredLdapModuleConfig,
     ) -> Result<bool, DataLayerError> {
@@ -1370,7 +1364,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn compare_and_swap_ldap_bind_password(
+    pub async fn compare_and_swap_ldap_bind_password(
         &self,
         expected: &str,
         replacement: &str,
@@ -1385,7 +1379,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_oauth_provider_configs(
+    pub async fn list_oauth_provider_configs(
         &self,
     ) -> Result<Vec<StoredOAuthProviderConfig>, DataLayerError> {
         match &self.oauth_provider_reader {
@@ -1394,7 +1388,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn get_oauth_provider_config(
+    pub async fn get_oauth_provider_config(
         &self,
         provider_type: &str,
     ) -> Result<Option<StoredOAuthProviderConfig>, DataLayerError> {
@@ -1404,7 +1398,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn compare_and_swap_oauth_provider_client_secret(
+    pub async fn compare_and_swap_oauth_provider_client_secret(
         &self,
         provider_type: &str,
         expected: &str,
@@ -1424,7 +1418,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn count_locked_users_if_oauth_provider_disabled(
+    pub async fn count_locked_users_if_oauth_provider_disabled(
         &self,
         provider_type: &str,
         ldap_exclusive: bool,
@@ -1462,7 +1456,7 @@ impl GatewayDataState {
         Ok(repository_count.max(user_count))
     }
 
-    pub(crate) async fn upsert_oauth_provider_config(
+    pub async fn upsert_oauth_provider_config(
         &self,
         record: &UpsertOAuthProviderConfigRecord,
         ldap_exclusive: bool,
@@ -1488,7 +1482,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn delete_oauth_provider_config_if_unlinked(
+    pub async fn delete_oauth_provider_config_if_unlinked(
         &self,
         provider_type: &str,
     ) -> Result<bool, DataLayerError> {
@@ -1503,7 +1497,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_management_tokens(
+    pub async fn list_management_tokens(
         &self,
         query: &ManagementTokenListQuery,
     ) -> Result<StoredManagementTokenListPage, DataLayerError> {
@@ -1516,7 +1510,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn get_management_token_with_user(
+    pub async fn get_management_token_with_user(
         &self,
         token_id: &str,
     ) -> Result<Option<StoredManagementTokenWithUser>, DataLayerError> {
@@ -1526,7 +1520,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn get_management_token_with_user_by_hash(
+    pub async fn get_management_token_with_user_by_hash(
         &self,
         token_hash: &str,
     ) -> Result<Option<StoredManagementTokenWithUser>, DataLayerError> {
@@ -1540,7 +1534,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn create_management_token(
+    pub async fn create_management_token(
         &self,
         record: &CreateManagementTokenRecord,
     ) -> Result<LocalMutationOutcome<StoredManagementToken>, DataLayerError> {
@@ -1556,7 +1550,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn update_management_token(
+    pub async fn update_management_token(
         &self,
         record: &UpdateManagementTokenRecord,
     ) -> Result<LocalMutationOutcome<StoredManagementToken>, DataLayerError> {
@@ -1573,7 +1567,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn update_management_token_for_user(
+    pub async fn update_management_token_for_user(
         &self,
         record: &UpdateManagementTokenRecord,
         user_id: &str,
@@ -1594,17 +1588,14 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn delete_management_token(
-        &self,
-        token_id: &str,
-    ) -> Result<bool, DataLayerError> {
+    pub async fn delete_management_token(&self, token_id: &str) -> Result<bool, DataLayerError> {
         match &self.management_token_writer {
             Some(repository) => repository.delete_management_token(token_id).await,
             None => Ok(false),
         }
     }
 
-    pub(crate) async fn delete_management_token_for_user(
+    pub async fn delete_management_token_for_user(
         &self,
         token_id: &str,
         user_id: &str,
@@ -1619,7 +1610,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn record_management_token_usage(
+    pub async fn record_management_token_usage(
         &self,
         token_id: &str,
         last_used_ip: Option<&str>,
@@ -1648,7 +1639,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn find_proxy_node(
+    pub async fn find_proxy_node(
         &self,
         node_id: &str,
     ) -> Result<Option<StoredProxyNode>, DataLayerError> {
@@ -1658,14 +1649,14 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_proxy_nodes(&self) -> Result<Vec<StoredProxyNode>, DataLayerError> {
+    pub async fn list_proxy_nodes(&self) -> Result<Vec<StoredProxyNode>, DataLayerError> {
         match &self.proxy_node_reader {
             Some(repository) => repository.list_proxy_nodes().await,
             None => Ok(Vec::new()),
         }
     }
 
-    pub(crate) async fn compare_and_set_proxy_node_password(
+    pub async fn compare_and_set_proxy_node_password(
         &self,
         node_id: &str,
         expected: &str,
@@ -1681,7 +1672,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn create_manual_proxy_node(
+    pub async fn create_manual_proxy_node(
         &self,
         mutation: &ProxyNodeManualCreateMutation,
     ) -> Result<Option<StoredProxyNode>, DataLayerError> {
@@ -1691,7 +1682,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn update_manual_proxy_node(
+    pub async fn update_manual_proxy_node(
         &self,
         mutation: &ProxyNodeManualUpdateMutation,
     ) -> Result<Option<StoredProxyNode>, DataLayerError> {
@@ -1701,7 +1692,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn record_proxy_node_traffic(
+    pub async fn record_proxy_node_traffic(
         &self,
         mutation: &ProxyNodeTrafficMutation,
     ) -> Result<bool, DataLayerError> {
@@ -1727,7 +1718,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn delete_proxy_node(
+    pub async fn delete_proxy_node(
         &self,
         node_id: &str,
     ) -> Result<Option<StoredProxyNode>, DataLayerError> {
@@ -1737,7 +1728,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn set_management_token_active(
+    pub async fn set_management_token_active(
         &self,
         token_id: &str,
         is_active: bool,
@@ -1752,7 +1743,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn set_management_token_active_for_user(
+    pub async fn set_management_token_active_for_user(
         &self,
         token_id: &str,
         user_id: &str,
@@ -1768,7 +1759,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn regenerate_management_token_secret(
+    pub async fn regenerate_management_token_secret(
         &self,
         mutation: &RegenerateManagementTokenSecret,
     ) -> Result<LocalMutationOutcome<StoredManagementToken>, DataLayerError> {
@@ -1788,7 +1779,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn regenerate_management_token_secret_for_user(
+    pub async fn regenerate_management_token_secret_for_user(
         &self,
         mutation: &RegenerateManagementTokenSecret,
         user_id: &str,
@@ -1809,7 +1800,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(in crate::data) async fn find_auth_api_key_snapshot(
+    pub(crate) async fn find_auth_api_key_snapshot(
         &self,
         key: AuthApiKeyLookupKey<'_>,
     ) -> Result<Option<StoredAuthApiKeySnapshot>, DataLayerError> {
@@ -1819,7 +1810,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_auth_api_key_snapshots_by_ids(
+    pub async fn list_auth_api_key_snapshots_by_ids(
         &self,
         api_key_ids: &[String],
     ) -> Result<Vec<StoredAuthApiKeySnapshot>, DataLayerError> {
@@ -1829,7 +1820,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_auth_api_key_export_records_by_user_ids(
+    pub async fn list_auth_api_key_export_records_by_user_ids(
         &self,
         user_ids: &[String],
     ) -> Result<Vec<StoredAuthApiKeyExportRecord>, DataLayerError> {
@@ -1839,7 +1830,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_auth_api_key_export_records_by_ids(
+    pub async fn list_auth_api_key_export_records_by_ids(
         &self,
         api_key_ids: &[String],
     ) -> Result<Vec<StoredAuthApiKeyExportRecord>, DataLayerError> {
@@ -1849,7 +1840,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn read_auth_api_key_feature_settings(
+    pub async fn read_auth_api_key_feature_settings(
         &self,
         user_id: &str,
         api_key_id: &str,
@@ -1870,7 +1861,7 @@ impl GatewayDataState {
             .and_then(|record| record.feature_settings))
     }
 
-    pub(crate) async fn list_auth_api_key_export_records_by_name_search(
+    pub async fn list_auth_api_key_export_records_by_name_search(
         &self,
         name_search: &str,
     ) -> Result<Vec<StoredAuthApiKeyExportRecord>, DataLayerError> {
@@ -1884,7 +1875,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_auth_api_key_export_standalone_records_page(
+    pub async fn list_auth_api_key_export_standalone_records_page(
         &self,
         query: &aether_data_contracts::repository::auth::StandaloneApiKeyExportListQuery,
     ) -> Result<Vec<StoredAuthApiKeyExportRecord>, DataLayerError> {
@@ -1894,7 +1885,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn count_auth_api_key_export_standalone_records(
+    pub async fn count_auth_api_key_export_standalone_records(
         &self,
         is_active: Option<bool>,
     ) -> Result<u64, DataLayerError> {
@@ -1904,7 +1895,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn summarize_auth_api_key_export_records_by_user_ids(
+    pub async fn summarize_auth_api_key_export_records_by_user_ids(
         &self,
         user_ids: &[String],
         now_unix_secs: u64,
@@ -1920,7 +1911,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn summarize_auth_api_key_export_non_standalone_records(
+    pub async fn summarize_auth_api_key_export_non_standalone_records(
         &self,
         now_unix_secs: u64,
     ) -> Result<aether_data_contracts::repository::auth::AuthApiKeyExportSummary, DataLayerError>
@@ -1935,7 +1926,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_auth_api_key_export_standalone_records(
+    pub async fn list_auth_api_key_export_standalone_records(
         &self,
     ) -> Result<Vec<StoredAuthApiKeyExportRecord>, DataLayerError> {
         match &self.auth_api_key_reader {
@@ -1944,7 +1935,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn summarize_auth_api_key_export_standalone_records(
+    pub async fn summarize_auth_api_key_export_standalone_records(
         &self,
         now_unix_secs: u64,
     ) -> Result<aether_data_contracts::repository::auth::AuthApiKeyExportSummary, DataLayerError>
@@ -1959,7 +1950,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn find_auth_api_key_export_standalone_record_by_id(
+    pub async fn find_auth_api_key_export_standalone_record_by_id(
         &self,
         api_key_id: &str,
     ) -> Result<Option<StoredAuthApiKeyExportRecord>, DataLayerError> {
@@ -1973,7 +1964,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn create_user_api_key(
+    pub async fn create_user_api_key(
         &self,
         record: aether_data_contracts::repository::auth::CreateUserApiKeyRecord,
     ) -> Result<Option<StoredAuthApiKeyExportRecord>, DataLayerError> {
@@ -1983,8 +1974,8 @@ impl GatewayDataState {
         }
     }
 
-    #[cfg(test)]
-    pub(crate) async fn synchronize_user_api_key_owner_for_tests(
+    #[cfg(any(test, feature = "testkit"))]
+    pub async fn synchronize_user_api_key_owner_for_tests(
         &self,
         user: &StoredUserAuthRecord,
     ) -> Result<(), DataLayerError> {
@@ -1998,7 +1989,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn create_standalone_api_key(
+    pub async fn create_standalone_api_key(
         &self,
         record: aether_data_contracts::repository::auth::CreateStandaloneApiKeyRecord,
     ) -> Result<Option<StoredAuthApiKeyExportRecord>, DataLayerError> {
@@ -2008,7 +1999,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn update_user_api_key_basic(
+    pub async fn update_user_api_key_basic(
         &self,
         record: aether_data_contracts::repository::auth::UpdateUserApiKeyBasicRecord,
     ) -> Result<Option<StoredAuthApiKeyExportRecord>, DataLayerError> {
@@ -2018,7 +2009,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn compare_and_swap_api_key_ciphertext(
+    pub async fn compare_and_swap_api_key_ciphertext(
         &self,
         mutation: &aether_data_contracts::repository::auth::CompareAndSwapAuthApiKeyCiphertext,
     ) -> Result<bool, DataLayerError> {
@@ -2032,7 +2023,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn update_user_api_key_basic_if_unlocked(
+    pub async fn update_user_api_key_basic_if_unlocked(
         &self,
         record: aether_data_contracts::repository::auth::UpdateUserApiKeyBasicRecord,
     ) -> Result<Option<StoredAuthApiKeyExportRecord>, DataLayerError> {
@@ -2046,7 +2037,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn update_standalone_api_key_basic(
+    pub async fn update_standalone_api_key_basic(
         &self,
         record: aether_data_contracts::repository::auth::UpdateStandaloneApiKeyBasicRecord,
     ) -> Result<Option<StoredAuthApiKeyExportRecord>, DataLayerError> {
@@ -2056,7 +2047,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn restore_api_key_if_matches(
+    pub async fn restore_api_key_if_matches(
         &self,
         expected: &StoredAuthApiKeyExportRecord,
         restored: &StoredAuthApiKeyExportRecord,
@@ -2071,7 +2062,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn set_user_api_key_active(
+    pub async fn set_user_api_key_active(
         &self,
         user_id: &str,
         api_key_id: &str,
@@ -2087,7 +2078,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn set_user_api_key_active_if_unlocked(
+    pub async fn set_user_api_key_active_if_unlocked(
         &self,
         user_id: &str,
         api_key_id: &str,
@@ -2103,7 +2094,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn set_standalone_api_key_active(
+    pub async fn set_standalone_api_key_active(
         &self,
         api_key_id: &str,
         is_active: bool,
@@ -2118,7 +2109,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn set_user_api_key_locked(
+    pub async fn set_user_api_key_locked(
         &self,
         user_id: &str,
         api_key_id: &str,
@@ -2134,7 +2125,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn set_user_api_key_allowed_providers(
+    pub async fn set_user_api_key_allowed_providers(
         &self,
         user_id: &str,
         api_key_id: &str,
@@ -2150,7 +2141,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn set_user_api_key_allowed_providers_if_unlocked(
+    pub async fn set_user_api_key_allowed_providers_if_unlocked(
         &self,
         user_id: &str,
         api_key_id: &str,
@@ -2170,7 +2161,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn set_user_api_key_force_capabilities(
+    pub async fn set_user_api_key_force_capabilities(
         &self,
         user_id: &str,
         api_key_id: &str,
@@ -2186,7 +2177,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn set_user_api_key_force_capabilities_if_unlocked(
+    pub async fn set_user_api_key_force_capabilities_if_unlocked(
         &self,
         user_id: &str,
         api_key_id: &str,
@@ -2206,8 +2197,8 @@ impl GatewayDataState {
         }
     }
 
-    #[cfg(test)]
-    pub(crate) async fn set_user_api_key_feature_settings(
+    #[cfg(any(test, feature = "testkit"))]
+    pub async fn set_user_api_key_feature_settings(
         &self,
         user_id: &str,
         api_key_id: &str,
@@ -2223,7 +2214,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn set_api_key_usage_totals(
+    pub async fn set_api_key_usage_totals(
         &self,
         api_key_id: &str,
         total_requests: u64,
@@ -2245,7 +2236,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn set_standalone_api_key_feature_settings(
+    pub async fn set_standalone_api_key_feature_settings(
         &self,
         api_key_id: &str,
         feature_settings: Option<serde_json::Value>,
@@ -2260,7 +2251,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn delete_user_api_key(
+    pub async fn delete_user_api_key(
         &self,
         user_id: &str,
         api_key_id: &str,
@@ -2271,7 +2262,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn delete_user_api_key_if_unlocked(
+    pub async fn delete_user_api_key_if_unlocked(
         &self,
         user_id: &str,
         api_key_id: &str,
@@ -2286,7 +2277,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn delete_standalone_api_key(
+    pub async fn delete_standalone_api_key(
         &self,
         api_key_id: &str,
     ) -> Result<bool, DataLayerError> {
@@ -2296,13 +2287,13 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn read_auth_api_key_snapshot(
+    pub async fn read_auth_api_key_snapshot(
         &self,
         user_id: &str,
         api_key_id: &str,
         now_unix_secs: u64,
     ) -> Result<Option<GatewayAuthApiKeySnapshot>, DataLayerError> {
-        let snapshot = crate::request_diagnostics::observe_db_operation(
+        let snapshot = crate::observe_db_operation(
             "auth_api_key_snapshot",
             self.database_pool_summary(),
             self.find_stored_auth_api_key_snapshot(AuthApiKeyLookupKey::UserApiKeyIds {
@@ -2315,12 +2306,12 @@ impl GatewayDataState {
             .await
     }
 
-    pub(crate) async fn read_auth_api_key_snapshot_by_key_hash(
+    pub async fn read_auth_api_key_snapshot_by_key_hash(
         &self,
         key_hash: &str,
         now_unix_secs: u64,
     ) -> Result<Option<GatewayAuthApiKeySnapshot>, DataLayerError> {
-        let snapshot = crate::request_diagnostics::observe_db_operation(
+        let snapshot = crate::observe_db_operation(
             "auth_api_key_snapshot_by_hash",
             self.database_pool_summary(),
             self.find_stored_auth_api_key_snapshot(AuthApiKeyLookupKey::KeyHash(key_hash)),
@@ -2344,7 +2335,7 @@ impl GatewayDataState {
                 now_unix_secs,
             )));
         };
-        let Some(user) = crate::request_diagnostics::observe_db_operation(
+        let Some(user) = crate::observe_db_operation(
             "auth_user_policy",
             self.database_pool_summary(),
             repository.find_user_auth_by_id(&snapshot.user_id),
@@ -2377,7 +2368,7 @@ impl GatewayDataState {
         )))
     }
 
-    pub(crate) async fn resolve_user_effective_list_policies(
+    pub async fn resolve_user_effective_list_policies(
         &self,
         user: &StoredUserAuthRecord,
     ) -> Result<GatewayUserEffectiveListPolicies, DataLayerError> {
@@ -2626,7 +2617,7 @@ fn intersect_api_format_list_policies(
         (None, None) => None,
         (Some(values), None) | (None, Some(values)) => Some(values),
         (Some(left_values), Some(right_values)) => Some(
-            crate::ai_serving::intersect_api_format_allowed_lists(&left_values, &right_values),
+            aether_ai_formats::intersect_api_format_allowed_lists(&left_values, &right_values),
         ),
     }
 }
@@ -2691,7 +2682,7 @@ mod tests {
     use aether_data_memory::users::InMemoryUserReadRepository;
     use aether_data_memory::wallet::InMemoryWalletRepository;
 
-    use crate::data::GatewayDataState;
+    use crate::GatewayDataState;
 
     fn sample_snapshot(api_key_id: &str, user_id: &str) -> StoredAuthApiKeySnapshot {
         sample_snapshot_with_role(api_key_id, user_id, "user")

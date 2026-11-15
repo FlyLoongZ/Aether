@@ -6,7 +6,7 @@ use super::{
 use aether_data_contracts::repository::pool_scores::PoolMemberScoreUpsertMode;
 
 impl GatewayDataState {
-    pub(crate) async fn list_ranked_pool_members(
+    pub async fn list_ranked_pool_members(
         &self,
         query: &ListRankedPoolMembersQuery,
     ) -> Result<Vec<StoredPoolMemberScore>, DataLayerError> {
@@ -16,7 +16,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_pool_member_scores(
+    pub async fn list_pool_member_scores(
         &self,
         query: &ListPoolMemberScoresQuery,
     ) -> Result<Vec<StoredPoolMemberScore>, DataLayerError> {
@@ -26,7 +26,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn get_pool_member_scores_by_ids(
+    pub async fn get_pool_member_scores_by_ids(
         &self,
         query: &GetPoolMemberScoresByIdsQuery,
     ) -> Result<Vec<StoredPoolMemberScore>, DataLayerError> {
@@ -36,7 +36,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn upsert_pool_member_score(
+    pub async fn upsert_pool_member_score(
         &self,
         score: UpsertPoolMemberScore,
     ) -> Result<Option<StoredPoolMemberScore>, DataLayerError> {
@@ -46,7 +46,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn upsert_pool_member_score_with_mode(
+    pub async fn upsert_pool_member_score_with_mode(
         &self,
         score: UpsertPoolMemberScore,
         mode: PoolMemberScoreUpsertMode,
@@ -60,7 +60,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn record_pool_member_probe_result(
+    pub async fn record_pool_member_probe_result(
         &self,
         result: PoolMemberProbeResult,
     ) -> Result<usize, DataLayerError> {
@@ -70,7 +70,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn mark_pool_member_probe_in_progress(
+    pub async fn mark_pool_member_probe_in_progress(
         &self,
         attempt: PoolMemberProbeAttempt,
     ) -> Result<usize, DataLayerError> {
@@ -80,7 +80,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn record_pool_member_schedule_feedback(
+    pub async fn record_pool_member_schedule_feedback(
         &self,
         feedback: PoolMemberScheduleFeedback,
     ) -> Result<usize, DataLayerError> {
@@ -94,7 +94,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn delete_pool_member_scores_for_member(
+    pub async fn delete_pool_member_scores_for_member(
         &self,
         identity: &PoolMemberIdentity,
     ) -> Result<usize, DataLayerError> {

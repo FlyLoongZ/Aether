@@ -15,11 +15,11 @@ fn current_system_config_updated_at_unix_secs() -> u64 {
 }
 
 impl GatewayDataState {
-    pub(crate) fn disabled() -> Self {
+    pub fn disabled() -> Self {
         Self::default()
     }
 
-    pub(crate) fn from_config(config: GatewayDataConfig) -> Result<Self, DataLayerError> {
+    pub fn from_config(config: GatewayDataConfig) -> Result<Self, DataLayerError> {
         if !config.is_enabled() {
             return Ok(Self {
                 config,
@@ -182,73 +182,70 @@ impl GatewayDataState {
         })
     }
 
-    pub(crate) fn has_backends(&self) -> bool {
+    pub fn has_backends(&self) -> bool {
         self.backends.is_some()
     }
 
-    pub(crate) fn with_usage_worker_queue(
-        mut self,
-        queue: Option<Arc<dyn RuntimeQueueStore>>,
-    ) -> Self {
+    pub fn with_usage_worker_queue(mut self, queue: Option<Arc<dyn RuntimeQueueStore>>) -> Self {
         self.usage_worker_queue = queue;
         self
     }
 
-    pub(crate) fn has_database_maintenance_backend(&self) -> bool {
+    pub fn has_database_maintenance_backend(&self) -> bool {
         self.backends
             .as_ref()
             .is_some_and(|backends| backends.has_database_maintenance_backend())
     }
 
-    pub(crate) fn has_database_pool_summary(&self) -> bool {
+    pub fn has_database_pool_summary(&self) -> bool {
         self.backends
             .as_ref()
             .is_some_and(|backends| backends.has_database_pool_summary())
     }
 
-    pub(crate) fn has_wallet_daily_usage_aggregation_backend(&self) -> bool {
+    pub fn has_wallet_daily_usage_aggregation_backend(&self) -> bool {
         self.backends
             .as_ref()
             .is_some_and(|backends| backends.has_wallet_daily_usage_aggregation_backend())
     }
 
-    pub(crate) fn has_stats_hourly_aggregation_backend(&self) -> bool {
+    pub fn has_stats_hourly_aggregation_backend(&self) -> bool {
         self.backends
             .as_ref()
             .is_some_and(|backends| backends.has_stats_hourly_aggregation_backend())
     }
 
-    pub(crate) fn has_stats_daily_aggregation_backend(&self) -> bool {
+    pub fn has_stats_daily_aggregation_backend(&self) -> bool {
         self.backends
             .as_ref()
             .is_some_and(|backends| backends.has_stats_daily_aggregation_backend())
     }
 
-    pub(crate) fn has_auth_api_key_reader(&self) -> bool {
+    pub fn has_auth_api_key_reader(&self) -> bool {
         self.auth_api_key_reader.is_some()
     }
 
-    pub(crate) fn has_auth_api_key_writer(&self) -> bool {
+    pub fn has_auth_api_key_writer(&self) -> bool {
         self.auth_api_key_writer.is_some()
     }
 
-    pub(crate) fn has_auth_module_writer(&self) -> bool {
+    pub fn has_auth_module_writer(&self) -> bool {
         self.auth_module_writer.is_some()
     }
 
-    pub(crate) fn has_announcement_reader(&self) -> bool {
+    pub fn has_announcement_reader(&self) -> bool {
         self.announcement_reader.is_some()
     }
 
-    pub(crate) fn has_announcement_writer(&self) -> bool {
+    pub fn has_announcement_writer(&self) -> bool {
         self.announcement_writer.is_some()
     }
 
-    pub(crate) fn has_background_task_reader(&self) -> bool {
+    pub fn has_background_task_reader(&self) -> bool {
         self.background_task_reader.is_some()
     }
 
-    pub(crate) fn has_background_task_writer(&self) -> bool {
+    pub fn has_background_task_writer(&self) -> bool {
         self.background_task_writer.is_some()
     }
 
@@ -256,7 +253,7 @@ impl GatewayDataState {
     ///
     /// `None` means the process only logs audit events; the caller degrades to a
     /// warning instead of failing the request that produced the event.
-    pub(crate) fn audit_log_writer(
+    pub fn audit_log_writer(
         &self,
     ) -> Option<Arc<dyn aether_data_contracts::repository::audit::AuditLogWriteRepository>> {
         self.audit_log_writer.clone().or_else(|| {
@@ -266,69 +263,69 @@ impl GatewayDataState {
         })
     }
 
-    pub(crate) fn has_audit_log_reader(&self) -> bool {
+    pub fn has_audit_log_reader(&self) -> bool {
         self.backends
             .as_ref()
             .and_then(|backends| backends.read().audit_logs())
             .is_some()
     }
 
-    pub(crate) fn has_management_token_reader(&self) -> bool {
+    pub fn has_management_token_reader(&self) -> bool {
         self.management_token_reader.is_some()
     }
 
-    pub(crate) fn has_management_token_writer(&self) -> bool {
+    pub fn has_management_token_writer(&self) -> bool {
         self.management_token_writer.is_some()
     }
 
-    pub(crate) fn has_gemini_file_mapping_reader(&self) -> bool {
+    pub fn has_gemini_file_mapping_reader(&self) -> bool {
         self.gemini_file_mapping_reader.is_some()
     }
 
-    pub(crate) fn has_gemini_file_mapping_writer(&self) -> bool {
+    pub fn has_gemini_file_mapping_writer(&self) -> bool {
         self.gemini_file_mapping_writer.is_some()
     }
 
-    pub(crate) fn has_global_model_reader(&self) -> bool {
+    pub fn has_global_model_reader(&self) -> bool {
         self.global_model_reader.is_some()
     }
 
-    pub(crate) fn has_global_model_writer(&self) -> bool {
+    pub fn has_global_model_writer(&self) -> bool {
         self.global_model_writer.is_some()
     }
 
     #[allow(dead_code)]
-    pub(crate) fn has_minimal_candidate_selection_reader(&self) -> bool {
+    pub fn has_minimal_candidate_selection_reader(&self) -> bool {
         self.minimal_candidate_selection_reader.is_some()
     }
 
-    pub(crate) fn clear_minimal_candidate_selection_cache(&self) {
+    pub fn clear_minimal_candidate_selection_cache(&self) {
         if let Some(repository) = &self.minimal_candidate_selection_reader {
             repository.clear_local_cache();
         }
     }
 
-    pub(crate) fn clear_routing_group_cache(&self) {
+    pub fn clear_routing_group_cache(&self) {
         if let Some(repository) = &self.routing_group_reader {
             repository.clear_local_cache();
         }
     }
 
-    pub(crate) fn clear_provider_catalog_cache(&self) {
+    pub fn clear_provider_catalog_cache(&self) {
         if let Some(repository) = &self.provider_catalog_reader {
             repository.clear_local_cache();
         }
     }
 
-    pub(crate) fn has_request_candidate_reader(&self) -> bool {
+    pub fn has_request_candidate_reader(&self) -> bool {
         self.request_candidate_reader.is_some()
     }
 
-    pub(crate) fn has_request_candidate_writer(&self) -> bool {
+    pub fn has_request_candidate_writer(&self) -> bool {
         self.request_candidate_writer.is_some()
     }
 
-    pub(crate) fn request_candidate_writer(
+    pub fn request_candidate_writer(
         &self,
     ) -> Option<
         Arc<dyn aether_data_contracts::repository::candidates::RequestCandidateWriteRepository>,
@@ -336,39 +333,39 @@ impl GatewayDataState {
         self.request_candidate_writer.clone()
     }
 
-    pub(crate) fn has_routing_group_reader(&self) -> bool {
+    pub fn has_routing_group_reader(&self) -> bool {
         self.routing_group_reader.is_some()
     }
 
-    pub(crate) fn has_routing_group_writer(&self) -> bool {
+    pub fn has_routing_group_writer(&self) -> bool {
         self.routing_group_writer.is_some()
     }
 
-    pub(crate) fn has_provider_catalog_reader(&self) -> bool {
+    pub fn has_provider_catalog_reader(&self) -> bool {
         self.provider_catalog_reader.is_some()
     }
 
-    pub(crate) fn has_provider_catalog_writer(&self) -> bool {
+    pub fn has_provider_catalog_writer(&self) -> bool {
         self.provider_catalog_writer.is_some()
     }
 
-    pub(crate) fn has_pool_score_reader(&self) -> bool {
+    pub fn has_pool_score_reader(&self) -> bool {
         self.pool_score_reader.is_some()
     }
 
-    pub(crate) fn has_pool_score_writer(&self) -> bool {
+    pub fn has_pool_score_writer(&self) -> bool {
         self.pool_score_writer.is_some()
     }
 
-    pub(crate) fn has_proxy_node_reader(&self) -> bool {
+    pub fn has_proxy_node_reader(&self) -> bool {
         self.proxy_node_reader.is_some()
     }
 
-    pub(crate) fn has_proxy_node_writer(&self) -> bool {
+    pub fn has_proxy_node_writer(&self) -> bool {
         self.proxy_node_writer.is_some()
     }
 
-    pub(crate) fn has_system_config_store(&self) -> bool {
+    pub fn has_system_config_store(&self) -> bool {
         self.system_config_values.is_some()
             || self
                 .backends
@@ -376,19 +373,19 @@ impl GatewayDataState {
                 .is_some_and(|backends| backends.has_system_config_backend())
     }
 
-    pub(crate) fn has_provider_quota_writer(&self) -> bool {
+    pub fn has_provider_quota_writer(&self) -> bool {
         self.provider_quota_writer.is_some()
     }
 
-    pub(crate) fn has_usage_reader(&self) -> bool {
+    pub fn has_usage_reader(&self) -> bool {
         self.usage_reader.is_some()
     }
 
-    pub(crate) fn has_user_reader(&self) -> bool {
+    pub fn has_user_reader(&self) -> bool {
         self.user_reader.is_some()
     }
 
-    pub(crate) fn has_usage_writer(&self) -> bool {
+    pub fn has_usage_writer(&self) -> bool {
         self.usage_writer.is_some()
     }
 
@@ -396,48 +393,48 @@ impl GatewayDataState {
     ///
     /// The cleanup worker is only registered when this is true; a backend
     /// without the capability would otherwise log a failed sweep every interval.
-    pub(crate) fn supports_usage_cleanup(&self) -> bool {
+    pub fn supports_usage_cleanup(&self) -> bool {
         self.usage_writer
             .as_ref()
             .is_some_and(|writer| writer.supports_usage_cleanup())
     }
 
-    pub(crate) fn has_usage_counter_flush_backend(&self) -> bool {
+    pub fn has_usage_counter_flush_backend(&self) -> bool {
         self.has_usage_writer()
     }
 
-    pub(crate) fn has_usage_worker_queue(&self) -> bool {
+    pub fn has_usage_worker_queue(&self) -> bool {
         self.usage_worker_queue.is_some()
     }
 
-    pub(crate) fn has_wallet_reader(&self) -> bool {
+    pub fn has_wallet_reader(&self) -> bool {
         self.wallet_reader.is_some()
     }
 
-    #[cfg(test)]
-    pub(crate) fn without_wallet_reader_for_tests(mut self) -> Self {
+    #[cfg(any(test, feature = "testkit"))]
+    pub fn without_wallet_reader_for_tests(mut self) -> Self {
         self.wallet_reader = None;
         self
     }
 
-    pub(crate) fn has_wallet_writer(&self) -> bool {
+    pub fn has_wallet_writer(&self) -> bool {
         self.wallet_writer.is_some()
     }
 
-    pub(crate) fn has_settlement_writer(&self) -> bool {
+    pub fn has_settlement_writer(&self) -> bool {
         self.settlement_writer.is_some()
     }
 
     #[allow(dead_code)]
-    pub(crate) fn encryption_key(&self) -> Option<&str> {
+    pub fn encryption_key(&self) -> Option<&str> {
         self.config.encryption_key()
     }
 
-    pub(crate) fn previous_encryption_key(&self) -> Option<&str> {
+    pub fn previous_encryption_key(&self) -> Option<&str> {
         self.config.previous_encryption_key()
     }
 
-    pub(crate) async fn find_system_config_value(
+    pub async fn find_system_config_value(
         &self,
         key: &str,
     ) -> Result<Option<serde_json::Value>, DataLayerError> {
@@ -458,7 +455,7 @@ impl GatewayDataState {
         let Some(backends) = self.backends.as_ref() else {
             return Ok(None);
         };
-        crate::request_diagnostics::observe_db_operation(
+        crate::observe_db_operation(
             "system_config_value",
             self.database_pool_summary(),
             backends.find_system_config_value(key),
@@ -466,7 +463,7 @@ impl GatewayDataState {
         .await
     }
 
-    pub(crate) async fn find_system_config_value_strong(
+    pub async fn find_system_config_value_strong(
         &self,
         key: &str,
     ) -> Result<Option<serde_json::Value>, DataLayerError> {
@@ -480,7 +477,7 @@ impl GatewayDataState {
         let Some(backends) = self.backends.as_ref() else {
             return Ok(None);
         };
-        crate::request_diagnostics::observe_db_operation(
+        crate::observe_db_operation(
             "system_config_value_strong",
             self.database_pool_summary(),
             backends.find_system_config_value(key),
@@ -488,7 +485,7 @@ impl GatewayDataState {
         .await
     }
 
-    pub(crate) async fn compare_and_set_system_config_string_value(
+    pub async fn compare_and_set_system_config_string_value(
         &self,
         key: &str,
         expected: &str,
@@ -512,7 +509,7 @@ impl GatewayDataState {
 
         let result = match self.backends.as_ref() {
             Some(backends) => {
-                crate::request_diagnostics::observe_db_operation(
+                crate::observe_db_operation(
                     "system_config_compare_and_set",
                     self.database_pool_summary(),
                     backends.compare_and_set_system_config_string_value(key, expected, replacement),
@@ -524,7 +521,7 @@ impl GatewayDataState {
         result
     }
 
-    pub(crate) async fn upsert_system_config_value(
+    pub async fn upsert_system_config_value(
         &self,
         key: &str,
         value: &serde_json::Value,
@@ -536,7 +533,7 @@ impl GatewayDataState {
             .value)
     }
 
-    pub(crate) async fn list_system_config_entries(
+    pub async fn list_system_config_entries(
         &self,
     ) -> Result<Vec<StoredSystemConfigEntry>, DataLayerError> {
         if let Some(values) = &self.system_config_values {
@@ -557,7 +554,7 @@ impl GatewayDataState {
     ///
     /// In-memory state has no ciphertext columns to scan, so it reports an empty
     /// inventory; the rotation CLI refuses to run without a SQL backend anyway.
-    pub(crate) async fn scan_secret_ciphertexts(
+    pub async fn scan_secret_ciphertexts(
         &self,
     ) -> Result<Vec<aether_data::StoredSecretCiphertext>, DataLayerError> {
         match self.backends.as_ref() {
@@ -566,16 +563,14 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_secret_rotation_api_key_ids(
-        &self,
-    ) -> Result<Vec<String>, DataLayerError> {
+    pub async fn list_secret_rotation_api_key_ids(&self) -> Result<Vec<String>, DataLayerError> {
         match self.backends.as_ref() {
             Some(backends) => backends.list_secret_rotation_api_key_ids().await,
             None => Ok(Vec::new()),
         }
     }
 
-    pub(crate) async fn upsert_system_config_entry(
+    pub async fn upsert_system_config_entry(
         &self,
         key: &str,
         value: &serde_json::Value,
@@ -611,10 +606,7 @@ impl GatewayDataState {
         })
     }
 
-    pub(crate) async fn delete_system_config_value(
-        &self,
-        key: &str,
-    ) -> Result<bool, DataLayerError> {
+    pub async fn delete_system_config_value(&self, key: &str) -> Result<bool, DataLayerError> {
         if let Some(values) = &self.system_config_values {
             let deleted = values
                 .write()
@@ -630,16 +622,14 @@ impl GatewayDataState {
         Ok(deleted)
     }
 
-    pub(crate) async fn read_admin_system_stats(
-        &self,
-    ) -> Result<super::AdminSystemStats, DataLayerError> {
+    pub async fn read_admin_system_stats(&self) -> Result<super::AdminSystemStats, DataLayerError> {
         match self.backends.as_ref() {
             Some(backends) => backends.read_admin_system_stats().await,
             None => Ok(super::AdminSystemStats::default()),
         }
     }
 
-    pub(crate) async fn purge_admin_system_data(
+    pub async fn purge_admin_system_data(
         &self,
         target: aether_data_contracts::repository::system::AdminSystemPurgeTarget,
     ) -> Result<aether_data_contracts::repository::system::AdminSystemPurgeSummary, DataLayerError>
@@ -668,7 +658,7 @@ impl GatewayDataState {
         result
     }
 
-    pub(crate) async fn export_admin_system_usage_aggregates(
+    pub async fn export_admin_system_usage_aggregates(
         &self,
     ) -> Result<
         aether_data_contracts::repository::system::AdminSystemUsageAggregateSnapshot,
@@ -682,7 +672,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn import_admin_system_usage_aggregates(
+    pub async fn import_admin_system_usage_aggregates(
         &self,
         snapshot: &aether_data_contracts::repository::system::AdminSystemUsageAggregateSnapshot,
         user_id_map: &std::collections::BTreeMap<String, String>,
@@ -709,7 +699,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn purge_admin_request_bodies_all(
+    pub async fn purge_admin_request_bodies_all(
         &self,
     ) -> Result<aether_data_contracts::repository::system::AdminSystemPurgeSummary, DataLayerError>
     {

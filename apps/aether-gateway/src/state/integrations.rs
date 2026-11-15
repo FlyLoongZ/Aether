@@ -621,3 +621,22 @@ impl SchedulerRuntimeState for AppState {
         AppState::read_scheduler_affinity_target(self, cache_key, ttl)
     }
 }
+
+impl aether_gateway_data::RateLimitRuntimeSource for AppState {
+    fn rate_limit_runtime_state(&self) -> &aether_runtime_state::RuntimeState {
+        self.runtime_state.as_ref()
+    }
+
+    fn read_system_config_json_value(
+        &self,
+        key: &str,
+    ) -> impl std::future::Future<
+        Output = Result<Option<serde_json::Value>, aether_contracts::ContractError>,
+    > {
+        async move {
+            AppState::read_system_config_json_value(self, key)
+                .await
+                .map_err(GatewayError::into_contract_error)
+        }
+    }
+}

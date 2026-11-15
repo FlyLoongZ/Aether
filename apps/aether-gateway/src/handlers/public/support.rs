@@ -93,53 +93,7 @@ use self::support_wallet::{
     wallet_payment_instructions_from_checkout, wallet_payment_instructions_from_stored,
 };
 
-pub(crate) fn build_unhandled_public_support_response(
-    request_context: &GatewayPublicRequestContext,
-) -> Response<Body> {
-    let decision = request_context
-        .control_decision
-        .as_ref()
-        .expect("public support response requires control decision");
-    let mut payload = serde_json::Map::new();
-    payload.insert(
-        "detail".to_string(),
-        serde_json::Value::String(
-            "public support route not implemented in rust frontdoor".to_string(),
-        ),
-    );
-    if crate::handlers::shared::should_expose_internal_metadata(
-        Some(decision),
-        http::StatusCode::NOT_IMPLEMENTED,
-    ) {
-        payload.insert(
-            "route_family".to_string(),
-            decision
-                .route_family
-                .as_deref()
-                .map_or(serde_json::Value::Null, |value| {
-                    serde_json::Value::String(value.to_string())
-                }),
-        );
-        payload.insert(
-            "route_kind".to_string(),
-            decision
-                .route_kind
-                .as_deref()
-                .map_or(serde_json::Value::Null, |value| {
-                    serde_json::Value::String(value.to_string())
-                }),
-        );
-    }
-    payload.insert(
-        "request_path".to_string(),
-        serde_json::Value::String(request_context.request_path.clone()),
-    );
-    (
-        http::StatusCode::NOT_IMPLEMENTED,
-        Json(serde_json::Value::Object(payload)),
-    )
-        .into_response()
-}
+pub(crate) use crate::control::build_unhandled_public_support_response;
 
 pub(crate) async fn maybe_build_local_public_support_response(
     state: &AppState,

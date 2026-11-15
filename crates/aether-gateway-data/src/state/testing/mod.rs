@@ -31,7 +31,7 @@ use super::{
 mod announcements;
 
 impl GatewayDataState {
-    pub(crate) fn with_user_preferences_for_tests(
+    pub fn with_user_preferences_for_tests(
         mut self,
         preferences: impl IntoIterator<Item = StoredUserPreferenceRecord>,
     ) -> Self {
@@ -44,7 +44,7 @@ impl GatewayDataState {
         self
     }
 
-    pub(crate) fn with_request_candidate_reader_for_tests(
+    pub fn with_request_candidate_reader_for_tests(
         repository: Arc<dyn RequestCandidateReadRepository>,
     ) -> Self {
         Self {
@@ -53,7 +53,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) fn with_request_candidate_repository_for_tests<T>(repository: Arc<T>) -> Self
+    pub fn with_request_candidate_repository_for_tests<T>(repository: Arc<T>) -> Self
     where
         T: RequestCandidateRepository + 'static,
     {
@@ -67,7 +67,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) fn with_provider_catalog_reader_for_tests(
+    pub fn with_provider_catalog_reader_for_tests(
         repository: Arc<dyn ProviderCatalogReadRepository>,
     ) -> Self {
         GatewayDataStateFixture::new()
@@ -75,7 +75,7 @@ impl GatewayDataState {
             .build()
     }
 
-    pub(crate) fn with_provider_catalog_reader(
+    pub fn with_provider_catalog_reader(
         mut self,
         repository: Arc<dyn ProviderCatalogReadRepository>,
     ) -> Self {
@@ -83,10 +83,7 @@ impl GatewayDataState {
         self
     }
 
-    pub(crate) fn with_cached_provider_catalog_reader_for_tests<T>(
-        mut self,
-        repository: Arc<T>,
-    ) -> Self
+    pub fn with_cached_provider_catalog_reader_for_tests<T>(mut self, repository: Arc<T>) -> Self
     where
         T: ProviderCatalogReadRepository + 'static,
     {
@@ -97,7 +94,7 @@ impl GatewayDataState {
         self
     }
 
-    pub(crate) fn with_request_candidate_reader(
+    pub fn with_request_candidate_reader(
         mut self,
         repository: Arc<dyn RequestCandidateReadRepository>,
     ) -> Self {
@@ -105,7 +102,7 @@ impl GatewayDataState {
         self
     }
 
-    pub(crate) fn with_settlement_writer_for_tests(
+    pub fn with_settlement_writer_for_tests(
         mut self,
         repository: Arc<dyn SettlementWriteRepository>,
     ) -> Self {
@@ -113,10 +110,7 @@ impl GatewayDataState {
         self
     }
 
-    pub(crate) fn with_encryption_key_for_tests(
-        mut self,
-        encryption_key: impl Into<String>,
-    ) -> Self {
+    pub fn with_encryption_key_for_tests(mut self, encryption_key: impl Into<String>) -> Self {
         self.config = self.config.with_encryption_key(encryption_key);
         if self.system_config_values.is_none() {
             self.system_config_values = Some(Arc::new(RwLock::new(BTreeMap::new())));
@@ -124,7 +118,7 @@ impl GatewayDataState {
         self
     }
 
-    pub(crate) fn with_system_config_values_for_tests<I>(mut self, entries: I) -> Self
+    pub fn with_system_config_values_for_tests<I>(mut self, entries: I) -> Self
     where
         I: IntoIterator<Item = (String, serde_json::Value)>,
     {
@@ -148,7 +142,7 @@ impl GatewayDataState {
         self
     }
 
-    pub(crate) fn with_background_task_repository_for_tests<T>(mut self, repository: Arc<T>) -> Self
+    pub fn with_background_task_repository_for_tests<T>(mut self, repository: Arc<T>) -> Self
     where
         T: BackgroundTaskReadRepository + BackgroundTaskWriteRepository + 'static,
     {
@@ -159,7 +153,7 @@ impl GatewayDataState {
         self
     }
 
-    pub(crate) fn with_global_model_repository_for_tests<T>(mut self, repository: Arc<T>) -> Self
+    pub fn with_global_model_repository_for_tests<T>(mut self, repository: Arc<T>) -> Self
     where
         T: GlobalModelReadRepository + GlobalModelWriteRepository + 'static,
     {
@@ -170,7 +164,7 @@ impl GatewayDataState {
         self
     }
 
-    pub(crate) fn with_global_model_reader(
+    pub fn with_global_model_reader(
         mut self,
         repository: Arc<dyn GlobalModelReadRepository>,
     ) -> Self {
@@ -178,7 +172,7 @@ impl GatewayDataState {
         self
     }
 
-    pub(crate) fn with_provider_catalog_repository_for_tests<T>(repository: Arc<T>) -> Self
+    pub fn with_provider_catalog_repository_for_tests<T>(repository: Arc<T>) -> Self
     where
         T: ProviderCatalogReadRepository + ProviderCatalogWriteRepository + 'static,
     {
@@ -191,10 +185,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) fn attach_provider_catalog_repository_for_tests<T>(
-        mut self,
-        repository: Arc<T>,
-    ) -> Self
+    pub fn attach_provider_catalog_repository_for_tests<T>(mut self, repository: Arc<T>) -> Self
     where
         T: ProviderCatalogReadRepository + ProviderCatalogWriteRepository + 'static,
     {
@@ -205,7 +196,7 @@ impl GatewayDataState {
         self
     }
 
-    pub(crate) fn with_pool_score_repository_for_tests<T>(mut self, repository: Arc<T>) -> Self
+    pub fn with_pool_score_repository_for_tests<T>(mut self, repository: Arc<T>) -> Self
     where
         T: PoolMemberScoreRepository + 'static,
     {
@@ -216,7 +207,7 @@ impl GatewayDataState {
         self
     }
 
-    pub(crate) fn with_provider_catalog_and_request_candidate_reader_for_tests(
+    pub fn with_provider_catalog_and_request_candidate_reader_for_tests(
         provider_catalog_repository: Arc<dyn ProviderCatalogReadRepository>,
         request_candidate_repository: Arc<dyn RequestCandidateReadRepository>,
     ) -> Self {
@@ -227,7 +218,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) fn with_provider_catalog_global_model_and_quota_readers_for_tests<T>(
+    pub fn with_provider_catalog_global_model_and_quota_readers_for_tests<T>(
         provider_catalog_repository: Arc<dyn ProviderCatalogReadRepository>,
         global_model_repository: Arc<dyn GlobalModelReadRepository>,
         provider_quota_repository: Arc<T>,
@@ -248,7 +239,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) fn with_global_model_reader_for_tests(
+    pub fn with_global_model_reader_for_tests(
         repository: Arc<dyn GlobalModelReadRepository>,
     ) -> Self {
         Self {
@@ -257,7 +248,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) fn with_provider_catalog_and_minimal_candidate_selection_for_tests(
+    pub fn with_provider_catalog_and_minimal_candidate_selection_for_tests(
         provider_catalog_repository: Arc<dyn ProviderCatalogReadRepository>,
         candidate_selection_repository: Arc<dyn MinimalCandidateSelectionReadRepository>,
     ) -> Self {
@@ -268,7 +259,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) fn with_request_candidate_and_usage_repository_for_tests<T, U>(
+    pub fn with_request_candidate_and_usage_repository_for_tests<T, U>(
         request_candidate_repository: Arc<T>,
         usage_repository: Arc<U>,
     ) -> Self
@@ -292,7 +283,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) fn with_request_candidate_and_gemini_file_mapping_repository_for_tests<T, U>(
+    pub fn with_request_candidate_and_gemini_file_mapping_repository_for_tests<T, U>(
         request_candidate_repository: Arc<T>,
         gemini_file_mapping_repository: Arc<U>,
     ) -> Self
@@ -319,19 +310,19 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) fn with_usage_reader_for_tests(repository: Arc<dyn UsageReadRepository>) -> Self {
+    pub fn with_usage_reader_for_tests(repository: Arc<dyn UsageReadRepository>) -> Self {
         Self {
             usage_reader: Some(repository),
             ..Self::default()
         }
     }
 
-    pub(crate) fn with_user_reader(mut self, repository: Arc<dyn UserReadRepository>) -> Self {
+    pub fn with_user_reader(mut self, repository: Arc<dyn UserReadRepository>) -> Self {
         self.user_reader = Some(repository);
         self
     }
 
-    pub(crate) fn with_routing_group_repository_for_tests<T>(mut self, repository: Arc<T>) -> Self
+    pub fn with_routing_group_repository_for_tests<T>(mut self, repository: Arc<T>) -> Self
     where
         T: RoutingGroupReadRepository + RoutingGroupWriteRepository + 'static,
     {
@@ -340,7 +331,7 @@ impl GatewayDataState {
         self
     }
 
-    pub(crate) fn with_system_default_routing_group_for_tests(self) -> Self {
+    pub fn with_system_default_routing_group_for_tests(self) -> Self {
         let now = 1;
         let repository = Arc::new(InMemoryRoutingGroupRepository::seed(
             [StoredRoutingGroup {
@@ -363,7 +354,7 @@ impl GatewayDataState {
         self.with_routing_group_repository_for_tests(repository)
     }
 
-    pub(crate) fn with_auth_api_key_reader(
+    pub fn with_auth_api_key_reader(
         mut self,
         repository: Arc<dyn AuthApiKeyReadRepository>,
     ) -> Self {
@@ -371,14 +362,14 @@ impl GatewayDataState {
         self
     }
 
-    pub(crate) fn with_user_reader_for_tests(repository: Arc<dyn UserReadRepository>) -> Self {
+    pub fn with_user_reader_for_tests(repository: Arc<dyn UserReadRepository>) -> Self {
         Self {
             user_reader: Some(repository),
             ..Self::default()
         }
     }
 
-    pub(crate) fn with_user_and_wallet_for_tests<T>(
+    pub fn with_user_and_wallet_for_tests<T>(
         user_repository: Arc<dyn UserReadRepository>,
         wallet_repository: Arc<T>,
     ) -> Self
@@ -395,7 +386,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) fn with_user_billing_and_wallet_for_tests<T>(
+    pub fn with_user_billing_and_wallet_for_tests<T>(
         user_repository: Arc<dyn UserReadRepository>,
         billing_repository: Arc<dyn BillingReadRepository>,
         wallet_repository: Arc<T>,
@@ -414,7 +405,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) fn with_user_wallet_and_usage_for_tests<TUsage, TWallet>(
+    pub fn with_user_wallet_and_usage_for_tests<TUsage, TWallet>(
         user_repository: Arc<dyn UserReadRepository>,
         wallet_repository: Arc<TWallet>,
         usage_repository: Arc<TUsage>,
@@ -438,7 +429,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) fn with_announcement_user_and_wallet_for_tests<T, U>(
+    pub fn with_announcement_user_and_wallet_for_tests<T, U>(
         announcement_repository: Arc<T>,
         user_repository: Arc<dyn UserReadRepository>,
         wallet_repository: Arc<U>,
@@ -463,7 +454,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) fn with_provider_catalog_and_usage_reader_for_tests<T, U>(
+    pub fn with_provider_catalog_and_usage_reader_for_tests<T, U>(
         provider_catalog_repository: Arc<T>,
         usage_repository: Arc<U>,
     ) -> Self
@@ -486,7 +477,7 @@ impl GatewayDataState {
     }
 
     /// Installs an audit-log writer on a fixture state.
-    pub(crate) fn with_audit_log_writer_for_tests<T>(mut self, repository: Arc<T>) -> Self
+    pub fn with_audit_log_writer_for_tests<T>(mut self, repository: Arc<T>) -> Self
     where
         T: aether_data_contracts::repository::audit::AuditLogWriteRepository + 'static,
     {
@@ -494,7 +485,7 @@ impl GatewayDataState {
         self
     }
 
-    pub(crate) fn with_auth_api_key_reader_for_tests(
+    pub fn with_auth_api_key_reader_for_tests(
         repository: Arc<dyn AuthApiKeyReadRepository>,
     ) -> Self {
         Self {
@@ -503,7 +494,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) fn with_auth_module_reader_for_tests(
+    pub fn with_auth_module_reader_for_tests(
         repository: Arc<dyn AuthModuleReadRepository>,
     ) -> Self {
         Self {
@@ -512,7 +503,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) fn with_auth_module_repository_for_tests<T>(repository: Arc<T>) -> Self
+    pub fn with_auth_module_repository_for_tests<T>(repository: Arc<T>) -> Self
     where
         T: AuthModuleReadRepository + AuthModuleWriteRepository + 'static,
     {
@@ -525,7 +516,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) fn attach_auth_module_repository_for_tests<T>(mut self, repository: Arc<T>) -> Self
+    pub fn attach_auth_module_repository_for_tests<T>(mut self, repository: Arc<T>) -> Self
     where
         T: AuthModuleReadRepository + AuthModuleWriteRepository + 'static,
     {
@@ -536,7 +527,7 @@ impl GatewayDataState {
         self
     }
 
-    pub(crate) fn with_management_token_repository_for_tests<T>(repository: Arc<T>) -> Self
+    pub fn with_management_token_repository_for_tests<T>(repository: Arc<T>) -> Self
     where
         T: aether_data_contracts::repository::management_tokens::ManagementTokenReadRepository
             + aether_data_contracts::repository::management_tokens::ManagementTokenWriteRepository
@@ -551,7 +542,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) fn with_management_token_reader_for_tests(
+    pub fn with_management_token_reader_for_tests(
         repository: Arc<dyn ManagementTokenReadRepository>,
     ) -> Self {
         Self {
@@ -560,7 +551,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) fn with_oauth_provider_repository_for_tests<T>(repository: Arc<T>) -> Self
+    pub fn with_oauth_provider_repository_for_tests<T>(repository: Arc<T>) -> Self
     where
         T: aether_data_contracts::repository::oauth_providers::OAuthProviderReadRepository
             + aether_data_contracts::repository::oauth_providers::OAuthProviderWriteRepository
@@ -575,10 +566,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) fn attach_oauth_provider_repository_for_tests<T>(
-        mut self,
-        repository: Arc<T>,
-    ) -> Self
+    pub fn attach_oauth_provider_repository_for_tests<T>(mut self, repository: Arc<T>) -> Self
     where
         T: aether_data_contracts::repository::oauth_providers::OAuthProviderReadRepository
             + aether_data_contracts::repository::oauth_providers::OAuthProviderWriteRepository
@@ -591,7 +579,7 @@ impl GatewayDataState {
         self
     }
 
-    pub(crate) fn with_proxy_node_repository_for_tests<T>(repository: Arc<T>) -> Self
+    pub fn with_proxy_node_repository_for_tests<T>(repository: Arc<T>) -> Self
     where
         T: aether_data_contracts::repository::proxy_nodes::ProxyNodeReadRepository
             + aether_data_contracts::repository::proxy_nodes::ProxyNodeWriteRepository
@@ -606,7 +594,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) fn attach_proxy_node_repository_for_tests<T>(mut self, repository: Arc<T>) -> Self
+    pub fn attach_proxy_node_repository_for_tests<T>(mut self, repository: Arc<T>) -> Self
     where
         T: aether_data_contracts::repository::proxy_nodes::ProxyNodeReadRepository
             + aether_data_contracts::repository::proxy_nodes::ProxyNodeWriteRepository
@@ -619,7 +607,7 @@ impl GatewayDataState {
         self
     }
 
-    pub(crate) fn with_auth_api_key_repository_for_tests<T>(repository: Arc<T>) -> Self
+    pub fn with_auth_api_key_repository_for_tests<T>(repository: Arc<T>) -> Self
     where
         T: aether_data_contracts::repository::auth::AuthRepository + 'static,
     {
@@ -628,7 +616,7 @@ impl GatewayDataState {
             .build()
     }
 
-    pub(crate) fn attach_auth_api_key_repository_for_tests<T>(mut self, repository: Arc<T>) -> Self
+    pub fn attach_auth_api_key_repository_for_tests<T>(mut self, repository: Arc<T>) -> Self
     where
         T: aether_data_contracts::repository::auth::AuthRepository + 'static,
     {
@@ -639,7 +627,7 @@ impl GatewayDataState {
         self
     }
 
-    pub(crate) fn with_decision_trace_readers_for_tests(
+    pub fn with_decision_trace_readers_for_tests(
         request_candidate_repository: Arc<dyn RequestCandidateReadRepository>,
         provider_catalog_repository: Arc<dyn ProviderCatalogReadRepository>,
     ) -> Self {
@@ -650,7 +638,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) fn with_provider_transport_reader_for_tests(
+    pub fn with_provider_transport_reader_for_tests(
         repository: Arc<dyn ProviderCatalogReadRepository>,
         encryption_key: impl Into<String>,
     ) -> Self {
@@ -661,7 +649,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) fn with_request_audit_readers_for_tests(
+    pub fn with_request_audit_readers_for_tests(
         auth_api_key_repository: Arc<dyn AuthApiKeyReadRepository>,
         request_candidate_repository: Arc<dyn RequestCandidateReadRepository>,
         provider_catalog_repository: Arc<dyn ProviderCatalogReadRepository>,
@@ -677,7 +665,7 @@ impl GatewayDataState {
     }
 
     #[allow(dead_code)]
-    pub(crate) fn with_minimal_candidate_selection_reader_for_tests(
+    pub fn with_minimal_candidate_selection_reader_for_tests(
         repository: Arc<dyn MinimalCandidateSelectionReadRepository>,
     ) -> Self {
         Self {
@@ -686,7 +674,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) fn with_minimal_candidate_selection_and_billing_for_tests(
+    pub fn with_minimal_candidate_selection_and_billing_for_tests(
         candidate_selection_repository: Arc<dyn MinimalCandidateSelectionReadRepository>,
         billing_repository: Arc<dyn BillingReadRepository>,
     ) -> Self {
@@ -697,7 +685,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) fn with_minimal_candidate_selection_and_auth_for_tests(
+    pub fn with_minimal_candidate_selection_and_auth_for_tests(
         candidate_selection_repository: Arc<dyn MinimalCandidateSelectionReadRepository>,
         auth_api_key_repository: Arc<dyn AuthApiKeyReadRepository>,
     ) -> Self {
@@ -708,7 +696,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) fn with_candidate_selection_and_quota_for_tests<T>(
+    pub fn with_candidate_selection_and_quota_for_tests<T>(
         candidate_selection_repository: Arc<dyn MinimalCandidateSelectionReadRepository>,
         provider_quota_repository: Arc<T>,
     ) -> Self
@@ -728,7 +716,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) fn with_candidate_selection_quota_and_request_candidates_for_tests<T>(
+    pub fn with_candidate_selection_quota_and_request_candidates_for_tests<T>(
         candidate_selection_repository: Arc<dyn MinimalCandidateSelectionReadRepository>,
         provider_quota_repository: Arc<T>,
         request_candidate_repository: Arc<dyn RequestCandidateReadRepository>,
@@ -750,9 +738,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) fn with_candidate_selection_provider_catalog_quota_and_request_candidates_for_tests<
-        T,
-    >(
+    pub fn with_candidate_selection_provider_catalog_quota_and_request_candidates_for_tests<T>(
         candidate_selection_repository: Arc<dyn MinimalCandidateSelectionReadRepository>,
         provider_catalog_repository: Arc<dyn ProviderCatalogReadRepository>,
         provider_quota_repository: Arc<T>,
@@ -776,7 +762,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) fn with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests<
+    pub fn with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests<
         T,
         U,
     >(
@@ -799,7 +785,7 @@ impl GatewayDataState {
             .build()
     }
 
-    pub(crate) fn with_auth_candidate_selection_provider_catalog_request_candidate_and_gemini_file_mapping_repositories_for_tests<
+    pub fn with_auth_candidate_selection_provider_catalog_request_candidate_and_gemini_file_mapping_repositories_for_tests<
         T,
         U,
         V,
@@ -827,7 +813,7 @@ impl GatewayDataState {
             .build()
     }
 
-    pub(crate) fn with_auth_candidate_selection_provider_catalog_request_candidates_and_usage_for_tests<
+    pub fn with_auth_candidate_selection_provider_catalog_request_candidates_and_usage_for_tests<
         T,
         U,
         V,
@@ -854,7 +840,7 @@ impl GatewayDataState {
             .build()
     }
 
-    pub(crate) fn with_auth_candidate_selection_provider_catalog_request_candidates_usage_billing_and_wallet_for_tests<
+    pub fn with_auth_candidate_selection_provider_catalog_request_candidates_usage_billing_and_wallet_for_tests<
         T,
         U,
         V,
@@ -887,7 +873,7 @@ impl GatewayDataState {
             .build()
     }
 
-    pub(crate) fn with_usage_repository_for_tests<T>(repository: Arc<T>) -> Self
+    pub fn with_usage_repository_for_tests<T>(repository: Arc<T>) -> Self
     where
         T: UsageRepository + 'static,
     {
@@ -901,16 +887,14 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) fn with_billing_reader_for_tests(
-        repository: Arc<dyn BillingReadRepository>,
-    ) -> Self {
+    pub fn with_billing_reader_for_tests(repository: Arc<dyn BillingReadRepository>) -> Self {
         Self {
             billing_reader: Some(repository),
             ..Self::default()
         }
     }
 
-    pub(crate) fn with_auth_and_wallet_for_tests<T>(
+    pub fn with_auth_and_wallet_for_tests<T>(
         auth_api_key_repository: Arc<dyn AuthApiKeyReadRepository>,
         wallet_repository: Arc<T>,
     ) -> Self
@@ -927,7 +911,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) fn with_auth_wallet_and_usage_for_tests<TWallet, TUsage>(
+    pub fn with_auth_wallet_and_usage_for_tests<TWallet, TUsage>(
         auth_api_key_repository: Arc<dyn AuthApiKeyReadRepository>,
         wallet_repository: Arc<TWallet>,
         usage_repository: Arc<TUsage>,
@@ -950,7 +934,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) fn with_usage_billing_and_wallet_for_tests<TUsage, TWallet>(
+    pub fn with_usage_billing_and_wallet_for_tests<TUsage, TWallet>(
         usage_repository: Arc<TUsage>,
         billing_repository: Arc<dyn BillingReadRepository>,
         wallet_repository: Arc<TWallet>,
@@ -974,7 +958,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) fn with_provider_quota_repository_for_tests<T>(repository: Arc<T>) -> Self
+    pub fn with_provider_quota_repository_for_tests<T>(repository: Arc<T>) -> Self
     where
         T: ProviderQuotaRepository + 'static,
     {
@@ -997,23 +981,23 @@ impl GatewayDataState {
 /// config defaults to GatewayDataConfig::disabled(), so a fixture reads as the
 /// list of repositories it actually needs. New fixtures should compose these
 /// setters instead of adding another permutation constructor.
-pub(crate) struct GatewayDataStateFixture {
+pub struct GatewayDataStateFixture {
     state: GatewayDataState,
 }
 
 impl GatewayDataStateFixture {
-    pub(crate) fn new() -> Self {
+    pub fn new() -> Self {
         Self {
             state: GatewayDataState::default(),
         }
     }
 
-    pub(crate) fn with_encryption_key(mut self, encryption_key: impl Into<String>) -> Self {
+    pub fn with_encryption_key(mut self, encryption_key: impl Into<String>) -> Self {
         self.state.config = GatewayDataConfig::disabled().with_encryption_key(encryption_key);
         self
     }
 
-    pub(crate) fn with_auth_api_key_reader(
+    pub fn with_auth_api_key_reader(
         mut self,
         repository: Arc<dyn AuthApiKeyReadRepository>,
     ) -> Self {
@@ -1021,7 +1005,7 @@ impl GatewayDataStateFixture {
         self
     }
 
-    pub(crate) fn with_auth_api_key_repository<T>(mut self, repository: Arc<T>) -> Self
+    pub fn with_auth_api_key_repository<T>(mut self, repository: Arc<T>) -> Self
     where
         T: AuthApiKeyReadRepository + AuthApiKeyWriteRepository + 'static,
     {
@@ -1030,7 +1014,7 @@ impl GatewayDataStateFixture {
         self
     }
 
-    pub(crate) fn with_candidate_selection_reader(
+    pub fn with_candidate_selection_reader(
         mut self,
         repository: Arc<dyn MinimalCandidateSelectionReadRepository>,
     ) -> Self {
@@ -1038,7 +1022,7 @@ impl GatewayDataStateFixture {
         self
     }
 
-    pub(crate) fn with_provider_catalog_reader(
+    pub fn with_provider_catalog_reader(
         mut self,
         repository: Arc<dyn ProviderCatalogReadRepository>,
     ) -> Self {
@@ -1046,7 +1030,7 @@ impl GatewayDataStateFixture {
         self
     }
 
-    pub(crate) fn with_provider_catalog_repository<T>(mut self, repository: Arc<T>) -> Self
+    pub fn with_provider_catalog_repository<T>(mut self, repository: Arc<T>) -> Self
     where
         T: ProviderCatalogReadRepository + ProviderCatalogWriteRepository + 'static,
     {
@@ -1055,7 +1039,7 @@ impl GatewayDataStateFixture {
         self
     }
 
-    pub(crate) fn with_request_candidate_repository<T>(mut self, repository: Arc<T>) -> Self
+    pub fn with_request_candidate_repository<T>(mut self, repository: Arc<T>) -> Self
     where
         T: RequestCandidateRepository + 'static,
     {
@@ -1064,7 +1048,7 @@ impl GatewayDataStateFixture {
         self
     }
 
-    pub(crate) fn with_usage_repository<T>(mut self, repository: Arc<T>) -> Self
+    pub fn with_usage_repository<T>(mut self, repository: Arc<T>) -> Self
     where
         T: UsageRepository + 'static,
     {
@@ -1073,15 +1057,12 @@ impl GatewayDataStateFixture {
         self
     }
 
-    pub(crate) fn with_billing_reader(
-        mut self,
-        repository: Arc<dyn BillingReadRepository>,
-    ) -> Self {
+    pub fn with_billing_reader(mut self, repository: Arc<dyn BillingReadRepository>) -> Self {
         self.state.billing_reader = Some(repository);
         self
     }
 
-    pub(crate) fn with_wallet_repository<T>(mut self, repository: Arc<T>) -> Self
+    pub fn with_wallet_repository<T>(mut self, repository: Arc<T>) -> Self
     where
         T: aether_data_contracts::repository::wallet::WalletRepository + 'static,
     {
@@ -1090,7 +1071,7 @@ impl GatewayDataStateFixture {
         self
     }
 
-    pub(crate) fn with_gemini_file_mapping_repository<T>(mut self, repository: Arc<T>) -> Self
+    pub fn with_gemini_file_mapping_repository<T>(mut self, repository: Arc<T>) -> Self
     where
         T: aether_data_contracts::repository::gemini_file_mappings::GeminiFileMappingRepository
             + 'static,
@@ -1100,7 +1081,7 @@ impl GatewayDataStateFixture {
         self
     }
 
-    pub(crate) fn build(self) -> GatewayDataState {
+    pub fn build(self) -> GatewayDataState {
         self.state
     }
 }

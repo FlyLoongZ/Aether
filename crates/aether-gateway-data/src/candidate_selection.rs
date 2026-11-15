@@ -15,7 +15,7 @@ use std::sync::Arc;
 use super::auth::GatewayAuthApiKeySnapshot;
 
 #[async_trait]
-pub(crate) trait MinimalCandidateSelectionRowSource {
+pub trait MinimalCandidateSelectionRowSource {
     async fn read_minimal_candidate_selection_rows_for_api_format(
         &self,
         api_format: &str,
@@ -54,7 +54,7 @@ pub(crate) trait MinimalCandidateSelectionRowSource {
 /// bound to a global model of that exact name; only a request that no local row
 /// claims as a global model needs the lookup, which keeps the extra read off the
 /// path every ordinary request takes.
-pub(crate) async fn resolve_reserved_global_model_name(
+pub async fn resolve_reserved_global_model_name(
     source: &(impl MinimalCandidateSelectionRowSource + Sync),
     rows: &[StoredMinimalCandidateSelectionRow],
     routing_model: &str,
@@ -68,7 +68,7 @@ pub(crate) async fn resolve_reserved_global_model_name(
     source.read_reserved_global_model_name(routing_model).await
 }
 
-pub(crate) const REQUESTED_MODEL_CANDIDATE_PAGE_SIZE: u32 = 256;
+pub const REQUESTED_MODEL_CANDIDATE_PAGE_SIZE: u32 = 256;
 /// How many rows one api format may collect before the search for a requested
 /// name gives up.
 ///
@@ -82,7 +82,7 @@ pub(crate) const REQUESTED_MODEL_CANDIDATE_PAGE_SIZE: u32 = 256;
 /// Elasticsearch's `terminate_after` draws the line in the same place: it
 /// counts collected documents, before sorting, and documents that the count is
 /// a per-shard collection budget rather than a scan estimate.
-pub(crate) const REQUESTED_MODEL_MAX_COLLECTED_ROWS: u32 = 2048;
+pub const REQUESTED_MODEL_MAX_COLLECTED_ROWS: u32 = 2048;
 
 /// One window of candidate rows read from the data layer.
 ///
@@ -99,10 +99,10 @@ pub(crate) const REQUESTED_MODEL_MAX_COLLECTED_ROWS: u32 = 2048;
 /// matches. Treating "page is not full" as "stop looking" is how a bounded scan
 /// silently turns into a partial answer.
 #[derive(Debug, Clone)]
-pub(crate) struct RequestedModelCandidateRowsPage {
-    pub(crate) rows: Vec<StoredMinimalCandidateSelectionRow>,
-    pub(crate) scanned_rows: u32,
-    pub(crate) scan_exhausted: bool,
+pub struct RequestedModelCandidateRowsPage {
+    pub rows: Vec<StoredMinimalCandidateSelectionRow>,
+    pub scanned_rows: u32,
+    pub scan_exhausted: bool,
 }
 
 /// How much of one API format's row set a single request may walk.
@@ -111,30 +111,30 @@ pub(crate) struct RequestedModelCandidateRowsPage {
 /// it runs out the scan stops even though rows remain, and callers must report
 /// that as "the budget ended" rather than as "there is nothing else".
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct CandidateScanBudget {
+pub struct CandidateScanBudget {
     used: u32,
     limit: u32,
 }
 
 impl CandidateScanBudget {
-    pub(crate) const fn new(limit: u32) -> Self {
+    pub const fn new(limit: u32) -> Self {
         Self { used: 0, limit }
     }
 
-    pub(crate) const fn remaining(&self) -> u32 {
+    pub const fn remaining(&self) -> u32 {
         self.limit.saturating_sub(self.used)
     }
 
-    pub(crate) const fn is_exhausted(&self) -> bool {
+    pub const fn is_exhausted(&self) -> bool {
         self.remaining() == 0
     }
 
-    pub(crate) fn consume(&mut self, rows: u32) {
+    pub fn consume(&mut self, rows: u32) {
         self.used = self.used.saturating_add(rows).min(self.limit);
     }
 }
 
-pub(crate) async fn read_requested_model_rows(
+pub async fn read_requested_model_rows(
     state: &(impl MinimalCandidateSelectionRowSource + Sync),
     api_format: &str,
     requested_model_name: &str,
@@ -217,14 +217,14 @@ fn filter_rows_for_requested_model_for_operation(
         .collect()
 }
 
-pub(crate) fn requested_model_candidate_names(
+pub fn requested_model_candidate_names(
     requested_model_name: &str,
     enable_model_directives: bool,
 ) -> Vec<String> {
     let mut requested_names = vec![requested_model_name.trim().to_string()];
     if enable_model_directives {
         if let Some(base_model) =
-            crate::ai_serving::model_directive_base_model(requested_model_name)
+            aether_ai_formats::model_directive_base_model(requested_model_name)
         {
             if !requested_names.iter().any(|value| value == &base_model) {
                 requested_names.push(base_model);
@@ -241,7 +241,7 @@ pub(crate) fn requested_model_candidate_names(
 /// address exactly the rows the data layer would have returned for the same
 /// window.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn requested_model_page_from_rows(
+pub fn requested_model_page_from_rows(
     all_rows: &[StoredMinimalCandidateSelectionRow],
     resolved_global_model_name: &str,
     api_format: &str,
@@ -275,7 +275,7 @@ pub(crate) fn requested_model_page_from_rows(
 /// The target global model is resolved from the entire pinned version first;
 /// only its matching rows belong to this window and its collection budget.
 /// Other global models' broad aliases cannot shift these offsets.
-pub(crate) fn requested_name_window_from_rows(
+pub fn requested_name_window_from_rows(
     all_rows: &[StoredMinimalCandidateSelectionRow],
     resolved_global_model_name: &str,
     api_format: &str,
@@ -327,8 +327,8 @@ fn finish_requested_model_window(
     }
 }
 
-#[cfg(test)]
-pub(crate) async fn enumerate_minimal_candidate_selection_with_required_capabilities(
+#[cfg(any(test, feature = "testkit"))]
+pub async fn enumerate_minimal_candidate_selection_with_required_capabilities(
     state: &(impl MinimalCandidateSelectionRowSource + Sync),
     api_format: &str,
     requested_model_name: &str,
@@ -350,7 +350,7 @@ pub(crate) async fn enumerate_minimal_candidate_selection_with_required_capabili
     .await
 }
 
-pub(crate) async fn enumerate_minimal_candidate_selection_with_required_capabilities_for_request_operation(
+pub async fn enumerate_minimal_candidate_selection_with_required_capabilities_for_request_operation(
     state: &(impl MinimalCandidateSelectionRowSource + Sync),
     api_format: &str,
     requested_model_name: &str,
@@ -399,7 +399,7 @@ pub(crate) async fn enumerate_minimal_candidate_selection_with_required_capabili
     )
 }
 
-pub(crate) async fn read_global_model_names_for_required_capability(
+pub async fn read_global_model_names_for_required_capability(
     state: &(impl MinimalCandidateSelectionRowSource + Sync),
     api_format: &str,
     required_capability: &str,
@@ -432,7 +432,7 @@ pub(crate) async fn read_global_model_names_for_required_capability(
     ))
 }
 
-pub(crate) async fn read_global_model_names_for_api_format(
+pub async fn read_global_model_names_for_api_format(
     state: &(impl MinimalCandidateSelectionRowSource + Sync),
     api_format: &str,
     require_streaming: bool,
@@ -481,9 +481,7 @@ pub(crate) async fn read_global_model_names_for_api_format(
     Ok(model_names.into_iter().collect())
 }
 
-pub(crate) fn auth_snapshot_constraints(
-    snapshot: &GatewayAuthApiKeySnapshot,
-) -> SchedulerAuthConstraints {
+pub fn auth_snapshot_constraints(snapshot: &GatewayAuthApiKeySnapshot) -> SchedulerAuthConstraints {
     SchedulerAuthConstraints {
         allowed_providers: snapshot
             .effective_allowed_providers()

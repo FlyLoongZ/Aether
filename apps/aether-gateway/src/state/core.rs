@@ -234,6 +234,9 @@ impl AppState {
     }
 
     pub fn new() -> Result<Self, reqwest::Error> {
+        aether_gateway_data::install_db_operation_observer(std::sync::Arc::new(
+            crate::request_diagnostics::GatewayDbOperationObserver,
+        ));
         Self::build(None)
     }
 
@@ -279,6 +282,9 @@ impl AppState {
             #[cfg(test)]
             execution_runtime_sync_override: None,
             data: Arc::clone(&data),
+            admin_routes: Default::default(),
+            public_support_routes: Default::default(),
+            ai_public_routes: Default::default(),
             instance_id: Arc::from(crate::state::resolve_gateway_instance_id()),
             runtime_state: runtime_state.clone(),
             usage_runtime: Arc::new(usage::UsageRuntime::disabled()),
@@ -486,6 +492,26 @@ impl AppState {
 
     /// Override the instance id that identifies this gateway process in
     /// background-task ownership, locks and distributed leases.
+    /// Installs the route dispatchers the proxy pipeline hands requests to.
+    ///
+    /// Called from `build_router_with_state`, the single place where the router
+    /// (and therefore every test that goes through it) is assembled. Handlers
+    /// invoked directly in tests keep `None` and fall through to proxy handling.
+    pub(crate) fn with_route_dispatchers(mut self) -> Self {
+        let app = Arc::new(self.clone());
+        self.admin_routes
+            .install(Arc::new(crate::control::GatewayAdminRoutes {
+                app: Arc::clone(&app),
+            }));
+        self.public_support_routes
+            .install(Arc::new(crate::control::GatewayPublicSupportRoutes {
+                app: Arc::clone(&app),
+            }));
+        self.ai_public_routes
+            .install(Arc::new(crate::control::GatewayAiPublicRoutes { app }));
+        self
+    }
+
     pub fn with_instance_id(mut self, instance_id: impl Into<String>) -> Self {
         self.instance_id = Arc::from(instance_id.into());
         self

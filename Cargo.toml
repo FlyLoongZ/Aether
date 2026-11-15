@@ -28,6 +28,7 @@ members = [
     "crates/aether-gateway/control",
     "crates/aether-gateway/execution",
     "crates/aether-gateway/workers",
+    "crates/aether-gateway-data",
     "crates/aether-testing/loadtools",
     "crates/aether-testing/integration",
     "crates/aether-testing/support",
@@ -76,6 +77,7 @@ aether-gateway-frontdoor = { path = "crates/aether-gateway/frontdoor" }
 aether-gateway-control = { path = "crates/aether-gateway/control" }
 aether-gateway-execution = { path = "crates/aether-gateway/execution" }
 aether-gateway-workers = { path = "crates/aether-gateway/workers" }
+aether-gateway-data = { path = "crates/aether-gateway-data" }
 aether-loadtools = { path = "crates/aether-testing/loadtools" }
 aether-test-support = { path = "crates/aether-testing/support" }
 aether-usage-runtime = { path = "crates/aether-usage/runtime" }

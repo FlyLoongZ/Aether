@@ -192,21 +192,21 @@ pub(crate) fn record_request_accepted_at(accepted_at: Instant) {
     }
 }
 
-pub(crate) async fn observe_db_operation<F>(
-    operation: &'static str,
-    pool_summary: Option<DatabasePoolSummary>,
-    future: F,
-) -> F::Output
-where
-    F: Future,
-{
-    if let Some(summary) = pool_summary {
-        record_db_pool_summary(summary);
+/// Bridges the gateway's request-scoped diagnostics into the data layer.
+///
+/// The data crate calls [`aether_gateway_data::observe_db_operation`], which
+/// delegates here through the process-wide hook; this implementation is the one
+/// that actually knows about the task local.
+pub(crate) struct GatewayDbOperationObserver;
+
+impl aether_gateway_data::DbOperationObserver for GatewayDbOperationObserver {
+    fn record_pool_summary(&self, pool_summary: DatabasePoolSummary) {
+        record_db_pool_summary(pool_summary);
     }
-    let started_at = Instant::now();
-    let output = future.await;
-    record_db_timing_ms(operation, started_at.elapsed().as_millis() as u64);
-    output
+
+    fn record_timing_ms(&self, operation: &'static str, elapsed_ms: u64) {
+        record_db_timing_ms(operation, elapsed_ms);
+    }
 }
 
 pub(crate) fn record_db_timing_ms(operation: &'static str, elapsed_ms: u64) {

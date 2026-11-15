@@ -2,11 +2,11 @@ use aether_data_contracts::DataLayerError;
 
 use super::state::GatewayDataState;
 
-#[cfg(test)]
-pub(crate) use aether_data_contracts::repository::candidates::RequestCandidateFinalStatus;
-pub(crate) use aether_data_contracts::repository::candidates::RequestCandidateTrace;
+#[cfg(any(test, feature = "testkit"))]
+pub use aether_data_contracts::repository::candidates::RequestCandidateFinalStatus;
+pub use aether_data_contracts::repository::candidates::RequestCandidateTrace;
 
-pub(crate) async fn read_request_candidate_trace(
+pub async fn read_request_candidate_trace(
     state: &GatewayDataState,
     request_id: &str,
     attempted_only: bool,

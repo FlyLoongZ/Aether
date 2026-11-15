@@ -1,4 +1,3 @@
-use crate::admin_api;
 use crate::audit::attach_admin_audit_event;
 use crate::control::{
     audit_admin_read_only_management_token_permissions,
@@ -33,14 +32,15 @@ pub(super) async fn maybe_build_local_admin_proxy_response(
         return Ok(Some(response));
     }
 
-    admin_api::maybe_build_local_admin_response(admin_api::AdminRouteRequest::new(
-        state,
-        request_context,
-        remote_addr,
-        request_headers,
-        request_body,
-    ))
-    .await
+    // The admin table is reached through the dispatcher installed by the
+    // composition root. Naming it directly here is what made this tree's state
+    // unbounded; see `control::dispatchers`.
+    let Some(dispatcher) = state.admin_routes.get() else {
+        return Ok(None);
+    };
+    dispatcher
+        .dispatch(request_context, remote_addr, request_headers, request_body)
+        .await
 }
 
 fn maybe_build_management_token_permission_denied_response(

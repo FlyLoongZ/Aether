@@ -3,7 +3,7 @@ use std::sync::Arc;
 use super::{AnnouncementReadRepository, AnnouncementWriteRepository, GatewayDataState};
 
 impl GatewayDataState {
-    pub(crate) fn with_announcement_reader_for_tests(
+    pub fn with_announcement_reader_for_tests(
         repository: Arc<dyn AnnouncementReadRepository>,
     ) -> Self {
         Self {
@@ -12,7 +12,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) fn with_announcement_repository_for_tests<T>(repository: Arc<T>) -> Self
+    pub fn with_announcement_repository_for_tests<T>(repository: Arc<T>) -> Self
     where
         T: aether_data_contracts::repository::announcements::AnnouncementReadRepository
             + aether_data_contracts::repository::announcements::AnnouncementWriteRepository

@@ -102,28 +102,6 @@ struct OpenAiImageValidationInput {
     style_present: bool,
 }
 
-pub(crate) fn ai_public_local_requires_buffered_body(
-    request_context: &GatewayPublicRequestContext,
-) -> bool {
-    request_context
-        .control_decision
-        .as_ref()
-        .is_some_and(|decision| {
-            decision.route_class.as_deref() == Some("ai_public")
-                && request_context.request_method == http::Method::POST
-                && ((decision.route_family.as_deref() == Some("claude")
-                    && decision.route_kind.as_deref() == Some("count_tokens"))
-                    || (decision.route_family.as_deref() == Some("openai")
-                        && decision.route_kind.as_deref() == Some("embedding")
-                        && request_context.request_path == "/v1/embeddings")
-                    || (decision.route_family.as_deref() == Some("openai")
-                        && decision.route_kind.as_deref() == Some("rerank")
-                        && request_context.request_path == "/v1/rerank")
-                    || (decision.route_family.as_deref() == Some("antigravity")
-                        && decision.route_kind.as_deref() != Some("stream_generate_content")))
-        })
-}
-
 pub(crate) async fn maybe_build_local_ai_public_response(
     state: &AppState,
     request_context: &GatewayPublicRequestContext,

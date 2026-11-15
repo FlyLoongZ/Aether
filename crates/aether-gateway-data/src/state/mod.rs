@@ -9,9 +9,6 @@ use super::auth::GatewayAuthApiKeySnapshot;
 use super::candidates::{read_request_candidate_trace, RequestCandidateTrace};
 use super::config::GatewayDataConfig;
 use super::decision_trace::{read_decision_trace, DecisionTrace};
-use crate::provider_transport::{
-    read_provider_transport_snapshot, GatewayProviderTransportSnapshot,
-};
 use aether_cache::{value_weight, CacheWeight, OnceMap, OnceMapError};
 use aether_data_contracts::repository::announcements::{
     AnnouncementListQuery, AnnouncementReadRepository, AnnouncementWriteRepository,
@@ -48,14 +45,12 @@ use aether_data_contracts::repository::proxy_nodes::{
     ProxyNodeManualCreateMutation, ProxyNodeManualUpdateMutation, ProxyNodeReadRepository,
     ProxyNodeTrafficMutation, ProxyNodeWriteRepository, StoredProxyNode,
 };
-pub(crate) use aether_data_contracts::repository::system::{
-    AdminSystemStats, StoredSystemConfigEntry,
-};
+pub use aether_data_contracts::repository::system::{AdminSystemStats, StoredSystemConfigEntry};
 use aether_data_contracts::repository::users::{
     StoredUserAuthRecord, StoredUserExportRow, StoredUserOAuthLinkSummary, StoredUserSummary,
     UserReadRepository,
 };
-pub(crate) use aether_data_contracts::repository::users::{
+pub use aether_data_contracts::repository::users::{
     StoredUserPreferenceRecord, StoredUserSessionRecord,
 };
 use aether_data_contracts::repository::wallet::{
@@ -81,6 +76,9 @@ use aether_data_contracts::repository::wallet::{
     StoredWalletDailyUsageLedgerPage, StoredWalletSnapshot, UpdateAdminWalletRefundGatewayInput,
     UpdateWalletRechargeCheckoutInput, WalletLookupKey, WalletMutationOutcome,
     WalletReadRepository, WalletWriteRepository,
+};
+use aether_provider_transport::{
+    read_provider_transport_snapshot, GatewayProviderTransportSnapshot,
 };
 
 use aether_data::{
@@ -151,14 +149,14 @@ use aether_data_contracts::repository::usage::{
 };
 use aether_runtime_state::RuntimeQueueStore;
 
-pub(crate) use self::referrals::{
+pub use self::referrals::{
     LocalAuthRegistration, ReferralAdminStats, ReferralReconciliationSummary,
     ReferralRelationshipListQuery, ReferralRelationshipRecord, ReferralRewardConfig,
     ReferralRewardDetail, ReferralRewardListQuery, ReferralRewardRecord, ReferralUserDashboard,
 };
 
 #[derive(Clone, Default)]
-pub(crate) struct GatewayDataState {
+pub struct GatewayDataState {
     config: GatewayDataConfig,
     backends: Option<DataBackends>,
     auth_api_key_reader: Option<Arc<dyn AuthApiKeyReadRepository>>,
@@ -472,7 +470,7 @@ mod request_candidate_cache;
 mod routing_group_cache;
 mod routing_profiles;
 mod runtime;
-#[cfg(test)]
-mod testing;
+#[cfg(any(test, feature = "testkit"))]
+pub mod testing;
 #[cfg(feature = "testkit")]
-pub(crate) mod testkit;
+pub mod testkit;

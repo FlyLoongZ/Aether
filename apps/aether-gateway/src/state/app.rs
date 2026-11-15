@@ -377,6 +377,15 @@ pub struct AppState {
     pub(crate) execution_runtime_override_base_url: Option<String>,
     #[cfg(test)]
     pub(crate) execution_runtime_sync_override: Option<TestExecutionRuntimeSyncOverride>,
+    /// Route dispatchers installed by the composition root. Empty means "no
+    /// handoff": the proxy pipeline falls through to its own handling, which is
+    /// what direct-handler tests want.
+    pub(crate) admin_routes:
+        crate::control::DispatcherSlot<dyn crate::control::AdminRouteDispatcher>,
+    pub(crate) public_support_routes:
+        crate::control::DispatcherSlot<dyn crate::control::PublicSupportRouteDispatcher>,
+    pub(crate) ai_public_routes:
+        crate::control::DispatcherSlot<dyn crate::control::AiPublicRouteDispatcher>,
     pub(crate) data: Arc<GatewayDataState>,
     pub(crate) instance_id: Arc<str>,
     pub(crate) runtime_state: Arc<RuntimeState>,

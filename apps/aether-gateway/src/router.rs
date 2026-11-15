@@ -45,6 +45,7 @@ struct FrontendStaticState {
 }
 
 pub fn build_router_with_state(state: AppState) -> Router {
+    let state = state.with_route_dispatchers();
     let cors_state = state.clone();
     let mut router = Router::<AppState>::new();
     router = api::mount_core_routes(router);
