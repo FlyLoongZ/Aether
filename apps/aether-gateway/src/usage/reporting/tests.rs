@@ -14,12 +14,14 @@ use aether_data_memory::candidates::InMemoryRequestCandidateRepository;
 use aether_data_memory::gemini_file_mappings::InMemoryGeminiFileMappingRepository;
 use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
 use aether_data_memory::usage::InMemoryUsageReadRepository;
+use aether_usage_runtime::{
+    resolve_locally_actionable_report_context, STREAM_MISSING_TERMINAL_EVENT_MESSAGE,
+};
 use base64::Engine as _;
 use serde_json::json;
 
 use super::{
-    resolve_locally_actionable_report_context, submit_stream_report, submit_sync_report,
-    GatewayStreamReportRequest, GatewaySyncReportRequest,
+    submit_stream_report, submit_sync_report, GatewayStreamReportRequest, GatewaySyncReportRequest,
 };
 use crate::data::GatewayDataState;
 use crate::AppState;
@@ -411,7 +413,7 @@ async fn submit_openai_responses_stream_report_marks_missing_terminal_event_as_f
     );
     assert_eq!(
         stored[0].error_message.as_deref(),
-        Some(super::STREAM_MISSING_TERMINAL_EVENT_MESSAGE)
+        Some(STREAM_MISSING_TERMINAL_EVENT_MESSAGE)
     );
     let mut public_candidate = stored[0].clone();
     public_candidate.sanitize_sensitive_diagnostics();

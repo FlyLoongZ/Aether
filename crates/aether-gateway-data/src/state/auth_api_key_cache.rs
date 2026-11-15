@@ -87,14 +87,14 @@ impl CachedAuthApiKeyReadRepository {
 }
 
 impl super::GatewayDataState {
-    pub(crate) fn clear_auth_api_key_read_cache(&self) {
+    pub fn clear_auth_api_key_read_cache(&self) {
         if let Some(repository) = self.auth_api_key_reader.as_ref() {
             repository.clear_cache();
         }
     }
 
-    #[cfg(test)]
-    pub(crate) fn with_cached_auth_api_key_repository_for_tests<T>(repository: Arc<T>) -> Self
+    #[cfg(any(test, feature = "testkit"))]
+    pub fn with_cached_auth_api_key_repository_for_tests<T>(repository: Arc<T>) -> Self
     where
         T: AuthRepository + 'static,
     {
@@ -106,12 +106,12 @@ impl super::GatewayDataState {
         state
     }
 
-    pub(crate) async fn read_auth_api_key_snapshot_strong(
+    pub async fn read_auth_api_key_snapshot_strong(
         &self,
         user_id: &str,
         api_key_id: &str,
         now_unix_secs: u64,
-    ) -> Result<Option<crate::data::auth::GatewayAuthApiKeySnapshot>, DataLayerError> {
+    ) -> Result<Option<crate::auth::GatewayAuthApiKeySnapshot>, DataLayerError> {
         AUTH_API_KEY_READ_CACHE_BYPASS
             .scope(
                 (),
@@ -120,11 +120,11 @@ impl super::GatewayDataState {
             .await
     }
 
-    pub(crate) async fn read_auth_api_key_snapshot_by_key_hash_strong(
+    pub async fn read_auth_api_key_snapshot_by_key_hash_strong(
         &self,
         key_hash: &str,
         now_unix_secs: u64,
-    ) -> Result<Option<crate::data::auth::GatewayAuthApiKeySnapshot>, DataLayerError> {
+    ) -> Result<Option<crate::auth::GatewayAuthApiKeySnapshot>, DataLayerError> {
         AUTH_API_KEY_READ_CACHE_BYPASS
             .scope(
                 (),

@@ -184,7 +184,7 @@ impl FrontdoorUserRpmLimiter {
 
     pub(crate) async fn check_and_consume(
         &self,
-        state: &AppState,
+        state: &(impl aether_gateway_data::RateLimitRuntimeSource + ?Sized),
         decision: Option<&GatewayControlDecision>,
     ) -> Result<FrontdoorUserRpmOutcome, GatewayError> {
         let Some(decision) = decision else {
@@ -254,7 +254,10 @@ impl FrontdoorUserRpmLimiter {
         Ok(outcome)
     }
 
-    async fn resolve_system_default_limit(&self, state: &AppState) -> Result<u32, GatewayError> {
+    async fn resolve_system_default_limit(
+        &self,
+        state: &(impl aether_gateway_data::RateLimitRuntimeSource + ?Sized),
+    ) -> Result<u32, GatewayError> {
         #[cfg(test)]
         if let Ok(guard) = self.system_default_override.lock() {
             if let Some(limit) = *guard {
@@ -271,7 +274,8 @@ impl FrontdoorUserRpmLimiter {
                     parse_system_default_limit(
                         state
                             .read_system_config_json_value(SYSTEM_RPM_CONFIG_KEY)
-                            .await?,
+                            .await
+                            .map_err(GatewayError::from)?,
                     )
                 },
             )
@@ -290,11 +294,11 @@ impl FrontdoorUserRpmLimiter {
 
     async fn check_and_consume_runtime(
         &self,
-        state: &AppState,
+        state: &(impl aether_gateway_data::RateLimitRuntimeSource + ?Sized),
         plan: &RpmPlan,
     ) -> Result<FrontdoorUserRpmOutcome, GatewayError> {
         let result = state
-            .runtime_state
+            .rate_limit_runtime_state()
             .check_and_consume_rate_limit(RateLimitInput {
                 user_key: &plan.user_rpm_key,
                 key_key: &plan.key_rpm_key,

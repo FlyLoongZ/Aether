@@ -97,9 +97,8 @@ pub(crate) use aether_ai_formats::strip_incompatible_openai_responses_reasoning_
 pub(crate) use aether_ai_formats::{
     api_format_defaults_to_client_error_failover, api_format_defaults_to_non_stream,
     api_format_permission_covers, codex_responses_lite_tool_is_client_executed,
-    intersect_api_format_allowed_lists, is_embedding_api_format, is_rerank_api_format,
-    openai_responses_request_operation, ApiOperation, ClientSurface,
-    OPENAI_RESPONSES_OPERATION_COMPACT,
+    is_embedding_api_format, is_rerank_api_format, openai_responses_request_operation,
+    ApiOperation, ClientSurface, OPENAI_RESPONSES_OPERATION_COMPACT,
 };
 
 pub(crate) fn plan_kind_matches_api_operation(

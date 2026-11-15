@@ -949,16 +949,21 @@ async fn proxy_request_inner(
             request_permit.take(),
         ));
     }
-    if let Some(response) = super::public::maybe_build_local_public_support_response(
-        &state,
-        &request_context,
-        &parts.headers,
-        &remote_addr,
-        client_ip,
-        local_proxy_body.as_ref(),
-    )
-    .await
-    {
+    let public_support_response = match state.public_support_routes.get() {
+        Some(dispatcher) => {
+            dispatcher
+                .dispatch(
+                    &request_context,
+                    &parts.headers,
+                    &remote_addr,
+                    client_ip,
+                    local_proxy_body.as_ref(),
+                )
+                .await
+        }
+        None => None,
+    };
+    if let Some(response) = public_support_response {
         let execution_path =
             resolve_local_proxy_execution_path(&response, EXECUTION_PATH_PUBLIC_PROXY_PASSTHROUGH);
         return Ok(finalize_gateway_response_with_context(
@@ -976,7 +981,7 @@ async fn proxy_request_inner(
         .and_then(|decision| decision.route_class.as_deref())
         == Some("public_support")
     {
-        let response = super::public::build_unhandled_public_support_response(&request_context);
+        let response = crate::control::build_unhandled_public_support_response(&request_context);
         return Ok(finalize_gateway_response_with_context(
             response,
             &remote_addr,
@@ -996,7 +1001,7 @@ async fn proxy_request_inner(
         })
         .unwrap_or(false);
     let should_buffer_for_local_ai_public =
-        super::public::ai_public_local_requires_buffered_body(&request_context);
+        crate::control::ai_public_local_requires_buffered_body(&request_context);
     let should_buffer_for_local_auth =
         should_buffer_request_for_local_auth(control_decision, &parts.headers);
     let should_buffer_body = should_try_control_execute
@@ -1276,12 +1281,14 @@ async fn proxy_request_inner(
     }
 
     let local_ai_public_started_at = Instant::now();
-    let local_ai_public_response = super::public::maybe_build_local_ai_public_response(
-        &state,
-        &request_context,
-        buffered_body.as_ref(),
-    )
-    .await;
+    let local_ai_public_response = match state.ai_public_routes.get() {
+        Some(dispatcher) => {
+            dispatcher
+                .dispatch(&request_context, buffered_body.as_ref())
+                .await
+        }
+        None => None,
+    };
     observe_gateway_stage_ms(
         "frontdoor_local_ai_public",
         local_ai_public_started_at.elapsed().as_millis() as u64,

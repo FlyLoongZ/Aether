@@ -5,11 +5,11 @@ use aether_data_contracts::DataLayerError;
 
 use super::state::GatewayDataState;
 
-pub(crate) use aether_data_contracts::repository::candidates::DecisionTrace;
-#[cfg(test)]
-pub(crate) use aether_data_contracts::repository::candidates::DecisionTraceCandidate;
+pub use aether_data_contracts::repository::candidates::DecisionTrace;
+#[cfg(any(test, feature = "testkit"))]
+pub use aether_data_contracts::repository::candidates::DecisionTraceCandidate;
 
-pub(crate) async fn read_decision_trace(
+pub async fn read_decision_trace(
     state: &GatewayDataState,
     request_id: &str,
     attempted_only: bool,
@@ -75,8 +75,8 @@ mod tests {
     use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
 
     use super::{read_decision_trace, DecisionTrace, DecisionTraceCandidate};
-    use crate::data::candidates::RequestCandidateFinalStatus;
-    use crate::data::GatewayDataState;
+    use crate::candidates::RequestCandidateFinalStatus;
+    use crate::GatewayDataState;
 
     fn sample_candidate(request_id: &str) -> StoredRequestCandidate {
         StoredRequestCandidate::new(

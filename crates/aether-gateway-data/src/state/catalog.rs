@@ -28,7 +28,7 @@ fn sanitize_request_candidate_row(mut candidate: StoredRequestCandidate) -> Stor
 }
 
 impl GatewayDataState {
-    pub(crate) async fn list_request_candidates_by_request_id(
+    pub async fn list_request_candidates_by_request_id(
         &self,
         request_id: &str,
     ) -> Result<Vec<StoredRequestCandidate>, DataLayerError> {
@@ -41,7 +41,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_attempted_request_candidates_by_request_id(
+    pub async fn list_attempted_request_candidates_by_request_id(
         &self,
         request_id: &str,
     ) -> Result<Vec<StoredRequestCandidate>, DataLayerError> {
@@ -54,7 +54,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_request_candidates_by_provider_id(
+    pub async fn list_request_candidates_by_provider_id(
         &self,
         provider_id: &str,
         limit: usize,
@@ -68,7 +68,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_recent_request_candidates(
+    pub async fn list_recent_request_candidates(
         &self,
         limit: usize,
     ) -> Result<Vec<StoredRequestCandidate>, DataLayerError> {
@@ -81,7 +81,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_recent_runtime_request_candidates(
+    pub async fn list_recent_runtime_request_candidates(
         &self,
         limit: usize,
     ) -> Result<Vec<StoredRequestCandidate>, DataLayerError> {
@@ -94,7 +94,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_finalized_request_candidates_by_endpoint_ids_since(
+    pub async fn list_finalized_request_candidates_by_endpoint_ids_since(
         &self,
         endpoint_ids: &[String],
         since_unix_secs: u64,
@@ -109,7 +109,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn count_finalized_request_candidate_statuses_by_endpoint_ids_since(
+    pub async fn count_finalized_request_candidate_statuses_by_endpoint_ids_since(
         &self,
         endpoint_ids: &[String],
         since_unix_secs: u64,
@@ -124,7 +124,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn aggregate_finalized_request_candidate_timeline_by_endpoint_ids_since(
+    pub async fn aggregate_finalized_request_candidate_timeline_by_endpoint_ids_since(
         &self,
         endpoint_ids: &[String],
         since_unix_secs: u64,
@@ -146,12 +146,12 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn upsert_request_candidate(
+    pub async fn upsert_request_candidate(
         &self,
         mut candidate: UpsertRequestCandidateRecord,
     ) -> Result<Option<StoredRequestCandidate>, DataLayerError> {
         candidate.sanitize_for_persistence();
-        crate::request_diagnostics::observe_db_operation(
+        crate::observe_db_operation(
             "request_candidate_upsert",
             self.database_pool_summary(),
             async {
@@ -168,7 +168,7 @@ impl GatewayDataState {
         .await
     }
 
-    pub(crate) async fn delete_request_candidates_created_before(
+    pub async fn delete_request_candidates_created_before(
         &self,
         created_before_unix_secs: u64,
         limit: usize,
@@ -183,7 +183,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn touch_auth_api_key_last_used(
+    pub async fn touch_auth_api_key_last_used(
         &self,
         api_key_id: &str,
     ) -> Result<bool, DataLayerError> {
@@ -205,7 +205,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn upsert_gemini_file_mapping_if_owner_matches(
+    pub async fn upsert_gemini_file_mapping_if_owner_matches(
         &self,
         record: UpsertGeminiFileMappingRecord,
     ) -> Result<Option<StoredGeminiFileMapping>, DataLayerError> {
@@ -215,7 +215,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_gemini_file_mappings(
+    pub async fn list_gemini_file_mappings(
         &self,
         query: &GeminiFileMappingListQuery,
     ) -> Result<StoredGeminiFileMappingListPage, DataLayerError> {
@@ -228,7 +228,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn find_active_gemini_file_mapping_for_user(
+    pub async fn find_active_gemini_file_mapping_for_user(
         &self,
         file_name: &str,
         user_id: &str,
@@ -244,7 +244,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn find_active_gemini_file_mapping_for_owner(
+    pub async fn find_active_gemini_file_mapping_for_owner(
         &self,
         file_name: &str,
         key_id: &str,
@@ -261,7 +261,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn summarize_gemini_file_mappings(
+    pub async fn summarize_gemini_file_mappings(
         &self,
         now_unix_secs: u64,
     ) -> Result<GeminiFileMappingStats, DataLayerError> {
@@ -276,7 +276,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn delete_gemini_file_mapping_by_file_name_for_owner(
+    pub async fn delete_gemini_file_mapping_by_file_name_for_owner(
         &self,
         file_name: &str,
         key_id: &str,
@@ -292,7 +292,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn delete_gemini_file_mapping_by_id(
+    pub async fn delete_gemini_file_mapping_by_id(
         &self,
         mapping_id: &str,
     ) -> Result<Option<StoredGeminiFileMapping>, DataLayerError> {
@@ -302,7 +302,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn delete_expired_gemini_file_mappings(
+    pub async fn delete_expired_gemini_file_mappings(
         &self,
         now_unix_secs: u64,
     ) -> Result<usize, DataLayerError> {
@@ -312,7 +312,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_provider_catalog_providers_by_ids(
+    pub async fn list_provider_catalog_providers_by_ids(
         &self,
         provider_ids: &[String],
     ) -> Result<Vec<StoredProviderCatalogProvider>, DataLayerError> {
@@ -322,7 +322,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_provider_catalog_providers(
+    pub async fn list_provider_catalog_providers(
         &self,
         active_only: bool,
     ) -> Result<Vec<StoredProviderCatalogProvider>, DataLayerError> {
@@ -332,7 +332,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_provider_catalog_endpoints_by_ids(
+    pub async fn list_provider_catalog_endpoints_by_ids(
         &self,
         endpoint_ids: &[String],
     ) -> Result<Vec<StoredProviderCatalogEndpoint>, DataLayerError> {
@@ -342,7 +342,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_provider_catalog_endpoints_by_provider_ids(
+    pub async fn list_provider_catalog_endpoints_by_provider_ids(
         &self,
         provider_ids: &[String],
     ) -> Result<Vec<StoredProviderCatalogEndpoint>, DataLayerError> {
@@ -356,7 +356,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_provider_catalog_keys_by_ids(
+    pub async fn list_provider_catalog_keys_by_ids(
         &self,
         key_ids: &[String],
     ) -> Result<Vec<StoredProviderCatalogKey>, DataLayerError> {
@@ -366,7 +366,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_provider_catalog_keys_by_ids_strong(
+    pub async fn list_provider_catalog_keys_by_ids_strong(
         &self,
         key_ids: &[String],
     ) -> Result<Vec<StoredProviderCatalogKey>, DataLayerError> {
@@ -376,7 +376,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_provider_catalog_keys_by_provider_ids(
+    pub async fn list_provider_catalog_keys_by_provider_ids(
         &self,
         provider_ids: &[String],
     ) -> Result<Vec<StoredProviderCatalogKey>, DataLayerError> {
@@ -386,7 +386,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_provider_catalog_key_summaries_by_provider_ids(
+    pub async fn list_provider_catalog_key_summaries_by_provider_ids(
         &self,
         provider_ids: &[String],
     ) -> Result<Vec<StoredProviderCatalogKey>, DataLayerError> {
@@ -400,7 +400,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_provider_catalog_key_maintenance_summaries_by_provider_ids(
+    pub async fn list_provider_catalog_key_maintenance_summaries_by_provider_ids(
         &self,
         provider_ids: &[String],
     ) -> Result<Vec<StoredProviderCatalogKeyMaintenanceSummary>, DataLayerError> {
@@ -414,7 +414,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_provider_catalog_key_page(
+    pub async fn list_provider_catalog_key_page(
         &self,
         query: &ProviderCatalogKeyListQuery,
     ) -> Result<StoredProviderCatalogKeyPage, DataLayerError> {
@@ -427,7 +427,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_provider_catalog_key_stats_by_provider_ids(
+    pub async fn list_provider_catalog_key_stats_by_provider_ids(
         &self,
         provider_ids: &[String],
     ) -> Result<Vec<StoredProviderCatalogKeyStats>, DataLayerError> {
@@ -441,7 +441,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn update_provider_catalog_key_oauth_runtime_state(
+    pub async fn update_provider_catalog_key_oauth_runtime_state(
         &self,
         key_id: &str,
         oauth_invalid_at_unix_secs: Option<u64>,
@@ -467,7 +467,7 @@ impl GatewayDataState {
         Ok(updated)
     }
 
-    pub(crate) async fn compare_and_update_provider_catalog_key_oauth_runtime_state(
+    pub async fn compare_and_update_provider_catalog_key_oauth_runtime_state(
         &self,
         update: &ProviderCatalogKeyOAuthRuntimeStateCasUpdate,
     ) -> Result<bool, DataLayerError> {
@@ -485,7 +485,7 @@ impl GatewayDataState {
         Ok(updated)
     }
 
-    pub(crate) async fn create_provider_catalog_key(
+    pub async fn create_provider_catalog_key(
         &self,
         key: &StoredProviderCatalogKey,
     ) -> Result<Option<StoredProviderCatalogKey>, DataLayerError> {
@@ -499,7 +499,7 @@ impl GatewayDataState {
         Ok(created)
     }
 
-    pub(crate) async fn create_provider_catalog_provider(
+    pub async fn create_provider_catalog_provider(
         &self,
         provider: &StoredProviderCatalogProvider,
         shift_existing_priorities_from: Option<i32>,
@@ -517,7 +517,7 @@ impl GatewayDataState {
         Ok(created)
     }
 
-    pub(crate) async fn create_provider_catalog_provider_in_routing_group(
+    pub async fn create_provider_catalog_provider_in_routing_group(
         &self,
         provider: &StoredProviderCatalogProvider,
         shift_existing_priorities_from: Option<i32>,
@@ -541,7 +541,7 @@ impl GatewayDataState {
         Ok(created)
     }
 
-    pub(crate) async fn update_provider_catalog_provider(
+    pub async fn update_provider_catalog_provider(
         &self,
         provider: &StoredProviderCatalogProvider,
     ) -> Result<Option<StoredProviderCatalogProvider>, DataLayerError> {
@@ -555,7 +555,7 @@ impl GatewayDataState {
         Ok(updated)
     }
 
-    pub(crate) async fn compare_and_swap_provider_catalog_provider_config(
+    pub async fn compare_and_swap_provider_catalog_provider_config(
         &self,
         update: &ProviderCatalogProviderConfigCasUpdate,
     ) -> Result<bool, DataLayerError> {
@@ -567,7 +567,7 @@ impl GatewayDataState {
         Ok(updated)
     }
 
-    pub(crate) async fn compare_and_swap_provider_catalog_provider_proxy(
+    pub async fn compare_and_swap_provider_catalog_provider_proxy(
         &self,
         update: &ProviderCatalogProxyCasUpdate,
     ) -> Result<bool, DataLayerError> {
@@ -579,7 +579,7 @@ impl GatewayDataState {
         Ok(updated)
     }
 
-    pub(crate) async fn delete_provider_catalog_provider(
+    pub async fn delete_provider_catalog_provider(
         &self,
         provider_id: &str,
     ) -> Result<bool, DataLayerError> {
@@ -593,7 +593,7 @@ impl GatewayDataState {
         Ok(deleted)
     }
 
-    pub(crate) async fn cleanup_deleted_provider_catalog_refs(
+    pub async fn cleanup_deleted_provider_catalog_refs(
         &self,
         provider_id: &str,
         provider_deleted: bool,
@@ -619,7 +619,7 @@ impl GatewayDataState {
         cleaned
     }
 
-    pub(crate) async fn create_provider_catalog_endpoint(
+    pub async fn create_provider_catalog_endpoint(
         &self,
         endpoint: &StoredProviderCatalogEndpoint,
     ) -> Result<Option<StoredProviderCatalogEndpoint>, DataLayerError> {
@@ -633,7 +633,7 @@ impl GatewayDataState {
         Ok(created)
     }
 
-    pub(crate) async fn update_provider_catalog_endpoint(
+    pub async fn update_provider_catalog_endpoint(
         &self,
         endpoint: &StoredProviderCatalogEndpoint,
     ) -> Result<Option<StoredProviderCatalogEndpoint>, DataLayerError> {
@@ -647,7 +647,7 @@ impl GatewayDataState {
         Ok(updated)
     }
 
-    pub(crate) async fn compare_and_swap_provider_catalog_endpoint_proxy(
+    pub async fn compare_and_swap_provider_catalog_endpoint_proxy(
         &self,
         update: &ProviderCatalogProxyCasUpdate,
     ) -> Result<bool, DataLayerError> {
@@ -659,7 +659,7 @@ impl GatewayDataState {
         Ok(updated)
     }
 
-    pub(crate) async fn delete_provider_catalog_endpoint(
+    pub async fn delete_provider_catalog_endpoint(
         &self,
         endpoint_id: &str,
     ) -> Result<bool, DataLayerError> {
@@ -673,7 +673,7 @@ impl GatewayDataState {
         Ok(deleted)
     }
 
-    pub(crate) async fn update_provider_catalog_key(
+    pub async fn update_provider_catalog_key(
         &self,
         key: &StoredProviderCatalogKey,
     ) -> Result<Option<StoredProviderCatalogKey>, DataLayerError> {
@@ -687,7 +687,7 @@ impl GatewayDataState {
         Ok(updated)
     }
 
-    pub(crate) async fn compare_and_swap_provider_catalog_key_proxy(
+    pub async fn compare_and_swap_provider_catalog_key_proxy(
         &self,
         update: &ProviderCatalogProxyCasUpdate,
     ) -> Result<bool, DataLayerError> {
@@ -699,7 +699,7 @@ impl GatewayDataState {
         Ok(updated)
     }
 
-    pub(crate) async fn compare_and_swap_provider_catalog_key_credentials(
+    pub async fn compare_and_swap_provider_catalog_key_credentials(
         &self,
         update: &ProviderCatalogKeyCredentialsCasUpdate,
     ) -> Result<bool, DataLayerError> {
@@ -713,7 +713,7 @@ impl GatewayDataState {
         Ok(updated)
     }
 
-    pub(crate) async fn compare_and_update_provider_catalog_key_admin_state(
+    pub async fn compare_and_update_provider_catalog_key_admin_state(
         &self,
         update: &ProviderCatalogKeyAdminCasUpdate,
     ) -> Result<bool, DataLayerError> {
@@ -727,7 +727,7 @@ impl GatewayDataState {
         Ok(updated)
     }
 
-    pub(crate) async fn update_provider_catalog_keys(
+    pub async fn update_provider_catalog_keys(
         &self,
         keys: &[StoredProviderCatalogKey],
     ) -> Result<Option<Vec<StoredProviderCatalogKey>>, DataLayerError> {
@@ -741,7 +741,7 @@ impl GatewayDataState {
         Ok(updated)
     }
 
-    pub(crate) async fn update_provider_catalog_key_upstream_metadata(
+    pub async fn update_provider_catalog_key_upstream_metadata(
         &self,
         key_id: &str,
         upstream_metadata: Option<&serde_json::Value>,
@@ -761,7 +761,7 @@ impl GatewayDataState {
         Ok(updated)
     }
 
-    pub(crate) async fn upsert_provider_catalog_key_upstream_metadata_namespace(
+    pub async fn upsert_provider_catalog_key_upstream_metadata_namespace(
         &self,
         key_id: &str,
         namespace: &str,
@@ -787,7 +787,7 @@ impl GatewayDataState {
         Ok(updated)
     }
 
-    pub(crate) async fn update_provider_catalog_key_model_fetch_state(
+    pub async fn update_provider_catalog_key_model_fetch_state(
         &self,
         key_id: &str,
         allowed_models: Option<&serde_json::Value>,
@@ -815,7 +815,7 @@ impl GatewayDataState {
         Ok(updated)
     }
 
-    pub(crate) async fn update_provider_catalog_key_model_fetch_success(
+    pub async fn update_provider_catalog_key_model_fetch_success(
         &self,
         key_id: &str,
         allowed_models: Option<&serde_json::Value>,
@@ -843,10 +843,7 @@ impl GatewayDataState {
         Ok(updated)
     }
 
-    pub(crate) async fn delete_provider_catalog_key(
-        &self,
-        key_id: &str,
-    ) -> Result<bool, DataLayerError> {
+    pub async fn delete_provider_catalog_key(&self, key_id: &str) -> Result<bool, DataLayerError> {
         let deleted = match &self.provider_catalog_writer {
             Some(repository) => repository.delete_key(key_id).await,
             None => Ok(false),
@@ -857,7 +854,7 @@ impl GatewayDataState {
         Ok(deleted)
     }
 
-    pub(crate) async fn compare_and_delete_provider_catalog_key_oauth_credential(
+    pub async fn compare_and_delete_provider_catalog_key_oauth_credential(
         &self,
         delete: &ProviderCatalogKeyOAuthCredentialCasDelete,
     ) -> Result<bool, DataLayerError> {
@@ -873,7 +870,7 @@ impl GatewayDataState {
         Ok(deleted)
     }
 
-    pub(crate) async fn clear_provider_catalog_key_oauth_invalid_marker(
+    pub async fn clear_provider_catalog_key_oauth_invalid_marker(
         &self,
         key_id: &str,
     ) -> Result<bool, DataLayerError> {
@@ -887,7 +884,7 @@ impl GatewayDataState {
         Ok(updated)
     }
 
-    pub(crate) async fn update_provider_catalog_key_health_state(
+    pub async fn update_provider_catalog_key_health_state(
         &self,
         key_id: &str,
         is_active: bool,
@@ -913,7 +910,7 @@ impl GatewayDataState {
         Ok(updated)
     }
 
-    pub(crate) async fn reset_provider_catalog_key_error_count(
+    pub async fn reset_provider_catalog_key_error_count(
         &self,
         key_id: &str,
     ) -> Result<bool, DataLayerError> {
@@ -927,7 +924,7 @@ impl GatewayDataState {
         Ok(updated)
     }
 
-    pub(crate) async fn compare_and_update_provider_catalog_key_adaptive_state(
+    pub async fn compare_and_update_provider_catalog_key_adaptive_state(
         &self,
         update: &ProviderCatalogKeyAdaptiveStateUpdate,
     ) -> Result<bool, DataLayerError> {
@@ -943,7 +940,7 @@ impl GatewayDataState {
         Ok(updated)
     }
 
-    pub(crate) async fn update_provider_catalog_key_runtime_metadata(
+    pub async fn update_provider_catalog_key_runtime_metadata(
         &self,
         update: &ProviderCatalogKeyRuntimeMetadataUpdate,
     ) -> Result<bool, DataLayerError> {
@@ -957,7 +954,7 @@ impl GatewayDataState {
         Ok(updated)
     }
 
-    pub(crate) async fn update_provider_catalog_key_status_snapshot(
+    pub async fn update_provider_catalog_key_status_snapshot(
         &self,
         update: &ProviderCatalogKeyStatusSnapshotUpdate,
     ) -> Result<bool, DataLayerError> {
@@ -971,7 +968,7 @@ impl GatewayDataState {
         Ok(updated)
     }
 
-    pub(crate) async fn compare_and_update_provider_catalog_key_health_state(
+    pub async fn compare_and_update_provider_catalog_key_health_state(
         &self,
         update: &ProviderCatalogKeyHealthStateUpdate,
     ) -> Result<bool, DataLayerError> {

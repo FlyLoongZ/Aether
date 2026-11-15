@@ -33,15 +33,12 @@ fn upstream_metadata_namespace_value(
         .cloned()
 }
 
-#[derive(Debug, Clone, Copy)]
-pub(crate) enum LocalReportEffect<'a> {
-    Sync {
-        payload: &'a GatewaySyncReportRequest,
-    },
-    Stream {
-        payload: &'a GatewayStreamReportRequest,
-    },
-}
+/// The two effects an app-side report path can be asked to apply.
+///
+/// Not a second enum: `aether_usage_runtime::report_ports` defines the same two
+/// variants for the sink it owns, and a conversion between two identical shapes
+/// is ceremony that would let one side gain a variant the other cannot apply.
+pub(crate) use aether_usage_runtime::report_ports::LocalReportEffect;
 
 pub(crate) async fn apply_local_report_effect(state: &AppState, effect: LocalReportEffect<'_>) {
     match effect {

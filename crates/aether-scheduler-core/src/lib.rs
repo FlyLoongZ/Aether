@@ -1,8 +1,10 @@
 mod affinity;
+mod affinity_policy;
 mod auth;
 mod candidate;
 mod health;
 mod model;
+mod order;
 mod provider;
 mod ranking;
 mod request_candidate;
@@ -14,6 +16,11 @@ pub use affinity::{
     build_scheduler_affinity_cache_key_for_api_key_id_with_client_session_and_scope,
     candidate_affinity_hash, candidate_key, matches_affinity_target, ClientSessionAffinity,
     SchedulerAffinityScope, SchedulerAffinityTarget,
+};
+pub use affinity_policy::{
+    insert_scheduler_affinity_policy_report_context_field,
+    scheduler_affinity_policy_context_from_report_context, SchedulerAffinityPolicyContext,
+    SCHEDULER_AFFINITY_POLICY_REPORT_FIELD, SCHEDULER_AFFINITY_TTL,
 };
 pub use auth::{
     api_format_matches_allowed_value, auth_constraints_allow_api_format,
@@ -53,6 +60,7 @@ pub use model::{
     row_supports_requested_model_with_reserved_global_model, row_supports_required_capability,
     select_provider_model_name,
 };
+pub use order::{scheduler_priority_mode_as_str, SchedulerOrderingConfig, SchedulerSchedulingMode};
 pub use provider::{build_provider_concurrent_limit_map, should_skip_provider_quota};
 pub use ranking::{
     apply_scheduler_candidate_ranking, SchedulerRankableCandidate, SchedulerRankingContext,

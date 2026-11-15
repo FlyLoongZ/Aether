@@ -29,8 +29,8 @@ use async_trait::async_trait;
 use serde_json::Value;
 
 use super::GatewayDataState;
-use crate::data::candidate_selection::MinimalCandidateSelectionRowSource;
-use crate::provider_transport::ProviderTransportSnapshotSource;
+use crate::candidate_selection::MinimalCandidateSelectionRowSource;
+use aether_provider_transport::ProviderTransportSnapshotSource;
 
 const REQUEST_RECORD_LEVEL_KEY: &str = "request_record_level";
 const LEGACY_REQUEST_LOG_LEVEL_KEY: &str = "request_log_level";
@@ -401,7 +401,9 @@ mod tests {
     use serde_json::{json, Value};
 
     use super::GatewayDataState;
-    use crate::usage::{UsageEvent, UsageEventData, UsageEventType, UsageRequestRecordLevel};
+    use aether_usage_runtime::{
+        UsageEvent, UsageEventData, UsageEventType, UsageRequestRecordLevel,
+    };
 
     #[tokio::test]
     async fn enriches_completed_usage_event_with_billing_snapshot() {

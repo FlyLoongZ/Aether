@@ -11,7 +11,10 @@ mod queue_read_budget;
 pub mod record;
 pub mod report;
 pub mod report_context;
+pub mod report_context_glue;
 pub mod report_failure;
+pub mod report_flow;
+pub mod report_ports;
 mod request_metadata;
 pub mod runtime;
 pub mod settlement;
@@ -48,6 +51,14 @@ pub use report::{
 pub use report_context::{
     build_locally_actionable_report_context_from_request_candidate,
     report_context_is_locally_actionable,
+};
+pub use report_context_glue::{
+    attach_plan_wallet_fallback_context, resolve_locally_actionable_report_context,
+};
+pub use report_flow::{spawn_sync_report, submit_stream_report, submit_sync_report};
+pub use report_ports::{
+    LocalReportEffect, LocalReportEffectSink, ReportContextResolver, ReportTask, ReportTaskSpawner,
+    RequestCandidateStatusSink, TASK_KEY_USAGE_SYNC_REPORT,
 };
 pub use runtime::{
     UsageBillingEventEnricher, UsageBodyCapturePolicy, UsageQueueHealthSnapshot,

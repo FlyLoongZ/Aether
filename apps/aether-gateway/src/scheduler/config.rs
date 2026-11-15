@@ -1,101 +1,22 @@
+//! Scheduler ordering configuration.
+//!
+//! The pure mapping lives in `aether_scheduler_core::order`; what remains here is
+//! the part that reads the system-default routing group out of `AppState`.
+
 use aether_data_contracts::repository::routing_profiles::RoutingGroupLookupKey;
-use aether_routing_core::{
-    ResolvedRoutingPolicy, RoutingDefaultPolicy, RoutingSchedulingMode, RoutingSetPriorityMode,
-    DEFAULT_STICKY_KEY_ATTEMPTS,
-};
-use aether_scheduler_core::SchedulerPriorityMode;
+use aether_routing_core::RoutingDefaultPolicy;
 use tracing::warn;
 
 use crate::{AppState, GatewayError};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub(crate) enum SchedulerSchedulingMode {
-    FixedOrder,
-    #[default]
-    CacheAffinity,
-    LoadBalance,
-}
+pub(crate) use aether_scheduler_core::{SchedulerOrderingConfig, SchedulerSchedulingMode};
 
-impl SchedulerSchedulingMode {
-    pub(crate) fn as_str(self) -> &'static str {
-        match self {
-            Self::FixedOrder => "fixed_order",
-            Self::CacheAffinity => "cache_affinity",
-            Self::LoadBalance => "load_balance",
-        }
-    }
-}
-
-pub(crate) fn scheduler_priority_mode_as_str(mode: SchedulerPriorityMode) -> &'static str {
-    match mode {
-        SchedulerPriorityMode::Provider => "provider",
-        SchedulerPriorityMode::GlobalKey => "global_key",
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct SchedulerOrderingConfig {
-    pub(crate) priority_mode: SchedulerPriorityMode,
-    pub(crate) scheduling_mode: SchedulerSchedulingMode,
-    pub(crate) keep_priority_on_conversion: bool,
-    /// Total attempts on the first-ranked (sticky) candidate before failover.
-    pub(crate) sticky_key_attempts: u32,
-}
-
-impl Default for SchedulerOrderingConfig {
-    fn default() -> Self {
-        Self {
-            priority_mode: SchedulerPriorityMode::Provider,
-            scheduling_mode: SchedulerSchedulingMode::CacheAffinity,
-            keep_priority_on_conversion: false,
-            sticky_key_attempts: DEFAULT_STICKY_KEY_ATTEMPTS,
-        }
-    }
-}
-
-impl SchedulerOrderingConfig {
-    /// Ordering config derived from a resolved routing policy. The policy is
-    /// the single source of truth for request scheduling.
-    pub(crate) fn from_routing_policy(policy: &ResolvedRoutingPolicy) -> Self {
-        Self {
-            priority_mode: scheduler_priority_mode_from_routing(policy.priority_mode),
-            scheduling_mode: scheduler_scheduling_mode_from_routing(policy.scheduling_mode),
-            keep_priority_on_conversion: policy.keep_priority_on_conversion,
-            sticky_key_attempts: policy.sticky_key_attempts,
-        }
-    }
-
-    pub(crate) fn from_routing_default_policy(policy: &RoutingDefaultPolicy) -> Self {
-        Self {
-            priority_mode: scheduler_priority_mode_from_routing(policy.priority_mode),
-            scheduling_mode: scheduler_scheduling_mode_from_routing(policy.scheduling_mode),
-            keep_priority_on_conversion: policy.keep_priority_on_conversion,
-            sticky_key_attempts: policy.sticky_key_attempts,
-        }
-    }
-
-    pub(crate) fn priority_mode_str(self) -> &'static str {
-        scheduler_priority_mode_as_str(self.priority_mode)
-    }
-
-    pub(crate) fn scheduling_mode_str(self) -> &'static str {
-        self.scheduling_mode.as_str()
-    }
-}
-
-fn scheduler_priority_mode_from_routing(mode: RoutingSetPriorityMode) -> SchedulerPriorityMode {
-    match mode {
-        RoutingSetPriorityMode::Provider => SchedulerPriorityMode::Provider,
-    }
-}
-
-fn scheduler_scheduling_mode_from_routing(mode: RoutingSchedulingMode) -> SchedulerSchedulingMode {
-    match mode {
-        RoutingSchedulingMode::FixedOrder => SchedulerSchedulingMode::FixedOrder,
-        RoutingSchedulingMode::CacheAffinity => SchedulerSchedulingMode::CacheAffinity,
-        RoutingSchedulingMode::LoadBalance => SchedulerSchedulingMode::LoadBalance,
-    }
-}
+// The tests below construct policies directly, so they need the routing and
+// scheduling types that the implementation no longer names.
+#[cfg(test)]
+use aether_routing_core::{ResolvedRoutingPolicy, DEFAULT_STICKY_KEY_ATTEMPTS};
+#[cfg(test)]
+use aether_scheduler_core::SchedulerPriorityMode;
 
 /// Ordering config from the enabled system-default routing group, if any.
 pub(crate) async fn read_system_default_routing_ordering_config(

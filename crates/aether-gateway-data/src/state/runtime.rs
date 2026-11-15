@@ -70,7 +70,7 @@ impl GatewayDataState {
         "AETHER_GATEWAY_MAINTENANCE_POOL_IDLE_RESERVE";
     const MAINTENANCE_POOL_PRESSURE_MAX_DEFER: Duration = Duration::from_secs(30);
 
-    pub(crate) async fn run_database_maintenance(
+    pub async fn run_database_maintenance(
         &self,
         table_names: &[&str],
     ) -> Result<DatabaseMaintenanceSummary, DataLayerError> {
@@ -80,23 +80,21 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn run_database_migrations(
-        &self,
-    ) -> Result<bool, sqlx::migrate::MigrateError> {
+    pub async fn run_database_migrations(&self) -> Result<bool, sqlx::migrate::MigrateError> {
         match &self.backends {
             Some(backends) => backends.run_database_migrations().await,
             None => Ok(false),
         }
     }
 
-    pub(crate) async fn run_database_backfills(&self) -> Result<bool, sqlx::migrate::MigrateError> {
+    pub async fn run_database_backfills(&self) -> Result<bool, sqlx::migrate::MigrateError> {
         match &self.backends {
             Some(backends) => backends.run_database_backfills().await,
             None => Ok(false),
         }
     }
 
-    pub(crate) async fn pending_database_migrations(
+    pub async fn pending_database_migrations(
         &self,
     ) -> Result<
         Option<Vec<aether_data::lifecycle::migrate::PendingMigrationInfo>>,
@@ -108,7 +106,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn prepare_database_for_startup(
+    pub async fn prepare_database_for_startup(
         &self,
     ) -> Result<
         Option<Vec<aether_data::lifecycle::migrate::PendingMigrationInfo>>,
@@ -120,14 +118,14 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn warm_database_pool(&self) -> Result<(), DataLayerError> {
+    pub async fn warm_database_pool(&self) -> Result<(), DataLayerError> {
         match &self.backends {
             Some(backends) => backends.warm_database_pool().await,
             None => Ok(()),
         }
     }
 
-    pub(crate) async fn pending_database_backfills(
+    pub async fn pending_database_backfills(
         &self,
     ) -> Result<
         Option<Vec<aether_data::lifecycle::backfill::PendingBackfillInfo>>,
@@ -139,13 +137,13 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) fn database_pool_summary(&self) -> Option<aether_data::DatabasePoolSummary> {
+    pub fn database_pool_summary(&self) -> Option<aether_data::DatabasePoolSummary> {
         self.backends
             .as_ref()
             .and_then(|backends| backends.database_pool_summary())
     }
 
-    pub(crate) async fn postgres_observability_snapshot(
+    pub async fn postgres_observability_snapshot(
         &self,
     ) -> Result<Option<aether_data::DatabasePostgresObservabilitySnapshot>, DataLayerError> {
         match &self.backends {
@@ -154,7 +152,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn postgres_activity_groups(
+    pub async fn postgres_activity_groups(
         &self,
         limit: i64,
     ) -> Result<Vec<aether_data::DatabasePostgresActivityGroup>, DataLayerError> {
@@ -164,13 +162,13 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) fn database_pool_under_maintenance_pressure(&self) -> bool {
+    pub fn database_pool_under_maintenance_pressure(&self) -> bool {
         self.database_pool_summary()
             .as_ref()
             .is_some_and(Self::database_pool_summary_under_maintenance_pressure)
     }
 
-    pub(crate) fn database_pool_summary_under_maintenance_pressure(
+    pub fn database_pool_summary_under_maintenance_pressure(
         summary: &aether_data::DatabasePoolSummary,
     ) -> bool {
         summary.checked_out > 0
@@ -178,7 +176,7 @@ impl GatewayDataState {
                 <= Self::maintenance_pool_idle_reserve(summary)
     }
 
-    pub(crate) fn database_pool_summary_under_usage_worker_pressure(
+    pub fn database_pool_summary_under_usage_worker_pressure(
         summary: &aether_data::DatabasePoolSummary,
     ) -> bool {
         summary.checked_out > 0
@@ -191,9 +189,7 @@ impl GatewayDataState {
         summary.idle.saturating_add(unopened)
     }
 
-    pub(crate) fn maintenance_pool_idle_reserve(
-        summary: &aether_data::DatabasePoolSummary,
-    ) -> usize {
+    pub fn maintenance_pool_idle_reserve(summary: &aether_data::DatabasePoolSummary) -> usize {
         if let Some(override_value) = std::env::var(Self::MAINTENANCE_POOL_IDLE_RESERVE_ENV)
             .ok()
             .and_then(|value| value.trim().parse::<usize>().ok())
@@ -217,7 +213,7 @@ impl GatewayDataState {
         1
     }
 
-    pub(crate) fn should_defer_maintenance_for_database_pool_pressure(
+    pub fn should_defer_maintenance_for_database_pool_pressure(
         &self,
         deferred_since: &mut Option<Instant>,
     ) -> bool {
@@ -227,7 +223,7 @@ impl GatewayDataState {
         )
     }
 
-    pub(crate) fn should_defer_maintenance_for_pool_pressure_state(
+    pub fn should_defer_maintenance_for_pool_pressure_state(
         pool_under_pressure: bool,
         deferred_since: &mut Option<Instant>,
     ) -> bool {
@@ -246,7 +242,7 @@ impl GatewayDataState {
         true
     }
 
-    pub(crate) async fn aggregate_wallet_daily_usage(
+    pub async fn aggregate_wallet_daily_usage(
         &self,
         input: &WalletDailyUsageAggregationInput,
     ) -> Result<WalletDailyUsageAggregationResult, DataLayerError> {
@@ -256,7 +252,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn aggregate_stats_hourly(
+    pub async fn aggregate_stats_hourly(
         &self,
         input: &aether_data::StatsHourlyAggregationInput,
     ) -> Result<Option<aether_data::StatsHourlyAggregationSummary>, DataLayerError> {
@@ -266,7 +262,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn rebuild_overview_buckets(
+    pub async fn rebuild_overview_buckets(
         &self,
         input: &aether_data::StatsHourlyAggregationInput,
     ) -> Result<usize, DataLayerError> {
@@ -276,7 +272,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn drain_overview_dirty_events(
+    pub async fn drain_overview_dirty_events(
         &self,
         now: chrono::DateTime<chrono::Utc>,
     ) -> Result<u64, DataLayerError> {
@@ -286,7 +282,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn aggregate_stats_daily(
+    pub async fn aggregate_stats_daily(
         &self,
         input: &aether_data::StatsDailyAggregationInput,
     ) -> Result<Option<aether_data::StatsDailyAggregationSummary>, DataLayerError> {
@@ -296,7 +292,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_announcements(
+    pub async fn list_announcements(
         &self,
         query: &AnnouncementListQuery,
     ) -> Result<StoredAnnouncementPage, DataLayerError> {
@@ -306,7 +302,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_user_announcements(
+    pub async fn list_user_announcements(
         &self,
         user_id: &str,
         query: &aether_data_contracts::repository::announcements::UserAnnouncementListQuery,
@@ -320,7 +316,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn find_announcement_by_id(
+    pub async fn find_announcement_by_id(
         &self,
         announcement_id: &str,
     ) -> Result<Option<StoredAnnouncement>, DataLayerError> {
@@ -330,7 +326,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_admin_audit_logs(
+    pub async fn list_admin_audit_logs(
         &self,
         query: &AuditLogListQuery,
     ) -> Result<StoredAdminAuditLogPage, DataLayerError> {
@@ -347,7 +343,7 @@ impl GatewayDataState {
         repository.list_admin_audit_logs(query).await
     }
 
-    pub(crate) async fn list_admin_suspicious_activities(
+    pub async fn list_admin_suspicious_activities(
         &self,
         cutoff_unix_secs: u64,
     ) -> Result<Vec<StoredSuspiciousActivity>, DataLayerError> {
@@ -363,7 +359,7 @@ impl GatewayDataState {
             .await
     }
 
-    pub(crate) async fn read_admin_user_behavior_event_counts(
+    pub async fn read_admin_user_behavior_event_counts(
         &self,
         user_id: &str,
         cutoff_unix_secs: u64,
@@ -380,7 +376,7 @@ impl GatewayDataState {
             .await
     }
 
-    pub(crate) async fn list_user_audit_logs(
+    pub async fn list_user_audit_logs(
         &self,
         user_id: &str,
         query: &AuditLogListQuery,
@@ -398,7 +394,7 @@ impl GatewayDataState {
         repository.list_user_audit_logs(user_id, query).await
     }
 
-    pub(crate) async fn delete_audit_logs_before(
+    pub async fn delete_audit_logs_before(
         &self,
         cutoff_unix_secs: u64,
         limit: usize,
@@ -415,7 +411,7 @@ impl GatewayDataState {
             .await
     }
 
-    pub(crate) async fn count_unread_active_announcements(
+    pub async fn count_unread_active_announcements(
         &self,
         user_id: &str,
         now_unix_secs: u64,
@@ -430,7 +426,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_required_unread_active_announcements(
+    pub async fn list_required_unread_active_announcements(
         &self,
         user_id: &str,
         now_unix_secs: u64,
@@ -446,7 +442,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn create_announcement(
+    pub async fn create_announcement(
         &self,
         record: CreateAnnouncementRecord,
     ) -> Result<Option<StoredAnnouncement>, DataLayerError> {
@@ -456,7 +452,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn update_announcement(
+    pub async fn update_announcement(
         &self,
         record: UpdateAnnouncementRecord,
     ) -> Result<Option<StoredAnnouncement>, DataLayerError> {
@@ -466,17 +462,14 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn delete_announcement(
-        &self,
-        announcement_id: &str,
-    ) -> Result<bool, DataLayerError> {
+    pub async fn delete_announcement(&self, announcement_id: &str) -> Result<bool, DataLayerError> {
         match &self.announcement_writer {
             Some(repository) => repository.delete_announcement(announcement_id).await,
             None => Ok(false),
         }
     }
 
-    pub(crate) async fn mark_announcement_as_read(
+    pub async fn mark_announcement_as_read(
         &self,
         user_id: &str,
         announcement_id: &str,
@@ -492,7 +485,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn find_wallet(
+    pub async fn find_wallet(
         &self,
         key: WalletLookupKey<'_>,
     ) -> Result<Option<StoredWalletSnapshot>, DataLayerError> {
@@ -502,7 +495,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_wallets_by_api_key_ids(
+    pub async fn list_wallets_by_api_key_ids(
         &self,
         api_key_ids: &[String],
     ) -> Result<Vec<StoredWalletSnapshot>, DataLayerError> {
@@ -512,7 +505,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_wallets_by_user_ids(
+    pub async fn list_wallets_by_user_ids(
         &self,
         user_ids: &[String],
     ) -> Result<Vec<StoredWalletSnapshot>, DataLayerError> {
@@ -522,7 +515,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_admin_wallets(
+    pub async fn list_admin_wallets(
         &self,
         query: &AdminWalletListQuery,
     ) -> Result<StoredAdminWalletListPage, DataLayerError> {
@@ -532,7 +525,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_admin_wallet_ledger(
+    pub async fn list_admin_wallet_ledger(
         &self,
         query: &AdminWalletLedgerQuery,
     ) -> Result<StoredAdminWalletLedgerPage, DataLayerError> {
@@ -542,7 +535,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_admin_wallet_refund_requests(
+    pub async fn list_admin_wallet_refund_requests(
         &self,
         query: &AdminWalletRefundRequestListQuery,
     ) -> Result<StoredAdminWalletRefundRequestPage, DataLayerError> {
@@ -552,7 +545,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn find_admin_wallet_transaction(
+    pub async fn find_admin_wallet_transaction(
         &self,
         wallet_id: &str,
         transaction_id: &str,
@@ -567,7 +560,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_admin_wallet_transactions(
+    pub async fn list_admin_wallet_transactions(
         &self,
         wallet_id: &str,
         limit: usize,
@@ -583,7 +576,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn find_wallet_today_usage(
+    pub async fn find_wallet_today_usage(
         &self,
         wallet_id: &str,
         billing_timezone: &str,
@@ -598,7 +591,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_wallet_daily_usage_history(
+    pub async fn list_wallet_daily_usage_history(
         &self,
         wallet_id: &str,
         billing_timezone: &str,
@@ -614,7 +607,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_admin_wallet_refunds(
+    pub async fn list_admin_wallet_refunds(
         &self,
         wallet_id: &str,
         limit: usize,
@@ -630,7 +623,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_admin_payment_orders(
+    pub async fn list_admin_payment_orders(
         &self,
         query: &AdminPaymentOrderListQuery,
     ) -> Result<StoredAdminPaymentOrderPage, DataLayerError> {
@@ -640,7 +633,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_admin_payment_callbacks(
+    pub async fn list_admin_payment_callbacks(
         &self,
         payment_method: Option<&str>,
         limit: usize,
@@ -656,7 +649,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_admin_redeem_code_batches(
+    pub async fn list_admin_redeem_code_batches(
         &self,
         query: &AdminRedeemCodeBatchListQuery,
     ) -> Result<StoredAdminRedeemCodeBatchPage, DataLayerError> {
@@ -666,7 +659,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn find_admin_redeem_code_batch(
+    pub async fn find_admin_redeem_code_batch(
         &self,
         batch_id: &str,
     ) -> Result<Option<StoredAdminRedeemCodeBatch>, DataLayerError> {
@@ -676,7 +669,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_admin_redeem_codes(
+    pub async fn list_admin_redeem_codes(
         &self,
         query: &AdminRedeemCodeListQuery,
     ) -> Result<StoredAdminRedeemCodePage, DataLayerError> {
@@ -686,7 +679,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn find_admin_payment_order(
+    pub async fn find_admin_payment_order(
         &self,
         order_id: &str,
     ) -> Result<Option<StoredAdminPaymentOrder>, DataLayerError> {
@@ -696,7 +689,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_wallet_payment_orders_by_user_id(
+    pub async fn list_wallet_payment_orders_by_user_id(
         &self,
         user_id: &str,
         limit: usize,
@@ -712,7 +705,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn find_wallet_payment_order_by_user_id(
+    pub async fn find_wallet_payment_order_by_user_id(
         &self,
         user_id: &str,
         order_id: &str,
@@ -727,7 +720,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn find_wallet_recharge_order_by_order_no(
+    pub async fn find_wallet_recharge_order_by_order_no(
         &self,
         user_id: &str,
         order_no: &str,
@@ -742,7 +735,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn find_pending_plan_purchase_order_by_user_id(
+    pub async fn find_pending_plan_purchase_order_by_user_id(
         &self,
         user_id: &str,
         product_id: &str,
@@ -757,7 +750,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn find_payment_order_by_order_no(
+    pub async fn find_payment_order_by_order_no(
         &self,
         order_no: &str,
     ) -> Result<Option<StoredAdminPaymentOrder>, DataLayerError> {
@@ -767,7 +760,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn find_wallet_refund(
+    pub async fn find_wallet_refund(
         &self,
         wallet_id: &str,
         refund_id: &str,
@@ -781,7 +774,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn create_wallet_recharge_order(
+    pub async fn create_wallet_recharge_order(
         &self,
         input: CreateWalletRechargeOrderInput,
     ) -> Result<Option<CreateWalletRechargeOrderOutcome>, DataLayerError> {
@@ -794,7 +787,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn update_wallet_recharge_checkout(
+    pub async fn update_wallet_recharge_checkout(
         &self,
         input: UpdateWalletRechargeCheckoutInput,
     ) -> Result<Option<WalletMutationOutcome<StoredAdminPaymentOrder>>, DataLayerError> {
@@ -807,7 +800,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn compare_and_swap_payment_order_stripe_client_secret(
+    pub async fn compare_and_swap_payment_order_stripe_client_secret(
         &self,
         input: CompareAndSwapPaymentOrderStripeClientSecretInput,
     ) -> Result<Option<bool>, DataLayerError> {
@@ -820,7 +813,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn fail_wallet_recharge_checkout(
+    pub async fn fail_wallet_recharge_checkout(
         &self,
         input: FailWalletRechargeCheckoutInput,
     ) -> Result<Option<WalletMutationOutcome<StoredAdminPaymentOrder>>, DataLayerError> {
@@ -833,7 +826,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn reclaim_wallet_recharge_checkout(
+    pub async fn reclaim_wallet_recharge_checkout(
         &self,
         input: ReclaimWalletRechargeCheckoutInput,
     ) -> Result<Option<WalletMutationOutcome<StoredAdminPaymentOrder>>, DataLayerError> {
@@ -846,7 +839,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn create_plan_purchase_order(
+    pub async fn create_plan_purchase_order(
         &self,
         input: CreatePlanPurchaseOrderInput,
     ) -> Result<Option<CreatePlanPurchaseOrderOutcome>, DataLayerError> {
@@ -856,7 +849,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn create_wallet_refund_request(
+    pub async fn create_wallet_refund_request(
         &self,
         input: CreateWalletRefundRequestInput,
     ) -> Result<Option<CreateWalletRefundRequestOutcome>, DataLayerError> {
@@ -869,7 +862,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn process_payment_callback(
+    pub async fn process_payment_callback(
         &self,
         input: ProcessPaymentCallbackInput,
     ) -> Result<Option<ProcessPaymentCallbackOutcome>, DataLayerError> {
@@ -879,7 +872,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn adjust_wallet_balance(
+    pub async fn adjust_wallet_balance(
         &self,
         input: AdjustWalletBalanceInput,
     ) -> Result<Option<(StoredWalletSnapshot, Option<StoredAdminWalletTransaction>)>, DataLayerError>
@@ -890,7 +883,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn prepare_admin_user_wallet_balance_batch(
+    pub async fn prepare_admin_user_wallet_balance_batch(
         &self,
         input: PrepareAdminUserWalletBalanceBatchInput,
     ) -> Result<Option<PrepareAdminUserWalletBalanceBatchOutcome>, DataLayerError> {
@@ -903,7 +896,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn get_admin_user_wallet_balance_batch(
+    pub async fn get_admin_user_wallet_balance_batch(
         &self,
         admin_user_id: &str,
         idempotency_key: &str,
@@ -923,7 +916,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn adjust_admin_user_wallet_balance_batch_user(
+    pub async fn adjust_admin_user_wallet_balance_batch_user(
         &self,
         input: AdjustWalletBalanceInBatchInput,
     ) -> Result<Option<AdminUserWalletBalanceBatchUserOutcome>, DataLayerError> {
@@ -936,7 +929,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn record_admin_user_wallet_balance_batch_failure(
+    pub async fn record_admin_user_wallet_balance_batch_failure(
         &self,
         admin_user_id: &str,
         idempotency_key: &str,
@@ -957,7 +950,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn create_manual_wallet_recharge(
+    pub async fn create_manual_wallet_recharge(
         &self,
         input: CreateManualWalletRechargeInput,
     ) -> Result<Option<(StoredWalletSnapshot, StoredAdminPaymentOrder)>, DataLayerError> {
@@ -967,7 +960,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn process_admin_wallet_refund(
+    pub async fn process_admin_wallet_refund(
         &self,
         input: ProcessAdminWalletRefundInput,
     ) -> Result<
@@ -989,7 +982,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn update_admin_wallet_refund_gateway(
+    pub async fn update_admin_wallet_refund_gateway(
         &self,
         input: UpdateAdminWalletRefundGatewayInput,
     ) -> Result<Option<WalletMutationOutcome<StoredAdminWalletRefund>>, DataLayerError> {
@@ -1002,7 +995,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn complete_admin_wallet_refund(
+    pub async fn complete_admin_wallet_refund(
         &self,
         input: CompleteAdminWalletRefundInput,
     ) -> Result<Option<WalletMutationOutcome<StoredAdminWalletRefund>>, DataLayerError> {
@@ -1015,7 +1008,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn fail_admin_wallet_refund(
+    pub async fn fail_admin_wallet_refund(
         &self,
         input: FailAdminWalletRefundInput,
     ) -> Result<
@@ -1034,7 +1027,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn expire_admin_payment_order(
+    pub async fn expire_admin_payment_order(
         &self,
         order_id: &str,
     ) -> Result<Option<WalletMutationOutcome<(StoredAdminPaymentOrder, bool)>>, DataLayerError>
@@ -1048,7 +1041,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn fail_admin_payment_order(
+    pub async fn fail_admin_payment_order(
         &self,
         order_id: &str,
     ) -> Result<Option<WalletMutationOutcome<StoredAdminPaymentOrder>>, DataLayerError> {
@@ -1061,7 +1054,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn credit_admin_payment_order(
+    pub async fn credit_admin_payment_order(
         &self,
         input: CreditAdminPaymentOrderInput,
     ) -> Result<Option<WalletMutationOutcome<(StoredAdminPaymentOrder, bool)>>, DataLayerError>
@@ -1072,7 +1065,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn create_admin_redeem_code_batch(
+    pub async fn create_admin_redeem_code_batch(
         &self,
         input: CreateAdminRedeemCodeBatchInput,
     ) -> Result<Option<CreateAdminRedeemCodeBatchResult>, DataLayerError> {
@@ -1085,7 +1078,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn disable_admin_redeem_code_batch(
+    pub async fn disable_admin_redeem_code_batch(
         &self,
         input: DisableAdminRedeemCodeBatchInput,
     ) -> Result<Option<WalletMutationOutcome<StoredAdminRedeemCodeBatch>>, DataLayerError> {
@@ -1098,7 +1091,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn delete_admin_redeem_code_batch(
+    pub async fn delete_admin_redeem_code_batch(
         &self,
         input: DeleteAdminRedeemCodeBatchInput,
     ) -> Result<Option<WalletMutationOutcome<StoredAdminRedeemCodeBatch>>, DataLayerError> {
@@ -1111,7 +1104,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn disable_admin_redeem_code(
+    pub async fn disable_admin_redeem_code(
         &self,
         input: DisableAdminRedeemCodeInput,
     ) -> Result<
@@ -1126,7 +1119,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn redeem_wallet_code(
+    pub async fn redeem_wallet_code(
         &self,
         input: RedeemWalletCodeInput,
     ) -> Result<Option<RedeemWalletCodeOutcome>, DataLayerError> {
@@ -1136,7 +1129,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn settle_usage(
+    pub async fn settle_usage(
         &self,
         input: UsageSettlementInput,
     ) -> Result<Option<StoredUsageSettlement>, DataLayerError> {
@@ -1146,7 +1139,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn reserve_usage_policy_cost(
+    pub async fn reserve_usage_policy_cost(
         &self,
         input: ReserveUsagePolicyCostInput,
     ) -> Result<Option<ReserveUsagePolicyCostOutcome>, DataLayerError> {
@@ -1156,7 +1149,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn reserve_usage_policy_request(
+    pub async fn reserve_usage_policy_request(
         &self,
         input: ReserveUsagePolicyRequestInput,
     ) -> Result<Option<ReserveUsagePolicyRequestOutcome>, DataLayerError> {
@@ -1169,7 +1162,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn release_usage_policy_request_admission(
+    pub async fn release_usage_policy_request_admission(
         &self,
         input: ReleaseUsagePolicyRequestAdmissionInput,
     ) -> Result<Option<StoredUsagePolicyRequestAdmission>, DataLayerError> {
@@ -1183,7 +1176,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn cleanup_usage_policy_request_admissions(
+    pub async fn cleanup_usage_policy_request_admissions(
         &self,
         now_unix_secs: u64,
         batch_size: usize,
@@ -1198,7 +1191,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn reconcile_usage_policy_cost(
+    pub async fn reconcile_usage_policy_cost(
         &self,
         input: ReconcileUsagePolicyCostInput,
     ) -> Result<Option<StoredUsagePolicyCostReservation>, DataLayerError> {
@@ -1208,7 +1201,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn cleanup_usage_policy_cost_reservations(
+    pub async fn cleanup_usage_policy_cost_reservations(
         &self,
         now_unix_secs: u64,
         batch_size: usize,
@@ -1223,7 +1216,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn reset_due_provider_quotas(
+    pub async fn reset_due_provider_quotas(
         &self,
         now_unix_secs: u64,
     ) -> Result<usize, DataLayerError> {
@@ -1233,7 +1226,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn find_provider_quota_by_provider_id(
+    pub async fn find_provider_quota_by_provider_id(
         &self,
         provider_id: &str,
     ) -> Result<Option<StoredProviderQuotaSnapshot>, DataLayerError> {
@@ -1243,28 +1236,24 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn upsert_usage(
+    pub async fn upsert_usage(
         &self,
         usage: UpsertUsageRecord,
     ) -> Result<Option<StoredRequestUsageAudit>, DataLayerError> {
-        crate::request_diagnostics::observe_db_operation(
-            "usage_upsert",
-            self.database_pool_summary(),
-            async {
-                match &self.usage_writer {
-                    Some(repository) => repository.upsert(usage).await.map(Some),
-                    None => Ok(None),
-                }
-            },
-        )
+        crate::observe_db_operation("usage_upsert", self.database_pool_summary(), async {
+            match &self.usage_writer {
+                Some(repository) => repository.upsert(usage).await.map(Some),
+                None => Ok(None),
+            }
+        })
         .await
     }
 
-    pub(crate) async fn upsert_first_byte_usage(
+    pub async fn upsert_first_byte_usage(
         &self,
         usage: UpsertUsageRecord,
     ) -> Result<(), DataLayerError> {
-        crate::request_diagnostics::observe_db_operation(
+        crate::observe_db_operation(
             "usage_first_byte_upsert",
             self.database_pool_summary(),
             async {
@@ -1277,14 +1266,14 @@ impl GatewayDataState {
         .await
     }
 
-    pub(crate) async fn upsert_first_byte_usage_many(
+    pub async fn upsert_first_byte_usage_many(
         &self,
         usages: Vec<UpsertUsageRecord>,
     ) -> Result<(), DataLayerError> {
         if usages.is_empty() {
             return Ok(());
         }
-        crate::request_diagnostics::observe_db_operation(
+        crate::observe_db_operation(
             "usage_first_byte_upsert_batch",
             self.database_pool_summary(),
             async {
@@ -1297,14 +1286,14 @@ impl GatewayDataState {
         .await
     }
 
-    pub(crate) async fn upsert_pending_usage_many(
+    pub async fn upsert_pending_usage_many(
         &self,
         usages: Vec<UpsertUsageRecord>,
     ) -> Result<(), DataLayerError> {
         if usages.is_empty() {
             return Ok(());
         }
-        crate::request_diagnostics::observe_db_operation(
+        crate::observe_db_operation(
             "usage_pending_upsert_batch",
             self.database_pool_summary(),
             async {
@@ -1318,7 +1307,7 @@ impl GatewayDataState {
     }
 
     #[allow(dead_code)]
-    pub(crate) async fn rebuild_api_key_usage_stats(&self) -> Result<u64, DataLayerError> {
+    pub async fn rebuild_api_key_usage_stats(&self) -> Result<u64, DataLayerError> {
         match &self.usage_writer {
             Some(repository) => repository.rebuild_api_key_usage_stats().await,
             None => Ok(0),
@@ -1326,14 +1315,14 @@ impl GatewayDataState {
     }
 
     #[allow(dead_code)]
-    pub(crate) async fn rebuild_provider_api_key_usage_stats(&self) -> Result<u64, DataLayerError> {
+    pub async fn rebuild_provider_api_key_usage_stats(&self) -> Result<u64, DataLayerError> {
         match &self.usage_writer {
             Some(repository) => repository.rebuild_provider_api_key_usage_stats().await,
             None => Ok(0),
         }
     }
 
-    pub(crate) async fn flush_usage_counter_deltas(
+    pub async fn flush_usage_counter_deltas(
         &self,
         batch_size: usize,
     ) -> Result<UsageCounterFlushSummary, DataLayerError> {
@@ -1343,7 +1332,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn cleanup_processed_usage_counter_deltas(
+    pub async fn cleanup_processed_usage_counter_deltas(
         &self,
         cutoff_unix_secs: u64,
         batch_size: usize,
@@ -1358,7 +1347,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn cleanup_stale_pending_requests(
+    pub async fn cleanup_stale_pending_requests(
         &self,
         cutoff_unix_secs: u64,
         now_unix_secs: u64,
@@ -1380,7 +1369,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn cleanup_usage(
+    pub async fn cleanup_usage(
         &self,
         window: &UsageCleanupWindow,
         batch_size: usize,
@@ -1398,7 +1387,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn preview_usage_cleanup(
+    pub async fn preview_usage_cleanup(
         &self,
         window: &UsageCleanupWindow,
         targets: UsageCleanupTargets,
@@ -1417,7 +1406,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn find_request_usage_by_request_id(
+    pub async fn find_request_usage_by_request_id(
         &self,
         request_id: &str,
     ) -> Result<Option<StoredRequestUsageAudit>, DataLayerError> {
@@ -1427,7 +1416,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn find_request_usage_by_request_id_shallow(
+    pub async fn find_request_usage_by_request_id_shallow(
         &self,
         request_id: &str,
     ) -> Result<Option<StoredRequestUsageAudit>, DataLayerError> {
@@ -1437,7 +1426,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn find_request_usage_by_id(
+    pub async fn find_request_usage_by_id(
         &self,
         usage_id: &str,
     ) -> Result<Option<StoredRequestUsageAudit>, DataLayerError> {
@@ -1448,7 +1437,7 @@ impl GatewayDataState {
     }
 
     /// Loads one usage row and only the body side the raw body route renders.
-    pub(crate) async fn find_request_usage_body_by_id(
+    pub async fn find_request_usage_body_by_id(
         &self,
         usage_id: &str,
         field: aether_data_contracts::repository::usage::UsageBodyField,
@@ -1459,7 +1448,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_request_usage_by_ids(
+    pub async fn list_request_usage_by_ids(
         &self,
         usage_ids: &[String],
     ) -> Result<Vec<StoredRequestUsageAudit>, DataLayerError> {
@@ -1469,7 +1458,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_usage_audits(
+    pub async fn list_usage_audits(
         &self,
         query: &UsageAuditListQuery,
     ) -> Result<Vec<StoredRequestUsageAudit>, DataLayerError> {
@@ -1479,7 +1468,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn count_usage_audits(
+    pub async fn count_usage_audits(
         &self,
         query: &UsageAuditListQuery,
     ) -> Result<u64, DataLayerError> {
@@ -1489,7 +1478,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_usage_audits_by_keyword_search(
+    pub async fn list_usage_audits_by_keyword_search(
         &self,
         query: &aether_data_contracts::repository::usage::UsageAuditKeywordSearchQuery,
     ) -> Result<Vec<StoredRequestUsageAudit>, DataLayerError> {
@@ -1499,7 +1488,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn count_usage_audits_by_keyword_search(
+    pub async fn count_usage_audits_by_keyword_search(
         &self,
         query: &aether_data_contracts::repository::usage::UsageAuditKeywordSearchQuery,
     ) -> Result<u64, DataLayerError> {
@@ -1509,7 +1498,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn aggregate_usage_audits(
+    pub async fn aggregate_usage_audits(
         &self,
         query: &aether_data_contracts::repository::usage::UsageAuditAggregationQuery,
     ) -> Result<
@@ -1522,7 +1511,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn query_dashboard_summary(
+    pub async fn query_dashboard_summary(
         &self,
         query: &aether_data_contracts::repository::usage::UsageDashboardAnalyticsQuery,
     ) -> Result<aether_data_contracts::repository::usage::StoredDashboardSummary, DataLayerError>
@@ -1535,7 +1524,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn query_dashboard_analytics(
+    pub async fn query_dashboard_analytics(
         &self,
         query: &aether_data_contracts::repository::usage::UsageDashboardAnalyticsQuery,
     ) -> Result<
@@ -1550,7 +1539,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn query_usage_analytics(
+    pub async fn query_usage_analytics(
         &self,
         query: &aether_data_contracts::repository::usage::UsageAnalyticsQuery,
     ) -> Result<aether_data_contracts::repository::usage::StoredUsageAnalytics, DataLayerError>
@@ -1563,7 +1552,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn summarize_usage_audits(
+    pub async fn summarize_usage_audits(
         &self,
         query: &aether_data_contracts::repository::usage::UsageAuditSummaryQuery,
     ) -> Result<aether_data_contracts::repository::usage::StoredUsageAuditSummary, DataLayerError>
@@ -1576,7 +1565,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn read_usage_counter_health(
+    pub async fn read_usage_counter_health(
         &self,
     ) -> Result<UsageCounterHealthSnapshot, DataLayerError> {
         match &self.usage_reader {
@@ -1585,7 +1574,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn read_usage_counter_pending_health(
+    pub async fn read_usage_counter_pending_health(
         &self,
     ) -> Result<UsageCounterPendingHealthSnapshot, DataLayerError> {
         match &self.usage_reader {
@@ -1594,7 +1583,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn summarize_usage_totals_by_user_ids(
+    pub async fn summarize_usage_totals_by_user_ids(
         &self,
         user_ids: &[String],
     ) -> Result<Vec<aether_data_contracts::repository::usage::StoredUsageUserTotals>, DataLayerError>
@@ -1609,7 +1598,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn summarize_usage_cache_hit_summary(
+    pub async fn summarize_usage_cache_hit_summary(
         &self,
         query: &aether_data_contracts::repository::usage::UsageCacheHitSummaryQuery,
     ) -> Result<aether_data_contracts::repository::usage::StoredUsageCacheHitSummary, DataLayerError>
@@ -1622,7 +1611,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn summarize_usage_settled_cost(
+    pub async fn summarize_usage_settled_cost(
         &self,
         query: &aether_data_contracts::repository::usage::UsageSettledCostSummaryQuery,
     ) -> Result<
@@ -1637,7 +1626,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn summarize_usage_cache_affinity_hit_summary(
+    pub async fn summarize_usage_cache_affinity_hit_summary(
         &self,
         query: &aether_data_contracts::repository::usage::UsageCacheAffinityHitSummaryQuery,
     ) -> Result<
@@ -1654,7 +1643,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_usage_cache_affinity_intervals(
+    pub async fn list_usage_cache_affinity_intervals(
         &self,
         query: &aether_data_contracts::repository::usage::UsageCacheAffinityIntervalQuery,
     ) -> Result<
@@ -1667,7 +1656,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn summarize_dashboard_usage(
+    pub async fn summarize_dashboard_usage(
         &self,
         query: &aether_data_contracts::repository::usage::UsageDashboardSummaryQuery,
     ) -> Result<aether_data_contracts::repository::usage::StoredUsageDashboardSummary, DataLayerError>
@@ -1680,7 +1669,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn summarize_dashboard_stats(
+    pub async fn summarize_dashboard_stats(
         &self,
         query: &aether_data_contracts::repository::usage::UsageDashboardSummaryQuery,
     ) -> Result<
@@ -1696,7 +1685,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_dashboard_daily_breakdown(
+    pub async fn list_dashboard_daily_breakdown(
         &self,
         query: &aether_data_contracts::repository::usage::UsageDashboardDailyBreakdownQuery,
     ) -> Result<
@@ -1709,7 +1698,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn summarize_dashboard_provider_counts(
+    pub async fn summarize_dashboard_provider_counts(
         &self,
         query: &aether_data_contracts::repository::usage::UsageDashboardProviderCountsQuery,
     ) -> Result<
@@ -1722,7 +1711,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn summarize_usage_breakdown(
+    pub async fn summarize_usage_breakdown(
         &self,
         query: &aether_data_contracts::repository::usage::UsageBreakdownSummaryQuery,
     ) -> Result<
@@ -1737,7 +1726,7 @@ impl GatewayDataState {
 
     /// 健康监控时间线条：数据库侧全窗口分桶聚合。
     /// 仓储不可用时返回空结果，调用方降级为"无请求"时间线而不是报错。
-    pub(crate) async fn aggregate_usage_health_timeline(
+    pub async fn aggregate_usage_health_timeline(
         &self,
         query: &aether_data_contracts::repository::usage::UsageHealthTimelineQuery,
     ) -> Result<
@@ -1750,7 +1739,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn count_monitoring_usage_errors(
+    pub async fn count_monitoring_usage_errors(
         &self,
         query: &aether_data_contracts::repository::usage::UsageMonitoringErrorCountQuery,
     ) -> Result<u64, DataLayerError> {
@@ -1760,7 +1749,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_monitoring_usage_errors(
+    pub async fn list_monitoring_usage_errors(
         &self,
         query: &aether_data_contracts::repository::usage::UsageMonitoringErrorListQuery,
     ) -> Result<Vec<StoredRequestUsageAudit>, DataLayerError> {
@@ -1770,7 +1759,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn summarize_usage_error_distribution(
+    pub async fn summarize_usage_error_distribution(
         &self,
         query: &aether_data_contracts::repository::usage::UsageErrorDistributionQuery,
     ) -> Result<
@@ -1783,7 +1772,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn summarize_usage_performance_percentiles(
+    pub async fn summarize_usage_performance_percentiles(
         &self,
         query: &aether_data_contracts::repository::usage::UsagePerformancePercentilesQuery,
     ) -> Result<
@@ -1800,7 +1789,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn summarize_usage_provider_performance(
+    pub async fn summarize_usage_provider_performance(
         &self,
         query: &aether_data_contracts::repository::usage::UsageProviderPerformanceQuery,
     ) -> Result<
@@ -1815,7 +1804,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn summarize_usage_cost_savings(
+    pub async fn summarize_usage_cost_savings(
         &self,
         query: &aether_data_contracts::repository::usage::UsageCostSavingsSummaryQuery,
     ) -> Result<
@@ -1830,7 +1819,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn summarize_usage_time_series(
+    pub async fn summarize_usage_time_series(
         &self,
         query: &aether_data_contracts::repository::usage::UsageTimeSeriesQuery,
     ) -> Result<
@@ -1843,7 +1832,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn summarize_usage_leaderboard(
+    pub async fn summarize_usage_leaderboard(
         &self,
         query: &aether_data_contracts::repository::usage::UsageLeaderboardQuery,
     ) -> Result<
@@ -1856,7 +1845,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn summarize_usage_daily_heatmap(
+    pub async fn summarize_usage_daily_heatmap(
         &self,
         query: &UsageDailyHeatmapQuery,
     ) -> Result<Vec<StoredUsageDailySummary>, DataLayerError> {
@@ -1866,7 +1855,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_recent_usage_audits(
+    pub async fn list_recent_usage_audits(
         &self,
         user_id: Option<&str>,
         limit: usize,
@@ -1877,7 +1866,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn summarize_usage_by_provider_api_key_windows(
+    pub async fn summarize_usage_by_provider_api_key_windows(
         &self,
         requests: &[ProviderApiKeyWindowUsageRequest],
     ) -> Result<Vec<StoredProviderApiKeyWindowUsageSummary>, DataLayerError> {
@@ -1891,7 +1880,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_users_by_ids(
+    pub async fn list_users_by_ids(
         &self,
         user_ids: &[String],
     ) -> Result<Vec<StoredUserSummary>, DataLayerError> {
@@ -1901,7 +1890,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_users_by_username_search(
+    pub async fn list_users_by_username_search(
         &self,
         username_search: &str,
     ) -> Result<Vec<StoredUserSummary>, DataLayerError> {
@@ -1915,16 +1904,14 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_export_users(
-        &self,
-    ) -> Result<Vec<StoredUserExportRow>, DataLayerError> {
+    pub async fn list_export_users(&self) -> Result<Vec<StoredUserExportRow>, DataLayerError> {
         match &self.user_reader {
             Some(repository) => repository.list_export_users().await,
             None => Ok(Vec::new()),
         }
     }
 
-    pub(crate) async fn list_export_users_page(
+    pub async fn list_export_users_page(
         &self,
         query: &aether_data_contracts::repository::users::UserExportListQuery,
     ) -> Result<Vec<StoredUserExportRow>, DataLayerError> {
@@ -1934,7 +1921,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn count_export_users(
+    pub async fn count_export_users(
         &self,
         query: &aether_data_contracts::repository::users::UserExportListQuery,
     ) -> Result<u64, DataLayerError> {
@@ -1944,7 +1931,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn summarize_export_users(
+    pub async fn summarize_export_users(
         &self,
     ) -> Result<aether_data_contracts::repository::users::UserExportSummary, DataLayerError> {
         match &self.user_reader {
@@ -1953,7 +1940,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn find_export_user_by_id(
+    pub async fn find_export_user_by_id(
         &self,
         user_id: &str,
     ) -> Result<Option<StoredUserExportRow>, DataLayerError> {
@@ -1963,7 +1950,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn read_user_feature_settings(
+    pub async fn read_user_feature_settings(
         &self,
         user_id: &str,
     ) -> Result<Option<serde_json::Value>, DataLayerError> {
@@ -1977,7 +1964,7 @@ impl GatewayDataState {
         Ok(None)
     }
 
-    pub(crate) async fn list_non_admin_export_users(
+    pub async fn list_non_admin_export_users(
         &self,
     ) -> Result<Vec<StoredUserExportRow>, DataLayerError> {
         match &self.user_reader {
@@ -1986,7 +1973,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_user_auth_by_ids(
+    pub async fn list_user_auth_by_ids(
         &self,
         user_ids: &[String],
     ) -> Result<Vec<StoredUserAuthRecord>, DataLayerError> {
@@ -1996,7 +1983,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn summarize_provider_usage_since(
+    pub async fn summarize_provider_usage_since(
         &self,
         provider_id: &str,
         since_unix_secs: u64,
@@ -2011,11 +1998,11 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) fn usage_worker_queue(&self) -> Option<std::sync::Arc<dyn RuntimeQueueStore>> {
+    pub fn usage_worker_queue(&self) -> Option<std::sync::Arc<dyn RuntimeQueueStore>> {
         self.usage_worker_queue.clone()
     }
 
-    pub(crate) async fn find_billing_model_context(
+    pub async fn find_billing_model_context(
         &self,
         provider_id: &str,
         provider_api_key_id: Option<&str>,
@@ -2028,7 +2015,7 @@ impl GatewayDataState {
         };
         self.billing_model_context_cache
             .get_or_load(key, || async {
-                crate::request_diagnostics::observe_db_operation(
+                crate::observe_db_operation(
                     "billing_model_context",
                     self.database_pool_summary(),
                     async {
@@ -2054,7 +2041,7 @@ impl GatewayDataState {
             .map_err(|error| error.or_else_load(DataLayerError::TimedOut))
     }
 
-    pub(crate) async fn find_billing_model_context_by_model_id(
+    pub async fn find_billing_model_context_by_model_id(
         &self,
         provider_id: &str,
         provider_api_key_id: Option<&str>,
@@ -2067,7 +2054,7 @@ impl GatewayDataState {
         };
         self.billing_model_context_cache
             .get_or_load(key, || async {
-                crate::request_diagnostics::observe_db_operation(
+                crate::observe_db_operation(
                     "billing_model_context",
                     self.database_pool_summary(),
                     async {
@@ -2096,7 +2083,7 @@ impl GatewayDataState {
         self.billing_model_context_cache.invalidate_all();
     }
 
-    pub(crate) async fn admin_billing_enabled_default_value_exists(
+    pub async fn admin_billing_enabled_default_value_exists(
         &self,
         api_format: &str,
         task_type: &str,
@@ -2118,7 +2105,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn create_admin_billing_rule(
+    pub async fn create_admin_billing_rule(
         &self,
         input: &AdminBillingRuleWriteInput,
     ) -> Result<AdminBillingMutationOutcome<AdminBillingRuleRecord>, DataLayerError> {
@@ -2132,7 +2119,7 @@ impl GatewayDataState {
         result
     }
 
-    pub(crate) async fn list_admin_billing_rules(
+    pub async fn list_admin_billing_rules(
         &self,
         task_type: Option<&str>,
         is_enabled: Option<bool>,
@@ -2149,7 +2136,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn find_admin_billing_rule(
+    pub async fn find_admin_billing_rule(
         &self,
         rule_id: &str,
     ) -> Result<Option<AdminBillingRuleRecord>, DataLayerError> {
@@ -2159,7 +2146,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn update_admin_billing_rule(
+    pub async fn update_admin_billing_rule(
         &self,
         rule_id: &str,
         input: &AdminBillingRuleWriteInput,
@@ -2174,7 +2161,7 @@ impl GatewayDataState {
         result
     }
 
-    pub(crate) async fn create_admin_billing_collector(
+    pub async fn create_admin_billing_collector(
         &self,
         input: &AdminBillingCollectorWriteInput,
     ) -> Result<AdminBillingMutationOutcome<AdminBillingCollectorRecord>, DataLayerError> {
@@ -2188,7 +2175,7 @@ impl GatewayDataState {
         result
     }
 
-    pub(crate) async fn list_admin_billing_collectors(
+    pub async fn list_admin_billing_collectors(
         &self,
         api_format: Option<&str>,
         task_type: Option<&str>,
@@ -2214,7 +2201,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn find_admin_billing_collector(
+    pub async fn find_admin_billing_collector(
         &self,
         collector_id: &str,
     ) -> Result<Option<AdminBillingCollectorRecord>, DataLayerError> {
@@ -2224,7 +2211,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn update_admin_billing_collector(
+    pub async fn update_admin_billing_collector(
         &self,
         collector_id: &str,
         input: &AdminBillingCollectorWriteInput,
@@ -2243,7 +2230,7 @@ impl GatewayDataState {
         result
     }
 
-    pub(crate) async fn apply_admin_billing_preset(
+    pub async fn apply_admin_billing_preset(
         &self,
         preset: &str,
         mode: &str,
@@ -2263,7 +2250,7 @@ impl GatewayDataState {
         result
     }
 
-    pub(crate) async fn find_payment_gateway_config(
+    pub async fn find_payment_gateway_config(
         &self,
         provider: &str,
     ) -> Result<Option<PaymentGatewayConfigRecord>, DataLayerError> {
@@ -2273,7 +2260,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn find_payment_gateway_config_strong(
+    pub async fn find_payment_gateway_config_strong(
         &self,
         provider: &str,
     ) -> Result<Option<PaymentGatewayConfigRecord>, DataLayerError> {
@@ -2287,7 +2274,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn compare_and_swap_payment_gateway_secret(
+    pub async fn compare_and_swap_payment_gateway_secret(
         &self,
         update: &PaymentGatewaySecretCasUpdate,
     ) -> Result<bool, DataLayerError> {
@@ -2301,7 +2288,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn compare_and_swap_payment_gateway_config(
+    pub async fn compare_and_swap_payment_gateway_config(
         &self,
         input: &PaymentGatewayConfigCasWriteInput,
     ) -> Result<AdminBillingMutationOutcome<PaymentGatewayConfigRecord>, DataLayerError> {
@@ -2315,7 +2302,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_provider_expenses(
+    pub async fn list_provider_expenses(
         &self,
         query: &ProviderExpenseQuery,
     ) -> Result<Option<ProviderExpensePage>, DataLayerError> {
@@ -2324,7 +2311,7 @@ impl GatewayDataState {
             None => Ok(None),
         }
     }
-    pub(crate) async fn create_provider_expense(
+    pub async fn create_provider_expense(
         &self,
         input: &ProviderExpenseInput,
     ) -> Result<AdminBillingMutationOutcome<ProviderExpenseRecord>, DataLayerError> {
@@ -2333,7 +2320,7 @@ impl GatewayDataState {
             None => Ok(AdminBillingMutationOutcome::Unavailable),
         }
     }
-    pub(crate) async fn void_provider_expense(
+    pub async fn void_provider_expense(
         &self,
         id: &str,
         operator: Option<&str>,
@@ -2344,7 +2331,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_billing_plans(
+    pub async fn list_billing_plans(
         &self,
         include_disabled: bool,
     ) -> Result<Option<Vec<BillingPlanRecord>>, DataLayerError> {
@@ -2354,7 +2341,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn find_billing_plan(
+    pub async fn find_billing_plan(
         &self,
         plan_id: &str,
     ) -> Result<Option<BillingPlanRecord>, DataLayerError> {
@@ -2364,7 +2351,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn create_billing_plan(
+    pub async fn create_billing_plan(
         &self,
         input: &BillingPlanWriteInput,
     ) -> Result<AdminBillingMutationOutcome<BillingPlanRecord>, DataLayerError> {
@@ -2374,7 +2361,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn update_billing_plan(
+    pub async fn update_billing_plan(
         &self,
         plan_id: &str,
         input: &BillingPlanWriteInput,
@@ -2385,7 +2372,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn set_billing_plan_enabled(
+    pub async fn set_billing_plan_enabled(
         &self,
         plan_id: &str,
         enabled: bool,
@@ -2396,7 +2383,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn delete_billing_plan(
+    pub async fn delete_billing_plan(
         &self,
         plan_id: &str,
     ) -> Result<AdminBillingMutationOutcome<()>, DataLayerError> {
@@ -2406,7 +2393,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_user_plan_entitlements(
+    pub async fn list_user_plan_entitlements(
         &self,
         user_id: &str,
     ) -> Result<Option<Vec<UserPlanEntitlementRecord>>, DataLayerError> {
@@ -2416,7 +2403,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_user_plan_entitlements_with_history(
+    pub async fn list_user_plan_entitlements_with_history(
         &self,
         user_id: &str,
         include_inactive: bool,
@@ -2431,7 +2418,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn revoke_user_plan_entitlement(
+    pub async fn revoke_user_plan_entitlement(
         &self,
         user_id: &str,
         entitlement_id: &str,
@@ -2446,7 +2433,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn find_user_daily_quota_availability(
+    pub async fn find_user_daily_quota_availability(
         &self,
         user_id: &str,
     ) -> Result<Option<UserDailyQuotaAvailabilityRecord>, DataLayerError> {
@@ -2456,7 +2443,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn read_request_candidate_trace(
+    pub async fn read_request_candidate_trace(
         &self,
         request_id: &str,
         attempted_only: bool,
@@ -2464,7 +2451,7 @@ impl GatewayDataState {
         read_request_candidate_trace(self, request_id, attempted_only).await
     }
 
-    pub(crate) async fn read_decision_trace(
+    pub async fn read_decision_trace(
         &self,
         request_id: &str,
         attempted_only: bool,
@@ -2472,14 +2459,14 @@ impl GatewayDataState {
         read_decision_trace(self, request_id, attempted_only).await
     }
 
-    pub(crate) async fn read_request_usage_audit(
+    pub async fn read_request_usage_audit(
         &self,
         request_id: &str,
     ) -> Result<Option<StoredRequestUsageAudit>, DataLayerError> {
         self.find_request_usage_by_request_id(request_id).await
     }
 
-    pub(crate) async fn read_request_usage_audit_shallow(
+    pub async fn read_request_usage_audit_shallow(
         &self,
         request_id: &str,
     ) -> Result<Option<StoredRequestUsageAudit>, DataLayerError> {
@@ -2487,7 +2474,7 @@ impl GatewayDataState {
             .await
     }
 
-    pub(crate) async fn read_request_audit_bundle(
+    pub async fn read_request_audit_bundle(
         &self,
         request_id: &str,
         attempted_only: bool,
@@ -2503,7 +2490,7 @@ impl GatewayDataState {
     }
 
     #[allow(dead_code)]
-    pub(crate) async fn read_provider_transport_snapshot(
+    pub async fn read_provider_transport_snapshot(
         &self,
         provider_id: &str,
         endpoint_id: &str,
@@ -2512,7 +2499,7 @@ impl GatewayDataState {
         read_provider_transport_snapshot(self, provider_id, endpoint_id, key_id).await
     }
 
-    pub(crate) async fn find_background_task_run(
+    pub async fn find_background_task_run(
         &self,
         run_id: &str,
     ) -> Result<Option<StoredBackgroundTaskRun>, DataLayerError> {
@@ -2522,7 +2509,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_background_task_runs(
+    pub async fn list_background_task_runs(
         &self,
         query: &BackgroundTaskListQuery,
     ) -> Result<StoredBackgroundTaskRunPage, DataLayerError> {
@@ -2532,7 +2519,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_background_task_events(
+    pub async fn list_background_task_events(
         &self,
         run_id: &str,
         offset: usize,
@@ -2544,7 +2531,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn summarize_background_task_runs(
+    pub async fn summarize_background_task_runs(
         &self,
     ) -> Result<BackgroundTaskSummary, DataLayerError> {
         match &self.background_task_reader {
@@ -2553,7 +2540,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn upsert_background_task_run(
+    pub async fn upsert_background_task_run(
         &self,
         run: UpsertBackgroundTaskRun,
     ) -> Result<Option<StoredBackgroundTaskRun>, DataLayerError> {
@@ -2563,7 +2550,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn update_background_task_run_progress(
+    pub async fn update_background_task_run_progress(
         &self,
         update: UpdateBackgroundTaskRunProgress,
     ) -> Result<bool, DataLayerError> {
@@ -2573,7 +2560,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn request_cancel_background_task_run(
+    pub async fn request_cancel_background_task_run(
         &self,
         run_id: &str,
         updated_at_unix_secs: u64,
@@ -2588,7 +2575,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn upsert_background_task_event(
+    pub async fn upsert_background_task_event(
         &self,
         event: UpsertBackgroundTaskEvent,
     ) -> Result<Option<StoredBackgroundTaskEvent>, DataLayerError> {

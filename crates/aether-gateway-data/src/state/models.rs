@@ -9,68 +9,53 @@ use super::{
 };
 
 impl GatewayDataState {
-    pub(crate) async fn list_minimal_candidate_selection_rows(
+    pub async fn list_minimal_candidate_selection_rows(
         &self,
         api_format: &str,
         global_model_name: &str,
     ) -> Result<Vec<StoredMinimalCandidateSelectionRow>, DataLayerError> {
-        crate::request_diagnostics::observe_db_operation(
-            "candidate_selection",
-            self.database_pool_summary(),
-            async {
-                match &self.minimal_candidate_selection_reader {
-                    Some(repository) => {
-                        repository
-                            .list_for_exact_api_format_and_global_model(
-                                api_format,
-                                global_model_name,
-                            )
-                            .await
-                    }
-                    None => Ok(Vec::new()),
+        crate::observe_db_operation("candidate_selection", self.database_pool_summary(), async {
+            match &self.minimal_candidate_selection_reader {
+                Some(repository) => {
+                    repository
+                        .list_for_exact_api_format_and_global_model(api_format, global_model_name)
+                        .await
                 }
-            },
-        )
+                None => Ok(Vec::new()),
+            }
+        })
         .await
     }
 
-    pub(crate) async fn list_minimal_candidate_selection_rows_for_api_format(
+    pub async fn list_minimal_candidate_selection_rows_for_api_format(
         &self,
         api_format: &str,
     ) -> Result<Vec<StoredMinimalCandidateSelectionRow>, DataLayerError> {
-        crate::request_diagnostics::observe_db_operation(
-            "candidate_selection",
-            self.database_pool_summary(),
-            async {
-                match &self.minimal_candidate_selection_reader {
-                    Some(repository) => repository.list_for_exact_api_format(api_format).await,
-                    None => Ok(Vec::new()),
-                }
-            },
-        )
+        crate::observe_db_operation("candidate_selection", self.database_pool_summary(), async {
+            match &self.minimal_candidate_selection_reader {
+                Some(repository) => repository.list_for_exact_api_format(api_format).await,
+                None => Ok(Vec::new()),
+            }
+        })
         .await
     }
 
     /// One shared version of a format's rows, handed out as a handle so the
     /// caller's pages all answer from the rows it started with.
-    pub(crate) async fn pin_minimal_candidate_selection_rows_for_api_format(
+    pub async fn pin_minimal_candidate_selection_rows_for_api_format(
         &self,
         api_format: &str,
     ) -> Result<std::sync::Arc<Vec<StoredMinimalCandidateSelectionRow>>, DataLayerError> {
-        crate::request_diagnostics::observe_db_operation(
-            "candidate_selection",
-            self.database_pool_summary(),
-            async {
-                match &self.minimal_candidate_selection_reader {
-                    Some(repository) => repository.pin_api_format_rows(api_format).await,
-                    None => Ok(std::sync::Arc::new(Vec::new())),
-                }
-            },
-        )
+        crate::observe_db_operation("candidate_selection", self.database_pool_summary(), async {
+            match &self.minimal_candidate_selection_reader {
+                Some(repository) => repository.pin_api_format_rows(api_format).await,
+                None => Ok(std::sync::Arc::new(Vec::new())),
+            }
+        })
         .await
     }
 
-    pub(crate) async fn list_pool_key_candidate_rows_for_group(
+    pub async fn list_pool_key_candidate_rows_for_group(
         &self,
         query: &StoredPoolKeyCandidateRowsQuery,
     ) -> Result<Vec<StoredMinimalCandidateSelectionRow>, DataLayerError> {
@@ -80,7 +65,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_pool_key_candidate_rows_for_group_key_ids(
+    pub async fn list_pool_key_candidate_rows_for_group_key_ids(
         &self,
         query: &StoredPoolKeyCandidateRowsByKeyIdsQuery,
     ) -> Result<Vec<StoredMinimalCandidateSelectionRow>, DataLayerError> {
@@ -90,7 +75,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_public_global_models(
+    pub async fn list_public_global_models(
         &self,
         query: &PublicGlobalModelQuery,
     ) -> Result<StoredPublicGlobalModelPage, DataLayerError> {
@@ -103,7 +88,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn get_public_global_model_by_name(
+    pub async fn get_public_global_model_by_name(
         &self,
         model_name: &str,
     ) -> Result<Option<StoredPublicGlobalModel>, DataLayerError> {
@@ -113,7 +98,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_public_catalog_models(
+    pub async fn list_public_catalog_models(
         &self,
         query: &PublicCatalogModelListQuery,
     ) -> Result<Vec<StoredPublicCatalogModel>, DataLayerError> {
@@ -123,7 +108,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_admin_provider_models(
+    pub async fn list_admin_provider_models(
         &self,
         query: &AdminProviderModelListQuery,
     ) -> Result<Vec<StoredAdminProviderModel>, DataLayerError> {
@@ -133,7 +118,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_admin_global_models(
+    pub async fn list_admin_global_models(
         &self,
         query: &AdminGlobalModelListQuery,
     ) -> Result<StoredAdminGlobalModelPage, DataLayerError> {
@@ -146,7 +131,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn get_admin_provider_model(
+    pub async fn get_admin_provider_model(
         &self,
         provider_id: &str,
         model_id: &str,
@@ -161,7 +146,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_admin_provider_available_source_models(
+    pub async fn list_admin_provider_available_source_models(
         &self,
         provider_id: &str,
     ) -> Result<Vec<StoredAdminProviderModel>, DataLayerError> {
@@ -175,7 +160,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn get_admin_global_model_by_id(
+    pub async fn get_admin_global_model_by_id(
         &self,
         global_model_id: &str,
     ) -> Result<Option<StoredAdminGlobalModel>, DataLayerError> {
@@ -189,7 +174,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn get_admin_global_model_by_name(
+    pub async fn get_admin_global_model_by_name(
         &self,
         model_name: &str,
     ) -> Result<Option<StoredAdminGlobalModel>, DataLayerError> {
@@ -199,7 +184,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_admin_provider_models_by_global_model_id(
+    pub async fn list_admin_provider_models_by_global_model_id(
         &self,
         global_model_id: &str,
     ) -> Result<Vec<StoredAdminProviderModel>, DataLayerError> {
@@ -213,7 +198,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn create_admin_provider_model(
+    pub async fn create_admin_provider_model(
         &self,
         record: &UpsertAdminProviderModelRecord,
     ) -> Result<Option<StoredAdminProviderModel>, DataLayerError> {
@@ -227,7 +212,7 @@ impl GatewayDataState {
         result
     }
 
-    pub(crate) async fn update_admin_provider_model(
+    pub async fn update_admin_provider_model(
         &self,
         record: &UpsertAdminProviderModelRecord,
     ) -> Result<Option<StoredAdminProviderModel>, DataLayerError> {
@@ -241,7 +226,7 @@ impl GatewayDataState {
         result
     }
 
-    pub(crate) async fn delete_admin_provider_model(
+    pub async fn delete_admin_provider_model(
         &self,
         provider_id: &str,
         model_id: &str,
@@ -260,7 +245,7 @@ impl GatewayDataState {
         result
     }
 
-    pub(crate) async fn create_admin_global_model(
+    pub async fn create_admin_global_model(
         &self,
         record: &CreateAdminGlobalModelRecord,
     ) -> Result<Option<StoredAdminGlobalModel>, DataLayerError> {
@@ -274,7 +259,7 @@ impl GatewayDataState {
         result
     }
 
-    pub(crate) async fn update_admin_global_model(
+    pub async fn update_admin_global_model(
         &self,
         record: &UpdateAdminGlobalModelRecord,
     ) -> Result<Option<StoredAdminGlobalModel>, DataLayerError> {
@@ -288,7 +273,7 @@ impl GatewayDataState {
         result
     }
 
-    pub(crate) async fn delete_admin_global_model(
+    pub async fn delete_admin_global_model(
         &self,
         global_model_id: &str,
     ) -> Result<bool, DataLayerError> {
@@ -302,7 +287,7 @@ impl GatewayDataState {
         result
     }
 
-    pub(crate) async fn list_provider_model_stats(
+    pub async fn list_provider_model_stats(
         &self,
         provider_ids: &[String],
     ) -> Result<Vec<StoredProviderModelStats>, DataLayerError> {
@@ -312,7 +297,7 @@ impl GatewayDataState {
         }
     }
 
-    pub(crate) async fn list_active_global_model_ids_by_provider_ids(
+    pub async fn list_active_global_model_ids_by_provider_ids(
         &self,
         provider_ids: &[String],
     ) -> Result<Vec<StoredProviderActiveGlobalModel>, DataLayerError> {

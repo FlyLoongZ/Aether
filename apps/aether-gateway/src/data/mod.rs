@@ -1,18 +1,15 @@
-/// Local alias for the repository-layer auth snapshot type.
-///
-/// Kept as a module so call sites can keep using `crate::data::auth::…`
-/// without owning a separate one-line file.
-pub(crate) mod auth {
-    pub(crate) use aether_data_contracts::repository::auth::ResolvedAuthApiKeySnapshot as GatewayAuthApiKeySnapshot;
-}
-pub(crate) mod candidate_selection;
-pub(crate) mod candidates;
-mod config;
-pub(crate) mod decision_trace;
-pub(crate) mod state;
+//! Gateway data layer.
+//!
+//! The implementation lives in `aether_gateway_data`; re-exported here so the
+//! rest of the gateway keeps using `crate::data::…` paths unchanged. The module
+//! names are re-exported as modules (not flattened) because call sites are
+//! written as `crate::data::auth::…`, `crate::data::candidate_selection::…`, and
+//! so on.
+
+pub use aether_gateway_data::GatewayDataConfig;
+pub(crate) use aether_gateway_data::{
+    auth, candidate_selection, candidates, decision_trace, state, GatewayDataState,
+};
 
 #[cfg(test)]
 mod tests;
-
-pub use config::GatewayDataConfig;
-pub(crate) use state::GatewayDataState;

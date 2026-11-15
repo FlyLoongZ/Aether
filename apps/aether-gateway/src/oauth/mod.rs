@@ -1,3 +1,4 @@
+mod gateway_ports;
 mod http_executor;
 mod identity_repo;
 mod proxy;

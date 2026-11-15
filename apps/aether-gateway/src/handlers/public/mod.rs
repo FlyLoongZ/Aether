@@ -3,9 +3,7 @@ mod catalog_helpers;
 mod support;
 mod system_modules_helpers;
 
-pub(crate) use self::ai_public::{
-    ai_public_local_requires_buffered_body, maybe_build_local_ai_public_response,
-};
+pub(crate) use self::ai_public::maybe_build_local_ai_public_response;
 pub(crate) use self::catalog_helpers::{
     admin_requested_force_stream, api_format_display_name, build_api_format_health_monitor_payload,
     build_model_health_monitor_payload, build_provider_health_monitor_payload,
@@ -25,7 +23,6 @@ pub(crate) use self::system_modules_helpers::{
 #[cfg(test)]
 pub(crate) use self::support::filter_eligible_model_rows;
 pub(crate) use self::support::{
-    build_unhandled_public_support_response, enforce_admin_auth_ip_rate_limit,
-    matches_model_mapping_for_models, maybe_build_local_admin_announcements_response,
-    maybe_build_local_public_support_response,
+    enforce_admin_auth_ip_rate_limit, matches_model_mapping_for_models,
+    maybe_build_local_admin_announcements_response, maybe_build_local_public_support_response,
 };

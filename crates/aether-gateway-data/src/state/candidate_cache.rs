@@ -20,27 +20,15 @@ const CANDIDATE_CACHE_TTL: Duration = Duration::from_secs(5);
 /// derived from the format snapshot (see [`CachedMinimalCandidateSelectionReadRepository`]).
 const CANDIDATE_POOL_ROWS_CAPACITY_BYTES: usize = 4 * 1024 * 1024;
 const CANDIDATE_CACHE_MAX_INFLIGHT: usize = 4096;
-#[cfg(not(test))]
+#[cfg(all(not(test), not(feature = "testkit")))]
 const CANDIDATE_CACHE_LOAD_TIMEOUT: Duration = Duration::from_secs(10);
-#[cfg(test)]
+#[cfg(any(test, feature = "testkit"))]
 const CANDIDATE_CACHE_LOAD_TIMEOUT: Duration = Duration::from_millis(50);
 
 /// Every candidate row one api format can serve, as one immutable version.
-///
-/// The planner asks the same table five different ways — all rows, one page of
-/// them, one global model, one requested model, one page of that — and each
-/// shape used to be its own cache entry with its own five-second window. Two
-/// consequences: a first read paid one query per shape (a single request could
-/// do three), and after one configuration change the shapes could disagree
-/// about which version they were serving.
-///
-/// One load now produces one version, and every shape is answered from it in
-/// memory. The rows arrive already filtered by the query's own policy — which
-/// providers, endpoints and credentials may serve this format is decided by the
-/// repository, not here — so this cache only re-arranges them.
-///
-/// Order is the same one `list_for_exact_api_format_page` used to ask the
-/// database for, applied once at load time instead of once per page.
+/// All five planner query shapes are answered from this one load, so a first
+/// read costs one query, not one per shape, and no two shapes can disagree about
+/// the version they serve. Rows arrive already filtered by repository policy.
 struct CandidateFormatRows {
     rows: Arc<Vec<StoredMinimalCandidateSelectionRow>>,
 }
@@ -70,11 +58,9 @@ impl CandidateFormatRows {
     }
 
     /// The rows a request naming `requested_model_name` may consider.
-    ///
-    /// This is the same predicate the planner applies to the rows it receives,
-    /// so answering here changes nothing about the result — but a page of this
-    /// shape has to be cut from the filtered stream, or the caller's offsets
-    /// would address rows it never sees.
+    /// Same predicate the planner applies, so the result is unchanged. A page of
+    /// this shape is cut from the filtered stream, or the caller's offsets would
+    /// address rows it never sees.
     fn by_requested_model(
         &self,
         requested_model_name: &str,
@@ -105,11 +91,9 @@ impl CacheWeight for CandidateFormatRows {
 }
 
 /// One window of pool-key rows.
-///
-/// These stay on a keyed cache: their order comes from `pak.last_used_at` and
-/// from `md5(seed || key id)` on the database side, and
-/// `StoredMinimalCandidateSelectionRow` carries neither, so the format snapshot
-/// cannot reproduce them.
+/// They stay on a keyed cache: their order comes from `pak.last_used_at` and
+/// `md5(seed || key id)` on the database side, and
+/// `StoredMinimalCandidateSelectionRow` carries neither.
 #[derive(Debug, Clone)]
 struct CandidatePoolRows(Vec<StoredMinimalCandidateSelectionRow>);
 
@@ -239,12 +223,9 @@ impl CachedMinimalCandidateSelectionReadRepository {
 }
 
 /// Dedupes and orders one format's rows.
-///
 /// The repository concatenates one query per storage alias, so the same
-/// `(endpoint, key, model)` triple can arrive more than once; the first
-/// occurrence wins, exactly as the per-page query did. The order is the one the
-/// page query asked the database for, so a page cut here matches a page cut
-/// there.
+/// `(endpoint, key, model)` triple can arrive twice; the first occurrence wins.
+/// The order is the one the page query asked for, so a page cut here matches.
 fn normalize_rows(
     rows: Vec<StoredMinimalCandidateSelectionRow>,
 ) -> Vec<StoredMinimalCandidateSelectionRow> {
@@ -476,7 +457,7 @@ impl From<&StoredPoolKeyCandidateOrder> for CandidatePoolOrderKey {
 }
 
 fn normalize_api_format_key(api_format: &str) -> String {
-    crate::ai_serving::normalize_api_format_alias(api_format.trim())
+    aether_ai_formats::normalize_api_format_alias(api_format.trim())
 }
 
 #[cfg(test)]
@@ -694,8 +675,7 @@ mod tests {
         assert_eq!(inner.calls(), 2);
     }
 
-    /// The whole point of the version: every query shape of one format, one
-    /// load.
+    /// Every query shape of one format is answered from one load.
     #[tokio::test]
     async fn every_shape_of_one_format_is_answered_from_one_load() {
         let inner = Arc::new(StubCandidateSelectionRepository::with_rows(

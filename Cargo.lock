@@ -292,6 +292,7 @@ dependencies = [
  "aether-data-postgres",
  "aether-dispatch-core",
  "aether-gateway-control",
+ "aether-gateway-data",
  "aether-gateway-execution",
  "aether-gateway-frontdoor",
  "aether-gateway-workers",
@@ -370,6 +371,37 @@ name = "aether-gateway-control"
 version = "0.1.0"
 dependencies = [
  "http",
+]
+
+[[package]]
+name = "aether-gateway-data"
+version = "0.1.0"
+dependencies = [
+ "aether-ai-formats",
+ "aether-billing",
+ "aether-cache",
+ "aether-contracts",
+ "aether-data",
+ "aether-data-contracts",
+ "aether-data-memory",
+ "aether-provider-transport",
+ "aether-routing-core",
+ "aether-runtime-state",
+ "aether-scheduler-core",
+ "aether-usage-runtime",
+ "async-trait",
+ "chrono",
+ "chrono-tz",
+ "futures-util",
+ "hex",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "sqlx",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "uuid",
 ]
 
 [[package]]
@@ -620,6 +652,7 @@ dependencies = [
  "aether-cache",
  "aether-contracts",
  "aether-data-contracts",
+ "aether-routing-core",
  "aether-wallet",
  "async-trait",
  "chrono",
@@ -683,6 +716,7 @@ dependencies = [
  "aether-data-contracts",
  "aether-data-memory",
  "aether-runtime-state",
+ "aether-scheduler-core",
  "async-trait",
  "base64 0.23.1",
  "futures-util",

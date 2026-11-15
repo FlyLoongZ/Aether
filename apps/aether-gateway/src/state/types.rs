@@ -17,13 +17,9 @@ impl LocalProviderDeleteTaskState {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) enum LocalMutationOutcome<T> {
-    Applied(T),
-    NotFound,
-    Invalid(String),
-    Unavailable,
-}
+/// Re-exported from `aether-gateway-data`: every local mutation path needs this
+/// shape, including data-layer code that must not depend on the gateway binary.
+pub(crate) use aether_gateway_data::LocalMutationOutcome;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct LocalExecutionRuntimeMissDiagnostic {

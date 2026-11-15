@@ -21,7 +21,7 @@ use aether_routing_core::RoutingGroupConfig;
 use super::{GatewayDataConfig, GatewayDataState};
 
 impl GatewayDataState {
-    pub(crate) fn with_openai_chat_pressure_repositories_for_testkit<T, U, V>(
+    pub fn with_openai_chat_pressure_repositories_for_testkit<T, U, V>(
         auth_api_key_repository: Arc<dyn AuthApiKeyReadRepository>,
         candidate_selection_repository: Arc<dyn MinimalCandidateSelectionReadRepository>,
         provider_catalog_repository: Arc<U>,

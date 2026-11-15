@@ -1,0 +1,43 @@
+[package]
+name = "aether-gateway-data"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Gateway data-layer facade: repository wiring, caches, and request-scoped data state"
+publish = false
+
+[dependencies]
+aether-ai-formats.workspace = true
+aether-cache.workspace = true
+aether-contracts.workspace = true
+aether-data-contracts.workspace = true
+aether-data.workspace = true
+aether-provider-transport.workspace = true
+aether-billing.workspace = true
+aether-runtime-state.workspace = true
+aether-scheduler-core.workspace = true
+aether-data-memory = { workspace = true, optional = true }
+aether-routing-core = { workspace = true, optional = true }
+aether-usage-runtime.workspace = true
+async-trait.workspace = true
+chrono.workspace = true
+chrono-tz.workspace = true
+futures-util.workspace = true
+hex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sqlx = { workspace = true, features = ["postgres", "chrono"] }
+sha2.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+
+[features]
+# Test fixtures for GatewayDataState; enabled by the gateway testkit feature.
+testkit = ["dep:aether-data-memory", "dep:aether-routing-core"]
+
+[dev-dependencies]
+aether-data-memory.workspace = true
+aether-routing-core.workspace = true

@@ -3,7 +3,7 @@ use aether_data::DataLayerError;
 
 use super::GatewayDataState;
 
-pub(crate) use aether_data::backend::{
+pub use aether_data::backend::{
     ReferralAdminOverviewStats, ReferralAdminStats, ReferralReconciliationSummary,
     ReferralRefundPreview, ReferralRelationshipListQuery, ReferralRelationshipRecord,
     ReferralRewardConfig, ReferralRewardDetail, ReferralRewardListQuery, ReferralRewardRecord,
@@ -14,22 +14,22 @@ pub(crate) use aether_data::backend::{
 ///
 /// 这些字段会在数据层注册事务里一次性消费；用结构体承载后，`unlimited`
 /// 这类同类型布尔/字符串参数不再依赖位置区分。
-pub(crate) struct LocalAuthRegistration<'a> {
-    pub(crate) email: Option<String>,
-    pub(crate) email_verified: bool,
-    pub(crate) username: String,
-    pub(crate) password_hash: String,
-    pub(crate) initial_gift_usd: f64,
-    pub(crate) unlimited: bool,
-    pub(crate) invite_code: Option<&'a str>,
-    pub(crate) source: Option<serde_json::Value>,
-    pub(crate) config: Option<ReferralRewardConfig>,
-    pub(crate) privacy_version: Option<&'a str>,
-    pub(crate) default_group_id: Option<&'a str>,
+pub struct LocalAuthRegistration<'a> {
+    pub email: Option<String>,
+    pub email_verified: bool,
+    pub username: String,
+    pub password_hash: String,
+    pub initial_gift_usd: f64,
+    pub unlimited: bool,
+    pub invite_code: Option<&'a str>,
+    pub source: Option<serde_json::Value>,
+    pub config: Option<ReferralRewardConfig>,
+    pub privacy_version: Option<&'a str>,
+    pub default_group_id: Option<&'a str>,
 }
 
 impl GatewayDataState {
-    pub(crate) async fn register_local_auth_user_with_referral(
+    pub async fn register_local_auth_user_with_referral(
         &self,
         input: LocalAuthRegistration<'_>,
     ) -> Result<
@@ -56,21 +56,21 @@ impl GatewayDataState {
             )
             .await
     }
-    pub(crate) async fn update_referral_settings(
+    pub async fn update_referral_settings(
         &self,
         values: serde_json::Map<String, serde_json::Value>,
     ) -> Result<(), DataLayerError> {
         self.referrals().update_referral_settings(values).await
     }
 
-    pub(crate) async fn validate_referral_invite_code(
+    pub async fn validate_referral_invite_code(
         &self,
         code: Option<&str>,
     ) -> Result<(), DataLayerError> {
         self.referrals().validate_referral_invite_code(code).await
     }
 
-    pub(crate) async fn settle_paid_order_referral_rewards(
+    pub async fn settle_paid_order_referral_rewards(
         &self,
         order_id: &str,
     ) -> Result<Vec<ReferralRewardRecord>, DataLayerError> {
@@ -79,7 +79,7 @@ impl GatewayDataState {
             .await
     }
 
-    pub(crate) async fn settle_registration_referral_rewards(
+    pub async fn settle_registration_referral_rewards(
         &self,
         user_id: &str,
     ) -> Result<Vec<ReferralRewardRecord>, DataLayerError> {
@@ -88,7 +88,7 @@ impl GatewayDataState {
             .await
     }
 
-    pub(crate) async fn referral_refund_preview(
+    pub async fn referral_refund_preview(
         &self,
         order_id: &str,
         amount: f64,
@@ -98,7 +98,7 @@ impl GatewayDataState {
             .await
     }
 
-    pub(crate) async fn referral_order_reversal_summary(
+    pub async fn referral_order_reversal_summary(
         &self,
         order_id: &str,
     ) -> Result<aether_data::backend::ReferralReversalSummary, DataLayerError> {
@@ -111,11 +111,11 @@ impl GatewayDataState {
         ReferralDataState::new(self.backends.as_ref())
     }
 
-    pub(crate) fn has_referral_data_backend(&self) -> bool {
+    pub fn has_referral_data_backend(&self) -> bool {
         self.referrals().has_referral_data_backend()
     }
 
-    pub(crate) async fn record_user_privacy_policy_acceptance(
+    pub async fn record_user_privacy_policy_acceptance(
         &self,
         user_id: &str,
         version: &str,
@@ -125,14 +125,14 @@ impl GatewayDataState {
             .await
     }
 
-    pub(crate) async fn referral_dashboard(
+    pub async fn referral_dashboard(
         &self,
         user_id: &str,
     ) -> Result<Option<ReferralUserDashboard>, DataLayerError> {
         self.referrals().referral_dashboard(user_id).await
     }
 
-    pub(crate) async fn list_admin_referral_relationships(
+    pub async fn list_admin_referral_relationships(
         &self,
         query: ReferralRelationshipListQuery,
     ) -> Result<Option<(Vec<ReferralRelationshipRecord>, u64, ReferralAdminStats)>, DataLayerError>
@@ -142,26 +142,26 @@ impl GatewayDataState {
             .await
     }
 
-    pub(crate) async fn list_admin_referral_rewards(
+    pub async fn list_admin_referral_rewards(
         &self,
         query: ReferralRewardListQuery,
     ) -> Result<Option<(Vec<ReferralRewardRecord>, u64, ReferralAdminStats)>, DataLayerError> {
         self.referrals().list_admin_referral_rewards(query).await
     }
 
-    pub(crate) async fn referral_admin_overview_stats(
+    pub async fn referral_admin_overview_stats(
         &self,
     ) -> Result<Option<ReferralAdminOverviewStats>, DataLayerError> {
         self.referrals().referral_admin_overview_stats().await
     }
-    pub(crate) async fn referral_reward_detail(
+    pub async fn referral_reward_detail(
         &self,
         reward_id: &str,
     ) -> Result<Option<ReferralRewardDetail>, DataLayerError> {
         self.referrals().referral_reward_detail(reward_id).await
     }
 
-    pub(crate) async fn retry_referral_reward(
+    pub async fn retry_referral_reward(
         &self,
         reward_id: &str,
         operator_id: Option<&str>,
@@ -172,7 +172,7 @@ impl GatewayDataState {
             .await
     }
 
-    pub(crate) async fn void_referral_reward(
+    pub async fn void_referral_reward(
         &self,
         reward_id: &str,
         operator_id: Option<&str>,
@@ -183,7 +183,7 @@ impl GatewayDataState {
             .await
     }
 
-    pub(crate) async fn reverse_referral_rewards_for_order(
+    pub async fn reverse_referral_rewards_for_order(
         &self,
         order_id: &str,
         amount_usd: f64,
@@ -193,7 +193,7 @@ impl GatewayDataState {
             .await
     }
 
-    pub(crate) async fn reconcile_referral_rewards_once(
+    pub async fn reconcile_referral_rewards_once(
         &self,
         reward_config: Option<ReferralRewardConfig>,
     ) -> Result<ReferralReconciliationSummary, DataLayerError> {
