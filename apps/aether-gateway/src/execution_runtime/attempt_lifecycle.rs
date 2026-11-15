@@ -32,25 +32,26 @@ use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
 
+use aether_contracts::unix_time::current_unix_ms;
 use aether_contracts::{ExecutionPlan, ExecutionStreamTerminalSummary, ExecutionTelemetry};
 use aether_data_contracts::repository::candidates::RequestCandidateStatus;
 use aether_data_contracts::repository::usage::UsageBodyCaptureState;
 use aether_scheduler_core::{request_candidate_instant, SchedulerRequestCandidateStatusUpdate};
 use aether_usage_runtime::{
     build_lifecycle_usage_seed, build_stream_terminal_usage_payload_seed,
-    build_terminal_usage_context_seed, stream_report_represents_failure,
+    build_terminal_usage_context_seed,
+    report_failure::{stream_analytics_context, with_analytics_failure},
+    stream_report_represents_failure, submit_stream_report, GatewayStreamReportRequest,
 };
 use base64::Engine as _;
 use serde_json::Value;
 use tracing::warn;
 
-use crate::clock::current_unix_ms;
 use crate::orchestration::{
     apply_local_stream_failure_effects, apply_local_stream_success_effects,
     release_local_pool_key_lease, LocalExecutionEffectContext, LocalStreamFailureEffect,
 };
 use crate::request_candidate_runtime::record_local_request_candidate_status;
-use crate::usage::{submit_stream_report, GatewayStreamReportRequest};
 use crate::AppState;
 
 /// 客户端取消/断开时对外记录的状态码。
@@ -672,14 +673,14 @@ impl ExecutionAttemptLifecycle {
 
         // 1. usage terminal
         let analytics_context = if facts.provider.cancelled_by_provider() {
-            crate::usage::reporting::failure::with_analytics_failure(
+            with_analytics_failure(
                 payload.report_context.as_ref(),
                 "upstream",
                 "stream_read",
                 "provider_cancelled",
             )
         } else {
-            crate::usage::reporting::failure::stream_analytics_context(
+            stream_analytics_context(
                 payload.report_context.as_ref(),
                 &payload,
                 facts.delivery.is_aborted() && !facts.provider.is_terminal(),

@@ -8,3 +8,5 @@ mod limits;
 pub mod stream;
 
 pub use limits::{MAX_ERROR_BODY_BYTES, MAX_STREAM_PREFETCH_BYTES, MAX_STREAM_PREFETCH_FRAMES};
+
+pub mod local_effects;

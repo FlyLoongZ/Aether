@@ -35,7 +35,6 @@ use crate::orchestration::{
     apply_local_report_effect, LocalFailoverClassification, LocalReportEffect,
 };
 use crate::scheduler::affinity::SCHEDULER_AFFINITY_TTL;
-use crate::usage::GatewayStreamReportRequest;
 use crate::AppState;
 use aether_scheduler_core::{
     build_scheduler_affinity_cache_key_for_api_key_id,
@@ -43,6 +42,7 @@ use aether_scheduler_core::{
     build_scheduler_affinity_cache_key_for_api_key_id_with_client_session_and_scope,
     ClientSessionAffinity, SchedulerAffinityScope, SchedulerAffinityTarget,
 };
+use aether_usage_runtime::GatewayStreamReportRequest;
 
 /// These fixtures spell request-candidate instants as epoch milliseconds.
 fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {

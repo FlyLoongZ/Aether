@@ -55,6 +55,7 @@
 
 use std::fmt;
 use std::ops::Add;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use chrono::{DateTime, SecondsFormat, TimeZone, Utc};
 use serde::{Deserialize, Serialize};
@@ -630,4 +631,45 @@ where
     Tz::Offset: std::fmt::Display,
 {
     value.to_rfc3339_opts(SecondsFormat::AutoSi, false)
+}
+
+// ---------------------------------------------------------------------------
+// Clock readers
+// ---------------------------------------------------------------------------
+//
+// The three functions below are deliberately thin readers of the system clock.
+// They carry no policy: no caching, no monotonic guard, no rounding, and no
+// "take it once and remember it" state, because a caller that needs any of
+// those things owns the value itself and must be able to inject it. The untyped
+// `u64` these return is the edge of the type system, not its centre: the moment
+// a clock reading enters a struct field, a database column, or a log field, it
+// belongs in [`UnixSecs`] or [`UnixMillis`], which name its unit and are what
+// callers should carry. These readers exist so that the two-line
+// `SystemTime::now().duration_since(UNIX_EPOCH)` dance is written once instead
+// of in every crate that needs the current instant.
+
+/// Wall-clock time now, as whole seconds since the unix epoch.
+pub fn current_unix_secs() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
+}
+
+/// 注入型 `now` 是整秒（`u64`），而库里的瞬时列是 `timestamptz`。
+///
+/// 这个函数存在的意义是「把**同一个** `now_unix_secs` 折算成瞬时」，
+/// 而不是另取一次 `Utc::now()`：窗口边界是用同一个 `now_unix_secs` 算出来的，
+/// 记录的时间若来自另一次读数，就可能落在自己所属的窗口之外。
+pub fn instant_from_unix_secs(unix_secs: u64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(i64::try_from(unix_secs).unwrap_or(i64::MAX), 0)
+        .unwrap_or(chrono::DateTime::<chrono::Utc>::MAX_UTC)
+}
+
+/// Wall-clock time now, as whole milliseconds since the unix epoch.
+pub fn current_unix_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64
 }

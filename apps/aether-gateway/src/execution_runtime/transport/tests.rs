@@ -2249,9 +2249,9 @@ async fn execute_sync_plan_records_manual_proxy_success() {
     let repository = Arc::new(InMemoryProxyNodeRepository::seed(vec![
         sample_manual_proxy_node("manual-node-1"),
     ]));
-    let data = crate::data::GatewayDataState::with_proxy_node_repository_for_tests(Arc::clone(
-        &repository,
-    ));
+    let data = aether_gateway_data::GatewayDataState::with_proxy_node_repository_for_tests(
+        Arc::clone(&repository),
+    );
     let state = AppState::new()
         .expect("app state should build")
         .with_data_state_for_tests(data);
@@ -2293,9 +2293,9 @@ async fn execute_sync_plan_records_manual_proxy_failure() {
     let repository = Arc::new(InMemoryProxyNodeRepository::seed(vec![
         sample_manual_proxy_node("manual-node-1"),
     ]));
-    let data = crate::data::GatewayDataState::with_proxy_node_repository_for_tests(Arc::clone(
-        &repository,
-    ));
+    let data = aether_gateway_data::GatewayDataState::with_proxy_node_repository_for_tests(
+        Arc::clone(&repository),
+    );
     let state = AppState::new()
         .expect("app state should build")
         .with_data_state_for_tests(data);
@@ -2337,9 +2337,9 @@ async fn execute_sync_plan_records_manual_proxy_http_error_as_failure() {
     let repository = Arc::new(InMemoryProxyNodeRepository::seed(vec![
         sample_manual_proxy_node("manual-node-1"),
     ]));
-    let data = crate::data::GatewayDataState::with_proxy_node_repository_for_tests(Arc::clone(
-        &repository,
-    ));
+    let data = aether_gateway_data::GatewayDataState::with_proxy_node_repository_for_tests(
+        Arc::clone(&repository),
+    );
     let state = AppState::new()
         .expect("app state should build")
         .with_data_state_for_tests(data);
@@ -2381,9 +2381,9 @@ async fn execute_sync_plan_records_manual_proxy_http_success_without_failure() {
     let repository = Arc::new(InMemoryProxyNodeRepository::seed(vec![
         sample_manual_proxy_node("manual-node-1"),
     ]));
-    let data = crate::data::GatewayDataState::with_proxy_node_repository_for_tests(Arc::clone(
-        &repository,
-    ));
+    let data = aether_gateway_data::GatewayDataState::with_proxy_node_repository_for_tests(
+        Arc::clone(&repository),
+    );
     let state = AppState::new()
         .expect("app state should build")
         .with_data_state_for_tests(data);
@@ -2425,9 +2425,9 @@ async fn execute_sync_plan_records_manual_proxy_stream_error_without_extra_reque
     let repository = Arc::new(InMemoryProxyNodeRepository::seed(vec![
         sample_manual_proxy_node("manual-node-1"),
     ]));
-    let data = crate::data::GatewayDataState::with_proxy_node_repository_for_tests(Arc::clone(
-        &repository,
-    ));
+    let data = aether_gateway_data::GatewayDataState::with_proxy_node_repository_for_tests(
+        Arc::clone(&repository),
+    );
     let state = AppState::new()
         .expect("app state should build")
         .with_data_state_for_tests(data);

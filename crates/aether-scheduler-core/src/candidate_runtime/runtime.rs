@@ -1,44 +1,41 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
 
+use aether_contracts::ContractError;
+use aether_data_contracts::repository::auth::ResolvedAuthApiKeySnapshot;
 use aether_data_contracts::repository::candidates::StoredRequestCandidate;
 use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogKey;
 use aether_provider_pool::{
     pool as admin_provider_pool_pure, status as admin_provider_status_pure,
 };
-use aether_scheduler_core::{
-    auth_api_key_concurrency_limit_reached, build_provider_concurrent_limit_map,
-    candidate_runtime_skip_reason_with_state, effective_provider_key_rpm_limit,
-    CandidateRuntimeSelectabilityInput,
-};
 use chrono::{DateTime, Utc};
 use std::time::Duration;
 use tokio::time::Instant;
 
-use crate::data::auth::GatewayAuthApiKeySnapshot;
-use crate::GatewayError;
+use crate::{
+    auth_api_key_concurrency_limit_reached, build_provider_concurrent_limit_map,
+    candidate_runtime_skip_reason_with_state, effective_provider_key_rpm_limit,
+    should_skip_provider_quota, CandidateRuntimeSelectabilityInput,
+    SchedulerMinimalCandidateSelectionCandidate, SchedulerRuntimeState,
+};
 
-use super::{SchedulerMinimalCandidateSelectionCandidate, SchedulerRuntimeState};
-
-pub(super) use aether_scheduler_core::should_skip_provider_quota;
-
-pub(super) struct CandidateRuntimeSelectionSnapshot {
-    pub(super) recent_candidates: Vec<StoredRequestCandidate>,
-    pub(super) provider_concurrent_limits: BTreeMap<String, usize>,
-    pub(super) provider_key_rpm_states: BTreeMap<String, StoredProviderCatalogKey>,
-    pub(super) pool_provider_ids: BTreeSet<String>,
-    provider_quota_blocks_requests: BTreeMap<String, bool>,
-    key_account_quota_exhausted: BTreeMap<String, bool>,
-    key_oauth_invalid: BTreeMap<String, bool>,
-    provider_key_rpm_reset_ats: BTreeMap<String, Option<u64>>,
+pub struct CandidateRuntimeSelectionSnapshot {
+    pub recent_candidates: Vec<StoredRequestCandidate>,
+    pub provider_concurrent_limits: BTreeMap<String, usize>,
+    pub provider_key_rpm_states: BTreeMap<String, StoredProviderCatalogKey>,
+    pub pool_provider_ids: BTreeSet<String>,
+    pub provider_quota_blocks_requests: BTreeMap<String, bool>,
+    pub key_account_quota_exhausted: BTreeMap<String, bool>,
+    pub key_oauth_invalid: BTreeMap<String, bool>,
+    pub provider_key_rpm_reset_ats: BTreeMap<String, Option<u64>>,
 }
 
-pub(super) async fn read_candidate_runtime_selection_snapshot(
+pub async fn read_candidate_runtime_selection_snapshot(
     state: &(impl SchedulerRuntimeState + ?Sized),
     candidates: &[SchedulerMinimalCandidateSelectionCandidate],
-    auth_snapshot: Option<&GatewayAuthApiKeySnapshot>,
+    auth_snapshot: Option<&ResolvedAuthApiKeySnapshot>,
     now_unix_secs: u64,
-) -> Result<CandidateRuntimeSelectionSnapshot, GatewayError> {
+) -> Result<CandidateRuntimeSelectionSnapshot, ContractError> {
     let provider_concurrent_limits = read_provider_concurrent_limits(state, candidates).await?;
     let provider_pool_state = read_provider_pool_state_map(state, candidates).await?;
     let pool_provider_ids = provider_pool_state
@@ -81,7 +78,7 @@ pub(super) async fn read_candidate_runtime_selection_snapshot(
 }
 
 fn runtime_snapshot_requires_recent_candidates(
-    auth_snapshot: Option<&GatewayAuthApiKeySnapshot>,
+    auth_snapshot: Option<&ResolvedAuthApiKeySnapshot>,
     provider_concurrent_limits: &BTreeMap<String, usize>,
     provider_key_rpm_states: &BTreeMap<String, StoredProviderCatalogKey>,
     now_unix_secs: u64,
@@ -103,8 +100,8 @@ fn runtime_snapshot_requires_recent_candidates(
     })
 }
 
-pub(super) fn auth_snapshot_concurrency_limit_reached(
-    auth_snapshot: Option<&GatewayAuthApiKeySnapshot>,
+pub fn auth_snapshot_concurrency_limit_reached(
+    auth_snapshot: Option<&ResolvedAuthApiKeySnapshot>,
     snapshot: &CandidateRuntimeSelectionSnapshot,
     now_unix_secs: u64,
 ) -> bool {
@@ -119,7 +116,7 @@ pub(super) fn auth_snapshot_concurrency_limit_reached(
 }
 
 fn auth_snapshot_concurrency_limit(
-    auth_snapshot: Option<&GatewayAuthApiKeySnapshot>,
+    auth_snapshot: Option<&ResolvedAuthApiKeySnapshot>,
 ) -> Option<(&str, usize)> {
     let snapshot = auth_snapshot?;
     let limit = usize::try_from(snapshot.api_key_concurrent_limit?).ok()?;
@@ -128,15 +125,16 @@ fn auth_snapshot_concurrency_limit(
 
 async fn read_auth_api_key_concurrency_limit_reached(
     state: &(impl SchedulerRuntimeState + ?Sized),
-    auth_snapshot: Option<&GatewayAuthApiKeySnapshot>,
-) -> Result<bool, GatewayError> {
+    auth_snapshot: Option<&ResolvedAuthApiKeySnapshot>,
+    now_unix_secs: u64,
+) -> Result<bool, ContractError> {
     let Some((api_key_id, limit)) = auth_snapshot_concurrency_limit(auth_snapshot) else {
         return Ok(false);
     };
     let recent_candidates = state.read_recent_request_candidates(128).await?;
     Ok(auth_api_key_concurrency_limit_reached(
         &recent_candidates,
-        crate::clock::current_unix_secs(),
+        now_unix_secs,
         api_key_id,
         limit,
     ))
@@ -144,12 +142,16 @@ async fn read_auth_api_key_concurrency_limit_reached(
 
 /// A retry always rebuilds candidates, including at the deadline. Only the
 /// intervening polls omit catalog, quota and ranking work while auth is blocked.
-pub(crate) async fn wait_for_auth_api_key_concurrency_retry(
+///
+/// `now_unix_secs` is injected rather than read: this crate has no clock, and
+/// the caller already owns the instant the request is being scheduled at.
+pub async fn wait_for_auth_api_key_concurrency_retry(
     state: &(impl SchedulerRuntimeState + ?Sized),
-    auth_snapshot: Option<&GatewayAuthApiKeySnapshot>,
+    auth_snapshot: Option<&ResolvedAuthApiKeySnapshot>,
+    now_unix_secs: u64,
     deadline: Instant,
     poll_interval: Duration,
-) -> Result<bool, GatewayError> {
+) -> Result<bool, ContractError> {
     if Instant::now() >= deadline {
         return Ok(false);
     }
@@ -158,33 +160,42 @@ pub(crate) async fn wait_for_auth_api_key_concurrency_retry(
         let remaining = deadline.saturating_duration_since(Instant::now());
         tokio::time::sleep(poll_interval.min(remaining)).await;
         if Instant::now() >= deadline
-            || !read_auth_api_key_concurrency_limit_reached(state, auth_snapshot).await?
+            || !read_auth_api_key_concurrency_limit_reached(state, auth_snapshot, now_unix_secs)
+                .await?
         {
             return Ok(true);
         }
     }
 }
 
-pub(crate) async fn select_with_auth_concurrency_wait<T, Select, Selection>(
+/// Retries `select` until it stops reporting an auth-concurrency block.
+///
+/// `E` is the caller's error type: the selection closure and this loop live in
+/// different crates, so the loop only requires that the caller's error can be
+/// built from [`ContractError`] (the error this crate speaks). That keeps the
+/// app's `GatewayError` flowing through the closure unchanged while the waiting
+/// and the poll loop stay here.
+pub async fn select_with_auth_concurrency_wait<T, E, Select, Selection>(
     state: &(impl SchedulerRuntimeState + ?Sized),
-    auth_snapshot: Option<&GatewayAuthApiKeySnapshot>,
+    auth_snapshot: Option<&ResolvedAuthApiKeySnapshot>,
     now_unix_secs: u64,
     wait_timeout: Duration,
     poll_interval: Duration,
     mut select: Select,
-) -> Result<T, GatewayError>
+) -> Result<T, E>
 where
     Select: FnMut(u64) -> Selection,
-    Selection: Future<Output = Result<(T, bool), GatewayError>>,
+    Selection: Future<Output = Result<(T, bool), E>>,
+    E: From<ContractError>,
 {
     let deadline = Instant::now() + wait_timeout;
-    let mut attempt_now_unix_secs = now_unix_secs;
     loop {
-        let (result, auth_limit_blocked) = select(attempt_now_unix_secs).await?;
+        let (result, auth_limit_blocked) = select(now_unix_secs).await?;
         if !auth_limit_blocked
             || !wait_for_auth_api_key_concurrency_retry(
                 state,
                 auth_snapshot,
+                now_unix_secs,
                 deadline,
                 poll_interval,
             )
@@ -192,11 +203,10 @@ where
         {
             return Ok(result);
         }
-        attempt_now_unix_secs = crate::clock::current_unix_secs();
     }
 }
 
-pub(super) fn current_candidate_runtime_skip_reason(
+pub fn current_candidate_runtime_skip_reason(
     candidate: &SchedulerMinimalCandidateSelectionCandidate,
     snapshot: &CandidateRuntimeSelectionSnapshot,
     now_unix_secs: u64,
@@ -243,10 +253,10 @@ pub(super) fn current_candidate_runtime_skip_reason(
     })
 }
 
-pub(super) async fn read_provider_concurrent_limits(
+pub async fn read_provider_concurrent_limits(
     state: &(impl SchedulerRuntimeState + ?Sized),
     candidates: &[SchedulerMinimalCandidateSelectionCandidate],
-) -> Result<BTreeMap<String, usize>, GatewayError> {
+) -> Result<BTreeMap<String, usize>, ContractError> {
     let provider_ids = candidates
         .iter()
         .map(|candidate| candidate.provider_id.clone())
@@ -263,10 +273,10 @@ pub(super) async fn read_provider_concurrent_limits(
     Ok(build_provider_concurrent_limit_map(providers))
 }
 
-pub(super) async fn read_provider_key_rpm_states(
+pub async fn read_provider_key_rpm_states(
     state: &(impl SchedulerRuntimeState + ?Sized),
     candidates: &[SchedulerMinimalCandidateSelectionCandidate],
-) -> Result<BTreeMap<String, StoredProviderCatalogKey>, GatewayError> {
+) -> Result<BTreeMap<String, StoredProviderCatalogKey>, ContractError> {
     let key_ids = candidates
         .iter()
         .map(|candidate| candidate.key_id.clone())
@@ -288,7 +298,7 @@ async fn read_provider_quota_block_map(
     state: &(impl SchedulerRuntimeState + ?Sized),
     candidates: &[SchedulerMinimalCandidateSelectionCandidate],
     now_unix_secs: u64,
-) -> Result<BTreeMap<String, bool>, GatewayError> {
+) -> Result<BTreeMap<String, bool>, ContractError> {
     let provider_ids = candidates
         .iter()
         .map(|candidate| candidate.provider_id.clone())
@@ -319,7 +329,7 @@ struct ProviderPoolState {
 async fn read_provider_pool_state_map(
     state: &(impl SchedulerRuntimeState + ?Sized),
     candidates: &[SchedulerMinimalCandidateSelectionCandidate],
-) -> Result<BTreeMap<String, ProviderPoolState>, GatewayError> {
+) -> Result<BTreeMap<String, ProviderPoolState>, ContractError> {
     let provider_ids = candidates
         .iter()
         .map(|candidate| candidate.provider_id.clone())

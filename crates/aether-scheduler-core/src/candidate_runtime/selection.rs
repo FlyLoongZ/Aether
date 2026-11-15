@@ -1,9 +1,12 @@
-use crate::data::auth::GatewayAuthApiKeySnapshot;
-use crate::data::candidate_selection::MinimalCandidateSelectionRowSource;
-use crate::scheduler::affinity::SCHEDULER_AFFINITY_TTL;
-use crate::scheduler::config::{SchedulerOrderingConfig, SchedulerSchedulingMode};
-use crate::GatewayError;
-use aether_scheduler_core::ClientSessionAffinity;
+use aether_contracts::ContractError;
+use aether_data_contracts::repository::auth::ResolvedAuthApiKeySnapshot;
+
+use crate::candidate_runtime::row_selection::MinimalCandidateSelectionRowSource;
+use crate::SCHEDULER_AFFINITY_TTL;
+use crate::{
+    ClientSessionAffinity, SchedulerMinimalCandidateSelectionCandidate, SchedulerOrderingConfig,
+    SchedulerRuntimeState, SchedulerSchedulingMode,
+};
 
 use super::affinity::{build_scheduler_affinity_cache_key, has_explicit_session_affinity};
 
@@ -13,24 +16,22 @@ use super::resolution::resolve_scheduler_candidate_selectability;
 use super::runtime::{
     auth_snapshot_concurrency_limit_reached, read_candidate_runtime_selection_snapshot,
 };
-use super::{SchedulerMinimalCandidateSelectionCandidate, SchedulerRuntimeState};
 
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct SchedulerSkippedCandidate {
-    pub(crate) candidate: SchedulerMinimalCandidateSelectionCandidate,
-    pub(crate) skip_reason: &'static str,
+pub struct SchedulerSkippedCandidate {
+    pub candidate: SchedulerMinimalCandidateSelectionCandidate,
+    pub skip_reason: &'static str,
 }
 
-pub(crate) const AUTH_API_KEY_CONCURRENCY_LIMIT_SKIP_REASON: &str =
+pub const AUTH_API_KEY_CONCURRENCY_LIMIT_SKIP_REASON: &str =
     "auth_api_key_concurrency_limit_reached";
-pub(crate) const API_KEY_CONCURRENCY_LIMIT_SKIP_REASON: &str =
-    AUTH_API_KEY_CONCURRENCY_LIMIT_SKIP_REASON;
+pub const API_KEY_CONCURRENCY_LIMIT_SKIP_REASON: &str = AUTH_API_KEY_CONCURRENCY_LIMIT_SKIP_REASON;
 
-pub(crate) fn is_auth_api_key_concurrency_limit_skip_reason(reason: &str) -> bool {
+pub fn is_auth_api_key_concurrency_limit_skip_reason(reason: &str) -> bool {
     reason.trim() == AUTH_API_KEY_CONCURRENCY_LIMIT_SKIP_REASON
 }
 
-pub(super) fn is_exact_all_skipped_by_auth_limit(
+pub fn is_exact_all_skipped_by_auth_limit(
     selected: &[SchedulerMinimalCandidateSelectionCandidate],
     skipped: &[SchedulerSkippedCandidate],
 ) -> bool {
@@ -41,22 +42,24 @@ pub(super) fn is_exact_all_skipped_by_auth_limit(
             .all(|candidate| is_auth_api_key_concurrency_limit_skip_reason(candidate.skip_reason))
 }
 
-#[cfg(test)]
+/// Enumerate-then-select with explicit scenario inputs.
+///
+/// Only the app's scheduler tests call this; it stays `pub` because those tests
+/// live in the app crate, where `cfg(test)` on this crate is not set.
 #[allow(clippy::too_many_arguments)]
-// Test-only selection harness with explicit scenario inputs.
-pub(super) async fn select_minimal_candidate(
+pub async fn select_minimal_candidate(
     selection_row_source: &(impl MinimalCandidateSelectionRowSource + Sync),
     runtime_state: &impl SchedulerRuntimeState,
     api_format: &str,
     global_model_name: &str,
     require_streaming: bool,
     required_capabilities: Option<&serde_json::Value>,
-    auth_snapshot: Option<&GatewayAuthApiKeySnapshot>,
+    auth_snapshot: Option<&ResolvedAuthApiKeySnapshot>,
     client_session_affinity: Option<&ClientSessionAffinity>,
     now_unix_secs: u64,
     enable_model_directives: bool,
     ordering_config: SchedulerOrderingConfig,
-) -> Result<Option<SchedulerMinimalCandidateSelectionCandidate>, GatewayError> {
+) -> Result<Option<SchedulerMinimalCandidateSelectionCandidate>, ContractError> {
     let candidates = enumerate_scheduler_candidates(
         selection_row_source,
         api_format,
@@ -90,21 +93,20 @@ pub(super) async fn select_minimal_candidate(
     .next())
 }
 
-#[cfg(test)]
 #[allow(clippy::too_many_arguments)]
-pub(super) async fn collect_selectable_candidates(
+pub async fn collect_selectable_candidates(
     selection_row_source: &(impl MinimalCandidateSelectionRowSource + Sync),
     runtime_state: &impl SchedulerRuntimeState,
     api_format: &str,
     global_model_name: &str,
     require_streaming: bool,
     required_capabilities: Option<&serde_json::Value>,
-    auth_snapshot: Option<&GatewayAuthApiKeySnapshot>,
+    auth_snapshot: Option<&ResolvedAuthApiKeySnapshot>,
     client_session_affinity: Option<&ClientSessionAffinity>,
     now_unix_secs: u64,
     enable_model_directives: bool,
     ordering_config: SchedulerOrderingConfig,
-) -> Result<Vec<SchedulerMinimalCandidateSelectionCandidate>, GatewayError> {
+) -> Result<Vec<SchedulerMinimalCandidateSelectionCandidate>, ContractError> {
     Ok(
         collect_selectable_candidates_with_skip_reasons_and_ordering(
             selection_row_source,
@@ -126,15 +128,14 @@ pub(super) async fn collect_selectable_candidates(
 }
 
 #[allow(clippy::too_many_arguments)]
-#[cfg(test)]
-pub(super) async fn collect_selectable_candidates_with_skip_reasons(
+pub async fn collect_selectable_candidates_with_skip_reasons(
     selection_row_source: &(impl MinimalCandidateSelectionRowSource + Sync),
     runtime_state: &impl SchedulerRuntimeState,
     api_format: &str,
     global_model_name: &str,
     require_streaming: bool,
     required_capabilities: Option<&serde_json::Value>,
-    auth_snapshot: Option<&GatewayAuthApiKeySnapshot>,
+    auth_snapshot: Option<&ResolvedAuthApiKeySnapshot>,
     client_session_affinity: Option<&ClientSessionAffinity>,
     now_unix_secs: u64,
     enable_model_directives: bool,
@@ -144,7 +145,7 @@ pub(super) async fn collect_selectable_candidates_with_skip_reasons(
         Vec<SchedulerMinimalCandidateSelectionCandidate>,
         Vec<SchedulerSkippedCandidate>,
     ),
-    GatewayError,
+    ContractError,
 > {
     collect_selectable_candidates_with_skip_reasons_and_ordering(
         selection_row_source,
@@ -164,14 +165,14 @@ pub(super) async fn collect_selectable_candidates_with_skip_reasons(
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(super) async fn collect_selectable_candidates_with_skip_reasons_and_ordering(
+pub async fn collect_selectable_candidates_with_skip_reasons_and_ordering(
     selection_row_source: &(impl MinimalCandidateSelectionRowSource + Sync),
     runtime_state: &impl SchedulerRuntimeState,
     api_format: &str,
     global_model_name: &str,
     require_streaming: bool,
     required_capabilities: Option<&serde_json::Value>,
-    auth_snapshot: Option<&GatewayAuthApiKeySnapshot>,
+    auth_snapshot: Option<&ResolvedAuthApiKeySnapshot>,
     client_session_affinity: Option<&ClientSessionAffinity>,
     now_unix_secs: u64,
     enable_model_directives: bool,
@@ -182,7 +183,7 @@ pub(super) async fn collect_selectable_candidates_with_skip_reasons_and_ordering
         Vec<SchedulerMinimalCandidateSelectionCandidate>,
         Vec<SchedulerSkippedCandidate>,
     ),
-    GatewayError,
+    ContractError,
 > {
     let priority_affinity_key = scheduling_priority_affinity_key(
         auth_snapshot,
@@ -216,13 +217,13 @@ pub(super) async fn collect_selectable_candidates_with_skip_reasons_and_ordering
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(super) async fn collect_selectable_enumerated_candidates_with_skip_reasons(
+pub async fn collect_selectable_enumerated_candidates_with_skip_reasons(
     runtime_state: &impl SchedulerRuntimeState,
     api_format: &str,
     global_model_name: &str,
     mut candidates: Vec<SchedulerMinimalCandidateSelectionCandidate>,
     required_capabilities: Option<&serde_json::Value>,
-    auth_snapshot: Option<&GatewayAuthApiKeySnapshot>,
+    auth_snapshot: Option<&ResolvedAuthApiKeySnapshot>,
     client_session_affinity: Option<&ClientSessionAffinity>,
     now_unix_secs: u64,
     ordering_config: SchedulerOrderingConfig,
@@ -232,7 +233,7 @@ pub(super) async fn collect_selectable_enumerated_candidates_with_skip_reasons(
         Vec<SchedulerMinimalCandidateSelectionCandidate>,
         Vec<SchedulerSkippedCandidate>,
     ),
-    GatewayError,
+    ContractError,
 > {
     let runtime_snapshot = read_candidate_runtime_selection_snapshot(
         runtime_state,
@@ -295,8 +296,8 @@ pub(super) async fn collect_selectable_enumerated_candidates_with_skip_reasons(
     Ok((selected, skipped))
 }
 
-pub(super) fn scheduling_priority_affinity_key<'a>(
-    auth_snapshot: Option<&'a GatewayAuthApiKeySnapshot>,
+pub fn scheduling_priority_affinity_key<'a>(
+    auth_snapshot: Option<&'a ResolvedAuthApiKeySnapshot>,
     client_session_affinity: Option<&ClientSessionAffinity>,
     scheduling_mode: SchedulerSchedulingMode,
 ) -> Option<&'a str> {

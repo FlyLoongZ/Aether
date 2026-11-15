@@ -98,7 +98,10 @@ async fn request_model_resolves_to_allowed_model(
                         routing_model,
                     )
                     .await
-                    .map_err(|err| GatewayError::Internal(err.to_string()))?;
+                    // `From<ContractError>` keeps the payload: `Display` on
+                    // `ContractError::Internal` is the fixed string "internal error",
+                    // so `.to_string()` here would erase the DB error text.
+                    .map_err(GatewayError::from)?;
                 reserved_global_model_names.insert(
                     routing_model.to_string(),
                     reserved_global_model_name.clone(),

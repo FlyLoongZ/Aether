@@ -15,6 +15,7 @@ aether-data-contracts.workspace = true
 aether-data.workspace = true
 aether-provider-transport.workspace = true
 aether-billing.workspace = true
+aether-runtime.workspace = true
 aether-runtime-state.workspace = true
 aether-scheduler-core.workspace = true
 aether-data-memory = { workspace = true, optional = true }

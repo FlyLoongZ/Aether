@@ -1,6 +1,6 @@
 use super::{classified, ClassifiedRoute};
 
-pub(super) fn classify_oauth_route(
+pub fn classify_oauth_route(
     method: &http::Method,
     normalized_path: &str,
 ) -> Option<ClassifiedRoute> {

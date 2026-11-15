@@ -38,7 +38,6 @@ use crate::provider_transport::kiro::{
     build_kiro_provider_request_body, supports_local_kiro_request_transport_with_network,
     KiroProviderHeadersInput, KIRO_ENVELOPE_NAME,
 };
-use crate::usage::GatewaySyncReportRequest;
 use crate::{AppState, GatewayError};
 use aether_admin::provider::pool as admin_provider_pool_pure;
 use aether_ai_serving::{
@@ -58,6 +57,7 @@ use aether_provider_pool::ProviderPoolService;
 use aether_scheduler_core::{
     provider_key_circuit_payload_is_active_open_at, request_candidate_instant,
 };
+use aether_usage_runtime::GatewaySyncReportRequest;
 use axum::{
     body::{to_bytes, Body},
     http::{self, HeaderMap, HeaderName, HeaderValue},

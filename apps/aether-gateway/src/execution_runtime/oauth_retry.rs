@@ -1,10 +1,10 @@
 use aether_contracts::ExecutionPlan;
-use tracing::warn;
-
-use crate::orchestration::{
+use aether_dispatch_core::pure::{
     local_failover_error_message, oauth_status_may_be_invalid as status_may_be_oauth_invalid,
     oauth_status_proves_access_token_invalid as status_proves_access_token_invalid,
 };
+use tracing::warn;
+
 use crate::state::{AgentIdentityAuthConfigFence, CodexRuntimeOAuthObservation};
 use crate::{provider_transport::LocalOAuthRefreshError, AppState};
 
@@ -348,7 +348,7 @@ mod tests {
 
     #[test]
     fn oauth_retry_failure_log_uses_redacted_error_debug() {
-        let error = crate::provider_transport::LocalOAuthRefreshError::TransportMessage {
+        let error = aether_provider_transport::LocalOAuthRefreshError::TransportMessage {
             provider_type: "kiro",
             message: "request failed for https://user:password@example.test/token?refresh_token=oauth-retry-canary"
                 .to_string(),
@@ -487,16 +487,16 @@ mod tests {
 
         let (token_url, token_handle) = start_test_server(token_server).await;
         let oauth_refresh =
-            crate::provider_transport::LocalOAuthRefreshCoordinator::with_adapters_for_tests(vec![
+            aether_provider_transport::LocalOAuthRefreshCoordinator::with_adapters_for_tests(vec![
                 Arc::new(
-                    crate::provider_transport::oauth_refresh::GenericOAuthRefreshAdapter::default()
+                    aether_provider_transport::oauth_refresh::GenericOAuthRefreshAdapter::default()
                         .with_token_url_for_tests("codex", format!("{token_url}/oauth/token")),
                 ),
             ]);
         let state = crate::AppState::new()
             .expect("state should build")
             .with_data_state_for_tests(
-                crate::data::GatewayDataState::with_provider_catalog_repository_for_tests(
+                aether_gateway_data::GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository.clone(),
                 )
                 .with_encryption_key_for_tests(DEV_FERNET_KEY),
@@ -651,9 +651,9 @@ mod tests {
         ));
         let (token_url, token_handle) = start_test_server(token_server).await;
         let oauth_refresh =
-            crate::provider_transport::LocalOAuthRefreshCoordinator::with_adapters_for_tests(vec![
+            aether_provider_transport::LocalOAuthRefreshCoordinator::with_adapters_for_tests(vec![
                 Arc::new(
-                    crate::provider_transport::oauth_refresh::GenericOAuthRefreshAdapter::default()
+                    aether_provider_transport::oauth_refresh::GenericOAuthRefreshAdapter::default()
                         .with_token_url_for_tests(
                             "claude_code",
                             format!("{token_url}/oauth/token"),
@@ -663,7 +663,7 @@ mod tests {
         let state = crate::AppState::new()
             .expect("state should build")
             .with_data_state_for_tests(
-                crate::data::GatewayDataState::with_provider_catalog_repository_for_tests(
+                aether_gateway_data::GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository.clone(),
                 )
                 .with_encryption_key_for_tests(DEV_FERNET_KEY),

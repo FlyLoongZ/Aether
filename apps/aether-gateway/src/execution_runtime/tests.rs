@@ -1,4 +1,5 @@
 use aether_contracts::{ExecutionPlan, RequestBody};
+use aether_usage_runtime::GatewaySyncReportRequest;
 use axum::http::Request;
 use base64::Engine as _;
 use serde_json::json;
@@ -18,7 +19,6 @@ use crate::execution_runtime::submission::{
 use crate::executor::{
     should_bypass_execution_runtime_decision, should_bypass_execution_runtime_plan,
 };
-use crate::usage::GatewaySyncReportRequest;
 
 fn test_parts() -> http::request::Parts {
     let request = Request::builder()

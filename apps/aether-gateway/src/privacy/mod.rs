@@ -8,7 +8,9 @@ use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 use tracing::warn;
 
+use aether_ai_formats::OpenAiResponsesReasoningReplayPolicy;
 use aether_data_contracts::DataLayerError;
+use aether_http::max_redacted_sync_response_body_bytes;
 use aether_runtime_state::RuntimeState;
 use chrono::NaiveDate;
 use hmac::{KeyInit, Mac};
@@ -350,7 +352,7 @@ impl RedactionSession {
     /// item could have a PII sentinel restored inside provider-owned state.
     pub(crate) fn set_reasoning_replay_policy(
         &mut self,
-        policy: crate::ai_serving::OpenAiResponsesReasoningReplayPolicy,
+        policy: OpenAiResponsesReasoningReplayPolicy,
     ) {
         self.apply_mask_options(
             MaskChatRequestOptions::runtime().with_reasoning_replay_policy(policy),
@@ -1047,12 +1049,10 @@ impl MaskChatRequestOptions {
 
     pub(crate) fn with_reasoning_replay_policy(
         mut self,
-        policy: crate::ai_serving::OpenAiResponsesReasoningReplayPolicy,
+        policy: OpenAiResponsesReasoningReplayPolicy,
     ) -> Self {
-        self.preserve_deepseek_opaque_reasoning_state = matches!(
-            policy,
-            crate::ai_serving::OpenAiResponsesReasoningReplayPolicy::DeepSeekOpaque
-        );
+        self.preserve_deepseek_opaque_reasoning_state =
+            matches!(policy, OpenAiResponsesReasoningReplayPolicy::DeepSeekOpaque);
         self
     }
 }
@@ -2903,7 +2903,7 @@ fn effective_sync_restore_expansion_limit(configured_limit: u64) -> usize {
 }
 
 fn sync_restore_expansion_limit() -> usize {
-    effective_sync_restore_expansion_limit(crate::headers::max_redacted_sync_response_body_bytes())
+    effective_sync_restore_expansion_limit(max_redacted_sync_response_body_bytes())
 }
 
 struct LimitedJsonWriter {

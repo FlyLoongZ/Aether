@@ -10,7 +10,6 @@ use crate::ai_serving::{build_core_error_body_for_client_format, LocalCoreSyncEr
 use crate::constants::*;
 use crate::control::GatewayControlDecision;
 use crate::control::GatewayLocalAuthRejection;
-use crate::headers::should_skip_response_header;
 use crate::plan_usage_policy::PlanUsagePolicyRejection;
 use crate::rate_limit::FrontdoorUserRpmRejection;
 use crate::{insert_header_if_missing, GatewayError};
@@ -101,39 +100,13 @@ fn collect_safe_response_headers(headers: &http::HeaderMap) -> BTreeMap<String, 
         .collect()
 }
 
-/// Applies the client-facing boundary filter to a candidate header map.
-///
-/// Recording the result, rather than the pre-filter map, keeps usage reports
-/// aligned with what can actually reach the client: rules may set `location`
-/// or `x-aether-*`, but those never survive the boundary.
-pub(crate) fn filter_client_response_headers(
-    headers: &BTreeMap<String, String>,
-) -> BTreeMap<String, String> {
-    let connection_declared = aether_http::connection_declared_header_names(
-        headers
-            .iter()
-            .filter(|(name, _)| name.eq_ignore_ascii_case(http::header::CONNECTION.as_str()))
-            .map(|(_, value)| value.as_str()),
-    );
-    headers
-        .iter()
-        .filter(|(name, _)| {
-            !should_skip_client_response_header(name)
-                && !connection_declared.contains(&name.to_ascii_lowercase())
-        })
-        .map(|(name, value)| (name.clone(), value.clone()))
-        .collect()
-}
-
-fn should_skip_client_response_header(name: &str) -> bool {
-    should_skip_response_header(name)
-        // A provider Location is relative to the provider, not to the gateway.
-        // Forwarding it lets redirect-following clients bypass the gateway and
-        // can disclose their gateway Authorization header to another origin.
-        // Keep Location available inside execution reports, but never expose
-        // it on the client-facing response boundary.
-        || name.eq_ignore_ascii_case(http::header::LOCATION.as_str())
-}
+// The client-facing header boundary is shared with the provider transport crate:
+// every finalize path filters the same way, so the rules cannot drift.
+pub(crate) use aether_http::filter_client_response_headers;
+// Only the test-only upstream collector above needs the wider predicate; the
+// production boundary is expressed through `filter_client_response_headers`.
+#[cfg(test)]
+use aether_http::should_skip_client_response_header;
 
 pub(crate) fn build_client_response_from_parts(
     status_code: u16,

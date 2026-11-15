@@ -31,8 +31,9 @@ use crate::data::GatewayDataState;
 use crate::scheduler::config::SchedulerOrderingConfig;
 use crate::{AppState, GatewayError};
 
-use super::super::affinity::build_scheduler_affinity_cache_key;
-use super::super::selection::select_minimal_candidate as select_candidate_impl;
+use super::super::{
+    build_scheduler_affinity_cache_key, select_minimal_candidate as select_candidate_impl,
+};
 use super::support::{sample_auth_snapshot, sample_key, sample_provider, sample_row};
 
 async fn select_candidate(

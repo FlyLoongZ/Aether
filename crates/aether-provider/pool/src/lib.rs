@@ -6,6 +6,7 @@
 //! reach through the admin crate to use them, so they live in this lower crate
 //! and `aether-admin` re-exports them unchanged.
 
+pub mod config;
 pub mod pool;
 pub mod redaction;
 pub mod status;

@@ -44,7 +44,7 @@ pub(crate) use aether_provider_transport as provider_transport;
 pub(crate) mod provider_oauth;
 mod rate_limit;
 mod request_activity;
-mod request_candidate_queue;
+pub(crate) use aether_gateway_data::candidate_queue as request_candidate_queue;
 mod request_candidate_runtime;
 mod request_diagnostics;
 mod request_lifecycle;

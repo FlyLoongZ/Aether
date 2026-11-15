@@ -25,9 +25,8 @@ pub(crate) use self::attempt::{
     ROUTING_POOL_POLICY_OVERRIDE_REPORT_FIELD, SCHEDULER_AFFINITY_EPOCH_REPORT_FIELD,
 };
 pub(crate) use self::classifier::{
-    classify_failure_disposition, classify_local_failover, local_failover_error_message,
-    FailureDisposition, FailureRetryAction, FailureScope, FailureTokenAction,
-    LocalFailoverClassification, LocalFailoverInput,
+    classify_local_failover, local_failover_error_message, LocalFailoverClassification,
+    LocalFailoverInput,
 };
 pub(crate) use self::codex_quota_breaker::{
     codex_account_id_from_headers, codex_model_quota_exhaustion_reset_at,
@@ -47,9 +46,7 @@ pub(crate) use self::health::{
     project_local_failure_health, project_local_key_circuit_closed,
     project_local_key_circuit_failure, project_local_success_health,
 };
-pub(crate) use self::oauth_error::{
-    oauth_status_may_be_invalid, oauth_status_proves_access_token_invalid,
-};
+pub(crate) use self::oauth_error::oauth_status_may_be_invalid;
 pub(crate) use self::policy::{
     append_local_failover_policy_to_value, codex_cyber_flag_passthrough_enabled,
     local_failover_policy_from_report_context, resolve_local_failover_policy,
@@ -95,10 +92,6 @@ pub(crate) async fn resolve_local_transport_failover_analysis_for_attempt(
 
 #[cfg(test)]
 pub(crate) use aether_dispatch_core::pure::mask_trace_header_value;
-pub(crate) use aether_dispatch_core::pure::{
-    build_local_error_flow_metadata, with_error_flow_report_context,
-    with_upstream_response_report_context,
-};
 
 pub(crate) fn trace_upstream_response_body(
     body_json: Option<&Value>,

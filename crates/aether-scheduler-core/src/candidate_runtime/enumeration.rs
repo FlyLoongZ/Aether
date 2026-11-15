@@ -1,22 +1,22 @@
-use aether_scheduler_core::SchedulerMinimalCandidateSelectionCandidate;
+use aether_contracts::ContractError;
+use aether_data_contracts::repository::auth::ResolvedAuthApiKeySnapshot;
 
-use crate::data::auth::GatewayAuthApiKeySnapshot;
-use crate::data::candidate_selection::{
+use crate::candidate_runtime::row_selection::{
     enumerate_minimal_candidate_selection_with_required_capabilities_for_request_operation,
     MinimalCandidateSelectionRowSource,
 };
-use crate::GatewayError;
+use crate::SchedulerMinimalCandidateSelectionCandidate;
 
-pub(super) async fn enumerate_scheduler_candidates(
+pub async fn enumerate_scheduler_candidates(
     selection_row_source: &(impl MinimalCandidateSelectionRowSource + Sync),
     api_format: &str,
     global_model_name: &str,
     require_streaming: bool,
     required_capabilities: Option<&serde_json::Value>,
-    auth_snapshot: Option<&GatewayAuthApiKeySnapshot>,
+    auth_snapshot: Option<&ResolvedAuthApiKeySnapshot>,
     enable_model_directives: bool,
     request_operation: Option<&str>,
-) -> Result<Vec<SchedulerMinimalCandidateSelectionCandidate>, GatewayError> {
+) -> Result<Vec<SchedulerMinimalCandidateSelectionCandidate>, ContractError> {
     enumerate_minimal_candidate_selection_with_required_capabilities_for_request_operation(
         selection_row_source,
         api_format,
@@ -28,5 +28,4 @@ pub(super) async fn enumerate_scheduler_candidates(
         request_operation,
     )
     .await
-    .map_err(|err| GatewayError::Internal(err.to_string()))
 }

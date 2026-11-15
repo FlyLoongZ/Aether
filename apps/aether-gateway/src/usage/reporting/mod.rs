@@ -6,14 +6,15 @@
 //!
 //! - [`ports`] implements the runtime's report ports for `AppState`,
 //! - [`context`] keeps the `AppState`-shaped wallet-fallback wrapper,
-//! - the entry points below re-export the runtime flow under their old names
-//!   and convert the boundary error once, from `ContractError` to
-//!   `GatewayError`.
+//! - the entry points below re-export the runtime flow under their old names and
+//!   convert the boundary error once, from `ContractError` to `GatewayError`.
 //!
-//! [`failure`] stays here: it classifies the app's own `GatewayError`.
+//! [`failure`] stays here because it classifies the app's own `GatewayError`.
 
+#[cfg(test)]
 pub(crate) use aether_usage_runtime::{GatewayStreamReportRequest, GatewaySyncReportRequest};
 
+#[cfg(test)]
 use crate::{AppState, GatewayError};
 
 mod context;
@@ -22,6 +23,7 @@ mod ports;
 
 pub(crate) use context::attach_plan_wallet_fallback_context;
 
+#[cfg(test)]
 pub(crate) async fn submit_sync_report(
     state: &AppState,
     payload: GatewaySyncReportRequest,
@@ -31,10 +33,7 @@ pub(crate) async fn submit_sync_report(
         .map_err(GatewayError::from)
 }
 
-pub(crate) fn spawn_sync_report(state: AppState, payload: GatewaySyncReportRequest) {
-    aether_usage_runtime::spawn_sync_report(state, payload);
-}
-
+#[cfg(test)]
 pub(crate) async fn submit_stream_report(
     state: &AppState,
     payload: GatewayStreamReportRequest,

@@ -1,11 +1,11 @@
 use std::collections::BTreeSet;
 
-use aether_scheduler_core::candidate_key;
+use crate::candidate_key;
 
 use super::runtime::{current_candidate_runtime_skip_reason, CandidateRuntimeSelectionSnapshot};
 use super::{SchedulerMinimalCandidateSelectionCandidate, SchedulerSkippedCandidate};
 
-pub(super) fn resolve_scheduler_candidate_selectability(
+pub fn resolve_scheduler_candidate_selectability(
     candidates: Vec<SchedulerMinimalCandidateSelectionCandidate>,
     runtime_snapshot: &CandidateRuntimeSelectionSnapshot,
     now_unix_secs: u64,

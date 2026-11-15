@@ -5,11 +5,9 @@ pub(crate) use aether_dispatch_core::pure::{
     classify_anthropic_failure_disposition, failure_disposition_from_local_classification,
 };
 pub(crate) use aether_dispatch_core::pure::{
-    classify_failure_disposition, failover_pattern_matches,
-    local_error_response_has_cyber_policy_code, local_failover_error_message,
-    should_failover_local_upstream_status, FailureDisposition, FailureRetryAction, FailureScope,
-    FailureTokenAction, LocalFailoverClassification, LocalFailoverInput,
-    LocalTransportFailoverClassification,
+    failover_pattern_matches, local_error_response_has_cyber_policy_code,
+    local_failover_error_message, should_failover_local_upstream_status,
+    LocalFailoverClassification, LocalFailoverInput, LocalTransportFailoverClassification,
 };
 
 pub(crate) const fn classify_local_transport_error(
@@ -183,10 +181,12 @@ mod tests {
     use super::{
         classify_anthropic_failure_disposition, classify_local_failover,
         classify_local_transport_error, failure_disposition_from_local_classification,
-        FailureDisposition, FailureRetryAction, FailureScope, FailureTokenAction,
         LocalFailoverClassification, LocalFailoverInput, LocalTransportFailoverClassification,
     };
     use crate::orchestration::{LocalFailoverPolicy, LocalFailoverRegexRule};
+    use aether_dispatch_core::pure::{
+        FailureDisposition, FailureRetryAction, FailureScope, FailureTokenAction,
+    };
 
     #[test]
     fn classifier_honors_explicit_stop_before_default_retryable_status() {

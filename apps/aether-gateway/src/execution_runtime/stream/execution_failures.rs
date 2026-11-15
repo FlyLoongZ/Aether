@@ -1,11 +1,18 @@
 use aether_ai_serving::AiAttemptRetryScope;
+use aether_contracts::unix_time::current_unix_ms as current_request_candidate_unix_ms;
 use aether_contracts::{
     ExecutionError, ExecutionErrorKind, ExecutionPhase, ExecutionPlan, ExecutionTelemetry,
 };
 use aether_data_contracts::repository::candidates::RequestCandidateStatus;
+use aether_dispatch_core::pure::{
+    classify_failure_disposition, with_upstream_response_report_context, LocalFailoverAnalysis,
+    LocalFailoverDecision,
+};
 use aether_scheduler_core::{request_candidate_instant, SchedulerRequestCandidateStatusUpdate};
 use aether_usage_runtime::{
     build_sync_terminal_usage_payload_seed, build_terminal_usage_context_seed,
+    report_failure::{execution_error_analytics_context, sync_analytics_context},
+    submit_sync_report, GatewaySyncReportRequest,
 };
 use axum::body::Body;
 use axum::http::Response;
@@ -15,27 +22,23 @@ use serde_json::{Map, Value};
 use tracing::warn;
 
 use crate::api::response::attach_control_metadata_headers;
-use crate::clock::current_unix_ms as current_request_candidate_unix_ms;
-use crate::control::GatewayControlDecision;
 use crate::execution_runtime::ai_attempt_retry_scope_from_failure_disposition;
 use crate::execution_runtime::submission::{
     resolve_core_error_background_report_kind, submit_local_core_error_or_sync_finalize,
 };
 use crate::execution_runtime::{build_exhaustion_fallback, ExhaustionFallbackInput};
 use crate::execution_runtime::{prepare_client_response_headers, ClientResponseBodyMode};
-use crate::log_ids::short_request_id;
 use crate::orchestration::{
-    apply_local_execution_effect, classify_failure_disposition,
-    resolve_local_failover_analysis_for_attempt,
-    resolve_local_transport_failover_analysis_for_attempt, with_upstream_response_report_context,
-    LocalAdaptiveRateLimitEffect, LocalAttemptFailureEffect, LocalExecutionEffect,
-    LocalExecutionEffectContext, LocalFailoverAnalysis, LocalFailoverDecision,
+    apply_local_execution_effect, resolve_local_failover_analysis_for_attempt,
+    resolve_local_transport_failover_analysis_for_attempt, LocalAdaptiveRateLimitEffect,
+    LocalAttemptFailureEffect, LocalExecutionEffect, LocalExecutionEffectContext,
     LocalHealthFailureEffect, LocalOAuthInvalidationEffect, LocalPoolErrorEffect,
 };
 use crate::request_candidate_runtime::record_report_request_candidate_status;
 use crate::request_diagnostics::attach_current_request_diagnostics_and_candidate_timing_to_report_context;
-use crate::usage::submit_sync_report;
-use crate::{usage::GatewaySyncReportRequest, AppState, GatewayError};
+use crate::{AppState, GatewayError};
+use aether_gateway_control::GatewayControlDecision;
+use aether_gateway_frontdoor::short_request_id;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum StreamFailureKind {
@@ -273,10 +276,8 @@ pub(super) fn build_stream_failure_from_execution_error(
         honor_http_failover: error.upstream_status.is_some(),
         extra_error_fields: error_object,
         provider_body_json: None,
-        analytics_failure: crate::usage::reporting::failure::execution_error_analytics_context(
-            None, error,
-        )
-        .and_then(|context| context.get("analytics_failure").cloned()),
+        analytics_failure: execution_error_analytics_context(None, error)
+            .and_then(|context| context.get("analytics_failure").cloned()),
     }
 }
 
@@ -601,8 +602,7 @@ async fn record_stream_sync_failure(
     );
     if !matches!(handling, StreamFailureHandling::HonorLocalFailover) || !retrying_next_candidate {
         crate::execution_runtime::mark_stream_candidate_watchdog_terminal_started();
-        let analytics_context =
-            crate::usage::reporting::failure::sync_analytics_context(report_context, payload);
+        let analytics_context = sync_analytics_context(report_context, payload);
         let report_context_with_diagnostics =
             attach_current_request_diagnostics_and_candidate_timing_to_report_context(
                 analytics_context.as_ref(),
@@ -939,10 +939,7 @@ async fn handle_prefetch_transport_stream_failure(
         && matches!(analysis.decision, LocalFailoverDecision::RetryNextCandidate);
     if !retrying_next_candidate {
         crate::execution_runtime::mark_stream_candidate_watchdog_terminal_started();
-        let analytics_context = crate::usage::reporting::failure::sync_analytics_context(
-            payload.report_context.as_ref(),
-            &payload,
-        );
+        let analytics_context = sync_analytics_context(payload.report_context.as_ref(), &payload);
         let report_context_with_diagnostics =
             attach_current_request_diagnostics_and_candidate_timing_to_report_context(
                 analytics_context.as_ref(),
@@ -1169,7 +1166,7 @@ mod tests {
         let state = crate::AppState::new()
             .expect("state should build")
             .with_data_state_for_tests(
-                crate::data::GatewayDataState::with_provider_catalog_repository_for_tests(
+                aether_gateway_data::GatewayDataState::with_provider_catalog_repository_for_tests(
                     Arc::new(InMemoryProviderCatalogReadRepository::seed(
                         vec![],
                         vec![endpoint],
@@ -1314,7 +1311,7 @@ mod tests {
             "data: {\"type\":\"response.failed\",\"response\":{\"status\":\"failed\",\"error\":{\"type\":\"invalid_request\",\"message\":\"This content was flagged for possible cybersecurity risk.\",\"code\":\"cyber_policy_violation\",\"param\":\"input\",\"details\":{\"policy_category\":\"cybersecurity\",\"appeal_allowed\":true}}}}\n\n",
         )
         .as_bytes();
-        let terminal_error = crate::ai_serving::api::extract_provider_private_stream_error_body(
+        let terminal_error = aether_ai_formats::api::extract_provider_private_stream_error_body(
             None,
             provider_buffered_body,
         )

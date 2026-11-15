@@ -27,7 +27,7 @@ fn build_remote_execution_runtime_request(
     plan: &ExecutionPlan,
 ) -> Result<reqwest::RequestBuilder, GatewayError> {
     let envelope_limit = crate::execution_runtime::transport::execution_result_envelope_limit_bytes(
-        crate::headers::max_internal_buffered_body_bytes(),
+        aether_http::max_internal_buffered_body_bytes(),
     );
     let body = crate::execution_runtime::transport::serialize_serializable_with_limit(
         plan,
@@ -124,7 +124,7 @@ pub(crate) async fn execute_sync_plan_via_remote_execution_runtime(
     let body = aether_http::read_response_bytes_with_limit(
         response,
         crate::execution_runtime::transport::execution_result_envelope_limit_bytes(
-            crate::headers::max_internal_buffered_body_bytes(),
+            aether_http::max_internal_buffered_body_bytes(),
         ),
     )
     .await

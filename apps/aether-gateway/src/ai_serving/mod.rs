@@ -16,7 +16,6 @@ pub(crate) use self::finalize::common::LocalCoreSyncFinalizeOutcome;
 pub(crate) use self::finalize::internal::{
     maybe_bridge_standard_sync_json_to_stream, maybe_build_stream_response_rewriter,
     maybe_build_sync_finalize_outcome, maybe_compile_sync_finalize_response,
-    SyncToStreamBridgeOutcome,
 };
 pub(crate) use self::planner::openai_responses_reasoning_replay_policy;
 #[cfg(test)]
@@ -64,7 +63,6 @@ pub(crate) use self::transport::{
     CandidateTransportPolicyFacts,
 };
 pub(crate) use crate::control::{GatewayControlDecision, GatewayCredentialCarrier};
-pub(crate) use crate::execution_runtime::{ConversionMode, ExecutionStrategy};
 pub(crate) use crate::headers::RequestOrigin;
 pub(crate) use aether_ai_serving::{
     ai_local_execution_contract_for_formats, augment_sync_report_context,
@@ -73,6 +71,7 @@ pub(crate) use aether_ai_serving::{
     generic_decision_missing_exact_provider_request as generic_decision_missing_exact_provider_request_impl,
     AiExecutionDecision, AiExecutionPlanPayload, AiStreamAttempt, AiSyncAttempt,
 };
+pub(crate) use aether_ai_serving::{ConversionMode, ExecutionStrategy};
 
 pub(crate) fn build_provider_transport_request_url_for_request_body(
     transport: &GatewayProviderTransportSnapshot,

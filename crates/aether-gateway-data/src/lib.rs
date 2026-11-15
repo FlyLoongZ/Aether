@@ -18,6 +18,7 @@
 //! - [`GatewayDataConfig`] / [`GatewayDataState`] — the facade itself.
 
 pub mod auth;
+pub mod candidate_queue;
 pub mod candidate_selection;
 pub mod candidates;
 pub mod config;

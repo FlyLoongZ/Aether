@@ -16,18 +16,15 @@ use crate::{
     },
 };
 
-/// Project Gemini grounding metadata onto the answer text as structured
-/// citations.
+/// Project Gemini grounding metadata onto the answer text as structured citations.
 ///
-/// Native `googleSearch` grounding runs inside Google, so there is no
-/// client-visible tool call and the evidence only exists in
-/// `candidates[].groundingMetadata`. Cross-format targets used to drop that
-/// wholesale, leaving callers with prose that names its sources but nothing a
-/// client can render or verify. Every grounded span is therefore emitted twice,
-/// each time in the target family's own standard shape: OpenAI `url_citation`
-/// annotations and Claude `web_search_result_location` citations. Both ride
-/// extension namespaces the respective emitters already merge onto the text
-/// block, so no target has to learn anything Gemini-specific.
+/// Native `googleSearch` grounding runs inside Google, so there is no client-visible
+/// tool call and the evidence exists only in `candidates[].groundingMetadata`. Every
+/// grounded span is therefore emitted twice, each time in the target family's own
+/// standard shape: OpenAI `url_citation` annotations and Claude
+/// `web_search_result_location` citations. Both ride extension namespaces the
+/// respective emitters already merge onto the text block, so no target has to learn
+/// anything Gemini-specific.
 fn attach_gemini_grounding_citations(
     candidate: &Map<String, Value>,
     content: &mut [CanonicalContentBlock],

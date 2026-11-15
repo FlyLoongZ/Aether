@@ -4,11 +4,16 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use aether_ai_serving::{AiAttemptExecutionOutcome, AiAttemptRetryScope, UPSTREAM_IS_STREAM_KEY};
+use aether_contracts::unix_time::current_unix_ms as current_request_candidate_unix_ms;
 use aether_contracts::{
     ExecutionError, ExecutionErrorKind, ExecutionPhase, ExecutionPlan,
     ExecutionResponseObservation, ExecutionResult, ExecutionTelemetry,
 };
 use aether_data_contracts::repository::candidates::RequestCandidateStatus;
+use aether_dispatch_core::pure::{
+    build_local_error_flow_metadata, with_error_flow_report_context,
+    with_upstream_response_report_context, LocalFailoverAnalysis,
+};
 use aether_scheduler_core::{
     execution_error_details, parse_request_candidate_report_context, request_candidate_instant,
     SchedulerRequestCandidateStatusUpdate,
@@ -16,7 +21,10 @@ use aether_scheduler_core::{
 use aether_usage_runtime::{
     build_lifecycle_usage_seed, build_sync_terminal_usage_payload_seed,
     build_terminal_usage_context_seed, build_usage_event_data_seed, captured_body_from_value,
-    UsageEvent, UsageEventType,
+    report_failure::{
+        execution_error_analytics_context, sync_analytics_context, with_analytics_failure,
+    },
+    spawn_sync_report, submit_sync_report, GatewaySyncReportRequest, UsageEvent, UsageEventType,
 };
 use async_stream::stream;
 use axum::body::{to_bytes, Body, Bytes};
@@ -29,18 +37,12 @@ use tokio::sync::Mutex;
 use tokio::time::MissedTickBehavior;
 use tracing::{debug, warn};
 
-use crate::ai_serving::api::{
-    build_core_error_body_for_client_format, extract_provider_private_stream_error_body,
-    implicit_sync_finalize_report_kind, maybe_build_sync_finalize_outcome, LocalCoreSyncErrorKind,
-    LocalCoreSyncFinalizeOutcome,
-};
+use crate::ai_serving::api::{maybe_build_sync_finalize_outcome, LocalCoreSyncFinalizeOutcome};
 use crate::ai_serving::record_local_runtime_candidate_skip_reason;
 use crate::api::response::{
     attach_control_metadata_headers, build_client_response_from_parts,
     build_client_response_from_parts_with_mutator,
 };
-use crate::clock::current_unix_ms as current_request_candidate_unix_ms;
-use crate::control::GatewayControlDecision;
 use crate::execution_runtime::kiro_cache::{
     build_kiro_prompt_cache_profile, compute_kiro_prompt_cache_usage,
     estimate_kiro_prompt_input_tokens, kiro_simulated_cache_enabled_from_provider_config,
@@ -68,14 +70,12 @@ use crate::execution_runtime::{
     should_fallback_to_control_sync, should_finalize_sync_response, ExhaustionFallbackInput,
     LocalFailoverDecision,
 };
-use crate::log_ids::short_request_id;
 use crate::orchestration::{
-    apply_local_execution_effect, build_local_error_flow_metadata,
-    spawn_local_oauth_success_effect, trace_upstream_response_body, with_error_flow_report_context,
-    with_upstream_response_report_context, LocalAdaptiveRateLimitEffect,
-    LocalAdaptiveSuccessEffect, LocalAttemptFailureEffect, LocalExecutionEffect,
-    LocalExecutionEffectContext, LocalHealthFailureEffect, LocalHealthSuccessEffect,
-    LocalOAuthInvalidationEffect, LocalOAuthSuccessEffect, LocalPoolErrorEffect,
+    apply_local_execution_effect, spawn_local_oauth_success_effect, trace_upstream_response_body,
+    LocalAdaptiveRateLimitEffect, LocalAdaptiveSuccessEffect, LocalAttemptFailureEffect,
+    LocalExecutionEffect, LocalExecutionEffectContext, LocalHealthFailureEffect,
+    LocalHealthSuccessEffect, LocalOAuthInvalidationEffect, LocalOAuthSuccessEffect,
+    LocalPoolErrorEffect,
 };
 use crate::provider_pool_demand::{
     acquire_provider_pool_execution_guard, ProviderPoolInFlightAdmission,
@@ -90,8 +90,13 @@ use crate::request_diagnostics::{
     attach_request_diagnostics_to_report_context, calibrate_candidate_first_byte_elapsed_ms,
     current_request_diagnostics, RequestDiagnostics,
 };
-use crate::usage::{spawn_sync_report, submit_sync_report};
-use crate::{usage::GatewaySyncReportRequest, AppState, GatewayError};
+use crate::{AppState, GatewayError};
+use aether_ai_formats::api::{
+    build_core_error_body_for_client_format, extract_provider_private_stream_error_body,
+    implicit_sync_finalize_report_kind, LocalCoreSyncErrorKind,
+};
+use aether_gateway_control::GatewayControlDecision;
+use aether_gateway_frontdoor::short_request_id;
 
 #[path = "execution/policy.rs"]
 mod policy;
@@ -311,7 +316,7 @@ async fn record_sync_attempt_forced_terminal_state(
     let report_context =
         attach_request_diagnostics_to_report_context(report_context, request_diagnostics.as_ref());
     let report_context = if matches!(usage_event_type, UsageEventType::Cancelled) {
-        crate::usage::reporting::failure::with_analytics_failure(
+        with_analytics_failure(
             report_context.as_ref(),
             "unknown",
             "finalize",
@@ -415,7 +420,7 @@ fn build_sync_execution_failure_fallback_body(
 ) -> Value {
     let message = kind.client_message();
     let error_type = kind.error_type();
-    match crate::ai_serving::normalize_api_format_alias(client_api_format).as_str() {
+    match aether_ai_formats::api::normalize_api_format_alias(client_api_format).as_str() {
         "claude:messages" => json!({
             "type": "error",
             "error": {
@@ -616,8 +621,7 @@ async fn record_sync_terminal_usage(
     candidate_started_at: Instant,
     candidate_first_byte_elapsed_ms: Option<u64>,
 ) {
-    let analytics_context =
-        crate::usage::reporting::failure::sync_analytics_context(report_context, payload);
+    let analytics_context = sync_analytics_context(report_context, payload);
     let report_context_with_diagnostics =
         attach_current_request_diagnostics_and_candidate_start_timing_to_report_context(
             analytics_context.as_ref(),
@@ -669,7 +673,7 @@ fn with_sync_error_trace_context(
     body_json: Option<&serde_json::Value>,
     body_bytes: &[u8],
     response_text: Option<&str>,
-    local_failover_analysis: crate::orchestration::LocalFailoverAnalysis,
+    local_failover_analysis: LocalFailoverAnalysis,
 ) -> Option<serde_json::Value> {
     let body = trace_upstream_response_body(body_json, body_bytes);
     let upstream_context = with_upstream_response_report_context(
@@ -912,7 +916,10 @@ fn invalid_gemini_provider_success_message(
                 .unwrap_or(false)
         })
         .and_then(|context| {
-            crate::ai_serving::normalize_provider_private_response_value(body_json.clone(), context)
+            aether_ai_formats::api::normalize_provider_private_response_value(
+                body_json.clone(),
+                context,
+            )
         });
     let body_json = normalized_body_json.as_ref().unwrap_or(body_json);
     if crate::ai_serving::gemini_generate_content_response_has_visible_output(body_json) {
@@ -935,7 +942,7 @@ fn invalid_gemini_provider_stream_success_message(
     if !provider_api_format_is_gemini_generate_content(plan, report_context) {
         return None;
     }
-    let Some(body_json) = crate::ai_serving::aggregate_gemini_stream_sync_response(body_bytes)
+    let Some(body_json) = aether_ai_formats::api::aggregate_gemini_stream_sync_response(body_bytes)
     else {
         return Some(INVALID_GEMINI_PROVIDER_SUCCESS_MESSAGE);
     };
@@ -953,7 +960,8 @@ fn provider_api_format_is_gemini_generate_content(
         .and_then(|value| value.get("provider_api_format"))
         .and_then(Value::as_str)
         .unwrap_or(plan.provider_api_format.as_str());
-    crate::ai_serving::normalize_api_format_alias(provider_api_format) == "gemini:generate_content"
+    aether_ai_formats::api::normalize_api_format_alias(provider_api_format)
+        == "gemini:generate_content"
 }
 
 fn invalid_gemini_provider_success_execution_error(message: &str) -> ExecutionError {
@@ -1859,7 +1867,7 @@ async fn openai_image_sync_json_heartbeat_final_bytes(
     match result {
         Ok(Some(response)) => match to_bytes(
             response.into_body(),
-            crate::headers::max_internal_buffered_body_bytes(),
+            aether_http::max_internal_buffered_body_bytes(),
         )
         .await
         {
@@ -2551,7 +2559,7 @@ async fn execute_execution_runtime_sync_impl(
         &provider_response_observation.request_order_id,
     );
     if let Some(error) = result.error.as_ref() {
-        report_context = crate::usage::reporting::failure::execution_error_analytics_context(report_context.as_ref(), error);
+        report_context = execution_error_analytics_context(report_context.as_ref(), error);
     }
     if result.status_code >= 400 {
         apply_local_execution_effect(
@@ -2622,7 +2630,7 @@ async fn execute_execution_runtime_sync_impl(
         local_failover_analysis.decision,
         LocalFailoverDecision::RetryNextCandidate
     ) {
-        let failure_disposition = crate::orchestration::classify_failure_disposition(
+        let failure_disposition = aether_dispatch_core::pure::classify_failure_disposition(
             &plan.provider_api_format,
             local_failover_analysis.classification,
             result.status_code,
@@ -3162,7 +3170,7 @@ async fn execute_sync_via_remote_execution_runtime(
     let response_body = aether_http::read_response_bytes_with_limit(
         response,
         crate::execution_runtime::transport::execution_result_envelope_limit_bytes(
-            crate::headers::max_internal_buffered_body_bytes(),
+            aether_http::max_internal_buffered_body_bytes(),
         ),
     )
     .await
@@ -3629,7 +3637,7 @@ mod tests {
         let state = AppState::new()
             .expect("gateway state should build")
             .with_data_state_for_tests(
-                crate::data::GatewayDataState::with_request_candidate_and_usage_repository_for_tests(
+                aether_gateway_data::GatewayDataState::with_request_candidate_and_usage_repository_for_tests(
                     Arc::clone(&request_candidate_repository),
                     Arc::clone(&usage_repository),
                 ),
@@ -3745,7 +3753,7 @@ mod tests {
         let state = AppState::new()
             .expect("gateway state should build")
             .with_data_state_for_tests(
-                crate::data::GatewayDataState::with_request_candidate_and_usage_repository_for_tests(
+                aether_gateway_data::GatewayDataState::with_request_candidate_and_usage_repository_for_tests(
                     Arc::clone(&request_candidate_repository),
                     Arc::clone(&usage_repository),
                 ),
@@ -3900,7 +3908,7 @@ mod tests {
         let state = AppState::new()
             .expect("gateway state should build")
             .with_data_state_for_tests(
-                crate::data::GatewayDataState::with_request_candidate_and_usage_repository_for_tests(
+                aether_gateway_data::GatewayDataState::with_request_candidate_and_usage_repository_for_tests(
                     Arc::clone(&request_candidate_repository),
                     Arc::clone(&usage_repository),
                 ),

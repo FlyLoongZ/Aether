@@ -1,8 +1,6 @@
 use crate::handlers::admin::request::AdminAppState;
 use crate::LocalProviderDeleteTaskState;
-use aether_pool_core::PoolMemberScoreRules;
 use serde_json::json;
-use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) const ADMIN_PROVIDER_MAPPING_PREVIEW_MAX_KEYS: usize = 200;
 pub(crate) const ADMIN_PROVIDER_MAPPING_PREVIEW_MAX_MODELS: usize = 500;
@@ -45,66 +43,10 @@ pub(crate) fn admin_provider_pool_quota_probe_active_members_key(provider_id: &s
     format!("{ADMIN_PROVIDER_POOL_QUOTA_PROBE_ACTIVE_SET_PREFIX}:{provider_id}")
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct AdminProviderPoolSchedulingPreset {
-    pub(crate) preset: String,
-    pub(crate) enabled: bool,
-    pub(crate) mode: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct AdminProviderPoolUnschedulableRule {
-    pub(crate) keyword: String,
-    pub(crate) duration_minutes: u64,
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct AdminProviderPoolConfig {
-    pub(crate) scheduling_presets: Vec<AdminProviderPoolSchedulingPreset>,
-    pub(crate) unschedulable_rules: Vec<AdminProviderPoolUnschedulableRule>,
-    pub(crate) lru_enabled: bool,
-    pub(crate) skip_exhausted_accounts: bool,
-    pub(crate) reserve_minimum_quota: bool,
-    pub(crate) sticky_session_ttl_seconds: u64,
-    pub(crate) latency_window_seconds: u64,
-    pub(crate) latency_sample_limit: u64,
-    pub(crate) cost_window_seconds: u64,
-    pub(crate) cost_limit_per_key_tokens: Option<u64>,
-    pub(crate) rate_limit_cooldown_seconds: u64,
-    pub(crate) overload_cooldown_seconds: u64,
-    pub(crate) probing_enabled: bool,
-    #[cfg_attr(not(test), allow(dead_code))]
-    pub(crate) probing_target_percent: Option<f64>,
-    #[cfg_attr(not(test), allow(dead_code))]
-    pub(crate) probing_target_count: Option<u64>,
-    pub(crate) probe_concurrency: u64,
-    pub(crate) account_self_check_enabled: bool,
-    pub(crate) account_self_check_interval_minutes: u64,
-    pub(crate) account_self_check_concurrency: u64,
-    pub(crate) score_top_n: u64,
-    pub(crate) score_fallback_scan_limit: u64,
-    pub(crate) score_rules: PoolMemberScoreRules,
-    pub(crate) stream_timeout_threshold: u64,
-    pub(crate) stream_timeout_window_seconds: u64,
-    pub(crate) stream_timeout_cooldown_seconds: u64,
-}
-
-#[derive(Debug, Default)]
-pub(crate) struct AdminProviderPoolRuntimeState {
-    pub(crate) total_sticky_sessions: usize,
-    pub(crate) sticky_sessions_by_key: BTreeMap<String, usize>,
-    pub(crate) sticky_bound_key_id: Option<String>,
-    pub(crate) active_probe_member_ids: BTreeSet<String>,
-    pub(crate) provider_in_flight: usize,
-    pub(crate) provider_ema_in_flight: f64,
-    pub(crate) provider_desired_hot: usize,
-    pub(crate) provider_burst_pending: bool,
-    pub(crate) cooldown_reason_by_key: BTreeMap<String, String>,
-    pub(crate) cooldown_ttl_by_key: BTreeMap<String, u64>,
-    pub(crate) cost_window_usage_by_key: BTreeMap<String, u64>,
-    pub(crate) latency_avg_ms_by_key: BTreeMap<String, f64>,
-    pub(crate) lru_score_by_key: BTreeMap<String, f64>,
-}
+pub(crate) use aether_provider_pool::config::{
+    AdminProviderPoolConfig, AdminProviderPoolRuntimeState, AdminProviderPoolSchedulingPreset,
+    AdminProviderPoolUnschedulableRule,
+};
 
 pub(crate) fn build_admin_provider_delete_task_payload(
     task: &LocalProviderDeleteTaskState,

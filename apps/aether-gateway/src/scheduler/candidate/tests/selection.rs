@@ -29,8 +29,8 @@ use crate::data::GatewayDataState;
 use crate::scheduler::config::SchedulerOrderingConfig;
 use crate::{AppState, GatewayError};
 
-use super::super::affinity::build_scheduler_affinity_cache_key;
-use super::super::selection::{
+use super::super::{
+    build_scheduler_affinity_cache_key,
     collect_selectable_candidates as collect_selectable_candidates_impl,
     collect_selectable_candidates_with_skip_reasons as collect_selectable_candidates_with_skip_reasons_impl,
     is_exact_all_skipped_by_auth_limit, select_minimal_candidate as select_candidate_impl,

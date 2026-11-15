@@ -14,10 +14,11 @@ use crate::ai_serving::{
     GatewayControlDecision, LocalSyncReportParts,
 };
 use crate::api::response::build_client_response_from_parts;
-use crate::execution_runtime::{
+use crate::GatewayError;
+use aether_provider_transport::client_response_headers::{
     prepare_final_client_headers, ClientResponseBodyMode, ResponseHeaderContext,
 };
-use crate::{usage::GatewaySyncReportRequest, GatewayError};
+use aether_usage_runtime::GatewaySyncReportRequest;
 
 pub(crate) struct LocalCoreSyncFinalizeOutcome {
     pub(crate) response: Response<Body>,
