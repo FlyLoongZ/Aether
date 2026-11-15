@@ -992,8 +992,16 @@ fn standard_text_sync_heartbeat_restore_response_body(
             )
         })
         .collect::<BTreeMap<_, _>>();
-    crate::privacy::restore_sync_response_body(&mut header_values, body, &session)
-        .map(|restored| restored.body)
+    // The host's configured sync-response-body limit is what privacy clamps into
+    // its own expansion budget; privacy no longer reads the setting itself.
+    crate::privacy::restore_sync_response_body(
+        &mut header_values,
+        body,
+        &session,
+        crate::headers::max_redacted_sync_response_body_bytes(),
+    )
+    .map(|restored| restored.body)
+    .map_err(GatewayError::from)
 }
 
 fn standard_text_sync_heartbeat_error_body_from_response(

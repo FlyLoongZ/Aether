@@ -1,3 +1,4 @@
+use crate::constants::REQUEST_ID_HEADER;
 use std::sync::Arc;
 
 use aether_data_contracts::repository::auth::StoredAuthApiKeySnapshot;
@@ -418,7 +419,7 @@ async fn gateway_exposes_request_candidate_trace_via_internal_audit_endpoint() {
     failed_candidate.extra_data = Some(json!({
         "upstream_response": {
             "status_code": 502,
-            "headers": {"x-request-id": "private-upstream-id"},
+            "headers": {(REQUEST_ID_HEADER): "private-upstream-id"},
             "body": {"error": {"message": "private upstream diagnostic"}}
         },
         "error_flow": {"status_code": 502, "message": "private upstream diagnostic"}

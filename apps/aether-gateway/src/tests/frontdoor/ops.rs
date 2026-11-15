@@ -14,6 +14,7 @@ use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
 use aether_data_memory::usage::InMemoryUsageReadRepository;
 use axum::Json;
 
+use crate::constants::TRACE_ID_HEADER;
 use crate::data::GatewayDataState;
 
 #[tokio::test]
@@ -187,7 +188,7 @@ async fn gateway_adds_cors_headers_to_proxied_responses_inner() {
     // every client-readable header explicitly.
     assert!(!expose_headers.contains('*'));
     for name in [
-        "x-trace-id",
+        TRACE_ID_HEADER,
         "retry-after",
         "content-disposition",
         "x-aether-body-encoding",

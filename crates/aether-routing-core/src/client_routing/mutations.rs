@@ -1,35 +1,36 @@
-use aether_routing_core::{
-    apply_routing_mutation_plan as apply_core_routing_mutation_plan, MutationPlan,
-    RoutingResolutionError,
-};
-use http::{HeaderMap, StatusCode};
+//! Applying a routing group's mutation plan to a request.
+//!
+//! The patch primitives live in the crate's private `apply` module; this is the
+//! gateway-facing entry point that narrows their failure to [`ContractError`].
+
+use aether_contracts::ContractError;
+use http::HeaderMap;
 use serde_json::Value;
 
-use crate::GatewayError;
+use crate::{apply_routing_mutation_plan as apply_core_routing_mutation_plan, MutationPlan};
 
 #[cfg(test)]
-use aether_routing_core::RoutingHeaderPatch;
+use crate::RoutingHeaderPatch;
 #[cfg(test)]
 const INVALID_ROUTING_MUTATION_MESSAGE: &str = "invalid routing mutation";
 
-pub(crate) fn apply_routing_mutation_plan(
+/// Apply a validated mutation plan to a request body and headers.
+///
+/// Deliberately not the same name as [`crate::apply_routing_mutation_plan`]:
+/// that one reports `RoutingResolutionError`, this one the cross-crate
+/// [`ContractError`]. One name for two error types would be a trap at the call
+/// site.
+pub fn apply_routing_mutation_plan_to_request(
     body: &mut Value,
     headers: &mut HeaderMap,
     plan: &MutationPlan,
-) -> Result<(), GatewayError> {
-    apply_core_routing_mutation_plan(body, headers, plan).map_err(gateway_routing_mutation_error)
-}
-
-fn gateway_routing_mutation_error(error: RoutingResolutionError) -> GatewayError {
-    GatewayError::Client {
-        status: StatusCode::BAD_REQUEST,
-        message: error.to_string(),
-    }
+) -> Result<(), ContractError> {
+    apply_core_routing_mutation_plan(body, headers, plan).map_err(ContractError::from)
 }
 
 #[cfg(test)]
 mod tests {
-    use aether_routing_core::RoutingJsonPatchOperation;
+    use crate::RoutingJsonPatchOperation;
     use serde_json::json;
 
     use super::*;
@@ -45,7 +46,7 @@ mod tests {
             ..MutationPlan::default()
         };
 
-        let error = apply_routing_mutation_plan(
+        let error = apply_routing_mutation_plan_to_request(
             &mut json!({"model": "test"}),
             &mut HeaderMap::new(),
             &plan,
@@ -54,8 +55,8 @@ mod tests {
 
         assert!(matches!(
             error,
-            GatewayError::Client {
-                status: StatusCode::BAD_REQUEST,
+            ContractError::Client {
+                status: 400,
                 ref message,
             } if message == INVALID_ROUTING_MUTATION_MESSAGE && !message.contains(secret)
         ));
@@ -71,7 +72,7 @@ mod tests {
             ..MutationPlan::default()
         };
 
-        let error = apply_routing_mutation_plan(
+        let error = apply_routing_mutation_plan_to_request(
             &mut json!({"model": "test"}),
             &mut HeaderMap::new(),
             &plan,
@@ -80,8 +81,8 @@ mod tests {
 
         assert!(matches!(
             error,
-            GatewayError::Client {
-                status: StatusCode::BAD_REQUEST,
+            ContractError::Client {
+                status: 400,
                 ref message,
             } if message == INVALID_ROUTING_MUTATION_MESSAGE && !message.contains(secret)
         ));

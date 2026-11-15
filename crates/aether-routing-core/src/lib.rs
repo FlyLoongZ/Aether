@@ -1,5 +1,6 @@
 mod actions;
 mod apply;
+pub mod client_routing;
 mod conditions;
 mod failover;
 mod model;
@@ -15,6 +16,12 @@ pub use actions::{
     RoutingSchedulingMode, RoutingSetPriorityMode,
 };
 pub use apply::apply_routing_mutation_plan;
+pub use client_routing::{
+    apply_routing_mutation_plan_to_request, cancel_on_client_disconnect,
+    configure_client_disconnect, resolve_gateway_routing_policy,
+    resolve_gateway_static_default_routing_policy, GatewayRoutingPolicyInput,
+    GatewayStaticRoutingPolicyInput, CANCEL_ON_CLIENT_DISCONNECT,
+};
 pub use conditions::{RoutingCondition, RoutingConditionContext, RoutingConditionOp};
 pub use failover::{
     validate_routing_failover_rules, RoutingFailoverRule, RoutingFailoverRules,

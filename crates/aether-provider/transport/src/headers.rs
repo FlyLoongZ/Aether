@@ -1,5 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use aether_contracts::headers::TRACE_ID_HEADER;
+
 /// Return the case-insensitive field names nominated by all `Connection`
 /// header values in a request.  Those fields are hop-by-hop even when their
 /// names are application-defined and therefore must not cross to a provider.
@@ -127,7 +129,7 @@ pub fn should_skip_upstream_passthrough_header(name: &str) -> bool {
             // Claude CLI client identifier; re-injected by the Claude Code adapter
             // when the upstream is Anthropic, filtered for everybody else.
             | "x-app"
-            | "x-trace-id"
+            | TRACE_ID_HEADER
         )
         || should_skip_request_header(name)
 }
@@ -157,7 +159,7 @@ pub(crate) fn should_skip_upstream_complete_passthrough_header(name: &str) -> bo
                 | "x-forwarded-scheme"
                 | "x-forwarded-host"
                 | "x-forwarded-port"
-                | "x-trace-id"
+                | TRACE_ID_HEADER
         )
         || should_skip_request_header(name)
 }
@@ -283,7 +285,9 @@ mod tests {
         force_identity_accept_encoding, is_upstream_credential_header,
         normalize_upstream_accept_encoding, should_skip_request_header,
         should_skip_upstream_complete_passthrough_header, should_skip_upstream_passthrough_header,
+        TRACE_ID_HEADER,
     };
+    use aether_contracts::headers::REQUEST_ID_HEADER;
     use std::collections::BTreeMap;
 
     #[test]
@@ -410,16 +414,16 @@ mod tests {
 
     #[test]
     fn strips_trace_id_from_upstream_passthrough() {
-        for header in ["x-trace-id", "X-Trace-Id", "X-TRACE-ID"] {
+        for header in [TRACE_ID_HEADER, "X-Trace-Id", "X-TRACE-ID"] {
             assert!(should_skip_upstream_passthrough_header(header));
             assert!(should_skip_upstream_complete_passthrough_header(header));
         }
-        assert!(!should_skip_request_header("x-request-id"));
+        assert!(!should_skip_request_header(REQUEST_ID_HEADER));
         // `should_skip_request_header` is the shared hop-by-hop filter used by
         // the execution runtime when copying plan headers; it must keep the
         // trace id so intra-gateway hops stay traceable. Only the two upstream
         // passthrough filters above drop it before a model request leaves.
-        assert!(!should_skip_request_header("x-trace-id"));
+        assert!(!should_skip_request_header(TRACE_ID_HEADER));
     }
 
     #[test]

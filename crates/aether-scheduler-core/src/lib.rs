@@ -3,6 +3,7 @@ mod affinity_policy;
 mod auth;
 mod candidate;
 pub mod candidate_runtime;
+mod client_session_affinity;
 mod health;
 mod model;
 mod order;
@@ -53,6 +54,14 @@ pub use candidate_runtime::{
     list_selectable_enumerated_candidates_with_skip_reasons, select_with_auth_concurrency_wait,
     wait_for_auth_api_key_concurrency_retry, SchedulerSkippedCandidate,
     API_KEY_CONCURRENCY_LIMIT_SKIP_REASON, AUTH_API_KEY_CONCURRENCY_LIMIT_SKIP_REASON,
+};
+pub use client_session_affinity::{
+    client_session_affinity_from_api_request, client_session_affinity_from_parts,
+    client_session_affinity_from_report_context_value,
+    client_session_affinity_report_context_value, client_session_scope_from_parts,
+    client_session_scope_from_request, codex_session_id_from_request, value_at_map_path,
+    value_at_path, ClientSessionScope, ClientSessionSignalSource, AETHER_AGENT_ID_HEADER,
+    AETHER_SESSION_ID_HEADER, CLIENT_SESSION_AFFINITY_REPORT_CONTEXT_FIELD,
 };
 pub use health::{
     aggregate_provider_key_health_score, any_provider_key_circuit_open_at,

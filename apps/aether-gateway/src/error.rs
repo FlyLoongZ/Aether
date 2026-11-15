@@ -228,6 +228,14 @@ pub(crate) enum GatewayError {
 /// `GatewayError` call site untouched. The reverse direction is not provided:
 /// writing it here would be legal, but it would invite the crates to model their
 /// errors after the app's classification.
+/// Lets generic helpers that build their failure from a message stay free of
+/// this type: `E: From<String>` is the only capability they need.
+impl From<String> for GatewayError {
+    fn from(message: String) -> Self {
+        Self::Internal(message)
+    }
+}
+
 impl From<aether_contracts::ContractError> for GatewayError {
     fn from(error: aether_contracts::ContractError) -> Self {
         match error {

@@ -5,9 +5,10 @@
 //! parses the static default policy, and maps every failure onto
 //! [`RoutingResolutionError`].
 //!
-//! Side effects stay with the caller. The gateway, for instance, stores the
-//! resolved `execution_policy` in its request-scoped task local after this
-//! function returns.
+//! Side effects stay with the caller. This module itself never mutates request
+//! state: [`crate::client_routing::resolve_gateway_routing_policy`] is the
+//! wrapper that publishes the resolved `execution_policy` to the request-scoped
+//! disconnect flag after this function returns.
 
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -22,8 +23,9 @@ use crate::{
 /// Failure modes of gateway-level routing policy resolution.
 ///
 /// Deliberately HTTP-neutral: the variants carry no status code. The messages
-/// mirror what the gateway sends to clients; callers map a variant onto their
-/// own error type.
+/// mirror what the gateway sends to clients; [`crate::client_routing`] maps a
+/// variant onto the cross-crate `ContractError`, and every variant there becomes
+/// `400 Bad Request`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum RoutingResolutionError {
     #[error("invalid routing group config")]

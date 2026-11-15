@@ -16,6 +16,7 @@ aether-provider-pool.workspace = true
 aether-routing-core.workspace = true
 aether-wallet.workspace = true
 chrono.workspace = true
+http.workspace = true
 regex.workspace = true
 serde.workspace = true
 serde_json.workspace = true

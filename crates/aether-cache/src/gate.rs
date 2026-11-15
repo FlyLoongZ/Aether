@@ -8,15 +8,15 @@ use std::time::{Duration, Instant};
 
 /// "Do this at most once per window, per key."
 ///
-/// The window starts when a key enters it; there is no explicit exit. An
-/// entry's window is stored with it, so reclamation never depends on which
-/// window a later caller happens to pass.
+/// The window starts when a key enters it; there is no explicit exit. An entry's
+/// window is stored with it, so reclamation never depends on which window a later
+/// caller happens to pass.
 ///
-/// Expiry is indexed by deadline rather than by insertion order. A key with a
-/// long window therefore cannot keep its already-expired neighbours resident:
+/// Expiry is indexed by deadline rather than by insertion order. A key with a long
+/// window therefore cannot keep its already-expired neighbours resident:
 /// [`Gate::peek`] and [`Gate::try_enter`] reclaim whatever is due, in
-/// `O(expired * log n)`, and a gate with only short windows stays empty when it
-/// is idle. The index doubles as the eviction order when a [`Gate`] is given a
+/// `O(expired * log n)`, and a gate with only short windows stays empty when it is
+/// idle. The index doubles as the eviction order under a
 /// [`max_entries`](Gate::with_max_entries) cap.
 pub struct Gate<K, V = ()> {
     state: Mutex<State<K, V>>,

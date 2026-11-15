@@ -1238,6 +1238,7 @@ mod tests {
     };
     use crate::error::SqlxResultExt;
     use crate::{PostgresPoolConfig, PostgresPoolFactory};
+    use aether_contracts::REQUEST_ID_HEADER;
     use aether_data_contracts::repository::candidates::{
         RequestCandidateStatus, UpsertRequestCandidateRecord,
     };
@@ -1542,7 +1543,7 @@ VALUES ($1, $2, 0, 0, 'pending', $3, $4, $5::jsonb, $6::jsonb, $7, NOW())
             failed.extra_data = Some(json!({
                 "upstream_response": {
                     "status_code": 400,
-                    "headers": {"x-request-id": "original-upstream-id"},
+                    "headers": {(REQUEST_ID_HEADER): "original-upstream-id"},
                     "body": {"error": {"message": "original upstream failure", "param": "model"}}
                 },
                 "error_flow": {"status_code": 400, "message": "original upstream failure"}
@@ -1599,7 +1600,7 @@ VALUES ($1, $2, 0, 0, 'pending', $3, $4, $5::jsonb, $6::jsonb, $7, NOW())
                 .expect("failure details should remain");
             assert_eq!(extra["upstream_response"]["status_code"], 400);
             assert_eq!(
-                extra["upstream_response"]["headers"]["x-request-id"],
+                extra["upstream_response"]["headers"][REQUEST_ID_HEADER],
                 "original-upstream-id"
             );
             assert_eq!(

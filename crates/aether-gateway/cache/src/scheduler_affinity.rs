@@ -1,14 +1,14 @@
 use std::time::Duration;
 
 use aether_cache::{value_weight, CacheWeight, PublishedMap};
-pub(crate) use aether_scheduler_core::SchedulerAffinityTarget;
+pub use aether_scheduler_core::SchedulerAffinityTarget;
 
 /// Remembers which candidate a session was last routed to.
 ///
 /// Every read supplies its own window, so entries carry the lifetime they were
 /// written with instead of relying on a cache-wide TTL.
 #[derive(Debug)]
-pub(crate) struct SchedulerAffinityCache {
+pub struct SchedulerAffinityCache {
     entries: PublishedMap<String, SchedulerAffinityCacheValue>,
 }
 
@@ -29,11 +29,11 @@ impl CacheWeight for SchedulerAffinityCacheValue {
 }
 
 #[derive(Debug, Clone)]
-pub(crate) struct SchedulerAffinitySnapshotEntry {
-    pub(crate) cache_key: String,
-    pub(crate) target: SchedulerAffinityTarget,
-    pub(crate) epoch: u64,
-    pub(crate) age: Duration,
+pub struct SchedulerAffinitySnapshotEntry {
+    pub cache_key: String,
+    pub target: SchedulerAffinityTarget,
+    pub epoch: u64,
+    pub age: Duration,
 }
 
 /// Affinity is keyed by session and expires in minutes, so the budget only has
@@ -51,7 +51,7 @@ impl Default for SchedulerAffinityCache {
 }
 
 impl SchedulerAffinityCache {
-    pub(crate) fn get_fresh_for_epoch(
+    pub fn get_fresh_for_epoch(
         &self,
         cache_key: &str,
         ttl: Duration,
@@ -61,7 +61,7 @@ impl SchedulerAffinityCache {
         (value.epoch == epoch).then(|| value.target.clone())
     }
 
-    pub(crate) fn insert_for_epoch(
+    pub fn insert_for_epoch(
         &self,
         cache_key: String,
         target: SchedulerAffinityTarget,
@@ -75,7 +75,7 @@ impl SchedulerAffinityCache {
         );
     }
 
-    pub(crate) fn remove(&self, cache_key: &str) -> Option<SchedulerAffinityTarget> {
+    pub fn remove(&self, cache_key: &str) -> Option<SchedulerAffinityTarget> {
         // Removal is a single step: peeking first would hand back whatever a
         // concurrent writer put there in between.
         self.entries
@@ -83,11 +83,11 @@ impl SchedulerAffinityCache {
             .map(|value| value.target.clone())
     }
 
-    pub(crate) fn clear(&self) {
+    pub fn clear(&self) {
         self.entries.invalidate_all();
     }
 
-    pub(crate) fn fresh_entries_for_epoch(
+    pub fn fresh_entries_for_epoch(
         &self,
         ttl: Duration,
         epoch: u64,

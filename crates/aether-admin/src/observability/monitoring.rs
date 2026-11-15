@@ -1,4 +1,5 @@
 use aether_contracts::handler_values::{json_string, query_param_value};
+use aether_contracts::headers::TRACE_ID_HEADER;
 use aether_contracts::{rfc3339_utc, rfc3339_utc_opt};
 use aether_data_contracts::repository::{
     candidates::{
@@ -467,7 +468,7 @@ fn admin_monitoring_headers_contain_trace_id(
 ) -> bool {
     headers.and_then(Value::as_object).is_some_and(|object| {
         object.iter().any(|(key, value)| {
-            key.eq_ignore_ascii_case("x-trace-id")
+            key.eq_ignore_ascii_case(TRACE_ID_HEADER)
                 && value
                     .as_str()
                     .map(str::trim)

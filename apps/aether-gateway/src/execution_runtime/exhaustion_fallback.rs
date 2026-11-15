@@ -186,6 +186,7 @@ mod tests {
     use serde_json::json;
 
     use super::{build_exhaustion_fallback, ExhaustionFallbackInput};
+    use crate::constants::REQUEST_ID_HEADER;
     use crate::AppState;
     use aether_gateway_control::GatewayControlDecision;
 
@@ -246,7 +247,7 @@ mod tests {
             ("content-type".to_string(), "application/json".to_string()),
             ("content-encoding".to_string(), "identity".to_string()),
             ("retry-after".to_string(), "30".to_string()),
-            ("x-request-id".to_string(), "req_upstream".to_string()),
+            (REQUEST_ID_HEADER.to_string(), "req_upstream".to_string()),
             ("cf-ray".to_string(), "8f2c1d".to_string()),
             ("server".to_string(), "cloudflare".to_string()),
         ]);
@@ -278,7 +279,7 @@ mod tests {
         assert_eq!(header(&headers, "content-type"), Some("application/json"));
         assert_eq!(header(&headers, "content-encoding"), Some("identity"));
         assert_eq!(header(&headers, "retry-after"), Some("30"));
-        assert_eq!(header(&headers, "x-request-id"), Some("req_upstream"));
+        assert_eq!(header(&headers, REQUEST_ID_HEADER), Some("req_upstream"));
         assert_eq!(header(&headers, "cf-ray"), Some("8f2c1d"));
         assert_eq!(header(&headers, "server"), Some("cloudflare"));
     }
@@ -450,7 +451,7 @@ mod tests {
         let raw = b"<html><body>502 Bad Gateway</body></html>";
         let provider_headers = BTreeMap::from([
             ("content-type".to_string(), "text/html".to_string()),
-            ("x-request-id".to_string(), "req_upstream".to_string()),
+            (REQUEST_ID_HEADER.to_string(), "req_upstream".to_string()),
         ]);
 
         let response = build_exhaustion_fallback(
@@ -476,7 +477,7 @@ mod tests {
         let (headers, body) = response_parts(response).await;
         assert_eq!(body, raw);
         assert_eq!(header(&headers, "content-type"), Some("text/html"));
-        assert_eq!(header(&headers, "x-request-id"), Some("req_upstream"));
+        assert_eq!(header(&headers, REQUEST_ID_HEADER), Some("req_upstream"));
     }
 
     #[tokio::test]

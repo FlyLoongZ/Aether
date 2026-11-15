@@ -1,44 +1,15 @@
-//! Responses WebSocket 两侧的 PII 脱敏：请求侧 mask + 响应侧 restore。
+//! Responses WebSocket 两侧的 PII 脱敏：请求侧 mask，响应侧 restore。
 //!
-//! HTTP 路径在前门建 `RedactionSessionSlot` 并塞进 `parts.extensions`，planner
-//! 只有拿到这个 slot 才会脱敏。WS 的 planning Parts 是合成的：四个规划入口
-//! （首轮、换模型 re-plan、独立轮、配额透明重试）靠 `build_planning_parts` 注入
-//! slot 就能复用 planner 的脱敏；但复用已绑定 upstream 的 continuation 根本不进
-//! planner，必须在这里先把客户端事件脱敏，再交给协议归一化、上游发送和审计。
+//! HTTP 路径在前门建 `RedactionSessionSlot` 并塞进 `parts.extensions`，planner 拿到
+//! slot 才脱敏。WS 的 planning Parts 是合成的，四个规划入口靠 `build_planning_parts`
+//! 注入 slot；复用已绑定上游的 continuation 不进 planner，所以客户端
+//! `response.create` 必须先在这里脱敏一次，下游只看脱敏后的事件。
 //!
-//! 因此约定：**进入任何下游用途之前，客户端 `response.create` 只在这里脱敏一次**，
-//! 之后所有路径都只看脱敏后的事件。
-//!
-//! # 响应侧
-//!
-//! 只 mask 不 restore 是半个实现：HTTP 在把响应交给客户端之前会把占位符换回真实值
-//! （`privacy::restore_sync_response_body` / `privacy::StreamingResponseRestorer`），
-//! WS 少了这一步，客户端就会直接看到 `<AETHER:EMAIL:...>`。
-//! [`ResponsesWebSocketRedactionRestorer`] 补上这一跳，语义与 HTTP 完全一致：
-//! 复用 `privacy::restore_json_strings_with_budget`，只还原本连接自己 mask 出来的映射，
-//! 未映射的占位符原样透传。
-//!
-//! ## session 为什么活在连接上而不是活在这一轮里
-//!
-//! mask session 由 planner 写进 per-turn 的 slot，而 slot 随 planning Parts 在
-//! 规划结束时就被丢弃，响应帧到达时已经无处可取。可选的存活范围有两个：
-//!
-//! * 挂在 `LogicalTurn` 上：这一轮结束即释放，是 HTTP「一个请求一个 session」的
-//!   直译。但 WS 的会话历史留在上游：continuation 只发增量输入，第 1 轮的
-//!   `input` 不会在第 3 轮重发。于是第 3 轮的响应里若回显了第 1 轮的占位符
-//!   （"你刚才给我的邮箱是……"），本轮 session 里没有这条映射，占位符就漏给客户端。
-//!   HTTP 不会漏，是因为它每次都重发整段历史，重新 mask 同一个值会派生出同一个
-//!   sentinel（HMAC over 规则 + bucket + 值），所以映射天然齐备。
-//! * 挂在当前 response chain 上（当前实现）：每轮仍然各自 mask、各自持有独立 session
-//!   （per-turn 语义不变），连接只是把最近若干轮的 session 留下来一起参与还原，
-//!   凑出的映射集合正好等于「等价 HTTP 请求会拥有的那一份」。
-//!
-//! 选后者。省略（或置空）`previous_response_id` 会开始一条独立 response chain，
-//! 此时必须丢弃旧链的映射，否则新链里偶然出现的旧 sentinel 会被还原成旧链 PII。
-//! 代价是每帧最多对 [`MAX_RETAINED_TURN_REDACTION_SESSIONS`] 个 session 各扫一遍，
-//! 以及这些 session 的映射会驻留到当前链结束；用有界 FIFO 兜住上限。
-//! 窗口不够用或每帧成本变高时，正确的下一步是在 `privacy` 侧提供跨 session 的
-//! 合并匹配器，而不是把这个窗口调大。
+//! 只 mask 不 restore 是半个实现：HTTP 在返回客户端前把占位符换回真实值。
+//! [`ResponsesWebSocketRedactionRestorer`] 复用 `privacy::restore_json_strings_with_budget`
+//! 补上这一步，只还原本连接自己 mask 出的映射。session 因此挂在连接上而不是单轮：
+//! WS 的历史留在上游，第 1 轮的 `input` 不会在第 3 轮重发。置空 `previous_response_id`
+//! 开启新链时必须丢弃旧链映射，保留窗口为 [`MAX_RETAINED_TURN_REDACTION_SESSIONS`]。
 
 use std::collections::VecDeque;
 
@@ -60,7 +31,7 @@ const RESPONSES_WEBSOCKET_CLIENT_API_FORMAT: &str = "openai:responses";
 
 /// WS 在选出候选之前就要脱敏，所以脱敏 session 先记在这个固定 key 下。
 ///
-/// slot 是 per-turn 的（见 `build_planning_parts`），这一轮之后即随 slot 一起丢弃；
+/// slot 是 per-turn 的，由 `build_planning_parts` 创建，这一轮之后随 slot 丢弃；
 /// planner 后续用真实 candidate_id 再取一次配置时，body 已是脱敏态、不会重复写入。
 const WEBSOCKET_TURN_REDACTION_CANDIDATE_ID: &str = "responses_websocket_turn";
 
@@ -81,15 +52,8 @@ pub(super) struct ResponsesWebSocketTurnRedaction {
 
 /// 对一条客户端 `response.create` 做请求侧脱敏。
 ///
-/// 返回 `Some(..)` 仅当脱敏真正命中；`None` 表示未启用或没有命中，调用方
-/// 继续用原事件即可（避免未开启脱敏时多一次整包 clone）。
-///
-/// 脱敏只改写 `instructions` / `input`（见 `privacy::mask_openai_responses_request_value`），
-/// `type` / `model` / `previous_response_id` / `generate` 等协议字段原样保留，所以脱敏后的
-/// 事件仍可直接用于协议归一化和上游发送。
-///
-/// 出错必须让这一轮失败：脱敏已启用却读不到配置或加密密钥时，把原文发上游就是
-/// 静默旁路，正是本次要修的问题。
+/// 返回 `Some(..)` 仅当脱敏真正命中。脱敏只改写 `instructions` / `input`，协议字段原样保留。
+/// 脱敏已启用却读不到配置或密钥时必须让这一轮失败，否则就是把原文静默发往上游。
 #[cfg(test)]
 pub(super) async fn redact_responses_websocket_client_event(
     state: &AppState,
@@ -157,10 +121,8 @@ pub(super) async fn redact_responses_websocket_client_event_with_reasoning_repla
 
 /// 当前 response chain 上「我们 mask 过哪些映射」的留存集合，供响应侧还原使用。
 ///
-/// 每轮一个独立 session（per-turn mask 语义不变），当前链按 FIFO 留最近
-/// [`MAX_RETAINED_TURN_REDACTION_SESSIONS`] 轮。物理上游重绑本身不决定生命周期；
-/// `previous_response_id` 决定是否延续旧链。独立请求成功发出时由调用方通过
-/// [`Self::start_new_chain`] 原子替换为新链的首轮 session。
+/// 每轮一个独立 session，当前链按 FIFO 留最近 [`MAX_RETAINED_TURN_REDACTION_SESSIONS`] 轮。
+/// `previous_response_id` 决定是否延续旧链；独立请求成功发出时由 [`Self::start_new_chain`] 换新链。
 #[derive(Default)]
 pub(super) struct ResponsesWebSocketRedactionRestorer {
     sessions: VecDeque<RedactionSession>,
@@ -180,9 +142,8 @@ impl ResponsesWebSocketRedactionRestorer {
 
     /// Commits a successfully started independent response chain.
     ///
-    /// Keep this transition next to the successful upstream send/bind. A
-    /// rejected independent request has not replaced the active chain and
-    /// therefore must not discard the old chain's restore mappings.
+    /// Keep this next to the successful upstream send. A rejected independent request has
+    /// not replaced the active chain, so it must not discard the old chain's mappings.
     pub(super) fn start_new_chain(&mut self, session: Option<RedactionSession>) {
         self.sessions.clear();
         if let Some(session) = session {
@@ -192,12 +153,8 @@ impl ResponsesWebSocketRedactionRestorer {
 
     /// 把一帧 provider 事件里的占位符换回真实值，返回要发给客户端的帧文本。
     ///
-    /// `Ok(None)` 表示这一帧没有任何东西要还原，调用方必须原样转发上游字节：
-    /// 未启用脱敏（没有任何 session）时连 clone 都不做。`Err` 表示恢复或有界
-    /// 序列化失败，调用方必须停止转发，不能把它降级成“未命中”而泄漏占位符。
-    ///
-    /// 入参只读：审计与终态观测继续消费脱敏态的事件，还原只作用于发往客户端的
-    /// 那一份拷贝，和 HTTP 侧「审计存脱敏体、线上还原」保持一致。
+    /// `Ok(None)` 表示这一帧无需还原，调用方原样转发上游字节。`Err` 表示还原或有界
+    /// 序列化失败，调用方必须停止转发，不能降级成未命中而泄漏占位符。
     pub(super) fn restore_provider_frame_text(
         &self,
         event: &Value,
@@ -212,7 +169,7 @@ impl ResponsesWebSocketRedactionRestorer {
         let mut budget = RestoreExpansionBudget::new(MAX_STREAM_RESTORE_EXPANSION_BYTES);
         for session in &self.sessions {
             // 逐 session 还原而不是合并映射：每个 session 只认自己 mask 过的
-            // sentinel（`RedactionSession::restore_text`），跨 session 合并会绕开
+            // sentinel，见 `RedactionSession::restore_text`，跨 session 合并会绕开
             // 这条边界。同一个值在不同轮派生出的 sentinel 相同，所以顺序无关。
             restored |=
                 restore_json_strings_with_budget(&mut restored_event, session, &mut budget)?;
@@ -233,7 +190,9 @@ impl ResponsesWebSocketRedactionRestorer {
                 )
             })?
             .min(MAX_STREAM_RESTORE_OUTPUT_BYTES);
-        serialize_json_value_with_limit(&restored_event, output_limit).map(Some)
+        serialize_json_value_with_limit(&restored_event, output_limit)
+            .map(Some)
+            .map_err(GatewayError::from)
     }
 }
 
@@ -267,7 +226,7 @@ mod tests {
     const TEST_EMAIL: &str = "ws.user@example.com";
     /// 另一轮用的 PII，用来证明连接级还原覆盖到更早的轮次。
     const OTHER_TEST_EMAIL: &str = "ws.other@example.com";
-    /// 不是本连接 mask 出来的占位符：格式合法（符合 sentinel 正则），但没有任何
+    /// 不是本连接 mask 出来的占位符：格式符合 sentinel 正则，但没有任何
     /// session 记过它，必须原样透传。
     const FOREIGN_SENTINEL: &str = "<AETHER:EMAIL:AAAAAAAAAAAAAAAAAAAA>";
 
@@ -389,7 +348,7 @@ mod tests {
         })
     }
 
-    /// 真跑一遍请求侧脱敏，拿到这一轮的生效事件和 mask session。
+    /// 执行一次请求侧脱敏，拿到这一轮的生效事件和 mask session。
     async fn turn_redaction(
         state: &AppState,
         decision: &GatewayControlDecision,
@@ -451,7 +410,7 @@ mod tests {
     #[tokio::test]
     async fn redacting_an_already_redacted_event_is_a_no_op() {
         // re-plan 与配额重试路径会把已脱敏的事件再交给 planner，planner 内部会对
-        // 同一个 body 再跑一遍 mask。占位符本身不该被任何规则命中，否则会被二次
+        // 同一个 body 再 mask 一次。占位符本身不该被任何规则命中，否则会被二次
         // 替换、破坏与上游已有 previous_response_id 链的一致性。
         let state = redaction_enabled_state();
         let context = websocket_context(control_decision());
@@ -494,7 +453,7 @@ mod tests {
         assert!(redacted.is_none());
     }
 
-    /// 真跑一遍脱敏，拿到这一轮的「生效事件」。
+    /// 执行一次脱敏，拿到这一轮的生效事件。
     async fn redacted_client_event(state: &AppState, decision: &GatewayControlDecision) -> Value {
         turn_redaction(state, decision, TEST_EMAIL)
             .await
@@ -593,7 +552,7 @@ mod tests {
             &report_context["original_request_body"],
             "first turn audit body",
         );
-        // 整个 report_context 都不该残留原文（seed 里的原始 body 必须被覆盖）。
+        // 整个 report_context 都不该残留原文，seed 里的原始 body 也必须被覆盖。
         assert_redacted_json(report_context, "first turn report context");
         assert_eq!(provider_event["type"], "response.create");
         assert_eq!(provider_event["model"], "provider-model");
@@ -754,7 +713,7 @@ mod tests {
     }
 
     /// 只还原本连接 mask 过的映射，和 `RedactionSession::restore_text` 一致：
-    /// 别处来的占位符（比如客户端自己发的、或上一条连接的）保持原样。
+    /// 别处来的占位符，比如客户端自己发的或上一条连接的，保持原样。
     #[tokio::test]
     async fn an_unmapped_placeholder_is_left_untouched() {
         let state = redaction_enabled_state();
@@ -817,7 +776,7 @@ mod tests {
         }
     }
 
-    /// 未启用脱敏（或这条连接从没 mask 到东西）时，还原器必须完全不介入：
+    /// 未启用脱敏，或这条连接从没 mask 到东西时，还原器必须完全不介入：
     /// 连 clone 都不做，输出就是上游原字节。
     #[tokio::test]
     async fn a_restorer_without_sessions_never_rewrites_a_frame() {
@@ -833,7 +792,7 @@ mod tests {
             .is_none());
     }
 
-    /// 空 session（启用了脱敏但这一轮没命中任何规则）不该被留下来白扫每一帧。
+    /// 空 session 不该被留下来白扫每一帧；启用脱敏但这一轮没命中规则就是这种。
     #[tokio::test]
     async fn a_session_without_mappings_is_not_retained() {
         let state = redaction_enabled_state();
@@ -842,9 +801,12 @@ mod tests {
             .expect("the test state carries an encryption key")
             .as_bytes()
             .to_vec();
-        let empty_session = crate::privacy::RedactionSession::new(
-            crate::privacy::RedactionSessionConfig::default_ttl(hmac_key, 0),
-        );
+        let empty_session =
+            crate::privacy::RedactionSession::new(crate::privacy::RedactionSessionConfig::new(
+                hmac_key,
+                crate::privacy::DEFAULT_REDACTION_TTL_SECONDS,
+                0,
+            ));
         let mut restorer = ResponsesWebSocketRedactionRestorer::default();
         restorer.register(empty_session);
 

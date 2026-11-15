@@ -10,7 +10,6 @@ use tracing::warn;
 
 use aether_ai_formats::OpenAiResponsesReasoningReplayPolicy;
 use aether_data_contracts::DataLayerError;
-use aether_http::max_redacted_sync_response_body_bytes;
 use aether_runtime_state::RuntimeState;
 use chrono::NaiveDate;
 use hmac::{KeyInit, Mac};
@@ -19,89 +18,117 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::Digest as _;
 
-use crate::GatewayError;
+/// Failure inside redaction itself: an invalid rule, or a restored body that would
+/// grow past the configured limit.
+///
+/// Deliberately not the gateway's error type: nothing here knows about HTTP or the
+/// request lifecycle. The app maps it onto its own boundary error once.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RedactionError(String);
 
-type HmacSha256 = hmac::Hmac<sha2::Sha256>;
+impl RedactionError {
+    pub fn internal(message: impl Into<String>) -> Self {
+        Self(message.into())
+    }
+}
 
-const DEFAULT_REDACTION_TTL_SECONDS: u64 = 300;
-const HMAC96_BYTES: usize = 12;
-const DEFAULT_SENTINEL_NAMESPACE: &str = "AETHER";
-const MAX_SENTINEL_NAMESPACE_LEN: usize = 32;
-const DIRECT_RESTORE_SENTINEL_LIMIT: usize = 32;
-const MAX_CACHE_SENTINEL_BYTES: usize = 128;
-const MAX_CACHE_RECORD_BYTES: usize = 512;
+impl std::fmt::Display for RedactionError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for RedactionError {}
+
+impl From<String> for RedactionError {
+    fn from(message: String) -> Self {
+        Self(message)
+    }
+}
+
+pub type HmacSha256 = hmac::Hmac<sha2::Sha256>;
+
+pub const DEFAULT_REDACTION_TTL_SECONDS: u64 = 300;
+pub const HMAC96_BYTES: usize = 12;
+pub const DEFAULT_SENTINEL_NAMESPACE: &str = "AETHER";
+pub const MAX_SENTINEL_NAMESPACE_LEN: usize = 32;
+pub const DIRECT_RESTORE_SENTINEL_LIMIT: usize = 32;
+pub const MAX_CACHE_SENTINEL_BYTES: usize = 128;
+pub const MAX_CACHE_RECORD_BYTES: usize = 512;
 // A configured response buffer may be explicitly disabled, so restoration
 // needs an independent ceiling for bytes introduced by sentinel replacement.
 // This is not a response-body limit: an ordinary large response remains valid.
-pub(crate) const MAX_SYNC_RESTORE_EXPANSION_BYTES: usize = 64 * 1024 * 1024;
-const CHAT_PII_REDACTION_RUNTIME_CONFIG_CACHE_TTL: Duration = Duration::from_secs(5);
+// The host's configured body limit arrives as an argument to
+// `restore_sync_response_body`; this constant is privacy's own clamp on it.
+pub const MAX_SYNC_RESTORE_EXPANSION_BYTES: usize = 64 * 1024 * 1024;
+pub const CHAT_PII_REDACTION_RUNTIME_CONFIG_CACHE_TTL: Duration = Duration::from_secs(5);
 
-static EMAIL_REGEX: LazyLock<Regex> = LazyLock::new(|| {
+pub static EMAIL_REGEX: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)[A-Z0-9._%+-]{1,64}@[A-Z0-9.-]{1,253}\.[A-Z]{2,63}")
         .expect("email regex should compile")
 });
-static CN_MOBILE_REGEX: LazyLock<Regex> = LazyLock::new(|| {
+pub static CN_MOBILE_REGEX: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?:\+?86[- ]?)?1[3-9]\d[- ]?\d{4}[- ]?\d{4}")
         .expect("cn mobile regex should compile")
 });
-static CN_LANDLINE_REGEX: LazyLock<Regex> = LazyLock::new(|| {
+pub static CN_LANDLINE_REGEX: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?:\+?86[- ]?)?0\d{2,3}[- ]\d{7,8}(?:-\d{1,6})?")
         .expect("cn landline regex should compile")
 });
-static E164_PHONE_REGEX: LazyLock<Regex> = LazyLock::new(|| {
+pub static E164_PHONE_REGEX: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"\+[1-9]\d(?:[ -]?\d){6,13}\d").expect("e164 phone regex should compile")
 });
-static CN_ID_REGEX: LazyLock<Regex> =
+pub static CN_ID_REGEX: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)\b\d{17}[\dX]\b").expect("cn id regex should compile"));
-static PAYMENT_CARD_REGEX: LazyLock<Regex> = LazyLock::new(|| {
+pub static PAYMENT_CARD_REGEX: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"\b(?:\d[ -]?){12,18}\d\b").expect("payment card regex should compile")
 });
-static IPV4_REGEX: LazyLock<Regex> = LazyLock::new(|| {
+pub static IPV4_REGEX: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"\b(?:\d{1,3}\.){3}\d{1,3}\b").expect("ipv4 regex should compile")
 });
-static OPENAI_KEY_REGEX: LazyLock<Regex> = LazyLock::new(|| {
+pub static OPENAI_KEY_REGEX: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"\bsk-(?:proj-)?[A-Za-z0-9_-]{20,}\b").expect("openai key regex should compile")
 });
-static ANTHROPIC_KEY_REGEX: LazyLock<Regex> = LazyLock::new(|| {
+pub static ANTHROPIC_KEY_REGEX: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"\bsk-ant-[A-Za-z0-9_-]{20,}\b").expect("anthropic key regex should compile")
 });
-static GITHUB_TOKEN_REGEX: LazyLock<Regex> = LazyLock::new(|| {
+pub static GITHUB_TOKEN_REGEX: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"\b(?:gh[pousr]_[A-Za-z0-9_]{30,}|github_pat_[A-Za-z0-9_]{30,})\b")
         .expect("github token regex should compile")
 });
-static SLACK_TOKEN_REGEX: LazyLock<Regex> = LazyLock::new(|| {
+pub static SLACK_TOKEN_REGEX: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"\bxox[baprs]-[A-Za-z0-9-]{20,}\b").expect("slack token regex should compile")
 });
-static AWS_KEY_REGEX: LazyLock<Regex> = LazyLock::new(|| {
+pub static AWS_KEY_REGEX: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b").expect("aws key regex should compile")
 });
-static BEARER_TOKEN_REGEX: LazyLock<Regex> = LazyLock::new(|| {
+pub static BEARER_TOKEN_REGEX: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)\bBearer\s+[A-Za-z0-9._~+/=-]{20,}")
         .expect("bearer token regex should compile")
 });
-static JWT_REGEX: LazyLock<Regex> = LazyLock::new(|| {
+pub static JWT_REGEX: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"\b[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b")
         .expect("jwt regex should compile")
 });
-static ACCESS_TOKEN_REGEX: LazyLock<Regex> = LazyLock::new(|| {
+pub static ACCESS_TOKEN_REGEX: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"(?i)\baccess[_-]?token\s*[:=]\s*["']?[A-Za-z0-9._~+/=-]{20,}"#)
         .expect("access token regex should compile")
 });
-static SECRET_KEY_REGEX: LazyLock<Regex> = LazyLock::new(|| {
+pub static SECRET_KEY_REGEX: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r#"(?i)\b(?:secret|agent[_-]?private)[_-]?key\s*[:=]\s*["']?[A-Za-z0-9._~+/=-]{20,}"#,
     )
     .expect("secret key regex should compile")
 });
-static HIGH_ENTROPY_TOKEN_REGEX: LazyLock<Regex> =
+pub static HIGH_ENTROPY_TOKEN_REGEX: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\b[A-Za-z0-9_-]{32,}\b").expect("api key regex should compile"));
-static SENTINEL_REGEX: LazyLock<Regex> = LazyLock::new(|| {
+pub static SENTINEL_REGEX: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"<[A-Z0-9_]+:[A-Z0-9_]+:[A-Z2-7]{20}>").expect("sentinel regex should compile")
 });
 
 #[derive(Clone, Copy, Deserialize, Eq, Hash, PartialEq, Serialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
-pub(crate) enum RedactionKind {
+pub enum RedactionKind {
     Email,
     ChinaMobile,
     ChinaLandline,
@@ -123,7 +150,7 @@ pub(crate) enum RedactionKind {
 }
 
 impl RedactionKind {
-    pub(crate) const fn label(self) -> &'static str {
+    pub const fn label(self) -> &'static str {
         match self {
             Self::Email => "EMAIL",
             Self::ChinaMobile | Self::ChinaLandline => "CN_PHONE",
@@ -153,7 +180,7 @@ impl fmt::Debug for RedactionKind {
 }
 
 #[derive(Clone, Debug)]
-struct CompiledRedactionRule {
+pub struct CompiledRedactionRule {
     rule_label: String,
     regex: Regex,
     kinds: Vec<RedactionKind>,
@@ -161,7 +188,7 @@ struct CompiledRedactionRule {
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
-struct ChatPiiRedactionRuleConfig {
+pub struct ChatPiiRedactionRuleConfig {
     id: String,
     name: String,
     pattern: String,
@@ -176,7 +203,7 @@ struct ChatPiiRedactionRuleConfig {
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
-struct ChatPiiRedactionRuleFeatures {
+pub struct ChatPiiRedactionRuleFeatures {
     #[serde(default)]
     validator: Option<String>,
     #[serde(flatten)]
@@ -195,7 +222,7 @@ impl ChatPiiRedactionRuleConfig {
 }
 
 #[derive(Clone)]
-pub(crate) struct RedactionSessionConfig {
+pub struct RedactionSessionConfig {
     hmac_key: Vec<u8>,
     ttl_seconds: u64,
     now_unix_secs: u64,
@@ -205,7 +232,7 @@ pub(crate) struct RedactionSessionConfig {
 }
 
 impl RedactionSessionConfig {
-    pub(crate) fn new(hmac_key: impl Into<Vec<u8>>, ttl_seconds: u64, now_unix_secs: u64) -> Self {
+    pub fn new(hmac_key: impl Into<Vec<u8>>, ttl_seconds: u64, now_unix_secs: u64) -> Self {
         Self {
             hmac_key: hmac_key.into(),
             ttl_seconds: ttl_seconds.max(1),
@@ -216,8 +243,7 @@ impl RedactionSessionConfig {
         }
     }
 
-    #[cfg(test)]
-    pub(crate) fn default_ttl(hmac_key: impl Into<Vec<u8>>, now_unix_secs: u64) -> Self {
+    pub fn default_ttl(hmac_key: impl Into<Vec<u8>>, now_unix_secs: u64) -> Self {
         Self::new(hmac_key, DEFAULT_REDACTION_TTL_SECONDS, now_unix_secs)
     }
 
@@ -249,7 +275,7 @@ impl RedactionSessionConfig {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum RedactionMaskError {
+pub enum RedactionMaskError {
     /// Provider-owned reasoning text cannot be rewritten independently from
     /// its encrypted continuation state. Reject the request instead of either
     /// leaking detected sensitive text or corrupting the provider binding.
@@ -263,7 +289,7 @@ impl From<Infallible> for RedactionMaskError {
 }
 
 #[derive(Clone, Copy, Default)]
-struct RedactionScanState;
+pub struct RedactionScanState;
 
 impl RedactionScanState {
     fn record_scan(&mut self, _text: &str) -> Result<(), Infallible> {
@@ -276,7 +302,7 @@ impl RedactionScanState {
 }
 
 #[derive(Default)]
-struct DetectorProbe {
+pub struct DetectorProbe {
     validator_calls: HashMap<RedactionKind, usize>,
 }
 
@@ -312,13 +338,13 @@ impl fmt::Debug for RedactionSessionConfig {
 }
 
 #[derive(Clone, Eq, Hash, PartialEq)]
-struct MappingKey {
+pub struct MappingKey {
     rule_label: String,
     original: String,
 }
 
 #[derive(Clone)]
-pub(crate) struct RedactionSession {
+pub struct RedactionSession {
     config: RedactionSessionConfig,
     mappings: HashMap<MappingKey, RedactionMapping>,
     sentinel_index: HashMap<String, MappingKey>,
@@ -327,7 +353,7 @@ pub(crate) struct RedactionSession {
 }
 
 impl RedactionSession {
-    pub(crate) fn new(config: RedactionSessionConfig) -> Self {
+    pub fn new(config: RedactionSessionConfig) -> Self {
         Self {
             config,
             mappings: HashMap::new(),
@@ -350,10 +376,7 @@ impl RedactionSession {
     /// planner has selected the provider, response restoration must use that
     /// trusted binding's policy as well; otherwise a DeepSeek opaque reasoning
     /// item could have a PII sentinel restored inside provider-owned state.
-    pub(crate) fn set_reasoning_replay_policy(
-        &mut self,
-        policy: OpenAiResponsesReasoningReplayPolicy,
-    ) {
+    pub fn set_reasoning_replay_policy(&mut self, policy: OpenAiResponsesReasoningReplayPolicy) {
         self.apply_mask_options(
             MaskChatRequestOptions::runtime().with_reasoning_replay_policy(policy),
         );
@@ -376,8 +399,7 @@ impl RedactionSession {
         .is_empty()
     }
 
-    #[cfg(test)]
-    pub(crate) fn redact_text(&mut self, input: &str) -> RedactedText {
+    pub fn redact_text(&mut self, input: &str) -> RedactedText {
         self.redact_text_internal(input, None)
             .expect("unlimited redaction scan should not fail")
     }
@@ -440,7 +462,6 @@ impl RedactionSession {
         })
     }
 
-    #[cfg(test)]
     fn redact_text_internal(
         &mut self,
         input: &str,
@@ -487,29 +508,28 @@ impl RedactionSession {
         })
     }
 
-    pub(crate) fn mapping_count(&self) -> usize {
+    pub fn mapping_count(&self) -> usize {
         self.mappings.len()
     }
 
-    #[cfg(test)]
-    pub(crate) fn sentinel_for_original(&self, original: &str) -> Option<&str> {
+    pub fn sentinel_for_original(&self, original: &str) -> Option<&str> {
         self.mappings
             .values()
             .find(|mapping| mapping.original == original)
             .map(|mapping| mapping.sentinel.as_str())
     }
 
-    pub(crate) fn mappings(&self) -> impl Iterator<Item = &RedactionMapping> {
+    pub fn mappings(&self) -> impl Iterator<Item = &RedactionMapping> {
         self.mappings.values()
     }
 
     #[cfg(test)]
-    fn restore_text(&self, input: &str) -> Result<RestoredText, GatewayError> {
+    fn restore_text(&self, input: &str) -> Result<RestoredText, RedactionError> {
         let matcher = SentinelMatcher::new(self);
         let mut budget = RestoreExpansionBudget::new(MAX_SYNC_RESTORE_EXPANSION_BYTES);
         let (bytes, restored) = restore_bytes_with_budget(input.as_bytes(), &matcher, &mut budget)?;
         let text = String::from_utf8(bytes).map_err(|_| {
-            GatewayError::Internal(
+            RedactionError::internal(
                 "redaction response restoration produced invalid UTF-8".to_string(),
             )
         })?;
@@ -702,10 +722,10 @@ impl fmt::Debug for RedactionSession {
 }
 
 #[cfg(test)]
-pub(crate) struct MaskedChatRequest {
-    pub(crate) body: Vec<u8>,
-    pub(crate) session: RedactionSession,
-    pub(crate) redacted: bool,
+pub struct MaskedChatRequest {
+    pub body: Vec<u8>,
+    pub session: RedactionSession,
+    pub redacted: bool,
 }
 
 #[cfg(test)]
@@ -720,10 +740,10 @@ impl fmt::Debug for MaskedChatRequest {
     }
 }
 
-pub(crate) struct MaskedChatRequestValue {
-    pub(crate) body_json: Option<Value>,
-    pub(crate) session: RedactionSession,
-    pub(crate) redacted: bool,
+pub struct MaskedChatRequestValue {
+    pub body_json: Option<Value>,
+    pub session: RedactionSession,
+    pub redacted: bool,
 }
 
 impl fmt::Debug for MaskedChatRequestValue {
@@ -738,14 +758,14 @@ impl fmt::Debug for MaskedChatRequestValue {
 }
 
 #[derive(Clone)]
-pub(crate) struct CachedRequestRedaction {
-    pub(crate) body_json: Option<Value>,
-    pub(crate) session: Option<RedactionSession>,
-    pub(crate) redacted: bool,
+pub struct CachedRequestRedaction {
+    pub body_json: Option<Value>,
+    pub session: Option<RedactionSession>,
+    pub redacted: bool,
 }
 
 impl CachedRequestRedaction {
-    pub(crate) fn unredacted() -> Self {
+    pub fn unredacted() -> Self {
         Self {
             body_json: None,
             session: None,
@@ -753,7 +773,7 @@ impl CachedRequestRedaction {
         }
     }
 
-    pub(crate) fn redacted(body_json: Value, session: RedactionSession) -> Self {
+    pub fn redacted(body_json: Value, session: RedactionSession) -> Self {
         Self {
             body_json: Some(body_json),
             session: Some(session),
@@ -770,42 +790,38 @@ impl CachedRequestRedaction {
 /// WS 路径写入 planning parts 的 extensions，planner 用它给使用记录打标
 /// （`chat_pii_redaction = true`）。
 #[derive(Clone, Copy, Debug, Default)]
-pub(crate) struct ChatPiiRedactionTurnMarker;
+pub struct ChatPiiRedactionTurnMarker;
 
 #[derive(Default, Clone)]
-pub(crate) struct RedactionSessionSlot {
+pub struct RedactionSessionSlot {
     session: Arc<Mutex<Option<RedactionSession>>>,
     sessions_by_candidate: Arc<Mutex<HashMap<String, RedactionSession>>>,
     request_redactions: Arc<Mutex<HashMap<String, CachedRequestRedaction>>>,
 }
 
 impl RedactionSessionSlot {
-    #[cfg(test)]
-    pub(crate) fn put(&self, session: RedactionSession) {
+    pub fn put(&self, session: RedactionSession) {
         *self
             .session
             .lock()
             .expect("redaction session slot should lock") = Some(session);
     }
 
-    pub(crate) fn put_for_candidate(&self, candidate_id: &str, session: RedactionSession) {
+    pub fn put_for_candidate(&self, candidate_id: &str, session: RedactionSession) {
         self.sessions_by_candidate
             .lock()
             .expect("redaction session candidate slot should lock")
             .insert(candidate_id.to_string(), session);
     }
 
-    pub(crate) fn take(&self) -> Option<RedactionSession> {
+    pub fn take(&self) -> Option<RedactionSession> {
         self.session
             .lock()
             .expect("redaction session slot should lock")
             .take()
     }
 
-    pub(crate) fn take_for_candidate(
-        &self,
-        candidate_id: Option<&str>,
-    ) -> Option<RedactionSession> {
+    pub fn take_for_candidate(&self, candidate_id: Option<&str>) -> Option<RedactionSession> {
         let Some(candidate_id) = candidate_id else {
             return self.take_without_candidate_id();
         };
@@ -841,7 +857,7 @@ impl RedactionSessionSlot {
         }
     }
 
-    pub(crate) fn cached_request_redaction(&self, key: &str) -> Option<CachedRequestRedaction> {
+    pub fn cached_request_redaction(&self, key: &str) -> Option<CachedRequestRedaction> {
         self.request_redactions
             .lock()
             .expect("redaction request cache slot should lock")
@@ -849,7 +865,7 @@ impl RedactionSessionSlot {
             .cloned()
     }
 
-    pub(crate) fn put_cached_request_redaction(
+    pub fn put_cached_request_redaction(
         &self,
         key: impl Into<String>,
         redaction: CachedRequestRedaction,
@@ -862,19 +878,19 @@ impl RedactionSessionSlot {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) struct RedactionExecutionCandidateId(String);
+pub struct RedactionExecutionCandidateId(String);
 
 impl RedactionExecutionCandidateId {
-    pub(crate) fn new(candidate_id: impl Into<String>) -> Self {
+    pub fn new(candidate_id: impl Into<String>) -> Self {
         Self(candidate_id.into())
     }
 }
 
 #[derive(Clone, Debug)]
-pub(crate) struct ChatPiiRedactionRuntimeConfig {
-    pub(crate) enabled: bool,
+pub struct ChatPiiRedactionRuntimeConfig {
+    pub enabled: bool,
     rules: Vec<CompiledRedactionRule>,
-    pub(crate) ttl_seconds: u64,
+    pub ttl_seconds: u64,
     placeholder_prefix: String,
 }
 
@@ -890,7 +906,7 @@ impl Default for ChatPiiRedactionRuntimeConfig {
 }
 
 impl ChatPiiRedactionRuntimeConfig {
-    fn disabled() -> Self {
+    pub fn disabled() -> Self {
         Self {
             enabled: false,
             rules: Vec::new(),
@@ -901,27 +917,27 @@ impl ChatPiiRedactionRuntimeConfig {
 }
 
 #[derive(Debug, Default)]
-pub(crate) struct ChatPiiRedactionRuntimeConfigCache {
+pub struct ChatPiiRedactionRuntimeConfigCache {
     value: Mutex<Option<(Instant, ChatPiiRedactionRuntimeConfig)>>,
     loading_generation: Mutex<Option<u64>>,
     generation: AtomicU64,
     notify: tokio::sync::Notify,
 }
 
-enum ChatPiiRedactionRuntimeConfigLoadRegistration {
+pub enum ChatPiiRedactionRuntimeConfigLoadRegistration {
     Leader(ChatPiiRedactionRuntimeConfigLoadGuard),
     Follower,
     Bypass,
 }
 
-struct ChatPiiRedactionRuntimeConfigLoadGuard {
+pub struct ChatPiiRedactionRuntimeConfigLoadGuard {
     cache: ChatPiiRedactionRuntimeConfigCacheHandle,
     generation: u64,
     active: bool,
 }
 
 impl ChatPiiRedactionRuntimeConfigLoadGuard {
-    fn generation(&self) -> u64 {
+    pub fn generation(&self) -> u64 {
         self.generation
     }
 }
@@ -935,7 +951,7 @@ impl Drop for ChatPiiRedactionRuntimeConfigLoadGuard {
 }
 
 impl ChatPiiRedactionRuntimeConfigCache {
-    fn get(&self) -> Option<ChatPiiRedactionRuntimeConfig> {
+    pub fn get(&self) -> Option<ChatPiiRedactionRuntimeConfig> {
         self.value.lock().ok().and_then(|guard| {
             guard.as_ref().and_then(|(loaded_at, value)| {
                 (loaded_at.elapsed() <= CHAT_PII_REDACTION_RUNTIME_CONFIG_CACHE_TTL)
@@ -944,26 +960,26 @@ impl ChatPiiRedactionRuntimeConfigCache {
         })
     }
 
-    fn get_stale(&self) -> Option<ChatPiiRedactionRuntimeConfig> {
+    pub fn get_stale(&self) -> Option<ChatPiiRedactionRuntimeConfig> {
         self.value
             .lock()
             .ok()
             .and_then(|guard| guard.as_ref().map(|(_, value)| value.clone()))
     }
 
-    fn insert(&self, value: ChatPiiRedactionRuntimeConfig) {
+    pub fn insert(&self, value: ChatPiiRedactionRuntimeConfig) {
         if let Ok(mut guard) = self.value.lock() {
             *guard = Some((Instant::now(), value));
         }
     }
 
-    fn insert_if_generation(&self, generation: u64, value: ChatPiiRedactionRuntimeConfig) {
+    pub fn insert_if_generation(&self, generation: u64, value: ChatPiiRedactionRuntimeConfig) {
         if self.generation.load(Ordering::Acquire) == generation {
             self.insert(value);
         }
     }
 
-    fn register_load(self: &Arc<Self>) -> ChatPiiRedactionRuntimeConfigLoadRegistration {
+    pub fn register_load(self: &Arc<Self>) -> ChatPiiRedactionRuntimeConfigLoadRegistration {
         let generation = self.generation.load(Ordering::Acquire);
         match self.loading_generation.lock() {
             Ok(mut loading_generation) => {
@@ -984,7 +1000,7 @@ impl ChatPiiRedactionRuntimeConfigCache {
         }
     }
 
-    fn notified(&self) -> tokio::sync::futures::Notified<'_> {
+    pub fn notified(&self) -> tokio::sync::futures::Notified<'_> {
         self.notify.notified()
     }
 
@@ -1007,14 +1023,13 @@ impl ChatPiiRedactionRuntimeConfigCache {
     }
 }
 
-pub(crate) type ChatPiiRedactionRuntimeConfigCacheHandle = Arc<ChatPiiRedactionRuntimeConfigCache>;
+pub type ChatPiiRedactionRuntimeConfigCacheHandle = Arc<ChatPiiRedactionRuntimeConfigCache>;
 
-pub(crate) fn new_chat_pii_redaction_runtime_config_cache(
-) -> ChatPiiRedactionRuntimeConfigCacheHandle {
+pub fn new_chat_pii_redaction_runtime_config_cache() -> ChatPiiRedactionRuntimeConfigCacheHandle {
     Arc::new(ChatPiiRedactionRuntimeConfigCache::default())
 }
 
-pub(crate) fn clear_chat_pii_redaction_runtime_config_cache(
+pub fn clear_chat_pii_redaction_runtime_config_cache(
     cache: &ChatPiiRedactionRuntimeConfigCacheHandle,
 ) {
     cache.clear();
@@ -1034,7 +1049,7 @@ impl ChatPiiRedactionRuntimeConfigCache {
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub(crate) struct MaskChatRequestOptions {
+pub struct MaskChatRequestOptions {
     /// This bit is derived from the selected provider configuration, never
     /// from request JSON. It permits byte-identical handling only for the
     /// provider-owned, id-less continuation state used by DeepSeek's
@@ -1043,11 +1058,11 @@ pub(crate) struct MaskChatRequestOptions {
 }
 
 impl MaskChatRequestOptions {
-    pub(crate) fn runtime() -> Self {
+    pub fn runtime() -> Self {
         Self::default()
     }
 
-    pub(crate) fn with_reasoning_replay_policy(
+    pub fn with_reasoning_replay_policy(
         mut self,
         policy: OpenAiResponsesReasoningReplayPolicy,
     ) -> Self {
@@ -1058,7 +1073,7 @@ impl MaskChatRequestOptions {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum ChatPiiRedactionRequestFormat {
+pub enum ChatPiiRedactionRequestFormat {
     OpenAiChat,
     OpenAiResponses,
     OpenAiSearch,
@@ -1066,7 +1081,7 @@ pub(crate) enum ChatPiiRedactionRequestFormat {
 }
 
 impl ChatPiiRedactionRequestFormat {
-    pub(crate) fn from_api_format(api_format: &str) -> Option<Self> {
+    pub fn from_api_format(api_format: &str) -> Option<Self> {
         match api_format.trim().to_ascii_lowercase().as_str() {
             "openai:chat" => Some(Self::OpenAiChat),
             "openai:responses" | "openai:responses:compact" => Some(Self::OpenAiResponses),
@@ -1278,7 +1293,7 @@ fn default_chat_pii_redaction_rules() -> Vec<CompiledRedactionRule> {
 
 fn compile_chat_pii_redaction_rules(
     rules: &[ChatPiiRedactionRuleConfig],
-) -> Result<Vec<CompiledRedactionRule>, GatewayError> {
+) -> Result<Vec<CompiledRedactionRule>, RedactionError> {
     let mut compiled = Vec::new();
     for (index, rule) in rules.iter().enumerate() {
         if !rule.enabled {
@@ -1286,18 +1301,18 @@ fn compile_chat_pii_redaction_rules(
         }
         let pattern = rule.pattern.trim();
         if pattern.is_empty() {
-            return Err(GatewayError::Internal(
+            return Err(RedactionError::internal(
                 "chat pii redaction rule pattern is empty".to_string(),
             ));
         }
         let regex = Regex::new(pattern).map_err(|err| {
-            GatewayError::Internal(format!("chat pii redaction rule regex failed: {err}"))
+            RedactionError::internal(format!("chat pii redaction rule regex failed: {err}"))
         })?;
         let kinds = match rule.validator() {
             Some(validator) => {
                 let kinds = redaction_kinds_for_entity(validator).collect::<Vec<_>>();
                 if kinds.is_empty() {
-                    return Err(GatewayError::Internal(format!(
+                    return Err(RedactionError::internal(format!(
                         "unsupported chat pii redaction rule validator: {validator}"
                     )));
                 }
@@ -1317,12 +1332,12 @@ fn compile_chat_pii_redaction_rules(
 
 fn parse_chat_pii_redaction_rules(
     value: Option<&Value>,
-) -> Result<Vec<CompiledRedactionRule>, GatewayError> {
+) -> Result<Vec<CompiledRedactionRule>, RedactionError> {
     let Some(value) = value else {
         return Ok(default_chat_pii_redaction_rules());
     };
     let Some(items) = value.as_array() else {
-        return Err(GatewayError::Internal(
+        return Err(RedactionError::internal(
             "chat pii redaction rules must be an array".to_string(),
         ));
     };
@@ -1332,108 +1347,31 @@ fn parse_chat_pii_redaction_rules(
         .map(serde_json::from_value::<ChatPiiRedactionRuleConfig>)
         .collect::<Result<Vec<_>, _>>()
         .map_err(|err| {
-            GatewayError::Internal(format!("chat pii redaction rules invalid: {err}"))
+            RedactionError::internal(format!("chat pii redaction rules invalid: {err}"))
         })?;
     compile_chat_pii_redaction_rules(&parsed)
 }
 
-pub(crate) async fn read_chat_pii_redaction_runtime_config(
-    state: &crate::AppState,
-) -> Result<ChatPiiRedactionRuntimeConfig, GatewayError> {
-    let cache = Arc::clone(&state.chat_pii_redaction_runtime_config_cache);
-    if let Some(value) = cache.get() {
-        return Ok(value);
-    }
-    if let Some(value) = cache.get_stale() {
-        if let ChatPiiRedactionRuntimeConfigLoadRegistration::Leader(guard) = cache.register_load()
-        {
-            spawn_chat_pii_redaction_runtime_config_refresh(state.clone(), cache, guard);
-        }
-        return Ok(value);
-    }
-
-    loop {
-        let notified = cache.notified();
-        match cache.register_load() {
-            ChatPiiRedactionRuntimeConfigLoadRegistration::Bypass => {
-                let value = load_chat_pii_redaction_runtime_config(state).await?;
-                cache.insert(value.clone());
-                return Ok(value);
-            }
-            ChatPiiRedactionRuntimeConfigLoadRegistration::Follower => {
-                notified.await;
-                if let Some(value) = cache.get() {
-                    return Ok(value);
-                }
-            }
-            ChatPiiRedactionRuntimeConfigLoadRegistration::Leader(_guard) => {
-                let generation = _guard.generation();
-                let value = load_chat_pii_redaction_runtime_config(state).await?;
-                cache.insert_if_generation(generation, value.clone());
-                return Ok(value);
-            }
-        }
-    }
-}
-
-fn spawn_chat_pii_redaction_runtime_config_refresh(
-    state: crate::AppState,
-    cache: ChatPiiRedactionRuntimeConfigCacheHandle,
-    guard: ChatPiiRedactionRuntimeConfigLoadGuard,
-) {
-    tokio::spawn(async move {
-        let generation = guard.generation();
-        match load_chat_pii_redaction_runtime_config(&state).await {
-            Ok(value) => cache.insert_if_generation(generation, value),
-            Err(err) => {
-                tracing::warn!(
-                    error = ?err,
-                    "gateway failed to refresh chat pii redaction runtime config"
-                );
-            }
-        }
-        drop(guard);
-    });
-}
-
-async fn load_chat_pii_redaction_runtime_config(
-    state: &crate::AppState,
-) -> Result<ChatPiiRedactionRuntimeConfig, GatewayError> {
-    let enabled = state
-        .read_system_config_json_value("module.chat_pii_redaction.enabled")
-        .await?
-        .as_ref()
-        .and_then(Value::as_bool)
-        .unwrap_or(false);
-    if !enabled {
-        return Ok(ChatPiiRedactionRuntimeConfig::disabled());
-    }
+/// Compiles the runtime redaction config from already-read system-config values.
+///
+/// The caller decides whether redaction is enabled at all; this turns the remaining
+/// values into the typed config so the parsing and normalization rules stay here.
+pub fn compile_chat_pii_redaction_runtime_config(
+    rules: Option<&Value>,
+    cache_ttl_seconds: Option<u64>,
+    placeholder_prefix: Option<&str>,
+) -> Result<ChatPiiRedactionRuntimeConfig, RedactionError> {
     let mut config = ChatPiiRedactionRuntimeConfig::default();
     config.enabled = true;
-    config.rules = parse_chat_pii_redaction_rules(
-        state
-            .read_system_config_json_value("module.chat_pii_redaction.rules")
-            .await?
-            .as_ref(),
-    )?;
-    config.ttl_seconds = state
-        .read_system_config_json_value("module.chat_pii_redaction.cache_ttl_seconds")
-        .await?
-        .as_ref()
-        .and_then(Value::as_u64)
-        .unwrap_or(config.ttl_seconds)
-        .max(1);
-    config.placeholder_prefix = state
-        .read_system_config_json_value("module.chat_pii_redaction.placeholder_prefix")
-        .await?
-        .as_ref()
-        .and_then(Value::as_str)
+    config.rules = parse_chat_pii_redaction_rules(rules)?;
+    config.ttl_seconds = cache_ttl_seconds.unwrap_or(config.ttl_seconds).max(1);
+    config.placeholder_prefix = placeholder_prefix
         .and_then(normalize_sentinel_namespace)
         .unwrap_or(config.placeholder_prefix);
     Ok(config)
 }
 
-pub(crate) fn build_redaction_session_config(
+pub fn build_redaction_session_config(
     hmac_key: impl Into<Vec<u8>>,
     runtime_config: &ChatPiiRedactionRuntimeConfig,
     now_unix_secs: u64,
@@ -1444,7 +1382,7 @@ pub(crate) fn build_redaction_session_config(
 }
 
 #[cfg(test)]
-pub(crate) fn mask_chat_request_json_with_options(
+pub fn mask_chat_request_json_with_options(
     body: &[u8],
     config: RedactionSessionConfig,
     options: MaskChatRequestOptions,
@@ -1454,15 +1392,12 @@ pub(crate) fn mask_chat_request_json_with_options(
 }
 
 #[cfg(test)]
-pub(crate) fn mask_chat_request_json(
-    body: &[u8],
-    config: RedactionSessionConfig,
-) -> MaskedChatRequest {
+pub fn mask_chat_request_json(body: &[u8], config: RedactionSessionConfig) -> MaskedChatRequest {
     mask_chat_request_json_with_options(body, config, MaskChatRequestOptions::runtime())
 }
 
 #[cfg(test)]
-pub(crate) fn try_mask_chat_request_json_with_options(
+pub fn try_mask_chat_request_json_with_options(
     body: &[u8],
     config: RedactionSessionConfig,
     options: MaskChatRequestOptions,
@@ -1476,7 +1411,7 @@ pub(crate) fn try_mask_chat_request_json_with_options(
 }
 
 #[cfg(test)]
-pub(crate) async fn try_mask_chat_request_json_with_cache_options(
+pub async fn try_mask_chat_request_json_with_cache_options(
     body: &[u8],
     config: RedactionSessionConfig,
     options: MaskChatRequestOptions,
@@ -1493,7 +1428,7 @@ pub(crate) async fn try_mask_chat_request_json_with_cache_options(
 }
 
 #[cfg(test)]
-pub(crate) fn try_mask_chat_pii_request_json_with_options(
+pub fn try_mask_chat_pii_request_json_with_options(
     body: &[u8],
     format: ChatPiiRedactionRequestFormat,
     config: RedactionSessionConfig,
@@ -1532,7 +1467,7 @@ pub(crate) fn try_mask_chat_pii_request_json_with_options(
 }
 
 #[cfg(test)]
-pub(crate) async fn try_mask_chat_pii_request_json_with_cache_options(
+pub async fn try_mask_chat_pii_request_json_with_cache_options(
     body: &[u8],
     format: ChatPiiRedactionRequestFormat,
     config: RedactionSessionConfig,
@@ -1578,7 +1513,7 @@ pub(crate) async fn try_mask_chat_pii_request_json_with_cache_options(
     })
 }
 
-pub(crate) async fn try_mask_chat_pii_request_value_with_cache_options(
+pub async fn try_mask_chat_pii_request_value_with_cache_options(
     body_json: &Value,
     format: ChatPiiRedactionRequestFormat,
     config: RedactionSessionConfig,
@@ -1888,7 +1823,7 @@ fn openai_responses_collision_corpus(value: &Value) -> Vec<String> {
     corpus
 }
 
-const OPENAI_SEARCH_COMMAND_TEXT_FIELDS: [(&str, &str); 4] = [
+pub const OPENAI_SEARCH_COMMAND_TEXT_FIELDS: [(&str, &str); 4] = [
     ("search_query", "q"),
     ("image_query", "q"),
     ("find", "pattern"),
@@ -2597,9 +2532,9 @@ async fn mask_json_string_async(
     Ok(true)
 }
 
-pub(crate) struct RestoredSyncResponseBody {
-    pub(crate) body: Vec<u8>,
-    pub(crate) restored: bool,
+pub struct RestoredSyncResponseBody {
+    pub body: Vec<u8>,
+    pub restored: bool,
 }
 
 impl fmt::Debug for RestoredSyncResponseBody {
@@ -2613,12 +2548,12 @@ impl fmt::Debug for RestoredSyncResponseBody {
 }
 
 #[cfg(test)]
-struct RestoredText {
+pub struct RestoredText {
     text: String,
     restored: bool,
 }
 
-pub(crate) struct RestoreExpansionBudget {
+pub struct RestoreExpansionBudget {
     limit: usize,
     used: usize,
 }
@@ -2627,16 +2562,18 @@ impl RestoreExpansionBudget {
     /// The caller creates a fresh budget for one sync response, stream
     /// `push_chunk`/`finish`, SSE event, or WebSocket frame.  It intentionally
     /// never accumulates across a long-lived stream.
-    pub(crate) fn new(limit: usize) -> Self {
+    pub fn new(limit: usize) -> Self {
         Self { limit, used: 0 }
     }
 
-    fn charge(&mut self, expansion: usize) -> Result<(), GatewayError> {
+    fn charge(&mut self, expansion: usize) -> Result<(), RedactionError> {
         let next = self.used.checked_add(expansion).ok_or_else(|| {
-            GatewayError::Internal("redaction response restoration expansion overflow".to_string())
+            RedactionError::internal(
+                "redaction response restoration expansion overflow".to_string(),
+            )
         })?;
         if next > self.limit {
-            return Err(GatewayError::Internal(format!(
+            return Err(RedactionError::internal(format!(
                 "redaction response restoration expansion exceeds {}/{} bytes",
                 next, self.limit
             )));
@@ -2653,13 +2590,17 @@ impl RestoreExpansionBudget {
         self.limit.saturating_sub(checkpoint)
     }
 
-    fn replace_charge(&mut self, checkpoint: usize, expansion: usize) -> Result<(), GatewayError> {
+    fn replace_charge(
+        &mut self,
+        checkpoint: usize,
+        expansion: usize,
+    ) -> Result<(), RedactionError> {
         self.used = checkpoint.min(self.used);
         self.charge(expansion)
     }
 }
 
-struct RestoreScan {
+pub struct RestoreScan {
     consumed: usize,
     output_len: usize,
     expansion: usize,
@@ -2669,7 +2610,7 @@ struct RestoreScan {
 fn scan_restore_bytes(
     input: &[u8],
     matcher: &SentinelMatcher<'_>,
-) -> Result<RestoreScan, GatewayError> {
+) -> Result<RestoreScan, RedactionError> {
     scan_restore_prefix(input, input.len(), matcher)
 }
 
@@ -2677,7 +2618,7 @@ fn scan_restore_prefix(
     input: &[u8],
     scan_limit: usize,
     matcher: &SentinelMatcher<'_>,
-) -> Result<RestoreScan, GatewayError> {
+) -> Result<RestoreScan, RedactionError> {
     let scan_limit = scan_limit.min(input.len());
     let mut output_len = 0usize;
     let mut index = 0usize;
@@ -2688,14 +2629,14 @@ fn scan_restore_prefix(
                 .checked_add(mapping.sentinel.len())
                 .filter(|next| *next > index && *next <= input.len())
                 .ok_or_else(|| {
-                    GatewayError::Internal(
+                    RedactionError::internal(
                         "redaction response restoration sentinel length overflow".to_string(),
                     )
                 })?;
             output_len = output_len
                 .checked_add(mapping.original.len())
                 .ok_or_else(|| {
-                    GatewayError::Internal(
+                    RedactionError::internal(
                         "redaction response restoration output length overflow".to_string(),
                     )
                 })?;
@@ -2703,7 +2644,7 @@ fn scan_restore_prefix(
             restored = true;
         } else {
             output_len = output_len.checked_add(1).ok_or_else(|| {
-                GatewayError::Internal(
+                RedactionError::internal(
                     "redaction response restoration output length overflow".to_string(),
                 )
             })?;
@@ -2741,7 +2682,7 @@ fn restore_bytes_with_budget(
     input: &[u8],
     matcher: &SentinelMatcher<'_>,
     budget: &mut RestoreExpansionBudget,
-) -> Result<(Vec<u8>, bool), GatewayError> {
+) -> Result<(Vec<u8>, bool), RedactionError> {
     let scan = scan_restore_bytes(input, matcher)?;
     if !scan.restored {
         return Ok((input.to_vec(), false));
@@ -2756,7 +2697,7 @@ fn restore_bytes_with_budget(
 fn measure_json_restore(
     value: &Value,
     matcher: &SentinelMatcher<'_>,
-) -> Result<(usize, bool), GatewayError> {
+) -> Result<(usize, bool), RedactionError> {
     match value {
         Value::String(text) => {
             let scan = scan_restore_bytes(text.as_bytes(), matcher)?;
@@ -2768,7 +2709,7 @@ fn measure_json_restore(
             for value in values {
                 let (value_expansion, value_restored) = measure_json_restore(value, matcher)?;
                 expansion = expansion.checked_add(value_expansion).ok_or_else(|| {
-                    GatewayError::Internal(
+                    RedactionError::internal(
                         "redaction response restoration expansion overflow".to_string(),
                     )
                 })?;
@@ -2782,7 +2723,7 @@ fn measure_json_restore(
             for value in values.values() {
                 let (value_expansion, value_restored) = measure_json_restore(value, matcher)?;
                 expansion = expansion.checked_add(value_expansion).ok_or_else(|| {
-                    GatewayError::Internal(
+                    RedactionError::internal(
                         "redaction response restoration expansion overflow".to_string(),
                     )
                 })?;
@@ -2798,7 +2739,7 @@ fn restore_json_strings_inner(
     value: &mut Value,
     matcher: &SentinelMatcher<'_>,
     preserve_opaque_reasoning_state: bool,
-) -> Result<bool, GatewayError> {
+) -> Result<bool, RedactionError> {
     match value {
         Value::String(text) => {
             let scan = scan_restore_bytes(text.as_bytes(), matcher)?;
@@ -2807,7 +2748,7 @@ fn restore_json_strings_inner(
             }
             let bytes = build_restored_bytes(text.as_bytes(), matcher, &scan);
             *text = String::from_utf8(bytes).map_err(|_| {
-                GatewayError::Internal(
+                RedactionError::internal(
                     "redaction response restoration produced invalid UTF-8".to_string(),
                 )
             })?;
@@ -2838,11 +2779,11 @@ fn restore_json_strings_inner(
     }
 }
 
-pub(crate) fn restore_json_strings_with_budget(
+pub fn restore_json_strings_with_budget(
     value: &mut Value,
     session: &RedactionSession,
     budget: &mut RestoreExpansionBudget,
-) -> Result<bool, GatewayError> {
+) -> Result<bool, RedactionError> {
     let matcher = SentinelMatcher::new(session);
     let (expansion, restored) = measure_json_restore(value, &matcher)?;
     if !restored {
@@ -2861,7 +2802,7 @@ pub(crate) fn restore_json_strings_with_budget(
 /// failures are treated as "not restored" so callers cannot accidentally emit
 /// a partially restored value.
 #[cfg(test)]
-pub(crate) fn restore_json_strings(value: &mut Value, session: &RedactionSession) -> bool {
+pub fn restore_json_strings(value: &mut Value, session: &RedactionSession) -> bool {
     let mut budget = RestoreExpansionBudget::new(MAX_SYNC_RESTORE_EXPANSION_BYTES);
     restore_json_strings_with_budget(value, session, &mut budget).unwrap_or(false)
 }
@@ -2902,11 +2843,7 @@ fn effective_sync_restore_expansion_limit(configured_limit: u64) -> usize {
         .min(MAX_SYNC_RESTORE_EXPANSION_BYTES)
 }
 
-fn sync_restore_expansion_limit() -> usize {
-    effective_sync_restore_expansion_limit(max_redacted_sync_response_body_bytes())
-}
-
-struct LimitedJsonWriter {
+pub struct LimitedJsonWriter {
     bytes: Vec<u8>,
     limit: usize,
     exceeded: bool,
@@ -2940,30 +2877,47 @@ impl Write for LimitedJsonWriter {
     }
 }
 
-pub(crate) fn serialize_json_value_with_limit(
+pub fn serialize_json_value_with_limit(
     value: &Value,
     limit: usize,
-) -> Result<String, GatewayError> {
+) -> Result<String, RedactionError> {
     let mut writer = LimitedJsonWriter::new(limit);
     match serde_json::to_writer(&mut writer, value) {
         Ok(()) => String::from_utf8(writer.bytes).map_err(|_| {
-            GatewayError::Internal(
+            RedactionError::internal(
                 "redaction response serialization produced invalid UTF-8".to_string(),
             )
         }),
-        Err(_) if writer.exceeded => Err(GatewayError::Internal(format!(
+        Err(_) if writer.exceeded => Err(RedactionError::internal(format!(
             "redaction response serialized body exceeds {limit} bytes"
         ))),
-        Err(error) => Err(GatewayError::Internal(error.to_string())),
+        Err(error) => Err(RedactionError::internal(error.to_string())),
     }
 }
 
-pub(crate) fn restore_sync_response_body(
+/// Restores sentinels in a whole (non-streamed) provider response body.
+///
+/// `configured_body_limit` is the host's configured response-body limit in raw
+/// bytes. It is passed in instead of read here: this crate knows nothing about
+/// where the host stores that setting, only what it is worth for restoration.
+///
+/// The value is a starting point, not the budget. The budget is
+/// `min(configured_body_limit, MAX_SYNC_RESTORE_EXPANSION_BYTES)`: a host may
+/// disable body buffering entirely, and the bytes introduced by sentinel
+/// replacement still need a finite ceiling of their own. That clamp is privacy
+/// policy and stays here.
+pub fn restore_sync_response_body(
     headers: &mut BTreeMap<String, String>,
     body: &[u8],
     session: &RedactionSession,
-) -> Result<RestoredSyncResponseBody, GatewayError> {
-    restore_sync_response_body_with_limit(headers, body, session, sync_restore_expansion_limit())
+    configured_body_limit: u64,
+) -> Result<RestoredSyncResponseBody, RedactionError> {
+    restore_sync_response_body_with_limit(
+        headers,
+        body,
+        session,
+        effective_sync_restore_expansion_limit(configured_body_limit),
+    )
 }
 
 fn restore_sync_response_body_with_limit(
@@ -2971,7 +2925,7 @@ fn restore_sync_response_body_with_limit(
     body: &[u8],
     session: &RedactionSession,
     expansion_limit: usize,
-) -> Result<RestoredSyncResponseBody, GatewayError> {
+) -> Result<RestoredSyncResponseBody, RedactionError> {
     if session.mapping_count() == 0 {
         return Ok(RestoredSyncResponseBody {
             body: body.to_vec(),
@@ -3010,7 +2964,7 @@ fn restore_sync_response_body_with_limit(
 ///
 /// Restoration works on text; a gzip/br/zstd body would be rewritten as garbage, so
 /// encoded responses are passed through untouched (see the callers, which warn).
-pub(crate) fn response_encoding_is_restorable(headers: &BTreeMap<String, String>) -> bool {
+pub fn response_encoding_is_restorable(headers: &BTreeMap<String, String>) -> bool {
     headers
         .iter()
         .filter(|(header_name, _)| header_name.eq_ignore_ascii_case("content-encoding"))
@@ -3043,7 +2997,7 @@ fn restore_json_response_body(
     body: &[u8],
     session: &RedactionSession,
     expansion_limit: usize,
-) -> Result<RestoredSyncResponseBody, GatewayError> {
+) -> Result<RestoredSyncResponseBody, RedactionError> {
     let Ok(mut value) = serde_json::from_slice::<Value>(body) else {
         return restore_text_response_body(body, session, expansion_limit);
     };
@@ -3055,7 +3009,7 @@ fn restore_json_response_body(
         });
     }
     let output_limit = body.len().checked_add(expansion_limit).ok_or_else(|| {
-        GatewayError::Internal("redaction response output length overflow".to_string())
+        RedactionError::internal("redaction response output length overflow".to_string())
     })?;
     let body = serialize_json_value_with_limit(&value, output_limit)?.into_bytes();
     Ok(RestoredSyncResponseBody {
@@ -3075,7 +3029,7 @@ fn restore_text_response_body(
     body: &[u8],
     session: &RedactionSession,
     expansion_limit: usize,
-) -> Result<RestoredSyncResponseBody, GatewayError> {
+) -> Result<RestoredSyncResponseBody, RedactionError> {
     let Ok(text) = std::str::from_utf8(body) else {
         return Ok(RestoredSyncResponseBody {
             body: body.to_vec(),
@@ -3089,12 +3043,12 @@ fn restore_text_response_body(
 }
 
 #[derive(Clone, Copy, Eq, PartialEq)]
-enum StreamRestoreMode {
+pub enum StreamRestoreMode {
     Sse,
     Text,
 }
 
-pub(crate) struct StreamingResponseRestorer<'a> {
+pub struct StreamingResponseRestorer<'a> {
     session: &'a RedactionSession,
     matcher: SentinelMatcher<'a>,
     mode: StreamRestoreMode,
@@ -3110,12 +3064,12 @@ pub(crate) struct StreamingResponseRestorer<'a> {
 // while the stream restorer waits for a newline or blank-record separator.
 // This bounds parser carry state only; complete response bodies and ordinary
 // streaming chunks are still passed through without a body/concurrency cap.
-const MAX_STREAM_RESTORE_BUFFER_BYTES: usize = 16 * 1024 * 1024;
+pub const MAX_STREAM_RESTORE_BUFFER_BYTES: usize = 16 * 1024 * 1024;
 // This is an expansion budget, not a body or duration limit.  A normal
 // pass-through chunk can be any size; only bytes introduced by replacing a
 // sentinel with its original value consume this budget.
-pub(crate) const MAX_STREAM_RESTORE_EXPANSION_BYTES: usize = 16 * 1024 * 1024;
-pub(crate) const MAX_STREAM_RESTORE_OUTPUT_BYTES: usize =
+pub const MAX_STREAM_RESTORE_EXPANSION_BYTES: usize = 16 * 1024 * 1024;
+pub const MAX_STREAM_RESTORE_OUTPUT_BYTES: usize =
     (16usize * 1024 * 1024).saturating_add(MAX_STREAM_RESTORE_EXPANSION_BYTES);
 
 impl<'a> StreamingResponseRestorer<'a> {
@@ -3124,7 +3078,7 @@ impl<'a> StreamingResponseRestorer<'a> {
     /// Infallible on purpose: the only thing that used to fail here was an encoded
     /// response, and the caller decides to pass such a response through untouched
     /// (see [`response_encoding_is_restorable`]) rather than 500 the request.
-    pub(crate) fn new(headers: &BTreeMap<String, String>, session: &'a RedactionSession) -> Self {
+    pub fn new(headers: &BTreeMap<String, String>, session: &'a RedactionSession) -> Self {
         let mode = if header_value(headers, "content-type").is_some_and(content_type_is_sse) {
             StreamRestoreMode::Sse
         } else {
@@ -3182,7 +3136,7 @@ impl<'a> StreamingResponseRestorer<'a> {
         }
     }
 
-    pub(crate) fn push_chunk(&mut self, chunk: &[u8]) -> Result<Vec<u8>, GatewayError> {
+    pub fn push_chunk(&mut self, chunk: &[u8]) -> Result<Vec<u8>, RedactionError> {
         if self.max_sentinel_len == 0 {
             return Ok(chunk.to_vec());
         }
@@ -3195,7 +3149,7 @@ impl<'a> StreamingResponseRestorer<'a> {
         }
     }
 
-    pub(crate) fn finish(&mut self) -> Result<Vec<u8>, GatewayError> {
+    pub fn finish(&mut self) -> Result<Vec<u8>, RedactionError> {
         if self.max_sentinel_len == 0 {
             return Ok(Vec::new());
         }
@@ -3221,7 +3175,7 @@ impl<'a> StreamingResponseRestorer<'a> {
         &mut self,
         chunk: &[u8],
         budget: &mut RestoreExpansionBudget,
-    ) -> Result<Vec<u8>, GatewayError> {
+    ) -> Result<Vec<u8>, RedactionError> {
         self.text_carry.extend_from_slice(chunk);
         self.restore_available_text(false, budget)
     }
@@ -3229,7 +3183,7 @@ impl<'a> StreamingResponseRestorer<'a> {
     fn flush_text_carry(
         &mut self,
         budget: &mut RestoreExpansionBudget,
-    ) -> Result<Vec<u8>, GatewayError> {
+    ) -> Result<Vec<u8>, RedactionError> {
         self.restore_available_text(true, budget)
     }
 
@@ -3237,7 +3191,7 @@ impl<'a> StreamingResponseRestorer<'a> {
         &mut self,
         flush: bool,
         budget: &mut RestoreExpansionBudget,
-    ) -> Result<Vec<u8>, GatewayError> {
+    ) -> Result<Vec<u8>, RedactionError> {
         let scan_limit = if flush {
             self.text_carry.len()
         } else {
@@ -3256,7 +3210,7 @@ impl<'a> StreamingResponseRestorer<'a> {
         &mut self,
         chunk: &[u8],
         budget: &mut RestoreExpansionBudget,
-    ) -> Result<Vec<u8>, GatewayError> {
+    ) -> Result<Vec<u8>, RedactionError> {
         let mut output = Vec::new();
         let mut remaining = chunk;
         while !remaining.is_empty() {
@@ -3273,7 +3227,10 @@ impl<'a> StreamingResponseRestorer<'a> {
         Ok(output)
     }
 
-    fn finish_sse(&mut self, budget: &mut RestoreExpansionBudget) -> Result<Vec<u8>, GatewayError> {
+    fn finish_sse(
+        &mut self,
+        budget: &mut RestoreExpansionBudget,
+    ) -> Result<Vec<u8>, RedactionError> {
         let mut output = Vec::new();
         if !self.sse_line_buffer.is_empty() {
             let line = std::mem::take(&mut self.sse_line_buffer);
@@ -3288,7 +3245,7 @@ impl<'a> StreamingResponseRestorer<'a> {
         line: Vec<u8>,
         output: &mut Vec<u8>,
         budget: &mut RestoreExpansionBudget,
-    ) -> Result<(), GatewayError> {
+    ) -> Result<(), RedactionError> {
         if !self.sse_json_event_lines.is_empty() {
             if sse_line_is_blank(&line) {
                 self.flush_sse_json_event(output, budget)?;
@@ -3324,7 +3281,7 @@ impl<'a> StreamingResponseRestorer<'a> {
         &mut self,
         output: &mut Vec<u8>,
         budget: &mut RestoreExpansionBudget,
-    ) -> Result<(), GatewayError> {
+    ) -> Result<(), RedactionError> {
         if self.sse_json_event_lines.is_empty() {
             return Ok(());
         }
@@ -3362,13 +3319,15 @@ impl<'a> StreamingResponseRestorer<'a> {
             .map(Vec::len)
             .try_fold(0usize, |sum, len| {
                 sum.checked_add(len).ok_or_else(|| {
-                    GatewayError::Internal("stream redaction SSE event length overflow".to_string())
+                    RedactionError::internal(
+                        "stream redaction SSE event length overflow".to_string(),
+                    )
                 })
             })?;
         let event_output_limit = event_input_bytes
             .checked_add(budget.available_from(event_budget_checkpoint))
             .ok_or_else(|| {
-                GatewayError::Internal(
+                RedactionError::internal(
                     "stream redaction SSE restored output length overflow".to_string(),
                 )
             })?;
@@ -3381,12 +3340,12 @@ impl<'a> StreamingResponseRestorer<'a> {
                 if !wrote_data_line {
                     let replaced = replace_sse_data_line_value(&line, &restored_payload);
                     output_len = output_len.checked_add(replaced.len()).ok_or_else(|| {
-                        GatewayError::Internal(
+                        RedactionError::internal(
                             "stream redaction SSE restored output length overflow".to_string(),
                         )
                     })?;
                     if output_len > event_output_limit {
-                        return Err(GatewayError::Internal(format!(
+                        return Err(RedactionError::internal(format!(
                             "stream redaction SSE restored event exceeds {event_output_limit} bytes"
                         )));
                     }
@@ -3395,12 +3354,12 @@ impl<'a> StreamingResponseRestorer<'a> {
                 }
             } else {
                 output_len = output_len.checked_add(line.len()).ok_or_else(|| {
-                    GatewayError::Internal(
+                    RedactionError::internal(
                         "stream redaction SSE restored output length overflow".to_string(),
                     )
                 })?;
                 if output_len > event_output_limit {
-                    return Err(GatewayError::Internal(format!(
+                    return Err(RedactionError::internal(format!(
                         "stream redaction SSE restored event exceeds {event_output_limit} bytes"
                     )));
                 }
@@ -3412,15 +3371,15 @@ impl<'a> StreamingResponseRestorer<'a> {
         Ok(())
     }
 
-    fn push_sse_json_event_line(&mut self, line: Vec<u8>) -> Result<(), GatewayError> {
+    fn push_sse_json_event_line(&mut self, line: Vec<u8>) -> Result<(), RedactionError> {
         let next_len = self
             .sse_json_event_bytes
             .checked_add(line.len())
             .ok_or_else(|| {
-                GatewayError::Internal("stream redaction SSE event length overflow".to_string())
+                RedactionError::internal("stream redaction SSE event length overflow".to_string())
             })?;
         if next_len > MAX_STREAM_RESTORE_BUFFER_BYTES {
-            return Err(GatewayError::Internal(format!(
+            return Err(RedactionError::internal(format!(
                 "stream redaction SSE event exceeds {MAX_STREAM_RESTORE_BUFFER_BYTES} bytes"
             )));
         }
@@ -3433,7 +3392,7 @@ impl<'a> StreamingResponseRestorer<'a> {
         &self,
         line: &[u8],
         budget: &mut RestoreExpansionBudget,
-    ) -> Result<Vec<u8>, GatewayError> {
+    ) -> Result<Vec<u8>, RedactionError> {
         let Some(range) = sse_data_line_value_range(line) else {
             return Ok(line.to_vec());
         };
@@ -3445,7 +3404,7 @@ impl<'a> StreamingResponseRestorer<'a> {
             .checked_add(restored.len())
             .and_then(|len| len.checked_add(ending.len()))
             .ok_or_else(|| {
-                GatewayError::Internal(
+                RedactionError::internal(
                     "stream redaction SSE restored output length overflow".to_string(),
                 )
             })?;
@@ -3460,12 +3419,12 @@ impl<'a> StreamingResponseRestorer<'a> {
 fn append_bounded_stream_restore_bytes(
     buffered: &mut Vec<u8>,
     chunk: &[u8],
-) -> Result<(), GatewayError> {
+) -> Result<(), RedactionError> {
     let next_len = buffered.len().checked_add(chunk.len()).ok_or_else(|| {
-        GatewayError::Internal("stream redaction buffer length overflow".to_string())
+        RedactionError::internal("stream redaction buffer length overflow".to_string())
     })?;
     if next_len > MAX_STREAM_RESTORE_BUFFER_BYTES {
-        return Err(GatewayError::Internal(format!(
+        return Err(RedactionError::internal(format!(
             "stream redaction buffer exceeds {MAX_STREAM_RESTORE_BUFFER_BYTES} bytes"
         )));
     }
@@ -3473,7 +3432,7 @@ fn append_bounded_stream_restore_bytes(
     Ok(())
 }
 
-enum SentinelMatcher<'a> {
+pub enum SentinelMatcher<'a> {
     Direct(Vec<&'a RedactionMapping>),
     Trie(SentinelTrie<'a>),
 }
@@ -3501,11 +3460,11 @@ impl<'a> SentinelMatcher<'a> {
     }
 }
 
-struct SentinelTrie<'a> {
+pub struct SentinelTrie<'a> {
     nodes: Vec<SentinelTrieNode<'a>>,
 }
 
-struct SentinelTrieNode<'a> {
+pub struct SentinelTrieNode<'a> {
     children: HashMap<u8, usize>,
     mapping: Option<&'a RedactionMapping>,
 }
@@ -3649,9 +3608,9 @@ fn set_content_length(headers: &mut BTreeMap<String, String>, body_len: usize) {
     headers.insert("content-length".to_string(), body_len.to_string());
 }
 
-pub(crate) struct RedactedText {
-    pub(crate) text: String,
-    pub(crate) matches: Vec<RedactionMatch>,
+pub struct RedactedText {
+    pub text: String,
+    pub matches: Vec<RedactionMatch>,
 }
 
 impl fmt::Debug for RedactedText {
@@ -3664,13 +3623,13 @@ impl fmt::Debug for RedactedText {
     }
 }
 
-pub(crate) struct RedactionMatch {
-    pub(crate) rule_label: String,
-    pub(crate) kind: Option<RedactionKind>,
-    pub(crate) start: usize,
-    pub(crate) end: usize,
-    pub(crate) original: String,
-    pub(crate) sentinel: String,
+pub struct RedactionMatch {
+    pub rule_label: String,
+    pub kind: Option<RedactionKind>,
+    pub start: usize,
+    pub end: usize,
+    pub original: String,
+    pub sentinel: String,
 }
 
 impl fmt::Debug for RedactionMatch {
@@ -3688,15 +3647,15 @@ impl fmt::Debug for RedactionMatch {
 }
 
 #[derive(Clone)]
-pub(crate) struct RedactionMapping {
-    pub(crate) rule_label: String,
-    pub(crate) kind: Option<RedactionKind>,
-    pub(crate) original: String,
-    pub(crate) normalized_value: String,
-    pub(crate) sentinel: String,
-    pub(crate) bucket: u64,
-    pub(crate) created_at_unix_secs: u64,
-    pub(crate) expires_at_unix_secs: u64,
+pub struct RedactionMapping {
+    pub rule_label: String,
+    pub kind: Option<RedactionKind>,
+    pub original: String,
+    pub normalized_value: String,
+    pub sentinel: String,
+    pub bucket: u64,
+    pub created_at_unix_secs: u64,
+    pub expires_at_unix_secs: u64,
 }
 
 impl fmt::Debug for RedactionMapping {
@@ -3716,16 +3675,16 @@ impl fmt::Debug for RedactionMapping {
 }
 
 #[derive(Deserialize, Serialize)]
-pub(crate) struct RedactionCacheRecord {
-    pub(crate) rule_label: String,
-    pub(crate) kind: Option<RedactionKind>,
-    pub(crate) sentinel: String,
-    pub(crate) bucket: u64,
-    pub(crate) expires_at_unix_secs: u64,
+pub struct RedactionCacheRecord {
+    pub rule_label: String,
+    pub kind: Option<RedactionKind>,
+    pub sentinel: String,
+    pub bucket: u64,
+    pub expires_at_unix_secs: u64,
 }
 
 impl RedactionCacheRecord {
-    pub(crate) fn from_mapping(mapping: &RedactionMapping) -> Self {
+    pub fn from_mapping(mapping: &RedactionMapping) -> Self {
         Self {
             rule_label: mapping.rule_label.clone(),
             kind: mapping.kind,
@@ -3749,20 +3708,20 @@ impl fmt::Debug for RedactionCacheRecord {
     }
 }
 
-pub(crate) struct RedisRedactionMappingCache<'a> {
+pub struct RedisRedactionMappingCache<'a> {
     runtime_state: &'a RuntimeState,
     key_prefix: String,
 }
 
 impl<'a> RedisRedactionMappingCache<'a> {
-    pub(crate) fn new(runtime_state: &'a RuntimeState) -> Self {
+    pub fn new(runtime_state: &'a RuntimeState) -> Self {
         Self {
             runtime_state,
             key_prefix: "privacy:redaction:mapping".to_string(),
         }
     }
 
-    pub(crate) async fn store(
+    pub async fn store(
         &self,
         record: &RedactionCacheRecord,
         normalized_value: &str,
@@ -3798,7 +3757,7 @@ impl<'a> RedisRedactionMappingCache<'a> {
         Ok(())
     }
 
-    pub(crate) async fn lookup_sentinel(
+    pub async fn lookup_sentinel(
         &self,
         rule_label: &str,
         normalized_value: &str,
@@ -3834,7 +3793,7 @@ impl<'a> RedisRedactionMappingCache<'a> {
 }
 
 #[derive(Clone)]
-struct Candidate {
+pub struct Candidate {
     rule_label: String,
     kind: Option<RedactionKind>,
     start: usize,

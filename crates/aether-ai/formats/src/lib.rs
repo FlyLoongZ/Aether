@@ -4,6 +4,7 @@ pub mod api;
 pub mod auth_channel;
 pub mod client_profile;
 pub mod codex_profile;
+pub mod codex_turn_metadata;
 pub mod contracts;
 pub mod formats;
 pub mod protocol;
@@ -14,6 +15,9 @@ pub use codex_profile::{
     codex_client_originator, codex_client_profile, codex_client_user_agent, codex_client_version,
     codex_credential_generation, set_codex_cli_version, set_codex_client_profile, CodexClientKind,
     CodexClientProfile, CODEX_CREDENTIAL_GENERATION_KEY,
+};
+pub use codex_turn_metadata::{
+    codex_turn_metadata_signals, parse_codex_turn_metadata, CodexTurnMetadataSignals,
 };
 pub use contracts::{ApiOperation, ClientSurface};
 

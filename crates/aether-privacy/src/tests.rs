@@ -7,7 +7,7 @@ use super::{
     ChatPiiRedactionRequestFormat, ChatPiiRedactionRuntimeConfig, DetectorProbe, MappingKey,
     MaskChatRequestOptions, RedactionKind, RedactionMapping, RedactionMaskError, RedactionSession,
     RedactionSessionConfig, RedactionSessionSlot, RedisRedactionMappingCache, SentinelMatcher,
-    StreamingResponseRestorer,
+    StreamingResponseRestorer, MAX_SYNC_RESTORE_EXPANSION_BYTES,
 };
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -15,6 +15,11 @@ use std::time::Duration;
 use aether_runtime_state::{RedisClientConfig, RuntimeState};
 use aether_test_support::ManagedRedisServer;
 use serde_json::{json, Value};
+
+/// The host now supplies its configured response-body limit at each restore
+/// call. These tests exercise privacy's own expansion ceiling, so they hand in
+/// that ceiling and let `effective_sync_restore_expansion_limit` clamp it.
+const TEST_CONFIGURED_BODY_LIMIT: u64 = MAX_SYNC_RESTORE_EXPANSION_BYTES as u64;
 
 fn assert_debug_surface_hides_values(debug: &str, originals: &[&str], sentinels: &[String]) {
     for original in originals {
@@ -33,7 +38,14 @@ fn assert_debug_surface_hides_values(debug: &str, originals: &[&str], sentinels:
 
 fn source_chunk_before_struct<'a>(source: &'a str, marker: &str) -> &'a str {
     let marker_start = source.find(marker).expect("struct marker should exist");
-    let chunk_start = marker_start.saturating_sub(220);
+    // Slice by characters, not bytes: the source now carries Chinese comments, and
+    // a byte offset 220 back can land inside a multi-byte character.
+    let chunk_start = source[..marker_start]
+        .char_indices()
+        .map(|(index, _)| index)
+        .rev()
+        .nth(219)
+        .unwrap_or(0);
     &source[chunk_start..marker_start]
 }
 
@@ -364,13 +376,13 @@ fn pii_redaction_no_mapping_leak() {
         assert!(mapping_debug.contains(":redacted>"));
     }
 
-    let privacy_source = include_str!("mod.rs");
+    let privacy_source = include_str!("lib.rs");
     for marker in [
-        "pub(crate) struct RedactionSession {",
-        "pub(crate) struct RedactionSessionSlot {",
-        "pub(crate) struct MaskedChatRequest {",
-        "pub(crate) struct RedactionMatch {",
-        "pub(crate) struct RedactionMapping {",
+        "pub struct RedactionSession {",
+        "pub struct RedactionSessionSlot {",
+        "pub struct MaskedChatRequest {",
+        "pub struct RedactionMatch {",
+        "pub struct RedactionMapping {",
     ] {
         assert_not_serde_derived(privacy_source, marker);
     }
@@ -379,7 +391,8 @@ fn pii_redaction_no_mapping_leak() {
     assert!(!privacy_source.contains(&session_serialize_impl));
     assert!(!privacy_source.contains(&mapping_serialize_impl));
 
-    let report_context_source = include_str!("../ai_serving/planner/report_context.rs");
+    let report_context_source =
+        include_str!("../../../apps/aether-gateway/src/ai_serving/planner/report_context.rs");
     for forbidden in [
         "RedactionSession",
         "RedactionMapping",
@@ -778,9 +791,13 @@ fn pii_redaction_preserves_opaque_reasoning_state_while_masking_user_input() {
     .expect("provider response should serialize");
     let mut headers =
         BTreeMap::from([("content-type".to_string(), "application/json".to_string())]);
-    let restored =
-        restore_sync_response_body(&mut headers, provider_response.as_slice(), &masked.session)
-            .expect("provider response should restore");
+    let restored = restore_sync_response_body(
+        &mut headers,
+        provider_response.as_slice(),
+        &masked.session,
+        TEST_CONFIGURED_BODY_LIMIT,
+    )
+    .expect("provider response should restore");
     let restored_json: serde_json::Value =
         serde_json::from_slice(&restored.body).expect("restored response should remain JSON");
     let nested_reasoning_text = restored_json["output"][0]["content"][0].clone();
@@ -1179,6 +1196,7 @@ fn pii_redaction_request_avoids_cross_message_and_tool_argument_sentinel_collisi
         .expect("response should serialize")
         .as_slice(),
         &masked.session,
+        TEST_CONFIGURED_BODY_LIMIT,
     )
     .expect("restore should succeed");
     let restored_json: serde_json::Value =
@@ -1235,7 +1253,8 @@ fn pii_redaction_sync_restore_json_strings_reserialize_safely_and_updates_conten
     ]);
 
     let restored =
-        restore_sync_response_body(&mut headers, &body, &session).expect("restore should succeed");
+        restore_sync_response_body(&mut headers, &body, &session, TEST_CONFIGURED_BODY_LIMIT)
+            .expect("restore should succeed");
 
     assert!(restored.restored);
     let restored_len = restored.body.len().to_string();
@@ -1303,8 +1322,13 @@ fn pii_redaction_sync_restore_assistant_content_and_tool_call_arguments() {
         "application/json; charset=utf-8".to_string(),
     )]);
 
-    let restored = restore_sync_response_body(&mut headers, &body, &masked.session)
-        .expect("restore should succeed");
+    let restored = restore_sync_response_body(
+        &mut headers,
+        &body,
+        &masked.session,
+        TEST_CONFIGURED_BODY_LIMIT,
+    )
+    .expect("restore should succeed");
 
     let restored_json: serde_json::Value =
         serde_json::from_slice(&restored.body).expect("restored body should stay valid JSON");
@@ -1331,7 +1355,8 @@ fn pii_redaction_sync_restore_unknown_sentinel_looking_strings_remain_unchanged(
         BTreeMap::from([("content-type".to_string(), "application/json".to_string())]);
 
     let restored =
-        restore_sync_response_body(&mut headers, &body, &session).expect("restore should succeed");
+        restore_sync_response_body(&mut headers, &body, &session, TEST_CONFIGURED_BODY_LIMIT)
+            .expect("restore should succeed");
 
     let restored_json: serde_json::Value =
         serde_json::from_slice(&restored.body).expect("restored body should stay valid JSON");
@@ -1353,7 +1378,8 @@ fn pii_redaction_sync_restore_text_body_replaces_current_request_sentinels() {
     ]);
 
     let restored =
-        restore_sync_response_body(&mut headers, &body, &session).expect("restore should succeed");
+        restore_sync_response_body(&mut headers, &body, &session, TEST_CONFIGURED_BODY_LIMIT)
+            .expect("restore should succeed");
 
     assert_eq!(
         std::str::from_utf8(&restored.body).expect("restored text should be utf8"),
@@ -1422,8 +1448,9 @@ fn pii_redaction_passes_an_encoded_response_through_instead_of_failing() {
     ]);
 
     assert!(!super::response_encoding_is_restorable(&headers));
-    let restored = restore_sync_response_body(&mut headers, &body, &session)
-        .expect("encoded responses must pass through, not fail");
+    let restored =
+        restore_sync_response_body(&mut headers, &body, &session, TEST_CONFIGURED_BODY_LIMIT)
+            .expect("encoded responses must pass through, not fail");
     assert!(!restored.restored);
     assert_eq!(restored.body, body);
     // Untouched headers: the client still gets a body its decoder understands.
@@ -1452,7 +1479,9 @@ fn pii_redaction_identity_encoded_response_is_restorable() {
     ]);
     assert!(super::response_encoding_is_restorable(&headers));
 
-    let restored = restore_sync_response_body(&mut headers, &body, &session).expect("restore");
+    let restored =
+        restore_sync_response_body(&mut headers, &body, &session, TEST_CONFIGURED_BODY_LIMIT)
+            .expect("restore");
     assert!(restored.restored);
     assert_eq!(
         std::str::from_utf8(&restored.body).expect("utf-8"),
@@ -1890,8 +1919,13 @@ fn proxy_pii_redaction_sync_and_stream_client_responses_restore_current_sentinel
     let mut headers =
         BTreeMap::from([("content-type".to_string(), "application/json".to_string())]);
 
-    let restored = restore_sync_response_body(&mut headers, &sync_body, &masked.session)
-        .expect("sync restore should succeed");
+    let restored = restore_sync_response_body(
+        &mut headers,
+        &sync_body,
+        &masked.session,
+        TEST_CONFIGURED_BODY_LIMIT,
+    )
+    .expect("sync restore should succeed");
     let restored_json: serde_json::Value =
         serde_json::from_slice(&restored.body).expect("restored response should parse");
     assert_eq!(
@@ -2045,6 +2079,7 @@ async fn pii_redaction_performance_multiturn_cache_reuses_and_rolls_over_sentine
             .expect("response should serialize")
             .as_slice(),
         &second_masked.session,
+        TEST_CONFIGURED_BODY_LIMIT,
     )
     .expect("restore should succeed");
     let restored_json: serde_json::Value =
@@ -2073,6 +2108,7 @@ async fn pii_redaction_performance_multiturn_cache_reuses_and_rolls_over_sentine
             .expect("response should serialize")
             .as_slice(),
         &rolled_masked.session,
+        TEST_CONFIGURED_BODY_LIMIT,
     )
     .expect("rolled restore should succeed");
     let rolled_restored_json: serde_json::Value =
@@ -2187,6 +2223,7 @@ async fn pii_redaction_performance_cache_hit_avoids_cached_sentinel_literal_coll
         .expect("response should serialize")
         .as_slice(),
         &second_masked.session,
+        TEST_CONFIGURED_BODY_LIMIT,
     )
     .expect("restore should succeed");
     let restored_json: serde_json::Value =
@@ -2351,7 +2388,7 @@ fn pii_redaction_performance_restore_uses_large_mapping_matcher() {
 
 #[test]
 fn pii_redaction_performance_documents_segment_scan_bypass_deferral() {
-    let source = include_str!("mod.rs");
+    let source = include_str!("lib.rs");
     assert!(source.contains("Segment-level scan-bypass cache is intentionally deferred"));
 }
 
@@ -2361,6 +2398,6 @@ fn test_config() -> RedactionSessionConfig {
 
 fn deepseek_opaque_replay_options() -> MaskChatRequestOptions {
     MaskChatRequestOptions::runtime().with_reasoning_replay_policy(
-        crate::ai_serving::OpenAiResponsesReasoningReplayPolicy::DeepSeekOpaque,
+        aether_ai_formats::OpenAiResponsesReasoningReplayPolicy::DeepSeekOpaque,
     )
 }

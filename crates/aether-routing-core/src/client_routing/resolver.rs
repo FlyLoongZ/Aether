@@ -1,10 +1,17 @@
-use aether_routing_core::{
-    resolve_routing_group_policy, resolve_static_default_routing_policy, ResolvedRoutingPolicy,
-    RoutingGroupPolicyInput, RoutingResolutionError, StaticRoutingPolicyInput,
-};
-use http::StatusCode;
+//! Resolving a routing group's policy for one request.
+//!
+//! [`resolve_gateway_routing_policy`] is the single producer of a request's
+//! [`ResolvedRoutingPolicy`], which is why it is also the one place that
+//! publishes the policy's disconnect behaviour to the request-scoped
+//! `CANCEL_ON_CLIENT_DISCONNECT` flag.
 
-use crate::GatewayError;
+use aether_contracts::ContractError;
+
+use super::disconnect::configure_client_disconnect;
+use crate::{
+    resolve_routing_group_policy, resolve_static_default_routing_policy, ResolvedRoutingPolicy,
+    RoutingGroupPolicyInput, StaticRoutingPolicyInput,
+};
 
 // The gateway-facing strings come from the crate's `Display`; the constants
 // below are the values the wrappers must keep producing.
@@ -14,39 +21,32 @@ const INVALID_ROUTING_GROUP_CONFIG_MESSAGE: &str = "invalid routing group config
 const ROUTING_MODEL_NOT_ALLOWED_MESSAGE: &str = "requested model is not allowed by routing policy";
 
 #[cfg(test)]
-use aether_routing_core::{RoutingRulePhase, RoutingSchedulingMode, RoutingSetPriorityMode};
+use crate::{RoutingRulePhase, RoutingSchedulingMode, RoutingSetPriorityMode};
 #[cfg(test)]
 use serde_json::Value;
 
-pub(crate) type GatewayRoutingPolicyInput<'a> = RoutingGroupPolicyInput<'a>;
-pub(crate) type GatewayStaticRoutingPolicyInput<'a> = StaticRoutingPolicyInput<'a>;
+pub type GatewayRoutingPolicyInput<'a> = RoutingGroupPolicyInput<'a>;
+pub type GatewayStaticRoutingPolicyInput<'a> = StaticRoutingPolicyInput<'a>;
 
 /// Resolve a group's routing policy and publish its execution policy to the
 /// request-scoped disconnect guard.
-pub(crate) fn resolve_gateway_routing_policy(
+pub fn resolve_gateway_routing_policy(
     input: GatewayRoutingPolicyInput<'_>,
-) -> Result<ResolvedRoutingPolicy, GatewayError> {
-    let policy = resolve_routing_group_policy(input).map_err(gateway_routing_error)?;
-    crate::request_lifecycle::configure_client_disconnect(policy.execution_policy.clone());
+) -> Result<ResolvedRoutingPolicy, ContractError> {
+    let policy = resolve_routing_group_policy(input).map_err(ContractError::from)?;
+    configure_client_disconnect(policy.execution_policy.clone());
     Ok(policy)
 }
 
 /// Fast path for groups whose config only carries a static default policy.
-pub(crate) fn resolve_gateway_static_default_routing_policy(
+pub fn resolve_gateway_static_default_routing_policy(
     input: GatewayStaticRoutingPolicyInput<'_>,
-) -> Result<Option<ResolvedRoutingPolicy>, GatewayError> {
-    let policy = resolve_static_default_routing_policy(input).map_err(gateway_routing_error)?;
+) -> Result<Option<ResolvedRoutingPolicy>, ContractError> {
+    let policy = resolve_static_default_routing_policy(input).map_err(ContractError::from)?;
     if let Some(policy) = policy.as_ref() {
-        crate::request_lifecycle::configure_client_disconnect(policy.execution_policy.clone());
+        configure_client_disconnect(policy.execution_policy.clone());
     }
     Ok(policy)
-}
-
-fn gateway_routing_error(error: RoutingResolutionError) -> GatewayError {
-    GatewayError::Client {
-        status: StatusCode::BAD_REQUEST,
-        message: error.to_string(),
-    }
 }
 
 #[cfg(test)]
@@ -156,7 +156,7 @@ mod tests {
                 .unwrap_or(1.0);
             assert_eq!(policy.billing_multiplier, expected);
             assert_eq!(
-                crate::routing::build_routing_trace_seed(&policy, "openai:chat").billing_multiplier,
+                crate::build_routing_trace_seed(&policy, "openai:chat").billing_multiplier,
                 Some(expected)
             );
         }
@@ -339,13 +339,7 @@ mod tests {
                 phase: RoutingRulePhase::ClientRequest,
             })
             .expect_err("malformed provider exclusions must not be silently ignored");
-            assert!(matches!(
-                error,
-                GatewayError::Client {
-                    status: StatusCode::BAD_REQUEST,
-                    ..
-                }
-            ));
+            assert!(matches!(error, ContractError::Client { status: 400, .. }));
         }
     }
 
@@ -371,8 +365,8 @@ mod tests {
 
         assert!(matches!(
             error,
-            GatewayError::Client {
-                status: StatusCode::BAD_REQUEST,
+            ContractError::Client {
+                status: 400,
                 ref message,
             } if message == INVALID_ROUTING_GROUP_CONFIG_MESSAGE && !message.contains(secret)
         ));
@@ -410,8 +404,8 @@ mod tests {
 
         assert!(matches!(
             error,
-            GatewayError::Client {
-                status: StatusCode::BAD_REQUEST,
+            ContractError::Client {
+                status: 400,
                 ref message,
             } if message == ROUTING_MODEL_NOT_ALLOWED_MESSAGE && !message.contains(secret)
         ));

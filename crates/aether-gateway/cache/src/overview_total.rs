@@ -7,7 +7,7 @@ const FRESH_FOR: Duration = Duration::from_secs(5 * 60);
 const FAILURE_BACKOFF: Duration = Duration::from_secs(10);
 
 #[derive(Debug, Default)]
-pub(crate) struct OverviewTotalCache {
+pub struct OverviewTotalCache {
     state: Mutex<CacheState>,
 }
 
@@ -18,7 +18,7 @@ struct CacheState {
     retry_after: Option<Instant>,
 }
 
-pub(crate) enum OverviewTotalRead {
+pub enum OverviewTotalRead {
     Pending,
     Failed,
     Ready {
@@ -29,13 +29,13 @@ pub(crate) enum OverviewTotalRead {
 
 /// Owns the single refresh slot even if the request that launched it disconnects.
 /// Dropping a cancelled or panicking worker also releases the slot with backoff.
-pub(crate) struct OverviewTotalRefresh {
+pub struct OverviewTotalRefresh {
     cache: Arc<OverviewTotalCache>,
     completed: bool,
 }
 
 impl OverviewTotalCache {
-    pub(crate) fn read(
+    pub fn read(
         self: &Arc<Self>,
         now: Instant,
     ) -> (OverviewTotalRead, Option<OverviewTotalRefresh>) {
@@ -67,7 +67,7 @@ impl OverviewTotalCache {
 }
 
 impl OverviewTotalRefresh {
-    pub(crate) fn finish(mut self, snapshot: Option<StoredUsageDashboardAnalytics>, now: Instant) {
+    pub fn finish(mut self, snapshot: Option<StoredUsageDashboardAnalytics>, now: Instant) {
         let mut state = self
             .cache
             .state

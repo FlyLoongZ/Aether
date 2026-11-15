@@ -1,106 +1,44 @@
+//! Task registry, run journal, and worker spawning — the gateway half.
+//!
+//! Everything that is host-neutral lives in `aether-task-runtime`: the task keys
+//! and their retry policies (`registry`), the run-journal policy (`journal`),
+//! and the supervisor. This module re-exports those under
+//! `crate::task_runtime::…` so call sites did not have to move, and keeps the
+//! three things that are genuinely about *this* host:
+//!
+//! * [`spawn_singleton_worker`] — binds a worker to the gateway's
+//!   `RuntimeState` and instance id, through `aether-gateway-workers`.
+//! * [`set_cancel_signal`] — writes the cancel flag into the gateway's
+//!   runtime KV.
+//! * [`submit_provider_delete_task`] — admin-API specific: it reads the provider
+//!   catalog, reserves a local task entry, and spawns the delete worker.
+//!
+//! `AppState` implements the crate's `BackgroundTaskJournal` in [`journal`], so
+//! the crate's run-recording helpers take `&AppState` without knowing what it
+//! is.
+
 use std::future::Future;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use aether_data_contracts::repository::background_tasks::{
-    BackgroundTaskKind, BackgroundTaskStatus, StoredBackgroundTaskRun,
-    UpdateBackgroundTaskRunProgress, UpsertBackgroundTaskEvent, UpsertBackgroundTaskRun,
+    BackgroundTaskKind, BackgroundTaskStatus, UpsertBackgroundTaskRun,
 };
 use aether_runtime::task::spawn_named;
-use aether_task_runtime::{RetryPolicy, TaskDefinition, TaskKind};
-pub(crate) use aether_task_runtime::{TaskSupervisor, TaskSupervisorMetrics};
-use serde_json::Value;
-use sha2::{Digest, Sha256};
 use tokio::task::JoinHandle;
 use tracing::warn;
 use uuid::Uuid;
 
 use crate::{AppState, GatewayError};
 
-pub(crate) const TASK_KEY_PROVIDER_DELETE: &str = "admin.provider.delete";
-pub(crate) const TASK_KEY_PROVIDER_OAUTH_BATCH_IMPORT: &str = "admin.provider.oauth.batch_import";
-pub(crate) const TASK_KEY_SYSTEM_S3_BACKUP: &str = "system.s3.backup";
-pub(crate) const TASK_KEY_SYSTEM_S3_BACKUP_WORKER: &str = "system.s3.backup.worker";
-pub(crate) const TASK_KEY_USAGE_QUEUE_WORKER: &str = "usage.queue.worker";
-pub(crate) const TASK_KEY_USAGE_COUNTER_FLUSH: &str = "usage.counter.flush.worker";
-pub(crate) const TASK_KEY_MODEL_FETCH_WORKER: &str = "model.fetch.worker";
-pub(crate) const TASK_KEY_CODEX_CLIENT_PROFILE: &str = "maintenance.codex.client.profile";
-pub(crate) const TASK_KEY_CLAUDE_CODE_CLIENT_PROFILE: &str =
-    "maintenance.claude_code.client.profile";
-pub(crate) const TASK_KEY_XAI_CLIENT_PROFILE: &str = "maintenance.xai.client.profile";
-pub(crate) const TASK_KEY_PROVIDER_QUOTA_RESET: &str = "provider.quota.reset.worker";
-pub(crate) const TASK_KEY_ACCOUNT_SELF_CHECK: &str = "account.self_check.worker";
-pub(crate) const TASK_KEY_POOL_SCORE_REBUILD: &str = "pool.score.rebuild.worker";
-pub(crate) const TASK_KEY_POOL_QUOTA_PROBE: &str = "pool.quota.probe.worker";
-pub(crate) const TASK_KEY_POOL_MONITOR: &str = "pool.monitor.worker";
-pub(crate) const TASK_KEY_AUDIT_CLEANUP: &str = "maintenance.audit.cleanup";
-pub(crate) const TASK_KEY_DB_MAINTENANCE: &str = "maintenance.database";
-pub(crate) const TASK_KEY_PENDING_CLEANUP: &str = "maintenance.pending.cleanup";
-pub(crate) const TASK_KEY_REQUEST_CANDIDATE_CLEANUP: &str = "maintenance.request.candidate.cleanup";
-pub(crate) const TASK_KEY_GEMINI_FILES_CLEANUP: &str = "maintenance.gemini.files.cleanup";
-pub(crate) const TASK_KEY_FIXED_PROVIDER_RECONCILIATION: &str =
-    "maintenance.provider.fixed_template.reconcile";
-pub(crate) const TASK_KEY_OAUTH_TOKEN_REFRESH: &str = "maintenance.oauth.token.refresh";
-pub(crate) const TASK_KEY_PROVIDER_CHECKIN: &str = "maintenance.provider.checkin";
-pub(crate) const TASK_KEY_PROVIDER_QUOTA_ALERT: &str = "maintenance.provider.quota_alert";
-pub(crate) const TASK_KEY_USAGE_CLEANUP: &str = "maintenance.usage.cleanup";
-pub(crate) const TASK_KEY_WALLET_DAILY_USAGE_AGG: &str = "maintenance.wallet.daily.usage.agg";
-pub(crate) const TASK_KEY_STATS_DAILY_AGG: &str = "maintenance.stats.daily.agg";
-pub(crate) const TASK_KEY_STATS_HOURLY_AGG: &str = "maintenance.stats.hourly.agg";
-pub(crate) const TASK_KEY_USAGE_SYNC_REPORT: &str = "usage.sync.report";
-pub(crate) const TASK_KEY_PROVIDER_OAUTH_ACCOUNT_REFRESH: &str = "provider.oauth.account.refresh";
-pub(crate) const TASK_KEY_PROVIDER_BALANCE_REFRESH: &str = "provider.ops.balance.refresh";
+mod journal;
+
+pub(crate) use aether_task_runtime::registry::*;
+pub(crate) use aether_task_runtime::{
+    append_event_with_logging, build_task_run_id, now_unix_secs, spawn_fire_and_forget,
+    spawn_record_worker_boot, task_cancel_kv_key, task_instant, update_run_status,
+    upsert_run_with_logging, TaskSupervisor, TaskSupervisorMetrics,
+};
+
 const PROVIDER_DELETE_LOCK_TTL_SECS: u64 = 60 * 60 * 6;
-
-const RETRY_ONCE: RetryPolicy = RetryPolicy { max_attempts: 1 };
-const RETRY_THREE: RetryPolicy = RetryPolicy { max_attempts: 3 };
-const BACKGROUND_TASK_RUN_ID_MAX_BYTES: usize = 64;
-const WORKER_BOOT_RUN_ID_HASH_HEX_BYTES: usize = 20;
-fn build_worker_boot_run_id(task_key: &str) -> String {
-    let full_run_id = format!("boot:{task_key}");
-    if full_run_id.len() <= BACKGROUND_TASK_RUN_ID_MAX_BYTES {
-        return full_run_id;
-    }
-
-    let digest_hex = hex::encode(Sha256::digest(full_run_id.as_bytes()));
-    let suffix = &digest_hex[..WORKER_BOOT_RUN_ID_HASH_HEX_BYTES];
-    let mut prefix_bytes = BACKGROUND_TASK_RUN_ID_MAX_BYTES - 1 - WORKER_BOOT_RUN_ID_HASH_HEX_BYTES;
-    while !full_run_id.is_char_boundary(prefix_bytes) {
-        prefix_bytes -= 1;
-    }
-
-    format!("{}~{suffix}", &full_run_id[..prefix_bytes])
-}
-
-fn build_worker_boot_run(
-    task_key: &str,
-    kind: BackgroundTaskKind,
-    trigger: &str,
-    now: chrono::DateTime<chrono::Utc>,
-) -> UpsertBackgroundTaskRun {
-    UpsertBackgroundTaskRun {
-        id: build_worker_boot_run_id(task_key),
-        task_key: task_key.to_string(),
-        kind,
-        trigger: trigger.to_string(),
-        status: BackgroundTaskStatus::Running,
-        attempt: 1,
-        max_attempts: 1,
-        // This row represents the logical worker registration shared by every gateway.
-        // A supervisor starting does not mean that instance owns the singleton lease.
-        owner_instance: None,
-        progress_percent: 0,
-        progress_message: Some("worker registered".to_string()),
-        payload_json: None,
-        result_json: None,
-        error_message: None,
-        cancel_requested: false,
-        created_by: Some("system".to_string()),
-        created_at: now,
-        started_at: Some(now),
-        finished_at: None,
-        updated_at: now,
-    }
-}
 
 pub(crate) fn spawn_singleton_worker<F, Fut>(
     app: AppState,
@@ -134,416 +72,6 @@ where
         aether_gateway_workers::SingletonWorkerConfig::default(),
         move |context| worker(app.clone(), context),
     )
-}
-
-const TASK_DEFINITIONS: &[TaskDefinition] = &[
-    TaskDefinition::new(
-        TASK_KEY_PROVIDER_DELETE,
-        TaskKind::OnDemand,
-        "manual",
-        false,
-        true,
-        RETRY_ONCE,
-    ),
-    TaskDefinition::new(
-        TASK_KEY_PROVIDER_OAUTH_BATCH_IMPORT,
-        TaskKind::OnDemand,
-        "manual",
-        false,
-        true,
-        RETRY_ONCE,
-    ),
-    TaskDefinition::new(
-        TASK_KEY_SYSTEM_S3_BACKUP,
-        TaskKind::Scheduled,
-        "manual",
-        false,
-        true,
-        RETRY_ONCE,
-    ),
-    TaskDefinition::new(
-        TASK_KEY_SYSTEM_S3_BACKUP_WORKER,
-        TaskKind::Daemon,
-        "daemon",
-        true,
-        true,
-        RETRY_ONCE,
-    ),
-    TaskDefinition::new(
-        TASK_KEY_USAGE_QUEUE_WORKER,
-        TaskKind::Daemon,
-        "daemon",
-        true,
-        true,
-        RETRY_ONCE,
-    ),
-    TaskDefinition::new(
-        TASK_KEY_USAGE_COUNTER_FLUSH,
-        TaskKind::Daemon,
-        "daemon",
-        true,
-        true,
-        RETRY_ONCE,
-    ),
-    TaskDefinition::new(
-        TASK_KEY_MODEL_FETCH_WORKER,
-        TaskKind::Scheduled,
-        "interval",
-        true,
-        true,
-        RETRY_ONCE,
-    ),
-    TaskDefinition::new(
-        TASK_KEY_CODEX_CLIENT_PROFILE,
-        TaskKind::Scheduled,
-        "daily",
-        true,
-        true,
-        RETRY_ONCE,
-    ),
-    TaskDefinition::new(
-        TASK_KEY_CLAUDE_CODE_CLIENT_PROFILE,
-        TaskKind::Scheduled,
-        "daily",
-        true,
-        true,
-        RETRY_ONCE,
-    ),
-    TaskDefinition::new(
-        TASK_KEY_XAI_CLIENT_PROFILE,
-        TaskKind::Scheduled,
-        "interval",
-        true,
-        true,
-        RETRY_ONCE,
-    ),
-    TaskDefinition::new(
-        TASK_KEY_PROVIDER_QUOTA_RESET,
-        TaskKind::Scheduled,
-        "daily",
-        true,
-        true,
-        RETRY_ONCE,
-    ),
-    TaskDefinition::new(
-        TASK_KEY_ACCOUNT_SELF_CHECK,
-        TaskKind::Scheduled,
-        "interval",
-        true,
-        true,
-        RETRY_ONCE,
-    ),
-    TaskDefinition::new(
-        TASK_KEY_POOL_SCORE_REBUILD,
-        TaskKind::Scheduled,
-        "interval",
-        true,
-        true,
-        RETRY_ONCE,
-    ),
-    TaskDefinition::new(
-        TASK_KEY_POOL_QUOTA_PROBE,
-        TaskKind::Scheduled,
-        "interval",
-        true,
-        true,
-        RETRY_ONCE,
-    ),
-    TaskDefinition::new(
-        TASK_KEY_POOL_MONITOR,
-        TaskKind::Scheduled,
-        "interval",
-        true,
-        true,
-        RETRY_ONCE,
-    ),
-    TaskDefinition::new(
-        TASK_KEY_AUDIT_CLEANUP,
-        TaskKind::Scheduled,
-        "interval",
-        true,
-        true,
-        RETRY_ONCE,
-    ),
-    TaskDefinition::new(
-        TASK_KEY_DB_MAINTENANCE,
-        TaskKind::Scheduled,
-        "interval",
-        true,
-        true,
-        RETRY_ONCE,
-    ),
-    TaskDefinition::new(
-        TASK_KEY_PENDING_CLEANUP,
-        TaskKind::Scheduled,
-        "interval",
-        true,
-        true,
-        RETRY_ONCE,
-    ),
-    TaskDefinition::new(
-        TASK_KEY_REQUEST_CANDIDATE_CLEANUP,
-        TaskKind::Scheduled,
-        "interval",
-        true,
-        true,
-        RETRY_ONCE,
-    ),
-    TaskDefinition::new(
-        TASK_KEY_GEMINI_FILES_CLEANUP,
-        TaskKind::Scheduled,
-        "interval",
-        true,
-        true,
-        RETRY_ONCE,
-    ),
-    TaskDefinition::new(
-        TASK_KEY_FIXED_PROVIDER_RECONCILIATION,
-        TaskKind::FireAndForget,
-        "startup",
-        true,
-        false,
-        RETRY_THREE,
-    ),
-    TaskDefinition::new(
-        TASK_KEY_OAUTH_TOKEN_REFRESH,
-        TaskKind::Scheduled,
-        "interval",
-        true,
-        true,
-        RETRY_ONCE,
-    ),
-    TaskDefinition::new(
-        TASK_KEY_PROVIDER_CHECKIN,
-        TaskKind::Scheduled,
-        "interval",
-        true,
-        true,
-        RETRY_ONCE,
-    ),
-    TaskDefinition::new(
-        TASK_KEY_PROVIDER_QUOTA_ALERT,
-        TaskKind::Scheduled,
-        "interval",
-        true,
-        true,
-        RETRY_ONCE,
-    ),
-    TaskDefinition::new(
-        TASK_KEY_USAGE_CLEANUP,
-        TaskKind::Scheduled,
-        "interval",
-        true,
-        true,
-        RETRY_ONCE,
-    ),
-    TaskDefinition::new(
-        TASK_KEY_WALLET_DAILY_USAGE_AGG,
-        TaskKind::Scheduled,
-        "interval",
-        true,
-        true,
-        RETRY_ONCE,
-    ),
-    TaskDefinition::new(
-        TASK_KEY_STATS_DAILY_AGG,
-        TaskKind::Scheduled,
-        "interval",
-        true,
-        true,
-        RETRY_ONCE,
-    ),
-    TaskDefinition::new(
-        TASK_KEY_STATS_HOURLY_AGG,
-        TaskKind::Scheduled,
-        "interval",
-        true,
-        true,
-        RETRY_ONCE,
-    ),
-    TaskDefinition::new(
-        TASK_KEY_USAGE_SYNC_REPORT,
-        TaskKind::FireAndForget,
-        "internal",
-        false,
-        false,
-        RETRY_ONCE,
-    ),
-    TaskDefinition::new(
-        TASK_KEY_PROVIDER_OAUTH_ACCOUNT_REFRESH,
-        TaskKind::FireAndForget,
-        "internal",
-        false,
-        false,
-        RETRY_ONCE,
-    ),
-    TaskDefinition::new(
-        TASK_KEY_PROVIDER_BALANCE_REFRESH,
-        TaskKind::FireAndForget,
-        "internal",
-        false,
-        false,
-        RETRY_ONCE,
-    ),
-];
-
-pub(crate) fn task_definitions() -> &'static [TaskDefinition] {
-    TASK_DEFINITIONS
-}
-
-pub(crate) fn task_definition(task_key: &str) -> Option<TaskDefinition> {
-    task_definitions()
-        .iter()
-        .copied()
-        .find(|definition| definition.key == task_key)
-}
-
-pub(crate) const fn background_task_kind(kind: TaskKind) -> BackgroundTaskKind {
-    match kind {
-        TaskKind::Scheduled => BackgroundTaskKind::Scheduled,
-        TaskKind::Daemon => BackgroundTaskKind::Daemon,
-        TaskKind::OnDemand => BackgroundTaskKind::OnDemand,
-        TaskKind::FireAndForget => BackgroundTaskKind::FireAndForget,
-    }
-}
-
-pub(crate) fn task_cancel_kv_key(run_id: &str) -> String {
-    format!("task_runtime:run:{run_id}:cancel")
-}
-
-/// The runtime clock is epoch seconds while the repository contracts carry
-/// instants, so this is the one place a task timestamp crosses over.
-pub(crate) fn task_instant(unix_secs: u64) -> chrono::DateTime<chrono::Utc> {
-    chrono::DateTime::<chrono::Utc>::from_timestamp(i64::try_from(unix_secs).unwrap_or(i64::MAX), 0)
-        .unwrap_or(chrono::DateTime::<chrono::Utc>::MAX_UTC)
-}
-
-pub(crate) fn now_unix_secs() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|duration| duration.as_secs())
-        .unwrap_or_default()
-}
-
-pub(crate) fn build_task_run_id() -> String {
-    Uuid::new_v4().to_string()
-}
-
-pub(crate) fn spawn_fire_and_forget<F>(task_name: &'static str, future: F) -> JoinHandle<()>
-where
-    F: Future<Output = ()> + Send + 'static,
-{
-    spawn_named(task_name, future)
-}
-
-pub(crate) async fn upsert_run_with_logging(
-    app: &AppState,
-    run: UpsertBackgroundTaskRun,
-) -> Option<StoredBackgroundTaskRun> {
-    match app.upsert_background_task_run(run).await {
-        Ok(result) => result,
-        Err(_) => {
-            warn!(
-                error_category = "task_run_persistence_failed",
-                "failed to upsert background task run"
-            );
-            None
-        }
-    }
-}
-
-pub(crate) async fn update_run_status(
-    app: &AppState,
-    run_id: &str,
-    status: BackgroundTaskStatus,
-    progress_percent: Option<u16>,
-    progress_message: Option<String>,
-    result_json: Option<Value>,
-    error_message: Option<String>,
-    started_at: Option<chrono::DateTime<chrono::Utc>>,
-    finished_at: Option<chrono::DateTime<chrono::Utc>>,
-) -> Option<StoredBackgroundTaskRun> {
-    // Update only the columns this worker owns. Writing the whole row back from a
-    // snapshot read earlier would restore `cancel_requested = false` after an
-    // admin cancelled the run, and could move a terminal run back to `running`.
-    let update = UpdateBackgroundTaskRunProgress {
-        run_id: run_id.to_string(),
-        status,
-        progress_percent: progress_percent.map(|value| value.min(100)),
-        progress_message,
-        result_json,
-        error_message,
-        started_at,
-        finished_at,
-        updated_at: chrono::Utc::now(),
-    };
-    match app.update_background_task_run_progress(update).await {
-        Ok(true) => {}
-        Ok(false) => {
-            // Either the run is gone or it is already terminal: re-reading is what
-            // tells the caller the authoritative state.
-            warn!(
-                run_id,
-                "background task run status update did not apply (missing or terminal)"
-            );
-        }
-        Err(_) => {
-            warn!(
-                error_category = "task_run_persistence_failed",
-                "failed to update background task run"
-            );
-            return None;
-        }
-    }
-    app.find_background_task_run(run_id).await.ok().flatten()
-}
-
-pub(crate) async fn append_event_with_logging(
-    app: &AppState,
-    run_id: &str,
-    event_type: &str,
-    message: &str,
-    payload_json: Option<Value>,
-) {
-    let event = UpsertBackgroundTaskEvent {
-        id: Uuid::new_v4().to_string(),
-        run_id: run_id.to_string(),
-        event_type: event_type.to_string(),
-        message: message.to_string(),
-        payload_json,
-        created_at: chrono::Utc::now(),
-    };
-    if app.upsert_background_task_event(event).await.is_err() {
-        warn!(
-            error_category = "task_event_persistence_failed",
-            run_id = %run_id,
-            "failed to upsert background task event"
-        );
-    }
-}
-
-pub(crate) fn spawn_record_worker_boot(
-    app: AppState,
-    task_key: &'static str,
-    kind: BackgroundTaskKind,
-    trigger: &'static str,
-) -> JoinHandle<()> {
-    spawn_named("task-runtime-record-worker-boot", async move {
-        let now = chrono::Utc::now();
-        let run = build_worker_boot_run(task_key, kind, trigger, now);
-        let run_id = run.id.clone();
-        if upsert_run_with_logging(&app, run).await.is_none() {
-            return;
-        }
-        append_event_with_logging(
-            &app,
-            &run_id,
-            "worker_boot",
-            "background worker supervisor started",
-            None,
-        )
-        .await;
-    })
 }
 
 pub(crate) async fn set_cancel_signal(app: &AppState, run_id: &str) -> Result<(), GatewayError> {
@@ -777,88 +305,17 @@ pub(crate) async fn submit_provider_delete_task(
 }
 
 #[cfg(test)]
-mod worker_boot_run_id_tests {
+mod worker_boot_registration_tests {
     use std::sync::Arc;
 
-    fn ts_secs(secs: i64) -> chrono::DateTime<chrono::Utc> {
-        chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
-    }
-
-    use super::{
-        build_worker_boot_run, build_worker_boot_run_id, spawn_record_worker_boot,
-        BACKGROUND_TASK_RUN_ID_MAX_BYTES,
-    };
-    use crate::{data::GatewayDataState, AppState};
     use aether_data_contracts::repository::background_tasks::{
         BackgroundTaskKind, BackgroundTaskListQuery, BackgroundTaskReadRepository,
-        BackgroundTaskStatus,
     };
     use aether_data_memory::background_tasks::InMemoryBackgroundTaskRepository;
 
-    #[test]
-    fn worker_boot_run_id_is_keyed_only_by_task() {
-        assert_eq!(
-            build_worker_boot_run_id("usage.queue.worker"),
-            "boot:usage.queue.worker"
-        );
-    }
-
-    #[test]
-    fn worker_boot_run_id_preserves_exact_database_limit() {
-        let task_key = "t".repeat(BACKGROUND_TASK_RUN_ID_MAX_BYTES - "boot:".len());
-        let run_id = build_worker_boot_run_id(&task_key);
-
-        assert_eq!(run_id.len(), BACKGROUND_TASK_RUN_ID_MAX_BYTES);
-        assert_eq!(run_id, format!("boot:{task_key}"));
-    }
-
-    #[test]
-    fn worker_boot_run_id_compacts_oversized_values_deterministically() {
-        let task_key = "worker-task-".repeat(8);
-        let first = build_worker_boot_run_id(&task_key);
-        let second = build_worker_boot_run_id(&task_key);
-
-        assert!(first.len() <= BACKGROUND_TASK_RUN_ID_MAX_BYTES);
-        assert_eq!(first, second);
-        assert!(first.starts_with("boot:worker-task-"));
-        assert!(first.contains('~'));
-    }
-
-    #[test]
-    fn worker_boot_run_id_hash_distinguishes_shared_long_prefixes() {
-        let shared_prefix = "worker-task-with-a-very-long-shared-prefix-".repeat(2);
-        let first = build_worker_boot_run_id(&format!("{shared_prefix}a"));
-        let second = build_worker_boot_run_id(&format!("{shared_prefix}b"));
-
-        assert_ne!(first, second);
-    }
-
-    #[test]
-    fn worker_boot_run_id_handles_unicode_at_truncation_boundary() {
-        let run_id = build_worker_boot_run_id(&"后台任务".repeat(16));
-
-        assert!(run_id.len() <= BACKGROUND_TASK_RUN_ID_MAX_BYTES);
-        assert!(run_id.is_char_boundary(run_id.len()));
-        assert!(run_id.starts_with("boot:后台任务"));
-    }
-
-    #[test]
-    fn worker_boot_run_is_a_gateway_neutral_logical_registration() {
-        let run = build_worker_boot_run(
-            "usage.queue.worker",
-            BackgroundTaskKind::Daemon,
-            "daemon",
-            ts_secs(123),
-        );
-
-        assert_eq!(run.id, "boot:usage.queue.worker");
-        assert_eq!(run.status, BackgroundTaskStatus::Running);
-        assert_eq!(run.owner_instance, None);
-        assert_eq!(run.progress_message.as_deref(), Some("worker registered"));
-        assert_eq!(run.created_at, ts_secs(123));
-        assert_eq!(run.started_at, Some(ts_secs(123)));
-        assert_eq!(run.updated_at, ts_secs(123));
-    }
+    use super::spawn_record_worker_boot;
+    use crate::data::GatewayDataState;
+    use crate::AppState;
 
     #[tokio::test]
     async fn worker_boot_registration_is_shared_without_instance_identifiers() {
@@ -913,44 +370,5 @@ mod worker_boot_run_id_tests {
         assert_eq!(events.len(), 2);
         assert!(events.iter().all(|event| event.event_type == "worker_boot"));
         assert!(events.iter().all(|event| event.payload_json.is_none()));
-    }
-}
-
-#[cfg(test)]
-mod client_profile_task_tests {
-    use super::*;
-
-    #[test]
-    fn removed_proxy_workers_are_not_registered() {
-        for key in [
-            "maintenance.proxy.node.stale.cleanup",
-            "maintenance.proxy.node.metrics.cleanup",
-            "maintenance.proxy.upgrade.rollout",
-        ] {
-            assert!(
-                task_definition(key).is_none(),
-                "removed worker {key} must stay unregistered"
-            );
-        }
-    }
-
-    #[test]
-    fn all_cli_client_profile_tasks_are_registered_once() {
-        for (key, trigger) in [
-            (TASK_KEY_CODEX_CLIENT_PROFILE, "daily"),
-            (TASK_KEY_CLAUDE_CODE_CLIENT_PROFILE, "daily"),
-            (TASK_KEY_XAI_CLIENT_PROFILE, "interval"),
-        ] {
-            let definitions: Vec<_> = task_definitions()
-                .iter()
-                .filter(|definition| definition.key == key)
-                .collect();
-            assert_eq!(definitions.len(), 1, "task {key} must be registered once");
-            let definition = definitions[0];
-            assert_eq!(definition.kind, TaskKind::Scheduled);
-            assert_eq!(definition.trigger, trigger);
-            assert!(definition.singleton);
-            assert!(definition.persist_history);
-        }
     }
 }

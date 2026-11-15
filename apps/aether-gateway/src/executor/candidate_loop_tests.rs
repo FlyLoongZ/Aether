@@ -1,7 +1,7 @@
 use std::sync::{Arc, Mutex as StdMutex};
 
 use aether_contracts::{
-    ExecutionPlan, ExecutionResult, ExecutionTimeouts, RequestBody, ResponseBody,
+    ContractError, ExecutionPlan, ExecutionResult, ExecutionTimeouts, RequestBody, ResponseBody,
 };
 use aether_data_contracts::repository::billing::{
     BillingReadRepository, StoredBillingModelContext, UserPlanEntitlementRecord,
@@ -61,7 +61,7 @@ impl RequestCandidateRuntimeWriter for TestRequestCandidateWriter {
         candidate: UpsertRequestCandidateRecord,
     ) -> Result<
         Option<aether_data_contracts::repository::candidates::StoredRequestCandidate>,
-        GatewayError,
+        ContractError,
     > {
         self.records.lock().await.push(candidate);
         Ok(None)

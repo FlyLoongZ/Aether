@@ -6,27 +6,27 @@ use std::time::Duration;
 use aether_cache::{value_weight, CacheObserver, CacheWeight, OnceMap};
 use serde_json::Value;
 
-use crate::data::auth::GatewayAuthApiKeySnapshot;
+use aether_data_contracts::repository::auth::ResolvedAuthApiKeySnapshot;
 
 /// Every runtime cache here holds short-lived per-request records. A single
 /// byte budget replaces the 16,384-entry guess they all shared.
 const AUTH_RUNTIME_CACHE_CAPACITY_BYTES: usize = 4 * 1024 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub(crate) struct AuthApiKeyIdentityCacheKey {
+pub struct AuthApiKeyIdentityCacheKey {
     user_id: String,
     api_key_id: String,
 }
 
 impl AuthApiKeyIdentityCacheKey {
-    pub(crate) fn new(user_id: &str, api_key_id: &str) -> Self {
+    pub fn new(user_id: &str, api_key_id: &str) -> Self {
         Self {
             user_id: user_id.trim().to_string(),
             api_key_id: api_key_id.trim().to_string(),
         }
     }
 
-    pub(crate) fn is_empty(&self) -> bool {
+    pub fn is_empty(&self) -> bool {
         self.user_id.is_empty() || self.api_key_id.is_empty()
     }
 }
@@ -38,14 +38,14 @@ impl CacheWeight for AuthApiKeyIdentityCacheKey {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub(crate) struct AuthApiKeyFeatureCacheKey {
+pub struct AuthApiKeyFeatureCacheKey {
     user_id: String,
     api_key_id: String,
     is_standalone: bool,
 }
 
 impl AuthApiKeyFeatureCacheKey {
-    pub(crate) fn new(user_id: &str, api_key_id: &str, is_standalone: bool) -> Self {
+    pub fn new(user_id: &str, api_key_id: &str, is_standalone: bool) -> Self {
         Self {
             user_id: user_id.trim().to_string(),
             api_key_id: api_key_id.trim().to_string(),
@@ -53,7 +53,7 @@ impl AuthApiKeyFeatureCacheKey {
         }
     }
 
-    pub(crate) fn is_empty(&self) -> bool {
+    pub fn is_empty(&self) -> bool {
         self.api_key_id.is_empty() || (!self.is_standalone && self.user_id.is_empty())
     }
 }
@@ -65,16 +65,16 @@ impl CacheWeight for AuthApiKeyFeatureCacheKey {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub(crate) enum AuthSnapshotCacheKey {
+pub enum AuthSnapshotCacheKey {
     UserApiKeyIds(AuthApiKeyIdentityCacheKey),
 }
 
 impl AuthSnapshotCacheKey {
-    pub(crate) fn user_api_key_ids(user_id: &str, api_key_id: &str) -> Self {
+    pub fn user_api_key_ids(user_id: &str, api_key_id: &str) -> Self {
         Self::UserApiKeyIds(AuthApiKeyIdentityCacheKey::new(user_id, api_key_id))
     }
 
-    pub(crate) fn is_empty(&self) -> bool {
+    pub fn is_empty(&self) -> bool {
         let Self::UserApiKeyIds(key) = self;
         key.is_empty()
     }
@@ -91,24 +91,25 @@ impl CacheWeight for AuthSnapshotCacheKey {
 ///
 /// It is a `ValueCache` like every other runtime lookup; the alias stays so the
 /// call sites read as "the auth snapshot cache".
-pub(crate) type AuthSnapshotCache =
-    ValueCache<AuthSnapshotCacheKey, Arc<GatewayAuthApiKeySnapshot>>;
+pub type AuthSnapshotCache<E> =
+    ValueCache<AuthSnapshotCacheKey, Arc<ResolvedAuthApiKeySnapshot>, E>;
 
 /// Arbitrary JSON keyed by a typed key, for per-user settings blobs.
 ///
 /// The value shape is the only thing `JsonValueCache` used to add; keeping it as
 /// an alias means one cache type, one error mapping and one budget path.
-pub(crate) type JsonValueCache<K> = ValueCache<K, Value>;
+pub type JsonValueCache<K, E> = ValueCache<K, Value, E>;
 
 /// Typed values keyed by a typed key, for the per-user runtime lookups that
 /// are too irregular to share a shape.
 #[derive(Debug)]
-pub(crate) struct ValueCache<K, V> {
-    entries: OnceMap<K, Option<V>, crate::GatewayError>,
+pub struct ValueCache<K, V, E> {
+    entries: OnceMap<K, Option<V>, E>,
 }
 
-impl<K, V> Default for ValueCache<K, V>
+impl<K, V, E> Default for ValueCache<K, V, E>
 where
+    E: From<String> + Clone + Send + Sync + 'static,
     K: Clone + Eq + Hash + CacheWeight + Send + Sync + 'static,
     V: Clone + CacheWeight + Send + Sync + 'static,
 {
@@ -117,12 +118,13 @@ where
     }
 }
 
-impl<K, V> ValueCache<K, V>
+impl<K, V, E> ValueCache<K, V, E>
 where
+    E: From<String> + Clone + Send + Sync + 'static,
     K: Clone + Eq + Hash + CacheWeight + Send + Sync + 'static,
     V: Clone + CacheWeight + Send + Sync + 'static,
 {
-    pub(crate) fn with_observer(observer: CacheObserver) -> Self {
+    pub fn with_observer(observer: CacheObserver) -> Self {
         Self {
             entries: OnceMap::builder()
                 .capacity_bytes(AUTH_RUNTIME_CACHE_CAPACITY_BYTES)
@@ -132,63 +134,59 @@ where
     }
 }
 
-impl<K, V> ValueCache<K, V>
+impl<K, V, E> ValueCache<K, V, E>
 where
+    E: From<String> + Clone + Send + Sync + 'static,
     K: Clone + Eq + Hash + CacheWeight + Send + Sync + 'static,
     V: Clone + CacheWeight + Send + Sync + 'static,
 {
     /// Test-only view of a cached entry; production paths go through
     /// `get_or_load`, so this is not part of the runtime API.
-    #[cfg(test)]
-    pub(crate) fn get(&self, key: &K, ttl: Duration) -> Option<Option<V>> {
+    #[cfg(any(test, feature = "testkit"))]
+    pub fn get(&self, key: &K, ttl: Duration) -> Option<Option<V>> {
         self.entries
             .peek_within(key, ttl)
             .map(|value| (*value).clone())
     }
 
-    pub(crate) fn insert(&self, key: K, value: Option<V>, window: Duration) {
+    pub fn insert(&self, key: K, value: Option<V>, window: Duration) {
         self.entries.publish(key, value, window);
     }
 
-    pub(crate) async fn get_or_load<F, Fut>(
-        &self,
-        key: K,
-        ttl: Duration,
-        load: F,
-    ) -> Result<Option<V>, crate::GatewayError>
+    pub async fn get_or_load<F, Fut>(&self, key: K, ttl: Duration, load: F) -> Result<Option<V>, E>
     where
         F: FnOnce() -> Fut,
-        Fut: Future<Output = Result<Option<V>, crate::GatewayError>>,
+        Fut: Future<Output = Result<Option<V>, E>>,
     {
         self.entries
             .get_or_load(key, ttl, load)
             .await
             .map(|value| (*value).clone())
-            .map_err(|error| error.or_else_load(crate::GatewayError::Internal))
+            .map_err(|error| error.or_else_load(E::from))
     }
 
-    pub(crate) async fn get_or_load_revalidating<C, CF, B, BF>(
+    pub async fn get_or_load_revalidating<C, CF, B, BF>(
         &self,
         key: K,
         ttl: Duration,
         stale_ttl: Duration,
         cold_load: C,
         background_refresh: B,
-    ) -> Result<Option<V>, crate::GatewayError>
+    ) -> Result<Option<V>, E>
     where
         C: FnOnce() -> CF,
-        CF: Future<Output = Result<Option<V>, crate::GatewayError>>,
+        CF: Future<Output = Result<Option<V>, E>>,
         B: FnOnce() -> BF,
-        BF: Future<Output = Result<Option<V>, crate::GatewayError>> + Send + 'static,
+        BF: Future<Output = Result<Option<V>, E>> + Send + 'static,
     {
         self.entries
             .get_or_load_revalidating(key, ttl, stale_ttl.max(ttl), cold_load, background_refresh)
             .await
             .map(|value| (*value).clone())
-            .map_err(|error| error.or_else_load(crate::GatewayError::Internal))
+            .map_err(|error| error.or_else_load(E::from))
     }
 
-    pub(crate) fn clear(&self) {
+    pub fn clear(&self) {
         self.entries.invalidate_all();
     }
 }
@@ -204,7 +202,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_snapshot_is_served_from_the_cache() {
-        let cache = AuthSnapshotCache::default();
+        let cache = AuthSnapshotCache::<String>::default();
         let key = AuthSnapshotCacheKey::user_api_key_ids("user-a", "key-a");
         let loads = Arc::new(AtomicUsize::new(0));
 
@@ -224,7 +222,7 @@ mod tests {
 
     #[tokio::test]
     async fn concurrent_snapshot_reads_load_once() {
-        let cache = Arc::new(AuthSnapshotCache::default());
+        let cache = Arc::new(AuthSnapshotCache::<String>::default());
         let loads = Arc::new(AtomicUsize::new(0));
 
         let mut tasks = Vec::new();
@@ -254,7 +252,7 @@ mod tests {
 
     #[tokio::test]
     async fn json_values_are_served_from_the_cache() {
-        let cache = JsonValueCache::<String>::default();
+        let cache = JsonValueCache::<String, String>::default();
         let loads = Arc::new(AtomicUsize::new(0));
 
         for _ in 0..3 {
@@ -277,7 +275,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_value_write_is_visible_immediately() {
-        let cache = ValueCache::<String, f64>::default();
+        let cache = ValueCache::<String, f64, String>::default();
         cache
             .get_or_load("user-a".to_string(), Duration::from_secs(60), || async {
                 Ok(Some(1.0))
@@ -298,7 +296,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_stale_value_is_served_without_running_a_load() {
-        let cache = ValueCache::<String, f64>::default();
+        let cache = ValueCache::<String, f64, String>::default();
         let loads = Arc::new(AtomicUsize::new(0));
         cache.insert("user-a".to_string(), Some(1.0), Duration::from_secs(60));
 
@@ -321,7 +319,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_revalidating_read_refreshes_behind_the_stale_value() {
-        let cache = ValueCache::<String, f64>::default();
+        let cache = ValueCache::<String, f64, String>::default();
         cache.insert("user-a".to_string(), Some(1.0), Duration::from_secs(60));
 
         let value = cache
@@ -363,8 +361,9 @@ mod tests {
         }
 
         HITS.store(0, Ordering::SeqCst);
-        let cache =
-            ValueCache::<String, f64>::with_observer(CacheObserver::new().on_hit(record_hit));
+        let cache = ValueCache::<String, f64, String>::with_observer(
+            CacheObserver::new().on_hit(record_hit),
+        );
         cache.insert("user-a".to_string(), Some(1.0), Duration::from_secs(60));
 
         cache

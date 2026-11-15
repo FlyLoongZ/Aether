@@ -294,6 +294,7 @@ pub fn build_ai_report_context_original_request_echo(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use aether_contracts::headers::TRACE_ID_HEADER;
     use aether_scheduler_core::{SchedulerPriorityMode, SchedulerRankingMode};
     use serde_json::json;
 
@@ -312,7 +313,8 @@ mod tests {
     #[test]
     fn report_context_builds_core_execution_fields() {
         let auth_context = sample_auth_context();
-        let original_headers = BTreeMap::from([("x-trace-id".to_string(), "trace-a".to_string())]);
+        let original_headers =
+            BTreeMap::from([(TRACE_ID_HEADER.to_string(), "trace-a".to_string())]);
         let provider_headers =
             BTreeMap::from([("authorization".to_string(), "Bearer token".to_string())]);
         let mut extra_fields = Map::new();
@@ -381,7 +383,7 @@ mod tests {
         assert_eq!(report["candidate_index"], 3);
         assert_eq!(report["retry_index"], 1);
         assert_eq!(report["pool_key_index"], 0);
-        assert_eq!(report["original_headers"]["x-trace-id"], "trace-a");
+        assert_eq!(report["original_headers"][TRACE_ID_HEADER], "trace-a");
         assert_eq!(report["original_request_body"]["model"], "gpt-5");
         assert_eq!(report["ranking_index"], 1);
         assert_eq!(

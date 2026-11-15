@@ -48,6 +48,8 @@ mod tests {
     use super::{should_expose_internal_metadata, strip_internal_metadata_headers};
     use axum::http::{HeaderMap, HeaderValue, StatusCode};
 
+    use crate::constants::TRACE_ID_HEADER;
+
     #[test]
     fn auth_failures_never_expose_internal_metadata() {
         assert!(!should_expose_internal_metadata(
@@ -75,7 +77,7 @@ mod tests {
     #[test]
     fn strip_removes_aether_headers_but_keeps_trace_id() {
         let mut headers = HeaderMap::new();
-        headers.insert("x-trace-id", HeaderValue::from_static("trace-1"));
+        headers.insert(TRACE_ID_HEADER, HeaderValue::from_static("trace-1"));
         headers.insert(
             "x-aether-control-route-class",
             HeaderValue::from_static("public_support"),
@@ -92,7 +94,7 @@ mod tests {
         strip_internal_metadata_headers(&mut headers);
 
         assert_eq!(
-            headers.get("x-trace-id"),
+            headers.get(TRACE_ID_HEADER),
             Some(&HeaderValue::from_static("trace-1"))
         );
         assert!(headers.get("x-aether-control-route-class").is_none());

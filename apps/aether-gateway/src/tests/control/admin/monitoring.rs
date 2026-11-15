@@ -1,3 +1,4 @@
+use crate::constants::REQUEST_ID_HEADER;
 use std::sync::{Arc, Mutex};
 
 use aether_crypto::encrypt_python_fernet_plaintext;
@@ -430,7 +431,7 @@ async fn gateway_handles_admin_monitoring_trace_request_locally_with_trusted_adm
     failed_candidate.extra_data = Some(json!({
         "upstream_response": {
             "status_code": 502,
-            "headers": {"x-request-id": "upstream-diagnostic-id"},
+            "headers": {(REQUEST_ID_HEADER): "upstream-diagnostic-id"},
             "body": {"error": {"message": "private upstream diagnostic"}}
         }
     }));

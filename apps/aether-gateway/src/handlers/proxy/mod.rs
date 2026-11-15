@@ -532,6 +532,8 @@ async fn restore_redacted_sync_execution_response(
         return Ok(Response::from_parts(parts, body));
     };
     let mut headers = collect_response_headers(&parts.headers);
+    // The configured limit caps the buffered copy *and* the expansion budget
+    // privacy derives from it; reading it once keeps both on the same value.
     let response_body_limit = crate::headers::max_redacted_sync_response_body_bytes();
     let body_bytes = to_bytes(
         body,
@@ -543,8 +545,12 @@ async fn restore_redacted_sync_execution_response(
             "failed to buffer redacted sync response within {response_body_limit} bytes: {err}"
         ))
     })?;
-    let restored =
-        crate::privacy::restore_sync_response_body(&mut headers, body_bytes.as_ref(), &session)?;
+    let restored = crate::privacy::restore_sync_response_body(
+        &mut headers,
+        body_bytes.as_ref(),
+        &session,
+        response_body_limit,
+    )?;
     replace_response_headers(&mut parts.headers, &headers)?;
     Ok(Response::from_parts(parts, Body::from(restored.body)))
 }
@@ -2287,15 +2293,24 @@ mod tests {
         ));
     }
 
-    fn redaction_slot_for_email() -> (crate::privacy::RedactionSessionSlot, String) {
-        let masked = crate::privacy::mask_chat_request_json(
-            br#"{"messages":[{"role":"user","content":"Email alice@example.com"}]}"#,
+    async fn redaction_slot_for_email() -> (crate::privacy::RedactionSessionSlot, String) {
+        let body: serde_json::Value = serde_json::from_str(
+            r#"{"messages":[{"role":"user","content":"Email alice@example.com"}]}"#,
+        )
+        .expect("fixture body should parse");
+        let masked = crate::privacy::try_mask_chat_pii_request_value_with_cache_options(
+            &body,
+            crate::privacy::ChatPiiRedactionRequestFormat::OpenAiChat,
             crate::privacy::RedactionSessionConfig::new(
                 b"proxy-wrapper-test-key".to_vec(),
                 300,
                 600,
             ),
-        );
+            crate::privacy::MaskChatRequestOptions::runtime(),
+            None,
+        )
+        .await
+        .expect("chat redaction masking should be infallible");
         let sentinel = masked
             .session
             .sentinel_for_original("alice@example.com")
@@ -2308,7 +2323,7 @@ mod tests {
 
     #[tokio::test]
     async fn proxy_pii_redaction_sync_response_wrapper_restores_current_request_sentinel() {
-        let (slot, sentinel) = redaction_slot_for_email();
+        let (slot, sentinel) = redaction_slot_for_email().await;
         let body = serde_json::to_vec(&json!({
             "choices": [{"message": {"role": "assistant", "content": format!("hello {sentinel}")}}]
         }))
@@ -2341,7 +2356,7 @@ mod tests {
 
     #[tokio::test]
     async fn proxy_pii_redaction_sync_wrapper_strips_all_connection_declared_headers() {
-        let (slot, sentinel) = redaction_slot_for_email();
+        let (slot, sentinel) = redaction_slot_for_email().await;
         let body = serde_json::to_vec(&json!({
             "choices": [{"message": {"role": "assistant", "content": sentinel}}]
         }))
@@ -2374,7 +2389,7 @@ mod tests {
 
     #[tokio::test]
     async fn proxy_pii_redaction_stream_response_wrapper_restores_current_request_sentinel() {
-        let (slot, sentinel) = redaction_slot_for_email();
+        let (slot, sentinel) = redaction_slot_for_email().await;
         let mut response = Response::builder()
             .header(header::CONTENT_TYPE, "text/event-stream")
             .header(header::CONTENT_LENGTH, "999")
@@ -2412,7 +2427,7 @@ mod tests {
 
     #[tokio::test]
     async fn proxy_pii_redaction_passes_an_encoded_response_through() {
-        let (slot, sentinel) = redaction_slot_for_email();
+        let (slot, sentinel) = redaction_slot_for_email().await;
         let body =
             format!("{{\"choices\":[{{\"message\":{{\"content\":\"hello {sentinel}\"}}}}]}}");
         let response = Response::builder()

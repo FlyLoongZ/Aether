@@ -19,6 +19,7 @@ members = [
     "crates/aether-data/runtime",
     "crates/aether-model-fetch",
     "crates/aether-oauth",
+    "crates/aether-privacy",
     "crates/aether-provider/transport",
     "crates/aether-scheduler-core",
     "crates/aether-runtime/state",
@@ -27,6 +28,7 @@ members = [
     "crates/aether-gateway/frontdoor",
     "crates/aether-gateway/control",
     "crates/aether-gateway/execution",
+    "crates/aether-gateway/cache",
     "crates/aether-gateway/workers",
     "crates/aether-gateway-data",
     "crates/aether-testing/loadtools",
@@ -68,6 +70,7 @@ aether-contracts = { path = "crates/aether-contracts" }
 aether-data = { path = "crates/aether-data/runtime" }
 aether-model-fetch = { path = "crates/aether-model-fetch" }
 aether-oauth = { path = "crates/aether-oauth" }
+aether-privacy = { path = "crates/aether-privacy" }
 aether-provider-transport = { path = "crates/aether-provider/transport" }
 aether-scheduler-core = { path = "crates/aether-scheduler-core" }
 aether-runtime-state = { path = "crates/aether-runtime/state" }
@@ -75,6 +78,7 @@ aether-task-runtime = { path = "crates/aether-task/runtime" }
 aether-task-core = { path = "crates/aether-task/core" }
 aether-gateway-frontdoor = { path = "crates/aether-gateway/frontdoor" }
 aether-gateway-control = { path = "crates/aether-gateway/control" }
+aether-gateway-cache = { path = "crates/aether-gateway/cache" }
 aether-gateway-execution = { path = "crates/aether-gateway/execution" }
 aether-gateway-workers = { path = "crates/aether-gateway/workers" }
 aether-gateway-data = { path = "crates/aether-gateway-data" }

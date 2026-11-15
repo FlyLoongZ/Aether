@@ -102,3 +102,61 @@ pub fn filter_client_response_headers(
         .map(|(name, value)| (name.clone(), value.clone()))
         .collect()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::should_skip_response_header;
+
+    /// The blocked set is a security boundary, not a convenience list: every
+    /// entry is a header an upstream could use to reconfigure the client or an
+    /// intermediary.
+    #[test]
+    fn upstream_response_header_filter_blocks_privileged_server_control_headers() {
+        for name in [
+            "set-cookie",
+            "Set-Cookie",
+            "x-aether-control-executed",
+            "X-Aether-Future-Control",
+            "Access-Control-Allow-Origin",
+            "Access-Control-Allow-Credentials",
+            "Access-Control-Expose-Headers",
+            "Accept-CH",
+            "Alt-Svc",
+            "Authentication-Info",
+            "Content-Security-Policy",
+            "Content-Security-Policy-Report-Only",
+            "Clear-Site-Data",
+            "Content-Length",
+            "Critical-CH",
+            "NEL",
+            "Proxy-Authentication-Info",
+            "Referrer-Policy",
+            "Refresh",
+            "Report-To",
+            "Reporting-Endpoints",
+            "Strict-Transport-Security",
+            "Timing-Allow-Origin",
+            "X-Content-Type-Options",
+            "X-Accel-Redirect",
+            "x-accel-expires",
+            "X-Sendfile",
+            "X-Sendfile2",
+            "X-Send-File",
+            "X-HTTPD-Send-File",
+            "X-LIGHTTPD-send-file",
+            "X-LiteSpeed-Location",
+            "X-Reproxy-URL",
+        ] {
+            assert!(
+                should_skip_response_header(name),
+                "upstream response header should be blocked: {name}"
+            );
+        }
+        assert!(!should_skip_response_header("content-type"));
+        assert!(!should_skip_response_header("x-proxy-timing"));
+        // WWW-Authenticate is an end-to-end challenge used by legitimate
+        // provider APIs (for example Bearer realm/error challenges). It is not
+        // a proxy control header and must remain available to SDK clients.
+        assert!(!should_skip_response_header("WWW-Authenticate"));
+    }
+}

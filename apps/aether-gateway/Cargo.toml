@@ -33,11 +33,13 @@ aether-dispatch-core.workspace = true
 aether-gateway-data.workspace = true
 aether-gateway-frontdoor.workspace = true
 aether-gateway-control.workspace = true
+aether-gateway-cache.workspace = true
 aether-gateway-execution.workspace = true
 aether-http.workspace = true
 aether-gateway-workers.workspace = true
 aether-model-fetch.workspace = true
 aether-oauth.workspace = true
+aether-privacy.workspace = true
 aether-pool-core.workspace = true
 aether-provider-pool.workspace = true
 aether-provider-transport.workspace = true
@@ -103,6 +105,7 @@ tikv-jemallocator = { version = "0.7", optional = true }
 tikv-jemalloc-sys = { version = "0.7", optional = true }
 
 [dev-dependencies]
+aether-gateway-cache = { workspace = true, features = ["testkit"] }
 aether-gateway-data = { workspace = true, features = ["testkit"] }
 aether-data-memory.workspace = true
 aether-testkit = { workspace = true, features = ["postgres"] }
