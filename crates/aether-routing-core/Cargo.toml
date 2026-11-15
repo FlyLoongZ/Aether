@@ -7,6 +7,7 @@ repository.workspace = true
 description = "Pure routing profile policy, mutation, ranking overlay, and trace primitives for Aether"
 
 [dependencies]
+http.workspace = true
 regex.workspace = true
 serde.workspace = true
 serde_json.workspace = true

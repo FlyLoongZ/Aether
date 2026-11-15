@@ -3,6 +3,7 @@ use serde_json::Value;
 
 use crate::actions::{RoutingSchedulingMode, RoutingSetPriorityMode};
 use crate::ranking::{CandidateKind, RoutingCandidateRankVector};
+use crate::{MutationPlan, ResolvedRoutingPolicy};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RoutingPatchSummary {
@@ -86,5 +87,49 @@ pub struct RoutingDecisionTrace {
 impl RoutingDecisionTrace {
     pub fn to_extra_data_value(&self) -> Value {
         serde_json::json!({ "routing_trace": self })
+    }
+}
+
+pub fn build_routing_trace_seed(
+    policy: &ResolvedRoutingPolicy,
+    client_api_format: &str,
+) -> RoutingDecisionTrace {
+    RoutingDecisionTrace {
+        billing_multiplier: Some(policy.billing_multiplier),
+        group_id: policy.group_id.clone(),
+        group_name: policy.group_name.clone(),
+        group_version: policy.group_version,
+        selection_source: policy.selection_source.clone(),
+        selected_rules: policy
+            .matched_rules
+            .iter()
+            .map(|rule| rule.id.clone())
+            .collect(),
+        original_model: policy.requested_model.clone(),
+        resolved_model: policy.resolved_model.clone(),
+        client_api_format: client_api_format.to_string(),
+        client_request_patch_summary: routing_patch_summary(&policy.mutation_plan),
+        runtime_facts: RoutingRuntimeFacts {
+            scheduler_mode: Some(policy.scheduling_mode),
+            priority_mode: Some(policy.priority_mode),
+            ..Default::default()
+        },
+        ..RoutingDecisionTrace::default()
+    }
+}
+
+fn routing_patch_summary(plan: &MutationPlan) -> RoutingPatchSummary {
+    RoutingPatchSummary {
+        body_paths: plan
+            .body_patch
+            .iter()
+            .map(|operation| operation.path().to_string())
+            .collect(),
+        header_names: plan
+            .header_patch
+            .iter()
+            .map(|operation| operation.name().to_string())
+            .collect(),
+        failed_action: None,
     }
 }

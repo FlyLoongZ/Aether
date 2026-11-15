@@ -779,7 +779,12 @@ pub const CODEX_QUOTA_ACCOUNT_RESET_PENDING_GENERATION_KEY: &str =
     "account_quota_reset_pending_generation";
 pub const CODEX_QUOTA_ACCOUNT_RESET_RESERVATION_KEY: &str = "account_quota_reset_reservation";
 pub const CODEX_QUOTA_ACCOUNT_RESET_HISTORY_KEY: &str = "account_quota_reset_history";
-pub const CODEX_CREDENTIAL_GENERATION_KEY: &str = "credential_generation";
+pub const CODEX_CREDENTIAL_GENERATION_KEY: &str =
+    aether_ai_formats::CODEX_CREDENTIAL_GENERATION_KEY;
+
+/// Re-exported from `aether-ai-formats`, where the codex metadata vocabulary
+/// lives; the catalog scope digest needs the same definition.
+pub use aether_ai_formats::codex_credential_generation;
 
 pub fn codex_quota_account_reset_generation(codex: Option<&serde_json::Value>) -> u64 {
     codex
@@ -787,15 +792,6 @@ pub fn codex_quota_account_reset_generation(codex: Option<&serde_json::Value>) -
         .and_then(|codex| codex.get(CODEX_QUOTA_ACCOUNT_RESET_GENERATION_KEY))
         .and_then(coerce_json_u64)
         .unwrap_or(0)
-}
-
-pub fn codex_credential_generation(codex: Option<&serde_json::Value>) -> Option<&str> {
-    codex
-        .and_then(serde_json::Value::as_object)
-        .and_then(|codex| codex.get(CODEX_CREDENTIAL_GENERATION_KEY))
-        .and_then(serde_json::Value::as_str)
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
 }
 
 pub fn codex_credential_generation_matches(

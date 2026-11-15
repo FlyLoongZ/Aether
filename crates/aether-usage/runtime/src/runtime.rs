@@ -4487,7 +4487,7 @@ impl UsageRuntime {
 
     pub async fn record_terminal_event_direct<T>(&self, data: &T, mut event: UsageEvent)
     where
-        T: UsageRuntimeAccess,
+        T: UsageRuntimeAccess + ?Sized,
     {
         if !self.is_enabled() || self.lifecycle_submission.state.admission.is_closed() {
             return;
@@ -4521,7 +4521,7 @@ impl UsageRuntime {
 
     async fn apply_body_capture_policy_from_data<T>(&self, data: &T, event: &mut UsageEvent)
     where
-        T: UsageRuntimeAccess,
+        T: UsageRuntimeAccess + ?Sized,
     {
         self.apply_body_capture_policy_with_budget(
             data,
@@ -4567,7 +4567,7 @@ impl UsageRuntime {
         event: &mut UsageEvent,
         budget: Arc<crate::event_capture_budget::EventCaptureMemoryBudget>,
     ) where
-        T: UsageRuntimeAccess,
+        T: UsageRuntimeAccess + ?Sized,
     {
         // A slow policy read must not retain unbudgeted JSON in mutex waiters.
         // Denied captures count even when the eventual Basic policy disables them.
@@ -4711,7 +4711,7 @@ impl UsageRuntime {
         data: &T,
     ) -> Result<UsageBodyCapturePolicy, DataLayerError>
     where
-        T: UsageRuntimeAccess,
+        T: UsageRuntimeAccess + ?Sized,
     {
         self.cached_body_capture_policy(data).await
     }
@@ -4721,7 +4721,7 @@ impl UsageRuntime {
         data: &T,
     ) -> Result<UsageBodyCapturePolicy, DataLayerError>
     where
-        T: UsageRuntimeAccess,
+        T: UsageRuntimeAccess + ?Sized,
     {
         let mut cache = self.body_policy_cache.lock().await;
         if let Some(entry) = cache.as_ref() {
@@ -5352,7 +5352,7 @@ impl UsageRuntime {
 
     async fn write_event_direct<T>(&self, data: &T, event: &UsageEvent) -> bool
     where
-        T: UsageRuntimeAccess,
+        T: UsageRuntimeAccess + ?Sized,
     {
         match build_upsert_usage_record_from_event(event) {
             Ok(record) => match catch_usage_writer_panic(
@@ -5501,7 +5501,7 @@ impl UsageQueueHealthSnapshot {
 
 async fn enrich_terminal_event<T>(data: &T, event: &mut UsageEvent) -> Result<(), DataLayerError>
 where
-    T: UsageBillingEventEnricher + Send + Sync,
+    T: UsageBillingEventEnricher + Send + Sync + ?Sized,
 {
     if let Err(err) = data.enrich_usage_event(event).await {
         warn!(

@@ -1,6 +1,8 @@
 mod association_sync;
+mod codex_catalog;
 mod config;
 mod logic;
+mod runtime_state;
 mod strategy;
 mod transport;
 
@@ -32,4 +34,14 @@ pub use transport::{
     build_standard_models_fetch_execution_plan,
     build_standard_models_fetch_execution_plan_for_client_version,
     build_vertex_models_fetch_execution_plan, ModelFetchTransportRuntime,
+};
+
+pub use runtime_state::ModelFetchRuntimeState;
+
+pub use codex_catalog::{
+    codex_catalog_credential_scope_from_stored_key, codex_catalog_targets, load_codex_catalogs,
+    normalize_codex_client_version, read_codex_management_catalog, refresh_codex_catalog_target,
+    store_codex_management_catalog, CodexCatalogIdentity, CodexCatalogLoad, CodexCatalogRuntime,
+    CodexCatalogSnapshot, CodexCatalogTarget, CodexCatalogTimings, CodexManagementCatalog,
+    NormalizedCodexClientVersion,
 };
