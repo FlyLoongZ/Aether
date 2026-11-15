@@ -1,4 +1,5 @@
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct StoredAnnouncement {
@@ -12,10 +13,10 @@ pub struct StoredAnnouncement {
     pub requires_ack: bool,
     pub author_id: Option<String>,
     pub author_username: Option<String>,
-    pub start_time_unix_secs: Option<u64>,
-    pub end_time_unix_secs: Option<u64>,
-    pub created_at_unix_ms: u64,
-    pub updated_at_unix_secs: u64,
+    pub start_time: Option<DateTime<Utc>>,
+    pub end_time: Option<DateTime<Utc>>,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
 }
 
 impl StoredAnnouncement {
@@ -31,10 +32,10 @@ impl StoredAnnouncement {
         requires_ack: bool,
         author_id: Option<String>,
         author_username: Option<String>,
-        start_time_unix_secs: Option<i64>,
-        end_time_unix_secs: Option<i64>,
-        created_at_unix_ms: i64,
-        updated_at_unix_secs: i64,
+        start_time: Option<DateTime<Utc>>,
+        end_time: Option<DateTime<Utc>>,
+        created_at: DateTime<Utc>,
+        updated_at: DateTime<Utc>,
     ) -> Result<Self, crate::DataLayerError> {
         if id.trim().is_empty() {
             return Err(crate::DataLayerError::UnexpectedValue(
@@ -68,17 +69,10 @@ impl StoredAnnouncement {
             requires_ack,
             author_id,
             author_username,
-            start_time_unix_secs: start_time_unix_secs
-                .map(|value| parse_timestamp(value, "announcements.start_time"))
-                .transpose()?,
-            end_time_unix_secs: end_time_unix_secs
-                .map(|value| parse_timestamp(value, "announcements.end_time"))
-                .transpose()?,
-            created_at_unix_ms: parse_timestamp(created_at_unix_ms, "announcements.created_at")?,
-            updated_at_unix_secs: parse_timestamp(
-                updated_at_unix_secs,
-                "announcements.updated_at",
-            )?,
+            start_time,
+            end_time,
+            created_at,
+            updated_at,
         })
     }
 }
@@ -130,12 +124,6 @@ pub struct StoredUserAnnouncementPage {
     pub unread_count: u64,
 }
 
-fn parse_timestamp(value: i64, field: &str) -> Result<u64, crate::DataLayerError> {
-    u64::try_from(value).map_err(|_| {
-        crate::DataLayerError::UnexpectedValue(format!("{field} is negative: {value}"))
-    })
-}
-
 #[async_trait]
 pub trait AnnouncementReadRepository: Send + Sync {
     async fn find_by_id(
@@ -178,8 +166,8 @@ pub struct CreateAnnouncementRecord {
     pub is_pinned: bool,
     pub requires_ack: bool,
     pub author_id: String,
-    pub start_time_unix_secs: Option<u64>,
-    pub end_time_unix_secs: Option<u64>,
+    pub start_time: Option<DateTime<Utc>>,
+    pub end_time: Option<DateTime<Utc>>,
 }
 
 impl CreateAnnouncementRecord {
@@ -218,8 +206,8 @@ pub struct UpdateAnnouncementRecord {
     pub is_active: Option<bool>,
     pub is_pinned: Option<bool>,
     pub requires_ack: Option<bool>,
-    pub start_time_unix_secs: Option<u64>,
-    pub end_time_unix_secs: Option<u64>,
+    pub start_time: Option<DateTime<Utc>>,
+    pub end_time: Option<DateTime<Utc>>,
 }
 
 impl UpdateAnnouncementRecord {

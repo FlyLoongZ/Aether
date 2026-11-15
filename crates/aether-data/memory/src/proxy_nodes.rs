@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 use std::sync::RwLock;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use async_trait::async_trait;
+use chrono::Utc;
 
 use aether_data_contracts::repository::proxy_nodes::{
     new_proxy_node_generation, ProxyNodeManualCreateMutation, ProxyNodeManualUpdateMutation,
@@ -28,13 +28,6 @@ impl InMemoryProxyNodeRepository {
                     .collect(),
             ),
         }
-    }
-
-    fn now_unix_secs() -> Option<u64> {
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .ok()
-            .map(|duration| duration.as_secs())
     }
 }
 
@@ -79,7 +72,7 @@ impl ProxyNodeWriteRepository for InMemoryProxyNodeRepository {
             return Ok(false);
         }
         node.proxy_password = Some(replacement.to_string());
-        node.updated_at_unix_secs = Self::now_unix_secs();
+        node.updated_at = Some(Utc::now());
         Ok(true)
     }
 
@@ -125,8 +118,8 @@ impl ProxyNodeWriteRepository for InMemoryProxyNodeRepository {
             mutation.registered_by.clone(),
             None,
             None,
-            Self::now_unix_secs(),
-            Self::now_unix_secs(),
+            Some(Utc::now()),
+            Some(Utc::now()),
         )
         .with_node_generation(new_proxy_node_generation());
         nodes.insert(node_id, node.clone());
@@ -162,7 +155,7 @@ impl ProxyNodeWriteRepository for InMemoryProxyNodeRepository {
         if let Some(password) = mutation.proxy_password.as_ref() {
             node.proxy_password = Some(password.clone());
         }
-        node.updated_at_unix_secs = Self::now_unix_secs();
+        node.updated_at = Some(Utc::now());
         Ok(Some(node.clone()))
     }
 
@@ -197,8 +190,8 @@ impl ProxyNodeWriteRepository for InMemoryProxyNodeRepository {
         node.stream_errors = node
             .stream_errors
             .saturating_add(mutation.stream_errors_delta.max(0));
-        node.last_used_at_unix_secs = Self::now_unix_secs();
-        node.updated_at_unix_secs = Self::now_unix_secs();
+        node.last_used_at = Some(Utc::now());
+        node.updated_at = Some(Utc::now());
         Ok(true)
     }
 
@@ -226,8 +219,8 @@ impl ProxyNodeWriteRepository for InMemoryProxyNodeRepository {
         if let Some(latency_ms) = latency_ms {
             node.avg_latency_ms = Some(latency_ms as f64);
         }
-        node.last_used_at_unix_secs = Self::now_unix_secs();
-        node.updated_at_unix_secs = Self::now_unix_secs();
+        node.last_used_at = Some(Utc::now());
+        node.updated_at = Some(Utc::now());
         Ok(())
     }
 }

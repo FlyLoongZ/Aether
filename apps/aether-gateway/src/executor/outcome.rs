@@ -730,9 +730,9 @@ fn select_last_failed_request_candidate(
                 candidate.retry_index,
                 candidate.candidate_index,
                 candidate
-                    .finished_at_unix_ms
-                    .or(candidate.started_at_unix_ms)
-                    .unwrap_or(candidate.created_at_unix_ms),
+                    .finished_at
+                    .or(candidate.started_at)
+                    .unwrap_or(candidate.created_at),
             )
         })
 }
@@ -749,9 +749,9 @@ fn select_last_runtime_miss_executed_candidate(
                 candidate.candidate.candidate_index,
                 candidate
                     .candidate
-                    .finished_at_unix_ms
-                    .or(candidate.candidate.started_at_unix_ms)
-                    .unwrap_or(candidate.candidate.created_at_unix_ms),
+                    .finished_at
+                    .or(candidate.candidate.started_at)
+                    .unwrap_or(candidate.candidate.created_at),
             )
         })
 }
@@ -765,9 +765,9 @@ fn select_last_runtime_miss_routing_candidate(
             candidate.candidate.candidate_index,
             candidate
                 .candidate
-                .finished_at_unix_ms
-                .or(candidate.candidate.started_at_unix_ms)
-                .unwrap_or(candidate.candidate.created_at_unix_ms),
+                .finished_at
+                .or(candidate.candidate.started_at)
+                .unwrap_or(candidate.candidate.created_at),
         )
     })
 }
@@ -875,7 +875,7 @@ async fn load_runtime_miss_candidate_contexts(
         (
             candidate.candidate_index,
             candidate.retry_index,
-            candidate.created_at_unix_ms,
+            candidate.created_at,
         )
     });
 
@@ -1275,8 +1275,14 @@ mod tests {
     use aether_usage_runtime::UsageEventData;
     use axum::body::Body;
     use axum::http::Response;
+    use chrono::{DateTime, Utc};
     use serde_json::{json, Map, Value};
     use std::collections::BTreeMap;
+
+    /// These fixtures spell request-candidate instants as epoch milliseconds.
+    fn ts_ms(ms: i64) -> DateTime<Utc> {
+        DateTime::<Utc>::from_timestamp_millis(ms).expect("test instant should be representable")
+    }
 
     fn test_plan() -> ExecutionPlan {
         ExecutionPlan {
@@ -1456,7 +1462,7 @@ mod tests {
             None,
             None,
             None,
-            100,
+            ts_ms(100),
             None,
             None,
         )
@@ -1540,7 +1546,7 @@ mod tests {
                 }
             })),
             None,
-            100,
+            ts_ms(100),
             None,
             None,
         )

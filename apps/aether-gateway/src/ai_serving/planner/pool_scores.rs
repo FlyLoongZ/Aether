@@ -27,6 +27,9 @@ pub(crate) fn build_provider_key_pool_score_upsert(
         existing,
         now_unix_secs,
     );
+    // 注入型 `now` 是整秒，库里的列是瞬时。只折算一次，两个字段共用同一个值，
+    // 否则 `last_ranked_at` 与 `updated_at` 会差几微秒。
+    let now = crate::clock::instant_from_unix_secs(now_unix_secs);
     let output = score_pool_member_with_rules(&input, score_rules);
     UpsertPoolMemberScore {
         id: provider_key_pool_score_id(&identity, &scope),
@@ -36,7 +39,7 @@ pub(crate) fn build_provider_key_pool_score_upsert(
         hard_state: output.hard_state,
         score_version: POOL_SCORE_VERSION,
         score_reason: output.score_reason,
-        last_ranked_at: Some(now_unix_secs),
+        last_ranked_at: Some(now),
         last_scheduled_at: existing.and_then(|score| score.last_scheduled_at),
         last_success_at: existing.and_then(|score| score.last_success_at),
         last_failure_at: existing.and_then(|score| score.last_failure_at),
@@ -48,7 +51,7 @@ pub(crate) fn build_provider_key_pool_score_upsert(
         probe_status: existing
             .map(|score| score.probe_status)
             .unwrap_or(PoolMemberProbeStatus::Never),
-        updated_at: now_unix_secs,
+        updated_at: now,
     }
 }
 
@@ -130,8 +133,15 @@ fn provider_key_score_input(
         total_response_time_ms: key.total_response_time_ms.unwrap_or(0),
         total_tokens: key.total_tokens,
         total_cost_usd: key.total_cost_usd,
-        last_used_at: key.last_used_at_unix_secs,
-        last_probe_success_at: existing.and_then(|score| score.last_probe_success_at),
+        // `PoolMemberScoreInput` still scores in epoch seconds.
+        last_used_at: key
+            .last_used_at
+            .and_then(|value| u64::try_from(value.timestamp()).ok()),
+        // `PoolMemberScoreInput` 只做相对比较、不存结果，所以仍按整秒工作；
+        // 这里是契约瞬时 → 核心整秒的唯一折算点。
+        last_probe_success_at: existing
+            .and_then(|score| score.last_probe_success_at)
+            .and_then(|value| u64::try_from(value.timestamp()).ok()),
         probe_failure_count: existing.map(|score| score.probe_failure_count).unwrap_or(0),
         probe_status: existing
             .map(|score| score.probe_status)

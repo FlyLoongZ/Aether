@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogKey;
-use chrono::{SecondsFormat, Utc};
+use chrono::{DateTime, SecondsFormat, Utc};
 use serde_json::{json, Map, Value};
 
 pub(crate) use aether_dispatch_core::pure::{
@@ -44,6 +44,11 @@ pub(crate) struct LocalAdaptiveSuccessProjection {
     pub(crate) status_snapshot: Value,
 }
 
+/// [`instant_unix_secs`] for an optional stored instant.
+fn optional_instant_unix_secs(value: Option<DateTime<Utc>>) -> Option<u64> {
+    value.and_then(|value| u64::try_from(value.timestamp()).ok())
+}
+
 pub(crate) fn project_local_adaptive_rate_limit(
     current_key: &StoredProviderCatalogKey,
     classification: LocalFailoverClassification,
@@ -66,7 +71,8 @@ pub(crate) fn project_local_adaptive_rate_limit(
     let mut rpm_429_count = current_key.rpm_429_count.unwrap_or_default();
     let mut learned_rpm_limit = current_key.learned_rpm_limit;
     let mut last_rpm_peak = current_key.last_rpm_peak;
-    let last_probe_increase_at_unix_secs = current_key.last_probe_increase_at_unix_secs;
+    let last_probe_increase_at_unix_secs =
+        optional_instant_unix_secs(current_key.last_probe_increase_at);
     let utilization_samples = Some(Value::Array(Vec::new()));
 
     let last_429_type = "rpm".to_string();
@@ -147,7 +153,7 @@ pub(crate) fn project_local_adaptive_success(
     let mut history = adaptive_history_records(current_key.adjustment_history.as_ref());
     let confidence = learning_confidence(
         Some(current_limit),
-        current_key.last_429_at_unix_secs,
+        optional_instant_unix_secs(current_key.last_429_at),
         &history,
         observed_at_unix_secs,
     );
@@ -171,7 +177,8 @@ pub(crate) fn project_local_adaptive_success(
         check_increase_conditions(current_key, &samples, observed_at_unix_secs, known_boundary);
 
     let mut learned_rpm_limit = Some(current_limit);
-    let mut last_probe_increase_at_unix_secs = current_key.last_probe_increase_at_unix_secs;
+    let mut last_probe_increase_at_unix_secs =
+        optional_instant_unix_secs(current_key.last_probe_increase_at);
     let utilization_samples = if let Some(reason) = increase_reason {
         let is_probe = reason == "probe_increase";
         let new_limit = increase_limit(current_limit, known_boundary, is_probe);
@@ -217,7 +224,7 @@ pub(crate) fn project_local_adaptive_success(
         current_key,
         &history,
         learned_rpm_limit,
-        current_key.last_429_at_unix_secs,
+        optional_instant_unix_secs(current_key.last_429_at),
         current_key.last_rpm_peak,
         observed_at_unix_secs,
     );
@@ -299,7 +306,10 @@ fn check_increase_conditions(
     observed_at_unix_secs: u64,
     known_boundary: Option<u32>,
 ) -> Option<&'static str> {
-    if is_in_cooldown(current_key.last_429_at_unix_secs, observed_at_unix_secs) {
+    if is_in_cooldown(
+        optional_instant_unix_secs(current_key.last_429_at),
+        observed_at_unix_secs,
+    ) {
         return None;
     }
 
@@ -323,18 +333,15 @@ fn should_probe_increase(
     samples: &[UtilizationSample],
     observed_at_unix_secs: u64,
 ) -> bool {
-    if current_key.last_429_at_unix_secs.is_some_and(|last_429| {
+    if optional_instant_unix_secs(current_key.last_429_at).is_some_and(|last_429| {
         observed_at_unix_secs.saturating_sub(last_429) < PROBE_INCREASE_INTERVAL_SECS
     }) {
         return false;
     }
 
-    if current_key
-        .last_probe_increase_at_unix_secs
-        .is_some_and(|last_probe| {
-            observed_at_unix_secs.saturating_sub(last_probe) < PROBE_INCREASE_INTERVAL_SECS
-        })
-    {
+    if optional_instant_unix_secs(current_key.last_probe_increase_at).is_some_and(|last_probe| {
+        observed_at_unix_secs.saturating_sub(last_probe) < PROBE_INCREASE_INTERVAL_SECS
+    }) {
         return false;
     }
 
@@ -407,6 +414,10 @@ mod tests {
     use crate::orchestration::LocalFailoverClassification;
     use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogKey;
     use serde_json::{json, Value};
+
+    fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+        chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
+    }
 
     fn sample_adaptive_key() -> StoredProviderCatalogKey {
         let mut key = StoredProviderCatalogKey::new(
@@ -616,7 +627,7 @@ mod tests {
         let mut key = sample_adaptive_key();
         key.learned_rpm_limit = Some(20);
         key.last_rpm_peak = Some(25);
-        key.last_429_at_unix_secs = Some(1_759_999_000);
+        key.last_429_at = Some(ts(1_759_999_000));
         key.adjustment_history = Some(json!([
             {
                 "timestamp": "2026-04-19T00:00:00Z",
@@ -664,7 +675,7 @@ mod tests {
                 "confidence": 0.55
             }
         ]));
-        key.last_429_at_unix_secs = Some(1_760_000_000);
+        key.last_429_at = Some(ts(1_760_000_000));
 
         assert!(project_local_adaptive_success(&key, 18, 1_760_000_000).is_none());
     }

@@ -75,7 +75,7 @@ impl AppState {
     ) -> Result<LocalMutationOutcome<AdminBillingRuleRecord>, GatewayError> {
         #[cfg(test)]
         if let Some(store) = self.admin_billing_rule_store.as_ref() {
-            let now_unix_secs = chrono::Utc::now().timestamp().max(0) as u64;
+            let now = chrono::Utc::now();
             let record = AdminBillingRuleRecord {
                 id: uuid::Uuid::new_v4().to_string(),
                 name: input.name.clone(),
@@ -86,8 +86,8 @@ impl AppState {
                 variables: input.variables.clone(),
                 dimension_mappings: input.dimension_mappings.clone(),
                 is_enabled: input.is_enabled,
-                created_at_unix_ms: now_unix_secs,
-                updated_at_unix_secs: now_unix_secs,
+                created_at: now,
+                updated_at: now,
             };
             store
                 .lock()
@@ -128,8 +128,8 @@ impl AppState {
                 .collect::<Vec<_>>();
             items.sort_by(|left, right| {
                 right
-                    .updated_at_unix_secs
-                    .cmp(&left.updated_at_unix_secs)
+                    .updated_at
+                    .cmp(&left.updated_at)
                     .then_with(|| right.id.cmp(&left.id))
             });
             let total = items.len() as u64;
@@ -186,7 +186,7 @@ impl AppState {
             record.variables = input.variables.clone();
             record.dimension_mappings = input.dimension_mappings.clone();
             record.is_enabled = input.is_enabled;
-            record.updated_at_unix_secs = chrono::Utc::now().timestamp().max(0) as u64;
+            record.updated_at = chrono::Utc::now();
             return Ok(
                 self.finish_billing_model_context_mutation(LocalMutationOutcome::Applied(
                     record.clone(),
@@ -209,7 +209,7 @@ impl AppState {
     ) -> Result<LocalMutationOutcome<AdminBillingCollectorRecord>, GatewayError> {
         #[cfg(test)]
         if let Some(store) = self.admin_billing_collector_store.as_ref() {
-            let now_unix_secs = chrono::Utc::now().timestamp().max(0) as u64;
+            let now = chrono::Utc::now();
             let record = AdminBillingCollectorRecord {
                 id: uuid::Uuid::new_v4().to_string(),
                 api_format: input.api_format.clone(),
@@ -222,8 +222,8 @@ impl AppState {
                 default_value: input.default_value.clone(),
                 priority: input.priority,
                 is_enabled: input.is_enabled,
-                created_at_unix_ms: now_unix_secs,
-                updated_at_unix_secs: now_unix_secs,
+                created_at: now,
+                updated_at: now,
             };
             store
                 .lock()
@@ -268,8 +268,8 @@ impl AppState {
                 .collect::<Vec<_>>();
             items.sort_by(|left, right| {
                 right
-                    .updated_at_unix_secs
-                    .cmp(&left.updated_at_unix_secs)
+                    .updated_at
+                    .cmp(&left.updated_at)
                     .then_with(|| right.priority.cmp(&left.priority))
                     .then_with(|| right.id.cmp(&left.id))
             });
@@ -338,7 +338,7 @@ impl AppState {
             record.default_value = input.default_value.clone();
             record.priority = input.priority;
             record.is_enabled = input.is_enabled;
-            record.updated_at_unix_secs = chrono::Utc::now().timestamp().max(0) as u64;
+            record.updated_at = chrono::Utc::now();
             return Ok(
                 self.finish_billing_model_context_mutation(LocalMutationOutcome::Applied(
                     record.clone(),
@@ -366,7 +366,7 @@ impl AppState {
             let mut created = 0_u64;
             let mut updated = 0_u64;
             let mut skipped = 0_u64;
-            let now_unix_secs = chrono::Utc::now().timestamp().max(0) as u64;
+            let now = chrono::Utc::now();
             let mut guard = store
                 .lock()
                 .expect("admin billing collector store should lock");
@@ -391,7 +391,7 @@ impl AppState {
                             record.transform_expression = collector.transform_expression.clone();
                             record.default_value = collector.default_value.clone();
                             record.is_enabled = collector.is_enabled;
-                            record.updated_at_unix_secs = now_unix_secs;
+                            record.updated_at = now;
                             updated += 1;
                         } else {
                             skipped += 1;
@@ -413,8 +413,8 @@ impl AppState {
                             default_value: collector.default_value.clone(),
                             priority: collector.priority,
                             is_enabled: collector.is_enabled,
-                            created_at_unix_ms: now_unix_secs,
-                            updated_at_unix_secs: now_unix_secs,
+                            created_at: now,
+                            updated_at: now,
                         };
                         guard.insert(record.id.clone(), record);
                         created += 1;
@@ -867,7 +867,7 @@ mod tests {
             .expect("gateway lookup should succeed")
             .expect("gateway should exist");
         assert_eq!(stored, migrated);
-        assert_eq!(stored.updated_at_unix_secs, before.updated_at_unix_secs);
+        assert_eq!(stored.updated_at, before.updated_at);
         assert_eq!(stored.endpoint_url, before.endpoint_url);
         assert_eq!(stored.channels_json, before.channels_json);
     }

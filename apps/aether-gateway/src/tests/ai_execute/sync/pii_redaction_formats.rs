@@ -490,6 +490,10 @@ fn auth_repository(case: &RedactionFormatCase) -> Arc<InMemoryAuthApiKeySnapshot
     )
 }
 
+fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
+}
+
 fn auth_snapshot(case: &RedactionFormatCase) -> StoredAuthApiKeySnapshot {
     let allowed_providers = unique_json_array([
         case.client_format.provider_name(),
@@ -513,7 +517,7 @@ fn auth_snapshot(case: &RedactionFormatCase) -> StoredAuthApiKeySnapshot {
         false,
         Some(60),
         Some(5),
-        Some(4_102_444_800),
+        Some(ts(4_102_444_800)),
         Some(allowed_providers),
         Some(json!([case.client_format.api_format()])),
         Some(json!([case.client_format.client_model()])),
@@ -548,9 +552,7 @@ fn auth_export_record(
         snapshot.api_key_concurrent_limit,
         None,
         snapshot.api_key_is_active,
-        snapshot
-            .api_key_expires_at_unix_secs
-            .map(|value| value as i64),
+        snapshot.api_key_expires_at,
         false,
         0,
         0,

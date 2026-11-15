@@ -7,6 +7,10 @@ use aether_data_contracts::repository::auth::{
 };
 use aether_data_contracts::repository::users::StoredUserAuthRecord;
 
+fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
+}
+
 fn sample_snapshot(api_key_id: &str, user_id: &str) -> StoredAuthApiKeySnapshot {
     StoredAuthApiKeySnapshot::new(
         user_id.to_string(),
@@ -26,7 +30,7 @@ fn sample_snapshot(api_key_id: &str, user_id: &str) -> StoredAuthApiKeySnapshot 
         false,
         Some(60),
         Some(5),
-        Some(200),
+        Some(ts(200)),
         Some(serde_json::json!(["openai"])),
         Some(serde_json::json!(["openai:chat"])),
         Some(serde_json::json!(["gpt-4.1"])),
@@ -673,7 +677,7 @@ async fn lists_export_records_for_user_bound_and_standalone_keys() {
             Some(7),
             Some(serde_json::json!({"cache_1h": true})),
             true,
-            Some(200),
+            Some(ts(200)),
             false,
             14,
             1_400,
@@ -1023,7 +1027,7 @@ async fn restores_standalone_nullable_fields_and_force_capabilities_atomically()
         Some(5),
         None,
         true,
-        Some(200),
+        Some(ts(200)),
         false,
         2,
         25,

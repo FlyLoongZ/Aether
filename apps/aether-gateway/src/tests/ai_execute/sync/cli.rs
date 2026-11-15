@@ -21,6 +21,11 @@ use aether_data_memory::candidate_selection::InMemoryMinimalCandidateSelectionRe
 use aether_data_memory::candidates::InMemoryRequestCandidateRepository;
 use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
 use base64::Engine as _;
+use chrono::{DateTime, Utc};
+
+fn ts_ms(ms: i64) -> DateTime<Utc> {
+    DateTime::<Utc>::from_timestamp_millis(ms).expect("test instant should be representable")
+}
 
 fn run_cli_sync_test<F, Fut>(test_name: &'static str, make_future: F)
 where
@@ -622,8 +627,8 @@ async fn gateway_waits_for_api_key_concurrency_slot_then_executes_openai_respons
             None,
             None,
             None,
-            now_unix_ms,
-            Some(now_unix_ms),
+            ts_ms(now_unix_ms),
+            Some(ts_ms(now_unix_ms)),
             None,
         )
         .expect("pending candidate should build"),
@@ -771,9 +776,9 @@ async fn gateway_waits_for_api_key_concurrency_slot_then_executes_openai_respons
                 concurrent_requests: pending.concurrent_requests,
                 extra_data: pending.extra_data,
                 required_capabilities: pending.required_capabilities,
-                created_at_unix_ms: Some(pending.created_at_unix_ms),
-                started_at_unix_ms: pending.started_at_unix_ms,
-                finished_at_unix_ms: Some(pending.created_at_unix_ms.saturating_add(25)),
+                created_at: Some(pending.created_at),
+                started_at: pending.started_at,
+                finished_at: Some(pending.created_at + chrono::Duration::milliseconds(25)),
             })
             .await
             .expect("inflight candidate should update");
@@ -1073,7 +1078,7 @@ async fn gateway_executes_openai_responses_sync_after_api_key_concurrency_wait_b
             matches!(
                 candidate.status,
                 RequestCandidateStatus::Pending | RequestCandidateStatus::Streaming
-            ) && candidate.started_at_unix_ms.is_some()
+            ) && candidate.started_at.is_some()
         }) {
             break;
         }

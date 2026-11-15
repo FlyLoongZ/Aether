@@ -34,6 +34,10 @@ const ADMIN_PROVIDERS_DATA_UNAVAILABLE_DETAIL: &str = "Admin provider catalog da
 
 mod health;
 
+fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
+}
+
 #[tokio::test]
 async fn gateway_creates_provider_in_selected_routing_group_and_rejects_stale_saves() {
     use aether_data_contracts::repository::routing_profiles::{
@@ -52,9 +56,8 @@ async fn gateway_creates_provider_in_selected_routing_group_and_rejects_stale_sa
                 sort_order: 0,
                 config_json: json!({}),
                 version: 1,
-                created_at: 1,
-                updated_at: 1,
-                published_at: None,
+                created_at: ts(1),
+                updated_at: ts(1),
             })
             .await
             .unwrap();
@@ -441,9 +444,9 @@ async fn gateway_handles_admin_providers_locally_with_trusted_admin_principal() 
     let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
         vec![
             sample_provider("provider-openai", "openai", 10)
-                .with_timestamps(Some(1_711_000_000), Some(1_711_000_100)),
+                .with_timestamps(Some(ts(1_711_000_000)), Some(ts(1_711_000_100))),
             sample_provider("provider-anthropic", "anthropic", 20)
-                .with_timestamps(Some(1_710_000_000), Some(1_710_000_100)),
+                .with_timestamps(Some(ts(1_710_000_000)), Some(ts(1_710_000_100))),
         ],
         vec![sample_endpoint(
             "endpoint-openai-chat",
@@ -580,7 +583,7 @@ async fn gateway_handles_admin_provider_summary_locally_with_trusted_admin_princ
             })),
         );
     let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
-        vec![provider.with_timestamps(Some(1_711_000_000), Some(1_711_000_100))],
+        vec![provider.with_timestamps(Some(ts(1_711_000_000)), Some(ts(1_711_000_100)))],
         vec![
             sample_endpoint(
                 "endpoint-openai-chat",
@@ -723,9 +726,9 @@ async fn gateway_handles_admin_providers_summary_list_locally_with_bearer_admin_
     let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
         vec![
             sample_provider("provider-openai", "openai", 10)
-                .with_timestamps(Some(1_711_000_000), Some(1_711_000_100)),
+                .with_timestamps(Some(ts(1_711_000_000)), Some(ts(1_711_000_100))),
             sample_provider("provider-anthropic", "anthropic", 20)
-                .with_timestamps(Some(1_710_000_000), Some(1_710_000_100)),
+                .with_timestamps(Some(ts(1_710_000_000)), Some(ts(1_710_000_100))),
         ],
         vec![],
         vec![],
@@ -785,7 +788,7 @@ async fn gateway_handles_admin_provider_summary_locally_with_bearer_admin_sessio
     let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
         vec![sample_provider("provider-openai", "openai", 10)
             .with_description(Some("OpenAI primary provider".to_string()))
-            .with_timestamps(Some(1_711_000_000), Some(1_711_000_100))],
+            .with_timestamps(Some(ts(1_711_000_000)), Some(ts(1_711_000_100)))],
         vec![sample_endpoint(
             "endpoint-openai-chat",
             "provider-openai",
@@ -894,11 +897,11 @@ async fn gateway_handles_admin_providers_summary_list_locally_with_trusted_admin
         vec![
             sample_provider("provider-openai", "openai", 10)
                 .with_description(Some("OpenAI primary provider".to_string()))
-                .with_timestamps(Some(1_711_000_000), Some(1_711_000_100)),
+                .with_timestamps(Some(ts(1_711_000_000)), Some(ts(1_711_000_100))),
             sample_provider("provider-anthropic", "anthropic", 20)
                 .with_description(Some("Anthropic backup provider".to_string()))
                 .with_transport_fields(false, false, true, None, Some(2), None, None, None, None)
-                .with_timestamps(Some(1_710_000_000), Some(1_710_000_100)),
+                .with_timestamps(Some(ts(1_710_000_000)), Some(ts(1_710_000_100))),
         ],
         vec![
             sample_endpoint(
@@ -1115,7 +1118,7 @@ async fn gateway_updates_admin_provider_locally_with_trusted_admin_principal() {
                         "failover_rules": {"strategy": "ordered"}
                     })),
                 )
-                .with_timestamps(Some(1_711_000_000), Some(1_711_000_100)),
+                .with_timestamps(Some(ts(1_711_000_000)), Some(ts(1_711_000_100))),
             sample_provider("provider-other", "other", 20),
         ],
         vec![sample_endpoint(
@@ -1944,9 +1947,11 @@ async fn gateway_handles_admin_provider_health_monitor_locally_with_trusted_admi
     assert_eq!(endpoints[0]["failed_count"], 1);
     assert_eq!(endpoints[0]["skipped_count"], 0);
     assert_eq!(endpoints[0]["success_rate"], 0.5);
+    // Candidate instants are formatted through `rfc3339_utc`, which drops a
+    // zero-width fraction instead of always spelling `.000`.
     assert!(endpoints[0]["last_event_at"]
         .as_str()
-        .is_some_and(|value| value.ends_with(".000Z")));
+        .is_some_and(|value| value.ends_with('Z')));
     assert_eq!(
         endpoints[0]["events"]
             .as_array()
@@ -1956,7 +1961,7 @@ async fn gateway_handles_admin_provider_health_monitor_locally_with_trusted_admi
     );
     assert!(endpoints[0]["events"][0]["timestamp"]
         .as_str()
-        .is_some_and(|value| value.ends_with(".000Z")));
+        .is_some_and(|value| value.ends_with('Z')));
     assert_eq!(endpoints[1]["endpoint_id"], "endpoint-openai-cli");
     assert_eq!(endpoints[1]["api_format"], "openai:responses");
     assert_eq!(endpoints[1]["total_attempts"], 1);

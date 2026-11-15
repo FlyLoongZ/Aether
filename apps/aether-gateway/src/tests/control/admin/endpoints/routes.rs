@@ -16,6 +16,10 @@ use crate::data::GatewayDataState;
 
 const ADMIN_ENDPOINTS_DATA_UNAVAILABLE_DETAIL: &str = "Admin endpoint data unavailable";
 
+fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
+}
+
 #[tokio::test]
 async fn gateway_returns_service_unavailable_for_admin_provider_endpoints_when_catalog_reader_unavailable(
 ) {
@@ -79,14 +83,14 @@ async fn gateway_handles_admin_provider_endpoints_locally_with_trusted_admin_pri
                 "openai:chat",
                 "https://api.openai.example",
             )
-            .with_timestamps(Some(1_711_000_000), Some(1_711_000_100)),
+            .with_timestamps(Some(ts(1_711_000_000)), Some(ts(1_711_000_100))),
             sample_endpoint(
                 "endpoint-openai-embed",
                 "provider-openai",
                 "openai:embedding",
                 "https://api.openai.example",
             )
-            .with_timestamps(Some(1_710_000_000), Some(1_710_000_100)),
+            .with_timestamps(Some(ts(1_710_000_000)), Some(ts(1_710_000_100))),
         ],
         vec![
             sample_key(
@@ -245,14 +249,14 @@ async fn gateway_counts_keys_with_null_api_formats_for_each_fixed_provider_endpo
                 "openai:responses",
                 "https://chatgpt.com/backend-api/codex",
             )
-            .with_timestamps(Some(1_711_000_000), Some(1_711_000_100)),
+            .with_timestamps(Some(ts(1_711_000_000)), Some(ts(1_711_000_100))),
             sample_endpoint(
                 "endpoint-codex-image",
                 "provider-codex",
                 "openai:image",
                 "https://chatgpt.com/backend-api/codex",
             )
-            .with_timestamps(Some(1_710_000_000), Some(1_710_000_100)),
+            .with_timestamps(Some(ts(1_710_000_000)), Some(ts(1_710_000_100))),
         ],
         vec![inherited_key],
     ));
@@ -817,7 +821,7 @@ async fn gateway_handles_admin_get_endpoint_locally_with_trusted_admin_principal
             "openai:chat",
             "https://api.openai.example",
         )
-        .with_timestamps(Some(1_711_000_000), Some(1_711_000_100))],
+        .with_timestamps(Some(ts(1_711_000_000)), Some(ts(1_711_000_100)))],
         vec![sample_key(
             "key-openai-a",
             "provider-openai",

@@ -125,11 +125,11 @@ SELECT
     MIN(CAST(EXTRACT(EPOCH FROM usage.finalized_at) AS BIGINT)) FILTER (
         WHERE usage.billing_status = 'settled'
           AND COALESCE(CAST(usage.total_cost_usd AS DOUBLE PRECISION), 0) > 0
-    ) AS settled_first_finalized_at_unix_secs,
+    ) AS settled_first_finalized_at,
     MAX(CAST(EXTRACT(EPOCH FROM usage.finalized_at) AS BIGINT)) FILTER (
         WHERE usage.billing_status = 'settled'
           AND COALESCE(CAST(usage.total_cost_usd AS DOUBLE PRECISION), 0) > 0
-    ) AS settled_last_finalized_at_unix_secs,
+    ) AS settled_last_finalized_at,
     CAST(
         COUNT(usage.id) FILTER (
             WHERE usage.status NOT IN ('pending', 'streaming')
@@ -263,8 +263,8 @@ INSERT INTO stats_hourly (
     settled_output_tokens,
     settled_cache_creation_tokens,
     settled_cache_read_tokens,
-    settled_first_finalized_at_unix_secs,
-    settled_last_finalized_at_unix_secs,
+    settled_first_finalized_at,
+    settled_last_finalized_at,
     success_requests,
     error_requests,
     input_tokens,
@@ -307,8 +307,8 @@ DO UPDATE SET
     settled_output_tokens = EXCLUDED.settled_output_tokens,
     settled_cache_creation_tokens = EXCLUDED.settled_cache_creation_tokens,
     settled_cache_read_tokens = EXCLUDED.settled_cache_read_tokens,
-    settled_first_finalized_at_unix_secs = EXCLUDED.settled_first_finalized_at_unix_secs,
-    settled_last_finalized_at_unix_secs = EXCLUDED.settled_last_finalized_at_unix_secs,
+    settled_first_finalized_at = EXCLUDED.settled_first_finalized_at,
+    settled_last_finalized_at = EXCLUDED.settled_last_finalized_at,
     success_requests = EXCLUDED.success_requests,
     error_requests = EXCLUDED.error_requests,
     input_tokens = EXCLUDED.input_tokens,
@@ -422,19 +422,19 @@ WITH aggregated AS (
                 WHEN billing_status = 'settled'
                      AND COALESCE(CAST(total_cost_usd AS DOUBLE PRECISION), 0) > 0
                      AND finalized_at IS NOT NULL
-                THEN CAST(EXTRACT(EPOCH FROM finalized_at) AS BIGINT)
+                THEN finalized_at
                 ELSE NULL
             END
-        ) AS settled_first_finalized_at_unix_secs,
+        ) AS settled_first_finalized_at,
         MAX(
             CASE
                 WHEN billing_status = 'settled'
                      AND COALESCE(CAST(total_cost_usd AS DOUBLE PRECISION), 0) > 0
                      AND finalized_at IS NOT NULL
-                THEN CAST(EXTRACT(EPOCH FROM finalized_at) AS BIGINT)
+                THEN finalized_at
                 ELSE NULL
             END
-        ) AS settled_last_finalized_at_unix_secs,
+        ) AS settled_last_finalized_at,
         COALESCE(
             SUM(
                 CASE
@@ -481,8 +481,8 @@ INSERT INTO stats_hourly_user (
     settled_output_tokens,
     settled_cache_creation_tokens,
     settled_cache_read_tokens,
-    settled_first_finalized_at_unix_secs,
-    settled_last_finalized_at_unix_secs,
+    settled_first_finalized_at,
+    settled_last_finalized_at,
     response_time_sum_ms,
     response_time_samples,
     created_at,
@@ -507,8 +507,8 @@ SELECT
     aggregated.settled_output_tokens,
     aggregated.settled_cache_creation_tokens,
     aggregated.settled_cache_read_tokens,
-    aggregated.settled_first_finalized_at_unix_secs,
-    aggregated.settled_last_finalized_at_unix_secs,
+    aggregated.settled_first_finalized_at,
+    aggregated.settled_last_finalized_at,
     aggregated.response_time_sum_ms,
     aggregated.response_time_samples,
     $3,
@@ -531,8 +531,8 @@ DO UPDATE SET
     settled_output_tokens = EXCLUDED.settled_output_tokens,
     settled_cache_creation_tokens = EXCLUDED.settled_cache_creation_tokens,
     settled_cache_read_tokens = EXCLUDED.settled_cache_read_tokens,
-    settled_first_finalized_at_unix_secs = EXCLUDED.settled_first_finalized_at_unix_secs,
-    settled_last_finalized_at_unix_secs = EXCLUDED.settled_last_finalized_at_unix_secs,
+    settled_first_finalized_at = EXCLUDED.settled_first_finalized_at,
+    settled_last_finalized_at = EXCLUDED.settled_last_finalized_at,
     response_time_sum_ms = EXCLUDED.response_time_sum_ms,
     response_time_samples = EXCLUDED.response_time_samples,
     updated_at = EXCLUDED.updated_at
@@ -808,8 +808,8 @@ mod tests {
             "settled_output_tokens",
             "settled_cache_creation_tokens",
             "settled_cache_read_tokens",
-            "settled_first_finalized_at_unix_secs",
-            "settled_last_finalized_at_unix_secs",
+            "settled_first_finalized_at",
+            "settled_last_finalized_at",
             "total_requests",
             "error_requests",
             "input_tokens",

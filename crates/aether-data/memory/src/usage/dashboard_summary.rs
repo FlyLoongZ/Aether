@@ -2,6 +2,7 @@ use super::{
     analytics, usage_cache_creation_tokens, usage_total_input_context, usage_total_tokens,
     InMemoryUsageReadRepository, StoredRequestUsageAudit,
 };
+use aether_contracts::rfc3339_utc;
 use aether_data_contracts::{repository::usage::*, DataLayerError};
 use chrono::{DateTime, NaiveDate, Utc};
 use std::collections::{BTreeMap, BTreeSet};
@@ -28,9 +29,7 @@ struct Contribution {
 }
 impl DashboardProjection {
     pub fn record(&mut self, row: &StoredRequestUsageAudit, keys: &BTreeMap<String, bool>) {
-        let Some(at) = DateTime::from_timestamp(row.created_at_unix_ms as i64, 0) else {
-            return;
-        };
+        let at = row.created_at;
         if at < self.since {
             return;
         }
@@ -213,11 +212,11 @@ impl InMemoryUsageReadRepository {
             .read()
             .map_err(|_| DataLayerError::UnexpectedValue("users lock poisoned".into()))?;
         Ok(StoredDashboardSummary {
-            stats_since: projection.since.to_rfc3339(),
-            generated_at: now.to_rfc3339(),
+            stats_since: rfc3339_utc(projection.since),
+            generated_at: rfc3339_utc(now),
             timezone: query.timezone.clone(),
             activity_timezone: query.timezone.clone(),
-            today_from: today_from.to_rfc3339(),
+            today_from: rfc3339_utc(today_from),
             window_seconds: (now - today_from).num_milliseconds().max(0) as f64 / 1000.0,
             today,
             total,

@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use aether_contracts::handler_values::json_string;
 use aether_crypto::{rsa_pkcs1_sha256_sign, RsaPkcs1Sha256Error};
 use async_trait::async_trait;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -173,14 +174,6 @@ fn resolve_vertex_service_account_token_uri(value: Option<&Value>) -> Option<Str
         return None;
     }
     Some(GOOGLE_OAUTH_TOKEN_URL.to_string())
-}
-
-fn json_string(value: Option<&Value>) -> Option<String> {
-    value
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .map(ToOwned::to_owned)
 }
 
 #[derive(Debug, Clone, Default)]

@@ -9,13 +9,15 @@ SET
   ),
   total_response_time_ms = GREATEST(COALESCE(total_response_time_ms, 0) + $7, 0),
   last_used_at = CASE
-    WHEN $8::double precision IS NOT NULL THEN CASE
-      WHEN last_used_at IS NULL THEN TO_TIMESTAMP($8::double precision)
-      ELSE GREATEST(last_used_at, TO_TIMESTAMP($8::double precision))
+    WHEN $8 IS NOT NULL THEN CASE
+      WHEN last_used_at IS NULL THEN $8
+      ELSE GREATEST(last_used_at, $8)
     END
-    WHEN $9::double precision IS NOT NULL
+    -- Same whole-second comparison the epoch form used, so a row written by the
+    -- previous release still matches and the rebuild branch fires.
+    WHEN $9 IS NOT NULL
       AND last_used_at IS NOT NULL
-      AND EXTRACT(EPOCH FROM last_used_at)::BIGINT = $9::BIGINT
+      AND date_trunc('second', last_used_at) = date_trunc('second', $9)
     THEN (
       SELECT MAX(created_at)
       FROM "usage"

@@ -20,7 +20,7 @@ use axum::{
     response::{IntoResponse, Response},
     Json,
 };
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
@@ -91,7 +91,7 @@ struct AdminManagementTokenCreateInput {
     description: Option<String>,
     allowed_ips: Option<serde_json::Value>,
     permissions: serde_json::Value,
-    expires_at_unix_secs: Option<u64>,
+    expires_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -102,7 +102,7 @@ struct AdminManagementTokenUpdateInput {
     allowed_ips: Option<serde_json::Value>,
     clear_allowed_ips: bool,
     permissions: Option<serde_json::Value>,
-    expires_at_unix_secs: Option<u64>,
+    expires_at: Option<DateTime<Utc>>,
     clear_expires_at: bool,
 }
 
@@ -136,7 +136,7 @@ fn admin_parse_management_token_allowed_ips(
 
 fn admin_parse_management_token_expires_at(
     value: &serde_json::Value,
-) -> Result<Option<u64>, String> {
+) -> Result<Option<DateTime<Utc>>, String> {
     match value {
         serde_json::Value::Null => Ok(None),
         serde_json::Value::String(raw) => {
@@ -155,13 +155,10 @@ fn admin_parse_management_token_expires_at(
                         .map(|value| value.and_utc())
                 })
                 .map_err(|_| format!("无效的时间格式: {raw}"))?;
-            let unix_secs = parsed.timestamp();
-            if unix_secs <= Utc::now().timestamp() {
+            if parsed <= Utc::now() {
                 return Err("过期时间必须在未来".to_string());
             }
-            u64::try_from(unix_secs)
-                .map(Some)
-                .map_err(|_| format!("无效的时间格式: {raw}"))
+            Ok(Some(parsed))
         }
         _ => Err("expires_at 必须是字符串或 null".to_string()),
     }
@@ -189,7 +186,7 @@ fn admin_parse_management_token_create_input(
     let allowed_ips = admin_parse_management_token_allowed_ips(payload.get("allowed_ips"))?;
     let permissions =
         normalize_assignable_management_token_permissions(payload.get("permissions"))?;
-    let expires_at_unix_secs = match payload.get("expires_at") {
+    let expires_at = match payload.get("expires_at") {
         Some(value) => admin_parse_management_token_expires_at(value)?,
         None => None,
     };
@@ -199,7 +196,7 @@ fn admin_parse_management_token_create_input(
         description,
         allowed_ips,
         permissions,
-        expires_at_unix_secs,
+        expires_at,
     })
 }
 
@@ -249,7 +246,7 @@ fn admin_parse_management_token_update_input(
         if value.is_null() || value.as_str().is_some_and(|value| value.trim().is_empty()) {
             input.clear_expires_at = true;
         } else {
-            input.expires_at_unix_secs = admin_parse_management_token_expires_at(value)?;
+            input.expires_at = admin_parse_management_token_expires_at(value)?;
         }
     }
 
@@ -405,7 +402,7 @@ pub(crate) async fn maybe_build_local_admin_management_tokens_response(
             description: input.description,
             allowed_ips: input.allowed_ips,
             permissions: Some(input.permissions),
-            expires_at_unix_secs: input.expires_at_unix_secs,
+            expires_at: input.expires_at,
             is_active: true,
         };
 
@@ -486,7 +483,7 @@ pub(crate) async fn maybe_build_local_admin_management_tokens_response(
             allowed_ips: input.allowed_ips,
             clear_allowed_ips: input.clear_allowed_ips,
             permissions: input.permissions,
-            expires_at_unix_secs: input.expires_at_unix_secs,
+            expires_at: input.expires_at,
             clear_expires_at: input.clear_expires_at,
             is_active: None,
         };

@@ -120,8 +120,8 @@ export interface BillingPlan {
   max_active_per_user: number
   purchase_limit_scope: BillingPurchaseLimitScope
   entitlements: BillingEntitlement[]
-  created_at?: number | null
-  updated_at?: number | null
+  created_at?: string | null
+  updated_at?: string | null
 }
 
 export interface BillingPlanWriteRequest {

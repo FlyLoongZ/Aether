@@ -1,15 +1,24 @@
 use super::enabled_key_capability_short_names;
-use crate::handlers::shared::{parse_catalog_auth_config_json, unix_secs_to_rfc3339};
+use crate::handlers::shared::parse_catalog_auth_config_json;
 use crate::provider_key_auth::{
     provider_key_auth_config_is_agent_identity, provider_key_auth_config_uses_header_authorization,
     provider_key_effective_api_formats,
 };
 use crate::AppState;
+use aether_contracts::{rfc3339_utc, rfc3339_utc_opt};
 use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogKey;
 use aether_scheduler_core::provider_key_circuit_payload_is_active_open_at;
 use serde_json::json;
 use std::collections::{BTreeMap, HashMap};
 use std::time::{SystemTime, UNIX_EPOCH};
+
+/// The instant form of the caller's injected `now`.
+fn now_instant(now_unix_secs: u64) -> chrono::DateTime<chrono::Utc> {
+    i64::try_from(now_unix_secs)
+        .ok()
+        .and_then(|secs| chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0))
+        .unwrap_or_else(chrono::Utc::now)
+}
 
 fn grouped_key_masked_label(
     state: &AppState,
@@ -195,9 +204,13 @@ pub(crate) async fn build_admin_keys_grouped_by_format_payload(
                     &format_circuit,
                     now_unix_secs,
                 ),
-                "last_used_at": key.last_used_at_unix_secs.and_then(unix_secs_to_rfc3339),
-                "created_at": unix_secs_to_rfc3339(key.created_at_unix_ms.unwrap_or(now_unix_secs)),
-                "updated_at": unix_secs_to_rfc3339(key.updated_at_unix_secs.unwrap_or(now_unix_secs)),
+                "last_used_at": rfc3339_utc_opt(key.last_used_at),
+                "created_at": rfc3339_utc(
+                    key.created_at.unwrap_or_else(|| now_instant(now_unix_secs)),
+                ),
+                "updated_at": rfc3339_utc(
+                    key.updated_at.unwrap_or_else(|| now_instant(now_unix_secs)),
+                ),
             }));
         }
     }

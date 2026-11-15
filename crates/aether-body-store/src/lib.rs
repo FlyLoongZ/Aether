@@ -1,27 +1,21 @@
 //! File storage for captured HTTP bodies.
 //!
-//! The store is deliberately dumb: one body per file, raw bytes, no header, no
-//! padding, no compression. A body starts at offset 0 and is written as one
-//! contiguous file. The file extension is the encoding marker; the capture
-//! ledger in `request_metadata` records everything else.
-//!
-//! Layout:
+//! The store is deliberately dumb: one body per file at offset 0, raw bytes, no header, no
+//! padding, no compression. The file extension is the encoding marker; the capture ledger in
+//! `request_metadata` records everything else. Layout:
 //!
 //! ```text
 //! <root>/<yyyy>/<mm>/<dd>/<sha256(request_id)>/<side>.<ext>
 //! ```
 //!
-//! The date is the request time in UTC. Cleanup removes whole date directories
-//! older than the retention cutoff, so it never scans the DB or the whole tree.
+//! The date is the request time in UTC, so cleanup removes whole date directories older
+//! than the retention cutoff and never scans the DB or the whole tree.
 //!
-//! # Durability
-//!
-//! A write is atomic for readers: the bytes go to a temporary file in the same
-//! directory and are renamed over the final path, so a reader sees either the
-//! previous body or the new one, never a partial write. The store does not
-//! `fsync`, because the bodies are diagnostic copies and the capture ledger in
-//! the database is the authority; a crash can therefore lose the most recent
-//! bodies, and the read path reports them as unavailable rather than failing.
+//! A write is atomic for readers: the bytes go to a temporary file in the same directory and
+//! are renamed over the final path, so a reader sees either the previous body or the new
+//! one. The store does not `fsync`, because the bodies are diagnostic copies and the capture
+//! ledger in the database is the authority; a crash can lose the most recent bodies, and the
+//! read path reports them as unavailable rather than failing.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -302,6 +296,13 @@ pub fn day_from_unix_ms(unix_ms: u64) -> Option<NaiveDate> {
 pub fn day_from_unix_secs(unix_secs: u64) -> Option<NaiveDate> {
     let unix_secs = i64::try_from(unix_secs).ok()?;
     DateTime::<Utc>::from_timestamp(unix_secs, 0).map(|timestamp| timestamp.date_naive())
+}
+
+/// Typed twin of [`day_from_unix_secs`] for callers that already hold an
+/// instant. It exists so a typed value never has to be flattened back to a
+/// `u64` just to ask which day it falls on.
+pub fn day_from_datetime(timestamp: DateTime<Utc>) -> NaiveDate {
+    timestamp.date_naive()
 }
 
 /// Whether an existing file holds exactly `bytes`.

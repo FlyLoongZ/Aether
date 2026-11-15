@@ -1,7 +1,7 @@
 use super::shared::{
     build_provider_quota_execution_plan, build_quota_snapshot_payload,
     default_provider_quota_execution_timeouts, execute_provider_quota_plan,
-    extract_execution_error_message, oauth_refresh_auto_removed_result,
+    extract_execution_error_message, now_instant, oauth_refresh_auto_removed_result,
     persist_provider_quota_refresh_state, quota_key_auto_removed,
     quota_refresh_success_invalid_state, ProviderQuotaExecutionOutcome,
 };
@@ -200,7 +200,7 @@ pub(crate) async fn refresh_xai_provider_quota_locally(
             .map(|duration| duration.as_secs())
             .unwrap_or(0);
         let mut metadata_update = None::<serde_json::Value>;
-        let (mut oauth_invalid_at_unix_secs, mut oauth_invalid_reason) =
+        let (mut oauth_invalid_at, mut oauth_invalid_reason) =
             quota_refresh_success_invalid_state(&key);
         let mut status = "error".to_string();
         let mut message = None::<String>;
@@ -239,7 +239,7 @@ pub(crate) async fn refresh_xai_provider_quota_locally(
                 let reason = message
                     .clone()
                     .unwrap_or_else(|| "账户访问被禁止".to_string());
-                oauth_invalid_at_unix_secs = Some(now_unix_secs);
+                oauth_invalid_at = Some(now_instant(now_unix_secs));
                 oauth_invalid_reason = Some(format!("账户访问被禁止: {reason}"));
                 status = if result.status_code == 401 {
                     "unauthorized".to_string()
@@ -253,7 +253,7 @@ pub(crate) async fn refresh_xai_provider_quota_locally(
             state,
             &key.id,
             metadata_update.as_ref(),
-            oauth_invalid_at_unix_secs,
+            oauth_invalid_at,
             oauth_invalid_reason,
             None,
         )

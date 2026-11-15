@@ -11,6 +11,14 @@ use crate::admin_api::provider_oauth_maintenance_endpoint_for_provider;
 use crate::provider_key_auth::provider_key_is_oauth_managed;
 use crate::{AppState, GatewayError};
 
+/// The instant form of the caller's injected cutoff.
+fn now_instant(now_unix_secs: u64) -> chrono::DateTime<chrono::Utc> {
+    i64::try_from(now_unix_secs)
+        .ok()
+        .and_then(|secs| chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0))
+        .unwrap_or_else(chrono::Utc::now)
+}
+
 use super::system_config_bool;
 
 const OAUTH_TOKEN_REFRESH_LOOKAHEAD_SECS: u64 = 120;
@@ -302,15 +310,16 @@ fn oauth_refresh_candidate(
         .as_deref()
         .map(str::trim)
         .is_some_and(|value| !value.is_empty());
-    let regular_oauth_candidate = key.oauth_invalid_at_unix_secs.is_none()
+    let refresh_cutoff = now_instant(refresh_cutoff_unix_secs);
+    let regular_oauth_candidate = key.oauth_invalid_at.is_none()
         && key
-            .expires_at_unix_secs
-            .is_some_and(|expires_at| expires_at <= refresh_cutoff_unix_secs);
+            .expires_at
+            .is_some_and(|expires_at| expires_at <= refresh_cutoff);
     // The catalog row is encrypted here, so exact Agent Identity validation is
     // deferred until the transport snapshot has decrypted auth_config.
     let possible_agent_candidate = provider.provider_type.trim().eq_ignore_ascii_case("codex")
         && key.auth_type.trim().eq_ignore_ascii_case("oauth")
-        && (key.expires_at_unix_secs.is_none()
+        && (key.expires_at.is_none()
             || key
                 .oauth_invalid_reason
                 .as_deref()
@@ -352,7 +361,7 @@ async fn provider_key_credentials_changed(
     };
     Ok(after.encrypted_api_key != before.encrypted_api_key
         || after.encrypted_auth_config != before.encrypted_auth_config
-        || after.expires_at_unix_secs != before.expires_at_unix_secs)
+        || after.expires_at != before.expires_at)
 }
 
 fn auth_config_has_refresh_token(auth_config: Option<&str>) -> bool {
@@ -435,6 +444,10 @@ fn is_nonfatal_stored_proxy_error(error: &GatewayError) -> bool {
 
 #[cfg(test)]
 mod tests {
+    fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+        chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
+    }
+
     use aether_data_contracts::repository::provider_catalog::{
         StoredProviderCatalogKey, StoredProviderCatalogProvider,
     };
@@ -472,7 +485,7 @@ mod tests {
         )
         .expect("key should build");
         key.encrypted_auth_config = Some("encrypted-auth-config".to_string());
-        key.expires_at_unix_secs = Some(120);
+        key.expires_at = Some(ts(120));
 
         assert!(oauth_refresh_candidate(&provider, &key, 120));
     }

@@ -1,4 +1,5 @@
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 
 #[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct StoredProxyNode {
@@ -14,14 +15,14 @@ pub struct StoredProxyNode {
     pub proxy_password: Option<String>,
     pub status: String,
     pub registered_by: Option<String>,
-    pub last_used_at_unix_secs: Option<u64>,
+    pub last_used_at: Option<DateTime<Utc>>,
     pub total_requests: i64,
     pub avg_latency_ms: Option<f64>,
     pub failed_requests: i64,
     pub dns_failures: i64,
     pub stream_errors: i64,
-    pub created_at_unix_ms: Option<u64>,
-    pub updated_at_unix_secs: Option<u64>,
+    pub created_at: Option<DateTime<Utc>>,
+    pub updated_at: Option<DateTime<Utc>>,
 }
 
 impl std::fmt::Debug for StoredProxyNode {
@@ -86,14 +87,14 @@ impl StoredProxyNode {
             proxy_password: None,
             status,
             registered_by: None,
-            last_used_at_unix_secs: None,
+            last_used_at: None,
             total_requests: 0,
             avg_latency_ms: None,
             failed_requests: 0,
             dns_failures: 0,
             stream_errors: 0,
-            created_at_unix_ms: None,
-            updated_at_unix_secs: None,
+            created_at: None,
+            updated_at: None,
         })
     }
 
@@ -101,17 +102,17 @@ impl StoredProxyNode {
         mut self,
         region: Option<String>,
         registered_by: Option<String>,
-        last_used_at_unix_secs: Option<u64>,
+        last_used_at: Option<DateTime<Utc>>,
         avg_latency_ms: Option<f64>,
-        created_at_unix_ms: Option<u64>,
-        updated_at_unix_secs: Option<u64>,
+        created_at: Option<DateTime<Utc>>,
+        updated_at: Option<DateTime<Utc>>,
     ) -> Self {
         self.region = region;
         self.registered_by = registered_by;
-        self.last_used_at_unix_secs = last_used_at_unix_secs;
+        self.last_used_at = last_used_at;
         self.avg_latency_ms = avg_latency_ms;
-        self.created_at_unix_ms = created_at_unix_ms;
-        self.updated_at_unix_secs = updated_at_unix_secs;
+        self.created_at = created_at;
+        self.updated_at = updated_at;
         self
     }
 

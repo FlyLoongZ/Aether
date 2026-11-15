@@ -10,9 +10,9 @@ export interface RoutingGroupRecord {
   sort_order: number
   config_json: RoutingGroupConfig
   version: number
-  created_at: number
-  updated_at: number
-  published_at?: number | null
+  // 后端已把这两列改成 timestamptz，JSON 里是 RFC 3339 字符串，不再是 epoch 数字。
+  created_at: string
+  updated_at: string
 }
 
 export interface RoutingGroupListResponse {
@@ -39,7 +39,6 @@ export interface RoutingGroupUpdateRequest {
   sort_order?: number
   config_json?: RoutingGroupConfig
   version?: number
-  published_at?: number | null
 }
 
 export async function listRoutingGroups(): Promise<RoutingGroupListResponse> {

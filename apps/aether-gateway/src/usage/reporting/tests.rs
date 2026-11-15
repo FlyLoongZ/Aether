@@ -26,6 +26,17 @@ use super::{
 use crate::data::GatewayDataState;
 use crate::AppState;
 
+fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0)
+        .expect("test timestamp should be in range")
+}
+
+/// These fixtures spell request-candidate instants as epoch milliseconds.
+fn ts_ms(ms: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp_millis(ms)
+        .expect("test timestamp should be in range")
+}
+
 fn sample_request_candidate(id: &str, request_id: &str) -> StoredRequestCandidate {
     StoredRequestCandidate::new(
         id.to_string(),
@@ -49,8 +60,8 @@ fn sample_request_candidate(id: &str, request_id: &str) -> StoredRequestCandidat
         None,
         None,
         None,
-        1_700_000_000_000,
-        Some(1_700_000_000_000),
+        ts_ms(1_700_000_000_000),
+        Some(ts_ms(1_700_000_000_000)),
         None,
     )
     .expect("request candidate should build")
@@ -963,8 +974,8 @@ async fn submit_sync_report_deletes_gemini_file_mapping_locally_on_success() {
             "mapping-gemini-files-delete-123".to_string(),
             "files/delete-me".to_string(),
             "key-reporting-tests-123".to_string(),
-            1_700_000_000,
-            1_700_172_800,
+            ts(1_700_000_000),
+            ts(1_700_172_800),
         )
         .expect("gemini file mapping should build");
     mapping.user_id = Some("user-reporting-tests-123".to_string());

@@ -55,9 +55,8 @@ impl GatewayDataState {
                 config_json: serde_json::to_value(RoutingGroupConfig::default())
                     .expect("default routing config should serialize"),
                 version: 1,
-                created_at: 1,
-                updated_at: 1,
-                published_at: Some(1),
+                created_at: chrono::DateTime::<chrono::Utc>::UNIX_EPOCH,
+                updated_at: chrono::DateTime::<chrono::Utc>::UNIX_EPOCH,
             }],
             std::iter::empty::<StoredRoutingGroupBinding>(),
             std::iter::empty::<StoredRoutingGroupVersion>(),
@@ -107,6 +106,8 @@ impl GatewayDataState {
             settlement_writer: None,
             system_config_values: None,
             billing_model_context_cache: Default::default(),
+            referral_risk_empty_fixture: false,
+            wallet_fixture_repository: None,
         }
     }
 }

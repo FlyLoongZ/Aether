@@ -29,8 +29,8 @@ async fn gateway_handles_public_announcements_list_without_proxying_upstream() {
             Some("admin".to_string()),
             None,
             None,
-            1_711_000_100,
-            1_711_000_100,
+            ts(1_711_000_100),
+            ts(1_711_000_100),
         )
         .expect("announcement should build"),
         StoredAnnouncement::new(
@@ -46,8 +46,8 @@ async fn gateway_handles_public_announcements_list_without_proxying_upstream() {
             Some("ops".to_string()),
             None,
             None,
-            1_711_000_000,
-            1_711_000_000,
+            ts(1_711_000_000),
+            ts(1_711_000_000),
         )
         .expect("announcement should build"),
         StoredAnnouncement::new(
@@ -63,8 +63,8 @@ async fn gateway_handles_public_announcements_list_without_proxying_upstream() {
             Some("root".to_string()),
             None,
             None,
-            1_711_000_200,
-            1_711_000_200,
+            ts(1_711_000_200),
+            ts(1_711_000_200),
         )
         .expect("announcement should build"),
     ]));
@@ -131,10 +131,10 @@ async fn gateway_handles_public_active_announcements_without_proxying_upstream()
             false,
             Some("admin-1".to_string()),
             Some("admin".to_string()),
-            Some((now.saturating_sub(60)) as i64),
-            Some((now.saturating_add(3600)) as i64),
-            now as i64,
-            now as i64,
+            Some(ts(now.saturating_sub(60) as i64)),
+            Some(ts(now.saturating_add(3600) as i64)),
+            ts(now as i64),
+            ts(now as i64),
         )
         .expect("announcement should build"),
         StoredAnnouncement::new(
@@ -148,10 +148,10 @@ async fn gateway_handles_public_active_announcements_without_proxying_upstream()
             false,
             Some("admin-2".to_string()),
             Some("ops".to_string()),
-            Some((now.saturating_add(3600)) as i64),
-            Some((now.saturating_add(7200)) as i64),
-            now as i64,
-            now as i64,
+            Some(ts(now.saturating_add(3600) as i64)),
+            Some(ts(now.saturating_add(7200) as i64)),
+            ts(now as i64),
+            ts(now as i64),
         )
         .expect("announcement should build"),
     ]));
@@ -215,10 +215,10 @@ async fn gateway_handles_public_announcement_detail_without_proxying_upstream() 
             false,
             Some("admin-1".to_string()),
             Some("admin".to_string()),
-            Some(now.saturating_sub(60) as i64),
-            Some(now.saturating_add(3600) as i64),
-            1_711_000_000,
-            1_711_000_100,
+            Some(ts(now.saturating_sub(60) as i64)),
+            Some(ts(now.saturating_add(3600) as i64)),
+            ts(1_711_000_000),
+            ts(1_711_000_100),
         )
         .expect("announcement should build"),
     ]));
@@ -276,10 +276,10 @@ async fn gateway_hides_non_public_announcement_details() {
             false,
             Some("admin-private".to_string()),
             Some("admin".to_string()),
-            starts_at,
-            ends_at,
-            now as i64,
-            now as i64,
+            starts_at.map(ts),
+            ends_at.map(ts),
+            ts(now as i64),
+            ts(now as i64),
         )
         .expect("announcement should build")
     })
@@ -377,8 +377,8 @@ async fn gateway_creates_announcement_locally_with_trusted_admin_principal() {
         created.author_id.as_deref(),
         Some(crate::tests::TEST_ADMIN_USER_ID)
     );
-    assert_eq!(created.start_time_unix_secs, Some(1_774_828_800));
-    assert_eq!(created.end_time_unix_secs, Some(1_774_915_200));
+    assert_eq!(created.start_time, Some(ts(1_774_828_800)));
+    assert_eq!(created.end_time, Some(ts(1_774_915_200)));
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
 
     gateway_handle.abort();
@@ -414,8 +414,8 @@ async fn gateway_updates_announcement_locally_with_trusted_admin_principal() {
             Some("admin".to_string()),
             None,
             None,
-            1_711_000_000,
-            1_711_000_100,
+            ts(1_711_000_000),
+            ts(1_711_000_100),
         )
         .expect("announcement should build"),
     ]));
@@ -465,8 +465,8 @@ async fn gateway_updates_announcement_locally_with_trusted_admin_principal() {
     assert_eq!(updated.priority, 99);
     assert!(!updated.is_active);
     assert!(!updated.is_pinned);
-    assert_eq!(updated.start_time_unix_secs, Some(1_774_872_000));
-    assert_eq!(updated.end_time_unix_secs, Some(1_774_958_400));
+    assert_eq!(updated.start_time, Some(ts(1_774_872_000)));
+    assert_eq!(updated.end_time, Some(ts(1_774_958_400)));
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
 
     gateway_handle.abort();
@@ -502,8 +502,8 @@ async fn gateway_deletes_announcement_locally_with_trusted_admin_principal() {
             Some("admin".to_string()),
             None,
             None,
-            1_711_000_000,
-            1_711_000_100,
+            ts(1_711_000_000),
+            ts(1_711_000_100),
         )
         .expect("announcement should build"),
     ]));
@@ -583,8 +583,8 @@ async fn gateway_returns_service_unavailable_for_admin_announcement_writes_witho
             Some("admin".to_string()),
             None,
             None,
-            1_711_000_000,
-            1_711_000_100,
+            ts(1_711_000_000),
+            ts(1_711_000_100),
         )
         .expect("announcement should build"),
     ]));
@@ -692,8 +692,8 @@ async fn gateway_reads_announcement_unread_count_locally_without_proxying_upstre
                 Some("admin".to_string()),
                 None,
                 None,
-                now.timestamp(),
-                now.timestamp(),
+                ts(now.timestamp()),
+                ts(now.timestamp()),
             )
             .expect("announcement should build"),
             StoredAnnouncement::new(
@@ -709,8 +709,8 @@ async fn gateway_reads_announcement_unread_count_locally_without_proxying_upstre
                 Some("admin".to_string()),
                 None,
                 None,
-                now.timestamp(),
-                now.timestamp(),
+                ts(now.timestamp()),
+                ts(now.timestamp()),
             )
             .expect("announcement should build"),
             StoredAnnouncement::new(
@@ -726,8 +726,8 @@ async fn gateway_reads_announcement_unread_count_locally_without_proxying_upstre
                 Some("admin".to_string()),
                 None,
                 None,
-                now.timestamp(),
-                now.timestamp(),
+                ts(now.timestamp()),
+                ts(now.timestamp()),
             )
             .expect("announcement should build"),
         ],
@@ -803,8 +803,8 @@ async fn gateway_lists_required_unread_announcements_locally_without_proxying_up
                 Some("admin".to_string()),
                 None,
                 None,
-                now.timestamp(),
-                now.timestamp(),
+                ts(now.timestamp()),
+                ts(now.timestamp()),
             )
             .expect("announcement should build"),
             StoredAnnouncement::new(
@@ -820,8 +820,8 @@ async fn gateway_lists_required_unread_announcements_locally_without_proxying_up
                 Some("admin".to_string()),
                 None,
                 None,
-                now.timestamp(),
-                now.timestamp(),
+                ts(now.timestamp()),
+                ts(now.timestamp()),
             )
             .expect("announcement should build"),
             StoredAnnouncement::new(
@@ -837,8 +837,8 @@ async fn gateway_lists_required_unread_announcements_locally_without_proxying_up
                 Some("admin".to_string()),
                 None,
                 None,
-                now.timestamp(),
-                now.timestamp(),
+                ts(now.timestamp()),
+                ts(now.timestamp()),
             )
             .expect("announcement should build"),
         ],
@@ -918,8 +918,8 @@ async fn gateway_marks_announcement_read_status_locally_without_proxying_upstrea
             Some("admin".to_string()),
             None,
             None,
-            now.timestamp(),
-            now.timestamp(),
+            ts(now.timestamp()),
+            ts(now.timestamp()),
         )
         .expect("announcement should build"),
     ]));
@@ -1013,8 +1013,8 @@ async fn gateway_marks_all_announcements_read_locally_without_proxying_upstream(
             Some("admin".to_string()),
             None,
             None,
-            now.timestamp(),
-            now.timestamp(),
+            ts(now.timestamp()),
+            ts(now.timestamp()),
         )
         .expect("announcement should build"),
         StoredAnnouncement::new(
@@ -1030,8 +1030,8 @@ async fn gateway_marks_all_announcements_read_locally_without_proxying_upstream(
             Some("admin".to_string()),
             None,
             None,
-            now.timestamp(),
-            now.timestamp(),
+            ts(now.timestamp()),
+            ts(now.timestamp()),
         )
         .expect("announcement should build"),
         StoredAnnouncement::new(
@@ -1047,8 +1047,8 @@ async fn gateway_marks_all_announcements_read_locally_without_proxying_upstream(
             Some("admin".to_string()),
             None,
             None,
-            now.timestamp(),
-            now.timestamp(),
+            ts(now.timestamp()),
+            ts(now.timestamp()),
         )
         .expect("announcement should build"),
     ]));
@@ -1139,8 +1139,8 @@ async fn gateway_handles_announcement_user_routes_with_trailing_slash_locally() 
             Some("admin".to_string()),
             None,
             None,
-            now.timestamp(),
-            now.timestamp(),
+            ts(now.timestamp()),
+            ts(now.timestamp()),
         )
         .expect("announcement should build"),
     ]));
@@ -1298,10 +1298,10 @@ async fn gateway_cannot_mark_future_required_announcement_as_read() {
             true,
             Some("admin-1".to_string()),
             Some("admin".to_string()),
-            Some(starts_at as i64),
+            Some(ts(starts_at as i64)),
             None,
-            now.timestamp(),
-            now.timestamp(),
+            ts(now.timestamp()),
+            ts(now.timestamp()),
         )
         .expect("announcement should build"),
     ]));
@@ -1383,8 +1383,8 @@ async fn gateway_rejects_invalid_nested_announcement_paths_as_local_not_found_wi
             Some("admin".to_string()),
             None,
             None,
-            now.timestamp(),
-            now.timestamp(),
+            ts(now.timestamp()),
+            ts(now.timestamp()),
         )
         .expect("announcement should build"),
     ]));

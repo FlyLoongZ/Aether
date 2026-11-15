@@ -359,7 +359,7 @@ fn merge_codex_reset_credit_detail_metadata(
 
 fn mark_codex_reset_credit_detail_failed(
     codex_metadata: &mut Map<String, Value>,
-    updated_at_unix_secs: u64,
+    updated_at: u64,
     detail_error: impl Into<String>,
 ) {
     let mut reset_credits = codex_metadata
@@ -367,7 +367,7 @@ fn mark_codex_reset_credit_detail_failed(
         .and_then(Value::as_object)
         .cloned()
         .unwrap_or_default();
-    reset_credits.insert("updated_at".to_string(), json!(updated_at_unix_secs));
+    reset_credits.insert("updated_at".to_string(), json!(updated_at));
     reset_credits.insert("detail_source".to_string(), json!("wham_readonly"));
     reset_credits.insert("detail_status".to_string(), json!("failed"));
     reset_credits.insert(
@@ -1079,7 +1079,7 @@ async fn refresh_codex_provider_quota_locally_with_reset_fence(
             .map(|metadata| json!({ "codex": metadata }));
         let mut quota_window_coverage =
             aether_admin::provider::quota::CodexQuotaWindowCoverage::Patch;
-        let (mut oauth_invalid_at_unix_secs, mut oauth_invalid_reason) = (None, None);
+        let (mut oauth_invalid_at, mut oauth_invalid_reason) = (None, None);
         let mut status = "error".to_string();
         let mut message = None::<String>;
         let mut status_code = Some(result.status_code);
@@ -1109,11 +1109,11 @@ async fn refresh_codex_provider_quota_locally_with_reset_fence(
                     metadata_update = Some(json!({
                         "codex": codex_metadata
                     }));
-                    (oauth_invalid_at_unix_secs, oauth_invalid_reason) =
+                    (oauth_invalid_at, oauth_invalid_reason) =
                         quota_refresh_success_invalid_state(&key);
                     status = "success".to_string();
                 } else if metadata_update.is_some() {
-                    (oauth_invalid_at_unix_secs, oauth_invalid_reason) =
+                    (oauth_invalid_at, oauth_invalid_reason) =
                         quota_refresh_success_invalid_state(&key);
                     status = "success".to_string();
                 } else {
@@ -1134,7 +1134,7 @@ async fn refresh_codex_provider_quota_locally_with_reset_fence(
                         codex_structured_invalid_reason(401, err_msg.as_deref()),
                         now_unix_secs,
                     );
-                    oauth_invalid_at_unix_secs = at;
+                    oauth_invalid_at = at;
                     oauth_invalid_reason = reason;
                     status = "auth_invalid".to_string();
                 }
@@ -1174,7 +1174,7 @@ async fn refresh_codex_provider_quota_locally_with_reset_fence(
                             codex_structured_invalid_reason(402, err_msg.as_deref()),
                             now_unix_secs,
                         );
-                        oauth_invalid_at_unix_secs = at;
+                        oauth_invalid_at = at;
                         oauth_invalid_reason = reason;
                         status = "workspace_deactivated".to_string();
                     } else {
@@ -1197,7 +1197,7 @@ async fn refresh_codex_provider_quota_locally_with_reset_fence(
                                 now_unix_secs,
                             )
                         }));
-                        (oauth_invalid_at_unix_secs, oauth_invalid_reason) =
+                        (oauth_invalid_at, oauth_invalid_reason) =
                             quota_refresh_success_invalid_state(&key);
                         status = "quota_exhausted".to_string();
                     }
@@ -1212,7 +1212,7 @@ async fn refresh_codex_provider_quota_locally_with_reset_fence(
                     };
                     let (at, reason) =
                         codex_build_invalid_state(&key, candidate_reason, now_unix_secs);
-                    oauth_invalid_at_unix_secs = at;
+                    oauth_invalid_at = at;
                     oauth_invalid_reason = reason;
                     status = "forbidden".to_string();
                 }
@@ -1226,7 +1226,7 @@ async fn refresh_codex_provider_quota_locally_with_reset_fence(
                 &key.id,
                 expected_credential.encrypted_auth_config.as_str(),
                 metadata_update.as_ref(),
-                oauth_invalid_at_unix_secs,
+                oauth_invalid_at,
                 oauth_invalid_reason.clone(),
                 aether_admin::provider::quota::CodexQuotaMergeContext {
                     observed_at_unix_secs: now_unix_secs,

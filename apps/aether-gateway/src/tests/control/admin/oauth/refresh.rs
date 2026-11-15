@@ -1,6 +1,10 @@
 use super::*;
 use crate::tests::DEV_FERNET_KEY;
 
+fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
+}
+
 #[test]
 fn gateway_revalidates_kiro_device_poll_via_idc_refresh_and_backfills_email() {
     run_admin_oauth_test(
@@ -127,7 +131,7 @@ async fn gateway_revalidates_kiro_device_poll_via_idc_refresh_and_backfills_emai
                 "expires_at_unix_secs": 4_102_444_800u64,
                 "status": "pending",
                 "proxy_node_id": "proxy-node-kiro",
-                "created_at_unix_ms": 1_711_000_000u64,
+                "created_at": 1_711_000_000u64,
                 "key_id": null,
                 "email": null,
                 "replaced": false,
@@ -480,7 +484,7 @@ async fn gateway_imports_codex_access_token_without_refresh_token_as_temporary_a
         .await
         .expect("keys should load");
     let persisted = reloaded.first().expect("persisted key should exist");
-    assert_eq!(persisted.expires_at_unix_secs, Some(2_000_000_000));
+    assert_eq!(persisted.expires_at, Some(ts(2_000_000_000)));
     let decrypted_api_key = decrypt_persisted_provider_api_key(persisted);
     assert_eq!(decrypted_api_key, access_token);
     let decrypted_auth_config = decrypt_persisted_provider_auth_config(persisted);
@@ -571,8 +575,8 @@ async fn gateway_imports_admin_provider_oauth_refresh_token_over_active_expired_
     );
     existing_key.auth_type = "oauth".to_string();
     existing_key.is_active = true;
-    existing_key.expires_at_unix_secs = Some(1);
-    existing_key.oauth_invalid_at_unix_secs = Some(1_700_000_000);
+    existing_key.expires_at = Some(ts(1));
+    existing_key.oauth_invalid_at = Some(ts(1_700_000_000));
     existing_key.oauth_invalid_reason =
         Some("[REFRESH_FAILED] refresh_token 无效、已过期或已撤销，请重新登录授权".to_string());
     existing_key.encrypted_auth_config = Some(
@@ -651,7 +655,7 @@ async fn gateway_imports_admin_provider_oauth_refresh_token_over_active_expired_
         persisted.proxy,
         Some(json!({"node_id": "proxy-node-codex-import", "enabled": true}))
     );
-    assert_eq!(persisted.oauth_invalid_at_unix_secs, None);
+    assert_eq!(persisted.oauth_invalid_at, None);
     assert_eq!(persisted.oauth_invalid_reason, None);
     let decrypted_api_key = decrypt_persisted_provider_api_key(persisted);
     assert_eq!(decrypted_api_key, "imported-expired-codex-access-token");
@@ -1200,7 +1204,7 @@ async fn gateway_marks_lazy_codex_oauth_refresh_failures_as_invalid_impl() {
         "stale-codex-access-token",
     );
     key.auth_type = "oauth".to_string();
-    key.expires_at_unix_secs = Some(1);
+    key.expires_at = Some(ts(1));
     key.encrypted_auth_config = Some(
         encrypt_python_fernet_plaintext(
             DEV_FERNET_KEY,
@@ -1257,7 +1261,7 @@ async fn gateway_marks_lazy_codex_oauth_refresh_failures_as_invalid_impl() {
         .into_iter()
         .next()
         .expect("oauth key should exist");
-    assert!(stored_key.oauth_invalid_at_unix_secs.is_some());
+    assert!(stored_key.oauth_invalid_at.is_some());
     assert_eq!(
         stored_key.oauth_invalid_reason.as_deref(),
         Some("[REFRESH_FAILED] Token 续期失败 (401): refresh_token 已被使用并轮换，请重新登录授权")
@@ -1389,7 +1393,7 @@ async fn gateway_refreshes_admin_provider_oauth_key_locally_with_trusted_admin_p
         "stale-codex-access-token",
     );
     key.auth_type = "oauth".to_string();
-    key.oauth_invalid_at_unix_secs = Some(1_700_000_000);
+    key.oauth_invalid_at = Some(ts(1_700_000_000));
     key.oauth_invalid_reason = Some("[REFRESH_FAILED] stale token".to_string());
     key.status_snapshot = Some(json!({
         "oauth": {
@@ -1519,7 +1523,7 @@ async fn gateway_refreshes_admin_provider_oauth_key_locally_with_trusted_admin_p
     if account_state_recheck_attempted
         && payload["account_state_recheck_error"] == "wham/usage API 返回状态码 401"
     {
-        assert!(stored_key.oauth_invalid_at_unix_secs.is_some());
+        assert!(stored_key.oauth_invalid_at.is_some());
         assert_eq!(
             stored_key.oauth_invalid_reason.as_deref(),
             Some("[OAUTH_EXPIRED] Codex Token 已过期 (401)")
@@ -1527,13 +1531,13 @@ async fn gateway_refreshes_admin_provider_oauth_key_locally_with_trusted_admin_p
     } else if account_state_recheck_attempted
         && payload["account_state_recheck_error"] == "wham/usage API 返回状态码 403"
     {
-        assert!(stored_key.oauth_invalid_at_unix_secs.is_some());
+        assert!(stored_key.oauth_invalid_at.is_some());
         assert!(stored_key
             .oauth_invalid_reason
             .as_deref()
             .is_some_and(|reason| reason.contains("(403)")));
     } else {
-        assert_eq!(stored_key.oauth_invalid_at_unix_secs, None);
+        assert_eq!(stored_key.oauth_invalid_at, None);
         assert_eq!(stored_key.oauth_invalid_reason, None);
     }
 
@@ -1936,7 +1940,7 @@ async fn gateway_marks_manual_oauth_refresh_failures_as_invalid_in_pool_payload_
         "stale-codex-access-token",
     );
     key.auth_type = "oauth".to_string();
-    key.expires_at_unix_secs = Some(4_102_444_800);
+    key.expires_at = Some(ts(4_102_444_800));
     key.status_snapshot = Some(json!({
         "oauth": {
             "code": "valid",
@@ -2134,7 +2138,7 @@ async fn gateway_auto_removes_manual_oauth_refresh_failure_after_access_token_ex
         "expired-codex-access-token",
     );
     key.auth_type = "oauth".to_string();
-    key.expires_at_unix_secs = Some(1);
+    key.expires_at = Some(ts(1));
     key.encrypted_auth_config = Some(
         encrypt_python_fernet_plaintext(
             DEV_FERNET_KEY,

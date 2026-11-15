@@ -3,9 +3,9 @@ use super::super::shared::{
     build_admin_wallets_bad_request_response, resolve_admin_wallet_owner_summary,
 };
 use crate::handlers::admin::request::{AdminAppState, AdminRequestContext};
-use crate::handlers::admin::shared::unix_secs_to_rfc3339;
 use crate::GatewayError;
-use aether_data_contracts::repository::wallet::{stored_timestamp_unix_secs, WalletLookupKey};
+use aether_contracts::{rfc3339_utc, rfc3339_utc_opt};
+use aether_data_contracts::repository::wallet::WalletLookupKey;
 use axum::{
     body::Body,
     http::StatusCode,
@@ -49,12 +49,10 @@ pub(in super::super) async fn build_admin_wallet_linked_record_response(
         let obj = payload
             .as_object_mut()
             .expect("wallet refund serializes as object");
-        for key in [
-            "created_at_unix_ms",
-            "updated_at_unix_secs",
-            "processed_at_unix_secs",
-            "completed_at_unix_secs",
-        ] {
+        // The record serializes its instants as RFC 3339 with chrono's default
+        // offset spelling, so drop them and re-render through the canonical
+        // `Z` formatter like every other wallet payload.
+        for key in ["created_at", "updated_at", "processed_at", "completed_at"] {
             obj.remove(key);
         }
         obj.insert("owner_type".into(), json!(owner.owner_type));
@@ -66,23 +64,15 @@ pub(in super::super) async fn build_admin_wallet_linked_record_response(
                 refund.payout_proof.as_ref()
             )),
         );
-        obj.insert(
-            "created_at".into(),
-            json!(unix_secs_to_rfc3339(stored_timestamp_unix_secs(
-                refund.created_at_unix_ms
-            ))),
-        );
-        obj.insert(
-            "updated_at".into(),
-            json!(unix_secs_to_rfc3339(refund.updated_at_unix_secs)),
-        );
+        obj.insert("created_at".into(), json!(rfc3339_utc(refund.created_at)));
+        obj.insert("updated_at".into(), json!(rfc3339_utc(refund.updated_at)));
         obj.insert(
             "processed_at".into(),
-            json!(refund.processed_at_unix_secs.and_then(unix_secs_to_rfc3339)),
+            json!(rfc3339_utc_opt(refund.processed_at)),
         );
         obj.insert(
             "completed_at".into(),
-            json!(refund.completed_at_unix_secs.and_then(unix_secs_to_rfc3339)),
+            json!(rfc3339_utc_opt(refund.completed_at)),
         );
         return Ok(Json(json!({"refund":payload})).into_response());
     }
@@ -98,16 +88,13 @@ pub(in super::super) async fn build_admin_wallet_linked_record_response(
     let obj = payload
         .as_object_mut()
         .expect("wallet transaction serializes as object");
-    obj.remove("created_at_unix_ms");
+    obj.remove("created_at");
     obj.insert("owner_type".into(), json!(owner.owner_type));
     obj.insert("owner_name".into(), json!(owner.owner_name));
     obj.insert("wallet_status".into(), json!(wallet.status));
     obj.insert(
         "created_at".into(),
-        json!(transaction
-            .created_at_unix_ms
-            .map(stored_timestamp_unix_secs)
-            .and_then(unix_secs_to_rfc3339)),
+        json!(rfc3339_utc_opt(transaction.created_at)),
     );
     Ok(Json(json!({"transaction":payload})).into_response())
 }

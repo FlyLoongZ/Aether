@@ -107,15 +107,6 @@ fn i64_from_u64(value: u64, field_name: &str) -> Result<i64, DataLayerError> {
         .map_err(|_| DataLayerError::InvalidInput(format!("{field_name} exceeds i64 range")))
 }
 
-fn optional_i64_from_u64(
-    value: Option<u64>,
-    field_name: &str,
-) -> Result<Option<i64>, DataLayerError> {
-    value
-        .map(|value| i64_from_u64(value, field_name))
-        .transpose()
-}
-
 fn u64_from_i64(value: i64) -> u64 {
     value.max(0) as u64
 }

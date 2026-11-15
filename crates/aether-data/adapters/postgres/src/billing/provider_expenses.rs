@@ -3,7 +3,7 @@ use crate::error::SqlxResultExt;
 use aether_data_contracts::{repository::billing::*, DataLayerError};
 use sqlx::Row;
 
-const SELECT_FIELDS: &str = "id, client_request_id, provider_id, provider_name, kind, amount::text AS amount, currency, (EXTRACT(EPOCH FROM paid_at)*1000)::bigint AS paid_ms, (EXTRACT(EPOCH FROM period_start)*1000)::bigint AS period_start_ms, (EXTRACT(EPOCH FROM period_end)*1000)::bigint AS period_end_ms, note, external_reference, created_by, (EXTRACT(EPOCH FROM created_at)*1000)::bigint AS created_ms, (EXTRACT(EPOCH FROM voided_at)*1000)::bigint AS voided_ms, voided_by";
+const SELECT_FIELDS: &str = "id, client_request_id, provider_id, provider_name, kind, amount::text AS amount, currency, paid_at, period_start, period_end, note, external_reference, created_by, created_at, voided_at, voided_by";
 fn row_record(row: &sqlx::postgres::PgRow) -> Result<ProviderExpenseRecord, DataLayerError> {
     Ok(ProviderExpenseRecord {
         id: row.try_get("id").map_postgres_err()?,
@@ -14,28 +14,21 @@ fn row_record(row: &sqlx::postgres::PgRow) -> Result<ProviderExpenseRecord, Data
             kind: row.try_get("kind").map_postgres_err()?,
             amount: row.try_get("amount").map_postgres_err()?,
             currency: row.try_get("currency").map_postgres_err()?,
-            paid_at_unix_ms: row.try_get::<i64, _>("paid_ms").map_postgres_err()? as u64,
-            period_start_unix_ms: row
-                .try_get::<Option<i64>, _>("period_start_ms")
-                .map_postgres_err()?
-                .map(|v| v as u64),
-            period_end_unix_ms: row
-                .try_get::<Option<i64>, _>("period_end_ms")
-                .map_postgres_err()?
-                .map(|v| v as u64),
+            paid_at: row.try_get("paid_at").map_postgres_err()?,
+            period_start: row.try_get("period_start").map_postgres_err()?,
+            period_end: row.try_get("period_end").map_postgres_err()?,
             note: row.try_get("note").map_postgres_err()?,
             external_reference: row.try_get("external_reference").map_postgres_err()?,
             created_by: row.try_get("created_by").map_postgres_err()?,
         },
-        created_at_unix_ms: row.try_get::<i64, _>("created_ms").map_postgres_err()? as u64,
-        voided_at_unix_ms: row
-            .try_get::<Option<i64>, _>("voided_ms")
-            .map_postgres_err()?
-            .map(|v| v as u64),
+        created_at: row.try_get("created_at").map_postgres_err()?,
+        voided_at: row.try_get("voided_at").map_postgres_err()?,
         voided_by: row.try_get("voided_by").map_postgres_err()?,
     })
 }
-fn datetime(ms: u64) -> chrono::DateTime<chrono::Utc> {
+/// The list query carries its window as epoch milliseconds because that is what
+/// the HTTP surface receives; the column it filters on is an instant.
+fn query_bound_instant(ms: u64) -> chrono::DateTime<chrono::Utc> {
     chrono::DateTime::from_timestamp_millis(ms as i64).expect("validated expense timestamp")
 }
 impl SqlxBillingReadRepository {
@@ -49,8 +42,8 @@ impl SqlxBillingReadRepository {
             .execute(&mut *tx)
             .await
             .map_postgres_err()?;
-        let from = datetime(query.from_unix_ms);
-        let to = datetime(query.to_unix_ms);
+        let from = query_bound_instant(query.from_unix_ms);
+        let to = query_bound_instant(query.to_unix_ms);
         let totals = sqlx::query(r#"
             SELECT currency, sum(amount)::text AS amount,
                 COALESCE(sum(amount) FILTER (WHERE kind='recharge'),0)::text AS recharge_amount,
@@ -149,9 +142,9 @@ impl SqlxBillingReadRepository {
         .bind(&input.kind)
         .bind(&input.amount)
         .bind(&input.currency)
-        .bind(datetime(input.paid_at_unix_ms))
-        .bind(input.period_start_unix_ms.map(datetime))
-        .bind(input.period_end_unix_ms.map(datetime))
+        .bind(input.paid_at)
+        .bind(input.period_start)
+        .bind(input.period_end)
         .bind(&input.note)
         .bind(&input.external_reference)
         .bind(&input.created_by)

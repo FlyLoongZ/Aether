@@ -1401,7 +1401,7 @@ pub(super) async fn handle_dashboard_recent_requests_get(
                 "user": username,
                 "model": dashboard_non_empty_value(&item.model, "N/A"),
                 "tokens": item.total_tokens,
-                "time": dashboard_format_time_hhmm(item.created_at_unix_ms),
+                "time": dashboard_format_time_hhmm(item.created_at),
                 "is_stream": item.is_stream,
             })
         })
@@ -1598,10 +1598,8 @@ fn dashboard_non_empty_value(value: &str, default: &str) -> String {
     }
 }
 
-fn dashboard_format_time_hhmm(unix_secs: u64) -> Option<String> {
-    let timestamp = i64::try_from(unix_secs).ok()?;
-    let datetime = chrono::DateTime::<chrono::Utc>::from_timestamp(timestamp, 0)?;
-    Some(datetime.format("%H:%M").to_string())
+fn dashboard_format_time_hhmm(created_at: chrono::DateTime<chrono::Utc>) -> Option<String> {
+    Some(created_at.format("%H:%M").to_string())
 }
 
 #[cfg(test)]

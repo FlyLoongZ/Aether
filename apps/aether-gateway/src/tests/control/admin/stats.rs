@@ -5,6 +5,11 @@ use aether_data_contracts::repository::auth::{
     AuthApiKeyExportSummary, AuthApiKeyLookupKey, AuthApiKeyReadRepository,
     StandaloneApiKeyExportListQuery, StoredAuthApiKeyExportRecord, StoredAuthApiKeySnapshot,
 };
+
+fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
+}
+
 use aether_data_contracts::repository::usage::StoredRequestUsageAudit;
 use aether_data_contracts::repository::users::{
     StoredUserAuthRecord, StoredUserSummary, UpsertUserGroupRecord, UserReadRepository,
@@ -48,7 +53,7 @@ fn sample_usage_row(
     output_tokens: i32,
     total_cost_usd: f64,
     actual_total_cost_usd: f64,
-    created_at_unix_ms: i64,
+    created_at: i64,
 ) -> StoredRequestUsageAudit {
     StoredRequestUsageAudit::new(
         id.to_string(),
@@ -84,9 +89,9 @@ fn sample_usage_row(
         Some(120),
         "completed".to_string(),
         "settled".to_string(),
-        created_at_unix_ms,
-        created_at_unix_ms + 1,
-        Some(created_at_unix_ms + 2),
+        ts(created_at),
+        ts(created_at + 1),
+        Some(ts(created_at + 2)),
     )
     .expect("usage row should build")
 }
@@ -255,16 +260,16 @@ async fn gateway_handles_admin_stats_provider_quota_usage_locally_with_trusted_a
                 Some(100.0),
                 Some(25.0),
                 Some(1),
-                Some(1_711_000_000),
-                Some(4_102_444_800),
+                Some(ts(1_711_000_000)),
+                Some(ts(4_102_444_800)),
             ),
             sample_provider("provider-anthropic", "anthropic", 20).with_billing_fields(
                 Some("monthly_quota".to_string()),
                 Some(50.0),
                 Some(40.0),
                 Some(1),
-                Some(1_711_000_000),
-                Some(4_102_444_800),
+                Some(ts(1_711_000_000)),
+                Some(ts(4_102_444_800)),
             ),
         ],
         vec![],

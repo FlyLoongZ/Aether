@@ -1,9 +1,9 @@
 use crate::handlers::admin::provider::shared::support::{
-    normalize_provider_billing_type, parse_optional_rfc3339_unix_secs,
+    normalize_provider_billing_type, parse_optional_rfc3339_instant,
 };
 use crate::handlers::admin::request::AdminAppState;
-use crate::handlers::admin::shared::unix_secs_to_rfc3339;
 use crate::GatewayError;
+use aether_contracts::rfc3339_utc_opt;
 use axum::{
     body::Body,
     http,
@@ -103,8 +103,8 @@ pub(crate) async fn build_provider_strategy_update_billing_response(
             .into_response());
     }
 
-    let quota_last_reset_at_unix_secs = match payload.quota_last_reset_at.as_deref() {
-        Some(value) => match parse_optional_rfc3339_unix_secs(value, "quota_last_reset_at") {
+    let quota_last_reset_at = match payload.quota_last_reset_at.as_deref() {
+        Some(value) => match parse_optional_rfc3339_instant(value, "quota_last_reset_at") {
             Ok(value) => Some(value),
             Err(message) => {
                 return Ok((
@@ -114,10 +114,10 @@ pub(crate) async fn build_provider_strategy_update_billing_response(
                     .into_response());
             }
         },
-        None => existing.quota_last_reset_at_unix_secs,
+        None => existing.quota_last_reset_at,
     };
-    let quota_expires_at_unix_secs = match payload.quota_expires_at.as_deref() {
-        Some(value) => match parse_optional_rfc3339_unix_secs(value, "quota_expires_at") {
+    let quota_expires_at = match payload.quota_expires_at.as_deref() {
+        Some(value) => match parse_optional_rfc3339_instant(value, "quota_expires_at") {
             Ok(value) => Some(value),
             Err(message) => {
                 return Ok((
@@ -127,14 +127,17 @@ pub(crate) async fn build_provider_strategy_update_billing_response(
                     .into_response());
             }
         },
-        None => existing.quota_expires_at_unix_secs,
+        None => existing.quota_expires_at,
     };
 
-    let synced_monthly_used_usd = match quota_last_reset_at_unix_secs {
-        Some(quota_last_reset_at_unix_secs) if state.has_usage_data_reader() => Some(
+    let synced_monthly_used_usd = match quota_last_reset_at {
+        Some(quota_last_reset_at) if state.has_usage_data_reader() => Some(
             state
                 .app()
-                .summarize_provider_usage_since(&provider_id, quota_last_reset_at_unix_secs)
+                .summarize_provider_usage_since(
+                    &provider_id,
+                    u64::try_from(quota_last_reset_at.timestamp()).unwrap_or(0),
+                )
                 .await?
                 .total_cost_usd,
         ),
@@ -149,8 +152,8 @@ pub(crate) async fn build_provider_strategy_update_billing_response(
             payload.monthly_quota_usd,
             synced_monthly_used_usd,
             Some(payload.quota_reset_day),
-            quota_last_reset_at_unix_secs,
-            quota_expires_at_unix_secs,
+            quota_last_reset_at,
+            quota_expires_at,
         )
         .with_routing_fields(payload.provider_priority);
     let Some(updated) = state
@@ -217,7 +220,7 @@ pub(crate) async fn build_provider_strategy_stats_response(
             "monthly_quota_usd": provider.monthly_quota_usd,
             "monthly_used_usd": monthly_used_usd,
             "quota_remaining_usd": quota_remaining_usd,
-            "quota_expires_at": provider.quota_expires_at_unix_secs.and_then(unix_secs_to_rfc3339),
+            "quota_expires_at": rfc3339_utc_opt(provider.quota_expires_at),
         },
         "usage_stats": {
             "total_requests": summary.total_requests,

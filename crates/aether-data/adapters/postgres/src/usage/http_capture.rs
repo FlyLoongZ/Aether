@@ -1,24 +1,20 @@
 //! HTTP capture storage: `usage_http_headers` and `usage_http_bodies`.
 //!
-//! Both tables hold one row per request and are append-only. Retention is a
-//! plain `DELETE ... WHERE created_at < cutoff` on their own timestamp, so a
-//! swept row leaves the predicate behind instead of coming back on the next
-//! pass. Nothing here ever clears a column to retire data.
+//! Both tables hold one row per request and are append-only. Retention is a plain
+//! `DELETE ... WHERE created_at < cutoff` on their own timestamp, so a swept row leaves the
+//! predicate behind instead of coming back on the next pass. Nothing here clears a column to
+//! retire data.
 //!
-//! A row holds the exchange the accounting row describes: the client pair and
-//! the upstream pair. The retry trail is deliberately absent -- which candidates
-//! were tried, in what order and how each one ended is what
-//! `request_candidates` records, and it already carries each attempt's status,
-//! error and latency. Storing the payloads of abandoned attempts here would
-//! multiply the body bytes for data no view has ever shown.
+//! A row holds the exchange the accounting row describes: the client pair and the upstream pair.
+//! The retry trail is deliberately absent, because `request_candidates` already records which
+//! candidates were tried, in what order and how each one ended. Storing the payloads of abandoned
+//! attempts here would multiply the body bytes for data no view shows.
 //!
-//! Only the write that carries a payload creates a row: `EXCLUDED` wins where
-//! it has a value and the stored one survives otherwise, so a lifecycle write
-//! that knows just one side cannot blank the other -- except where that same
-//! write marks a side as withdrawn, which clears the stored bytes in the same
-//! statement. A write that only withdraws bodies edits the existing row
-//! instead, because creating an all-NULL row here
-//! would keep it in the table for its whole retention window.
+//! Only the write that carries a payload creates a row: `EXCLUDED` wins where it has a value and
+//! the stored one survives otherwise, so a lifecycle write that knows just one side cannot blank
+//! the other, except where that same write marks a side as withdrawn, which clears the stored
+//! bytes in the same statement. A write that only withdraws bodies edits the existing row
+//! instead, because an all-NULL row would keep it in the table for its whole retention window.
 
 use aether_data_contracts::DataLayerError;
 use sqlx::{Postgres, QueryBuilder};
@@ -54,16 +50,14 @@ ON CONFLICT (request_id) DO UPDATE SET
 
 /// The payload and its encoding are written in the same statement: the CHECK
 /// constraint refuses a row where only one of the pair arrived, so keeping them
-/// together here is what makes the constraint a bug detector rather than a
-/// runtime surprise.
+/// together here makes the constraint a bug detector rather than a runtime surprise.
 ///
-/// `$14`..`$17` are the write's withdrawals. They only matter in the `DO
-/// UPDATE` arm, where a side marked as withdrawn must not let `COALESCE`
-/// resurrect the bytes an earlier write had stored -- the same statement can
-/// carry a payload for one side and a withdrawal for another, and both have to
-/// land together. A withdrawn side also drops its truncation flag: the flag
-/// only describes stored bytes, and the pair constraint refuses a `true` next
-/// to a `NULL` payload.
+/// `$14`..`$17` are the write's withdrawals. They only matter in the `DO UPDATE` arm, where a
+/// side marked as withdrawn must not let `COALESCE` resurrect the bytes an earlier write
+/// stored; the same statement can carry a payload for one side and a withdrawal for another,
+/// and both have to land together. A withdrawn side also drops its truncation flag, because the
+/// flag only describes stored bytes and the pair constraint refuses a `true` next to a `NULL`
+/// payload.
 const UPSERT_BODIES_SQL: &str = r#"
 INSERT INTO usage_http_bodies (
   request_id,
@@ -192,11 +186,10 @@ pub(super) struct UsageHttpCapture<'a> {
     pub provider_request_headers: Option<&'a str>,
     pub provider_response_headers: Option<&'a str>,
     pub bodies: [&'a PreparedUsageBodyStorage; 4],
-    /// The request's last write time, in whole seconds. A body file is written
-    /// under the day of the event that produced it, and the last event is the
-    /// one that rewrites every side, so this is the day the authoritative copy
-    /// lives in — and therefore the only day a stale file can be in.
-    pub updated_at_unix_secs: Option<u64>,
+    /// The request's last write time. Body files are stored under the day of the
+    /// event that produced them, so a request whose events span two days can
+    /// leave a file behind on an earlier day; retention scans this day only.
+    pub updated_at: Option<chrono::DateTime<chrono::Utc>>,
 }
 
 impl UsageHttpCapture<'_> {
@@ -215,13 +208,11 @@ impl UsageHttpCapture<'_> {
     }
 
     /// The sides this write withdraws instead of capturing, in
-    /// `[client_request, client_response, provider_request, provider_response]`
-    /// order.
+    /// `[client_request, client_response, provider_request, provider_response]` order.
     ///
-    /// The withdrawal decision rides with the side itself: a side marked as
-    /// withdrawn must not let `COALESCE` resurrect the bytes an earlier write
-    /// had stored, and the same statement can carry a payload for one side and
-    /// a withdrawal for another, so both have to land together.
+    /// A side marked as withdrawn must not let `COALESCE` resurrect the bytes an
+    /// earlier write stored, and the same statement can carry a payload for one side
+    /// and a withdrawal for another, so both have to land together.
     fn withdrawals(&self) -> [bool; 4] {
         std::array::from_fn(|index| self.bodies[index].withdrawn || self.bodies[index].file)
     }
@@ -287,20 +278,17 @@ pub(super) async fn sync_usage_http_capture_in_tx(
             .map_err(postgres_error)?;
     }
 
-    // A side that is no longer file-backed must not leave a stale file behind:
-    // the read path routes by the ledger, but the old bytes would still occupy
-    // space until retention. File-backed sides keep the file just written, and
-    // silent sides keep whatever an earlier write stored. The files themselves
-    // are deleted by the caller once this transaction commits.
+    // A side that is no longer file-backed must not leave a stale file behind: the
+    // read path routes by the ledger, but the old bytes would still occupy space
+    // until retention. File-backed sides keep the file just written, and silent sides
+    // keep whatever an earlier write stored. The files themselves are deleted by the
+    // caller once this transaction commits.
     //
-    // Reads route by `updated_at`'s day, so that is the only directory a stale
-    // file can be in; widening it to `created_at` would delete a path that
-    // never held this request's bytes.
+    // Reads route by `updated_at`'s day, so that is the only directory a stale file
+    // can be in; widening it to `created_at` would delete a path that never held this
+    // request's bytes.
     let mut deletions = Vec::new();
-    if let Some(day) = capture
-        .updated_at_unix_secs
-        .and_then(aether_body_store::day_from_unix_secs)
-    {
+    if let Some(day) = capture.updated_at.map(aether_body_store::day_from_datetime) {
         for (index, side) in [
             aether_data_contracts::repository::usage::UsageBodyField::RequestBody,
             aether_data_contracts::repository::usage::UsageBodyField::ClientResponseBody,

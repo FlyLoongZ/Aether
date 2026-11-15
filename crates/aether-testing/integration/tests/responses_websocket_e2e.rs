@@ -1,13 +1,12 @@
 //! Responses WebSocket end-to-end coverage.
 //!
-//! Every test starts a protocol-aware mock upstream, seeds a throwaway PostgreSQL
-//! store, mounts the real gateway router, and drives the public
-//! `/v1/responses` WebSocket the way a client would.
+//! Every test starts a protocol-aware mock upstream, seeds a throwaway PostgreSQL store,
+//! mounts the real gateway router, and drives the public `/v1/responses` WebSocket the way
+//! a client would.
 //!
-//! The assertions deliberately reach back into the database. A turn settles its
-//! billing row from a task that outlives the relay loop, so a client that saw
-//! `response.completed` is not evidence that the turn was ever accounted for —
-//! only the row is.
+//! The assertions deliberately reach back into the database. A turn settles its billing row
+//! from a task that outlives the relay loop, so a client that saw `response.completed` is
+//! not evidence that the turn was accounted for; only the row is.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -444,16 +443,14 @@ async fn disabling_the_downstream_key_is_enforced_on_the_next_turn_of_the_same_s
 
 /// Immediate cancellation voids token billing before the provider completes.
 ///
-/// This is the path with no protocol event to announce it: the relay loop owns
-/// the turn, and losing the client is an exit the upstream never reports.
+/// This is the path with no protocol event to announce it: the relay loop owns the turn,
+/// and losing the client is an exit the upstream never reports.
 ///
-/// The mirror case — the provider *did* reach a terminal event and only the last
-/// hop to the client failed — is billed instead. That one cannot be pinned here:
-/// it depends on the relay loop's `select!` observing the upstream terminal frame
-/// before it observes the closed client socket, which is a race by construction.
-/// It is covered deterministically by the relay-level unit tests
-/// `a_provider_terminal_that_reaches_a_closed_client_socket_is_still_billed` and
-/// `a_closed_client_socket_before_any_terminal_still_voids_the_bill`.
+/// The mirror case, where the provider did reach a terminal event and only the last hop to
+/// the client failed, is billed instead. It cannot be pinned here because it depends on the
+/// relay loop's `select!` observing the upstream terminal frame before the closed client
+/// socket, which is a race by construction; the relay-level unit tests cover it
+/// deterministically.
 #[tokio::test]
 async fn client_disconnect_before_any_provider_output_settles_a_void_row() -> Result<(), BoxError> {
     let harness = Harness::start_configured(
@@ -596,14 +593,11 @@ async fn upstream_drop_mid_turn_reports_an_error_and_settles_the_usage_row() -> 
 
 /// 供应商配额耗尽后的透明重试：客户端不该看到 429，两个 attempt 都要结算。
 ///
-/// 第一个 attempt 拿到 Codex 的 `usage_limit_reached`，网关换到第二把 key 重开一条
-/// 上游连接重放同一个 `response.create`。C6 之前，重试的规划发生在旧 attempt 结算
-/// 之前：规划读到的是旧 attempt 还没投射的 health / adaptive / pool 状态，而且旧
-/// attempt 的 pool key lease 还被它自己占着。
+/// 第一个 attempt 拿到 Codex 的 `usage_limit_reached`，网关换到第二把 key，重开一条上游
+/// 连接，重放同一个 `response.create`。
 ///
-/// 顺序本身在这里无法确定性断言（结算与规划都在同一个任务里、DB 里看不到先后），
-/// 由 lifecycle 的单测确定性覆盖；这个用例保证整条路径真的能跑通，并且两个
-/// attempt 都留下了终态记账行。
+/// 结算与规划都在同一个任务里，数据库里看不到先后，所以顺序由 lifecycle 的单测确定性
+/// 覆盖。这个用例保证整条路径能跑通，并且两个 attempt 都留下终态记账行。
 #[tokio::test]
 async fn provider_quota_exhaustion_transparently_retries_onto_another_key() -> Result<(), BoxError>
 {
@@ -941,7 +935,7 @@ impl Harness {
                     UpdateRoutingGroupRecord {
                         config_json: Some(group.config_json),
                         version: Some(group.version + 1),
-                        updated_at: group.updated_at + 1,
+                        updated_at: group.updated_at + chrono::Duration::seconds(1),
                         ..Default::default()
                     },
                 )

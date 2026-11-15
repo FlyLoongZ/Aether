@@ -11,7 +11,6 @@ use axum::{
 };
 use serde_json::json;
 use std::collections::BTreeSet;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 const MAX_ADMIN_PROVIDER_MODEL_BATCH_ITEMS: usize = 100;
 
@@ -147,18 +146,12 @@ pub(super) async fn maybe_handle(
             };
             created.push(model);
         }
-        let now_unix_secs = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .ok()
-            .map(|duration| duration.as_secs())
-            .unwrap_or(0);
+        let now = chrono::Utc::now();
         return Ok(Some(
             Json(serde_json::Value::Array(
                 created
                     .iter()
-                    .map(|model| {
-                        build_admin_provider_model_response(&provider, model, now_unix_secs)
-                    })
+                    .map(|model| build_admin_provider_model_response(&provider, model, now))
                     .collect(),
             ))
             .into_response(),

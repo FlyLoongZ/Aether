@@ -39,7 +39,7 @@ pub(super) async fn maybe_handle(
     else {
         return Ok(Some(not_found_response(format!("Key {key_id} 不存在"))));
     };
-    let has_invalid_marker = key.oauth_invalid_at_unix_secs.is_some()
+    let has_invalid_marker = key.oauth_invalid_at.is_some()
         || key
             .oauth_invalid_reason
             .as_deref()

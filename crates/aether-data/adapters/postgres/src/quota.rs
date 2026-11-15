@@ -17,10 +17,8 @@ fn quota_snapshot_select() -> SelectQuery<'static> {
         SelectColumn::expr("CAST(COALESCE(monthly_used_usd, 0) AS DOUBLE PRECISION)")
             .alias("monthly_used_usd"),
         SelectColumn::expr("quota_reset_day"),
-        SelectColumn::expr("CAST(EXTRACT(EPOCH FROM quota_last_reset_at) AS BIGINT)")
-            .alias("quota_last_reset_at_unix_secs"),
-        SelectColumn::expr("CAST(EXTRACT(EPOCH FROM quota_expires_at) AS BIGINT)")
-            .alias("quota_expires_at_unix_secs"),
+        SelectColumn::expr("quota_last_reset_at"),
+        SelectColumn::expr("quota_expires_at"),
         SelectColumn::expr("is_active"),
     ])
 }
@@ -113,10 +111,8 @@ fn map_row(row: &sqlx::postgres::PgRow) -> Result<StoredProviderQuotaSnapshot, D
         row.try_get("monthly_quota_usd").map_postgres_err()?,
         row.try_get("monthly_used_usd").map_postgres_err()?,
         row.try_get("quota_reset_day").map_postgres_err()?,
-        row.try_get("quota_last_reset_at_unix_secs")
-            .map_postgres_err()?,
-        row.try_get("quota_expires_at_unix_secs")
-            .map_postgres_err()?,
+        row.try_get("quota_last_reset_at").map_postgres_err()?,
+        row.try_get("quota_expires_at").map_postgres_err()?,
         row.try_get("is_active").map_postgres_err()?,
     )
 }

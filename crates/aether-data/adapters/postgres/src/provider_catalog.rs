@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 use futures_util::TryStreamExt;
 use sqlx::{
     postgres::{PgArguments, PgRow},
@@ -38,8 +39,8 @@ SELECT
   CAST(monthly_quota_usd AS DOUBLE PRECISION) AS monthly_quota_usd,
   CAST(monthly_used_usd AS DOUBLE PRECISION) AS monthly_used_usd,
   quota_reset_day,
-  CAST(EXTRACT(EPOCH FROM quota_last_reset_at) AS BIGINT) AS quota_last_reset_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM quota_expires_at) AS BIGINT) AS quota_expires_at_unix_secs,
+  quota_last_reset_at,
+  quota_expires_at,
   provider_priority,
   is_active,
   keep_priority_on_conversion,
@@ -50,8 +51,8 @@ SELECT
   request_timeout,
   stream_first_byte_timeout,
   config,
-  EXTRACT(EPOCH FROM created_at)::bigint AS created_at_unix_ms,
-  EXTRACT(EPOCH FROM updated_at)::bigint AS updated_at_unix_secs
+  created_at,
+  updated_at
 FROM providers
 WHERE id IN (
 "#;
@@ -73,8 +74,8 @@ SELECT
   config,
   format_acceptance_config,
   proxy,
-  EXTRACT(EPOCH FROM created_at)::bigint AS created_at_unix_ms,
-  EXTRACT(EPOCH FROM updated_at)::bigint AS updated_at_unix_secs
+  created_at,
+  updated_at
 FROM provider_endpoints
 WHERE id IN (
 "#;
@@ -95,8 +96,8 @@ SELECT
   config,
   format_acceptance_config,
   proxy,
-  EXTRACT(EPOCH FROM created_at)::bigint AS created_at_unix_ms,
-  EXTRACT(EPOCH FROM updated_at)::bigint AS updated_at_unix_secs
+  created_at,
+  updated_at
 FROM provider_endpoints
 WHERE id IN (
 "#;
@@ -118,8 +119,8 @@ SELECT
   config,
   format_acceptance_config,
   proxy,
-  EXTRACT(EPOCH FROM created_at)::bigint AS created_at_unix_ms,
-  EXTRACT(EPOCH FROM updated_at)::bigint AS updated_at_unix_secs
+  created_at,
+  updated_at
 FROM provider_endpoints
 WHERE provider_id IN (
 "#;
@@ -140,8 +141,8 @@ SELECT
   config,
   format_acceptance_config,
   proxy,
-  EXTRACT(EPOCH FROM created_at)::bigint AS created_at_unix_ms,
-  EXTRACT(EPOCH FROM updated_at)::bigint AS updated_at_unix_secs
+  created_at,
+  updated_at
 FROM provider_endpoints
 WHERE provider_id IN (
 "#;
@@ -164,7 +165,7 @@ SELECT
   rate_multipliers,
   global_priority_by_format,
   allowed_models,
-  EXTRACT(EPOCH FROM expires_at)::bigint AS expires_at_unix_secs,
+  expires_at,
   cache_ttl_minutes,
   max_probe_interval_minutes,
   proxy,
@@ -174,11 +175,11 @@ SELECT
   learned_rpm_limit,
   concurrent_429_count,
   rpm_429_count,
-  EXTRACT(EPOCH FROM last_429_at)::bigint AS last_429_at_unix_secs,
+  last_429_at,
   last_429_type,
   adjustment_history,
   utilization_samples,
-  EXTRACT(EPOCH FROM last_probe_increase_at)::bigint AS last_probe_increase_at_unix_secs,
+  last_probe_increase_at,
   last_rpm_peak,
   request_count,
   total_tokens,
@@ -186,19 +187,19 @@ SELECT
   success_count,
   error_count,
   total_response_time_ms,
-  EXTRACT(EPOCH FROM last_used_at)::bigint AS last_used_at_unix_secs,
+  last_used_at,
   auto_fetch_models,
-  EXTRACT(EPOCH FROM last_models_fetch_at)::bigint AS last_models_fetch_at_unix_secs,
+  last_models_fetch_at,
   last_models_fetch_error,
   locked_models,
   model_include_patterns,
   model_exclude_patterns,
   upstream_metadata,
-  EXTRACT(EPOCH FROM oauth_invalid_at)::bigint AS oauth_invalid_at_unix_secs,
+  oauth_invalid_at,
   oauth_invalid_reason,
   status_snapshot,
-  EXTRACT(EPOCH FROM created_at)::bigint AS created_at_unix_ms,
-  EXTRACT(EPOCH FROM updated_at)::bigint AS updated_at_unix_secs,
+  created_at,
+  updated_at,
   health_by_format,
   circuit_breaker_by_format
 FROM provider_api_keys
@@ -223,7 +224,7 @@ SELECT
   rate_multipliers,
   global_priority_by_format,
   allowed_models,
-  EXTRACT(EPOCH FROM expires_at)::bigint AS expires_at_unix_secs,
+  expires_at,
   cache_ttl_minutes,
   max_probe_interval_minutes,
   proxy,
@@ -233,11 +234,11 @@ SELECT
   learned_rpm_limit,
   concurrent_429_count,
   rpm_429_count,
-  EXTRACT(EPOCH FROM last_429_at)::bigint AS last_429_at_unix_secs,
+  last_429_at,
   last_429_type,
   adjustment_history,
   utilization_samples,
-  EXTRACT(EPOCH FROM last_probe_increase_at)::bigint AS last_probe_increase_at_unix_secs,
+  last_probe_increase_at,
   last_rpm_peak,
   request_count,
   total_tokens,
@@ -245,19 +246,19 @@ SELECT
   success_count,
   error_count,
   total_response_time_ms,
-  EXTRACT(EPOCH FROM last_used_at)::bigint AS last_used_at_unix_secs,
+  last_used_at,
   auto_fetch_models,
-  EXTRACT(EPOCH FROM last_models_fetch_at)::bigint AS last_models_fetch_at_unix_secs,
+  last_models_fetch_at,
   last_models_fetch_error,
   locked_models,
   model_include_patterns,
   model_exclude_patterns,
   upstream_metadata,
-  EXTRACT(EPOCH FROM oauth_invalid_at)::bigint AS oauth_invalid_at_unix_secs,
+  oauth_invalid_at,
   oauth_invalid_reason,
   status_snapshot,
-  EXTRACT(EPOCH FROM created_at)::bigint AS created_at_unix_ms,
-  EXTRACT(EPOCH FROM updated_at)::bigint AS updated_at_unix_secs,
+  created_at,
+  updated_at,
   health_by_format,
   circuit_breaker_by_format
 FROM provider_api_keys
@@ -285,7 +286,7 @@ SELECT
   NULL::jsonb AS rate_multipliers,
   NULL::jsonb AS global_priority_by_format,
   NULL::jsonb AS allowed_models,
-  NULL::bigint AS expires_at_unix_secs,
+  NULL::timestamptz AS expires_at,
   NULL::integer AS cache_ttl_minutes,
   NULL::integer AS max_probe_interval_minutes,
   NULL::jsonb AS proxy,
@@ -295,11 +296,11 @@ SELECT
   NULL::integer AS learned_rpm_limit,
   NULL::integer AS concurrent_429_count,
   NULL::integer AS rpm_429_count,
-  NULL::bigint AS last_429_at_unix_secs,
+  NULL::timestamptz AS last_429_at,
   NULL::text AS last_429_type,
   NULL::jsonb AS adjustment_history,
   NULL::jsonb AS utilization_samples,
-  NULL::bigint AS last_probe_increase_at_unix_secs,
+  NULL::timestamptz AS last_probe_increase_at,
   NULL::integer AS last_rpm_peak,
   NULL::bigint AS request_count,
   0::bigint AS total_tokens,
@@ -307,19 +308,19 @@ SELECT
   NULL::bigint AS success_count,
   NULL::bigint AS error_count,
   NULL::bigint AS total_response_time_ms,
-  NULL::bigint AS last_used_at_unix_secs,
+  NULL::timestamptz AS last_used_at,
   FALSE AS auto_fetch_models,
-  NULL::bigint AS last_models_fetch_at_unix_secs,
+  NULL::timestamptz AS last_models_fetch_at,
   NULL::text AS last_models_fetch_error,
   NULL::jsonb AS locked_models,
   NULL::jsonb AS model_include_patterns,
   NULL::jsonb AS model_exclude_patterns,
   NULL::jsonb AS upstream_metadata,
-  NULL::bigint AS oauth_invalid_at_unix_secs,
+  NULL::timestamptz AS oauth_invalid_at,
   NULL::text AS oauth_invalid_reason,
   NULL::jsonb AS status_snapshot,
-  NULL::bigint AS created_at_unix_ms,
-  NULL::bigint AS updated_at_unix_secs,
+  NULL::timestamptz AS created_at,
+  NULL::timestamptz AS updated_at,
   health_by_format,
   NULL::jsonb AS circuit_breaker_by_format
 FROM provider_api_keys
@@ -370,15 +371,9 @@ SET
   model_exclude_patterns = $21,
   proxy = $22,
   fingerprint = $23,
-  expires_at = CASE
-    WHEN $24::double precision IS NULL THEN NULL
-    ELSE TO_TIMESTAMP($24::double precision)
-  END,
+  expires_at = $24,
   is_active = $25,
-  updated_at = CASE
-    WHEN $26::double precision IS NULL THEN NOW()
-    ELSE TO_TIMESTAMP($26::double precision)
-  END,
+  updated_at = COALESCE($26, NOW()),
   auth_type_by_format = $27,
   allow_auth_channel_mismatch_formats = $28
 WHERE id = $1
@@ -417,10 +412,7 @@ SET
   upstream_metadata = COALESCE(upstream_metadata, '{}'::jsonb)
     || jsonb_build_object($2, $3::jsonb),
   status_snapshot = (COALESCE(status_snapshot, '{}'::jsonb) || $4::jsonb),
-  updated_at = CASE
-    WHEN $5::double precision IS NULL THEN NOW()
-    ELSE TO_TIMESTAMP($5::double precision)
-  END
+  updated_at = COALESCE($5, NOW())
 WHERE id = $1
   AND jsonb_typeof(COALESCE(upstream_metadata, '{}'::jsonb)) = 'object'
 "#;
@@ -559,9 +551,9 @@ fn key_update_query(key: &StoredProviderCatalogKey) -> Query<'_, Postgres, PgArg
         .bind(&key.model_exclude_patterns)
         .bind(&key.proxy)
         .bind(&key.fingerprint)
-        .bind(key.expires_at_unix_secs.map(|value| value as f64))
+        .bind(key.expires_at)
         .bind(key.is_active)
-        .bind(key.updated_at_unix_secs.map(|value| value as f64))
+        .bind(key.updated_at)
         .bind(&key.auth_type_by_format)
         .bind(&key.allow_auth_channel_mismatch_formats)
 }
@@ -614,17 +606,13 @@ fn push_admin_key_assignments(
         .push_bind(&key.proxy)
         .push(", fingerprint = ")
         .push_bind(&key.fingerprint)
-        .push(", expires_at = CASE WHEN ")
-        .push_bind(key.expires_at_unix_secs.map(|value| value as f64))
-        .push("::double precision IS NULL THEN NULL ELSE TO_TIMESTAMP(")
-        .push_bind(key.expires_at_unix_secs.map(|value| value as f64))
-        .push("::double precision) END, is_active = ")
+        .push(", expires_at = ")
+        .push_bind(key.expires_at)
+        .push(", is_active = ")
         .push_bind(key.is_active)
-        .push(", updated_at = CASE WHEN ")
-        .push_bind(key.updated_at_unix_secs.map(|value| value as f64))
-        .push("::double precision IS NULL THEN NOW() ELSE TO_TIMESTAMP(")
-        .push_bind(key.updated_at_unix_secs.map(|value| value as f64))
-        .push("::double precision) END, auth_type_by_format = ")
+        .push(", updated_at = COALESCE(")
+        .push_bind(key.updated_at)
+        .push(", NOW()), auth_type_by_format = ")
         .push_bind(&key.auth_type_by_format)
         .push(", allow_auth_channel_mismatch_formats = ")
         .push_bind(&key.allow_auth_channel_mismatch_formats);
@@ -973,7 +961,7 @@ impl SqlxProviderCatalogReadRepository {
         key_id: &str,
         oauth_invalid_at_unix_secs: Option<u64>,
         oauth_invalid_reason: Option<&str>,
-        updated_at_unix_secs: Option<u64>,
+        updated_at: Option<u64>,
     ) -> Result<bool, DataLayerError> {
         if key_id.trim().is_empty() {
             return Err(DataLayerError::InvalidInput(
@@ -999,7 +987,7 @@ WHERE id = $1
         .bind(key_id)
         .bind(oauth_invalid_at_unix_secs.map(|value| value as f64))
         .bind(oauth_invalid_reason)
-        .bind(updated_at_unix_secs.map(|value| value as f64))
+        .bind(updated_at.map(|value| value as f64))
         .execute(&self.pool)
         .await
         .map_postgres_err()?
@@ -1073,10 +1061,7 @@ WHERE id = $1
             r#"
 UPDATE provider_api_keys
 SET
-  oauth_invalid_at = CASE
-    WHEN $2::double precision IS NULL THEN NULL
-    ELSE TO_TIMESTAMP($2::double precision)
-  END,
+  oauth_invalid_at = $2,
   oauth_invalid_reason = $3,
   auth_config = $4,
   api_key = CASE
@@ -1085,8 +1070,7 @@ SET
   END,
   expires_at = CASE
     WHEN $6::boolean IS FALSE THEN expires_at
-    WHEN $7::double precision IS NULL THEN NULL
-    ELSE TO_TIMESTAMP($7::double precision)
+    ELSE $7
   END,
   upstream_metadata = CASE
     WHEN $8::jsonb IS NULL AND $9::text IS NULL THEN upstream_metadata
@@ -1095,10 +1079,7 @@ SET
   END,
   status_snapshot = (COALESCE(status_snapshot, '{}'::jsonb) || $10::jsonb),
   error_count = CASE WHEN $11::boolean THEN 0 ELSE error_count END,
-  updated_at = CASE
-    WHEN $12::double precision IS NULL THEN NOW()
-    ELSE TO_TIMESTAMP($12::double precision)
-  END
+  updated_at = COALESCE($12, NOW())
 WHERE id = $1
   AND auth_config IS NOT DISTINCT FROM $13
   AND (
@@ -1120,22 +1101,17 @@ WHERE id = $1
 "#,
         )
         .bind(&update.key_id)
-        .bind(update.oauth_invalid_at_unix_secs.map(|value| value as f64))
+        .bind(update.oauth_invalid_at)
         .bind(update.oauth_invalid_reason.as_deref())
         .bind(&update.encrypted_auth_config)
         .bind(update.encrypted_api_key_update.as_deref())
-        .bind(update.expires_at_unix_secs_update.is_some())
-        .bind(
-            update
-                .expires_at_unix_secs_update
-                .flatten()
-                .map(|value| value as f64),
-        )
+        .bind(update.expires_at_update.is_some())
+        .bind(update.expires_at_update.flatten())
         .bind(update.upstream_metadata_patch.as_ref())
         .bind(update.upstream_metadata_namespace_to_remove.as_deref())
         .bind(&update.status_snapshot_patch)
         .bind(update.reset_error_count)
-        .bind(update.updated_at_unix_secs.map(|value| value as f64))
+        .bind(update.updated_at)
         .bind(update.expected_encrypted_auth_config.as_deref())
         .bind(update.expected_credential.is_some())
         .bind(
@@ -1243,7 +1219,10 @@ SET config_json = jsonb_set(config_json::jsonb, '{disabled_providers}',
         ELSE (COALESCE(config_json::jsonb -> 'disabled_providers', '[]'::jsonb) - $2::text) || jsonb_build_array($2::text)
       END),
     version = version + 1,
-    updated_at = EXTRACT(EPOCH FROM NOW())::bigint
+    -- `updated_at` is `timestamptz`: write the instant, not `EXTRACT(EPOCH FROM NOW())::bigint`.
+    -- The integer form is a type error against the column, and it also threw away
+    -- the sub-second precision the column now carries.
+    updated_at = NOW()
 WHERE (id <> $1 AND NOT (COALESCE(config_json::jsonb -> 'disabled_providers', '[]'::jsonb) ? $2::text))
    OR (id = $1 AND (COALESCE(config_json::jsonb -> 'disabled_providers', '[]'::jsonb) ? $2::text))
 "#)
@@ -1302,14 +1281,8 @@ INSERT INTO providers (
   $7,
   $8,
   $9,
-  CASE
-    WHEN $10::double precision IS NULL THEN NULL
-    ELSE TO_TIMESTAMP($10::double precision)
-  END,
-  CASE
-    WHEN $11::double precision IS NULL THEN NULL
-    ELSE TO_TIMESTAMP($11::double precision)
-  END,
+  $10,
+  $11,
   $12,
   $13,
   $14,
@@ -1320,14 +1293,8 @@ INSERT INTO providers (
   $19,
   $20,
   $21,
-  CASE
-    WHEN $22::double precision IS NULL THEN NOW()
-    ELSE TO_TIMESTAMP($22::double precision)
-  END,
-  CASE
-    WHEN $23::double precision IS NULL THEN NOW()
-    ELSE TO_TIMESTAMP($23::double precision)
-  END
+  COALESCE($22, NOW()),
+  COALESCE($23, NOW())
 )
 "#,
         )
@@ -1345,16 +1312,8 @@ INSERT INTO providers (
         .bind(provider.monthly_quota_usd)
         .bind(provider.monthly_used_usd)
         .bind(provider.quota_reset_day.map(|value| value as i32))
-        .bind(
-            provider
-                .quota_last_reset_at_unix_secs
-                .map(|value| value as f64),
-        )
-        .bind(
-            provider
-                .quota_expires_at_unix_secs
-                .map(|value| value as f64),
-        )
+        .bind(provider.quota_last_reset_at)
+        .bind(provider.quota_expires_at)
         .bind(provider.provider_priority)
         .bind(provider.is_active)
         .bind(provider.keep_priority_on_conversion)
@@ -1365,8 +1324,8 @@ INSERT INTO providers (
         .bind(provider.request_timeout_secs)
         .bind(provider.stream_first_byte_timeout_secs)
         .bind(&provider.config)
-        .bind(provider.created_at_unix_ms.map(|value| value as f64))
-        .bind(provider.updated_at_unix_secs.map(|value| value as f64))
+        .bind(provider.created_at)
+        .bind(provider.updated_at)
         .execute(&mut *tx)
         .await
         .map_postgres_err()?;
@@ -1427,14 +1386,8 @@ SET
   monthly_quota_usd = $7,
   monthly_used_usd = COALESCE($8, monthly_used_usd),
   quota_reset_day = $9,
-  quota_last_reset_at = CASE
-    WHEN $10::double precision IS NULL THEN NULL
-    ELSE TO_TIMESTAMP($10::double precision)
-  END,
-  quota_expires_at = CASE
-    WHEN $11::double precision IS NULL THEN NULL
-    ELSE TO_TIMESTAMP($11::double precision)
-  END,
+  quota_last_reset_at = $10,
+  quota_expires_at = $11,
   provider_priority = $12,
   is_active = $13,
   keep_priority_on_conversion = $14,
@@ -1445,10 +1398,7 @@ SET
   request_timeout = $19,
   stream_first_byte_timeout = $20,
   config = $21,
-  updated_at = CASE
-    WHEN $22::double precision IS NULL THEN NOW()
-    ELSE TO_TIMESTAMP($22::double precision)
-  END
+  updated_at = COALESCE($22, NOW())
 WHERE id = $1
 "#,
         )
@@ -1466,16 +1416,8 @@ WHERE id = $1
         .bind(provider.monthly_quota_usd)
         .bind(provider.monthly_used_usd)
         .bind(provider.quota_reset_day.map(|value| value as i32))
-        .bind(
-            provider
-                .quota_last_reset_at_unix_secs
-                .map(|value| value as f64),
-        )
-        .bind(
-            provider
-                .quota_expires_at_unix_secs
-                .map(|value| value as f64),
-        )
+        .bind(provider.quota_last_reset_at)
+        .bind(provider.quota_expires_at)
         .bind(provider.provider_priority)
         .bind(provider.is_active)
         .bind(provider.keep_priority_on_conversion)
@@ -1486,7 +1428,7 @@ WHERE id = $1
         .bind(provider.request_timeout_secs)
         .bind(provider.stream_first_byte_timeout_secs)
         .bind(&provider.config)
-        .bind(provider.updated_at_unix_secs.map(|value| value as f64))
+        .bind(provider.updated_at)
         .execute(&self.pool)
         .await
         .map_postgres_err()?
@@ -1777,29 +1719,17 @@ INSERT INTO provider_api_keys (
   $24,
   $25,
   $26,
-  CASE
-    WHEN $27::double precision IS NULL THEN NULL
-    ELSE TO_TIMESTAMP($27::double precision)
-  END,
-  CASE
-    WHEN $28::double precision IS NULL THEN NULL
-    ELSE TO_TIMESTAMP($28::double precision)
-  END,
+  $27,
+  $28,
   $29,
   $30,
   COALESCE($31, 0),
   COALESCE($32, 0),
-  CASE
-    WHEN $33::double precision IS NULL THEN NULL
-    ELSE TO_TIMESTAMP($33::double precision)
-  END,
+  $33,
   $34,
   $35,
   $36,
-  CASE
-    WHEN $37::double precision IS NULL THEN NULL
-    ELSE TO_TIMESTAMP($37::double precision)
-  END,
+  $37,
   COALESCE($38, 0),
   COALESCE($39, 0),
   COALESCE($40, 0),
@@ -1807,26 +1737,14 @@ INSERT INTO provider_api_keys (
   COALESCE($42, 0),
   COALESCE($43, 0),
   COALESCE($44, 0),
-  CASE
-    WHEN $45::double precision IS NULL THEN NULL
-    ELSE TO_TIMESTAMP($45::double precision)
-  END,
-  CASE
-    WHEN $46::double precision IS NULL THEN NULL
-    ELSE TO_TIMESTAMP($46::double precision)
-  END,
+  $45,
+  $46,
   $47,
   $48,
   $49,
   $50,
-  CASE
-    WHEN $51::double precision IS NULL THEN NOW()
-    ELSE TO_TIMESTAMP($51::double precision)
-  END,
-  CASE
-    WHEN $52::double precision IS NULL THEN NOW()
-    ELSE TO_TIMESTAMP($52::double precision)
-  END,
+  COALESCE($51, NOW()),
+  COALESCE($52, NOW()),
   $53
 )
 "#,
@@ -1857,20 +1775,17 @@ INSERT INTO provider_api_keys (
         .bind(&key.proxy)
         .bind(&key.fingerprint)
         .bind(&key.upstream_metadata)
-        .bind(key.expires_at_unix_secs.map(|value| value as f64))
-        .bind(key.oauth_invalid_at_unix_secs.map(|value| value as f64))
+        .bind(key.expires_at)
+        .bind(key.oauth_invalid_at)
         .bind(&key.oauth_invalid_reason)
         .bind(&key.status_snapshot)
         .bind(key.concurrent_429_count.map(|value| value as i32))
         .bind(key.rpm_429_count.map(|value| value as i32))
-        .bind(key.last_429_at_unix_secs.map(|value| value as f64))
+        .bind(key.last_429_at)
         .bind(&key.last_429_type)
         .bind(&key.adjustment_history)
         .bind(&key.utilization_samples)
-        .bind(
-            key.last_probe_increase_at_unix_secs
-                .map(|value| value as f64),
-        )
+        .bind(key.last_probe_increase_at)
         .bind(key.last_rpm_peak.map(|value| value as i32))
         .bind(key.request_count.map(i64::from))
         .bind(Some(i64::try_from(key.total_tokens).map_err(|_| {
@@ -1893,14 +1808,14 @@ INSERT INTO provider_api_keys (
                 })
                 .transpose()?,
         )
-        .bind(key.last_used_at_unix_secs.map(|value| value as f64))
-        .bind(key.last_models_fetch_at_unix_secs.map(|value| value as f64))
+        .bind(key.last_used_at)
+        .bind(key.last_models_fetch_at)
         .bind(&key.last_models_fetch_error)
         .bind(&key.health_by_format)
         .bind(&key.circuit_breaker_by_format)
         .bind(key.is_active)
-        .bind(key.created_at_unix_ms.map(|value| value as f64))
-        .bind(key.updated_at_unix_secs.map(|value| value as f64))
+        .bind(key.created_at)
+        .bind(key.updated_at)
         .bind(&key.allow_auth_channel_mismatch_formats)
         .execute(&self.pool)
         .await
@@ -1969,14 +1884,8 @@ INSERT INTO provider_endpoints (
   $13,
   $14,
   $15,
-  CASE
-    WHEN $16::double precision IS NULL THEN NOW()
-    ELSE TO_TIMESTAMP($16::double precision)
-  END,
-  CASE
-    WHEN $17::double precision IS NULL THEN NOW()
-    ELSE TO_TIMESTAMP($17::double precision)
-  END
+  COALESCE($16, NOW()),
+  COALESCE($17, NOW())
 )
 "#,
         )
@@ -1995,8 +1904,8 @@ INSERT INTO provider_endpoints (
         .bind(&endpoint.config)
         .bind(&endpoint.format_acceptance_config)
         .bind(&endpoint.proxy)
-        .bind(endpoint.created_at_unix_ms.map(|value| value as f64))
-        .bind(endpoint.updated_at_unix_secs.map(|value| value as f64))
+        .bind(endpoint.created_at)
+        .bind(endpoint.updated_at)
         .execute(&self.pool)
         .await
         {
@@ -2036,14 +1945,8 @@ INSERT INTO provider_endpoints (
   $12,
   $13,
   $14,
-  CASE
-    WHEN $15::double precision IS NULL THEN NOW()
-    ELSE TO_TIMESTAMP($15::double precision)
-  END,
-  CASE
-    WHEN $16::double precision IS NULL THEN NOW()
-    ELSE TO_TIMESTAMP($16::double precision)
-  END
+  COALESCE($15, NOW()),
+  COALESCE($16, NOW())
 )
 "#,
                 )
@@ -2061,8 +1964,8 @@ INSERT INTO provider_endpoints (
                 .bind(&endpoint.config)
                 .bind(&endpoint.format_acceptance_config)
                 .bind(&endpoint.proxy)
-                .bind(endpoint.created_at_unix_ms.map(|value| value as f64))
-                .bind(endpoint.updated_at_unix_secs.map(|value| value as f64))
+                .bind(endpoint.created_at)
+                .bind(endpoint.updated_at)
                 .execute(&self.pool)
                 .await
                 .map_postgres_err()?;
@@ -2115,10 +2018,7 @@ SET
   config = $13,
   format_acceptance_config = $14,
   proxy = $15,
-  updated_at = CASE
-    WHEN $16::double precision IS NULL THEN NOW()
-    ELSE TO_TIMESTAMP($16::double precision)
-  END
+  updated_at = COALESCE($16, NOW())
 WHERE id = $1
 "#,
         )
@@ -2137,7 +2037,7 @@ WHERE id = $1
         .bind(&endpoint.config)
         .bind(&endpoint.format_acceptance_config)
         .bind(&endpoint.proxy)
-        .bind(endpoint.updated_at_unix_secs.map(|value| value as f64))
+        .bind(endpoint.updated_at)
         .execute(&self.pool)
         .await
         {
@@ -2159,10 +2059,7 @@ SET
   config = $12,
   format_acceptance_config = $13,
   proxy = $14,
-  updated_at = CASE
-    WHEN $15::double precision IS NULL THEN NOW()
-    ELSE TO_TIMESTAMP($15::double precision)
-  END
+  updated_at = COALESCE($15, NOW())
 WHERE id = $1
 "#,
             )
@@ -2180,7 +2077,7 @@ WHERE id = $1
             .bind(&endpoint.config)
             .bind(&endpoint.format_acceptance_config)
             .bind(&endpoint.proxy)
-            .bind(endpoint.updated_at_unix_secs.map(|value| value as f64))
+            .bind(endpoint.updated_at)
             .execute(&self.pool)
             .await
             .map_postgres_err()?
@@ -2556,7 +2453,7 @@ WHERE id = $1
         &self,
         key_id: &str,
         upstream_metadata: Option<&serde_json::Value>,
-        updated_at_unix_secs: Option<u64>,
+        updated_at: Option<u64>,
     ) -> Result<bool, DataLayerError> {
         if key_id.trim().is_empty() {
             return Err(DataLayerError::InvalidInput(
@@ -2578,7 +2475,7 @@ WHERE id = $1
         )
         .bind(key_id)
         .bind(upstream_metadata)
-        .bind(updated_at_unix_secs.map(|value| value as f64))
+        .bind(updated_at.map(|value| value as f64))
         .execute(&self.pool)
         .await
         .map_postgres_err()?
@@ -2592,7 +2489,7 @@ WHERE id = $1
         key_id: &str,
         namespace: &str,
         value: &serde_json::Value,
-        updated_at_unix_secs: Option<u64>,
+        updated_at: Option<u64>,
     ) -> Result<bool, DataLayerError> {
         if key_id.trim().is_empty() || namespace.trim().is_empty() {
             return Err(DataLayerError::InvalidInput(
@@ -2614,7 +2511,7 @@ WHERE id = $1
         .bind(key_id)
         .bind(namespace)
         .bind(value)
-        .bind(updated_at_unix_secs.map(|value| value as f64))
+        .bind(updated_at.map(|value| value as f64))
         .execute(&self.pool)
         .await
         .map_postgres_err()?
@@ -2628,7 +2525,7 @@ WHERE id = $1
         allowed_models: Option<&serde_json::Value>,
         last_models_fetch_at_unix_secs: Option<u64>,
         last_models_fetch_error: Option<&str>,
-        updated_at_unix_secs: Option<u64>,
+        updated_at: Option<u64>,
     ) -> Result<bool, DataLayerError> {
         if key_id.trim().is_empty() {
             return Err(DataLayerError::InvalidInput(
@@ -2656,7 +2553,7 @@ WHERE id = $1
         .bind(allowed_models)
         .bind(last_models_fetch_at_unix_secs.map(|value| value as f64))
         .bind(last_models_fetch_error)
-        .bind(updated_at_unix_secs.map(|value| value as f64))
+        .bind(updated_at.map(|value| value as f64))
         .execute(&self.pool)
         .await
         .map_postgres_err()?
@@ -2670,7 +2567,7 @@ WHERE id = $1
         allowed_models: Option<&serde_json::Value>,
         last_models_fetch_at_unix_secs: u64,
         upstream_metadata_updates: &[ProviderCatalogUpstreamMetadataNamespaceUpdate],
-        updated_at_unix_secs: Option<u64>,
+        updated_at: Option<u64>,
     ) -> Result<bool, DataLayerError> {
         if key_id.trim().is_empty()
             || upstream_metadata_updates
@@ -2699,7 +2596,7 @@ WHERE id = $1
         .bind(key_id)
         .bind(allowed_models)
         .bind(last_models_fetch_at_unix_secs as f64)
-        .bind(updated_at_unix_secs.map(|value| value as f64))
+        .bind(updated_at.map(|value| value as f64))
         .execute(&mut *tx)
         .await
         .map_postgres_err()?
@@ -2805,32 +2702,23 @@ UPDATE provider_api_keys
 SET
   learned_rpm_limit = $2,
   rpm_429_count = $3,
-  last_429_at = CASE
-    WHEN $4::double precision IS NULL THEN NULL
-    ELSE TO_TIMESTAMP($4::double precision)
-  END,
+  last_429_at = $4,
   last_429_type = $5,
   adjustment_history = $6,
   utilization_samples = $7,
-  last_probe_increase_at = CASE
-    WHEN $8::double precision IS NULL THEN NULL
-    ELSE TO_TIMESTAMP($8::double precision)
-  END,
+  last_probe_increase_at = $8,
   last_rpm_peak = $9,
   concurrent_429_count = $10,
   status_snapshot = (COALESCE(status_snapshot, '{}'::jsonb) || $11::jsonb),
-  updated_at = CASE
-    WHEN $12::double precision IS NULL THEN NOW()
-    ELSE TO_TIMESTAMP($12::double precision)
-  END
+  updated_at = COALESCE($12, NOW())
 WHERE id = $1
   AND learned_rpm_limit IS NOT DISTINCT FROM $13
   AND rpm_429_count IS NOT DISTINCT FROM $14
-  AND CAST(EXTRACT(EPOCH FROM last_429_at) AS BIGINT) IS NOT DISTINCT FROM $15
+  AND last_429_at IS NOT DISTINCT FROM $15
   AND last_429_type IS NOT DISTINCT FROM $16
   AND adjustment_history::jsonb IS NOT DISTINCT FROM $17::jsonb
   AND utilization_samples::jsonb IS NOT DISTINCT FROM $18::jsonb
-  AND CAST(EXTRACT(EPOCH FROM last_probe_increase_at) AS BIGINT) IS NOT DISTINCT FROM $19
+  AND last_probe_increase_at IS NOT DISTINCT FROM $19
   AND last_rpm_peak IS NOT DISTINCT FROM $20
   AND concurrent_429_count IS NOT DISTINCT FROM $21
   AND ($22::text IS NULL OR auth_config IS NOT DISTINCT FROM $22)
@@ -2839,33 +2727,22 @@ WHERE id = $1
         .bind(&update.key_id)
         .bind(next.learned_rpm_limit.map(|value| value as i32))
         .bind(next.rpm_429_count.map(|value| value as i32))
-        .bind(next.last_429_at_unix_secs.map(|value| value as f64))
+        .bind(next.last_429_at)
         .bind(&next.last_429_type)
         .bind(&next.adjustment_history)
         .bind(&next.utilization_samples)
-        .bind(
-            next.last_probe_increase_at_unix_secs
-                .map(|value| value as f64),
-        )
+        .bind(next.last_probe_increase_at)
         .bind(next.last_rpm_peak.map(|value| value as i32))
         .bind(next.concurrent_429_count.map(|value| value as i32))
         .bind(&status_snapshot_patch)
-        .bind(update.updated_at_unix_secs.map(|value| value as f64))
+        .bind(update.updated_at)
         .bind(expected.learned_rpm_limit.map(|value| value as i32))
         .bind(expected.rpm_429_count.map(|value| value as i32))
-        .bind(
-            expected
-                .last_429_at_unix_secs
-                .and_then(|value| i64::try_from(value).ok()),
-        )
+        .bind(expected.last_429_at)
         .bind(&expected.last_429_type)
         .bind(&expected.adjustment_history)
         .bind(&expected.utilization_samples)
-        .bind(
-            expected
-                .last_probe_increase_at_unix_secs
-                .and_then(|value| i64::try_from(value).ok()),
-        )
+        .bind(expected.last_probe_increase_at)
         .bind(expected.last_rpm_peak.map(|value| value as i32))
         .bind(expected.concurrent_429_count.map(|value| value as i32))
         .bind(update.expected_encrypted_auth_config.as_deref())
@@ -2898,7 +2775,7 @@ WHERE id = $1
             .bind(&update.namespace)
             .bind(&update.upstream_metadata_value)
             .bind(&update.status_snapshot_patch)
-            .bind(update.updated_at_unix_secs.map(|value| value as f64))
+            .bind(update.updated_at)
             .execute(&mut *tx)
             .await
             .map_postgres_err()?
@@ -2925,16 +2802,13 @@ WHERE id = $1
 UPDATE provider_api_keys
 SET
   status_snapshot = (COALESCE(status_snapshot, '{}'::jsonb) || $2::jsonb),
-  updated_at = CASE
-    WHEN $3::double precision IS NULL THEN NOW()
-    ELSE TO_TIMESTAMP($3::double precision)
-  END
+  updated_at = COALESCE($3, NOW())
 WHERE id = $1
 "#,
         )
         .bind(&update.key_id)
         .bind(&update.status_snapshot_patch)
-        .bind(update.updated_at_unix_secs.map(|value| value as f64))
+        .bind(update.updated_at)
         .execute(&self.pool)
         .await
         .map_postgres_err()?
@@ -3176,10 +3050,9 @@ impl ProviderCatalogWriteRepository for SqlxProviderCatalogReadRepository {
         &self,
         key_id: &str,
         upstream_metadata: Option<&serde_json::Value>,
-        updated_at_unix_secs: Option<u64>,
+        updated_at: Option<u64>,
     ) -> Result<bool, DataLayerError> {
-        Self::update_key_upstream_metadata(self, key_id, upstream_metadata, updated_at_unix_secs)
-            .await
+        Self::update_key_upstream_metadata(self, key_id, upstream_metadata, updated_at).await
     }
 
     async fn upsert_key_upstream_metadata_namespace(
@@ -3187,16 +3060,10 @@ impl ProviderCatalogWriteRepository for SqlxProviderCatalogReadRepository {
         key_id: &str,
         namespace: &str,
         value: &serde_json::Value,
-        updated_at_unix_secs: Option<u64>,
+        updated_at: Option<u64>,
     ) -> Result<bool, DataLayerError> {
-        Self::upsert_key_upstream_metadata_namespace(
-            self,
-            key_id,
-            namespace,
-            value,
-            updated_at_unix_secs,
-        )
-        .await
+        Self::upsert_key_upstream_metadata_namespace(self, key_id, namespace, value, updated_at)
+            .await
     }
 
     async fn update_key_model_fetch_state(
@@ -3205,7 +3072,7 @@ impl ProviderCatalogWriteRepository for SqlxProviderCatalogReadRepository {
         allowed_models: Option<&serde_json::Value>,
         last_models_fetch_at_unix_secs: Option<u64>,
         last_models_fetch_error: Option<&str>,
-        updated_at_unix_secs: Option<u64>,
+        updated_at: Option<u64>,
     ) -> Result<bool, DataLayerError> {
         Self::update_key_model_fetch_state(
             self,
@@ -3213,7 +3080,7 @@ impl ProviderCatalogWriteRepository for SqlxProviderCatalogReadRepository {
             allowed_models,
             last_models_fetch_at_unix_secs,
             last_models_fetch_error,
-            updated_at_unix_secs,
+            updated_at,
         )
         .await
     }
@@ -3224,7 +3091,7 @@ impl ProviderCatalogWriteRepository for SqlxProviderCatalogReadRepository {
         allowed_models: Option<&serde_json::Value>,
         last_models_fetch_at_unix_secs: u64,
         upstream_metadata_updates: &[ProviderCatalogUpstreamMetadataNamespaceUpdate],
-        updated_at_unix_secs: Option<u64>,
+        updated_at: Option<u64>,
     ) -> Result<bool, DataLayerError> {
         Self::update_key_model_fetch_success(
             self,
@@ -3232,7 +3099,7 @@ impl ProviderCatalogWriteRepository for SqlxProviderCatalogReadRepository {
             allowed_models,
             last_models_fetch_at_unix_secs,
             upstream_metadata_updates,
-            updated_at_unix_secs,
+            updated_at,
         )
         .await
     }
@@ -3257,14 +3124,14 @@ impl ProviderCatalogWriteRepository for SqlxProviderCatalogReadRepository {
         key_id: &str,
         oauth_invalid_at_unix_secs: Option<u64>,
         oauth_invalid_reason: Option<&str>,
-        updated_at_unix_secs: Option<u64>,
+        updated_at: Option<u64>,
     ) -> Result<bool, DataLayerError> {
         Self::update_key_oauth_runtime_state(
             self,
             key_id,
             oauth_invalid_at_unix_secs,
             oauth_invalid_reason,
-            updated_at_unix_secs,
+            updated_at,
         )
         .await
     }
@@ -3382,16 +3249,6 @@ where
     row.try_get(column).map_postgres_err()
 }
 
-fn optional_u64(value: Option<i64>, field_name: &str) -> Result<Option<u64>, DataLayerError> {
-    value
-        .map(|value| {
-            u64::try_from(value).map_err(|_| {
-                DataLayerError::UnexpectedValue(format!("invalid {field_name}: {value}"))
-            })
-        })
-        .transpose()
-}
-
 fn map_provider_row(row: &PgRow) -> Result<StoredProviderCatalogProvider, DataLayerError> {
     let quota_reset_day = row_get::<Option<i32>>(row, "quota_reset_day")?
         .map(|value| {
@@ -3402,24 +3259,8 @@ fn map_provider_row(row: &PgRow) -> Result<StoredProviderCatalogProvider, DataLa
             })
         })
         .transpose()?;
-    let created_at_unix_ms = row_get::<Option<i64>>(row, "created_at_unix_ms")?
-        .map(|value| {
-            u64::try_from(value).map_err(|_| {
-                DataLayerError::UnexpectedValue(format!(
-                    "invalid providers.created_at_unix_ms: {value}"
-                ))
-            })
-        })
-        .transpose()?;
-    let updated_at_unix_secs = row_get::<Option<i64>>(row, "updated_at_unix_secs")?
-        .map(|value| {
-            u64::try_from(value).map_err(|_| {
-                DataLayerError::UnexpectedValue(format!(
-                    "invalid providers.updated_at_unix_secs: {value}"
-                ))
-            })
-        })
-        .transpose()?;
+    let created_at = row_get::<Option<DateTime<Utc>>>(row, "created_at")?;
+    let updated_at = row_get::<Option<DateTime<Utc>>>(row, "updated_at")?;
     Ok(StoredProviderCatalogProvider::new(
         row_get(row, "id")?,
         row_get(row, "name")?,
@@ -3432,14 +3273,8 @@ fn map_provider_row(row: &PgRow) -> Result<StoredProviderCatalogProvider, DataLa
         row_get(row, "monthly_quota_usd")?,
         row_get(row, "monthly_used_usd")?,
         quota_reset_day,
-        optional_u64(
-            row_get(row, "quota_last_reset_at_unix_secs")?,
-            "providers.quota_last_reset_at",
-        )?,
-        optional_u64(
-            row_get(row, "quota_expires_at_unix_secs")?,
-            "providers.quota_expires_at",
-        )?,
+        row_get(row, "quota_last_reset_at")?,
+        row_get(row, "quota_expires_at")?,
     )
     .with_routing_fields(row_get(row, "provider_priority")?)
     .with_transport_fields(
@@ -3453,28 +3288,12 @@ fn map_provider_row(row: &PgRow) -> Result<StoredProviderCatalogProvider, DataLa
         row_get(row, "stream_first_byte_timeout")?,
         row_get(row, "config")?,
     )
-    .with_timestamps(created_at_unix_ms, updated_at_unix_secs))
+    .with_timestamps(created_at, updated_at))
 }
 
 fn map_endpoint_row(row: &PgRow) -> Result<StoredProviderCatalogEndpoint, DataLayerError> {
-    let created_at_unix_ms = row_get::<Option<i64>>(row, "created_at_unix_ms")?
-        .map(|value| {
-            u64::try_from(value).map_err(|_| {
-                DataLayerError::UnexpectedValue(format!(
-                    "invalid provider_endpoints.created_at_unix_ms: {value}"
-                ))
-            })
-        })
-        .transpose()?;
-    let updated_at_unix_secs = row_get::<Option<i64>>(row, "updated_at_unix_secs")?
-        .map(|value| {
-            u64::try_from(value).map_err(|_| {
-                DataLayerError::UnexpectedValue(format!(
-                    "invalid provider_endpoints.updated_at_unix_secs: {value}"
-                ))
-            })
-        })
-        .transpose()?;
+    let created_at = row_get::<Option<DateTime<Utc>>>(row, "created_at")?;
+    let updated_at = row_get::<Option<DateTime<Utc>>>(row, "updated_at")?;
     StoredProviderCatalogEndpoint::new(
         row_get(row, "id")?,
         row_get(row, "provider_id")?,
@@ -3483,7 +3302,7 @@ fn map_endpoint_row(row: &PgRow) -> Result<StoredProviderCatalogEndpoint, DataLa
         row_get(row, "endpoint_kind")?,
         row_get(row, "is_active")?,
     )?
-    .with_timestamps(created_at_unix_ms, updated_at_unix_secs)
+    .with_timestamps(created_at, updated_at)
     .with_health_score(
         row.try_get::<Option<f64>, _>("health_score")
             .ok()
@@ -3556,10 +3375,8 @@ fn map_key_maintenance_summary_row(
 }
 
 fn map_key_row(row: &PgRow) -> Result<StoredProviderCatalogKey, DataLayerError> {
-    let expires_at_unix_secs = optional_u64(
-        row_get(row, "expires_at_unix_secs")?,
-        "provider_api_keys.expires_at",
-    )?;
+    let expires_at = row_get::<Option<DateTime<Utc>>>(row, "expires_at")?;
+    let last_429_at = row_get::<Option<DateTime<Utc>>>(row, "last_429_at")?;
     let rpm_limit = row_get::<Option<i32>>(row, "rpm_limit")?
         .map(|value| {
             u32::try_from(value).map_err(|_| {
@@ -3645,16 +3462,7 @@ fn map_key_row(row: &PgRow) -> Result<StoredProviderCatalogKey, DataLayerError> 
             })
         })
         .transpose()?;
-    let last_probe_increase_at_unix_secs =
-        row_get::<Option<i64>>(row, "last_probe_increase_at_unix_secs")?
-            .map(|value| {
-                u64::try_from(value).map_err(|_| {
-                    DataLayerError::UnexpectedValue(format!(
-                        "invalid provider_api_keys.last_probe_increase_at_unix_secs: {value}"
-                    ))
-                })
-            })
-            .transpose()?;
+    let last_probe_increase_at = row_get::<Option<DateTime<Utc>>>(row, "last_probe_increase_at")?;
     let last_rpm_peak = row_get::<Option<i32>>(row, "last_rpm_peak")?
         .map(|value| {
             u32::try_from(value).map_err(|_| {
@@ -3664,52 +3472,11 @@ fn map_key_row(row: &PgRow) -> Result<StoredProviderCatalogKey, DataLayerError> 
             })
         })
         .transpose()?;
-    let last_models_fetch_at_unix_secs =
-        row_get::<Option<i64>>(row, "last_models_fetch_at_unix_secs")?
-            .map(|value| {
-                u64::try_from(value).map_err(|_| {
-                    DataLayerError::UnexpectedValue(format!(
-                        "invalid provider_api_keys.last_models_fetch_at_unix_secs: {value}"
-                    ))
-                })
-            })
-            .transpose()?;
-    let oauth_invalid_at_unix_secs = row_get::<Option<i64>>(row, "oauth_invalid_at_unix_secs")?
-        .map(|value| {
-            u64::try_from(value).map_err(|_| {
-                DataLayerError::UnexpectedValue(format!(
-                    "invalid provider_api_keys.oauth_invalid_at_unix_secs: {value}"
-                ))
-            })
-        })
-        .transpose()?;
-    let last_used_at_unix_secs = row_get::<Option<i64>>(row, "last_used_at_unix_secs")?
-        .map(|value| {
-            u64::try_from(value).map_err(|_| {
-                DataLayerError::UnexpectedValue(format!(
-                    "invalid provider_api_keys.last_used_at_unix_secs: {value}"
-                ))
-            })
-        })
-        .transpose()?;
-    let created_at_unix_ms = row_get::<Option<i64>>(row, "created_at_unix_ms")?
-        .map(|value| {
-            u64::try_from(value).map_err(|_| {
-                DataLayerError::UnexpectedValue(format!(
-                    "invalid provider_api_keys.created_at_unix_ms: {value}"
-                ))
-            })
-        })
-        .transpose()?;
-    let updated_at_unix_secs = row_get::<Option<i64>>(row, "updated_at_unix_secs")?
-        .map(|value| {
-            u64::try_from(value).map_err(|_| {
-                DataLayerError::UnexpectedValue(format!(
-                    "invalid provider_api_keys.updated_at_unix_secs: {value}"
-                ))
-            })
-        })
-        .transpose()?;
+    let last_models_fetch_at = row_get::<Option<DateTime<Utc>>>(row, "last_models_fetch_at")?;
+    let oauth_invalid_at = row_get::<Option<DateTime<Utc>>>(row, "oauth_invalid_at")?;
+    let last_used_at = row_get::<Option<DateTime<Utc>>>(row, "last_used_at")?;
+    let created_at = row_get::<Option<DateTime<Utc>>>(row, "created_at")?;
+    let updated_at = row_get::<Option<DateTime<Utc>>>(row, "updated_at")?;
     let auth_type_by_format: Option<serde_json::Value> = row_get(row, "auth_type_by_format")?;
     let allow_auth_channel_mismatch_formats: Option<serde_json::Value> =
         row_get(row, "allow_auth_channel_mismatch_formats")?;
@@ -3729,7 +3496,7 @@ fn map_key_row(row: &PgRow) -> Result<StoredProviderCatalogKey, DataLayerError> 
         row_get(row, "rate_multipliers")?,
         row_get(row, "global_priority_by_format")?,
         row_get(row, "allowed_models")?,
-        expires_at_unix_secs,
+        expires_at,
         row_get(row, "proxy")?,
         row_get(row, "fingerprint")?,
     )
@@ -3741,10 +3508,7 @@ fn map_key_row(row: &PgRow) -> Result<StoredProviderCatalogKey, DataLayerError> 
                 learned_rpm_limit,
                 concurrent_429_count,
                 rpm_429_count,
-                row.try_get::<Option<i64>, _>("last_429_at_unix_secs")
-                    .ok()
-                    .flatten()
-                    .and_then(|value| u64::try_from(value).ok()),
+                last_429_at,
                 row.try_get("adjustment_history").ok(),
                 request_count,
                 success_count,
@@ -3761,21 +3525,21 @@ fn map_key_row(row: &PgRow) -> Result<StoredProviderCatalogKey, DataLayerError> 
         key.max_probe_interval_minutes = row.try_get("max_probe_interval_minutes").unwrap_or(32);
         key.last_429_type = row.try_get("last_429_type").ok();
         key.utilization_samples = row.try_get("utilization_samples").ok();
-        key.last_probe_increase_at_unix_secs = last_probe_increase_at_unix_secs;
+        key.last_probe_increase_at = last_probe_increase_at;
         key.last_rpm_peak = last_rpm_peak;
-        key.last_used_at_unix_secs = last_used_at_unix_secs;
+        key.last_used_at = last_used_at;
         key.auto_fetch_models = row.try_get("auto_fetch_models").unwrap_or(false);
-        key.last_models_fetch_at_unix_secs = last_models_fetch_at_unix_secs;
+        key.last_models_fetch_at = last_models_fetch_at;
         key.last_models_fetch_error = row.try_get("last_models_fetch_error").ok();
         key.locked_models = row.try_get("locked_models").ok();
         key.model_include_patterns = row.try_get("model_include_patterns").ok();
         key.model_exclude_patterns = row.try_get("model_exclude_patterns").ok();
         key.upstream_metadata = row.try_get("upstream_metadata").ok();
-        key.oauth_invalid_at_unix_secs = oauth_invalid_at_unix_secs;
+        key.oauth_invalid_at = oauth_invalid_at;
         key.oauth_invalid_reason = row.try_get("oauth_invalid_reason").ok();
         key.status_snapshot = row.try_get("status_snapshot").ok();
-        key.created_at_unix_ms = created_at_unix_ms;
-        key.updated_at_unix_secs = updated_at_unix_secs;
+        key.created_at = created_at;
+        key.updated_at = updated_at;
         key
     })
     .and_then(|key| {
@@ -3791,8 +3555,12 @@ mod tests {
     use aether_data_contracts::repository::provider_catalog::ProviderCatalogKeyRuntimeMetadataUpdate;
     use serde_json::json;
 
-    use super::{optional_u64, SqlxProviderCatalogReadRepository};
+    use super::SqlxProviderCatalogReadRepository;
     use crate::{PostgresPoolConfig, PostgresPoolFactory};
+
+    fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+        chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
+    }
 
     #[tokio::test]
     async fn repository_constructs_from_lazy_pool() {
@@ -3811,16 +3579,6 @@ mod tests {
         let pool = factory.connect_lazy().expect("pool should build");
         let repository = SqlxProviderCatalogReadRepository::new(pool);
         let _ = repository.pool();
-    }
-
-    #[test]
-    fn provider_catalog_negative_security_timestamps_fail_closed() {
-        assert!(optional_u64(Some(-1), "provider_api_keys.expires_at").is_err());
-        assert_eq!(
-            optional_u64(None, "provider_api_keys.expires_at")
-                .expect("SQL NULL should remain optional"),
-            None
-        );
     }
 
     #[test]
@@ -3897,16 +3655,11 @@ mod tests {
     #[test]
     fn provider_api_keys_create_key_insert_placeholders_match_bind_order() {
         let source = include_str!("provider_catalog.rs").replace("\r\n", "\n");
-        assert!(source.contains(
-            "  $24,\n  $25,\n  $26,\n  CASE\n    WHEN $27::double precision IS NULL THEN NULL"
-        ));
+        assert!(source.contains("  $24,\n  $25,\n  $26,\n  $27,\n  $28,\n  $29,"));
         assert!(source.contains("  $29,\n  $30,\n  COALESCE($31, 0),"));
-        assert!(source.contains(
-            "  COALESCE($42, 0),\n  COALESCE($43, 0),\n  COALESCE($44, 0),\n  CASE\n    WHEN $45::double precision IS NULL THEN NULL"
-        ));
-        assert!(source.contains(
-            "  CASE\n    WHEN $52::double precision IS NULL THEN NOW()\n    ELSE TO_TIMESTAMP($52::double precision)\n  END,\n  $53"
-        ));
+        assert!(source.contains("  $33,\n  $34,\n  $35,\n  $36,\n  $37,\n  COALESCE($38, 0),"));
+        assert!(source.contains("  COALESCE($44, 0),\n  $45,\n  $46,\n  $47,"));
+        assert!(source.contains("  COALESCE($51, NOW()),\n  COALESCE($52, NOW()),\n  $53\n)"));
     }
 
     #[test]
@@ -4026,7 +3779,7 @@ VALUES ($1, $2, $3, 0, 0, $4::jsonb)
                 expected_upstream_metadata_value: Some(observed),
                 upstream_metadata_value: json!({"used_percent": 12.5}),
                 status_snapshot_patch: json!({"quota": {"used_percent": 12.5}}),
-                updated_at_unix_secs: Some(1_700_000_000),
+                updated_at: Some(ts(1_700_000_000)),
             })
             .await
             .expect("runtime metadata CAS should execute");

@@ -28,9 +28,13 @@ pub(crate) async fn build_admin_provider_endpoints_payload(
         .unwrap_or_default();
     endpoints.sort_by(|left, right| {
         right
-            .created_at_unix_ms
-            .unwrap_or_default()
-            .cmp(&left.created_at_unix_ms.unwrap_or_default())
+            .created_at
+            .unwrap_or(chrono::DateTime::<chrono::Utc>::UNIX_EPOCH)
+            .cmp(
+                &left
+                    .created_at
+                    .unwrap_or(chrono::DateTime::<chrono::Utc>::UNIX_EPOCH),
+            )
             .then_with(|| left.id.cmp(&right.id))
     });
     let keys = state

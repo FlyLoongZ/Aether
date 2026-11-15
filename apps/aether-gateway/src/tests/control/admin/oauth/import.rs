@@ -1,6 +1,10 @@
 use super::*;
 use crate::tests::DEV_FERNET_KEY;
 
+fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
+}
+
 #[test]
 fn gateway_handles_admin_provider_oauth_batch_import_task_status_locally_with_trusted_admin_principal(
 ) {
@@ -652,7 +656,7 @@ async fn gateway_completes_admin_provider_oauth_key_locally_with_trusted_admin_p
         "__placeholder__",
     );
     key.auth_type = "oauth".to_string();
-    key.oauth_invalid_at_unix_secs = Some(1_700_000_000);
+    key.oauth_invalid_at = Some(ts(1_700_000_000));
     key.oauth_invalid_reason = Some("[ACCOUNT_BLOCK] token invalid".to_string());
     key.error_count = Some(7);
     key.health_by_format = Some(json!({
@@ -800,9 +804,9 @@ async fn gateway_completes_admin_provider_oauth_key_locally_with_trusted_admin_p
         .await
         .expect("keys should load");
     let persisted = reloaded.first().expect("persisted key should exist");
-    assert_eq!(persisted.expires_at_unix_secs, Some(4_102_444_800));
+    assert_eq!(persisted.expires_at, Some(ts(4_102_444_800)));
     assert!(persisted.is_active);
-    assert_eq!(persisted.oauth_invalid_at_unix_secs, None);
+    assert_eq!(persisted.oauth_invalid_at, None);
     assert_eq!(persisted.oauth_invalid_reason, None);
     assert_eq!(persisted.error_count, Some(0));
     assert_eq!(persisted.health_by_format, Some(json!({})));
@@ -1032,7 +1036,7 @@ async fn gateway_completes_admin_provider_oauth_provider_locally_with_trusted_ad
         .expect("keys should load");
     let persisted = reloaded.first().expect("persisted key should exist");
     assert!(persisted.is_active);
-    assert_eq!(persisted.expires_at_unix_secs, Some(4_102_444_800));
+    assert_eq!(persisted.expires_at, Some(ts(4_102_444_800)));
     assert_eq!(
         persisted.proxy,
         Some(json!({"node_id": "proxy-node-codex-oauth", "enabled": true}))
@@ -1241,7 +1245,7 @@ async fn gateway_imports_codex_access_token_with_payload_expires_at_when_token_h
         .await
         .expect("keys should load");
     let persisted = reloaded.first().expect("persisted key should exist");
-    assert_eq!(persisted.expires_at_unix_secs, Some(2_100_000_000));
+    assert_eq!(persisted.expires_at, Some(ts(2_100_000_000)));
     let decrypted_auth_config = decrypt_persisted_provider_auth_config(persisted);
     let auth_config: serde_json::Value =
         serde_json::from_str(&decrypted_auth_config).expect("auth config json should parse");
@@ -1310,8 +1314,8 @@ async fn gateway_import_invalidate_cached_oauth_entry_before_followup_resolution
         "stale-imported-access-token",
     );
     existing_key.auth_type = "oauth".to_string();
-    existing_key.expires_at_unix_secs = Some(1);
-    existing_key.oauth_invalid_at_unix_secs = Some(1_700_000_000);
+    existing_key.expires_at = Some(ts(1));
+    existing_key.oauth_invalid_at = Some(ts(1_700_000_000));
     existing_key.oauth_invalid_reason = Some("[OAUTH_EXPIRED] token invalidated".to_string());
     existing_key.encrypted_auth_config = Some(
         encrypt_python_fernet_plaintext(
@@ -1618,7 +1622,7 @@ async fn gateway_batch_imports_admin_provider_oauth_kiro_over_active_expired_dup
     );
     existing_key.auth_type = "oauth".to_string();
     existing_key.is_active = true;
-    existing_key.oauth_invalid_at_unix_secs = Some(1_700_000_000);
+    existing_key.oauth_invalid_at = Some(ts(1_700_000_000));
     existing_key.oauth_invalid_reason = Some("Kiro Token 无效或已过期".to_string());
     existing_key.encrypted_auth_config = Some(
         encrypt_python_fernet_plaintext(
@@ -1694,7 +1698,7 @@ async fn gateway_batch_imports_admin_provider_oauth_kiro_over_active_expired_dup
         stored_key.proxy,
         Some(json!({"node_id": "proxy-node-kiro-batch", "enabled": true}))
     );
-    assert_eq!(stored_key.oauth_invalid_at_unix_secs, None);
+    assert_eq!(stored_key.oauth_invalid_at, None);
     assert_eq!(stored_key.oauth_invalid_reason, None);
     let decrypted_auth_config = decrypt_persisted_provider_auth_config(&stored_key);
     let auth_config: serde_json::Value =

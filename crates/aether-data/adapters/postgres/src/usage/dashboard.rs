@@ -4,6 +4,7 @@ use super::{
     SqlxUsageReadRepository,
 };
 use crate::error::SqlxResultExt;
+use aether_contracts::{rfc3339_utc, rfc3339_utc_opt};
 use aether_data_contracts::{repository::usage::*, DataLayerError};
 use chrono::{DateTime, Utc};
 use sqlx::{Postgres, QueryBuilder, Row};
@@ -150,7 +151,7 @@ impl SqlxUsageReadRepository {
                 total: summary.request_count,
                 summary,
                 read_revision: revision.clone(),
-                generated_at: now.to_rfc3339(),
+                generated_at: rfc3339_utc(now),
                 unrecoverable_bucket_count: unrecoverable,
                 coverage,
                 ..Default::default()
@@ -170,9 +171,9 @@ impl SqlxUsageReadRepository {
         Ok(StoredUsageDashboardAnalytics {
             today,
             total,
-            today_from: today_from.to_rfc3339(),
-            total_from: total_from.map(|value| value.to_rfc3339()),
-            to: now.to_rfc3339(),
+            today_from: rfc3339_utc(today_from),
+            total_from: rfc3339_utc_opt(total_from),
+            to: rfc3339_utc(now),
             history_complete: known_gap.then_some(false),
         })
     }

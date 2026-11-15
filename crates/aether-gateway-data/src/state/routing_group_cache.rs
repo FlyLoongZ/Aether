@@ -234,6 +234,8 @@ mod tests {
     }
 
     fn group(id: &str, name: &str, updated_at: i64) -> StoredRoutingGroup {
+        let updated_at = chrono::DateTime::<chrono::Utc>::from_timestamp(updated_at, 0)
+            .expect("group fixture updated_at should be a valid instant");
         StoredRoutingGroup {
             id: id.to_string(),
             name: name.to_string(),
@@ -243,9 +245,8 @@ mod tests {
             sort_order: 0,
             config_json: serde_json::json!({}),
             version: 1,
-            created_at: 0,
+            created_at: chrono::DateTime::<chrono::Utc>::UNIX_EPOCH,
             updated_at,
-            published_at: None,
         }
     }
 
@@ -257,8 +258,8 @@ mod tests {
             subject_id: subject_id.to_string(),
             is_default: false,
             allow_explicit_select: false,
-            created_at: 0,
-            updated_at: 0,
+            created_at: chrono::DateTime::<chrono::Utc>::UNIX_EPOCH,
+            updated_at: chrono::DateTime::<chrono::Utc>::UNIX_EPOCH,
         }
     }
 

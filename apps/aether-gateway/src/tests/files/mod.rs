@@ -191,13 +191,18 @@ where
     Arc::new(InMemoryProxyNodeRepository::seed(nodes))
 }
 
+fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0)
+        .expect("test timestamp should be in range")
+}
+
 fn sample_owned_file_mapping(file_name: &str, user_id: &str) -> StoredGeminiFileMapping {
     let mut mapping = StoredGeminiFileMapping::new(
         format!("mapping-{user_id}-{file_name}"),
         file_name.to_string(),
         "key-gemini-files-local-1".to_string(),
-        1_700_000_000_000,
-        4_102_444_800,
+        ts(1_700_000_000_000),
+        ts(4_102_444_800),
     )
     .expect("file mapping should build");
     mapping.user_id = Some(user_id.to_string());

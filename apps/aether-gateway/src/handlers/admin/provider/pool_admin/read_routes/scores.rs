@@ -136,7 +136,9 @@ pub(super) async fn build_admin_pool_scores_response(
                     "auth_type": key.auth_type,
                     "is_active": key.is_active,
                     "internal_priority": key.internal_priority,
-                    "last_used_at": key.last_used_at_unix_secs,
+                    "last_used_at": key
+                        .last_used_at
+                        .and_then(|value| u64::try_from(value.timestamp()).ok()),
                 }))
             })
         })

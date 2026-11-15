@@ -1,6 +1,6 @@
 use crate::gateway::identity_ports::IdentityOAuthHost;
 use crate::identity::{IdentityClaims, IdentityOAuthProviderConfig};
-use aether_contracts::ContractError;
+use aether_contracts::{rfc3339_utc_opt, ContractError};
 use aether_data_contracts::repository::oauth_providers::{
     validate_oauth_frontend_callback_url, validate_oauth_provider_endpoint_config,
     validate_oauth_redirect_uri, StoredOAuthProviderConfig,
@@ -455,8 +455,8 @@ fn map_link_summary(
         display_name: row.display_name,
         provider_username: row.provider_username,
         provider_email: row.provider_email,
-        linked_at: row.linked_at.map(|value| value.to_rfc3339()),
-        last_login_at: row.last_login_at.map(|value| value.to_rfc3339()),
+        linked_at: rfc3339_utc_opt(row.linked_at),
+        last_login_at: rfc3339_utc_opt(row.last_login_at),
         provider_enabled: row.provider_enabled,
     })
 }

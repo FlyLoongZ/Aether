@@ -4,6 +4,13 @@ use aether_data_contracts::repository::routing_profiles::{
 };
 use thiserror::Error;
 
+/// 只服务于 `mod tests` 的夹具构造；生产构建里不该存在。
+#[cfg(test)]
+fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0)
+        .expect("test fixture epoch seconds should be a valid instant")
+}
+
 pub(crate) const ROUTING_GROUP_HEADER: &str = "x-aether-scheduler-group";
 
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
@@ -311,9 +318,8 @@ mod tests {
                     sort_order: 0,
                     config_json: config,
                     version: 1,
-                    created_at: 1,
-                    updated_at: 1,
-                    published_at: None,
+                    created_at: ts(1),
+                    updated_at: ts(1),
                 })
                 .await
                 .unwrap();
@@ -395,9 +401,8 @@ mod tests {
                     sort_order: 0,
                     config_json: json!({ "user_visible": visible }),
                     version: 1,
-                    created_at: 1,
-                    updated_at: 1,
-                    published_at: None,
+                    created_at: ts(1),
+                    updated_at: ts(1),
                 })
                 .await
                 .unwrap();
@@ -410,8 +415,8 @@ mod tests {
                 subject_id: "key-1".into(),
                 is_default: true,
                 allow_explicit_select: true,
-                created_at: 1,
-                updated_at: 1,
+                created_at: ts(1),
+                updated_at: ts(1),
             })
             .await
             .unwrap();
@@ -468,9 +473,8 @@ mod tests {
                     sort_order: 0,
                     config_json: json!({ "user_visible": visible }),
                     version: 1,
-                    created_at: 1,
-                    updated_at: 1,
-                    published_at: None,
+                    created_at: ts(1),
+                    updated_at: ts(1),
                 })
                 .await
                 .unwrap();
@@ -523,9 +527,8 @@ mod tests {
                 sort_order: 0,
                 config_json: json!({}),
                 version: 1,
-                created_at: 1,
-                updated_at: 1,
-                published_at: None,
+                created_at: ts(1),
+                updated_at: ts(1),
             })
             .await
             .unwrap();
@@ -537,8 +540,8 @@ mod tests {
                 subject_id: "api-key-1".to_string(),
                 is_default: true,
                 allow_explicit_select: true,
-                created_at: 1,
-                updated_at: 1,
+                created_at: ts(1),
+                updated_at: ts(1),
             })
             .await
             .unwrap();
@@ -573,9 +576,8 @@ mod tests {
                 sort_order: 0,
                 config_json: json!({}),
                 version: 1,
-                created_at: 1,
-                updated_at: 1,
-                published_at: None,
+                created_at: ts(1),
+                updated_at: ts(1),
             })
             .await
             .unwrap();
@@ -610,9 +612,8 @@ mod tests {
                 sort_order: 0,
                 config_json: json!({ "user_visible": false }),
                 version: 1,
-                created_at: 1,
-                updated_at: 1,
-                published_at: None,
+                created_at: ts(1),
+                updated_at: ts(1),
             })
             .await
             .unwrap();
@@ -624,8 +625,8 @@ mod tests {
                 subject_id: "team-1".to_string(),
                 is_default: false,
                 allow_explicit_select: true,
-                created_at: 1,
-                updated_at: 1,
+                created_at: ts(1),
+                updated_at: ts(1),
             })
             .await
             .unwrap();
@@ -737,9 +738,8 @@ mod tests {
                 sort_order: 0,
                 config_json: json!({}),
                 version: 1,
-                created_at: 1,
-                updated_at: 1,
-                published_at: None,
+                created_at: ts(1),
+                updated_at: ts(1),
             })
             .await
             .unwrap();
@@ -776,9 +776,8 @@ mod tests {
                 sort_order: 0,
                 config_json: json!({}),
                 version: 1,
-                created_at: 1,
-                updated_at: 1,
-                published_at: None,
+                created_at: ts(1),
+                updated_at: ts(1),
             })
             .await
             .unwrap();
@@ -790,8 +789,8 @@ mod tests {
                 subject_id: "api-key-1".to_string(),
                 is_default: true,
                 allow_explicit_select: false,
-                created_at: 1,
-                updated_at: 1,
+                created_at: ts(1),
+                updated_at: ts(1),
             })
             .await
             .unwrap();

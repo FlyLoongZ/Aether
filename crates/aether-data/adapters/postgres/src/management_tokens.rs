@@ -21,13 +21,13 @@ SELECT
   mt.token_prefix,
   mt.allowed_ips,
   mt.permissions,
-  EXTRACT(EPOCH FROM mt.expires_at)::bigint AS expires_at_unix_secs,
-  EXTRACT(EPOCH FROM mt.last_used_at)::bigint AS last_used_at_unix_secs,
+  mt.expires_at,
+  mt.last_used_at,
   mt.last_used_ip,
   COALESCE(mt.usage_count, 0) AS usage_count,
   mt.is_active,
-  EXTRACT(EPOCH FROM mt.created_at)::bigint AS created_at_unix_ms,
-  EXTRACT(EPOCH FROM mt.updated_at)::bigint AS updated_at_unix_secs,
+  mt.created_at,
+  mt.updated_at,
   u.id AS user_row_id,
   u.email AS user_email,
   u.username AS user_username,
@@ -73,10 +73,7 @@ VALUES (
 "#;
 
 const CREATE_MANAGEMENT_TOKEN_SQL_SUFFIX: &str = r#",
-  CASE
-    WHEN $9::bigint IS NULL THEN NULL
-    ELSE to_timestamp($9::double precision)
-  END,
+  $9::timestamptz,
   $10
 )
 RETURNING
@@ -87,13 +84,13 @@ RETURNING
   token_prefix,
   allowed_ips,
   permissions,
-  EXTRACT(EPOCH FROM expires_at)::bigint AS expires_at_unix_secs,
-  EXTRACT(EPOCH FROM last_used_at)::bigint AS last_used_at_unix_secs,
+  expires_at,
+  last_used_at,
   last_used_ip,
   COALESCE(usage_count, 0) AS usage_count,
   is_active,
-  EXTRACT(EPOCH FROM created_at)::bigint AS created_at_unix_ms,
-  EXTRACT(EPOCH FROM updated_at)::bigint AS updated_at_unix_secs
+  created_at,
+  updated_at
 "#;
 
 const UPDATE_MANAGEMENT_TOKEN_SQL_PREFIX: &str = r#"
@@ -118,7 +115,7 @@ const UPDATE_MANAGEMENT_TOKEN_SQL_SUFFIX: &str = r#",
         permissions),
     expires_at = CASE
       WHEN $8 THEN NULL
-      WHEN $9::bigint IS NOT NULL THEN to_timestamp($9::double precision)
+      WHEN $9::timestamptz IS NOT NULL THEN $9::timestamptz
       ELSE expires_at
     END,
     is_active = COALESCE($10, is_active),
@@ -133,13 +130,13 @@ RETURNING
   token_prefix,
   allowed_ips,
   permissions,
-  EXTRACT(EPOCH FROM expires_at)::bigint AS expires_at_unix_secs,
-  EXTRACT(EPOCH FROM last_used_at)::bigint AS last_used_at_unix_secs,
+  expires_at,
+  last_used_at,
   last_used_ip,
   COALESCE(usage_count, 0) AS usage_count,
   is_active,
-  EXTRACT(EPOCH FROM created_at)::bigint AS created_at_unix_ms,
-  EXTRACT(EPOCH FROM updated_at)::bigint AS updated_at_unix_secs
+  created_at,
+  updated_at
 "#;
 
 const SET_MANAGEMENT_TOKEN_ACTIVE_SQL: &str = r#"
@@ -156,13 +153,13 @@ RETURNING
   token_prefix,
   allowed_ips,
   permissions,
-  EXTRACT(EPOCH FROM expires_at)::bigint AS expires_at_unix_secs,
-  EXTRACT(EPOCH FROM last_used_at)::bigint AS last_used_at_unix_secs,
+  expires_at,
+  last_used_at,
   last_used_ip,
   COALESCE(usage_count, 0) AS usage_count,
   is_active,
-  EXTRACT(EPOCH FROM created_at)::bigint AS created_at_unix_ms,
-  EXTRACT(EPOCH FROM updated_at)::bigint AS updated_at_unix_secs
+  created_at,
+  updated_at
 "#;
 
 const LOCK_ELIGIBLE_MANAGEMENT_TOKEN_ADMIN_SQL: &str = r#"
@@ -186,13 +183,13 @@ SELECT
   token_prefix,
   allowed_ips,
   permissions,
-  EXTRACT(EPOCH FROM expires_at)::bigint AS expires_at_unix_secs,
-  EXTRACT(EPOCH FROM last_used_at)::bigint AS last_used_at_unix_secs,
+  expires_at,
+  last_used_at,
   last_used_ip,
   COALESCE(usage_count, 0) AS usage_count,
   is_active,
-  EXTRACT(EPOCH FROM created_at)::bigint AS created_at_unix_ms,
-  EXTRACT(EPOCH FROM updated_at)::bigint AS updated_at_unix_secs
+  created_at,
+  updated_at
 FROM management_tokens
 WHERE id = $1
 FOR UPDATE
@@ -223,13 +220,13 @@ RETURNING
   token_prefix,
   allowed_ips,
   permissions,
-  EXTRACT(EPOCH FROM expires_at)::bigint AS expires_at_unix_secs,
-  EXTRACT(EPOCH FROM last_used_at)::bigint AS last_used_at_unix_secs,
+  expires_at,
+  last_used_at,
   last_used_ip,
   COALESCE(usage_count, 0) AS usage_count,
   is_active,
-  EXTRACT(EPOCH FROM created_at)::bigint AS created_at_unix_ms,
-  EXTRACT(EPOCH FROM updated_at)::bigint AS updated_at_unix_secs
+  created_at,
+  updated_at
 "#;
 
 const RECORD_MANAGEMENT_TOKEN_USAGE_SQL: &str = r#"
@@ -247,13 +244,13 @@ RETURNING
   token_prefix,
   allowed_ips,
   permissions,
-  EXTRACT(EPOCH FROM expires_at)::bigint AS expires_at_unix_secs,
-  EXTRACT(EPOCH FROM last_used_at)::bigint AS last_used_at_unix_secs,
+  expires_at,
+  last_used_at,
   last_used_ip,
   COALESCE(usage_count, 0) AS usage_count,
   is_active,
-  EXTRACT(EPOCH FROM created_at)::bigint AS created_at_unix_ms,
-  EXTRACT(EPOCH FROM updated_at)::bigint AS updated_at_unix_secs
+  created_at,
+  updated_at
 "#;
 
 #[derive(Debug, Clone)]
@@ -347,11 +344,7 @@ impl SqlxManagementTokenRepository {
             .bind(allowed_ips)
             .bind(permissions)
             .bind(record.clear_expires_at)
-            .bind(
-                record
-                    .expires_at_unix_secs
-                    .and_then(|value| i64::try_from(value).ok()),
-            )
+            .bind(record.expires_at)
             .bind(record.is_active)
             .bind(expected_user_id)
             .fetch_optional(&self.pool)
@@ -542,11 +535,7 @@ impl ManagementTokenWriteRepository for SqlxManagementTokenRepository {
             .bind(record.description.as_deref())
             .bind(allowed_ips)
             .bind(permissions)
-            .bind(
-                record
-                    .expires_at_unix_secs
-                    .and_then(|value| i64::try_from(value).ok()),
-            )
+            .bind(record.expires_at)
             .bind(record.is_active)
             .fetch_one(&self.pool)
             .await
@@ -732,12 +721,6 @@ fn non_negative_u64(value: i64, field_name: &str) -> Result<u64, DataLayerError>
     })
 }
 
-fn optional_unix_secs(value: Option<i64>, field_name: &str) -> Result<Option<u64>, DataLayerError> {
-    value
-        .map(|value| non_negative_u64(value, field_name))
-        .transpose()
-}
-
 fn json_to_string(value: Option<&serde_json::Value>) -> Result<Option<String>, DataLayerError> {
     value
         .map(|value| {
@@ -789,14 +772,8 @@ fn map_token_row(row: &PgRow) -> Result<StoredManagementToken, DataLayerError> {
     )
     .with_permissions(row.try_get("permissions").map_postgres_err()?)
     .with_runtime_fields(
-        optional_unix_secs(
-            row.try_get("expires_at_unix_secs").map_postgres_err()?,
-            "expires_at",
-        )?,
-        optional_unix_secs(
-            row.try_get("last_used_at_unix_secs").map_postgres_err()?,
-            "last_used_at",
-        )?,
+        row.try_get("expires_at").map_postgres_err()?,
+        row.try_get("last_used_at").map_postgres_err()?,
         row.try_get("last_used_ip").map_postgres_err()?,
         non_negative_u64(
             row.try_get::<i64, _>("usage_count").map_postgres_err()?,
@@ -805,14 +782,8 @@ fn map_token_row(row: &PgRow) -> Result<StoredManagementToken, DataLayerError> {
         row.try_get("is_active").map_postgres_err()?,
     )
     .with_timestamps(
-        optional_unix_secs(
-            row.try_get("created_at_unix_ms").map_postgres_err()?,
-            "created_at",
-        )?,
-        optional_unix_secs(
-            row.try_get("updated_at_unix_secs").map_postgres_err()?,
-            "updated_at",
-        )?,
+        row.try_get("created_at").map_postgres_err()?,
+        row.try_get("updated_at").map_postgres_err()?,
     ))
 }
 
@@ -835,9 +806,9 @@ fn map_token_with_user_row(row: &PgRow) -> Result<StoredManagementTokenWithUser,
 #[cfg(test)]
 mod tests {
     use super::{
-        create_management_token_sql, non_negative_u64, optional_unix_secs,
-        update_management_token_sql, JsonColumnType, ManagementTokenJsonColumnTypes,
-        LOCK_ELIGIBLE_MANAGEMENT_TOKEN_ADMIN_SQL, LOCK_MANAGEMENT_TOKEN_ACTIVATION_SNAPSHOT_SQL,
+        create_management_token_sql, non_negative_u64, update_management_token_sql, JsonColumnType,
+        ManagementTokenJsonColumnTypes, LOCK_ELIGIBLE_MANAGEMENT_TOKEN_ADMIN_SQL,
+        LOCK_MANAGEMENT_TOKEN_ACTIVATION_SNAPSHOT_SQL,
     };
 
     #[test]
@@ -858,13 +829,13 @@ mod tests {
             "token_prefix",
             "allowed_ips",
             "permissions",
-            "expires_at_unix_secs",
-            "last_used_at_unix_secs",
+            "expires_at",
+            "last_used_at",
             "last_used_ip",
             "usage_count",
             "is_active",
-            "created_at_unix_ms",
-            "updated_at_unix_secs",
+            "created_at",
+            "updated_at",
             "FOR UPDATE",
         ] {
             assert!(LOCK_MANAGEMENT_TOKEN_ACTIVATION_SNAPSHOT_SQL.contains(column));
@@ -873,12 +844,13 @@ mod tests {
 
     #[test]
     fn postgres_management_token_mapping_rejects_negative_integer_state() {
-        assert!(optional_unix_secs(Some(-1), "expires_at").is_err());
-        assert_eq!(
-            optional_unix_secs(None, "expires_at").expect("SQL NULL should remain optional"),
-            None
-        );
+        // Timestamps decode straight into `DateTime<Utc>`, so `usage_count` is
+        // the only remaining raw integer that has to be screened for sign.
         assert!(non_negative_u64(-1, "usage_count").is_err());
+        assert_eq!(
+            non_negative_u64(0, "usage_count").expect("zero usage is valid"),
+            0
+        );
     }
 
     #[test]

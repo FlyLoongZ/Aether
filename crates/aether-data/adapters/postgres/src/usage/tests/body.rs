@@ -1,5 +1,9 @@
 use super::*;
 
+fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
+}
+
 #[test]
 fn usage_sql_reads_split_capture_tables_for_single_record_fetches() {
     for sql in [
@@ -594,9 +598,9 @@ fn usage_routing_snapshot_from_usage_only_activates_for_routing_metadata() {
             execution_path: None,
             local_execution_runtime_miss_reason: None,
             request_metadata: None,
-            finalized_at_unix_secs: None,
-            created_at_unix_ms: Some(100),
-            updated_at_unix_secs: 100,
+            finalized_at: None,
+            created_at: Some(ts(100)),
+            updated_at: ts(100),
         },
         Some(&json!({
             "candidate_id": "cand-1",
@@ -686,9 +690,9 @@ fn usage_routing_snapshot_from_usage_only_activates_for_routing_metadata() {
             execution_path: None,
             local_execution_runtime_miss_reason: None,
             request_metadata: None,
-            finalized_at_unix_secs: None,
-            created_at_unix_ms: Some(100),
-            updated_at_unix_secs: 100,
+            finalized_at: None,
+            created_at: Some(ts(100)),
+            updated_at: ts(100),
         },
         Some(&json!({"trace_id": "trace-1"})),
     );
@@ -759,9 +763,9 @@ fn usage_routing_snapshot_from_usage_prefers_typed_routing_fields_without_metada
             request_metadata: Some(json!({
                 "trace_id": "trace-1"
             })),
-            finalized_at_unix_secs: None,
-            created_at_unix_ms: Some(100),
-            updated_at_unix_secs: 100,
+            finalized_at: None,
+            created_at: Some(ts(100)),
+            updated_at: ts(100),
         },
         None,
     );
@@ -884,9 +888,9 @@ fn usage_settlement_pricing_snapshot_from_usage_extracts_typed_billing_fields() 
             execution_path: None,
             local_execution_runtime_miss_reason: None,
             request_metadata: None,
-            finalized_at_unix_secs: None,
-            created_at_unix_ms: Some(100),
-            updated_at_unix_secs: 100,
+            finalized_at: None,
+            created_at: Some(ts(100)),
+            updated_at: ts(100),
         },
         Some(&json!({
             "rate_multiplier": 0.5,
@@ -978,19 +982,19 @@ fn attach_usage_settlement_pricing_snapshot_metadata_adds_missing_values_without
 }
 
 /// The read model stores `created_at`/`updated_at` as `EXTRACT(EPOCH ...)`
-/// seconds even though the field is named `created_at_unix_ms`. The file day
+/// seconds even though the field is named `created_at`. The file day
 /// must therefore come from the seconds helper, or every file-backed side is
 /// looked up under a 1970 directory.
 #[test]
 fn body_file_day_uses_the_read_models_second_timestamp() {
     let event_ms = 1_763_078_400_000_u64;
-    let updated_at_unix_secs = event_ms / 1_000;
+    let updated_at = event_ms / 1_000;
     assert_eq!(
-        aether_body_store::day_from_unix_secs(updated_at_unix_secs),
+        aether_body_store::day_from_unix_secs(updated_at),
         aether_body_store::day_from_unix_ms(event_ms)
     );
     assert_eq!(
-        aether_body_store::day_from_unix_secs(updated_at_unix_secs),
+        aether_body_store::day_from_unix_secs(updated_at),
         chrono::NaiveDate::from_ymd_opt(2025, 11, 14)
     );
 }

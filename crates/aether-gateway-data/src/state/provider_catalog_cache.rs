@@ -376,7 +376,7 @@ fn mask_key_summary(key: &StoredProviderCatalogKey) -> StoredProviderCatalogKey 
         rate_multipliers: None,
         global_priority_by_format: None,
         allowed_models: None,
-        expires_at_unix_secs: None,
+        expires_at: None,
         cache_ttl_minutes: 5,
         max_probe_interval_minutes: 32,
         proxy: None,
@@ -386,11 +386,11 @@ fn mask_key_summary(key: &StoredProviderCatalogKey) -> StoredProviderCatalogKey 
         learned_rpm_limit: None,
         concurrent_429_count: None,
         rpm_429_count: None,
-        last_429_at_unix_secs: None,
+        last_429_at: None,
         last_429_type: None,
         adjustment_history: None,
         utilization_samples: None,
-        last_probe_increase_at_unix_secs: None,
+        last_probe_increase_at: None,
         last_rpm_peak: None,
         request_count: None,
         total_tokens: 0,
@@ -398,19 +398,19 @@ fn mask_key_summary(key: &StoredProviderCatalogKey) -> StoredProviderCatalogKey 
         success_count: None,
         error_count: None,
         total_response_time_ms: None,
-        last_used_at_unix_secs: None,
+        last_used_at: None,
         auto_fetch_models: false,
-        last_models_fetch_at_unix_secs: None,
+        last_models_fetch_at: None,
         last_models_fetch_error: None,
         locked_models: None,
         model_include_patterns: None,
         model_exclude_patterns: None,
         upstream_metadata: None,
-        oauth_invalid_at_unix_secs: None,
+        oauth_invalid_at: None,
         oauth_invalid_reason: None,
         status_snapshot: None,
-        created_at_unix_ms: None,
-        updated_at_unix_secs: None,
+        created_at: None,
+        updated_at: None,
         health_by_format: key.health_by_format.clone(),
         circuit_breaker_by_format: None,
     }
@@ -551,6 +551,14 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     use super::*;
+
+    fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+        chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
+    }
+
+    fn ts_ms(ms: i64) -> chrono::DateTime<chrono::Utc> {
+        chrono::DateTime::<chrono::Utc>::from_timestamp_millis(ms).expect("valid test instant")
+    }
 
     #[derive(Default)]
     struct CountingCatalogRepository {
@@ -698,8 +706,8 @@ mod tests {
             monthly_quota_usd: None,
             monthly_used_usd: None,
             quota_reset_day: None,
-            quota_last_reset_at_unix_secs: None,
-            quota_expires_at_unix_secs: None,
+            quota_last_reset_at: None,
+            quota_expires_at: None,
             provider_priority,
             is_active,
             keep_priority_on_conversion: false,
@@ -710,8 +718,8 @@ mod tests {
             request_timeout_secs: None,
             stream_first_byte_timeout_secs: None,
             config: None,
-            created_at_unix_ms: None,
-            updated_at_unix_secs: None,
+            created_at: None,
+            updated_at: None,
         }
     }
 
@@ -732,8 +740,8 @@ mod tests {
             config: None,
             format_acceptance_config: None,
             proxy: None,
-            created_at_unix_ms: None,
-            updated_at_unix_secs: None,
+            created_at: None,
+            updated_at: None,
         }
     }
 
@@ -755,7 +763,7 @@ mod tests {
             rate_multipliers: Some(serde_json::json!({"openai:chat": 1.5})),
             global_priority_by_format: None,
             allowed_models: Some(serde_json::json!(["gpt-5"])),
-            expires_at_unix_secs: Some(1_700_000_000),
+            expires_at: Some(ts(1_700_000_000)),
             cache_ttl_minutes: 9,
             max_probe_interval_minutes: 11,
             proxy: None,
@@ -765,11 +773,11 @@ mod tests {
             learned_rpm_limit: None,
             concurrent_429_count: None,
             rpm_429_count: None,
-            last_429_at_unix_secs: None,
+            last_429_at: None,
             last_429_type: None,
             adjustment_history: None,
             utilization_samples: None,
-            last_probe_increase_at_unix_secs: None,
+            last_probe_increase_at: None,
             last_rpm_peak: None,
             request_count: Some(42),
             total_tokens: 1234,
@@ -777,19 +785,19 @@ mod tests {
             success_count: Some(40),
             error_count: Some(2),
             total_response_time_ms: Some(100),
-            last_used_at_unix_secs: None,
+            last_used_at: None,
             auto_fetch_models: true,
-            last_models_fetch_at_unix_secs: None,
+            last_models_fetch_at: None,
             last_models_fetch_error: None,
             locked_models: None,
             model_include_patterns: None,
             model_exclude_patterns: None,
             upstream_metadata: Some(serde_json::json!({"region": "us"})),
-            oauth_invalid_at_unix_secs: None,
+            oauth_invalid_at: None,
             oauth_invalid_reason: None,
             status_snapshot: None,
-            created_at_unix_ms: Some(1),
-            updated_at_unix_secs: Some(2),
+            created_at: Some(ts_ms(1)),
+            updated_at: Some(ts(2)),
             health_by_format: Some(serde_json::json!({"openai:chat": "ok"})),
             circuit_breaker_by_format: None,
         }

@@ -140,10 +140,12 @@ fn usage_sql_summarizes_usage_by_provider_api_key_ids_in_database() {
 #[test]
 fn usage_sql_exposes_counter_outbox_health() {
     assert!(super::super::READ_USAGE_COUNTER_HEALTH_SQL.contains("pending_rows"));
+    assert!(super::super::READ_USAGE_COUNTER_HEALTH_SQL.contains("AS oldest_pending_created_at"));
+    assert!(super::super::READ_USAGE_COUNTER_HEALTH_SQL.contains("AS latest_processed_at"));
     assert!(
-        super::super::READ_USAGE_COUNTER_HEALTH_SQL.contains("oldest_pending_created_at_unix_secs")
+        !super::super::READ_USAGE_COUNTER_HEALTH_SQL.contains("EXTRACT(EPOCH"),
+        "the decoder reads instants; an epoch projection would surface as ColumnNotFound"
     );
-    assert!(super::super::READ_USAGE_COUNTER_HEALTH_SQL.contains("latest_processed_at_unix_secs"));
     assert!(super::super::READ_PENDING_USAGE_COUNTER_DELTAS_BY_KIND_SQL.contains("GROUP BY kind"));
 }
 

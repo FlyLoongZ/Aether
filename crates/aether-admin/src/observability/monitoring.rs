@@ -1,4 +1,5 @@
-use aether_contracts::handler_values::{query_param_value, unix_ms_to_rfc3339};
+use aether_contracts::handler_values::{json_string, query_param_value};
+use aether_contracts::{rfc3339_utc, rfc3339_utc_opt};
 use aether_data_contracts::repository::{
     candidates::{
         sanitize_request_candidate_api_formats, sanitize_request_candidate_error_type,
@@ -131,7 +132,7 @@ pub fn build_admin_monitoring_user_behavior_payload_response(
         "success_requests": success_requests,
         "success_rate": success_rate,
         "suspicious_activities": suspicious_activities,
-        "analysis_time": chrono::Utc::now().to_rfc3339(),
+        "analysis_time": rfc3339_utc(chrono::Utc::now()),
     }))
     .into_response()
 }
@@ -400,9 +401,9 @@ pub fn build_admin_monitoring_trace_request_candidate_payload_with_key_accounts(
             .cloned()
             .unwrap_or(Value::Null),
         "extra_data": sanitized_extra_data,
-        "created_at": unix_ms_to_rfc3339(candidate.created_at_unix_ms),
-        "started_at": candidate.started_at_unix_ms.and_then(unix_ms_to_rfc3339),
-        "finished_at": candidate.finished_at_unix_ms.and_then(unix_ms_to_rfc3339),
+        "created_at": rfc3339_utc(candidate.created_at),
+        "started_at": rfc3339_utc_opt(candidate.started_at),
+        "finished_at": rfc3339_utc_opt(candidate.finished_at),
     })
 }
 
@@ -430,8 +431,8 @@ fn resolve_admin_monitoring_usage_candidate_id(
         .max_by_key(|item| {
             (
                 item.candidate.retry_index,
-                item.candidate.finished_at_unix_ms.unwrap_or_default(),
-                item.candidate.started_at_unix_ms.unwrap_or_default(),
+                item.candidate.finished_at.unwrap_or_default(),
+                item.candidate.started_at.unwrap_or_default(),
                 admin_monitoring_candidate_status_rank(item.candidate.status),
             )
         })
@@ -727,13 +728,9 @@ fn admin_monitoring_usage_metadata_string(
         .map(ToOwned::to_owned)
 }
 
+/// Convenience wrapper over [`json_string`] that also performs the `object.get(key)` step.
 fn json_string_field(object: &serde_json::Map<String, Value>, key: &str) -> Option<String> {
-    object
-        .get(key)
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .map(ToOwned::to_owned)
+    json_string(object.get(key))
 }
 
 fn json_u64_field(object: &serde_json::Map<String, Value>, key: &str) -> Option<u64> {
@@ -799,7 +796,7 @@ pub fn build_admin_monitoring_system_status_payload_response(
     usage_counter: Value,
 ) -> Response<Body> {
     Json(json!({
-        "timestamp": timestamp.to_rfc3339(),
+        "timestamp": rfc3339_utc(timestamp),
         "users": {
             "total": total_users,
             "active": active_users,
@@ -832,7 +829,7 @@ pub fn build_admin_monitoring_resilience_status_payload_response(
     recommendations: Vec<String>,
 ) -> Response<Body> {
     Json(json!({
-        "timestamp": timestamp.to_rfc3339(),
+        "timestamp": rfc3339_utc(timestamp),
         "health_score": health_score,
         "status": status,
         "error_statistics": error_statistics,
@@ -851,7 +848,7 @@ pub fn build_admin_monitoring_reset_error_stats_payload_response(
         "message": "错误统计已重置",
         "previous_stats": previous_stats,
         "reset_by": reset_by,
-        "reset_at": reset_at.to_rfc3339(),
+        "reset_at": rfc3339_utc(reset_at),
     }))
     .into_response()
 }

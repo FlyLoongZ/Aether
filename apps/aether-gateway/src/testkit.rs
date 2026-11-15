@@ -107,6 +107,10 @@ fn hash_api_key(value: &str) -> String {
     hex::encode(hasher.finalize())
 }
 
+fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
+}
+
 fn openai_chat_pressure_auth_snapshot(
     config: &OpenAiChatPressureStateConfig,
 ) -> StoredAuthApiKeySnapshot {
@@ -128,7 +132,7 @@ fn openai_chat_pressure_auth_snapshot(
         false,
         Some(600_000),
         Some(20_000),
-        Some(4_102_444_800),
+        Some(ts(4_102_444_800)),
         Some(serde_json::json!(["openai"])),
         Some(serde_json::json!(["openai:chat"])),
         Some(serde_json::json!([config.requested_model.clone()])),

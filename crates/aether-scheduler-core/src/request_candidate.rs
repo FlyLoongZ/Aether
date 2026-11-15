@@ -2,7 +2,18 @@ use aether_contracts::{ExecutionError, ExecutionPlan};
 use aether_data_contracts::repository::candidates::{
     RequestCandidateStatus, StoredRequestCandidate, UpsertRequestCandidateRecord,
 };
+use chrono::{DateTime, Utc};
 use serde_json::{Map, Value};
+
+/// The gateway clock hands out epoch milliseconds; the persistence contracts take
+/// instants. Convert exactly once, at the `UpsertRequestCandidateRecord` boundary,
+/// instead of leaving a second units convention flowing through the pipeline.
+pub fn request_candidate_instant(unix_ms: u64) -> DateTime<Utc> {
+    i64::try_from(unix_ms)
+        .ok()
+        .and_then(DateTime::<Utc>::from_timestamp_millis)
+        .unwrap_or_default()
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct SchedulerRequestCandidateReportContext {
@@ -51,9 +62,9 @@ pub struct SchedulerResolvedReportRequestCandidateSlot {
     pub endpoint_id: Option<String>,
     pub key_id: Option<String>,
     pub extra_data: Option<Value>,
-    pub created_at_unix_ms: u64,
-    pub started_at_unix_ms: Option<u64>,
-    pub finished_at_unix_ms: Option<u64>,
+    pub created_at: DateTime<Utc>,
+    pub started_at: Option<DateTime<Utc>>,
+    pub finished_at: Option<DateTime<Utc>>,
 }
 
 pub struct SchedulerExecutionRequestCandidateSeed {
@@ -94,8 +105,8 @@ pub struct SchedulerRequestCandidateStatusUpdate {
     pub error_type: Option<String>,
     pub error_message: Option<String>,
     pub latency_ms: Option<u64>,
-    pub started_at_unix_ms: Option<u64>,
-    pub finished_at_unix_ms: Option<u64>,
+    pub started_at: Option<DateTime<Utc>>,
+    pub finished_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Debug, Clone)]
@@ -254,10 +265,10 @@ pub fn resolve_report_request_candidate_slot(
         demoted_by,
         routing_trace,
     });
-    let created_at_unix_ms = matched_candidate
+    let created_at = matched_candidate
         .as_ref()
-        .map(|candidate| candidate.created_at_unix_ms)
-        .unwrap_or(now_unix_ms);
+        .map(|candidate| candidate.created_at)
+        .unwrap_or(request_candidate_instant(now_unix_ms));
     let candidate_index = matched_candidate
         .as_ref()
         .map(|candidate| candidate.candidate_index)
@@ -303,20 +314,22 @@ pub fn resolve_report_request_candidate_slot(
                 .and_then(|candidate| candidate.extra_data.clone()),
             synthesized_extra_data,
         ),
-        created_at_unix_ms,
-        started_at_unix_ms: matched_candidate
+        created_at,
+        started_at: matched_candidate
             .as_ref()
-            .and_then(|candidate| candidate.started_at_unix_ms),
-        finished_at_unix_ms: matched_candidate
+            .and_then(|candidate| candidate.started_at),
+        finished_at: matched_candidate
             .as_ref()
-            .and_then(|candidate| candidate.finished_at_unix_ms),
+            .and_then(|candidate| candidate.finished_at),
     })
 }
 
+/// `started_at_ms` stays a raw clock reading: it is the caller's "now", not a
+/// stored instant, and it only becomes an instant at the record boundary below.
 pub fn build_execution_request_candidate_seed(
     plan: &ExecutionPlan,
     report_context: Option<&Value>,
-    started_at_unix_ms: u64,
+    started_at_ms: u64,
     generated_candidate_id: String,
 ) -> SchedulerExecutionRequestCandidateSeed {
     let mut context = report_context
@@ -404,9 +417,9 @@ pub fn build_execution_request_candidate_seed(
             concurrent_requests: None,
             extra_data,
             required_capabilities: None,
-            created_at_unix_ms: Some(started_at_unix_ms),
-            started_at_unix_ms: Some(started_at_unix_ms),
-            finished_at_unix_ms: None,
+            created_at: Some(request_candidate_instant(started_at_ms)),
+            started_at: Some(request_candidate_instant(started_at_ms)),
+            finished_at: None,
         },
         report_context: Value::Object(context),
     }
@@ -453,8 +466,8 @@ pub fn build_local_request_candidate_status_record(
         error_type,
         error_message,
         latency_ms,
-        started_at_unix_ms,
-        finished_at_unix_ms,
+        started_at,
+        finished_at,
     } = status_update;
 
     let candidate_id = plan
@@ -473,7 +486,7 @@ pub fn build_local_request_candidate_status_record(
         .unwrap_or(0);
     let extra_data = build_local_request_candidate_extra_data(plan, metadata.as_ref());
     let extra_data = mark_request_candidate_stream_completed_if_success(status, extra_data);
-    let created_at_unix_ms = started_at_unix_ms.or(finished_at_unix_ms);
+    let created_at = started_at.or(finished_at);
 
     Some(UpsertRequestCandidateRecord {
         id: candidate_id.to_string(),
@@ -501,9 +514,9 @@ pub fn build_local_request_candidate_status_record(
         concurrent_requests: None,
         extra_data,
         required_capabilities: None,
-        created_at_unix_ms,
-        started_at_unix_ms,
-        finished_at_unix_ms,
+        created_at,
+        started_at,
+        finished_at,
     })
 }
 
@@ -560,21 +573,21 @@ pub fn build_report_request_candidate_status_record(
         error_type,
         error_message,
         latency_ms,
-        started_at_unix_ms,
-        finished_at_unix_ms,
+        started_at,
+        finished_at,
     } = status_update;
 
-    let terminal_unix_secs = finished_at_unix_ms.unwrap_or(now_unix_ms);
-    let started_at_unix_ms = started_at_unix_ms
-        .or(slot.started_at_unix_ms)
-        .or_else(|| status.is_attempted(None).then_some(terminal_unix_secs));
-    let finished_at_unix_ms = finished_at_unix_ms
-        .or(slot.finished_at_unix_ms)
-        .or_else(|| is_terminal_candidate_status(status).then_some(terminal_unix_secs));
-    let created_at_unix_ms = non_epoch_unix_ms(slot.created_at_unix_ms)
-        .or_else(|| started_at_unix_ms.and_then(non_epoch_unix_ms))
-        .or_else(|| finished_at_unix_ms.and_then(non_epoch_unix_ms))
-        .unwrap_or(terminal_unix_secs);
+    let terminal = finished_at.unwrap_or(request_candidate_instant(now_unix_ms));
+    let started_at = started_at
+        .or(slot.started_at)
+        .or_else(|| status.is_attempted(None).then_some(terminal));
+    let finished_at = finished_at
+        .or(slot.finished_at)
+        .or_else(|| is_terminal_candidate_status(status).then_some(terminal));
+    let created_at = non_epoch_instant(slot.created_at)
+        .or_else(|| started_at.and_then(non_epoch_instant))
+        .or_else(|| finished_at.and_then(non_epoch_instant))
+        .unwrap_or(terminal);
 
     UpsertRequestCandidateRecord {
         id: slot.id,
@@ -598,14 +611,17 @@ pub fn build_report_request_candidate_status_record(
         concurrent_requests: None,
         extra_data: mark_request_candidate_stream_completed_if_success(status, slot.extra_data),
         required_capabilities: None,
-        created_at_unix_ms: Some(created_at_unix_ms),
-        started_at_unix_ms,
-        finished_at_unix_ms,
+        created_at: Some(created_at),
+        started_at,
+        finished_at,
     }
 }
 
-fn non_epoch_unix_ms(value: u64) -> Option<u64> {
-    (value > 1000).then_some(value)
+/// `created_at` has to survive as the first-seen instant, so an epoch placeholder
+/// still falls through to `started_at`/`finished_at`/`now`. This is the typed twin
+/// of the upsert's `request_candidates.created_at <= TO_TIMESTAMP(1)` repair.
+fn non_epoch_instant(value: DateTime<Utc>) -> Option<DateTime<Utc>> {
+    (value > DateTime::<Utc>::UNIX_EPOCH + chrono::Duration::seconds(1)).then_some(value)
 }
 
 pub fn finalize_execution_request_candidate_report_context(
@@ -723,7 +739,7 @@ fn match_existing_report_candidate<'a>(
             (
                 candidate.retry_index,
                 candidate.candidate_index,
-                candidate.created_at_unix_ms,
+                candidate.created_at,
             )
         })
 }
@@ -896,6 +912,7 @@ fn merge_request_candidate_extra_data(
 }
 
 #[cfg(test)]
+
 mod tests {
     use aether_contracts::{
         ExecutionError, ExecutionErrorKind, ExecutionPhase, ExecutionPlan, RequestBody,
@@ -903,6 +920,7 @@ mod tests {
     use aether_data_contracts::repository::candidates::{
         RequestCandidateStatus, StoredRequestCandidate,
     };
+    use chrono::{DateTime, Utc};
     use serde_json::{json, Value};
 
     use super::{
@@ -913,6 +931,11 @@ mod tests {
         LocalRequestCandidateStatusRecordInput, ReportRequestCandidateStatusRecordInput,
         SchedulerRequestCandidateStatusUpdate, SchedulerResolvedReportRequestCandidateSlot,
     };
+
+    /// These fixtures used to spell request-candidate instants as milliseconds.
+    fn ts_ms(ms: i64) -> DateTime<Utc> {
+        DateTime::<Utc>::from_timestamp_millis(ms).expect("test instant should be representable")
+    }
 
     fn sample_candidate(
         id: &str,
@@ -941,8 +964,8 @@ mod tests {
             None,
             None,
             None,
-            100_000,
-            Some(110_000),
+            ts_ms(100_000),
+            Some(ts_ms(110_000)),
             None,
         )
         .expect("candidate should build")
@@ -1218,8 +1241,8 @@ mod tests {
                     error_type: Some("Upstream5xx".to_string()),
                     error_message: Some("boom".to_string()),
                     latency_ms: Some(42),
-                    started_at_unix_ms: Some(100),
-                    finished_at_unix_ms: Some(101),
+                    started_at: Some(ts_ms(100)),
+                    finished_at: Some(ts_ms(101)),
                 },
             })
             .expect("record should build");
@@ -1229,7 +1252,7 @@ mod tests {
         assert_eq!(record.retry_index, 2);
         assert_eq!(record.user_id.as_deref(), Some("user-1"));
         assert_eq!(record.status, RequestCandidateStatus::Failed);
-        assert_eq!(record.created_at_unix_ms, Some(100));
+        assert_eq!(record.created_at, Some(ts_ms(100)));
         assert_eq!(
             record
                 .extra_data
@@ -1325,8 +1348,8 @@ mod tests {
                     error_type: Some("Unauthorized".to_string()),
                     error_message: Some("oauth refresh failed".to_string()),
                     latency_ms: Some(12),
-                    started_at_unix_ms: Some(1_000),
-                    finished_at_unix_ms: Some(1_012),
+                    started_at: Some(ts_ms(1_000)),
+                    finished_at: Some(ts_ms(1_012)),
                 },
             })
             .expect("record should build from plan fields");
@@ -1371,9 +1394,9 @@ mod tests {
                     endpoint_id: Some("endpoint-1".to_string()),
                     key_id: Some("key-1".to_string()),
                     extra_data: None,
-                    created_at_unix_ms: 10,
-                    started_at_unix_ms: None,
-                    finished_at_unix_ms: None,
+                    created_at: ts_ms(10),
+                    started_at: None,
+                    finished_at: None,
                 },
                 status_update: SchedulerRequestCandidateStatusUpdate {
                     status: RequestCandidateStatus::Success,
@@ -1381,15 +1404,15 @@ mod tests {
                     error_type: None,
                     error_message: None,
                     latency_ms: Some(12),
-                    started_at_unix_ms: None,
-                    finished_at_unix_ms: None,
+                    started_at: None,
+                    finished_at: None,
                 },
                 now_unix_ms: 123,
             });
 
-        assert_eq!(record.started_at_unix_ms, Some(123));
-        assert_eq!(record.finished_at_unix_ms, Some(123));
-        assert_eq!(record.created_at_unix_ms, Some(123));
+        assert_eq!(record.started_at, Some(ts_ms(123)));
+        assert_eq!(record.finished_at, Some(ts_ms(123)));
+        assert_eq!(record.created_at, Some(ts_ms(123)));
         assert_eq!(record.status, RequestCandidateStatus::Success);
         assert_eq!(
             record
@@ -1425,8 +1448,8 @@ mod tests {
                     error_type: None,
                     error_message: None,
                     latency_ms: Some(25),
-                    started_at_unix_ms: Some(1_000),
-                    finished_at_unix_ms: Some(1_025),
+                    started_at: Some(ts_ms(1_000)),
+                    finished_at: Some(ts_ms(1_025)),
                 },
             })
             .expect("success status record should build");
@@ -1455,9 +1478,9 @@ mod tests {
                     endpoint_id: Some("endpoint-1".to_string()),
                     key_id: Some("key-1".to_string()),
                     extra_data: None,
-                    created_at_unix_ms: 0,
-                    started_at_unix_ms: None,
-                    finished_at_unix_ms: None,
+                    created_at: ts_ms(0),
+                    started_at: None,
+                    finished_at: None,
                 },
                 status_update: SchedulerRequestCandidateStatusUpdate {
                     status: RequestCandidateStatus::Success,
@@ -1465,14 +1488,14 @@ mod tests {
                     error_type: None,
                     error_message: None,
                     latency_ms: Some(12),
-                    started_at_unix_ms: Some(2_000),
-                    finished_at_unix_ms: Some(3_000),
+                    started_at: Some(ts_ms(2_000)),
+                    finished_at: Some(ts_ms(3_000)),
                 },
                 now_unix_ms: 4_000,
             });
 
-        assert_eq!(record.created_at_unix_ms, Some(2_000));
-        assert_eq!(record.started_at_unix_ms, Some(2_000));
-        assert_eq!(record.finished_at_unix_ms, Some(3_000));
+        assert_eq!(record.created_at, Some(ts_ms(2_000)));
+        assert_eq!(record.started_at, Some(ts_ms(2_000)));
+        assert_eq!(record.finished_at, Some(ts_ms(3_000)));
     }
 }

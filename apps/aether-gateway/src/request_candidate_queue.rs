@@ -2403,14 +2403,11 @@ fn merge_request_candidate_record(
         incoming.required_capabilities,
     );
 
-    if target.created_at_unix_ms.is_none() {
-        target.created_at_unix_ms = incoming.created_at_unix_ms;
+    if target.created_at.is_none() {
+        target.created_at = incoming.created_at;
     }
-    take_if_some(&mut target.started_at_unix_ms, incoming.started_at_unix_ms);
-    take_if_some(
-        &mut target.finished_at_unix_ms,
-        incoming.finished_at_unix_ms,
-    );
+    take_if_some(&mut target.started_at, incoming.started_at);
+    take_if_some(&mut target.finished_at, incoming.finished_at);
 }
 
 fn merge_request_candidate_record_for_flush(

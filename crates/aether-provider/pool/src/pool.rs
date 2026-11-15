@@ -1,8 +1,9 @@
+use aether_contracts::rfc3339_utc_opt;
 use aether_data_contracts::repository::provider_catalog::{
     StoredProviderCatalogEndpoint, StoredProviderCatalogKey, StoredProviderCatalogKeyStats,
     StoredProviderCatalogProvider,
 };
-use chrono::{TimeZone, Utc};
+use chrono::{DateTime, Utc};
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -265,12 +266,6 @@ fn admin_pool_health_score(key: &StoredProviderCatalogKey) -> f64 {
     }
 }
 
-fn unix_secs_to_rfc3339(unix_secs: u64) -> Option<String> {
-    Utc.timestamp_opt(unix_secs as i64, 0)
-        .single()
-        .map(|value| value.to_rfc3339())
-}
-
 fn admin_pool_scheduling_payload(
     key: &StoredProviderCatalogKey,
     cooldown_reason: Option<&str>,
@@ -332,9 +327,10 @@ pub fn admin_pool_is_oauth_invalid(key: &StoredProviderCatalogKey, now_unix_secs
             return true;
         }
         if admin_pool_reason_has_tag(reason, "[REFRESH_FAILED]") {
+            let now = admin_pool_now_instant(now_unix_secs);
             return key
-                .expires_at_unix_secs
-                .is_none_or(|value| value == 0 || value <= now_unix_secs);
+                .expires_at
+                .is_none_or(|value| value == DateTime::<Utc>::UNIX_EPOCH || value <= now);
         }
         if admin_pool_reason_has_tag(reason, "[REQUEST_FAILED]") {
             return false;
@@ -343,8 +339,21 @@ pub fn admin_pool_is_oauth_invalid(key: &StoredProviderCatalogKey, now_unix_secs
             return true;
         }
     }
-    key.expires_at_unix_secs
-        .is_some_and(|value| value > 0 && value <= now_unix_secs)
+    let now = admin_pool_now_instant(now_unix_secs);
+    key.expires_at
+        .is_some_and(|value| value > DateTime::<Utc>::UNIX_EPOCH && value <= now)
+}
+
+/// The instant form of the caller's injected `now`.
+///
+/// An unrepresentable `now_unix_secs` falls back to the current instant rather
+/// than to the epoch, so an absurd caller value cannot make every key look
+/// expired.
+fn admin_pool_now_instant(now_unix_secs: u64) -> DateTime<Utc> {
+    i64::try_from(now_unix_secs)
+        .ok()
+        .and_then(|secs| DateTime::<Utc>::from_timestamp(secs, 0))
+        .unwrap_or_else(Utc::now)
 }
 
 fn admin_pool_reason_has_tag(reason: &str, tag: &str) -> bool {
@@ -1181,8 +1190,8 @@ pub fn build_admin_pool_key_payload(
         "total_cost_usd": "0.00000000",
         "sticky_sessions": context.sticky_sessions,
         "lru_score": context.lru_score,
-        "created_at": key.created_at_unix_ms.and_then(unix_secs_to_rfc3339),
-        "last_used_at": key.last_used_at_unix_secs.and_then(unix_secs_to_rfc3339),
+        "created_at": rfc3339_utc_opt(key.created_at),
+        "last_used_at": rfc3339_utc_opt(key.last_used_at),
         "scheduling_status": scheduling_status,
         "scheduling_reason": scheduling_reason,
         "scheduling_label": scheduling_label,
@@ -1318,8 +1327,8 @@ pub fn build_admin_pool_batch_import_key_record(
     if let Some(settings) = settings {
         apply_admin_pool_key_settings(&mut record, settings)?;
     }
-    record.created_at_unix_ms = Some(now_unix_secs);
-    record.updated_at_unix_secs = Some(now_unix_secs);
+    record.created_at = Some(admin_pool_now_instant(now_unix_secs));
+    record.updated_at = Some(admin_pool_now_instant(now_unix_secs));
     Ok(record)
 }
 

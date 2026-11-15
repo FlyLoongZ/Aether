@@ -1,4 +1,5 @@
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 
 pub const POOL_KIND_PROVIDER_KEY_POOL: &str = "provider_key_pool";
 pub const POOL_MEMBER_KIND_PROVIDER_API_KEY: &str = "provider_api_key";
@@ -117,6 +118,17 @@ impl PoolMemberIdentity {
     }
 }
 
+/// 一条 pool 成员分数行。
+///
+/// 8 个时间列（`last_ranked_at`、`last_scheduled_at`、`last_success_at`、`last_failure_at`、
+/// `last_probe_*_at`、`updated_at`）在库里是 `timestamptz`，所以这里是真正的瞬时，
+/// 不是从 `bigint` 秒列解出的标量。列名没有 `_unix_secs` 后缀，按列名扫描会漏掉它们。
+///
+/// 时间仍以整数形态出现在两处，均为有意保留：
+/// * [`ListPoolMemberProbeCandidatesQuery::stale_before_unix_secs`]，过期判定的窗口边界；
+/// * `PoolMemberProbeAttempt`、`PoolMemberProbeResult`、`PoolMemberScheduleFeedback` 的
+///   `attempted_at`、`scheduled_at`，以及 `mark_pool_member_hard_state` 的 `updated_at`，
+///   都是调用方注入的「现在」，由适配器在写库前一次性换成瞬时（整秒，无损）。
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct StoredPoolMemberScore {
     pub id: String,
@@ -131,19 +143,25 @@ pub struct StoredPoolMemberScore {
     pub hard_state: PoolMemberHardState,
     pub score_version: u64,
     pub score_reason: serde_json::Value,
-    pub last_ranked_at: Option<u64>,
-    pub last_scheduled_at: Option<u64>,
-    pub last_success_at: Option<u64>,
-    pub last_failure_at: Option<u64>,
+    /// `None` 是「从未发生过」，必须写回 `NULL`；不要用 epoch 兜底，否则
+    /// 「从未排名」会被读成 1970-01-01 这个看起来合法的时刻。
+    pub last_ranked_at: Option<DateTime<Utc>>,
+    pub last_scheduled_at: Option<DateTime<Utc>>,
+    pub last_success_at: Option<DateTime<Utc>>,
+    pub last_failure_at: Option<DateTime<Utc>>,
     pub failure_count: u64,
-    pub last_probe_attempt_at: Option<u64>,
-    pub last_probe_success_at: Option<u64>,
-    pub last_probe_failure_at: Option<u64>,
+    pub last_probe_attempt_at: Option<DateTime<Utc>>,
+    pub last_probe_success_at: Option<DateTime<Utc>>,
+    pub last_probe_failure_at: Option<DateTime<Utc>>,
     pub probe_failure_count: u64,
     pub probe_status: PoolMemberProbeStatus,
-    pub updated_at: u64,
+    /// 该行最近一次被写入的事件时间，按单调不回退的语义参与 `GREATEST()` 合并。
+    /// 它是瞬时而非修订号，取两者中较晚的一个即可表达「谁更新」。
+    pub updated_at: DateTime<Utc>,
 }
 
+/// 写入侧的行快照，时间列与 [`StoredPoolMemberScore`] 同型：`None` 保持 `NULL`，
+/// 非 `None` 直接按瞬时落库，不再经过「秒」中转。
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct UpsertPoolMemberScore {
     pub id: String,
@@ -153,17 +171,17 @@ pub struct UpsertPoolMemberScore {
     pub hard_state: PoolMemberHardState,
     pub score_version: u64,
     pub score_reason: serde_json::Value,
-    pub last_ranked_at: Option<u64>,
-    pub last_scheduled_at: Option<u64>,
-    pub last_success_at: Option<u64>,
-    pub last_failure_at: Option<u64>,
+    pub last_ranked_at: Option<DateTime<Utc>>,
+    pub last_scheduled_at: Option<DateTime<Utc>>,
+    pub last_success_at: Option<DateTime<Utc>>,
+    pub last_failure_at: Option<DateTime<Utc>>,
     pub failure_count: u64,
-    pub last_probe_attempt_at: Option<u64>,
-    pub last_probe_success_at: Option<u64>,
-    pub last_probe_failure_at: Option<u64>,
+    pub last_probe_attempt_at: Option<DateTime<Utc>>,
+    pub last_probe_success_at: Option<DateTime<Utc>>,
+    pub last_probe_failure_at: Option<DateTime<Utc>>,
     pub probe_failure_count: u64,
     pub probe_status: PoolMemberProbeStatus,
-    pub updated_at: u64,
+    pub updated_at: DateTime<Utc>,
 }
 
 impl UpsertPoolMemberScore {
@@ -252,6 +270,8 @@ pub struct ListPoolMemberProbeCandidatesQuery {
     pub pool_kind: String,
     pub pool_id: String,
     pub capability: Option<String>,
+    /// 窗口边界，保持整秒：它和 `last_probe_success_at` / `last_probe_attempt_at`
+    /// 的比较由适配器把边界换成瞬时后完成（历史值都是整秒，逐行等价）。
     pub stale_before_unix_secs: u64,
     pub limit: usize,
 }
@@ -265,6 +285,7 @@ pub struct GetPoolMemberScoresByIdsQuery {
 pub struct PoolMemberProbeResult {
     pub identity: PoolMemberIdentity,
     pub scope: Option<PoolScoreScope>,
+    /// 注入的「现在」，仍是整秒；适配器在写 `last_probe_*_at` 前转成瞬时。
     pub attempted_at: u64,
     pub succeeded: bool,
     pub hard_state: Option<PoolMemberHardState>,
@@ -276,6 +297,7 @@ pub struct PoolMemberProbeResult {
 pub struct PoolMemberProbeAttempt {
     pub identity: PoolMemberIdentity,
     pub scope: Option<PoolScoreScope>,
+    /// 注入的「现在」，仍是整秒；适配器在写 `last_probe_attempt_at` 前转成瞬时。
     pub attempted_at: u64,
     pub score_reason_patch: Option<serde_json::Value>,
 }
@@ -284,6 +306,7 @@ pub struct PoolMemberProbeAttempt {
 pub struct PoolMemberScheduleFeedback {
     pub identity: PoolMemberIdentity,
     pub scope: Option<PoolScoreScope>,
+    /// 注入的「现在」，仍是整秒；适配器在写 `last_scheduled_at` 前转成瞬时。
     pub scheduled_at: u64,
     pub succeeded: Option<bool>,
     pub hard_state: Option<PoolMemberHardState>,
@@ -348,6 +371,7 @@ pub trait PoolMemberScoreWriteRepository: Send + Sync {
         feedback: PoolMemberScheduleFeedback,
     ) -> Result<usize, crate::DataLayerError>;
 
+    /// `updated_at` 保持注入的「现在」整秒，适配器写入前转成瞬时。
     async fn mark_pool_member_hard_state(
         &self,
         identity: &PoolMemberIdentity,

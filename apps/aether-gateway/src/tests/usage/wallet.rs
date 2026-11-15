@@ -12,6 +12,13 @@ use super::{
 use crate::tests::DEV_FERNET_KEY;
 use aether_data_memory::settlement::InMemorySettlementRepository;
 
+/// Fixtures spell instants as epoch seconds because that is how they read as
+/// data; the fields they build hold real instants.
+fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0)
+        .expect("test timestamp should be in range")
+}
+
 fn run_async_test_on_large_stack<F>(name: &'static str, future: F)
 where
     F: std::future::Future<Output = ()> + Send + 'static,
@@ -66,7 +73,7 @@ async fn gateway_settles_wallet_for_completed_execution_runtime_sync_usage_impl(
             0.0,
             0.0,
             0.0,
-            100,
+            ts(100),
         )
         .expect("wallet should build"),
     ]));

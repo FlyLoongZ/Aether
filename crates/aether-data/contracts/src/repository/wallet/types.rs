@@ -1,5 +1,6 @@
 use aether_contracts::cache_weight::{value_weight, CacheWeight};
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 
 const WALLET_REDACTED_DEBUG_VALUE: &str = "[REDACTED]";
 
@@ -28,7 +29,7 @@ pub struct StoredWalletSnapshot {
     pub total_consumed: f64,
     pub total_refunded: f64,
     pub total_adjusted: f64,
-    pub updated_at_unix_secs: u64,
+    pub updated_at: DateTime<Utc>,
 }
 
 /// Result of an idempotent authentication-wallet initialization.
@@ -71,7 +72,7 @@ impl StoredWalletSnapshot {
         total_consumed: f64,
         total_refunded: f64,
         total_adjusted: f64,
-        updated_at_unix_secs: i64,
+        updated_at: DateTime<Utc>,
     ) -> Result<Self, crate::DataLayerError> {
         if id.trim().is_empty() {
             return Err(crate::DataLayerError::UnexpectedValue(
@@ -117,11 +118,7 @@ impl StoredWalletSnapshot {
             total_consumed,
             total_refunded,
             total_adjusted,
-            updated_at_unix_secs: u64::try_from(updated_at_unix_secs).map_err(|_| {
-                crate::DataLayerError::UnexpectedValue(
-                    "wallet.updated_at_unix_secs is negative".to_string(),
-                )
-            })?,
+            updated_at,
         })
     }
 }
@@ -151,8 +148,8 @@ pub struct StoredAdminWalletListItem {
     pub total_adjusted: f64,
     pub user_name: Option<String>,
     pub api_key_name: Option<String>,
-    pub created_at_unix_ms: Option<u64>,
-    pub updated_at_unix_secs: Option<u64>,
+    pub created_at: Option<DateTime<Utc>>,
+    pub updated_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, serde::Serialize, serde::Deserialize)]
@@ -194,7 +191,7 @@ pub struct StoredAdminWalletLedgerItem {
     pub wallet_api_key_id: Option<String>,
     pub api_key_name: Option<String>,
     pub wallet_status: String,
-    pub created_at_unix_ms: Option<u64>,
+    pub created_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, serde::Serialize, serde::Deserialize)]
@@ -236,10 +233,10 @@ pub struct StoredAdminWalletRefundRequestItem {
     pub wallet_api_key_id: Option<String>,
     pub api_key_name: Option<String>,
     pub wallet_status: String,
-    pub created_at_unix_ms: Option<u64>,
-    pub updated_at_unix_secs: Option<u64>,
-    pub processed_at_unix_secs: Option<u64>,
-    pub completed_at_unix_secs: Option<u64>,
+    pub created_at: Option<DateTime<Utc>>,
+    pub updated_at: Option<DateTime<Utc>>,
+    pub processed_at: Option<DateTime<Utc>>,
+    pub completed_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, serde::Serialize, serde::Deserialize)]
@@ -267,7 +264,7 @@ pub struct StoredAdminWalletTransaction {
     pub operator_name: Option<String>,
     pub operator_email: Option<String>,
     pub description: Option<String>,
-    pub created_at_unix_ms: Option<u64>,
+    pub created_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -287,7 +284,7 @@ pub struct AdminWalletTransactionRecord {
     pub link_id: Option<String>,
     pub operator_id: Option<String>,
     pub description: Option<String>,
-    pub created_at_unix_ms: u64,
+    pub created_at: DateTime<Utc>,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, serde::Serialize, serde::Deserialize)]
@@ -307,9 +304,9 @@ pub struct StoredWalletDailyUsageLedger {
     pub output_tokens: u64,
     pub cache_creation_tokens: u64,
     pub cache_read_tokens: u64,
-    pub first_finalized_at_unix_secs: Option<u64>,
-    pub last_finalized_at_unix_secs: Option<u64>,
-    pub aggregated_at_unix_secs: Option<u64>,
+    pub first_finalized_at: Option<DateTime<Utc>>,
+    pub last_finalized_at: Option<DateTime<Utc>>,
+    pub aggregated_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, serde::Serialize, serde::Deserialize)]
@@ -339,10 +336,10 @@ pub struct StoredAdminWalletRefund {
     pub requested_by: Option<String>,
     pub approved_by: Option<String>,
     pub processed_by: Option<String>,
-    pub created_at_unix_ms: u64,
-    pub updated_at_unix_secs: u64,
-    pub processed_at_unix_secs: Option<u64>,
-    pub completed_at_unix_secs: Option<u64>,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+    pub processed_at: Option<DateTime<Utc>>,
+    pub completed_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -366,10 +363,10 @@ pub struct AdminWalletRefundRecord {
     pub requested_by: Option<String>,
     pub approved_by: Option<String>,
     pub processed_by: Option<String>,
-    pub created_at_unix_ms: u64,
-    pub updated_at_unix_secs: u64,
-    pub processed_at_unix_secs: Option<u64>,
-    pub completed_at_unix_secs: Option<u64>,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+    pub processed_at: Option<DateTime<Utc>>,
+    pub completed_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, serde::Serialize, serde::Deserialize)]
@@ -406,10 +403,10 @@ pub struct StoredAdminPaymentOrder {
     pub gateway_order_id: Option<String>,
     pub gateway_response: Option<serde_json::Value>,
     pub status: String,
-    pub created_at_unix_ms: u64,
-    pub paid_at_unix_secs: Option<u64>,
-    pub credited_at_unix_secs: Option<u64>,
-    pub expires_at_unix_secs: Option<u64>,
+    pub created_at: DateTime<Utc>,
+    pub paid_at: Option<DateTime<Utc>>,
+    pub credited_at: Option<DateTime<Utc>>,
+    pub expires_at: Option<DateTime<Utc>>,
 }
 
 impl std::fmt::Debug for StoredAdminPaymentOrder {
@@ -430,7 +427,7 @@ impl std::fmt::Debug for StoredAdminPaymentOrder {
                 &wallet_redacted_debug_option(&self.gateway_response),
             )
             .field("status", &self.status)
-            .field("created_at_unix_ms", &self.created_at_unix_ms)
+            .field("created_at", &self.created_at)
             .finish_non_exhaustive()
     }
 }
@@ -451,10 +448,10 @@ pub struct AdminWalletPaymentOrderRecord {
     pub gateway_order_id: Option<String>,
     pub status: String,
     pub gateway_response: Option<serde_json::Value>,
-    pub created_at_unix_ms: u64,
-    pub paid_at_unix_secs: Option<u64>,
-    pub credited_at_unix_secs: Option<u64>,
-    pub expires_at_unix_secs: Option<u64>,
+    pub created_at: DateTime<Utc>,
+    pub paid_at: Option<DateTime<Utc>>,
+    pub credited_at: Option<DateTime<Utc>>,
+    pub expires_at: Option<DateTime<Utc>>,
 }
 
 impl std::fmt::Debug for AdminWalletPaymentOrderRecord {
@@ -473,7 +470,7 @@ impl std::fmt::Debug for AdminWalletPaymentOrderRecord {
                 "gateway_response",
                 &wallet_redacted_debug_option(&self.gateway_response),
             )
-            .field("created_at_unix_ms", &self.created_at_unix_ms)
+            .field("created_at", &self.created_at)
             .finish_non_exhaustive()
     }
 }
@@ -497,8 +494,8 @@ pub struct StoredAdminPaymentCallback {
     pub status: String,
     pub payload: Option<serde_json::Value>,
     pub error_message: Option<String>,
-    pub created_at_unix_ms: u64,
-    pub processed_at_unix_secs: Option<u64>,
+    pub created_at: DateTime<Utc>,
+    pub processed_at: Option<DateTime<Utc>>,
 }
 
 impl std::fmt::Debug for StoredAdminPaymentCallback {
@@ -522,7 +519,7 @@ impl std::fmt::Debug for StoredAdminPaymentCallback {
                 "error_message",
                 &wallet_redacted_debug_option(&self.error_message),
             )
-            .field("created_at_unix_ms", &self.created_at_unix_ms)
+            .field("created_at", &self.created_at)
             .finish_non_exhaustive()
     }
 }
@@ -540,8 +537,8 @@ pub struct AdminPaymentCallbackRecord {
     pub status: String,
     pub payload: Option<serde_json::Value>,
     pub error_message: Option<String>,
-    pub created_at_unix_ms: u64,
-    pub processed_at_unix_secs: Option<u64>,
+    pub created_at: DateTime<Utc>,
+    pub processed_at: Option<DateTime<Utc>>,
 }
 
 impl std::fmt::Debug for AdminPaymentCallbackRecord {
@@ -565,7 +562,7 @@ impl std::fmt::Debug for AdminPaymentCallbackRecord {
                 "error_message",
                 &wallet_redacted_debug_option(&self.error_message),
             )
-            .field("created_at_unix_ms", &self.created_at_unix_ms)
+            .field("created_at", &self.created_at)
             .finish_non_exhaustive()
     }
 }
@@ -596,9 +593,9 @@ pub struct StoredAdminRedeemCodeBatch {
     pub status: String,
     pub description: Option<String>,
     pub created_by: Option<String>,
-    pub expires_at_unix_secs: Option<u64>,
-    pub created_at_unix_ms: u64,
-    pub updated_at_unix_secs: u64,
+    pub expires_at: Option<DateTime<Utc>>,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, serde::Serialize, serde::Deserialize)]
@@ -629,11 +626,11 @@ pub struct StoredAdminRedeemCode {
     pub redeemed_wallet_id: Option<String>,
     pub redeemed_payment_order_id: Option<String>,
     pub redeemed_order_no: Option<String>,
-    pub redeemed_at_unix_secs: Option<u64>,
+    pub redeemed_at: Option<DateTime<Utc>>,
     pub disabled_by: Option<String>,
-    pub expires_at_unix_secs: Option<u64>,
-    pub created_at_unix_ms: u64,
-    pub updated_at_unix_secs: u64,
+    pub expires_at: Option<DateTime<Utc>>,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, serde::Serialize, serde::Deserialize)]
@@ -656,7 +653,7 @@ pub struct CreateAdminRedeemCodeBatchInput {
     pub currency: String,
     pub balance_bucket: String,
     pub total_count: usize,
-    pub expires_at_unix_secs: Option<u64>,
+    pub expires_at: Option<DateTime<Utc>>,
     pub description: Option<String>,
     pub created_by: Option<String>,
 }
@@ -920,8 +917,8 @@ pub fn validate_plan_purchase_order_input(
     if !input.exchange_rate.is_finite() || input.exchange_rate <= 0.0 {
         return Err("exchange_rate must be finite and positive".to_string());
     }
-    if input.expires_at_unix_secs == 0 || input.expires_at_unix_secs > i64::MAX as u64 {
-        return Err("expires_at_unix_secs is outside the supported range".to_string());
+    if input.expires_at == DateTime::<Utc>::UNIX_EPOCH {
+        return Err("expires_at must be a real deadline".to_string());
     }
     if !input.gateway_response.is_object() {
         return Err("gateway_response must be an object".to_string());
@@ -1020,8 +1017,8 @@ pub fn validate_wallet_recharge_order_input(
             return Err("pay_currency must be a 3-letter currency code".to_string());
         }
     }
-    if input.expires_at_unix_secs == 0 || input.expires_at_unix_secs > i64::MAX as u64 {
-        return Err("expires_at_unix_secs is outside the supported range".to_string());
+    if input.expires_at == DateTime::<Utc>::UNIX_EPOCH {
+        return Err("expires_at must be a real deadline".to_string());
     }
     if !input.gateway_response.is_object() {
         return Err("gateway_response must be an object".to_string());
@@ -1408,11 +1405,23 @@ pub fn wallet_recharge_checkout_claim_token(value: &serde_json::Value) -> Option
         .filter(|token| !token.is_empty() && token.len() <= 128)
 }
 
-pub fn wallet_recharge_checkout_claimed_at(value: &serde_json::Value) -> Option<u64> {
+pub fn wallet_recharge_checkout_claimed_at(value: &serde_json::Value) -> Option<DateTime<Utc>> {
     value
         .as_object()
         .and_then(|object| object.get("checkout_claimed_at_unix_secs"))
         .and_then(serde_json::Value::as_u64)
+        .and_then(instant_from_unix_secs)
+}
+
+/// Lift a caller-supplied epoch-second count into an instant.
+///
+/// The checkout claim lease is persisted inside the provider JSON projection,
+/// so an order only carries the seconds count for it. Comparisons still happen
+/// between instants, which keeps the lease independent of the unit the
+/// surrounding columns happen to use.
+fn instant_from_unix_secs(unix_secs: u64) -> Option<DateTime<Utc>> {
+    let seconds = i64::try_from(unix_secs).ok()?;
+    DateTime::<Utc>::from_timestamp(seconds, 0)
 }
 
 /// Build the server-controlled placeholder used while an external checkout
@@ -1618,26 +1627,9 @@ pub fn wallet_recharge_order_is_checkout_placeholder(order: &StoredAdminPaymentO
         .is_some_and(wallet_recharge_response_is_checkout_placeholder)
 }
 
-/// Convert a persisted timestamp that may use either seconds or milliseconds
-/// to epoch seconds.
-///
-/// The `*_unix_ms` field names predate the current adapters. The in-memory
-/// repository stores milliseconds, while the SQL adapters historically
-/// selected epoch seconds under the same aliases. Keep this compatibility
-/// conversion at the contract boundary so public payloads and lease decisions
-/// agree across backends.
-pub fn stored_timestamp_unix_secs(value: u64) -> u64 {
-    const MILLIS_THRESHOLD: u64 = 10_000_000_000;
-    if value >= MILLIS_THRESHOLD {
-        value / 1000
-    } else {
-        value
-    }
-}
-
-/// Return the creation time in epoch seconds for checkout lease decisions.
-pub fn wallet_recharge_order_created_at_unix_secs(order: &StoredAdminPaymentOrder) -> u64 {
-    stored_timestamp_unix_secs(order.created_at_unix_ms)
+/// Return the creation instant used for checkout lease decisions.
+pub fn wallet_recharge_order_created_at(order: &StoredAdminPaymentOrder) -> DateTime<Utc> {
+    order.created_at
 }
 
 /// A failed or expired placeholder may be claimed by one subsequent checkout
@@ -1670,8 +1662,17 @@ pub fn wallet_recharge_order_is_reclaimable_placeholder(
                 .gateway_response
                 .as_ref()
                 .and_then(wallet_recharge_checkout_claimed_at)
-                .unwrap_or_else(|| wallet_recharge_order_created_at_unix_secs(order));
-            now_unix_secs.saturating_sub(claimed_at) >= WALLET_RECHARGE_CHECKOUT_CLAIM_LEASE_SECS
+                .unwrap_or_else(|| wallet_recharge_order_created_at(order));
+            // The caller's "now" is not a stored instant, so it still arrives
+            // as epoch seconds; lift it and compare instants so the lease is
+            // not re-expressed in whatever precision a column uses.
+            instant_from_unix_secs(now_unix_secs).is_some_and(|now| {
+                now.signed_duration_since(claimed_at)
+                    >= chrono::Duration::seconds(
+                        i64::try_from(WALLET_RECHARGE_CHECKOUT_CLAIM_LEASE_SECS)
+                            .unwrap_or(i64::MAX),
+                    )
+            })
         }
         _ => false,
     }
@@ -1871,12 +1872,10 @@ pub fn validate_admin_redeem_code_batch_input(
         return Err("redeem code batch total_count must be between 1 and 5000".to_string());
     }
     if input
-        .expires_at_unix_secs
-        .is_some_and(|value| value == 0 || value > i64::MAX as u64)
+        .expires_at
+        .is_some_and(|value| value == DateTime::<Utc>::UNIX_EPOCH)
     {
-        return Err(
-            "redeem code batch expires_at_unix_secs is outside the supported range".to_string(),
-        );
+        return Err("redeem code batch expires_at must be a real deadline".to_string());
     }
     Ok(())
 }
@@ -1994,7 +1993,7 @@ pub struct CreateWalletRechargeOrderInput {
     pub gateway_order_id: String,
     pub gateway_response: serde_json::Value,
     pub order_no: String,
-    pub expires_at_unix_secs: u64,
+    pub expires_at: DateTime<Utc>,
 }
 
 impl std::fmt::Debug for CreateWalletRechargeOrderInput {
@@ -2010,7 +2009,7 @@ impl std::fmt::Debug for CreateWalletRechargeOrderInput {
             .field("gateway_order_id", &self.gateway_order_id)
             .field("gateway_response", &WALLET_REDACTED_DEBUG_VALUE)
             .field("order_no", &self.order_no)
-            .field("expires_at_unix_secs", &self.expires_at_unix_secs)
+            .field("expires_at", &self.expires_at)
             .finish_non_exhaustive()
     }
 }
@@ -2057,7 +2056,7 @@ pub struct CompareAndSwapPaymentOrderStripeClientSecretInput {
     pub order_kind: String,
     pub gateway_order_id: Option<String>,
     pub expected_status: String,
-    pub expected_expires_at_unix_secs: Option<u64>,
+    pub expected_expires_at: Option<DateTime<Utc>>,
     pub expected_gateway_response: serde_json::Value,
     pub expected_client_secret_encrypted: String,
     pub replacement_client_secret_encrypted: String,
@@ -2076,10 +2075,7 @@ impl std::fmt::Debug for CompareAndSwapPaymentOrderStripeClientSecretInput {
             .field("order_kind", &self.order_kind)
             .field("gateway_order_id", &self.gateway_order_id)
             .field("expected_status", &self.expected_status)
-            .field(
-                "expected_expires_at_unix_secs",
-                &self.expected_expires_at_unix_secs,
-            )
+            .field("expected_expires_at", &self.expected_expires_at)
             .field("expected_gateway_response", &WALLET_REDACTED_DEBUG_VALUE)
             .field(
                 "expected_client_secret_encrypted",
@@ -2128,7 +2124,7 @@ pub fn payment_order_stripe_client_secret_cas_replacement(
         || current.order_kind != input.order_kind
         || current.gateway_order_id != input.gateway_order_id
         || current.status != input.expected_status
-        || current.expires_at_unix_secs != input.expected_expires_at_unix_secs
+        || current.expires_at != input.expected_expires_at
         || current.gateway_response.as_ref() != Some(&input.expected_gateway_response)
     {
         return Ok(None);
@@ -2189,7 +2185,7 @@ pub struct ReclaimWalletRechargeCheckoutInput {
     pub order_id: String,
     pub claim_token: String,
     pub gateway_response: serde_json::Value,
-    pub expires_at_unix_secs: u64,
+    pub expires_at: DateTime<Utc>,
 }
 
 impl std::fmt::Debug for ReclaimWalletRechargeCheckoutInput {
@@ -2199,7 +2195,7 @@ impl std::fmt::Debug for ReclaimWalletRechargeCheckoutInput {
             .field("order_id", &self.order_id)
             .field("claim_token", &WALLET_REDACTED_DEBUG_VALUE)
             .field("gateway_response", &WALLET_REDACTED_DEBUG_VALUE)
-            .field("expires_at_unix_secs", &self.expires_at_unix_secs)
+            .field("expires_at", &self.expires_at)
             .finish()
     }
 }
@@ -2220,7 +2216,7 @@ pub struct CreatePlanPurchaseOrderInput {
     pub order_no: String,
     pub product_id: String,
     pub product_snapshot: serde_json::Value,
-    pub expires_at_unix_secs: u64,
+    pub expires_at: DateTime<Utc>,
 }
 
 impl std::fmt::Debug for CreatePlanPurchaseOrderInput {
@@ -2237,7 +2233,7 @@ impl std::fmt::Debug for CreatePlanPurchaseOrderInput {
             .field("gateway_response", &WALLET_REDACTED_DEBUG_VALUE)
             .field("order_no", &self.order_no)
             .field("product_id", &self.product_id)
-            .field("expires_at_unix_secs", &self.expires_at_unix_secs)
+            .field("expires_at", &self.expires_at)
             .finish_non_exhaustive()
     }
 }
@@ -2688,7 +2684,7 @@ pub trait WalletReadRepository: Send + Sync {
         total_consumed: f64,
         total_refunded: f64,
         total_adjusted: f64,
-        updated_at_unix_secs: Option<u64>,
+        updated_at: Option<u64>,
     ) -> Result<Option<StoredWalletSnapshot>, crate::DataLayerError>;
 
     #[allow(clippy::too_many_arguments)]
@@ -2704,7 +2700,7 @@ pub trait WalletReadRepository: Send + Sync {
         total_consumed: f64,
         total_refunded: f64,
         total_adjusted: f64,
-        updated_at_unix_secs: Option<u64>,
+        updated_at: Option<u64>,
     ) -> Result<Option<StoredWalletSnapshot>, crate::DataLayerError>;
 
     async fn list_wallets_by_user_ids(
@@ -3116,11 +3112,18 @@ mod tests {
         validate_payment_callback_provider_binding, validate_payment_order_credit_amounts,
         validate_payment_provider_channel_binding, validate_plan_purchase_order_input,
         validate_plan_wallet_credit_entitlements, validate_wallet_recharge_order_input,
-        wallet_recharge_order_created_at_unix_secs, wallet_refund_proof_is_success,
+        wallet_recharge_order_created_at, wallet_refund_proof_is_success,
         CompareAndSwapPaymentOrderStripeClientSecretInput, CreatePlanPurchaseOrderInput,
         CreateWalletRechargeOrderInput, ProcessPaymentCallbackInput, StoredAdminPaymentOrder,
         StoredWalletSnapshot,
     };
+    use chrono::{DateTime, Utc};
+
+    /// The fixtures below spell their instants as epoch seconds because that is
+    /// how they read as data; the fields they build hold real instants.
+    fn ts(secs: i64) -> DateTime<Utc> {
+        DateTime::<Utc>::from_timestamp(secs, 0).expect("test timestamp should be in range")
+    }
 
     fn stripe_secret_cas_fixture() -> (
         StoredAdminPaymentOrder,
@@ -3151,10 +3154,10 @@ mod tests {
             gateway_order_id: Some("pi-cas".to_string()),
             gateway_response: Some(gateway_response.clone()),
             status: "pending".to_string(),
-            created_at_unix_ms: 1,
-            paid_at_unix_secs: None,
-            credited_at_unix_secs: None,
-            expires_at_unix_secs: Some(4_102_444_800),
+            created_at: ts(1),
+            paid_at: None,
+            credited_at: None,
+            expires_at: Some(ts(4_102_444_800)),
         };
         let input = CompareAndSwapPaymentOrderStripeClientSecretInput {
             order_id: order.id.clone(),
@@ -3166,7 +3169,7 @@ mod tests {
             order_kind: order.order_kind.clone(),
             gateway_order_id: order.gateway_order_id.clone(),
             expected_status: order.status.clone(),
-            expected_expires_at_unix_secs: order.expires_at_unix_secs,
+            expected_expires_at: order.expires_at,
             expected_gateway_response: gateway_response,
             expected_client_secret_encrypted: legacy.to_string(),
             replacement_client_secret_encrypted: concat!(
@@ -3294,7 +3297,7 @@ mod tests {
             0.0,
             0.0,
             0.0,
-            1,
+            ts(1),
         )
         .is_err());
     }
@@ -3362,7 +3365,7 @@ mod tests {
                 "purchase_limit_scope": "active_period",
                 "entitlements": [{"type": "daily_quota", "daily_quota_usd": 1.0}]
             }),
-            expires_at_unix_secs: 4_102_444_800,
+            expires_at: ts(4_102_444_800),
         };
         assert!(validate_plan_purchase_order_input(&valid).is_ok());
 
@@ -3404,7 +3407,7 @@ mod tests {
             gateway_order_id: "gateway-1".to_string(),
             gateway_response: serde_json::json!({}),
             order_no: "order-1".to_string(),
-            expires_at_unix_secs: 4_102_444_800,
+            expires_at: ts(4_102_444_800),
         };
         assert!(validate_wallet_recharge_order_input(&valid).is_ok());
 
@@ -3974,19 +3977,27 @@ mod tests {
             gateway_order_id: Some("po_1".to_string()),
             gateway_response: Some(uncertain),
             status: "failed".to_string(),
-            created_at_unix_ms: 1,
-            paid_at_unix_secs: None,
-            credited_at_unix_secs: None,
-            expires_at_unix_secs: Some(u64::MAX),
+            created_at: ts(1),
+            paid_at: None,
+            credited_at: None,
+            expires_at: Some(DateTime::<Utc>::MAX_UTC),
         };
         assert!(!super::wallet_recharge_order_is_reclaimable_placeholder(
             &order, 10_000,
         ));
     }
 
-    #[test]
-    fn checkout_lease_fallback_accepts_legacy_seconds_and_milliseconds() {
-        let base = StoredAdminPaymentOrder {
+    fn pending_checkout_placeholder(claimed_at_unix_secs: Option<u64>) -> StoredAdminPaymentOrder {
+        let mut gateway_response = serde_json::json!({
+            "gateway": "stripe",
+            "order_kind": "wallet_recharge",
+            "integration_status": "checkout_pending",
+            "checkout_claim_token": "claim-1",
+        });
+        if let Some(claimed_at) = claimed_at_unix_secs {
+            gateway_response["checkout_claimed_at_unix_secs"] = serde_json::json!(claimed_at);
+        }
+        StoredAdminPaymentOrder {
             id: "order-1".to_string(),
             order_no: "order-no-1".to_string(),
             wallet_id: "wallet-1".to_string(),
@@ -4001,24 +4012,52 @@ mod tests {
             payment_provider: Some("stripe".to_string()),
             order_kind: "wallet_recharge".to_string(),
             gateway_order_id: Some("order-no-1".to_string()),
-            gateway_response: None,
+            gateway_response: Some(gateway_response),
             status: "pending".to_string(),
-            created_at_unix_ms: 1_700_000_000,
-            paid_at_unix_secs: None,
-            credited_at_unix_secs: None,
-            expires_at_unix_secs: None,
-        };
-        assert_eq!(
-            wallet_recharge_order_created_at_unix_secs(&base),
-            1_700_000_000
-        );
+            created_at: ts(1_700_000_000),
+            paid_at: None,
+            credited_at: None,
+            expires_at: None,
+        }
+    }
 
-        let mut millis = base.clone();
-        millis.created_at_unix_ms = 1_700_000_000_000;
-        assert_eq!(
-            wallet_recharge_order_created_at_unix_secs(&millis),
-            1_700_000_000
-        );
+    #[test]
+    fn checkout_lease_falls_back_to_the_order_creation_instant() {
+        let base = pending_checkout_placeholder(None);
+        assert_eq!(wallet_recharge_order_created_at(&base), ts(1_700_000_000));
+    }
+
+    #[test]
+    fn checkout_lease_threshold_stays_at_the_inclusive_120_seconds() {
+        // The claim lease is a regression-sensitive threshold: one second short
+        // of it must keep the placeholder owned by the request that claimed it,
+        // and the exact boundary must release it.
+        let order = pending_checkout_placeholder(Some(1_700_000_000));
+        let lease = super::WALLET_RECHARGE_CHECKOUT_CLAIM_LEASE_SECS;
+        assert_eq!(lease, 120);
+        assert!(!super::wallet_recharge_order_is_reclaimable_placeholder(
+            &order,
+            1_700_000_000 + lease - 1,
+        ));
+        assert!(super::wallet_recharge_order_is_reclaimable_placeholder(
+            &order,
+            1_700_000_000 + lease,
+        ));
+        // A "now" that precedes the claim must not look like a full lease.
+        assert!(!super::wallet_recharge_order_is_reclaimable_placeholder(
+            &order, 0,
+        ));
+        // The fallback (no claim metadata) uses the creation instant, which is
+        // the same arithmetic against `created_at`.
+        let without_claim = pending_checkout_placeholder(None);
+        assert!(!super::wallet_recharge_order_is_reclaimable_placeholder(
+            &without_claim,
+            1_700_000_000 + lease - 1,
+        ));
+        assert!(super::wallet_recharge_order_is_reclaimable_placeholder(
+            &without_claim,
+            1_700_000_000 + lease,
+        ));
     }
 
     #[test]

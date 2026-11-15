@@ -257,7 +257,7 @@ impl ReferralDataState<'_> {
             0.0,
             0.0,
             gift,
-            now.timestamp(),
+            now,
         )?;
         if let Some(backend) = self.backends.and_then(DataBackends::postgres) {
             let mut tx = backend

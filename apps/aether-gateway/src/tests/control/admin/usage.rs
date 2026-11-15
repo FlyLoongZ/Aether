@@ -14,6 +14,7 @@ use aether_data_memory::users::InMemoryUserReadRepository;
 use axum::body::{to_bytes, Body, Bytes};
 use axum::routing::any;
 use axum::{extract::Request, Router};
+use chrono::{DateTime, Utc};
 use http::StatusCode;
 use serde_json::json;
 
@@ -27,9 +28,18 @@ use crate::data::GatewayDataState;
 use crate::handlers::admin::observability::usage::maybe_build_local_admin_usage_response;
 use crate::handlers::admin::{AdminAppState, AdminRequestContext};
 
+fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
+}
+
 const ADMIN_USAGE_DATA_UNAVAILABLE_DETAIL: &str = "Admin usage data unavailable";
 const DAY_1_UNIX_SECS: i64 = 1_711_000_000;
 const DAY_2_UNIX_SECS: i64 = 1_711_086_400;
+
+/// These fixtures spell request-candidate instants as epoch milliseconds.
+fn ts_ms(ms: i64) -> DateTime<Utc> {
+    DateTime::<Utc>::from_timestamp_millis(ms).expect("test instant should be representable")
+}
 
 use super::super::helpers::admin_request;
 
@@ -110,7 +120,7 @@ fn sample_usage_row(
     output_tokens: i32,
     total_cost_usd: f64,
     actual_total_cost_usd: f64,
-    created_at_unix_ms: i64,
+    created_at: i64,
 ) -> StoredRequestUsageAudit {
     let mut usage = StoredRequestUsageAudit::new(
         id.to_string(),
@@ -146,9 +156,9 @@ fn sample_usage_row(
         Some(120),
         status.to_string(),
         "settled".to_string(),
-        created_at_unix_ms,
-        created_at_unix_ms + 1,
-        Some(created_at_unix_ms + 2),
+        ts(created_at),
+        ts(created_at + 1),
+        Some(ts(created_at + 2)),
     )
     .expect("usage row should build")
     .with_cache_input_tokens(15, 5);
@@ -187,9 +197,9 @@ fn sample_request_candidate(
         None,
         None,
         None,
-        1_711_000_000_000 + i64::from(candidate_index) * 10 + i64::from(retry_index),
-        attempted.then_some(1_711_000_000_000 + i64::from(candidate_index) * 10),
-        attempted.then_some(1_711_000_000_005 + i64::from(candidate_index) * 10),
+        ts_ms(1_711_000_000_000 + i64::from(candidate_index) * 10 + i64::from(retry_index)),
+        attempted.then_some(ts_ms(1_711_000_000_000 + i64::from(candidate_index) * 10)),
+        attempted.then_some(ts_ms(1_711_000_000_005 + i64::from(candidate_index) * 10)),
     )
     .expect("request candidate should build")
 }

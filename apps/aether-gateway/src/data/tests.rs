@@ -25,9 +25,19 @@ use aether_scheduler_core::{
     enumerate_minimal_candidate_selection, EnumerateMinimalCandidateSelectionInput,
     SchedulerAuthConstraints,
 };
+use chrono::{DateTime, Utc};
 
 use super::{GatewayDataConfig, GatewayDataState};
 use crate::AppState;
+
+/// These fixtures still spell their request-candidate instants as milliseconds.
+fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
+}
+
+fn ts_ms(ms: i64) -> DateTime<Utc> {
+    DateTime::<Utc>::from_timestamp_millis(ms).expect("test instant should be representable")
+}
 
 #[test]
 fn disabled_gateway_data_state_has_no_backends() {
@@ -399,9 +409,9 @@ fn sample_request_usage(request_id: &str) -> StoredRequestUsageAudit {
         Some(120),
         "completed".to_string(),
         "settled".to_string(),
-        100,
-        101,
-        Some(102),
+        ts(100),
+        ts(101),
+        Some(ts(102)),
     )
     .expect("usage should build")
 }
@@ -478,9 +488,9 @@ async fn data_state_reads_decision_trace_with_provider_catalog_metadata() {
             Some(1),
             None,
             Some(serde_json::json!({"cache_1h": true})),
-            100_000,
-            Some(101_000),
-            Some(102_000),
+            ts_ms(100_000),
+            Some(ts_ms(101_000)),
+            Some(ts_ms(102_000)),
         )
         .expect("candidate should build"),
     ]));
@@ -566,9 +576,9 @@ async fn data_state_reads_request_audit_bundle_from_multiple_readers() {
             Some(1),
             None,
             Some(serde_json::json!({"cache_1h": true})),
-            100_000,
-            Some(101_000),
-            Some(102_000),
+            ts_ms(100_000),
+            Some(ts_ms(101_000)),
+            Some(ts_ms(102_000)),
         )
         .expect("candidate should build"),
     ]));
@@ -658,7 +668,7 @@ async fn data_state_reads_decrypted_provider_transport_snapshot() {
             Some(serde_json::json!({"openai:chat": 0.8})),
             Some(serde_json::json!({"openai:chat": 1})),
             Some(serde_json::json!(["gpt-4.1", "gpt-4.1-mini"])),
-            Some(1_800_000_000),
+            Some(ts(1_800_000_000)),
             Some(serde_json::json!({"node_id":"proxy-node-1"})),
             Some(serde_json::json!({"transport_profile":"chrome_136"})),
         )
@@ -791,7 +801,7 @@ fn sample_request_candidate(
     request_id: &str,
     candidate_index: i32,
     status: RequestCandidateStatus,
-    started_at_unix_ms: Option<i64>,
+    started_at_ms: Option<i64>,
     latency_ms: Option<i32>,
     status_code: Option<i32>,
 ) -> StoredRequestCandidate {
@@ -817,9 +827,9 @@ fn sample_request_candidate(
         Some(1),
         None,
         None,
-        100 + i64::from(candidate_index),
-        started_at_unix_ms,
-        started_at_unix_ms.map(|value| value + 1),
+        ts_ms(100 + i64::from(candidate_index)),
+        started_at_ms.map(ts_ms),
+        started_at_ms.map(|value| ts_ms(value + 1)),
     )
     .expect("candidate should build")
 }

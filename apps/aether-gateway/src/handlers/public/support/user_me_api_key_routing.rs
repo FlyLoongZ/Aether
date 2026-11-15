@@ -165,6 +165,11 @@ mod tests {
 
     use super::*;
 
+    fn ts(secs: u64) -> chrono::DateTime<chrono::Utc> {
+        chrono::DateTime::<chrono::Utc>::from_timestamp(i64::try_from(secs).unwrap_or(i64::MAX), 0)
+            .expect("test fixture epoch seconds should be a valid instant")
+    }
+
     fn group(id: &str, enabled: bool, visible: Value) -> StoredRoutingGroup {
         StoredRoutingGroup {
             id: id.to_string(),
@@ -175,9 +180,8 @@ mod tests {
             sort_order: 0,
             config_json: json!({"user_visible": visible}),
             version: 1,
-            created_at: 1,
-            updated_at: 1,
-            published_at: None,
+            created_at: ts(1),
+            updated_at: ts(1),
         }
     }
 

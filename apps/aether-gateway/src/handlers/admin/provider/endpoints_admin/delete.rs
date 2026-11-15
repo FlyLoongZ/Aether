@@ -3,6 +3,14 @@ use super::payloads::key_api_formats_without_entry;
 use super::support::build_admin_endpoints_data_unavailable_response;
 use crate::handlers::admin::request::{AdminAppState, AdminRequestContext};
 use crate::GatewayError;
+
+/// The instant form of the caller's injected `now`.
+fn now_instant(now_unix_secs: u64) -> chrono::DateTime<chrono::Utc> {
+    i64::try_from(now_unix_secs)
+        .ok()
+        .and_then(|secs| chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0))
+        .unwrap_or_else(chrono::Utc::now)
+}
 use axum::{
     body::{Body, Bytes},
     http,
@@ -81,7 +89,7 @@ pub(super) async fn maybe_handle(
                 .map(serde_json::Value::String)
                 .collect(),
         ));
-        updated_key.updated_at_unix_secs = Some(now_unix_secs);
+        updated_key.updated_at = Some(now_instant(now_unix_secs));
         if state
             .update_provider_catalog_key(&updated_key)
             .await?

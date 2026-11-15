@@ -256,7 +256,7 @@ mod tests {
             "model": "test",
             "status": "completed",
             "billing_status": "pending",
-            "updated_at_unix_secs": 100,
+            "updated_at": "1970-01-01T00:01:40Z",
             "request_body": {"content": "retained".repeat(1024)}
         }))
         .unwrap();

@@ -27,7 +27,7 @@ fn online_manual_proxy_node(node_id: &str, proxy_url: impl Into<String>) -> Stor
     node.name = node_id.to_string();
     node.status = "online".to_string();
     node.proxy_url = Some(proxy_url.into());
-    node.last_used_at_unix_secs = None;
+    node.last_used_at = None;
     node
 }
 

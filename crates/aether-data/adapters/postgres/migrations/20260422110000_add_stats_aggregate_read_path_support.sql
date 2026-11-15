@@ -170,8 +170,8 @@ ALTER TABLE public.stats_daily
     ADD COLUMN IF NOT EXISTS settled_output_tokens bigint DEFAULT 0 NOT NULL,
     ADD COLUMN IF NOT EXISTS settled_cache_creation_tokens bigint DEFAULT 0 NOT NULL,
     ADD COLUMN IF NOT EXISTS settled_cache_read_tokens bigint DEFAULT 0 NOT NULL,
-    ADD COLUMN IF NOT EXISTS settled_first_finalized_at_unix_secs bigint,
-    ADD COLUMN IF NOT EXISTS settled_last_finalized_at_unix_secs bigint;
+    ADD COLUMN IF NOT EXISTS settled_first_finalized_at timestamp with time zone,
+    ADD COLUMN IF NOT EXISTS settled_last_finalized_at timestamp with time zone;
 
 ALTER TABLE public.stats_hourly
     ADD COLUMN IF NOT EXISTS settled_total_cost numeric(20,8) DEFAULT '0'::double precision NOT NULL,
@@ -180,8 +180,8 @@ ALTER TABLE public.stats_hourly
     ADD COLUMN IF NOT EXISTS settled_output_tokens bigint DEFAULT 0 NOT NULL,
     ADD COLUMN IF NOT EXISTS settled_cache_creation_tokens bigint DEFAULT 0 NOT NULL,
     ADD COLUMN IF NOT EXISTS settled_cache_read_tokens bigint DEFAULT 0 NOT NULL,
-    ADD COLUMN IF NOT EXISTS settled_first_finalized_at_unix_secs bigint,
-    ADD COLUMN IF NOT EXISTS settled_last_finalized_at_unix_secs bigint;
+    ADD COLUMN IF NOT EXISTS settled_first_finalized_at timestamp with time zone,
+    ADD COLUMN IF NOT EXISTS settled_last_finalized_at timestamp with time zone;
 
 ALTER TABLE public.stats_user_daily
     ADD COLUMN IF NOT EXISTS settled_total_cost numeric(20,8) DEFAULT '0'::double precision NOT NULL,
@@ -190,8 +190,8 @@ ALTER TABLE public.stats_user_daily
     ADD COLUMN IF NOT EXISTS settled_output_tokens bigint DEFAULT 0 NOT NULL,
     ADD COLUMN IF NOT EXISTS settled_cache_creation_tokens bigint DEFAULT 0 NOT NULL,
     ADD COLUMN IF NOT EXISTS settled_cache_read_tokens bigint DEFAULT 0 NOT NULL,
-    ADD COLUMN IF NOT EXISTS settled_first_finalized_at_unix_secs bigint,
-    ADD COLUMN IF NOT EXISTS settled_last_finalized_at_unix_secs bigint;
+    ADD COLUMN IF NOT EXISTS settled_first_finalized_at timestamp with time zone,
+    ADD COLUMN IF NOT EXISTS settled_last_finalized_at timestamp with time zone;
 
 ALTER TABLE public.stats_hourly_user
     ADD COLUMN IF NOT EXISTS settled_total_cost numeric(20,8) DEFAULT '0'::double precision NOT NULL,
@@ -200,8 +200,8 @@ ALTER TABLE public.stats_hourly_user
     ADD COLUMN IF NOT EXISTS settled_output_tokens bigint DEFAULT 0 NOT NULL,
     ADD COLUMN IF NOT EXISTS settled_cache_creation_tokens bigint DEFAULT 0 NOT NULL,
     ADD COLUMN IF NOT EXISTS settled_cache_read_tokens bigint DEFAULT 0 NOT NULL,
-    ADD COLUMN IF NOT EXISTS settled_first_finalized_at_unix_secs bigint,
-    ADD COLUMN IF NOT EXISTS settled_last_finalized_at_unix_secs bigint;
+    ADD COLUMN IF NOT EXISTS settled_first_finalized_at timestamp with time zone,
+    ADD COLUMN IF NOT EXISTS settled_last_finalized_at timestamp with time zone;
 CREATE TABLE IF NOT EXISTS public.stats_daily_cost_savings (
     id character varying(36) NOT NULL,
     date timestamp with time zone NOT NULL,

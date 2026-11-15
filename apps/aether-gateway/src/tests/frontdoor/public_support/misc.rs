@@ -1330,6 +1330,10 @@ async fn gateway_returns_service_unavailable_for_users_me_usage_routes_without_r
     upstream_handle.abort();
 }
 
+fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
+}
+
 #[tokio::test]
 async fn gateway_handles_users_me_api_keys_locally_without_proxying_upstream() {
     let now = Utc::now();
@@ -1370,7 +1374,7 @@ async fn gateway_handles_users_me_api_keys_locally_without_proxying_upstream() {
                 false,
                 Some(60),
                 Some(5),
-                Some(300),
+                Some(ts(300)),
                 Some(json!(["openai"])),
                 Some(json!(["openai:chat"])),
                 Some(json!(["gpt-5"])),
@@ -1390,7 +1394,7 @@ async fn gateway_handles_users_me_api_keys_locally_without_proxying_upstream() {
             Some(5),
             Some(json!({"cache_1h": true})),
             true,
-            Some(300),
+            Some(ts(300)),
             false,
             9,
             0,
@@ -1399,9 +1403,9 @@ async fn gateway_handles_users_me_api_keys_locally_without_proxying_upstream() {
         )
         .expect("export record should build")
         .with_activity_timestamps(
-            Some(1_711_000_102),
-            Some(1_711_000_100),
-            Some(1_711_000_101),
+            Some(ts(1_711_000_102)),
+            Some(ts(1_711_000_100)),
+            Some(ts(1_711_000_101)),
         )
         .expect("export activity timestamps should build")]),
     );
@@ -1446,8 +1450,8 @@ async fn gateway_handles_users_me_api_keys_locally_without_proxying_upstream() {
     assert_eq!(api_keys[0]["key_display"], "sk-u...e-1");
     assert_eq!(api_keys[0]["total_requests"], 9);
     assert_eq!(api_keys[0]["total_cost_usd"], 1.5);
-    assert_eq!(api_keys[0]["created_at"], "2024-03-21T05:48:20+00:00");
-    assert_eq!(api_keys[0]["last_used_at"], "2024-03-21T05:48:22+00:00");
+    assert_eq!(api_keys[0]["created_at"], "2024-03-21T05:48:20Z");
+    assert_eq!(api_keys[0]["last_used_at"], "2024-03-21T05:48:22Z");
 
     let detail_response = client
         .get(format!(
@@ -1746,7 +1750,7 @@ async fn gateway_handles_users_me_api_key_writes_locally_without_proxying_upstre
                 false,
                 Some(60),
                 Some(5),
-                Some(300),
+                Some(ts(300)),
                 Some(json!(["openai"])),
                 Some(json!(["openai:chat"])),
                 Some(json!(["gpt-5"])),
@@ -1766,7 +1770,7 @@ async fn gateway_handles_users_me_api_key_writes_locally_without_proxying_upstre
             Some(5),
             None,
             true,
-            Some(300),
+            Some(ts(300)),
             false,
             3,
             0,
@@ -2051,7 +2055,7 @@ async fn gateway_returns_service_unavailable_for_users_me_api_key_writes_without
                 false,
                 Some(60),
                 Some(5),
-                Some(300),
+                Some(ts(300)),
                 Some(json!(["openai"])),
                 Some(json!(["openai:chat"])),
                 Some(json!(["gpt-5"])),
@@ -2071,7 +2075,7 @@ async fn gateway_returns_service_unavailable_for_users_me_api_key_writes_without
             Some(5),
             None,
             true,
-            Some(300),
+            Some(ts(300)),
             false,
             3,
             0,

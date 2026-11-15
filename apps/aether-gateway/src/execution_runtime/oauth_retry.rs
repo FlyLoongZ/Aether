@@ -250,6 +250,10 @@ fn replace_execution_plan_authorization(plan: &mut ExecutionPlan, authorization:
 
 #[cfg(test)]
 mod tests {
+    fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+        chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
+    }
+
     use super::{
         refresh_oauth_plan_auth_for_retry, status_may_be_oauth_invalid,
         status_proves_access_token_invalid,
@@ -466,7 +470,7 @@ mod tests {
             None,
         )
         .expect("key transport should build");
-        key.expires_at_unix_secs = Some(4_102_444_800);
+        key.expires_at = Some(ts(4_102_444_800));
         key.encrypted_auth_config = Some(
             encrypt_python_fernet_plaintext(
                 DEV_FERNET_KEY,
@@ -638,7 +642,7 @@ mod tests {
             None,
         )
         .expect("key transport should build");
-        key.expires_at_unix_secs = Some(4_102_444_800);
+        key.expires_at = Some(ts(4_102_444_800));
 
         let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
             vec![provider],
@@ -764,7 +768,7 @@ mod tests {
             encrypt_python_fernet_plaintext(DEV_FERNET_KEY, "admin-claude-access-token")
                 .expect("admin access token should encrypt"),
         );
-        admin_replacement.expires_at_unix_secs = Some(4_102_444_800);
+        admin_replacement.expires_at = Some(ts(4_102_444_800));
         assert!(provider_catalog_repository
             .compare_and_update_key_admin_state(&ProviderCatalogKeyAdminCasUpdate {
                 expected_encrypted_auth_config: expected_admin_replacement

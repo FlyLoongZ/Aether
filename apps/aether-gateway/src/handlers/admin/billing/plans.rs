@@ -5,6 +5,7 @@ use super::{
 use crate::handlers::admin::request::{AdminAppState, AdminRequestContext};
 use crate::handlers::shared::normalize_payment_currency;
 use crate::{GatewayError, LocalMutationOutcome};
+use aether_contracts::rfc3339_utc;
 use aether_data_contracts::repository::billing::{
     checked_plan_duration_days, parse_usage_policy_entitlements,
     validate_entitlement_replacement_groups, BillingPlanRecord, BillingPlanWriteInput,
@@ -253,8 +254,8 @@ pub(crate) fn billing_plan_payload(record: &BillingPlanRecord) -> serde_json::Va
         "max_active_per_user": record.max_active_per_user,
         "purchase_limit_scope": record.purchase_limit_scope,
         "entitlements": record.entitlements_json,
-        "created_at": record.created_at_unix_secs,
-        "updated_at": record.updated_at_unix_secs,
+        "created_at": rfc3339_utc(record.created_at),
+        "updated_at": rfc3339_utc(record.updated_at),
     })
 }
 

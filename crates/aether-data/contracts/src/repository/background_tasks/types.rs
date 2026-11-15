@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 use serde_json::Value;
 
 const BACKGROUND_TASK_DEFAULT_ERROR_CODE: &str = "background_task_failed";
@@ -127,10 +128,10 @@ pub struct StoredBackgroundTaskRun {
     pub error_message: Option<String>,
     pub cancel_requested: bool,
     pub created_by: Option<String>,
-    pub created_at_unix_secs: u64,
-    pub started_at_unix_secs: Option<u64>,
-    pub finished_at_unix_secs: Option<u64>,
-    pub updated_at_unix_secs: u64,
+    pub created_at: DateTime<Utc>,
+    pub started_at: Option<DateTime<Utc>>,
+    pub finished_at: Option<DateTime<Utc>>,
+    pub updated_at: DateTime<Utc>,
 }
 
 impl StoredBackgroundTaskRun {
@@ -162,10 +163,10 @@ pub struct UpsertBackgroundTaskRun {
     pub error_message: Option<String>,
     pub cancel_requested: bool,
     pub created_by: Option<String>,
-    pub created_at_unix_secs: u64,
-    pub started_at_unix_secs: Option<u64>,
-    pub finished_at_unix_secs: Option<u64>,
-    pub updated_at_unix_secs: u64,
+    pub created_at: DateTime<Utc>,
+    pub started_at: Option<DateTime<Utc>>,
+    pub finished_at: Option<DateTime<Utc>>,
+    pub updated_at: DateTime<Utc>,
 }
 
 impl UpsertBackgroundTaskRun {
@@ -215,10 +216,10 @@ impl UpsertBackgroundTaskRun {
             error_message: self.error_message,
             cancel_requested: self.cancel_requested,
             created_by: self.created_by,
-            created_at_unix_secs: self.created_at_unix_secs,
-            started_at_unix_secs: self.started_at_unix_secs,
-            finished_at_unix_secs: self.finished_at_unix_secs,
-            updated_at_unix_secs: self.updated_at_unix_secs,
+            created_at: self.created_at,
+            started_at: self.started_at,
+            finished_at: self.finished_at,
+            updated_at: self.updated_at,
         }
     }
 }
@@ -230,7 +231,7 @@ pub struct StoredBackgroundTaskEvent {
     pub event_type: String,
     pub message: String,
     pub payload_json: Option<Value>,
-    pub created_at_unix_secs: u64,
+    pub created_at: DateTime<Utc>,
 }
 
 impl StoredBackgroundTaskEvent {
@@ -248,7 +249,7 @@ pub struct UpsertBackgroundTaskEvent {
     pub event_type: String,
     pub message: String,
     pub payload_json: Option<Value>,
-    pub created_at_unix_secs: u64,
+    pub created_at: DateTime<Utc>,
 }
 
 impl UpsertBackgroundTaskEvent {
@@ -279,7 +280,7 @@ impl UpsertBackgroundTaskEvent {
             event_type: self.event_type,
             message: self.message,
             payload_json: self.payload_json,
-            created_at_unix_secs: self.created_at_unix_secs,
+            created_at: self.created_at,
         }
     }
 }
@@ -490,9 +491,9 @@ pub struct UpdateBackgroundTaskRunProgress {
     pub progress_message: Option<String>,
     pub result_json: Option<serde_json::Value>,
     pub error_message: Option<String>,
-    pub started_at_unix_secs: Option<u64>,
-    pub finished_at_unix_secs: Option<u64>,
-    pub updated_at_unix_secs: u64,
+    pub started_at: Option<DateTime<Utc>>,
+    pub finished_at: Option<DateTime<Utc>>,
+    pub updated_at: DateTime<Utc>,
 }
 
 #[async_trait]
@@ -527,7 +528,7 @@ pub trait BackgroundTaskWriteRepository: Send + Sync {
     async fn request_cancel(
         &self,
         run_id: &str,
-        updated_at_unix_secs: u64,
+        updated_at: u64,
     ) -> Result<bool, crate::DataLayerError>;
 
     /// Updates the worker-owned columns of a run.
@@ -558,9 +559,14 @@ impl<T> BackgroundTaskRepository for T where
 
 #[cfg(test)]
 mod tests {
+    use chrono::{DateTime, Utc};
     use serde_json::json;
 
     use super::*;
+
+    fn ts(secs: i64) -> DateTime<Utc> {
+        DateTime::<Utc>::from_timestamp(secs, 0).expect("test instant should be representable")
+    }
 
     fn background_task_run(status: BackgroundTaskStatus) -> UpsertBackgroundTaskRun {
         UpsertBackgroundTaskRun {
@@ -579,10 +585,10 @@ mod tests {
             error_message: None,
             cancel_requested: false,
             created_by: None,
-            created_at_unix_secs: 1,
-            started_at_unix_secs: Some(2),
-            finished_at_unix_secs: None,
-            updated_at_unix_secs: 3,
+            created_at: ts(1),
+            started_at: Some(ts(2)),
+            finished_at: None,
+            updated_at: ts(3),
         }
     }
 
@@ -689,7 +695,7 @@ mod tests {
                 "token": "secret-token",
                 "nested": {"authorization": "Bearer secret-token"}
             })),
-            created_at_unix_secs: 4,
+            created_at: ts(4),
         }
         .into_stored();
 

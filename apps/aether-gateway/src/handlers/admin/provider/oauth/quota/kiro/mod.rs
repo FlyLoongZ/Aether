@@ -4,7 +4,7 @@ mod plan;
 use self::parse::parse_kiro_usage_response;
 use self::plan::execute_kiro_quota_plan;
 use super::shared::{
-    build_quota_snapshot_payload, extract_execution_error_message,
+    build_quota_snapshot_payload, extract_execution_error_message, now_instant,
     oauth_refresh_auto_removed_result, persist_credential_fenced_provider_quota_refresh_state,
     persist_quota_oauth_refresh_failure_state, provider_auto_remove_quota_exhausted_keys,
     quota_refresh_success_invalid_state, ProviderQuotaExecutionOutcome,
@@ -196,7 +196,7 @@ pub(crate) async fn refresh_kiro_provider_quota_locally(
             .unwrap_or(0);
         let mut metadata_update = None::<serde_json::Value>;
         let mut encrypted_auth_config = None::<String>;
-        let (mut oauth_invalid_at_unix_secs, mut oauth_invalid_reason) =
+        let (mut oauth_invalid_at, mut oauth_invalid_reason) =
             quota_refresh_success_invalid_state(&key);
         let mut status = "error".to_string();
         let mut message = None::<String>;
@@ -249,16 +249,16 @@ pub(crate) async fn refresh_kiro_provider_quota_locally(
             message = Some(format!("getUsageLimits 返回状态码 {}", result.status_code));
             match result.status_code {
                 401 => {
-                    oauth_invalid_at_unix_secs = Some(now_unix_secs);
+                    oauth_invalid_at = Some(now_instant(now_unix_secs));
                     oauth_invalid_reason = Some("Kiro Token 无效或已过期".to_string());
                 }
                 403 | 423 => {
                     let reason = format!("HTTP {}", result.status_code);
                     if kiro_quota_error_is_token_invalid(err_msg.as_deref()) {
-                        oauth_invalid_at_unix_secs = Some(now_unix_secs);
+                        oauth_invalid_at = Some(now_instant(now_unix_secs));
                         oauth_invalid_reason = Some("Kiro Token 无效或已过期".to_string());
                     } else if kiro_quota_error_is_account_banned(err_msg.as_deref()) {
-                        oauth_invalid_at_unix_secs = Some(now_unix_secs);
+                        oauth_invalid_at = Some(now_instant(now_unix_secs));
                         oauth_invalid_reason = Some(format!("账户已封禁: {reason}"));
                         metadata_update = Some(json!({
                             "kiro": {
@@ -279,7 +279,7 @@ pub(crate) async fn refresh_kiro_provider_quota_locally(
             state,
             &key.id,
             metadata_update.as_ref(),
-            oauth_invalid_at_unix_secs,
+            oauth_invalid_at,
             oauth_invalid_reason,
             encrypted_auth_config,
             &credential_fence,

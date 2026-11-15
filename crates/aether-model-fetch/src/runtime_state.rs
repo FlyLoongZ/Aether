@@ -89,7 +89,7 @@ pub trait ModelFetchRuntimeState:
         allowed_models: Option<&Value>,
         last_models_fetch_at_unix_secs: Option<u64>,
         last_models_fetch_error: Option<&str>,
-        updated_at_unix_secs: Option<u64>,
+        updated_at: Option<u64>,
     ) -> Result<(), ContractError>;
 
     async fn update_provider_catalog_key_model_fetch_success(
@@ -98,7 +98,7 @@ pub trait ModelFetchRuntimeState:
         allowed_models: Option<&Value>,
         last_models_fetch_at_unix_secs: u64,
         upstream_metadata_updates: &[ProviderCatalogUpstreamMetadataNamespaceUpdate],
-        updated_at_unix_secs: Option<u64>,
+        updated_at: Option<u64>,
     ) -> Result<(), ContractError>;
 
     async fn write_upstream_models_cache(

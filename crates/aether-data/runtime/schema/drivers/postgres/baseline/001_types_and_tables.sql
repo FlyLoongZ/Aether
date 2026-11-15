@@ -11,8 +11,8 @@
 --   Generated from `pg_dump --schema-only` of the known-good production
 --   schema (matching alembic revision c3d4e5f6a7b8) and then mechanically
 --   rewritten to be idempotent via DO blocks that swallow duplicate_object
---   / duplicate_table exceptions. See scripts/dev/ (if present) or the
---   commit that introduced this file for the generator script.
+--   / duplicate_table exceptions. See the commit that introduced this file
+--   for the generator script.
 --
 -- Ordering:
 --   Runs before 20260403000000_baseline.sql so that fresh databases have a
@@ -549,17 +549,17 @@ CREATE TABLE IF NOT EXISTS public.pool_member_scores (
     hard_state character varying(64) DEFAULT 'unknown'::character varying NOT NULL,
     score_version bigint DEFAULT 1 NOT NULL,
     score_reason jsonb NOT NULL,
-    last_ranked_at bigint,
-    last_scheduled_at bigint,
-    last_success_at bigint,
-    last_failure_at bigint,
+    last_ranked_at timestamp with time zone,
+    last_scheduled_at timestamp with time zone,
+    last_success_at timestamp with time zone,
+    last_failure_at timestamp with time zone,
     failure_count bigint DEFAULT 0 NOT NULL,
-    last_probe_attempt_at bigint,
-    last_probe_success_at bigint,
-    last_probe_failure_at bigint,
+    last_probe_attempt_at timestamp with time zone,
+    last_probe_success_at timestamp with time zone,
+    last_probe_failure_at timestamp with time zone,
     probe_failure_count bigint DEFAULT 0 NOT NULL,
     probe_status character varying(64) DEFAULT 'never'::character varying NOT NULL,
-    updated_at bigint NOT NULL
+    updated_at timestamp with time zone NOT NULL
 );
 
 
@@ -1153,8 +1153,7 @@ CREATE TABLE IF NOT EXISTS public.usage (
     actual_cache_cost_usd numeric(20,8) DEFAULT '0'::numeric NOT NULL,
     cache_creation_price_per_1m_5m numeric(20,8),
     cache_creation_price_per_1m_1h numeric(20,8),
-    created_at_unix_ms bigint DEFAULT 0 NOT NULL,
-    updated_at_unix_secs bigint DEFAULT 0 NOT NULL
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
 );
 
 

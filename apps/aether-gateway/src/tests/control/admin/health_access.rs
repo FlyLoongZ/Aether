@@ -1446,13 +1446,7 @@ async fn gateway_rejects_constrained_full_management_token_creating_unconstraine
     let mut management_token =
         sample_management_token("mt-admin-full", &admin_user.id, "management-full", true);
     management_token.token.allowed_ips = Some(json!(["127.0.0.1"]));
-    management_token.token.expires_at_unix_secs = Some(
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("clock should be after epoch")
-            .as_secs()
-            + 3_600,
-    );
+    management_token.token.expires_at = Some(chrono::Utc::now() + chrono::Duration::hours(1));
     management_token.token.permissions = Some(json!(all_assignable_management_token_permissions()));
     let legacy_raw_token = "ae-management-legacy-full-access";
     let mut legacy_management_token = sample_management_token(
@@ -1462,8 +1456,7 @@ async fn gateway_rejects_constrained_full_management_token_creating_unconstraine
         true,
     );
     legacy_management_token.token.allowed_ips = Some(json!(["127.0.0.1"]));
-    legacy_management_token.token.expires_at_unix_secs =
-        management_token.token.expires_at_unix_secs;
+    legacy_management_token.token.expires_at = management_token.token.expires_at;
     legacy_management_token.token.permissions = None;
     let management_token_repository =
         Arc::new(InMemoryManagementTokenRepository::seed_with_hashes(

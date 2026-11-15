@@ -1,4 +1,5 @@
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 use serde_json::Value;
 
 use aether_routing_core::RoutingGroupBindingSubject;
@@ -14,10 +15,11 @@ pub struct StoredRoutingGroup {
     /// consulted by request routing or candidate selection.
     pub sort_order: i64,
     pub config_json: Value,
+    /// Revision number, not an instant: it is bumped by the write protocol and
+    /// compared for optimistic concurrency. Stays an integer.
     pub version: i64,
-    pub created_at: i64,
-    pub updated_at: i64,
-    pub published_at: Option<i64>,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
 }
 
 impl StoredRoutingGroup {
@@ -36,7 +38,6 @@ impl StoredRoutingGroup {
             version: record.version.max(1),
             created_at: record.created_at,
             updated_at: record.updated_at,
-            published_at: record.published_at,
         })
     }
 }
@@ -51,12 +52,11 @@ pub struct CreateRoutingGroupRecord {
     pub sort_order: i64,
     pub config_json: Value,
     pub version: i64,
-    pub created_at: i64,
-    pub updated_at: i64,
-    pub published_at: Option<i64>,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UpdateRoutingGroupRecord {
     pub expected_version: Option<i64>,
     pub name: Option<String>,
@@ -66,18 +66,53 @@ pub struct UpdateRoutingGroupRecord {
     pub sort_order: Option<i64>,
     pub config_json: Option<Value>,
     pub version: Option<i64>,
-    pub updated_at: i64,
-    pub published_at: Option<Option<i64>>,
+    pub updated_at: DateTime<Utc>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+impl Default for UpdateRoutingGroupRecord {
+    /// `DateTime<Utc>` has no `Default`, and a patch has no sensible "now" to
+    /// invent on its own. This reproduces the historical `updated_at: 0`
+    /// sentinel exactly (`to_timestamp(0)` = `1970-01-01T00:00:00Z`) so the
+    /// `..UpdateRoutingGroupRecord::default()` call sites keep their behaviour;
+    /// every real writer sets `updated_at` explicitly.
+    fn default() -> Self {
+        Self {
+            expected_version: None,
+            name: None,
+            description: None,
+            enabled: None,
+            is_system_default: None,
+            sort_order: None,
+            config_json: None,
+            version: None,
+            updated_at: DateTime::<Utc>::UNIX_EPOCH,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UpdateRoutingGroupBindingRecord {
     pub group_id: Option<String>,
     pub subject_type: Option<RoutingGroupBindingSubject>,
     pub subject_id: Option<String>,
     pub is_default: Option<bool>,
     pub allow_explicit_select: Option<bool>,
-    pub updated_at: i64,
+    pub updated_at: DateTime<Utc>,
+}
+
+impl Default for UpdateRoutingGroupBindingRecord {
+    /// Same reasoning as `UpdateRoutingGroupRecord::default`: keep the old
+    /// `updated_at: 0` sentinel instead of inventing a clock read.
+    fn default() -> Self {
+        Self {
+            group_id: None,
+            subject_type: None,
+            subject_id: None,
+            is_default: None,
+            allow_explicit_select: None,
+            updated_at: DateTime::<Utc>::UNIX_EPOCH,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -88,8 +123,8 @@ pub struct StoredRoutingGroupBinding {
     pub subject_id: String,
     pub is_default: bool,
     pub allow_explicit_select: bool,
-    pub created_at: i64,
-    pub updated_at: i64,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
 }
 
 impl StoredRoutingGroupBinding {
@@ -118,8 +153,8 @@ pub struct CreateRoutingGroupBindingRecord {
     pub subject_id: String,
     pub is_default: bool,
     pub allow_explicit_select: bool,
-    pub created_at: i64,
-    pub updated_at: i64,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -128,7 +163,7 @@ pub struct StoredRoutingGroupVersion {
     pub group_id: String,
     pub version: i64,
     pub config_json: Value,
-    pub created_at: i64,
+    pub created_at: DateTime<Utc>,
     pub created_by: Option<String>,
 }
 
@@ -154,7 +189,7 @@ pub struct CreateRoutingGroupVersionRecord {
     pub group_id: String,
     pub version: i64,
     pub config_json: Value,
-    pub created_at: i64,
+    pub created_at: DateTime<Utc>,
     pub created_by: Option<String>,
 }
 
@@ -292,9 +327,8 @@ pub fn apply_group_patch(
     } else if config_changed {
         group.version = previous_version.saturating_add(1);
     }
-    if let Some(published_at) = patch.published_at {
-        group.published_at = published_at;
-    }
+    // `updated_at` 是「落库时间」，不是修订号：它被整体覆盖，没有 `GREATEST()`
+    // 单调协议（修订靠上面的 `version`）。所以这里类型化不改变任何并发语义。
     group.updated_at = patch.updated_at;
     Ok(())
 }

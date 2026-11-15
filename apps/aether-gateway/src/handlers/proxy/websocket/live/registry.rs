@@ -282,7 +282,7 @@ pub(super) struct LiveCallBinding {
     provider_model: String,
     auth_mode: LiveAuthMode,
     routing_fingerprint: String,
-    created_at_unix_ms: u64,
+    created_at: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -328,7 +328,7 @@ impl LiveProviderOutboundContextRecord {
     ) -> Result<Self, LiveCallRegistryError> {
         let record = Self {
             schema_version: CONTEXT_SCHEMA_VERSION,
-            binding_created_at_unix_ms: binding.created_at_unix_ms,
+            binding_created_at_unix_ms: binding.created_at,
             logical_turn_id: context.logical_turn_id().to_string(),
             original_turn_id: context.original_turn_id().map(ToOwned::to_owned),
             original_client_session_id: context.original_client_session_id().map(ToOwned::to_owned),
@@ -364,7 +364,7 @@ impl LiveProviderOutboundContextRecord {
                 "unsupported_context_schema_version",
             ));
         }
-        if self.binding_created_at_unix_ms != binding.created_at_unix_ms {
+        if self.binding_created_at_unix_ms != binding.created_at {
             return Err(LiveCallRegistryError::InvalidRecord(
                 "context_binding_mismatch",
             ));
@@ -406,7 +406,7 @@ impl LiveCallBinding {
             provider_model: candidate.provider_model.clone(),
             auth_mode: candidate.auth_mode,
             routing_fingerprint: candidate.routing_fingerprint.clone(),
-            created_at_unix_ms: now_unix_ms(),
+            created_at: now_unix_ms(),
         }
     }
 
@@ -443,7 +443,7 @@ impl LiveCallBinding {
                 return Err(LiveCallRegistryError::InvalidRecord(error));
             }
         }
-        if self.created_at_unix_ms == 0 {
+        if self.created_at == 0 {
             return Err(LiveCallRegistryError::InvalidRecord("invalid_created_at"));
         }
         if self.routing_fingerprint.len() != 64
@@ -978,7 +978,7 @@ mod tests {
             provider_model: "provider-model".to_string(),
             auth_mode: LiveAuthMode::ChatGptOauth,
             routing_fingerprint: "a".repeat(64),
-            created_at_unix_ms: now_unix_ms(),
+            created_at: now_unix_ms(),
         }
     }
 

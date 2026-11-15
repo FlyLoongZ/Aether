@@ -56,6 +56,7 @@ ALTER TABLE public.models
 
 ALTER TABLE public.usage
     ADD COLUMN IF NOT EXISTS cache_creation_ephemeral_5m_input_tokens integer DEFAULT 0 NOT NULL,
-    ADD COLUMN IF NOT EXISTS cache_creation_ephemeral_1h_input_tokens integer DEFAULT 0 NOT NULL,
-    ADD COLUMN IF NOT EXISTS created_at_unix_ms bigint DEFAULT 0 NOT NULL,
-    ADD COLUMN IF NOT EXISTS updated_at_unix_secs bigint DEFAULT 0 NOT NULL;
+    ADD COLUMN IF NOT EXISTS cache_creation_ephemeral_1h_input_tokens integer DEFAULT 0 NOT NULL;
+-- `created_at_unix_ms` and `updated_at_unix_secs` used to be created here for the
+-- retired JSONL export and the seconds-based revision stamp. They are gone, so a
+-- fresh database must not create them only for a later backfill to drop them.

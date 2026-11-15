@@ -101,10 +101,10 @@ async fn live_dashboard_restores_legacy_history_without_replaying_or_double_coun
         assert_eq!(restored.total.request_count, 18);
         assert_eq!(restored.total.total_tokens, 2318);
         assert_eq!(restored.total.billable_amount.as_deref(), Some("123456790.39691360"));
-        assert_eq!(restored.stats_since, oldest.to_rfc3339());
+        assert_eq!(restored.stats_since, aether_contracts::rfc3339_utc(oldest));
         assert_eq!(restored.timezone, query.timezone);
         assert_eq!(restored.activity_timezone, "UTC");
-        assert_eq!(restored.today_from, local_today.to_rfc3339());
+        assert_eq!(restored.today_from, aether_contracts::rfc3339_utc(local_today));
         assert_eq!(restored.today.request_count, 4);
         assert_eq!(restored.today.total_tokens, 540);
         assert_eq!(restored.today.billable_amount.as_deref(), Some("0.87345678"));
@@ -168,11 +168,11 @@ async fn live_dashboard_restores_legacy_history_without_replaying_or_double_coun
         // future-only projection and its requested calendar unchanged.
         sqlx::query("DELETE FROM stats_daily").execute(&pool).await.unwrap();
         let future_only = repo.query_dashboard_summary(&query).await.unwrap();
-        assert_eq!(future_only.stats_since, activation.to_rfc3339());
+        assert_eq!(future_only.stats_since, aether_contracts::rfc3339_utc(activation));
         assert_eq!(future_only.activity_timezone, query.timezone);
         assert_eq!(future_only.total.request_count, 1);
         assert_eq!(future_only.today.request_count, 1);
-        assert_eq!(future_only.today_from, activation.to_rfc3339());
+        assert_eq!(future_only.today_from, aether_contracts::rfc3339_utc(activation));
     })
     .catch_unwind()
     .await;

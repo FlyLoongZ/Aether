@@ -919,7 +919,7 @@ impl GatewayDataState {
         total_consumed: f64,
         total_refunded: f64,
         total_adjusted: f64,
-        updated_at_unix_secs: Option<u64>,
+        updated_at: Option<u64>,
     ) -> Result<Option<StoredWalletSnapshot>, DataLayerError> {
         let Some(repository) = self.wallet_reader.as_ref() else {
             return Ok(None);
@@ -936,7 +936,7 @@ impl GatewayDataState {
                 total_consumed,
                 total_refunded,
                 total_adjusted,
-                updated_at_unix_secs,
+                updated_at,
             )
             .await
     }
@@ -954,7 +954,7 @@ impl GatewayDataState {
         total_consumed: f64,
         total_refunded: f64,
         total_adjusted: f64,
-        updated_at_unix_secs: Option<u64>,
+        updated_at: Option<u64>,
     ) -> Result<Option<StoredWalletSnapshot>, DataLayerError> {
         let Some(repository) = self.wallet_reader.as_ref() else {
             return Ok(None);
@@ -971,7 +971,7 @@ impl GatewayDataState {
                 total_consumed,
                 total_refunded,
                 total_adjusted,
-                updated_at_unix_secs,
+                updated_at,
             )
             .await
     }
@@ -1620,7 +1620,7 @@ impl GatewayDataState {
                 .enqueue_management_token_counter_delta(ManagementTokenCounterDelta {
                     token_id: token_id.to_string(),
                     usage_count_delta: 1,
-                    last_used_at_unix_secs: Some(chrono::Utc::now().timestamp().max(0) as u64),
+                    last_used_at: Some(chrono::Utc::now()),
                     last_used_ip: last_used_ip.map(ToOwned::to_owned),
                 })
                 .await?;
@@ -2424,12 +2424,12 @@ impl GatewayDataState {
         let Some(entitlements) = repository.list_user_plan_entitlements(user_id).await? else {
             return Ok(Vec::new());
         };
-        let now = chrono::Utc::now().timestamp().max(0) as u64;
+        let now = chrono::Utc::now();
         let mut group_ids = std::collections::BTreeSet::new();
         for entitlement in entitlements {
             if entitlement.status != "active"
-                || entitlement.starts_at_unix_secs > now
-                || entitlement.expires_at_unix_secs <= now
+                || entitlement.starts_at > now
+                || entitlement.expires_at <= now
             {
                 continue;
             }
@@ -2684,6 +2684,13 @@ mod tests {
 
     use crate::GatewayDataState;
 
+    /// Fixtures spell instants as epoch seconds because that is how they read as
+    /// data; the fields they build hold real instants.
+    fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+        chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0)
+            .expect("test timestamp should be in range")
+    }
+
     fn sample_snapshot(api_key_id: &str, user_id: &str) -> StoredAuthApiKeySnapshot {
         sample_snapshot_with_role(api_key_id, user_id, "user")
     }
@@ -2703,7 +2710,7 @@ mod tests {
             0.0,
             0.0,
             0.0,
-            1,
+            ts(1),
         )
         .expect("wallet should build");
         let api_key_wallet = StoredWalletSnapshot::new(
@@ -2719,7 +2726,7 @@ mod tests {
             0.0,
             0.0,
             0.0,
-            1,
+            ts(1),
         )
         .expect("wallet should build");
         let other_user_wallet = StoredWalletSnapshot::new(
@@ -2735,7 +2742,7 @@ mod tests {
             0.0,
             0.0,
             0.0,
-            1,
+            ts(1),
         )
         .expect("wallet should build");
 
@@ -2823,7 +2830,7 @@ mod tests {
             0.0,
             0.0,
             0.0,
-            now.timestamp(),
+            now,
         )
         .expect("wallet should build");
         let user_repository = Arc::new(InMemoryUserReadRepository::seed_auth_users([user]));
@@ -2915,7 +2922,7 @@ mod tests {
             0.0,
             0.0,
             0.0,
-            now.timestamp(),
+            now,
         )
         .expect("wallet should build");
         let user_repository = Arc::new(InMemoryUserReadRepository::seed_auth_users([user]));
@@ -2972,7 +2979,7 @@ mod tests {
             0.0,
             0.0,
             0.0,
-            now.timestamp(),
+            now,
         )
         .expect("wallet should build");
         let user_repository = Arc::new(InMemoryUserReadRepository::seed_auth_users([target_user]));
@@ -3022,7 +3029,7 @@ mod tests {
             false,
             Some(60),
             Some(5),
-            Some(200),
+            Some(ts(200)),
             Some(serde_json::json!(["openai"])),
             Some(serde_json::json!(["openai:chat"])),
             Some(serde_json::json!(["gpt-5"])),
@@ -3589,7 +3596,7 @@ mod tests {
                     Some(5),
                     Some(serde_json::json!({"cache_1h": true})),
                     true,
-                    Some(200),
+                    Some(ts(200)),
                     false,
                     9,
                     0,

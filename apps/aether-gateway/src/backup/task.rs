@@ -23,8 +23,8 @@ use super::store::ObjectStoreS3BackupStore;
 use crate::admin_api::{AdminAppState, SystemExportMode};
 use crate::handlers::shared::decrypt_or_migrate_system_config_secret;
 use crate::task_runtime::{
-    append_event_with_logging, build_task_run_id, now_unix_secs, spawn_fire_and_forget,
-    task_definition, update_run_status, upsert_run_with_logging, TASK_KEY_SYSTEM_S3_BACKUP,
+    append_event_with_logging, build_task_run_id, spawn_fire_and_forget, task_definition,
+    update_run_status, upsert_run_with_logging, TASK_KEY_SYSTEM_S3_BACKUP,
 };
 use crate::{AppState, GatewayError};
 
@@ -177,7 +177,7 @@ async fn start_s3_backup_task_with_slot(
     }
 
     let run_id = build_task_run_id();
-    let created_at = now_unix_secs();
+    let created_at = Utc::now();
     let max_attempts = task_definition(TASK_KEY_SYSTEM_S3_BACKUP)
         .map(|item| item.retry_policy.max_attempts)
         .unwrap_or(1);
@@ -202,10 +202,10 @@ async fn start_s3_backup_task_with_slot(
         error_message: None,
         cancel_requested: false,
         created_by: Some(created_by.unwrap_or("admin").to_string()),
-        created_at_unix_secs: created_at,
-        started_at_unix_secs: None,
-        finished_at_unix_secs: None,
-        updated_at_unix_secs: created_at,
+        created_at,
+        started_at: None,
+        finished_at: None,
+        updated_at: created_at,
     };
     if upsert_run_with_logging(&app, run).await.is_none() {
         release_s3_backup_task_lock(&app, lock).await;
@@ -278,7 +278,7 @@ fn spawn_s3_backup_worker(
                 None,
                 Some("background_task_panicked".to_string()),
                 None,
-                Some(now_unix_secs()),
+                Some(Utc::now()),
             )
             .await;
             append_event_with_logging(&app, &run_id, "failed", "S3 backup task panicked", None)
@@ -296,7 +296,7 @@ async fn run_s3_backup_worker_inner(
     lock: RuntimeLockLease,
     scheduled_slot: Option<String>,
 ) {
-    let started_at = now_unix_secs();
+    let started_at = Utc::now();
     let _ = update_run_status(
         &app,
         &run_id,
@@ -381,7 +381,7 @@ async fn run_s3_backup_worker_inner(
                         None,
                         Some(S3_BACKUP_SLOT_RECORD_FAILURE_CODE.to_string()),
                         None,
-                        Some(now_unix_secs()),
+                        Some(Utc::now()),
                     )
                     .await;
                     append_event_with_logging(
@@ -405,7 +405,7 @@ async fn run_s3_backup_worker_inner(
                 Some(result_json.clone()),
                 None,
                 None,
-                Some(now_unix_secs()),
+                Some(Utc::now()),
             )
             .await;
             append_event_with_logging(
@@ -432,7 +432,7 @@ async fn run_s3_backup_worker_inner(
                 None,
                 Some(S3_BACKUP_TASK_FAILURE_CODE.to_string()),
                 None,
-                Some(now_unix_secs()),
+                Some(Utc::now()),
             )
             .await;
             append_event_with_logging(
@@ -598,7 +598,7 @@ async fn release_s3_backup_task_lock(app: &AppState, lock: RuntimeLockLease) {
 }
 
 async fn has_active_s3_backup_task(app: &AppState) -> Result<bool, S3BackupTaskError> {
-    let now = now_unix_secs();
+    let now = Utc::now();
     for status in [BackgroundTaskStatus::Queued, BackgroundTaskStatus::Running] {
         let page = app
             .list_background_task_runs(&BackgroundTaskListQuery {
@@ -624,14 +624,16 @@ async fn has_active_s3_backup_task(app: &AppState) -> Result<bool, S3BackupTaskE
 fn is_blocking_active_s3_backup_run(
     run: &StoredBackgroundTaskRun,
     status: BackgroundTaskStatus,
-    now_unix_secs: u64,
+    now: chrono::DateTime<Utc>,
 ) -> bool {
     run.task_key == TASK_KEY_SYSTEM_S3_BACKUP
         && run.kind == BackgroundTaskKind::Scheduled
         && run.status == status
         && !run.cancel_requested
-        && now_unix_secs.saturating_sub(run.updated_at_unix_secs)
-            < S3_BACKUP_ACTIVE_TASK_STALE_AFTER_SECS
+        && now.signed_duration_since(run.updated_at)
+            < chrono::Duration::seconds(
+                i64::try_from(S3_BACKUP_ACTIVE_TASK_STALE_AFTER_SECS).unwrap_or(i64::MAX),
+            )
 }
 
 async fn run_s3_backup_once(
@@ -783,6 +785,8 @@ fn backup_run_result_json(result: &BackupRunResult) -> Value {
 
 #[cfg(test)]
 mod tests {
+    use chrono::Utc;
+
     use crate::tests::DEV_FERNET_KEY;
     use std::convert::Infallible;
     use std::sync::atomic::{AtomicBool, Ordering};
@@ -797,7 +801,7 @@ mod tests {
     use crate::data::GatewayDataState;
     use crate::handlers::shared::decrypt_system_config_secret;
     use crate::state::AppState;
-    use crate::task_runtime::{now_unix_secs, TASK_KEY_SYSTEM_S3_BACKUP};
+    use crate::task_runtime::TASK_KEY_SYSTEM_S3_BACKUP;
 
     #[test]
     fn backup_lock_renewal_requires_ownership_and_preserves_backend_errors() {
@@ -977,7 +981,7 @@ mod tests {
     }
 
     fn stored_s3_backup_run(status: BackgroundTaskStatus) -> StoredBackgroundTaskRun {
-        let now = now_unix_secs();
+        let now = Utc::now();
         StoredBackgroundTaskRun {
             id: "existing-s3-backup-run".to_string(),
             task_key: TASK_KEY_SYSTEM_S3_BACKUP.to_string(),
@@ -994,10 +998,10 @@ mod tests {
             error_message: None,
             cancel_requested: false,
             created_by: Some("admin".to_string()),
-            created_at_unix_secs: now,
-            started_at_unix_secs: Some(now),
-            finished_at_unix_secs: None,
-            updated_at_unix_secs: now,
+            created_at: now,
+            started_at: Some(now),
+            finished_at: None,
+            updated_at: now,
         }
     }
 
@@ -1078,12 +1082,13 @@ mod tests {
 
     #[tokio::test]
     async fn active_s3_backup_detection_ignores_cancelled_and_stale_runs() {
-        let now = now_unix_secs();
+        let now = Utc::now();
         let mut stale = stored_s3_backup_run(BackgroundTaskStatus::Running);
         stale.id = "stale-s3-backup-run".to_string();
-        stale.updated_at_unix_secs = now
-            .saturating_sub(super::S3_BACKUP_ACTIVE_TASK_STALE_AFTER_SECS)
-            .saturating_sub(1);
+        stale.updated_at =
+            now - chrono::Duration::seconds(
+                i64::try_from(super::S3_BACKUP_ACTIVE_TASK_STALE_AFTER_SECS).unwrap_or(i64::MAX),
+            ) - chrono::Duration::seconds(1);
         let mut cancelled = stored_s3_backup_run(BackgroundTaskStatus::Queued);
         cancelled.id = "cancelled-s3-backup-run".to_string();
         cancelled.cancel_requested = true;

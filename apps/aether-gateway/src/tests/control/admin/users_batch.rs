@@ -10,6 +10,7 @@ use chrono::Utc;
 use reqwest::{Client, RequestBuilder, Response};
 use serde_json::{json, Value};
 
+use super::super::helpers::ts;
 use super::super::{
     build_router_with_state, hash_management_token, sample_management_token, start_server, AppState,
 };
@@ -56,7 +57,7 @@ fn sample_wallet(user_id: &str, balance: f64, gift_balance: f64) -> StoredWallet
         0.0,
         0.0,
         0.0,
-        1_710_000_000,
+        ts(1_710_000_000),
     )
     .expect("test wallet should build")
 }

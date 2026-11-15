@@ -5,6 +5,7 @@ mod frame;
 pub mod handler_values;
 mod plan;
 mod result;
+mod unix_time;
 mod usage;
 
 pub use cache_weight::{optional_strings_weight, value_weight, vec_weight, CacheWeight};
@@ -23,4 +24,5 @@ pub use plan::{
     TRANSPORT_POOL_SCOPE_KEY,
 };
 pub use result::{ExecutionResponseObservation, ExecutionResult, ExecutionTelemetry, ResponseBody};
+pub use unix_time::{rfc3339_utc, rfc3339_utc_opt, rfc3339_with_offset, UnixMillis, UnixSecs};
 pub use usage::{ExecutionStreamTerminalSummary, StandardizedUsage, UsageTokenSource};

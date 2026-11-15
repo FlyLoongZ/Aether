@@ -197,9 +197,9 @@ async fn read_admin_pool_codex_cycle_usage_by_key(
     Ok(usage_by_key)
 }
 
-fn admin_pool_compare_optional_unix_secs(
-    left: Option<u64>,
-    right: Option<u64>,
+fn admin_pool_compare_optional_instants(
+    left: Option<chrono::DateTime<chrono::Utc>>,
+    right: Option<chrono::DateTime<chrono::Utc>>,
     direction: AdminPoolKeySortDirection,
 ) -> Ordering {
     match (left, right) {
@@ -211,6 +211,11 @@ fn admin_pool_compare_optional_unix_secs(
         (None, Some(_)) => Ordering::Greater,
         (None, None) => Ordering::Equal,
     }
+}
+
+/// Narrows a stored instant to the epoch-seconds shape this surface publishes.
+fn optional_instant_unix_secs(value: Option<chrono::DateTime<chrono::Utc>>) -> Option<u64> {
+    value.and_then(|value| u64::try_from(value.timestamp()).ok())
 }
 
 fn admin_pool_compare_optional_score(
@@ -247,9 +252,9 @@ fn admin_pool_sort_keys_for_request(keys: &mut [StoredProviderCatalogKey], sort:
         AdminPoolKeySortField::Default => pool_selection::admin_pool_sort_keys(keys),
         AdminPoolKeySortField::ImportedAt => {
             keys.sort_by(|left, right| {
-                admin_pool_compare_optional_unix_secs(
-                    left.created_at_unix_ms,
-                    right.created_at_unix_ms,
+                admin_pool_compare_optional_instants(
+                    left.created_at,
+                    right.created_at,
                     sort.direction,
                 )
                 .then(left.name.cmp(&right.name))
@@ -258,9 +263,9 @@ fn admin_pool_sort_keys_for_request(keys: &mut [StoredProviderCatalogKey], sort:
         }
         AdminPoolKeySortField::LastUsedAt => {
             keys.sort_by(|left, right| {
-                admin_pool_compare_optional_unix_secs(
-                    left.last_used_at_unix_secs,
-                    right.last_used_at_unix_secs,
+                admin_pool_compare_optional_instants(
+                    left.last_used_at,
+                    right.last_used_at,
                     sort.direction,
                 )
                 .then(left.name.cmp(&right.name))
@@ -384,8 +389,8 @@ fn admin_pool_derive_oauth_expires_at(
         return None;
     }
 
-    if key.expires_at_unix_secs.is_some() {
-        return key.expires_at_unix_secs;
+    if let Some(expires_at) = optional_instant_unix_secs(key.expires_at) {
+        return Some(expires_at);
     }
 
     for field in ["expires_at", "expiresAt", "expiry", "exp"] {
@@ -780,6 +785,10 @@ pub(super) async fn build_admin_pool_list_keys_response(
 
 #[cfg(test)]
 mod tests {
+    fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+        chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
+    }
+
     use super::*;
     use serde_json::json;
 
@@ -816,7 +825,7 @@ mod tests {
     #[test]
     fn oauth_status_filter_matches_deleted_agent_runtime_as_invalid() {
         let mut key = sample_key("oauth");
-        key.oauth_invalid_at_unix_secs = Some(1_784_728_663);
+        key.oauth_invalid_at = Some(ts(1_784_728_663));
         key.oauth_invalid_reason =
             Some("[REQUEST_FAILED] Agent runtime has been deleted.".to_string());
         let status_snapshot = provider_key_status_snapshot_payload(&key, "codex");
@@ -887,7 +896,7 @@ mod tests {
     #[test]
     fn oauth_status_filter_prefers_catalog_key_expiry_over_auth_config_expiry() {
         let mut key = sample_key("oauth");
-        key.expires_at_unix_secs = Some(3_000);
+        key.expires_at = Some(ts(3_000));
         let oauth_snapshot_value = json!({"code": "none", "label": null});
         let auth_config_value = json!({"expires_at": 1_000u64});
 

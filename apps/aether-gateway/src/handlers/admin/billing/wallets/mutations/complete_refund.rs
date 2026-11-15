@@ -55,10 +55,10 @@ pub(super) fn stored_refund_to_gateway(
         requested_by: refund.requested_by,
         approved_by: refund.approved_by,
         processed_by: refund.processed_by,
-        created_at_unix_ms: refund.created_at_unix_ms,
-        updated_at_unix_secs: refund.updated_at_unix_secs,
-        processed_at_unix_secs: refund.processed_at_unix_secs,
-        completed_at_unix_secs: refund.completed_at_unix_secs,
+        created_at: refund.created_at,
+        updated_at: refund.updated_at,
+        processed_at: refund.processed_at,
+        completed_at: refund.completed_at,
     }
 }
 

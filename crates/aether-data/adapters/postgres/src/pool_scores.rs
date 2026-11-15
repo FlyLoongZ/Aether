@@ -1,4 +1,5 @@
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 use sqlx::{postgres::PgRow, PgPool, Postgres, QueryBuilder, Row};
 
 use crate::query::{push_eq, push_in, push_limit, push_limit_offset, WhereClause};
@@ -346,6 +347,12 @@ impl PoolScoreReadRepository for PostgresPoolMemberScoreRepository {
         &self,
         query: &ListPoolMemberProbeCandidatesQuery,
     ) -> Result<Vec<StoredPoolMemberScore>, DataLayerError> {
+        // 边界是整秒，列里的瞬时也是整秒写入的（迁移自 bigint 秒），在适配器边界处
+        // 换一次瞬时就能让「秒 vs 秒」的旧比较在瞬时域里保持逐行等价。
+        let stale_before = instant_from_unix_secs(
+            query.stale_before_unix_secs,
+            "pool probe stale_before_unix_secs",
+        )?;
         let mut builder = QueryBuilder::<Postgres>::new(SCORE_COLUMNS);
         let mut where_clause = WhereClause::new();
         push_eq(
@@ -373,17 +380,13 @@ impl PoolScoreReadRepository for PostgresPoolMemberScoreRepository {
             .push("hard_state IN ('available','unknown','cooldown','quota_exhausted')")
             .push(" AND (probe_status IN ('never','failed','stale')")
             .push(" OR (probe_status = 'ok' AND (last_probe_success_at IS NULL OR last_probe_success_at <= ")
-            .push_bind(i64_from_u64(
-                query.stale_before_unix_secs,
-                "pool probe stale_before_unix_secs",
-            )?)
+            .push_bind(stale_before)
             .push("))")
             .push(" OR (probe_status = 'in_progress' AND (last_probe_attempt_at IS NULL OR last_probe_attempt_at <= ")
-            .push_bind(i64_from_u64(
-                query.stale_before_unix_secs,
-                "pool probe stale_before_unix_secs",
-            )?)
+            .push_bind(stale_before)
             .push(")))")
+            // `COALESCE(x, TIMESTAMPTZ 'epoch')` 保留了旧 `COALESCE(x, 0)` 的哨兵语义：
+            // NULL 与「恰好在 1970」同权重，而不是被抬成最大值。
             .push(
                 r#"
  ORDER BY
@@ -395,8 +398,8 @@ impl PoolScoreReadRepository for PostgresPoolMemberScoreRepository {
      ELSE 4
    END ASC,
    probe_failure_count DESC,
-   COALESCE(last_probe_success_at, 0) ASC,
-   COALESCE(last_scheduled_at, 0) DESC,
+   COALESCE(last_probe_success_at, TIMESTAMPTZ 'epoch') ASC,
+   COALESCE(last_scheduled_at, TIMESTAMPTZ 'epoch') DESC,
    member_id ASC
 "#,
             );
@@ -452,44 +455,23 @@ impl PoolMemberScoreWriteRepository for PostgresPoolMemberScoreRepository {
             .bind(stored.hard_state.as_database())
             .bind(i64_from_u64(stored.score_version, "pool score version")?)
             .bind(&stored.score_reason)
-            .bind(i64_opt_from_u64(
-                stored.last_ranked_at,
-                "pool score last_ranked_at",
-            )?)
-            .bind(i64_opt_from_u64(
-                stored.last_scheduled_at,
-                "pool score last_scheduled_at",
-            )?)
-            .bind(i64_opt_from_u64(
-                stored.last_success_at,
-                "pool score last_success_at",
-            )?)
-            .bind(i64_opt_from_u64(
-                stored.last_failure_at,
-                "pool score last_failure_at",
-            )?)
+            .bind(stored.last_ranked_at)
+            .bind(stored.last_scheduled_at)
+            .bind(stored.last_success_at)
+            .bind(stored.last_failure_at)
             .bind(i64_from_u64(
                 stored.failure_count,
                 "pool score failure_count",
             )?)
-            .bind(i64_opt_from_u64(
-                stored.last_probe_attempt_at,
-                "pool score last_probe_attempt_at",
-            )?)
-            .bind(i64_opt_from_u64(
-                stored.last_probe_success_at,
-                "pool score last_probe_success_at",
-            )?)
-            .bind(i64_opt_from_u64(
-                stored.last_probe_failure_at,
-                "pool score last_probe_failure_at",
-            )?)
+            .bind(stored.last_probe_attempt_at)
+            .bind(stored.last_probe_success_at)
+            .bind(stored.last_probe_failure_at)
             .bind(i64_from_u64(
                 stored.probe_failure_count,
                 "pool score probe_failure_count",
             )?)
             .bind(stored.probe_status.as_database())
-            .bind(i64_from_u64(stored.updated_at, "pool score updated_at")?)
+            .bind(stored.updated_at)
             .execute(&self.pool)
             .await
             .map_postgres_err()?;
@@ -503,13 +485,15 @@ impl PoolMemberScoreWriteRepository for PostgresPoolMemberScoreRepository {
         let rows = self
             .find_scores_by_identity(&attempt.identity, attempt.scope.as_ref())
             .await?;
+        // 「现在」在契约里是整秒，落库后是同一个时刻，只是十进制变成了 timestamptz。
+        let attempted_at = instant_from_unix_secs(attempt.attempted_at, "pool probe attempted_at")?;
         let count = rows.len();
         for mut row in rows {
-            row.last_probe_attempt_at = Some(attempt.attempted_at);
+            row.last_probe_attempt_at = Some(attempted_at);
             row.probe_status = PoolMemberProbeStatus::InProgress;
             row.score_reason =
                 merge_score_reason_patch(row.score_reason, attempt.score_reason_patch.clone());
-            row.updated_at = attempt.attempted_at;
+            row.updated_at = attempted_at;
             self.upsert_pool_member_score(upsert_from_stored(row))
                 .await?;
         }
@@ -523,15 +507,16 @@ impl PoolMemberScoreWriteRepository for PostgresPoolMemberScoreRepository {
         let rows = self
             .find_scores_by_identity(&result.identity, result.scope.as_ref())
             .await?;
+        let attempted_at = instant_from_unix_secs(result.attempted_at, "pool probe attempted_at")?;
         let count = rows.len();
         for mut row in rows {
-            row.last_probe_attempt_at = Some(result.attempted_at);
+            row.last_probe_attempt_at = Some(attempted_at);
             row.probe_status = result.probe_status;
             if result.succeeded {
-                row.last_probe_success_at = Some(result.attempted_at);
+                row.last_probe_success_at = Some(attempted_at);
                 row.probe_failure_count = 0;
             } else {
-                row.last_probe_failure_at = Some(result.attempted_at);
+                row.last_probe_failure_at = Some(attempted_at);
                 row.probe_failure_count = row.probe_failure_count.saturating_add(1);
             }
             if let Some(hard_state) = result.hard_state {
@@ -539,7 +524,7 @@ impl PoolMemberScoreWriteRepository for PostgresPoolMemberScoreRepository {
             }
             row.score_reason =
                 merge_score_reason_patch(row.score_reason, result.score_reason_patch.clone());
-            row.updated_at = result.attempted_at;
+            row.updated_at = attempted_at;
             self.upsert_pool_member_score(upsert_from_stored(row))
                 .await?;
         }
@@ -553,13 +538,15 @@ impl PoolMemberScoreWriteRepository for PostgresPoolMemberScoreRepository {
         let rows = self
             .find_scores_by_identity(&feedback.identity, feedback.scope.as_ref())
             .await?;
+        let scheduled_at =
+            instant_from_unix_secs(feedback.scheduled_at, "pool schedule scheduled_at")?;
         let count = rows.len();
         for mut row in rows {
-            row.last_scheduled_at = Some(feedback.scheduled_at);
+            row.last_scheduled_at = Some(scheduled_at);
             match feedback.succeeded {
-                Some(true) => row.last_success_at = Some(feedback.scheduled_at),
+                Some(true) => row.last_success_at = Some(scheduled_at),
                 Some(false) => {
-                    row.last_failure_at = Some(feedback.scheduled_at);
+                    row.last_failure_at = Some(scheduled_at);
                     row.failure_count = row.failure_count.saturating_add(1);
                 }
                 None => {}
@@ -570,7 +557,7 @@ impl PoolMemberScoreWriteRepository for PostgresPoolMemberScoreRepository {
             row.score = score_with_delta(row.score, feedback.score_delta);
             row.score_reason =
                 merge_score_reason_patch(row.score_reason, feedback.score_reason_patch.clone());
-            row.updated_at = feedback.scheduled_at;
+            row.updated_at = scheduled_at;
             self.upsert_pool_member_score(upsert_from_stored(row))
                 .await?;
         }
@@ -585,6 +572,8 @@ impl PoolMemberScoreWriteRepository for PostgresPoolMemberScoreRepository {
         updated_at: u64,
     ) -> Result<usize, DataLayerError> {
         let rows = self.find_scores_by_identity(identity, scope).await?;
+        // 同一个「现在」既是 `updated_at` 也是单调水位线，整秒转瞬时无损。
+        let updated_at = instant_from_unix_secs(updated_at, "pool hard state updated_at")?;
         let count = rows.len();
         for mut row in rows {
             row.hard_state = hard_state;
@@ -637,38 +626,32 @@ fn map_score_row(row: &PgRow) -> Result<StoredPoolMemberScore, DataLayerError> {
             "pool_member_scores.score_version",
         )?,
         score_reason: row.try_get("score_reason").map_postgres_err()?,
-        last_ranked_at: u64_opt_from_i64(
-            row.try_get("last_ranked_at").map_postgres_err()?,
-            "pool_member_scores.last_ranked_at",
-        )?,
-        last_scheduled_at: u64_opt_from_i64(
-            row.try_get("last_scheduled_at").map_postgres_err()?,
-            "pool_member_scores.last_scheduled_at",
-        )?,
-        last_success_at: u64_opt_from_i64(
-            row.try_get("last_success_at").map_postgres_err()?,
-            "pool_member_scores.last_success_at",
-        )?,
-        last_failure_at: u64_opt_from_i64(
-            row.try_get("last_failure_at").map_postgres_err()?,
-            "pool_member_scores.last_failure_at",
-        )?,
+        // NULL 就是 NULL：`None` 不做任何 epoch 兜底，否则「从未排名」会读成 1970。
+        last_ranked_at: row
+            .try_get::<Option<DateTime<Utc>>, _>("last_ranked_at")
+            .map_postgres_err()?,
+        last_scheduled_at: row
+            .try_get::<Option<DateTime<Utc>>, _>("last_scheduled_at")
+            .map_postgres_err()?,
+        last_success_at: row
+            .try_get::<Option<DateTime<Utc>>, _>("last_success_at")
+            .map_postgres_err()?,
+        last_failure_at: row
+            .try_get::<Option<DateTime<Utc>>, _>("last_failure_at")
+            .map_postgres_err()?,
         failure_count: u64_from_i64(
             row.try_get("failure_count").map_postgres_err()?,
             "pool_member_scores.failure_count",
         )?,
-        last_probe_attempt_at: u64_opt_from_i64(
-            row.try_get("last_probe_attempt_at").map_postgres_err()?,
-            "pool_member_scores.last_probe_attempt_at",
-        )?,
-        last_probe_success_at: u64_opt_from_i64(
-            row.try_get("last_probe_success_at").map_postgres_err()?,
-            "pool_member_scores.last_probe_success_at",
-        )?,
-        last_probe_failure_at: u64_opt_from_i64(
-            row.try_get("last_probe_failure_at").map_postgres_err()?,
-            "pool_member_scores.last_probe_failure_at",
-        )?,
+        last_probe_attempt_at: row
+            .try_get::<Option<DateTime<Utc>>, _>("last_probe_attempt_at")
+            .map_postgres_err()?,
+        last_probe_success_at: row
+            .try_get::<Option<DateTime<Utc>>, _>("last_probe_success_at")
+            .map_postgres_err()?,
+        last_probe_failure_at: row
+            .try_get::<Option<DateTime<Utc>>, _>("last_probe_failure_at")
+            .map_postgres_err()?,
         probe_failure_count: u64_from_i64(
             row.try_get("probe_failure_count").map_postgres_err()?,
             "pool_member_scores.probe_failure_count",
@@ -678,10 +661,9 @@ fn map_score_row(row: &PgRow) -> Result<StoredPoolMemberScore, DataLayerError> {
                 .map_postgres_err()?
                 .as_str(),
         )?,
-        updated_at: u64_from_i64(
-            row.try_get("updated_at").map_postgres_err()?,
-            "pool_member_scores.updated_at",
-        )?,
+        updated_at: row
+            .try_get::<DateTime<Utc>, _>("updated_at")
+            .map_postgres_err()?,
     })
 }
 
@@ -720,6 +702,20 @@ fn upsert_from_stored(score: StoredPoolMemberScore) -> UpsertPoolMemberScore {
 fn i64_from_usize(value: usize, field: &str) -> Result<i64, DataLayerError> {
     i64::try_from(value)
         .map_err(|_| DataLayerError::InvalidInput(format!("{field} exceeds signed 64-bit range")))
+}
+
+/// 契约里的窗口边界与注入的「现在」仍是 unix 整秒，而 `pool_member_scores` 的时间列
+/// 已经是 `timestamptz`，所以在适配器这一层把秒换成瞬时，库里只存瞬时。
+///
+/// 用 `i64::try_from` 而不是 `as i64`：超出 `i64` 的秒数必须是一次可见的失败，
+/// 而不是回绕成 1969 年。旧实现同样在越界时报 `InvalidInput`，这里保持该语义。
+fn instant_from_unix_secs(unix_secs: u64, field: &str) -> Result<DateTime<Utc>, DataLayerError> {
+    let unix_secs = i64_from_u64(unix_secs, field)?;
+    DateTime::<Utc>::from_timestamp(unix_secs, 0).ok_or_else(|| {
+        DataLayerError::InvalidInput(format!(
+            "{field} is outside the representable instant range"
+        ))
+    })
 }
 
 #[cfg(test)]

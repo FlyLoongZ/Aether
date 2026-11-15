@@ -30,6 +30,7 @@ mod tests {
         RequestCandidateStatus, StoredRequestCandidate,
     };
     use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogKey;
+    use chrono::{DateTime, Utc};
 
     use super::{
         auth_api_key_concurrency_limit_reached, candidate_is_selectable_with_runtime_state,
@@ -131,14 +132,20 @@ mod tests {
         key
     }
 
+    /// These fixtures spell their instants as request-candidate milliseconds.
+    fn ts_ms(ms: i64) -> DateTime<Utc> {
+        DateTime::<Utc>::from_timestamp_millis(ms).expect("test instant should be representable")
+    }
+
     fn stored_candidate(
         id: &str,
         status: RequestCandidateStatus,
-        created_at_unix_ms: i64,
+        created_at_ms: i64,
     ) -> StoredRequestCandidate {
-        let finished_at_unix_ms = match status {
+        let created_at = ts_ms(created_at_ms);
+        let finished_at = match status {
             RequestCandidateStatus::Pending | RequestCandidateStatus::Streaming => None,
-            _ => Some(created_at_unix_ms),
+            _ => Some(created_at),
         };
         StoredRequestCandidate::new(
             id.to_string(),
@@ -162,9 +169,9 @@ mod tests {
             None,
             None,
             None,
-            created_at_unix_ms,
-            Some(created_at_unix_ms),
-            finished_at_unix_ms,
+            created_at,
+            Some(created_at),
+            finished_at,
         )
         .expect("candidate should build")
     }
@@ -760,8 +767,8 @@ mod tests {
             None,
             None,
             None,
-            95,
-            Some(95),
+            ts_ms(95),
+            Some(ts_ms(95)),
             None,
         )
         .expect("candidate should build")];

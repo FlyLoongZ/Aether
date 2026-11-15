@@ -26,8 +26,8 @@ SELECT
   extra_config,
   icon_url,
   is_enabled,
-  EXTRACT(EPOCH FROM created_at)::bigint AS created_at_unix_ms,
-  EXTRACT(EPOCH FROM updated_at)::bigint AS updated_at_unix_secs
+  created_at,
+  updated_at
 FROM oauth_providers
 "#;
 
@@ -141,8 +141,8 @@ RETURNING
   extra_config,
   icon_url,
   is_enabled,
-  EXTRACT(EPOCH FROM created_at)::bigint AS created_at_unix_ms,
-  EXTRACT(EPOCH FROM updated_at)::bigint AS updated_at_unix_secs
+  created_at,
+  updated_at
 "#;
 
 const DELETE_OAUTH_PROVIDER_CONFIG_SQL: &str = r#"
@@ -348,10 +348,6 @@ impl OAuthProviderWriteRepository for SqlxOAuthProviderRepository {
     }
 }
 
-fn optional_unix_secs(value: Option<i64>) -> Option<u64> {
-    value.and_then(|value| u64::try_from(value).ok())
-}
-
 fn scopes_to_json(scopes: Option<&Vec<String>>) -> Option<serde_json::Value> {
     scopes.map(|items| {
         serde_json::Value::Array(
@@ -432,8 +428,8 @@ fn map_oauth_provider_row(row: &PgRow) -> Result<StoredOAuthProviderConfig, Data
         row.try_get("is_enabled").map_postgres_err()?,
     )
     .with_timestamps(
-        optional_unix_secs(row.try_get("created_at_unix_ms").map_postgres_err()?),
-        optional_unix_secs(row.try_get("updated_at_unix_secs").map_postgres_err()?),
+        row.try_get("created_at").map_postgres_err()?,
+        row.try_get("updated_at").map_postgres_err()?,
     ))
 }
 

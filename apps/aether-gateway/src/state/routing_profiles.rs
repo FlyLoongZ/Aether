@@ -66,7 +66,8 @@ impl AppState {
         } else {
             BOOTSTRAP_SYSTEM_DEFAULT_ROUTING_GROUP_NAME.to_string()
         };
-        let now = crate::clock::current_unix_secs() as i64;
+        // 三个字段共用一个 `now`：创建时它们语义上是同一个时刻，分开取会差几微秒。
+        let now = chrono::Utc::now();
         self.create_routing_group(CreateRoutingGroupRecord {
             id: uuid::Uuid::new_v4().to_string(),
             name,
@@ -78,7 +79,6 @@ impl AppState {
             version: 1,
             created_at: now,
             updated_at: now,
-            published_at: Some(now),
         })
         .await
     }

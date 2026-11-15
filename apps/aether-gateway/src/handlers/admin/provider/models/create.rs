@@ -10,7 +10,6 @@ use axum::{
     Json,
 };
 use serde_json::json;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 pub(super) async fn maybe_handle(
     state: &AdminAppState<'_>,
@@ -85,15 +84,9 @@ pub(super) async fn maybe_handle(
         return Ok(Some(
             match state.create_admin_provider_model(&record).await? {
                 Some(created) => {
-                    let now_unix_secs = SystemTime::now()
-                        .duration_since(UNIX_EPOCH)
-                        .ok()
-                        .map(|duration| duration.as_secs())
-                        .unwrap_or(0);
+                    let now = chrono::Utc::now();
                     Json(build_admin_provider_model_response(
-                        &provider,
-                        &created,
-                        now_unix_secs,
+                        &provider, &created, now,
                     ))
                     .into_response()
                 }

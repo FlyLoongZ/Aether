@@ -19,6 +19,7 @@ use aether_data_contracts::repository::{
     usage::StoredRequestUsageAudit,
 };
 use axum::{body::Body, response::Response};
+use chrono::{DateTime, Utc};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 use tracing::debug;
@@ -201,9 +202,9 @@ fn build_admin_monitoring_usage_routing_snapshot_trace(
             build_admin_monitoring_usage_routing_snapshot_extra_data(usage),
         ),
         required_capabilities: None,
-        created_at_unix_ms: usage.created_at_unix_ms,
-        started_at_unix_ms: Some(usage.created_at_unix_ms),
-        finished_at_unix_ms: admin_monitoring_usage_finished_at_unix_ms(usage),
+        created_at: admin_monitoring_usage_created_at(usage),
+        started_at: Some(admin_monitoring_usage_created_at(usage)),
+        finished_at: admin_monitoring_usage_finished_at(usage),
     };
 
     Some(DecisionTrace {
@@ -286,15 +287,17 @@ fn admin_monitoring_usage_primary_trace_request_id(usage: &StoredRequestUsageAud
     usage.request_id.clone()
 }
 
-fn admin_monitoring_usage_finished_at_unix_ms(usage: &StoredRequestUsageAudit) -> Option<u64> {
-    usage
-        .finalized_at_unix_secs
-        .map(|value| value.saturating_mul(1_000))
-        .or_else(|| {
-            usage
-                .response_time_ms
-                .map(|latency_ms| usage.created_at_unix_ms.saturating_add(latency_ms))
+fn admin_monitoring_usage_created_at(usage: &StoredRequestUsageAudit) -> DateTime<Utc> {
+    usage.created_at
+}
+
+fn admin_monitoring_usage_finished_at(usage: &StoredRequestUsageAudit) -> Option<DateTime<Utc>> {
+    usage.finalized_at.or_else(|| {
+        usage.response_time_ms.map(|latency_ms| {
+            admin_monitoring_usage_created_at(usage)
+                + chrono::Duration::milliseconds(i64::try_from(latency_ms).unwrap_or(i64::MAX))
         })
+    })
 }
 
 fn build_admin_monitoring_usage_routing_snapshot_extra_data(

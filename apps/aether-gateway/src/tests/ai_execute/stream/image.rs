@@ -642,6 +642,10 @@ fn image_bridge_hash_api_key(value: &str) -> String {
     hex::encode(hasher.finalize())
 }
 
+fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
+}
+
 fn image_bridge_auth_snapshot(api_key_id: &str, user_id: &str) -> StoredAuthApiKeySnapshot {
     StoredAuthApiKeySnapshot::new(
         user_id.to_string(),
@@ -665,7 +669,7 @@ fn image_bridge_auth_snapshot(api_key_id: &str, user_id: &str) -> StoredAuthApiK
         false,
         Some(60),
         Some(5),
-        Some(4_102_444_800_i64),
+        Some(ts(4_102_444_800)),
         None,
         Some(serde_json::json!([
             "openai:chat",

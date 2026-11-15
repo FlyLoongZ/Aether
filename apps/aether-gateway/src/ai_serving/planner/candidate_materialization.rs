@@ -368,7 +368,7 @@ struct GatewayAvailableCandidatePersistencePort<'a, F> {
     api_key_id: &'a str,
     required_capabilities: Option<&'a Value>,
     error_context: &'static str,
-    created_at_unix_ms: u64,
+    created_at: u64,
     build_extra_data: F,
 }
 
@@ -528,7 +528,7 @@ where
                     extra_data,
                     error_context: self.error_context,
                 },
-                self.created_at_unix_ms,
+                self.created_at,
             )
             .await)
     }
@@ -1484,7 +1484,7 @@ where
         api_key_id,
         required_capabilities,
         error_context,
-        created_at_unix_ms: current_unix_ms(),
+        created_at: current_unix_ms(),
         build_extra_data,
     };
 
@@ -2109,6 +2109,7 @@ mod tests {
     use std::collections::VecDeque;
     use std::sync::Arc;
 
+    use aether_contracts::rfc3339_utc;
     use aether_data_contracts::repository::auth::StoredAuthApiKeySnapshot;
     use aether_data_contracts::repository::candidates::RequestCandidateStatus;
     use aether_data_memory::auth::InMemoryAuthApiKeySnapshotRepository;
@@ -2120,7 +2121,7 @@ mod tests {
         GatewayProviderTransportProvider,
     };
     use aether_scheduler_core::{
-        build_scheduler_affinity_cache_key_for_api_key_id,
+        build_scheduler_affinity_cache_key_for_api_key_id, request_candidate_instant,
         SchedulerMinimalCandidateSelectionCandidate, SchedulerPriorityMode, SchedulerRankingMode,
         SchedulerRankingOutcome,
     };
@@ -2128,8 +2129,13 @@ mod tests {
 
     use super::*;
     use crate::data::GatewayDataState;
+
     use crate::orchestration::LocalExecutionCandidateMetadata;
     use crate::scheduler::affinity::SCHEDULER_AFFINITY_TTL;
+
+    fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+        chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
+    }
 
     fn sample_candidate(key_id: &str) -> SchedulerMinimalCandidateSelectionCandidate {
         SchedulerMinimalCandidateSelectionCandidate {
@@ -2258,7 +2264,7 @@ mod tests {
                 false,
                 Some(60),
                 Some(5),
-                Some(4_102_444_800),
+                Some(ts(4_102_444_800)),
                 None,
                 None,
                 None,
@@ -2289,8 +2295,8 @@ mod tests {
             "retry_index": 0,
             "status": "pending",
             "is_cached": false,
-            "created_at_unix_ms": now,
-            "started_at_unix_ms": now
+            "created_at": rfc3339_utc(request_candidate_instant(now)),
+            "started_at": rfc3339_utc(request_candidate_instant(now))
         }))
         .expect("active candidate should build");
         let repository = Arc::new(InMemoryRequestCandidateRepository::seed([active]));

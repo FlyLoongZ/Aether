@@ -2082,7 +2082,7 @@ pub fn serialize_admin_system_users_export_wallet(
         "total_consumed": wallet.total_consumed,
         "total_refunded": wallet.total_refunded,
         "total_adjusted": wallet.total_adjusted,
-        "updated_at": unix_secs_to_rfc3339(wallet.updated_at_unix_secs),
+        "updated_at": aether_contracts::rfc3339_utc(wallet.updated_at),
     }))
 }
 
@@ -2310,7 +2310,7 @@ pub fn build_admin_system_configs_payload(
                 &normalized_key,
                 &entry.value,
                 entry.description.as_deref(),
-                entry.updated_at_unix_secs,
+                entry.updated_at,
             ))
         })
         .collect::<Vec<_>>())
@@ -2961,13 +2961,13 @@ pub fn build_admin_system_config_updated_payload(
     key: String,
     value: serde_json::Value,
     description: Option<String>,
-    updated_at_unix_secs: Option<u64>,
+    updated_at: Option<chrono::DateTime<chrono::Utc>>,
 ) -> serde_json::Value {
     json!({
         "key": key,
         "value": value,
         "description": description,
-        "updated_at": updated_at_unix_secs.and_then(unix_secs_to_rfc3339),
+        "updated_at": aether_contracts::rfc3339_utc_opt(updated_at),
     })
 }
 
@@ -3149,7 +3149,7 @@ pub fn build_admin_adaptive_stats_payload(key: &StoredProviderCatalogKey) -> ser
         "learned_limit": key.learned_rpm_limit,
         "concurrent_429_count": key.concurrent_429_count.unwrap_or(0),
         "rpm_429_count": key.rpm_429_count.unwrap_or(0),
-        "last_429_at": key.last_429_at_unix_secs.and_then(unix_secs_to_rfc3339),
+        "last_429_at": aether_contracts::rfc3339_utc_opt(key.last_429_at),
         "last_429_type": key.last_429_type,
         "adjustment_count": adjustment_count,
         "recent_adjustments": recent_adjustments,
@@ -3281,14 +3281,14 @@ pub fn build_admin_proxy_node_payload(node: &StoredProxyNode) -> serde_json::Val
             .proxy_password
             .as_deref()
             .is_some_and(|password| !password.is_empty()),
-        "last_used_at": node.last_used_at_unix_secs.and_then(unix_secs_to_rfc3339),
+        "last_used_at": aether_contracts::rfc3339_utc_opt(node.last_used_at),
         "total_requests": node.total_requests,
         "avg_latency_ms": node.avg_latency_ms,
         "failed_requests": node.failed_requests,
         "dns_failures": node.dns_failures,
         "stream_errors": node.stream_errors,
-        "created_at": node.created_at_unix_ms.and_then(unix_secs_to_rfc3339),
-        "updated_at": node.updated_at_unix_secs.and_then(unix_secs_to_rfc3339),
+        "created_at": aether_contracts::rfc3339_utc_opt(node.created_at),
+        "updated_at": aether_contracts::rfc3339_utc_opt(node.updated_at),
     })
 }
 
@@ -3327,7 +3327,7 @@ fn build_admin_system_config_list_item(
     key: &str,
     value: &serde_json::Value,
     description: Option<&str>,
-    updated_at_unix_secs: Option<u64>,
+    updated_at: Option<chrono::DateTime<chrono::Utc>>,
 ) -> serde_json::Value {
     let masked_value = if is_sensitive_admin_system_config_key(key) {
         serde_json::Value::Null
@@ -3338,18 +3338,13 @@ fn build_admin_system_config_list_item(
     let mut payload = json!({
         "key": key,
         "description": description,
-        "updated_at": updated_at_unix_secs.and_then(unix_secs_to_rfc3339),
+        "updated_at": aether_contracts::rfc3339_utc_opt(updated_at),
         "value": masked_value,
     });
     if let Some(is_set) = is_set {
         payload["is_set"] = json!(is_set);
     }
     payload
-}
-
-fn unix_secs_to_rfc3339(unix_secs: u64) -> Option<String> {
-    chrono::DateTime::<chrono::Utc>::from_timestamp(unix_secs as i64, 0)
-        .map(|value| value.to_rfc3339_opts(chrono::SecondsFormat::Secs, true))
 }
 
 fn path_identifier_from_path(request_path: &str, prefix: &str) -> Option<String> {
@@ -4302,19 +4297,19 @@ mod tests {
                 key: "module.important_notification.server_chan_send_key".to_string(),
                 value: json!("legacy-secret"),
                 description: None,
-                updated_at_unix_secs: None,
+                updated_at: None,
             },
             StoredSystemConfigEntry {
                 key: "module.server_chan_push.send_key".to_string(),
                 value: json!("canonical-secret"),
                 description: None,
-                updated_at_unix_secs: None,
+                updated_at: None,
             },
             StoredSystemConfigEntry {
                 key: "module.notification_email.enabled".to_string(),
                 value: json!(true),
                 description: None,
-                updated_at_unix_secs: None,
+                updated_at: None,
             },
         ];
 

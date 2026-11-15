@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 use std::sync::RwLock;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 
 use aether_data_contracts::repository::oauth_providers::{
     EncryptedSecretUpdate, OAuthProviderReadRepository, OAuthProviderWriteRepository,
@@ -29,11 +29,8 @@ impl InMemoryOAuthProviderRepository {
         }
     }
 
-    fn now_unix_secs() -> Option<u64> {
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .ok()
-            .map(|duration| duration.as_secs())
+    fn now() -> DateTime<Utc> {
+        Utc::now()
     }
 }
 
@@ -75,7 +72,7 @@ impl OAuthProviderWriteRepository for InMemoryOAuthProviderRepository {
         record.validate()?;
 
         let mut items = self.items.write().expect("oauth provider repository lock");
-        let now = Self::now_unix_secs();
+        let now = Self::now();
         let existing = items.get(&record.provider_type).cloned();
         if !force_disable
             && locked_users_snapshot > 0
@@ -91,8 +88,8 @@ impl OAuthProviderWriteRepository for InMemoryOAuthProviderRepository {
         }
         let created_at = existing
             .as_ref()
-            .and_then(|item| item.created_at_unix_ms)
-            .or(now);
+            .and_then(|item| item.created_at)
+            .unwrap_or(now);
         let client_secret_encrypted = match (&record.client_secret_encrypted, existing.as_ref()) {
             (EncryptedSecretUpdate::Preserve, Some(item)) => item.client_secret_encrypted.clone(),
             (EncryptedSecretUpdate::Preserve, None) => None,
@@ -118,7 +115,7 @@ impl OAuthProviderWriteRepository for InMemoryOAuthProviderRepository {
             record.icon_url.clone(),
             record.is_enabled,
         )
-        .with_timestamps(created_at, now);
+        .with_timestamps(Some(created_at), Some(now));
 
         items.insert(record.provider_type.clone(), item.clone());
         Ok(UpsertOAuthProviderConfigOutcome::Upserted(item))
@@ -295,10 +292,7 @@ mod tests {
             .expect("provider should read")
             .expect("provider should exist");
         assert_eq!(migrated.display_name, "concurrent display update");
-        assert_eq!(
-            migrated.updated_at_unix_secs,
-            concurrent.updated_at_unix_secs
-        );
+        assert_eq!(migrated.updated_at, concurrent.updated_at);
         assert_eq!(
             migrated.client_secret_encrypted.as_deref(),
             Some("record-bound-v2")

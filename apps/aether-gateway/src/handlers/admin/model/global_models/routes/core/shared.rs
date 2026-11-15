@@ -4,9 +4,9 @@ use axum::{
     response::{IntoResponse, Response},
     Json,
 };
+use chrono::{DateTime, Utc};
 use serde::de::DeserializeOwned;
 use serde_json::{json, Map, Value};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 pub(super) fn global_model_missing_response() -> Response<Body> {
     (
@@ -67,10 +67,6 @@ pub(super) fn require_json_object(value: &Value) -> Result<Map<String, Value>, c
         .ok_or_else(|| crate::ApiError::from(bad_request_response("请求体必须是合法的 JSON 对象")))
 }
 
-pub(super) fn current_unix_secs() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .ok()
-        .map(|duration| duration.as_secs())
-        .unwrap_or(0)
+pub(super) fn current_datetime() -> DateTime<Utc> {
+    Utc::now()
 }

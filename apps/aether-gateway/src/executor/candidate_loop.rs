@@ -8,7 +8,8 @@ use aether_ai_serving::{
 use aether_data_contracts::repository::candidates::RequestCandidateStatus;
 use aether_runtime::{AdmissionPermit, ConcurrencyPermit};
 use aether_scheduler_core::{
-    parse_request_candidate_report_context, SchedulerRequestCandidateStatusUpdate,
+    parse_request_candidate_report_context, request_candidate_instant,
+    SchedulerRequestCandidateStatusUpdate,
 };
 use async_trait::async_trait;
 use axum::body::Body;
@@ -1673,8 +1674,8 @@ async fn mark_unused_local_candidate(
             error_type: None,
             error_message: None,
             latency_ms: None,
-            started_at_unix_ms: None,
-            finished_at_unix_ms: None,
+            started_at: None,
+            finished_at: None,
         },
     )
     .await;
@@ -1761,8 +1762,8 @@ async fn record_stream_candidate_admission_timeout(
             error_type: Some("gateway_admission_timeout".to_string()),
             error_message: Some(admission_timeout_message(error)),
             latency_ms: Some(terminal_unix_ms.saturating_sub(candidate_started_unix_ms)),
-            started_at_unix_ms: Some(candidate_started_unix_ms),
-            finished_at_unix_ms: Some(terminal_unix_ms),
+            started_at: Some(request_candidate_instant(candidate_started_unix_ms)),
+            finished_at: Some(request_candidate_instant(terminal_unix_ms)),
         },
     )
     .await;
@@ -1873,7 +1874,7 @@ where
             // Claim its settlement before that so its cancellation guard does
             // not race the watchdog rows written just below.
             watchdog_progress.mark_abandoned();
-            let finished_at_unix_ms = current_unix_ms();
+            let finished_at = current_unix_ms();
             let request_id = short_request_id(plan.request_id.as_str());
             let provider_name = plan.provider_name.as_deref().unwrap_or("-");
             let model_name = plan.model_name.as_deref().unwrap_or("-");
@@ -1892,8 +1893,8 @@ where
                     error_type: Some("local_stream_candidate_watchdog_timeout".to_string()),
                     error_message: Some(stream_candidate_watchdog_timeout_message().to_string()),
                     latency_ms: Some(candidate_started_at.elapsed().as_millis() as u64),
-                    started_at_unix_ms: Some(candidate_started_unix_ms),
-                    finished_at_unix_ms: Some(finished_at_unix_ms),
+                    started_at: Some(request_candidate_instant(candidate_started_unix_ms)),
+                    finished_at: Some(request_candidate_instant(finished_at)),
                 },
             )
             .await;

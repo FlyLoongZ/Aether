@@ -1,4 +1,5 @@
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct StoredManagementTokenUserSummary {
@@ -48,13 +49,13 @@ pub struct StoredManagementToken {
     pub token_prefix: Option<String>,
     pub allowed_ips: Option<serde_json::Value>,
     pub permissions: Option<serde_json::Value>,
-    pub expires_at_unix_secs: Option<u64>,
-    pub last_used_at_unix_secs: Option<u64>,
+    pub expires_at: Option<DateTime<Utc>>,
+    pub last_used_at: Option<DateTime<Utc>>,
     pub last_used_ip: Option<String>,
     pub usage_count: u64,
     pub is_active: bool,
-    pub created_at_unix_ms: Option<u64>,
-    pub updated_at_unix_secs: Option<u64>,
+    pub created_at: Option<DateTime<Utc>>,
+    pub updated_at: Option<DateTime<Utc>>,
 }
 
 impl StoredManagementToken {
@@ -82,13 +83,13 @@ impl StoredManagementToken {
             token_prefix: None,
             allowed_ips: None,
             permissions: None,
-            expires_at_unix_secs: None,
-            last_used_at_unix_secs: None,
+            expires_at: None,
+            last_used_at: None,
             last_used_ip: None,
             usage_count: 0,
             is_active: true,
-            created_at_unix_ms: None,
-            updated_at_unix_secs: None,
+            created_at: None,
+            updated_at: None,
         })
     }
 
@@ -111,14 +112,14 @@ impl StoredManagementToken {
 
     pub fn with_runtime_fields(
         mut self,
-        expires_at_unix_secs: Option<u64>,
-        last_used_at_unix_secs: Option<u64>,
+        expires_at: Option<DateTime<Utc>>,
+        last_used_at: Option<DateTime<Utc>>,
         last_used_ip: Option<String>,
         usage_count: u64,
         is_active: bool,
     ) -> Self {
-        self.expires_at_unix_secs = expires_at_unix_secs;
-        self.last_used_at_unix_secs = last_used_at_unix_secs;
+        self.expires_at = expires_at;
+        self.last_used_at = last_used_at;
         self.last_used_ip = last_used_ip;
         self.usage_count = usage_count;
         self.is_active = is_active;
@@ -127,11 +128,11 @@ impl StoredManagementToken {
 
     pub fn with_timestamps(
         mut self,
-        created_at_unix_ms: Option<u64>,
-        updated_at_unix_secs: Option<u64>,
+        created_at: Option<DateTime<Utc>>,
+        updated_at: Option<DateTime<Utc>>,
     ) -> Self {
-        self.created_at_unix_ms = created_at_unix_ms;
-        self.updated_at_unix_secs = updated_at_unix_secs;
+        self.created_at = created_at;
+        self.updated_at = updated_at;
         self
     }
 
@@ -174,7 +175,7 @@ pub struct CreateManagementTokenRecord {
     pub description: Option<String>,
     pub allowed_ips: Option<serde_json::Value>,
     pub permissions: Option<serde_json::Value>,
-    pub expires_at_unix_secs: Option<u64>,
+    pub expires_at: Option<DateTime<Utc>>,
     pub is_active: bool,
 }
 
@@ -190,7 +191,7 @@ impl std::fmt::Debug for CreateManagementTokenRecord {
                 &self.token_prefix.as_ref().map(|_| "[REDACTED]"),
             )
             .field("name", &self.name)
-            .field("expires_at_unix_secs", &self.expires_at_unix_secs)
+            .field("expires_at", &self.expires_at)
             .field("is_active", &self.is_active)
             .finish_non_exhaustive()
     }
@@ -206,16 +207,6 @@ fn validate_management_token_unix_secs_storage_range(
         )));
     }
     Ok(())
-}
-
-fn validate_optional_management_token_unix_secs_storage_range(
-    value: Option<u64>,
-    field_name: &str,
-) -> Result<(), crate::DataLayerError> {
-    match value {
-        Some(value) => validate_management_token_unix_secs_storage_range(value, field_name),
-        None => Ok(()),
-    }
 }
 
 impl CreateManagementTokenRecord {
@@ -263,10 +254,6 @@ impl CreateManagementTokenRecord {
             }
         }
         validate_management_token_permissions(self.permissions.as_ref())?;
-        validate_optional_management_token_unix_secs_storage_range(
-            self.expires_at_unix_secs,
-            "expires_at_unix_secs",
-        )?;
         Ok(())
     }
 }
@@ -280,7 +267,7 @@ pub struct UpdateManagementTokenRecord {
     pub allowed_ips: Option<serde_json::Value>,
     pub clear_allowed_ips: bool,
     pub permissions: Option<serde_json::Value>,
-    pub expires_at_unix_secs: Option<u64>,
+    pub expires_at: Option<DateTime<Utc>>,
     pub clear_expires_at: bool,
     pub is_active: Option<bool>,
 }
@@ -302,9 +289,9 @@ impl UpdateManagementTokenRecord {
                 "allowed_ips and clear_allowed_ips are mutually exclusive".to_string(),
             ));
         }
-        if self.clear_expires_at && self.expires_at_unix_secs.is_some() {
+        if self.clear_expires_at && self.expires_at.is_some() {
             return Err(crate::DataLayerError::InvalidInput(
-                "expires_at_unix_secs and clear_expires_at are mutually exclusive".to_string(),
+                "expires_at and clear_expires_at are mutually exclusive".to_string(),
             ));
         }
         if let Some(name) = &self.name {
@@ -332,10 +319,6 @@ impl UpdateManagementTokenRecord {
             }
         }
         validate_management_token_permissions(self.permissions.as_ref())?;
-        validate_optional_management_token_unix_secs_storage_range(
-            self.expires_at_unix_secs,
-            "expires_at_unix_secs",
-        )?;
         Ok(())
     }
 }
@@ -441,22 +424,6 @@ impl ActivateManagementTokenIfMatches {
             ));
         }
         validate_management_token_unix_secs_storage_range(self.now_unix_secs, "now_unix_secs")?;
-        validate_optional_management_token_unix_secs_storage_range(
-            self.expected_token.expires_at_unix_secs,
-            "expires_at_unix_secs",
-        )?;
-        validate_optional_management_token_unix_secs_storage_range(
-            self.expected_token.last_used_at_unix_secs,
-            "last_used_at_unix_secs",
-        )?;
-        validate_optional_management_token_unix_secs_storage_range(
-            self.expected_token.created_at_unix_ms,
-            "created_at_unix_ms",
-        )?;
-        validate_optional_management_token_unix_secs_storage_range(
-            self.expected_token.updated_at_unix_secs,
-            "updated_at_unix_secs",
-        )?;
         validate_management_token_unix_secs_storage_range(
             self.expected_token.usage_count,
             "usage_count",
@@ -607,6 +574,11 @@ mod tests {
         RegenerateManagementTokenSecret, StoredManagementTokenUserSummary,
         UpdateManagementTokenRecord,
     };
+    use chrono::{DateTime, Utc};
+
+    fn ts(secs: i64) -> DateTime<Utc> {
+        DateTime::<Utc>::from_timestamp(secs, 0).expect("test timestamp should be in range")
+    }
 
     fn activation() -> ActivateManagementTokenIfMatches {
         ActivateManagementTokenIfMatches {
@@ -618,8 +590,8 @@ mod tests {
             .expect("token should build")
             .with_display_fields(None, Some("ae_install".to_string()), None)
             .with_permissions(Some(serde_json::json!(["admin:proxy_nodes:write"])))
-            .with_runtime_fields(Some(2_000_000_000), None, None, 0, false)
-            .with_timestamps(Some(1_800_000_000), Some(1_800_000_000)),
+            .with_runtime_fields(Some(ts(2_000_000_000)), None, None, 0, false)
+            .with_timestamps(Some(ts(1_800_000_000)), Some(ts(1_800_000_000))),
             token_hash: "hash-1".to_string(),
             expected_user_security_version: 7,
             now_unix_secs: 1_900_000_000,
@@ -627,11 +599,10 @@ mod tests {
     }
 
     #[test]
-    fn activation_rejects_timestamps_outside_sql_storage_range() {
-        let mut mutation = activation();
-        mutation.expected_token.expires_at_unix_secs = Some(i64::MAX as u64 + 1);
-        assert!(mutation.validate().is_err());
-
+    fn activation_rejects_now_outside_sql_storage_range() {
+        // `expires_at` is a `DateTime<Utc>` now, so an instant the adapter
+        // cannot store is unrepresentable; only the raw `now_unix_secs` input
+        // still needs the range check.
         let mut mutation = activation();
         mutation.now_unix_secs = i64::MAX as u64 + 1;
         assert!(mutation.validate().is_err());
@@ -656,7 +627,9 @@ mod tests {
         assert!(!mutation.matches_locked_token_snapshot(&changed, &mutation.token_hash));
 
         let mut changed = mutation.expected_token.clone();
-        changed.updated_at_unix_secs = changed.updated_at_unix_secs.map(|value| value + 1);
+        changed.updated_at = changed
+            .updated_at
+            .map(|value| value + chrono::Duration::seconds(1));
         assert!(!mutation.matches_locked_token_snapshot(&changed, &mutation.token_hash));
 
         assert!(
@@ -701,7 +674,7 @@ mod tests {
             description: None,
             allowed_ips: None,
             permissions: None,
-            expires_at_unix_secs: None,
+            expires_at: None,
             is_active: true,
         };
         let create_debug = format!("{create:?}");
@@ -734,8 +707,11 @@ mod tests {
     }
 
     #[test]
-    fn create_and_update_reject_expiry_outside_sql_storage_range() {
-        let unsupported_expiry = i64::MAX as u64 + 1;
+    fn create_and_update_accept_expiry_inside_the_calendar_range() {
+        // The storage range check is the type itself: `DateTime<Utc>` cannot
+        // hold an instant outside the range the adapter accepts, so these records
+        // only have to keep the value they were given.
+        let expires_at = ts(1_800_000_000);
         let user = StoredManagementTokenUserSummary::new(
             "user-1".to_string(),
             None,
@@ -753,10 +729,11 @@ mod tests {
             description: None,
             allowed_ips: None,
             permissions: Some(serde_json::json!(["admin:proxy_nodes:write"])),
-            expires_at_unix_secs: Some(unsupported_expiry),
+            expires_at: Some(expires_at),
             is_active: false,
         };
-        assert!(create.validate().is_err());
+        create.validate().expect("expiry should validate");
+        assert_eq!(create.expires_at, Some(expires_at));
 
         let update = UpdateManagementTokenRecord {
             token_id: "token-1".to_string(),
@@ -766,11 +743,12 @@ mod tests {
             allowed_ips: None,
             clear_allowed_ips: false,
             permissions: None,
-            expires_at_unix_secs: Some(unsupported_expiry),
+            expires_at: Some(expires_at),
             clear_expires_at: false,
             is_active: None,
         };
-        assert!(update.validate().is_err());
+        update.validate().expect("expiry should validate");
+        assert_eq!(update.expires_at, Some(expires_at));
     }
 
     #[test]
@@ -783,7 +761,7 @@ mod tests {
             allowed_ips: None,
             clear_allowed_ips: false,
             permissions: None,
-            expires_at_unix_secs: None,
+            expires_at: None,
             clear_expires_at: false,
             is_active: None,
         };
@@ -803,7 +781,7 @@ mod tests {
         .validate()
         .is_err());
         assert!(UpdateManagementTokenRecord {
-            expires_at_unix_secs: Some(100),
+            expires_at: Some(ts(100)),
             clear_expires_at: true,
             ..base
         }

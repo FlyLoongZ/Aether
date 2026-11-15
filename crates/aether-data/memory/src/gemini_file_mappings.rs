@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 use std::sync::RwLock;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 
 use aether_data_contracts::repository::gemini_file_mappings::{
     GeminiFileMappingListQuery, GeminiFileMappingMimeTypeCount, GeminiFileMappingReadRepository,
@@ -52,7 +52,7 @@ impl GeminiFileMappingReadRepository for InMemoryGeminiFileMappingRepository {
             .get(file_name)
             .filter(|mapping| {
                 mapping.user_id.as_deref() == Some(user_id)
-                    && mapping.expires_at_unix_secs > now_unix_secs
+                    && mapping.expires_at > now_from_unix_secs(now_unix_secs)
             })
             .cloned())
     }
@@ -70,7 +70,7 @@ impl GeminiFileMappingReadRepository for InMemoryGeminiFileMappingRepository {
             .filter(|mapping| {
                 mapping.key_id == key_id
                     && mapping.user_id.as_deref() == Some(user_id)
-                    && mapping.expires_at_unix_secs > now_unix_secs
+                    && mapping.expires_at > now_from_unix_secs(now_unix_secs)
             })
             .cloned())
     }
@@ -92,7 +92,9 @@ impl GeminiFileMappingReadRepository for InMemoryGeminiFileMappingRepository {
                     .as_deref()
                     .is_none_or(|user_id| item.user_id.as_deref() == Some(user_id))
             })
-            .filter(|item| query.include_expired || item.expires_at_unix_secs > query.now_unix_secs)
+            .filter(|item| {
+                query.include_expired || item.expires_at > now_from_unix_secs(query.now_unix_secs)
+            })
             .filter(|item| {
                 search.as_deref().is_none_or(|needle| {
                     item.file_name.to_ascii_lowercase().contains(needle)
@@ -107,8 +109,8 @@ impl GeminiFileMappingReadRepository for InMemoryGeminiFileMappingRepository {
             .collect::<Vec<_>>();
         items.sort_by(|left, right| {
             right
-                .created_at_unix_ms
-                .cmp(&left.created_at_unix_ms)
+                .created_at
+                .cmp(&left.created_at)
                 .then_with(|| left.file_name.cmp(&right.file_name))
         });
         let total = items.len();
@@ -131,7 +133,7 @@ impl GeminiFileMappingReadRepository for InMemoryGeminiFileMappingRepository {
         let total_mappings = guard.len();
         let active_items = guard
             .values()
-            .filter(|item| item.expires_at_unix_secs > now_unix_secs)
+            .filter(|item| item.expires_at > now_from_unix_secs(now_unix_secs))
             .collect::<Vec<_>>();
         let active_mappings = active_items.len();
         let expired_mappings = total_mappings.saturating_sub(active_mappings);
@@ -167,10 +169,10 @@ impl GeminiFileMappingWriteRepository for InMemoryGeminiFileMappingRepository {
             .by_file
             .write()
             .expect("gemini mapping repository lock");
-        let created_at_unix_ms = guard
+        let created_at = guard
             .get(&record.file_name)
-            .map(|existing| existing.created_at_unix_ms)
-            .unwrap_or_else(current_unix_secs);
+            .map(|existing| existing.created_at)
+            .unwrap_or_else(Utc::now);
         let mapping = StoredGeminiFileMapping {
             id: record.id.clone(),
             file_name: record.file_name.clone(),
@@ -179,8 +181,8 @@ impl GeminiFileMappingWriteRepository for InMemoryGeminiFileMappingRepository {
             display_name: record.display_name.clone(),
             mime_type: record.mime_type.clone(),
             source_hash: record.source_hash.clone(),
-            created_at_unix_ms,
-            expires_at_unix_secs: record.expires_at_unix_secs,
+            created_at,
+            expires_at: record.expires_at,
         };
         guard.insert(record.file_name.clone(), mapping.clone());
         Ok(mapping)
@@ -195,14 +197,14 @@ impl GeminiFileMappingWriteRepository for InMemoryGeminiFileMappingRepository {
             .by_file
             .write()
             .expect("gemini mapping repository lock");
-        let (id, created_at_unix_ms) = match guard.get(&record.file_name) {
+        let (id, created_at) = match guard.get(&record.file_name) {
             Some(existing)
                 if existing.key_id == record.key_id && existing.user_id == record.user_id =>
             {
-                (existing.id.clone(), existing.created_at_unix_ms)
+                (existing.id.clone(), existing.created_at)
             }
             Some(_) => return Ok(None),
-            None => (record.id.clone(), current_unix_secs()),
+            None => (record.id.clone(), Utc::now()),
         };
         let mapping = StoredGeminiFileMapping {
             id,
@@ -212,8 +214,8 @@ impl GeminiFileMappingWriteRepository for InMemoryGeminiFileMappingRepository {
             display_name: record.display_name.clone(),
             mime_type: record.mime_type.clone(),
             source_hash: record.source_hash.clone(),
-            created_at_unix_ms,
-            expires_at_unix_secs: record.expires_at_unix_secs,
+            created_at,
+            expires_at: record.expires_at,
         };
         guard.insert(record.file_name, mapping.clone());
         Ok(Some(mapping))
@@ -288,16 +290,16 @@ impl GeminiFileMappingWriteRepository for InMemoryGeminiFileMappingRepository {
             .write()
             .expect("gemini mapping repository lock");
         let before = guard.len();
-        guard.retain(|_, item| item.expires_at_unix_secs > now_unix_secs);
+        guard.retain(|_, item| item.expires_at > now_from_unix_secs(now_unix_secs));
         Ok(before.saturating_sub(guard.len()))
     }
 }
 
-fn current_unix_secs() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|duration| duration.as_secs())
-        .unwrap_or_default()
+/// The repository API takes "now" as unix seconds; comparisons are made between
+/// instants, so the caller's seconds are lifted back into a `DateTime<Utc>`.
+fn now_from_unix_secs(unix_secs: u64) -> DateTime<Utc> {
+    let seconds = i64::try_from(unix_secs).unwrap_or(i64::MAX);
+    DateTime::<Utc>::from_timestamp(seconds, 0).unwrap_or(DateTime::<Utc>::MAX_UTC)
 }
 
 #[cfg(test)]
@@ -310,6 +312,11 @@ mod tests {
     use super::InMemoryGeminiFileMappingRepository;
     use aether_data_contracts::repository::gemini_file_mappings::UpsertGeminiFileMappingRecord;
     use aether_data_contracts::DataLayerError;
+    use chrono::{DateTime, Utc};
+
+    fn ts(secs: i64) -> DateTime<Utc> {
+        DateTime::<Utc>::from_timestamp(secs, 0).expect("test timestamp should be in range")
+    }
 
     fn sample_record(id: &str, file_name: &str) -> UpsertGeminiFileMappingRecord {
         UpsertGeminiFileMappingRecord {
@@ -320,7 +327,7 @@ mod tests {
             display_name: Some("display".to_string()),
             mime_type: Some("image/png".to_string()),
             source_hash: Some("hash-1".to_string()),
-            expires_at_unix_secs: 4_102_444_800,
+            expires_at: ts(4_102_444_800),
         }
     }
 
@@ -383,7 +390,7 @@ mod tests {
         let first = repo.upsert(sample_record("id-1", "files/same")).await?;
         let replaced = repo.upsert(sample_record("id-2", "files/same")).await?;
 
-        assert_eq!(replaced.created_at_unix_ms, first.created_at_unix_ms);
+        assert_eq!(replaced.created_at, first.created_at);
         assert_eq!(replaced.id, "id-2");
         Ok(())
     }
@@ -513,8 +520,8 @@ mod tests {
         id: &str,
         file_name: &str,
         mime_type: &str,
-        created_at_unix_ms: u64,
-        expires_at_unix_secs: u64,
+        created_at_secs: i64,
+        expires_at_secs: i64,
     ) -> aether_data_contracts::repository::gemini_file_mappings::StoredGeminiFileMapping {
         aether_data_contracts::repository::gemini_file_mappings::StoredGeminiFileMapping {
             id: id.to_string(),
@@ -524,8 +531,8 @@ mod tests {
             display_name: Some(format!("display-{id}")),
             mime_type: (!mime_type.is_empty()).then(|| mime_type.to_string()),
             source_hash: Some(format!("hash-{id}")),
-            created_at_unix_ms,
-            expires_at_unix_secs,
+            created_at: ts(created_at_secs),
+            expires_at: ts(expires_at_secs),
         }
     }
 }

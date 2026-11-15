@@ -28,7 +28,7 @@ SELECT
   api_keys.is_standalone AS api_key_is_standalone,
   api_keys.rate_limit AS api_key_rate_limit,
   api_keys.concurrent_limit AS api_key_concurrent_limit,
-  CAST(EXTRACT(EPOCH FROM api_keys.expires_at) AS BIGINT) AS api_key_expires_at_unix_secs,
+  api_keys.expires_at AS api_key_expires_at,
   api_keys.allowed_providers AS api_key_allowed_providers,
   api_keys.allowed_api_formats AS api_key_allowed_api_formats,
   api_keys.allowed_models AS api_key_allowed_models,
@@ -55,7 +55,7 @@ SELECT
   api_keys.is_standalone AS api_key_is_standalone,
   api_keys.rate_limit AS api_key_rate_limit,
   api_keys.concurrent_limit AS api_key_concurrent_limit,
-  CAST(EXTRACT(EPOCH FROM api_keys.expires_at) AS BIGINT) AS api_key_expires_at_unix_secs,
+  api_keys.expires_at AS api_key_expires_at,
   api_keys.allowed_providers AS api_key_allowed_providers,
   api_keys.allowed_api_formats AS api_key_allowed_api_formats,
   api_keys.allowed_models AS api_key_allowed_models,
@@ -82,7 +82,7 @@ SELECT
   api_keys.is_standalone AS api_key_is_standalone,
   api_keys.rate_limit AS api_key_rate_limit,
   api_keys.concurrent_limit AS api_key_concurrent_limit,
-  CAST(EXTRACT(EPOCH FROM api_keys.expires_at) AS BIGINT) AS api_key_expires_at_unix_secs,
+  api_keys.expires_at AS api_key_expires_at,
   api_keys.allowed_providers AS api_key_allowed_providers,
   api_keys.allowed_api_formats AS api_key_allowed_api_formats,
   api_keys.allowed_models AS api_key_allowed_models,
@@ -109,7 +109,7 @@ SELECT
   api_keys.is_standalone AS api_key_is_standalone,
   api_keys.rate_limit AS api_key_rate_limit,
   api_keys.concurrent_limit AS api_key_concurrent_limit,
-  CAST(EXTRACT(EPOCH FROM api_keys.expires_at) AS BIGINT) AS api_key_expires_at_unix_secs,
+  api_keys.expires_at AS api_key_expires_at,
   api_keys.allowed_providers AS api_key_allowed_providers,
   api_keys.allowed_api_formats AS api_key_allowed_api_formats,
   api_keys.allowed_models AS api_key_allowed_models,
@@ -136,14 +136,14 @@ SELECT
   api_keys.force_capabilities,
   api_keys.feature_settings,
   api_keys.is_active,
-  CAST(EXTRACT(EPOCH FROM api_keys.expires_at) AS BIGINT) AS expires_at_unix_secs,
+  api_keys.expires_at,
   api_keys.auto_delete_on_expiry,
   api_keys.total_requests,
   COALESCE(api_keys.total_tokens, 0)::BIGINT AS total_tokens,
   COALESCE(CAST(api_keys.total_cost_usd AS DOUBLE PRECISION), 0) AS total_cost_usd,
-  CAST(EXTRACT(EPOCH FROM api_keys.last_used_at) AS BIGINT) AS last_used_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM api_keys.created_at) AS BIGINT) AS created_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM api_keys.updated_at) AS BIGINT) AS updated_at_unix_secs,
+  api_keys.last_used_at,
+  api_keys.created_at,
+  api_keys.updated_at,
   api_keys.is_standalone
 FROM api_keys
 WHERE api_keys.user_id = ANY($1::TEXT[])
@@ -167,14 +167,14 @@ SELECT
   api_keys.force_capabilities,
   api_keys.feature_settings,
   api_keys.is_active,
-  CAST(EXTRACT(EPOCH FROM api_keys.expires_at) AS BIGINT) AS expires_at_unix_secs,
+  api_keys.expires_at,
   api_keys.auto_delete_on_expiry,
   api_keys.total_requests,
   COALESCE(api_keys.total_tokens, 0)::BIGINT AS total_tokens,
   COALESCE(CAST(api_keys.total_cost_usd AS DOUBLE PRECISION), 0) AS total_cost_usd,
-  CAST(EXTRACT(EPOCH FROM api_keys.last_used_at) AS BIGINT) AS last_used_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM api_keys.created_at) AS BIGINT) AS created_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM api_keys.updated_at) AS BIGINT) AS updated_at_unix_secs,
+  api_keys.last_used_at,
+  api_keys.created_at,
+  api_keys.updated_at,
   api_keys.is_standalone
 FROM api_keys
 WHERE api_keys.id = ANY($1::TEXT[])
@@ -197,14 +197,14 @@ SELECT
   api_keys.force_capabilities,
   api_keys.feature_settings,
   api_keys.is_active,
-  CAST(EXTRACT(EPOCH FROM api_keys.expires_at) AS BIGINT) AS expires_at_unix_secs,
+  api_keys.expires_at,
   api_keys.auto_delete_on_expiry,
   api_keys.total_requests,
   COALESCE(api_keys.total_tokens, 0)::BIGINT AS total_tokens,
   COALESCE(CAST(api_keys.total_cost_usd AS DOUBLE PRECISION), 0) AS total_cost_usd,
-  CAST(EXTRACT(EPOCH FROM api_keys.last_used_at) AS BIGINT) AS last_used_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM api_keys.created_at) AS BIGINT) AS created_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM api_keys.updated_at) AS BIGINT) AS updated_at_unix_secs,
+  api_keys.last_used_at,
+  api_keys.created_at,
+  api_keys.updated_at,
   api_keys.is_standalone
 FROM api_keys
 WHERE api_keys.id = $1
@@ -228,14 +228,14 @@ SELECT
   api_keys.force_capabilities,
   api_keys.feature_settings,
   api_keys.is_active,
-  CAST(EXTRACT(EPOCH FROM api_keys.expires_at) AS BIGINT) AS expires_at_unix_secs,
+  api_keys.expires_at,
   api_keys.auto_delete_on_expiry,
   api_keys.total_requests,
   COALESCE(api_keys.total_tokens, 0)::BIGINT AS total_tokens,
   COALESCE(CAST(api_keys.total_cost_usd AS DOUBLE PRECISION), 0) AS total_cost_usd,
-  CAST(EXTRACT(EPOCH FROM api_keys.last_used_at) AS BIGINT) AS last_used_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM api_keys.created_at) AS BIGINT) AS created_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM api_keys.updated_at) AS BIGINT) AS updated_at_unix_secs,
+  api_keys.last_used_at,
+  api_keys.created_at,
+  api_keys.updated_at,
   api_keys.is_standalone
 FROM api_keys
 WHERE LOWER(COALESCE(api_keys.name, '')) LIKE $1
@@ -258,14 +258,14 @@ SELECT
   api_keys.force_capabilities,
   api_keys.feature_settings,
   api_keys.is_active,
-  CAST(EXTRACT(EPOCH FROM api_keys.expires_at) AS BIGINT) AS expires_at_unix_secs,
+  api_keys.expires_at,
   api_keys.auto_delete_on_expiry,
   api_keys.total_requests,
   COALESCE(api_keys.total_tokens, 0)::BIGINT AS total_tokens,
   COALESCE(CAST(api_keys.total_cost_usd AS DOUBLE PRECISION), 0) AS total_cost_usd,
-  CAST(EXTRACT(EPOCH FROM api_keys.last_used_at) AS BIGINT) AS last_used_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM api_keys.created_at) AS BIGINT) AS created_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM api_keys.updated_at) AS BIGINT) AS updated_at_unix_secs,
+  api_keys.last_used_at,
+  api_keys.created_at,
+  api_keys.updated_at,
   api_keys.is_standalone
 FROM api_keys
 WHERE api_keys.is_standalone = TRUE
@@ -288,14 +288,14 @@ SELECT
   api_keys.force_capabilities,
   api_keys.feature_settings,
   api_keys.is_active,
-  CAST(EXTRACT(EPOCH FROM api_keys.expires_at) AS BIGINT) AS expires_at_unix_secs,
+  api_keys.expires_at,
   api_keys.auto_delete_on_expiry,
   api_keys.total_requests,
   COALESCE(api_keys.total_tokens, 0)::BIGINT AS total_tokens,
   COALESCE(CAST(api_keys.total_cost_usd AS DOUBLE PRECISION), 0) AS total_cost_usd,
-  CAST(EXTRACT(EPOCH FROM api_keys.last_used_at) AS BIGINT) AS last_used_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM api_keys.created_at) AS BIGINT) AS created_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM api_keys.updated_at) AS BIGINT) AS updated_at_unix_secs,
+  api_keys.last_used_at,
+  api_keys.created_at,
+  api_keys.updated_at,
   api_keys.is_standalone
 FROM api_keys
 WHERE api_keys.is_standalone = TRUE
@@ -362,14 +362,14 @@ SELECT
   api_keys.force_capabilities,
   api_keys.feature_settings,
   api_keys.is_active,
-  CAST(EXTRACT(EPOCH FROM api_keys.expires_at) AS BIGINT) AS expires_at_unix_secs,
+  api_keys.expires_at,
   api_keys.auto_delete_on_expiry,
   api_keys.total_requests,
   COALESCE(api_keys.total_tokens, 0)::BIGINT AS total_tokens,
   COALESCE(CAST(api_keys.total_cost_usd AS DOUBLE PRECISION), 0) AS total_cost_usd,
-  CAST(EXTRACT(EPOCH FROM api_keys.last_used_at) AS BIGINT) AS last_used_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM api_keys.created_at) AS BIGINT) AS created_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM api_keys.updated_at) AS BIGINT) AS updated_at_unix_secs,
+  api_keys.last_used_at,
+  api_keys.created_at,
+  api_keys.updated_at,
   api_keys.is_standalone
 FROM api_keys
 WHERE api_keys.is_standalone = TRUE
@@ -449,14 +449,14 @@ RETURNING
   force_capabilities,
   feature_settings,
   is_active,
-  CAST(EXTRACT(EPOCH FROM expires_at) AS BIGINT) AS expires_at_unix_secs,
+  expires_at,
   auto_delete_on_expiry,
   total_requests,
   COALESCE(total_tokens, 0)::BIGINT AS total_tokens,
   COALESCE(CAST(total_cost_usd AS DOUBLE PRECISION), 0) AS total_cost_usd,
-  CAST(EXTRACT(EPOCH FROM last_used_at) AS BIGINT) AS last_used_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT) AS created_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM updated_at) AS BIGINT) AS updated_at_unix_secs,
+  last_used_at,
+  created_at,
+  updated_at,
   is_standalone
 "#;
 
@@ -526,14 +526,14 @@ RETURNING
   force_capabilities,
   feature_settings,
   is_active,
-  CAST(EXTRACT(EPOCH FROM expires_at) AS BIGINT) AS expires_at_unix_secs,
+  expires_at,
   auto_delete_on_expiry,
   total_requests,
   COALESCE(total_tokens, 0)::BIGINT AS total_tokens,
   COALESCE(CAST(total_cost_usd AS DOUBLE PRECISION), 0) AS total_cost_usd,
-  CAST(EXTRACT(EPOCH FROM last_used_at) AS BIGINT) AS last_used_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT) AS created_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM updated_at) AS BIGINT) AS updated_at_unix_secs,
+  last_used_at,
+  created_at,
+  updated_at,
   is_standalone
 "#;
 
@@ -577,14 +577,14 @@ RETURNING
   force_capabilities,
   feature_settings,
   is_active,
-  CAST(EXTRACT(EPOCH FROM expires_at) AS BIGINT) AS expires_at_unix_secs,
+  expires_at,
   auto_delete_on_expiry,
   total_requests,
   COALESCE(total_tokens, 0)::BIGINT AS total_tokens,
   COALESCE(CAST(total_cost_usd AS DOUBLE PRECISION), 0) AS total_cost_usd,
-  CAST(EXTRACT(EPOCH FROM last_used_at) AS BIGINT) AS last_used_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT) AS created_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM updated_at) AS BIGINT) AS updated_at_unix_secs,
+  last_used_at,
+  created_at,
+  updated_at,
   is_standalone
 "#;
 
@@ -620,14 +620,14 @@ RETURNING
   force_capabilities,
   feature_settings,
   is_active,
-  CAST(EXTRACT(EPOCH FROM expires_at) AS BIGINT) AS expires_at_unix_secs,
+  expires_at,
   auto_delete_on_expiry,
   total_requests,
   COALESCE(total_tokens, 0)::BIGINT AS total_tokens,
   COALESCE(CAST(total_cost_usd AS DOUBLE PRECISION), 0) AS total_cost_usd,
-  CAST(EXTRACT(EPOCH FROM last_used_at) AS BIGINT) AS last_used_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT) AS created_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM updated_at) AS BIGINT) AS updated_at_unix_secs,
+  last_used_at,
+  created_at,
+  updated_at,
   is_standalone
 "#;
 
@@ -655,14 +655,14 @@ RETURNING
   force_capabilities,
   feature_settings,
   is_active,
-  CAST(EXTRACT(EPOCH FROM expires_at) AS BIGINT) AS expires_at_unix_secs,
+  expires_at,
   auto_delete_on_expiry,
   total_requests,
   COALESCE(total_tokens, 0)::BIGINT AS total_tokens,
   COALESCE(CAST(total_cost_usd AS DOUBLE PRECISION), 0) AS total_cost_usd,
-  CAST(EXTRACT(EPOCH FROM last_used_at) AS BIGINT) AS last_used_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT) AS created_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM updated_at) AS BIGINT) AS updated_at_unix_secs,
+  last_used_at,
+  created_at,
+  updated_at,
   is_standalone
 "#;
 
@@ -688,14 +688,14 @@ RETURNING
   force_capabilities,
   feature_settings,
   is_active,
-  CAST(EXTRACT(EPOCH FROM expires_at) AS BIGINT) AS expires_at_unix_secs,
+  expires_at,
   auto_delete_on_expiry,
   total_requests,
   COALESCE(total_tokens, 0)::BIGINT AS total_tokens,
   COALESCE(CAST(total_cost_usd AS DOUBLE PRECISION), 0) AS total_cost_usd,
-  CAST(EXTRACT(EPOCH FROM last_used_at) AS BIGINT) AS last_used_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT) AS created_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM updated_at) AS BIGINT) AS updated_at_unix_secs,
+  last_used_at,
+  created_at,
+  updated_at,
   is_standalone
 "#;
 
@@ -722,14 +722,14 @@ RETURNING
   force_capabilities,
   feature_settings,
   is_active,
-  CAST(EXTRACT(EPOCH FROM expires_at) AS BIGINT) AS expires_at_unix_secs,
+  expires_at,
   auto_delete_on_expiry,
   total_requests,
   COALESCE(total_tokens, 0)::BIGINT AS total_tokens,
   COALESCE(CAST(total_cost_usd AS DOUBLE PRECISION), 0) AS total_cost_usd,
-  CAST(EXTRACT(EPOCH FROM last_used_at) AS BIGINT) AS last_used_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT) AS created_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM updated_at) AS BIGINT) AS updated_at_unix_secs,
+  last_used_at,
+  created_at,
+  updated_at,
   is_standalone
 "#;
 
@@ -767,14 +767,14 @@ RETURNING
   force_capabilities,
   feature_settings,
   is_active,
-  CAST(EXTRACT(EPOCH FROM expires_at) AS BIGINT) AS expires_at_unix_secs,
+  expires_at,
   auto_delete_on_expiry,
   total_requests,
   COALESCE(total_tokens, 0)::BIGINT AS total_tokens,
   COALESCE(CAST(total_cost_usd AS DOUBLE PRECISION), 0) AS total_cost_usd,
-  CAST(EXTRACT(EPOCH FROM last_used_at) AS BIGINT) AS last_used_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT) AS created_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM updated_at) AS BIGINT) AS updated_at_unix_secs,
+  last_used_at,
+  created_at,
+  updated_at,
   is_standalone
 "#;
 
@@ -802,14 +802,14 @@ RETURNING
   force_capabilities,
   feature_settings,
   is_active,
-  CAST(EXTRACT(EPOCH FROM expires_at) AS BIGINT) AS expires_at_unix_secs,
+  expires_at,
   auto_delete_on_expiry,
   total_requests,
   COALESCE(total_tokens, 0)::BIGINT AS total_tokens,
   COALESCE(CAST(total_cost_usd AS DOUBLE PRECISION), 0) AS total_cost_usd,
-  CAST(EXTRACT(EPOCH FROM last_used_at) AS BIGINT) AS last_used_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT) AS created_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM updated_at) AS BIGINT) AS updated_at_unix_secs,
+  last_used_at,
+  created_at,
+  updated_at,
   is_standalone
 "#;
 
@@ -1537,14 +1537,8 @@ WHERE id = $2
             return Ok(false);
         }
 
-        let expires_at = restored
-            .expires_at_unix_secs
-            .map(|value| datetime_from_unix_secs(value, "api_keys.expires_at"))
-            .transpose()?;
-        let last_used_at = restored
-            .last_used_at_unix_secs
-            .map(|value| datetime_from_unix_secs(value, "api_keys.last_used_at"))
-            .transpose()?;
+        let expires_at = restored.expires_at;
+        let last_used_at = restored.last_used_at;
         let allowed_providers = restored
             .allowed_providers
             .as_ref()
@@ -2017,7 +2011,7 @@ fn map_auth_api_key_snapshot_row(
         row_get(row, "api_key_is_standalone")?,
         row_get(row, "api_key_rate_limit")?,
         row_get(row, "api_key_concurrent_limit")?,
-        row_get(row, "api_key_expires_at_unix_secs")?,
+        row_get(row, "api_key_expires_at")?,
         row_get(row, "api_key_allowed_providers")?,
         row_get(row, "api_key_allowed_api_formats")?,
         row_get(row, "api_key_allowed_models")?,
@@ -2043,7 +2037,7 @@ fn map_auth_api_key_export_row(
         row_get(row, "concurrent_limit")?,
         row_get(row, "force_capabilities")?,
         row_get(row, "is_active")?,
-        row_get(row, "expires_at_unix_secs")?,
+        row_get(row, "expires_at")?,
         row_get(row, "auto_delete_on_expiry")?,
         row_get::<i64>(row, "total_requests")?,
         row_get::<i64>(row, "total_tokens")?,
@@ -2054,9 +2048,9 @@ fn map_auth_api_key_export_row(
     .map(|record| record.with_feature_settings(feature_settings))
     .and_then(|record| {
         record.with_activity_timestamps(
-            row_get(row, "last_used_at_unix_secs")?,
-            row_get(row, "created_at_unix_secs")?,
-            row_get(row, "updated_at_unix_secs")?,
+            row_get(row, "last_used_at")?,
+            row_get(row, "created_at")?,
+            row_get(row, "updated_at")?,
         )
     })
 }

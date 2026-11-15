@@ -11,6 +11,10 @@ use super::{
 };
 use serde_json::{json, Value};
 
+fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
+}
+
 #[test]
 fn provider_fact_normalization_preserves_trimmed_byte_limit() {
     for normalize in [
@@ -206,9 +210,9 @@ fn sample_usage() -> StoredRequestUsageAudit {
         Some(80),
         "completed".to_string(),
         "settled".to_string(),
-        100,
-        101,
-        Some(102),
+        ts(100),
+        ts(101),
+        Some(ts(102)),
     )
     .expect("usage should build")
 }
@@ -276,9 +280,9 @@ fn rejects_empty_request_id() {
         Some(80),
         "completed".to_string(),
         "settled".to_string(),
-        100,
-        101,
-        Some(102),
+        ts(100),
+        ts(101),
+        Some(ts(102)),
     )
     .is_err());
 }
@@ -319,9 +323,9 @@ fn rejects_negative_token_count() {
         Some(80),
         "completed".to_string(),
         "settled".to_string(),
-        100,
-        101,
-        Some(102),
+        ts(100),
+        ts(101),
+        Some(ts(102)),
     )
     .is_err());
 }
@@ -386,9 +390,9 @@ fn rejects_invalid_upsert_payload() {
         execution_path: None,
         local_execution_runtime_miss_reason: None,
         request_metadata: None,
-        finalized_at_unix_secs: None,
-        created_at_unix_ms: Some(100),
-        updated_at_unix_secs: 101,
+        finalized_at: None,
+        created_at: Some(ts(100)),
+        updated_at: ts(101),
     };
 
     assert!(record.validate().is_err());

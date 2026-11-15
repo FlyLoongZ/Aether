@@ -1,5 +1,6 @@
 use super::SqlxUsageReadRepository;
 use crate::error::SqlxResultExt;
+use aether_contracts::rfc3339_utc;
 use aether_data_contracts::repository::usage::*;
 use aether_data_contracts::DataLayerError;
 use chrono::{DateTime, Utc};
@@ -342,10 +343,11 @@ impl SqlxUsageReadRepository {
             total: summary.request_count,
             summary,
             read_revision: state.try_get("revision").map_postgres_err()?,
-            generated_at: state
-                .try_get::<DateTime<Utc>, _>("generated_at")
-                .map_postgres_err()?
-                .to_rfc3339(),
+            generated_at: rfc3339_utc(
+                state
+                    .try_get::<DateTime<Utc>, _>("generated_at")
+                    .map_postgres_err()?,
+            ),
             // Source freshness is unknown until a collector watermark is available.
             data_through: None,
             ..Default::default()

@@ -1,4 +1,4 @@
-use crate::handlers::shared::{json_string_list, masked_secret_display, unix_secs_to_rfc3339};
+use crate::handlers::shared::{json_string_list, masked_secret_display};
 use crate::model_fetch::safe_model_fetch_error;
 use crate::provider_key_auth::{
     provider_key_auth_config_is_agent_identity, provider_key_auth_config_uses_header_authorization,
@@ -12,6 +12,7 @@ use aether_admin::provider::redaction::{
     admin_provider_upstream_metadata_safe_json, admin_secret_safe_json, admin_secret_safe_proxy,
 };
 use aether_admin::provider::status as admin_provider_status_pure;
+use aether_contracts::{rfc3339_utc, rfc3339_utc_opt};
 use aether_crypto::decrypt_python_fernet_ciphertext;
 #[cfg(test)]
 use aether_crypto::encrypt_python_fernet_plaintext;
@@ -19,6 +20,7 @@ use aether_crypto::encrypt_python_fernet_plaintext;
 use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogKey;
 use aether_provider_pool::provider_pool_codex_metadata_has_account_quota;
 use aether_scheduler_core::provider_key_circuit_payload_is_active_open_at;
+use chrono::{DateTime, Utc};
 use serde_json::{json, Map, Value};
 use std::borrow::Cow;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -223,8 +225,24 @@ fn tagged_oauth_invalid_reason(reason: Option<&str>, prefix: &str) -> Option<Str
     })
 }
 
-fn oauth_access_token_expired(expires_at_unix_secs: Option<u64>, now_unix_secs: u64) -> bool {
-    expires_at_unix_secs.is_none_or(|expires_at| expires_at == 0 || expires_at <= now_unix_secs)
+fn oauth_access_token_expired(expires_at: Option<DateTime<Utc>>, now_unix_secs: u64) -> bool {
+    let now = now_instant(now_unix_secs);
+    expires_at
+        .is_none_or(|expires_at| expires_at == DateTime::<Utc>::UNIX_EPOCH || expires_at <= now)
+}
+
+/// The instant form of the caller's injected `now`.
+fn now_instant(now_unix_secs: u64) -> DateTime<Utc> {
+    i64::try_from(now_unix_secs)
+        .ok()
+        .and_then(|secs| DateTime::<Utc>::from_timestamp(secs, 0))
+        .unwrap_or_else(Utc::now)
+}
+
+/// Narrows a stored instant back to the epoch-seconds numbers this payload has
+/// always published for `oauth_expires_at` / `oauth_invalid_at`.
+fn optional_instant_unix_secs(value: Option<DateTime<Utc>>) -> Option<u64> {
+    value.and_then(|value| u64::try_from(value.timestamp()).ok())
 }
 
 fn build_provider_key_oauth_status_snapshot(key: &StoredProviderCatalogKey) -> Value {
@@ -237,8 +255,8 @@ fn build_provider_key_oauth_status_snapshot(key: &StoredProviderCatalogKey) -> V
         .ok()
         .map(|duration| duration.as_secs())
         .unwrap_or(0);
-    let expires_at_unix_secs = key.expires_at_unix_secs;
-    let invalid_at_unix_secs = key.oauth_invalid_at_unix_secs;
+    let expires_at = key.expires_at;
+    let invalid_at = key.oauth_invalid_at;
     let invalid_reason = trimmed_oauth_invalid_reason(key.oauth_invalid_reason.as_deref());
 
     if let Some(reason) =
@@ -250,8 +268,8 @@ fn build_provider_key_oauth_status_snapshot(key: &StoredProviderCatalogKey) -> V
             "code": code,
             "label": label,
             "reason": reason,
-            "expires_at": expires_at_unix_secs,
-            "invalid_at": invalid_at_unix_secs,
+            "expires_at": optional_instant_unix_secs(expires_at),
+            "invalid_at": optional_instant_unix_secs(invalid_at),
             "source": "oauth_invalid",
             "requires_reauth": code == "invalid",
             "expiring_soon": false,
@@ -260,13 +278,13 @@ fn build_provider_key_oauth_status_snapshot(key: &StoredProviderCatalogKey) -> V
     if let Some(reason) =
         tagged_oauth_invalid_reason(invalid_reason.as_deref(), OAUTH_REFRESH_FAILED_PREFIX)
     {
-        let access_token_expired = oauth_access_token_expired(expires_at_unix_secs, now_unix_secs);
+        let access_token_expired = oauth_access_token_expired(expires_at, now_unix_secs);
         return json!({
             "code": if access_token_expired { "invalid" } else { "reauth_required" },
             "label": if access_token_expired { "已失效" } else { "续期失败" },
             "reason": reason,
-            "expires_at": expires_at_unix_secs,
-            "invalid_at": invalid_at_unix_secs,
+            "expires_at": optional_instant_unix_secs(expires_at),
+            "invalid_at": optional_instant_unix_secs(invalid_at),
             "source": "oauth_refresh",
             "requires_reauth": true,
             "usable_until_expiry": !access_token_expired,
@@ -281,8 +299,8 @@ fn build_provider_key_oauth_status_snapshot(key: &StoredProviderCatalogKey) -> V
                 "code": "invalid",
                 "label": "已失效",
                 "reason": reason,
-                "expires_at": expires_at_unix_secs,
-                "invalid_at": invalid_at_unix_secs,
+                "expires_at": optional_instant_unix_secs(expires_at),
+                "invalid_at": optional_instant_unix_secs(invalid_at),
                 "source": "oauth_invalid",
                 "requires_reauth": true,
                 "expiring_soon": false,
@@ -292,7 +310,7 @@ fn build_provider_key_oauth_status_snapshot(key: &StoredProviderCatalogKey) -> V
             "code": "check_failed",
             "label": "检查失败",
             "reason": reason,
-            "expires_at": expires_at_unix_secs,
+            "expires_at": optional_instant_unix_secs(expires_at),
             "invalid_at": Value::Null,
             "source": "oauth_request",
             "requires_reauth": false,
@@ -302,29 +320,29 @@ fn build_provider_key_oauth_status_snapshot(key: &StoredProviderCatalogKey) -> V
     if invalid_reason
         .as_deref()
         .is_some_and(|reason| !reason.starts_with(OAUTH_ACCOUNT_BLOCK_PREFIX))
-        || invalid_at_unix_secs.is_some()
+        || invalid_at.is_some()
     {
         return json!({
             "code": "invalid",
             "label": "已失效",
             "reason": invalid_reason,
-            "expires_at": expires_at_unix_secs,
-            "invalid_at": invalid_at_unix_secs,
+            "expires_at": optional_instant_unix_secs(expires_at),
+            "invalid_at": optional_instant_unix_secs(invalid_at),
             "source": "oauth_invalid",
             "requires_reauth": true,
             "expiring_soon": false,
         });
     }
 
-    let Some(expires_at_unix_secs) = expires_at_unix_secs else {
+    let Some(expires_at) = expires_at else {
         return default_oauth_status_snapshot_value();
     };
-    if expires_at_unix_secs <= now_unix_secs {
+    if expires_at <= now_instant(now_unix_secs) {
         return json!({
             "code": "expired",
             "label": "已过期",
             "reason": "Access Token 已过期，等待自动续期",
-            "expires_at": expires_at_unix_secs,
+            "expires_at": optional_instant_unix_secs(Some(expires_at)),
             "invalid_at": Value::Null,
             "source": "expires_at",
             "requires_reauth": false,
@@ -332,12 +350,15 @@ fn build_provider_key_oauth_status_snapshot(key: &StoredProviderCatalogKey) -> V
         });
     }
 
-    let expiring_soon = expires_at_unix_secs.saturating_sub(now_unix_secs) < 24 * 60 * 60;
+    let expiring_soon = expires_at
+        .signed_duration_since(now_instant(now_unix_secs))
+        .num_seconds()
+        < 24 * 60 * 60;
     json!({
         "code": if expiring_soon { "expiring" } else { "valid" },
         "label": if expiring_soon { "即将过期" } else { "有效" },
         "reason": Value::Null,
-        "expires_at": expires_at_unix_secs,
+        "expires_at": optional_instant_unix_secs(Some(expires_at)),
         "invalid_at": Value::Null,
         "source": "expires_at",
         "requires_reauth": false,
@@ -2256,7 +2277,7 @@ pub(crate) fn build_admin_provider_key_response(
         "oauth_expires_at".to_string(),
         json!(auth_semantics
             .can_show_oauth_metadata()
-            .then_some(key.expires_at_unix_secs)
+            .then(|| optional_instant_unix_secs(key.expires_at))
             .flatten()),
     );
     payload.insert(
@@ -2317,7 +2338,7 @@ pub(crate) fn build_admin_provider_key_response(
         "oauth_invalid_at".to_string(),
         json!(auth_semantics
             .can_show_oauth_metadata()
-            .then_some(key.oauth_invalid_at_unix_secs)
+            .then(|| optional_instant_unix_secs(key.oauth_invalid_at))
             .flatten()),
     );
     payload.insert(
@@ -2424,9 +2445,7 @@ pub(crate) fn build_admin_provider_key_response(
     );
     payload.insert(
         "last_probe_increase_at".to_string(),
-        json!(key
-            .last_probe_increase_at_unix_secs
-            .and_then(unix_secs_to_rfc3339)),
+        json!(rfc3339_utc_opt(key.last_probe_increase_at)),
     );
     payload.insert(
         "concurrent_429_count".to_string(),
@@ -2435,7 +2454,7 @@ pub(crate) fn build_admin_provider_key_response(
     payload.insert("rpm_429_count".to_string(), json!(key.rpm_429_count));
     payload.insert(
         "last_429_at".to_string(),
-        json!(key.last_429_at_unix_secs.and_then(unix_secs_to_rfc3339)),
+        json!(rfc3339_utc_opt(key.last_429_at)),
     );
     payload.insert("last_429_type".to_string(), json!(key.last_429_type));
     payload.insert("note".to_string(), json!(key.note));
@@ -2445,9 +2464,7 @@ pub(crate) fn build_admin_provider_key_response(
     );
     payload.insert(
         "last_models_fetch_at".to_string(),
-        json!(key
-            .last_models_fetch_at_unix_secs
-            .and_then(unix_secs_to_rfc3339)),
+        json!(rfc3339_utc_opt(key.last_models_fetch_at)),
     );
     payload.insert(
         "last_models_fetch_error".to_string(),
@@ -2479,18 +2496,18 @@ pub(crate) fn build_admin_provider_key_response(
     );
     payload.insert(
         "last_used_at".to_string(),
-        json!(key.last_used_at_unix_secs.and_then(unix_secs_to_rfc3339)),
+        json!(rfc3339_utc_opt(key.last_used_at)),
     );
     payload.insert(
         "created_at".to_string(),
-        json!(unix_secs_to_rfc3339(
-            key.created_at_unix_ms.unwrap_or(now_unix_secs)
+        json!(rfc3339_utc(
+            key.created_at.unwrap_or_else(|| now_instant(now_unix_secs))
         )),
     );
     payload.insert(
         "updated_at".to_string(),
-        json!(unix_secs_to_rfc3339(
-            key.updated_at_unix_secs.unwrap_or(now_unix_secs)
+        json!(rfc3339_utc(
+            key.updated_at.unwrap_or_else(|| now_instant(now_unix_secs))
         )),
     );
     serde_json::Value::Object(payload)

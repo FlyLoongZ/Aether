@@ -1,7 +1,7 @@
 pub(super) use super::{
     build_auth_error_response, build_auth_json_response, build_auth_wallet_summary_payload,
-    query_param_value, resolve_authenticated_local_user, unix_secs_to_rfc3339, AppState,
-    AuthenticatedLocalUserContext, GatewayPublicRequestContext,
+    query_param_value, resolve_authenticated_local_user, AppState, AuthenticatedLocalUserContext,
+    GatewayPublicRequestContext,
 };
 pub(super) use axum::{body::Body, http, response::Response};
 

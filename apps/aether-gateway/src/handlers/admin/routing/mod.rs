@@ -132,7 +132,7 @@ async fn maybe_build_routing_groups_response(
             let payload = parse_json_body::<AdminRoutingGroupCreateRequest>(request_body)?;
             let config_json = payload.config_json.unwrap_or_else(|| json!({}));
             validate_config_json(&config_json)?;
-            let now = current_unix_secs() as i64;
+            let now = chrono::Utc::now();
             let record = CreateRoutingGroupRecord {
                 id: payload.id.unwrap_or_else(|| Uuid::new_v4().to_string()),
                 name: payload.name,
@@ -144,7 +144,6 @@ async fn maybe_build_routing_groups_response(
                 version: 1,
                 created_at: now,
                 updated_at: now,
-                published_at: None,
             };
             let Some(created) = state.create_routing_group(record).await? else {
                 return Ok(Some(data_unavailable_response()));
@@ -250,7 +249,7 @@ async fn maybe_build_routing_bindings_response(
                 return Ok(Some(data_unavailable_response()));
             }
             let payload = parse_json_body::<AdminRoutingGroupBindingCreateRequest>(request_body)?;
-            let now = current_unix_secs() as i64;
+            let now = chrono::Utc::now();
             let record = CreateRoutingGroupBindingRecord {
                 id: payload.id.unwrap_or_else(|| Uuid::new_v4().to_string()),
                 group_id: payload.group_id,
@@ -345,7 +344,7 @@ async fn publish_routing_group(
         .max()
         .unwrap_or(0);
     let next_version = group.version.max(latest_version.saturating_add(1));
-    let now = current_unix_secs() as i64;
+    let now = chrono::Utc::now();
     let Some(updated) = state
         .update_routing_group(
             group_id,
@@ -353,7 +352,6 @@ async fn publish_routing_group(
                 expected_version: Some(group.version),
                 version: Some(next_version),
                 updated_at: now,
-                published_at: Some(Some(now)),
                 ..UpdateRoutingGroupRecord::default()
             },
         )
@@ -454,7 +452,7 @@ fn build_routing_group_update_patch(
         return Err(bad_request_error("request body must be a JSON object"));
     };
     let mut patch = UpdateRoutingGroupRecord {
-        updated_at: current_unix_secs() as i64,
+        updated_at: chrono::Utc::now(),
         ..UpdateRoutingGroupRecord::default()
     };
     if let Some(value) = object.get("expected_version") {
@@ -481,12 +479,11 @@ fn build_routing_group_update_patch(
         patch.version = object
             .get("version")
             .and_then(Value::as_i64)
+            // `version` 是修订号，不是时间列：这里用 epoch 秒当单调回退值是既有协议，
+            // 不要跟着时间列一起类型化。
             .or(Some(current_unix_secs() as i64));
     } else if let Some(value) = object.get("version") {
         patch.version = Some(required_i64(value, "version")?.max(1));
-    }
-    if let Some(value) = object.get("published_at") {
-        patch.published_at = Some(optional_i64(value, "published_at")?);
     }
     Ok(patch)
 }
@@ -499,7 +496,7 @@ fn build_routing_binding_update_patch(
         return Err(bad_request_error("request body must be a JSON object"));
     };
     let mut patch = UpdateRoutingGroupBindingRecord {
-        updated_at: current_unix_secs() as i64,
+        updated_at: chrono::Utc::now(),
         ..UpdateRoutingGroupBindingRecord::default()
     };
     if let Some(value) = object.get("group_id") {
@@ -620,7 +617,6 @@ fn routing_group_payload(group: &StoredRoutingGroup) -> Value {
         "version": group.version,
         "created_at": group.created_at,
         "updated_at": group.updated_at,
-        "published_at": group.published_at,
     })
 }
 
@@ -723,13 +719,6 @@ fn required_i64(value: &Value, field: &str) -> Result<i64, GatewayError> {
     value
         .as_i64()
         .ok_or_else(|| bad_request_error(format!("{field} must be an integer")))
-}
-
-fn optional_i64(value: &Value, field: &str) -> Result<Option<i64>, GatewayError> {
-    if value.is_null() {
-        return Ok(None);
-    }
-    required_i64(value, field).map(Some)
 }
 
 fn default_true() -> bool {

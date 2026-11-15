@@ -49,6 +49,18 @@ pub(crate) fn provider_oauth_active_api_formats(
     provider_active_api_formats(endpoints)
 }
 
+/// Widens an epoch-seconds caller value into the stored instant form.
+fn instant_from_unix_secs(unix_secs: u64) -> Option<chrono::DateTime<chrono::Utc>> {
+    i64::try_from(unix_secs)
+        .ok()
+        .and_then(|secs| chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0))
+}
+
+/// The instant form of the caller's injected `now`.
+fn now_instant(now_unix_secs: u64) -> chrono::DateTime<chrono::Utc> {
+    instant_from_unix_secs(now_unix_secs).unwrap_or_else(chrono::Utc::now)
+}
+
 pub(crate) fn provider_oauth_token_payload_expires_at_unix_secs(
     token_payload: &serde_json::Value,
     now_unix_secs: u64,
@@ -379,7 +391,7 @@ pub(crate) async fn create_provider_oauth_catalog_key(
         None,
         None,
         None,
-        expires_at_unix_secs,
+        expires_at_unix_secs.and_then(instant_from_unix_secs),
         proxy,
         None,
     )
@@ -393,8 +405,8 @@ pub(crate) async fn create_provider_oauth_catalog_key(
     record.total_response_time_ms = Some(0);
     record.health_by_format = Some(json!({}));
     record.circuit_breaker_by_format = Some(json!({}));
-    record.created_at_unix_ms = Some(now_unix_secs);
-    record.updated_at_unix_secs = Some(now_unix_secs);
+    record.created_at = Some(now_instant(now_unix_secs));
+    record.updated_at = Some(now_instant(now_unix_secs));
     rotate_codex_credential_generation(&mut record, provider_type);
     let created = state.create_provider_catalog_key(&record).await?;
     if let Some(key) = created.as_ref() {
@@ -443,13 +455,13 @@ pub(crate) async fn update_existing_provider_oauth_catalog_key(
     updated.encrypted_api_key = Some(encrypted_api_key);
     updated.encrypted_auth_config = Some(encrypted_auth_config);
     updated.api_formats = provider_oauth_catalog_key_api_formats(provider_type, api_formats);
-    updated.expires_at_unix_secs = expires_at_unix_secs;
-    updated.oauth_invalid_at_unix_secs = None;
+    updated.expires_at = expires_at_unix_secs.and_then(instant_from_unix_secs);
+    updated.oauth_invalid_at = None;
     updated.oauth_invalid_reason = None;
     if let Some(proxy) = proxy {
         updated.proxy = Some(proxy);
     }
-    updated.updated_at_unix_secs = Some(now_unix_secs);
+    updated.updated_at = Some(now_instant(now_unix_secs));
     rotate_codex_credential_generation(&mut updated, provider_type);
     let admin_update =
         build_provider_catalog_key_admin_cas_update(existing_key, updated.clone(), provider_type);

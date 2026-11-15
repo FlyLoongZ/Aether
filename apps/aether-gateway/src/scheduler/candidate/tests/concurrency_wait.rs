@@ -14,6 +14,7 @@ use aether_data_contracts::repository::provider_catalog::{
 use aether_data_contracts::repository::quota::StoredProviderQuotaSnapshot;
 use aether_scheduler_core::{SchedulerAffinityTarget, SchedulerMinimalCandidateSelectionCandidate};
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 use tokio::sync::Notify;
 
 use crate::data::auth::GatewayAuthApiKeySnapshot;
@@ -79,8 +80,14 @@ impl CountingState {
     }
 }
 
+/// These fixtures reason in epoch seconds because the health windows do.
+fn ts_secs(secs: u64) -> DateTime<Utc> {
+    DateTime::<Utc>::from_timestamp(i64::try_from(secs).unwrap_or(i64::MAX), 0)
+        .expect("test instant should be representable")
+}
+
 fn active_candidate() -> StoredRequestCandidate {
-    let now_ms = i64::try_from(crate::clock::current_unix_secs() * 1000).unwrap();
+    let now = ts_secs(crate::clock::current_unix_secs());
     StoredRequestCandidate::new(
         "active-candidate".to_string(),
         "active-request".to_string(),
@@ -103,8 +110,8 @@ fn active_candidate() -> StoredRequestCandidate {
         None,
         None,
         None,
-        now_ms,
-        Some(now_ms),
+        now,
+        Some(now),
         None,
     )
     .unwrap()
@@ -211,7 +218,7 @@ impl SchedulerRuntimeState for CountingState {
         ) {
             for candidate in self.recent.lock().unwrap().iter_mut() {
                 candidate.status = RequestCandidateStatus::Success;
-                candidate.finished_at_unix_ms = Some(crate::clock::current_unix_secs() * 1000);
+                candidate.finished_at = Some(ts_secs(crate::clock::current_unix_secs()));
             }
         }
         match action {
@@ -472,8 +479,7 @@ async fn auth_wait_keeps_candidate_row_and_lifecycle_counting_semantics() {
     assert!(is_exact_all_skipped_by_auth_limit(&selected, &skipped));
 
     let state = CountingState::blocked();
-    state.recent.lock().unwrap()[0].finished_at_unix_ms =
-        Some(crate::clock::current_unix_secs() * 1000);
+    state.recent.lock().unwrap()[0].finished_at = Some(ts_secs(crate::clock::current_unix_secs()));
     assert_eq!(
         select_requested_model(&state, Some(&limited_auth()), Duration::ZERO)
             .await
@@ -484,8 +490,9 @@ async fn auth_wait_keeps_candidate_row_and_lifecycle_counting_semantics() {
     );
 
     let state = CountingState::blocked();
-    state.recent.lock().unwrap()[0].started_at_unix_ms =
-        Some(crate::clock::current_unix_secs().saturating_sub(301) * 1000);
+    state.recent.lock().unwrap()[0].started_at = Some(ts_secs(
+        crate::clock::current_unix_secs().saturating_sub(301),
+    ));
     assert_eq!(
         select_requested_model(&state, Some(&limited_auth()), Duration::ZERO)
             .await

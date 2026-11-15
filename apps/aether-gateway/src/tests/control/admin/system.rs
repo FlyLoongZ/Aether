@@ -25,6 +25,7 @@ use http::StatusCode;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
+use super::super::helpers::ts;
 use super::super::{
     build_router_with_state, issue_test_admin_access_token, sample_admin_global_model,
     sample_admin_provider_model, sample_bound_key, sample_endpoint, sample_key,
@@ -1156,7 +1157,7 @@ async fn gateway_handles_admin_system_users_export_locally_with_trusted_admin_pr
                 Some(2),
                 Some(json!({"cache": true})),
                 true,
-                Some(1_900_000_000),
+                Some(ts(1_900_000_000)),
                 false,
                 42,
                 420,
@@ -1204,7 +1205,7 @@ async fn gateway_handles_admin_system_users_export_locally_with_trusted_admin_pr
             20.0,
             5.0,
             1.0,
-            1_800_000_000,
+            ts(1_800_000_000),
         )
         .expect("user wallet should build"),
         StoredWalletSnapshot::new(
@@ -1220,7 +1221,7 @@ async fn gateway_handles_admin_system_users_export_locally_with_trusted_admin_pr
             10.0,
             0.0,
             0.0,
-            1_800_000_100,
+            ts(1_800_000_100),
         )
         .expect("standalone wallet should build"),
     ]));

@@ -14,6 +14,12 @@ use super::{
 };
 use crate::data::GatewayDataState;
 
+/// Unix seconds to a `DateTime<Utc>` for fixtures that seed stored timestamps.
+fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0)
+        .expect("test timestamp should be in range")
+}
+
 fn hash_token(value: &str) -> String {
     let mut hasher = Sha256::new();
     hasher.update(value.as_bytes());
@@ -126,7 +132,7 @@ fn management_token(
     )
     .expect("management token should build")
     .with_permissions(Some(serde_json::json!(permissions)))
-    .with_runtime_fields(Some(4_102_444_800), None, None, 0, true);
+    .with_runtime_fields(Some(ts(4_102_444_800)), None, None, 0, true);
     let user = StoredManagementTokenUserSummary::new(
         user_id.to_string(),
         Some("operational-admin@example.com".to_string()),

@@ -1,5 +1,6 @@
 use crate::observability::usage::admin_usage_total_tokens;
 use aether_contracts::handler_values::query_param_value;
+use aether_contracts::rfc3339_utc_opt;
 use aether_data_contracts::repository::auth::StoredAuthApiKeySnapshot;
 use aether_data_contracts::repository::{
     provider_catalog::StoredProviderCatalogProvider,
@@ -15,7 +16,7 @@ use axum::{
     response::{IntoResponse, Response},
     Json,
 };
-use chrono::{Datelike, Utc};
+use chrono::{DateTime, Datelike, Utc};
 use serde_json::json;
 
 pub const MIN_PERCENTILE_SAMPLES: usize = 10;
@@ -555,15 +556,15 @@ impl AdminStatsTimeRange {
             .collect()
     }
 
-    pub fn local_date_for_unix_secs(&self, unix_secs: u64) -> Option<chrono::NaiveDate> {
-        let timestamp = chrono::DateTime::<Utc>::from_timestamp(i64::try_from(unix_secs).ok()?, 0)?;
+    /// Local calendar day of a stored instant.
+    pub fn local_date(&self, timestamp: DateTime<Utc>) -> Option<chrono::NaiveDate> {
         let local = timestamp
             .checked_add_signed(chrono::Duration::minutes(i64::from(self.tz_offset_minutes)))?;
         Some(local.date_naive())
     }
 
-    pub fn local_date_string_for_unix_secs(&self, unix_secs: u64) -> Option<String> {
-        Some(self.local_date_for_unix_secs(unix_secs)?.to_string())
+    pub fn local_date_string(&self, timestamp: DateTime<Utc>) -> Option<String> {
+        Some(self.local_date(timestamp)?.to_string())
     }
 }
 
@@ -713,7 +714,6 @@ pub fn build_admin_stats_provider_quota_usage_response(
     providers: &[StoredProviderCatalogProvider],
     now: chrono::DateTime<Utc>,
 ) -> Response<Body> {
-    let now_unix_secs = now.timestamp().max(0) as u64;
     let now_day = u64::from(now.day());
     let mut payload: Vec<_> = providers
         .iter()
@@ -732,25 +732,31 @@ pub fn build_admin_stats_provider_quota_usage_response(
             };
 
             let days_elapsed = provider
-                .quota_last_reset_at_unix_secs
-                .map(|reset_at| ((now_unix_secs.saturating_sub(reset_at)) / 86_400).max(1))
+                .quota_last_reset_at
+                .map(|reset_at| {
+                    u64::try_from(now.signed_duration_since(reset_at).num_days())
+                        .unwrap_or_default()
+                        .max(1)
+                })
                 .unwrap_or_else(|| now_day.saturating_sub(1).max(1));
             let daily_rate = if used > 0.0 {
                 used / days_elapsed as f64
             } else {
                 0.0
             };
-            let estimated_exhaust_at_unix_secs = if daily_rate > 0.0 && remaining > 0.0 {
-                let estimated = now_unix_secs
-                    .saturating_add(((remaining / daily_rate) * 86_400.0).max(0.0) as u64);
-                Some(
-                    provider
-                        .quota_expires_at_unix_secs
-                        .map(|quota_expires_at| quota_expires_at.min(estimated))
-                        .unwrap_or(estimated),
-                )
+            let estimated_exhaust_at = if daily_rate > 0.0 && remaining > 0.0 {
+                let exhaust_seconds = ((remaining / daily_rate) * 86_400.0).max(0.0) as i64;
+                let estimate = chrono::Duration::try_seconds(exhaust_seconds)
+                    .and_then(|offset| now.checked_add_signed(offset));
+                match (provider.quota_expires_at, estimate) {
+                    (Some(quota_expires_at), Some(estimate)) => {
+                        Some(quota_expires_at.min(estimate))
+                    }
+                    (Some(quota_expires_at), None) => Some(quota_expires_at),
+                    (None, estimate) => estimate,
+                }
             } else {
-                provider.quota_expires_at_unix_secs
+                provider.quota_expires_at
             };
 
             json!({
@@ -760,8 +766,8 @@ pub fn build_admin_stats_provider_quota_usage_response(
                 "used_usd": used,
                 "remaining_usd": remaining,
                 "usage_percent": usage_percent,
-                "quota_expires_at": provider.quota_expires_at_unix_secs.and_then(unix_secs_to_rfc3339),
-                "estimated_exhaust_at": estimated_exhaust_at_unix_secs.and_then(unix_secs_to_rfc3339),
+                "quota_expires_at": rfc3339_utc_opt(provider.quota_expires_at),
+                "estimated_exhaust_at": rfc3339_utc_opt(estimated_exhaust_at),
             })
         })
         .collect();
@@ -947,8 +953,7 @@ pub fn build_admin_stats_error_distribution_response(
         else {
             continue;
         };
-        let Some(local_day) = time_range.local_date_string_for_unix_secs(item.created_at_unix_ms)
-        else {
+        let Some(local_day) = time_range.local_date_string(item.created_at) else {
             continue;
         };
         *distribution.entry(category.clone()).or_default() += 1;
@@ -1068,8 +1073,7 @@ pub fn build_admin_stats_performance_percentiles_response(
         if item.status != "completed" {
             continue;
         }
-        let Some(local_day) = time_range.local_date_string_for_unix_secs(item.created_at_unix_ms)
-        else {
+        let Some(local_day) = time_range.local_date_string(item.created_at) else {
             continue;
         };
         let Some((response_times, first_byte_times)) = by_day.get_mut(&local_day) else {
@@ -1523,11 +1527,6 @@ pub fn build_admin_stats_cost_savings_response_from_summary(
     .into_response()
 }
 
-fn unix_secs_to_rfc3339(unix_secs: u64) -> Option<String> {
-    let timestamp = chrono::DateTime::<Utc>::from_timestamp(i64::try_from(unix_secs).ok()?, 0)?;
-    Some(timestamp.to_rfc3339())
-}
-
 pub fn build_time_series_payload(
     time_range: &AdminStatsTimeRange,
     granularity: AdminStatsGranularity,
@@ -1553,7 +1552,7 @@ pub fn build_daily_time_series_buckets(
             .collect();
 
     for item in items {
-        let Some(local_day) = time_range.local_date_for_unix_secs(item.created_at_unix_ms) else {
+        let Some(local_day) = time_range.local_date(item.created_at) else {
             continue;
         };
         let Some(bucket) = buckets.get_mut(&local_day) else {
@@ -1648,12 +1647,7 @@ fn build_hourly_time_series_payload(
     }
 
     for item in items {
-        let Some(unix_secs) = i64::try_from(item.created_at_unix_ms).ok() else {
-            continue;
-        };
-        let Some(timestamp) = chrono::DateTime::<Utc>::from_timestamp(unix_secs, 0) else {
-            continue;
-        };
+        let timestamp = item.created_at;
         let Some(local) = timestamp.checked_add_signed(offset) else {
             continue;
         };
@@ -2084,6 +2078,8 @@ pub fn compute_dense_rank(
 
 #[cfg(test)]
 mod tests {
+    use chrono::{DateTime, Utc};
+
     use std::collections::BTreeMap;
 
     use super::{
@@ -2130,11 +2126,15 @@ mod tests {
             Some(120),
             "completed".to_string(),
             "settled".to_string(),
-            1_711_000_000,
-            1_711_000_001,
-            Some(1_711_000_002),
+            ts(1_711_000_000),
+            ts(1_711_000_001),
+            Some(ts(1_711_000_002)),
         )
         .expect("usage should build")
+    }
+
+    fn ts(secs: i64) -> DateTime<Utc> {
+        DateTime::<Utc>::from_timestamp(secs, 0).expect("test instant should be representable")
     }
 
     fn sample_api_key_snapshot(api_key_name: Option<&str>) -> StoredAuthApiKeySnapshot {
@@ -2157,7 +2157,7 @@ mod tests {
             api_key_is_standalone: false,
             api_key_rate_limit: None,
             api_key_concurrent_limit: None,
-            api_key_expires_at_unix_secs: None,
+            api_key_expires_at: None,
             api_key_allowed_providers: None,
             api_key_allowed_api_formats: None,
             api_key_allowed_models: None,

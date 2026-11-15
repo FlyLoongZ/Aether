@@ -434,7 +434,16 @@ fn json_u64(value: &Value) -> Option<u64> {
         })
 }
 
-fn score_last_self_check_success_at(score: &StoredPoolMemberScore) -> Option<u64> {
+/// 排序用的「从未发生」哨兵。
+///
+/// 旧代码是整数 `0`，即 `1970-01-01T00:00:00Z`；这里保留同一个排序位置，
+/// 只是换成瞬时类型。它是**排序哨兵**，不是「未知」标记，所以不用 `None`：
+/// 元组比较里 `None` 与 `Some` 的次序会变，而 `UNIX_EPOCH` 与原来的 `0` 逐行等价。
+const SELF_CHECK_NEVER: chrono::DateTime<chrono::Utc> = chrono::DateTime::<chrono::Utc>::UNIX_EPOCH;
+
+fn score_last_self_check_success_at(
+    score: &StoredPoolMemberScore,
+) -> Option<chrono::DateTime<chrono::Utc>> {
     if let Some(last_self_check) = score.score_reason.get("last_self_check") {
         let status = last_self_check
             .get("status")
@@ -446,6 +455,7 @@ fn score_last_self_check_success_at(score: &StoredPoolMemberScore) -> Option<u64
             return last_self_check
                 .get("attempted_at")
                 .and_then(json_u64)
+                .map(crate::clock::instant_from_unix_secs)
                 .or(score.last_probe_success_at);
         }
     }
@@ -573,12 +583,12 @@ pub(crate) fn select_pool_quota_probe_ids_for_active_target(
                         )
                     })
                     .and_then(score_last_self_check_success_at)
-                    .unwrap_or(0)
+                    .unwrap_or(SELF_CHECK_NEVER)
             } else {
-                0
+                SELF_CHECK_NEVER
             };
             let self_check_priority =
-                u8::from(prefer_latest_self_check && self_check_success_at == 0);
+                u8::from(prefer_latest_self_check && self_check_success_at == SELF_CHECK_NEVER);
             let priority = match score.map(|score| score.hard_state) {
                 Some(PoolMemberHardState::Unknown) | None => 0u8,
                 Some(PoolMemberHardState::Available) => 1,
@@ -594,10 +604,10 @@ pub(crate) fn select_pool_quota_probe_ids_for_active_target(
             };
             let last_success = score
                 .and_then(|score| score.last_probe_success_at)
-                .unwrap_or(0);
+                .unwrap_or(SELF_CHECK_NEVER);
             let last_attempt = score
                 .and_then(|score| score.last_probe_attempt_at)
-                .unwrap_or(0);
+                .unwrap_or(SELF_CHECK_NEVER);
             let rank_score = score.map(|score| score.score).unwrap_or(1.0);
             Some((
                 self_check_priority,
@@ -682,12 +692,16 @@ fn trim_pool_quota_probe_active_member_ids_to_target(
             let rank_score = score.map(|score| score.score).unwrap_or(0.0);
             let last_success = score
                 .and_then(|score| score.last_probe_success_at)
-                .unwrap_or(0);
+                .unwrap_or(SELF_CHECK_NEVER);
             let last_attempt = score
                 .and_then(|score| score.last_probe_attempt_at)
-                .unwrap_or(0);
-            let last_ranked = score.and_then(|score| score.last_ranked_at).unwrap_or(0);
-            let last_scheduled = score.and_then(|score| score.last_scheduled_at).unwrap_or(0);
+                .unwrap_or(SELF_CHECK_NEVER);
+            let last_ranked = score
+                .and_then(|score| score.last_ranked_at)
+                .unwrap_or(SELF_CHECK_NEVER);
+            let last_scheduled = score
+                .and_then(|score| score.last_scheduled_at)
+                .unwrap_or(SELF_CHECK_NEVER);
             (
                 trim_priority,
                 rank_score,
@@ -1901,6 +1915,11 @@ pub(crate) fn spawn_pool_quota_probe_worker(
 
 #[cfg(test)]
 mod tests {
+
+    fn fixture_instant(secs: u64) -> chrono::DateTime<chrono::Utc> {
+        chrono::DateTime::<chrono::Utc>::from_timestamp(i64::try_from(secs).unwrap_or(i64::MAX), 0)
+            .expect("fixture epoch seconds should be a valid instant")
+    }
     use super::*;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -2459,12 +2478,13 @@ mod tests {
             last_success_at: None,
             last_failure_at: None,
             failure_count: 0,
-            last_probe_attempt_at,
-            last_probe_success_at,
+            // 夹具参数仍是整秒（测试想读的数字），装配成契约要求时转一次。
+            last_probe_attempt_at: last_probe_attempt_at.map(fixture_instant),
+            last_probe_success_at: last_probe_success_at.map(fixture_instant),
             last_probe_failure_at: None,
             probe_failure_count: 0,
             probe_status,
-            updated_at: 0,
+            updated_at: chrono::DateTime::<chrono::Utc>::UNIX_EPOCH,
         }
     }
 

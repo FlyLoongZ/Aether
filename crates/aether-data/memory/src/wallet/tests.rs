@@ -9,8 +9,15 @@ use aether_data_contracts::repository::wallet::{
     WalletLookupKey, WalletMutationOutcome, WalletReadRepository, WalletWriteRepository,
 };
 use aether_data_contracts::DataLayerError;
+use chrono::{DateTime, Utc};
 use serde_json::json;
 use std::sync::Arc;
+
+/// Fixtures spell instants as epoch seconds because that is how they read as
+/// data; the fields they build hold real instants.
+fn ts(secs: i64) -> DateTime<Utc> {
+    DateTime::<Utc>::from_timestamp(secs, 0).expect("test timestamp should be in range")
+}
 
 fn sample_wallet() -> StoredWalletSnapshot {
     StoredWalletSnapshot::new(
@@ -26,7 +33,7 @@ fn sample_wallet() -> StoredWalletSnapshot {
         0.0,
         0.0,
         0.0,
-        100,
+        ts(100),
     )
     .expect("wallet should build")
 }
@@ -46,7 +53,7 @@ async fn compensation_delete_preserves_wallet_with_persisted_balance_in_memory()
         0.0,
         0.0,
         1.0,
-        100,
+        ts(100),
     )
     .expect("wallet should build");
     let repository = InMemoryWalletRepository::seed(vec![wallet]);
@@ -77,7 +84,7 @@ async fn provisional_recharge_cleanup_preserves_wallet_changed_after_initial_che
         0.0,
         0.0,
         0.0,
-        100,
+        ts(100),
     )
     .expect("wallet should build");
     let repository = InMemoryWalletRepository::seed(vec![wallet]);
@@ -87,7 +94,7 @@ async fn provisional_recharge_cleanup_preserves_wallet_changed_after_initial_che
             .expect("wallet should be seeded");
         wallet.balance = 2.0;
         wallet.total_recharged = 2.0;
-        wallet.updated_at_unix_secs = 200;
+        wallet.updated_at = ts(200);
     });
 
     // This is the same cleanup helper used when a recharge order loses a
@@ -118,7 +125,7 @@ async fn snapshot_compensation_deletes_matching_funded_wallet_and_preserves_chan
         0.0,
         0.0,
         0.0,
-        4242,
+        ts(4242),
     )
     .expect("wallet should build");
     let repository = InMemoryWalletRepository::seed(vec![wallet.clone()]);
@@ -171,14 +178,14 @@ async fn snapshot_restore_is_compare_and_swap_in_memory() {
         3.0,
         0.0,
         0.0,
-        100,
+        ts(100),
     )
     .expect("wallet should build");
     let mut after = before.clone();
     after.balance = 25.0;
     after.gift_balance = 5.0;
     after.total_recharged = 28.0;
-    after.updated_at_unix_secs = 200;
+    after.updated_at = ts(200);
 
     let repository = InMemoryWalletRepository::seed(vec![after.clone()]);
     assert!(repository
@@ -203,7 +210,7 @@ async fn snapshot_restore_is_compare_and_swap_in_memory() {
             .get_mut("existing-wallet")
             .expect("wallet should be seeded");
         wallet.balance = 99.0;
-        wallet.updated_at_unix_secs = 300;
+        wallet.updated_at = ts(300);
     });
     assert!(!repository
         .restore_wallet_if_snapshot_matches(
@@ -219,7 +226,7 @@ async fn snapshot_restore_is_compare_and_swap_in_memory() {
         .expect("wallet lookup should succeed")
         .expect("changed wallet should remain");
     assert_eq!(retained.balance, 99.0);
-    assert_eq!(retained.updated_at_unix_secs, 300);
+    assert_eq!(retained.updated_at, ts(300));
 }
 
 #[tokio::test]
@@ -256,7 +263,7 @@ async fn updates_auth_wallet_limit_mode_and_snapshot_in_memory() {
     assert_eq!(snapshot_updated.total_consumed, 5.0);
     assert_eq!(snapshot_updated.total_refunded, 1.0);
     assert_eq!(snapshot_updated.total_adjusted, 2.0);
-    assert_eq!(snapshot_updated.updated_at_unix_secs, 777);
+    assert_eq!(snapshot_updated.updated_at, ts(777));
 
     assert!(repository
         .update_auth_user_wallet_limit_mode("missing-user", "finite")
@@ -301,10 +308,10 @@ fn sample_payment_order(id: &str, user_id: Option<&str>, status: &str) -> Stored
         gateway_order_id: None,
         gateway_response: None,
         status: status.to_string(),
-        created_at_unix_ms: 100,
-        paid_at_unix_secs: None,
-        credited_at_unix_secs: None,
-        expires_at_unix_secs: None,
+        created_at: ts(100),
+        paid_at: None,
+        credited_at: None,
+        expires_at: None,
     }
 }
 
@@ -324,7 +331,7 @@ fn stripe_secret_cas_input(
         order_kind: order.order_kind.clone(),
         gateway_order_id: order.gateway_order_id.clone(),
         expected_status: order.status.clone(),
-        expected_expires_at_unix_secs: order.expires_at_unix_secs,
+        expected_expires_at: order.expires_at,
         expected_gateway_response,
         expected_client_secret_encrypted: expected_ciphertext.to_string(),
         replacement_client_secret_encrypted: replacement_ciphertext.to_string(),
@@ -340,7 +347,7 @@ async fn stripe_secret_cas_is_exact_and_never_overwrites_a_newer_value_in_memory
     );
     let mut order = sample_payment_order("stripe-cas-order", Some("user-1"), "pending");
     order.gateway_order_id = Some("pi-cas".to_string());
-    order.expires_at_unix_secs = Some(4_102_444_800);
+    order.expires_at = Some(ts(4_102_444_800));
     order.gateway_response = Some(json!({
         "gateway": "stripe",
         "publishable_key": "pk_test_public",
@@ -405,7 +412,7 @@ async fn stripe_secret_cas_is_exact_and_never_overwrites_a_newer_value_in_memory
 async fn concurrent_stripe_secret_migrations_have_exactly_one_winner_in_memory() {
     let legacy = "gAAAAABlegacy-race";
     let mut order = sample_payment_order("stripe-cas-race", Some("user-1"), "pending");
-    order.expires_at_unix_secs = Some(4_102_444_800);
+    order.expires_at = Some(ts(4_102_444_800));
     order.gateway_response = Some(json!({
         "gateway": "stripe",
         "_stripe_client_secret_encrypted": legacy,
@@ -474,10 +481,10 @@ fn sample_refund(id: &str, user_id: Option<&str>, status: &str) -> StoredAdminWa
         requested_by: None,
         approved_by: None,
         processed_by: None,
-        created_at_unix_ms: 100,
-        updated_at_unix_secs: 100,
-        processed_at_unix_secs: None,
-        completed_at_unix_secs: None,
+        created_at: ts(100),
+        updated_at: ts(100),
+        processed_at: None,
+        completed_at: None,
     }
 }
 
@@ -509,7 +516,7 @@ async fn lists_admin_wallets_with_filters_and_pagination() {
             0.0,
             0.0,
             0.0,
-            90,
+            ts(90),
         )
         .expect("wallet should build"),
         StoredWalletSnapshot::new(
@@ -525,7 +532,7 @@ async fn lists_admin_wallets_with_filters_and_pagination() {
             0.0,
             0.0,
             0.0,
-            110,
+            ts(110),
         )
         .expect("wallet should build"),
     ]);
@@ -544,7 +551,7 @@ async fn lists_admin_wallets_with_filters_and_pagination() {
     assert_eq!(page.total, 2);
     assert_eq!(page.items.len(), 1);
     assert_eq!(page.items[0].id, "wallet-3");
-    assert_eq!(page.items[0].updated_at_unix_secs, Some(110));
+    assert_eq!(page.items[0].updated_at, Some(ts(110)));
 
     let query = AdminWalletListQuery {
         user_id: Some("user-2".to_string()),
@@ -624,7 +631,7 @@ async fn provisional_cleanup_keeps_wallet_with_financial_activity_in_memory() {
         1.0,
         0.0,
         10.0,
-        1,
+        ts(1),
     )
     .expect("wallet should build");
     let repository = InMemoryWalletRepository::seed([wallet]);
@@ -674,7 +681,7 @@ async fn lifetime_plan_purchase_blocks_duplicate_pending_order_in_memory() {
             order_no: "order-first-plan-1".to_string(),
             product_id: "first-plan".to_string(),
             product_snapshot: snapshot.clone(),
-            expires_at_unix_secs: 4_102_444_800,
+            expires_at: ts(4_102_444_800),
         })
         .await
         .expect("first plan purchase should resolve");
@@ -696,7 +703,7 @@ async fn lifetime_plan_purchase_blocks_duplicate_pending_order_in_memory() {
             order_no: "order-first-plan-2".to_string(),
             product_id: "first-plan".to_string(),
             product_snapshot: snapshot,
-            expires_at_unix_secs: 4_102_444_800,
+            expires_at: ts(4_102_444_800),
         })
         .await
         .expect("duplicate plan purchase should resolve");
@@ -736,7 +743,7 @@ async fn lifetime_plan_purchase_blocks_duplicate_pending_order_in_memory() {
                 order_no: format!("order-unlimited-plan-{index}"),
                 product_id: "unlimited-plan".to_string(),
                 product_snapshot: unlimited_snapshot.clone(),
-                expires_at_unix_secs: 4_102_444_800,
+                expires_at: ts(4_102_444_800),
             })
             .await
             .expect("unlimited plan purchase should resolve");
@@ -771,7 +778,7 @@ async fn plan_purchase_rejects_malformed_wallet_credit_in_memory() {
                     "balance_bucket": "unknown"
                 }]
             }),
-            expires_at_unix_secs: 4_102_444_800,
+            expires_at: ts(4_102_444_800),
         })
         .await;
     assert!(matches!(result, Err(DataLayerError::InvalidInput(_))));
@@ -806,7 +813,7 @@ async fn gateway_order_uniqueness_is_atomic_in_memory() {
                     gateway_order_id: "shared-memory-gateway-id".to_string(),
                     gateway_response: json!({ "checkout": true }),
                     order_no: format!("order-concurrent-{index}"),
-                    expires_at_unix_secs: 4_102_444_800,
+                    expires_at: ts(4_102_444_800),
                 })
                 .await
         }));
@@ -889,7 +896,7 @@ async fn recharge_order_conflict_removes_unreferenced_provisional_wallet_in_memo
             gateway_order_id: "gateway-retry".to_string(),
             gateway_response: json!({ "integration_status": "checkout_pending" }),
             order_no: "recharge-conflict-order-no".to_string(),
-            expires_at_unix_secs: 4_102_444_800,
+            expires_at: ts(4_102_444_800),
         })
         .await
         .expect("existing recharge order should be returned");
@@ -932,7 +939,7 @@ async fn recharge_rejects_preferred_wallet_id_owned_by_another_user_in_memory() 
             gateway_order_id: "gateway-wallet-id-collision".to_string(),
             gateway_response: json!({ "checkout": true }),
             order_no: "order-wallet-id-collision".to_string(),
-            expires_at_unix_secs: 4_102_444_800,
+            expires_at: ts(4_102_444_800),
         })
         .await;
 
@@ -979,7 +986,7 @@ async fn recharge_checkout_update_preserves_order_kind_in_memory() {
                 "integration_status": "checkout_pending"
             }),
             order_no: "order-recharge-kind".to_string(),
-            expires_at_unix_secs: 4_102_444_800,
+            expires_at: ts(4_102_444_800),
         })
         .await
         .expect("recharge order should be created");
@@ -1039,7 +1046,7 @@ async fn recharge_checkout_update_rejects_expired_order_in_memory() {
                 "integration_status": "checkout_pending"
             }),
             order_no: "order-expired-checkout".to_string(),
-            expires_at_unix_secs: 1,
+            expires_at: ts(1),
         })
         .await
         .expect("expired recharge order should be creatable for regression setup");
@@ -1093,7 +1100,7 @@ async fn failed_recharge_without_channel_can_be_reclaimed_in_memory() {
                 "checkout_claim_token": "first-claim"
             }),
             order_no: "order-reclaim-no-channel".to_string(),
-            expires_at_unix_secs: 4_102_444_800,
+            expires_at: ts(4_102_444_800),
         })
         .await
         .expect("initial recharge should be created");
@@ -1131,7 +1138,7 @@ async fn failed_recharge_without_channel_can_be_reclaimed_in_memory() {
                 "checkout_claim_token": "retry-claim"
             }),
             order_no: "order-reclaim-no-channel".to_string(),
-            expires_at_unix_secs: 4_102_444_800,
+            expires_at: ts(4_102_444_800),
         })
         .await
         .expect("failed placeholder should be reclaimable");
@@ -1153,11 +1160,13 @@ async fn failed_recharge_without_channel_can_be_reclaimed_in_memory() {
 
 #[tokio::test]
 async fn recharge_order_rejects_non_finite_numeric_fields_in_memory() {
+    // `expires_at` is a `DateTime<Utc>` now, so the "seconds beyond i64::MAX"
+    // case this list used to carry is no longer representable; only the numeric
+    // fields can still be non-finite.
     let invalid_inputs = [
-        (f64::NAN, Some(1.0), Some(1.0), 4_102_444_800),
-        (1.0, Some(f64::INFINITY), Some(1.0), 4_102_444_800),
-        (1.0, Some(1.0), Some(0.0), 4_102_444_800),
-        (1.0, Some(1.0), Some(1.0), i64::MAX as u64 + 1),
+        (f64::NAN, Some(1.0), Some(1.0), ts(4_102_444_800)),
+        (1.0, Some(f64::INFINITY), Some(1.0), ts(4_102_444_800)),
+        (1.0, Some(1.0), Some(0.0), ts(4_102_444_800)),
     ];
     for (index, (amount_usd, pay_amount, exchange_rate, expires_at)) in
         invalid_inputs.into_iter().enumerate()
@@ -1177,7 +1186,7 @@ async fn recharge_order_rejects_non_finite_numeric_fields_in_memory() {
                 gateway_order_id: format!("invalid-recharge-gateway-{index}"),
                 gateway_response: json!({"payment_url": "https://pay.example.test"}),
                 order_no: format!("invalid-recharge-order-{index}"),
-                expires_at_unix_secs: expires_at,
+                expires_at,
             })
             .await;
         assert!(matches!(result, Err(DataLayerError::InvalidInput(_))));

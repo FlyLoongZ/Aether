@@ -1,4 +1,5 @@
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 use sqlx::{postgres::PgRow, PgPool, Postgres, QueryBuilder, Row};
 
 use crate::query::{
@@ -8,6 +9,14 @@ use aether_data_contracts::repository::background_tasks::*;
 use aether_data_contracts::DataLayerError;
 
 use crate::error::SqlxResultExt;
+
+/// The background-task write traits still take a caller-supplied `now` as epoch
+/// seconds (an injected clock value, not a stored instant), so this is the single
+/// place that materialises it for the columns that are instants.
+fn instant_from_unix_secs(secs: u64) -> DateTime<Utc> {
+    DateTime::<Utc>::from_timestamp(i64::try_from(secs).unwrap_or(i64::MAX), 0)
+        .unwrap_or(DateTime::<Utc>::MAX_UTC)
+}
 
 const RUN_COLUMNS: &str = r#"
 SELECT
@@ -26,10 +35,10 @@ SELECT
   error_message,
   cancel_requested,
   created_by,
-  created_at_unix_secs,
-  started_at_unix_secs,
-  finished_at_unix_secs,
-  updated_at_unix_secs
+  created_at,
+  started_at,
+  finished_at,
+  updated_at
 FROM background_task_runs
 "#;
 
@@ -40,7 +49,7 @@ SELECT
   event_type,
   message,
   payload_json,
-  created_at_unix_secs
+  created_at
 FROM background_task_events
 "#;
 
@@ -119,7 +128,7 @@ impl BackgroundTaskReadRepository for SqlxBackgroundTaskRepository {
 
         let mut builder = QueryBuilder::<Postgres>::new(RUN_COLUMNS);
         Self::apply_run_filter(&mut builder, query, false);
-        builder.push(" ORDER BY created_at_unix_secs DESC, updated_at_unix_secs DESC");
+        builder.push(" ORDER BY created_at DESC, updated_at DESC");
         push_limit_offset(
             &mut builder,
             i64_from_usize(limit, "background task run limit")?,
@@ -156,7 +165,7 @@ impl BackgroundTaskReadRepository for SqlxBackgroundTaskRepository {
             "run_id",
             run_id.to_string(),
         );
-        builder.push(" ORDER BY created_at_unix_secs ASC, id ASC");
+        builder.push(" ORDER BY created_at ASC, id ASC");
         push_limit_offset(
             &mut builder,
             i64_from_usize(limit, "background task event limit")?,
@@ -241,10 +250,10 @@ INSERT INTO background_task_runs (
   error_message,
   cancel_requested,
   created_by,
-  created_at_unix_secs,
-  started_at_unix_secs,
-  finished_at_unix_secs,
-  updated_at_unix_secs
+  created_at,
+  started_at,
+  finished_at,
+  updated_at
 ) VALUES (
   $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19
 )
@@ -263,10 +272,10 @@ ON CONFLICT(id) DO UPDATE SET
   error_message = EXCLUDED.error_message,
   cancel_requested = EXCLUDED.cancel_requested,
   created_by = EXCLUDED.created_by,
-  created_at_unix_secs = EXCLUDED.created_at_unix_secs,
-  started_at_unix_secs = EXCLUDED.started_at_unix_secs,
-  finished_at_unix_secs = EXCLUDED.finished_at_unix_secs,
-  updated_at_unix_secs = EXCLUDED.updated_at_unix_secs
+  created_at = EXCLUDED.created_at,
+  started_at = EXCLUDED.started_at,
+  finished_at = EXCLUDED.finished_at,
+  updated_at = EXCLUDED.updated_at
 "#,
         )
         .bind(&run.id)
@@ -284,16 +293,10 @@ ON CONFLICT(id) DO UPDATE SET
         .bind(run.error_message.as_deref())
         .bind(run.cancel_requested)
         .bind(run.created_by.as_deref())
-        .bind(u64_to_i64(
-            run.created_at_unix_secs,
-            "created_at_unix_secs",
-        )?)
-        .bind(run.started_at_unix_secs.map(|value| value as i64))
-        .bind(run.finished_at_unix_secs.map(|value| value as i64))
-        .bind(u64_to_i64(
-            run.updated_at_unix_secs,
-            "updated_at_unix_secs",
-        )?)
+        .bind(run.created_at)
+        .bind(run.started_at)
+        .bind(run.finished_at)
+        .bind(run.updated_at)
         .execute(&self.pool)
         .await
         .map_postgres_err()?;
@@ -303,18 +306,17 @@ ON CONFLICT(id) DO UPDATE SET
         })
     }
 
-    async fn request_cancel(
-        &self,
-        run_id: &str,
-        updated_at_unix_secs: u64,
-    ) -> Result<bool, DataLayerError> {
+    async fn request_cancel(&self, run_id: &str, updated_at: u64) -> Result<bool, DataLayerError> {
+        // The trait still takes the caller's `now` as epoch seconds; the column is
+        // an instant, so the conversion happens here and nowhere else.
+        let cancel_at = instant_from_unix_secs(updated_at);
         let affected = sqlx::query(
-            "UPDATE background_task_runs SET cancel_requested = TRUE, updated_at_unix_secs = $2 \
+            "UPDATE background_task_runs SET cancel_requested = TRUE, updated_at = $2 \
              WHERE id = $1 AND cancel_requested = FALSE \
                AND status IN ('queued', 'running', 'retrying')",
         )
         .bind(run_id)
-        .bind(u64_to_i64(updated_at_unix_secs, "updated_at_unix_secs")?)
+        .bind(cancel_at)
         .execute(&self.pool)
         .await
         .map_postgres_err()?
@@ -334,9 +336,9 @@ UPDATE background_task_runs SET
   progress_message = COALESCE($4, progress_message),
   result_json = COALESCE($5, result_json),
   error_message = COALESCE($6, error_message),
-  started_at_unix_secs = COALESCE($7, started_at_unix_secs),
-  finished_at_unix_secs = COALESCE($8, finished_at_unix_secs),
-  updated_at_unix_secs = $9
+  started_at = COALESCE($7, started_at),
+  finished_at = COALESCE($8, finished_at),
+  updated_at = $9
 WHERE id = $1
   AND status NOT IN ('succeeded', 'failed', 'cancelled', 'skipped')
 "#,
@@ -347,22 +349,9 @@ WHERE id = $1
         .bind(update.progress_message)
         .bind(update.result_json)
         .bind(update.error_message)
-        .bind(
-            update
-                .started_at_unix_secs
-                .map(|value| u64_to_i64(value, "started_at_unix_secs"))
-                .transpose()?,
-        )
-        .bind(
-            update
-                .finished_at_unix_secs
-                .map(|value| u64_to_i64(value, "finished_at_unix_secs"))
-                .transpose()?,
-        )
-        .bind(u64_to_i64(
-            update.updated_at_unix_secs,
-            "updated_at_unix_secs",
-        )?)
+        .bind(update.started_at)
+        .bind(update.finished_at)
+        .bind(update.updated_at)
         .execute(&self.pool)
         .await
         .map_postgres_err()?
@@ -384,14 +373,14 @@ INSERT INTO background_task_events (
   event_type,
   message,
   payload_json,
-  created_at_unix_secs
+  created_at
 ) VALUES ($1,$2,$3,$4,$5,$6)
 ON CONFLICT(id) DO UPDATE SET
   run_id = EXCLUDED.run_id,
   event_type = EXCLUDED.event_type,
   message = EXCLUDED.message,
   payload_json = EXCLUDED.payload_json,
-  created_at_unix_secs = EXCLUDED.created_at_unix_secs
+  created_at = EXCLUDED.created_at
 "#,
         )
         .bind(&event.id)
@@ -399,10 +388,7 @@ ON CONFLICT(id) DO UPDATE SET
         .bind(&event.event_type)
         .bind(&event.message)
         .bind(event.payload_json.clone())
-        .bind(u64_to_i64(
-            event.created_at_unix_secs,
-            "created_at_unix_secs",
-        )?)
+        .bind(event.created_at)
         .execute(&self.pool)
         .await
         .map_postgres_err()?;
@@ -424,13 +410,6 @@ fn map_run_row(row: &PgRow) -> Result<StoredBackgroundTaskRun, DataLayerError> {
     let attempt: i32 = row.try_get("attempt").map_postgres_err()?;
     let max_attempts: i32 = row.try_get("max_attempts").map_postgres_err()?;
     let progress_percent: i32 = row.try_get("progress_percent").map_postgres_err()?;
-    let created_at_unix_secs: i64 = row.try_get("created_at_unix_secs").map_postgres_err()?;
-    let started_at_unix_secs: Option<i64> =
-        row.try_get("started_at_unix_secs").map_postgres_err()?;
-    let finished_at_unix_secs: Option<i64> =
-        row.try_get("finished_at_unix_secs").map_postgres_err()?;
-    let updated_at_unix_secs: i64 = row.try_get("updated_at_unix_secs").map_postgres_err()?;
-
     let mut run = StoredBackgroundTaskRun {
         id: row.try_get("id").map_postgres_err()?,
         task_key: row.try_get("task_key").map_postgres_err()?,
@@ -447,36 +426,29 @@ fn map_run_row(row: &PgRow) -> Result<StoredBackgroundTaskRun, DataLayerError> {
         error_message: row.try_get("error_message").map_postgres_err()?,
         cancel_requested: row.try_get("cancel_requested").map_postgres_err()?,
         created_by: row.try_get("created_by").map_postgres_err()?,
-        created_at_unix_secs: u64::try_from(created_at_unix_secs).unwrap_or_default(),
-        started_at_unix_secs: started_at_unix_secs.and_then(|value| u64::try_from(value).ok()),
-        finished_at_unix_secs: finished_at_unix_secs.and_then(|value| u64::try_from(value).ok()),
-        updated_at_unix_secs: u64::try_from(updated_at_unix_secs).unwrap_or_default(),
+        created_at: row.try_get("created_at").map_postgres_err()?,
+        started_at: row.try_get("started_at").map_postgres_err()?,
+        finished_at: row.try_get("finished_at").map_postgres_err()?,
+        updated_at: row.try_get("updated_at").map_postgres_err()?,
     };
     run.sanitize_persisted_data();
     Ok(run)
 }
 
 fn map_event_row(row: &PgRow) -> Result<StoredBackgroundTaskEvent, DataLayerError> {
-    let created_at_unix_secs: i64 = row.try_get("created_at_unix_secs").map_postgres_err()?;
     let mut event = StoredBackgroundTaskEvent {
         id: row.try_get("id").map_postgres_err()?,
         run_id: row.try_get("run_id").map_postgres_err()?,
         event_type: row.try_get("event_type").map_postgres_err()?,
         message: row.try_get("message").map_postgres_err()?,
         payload_json: row.try_get("payload_json").map_postgres_err()?,
-        created_at_unix_secs: u64::try_from(created_at_unix_secs).unwrap_or_default(),
+        created_at: row.try_get("created_at").map_postgres_err()?,
     };
     event.sanitize_persisted_data();
     Ok(event)
 }
 
 fn i64_from_usize(value: usize, label: &str) -> Result<i64, DataLayerError> {
-    i64::try_from(value).map_err(|_| {
-        DataLayerError::UnexpectedValue(format!("background task {label} overflow: {value}"))
-    })
-}
-
-fn u64_to_i64(value: u64, label: &str) -> Result<i64, DataLayerError> {
     i64::try_from(value).map_err(|_| {
         DataLayerError::UnexpectedValue(format!("background task {label} overflow: {value}"))
     })

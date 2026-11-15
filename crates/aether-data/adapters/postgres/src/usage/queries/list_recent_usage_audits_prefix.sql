@@ -219,13 +219,11 @@ SELECT
   usage_settlement_snapshots.billing_pricing_source AS settlement_billing_pricing_source,
   usage_settlement_snapshots.billing_rule_id AS settlement_billing_rule_id,
   usage_settlement_snapshots.billing_rule_version AS settlement_billing_rule_version,
-  CAST(EXTRACT(EPOCH FROM "usage".created_at) AS BIGINT) AS created_at_unix_ms,
-  COALESCE(
-    NULLIF("usage".updated_at_unix_secs, 0),
-    CAST(EXTRACT(EPOCH FROM usage_settlement_snapshots.finalized_at) AS BIGINT),
-    CAST(EXTRACT(EPOCH FROM "usage".created_at) AS BIGINT)
-  ) AS updated_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM usage_settlement_snapshots.finalized_at) AS BIGINT) AS finalized_at_unix_secs
+  -- Read as timestamptz so the contract hands out `DateTime<Utc>`; `updated_at`
+  -- already holds the revision stamp that the old COALESCE chain computed.
+  "usage".created_at,
+  "usage".updated_at,
+  usage_settlement_snapshots.finalized_at
 FROM "usage"
 LEFT JOIN usage_billing_facts billing
   ON billing.request_id = "usage".request_id

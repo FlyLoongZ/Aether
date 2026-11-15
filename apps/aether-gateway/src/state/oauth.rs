@@ -15,6 +15,7 @@ use aether_data_contracts::repository::provider_catalog::{
 };
 use aether_runtime_state::RuntimeLockLease;
 use base64::{engine::general_purpose::STANDARD, Engine as _};
+use chrono::{DateTime, Utc};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
@@ -35,6 +36,12 @@ const CODEX_OAUTH_INVALIDATION_CAS_MAX_ATTEMPTS: usize = 16;
 pub(crate) struct ProviderTransportCredentialFence {
     pub(crate) encrypted_auth_config: String,
     pub(crate) credential: ProviderCatalogKeyOAuthCredentialFence,
+}
+
+/// Narrows a stored instant to the epoch-seconds shape the provider-catalog write
+/// trait still publishes.
+fn catalog_instant_unix_secs(at: chrono::DateTime<chrono::Utc>) -> u64 {
+    u64::try_from(at.timestamp()).unwrap_or_default()
 }
 
 impl std::fmt::Debug for ProviderTransportCredentialFence {
@@ -84,8 +91,37 @@ fn tagged_reason(reason: Option<&str>, prefix: &str) -> Option<String> {
     })
 }
 
-fn oauth_access_token_expired(expires_at_unix_secs: Option<u64>, now_unix_secs: u64) -> bool {
-    expires_at_unix_secs.is_none_or(|expires_at| expires_at == 0 || expires_at <= now_unix_secs)
+fn oauth_access_token_expired(expires_at: Option<DateTime<Utc>>, now_unix_secs: u64) -> bool {
+    let now = now_instant(now_unix_secs);
+    expires_at
+        .is_none_or(|expires_at| expires_at == DateTime::<Utc>::UNIX_EPOCH || expires_at <= now)
+}
+
+/// The instant form of the caller's injected `now`.
+///
+/// An unrepresentable `now_unix_secs` falls back to the current instant rather
+/// than to the epoch, so an absurd caller value cannot make every token look
+/// expired.
+fn now_instant(now_unix_secs: u64) -> DateTime<Utc> {
+    instant_from_unix_secs(now_unix_secs).unwrap_or_else(Utc::now)
+}
+
+/// Widens an epoch-seconds caller value into the stored instant form.
+fn instant_from_unix_secs(unix_secs: u64) -> Option<DateTime<Utc>> {
+    i64::try_from(unix_secs)
+        .ok()
+        .and_then(|secs| DateTime::<Utc>::from_timestamp(secs, 0))
+}
+
+/// Narrows a stored instant back to epoch seconds for the numeric `expires_at` /
+/// `invalid_at` fields the OAuth status snapshot publishes.
+fn instant_unix_secs(value: DateTime<Utc>) -> u64 {
+    u64::try_from(value.timestamp()).unwrap_or(0)
+}
+
+/// [`instant_unix_secs`] for an optional instant.
+fn optional_instant_unix_secs(value: Option<DateTime<Utc>>) -> Option<u64> {
+    value.and_then(|value| u64::try_from(value.timestamp()).ok())
 }
 
 fn local_oauth_refresh_entry_should_stay_memory_only(
@@ -341,17 +377,14 @@ fn merge_local_oauth_refresh_failure_reason(
 
 fn local_oauth_refresh_success_invalid_state(
     key: &StoredProviderCatalogKey,
-) -> (Option<u64>, Option<String>) {
+) -> (Option<DateTime<Utc>>, Option<String>) {
     let current_reason = key
         .oauth_invalid_reason
         .as_deref()
         .map(str::trim)
         .unwrap_or_default();
     if oauth_invalid_reason_is_account_block(Some(current_reason)) {
-        return (
-            key.oauth_invalid_at_unix_secs,
-            Some(current_reason.to_string()),
-        );
+        return (key.oauth_invalid_at, Some(current_reason.to_string()));
     }
     (None, None)
 }
@@ -384,8 +417,8 @@ fn build_oauth_status_snapshot_value(key: &StoredProviderCatalogKey) -> Value {
         .ok()
         .map(|duration| duration.as_secs())
         .unwrap_or(0);
-    let expires_at_unix_secs = key.expires_at_unix_secs;
-    let invalid_at_unix_secs = key.oauth_invalid_at_unix_secs;
+    let expires_at = key.expires_at;
+    let invalid_at = key.oauth_invalid_at;
     let invalid_reason = trimmed_reason(key.oauth_invalid_reason.as_deref());
 
     if let Some(reason) = tagged_reason(invalid_reason.as_deref(), OAUTH_EXPIRED_PREFIX) {
@@ -395,21 +428,21 @@ fn build_oauth_status_snapshot_value(key: &StoredProviderCatalogKey) -> Value {
             "code": code,
             "label": label,
             "reason": reason,
-            "expires_at": expires_at_unix_secs,
-            "invalid_at": invalid_at_unix_secs,
+            "expires_at": optional_instant_unix_secs(expires_at),
+            "invalid_at": optional_instant_unix_secs(invalid_at),
             "source": "oauth_invalid",
             "requires_reauth": code == "invalid",
             "expiring_soon": false,
         });
     }
     if let Some(reason) = tagged_reason(invalid_reason.as_deref(), OAUTH_REFRESH_FAILED_PREFIX) {
-        let access_token_expired = oauth_access_token_expired(expires_at_unix_secs, now_unix_secs);
+        let access_token_expired = oauth_access_token_expired(expires_at, now_unix_secs);
         return json!({
             "code": if access_token_expired { "invalid" } else { "reauth_required" },
             "label": if access_token_expired { "已失效" } else { "续期失败" },
             "reason": reason,
-            "expires_at": expires_at_unix_secs,
-            "invalid_at": invalid_at_unix_secs,
+            "expires_at": optional_instant_unix_secs(expires_at),
+            "invalid_at": optional_instant_unix_secs(invalid_at),
             "source": "oauth_refresh",
             "requires_reauth": true,
             "usable_until_expiry": !access_token_expired,
@@ -422,8 +455,8 @@ fn build_oauth_status_snapshot_value(key: &StoredProviderCatalogKey) -> Value {
                 "code": "invalid",
                 "label": "已失效",
                 "reason": reason,
-                "expires_at": expires_at_unix_secs,
-                "invalid_at": invalid_at_unix_secs,
+                "expires_at": optional_instant_unix_secs(expires_at),
+                "invalid_at": optional_instant_unix_secs(invalid_at),
                 "source": "oauth_invalid",
                 "requires_reauth": true,
                 "expiring_soon": false,
@@ -433,7 +466,7 @@ fn build_oauth_status_snapshot_value(key: &StoredProviderCatalogKey) -> Value {
             "code": "check_failed",
             "label": "检查失败",
             "reason": reason,
-            "expires_at": expires_at_unix_secs,
+            "expires_at": optional_instant_unix_secs(expires_at),
             "invalid_at": Value::Null,
             "source": "oauth_request",
             "requires_reauth": false,
@@ -443,29 +476,29 @@ fn build_oauth_status_snapshot_value(key: &StoredProviderCatalogKey) -> Value {
     if invalid_reason
         .as_deref()
         .is_some_and(|reason| !reason.starts_with(OAUTH_ACCOUNT_BLOCK_PREFIX))
-        || invalid_at_unix_secs.is_some()
+        || invalid_at.is_some()
     {
         return json!({
             "code": "invalid",
             "label": "已失效",
             "reason": invalid_reason,
-            "expires_at": expires_at_unix_secs,
-            "invalid_at": invalid_at_unix_secs,
+            "expires_at": optional_instant_unix_secs(expires_at),
+            "invalid_at": optional_instant_unix_secs(invalid_at),
             "source": "oauth_invalid",
             "requires_reauth": true,
             "expiring_soon": false,
         });
     }
 
-    let Some(expires_at_unix_secs) = expires_at_unix_secs else {
+    let Some(expires_at) = expires_at else {
         return default_oauth_status_snapshot_value();
     };
-    if expires_at_unix_secs <= now_unix_secs {
+    if expires_at <= now_instant(now_unix_secs) {
         return json!({
             "code": "expired",
             "label": "已过期",
             "reason": "Access Token 已过期，等待自动续期",
-            "expires_at": expires_at_unix_secs,
+            "expires_at": instant_unix_secs(expires_at),
             "invalid_at": Value::Null,
             "source": "expires_at",
             "requires_reauth": false,
@@ -473,12 +506,15 @@ fn build_oauth_status_snapshot_value(key: &StoredProviderCatalogKey) -> Value {
         });
     }
 
-    let expiring_soon = expires_at_unix_secs.saturating_sub(now_unix_secs) < 24 * 60 * 60;
+    let expiring_soon = expires_at
+        .signed_duration_since(now_instant(now_unix_secs))
+        .num_seconds()
+        < 24 * 60 * 60;
     json!({
         "code": if expiring_soon { "expiring" } else { "valid" },
         "label": if expiring_soon { "即将过期" } else { "有效" },
         "reason": Value::Null,
-        "expires_at": expires_at_unix_secs,
+        "expires_at": instant_unix_secs(expires_at),
         "invalid_at": Value::Null,
         "source": "expires_at",
         "requires_reauth": false,
@@ -977,17 +1013,19 @@ impl AppState {
     pub(crate) async fn update_provider_catalog_key_oauth_runtime_state(
         &self,
         key_id: &str,
-        oauth_invalid_at_unix_secs: Option<u64>,
+        oauth_invalid_at: Option<chrono::DateTime<chrono::Utc>>,
         oauth_invalid_reason: Option<&str>,
-        updated_at_unix_secs: Option<u64>,
+        updated_at: Option<chrono::DateTime<chrono::Utc>>,
     ) -> Result<bool, GatewayError> {
         let updated = self
             .data
             .update_provider_catalog_key_oauth_runtime_state(
                 key_id,
-                oauth_invalid_at_unix_secs,
+                // The repository trait still takes epoch seconds for this write, because
+                // its SQL bounds the update with `TO_TIMESTAMP($n)`.
+                oauth_invalid_at.map(catalog_instant_unix_secs),
                 oauth_invalid_reason,
-                updated_at_unix_secs,
+                updated_at.map(catalog_instant_unix_secs),
             )
             .await
             .map_err(|err| GatewayError::Internal(err.to_string()))?;
@@ -1616,15 +1654,13 @@ impl AppState {
                 return Ok(false);
             }
 
-            let (oauth_invalid_at_unix_secs, oauth_invalid_reason) =
-                merge_runtime_oauth_invalid_state(
-                    provider_type,
-                    &latest_key,
-                    invalid_reason,
-                    now_unix_secs,
-                );
-            let invalid_state_changed = oauth_invalid_at_unix_secs
-                != latest_key.oauth_invalid_at_unix_secs
+            let (oauth_invalid_at, oauth_invalid_reason) = merge_runtime_oauth_invalid_state(
+                provider_type,
+                &latest_key,
+                invalid_reason,
+                now_unix_secs,
+            );
+            let invalid_state_changed = oauth_invalid_at != latest_key.oauth_invalid_at
                 || oauth_invalid_reason != latest_key.oauth_invalid_reason;
             let next_codex = (is_codex && request_started_at_unix_ms.is_some()).then(|| {
                 let mut codex = expected_codex_object.cloned().unwrap_or_default();
@@ -1649,9 +1685,9 @@ impl AppState {
                 return Ok(false);
             }
 
-            latest_key.oauth_invalid_at_unix_secs = oauth_invalid_at_unix_secs;
+            latest_key.oauth_invalid_at = oauth_invalid_at;
             latest_key.oauth_invalid_reason = oauth_invalid_reason;
-            latest_key.updated_at_unix_secs = Some(now_unix_secs);
+            latest_key.updated_at = Some(now_instant(now_unix_secs));
             let current_status_snapshot = latest_key.status_snapshot.take();
             latest_key.status_snapshot =
                 sync_provider_key_oauth_status_snapshot(current_status_snapshot, &latest_key);
@@ -1674,8 +1710,8 @@ impl AppState {
                             .encrypted_auth_config
                             .clone(),
                         encrypted_api_key_update: None,
-                        expires_at_unix_secs_update: None,
-                        oauth_invalid_at_unix_secs: latest_key.oauth_invalid_at_unix_secs,
+                        expires_at_update: None,
+                        oauth_invalid_at: latest_key.oauth_invalid_at,
                         oauth_invalid_reason: latest_key.oauth_invalid_reason.clone(),
                         upstream_metadata_patch: next_codex
                             .as_ref()
@@ -1686,7 +1722,7 @@ impl AppState {
                         )
                         .status_snapshot_patch,
                         reset_error_count: false,
-                        updated_at_unix_secs: latest_key.updated_at_unix_secs,
+                        updated_at: latest_key.updated_at,
                     },
                 )
                 .await?;
@@ -1832,11 +1868,9 @@ impl AppState {
             );
             let next_codex = Value::Object(next_codex);
 
-            (
-                latest_key.oauth_invalid_at_unix_secs,
-                latest_key.oauth_invalid_reason,
-            ) = local_oauth_refresh_success_invalid_state(&latest_key);
-            latest_key.updated_at_unix_secs = Some(now_unix_secs);
+            (latest_key.oauth_invalid_at, latest_key.oauth_invalid_reason) =
+                local_oauth_refresh_success_invalid_state(&latest_key);
+            latest_key.updated_at = Some(now_instant(now_unix_secs));
             let current_status_snapshot = latest_key.status_snapshot.take();
             latest_key.status_snapshot =
                 sync_provider_key_oauth_status_snapshot(current_status_snapshot, &latest_key);
@@ -1859,8 +1893,8 @@ impl AppState {
                             .encrypted_auth_config
                             .clone(),
                         encrypted_api_key_update: None,
-                        expires_at_unix_secs_update: None,
-                        oauth_invalid_at_unix_secs: latest_key.oauth_invalid_at_unix_secs,
+                        expires_at_update: None,
+                        oauth_invalid_at: latest_key.oauth_invalid_at,
                         oauth_invalid_reason: latest_key.oauth_invalid_reason.clone(),
                         upstream_metadata_patch: Some(json!({"codex": next_codex})),
                         upstream_metadata_namespace_to_remove: None,
@@ -1869,7 +1903,7 @@ impl AppState {
                         )
                         .status_snapshot_patch,
                         reset_error_count: false,
-                        updated_at_unix_secs: latest_key.updated_at_unix_secs,
+                        updated_at: latest_key.updated_at,
                     },
                 )
                 .await?;
@@ -2054,17 +2088,11 @@ impl AppState {
                         .to_string(),
                 ));
             }
-            let (oauth_invalid_at_unix_secs, oauth_invalid_reason) =
+            let (oauth_invalid_at, oauth_invalid_reason) =
                 local_oauth_refresh_success_invalid_state(&latest_key);
-            latest_key.oauth_invalid_at_unix_secs = oauth_invalid_at_unix_secs;
+            latest_key.oauth_invalid_at = oauth_invalid_at;
             latest_key.oauth_invalid_reason = oauth_invalid_reason;
-            latest_key.updated_at_unix_secs = Some(
-                SystemTime::now()
-                    .duration_since(UNIX_EPOCH)
-                    .ok()
-                    .map(|duration| duration.as_secs())
-                    .unwrap_or(0),
-            );
+            latest_key.updated_at = Some(Utc::now());
             let current_status_snapshot = latest_key.status_snapshot.take();
             latest_key.status_snapshot =
                 sync_provider_key_oauth_status_snapshot(current_status_snapshot, &latest_key);
@@ -2077,8 +2105,8 @@ impl AppState {
                         expected_upstream_metadata_namespace: None,
                         encrypted_auth_config,
                         encrypted_api_key_update: None,
-                        expires_at_unix_secs_update: None,
-                        oauth_invalid_at_unix_secs: latest_key.oauth_invalid_at_unix_secs,
+                        expires_at_update: None,
+                        oauth_invalid_at: latest_key.oauth_invalid_at,
                         oauth_invalid_reason: latest_key.oauth_invalid_reason.clone(),
                         upstream_metadata_patch: None,
                         upstream_metadata_namespace_to_remove: None,
@@ -2087,7 +2115,7 @@ impl AppState {
                         )
                         .status_snapshot_patch,
                         reset_error_count: false,
-                        updated_at_unix_secs: latest_key.updated_at_unix_secs,
+                        updated_at: latest_key.updated_at,
                     },
                 )
                 .await?;
@@ -2165,18 +2193,12 @@ impl AppState {
             && latest_key.provider_id == expected_credential_fence.credential.provider_id;
         latest_key.encrypted_api_key = Some(encrypted_api_key.clone());
         latest_key.encrypted_auth_config = Some(encrypted_auth_config.clone());
-        latest_key.expires_at_unix_secs = entry.expires_at_unix_secs;
-        let (oauth_invalid_at_unix_secs, oauth_invalid_reason) =
+        latest_key.expires_at = entry.expires_at_unix_secs.and_then(instant_from_unix_secs);
+        let (oauth_invalid_at, oauth_invalid_reason) =
             local_oauth_refresh_success_invalid_state(&latest_key);
-        latest_key.oauth_invalid_at_unix_secs = oauth_invalid_at_unix_secs;
+        latest_key.oauth_invalid_at = oauth_invalid_at;
         latest_key.oauth_invalid_reason = oauth_invalid_reason;
-        latest_key.updated_at_unix_secs = Some(
-            SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .ok()
-                .map(|duration| duration.as_secs())
-                .unwrap_or(0),
-        );
+        latest_key.updated_at = Some(Utc::now());
         let current_status_snapshot = latest_key.status_snapshot.take();
         latest_key.status_snapshot =
             sync_provider_key_oauth_status_snapshot(current_status_snapshot, &latest_key);
@@ -2193,15 +2215,17 @@ impl AppState {
                     expected_upstream_metadata_namespace: None,
                     encrypted_auth_config,
                     encrypted_api_key_update: Some(encrypted_api_key.clone()),
-                    expires_at_unix_secs_update: Some(entry.expires_at_unix_secs),
-                    oauth_invalid_at_unix_secs: latest_key.oauth_invalid_at_unix_secs,
+                    expires_at_update: Some(
+                        entry.expires_at_unix_secs.and_then(instant_from_unix_secs),
+                    ),
+                    oauth_invalid_at: latest_key.oauth_invalid_at,
                     oauth_invalid_reason: latest_key.oauth_invalid_reason.clone(),
                     upstream_metadata_patch: None,
                     upstream_metadata_namespace_to_remove: None,
                     status_snapshot_patch: provider_key_oauth_status_snapshot_update(&latest_key)
                         .status_snapshot_patch,
                     reset_error_count: false,
-                    updated_at_unix_secs: latest_key.updated_at_unix_secs,
+                    updated_at: latest_key.updated_at,
                 },
             )
             .await?
@@ -2332,26 +2356,24 @@ impl AppState {
                 .map(str::trim)
                 .filter(|value| !value.is_empty())
             {
-                (
-                    latest_key.oauth_invalid_at_unix_secs,
-                    latest_key.oauth_invalid_reason,
-                ) = merge_runtime_oauth_invalid_state(
-                    "codex",
-                    &latest_key,
-                    runtime_invalid_reason,
-                    now_unix_secs,
-                );
+                (latest_key.oauth_invalid_at, latest_key.oauth_invalid_reason) =
+                    merge_runtime_oauth_invalid_state(
+                        "codex",
+                        &latest_key,
+                        runtime_invalid_reason,
+                        now_unix_secs,
+                    );
             }
             if let Some(merged_reason) = merge_local_oauth_refresh_failure_reason(
                 latest_key.oauth_invalid_reason.as_deref(),
                 &refresh_reason,
             ) {
-                latest_key.oauth_invalid_at_unix_secs = latest_key
-                    .oauth_invalid_at_unix_secs
-                    .or(Some(now_unix_secs));
+                latest_key.oauth_invalid_at = latest_key
+                    .oauth_invalid_at
+                    .or(Some(now_instant(now_unix_secs)));
                 latest_key.oauth_invalid_reason = Some(merged_reason);
             }
-            latest_key.updated_at_unix_secs = Some(now_unix_secs);
+            latest_key.updated_at = Some(now_instant(now_unix_secs));
             let current_status_snapshot = latest_key.status_snapshot.take();
             latest_key.status_snapshot =
                 sync_provider_key_oauth_status_snapshot(current_status_snapshot, &latest_key);
@@ -2374,8 +2396,8 @@ impl AppState {
                             .encrypted_auth_config
                             .clone(),
                         encrypted_api_key_update: None,
-                        expires_at_unix_secs_update: None,
-                        oauth_invalid_at_unix_secs: latest_key.oauth_invalid_at_unix_secs,
+                        expires_at_update: None,
+                        oauth_invalid_at: latest_key.oauth_invalid_at,
                         oauth_invalid_reason: latest_key.oauth_invalid_reason.clone(),
                         upstream_metadata_patch: Some(json!({"codex": next_codex.clone()})),
                         upstream_metadata_namespace_to_remove: None,
@@ -2384,7 +2406,7 @@ impl AppState {
                         )
                         .status_snapshot_patch,
                         reset_error_count: false,
-                        updated_at_unix_secs: latest_key.updated_at_unix_secs,
+                        updated_at: latest_key.updated_at,
                     },
                 )
                 .await?;
@@ -2505,13 +2527,13 @@ impl AppState {
             .unwrap_or(0);
         let mut updated = false;
         if latest_key.oauth_invalid_reason.as_deref() != Some(merged_reason.as_str())
-            || latest_key.oauth_invalid_at_unix_secs.is_none()
+            || latest_key.oauth_invalid_at.is_none()
         {
-            latest_key.oauth_invalid_at_unix_secs = latest_key
-                .oauth_invalid_at_unix_secs
-                .or(Some(now_unix_secs));
+            latest_key.oauth_invalid_at = latest_key
+                .oauth_invalid_at
+                .or(Some(now_instant(now_unix_secs)));
             latest_key.oauth_invalid_reason = Some(merged_reason);
-            latest_key.updated_at_unix_secs = Some(now_unix_secs);
+            latest_key.updated_at = Some(now_instant(now_unix_secs));
             let current_status_snapshot = latest_key.status_snapshot.take();
             latest_key.status_snapshot =
                 sync_provider_key_oauth_status_snapshot(current_status_snapshot, &latest_key);
@@ -2530,8 +2552,8 @@ impl AppState {
                                 .encrypted_auth_config
                                 .clone(),
                             encrypted_api_key_update: None,
-                            expires_at_unix_secs_update: None,
-                            oauth_invalid_at_unix_secs: latest_key.oauth_invalid_at_unix_secs,
+                            expires_at_update: None,
+                            oauth_invalid_at: latest_key.oauth_invalid_at,
                             oauth_invalid_reason: latest_key.oauth_invalid_reason.clone(),
                             upstream_metadata_patch: None,
                             upstream_metadata_namespace_to_remove: None,
@@ -2540,7 +2562,7 @@ impl AppState {
                             )
                             .status_snapshot_patch,
                             reset_error_count: false,
-                            updated_at_unix_secs: latest_key.updated_at_unix_secs,
+                            updated_at: latest_key.updated_at,
                         },
                     )
                     .await?;
@@ -2551,9 +2573,9 @@ impl AppState {
                 updated = self
                     .update_provider_catalog_key_oauth_runtime_state(
                         key_id,
-                        latest_key.oauth_invalid_at_unix_secs,
+                        latest_key.oauth_invalid_at,
                         latest_key.oauth_invalid_reason.as_deref(),
-                        latest_key.updated_at_unix_secs,
+                        latest_key.updated_at,
                     )
                     .await?;
                 if updated {
@@ -2831,7 +2853,7 @@ fn provider_key_oauth_status_snapshot_update(
     ProviderCatalogKeyStatusSnapshotUpdate {
         key_id: key.id.clone(),
         status_snapshot_patch: json!({"oauth":oauth}),
-        updated_at_unix_secs: key.updated_at_unix_secs,
+        updated_at: key.updated_at,
     }
 }
 
@@ -2840,13 +2862,10 @@ fn merge_runtime_oauth_invalid_state(
     key: &StoredProviderCatalogKey,
     invalid_reason: &str,
     now_unix_secs: u64,
-) -> (Option<u64>, Option<String>) {
+) -> (Option<DateTime<Utc>>, Option<String>) {
     let candidate_reason = invalid_reason.trim();
     if candidate_reason.is_empty() {
-        return (
-            key.oauth_invalid_at_unix_secs,
-            key.oauth_invalid_reason.clone(),
-        );
+        return (key.oauth_invalid_at, key.oauth_invalid_reason.clone());
     }
 
     if provider_type.trim().eq_ignore_ascii_case("codex") {
@@ -2864,12 +2883,15 @@ fn merge_runtime_oauth_invalid_state(
         .unwrap_or_default();
     if current_reason == candidate_reason {
         return (
-            key.oauth_invalid_at_unix_secs,
+            key.oauth_invalid_at,
             (!current_reason.is_empty()).then_some(current_reason.to_string()),
         );
     }
 
-    (Some(now_unix_secs), Some(candidate_reason.to_string()))
+    (
+        Some(now_instant(now_unix_secs)),
+        Some(candidate_reason.to_string()),
+    )
 }
 
 fn local_oauth_execution_body_text(result: &aether_contracts::ExecutionResult) -> String {

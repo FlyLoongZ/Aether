@@ -141,6 +141,17 @@ fn system_config_key_affects_provider_transport_snapshot(key: &str) -> bool {
     key.trim() == "enable_format_conversion"
 }
 
+/// Narrows a stored instant to the whole-second gauge/metric shape these
+/// snapshots publish.
+fn instant_unix_secs(at: chrono::DateTime<chrono::Utc>) -> u64 {
+    u64::try_from(at.timestamp()).unwrap_or_default()
+}
+
+fn instant_from_unix_secs(secs: u64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(i64::try_from(secs).unwrap_or(i64::MAX), 0)
+        .unwrap_or(chrono::DateTime::<chrono::Utc>::UNIX_EPOCH)
+}
+
 impl AppState {
     pub async fn prewarm_codex_client_profile(&self) -> Result<String, String> {
         crate::cli_client_profile::prewarm(&CODEX_CLI_PROFILE, self.runtime_state()).await
@@ -3706,10 +3717,11 @@ fn usage_counter_pending_health_metric_samples(
     snapshot: &UsageCounterPendingHealthSnapshot,
     now_unix_secs: u64,
 ) -> Vec<MetricSample> {
+    let now = instant_from_unix_secs(now_unix_secs);
     let oldest_pending_age_secs = snapshot
-        .oldest_pending_created_at_unix_secs
+        .oldest_pending_created_at
         .filter(|_| snapshot.pending_rows > 0)
-        .map(|created_at| now_unix_secs.saturating_sub(created_at))
+        .map(|created_at| u64::try_from((now - created_at).num_seconds()).unwrap_or_default())
         .unwrap_or_default();
     let mut samples = vec![
         MetricSample::new(
@@ -3735,8 +3747,9 @@ fn usage_counter_pending_health_metric_samples(
             "Unix timestamp of the oldest pending usage counter outbox row.",
             MetricKind::Gauge,
             snapshot
-                .oldest_pending_created_at_unix_secs
+                .oldest_pending_created_at
                 .filter(|_| snapshot.pending_rows > 0)
+                .map(instant_unix_secs)
                 .unwrap_or_default(),
         ),
     ];
@@ -3769,7 +3782,7 @@ fn usage_counter_exact_health_metric_samples(
             "usage_counter_outbox_latest_processed_at_unix_secs",
             "Unix timestamp of the latest processed usage counter outbox row, refreshed at low frequency.",
             MetricKind::Gauge,
-            snapshot.latest_processed_at_unix_secs.unwrap_or_default(),
+            snapshot.latest_processed_at.map(instant_unix_secs).unwrap_or_default(),
         ),
         MetricSample::new(
             "usage_counter_exact_health_snapshot_age_seconds",
@@ -3787,8 +3800,8 @@ fn merge_usage_counter_health_snapshots(
     UsageCounterHealthSnapshot {
         pending_rows: pending.pending_rows,
         processed_rows: exact.processed_rows,
-        oldest_pending_created_at_unix_secs: pending.oldest_pending_created_at_unix_secs,
-        latest_processed_at_unix_secs: exact.latest_processed_at_unix_secs,
+        oldest_pending_created_at: pending.oldest_pending_created_at,
+        latest_processed_at: exact.latest_processed_at,
         pending_by_kind: pending.pending_by_kind,
     }
 }

@@ -1,8 +1,7 @@
 use crate::handlers::admin::request::AdminAppState;
-use crate::handlers::admin::shared::unix_secs_to_rfc3339;
 use crate::handlers::shared::round_to;
 use crate::GatewayError;
-use aether_data_contracts::repository::wallet::stored_timestamp_unix_secs;
+use aether_contracts::{rfc3339_utc, rfc3339_utc_opt};
 use serde_json::{json, Map, Value};
 
 #[derive(Clone)]
@@ -21,7 +20,7 @@ pub(in super::super) fn build_admin_wallet_payment_order_payload(
     amount_usd: f64,
     payment_method: String,
     status: String,
-    created_at: Option<String>,
+    created_at: String,
     credited_at: Option<String>,
 ) -> serde_json::Value {
     json!({
@@ -53,7 +52,7 @@ pub(in super::super) fn build_admin_wallet_transaction_payload(
     link_id: Option<&str>,
     operator_id: Option<&str>,
     description: Option<&str>,
-    created_at: Option<String>,
+    created_at: String,
 ) -> serde_json::Value {
     json!({
         "id": transaction_id,
@@ -162,7 +161,7 @@ pub(in super::super) fn build_admin_wallet_summary_payload(
         "total_refunded": wallet.total_refunded,
         "total_adjusted": wallet.total_adjusted,
         "created_at": serde_json::Value::Null,
-        "updated_at": unix_secs_to_rfc3339(wallet.updated_at_unix_secs),
+        "updated_at": rfc3339_utc(wallet.updated_at),
     })
 }
 
@@ -365,10 +364,10 @@ pub(in super::super) fn build_admin_wallet_refund_payload(
         "requested_by": refund.requested_by.clone(),
         "approved_by": refund.approved_by.clone(),
         "processed_by": refund.processed_by.clone(),
-        "created_at": unix_secs_to_rfc3339(stored_timestamp_unix_secs(refund.created_at_unix_ms)),
-        "updated_at": unix_secs_to_rfc3339(refund.updated_at_unix_secs),
-        "processed_at": refund.processed_at_unix_secs.and_then(unix_secs_to_rfc3339),
-        "completed_at": refund.completed_at_unix_secs.and_then(unix_secs_to_rfc3339),
+        "created_at": rfc3339_utc(refund.created_at),
+        "updated_at": rfc3339_utc(refund.updated_at),
+        "processed_at": rfc3339_utc_opt(refund.processed_at),
+        "completed_at": rfc3339_utc_opt(refund.completed_at),
     })
 }
 

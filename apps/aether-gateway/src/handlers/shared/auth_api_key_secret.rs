@@ -272,14 +272,14 @@ mod tests {
             force_capabilities: None,
             feature_settings: None,
             is_active: true,
-            expires_at_unix_secs: None,
+            expires_at: None,
             auto_delete_on_expiry: false,
             total_requests: 0,
             total_tokens: 0,
             total_cost_usd: 0.0,
-            last_used_at_unix_secs: None,
-            created_at_unix_secs: None,
-            updated_at_unix_secs: None,
+            last_used_at: None,
+            created_at: None,
+            updated_at: None,
             is_standalone,
         }
     }

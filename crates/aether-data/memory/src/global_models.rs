@@ -1,6 +1,7 @@
 use std::sync::RwLock;
 
 use async_trait::async_trait;
+use chrono::Utc;
 
 use aether_data_contracts::repository::global_models::{
     AdminGlobalModelListQuery, AdminProviderModelListQuery, CreateAdminGlobalModelRecord,
@@ -248,6 +249,7 @@ impl GlobalModelWriteRepository for InMemoryGlobalModelReadRepository {
             .get_admin_global_model_by_id(&record.global_model_id)
             .await?
             .ok_or_else(|| DataLayerError::UnexpectedValue("global model not found".to_string()))?;
+        let now = Utc::now();
 
         let stored = StoredAdminProviderModel::new(
             record.id.clone(),
@@ -265,8 +267,8 @@ impl GlobalModelWriteRepository for InMemoryGlobalModelReadRepository {
             record.is_active,
             record.is_available,
             record.config.clone(),
-            Some(1_711_000_000),
-            Some(1_711_000_000),
+            Some(now),
+            Some(now),
             Some(global_model.name.clone()),
             Some(global_model.display_name.clone()),
             global_model.default_price_per_request,
@@ -312,7 +314,7 @@ impl GlobalModelWriteRepository for InMemoryGlobalModelReadRepository {
         existing.is_active = record.is_active;
         existing.is_available = record.is_available;
         existing.config = record.config.clone();
-        existing.updated_at_unix_secs = Some(1_711_000_100);
+        existing.updated_at = Some(Utc::now());
         existing.global_model_name = Some(global_model.name.clone());
         existing.global_model_display_name = Some(global_model.display_name.clone());
         existing.global_model_default_price_per_request = global_model.default_price_per_request;
@@ -340,6 +342,7 @@ impl GlobalModelWriteRepository for InMemoryGlobalModelReadRepository {
         &self,
         record: &CreateAdminGlobalModelRecord,
     ) -> Result<Option<StoredAdminGlobalModel>, DataLayerError> {
+        let now = Utc::now();
         let stored = StoredAdminGlobalModel::new(
             record.id.clone(),
             record.name.clone(),
@@ -352,8 +355,8 @@ impl GlobalModelWriteRepository for InMemoryGlobalModelReadRepository {
             0,
             0,
             record.usage_count.unwrap_or(0),
-            Some(1_711_000_000),
-            Some(1_711_000_000),
+            Some(now),
+            Some(now),
         )?;
         self.admin_global_model_items
             .write()
@@ -383,7 +386,7 @@ impl GlobalModelWriteRepository for InMemoryGlobalModelReadRepository {
             if let Some(usage_count) = record.usage_count {
                 existing.usage_count = usage_count;
             }
-            existing.updated_at_unix_secs = Some(1_711_000_100);
+            existing.updated_at = Some(Utc::now());
         }
         self.get_admin_global_model_by_id(&record.id).await
     }

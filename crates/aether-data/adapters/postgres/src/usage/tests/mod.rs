@@ -14,6 +14,13 @@ use super::{
     SqlxUsageReadRepository, UsageRoutingSnapshot, UsageSettlementPricingSnapshot,
     SELECT_STALE_PENDING_USAGE_BATCH_SQL,
 };
+fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
+}
+
+fn ts_secs(secs: u64) -> chrono::DateTime<chrono::Utc> {
+    ts(i64::try_from(secs).expect("test instant is in range"))
+}
 use crate::{PostgresPoolConfig, PostgresPoolFactory};
 use aether_data_contracts::repository::usage::{
     BodyEncoding, CapturedBody, UpsertUsageRecord, UsageAuditListQuery, UsageBodyCaptureState,
@@ -109,9 +116,9 @@ fn fast_clear_usage_record(
         } else {
             Some(json!({"provider_service_tier": "priority"}))
         },
-        finalized_at_unix_secs: terminal.then_some(now_unix_secs + 1),
-        created_at_unix_ms: Some(now_unix_secs),
-        updated_at_unix_secs: now_unix_secs + u64::from(terminal),
+        finalized_at: terminal.then_some(ts_secs(now_unix_secs + 1)),
+        created_at: Some(ts_secs(now_unix_secs)),
+        updated_at: ts_secs(now_unix_secs + u64::from(terminal)),
     }
 }
 

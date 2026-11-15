@@ -391,7 +391,7 @@ impl ModelFetchRuntimeState for AppState {
         allowed_models: Option<&Value>,
         last_models_fetch_at_unix_secs: Option<u64>,
         last_models_fetch_error: Option<&str>,
-        updated_at_unix_secs: Option<u64>,
+        updated_at: Option<u64>,
     ) -> Result<(), aether_contracts::ContractError> {
         AppState::update_provider_catalog_key_model_fetch_state(
             self,
@@ -399,7 +399,7 @@ impl ModelFetchRuntimeState for AppState {
             allowed_models,
             last_models_fetch_at_unix_secs,
             last_models_fetch_error,
-            updated_at_unix_secs,
+            updated_at,
         )
         .await
         .map_err(GatewayError::into_contract_error)?;
@@ -412,7 +412,7 @@ impl ModelFetchRuntimeState for AppState {
         allowed_models: Option<&Value>,
         last_models_fetch_at_unix_secs: u64,
         upstream_metadata_updates: &[ProviderCatalogUpstreamMetadataNamespaceUpdate],
-        updated_at_unix_secs: Option<u64>,
+        updated_at: Option<u64>,
     ) -> Result<(), aether_contracts::ContractError> {
         AppState::update_provider_catalog_key_model_fetch_success(
             self,
@@ -420,7 +420,7 @@ impl ModelFetchRuntimeState for AppState {
             allowed_models,
             last_models_fetch_at_unix_secs,
             upstream_metadata_updates,
-            updated_at_unix_secs,
+            updated_at,
         )
         .await
         .map_err(GatewayError::into_contract_error)?;

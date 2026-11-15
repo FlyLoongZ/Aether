@@ -1091,8 +1091,8 @@ fn apply_imported_oauth_key_credentials(
             None => None,
         };
     }
-    record.expires_at_unix_secs = imported_oauth_expiry_after_import(
-        record.expires_at_unix_secs,
+    record.expires_at = imported_oauth_expiry_after_import(
+        record.expires_at,
         raw_key.contains_key("auth_config"),
         normalized_auth_config,
         api_key_supplied,
@@ -1101,7 +1101,7 @@ fn apply_imported_oauth_key_credentials(
     let credential_material_changed = record.encrypted_api_key != previous_encrypted_api_key
         || record.encrypted_auth_config != previous_encrypted_auth_config;
     if credentials_supplied {
-        record.oauth_invalid_at_unix_secs = None;
+        record.oauth_invalid_at = None;
         record.oauth_invalid_reason = None;
     }
     if credential_material_changed {
@@ -1162,6 +1162,13 @@ fn imported_credential_value_present(value: &Value) -> bool {
     }
 }
 
+/// Widens an epoch-seconds value into the stored instant form.
+fn instant_from_unix_secs(unix_secs: u64) -> Option<chrono::DateTime<chrono::Utc>> {
+    i64::try_from(unix_secs)
+        .ok()
+        .and_then(|secs| chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0))
+}
+
 fn imported_oauth_expires_at_unix_secs(normalized_auth_config: Option<&Value>) -> Option<u64> {
     let object = normalized_auth_config?.as_object()?;
     for field in ["expires_at", "expiresAt", "expiry", "exp"] {
@@ -1186,13 +1193,13 @@ fn imported_oauth_expires_at_unix_secs(normalized_auth_config: Option<&Value>) -
 }
 
 fn imported_oauth_expiry_after_import(
-    current: Option<u64>,
+    current: Option<chrono::DateTime<chrono::Utc>>,
     auth_config_present: bool,
     normalized_auth_config: Option<&Value>,
     api_key_supplied: bool,
-) -> Option<u64> {
+) -> Option<chrono::DateTime<chrono::Utc>> {
     if auth_config_present {
-        imported_oauth_expires_at_unix_secs(normalized_auth_config)
+        imported_oauth_expires_at_unix_secs(normalized_auth_config).and_then(instant_from_unix_secs)
     } else if api_key_supplied {
         None
     } else {
@@ -1526,7 +1533,7 @@ struct ImportedWalletTarget {
     total_consumed: f64,
     total_refunded: f64,
     total_adjusted: f64,
-    updated_at_unix_secs: Option<u64>,
+    updated_at: Option<u64>,
 }
 
 #[derive(Debug, Clone)]
@@ -2043,9 +2050,6 @@ fn validate_imported_usage_aggregate_storage(
                 cache_read_tokens,
             ]
         );
-        if let Some(value) = row.aggregated_at_unix_secs {
-            validate_imported_timestamp(value, &format!("{prefix}.aggregated_at_unix_secs"))?;
-        }
         validate_imported_decimal_storage(row.total_cost, &format!("{prefix}.total_cost"))?;
         validate_imported_decimal_storage(
             row.actual_total_cost,
@@ -2149,6 +2153,14 @@ fn insert_imported_id_mapping(
     }
     mappings.insert(source_id, target_id);
     Ok(())
+}
+
+/// Lift an imported epoch-second instant (the export's `updated_at` format)
+/// back into the instant the wallet row stores.
+fn imported_instant_from_unix_secs(unix_secs: u64) -> chrono::DateTime<chrono::Utc> {
+    let seconds = i64::try_from(unix_secs).unwrap_or(i64::MAX);
+    chrono::DateTime::<chrono::Utc>::from_timestamp(seconds, 0)
+        .unwrap_or(chrono::DateTime::<chrono::Utc>::MAX_UTC)
 }
 
 fn imported_export_day_unix_secs(exported_at: Option<&Value>) -> u64 {
@@ -2448,7 +2460,7 @@ fn normalize_imported_wallet_target(
         "wallet.total_adjusted",
     )?
     .unwrap_or(gift_balance);
-    let updated_at_unix_secs = imported_rfc3339_to_unix_secs(
+    let updated_at = imported_rfc3339_to_unix_secs(
         wallet.and_then(|map| map.get("updated_at")),
         "wallet.updated_at",
     )?;
@@ -2474,7 +2486,7 @@ fn normalize_imported_wallet_target(
         total_consumed,
         total_refunded,
         total_adjusted,
-        updated_at_unix_secs,
+        updated_at,
     })
 }
 
@@ -5594,10 +5606,7 @@ impl<'a> AdminAppState<'a> {
                     if let Some(mut retired) = retired {
                         if retired.is_active {
                             retired.is_active = false;
-                            retired.updated_at_unix_secs = SystemTime::now()
-                                .duration_since(UNIX_EPOCH)
-                                .ok()
-                                .map(|duration| duration.as_secs());
+                            retired.updated_at = Some(chrono::Utc::now());
                             let Some(_) = self.update_provider_catalog_endpoint(&retired).await?
                             else {
                                 return Ok(Err(invalid_request(format!(
@@ -5703,10 +5712,7 @@ impl<'a> AdminAppState<'a> {
                             updated.api_format = normalized_signature.to_string();
                             updated.api_family = Some(api_family.to_string());
                             updated.endpoint_kind = Some(endpoint_kind.to_string());
-                            updated.updated_at_unix_secs = SystemTime::now()
-                                .duration_since(UNIX_EPOCH)
-                                .ok()
-                                .map(|duration| duration.as_secs());
+                            updated.updated_at = Some(chrono::Utc::now());
                             let Some(persisted) =
                                 self.update_provider_catalog_endpoint(&updated).await?
                             else {
@@ -5965,7 +5971,7 @@ impl<'a> AdminAppState<'a> {
                                     .set_provider_catalog_key_learned_rpm_limit(
                                         &updated.id,
                                         updated.learned_rpm_limit,
-                                        updated.updated_at_unix_secs,
+                                        updated.updated_at,
                                     )
                                     .await?
                                 else {
@@ -8191,7 +8197,7 @@ impl<'a> AdminAppState<'a> {
                     wallet_target.total_consumed,
                     wallet_target.total_refunded,
                     wallet_target.total_adjusted,
-                    wallet_target.updated_at_unix_secs,
+                    wallet_target.updated_at,
                 )
                 .await?
             }
@@ -8207,7 +8213,7 @@ impl<'a> AdminAppState<'a> {
                     wallet_target.total_consumed,
                     wallet_target.total_refunded,
                     wallet_target.total_adjusted,
-                    wallet_target.updated_at_unix_secs,
+                    wallet_target.updated_at,
                 )
                 .await?
             }
@@ -8240,8 +8246,13 @@ impl<'a> AdminAppState<'a> {
             && amount_matches(snapshot.total_refunded, target.total_refunded)
             && amount_matches(snapshot.total_adjusted, target.total_adjusted)
             && target
-                .updated_at_unix_secs
-                .is_none_or(|expected| snapshot.updated_at_unix_secs == expected)
+                .updated_at
+                // The export writes `updated_at` as an RFC 3339 string and the
+                // import parses it back to whole seconds, so the freshly written
+                // row lands on exactly this instant.
+                .is_none_or(|expected| {
+                    snapshot.updated_at == imported_instant_from_unix_secs(expected)
+                })
     }
 
     fn resolve_imported_system_user_api_key_material(

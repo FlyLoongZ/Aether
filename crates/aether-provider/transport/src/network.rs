@@ -1,3 +1,4 @@
+use aether_contracts::handler_values::json_string;
 use aether_contracts::{
     ExecutionTimeouts, ProxySnapshot, ResolvedTransportProfile, TRANSPORT_BACKEND_REQWEST_RUSTLS,
     TRANSPORT_HTTP_MODE_AUTO, TRANSPORT_POOL_SCOPE_KEY,
@@ -257,13 +258,9 @@ fn proxy_snapshot_from_value(value: &Value) -> Option<ProxySnapshot> {
     })
 }
 
+/// Convenience wrapper over [`json_string`] that also performs the `object.get(key)` step.
 fn json_string_field(object: &Map<String, Value>, key: &str) -> Option<String> {
-    object
-        .get(key)
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .map(ToOwned::to_owned)
+    json_string(object.get(key))
 }
 
 fn json_proxy_credential_field<'a>(object: &'a Map<String, Value>, key: &str) -> Option<&'a str> {

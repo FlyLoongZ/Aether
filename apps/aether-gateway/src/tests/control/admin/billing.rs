@@ -7,6 +7,7 @@ use axum::{extract::Request, Router};
 use http::StatusCode;
 use serde_json::json;
 
+use super::super::helpers::ts;
 use super::super::{build_router_with_state, start_server, AppState};
 use crate::data::GatewayDataState;
 
@@ -65,11 +66,11 @@ async fn user_account_history_http_filters_wallet_and_plan_history() {
             10.0,
             3.0,
             1.5,
-            1_710_000_000,
+            ts(1_710_000_000),
         )
         .expect("wallet should build")
     });
-    let now = chrono::Utc::now().timestamp().max(0) as u64;
+    let now = chrono::Utc::now();
     let entitlements = [
         ("current", "user-1", "active"),
         ("revoked", "user-1", "revoked"),
@@ -81,11 +82,11 @@ async fn user_account_history_http_filters_wallet_and_plan_history() {
         plan_id: "plan-1".to_string(),
         payment_order_id: format!("order-{id}"),
         status: status.to_string(),
-        starts_at_unix_secs: now - 60,
-        expires_at_unix_secs: now + 3600,
+        starts_at: now - chrono::Duration::minutes(1),
+        expires_at: now + chrono::Duration::hours(1),
         entitlements_snapshot: json!([]),
-        created_at_unix_secs: now - 60,
-        updated_at_unix_secs: now,
+        created_at: now - chrono::Duration::minutes(1),
+        updated_at: now,
     });
     let state = AppState::new().unwrap().with_data_state_for_tests(
         GatewayDataState::with_user_billing_and_wallet_for_tests(
@@ -364,8 +365,8 @@ async fn gateway_handles_admin_billing_rule_routes_locally_with_trusted_admin_pr
                         "input_tokens": { "source": "dimension", "dimension": "input_tokens" }
                     }),
                     is_enabled: true,
-                    created_at_unix_ms: 1_710_000_000,
-                    updated_at_unix_secs: 1_710_000_100,
+                    created_at: ts(1_710_000_000),
+                    updated_at: ts(1_710_000_100),
                 },
                 crate::AdminBillingRuleRecord {
                     id: "rule-2".to_string(),
@@ -379,8 +380,8 @@ async fn gateway_handles_admin_billing_rule_routes_locally_with_trusted_admin_pr
                         "images": { "source": "dimension", "dimension": "image_count" }
                     }),
                     is_enabled: false,
-                    created_at_unix_ms: 1_710_000_000,
-                    updated_at_unix_secs: 1_710_000_050,
+                    created_at: ts(1_710_000_000),
+                    updated_at: ts(1_710_000_050),
                 },
             ]),
     );
@@ -594,8 +595,8 @@ async fn gateway_handles_admin_billing_collector_routes_locally_with_trusted_adm
                     default_value: None,
                     priority: 10,
                     is_enabled: true,
-                    created_at_unix_ms: 1_710_000_000,
-                    updated_at_unix_secs: 1_710_000_100,
+                    created_at: ts(1_710_000_000),
+                    updated_at: ts(1_710_000_100),
                 },
                 crate::AdminBillingCollectorRecord {
                     id: "collector-2".to_string(),
@@ -609,8 +610,8 @@ async fn gateway_handles_admin_billing_collector_routes_locally_with_trusted_adm
                     default_value: Some("1".to_string()),
                     priority: 5,
                     is_enabled: false,
-                    created_at_unix_ms: 1_710_000_000,
-                    updated_at_unix_secs: 1_710_000_050,
+                    created_at: ts(1_710_000_000),
+                    updated_at: ts(1_710_000_050),
                 },
             ]),
     );

@@ -41,7 +41,7 @@ impl AuditLogWriteRepository for InMemoryAuditLogWriteRepository {
             status_code: log.status_code,
             error_message: log.error_message,
             metadata: log.metadata,
-            created_at_unix_secs: log.created_at_unix_secs,
+            created_at: log.created_at,
         });
         Ok(())
     }
@@ -51,6 +51,11 @@ impl AuditLogWriteRepository for InMemoryAuditLogWriteRepository {
 mod tests {
     use super::InMemoryAuditLogWriteRepository;
     use aether_data_contracts::repository::audit::{AuditLogWriteRepository, NewAdminAuditLog};
+    use chrono::{DateTime, Utc};
+
+    fn ts(secs: i64) -> DateTime<Utc> {
+        DateTime::<Utc>::from_timestamp(secs, 0).expect("test instant should be representable")
+    }
 
     fn event(id: &str) -> NewAdminAuditLog {
         NewAdminAuditLog {
@@ -63,7 +68,7 @@ mod tests {
             status_code: Some(200),
             error_message: None,
             metadata: None,
-            created_at_unix_secs: 1_710_000_000,
+            created_at: ts(1_710_000_000),
         }
     }
 

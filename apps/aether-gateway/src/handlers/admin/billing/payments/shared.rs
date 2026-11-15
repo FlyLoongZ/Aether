@@ -1,8 +1,8 @@
 use crate::handlers::admin::request::AdminRequestContext;
-use crate::handlers::admin::shared::{query_param_value, unix_secs_to_rfc3339};
+use crate::handlers::admin::shared::query_param_value;
 use crate::handlers::shared::normalize_payment_currency;
 use crate::GatewayAdminPaymentCallbackView;
-use aether_data_contracts::repository::wallet::stored_timestamp_unix_secs;
+use aether_contracts::{rfc3339_utc, rfc3339_utc_opt};
 use axum::{
     body::Body,
     http,
@@ -200,10 +200,9 @@ pub(super) fn admin_payment_operator_id(
 
 pub(super) fn admin_payment_effective_status(
     status: &str,
-    expires_at_unix_secs: Option<u64>,
+    expires_at: Option<chrono::DateTime<chrono::Utc>>,
 ) -> String {
-    let now_unix_secs = chrono::Utc::now().timestamp().max(0) as u64;
-    if status == "pending" && expires_at_unix_secs.is_some_and(|value| value <= now_unix_secs) {
+    if status == "pending" && expires_at.is_some_and(|value| value <= chrono::Utc::now()) {
         "expired".to_string()
     } else {
         status.to_string()
@@ -399,11 +398,11 @@ pub(super) fn build_admin_payment_order_payload(
         "gateway_order_id": record.gateway_order_id,
         "gateway_response": admin_payment_gateway_response_projection(record.gateway_response.as_ref()),
         "has_gateway_response": record.gateway_response.is_some(),
-        "status": admin_payment_effective_status(&record.status, record.expires_at_unix_secs),
-        "created_at": unix_secs_to_rfc3339(stored_timestamp_unix_secs(record.created_at_unix_ms)),
-        "paid_at": record.paid_at_unix_secs.and_then(unix_secs_to_rfc3339),
-        "credited_at": record.credited_at_unix_secs.and_then(unix_secs_to_rfc3339),
-        "expires_at": record.expires_at_unix_secs.and_then(unix_secs_to_rfc3339),
+        "status": admin_payment_effective_status(&record.status, record.expires_at),
+        "created_at": rfc3339_utc(record.created_at),
+        "paid_at": rfc3339_utc_opt(record.paid_at),
+        "credited_at": rfc3339_utc_opt(record.credited_at),
+        "expires_at": rfc3339_utc_opt(record.expires_at),
     })
 }
 
@@ -425,13 +424,17 @@ pub(super) fn build_admin_payment_callback_payload_from_record(
         "payload_summary": admin_payment_payload_summary(record.payload.as_ref()),
         "error_message": admin_payment_callback_error_projection(record.error_message.as_deref()),
         "has_error_message": record.error_message.is_some(),
-        "created_at": unix_secs_to_rfc3339(stored_timestamp_unix_secs(record.created_at_unix_ms)),
-        "processed_at": record.processed_at_unix_secs.and_then(unix_secs_to_rfc3339),
+        "created_at": rfc3339_utc(record.created_at),
+        "processed_at": rfc3339_utc_opt(record.processed_at),
     })
 }
 
 #[cfg(test)]
 mod tests {
+    fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+        chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
+    }
+
     use super::{
         build_admin_payment_callback_payload_from_record, build_admin_payment_order_payload,
         prepare_admin_payment_gateway_response_for_storage,
@@ -463,10 +466,10 @@ mod tests {
                 "payment_params": {"sign": "signed-secret"},
                 "customer_email": "payer@example.com"
             })),
-            created_at_unix_ms: 1,
-            paid_at_unix_secs: None,
-            credited_at_unix_secs: None,
-            expires_at_unix_secs: None,
+            created_at: ts(1),
+            paid_at: None,
+            credited_at: None,
+            expires_at: None,
         };
 
         let payload = build_admin_payment_order_payload(&record);
@@ -508,10 +511,10 @@ mod tests {
             gateway_order_id: Some("pi_1".to_string()),
             status: "pending".to_string(),
             gateway_response: None,
-            created_at_unix_ms: 1,
-            paid_at_unix_secs: None,
-            credited_at_unix_secs: None,
-            expires_at_unix_secs: None,
+            created_at: ts(1),
+            paid_at: None,
+            credited_at: None,
+            expires_at: None,
         };
         record.gateway_response = Some(json!({
             "gateway": {"client_secret": "secret-in-nested-object"},
@@ -568,8 +571,8 @@ mod tests {
                 "data": {"object": {"client_secret": "secret", "customer_email": "payer@example.com"}}
             })),
             error_message: None,
-            created_at_unix_ms: 1,
-            processed_at_unix_secs: Some(1),
+            created_at: ts(1),
+            processed_at: Some(ts(1)),
         };
 
         let payload = build_admin_payment_callback_payload_from_record(&record);
@@ -600,8 +603,8 @@ mod tests {
             status: "failed".to_string(),
             payload: None,
             error_message: Some("upstream rejected sk_live_secret_value".to_string()),
-            created_at_unix_ms: 1,
-            processed_at_unix_secs: Some(1),
+            created_at: ts(1),
+            processed_at: Some(ts(1)),
         };
 
         let payload = build_admin_payment_callback_payload_from_record(&record);

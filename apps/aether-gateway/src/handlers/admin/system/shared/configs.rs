@@ -185,7 +185,7 @@ pub(crate) async fn apply_admin_system_config_update(
             normalized_key,
             value,
             description,
-            Some(chrono::Utc::now().timestamp().max(0) as u64),
+            Some(chrono::Utc::now()),
         )));
     }
 
@@ -270,7 +270,7 @@ pub(crate) async fn apply_admin_system_config_update(
         updated.key,
         display_value,
         updated.description,
-        updated.updated_at_unix_secs,
+        updated.updated_at,
     )))
 }
 

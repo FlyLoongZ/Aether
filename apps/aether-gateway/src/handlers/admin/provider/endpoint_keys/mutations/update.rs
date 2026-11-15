@@ -111,7 +111,7 @@ pub(super) async fn maybe_handle(
             .set_provider_catalog_key_learned_rpm_limit(
                 &key_id,
                 updated_record.learned_rpm_limit,
-                updated_record.updated_at_unix_secs,
+                updated_record.updated_at,
             )
             .await?
         else {

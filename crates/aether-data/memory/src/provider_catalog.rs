@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, RwLock};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 use serde_json::{json, Map, Value};
 
 use aether_data_contracts::repository::provider_catalog::{
@@ -79,7 +79,7 @@ impl InMemoryProviderCatalogReadRepository {
         &self,
         key_id: &str,
         delta: &ProviderApiKeyUsageDelta,
-        recomputed_last_used_at_unix_secs: Option<u64>,
+        recomputed_last_used_at: Option<DateTime<Utc>>,
     ) {
         let mut index = self
             .index
@@ -108,16 +108,16 @@ impl InMemoryProviderCatalogReadRepository {
             delta.total_response_time_ms,
         ));
 
-        if let Some(candidate) = delta.candidate_last_used_at_unix_secs {
-            key.last_used_at_unix_secs = Some(
-                key.last_used_at_unix_secs
+        if let Some(candidate) = delta.candidate_last_used_at {
+            key.last_used_at = Some(
+                key.last_used_at
                     .map(|existing| existing.max(candidate))
                     .unwrap_or(candidate),
             );
-        } else if delta.removed_last_used_at_unix_secs.is_some()
-            && key.last_used_at_unix_secs == delta.removed_last_used_at_unix_secs
+        } else if delta.removed_last_used_at.is_some()
+            && key.last_used_at == delta.removed_last_used_at
         {
-            key.last_used_at_unix_secs = recomputed_last_used_at_unix_secs;
+            key.last_used_at = recomputed_last_used_at;
         }
 
         apply_codex_window_usage_stats_delta(&mut key.status_snapshot, delta);
@@ -138,7 +138,7 @@ impl InMemoryProviderCatalogReadRepository {
             key.total_tokens = 0;
             key.total_cost_usd = 0.0;
             key.total_response_time_ms = Some(0);
-            key.last_used_at_unix_secs = None;
+            key.last_used_at = None;
         }
 
         for (key_id, contribution) in contributions {
@@ -152,7 +152,7 @@ impl InMemoryProviderCatalogReadRepository {
             key.total_cost_usd = contribution.total_cost_usd.max(0.0);
             key.total_response_time_ms =
                 Some(clamp_i64_to_u64(contribution.total_response_time_ms));
-            key.last_used_at_unix_secs = contribution.last_used_at_unix_secs;
+            key.last_used_at = contribution.last_used_at;
         }
     }
 }
@@ -243,7 +243,10 @@ fn apply_f64_delta_to_json_cost(current: f64, delta: f64) -> f64 {
     (current + delta).max(0.0)
 }
 
-fn codex_window_matches_usage_time(window: &Map<String, Value>, usage_created_at: u64) -> bool {
+fn codex_window_matches_usage_time(
+    window: &Map<String, Value>,
+    usage_created_at: DateTime<Utc>,
+) -> bool {
     let code = window
         .get("code")
         .and_then(Value::as_str)
@@ -253,7 +256,7 @@ fn codex_window_matches_usage_time(window: &Map<String, Value>, usage_created_at
         return false;
     }
 
-    let Some(reset_at) = json_u64(window.get("reset_at")) else {
+    let Some(reset_at) = json_u64(window.get("reset_at")).and_then(instant_from_unix_secs) else {
         return false;
     };
     let Some(window_minutes) =
@@ -261,13 +264,19 @@ fn codex_window_matches_usage_time(window: &Map<String, Value>, usage_created_at
     else {
         return false;
     };
-    let Some(window_seconds) = window_minutes.checked_mul(60) else {
+    let Some(window_seconds) = window_minutes
+        .checked_mul(60)
+        .and_then(|seconds| i64::try_from(seconds).ok())
+        .and_then(chrono::Duration::try_seconds)
+    else {
         return false;
     };
-    let Some(window_start) = reset_at.checked_sub(window_seconds) else {
+    let Some(window_start) = reset_at.checked_sub_signed(window_seconds) else {
         return false;
     };
-    let usage_reset_at = json_u64(window.get("usage_reset_at")).unwrap_or(0);
+    let usage_reset_at = json_u64(window.get("usage_reset_at"))
+        .and_then(instant_from_unix_secs)
+        .unwrap_or(DateTime::<Utc>::UNIX_EPOCH);
     let start = window_start.max(usage_reset_at);
     usage_created_at >= start && usage_created_at < reset_at
 }
@@ -276,7 +285,7 @@ fn apply_codex_window_usage_stats_delta(
     status_snapshot: &mut Option<Value>,
     delta: &ProviderApiKeyUsageDelta,
 ) {
-    let Some(usage_created_at) = delta.usage_created_at_unix_secs else {
+    let Some(usage_created_at) = delta.usage_created_at else {
         return;
     };
     if delta.request_count == 0 && delta.total_tokens == 0 && delta.total_cost_usd == 0.0 {
@@ -523,7 +532,7 @@ impl ProviderCatalogWriteRepository for InMemoryProviderCatalogReadRepository {
             return Ok(false);
         }
         provider.config = update.config.clone();
-        provider.updated_at_unix_secs = Some(current_unix_secs());
+        provider.updated_at = Some(Utc::now());
         Ok(true)
     }
 
@@ -542,7 +551,7 @@ impl ProviderCatalogWriteRepository for InMemoryProviderCatalogReadRepository {
             return Ok(false);
         }
         provider.proxy = update.proxy.clone();
-        provider.updated_at_unix_secs = Some(current_unix_secs());
+        provider.updated_at = Some(Utc::now());
         Ok(true)
     }
 
@@ -611,7 +620,7 @@ impl ProviderCatalogWriteRepository for InMemoryProviderCatalogReadRepository {
             return Ok(false);
         }
         endpoint.proxy = update.proxy.clone();
-        endpoint.updated_at_unix_secs = Some(current_unix_secs());
+        endpoint.updated_at = Some(Utc::now());
         Ok(true)
     }
 
@@ -674,7 +683,7 @@ impl ProviderCatalogWriteRepository for InMemoryProviderCatalogReadRepository {
             return Ok(false);
         }
         key.proxy = update.proxy.clone();
-        key.updated_at_unix_secs = Some(current_unix_secs());
+        key.updated_at = Some(Utc::now());
         Ok(true)
     }
 
@@ -780,7 +789,7 @@ impl ProviderCatalogWriteRepository for InMemoryProviderCatalogReadRepository {
         }
         if update.reset_oauth_runtime {
             merged.error_count = Some(0);
-            merged.oauth_invalid_at_unix_secs = None;
+            merged.oauth_invalid_at = None;
             merged.oauth_invalid_reason = None;
             if let Some(status_snapshot) = merged
                 .status_snapshot
@@ -834,7 +843,7 @@ impl ProviderCatalogWriteRepository for InMemoryProviderCatalogReadRepository {
         &self,
         key_id: &str,
         upstream_metadata: Option<&serde_json::Value>,
-        updated_at_unix_secs: Option<u64>,
+        updated_at: Option<u64>,
     ) -> Result<bool, DataLayerError> {
         let mut index = self
             .index
@@ -845,7 +854,7 @@ impl ProviderCatalogWriteRepository for InMemoryProviderCatalogReadRepository {
         };
 
         key.upstream_metadata = upstream_metadata.cloned();
-        key.updated_at_unix_secs = Some(updated_at_unix_secs.unwrap_or_else(current_unix_secs));
+        key.updated_at = Some(updated_at_from_unix_secs(updated_at));
         Ok(true)
     }
 
@@ -854,7 +863,7 @@ impl ProviderCatalogWriteRepository for InMemoryProviderCatalogReadRepository {
         key_id: &str,
         namespace: &str,
         value: &serde_json::Value,
-        updated_at_unix_secs: Option<u64>,
+        updated_at: Option<u64>,
     ) -> Result<bool, DataLayerError> {
         if namespace.trim().is_empty() {
             return Err(DataLayerError::InvalidInput(
@@ -877,7 +886,7 @@ impl ProviderCatalogWriteRepository for InMemoryProviderCatalogReadRepository {
             ));
         };
         metadata.insert(namespace.to_string(), value.clone());
-        key.updated_at_unix_secs = Some(updated_at_unix_secs.unwrap_or_else(current_unix_secs));
+        key.updated_at = Some(updated_at_from_unix_secs(updated_at));
         Ok(true)
     }
 
@@ -887,7 +896,7 @@ impl ProviderCatalogWriteRepository for InMemoryProviderCatalogReadRepository {
         allowed_models: Option<&serde_json::Value>,
         last_models_fetch_at_unix_secs: Option<u64>,
         last_models_fetch_error: Option<&str>,
-        updated_at_unix_secs: Option<u64>,
+        updated_at: Option<u64>,
     ) -> Result<bool, DataLayerError> {
         let mut index = self
             .index
@@ -897,9 +906,9 @@ impl ProviderCatalogWriteRepository for InMemoryProviderCatalogReadRepository {
             return Ok(false);
         };
         key.allowed_models = allowed_models.cloned();
-        key.last_models_fetch_at_unix_secs = last_models_fetch_at_unix_secs;
+        key.last_models_fetch_at = last_models_fetch_at_unix_secs.and_then(instant_from_unix_secs);
         key.last_models_fetch_error = last_models_fetch_error.map(str::to_string);
-        key.updated_at_unix_secs = Some(updated_at_unix_secs.unwrap_or_else(current_unix_secs));
+        key.updated_at = Some(updated_at_from_unix_secs(updated_at));
         Ok(true)
     }
 
@@ -909,7 +918,7 @@ impl ProviderCatalogWriteRepository for InMemoryProviderCatalogReadRepository {
         allowed_models: Option<&serde_json::Value>,
         last_models_fetch_at_unix_secs: u64,
         upstream_metadata_updates: &[ProviderCatalogUpstreamMetadataNamespaceUpdate],
-        updated_at_unix_secs: Option<u64>,
+        updated_at: Option<u64>,
     ) -> Result<bool, DataLayerError> {
         if upstream_metadata_updates
             .iter()
@@ -938,9 +947,9 @@ impl ProviderCatalogWriteRepository for InMemoryProviderCatalogReadRepository {
         }
 
         key.allowed_models = allowed_models.cloned();
-        key.last_models_fetch_at_unix_secs = Some(last_models_fetch_at_unix_secs);
+        key.last_models_fetch_at = instant_from_unix_secs(last_models_fetch_at_unix_secs);
         key.last_models_fetch_error = None;
-        key.updated_at_unix_secs = Some(updated_at_unix_secs.unwrap_or_else(current_unix_secs));
+        key.updated_at = Some(updated_at_from_unix_secs(updated_at));
         if !upstream_metadata_updates.is_empty() {
             let metadata = key
                 .upstream_metadata
@@ -1033,9 +1042,9 @@ impl ProviderCatalogWriteRepository for InMemoryProviderCatalogReadRepository {
             return Ok(false);
         };
 
-        key.oauth_invalid_at_unix_secs = None;
+        key.oauth_invalid_at = None;
         key.oauth_invalid_reason = None;
-        key.updated_at_unix_secs = Some(current_unix_secs());
+        key.updated_at = Some(Utc::now());
         Ok(true)
     }
 
@@ -1044,7 +1053,7 @@ impl ProviderCatalogWriteRepository for InMemoryProviderCatalogReadRepository {
         key_id: &str,
         oauth_invalid_at_unix_secs: Option<u64>,
         oauth_invalid_reason: Option<&str>,
-        updated_at_unix_secs: Option<u64>,
+        updated_at: Option<u64>,
     ) -> Result<bool, DataLayerError> {
         let mut index = self
             .index
@@ -1054,9 +1063,9 @@ impl ProviderCatalogWriteRepository for InMemoryProviderCatalogReadRepository {
             return Ok(false);
         };
 
-        key.oauth_invalid_at_unix_secs = oauth_invalid_at_unix_secs;
+        key.oauth_invalid_at = oauth_invalid_at_unix_secs.and_then(instant_from_unix_secs);
         key.oauth_invalid_reason = oauth_invalid_reason.map(ToOwned::to_owned);
-        key.updated_at_unix_secs = Some(updated_at_unix_secs.unwrap_or_else(current_unix_secs));
+        key.updated_at = Some(updated_at_from_unix_secs(updated_at));
         Ok(true)
     }
 
@@ -1191,10 +1200,10 @@ impl ProviderCatalogWriteRepository for InMemoryProviderCatalogReadRepository {
             key.encrypted_api_key = Some(encrypted_api_key.clone());
         }
         key.encrypted_auth_config = Some(update.encrypted_auth_config.clone());
-        if let Some(expires_at_unix_secs) = update.expires_at_unix_secs_update {
-            key.expires_at_unix_secs = expires_at_unix_secs;
+        if let Some(expires_at) = update.expires_at_update {
+            key.expires_at = expires_at;
         }
-        key.oauth_invalid_at_unix_secs = update.oauth_invalid_at_unix_secs;
+        key.oauth_invalid_at = update.oauth_invalid_at;
         key.oauth_invalid_reason = update.oauth_invalid_reason.clone();
         if update.reset_error_count {
             key.error_count = Some(0);
@@ -1203,11 +1212,7 @@ impl ProviderCatalogWriteRepository for InMemoryProviderCatalogReadRepository {
             key.upstream_metadata = Some(upstream_metadata);
         }
         key.status_snapshot = Some(status_snapshot);
-        key.updated_at_unix_secs = Some(
-            update
-                .updated_at_unix_secs
-                .unwrap_or_else(current_unix_secs),
-        );
+        key.updated_at = Some(update.updated_at.unwrap_or_else(Utc::now));
         Ok(true)
     }
 
@@ -1229,7 +1234,7 @@ impl ProviderCatalogWriteRepository for InMemoryProviderCatalogReadRepository {
         key.is_active = is_active;
         key.health_by_format = health_by_format.cloned();
         key.circuit_breaker_by_format = circuit_breaker_by_format.cloned();
-        key.updated_at_unix_secs = Some(current_unix_secs());
+        key.updated_at = Some(Utc::now());
         Ok(true)
     }
 
@@ -1243,7 +1248,7 @@ impl ProviderCatalogWriteRepository for InMemoryProviderCatalogReadRepository {
         };
 
         key.error_count = Some(0);
-        key.updated_at_unix_secs = Some(current_unix_secs());
+        key.updated_at = Some(Utc::now());
         Ok(true)
     }
 
@@ -1281,19 +1286,15 @@ impl ProviderCatalogWriteRepository for InMemoryProviderCatalogReadRepository {
         key.learned_rpm_limit = next.learned_rpm_limit;
         key.concurrent_429_count = next.concurrent_429_count;
         key.rpm_429_count = next.rpm_429_count;
-        key.last_429_at_unix_secs = next.last_429_at_unix_secs;
+        key.last_429_at = next.last_429_at;
         key.last_429_type.clone_from(&next.last_429_type);
         key.adjustment_history.clone_from(&next.adjustment_history);
         key.utilization_samples
             .clone_from(&next.utilization_samples);
-        key.last_probe_increase_at_unix_secs = next.last_probe_increase_at_unix_secs;
+        key.last_probe_increase_at = next.last_probe_increase_at;
         key.last_rpm_peak = next.last_rpm_peak;
         key.status_snapshot = Some(Value::Object(merge_json_objects(status_snapshot, patch)));
-        key.updated_at_unix_secs = Some(
-            update
-                .updated_at_unix_secs
-                .unwrap_or_else(current_unix_secs),
-        );
+        key.updated_at = Some(update.updated_at.unwrap_or_else(Utc::now));
         Ok(true)
     }
 
@@ -1355,11 +1356,7 @@ impl ProviderCatalogWriteRepository for InMemoryProviderCatalogReadRepository {
             status_snapshot,
             status_patch,
         )));
-        key.updated_at_unix_secs = Some(
-            update
-                .updated_at_unix_secs
-                .unwrap_or_else(current_unix_secs),
-        );
+        key.updated_at = Some(update.updated_at.unwrap_or_else(Utc::now));
         Ok(true)
     }
 
@@ -1393,11 +1390,7 @@ impl ProviderCatalogWriteRepository for InMemoryProviderCatalogReadRepository {
             "provider catalog status snapshot",
         )?;
         key.status_snapshot = Some(Value::Object(merge_json_objects(status_snapshot, patch)));
-        key.updated_at_unix_secs = Some(
-            update
-                .updated_at_unix_secs
-                .unwrap_or_else(current_unix_secs),
-        );
+        key.updated_at = Some(update.updated_at.unwrap_or_else(Utc::now));
         Ok(true)
     }
 
@@ -1429,17 +1422,27 @@ impl ProviderCatalogWriteRepository for InMemoryProviderCatalogReadRepository {
         key.health_by_format.clone_from(&update.health_by_format);
         key.circuit_breaker_by_format
             .clone_from(&update.circuit_breaker_by_format);
-        key.updated_at_unix_secs = Some(current_unix_secs());
+        key.updated_at = Some(Utc::now());
         Ok(true)
     }
 }
 
-fn current_unix_secs() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .ok()
-        .map(|duration| duration.as_secs())
-        .unwrap_or(0)
+/// Widens a caller-supplied epoch-seconds instant into the typed stored form.
+///
+/// `None` when the value falls outside `DateTime<Utc>`'s calendar range, which
+/// keeps an unrepresentable caller value out of the stored row instead of
+/// truncating it.
+fn instant_from_unix_secs(unix_secs: u64) -> Option<DateTime<Utc>> {
+    DateTime::<Utc>::from_timestamp(i64::try_from(unix_secs).ok()?, 0)
+}
+
+/// [`instant_from_unix_secs`] with the repository's `NOW()` fallback: a missing
+/// or unrepresentable caller value stores the current instant, matching
+/// `COALESCE($n, NOW())` in the Postgres adapter.
+fn updated_at_from_unix_secs(unix_secs: Option<u64>) -> DateTime<Utc> {
+    unix_secs
+        .and_then(instant_from_unix_secs)
+        .unwrap_or_else(Utc::now)
 }
 
 fn merge_admin_key_update(
@@ -1453,7 +1456,7 @@ fn merge_admin_key_update(
     merged.learned_rpm_limit = stored.learned_rpm_limit;
     merged.concurrent_429_count = stored.concurrent_429_count;
     merged.rpm_429_count = stored.rpm_429_count;
-    merged.last_429_at_unix_secs = stored.last_429_at_unix_secs;
+    merged.last_429_at = stored.last_429_at;
     merged.last_429_type.clone_from(&stored.last_429_type);
     merged
         .adjustment_history
@@ -1461,16 +1464,16 @@ fn merge_admin_key_update(
     merged
         .utilization_samples
         .clone_from(&stored.utilization_samples);
-    merged.last_probe_increase_at_unix_secs = stored.last_probe_increase_at_unix_secs;
+    merged.last_probe_increase_at = stored.last_probe_increase_at;
     merged.last_rpm_peak = stored.last_rpm_peak;
-    merged.last_models_fetch_at_unix_secs = stored.last_models_fetch_at_unix_secs;
+    merged.last_models_fetch_at = stored.last_models_fetch_at;
     merged
         .last_models_fetch_error
         .clone_from(&stored.last_models_fetch_error);
     merged
         .upstream_metadata
         .clone_from(&stored.upstream_metadata);
-    merged.oauth_invalid_at_unix_secs = stored.oauth_invalid_at_unix_secs;
+    merged.oauth_invalid_at = stored.oauth_invalid_at;
     merged
         .oauth_invalid_reason
         .clone_from(&stored.oauth_invalid_reason);
@@ -1485,8 +1488,8 @@ fn merge_admin_key_update(
     merged.success_count = stored.success_count;
     merged.error_count = stored.error_count;
     merged.total_response_time_ms = stored.total_response_time_ms;
-    merged.last_used_at_unix_secs = stored.last_used_at_unix_secs;
-    merged.created_at_unix_ms = stored.created_at_unix_ms;
+    merged.last_used_at = stored.last_used_at;
+    merged.created_at = stored.created_at;
     merged
 }
 

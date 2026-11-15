@@ -197,8 +197,8 @@ fn gateway_config_payload(
         "refund_enabled": refund_enabled,
         "allow_user_refund": allow_user_refund,
         "config": config,
-        "created_at": record.created_at_unix_secs,
-        "updated_at": record.updated_at_unix_secs,
+        "created_at": aether_contracts::rfc3339_utc(record.created_at),
+        "updated_at": aether_contracts::rfc3339_utc(record.updated_at),
     })
 }
 
@@ -691,6 +691,10 @@ mod tests {
     };
     use crate::handlers::shared::PaymentGatewaySecretBinding;
 
+    fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+        chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
+    }
+
     fn gateway_record(
         endpoint_url: &str,
         merchant_id: &str,
@@ -707,8 +711,8 @@ mod tests {
             usd_exchange_rate: 1.0,
             min_recharge_usd: 1.0,
             channels_json: json!({}),
-            created_at_unix_secs: 1,
-            updated_at_unix_secs: 1,
+            created_at: ts(1),
+            updated_at: ts(1),
         }
     }
 

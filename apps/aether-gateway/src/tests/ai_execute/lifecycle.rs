@@ -43,7 +43,8 @@ async fn build_cancelling_gateway(state: crate::AppState) -> Router {
             aether_data_contracts::repository::routing_profiles::UpdateRoutingGroupRecord {
                 config_json: Some(json!({"default_policy": {"cancel_on_client_disconnect": true}})),
                 version: Some(2),
-                updated_at: 2,
+                updated_at: chrono::DateTime::<chrono::Utc>::UNIX_EPOCH
+                    + chrono::Duration::seconds(2),
                 ..Default::default()
             },
         )
@@ -422,7 +423,7 @@ async fn gateway_settles_stream_attempt_when_client_disconnects_before_first_byt
         cancelled.error_type.as_deref(),
         Some("local_stream_attempt_cancelled")
     );
-    assert!(cancelled.finished_at_unix_ms.is_some());
+    assert!(cancelled.finished_at.is_some());
 
     gateway_handle.abort();
     execution_runtime_handle.abort();
@@ -550,7 +551,7 @@ async fn gateway_returns_error_body_when_prefetch_detects_embedded_stream_error_
         Some("rate_limit_error")
     );
     assert_eq!(failed_candidate.error_message.as_deref(), Some("slow down"));
-    assert!(failed_candidate.finished_at_unix_ms.is_some());
+    assert!(failed_candidate.finished_at.is_some());
     assert_eq!(*public_hits.lock().expect("mutex should lock"), 0);
 
     gateway_handle.abort();

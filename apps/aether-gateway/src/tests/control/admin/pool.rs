@@ -1,8 +1,18 @@
 use std::sync::{Arc, Mutex};
 
+use aether_contracts::UnixSecs;
 use aether_data_contracts::repository::pool_scores::{
     PoolMemberHardState, PoolMemberIdentity, PoolMemberProbeStatus, StoredPoolMemberScore,
 };
+
+fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
+}
+
+fn ts_ms(ms: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp_millis(ms).expect("valid test instant")
+}
+
 use aether_data_contracts::repository::provider_catalog::ProviderCatalogReadRepository;
 use aether_data_contracts::repository::usage::StoredRequestUsageAudit;
 use aether_data_memory::pool_scores::InMemoryPoolMemberScoreRepository;
@@ -71,7 +81,7 @@ fn sample_pool_member_score(provider_id: &str, key_id: &str, score: f64) -> Stor
         hard_state: PoolMemberHardState::Available,
         score_version: 1,
         score_reason: json!({ "weights": { "manual_priority": score } }),
-        last_ranked_at: Some(1_700_000_000),
+        last_ranked_at: Some(ts(1_700_000_000)),
         last_scheduled_at: None,
         last_success_at: None,
         last_failure_at: None,
@@ -81,7 +91,7 @@ fn sample_pool_member_score(provider_id: &str, key_id: &str, score: f64) -> Stor
         last_probe_failure_at: None,
         probe_failure_count: 0,
         probe_status: PoolMemberProbeStatus::Ok,
-        updated_at: 1_700_000_050,
+        updated_at: ts(1_700_000_050),
     }
 }
 
@@ -128,9 +138,9 @@ fn sample_provider_key_usage_row(
         Some(40),
         "completed".to_string(),
         "settled".to_string(),
-        created_at_unix_secs,
-        created_at_unix_secs + 1,
-        Some(created_at_unix_secs + 2),
+        ts(created_at_unix_secs),
+        ts(created_at_unix_secs + 1),
+        Some(ts(created_at_unix_secs + 2)),
     )
     .expect("usage row should build")
 }
@@ -409,17 +419,17 @@ async fn gateway_handles_admin_pool_scores_locally_with_trusted_admin_principal(
             hard_state: PoolMemberHardState::Available,
             score_version: 1,
             score_reason: json!({ "weights": { "manual_priority": 0.3 } }),
-            last_ranked_at: Some(1_700_000_000),
-            last_scheduled_at: Some(1_700_000_010),
-            last_success_at: Some(1_700_000_020),
+            last_ranked_at: Some(ts(1_700_000_000)),
+            last_scheduled_at: Some(ts(1_700_000_010)),
+            last_success_at: Some(ts(1_700_000_020)),
             last_failure_at: None,
             failure_count: 0,
-            last_probe_attempt_at: Some(1_700_000_030),
-            last_probe_success_at: Some(1_700_000_040),
+            last_probe_attempt_at: Some(ts(1_700_000_030)),
+            last_probe_success_at: Some(ts(1_700_000_040)),
             last_probe_failure_at: None,
             probe_failure_count: 0,
             probe_status: PoolMemberProbeStatus::Ok,
-            updated_at: 1_700_000_050,
+            updated_at: ts(1_700_000_050),
         },
     ]));
 
@@ -662,8 +672,8 @@ async fn gateway_pool_list_ignores_usage_rows_and_uses_persisted_key_stats() {
     key.request_count = Some(7);
     key.total_tokens = 1_024;
     key.total_cost_usd = 3.5;
-    key.created_at_unix_ms = Some(1_711_000_000);
-    key.last_used_at_unix_secs = Some(1_711_000_999);
+    key.created_at = Some(ts(1_711_000_000));
+    key.last_used_at = Some(ts(1_711_000_999));
 
     let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
         vec![provider],
@@ -698,11 +708,11 @@ async fn gateway_pool_list_ignores_usage_rows_and_uses_persisted_key_stats() {
     assert_eq!(keys[0]["total_cost_usd"], json!("3.50000000"));
     assert_eq!(
         keys[0]["last_used_at"],
-        json!(crate::handlers::shared::unix_secs_to_rfc3339(1_711_000_999))
+        json!(UnixSecs::new(1_711_000_999).to_rfc3339())
     );
     assert_eq!(
         keys[0]["imported_at"],
-        json!(crate::handlers::shared::unix_secs_to_rfc3339(1_711_000_000))
+        json!(UnixSecs::new(1_711_000_000).to_rfc3339())
     );
 }
 
@@ -772,17 +782,17 @@ async fn gateway_handles_admin_pool_list_keys_locally_with_trusted_admin_princip
             hard_state: PoolMemberHardState::Available,
             score_version: 1,
             score_reason: json!({ "weights": { "manual_priority": 0.3 } }),
-            last_ranked_at: Some(1_700_000_000),
-            last_scheduled_at: Some(1_700_000_010),
-            last_success_at: Some(1_700_000_020),
+            last_ranked_at: Some(ts(1_700_000_000)),
+            last_scheduled_at: Some(ts(1_700_000_010)),
+            last_success_at: Some(ts(1_700_000_020)),
             last_failure_at: None,
             failure_count: 0,
-            last_probe_attempt_at: Some(1_700_000_030),
-            last_probe_success_at: Some(1_700_000_040),
+            last_probe_attempt_at: Some(ts(1_700_000_030)),
+            last_probe_success_at: Some(ts(1_700_000_040)),
             last_probe_failure_at: None,
             probe_failure_count: 0,
             probe_status: PoolMemberProbeStatus::Ok,
-            updated_at: 1_700_000_050,
+            updated_at: ts(1_700_000_050),
         },
     ]));
 
@@ -910,8 +920,8 @@ async fn gateway_sorts_admin_pool_keys_by_imported_and_last_used_time() {
     );
     let mut old_key = sample_key("key-openai-old", "provider-openai", "openai:chat", "sk-old");
     old_key.name = "old".to_string();
-    old_key.created_at_unix_ms = Some(1_711_000_000);
-    old_key.last_used_at_unix_secs = Some(1_711_000_500);
+    old_key.created_at = Some(ts_ms(1_711_000_000));
+    old_key.last_used_at = Some(ts(1_711_000_500));
     let mut fresh_key = sample_key(
         "key-openai-fresh",
         "provider-openai",
@@ -919,8 +929,8 @@ async fn gateway_sorts_admin_pool_keys_by_imported_and_last_used_time() {
         "sk-fresh",
     );
     fresh_key.name = "fresh".to_string();
-    fresh_key.created_at_unix_ms = Some(1_711_002_000);
-    fresh_key.last_used_at_unix_secs = Some(1_711_000_100);
+    fresh_key.created_at = Some(ts_ms(1_711_002_000));
+    fresh_key.last_used_at = Some(ts(1_711_000_100));
     let mut active_key = sample_key(
         "key-openai-active",
         "provider-openai",
@@ -928,8 +938,8 @@ async fn gateway_sorts_admin_pool_keys_by_imported_and_last_used_time() {
         "sk-active",
     );
     active_key.name = "active".to_string();
-    active_key.created_at_unix_ms = Some(1_711_001_000);
-    active_key.last_used_at_unix_secs = Some(1_711_003_000);
+    active_key.created_at = Some(ts_ms(1_711_001_000));
+    active_key.last_used_at = Some(ts(1_711_003_000));
 
     let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
         vec![provider],
@@ -1470,7 +1480,7 @@ async fn gateway_marks_account_blocked_pool_key_in_list_keys_response() {
     key.name = "blocked-codex".to_string();
     key.auth_type = "oauth".to_string();
     key.oauth_invalid_reason = Some("[ACCOUNT_BLOCK] account has been deactivated".to_string());
-    key.oauth_invalid_at_unix_secs = Some(1_700_000_000);
+    key.oauth_invalid_at = Some(ts(1_700_000_000));
 
     let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
         vec![provider],
@@ -1640,7 +1650,7 @@ async fn gateway_handles_admin_pool_list_keys_with_quota_compatibility_fields() 
     );
     key.name = "quota-key".to_string();
     key.auth_type = "oauth".to_string();
-    key.expires_at_unix_secs = Some(1_775_556_730);
+    key.expires_at = Some(ts(1_775_556_730));
     key.encrypted_auth_config = Some(sample_bound_auth_config(
         "provider-antigravity",
         "key-antigravity-a",
@@ -1759,7 +1769,7 @@ async fn gateway_includes_pool_quota_and_compat_fields_in_list_keys_response() {
     );
     key.name = "quota key".to_string();
     key.auth_type = "oauth".to_string();
-    key.expires_at_unix_secs = Some(1_775_556_730);
+    key.expires_at = Some(ts(1_775_556_730));
     key.encrypted_auth_config = Some(sample_bound_auth_config(
         "provider-antigravity",
         "key-antigravity-oauth",

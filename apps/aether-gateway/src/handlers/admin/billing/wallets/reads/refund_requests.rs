@@ -5,9 +5,9 @@ use super::super::shared::{
     ADMIN_WALLETS_API_KEY_REFUND_DETAIL,
 };
 use crate::handlers::admin::request::{AdminAppState, AdminRequestContext};
-use crate::handlers::admin::shared::{query_param_value, unix_secs_to_rfc3339};
+use crate::handlers::admin::shared::query_param_value;
 use crate::GatewayError;
-use aether_data_contracts::repository::wallet::stored_timestamp_unix_secs;
+use aether_contracts::rfc3339_utc_opt;
 use axum::{
     body::Body,
     response::{IntoResponse, Response},
@@ -83,13 +83,10 @@ pub(in super::super) async fn build_admin_wallet_refund_requests_response(
             "requested_by": refund.requested_by,
             "approved_by": refund.approved_by,
             "processed_by": refund.processed_by,
-            "created_at": refund
-                .created_at_unix_ms
-                .map(stored_timestamp_unix_secs)
-                .and_then(unix_secs_to_rfc3339),
-            "updated_at": refund.updated_at_unix_secs.and_then(unix_secs_to_rfc3339),
-            "processed_at": refund.processed_at_unix_secs.and_then(unix_secs_to_rfc3339),
-            "completed_at": refund.completed_at_unix_secs.and_then(unix_secs_to_rfc3339),
+            "created_at": rfc3339_utc_opt(refund.created_at),
+            "updated_at": rfc3339_utc_opt(refund.updated_at),
+            "processed_at": rfc3339_utc_opt(refund.processed_at),
+            "completed_at": rfc3339_utc_opt(refund.completed_at),
         }));
     }
 

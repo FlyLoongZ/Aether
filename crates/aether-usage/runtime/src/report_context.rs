@@ -83,6 +83,7 @@ mod tests {
     use aether_data_contracts::repository::candidates::{
         RequestCandidateStatus, StoredRequestCandidate,
     };
+    use aether_scheduler_core::request_candidate_instant;
     use serde_json::{json, Value};
 
     use super::{
@@ -113,9 +114,9 @@ mod tests {
             concurrent_requests: None,
             extra_data: None,
             required_capabilities: None,
-            created_at_unix_ms: 1,
-            started_at_unix_ms: None,
-            finished_at_unix_ms: None,
+            created_at: request_candidate_instant(1),
+            started_at: None,
+            finished_at: None,
         }
     }
 

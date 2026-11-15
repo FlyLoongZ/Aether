@@ -5,6 +5,7 @@ use super::{
 use crate::handlers::admin::request::{AdminAppState, AdminRequestContext};
 use crate::handlers::admin::shared::attach_admin_audit_response;
 use crate::{GatewayError, GatewayUserSessionView};
+use aether_contracts::rfc3339_utc;
 use axum::{
     body::Body,
     http,
@@ -38,12 +39,13 @@ fn admin_user_session_parts(request_path: &str) -> Option<(String, String)> {
 }
 
 fn format_required_session_datetime_iso8601(session: &GatewayUserSessionView) -> String {
-    session
-        .created_at
-        .or(session.updated_at)
-        .or(session.last_seen_at)
-        .unwrap_or_else(chrono::Utc::now)
-        .to_rfc3339()
+    rfc3339_utc(
+        session
+            .created_at
+            .or(session.updated_at)
+            .or(session.last_seen_at)
+            .unwrap_or_else(chrono::Utc::now),
+    )
 }
 
 pub(super) async fn build_admin_list_user_sessions_response(

@@ -400,6 +400,10 @@ fn secret_error(message: &'static str) -> GatewayError {
 
 #[cfg(test)]
 mod tests {
+    fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+        chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
+    }
+
     use std::sync::{
         atomic::{AtomicBool, Ordering},
         Arc,
@@ -447,7 +451,7 @@ mod tests {
             None,
             true,
         )
-        .with_timestamps(Some(10), Some(20))
+        .with_timestamps(Some(ts(10)), Some(ts(20)))
     }
 
     fn sample_upsert(

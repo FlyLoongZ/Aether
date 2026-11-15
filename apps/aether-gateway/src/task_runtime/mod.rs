@@ -75,7 +75,7 @@ fn build_worker_boot_run(
     task_key: &str,
     kind: BackgroundTaskKind,
     trigger: &str,
-    now: u64,
+    now: chrono::DateTime<chrono::Utc>,
 ) -> UpsertBackgroundTaskRun {
     UpsertBackgroundTaskRun {
         id: build_worker_boot_run_id(task_key),
@@ -95,10 +95,10 @@ fn build_worker_boot_run(
         error_message: None,
         cancel_requested: false,
         created_by: Some("system".to_string()),
-        created_at_unix_secs: now,
-        started_at_unix_secs: Some(now),
-        finished_at_unix_secs: None,
-        updated_at_unix_secs: now,
+        created_at: now,
+        started_at: Some(now),
+        finished_at: None,
+        updated_at: now,
     }
 }
 
@@ -411,6 +411,13 @@ pub(crate) fn task_cancel_kv_key(run_id: &str) -> String {
     format!("task_runtime:run:{run_id}:cancel")
 }
 
+/// The runtime clock is epoch seconds while the repository contracts carry
+/// instants, so this is the one place a task timestamp crosses over.
+pub(crate) fn task_instant(unix_secs: u64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(i64::try_from(unix_secs).unwrap_or(i64::MAX), 0)
+        .unwrap_or(chrono::DateTime::<chrono::Utc>::MAX_UTC)
+}
+
 pub(crate) fn now_unix_secs() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -453,8 +460,8 @@ pub(crate) async fn update_run_status(
     progress_message: Option<String>,
     result_json: Option<Value>,
     error_message: Option<String>,
-    started_at_unix_secs: Option<u64>,
-    finished_at_unix_secs: Option<u64>,
+    started_at: Option<chrono::DateTime<chrono::Utc>>,
+    finished_at: Option<chrono::DateTime<chrono::Utc>>,
 ) -> Option<StoredBackgroundTaskRun> {
     // Update only the columns this worker owns. Writing the whole row back from a
     // snapshot read earlier would restore `cancel_requested = false` after an
@@ -466,9 +473,9 @@ pub(crate) async fn update_run_status(
         progress_message,
         result_json,
         error_message,
-        started_at_unix_secs,
-        finished_at_unix_secs,
-        updated_at_unix_secs: now_unix_secs(),
+        started_at,
+        finished_at,
+        updated_at: chrono::Utc::now(),
     };
     match app.update_background_task_run_progress(update).await {
         Ok(true) => {}
@@ -504,7 +511,7 @@ pub(crate) async fn append_event_with_logging(
         event_type: event_type.to_string(),
         message: message.to_string(),
         payload_json,
-        created_at_unix_secs: now_unix_secs(),
+        created_at: chrono::Utc::now(),
     };
     if app.upsert_background_task_event(event).await.is_err() {
         warn!(
@@ -522,7 +529,7 @@ pub(crate) fn spawn_record_worker_boot(
     trigger: &'static str,
 ) -> JoinHandle<()> {
     spawn_named("task-runtime-record-worker-boot", async move {
-        let now = now_unix_secs();
+        let now = chrono::Utc::now();
         let run = build_worker_boot_run(task_key, kind, trigger, now);
         let run_id = run.id.clone();
         if upsert_run_with_logging(&app, run).await.is_none() {
@@ -580,7 +587,7 @@ pub(crate) async fn submit_provider_delete_task(
     let app = state.cloned_app();
     let provider_id = provider.id.clone();
     let run_id = task_id.clone();
-    let created_at = now_unix_secs();
+    let created_at = chrono::Utc::now();
     let max_attempts = task_definition(TASK_KEY_PROVIDER_DELETE)
         .map(|item| item.retry_policy.max_attempts)
         .unwrap_or(1);
@@ -601,10 +608,10 @@ pub(crate) async fn submit_provider_delete_task(
             error_message: None,
             cancel_requested: false,
             created_by: Some(created_by.unwrap_or("admin").to_string()),
-            created_at_unix_secs: created_at,
-            started_at_unix_secs: None,
-            finished_at_unix_secs: None,
-            updated_at_unix_secs: created_at,
+            created_at,
+            started_at: None,
+            finished_at: None,
+            updated_at: created_at,
         };
         let _ = upsert_run_with_logging(&app, run).await;
         append_event_with_logging(
@@ -647,7 +654,7 @@ pub(crate) async fn submit_provider_delete_task(
                 None,
                 None,
                 None,
-                Some(now_unix_secs()),
+                Some(chrono::Utc::now()),
             )
             .await;
             append_event_with_logging(
@@ -661,7 +668,7 @@ pub(crate) async fn submit_provider_delete_task(
             return;
         }
 
-        let started_at = now_unix_secs();
+        let started_at = chrono::Utc::now();
         let _ = update_run_status(
             &app,
             &run_id,
@@ -707,7 +714,7 @@ pub(crate) async fn submit_provider_delete_task(
                     })),
                     None,
                     None,
-                    Some(now_unix_secs()),
+                    Some(chrono::Utc::now()),
                 )
                 .await;
                 append_event_with_logging(
@@ -745,7 +752,7 @@ pub(crate) async fn submit_provider_delete_task(
                     None,
                     Some("provider_delete_failed".to_string()),
                     None,
-                    Some(now_unix_secs()),
+                    Some(chrono::Utc::now()),
                 )
                 .await;
                 append_event_with_logging(
@@ -772,6 +779,10 @@ pub(crate) async fn submit_provider_delete_task(
 #[cfg(test)]
 mod worker_boot_run_id_tests {
     use std::sync::Arc;
+
+    fn ts_secs(secs: i64) -> chrono::DateTime<chrono::Utc> {
+        chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
+    }
 
     use super::{
         build_worker_boot_run, build_worker_boot_run_id, spawn_record_worker_boot,
@@ -837,16 +848,16 @@ mod worker_boot_run_id_tests {
             "usage.queue.worker",
             BackgroundTaskKind::Daemon,
             "daemon",
-            123,
+            ts_secs(123),
         );
 
         assert_eq!(run.id, "boot:usage.queue.worker");
         assert_eq!(run.status, BackgroundTaskStatus::Running);
         assert_eq!(run.owner_instance, None);
         assert_eq!(run.progress_message.as_deref(), Some("worker registered"));
-        assert_eq!(run.created_at_unix_secs, 123);
-        assert_eq!(run.started_at_unix_secs, Some(123));
-        assert_eq!(run.updated_at_unix_secs, 123);
+        assert_eq!(run.created_at, ts_secs(123));
+        assert_eq!(run.started_at, Some(ts_secs(123)));
+        assert_eq!(run.updated_at, ts_secs(123));
     }
 
     #[tokio::test]

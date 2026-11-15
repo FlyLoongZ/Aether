@@ -809,7 +809,7 @@ impl<'a> AdminAppState<'a> {
                 .set_provider_catalog_key_learned_rpm_limit(
                     &requested.id,
                     requested.learned_rpm_limit,
-                    requested.updated_at_unix_secs,
+                    requested.updated_at,
                 )
                 .await?
             else {
@@ -886,6 +886,11 @@ impl<'a> AdminAppState<'a> {
 
 #[cfg(test)]
 mod automatic_cleanup_tests {
+
+    fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+        chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
+    }
+
     use super::{
         build_model_sync_failure_payload, provider_requires_credential_cas_cleanup, AdminAppState,
     };
@@ -973,7 +978,7 @@ mod automatic_cleanup_tests {
             None,
         )
         .expect("key transport should build");
-        key.oauth_invalid_at_unix_secs = Some(1);
+        key.oauth_invalid_at = Some(ts(1));
         key.oauth_invalid_reason = Some(
             "[OAUTH_EXPIRED] Your authentication token has been invalidated. Please try signing in again."
                 .to_string(),

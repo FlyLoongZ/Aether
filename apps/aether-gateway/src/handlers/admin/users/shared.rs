@@ -1,6 +1,7 @@
 use super::ADMIN_USERS_DATA_UNAVAILABLE_DETAIL;
 use crate::handlers::admin::shared::AdminTypedObjectPatch;
 use crate::handlers::shared::{deserialize_optional_string_list_patch, normalize_ip_rules};
+use aether_contracts::rfc3339_utc_opt;
 use axum::{
     body::Body,
     http,
@@ -412,7 +413,7 @@ pub(super) fn admin_default_user_initial_gift(value: Option<&serde_json::Value>)
 pub(super) fn format_optional_datetime_iso8601(
     value: Option<chrono::DateTime<chrono::Utc>>,
 ) -> Option<String> {
-    value.map(|value| value.to_rfc3339())
+    rfc3339_utc_opt(value)
 }
 
 #[cfg(test)]

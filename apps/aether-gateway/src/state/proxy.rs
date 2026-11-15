@@ -1,3 +1,4 @@
+use aether_contracts::handler_values::json_string;
 use aether_contracts::{ProxySnapshot, PROXY_NODE_GENERATION_EXTRA_KEY};
 use aether_crypto::{looks_like_python_fernet_ciphertext, SecretKey};
 use serde_json::{Map, Value};
@@ -433,13 +434,9 @@ fn json_field_is_explicit(object: &Map<String, Value>, key: &str) -> bool {
     object.get(key).is_some_and(|value| !value.is_null())
 }
 
+/// Convenience wrapper over [`json_string`] that also performs the `object.get(key)` step.
 fn json_string_field(object: &Map<String, Value>, key: &str) -> Option<String> {
-    object
-        .get(key)
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .map(ToOwned::to_owned)
+    json_string(object.get(key))
 }
 
 fn json_proxy_credential_field<'a>(object: &'a Map<String, Value>, key: &str) -> Option<&'a str> {

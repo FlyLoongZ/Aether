@@ -12,7 +12,7 @@ use crate::handlers::shared::{
     decrypt_or_migrate_identity_oauth_provider_client_secret,
     decrypt_or_migrate_ldap_bind_password, decrypt_or_migrate_smtp_password,
     decrypt_or_migrate_system_config_secret, smtp_password_binding, system_config_bool,
-    system_config_string, unix_secs_to_rfc3339,
+    system_config_string,
 };
 use crate::GatewayError;
 use aether_admin::system::{
@@ -21,6 +21,7 @@ use aether_admin::system::{
     AdminSystemConfigProxyNode, ADMIN_SYSTEM_CONFIG_EXPORT_VERSION,
     ADMIN_SYSTEM_USERS_EXPORT_VERSION,
 };
+use aether_contracts::{rfc3339_utc, rfc3339_utc_opt};
 use aether_data_contracts::repository::global_models::{
     AdminGlobalModelListQuery, AdminProviderModelListQuery, StoredAdminGlobalModel,
     StoredAdminProviderModel,
@@ -446,7 +447,7 @@ impl<'a> AdminAppState<'a> {
 
         let document = AdminSystemConfigDocument {
             version: ADMIN_SYSTEM_CONFIG_EXPORT_VERSION.to_string(),
-            exported_at: Utc::now().to_rfc3339(),
+            exported_at: rfc3339_utc(Utc::now()),
             credential_state: mode.credential_state(),
             global_models: global_models_data,
             providers: providers_data,
@@ -644,7 +645,7 @@ impl<'a> AdminAppState<'a> {
 
         Ok(json!({
             "version": mode.users_export_version(),
-            "exported_at": Utc::now().to_rfc3339(),
+            "exported_at": rfc3339_utc(Utc::now()),
             "user_groups": user_groups_data,
             "users": users_data,
             "standalone_keys": standalone_keys_data,
@@ -661,7 +662,7 @@ impl<'a> AdminAppState<'a> {
 
         Ok(json!({
             "version": ADMIN_SYSTEM_DATA_EXPORT_VERSION,
-            "exported_at": Utc::now().to_rfc3339(),
+            "exported_at": rfc3339_utc(Utc::now()),
             "config_data": config_data,
             "user_data": user_data,
         }))
@@ -707,7 +708,7 @@ impl<'a> AdminAppState<'a> {
             ),
             (
                 "expires_at".to_string(),
-                json!(key.expires_at_unix_secs.and_then(unix_secs_to_rfc3339)),
+                json!(rfc3339_utc_opt(key.expires_at)),
             ),
             (
                 "auto_delete_on_expiry".to_string(),
@@ -768,6 +769,11 @@ mod tests {
     use aether_data_memory::global_models::InMemoryGlobalModelReadRepository;
     use std::sync::Arc;
 
+    fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+        chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0)
+            .expect("test timestamp should be in range")
+    }
+
     #[test]
     fn export_modes_keep_interactive_and_recovery_credentials_separate() {
         assert!(!SystemExportMode::InteractiveDownload.credentials_are_exported());
@@ -816,7 +822,7 @@ mod tests {
                     0,
                     0,
                     0,
-                    Some(index),
+                    Some(ts(index)),
                     None,
                 )
                 .expect("test global model should be valid")
@@ -839,8 +845,8 @@ mod tests {
                 is_active: true,
                 is_available: true,
                 config: None,
-                created_at_unix_ms: Some(index),
-                updated_at_unix_secs: None,
+                created_at: Some(ts(index)),
+                updated_at: None,
                 global_model_name: Some(format!("model-{index}")),
                 global_model_display_name: Some(format!("Model {index}")),
                 global_model_default_price_per_request: None,

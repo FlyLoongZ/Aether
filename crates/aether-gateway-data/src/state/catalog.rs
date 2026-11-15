@@ -191,7 +191,7 @@ impl GatewayDataState {
             let enqueued = repository
                 .enqueue_api_key_last_used_delta(ApiKeyLastUsedDelta {
                     api_key_id: api_key_id.to_string(),
-                    last_used_at_unix_secs: chrono::Utc::now().timestamp().max(0) as u64,
+                    last_used_at: chrono::Utc::now(),
                 })
                 .await?;
             if enqueued {
@@ -446,7 +446,7 @@ impl GatewayDataState {
         key_id: &str,
         oauth_invalid_at_unix_secs: Option<u64>,
         oauth_invalid_reason: Option<&str>,
-        updated_at_unix_secs: Option<u64>,
+        updated_at: Option<u64>,
     ) -> Result<bool, DataLayerError> {
         let updated = match &self.provider_catalog_writer {
             Some(repository) => {
@@ -455,7 +455,7 @@ impl GatewayDataState {
                         key_id,
                         oauth_invalid_at_unix_secs,
                         oauth_invalid_reason,
-                        updated_at_unix_secs,
+                        updated_at,
                     )
                     .await
             }
@@ -745,12 +745,12 @@ impl GatewayDataState {
         &self,
         key_id: &str,
         upstream_metadata: Option<&serde_json::Value>,
-        updated_at_unix_secs: Option<u64>,
+        updated_at: Option<u64>,
     ) -> Result<bool, DataLayerError> {
         let updated = match &self.provider_catalog_writer {
             Some(repository) => {
                 repository
-                    .update_key_upstream_metadata(key_id, upstream_metadata, updated_at_unix_secs)
+                    .update_key_upstream_metadata(key_id, upstream_metadata, updated_at)
                     .await
             }
             None => Ok(false),
@@ -766,17 +766,12 @@ impl GatewayDataState {
         key_id: &str,
         namespace: &str,
         value: &serde_json::Value,
-        updated_at_unix_secs: Option<u64>,
+        updated_at: Option<u64>,
     ) -> Result<bool, DataLayerError> {
         let updated = match &self.provider_catalog_writer {
             Some(repository) => {
                 repository
-                    .upsert_key_upstream_metadata_namespace(
-                        key_id,
-                        namespace,
-                        value,
-                        updated_at_unix_secs,
-                    )
+                    .upsert_key_upstream_metadata_namespace(key_id, namespace, value, updated_at)
                     .await
             }
             None => Ok(false),
@@ -793,7 +788,7 @@ impl GatewayDataState {
         allowed_models: Option<&serde_json::Value>,
         last_models_fetch_at_unix_secs: Option<u64>,
         last_models_fetch_error: Option<&str>,
-        updated_at_unix_secs: Option<u64>,
+        updated_at: Option<u64>,
     ) -> Result<bool, DataLayerError> {
         let updated = match &self.provider_catalog_writer {
             Some(repository) => {
@@ -803,7 +798,7 @@ impl GatewayDataState {
                         allowed_models,
                         last_models_fetch_at_unix_secs,
                         last_models_fetch_error,
-                        updated_at_unix_secs,
+                        updated_at,
                     )
                     .await
             }
@@ -821,7 +816,7 @@ impl GatewayDataState {
         allowed_models: Option<&serde_json::Value>,
         last_models_fetch_at_unix_secs: u64,
         upstream_metadata_updates: &[aether_data_contracts::repository::provider_catalog::ProviderCatalogUpstreamMetadataNamespaceUpdate],
-        updated_at_unix_secs: Option<u64>,
+        updated_at: Option<u64>,
     ) -> Result<bool, DataLayerError> {
         let updated = match &self.provider_catalog_writer {
             Some(repository) => {
@@ -831,7 +826,7 @@ impl GatewayDataState {
                         allowed_models,
                         last_models_fetch_at_unix_secs,
                         upstream_metadata_updates,
-                        updated_at_unix_secs,
+                        updated_at,
                     )
                     .await
             }
@@ -991,6 +986,12 @@ mod request_candidate_security_tests {
         sanitize_request_candidate_row, sanitize_request_candidate_rows, StoredRequestCandidate,
     };
     use aether_data_contracts::repository::candidates::RequestCandidateStatus;
+    use chrono::{DateTime, Utc};
+
+    /// These fixtures spell request-candidate instants as epoch milliseconds.
+    fn ts_ms(ms: i64) -> DateTime<Utc> {
+        DateTime::<Utc>::from_timestamp_millis(ms).expect("test instant should be representable")
+    }
 
     fn untrusted_candidate() -> StoredRequestCandidate {
         let mut candidate = StoredRequestCandidate::new(
@@ -1015,9 +1016,9 @@ mod request_candidate_security_tests {
             None,
             None,
             None,
-            1,
+            ts_ms(1),
             None,
-            Some(2),
+            Some(ts_ms(2)),
         )
         .expect("candidate should build");
         candidate.skip_reason = Some("Bearer candidate-secret".to_string());

@@ -8,6 +8,19 @@ use aether_data_contracts::repository::candidates::{
 };
 use aether_data_contracts::DataLayerError;
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
+
+/// `*_since` arguments stay epoch seconds because they are caller-supplied
+/// windows, not stored instants; convert once here instead of at every filter.
+///
+/// An unrepresentable window bound used to saturate the millisecond arithmetic,
+/// i.e. behave like "no bound"; `MAX_UTC` keeps that meaning.
+fn instant_from_unix_secs(unix_secs: u64) -> DateTime<Utc> {
+    i64::try_from(unix_secs)
+        .ok()
+        .and_then(|secs| DateTime::<Utc>::from_timestamp(secs, 0))
+        .unwrap_or(DateTime::<Utc>::MAX_UTC)
+}
 
 fn sanitize_stored_candidate(mut candidate: StoredRequestCandidate) -> StoredRequestCandidate {
     candidate.sanitize_for_persistence();
@@ -52,14 +65,14 @@ pub struct InMemoryRequestCandidateRepository {
 struct CandidateRows {
     by_id: BTreeMap<String, StoredRequestCandidate>,
     by_request: BTreeMap<String, BTreeSet<String>>,
-    by_created: BTreeSet<(std::cmp::Reverse<u64>, String)>,
+    by_created: BTreeSet<(std::cmp::Reverse<DateTime<Utc>>, String)>,
 }
 
 impl CandidateRows {
     fn remove(&mut self, id: &str) -> Option<StoredRequestCandidate> {
         let row = self.by_id.remove(id)?;
         self.by_created
-            .remove(&(std::cmp::Reverse(row.created_at_unix_ms), row.id.clone()));
+            .remove(&(std::cmp::Reverse(row.created_at), row.id.clone()));
         if let Some(ids) = self.by_request.get_mut(&row.request_id) {
             ids.remove(id);
             if ids.is_empty() {
@@ -79,7 +92,7 @@ impl CandidateRows {
             .or_default()
             .insert(row.id.clone());
         self.by_created
-            .insert((std::cmp::Reverse(row.created_at_unix_ms), row.id.clone()));
+            .insert((std::cmp::Reverse(row.created_at), row.id.clone()));
         self.by_id
             .entry(row.id.clone())
             .insert_entry(row)
@@ -127,7 +140,7 @@ impl RequestCandidateReadRepository for InMemoryRequestCandidateRepository {
             left.candidate_index
                 .cmp(&right.candidate_index)
                 .then(left.retry_index.cmp(&right.retry_index))
-                .then(left.created_at_unix_ms.cmp(&right.created_at_unix_ms))
+                .then(left.created_at.cmp(&right.created_at))
         });
         Ok(rows)
     }
@@ -168,7 +181,7 @@ impl RequestCandidateReadRepository for InMemoryRequestCandidateRepository {
             .filter(|row| row.provider_id.as_deref() == Some(provider_id))
             .cloned()
             .collect::<Vec<_>>();
-        rows.sort_by_key(|entry| std::cmp::Reverse(entry.created_at_unix_ms));
+        rows.sort_by_key(|entry| std::cmp::Reverse(entry.created_at));
         rows.truncate(limit);
         Ok(rows)
     }
@@ -198,6 +211,7 @@ impl RequestCandidateReadRepository for InMemoryRequestCandidateRepository {
         }
 
         let endpoint_ids = endpoint_ids.iter().cloned().collect::<BTreeSet<_>>();
+        let since = instant_from_unix_secs(since_unix_secs);
         let mut rows = self
             .rows
             .read()
@@ -208,7 +222,7 @@ impl RequestCandidateReadRepository for InMemoryRequestCandidateRepository {
                 row.endpoint_id
                     .as_ref()
                     .is_some_and(|endpoint_id| endpoint_ids.contains(endpoint_id))
-                    && row.created_at_unix_ms >= since_unix_secs * 1000
+                    && row.created_at >= since
                     && matches!(
                         row.status,
                         RequestCandidateStatus::Success
@@ -218,7 +232,7 @@ impl RequestCandidateReadRepository for InMemoryRequestCandidateRepository {
             })
             .cloned()
             .collect::<Vec<_>>();
-        rows.sort_by_key(|entry| std::cmp::Reverse(entry.created_at_unix_ms));
+        rows.sort_by_key(|entry| std::cmp::Reverse(entry.created_at));
         rows.truncate(limit);
         Ok(rows)
     }
@@ -233,6 +247,7 @@ impl RequestCandidateReadRepository for InMemoryRequestCandidateRepository {
         }
 
         let endpoint_ids = endpoint_ids.iter().cloned().collect::<BTreeSet<_>>();
+        let since = instant_from_unix_secs(since_unix_secs);
         let mut counts = BTreeMap::<(String, &'static str), u64>::new();
         for row in self
             .rows
@@ -244,9 +259,7 @@ impl RequestCandidateReadRepository for InMemoryRequestCandidateRepository {
             let Some(endpoint_id) = row.endpoint_id.as_ref() else {
                 continue;
             };
-            if !endpoint_ids.contains(endpoint_id)
-                || row.created_at_unix_ms < since_unix_secs * 1000
-            {
+            if !endpoint_ids.contains(endpoint_id) || row.created_at < since {
                 continue;
             }
             if !matches!(
@@ -296,7 +309,9 @@ impl RequestCandidateReadRepository for InMemoryRequestCandidateRepository {
         }
 
         let endpoint_ids = endpoint_ids.iter().cloned().collect::<BTreeSet<_>>();
-        let span_ms = until_unix_secs.saturating_sub(since_unix_secs) * 1000;
+        let since = instant_from_unix_secs(since_unix_secs);
+        let until = instant_from_unix_secs(until_unix_secs);
+        let span_ms = (until - since).num_milliseconds();
         let mut buckets = BTreeMap::<(String, u32), PublicHealthTimelineBucket>::new();
 
         for row in self
@@ -310,8 +325,8 @@ impl RequestCandidateReadRepository for InMemoryRequestCandidateRepository {
                 continue;
             };
             if !endpoint_ids.contains(endpoint_id)
-                || row.created_at_unix_ms < since_unix_secs * 1000
-                || row.created_at_unix_ms > until_unix_secs * 1000
+                || row.created_at < since
+                || row.created_at > until
             {
                 continue;
             }
@@ -324,13 +339,11 @@ impl RequestCandidateReadRepository for InMemoryRequestCandidateRepository {
                 continue;
             }
 
-            let segment_idx = if span_ms == 0 {
+            let segment_idx = if span_ms <= 0 {
                 0
             } else {
-                let offset = row
-                    .created_at_unix_ms
-                    .saturating_sub(since_unix_secs * 1000);
-                let idx = ((offset as u128) * (segments as u128) / (span_ms as u128)) as u32;
+                let offset = (row.created_at - since).num_milliseconds().max(0) as u128;
+                let idx = (offset * (segments as u128) / (span_ms as u128)) as u32;
                 idx.min(segments.saturating_sub(1))
             };
             let bucket = buckets
@@ -341,8 +354,8 @@ impl RequestCandidateReadRepository for InMemoryRequestCandidateRepository {
                     total_count: 0,
                     success_count: 0,
                     failed_count: 0,
-                    min_created_at_unix_ms: None,
-                    max_created_at_unix_ms: None,
+                    min_created_at: None,
+                    max_created_at: None,
                 });
             bucket.total_count += 1;
             if row.status == RequestCandidateStatus::Success {
@@ -350,17 +363,17 @@ impl RequestCandidateReadRepository for InMemoryRequestCandidateRepository {
             } else if row.status == RequestCandidateStatus::Failed {
                 bucket.failed_count += 1;
             }
-            bucket.min_created_at_unix_ms = Some(
+            bucket.min_created_at = Some(
                 bucket
-                    .min_created_at_unix_ms
-                    .map(|value| value.min(row.created_at_unix_ms))
-                    .unwrap_or(row.created_at_unix_ms),
+                    .min_created_at
+                    .map(|value| value.min(row.created_at))
+                    .unwrap_or(row.created_at),
             );
-            bucket.max_created_at_unix_ms = Some(
+            bucket.max_created_at = Some(
                 bucket
-                    .max_created_at_unix_ms
-                    .map(|value| value.max(row.created_at_unix_ms))
-                    .unwrap_or(row.created_at_unix_ms),
+                    .max_created_at
+                    .map(|value| value.max(row.created_at))
+                    .unwrap_or(row.created_at),
             );
         }
 
@@ -400,12 +413,12 @@ impl RequestCandidateWriteRepository for InMemoryRequestCandidateRepository {
         } else {
             candidate.status
         };
-        let created_at_unix_ms = existing
+        let created_at = existing
             .as_ref()
-            .map(|row| row.created_at_unix_ms)
-            .or(candidate.created_at_unix_ms)
-            .or(candidate.started_at_unix_ms)
-            .or(candidate.finished_at_unix_ms)
+            .map(|row| row.created_at)
+            .or(candidate.created_at)
+            .or(candidate.started_at)
+            .or(candidate.finished_at)
             .unwrap_or_default();
 
         let stored = StoredRequestCandidate {
@@ -492,17 +505,17 @@ impl RequestCandidateWriteRepository for InMemoryRequestCandidateRepository {
                     .as_ref()
                     .and_then(|row| row.required_capabilities.clone())
             }),
-            created_at_unix_ms,
-            started_at_unix_ms: existing
+            created_at,
+            started_at: existing
                 .as_ref()
-                .and_then(|row| row.started_at_unix_ms)
-                .or(candidate.started_at_unix_ms),
-            finished_at_unix_ms: if preserve_existing_lifecycle {
-                existing.as_ref().and_then(|row| row.finished_at_unix_ms)
+                .and_then(|row| row.started_at)
+                .or(candidate.started_at),
+            finished_at: if preserve_existing_lifecycle {
+                existing.as_ref().and_then(|row| row.finished_at)
             } else {
                 candidate
-                    .finished_at_unix_ms
-                    .or_else(|| existing.as_ref().and_then(|row| row.finished_at_unix_ms))
+                    .finished_at
+                    .or_else(|| existing.as_ref().and_then(|row| row.finished_at))
             },
         };
         Ok(rows.insert(stored).clone())
@@ -524,8 +537,8 @@ impl RequestCandidateWriteRepository for InMemoryRequestCandidateRepository {
         let mut ids = rows
             .by_id
             .values()
-            .filter(|row| row.created_at_unix_ms < created_before_unix_secs * 1000)
-            .map(|row| (row.created_at_unix_ms, row.id.clone()))
+            .filter(|row| row.created_at < instant_from_unix_secs(created_before_unix_secs))
+            .map(|row| (row.created_at, row.id.clone()))
             .collect::<Vec<_>>();
         ids.sort();
 
@@ -546,13 +559,16 @@ mod tests {
         RequestCandidateReadRepository, RequestCandidateStatus, RequestCandidateWriteRepository,
         StoredRequestCandidate, UpsertRequestCandidateRecord,
     };
+    use chrono::{DateTime, Utc};
     use serde_json::json;
 
-    fn sample_candidate(
-        id: &str,
-        request_id: &str,
-        created_at_unix_ms: i64,
-    ) -> StoredRequestCandidate {
+    /// The fixtures below still spell their instants as request-candidate
+    /// milliseconds because that is what these rows used to store.
+    fn ts_ms(ms: i64) -> DateTime<Utc> {
+        DateTime::<Utc>::from_timestamp_millis(ms).expect("test instant should be representable")
+    }
+
+    fn sample_candidate(id: &str, request_id: &str, created_at_ms: i64) -> StoredRequestCandidate {
         StoredRequestCandidate::new(
             id.to_string(),
             request_id.to_string(),
@@ -575,9 +591,9 @@ mod tests {
             Some(1),
             None,
             None,
-            created_at_unix_ms,
-            Some(created_at_unix_ms),
-            Some(created_at_unix_ms + 1),
+            ts_ms(created_at_ms),
+            Some(ts_ms(created_at_ms)),
+            Some(ts_ms(created_at_ms + 1)),
         )
         .expect("candidate should build")
     }
@@ -721,9 +737,9 @@ mod tests {
                 "streaming": "true",
                 "internal_capability": "secret"
             })),
-            created_at_unix_ms: 100,
-            started_at_unix_ms: Some(100),
-            finished_at_unix_ms: Some(110),
+            created_at: ts_ms(100),
+            started_at: Some(ts_ms(100)),
+            finished_at: Some(ts_ms(110)),
         };
         let repository = InMemoryRequestCandidateRepository::seed(vec![raw_candidate.clone()]);
 
@@ -811,9 +827,9 @@ mod tests {
                     "vision": 1,
                     "internal_capability": "new-secret"
                 })),
-                created_at_unix_ms: Some(100),
-                started_at_unix_ms: Some(100),
-                finished_at_unix_ms: Some(112),
+                created_at: Some(ts_ms(100)),
+                started_at: Some(ts_ms(100)),
+                finished_at: Some(ts_ms(112)),
             })
             .await
             .expect("candidate merge should succeed");
@@ -893,9 +909,9 @@ mod tests {
                     "provider_name": "primary",
                 })),
                 required_capabilities: Some(json!({"streaming": true})),
-                created_at_unix_ms: Some(100),
-                started_at_unix_ms: None,
-                finished_at_unix_ms: None,
+                created_at: Some(ts_ms(100)),
+                started_at: None,
+                finished_at: None,
             })
             .await
             .expect("create should succeed");
@@ -928,9 +944,9 @@ mod tests {
                     "provider_name": "updated",
                 })),
                 required_capabilities: Some(json!({"vision": true})),
-                created_at_unix_ms: None,
-                started_at_unix_ms: Some(101),
-                finished_at_unix_ms: Some(102),
+                created_at: None,
+                started_at: Some(ts_ms(101)),
+                finished_at: Some(ts_ms(102)),
             })
             .await
             .expect("update should succeed");
@@ -967,7 +983,7 @@ mod tests {
                 .and_then(|value| value.get("provider_name")),
             None
         );
-        assert_eq!(updated.started_at_unix_ms, Some(101));
+        assert_eq!(updated.started_at, Some(ts_ms(101)));
     }
 
     #[tokio::test]
@@ -1000,9 +1016,9 @@ mod tests {
                 }
             })),
             None,
-            100,
-            Some(101),
-            Some(145),
+            ts_ms(100),
+            Some(ts_ms(101)),
+            Some(ts_ms(145)),
         )
         .expect("candidate should build");
         let repository = InMemoryRequestCandidateRepository::seed(vec![existing]);
@@ -1033,9 +1049,9 @@ mod tests {
                     "upstream_response": {"status_code": 200, "body": "late unrelated response"}
                 })),
                 required_capabilities: None,
-                created_at_unix_ms: None,
-                started_at_unix_ms: Some(102),
-                finished_at_unix_ms: None,
+                created_at: None,
+                started_at: Some(ts_ms(102)),
+                finished_at: None,
             })
             .await
             .expect("late update should succeed");
@@ -1050,7 +1066,7 @@ mod tests {
         );
         assert_eq!(updated.latency_ms, Some(45));
         assert_eq!(updated.concurrent_requests, Some(2));
-        assert_eq!(updated.finished_at_unix_ms, Some(145));
+        assert_eq!(updated.finished_at, Some(ts_ms(145)));
         assert_eq!(
             updated.extra_data,
             Some(json!({

@@ -694,7 +694,7 @@ async fn live_pending_batch_persists_auxiliary_state_and_preserves_terminal_conf
         .is_some());
 
     let counter = sqlx::query(
-        "SELECT request_count_delta, target_id, candidate_last_used_at_unix_secs, usage_created_at_unix_secs FROM usage_counter_deltas WHERE request_id = $1 AND kind = 'provider_api_key' AND processed_at IS NULL",
+        "SELECT request_count_delta, target_id, candidate_last_used_at, usage_created_at FROM usage_counter_deltas WHERE request_id = $1 AND kind = 'provider_api_key' AND processed_at IS NULL",
     )
     .bind(&rich_request_id)
     .fetch_one(repository.pool())
@@ -707,10 +707,10 @@ async fn live_pending_batch_persists_auxiliary_state_and_preserves_terminal_conf
     );
     assert_eq!(
         counter
-            .try_get::<Option<i64>, _>("candidate_last_used_at_unix_secs")
+            .try_get::<Option<chrono::DateTime<chrono::Utc>>, _>("candidate_last_used_at")
             .unwrap(),
         counter
-            .try_get::<Option<i64>, _>("usage_created_at_unix_secs")
+            .try_get::<Option<chrono::DateTime<chrono::Utc>>, _>("usage_created_at")
             .unwrap()
     );
 

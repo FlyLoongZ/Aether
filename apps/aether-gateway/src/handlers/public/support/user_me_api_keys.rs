@@ -18,7 +18,7 @@ use crate::handlers::shared::{
 };
 
 use super::{
-    build_auth_error_response, format_users_me_optional_unix_secs_iso8601, known_capability_names,
+    build_auth_error_response, format_users_me_optional_instant_rfc3339, known_capability_names,
     normalize_user_model_capability_settings_input, query_param_optional_bool,
     resolve_authenticated_local_user, user_configurable_capability_names, AppState,
     GatewayPublicRequestContext,
@@ -182,8 +182,8 @@ fn build_users_me_api_key_list_payload(
         "key_display": users_me_masked_api_key_display(state, record),
         "is_active": record.is_active,
         "is_locked": is_locked,
-        "last_used_at": format_users_me_optional_unix_secs_iso8601(record.last_used_at_unix_secs),
-        "created_at": format_users_me_optional_unix_secs_iso8601(record.created_at_unix_secs),
+        "last_used_at": format_users_me_optional_instant_rfc3339(record.last_used_at),
+        "created_at": format_users_me_optional_instant_rfc3339(record.created_at),
         "total_requests": record.total_requests,
         "total_cost_usd": record.total_cost_usd,
         "rate_limit": record.rate_limit,
@@ -221,9 +221,9 @@ fn build_users_me_api_key_detail_payload(
         "feature_settings": record.feature_settings,
         "rate_limit": record.rate_limit,
         "concurrent_limit": record.concurrent_limit,
-        "last_used_at": format_users_me_optional_unix_secs_iso8601(record.last_used_at_unix_secs),
-        "expires_at": format_users_me_optional_unix_secs_iso8601(record.expires_at_unix_secs),
-        "created_at": format_users_me_optional_unix_secs_iso8601(record.created_at_unix_secs),
+        "last_used_at": format_users_me_optional_instant_rfc3339(record.last_used_at),
+        "expires_at": format_users_me_optional_instant_rfc3339(record.expires_at),
+        "created_at": format_users_me_optional_instant_rfc3339(record.created_at),
     });
     payload
         .as_object_mut()
@@ -694,8 +694,8 @@ pub(super) async fn handle_users_me_api_key_create(
         "concurrent_limit": created.concurrent_limit,
         "ip_rules": created.ip_rules,
         "feature_settings": created.feature_settings,
-        "last_used_at": format_users_me_optional_unix_secs_iso8601(created.last_used_at_unix_secs),
-        "created_at": format_users_me_optional_unix_secs_iso8601(created.created_at_unix_secs),
+        "last_used_at": format_users_me_optional_instant_rfc3339(created.last_used_at),
+        "created_at": format_users_me_optional_instant_rfc3339(created.created_at),
         "total_requests": created.total_requests,
         "total_cost_usd": created.total_cost_usd,
         "message": "API密钥创建成功",

@@ -405,10 +405,7 @@ impl<'a> AdminAppState<'a> {
             existing_endpoint,
             &mut updated,
         )?;
-        updated.updated_at_unix_secs = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .ok()
-            .map(|duration| duration.as_secs());
+        updated.updated_at = Some(chrono::Utc::now());
 
         Ok(updated)
     }

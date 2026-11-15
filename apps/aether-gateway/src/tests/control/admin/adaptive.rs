@@ -13,6 +13,10 @@ use serde_json::json;
 use super::super::{build_router_with_state, sample_key, sample_provider, start_server, AppState};
 use crate::data::GatewayDataState;
 
+fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
+}
+
 fn adaptive_repository_with_keys(
     keys: Vec<StoredProviderCatalogKey>,
 ) -> Arc<InMemoryProviderCatalogReadRepository> {
@@ -242,7 +246,7 @@ async fn gateway_handles_admin_adaptive_stats_locally_with_trusted_admin_princip
     key.learned_rpm_limit = Some(12);
     key.concurrent_429_count = Some(2);
     key.rpm_429_count = Some(1);
-    key.last_429_at_unix_secs = Some(1_711_111_111);
+    key.last_429_at = Some(ts(1_711_111_111));
     key.last_429_type = Some("rpm".to_string());
     key.adjustment_history = Some(json!([
         {"timestamp": "2026-03-28T14:00:00Z", "delta": 2}
@@ -384,7 +388,7 @@ async fn gateway_resets_admin_adaptive_learning_locally_with_trusted_admin_princ
         key.learned_rpm_limit = Some(18);
         key.concurrent_429_count = Some(2);
         key.rpm_429_count = Some(1);
-        key.last_429_at_unix_secs = Some(1_711_111_111);
+        key.last_429_at = Some(ts(1_711_111_111));
         key.last_429_type = Some("rpm".to_string());
         key.adjustment_history = Some(json!([
             {"timestamp": "2026-03-28T14:00:00Z", "delta": 2}

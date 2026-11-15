@@ -118,13 +118,20 @@ pub(super) fn map_key(
         capabilities: normalize_optional_json(key.capabilities),
         rate_multipliers: normalize_optional_json(key.rate_multipliers),
         global_priority_by_format: normalize_optional_json(key.global_priority_by_format),
-        expires_at_unix_secs: key.expires_at_unix_secs,
+        // The transport snapshot is a cache payload that still speaks epoch
+        // seconds; the stored instant is narrowed once, here.
+        expires_at_unix_secs: key.expires_at.and_then(catalog_instant_unix_secs),
         proxy: normalize_optional_json(key.proxy),
         fingerprint: normalize_optional_json(key.fingerprint),
         upstream_metadata: normalize_optional_json(key.upstream_metadata),
         decrypted_api_key,
         decrypted_auth_config,
     })
+}
+
+/// Narrows a stored instant to epoch seconds for the epoch-seconds cache shape.
+fn catalog_instant_unix_secs(value: chrono::DateTime<chrono::Utc>) -> Option<u64> {
+    u64::try_from(value.timestamp()).ok()
 }
 
 fn normalize_optional_json(value: Option<serde_json::Value>) -> Option<serde_json::Value> {

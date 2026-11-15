@@ -336,8 +336,8 @@ pub(crate) struct GatewayAdminPaymentCallbackView {
     pub(crate) status: String,
     pub(crate) payload: Option<serde_json::Value>,
     pub(crate) error_message: Option<String>,
-    pub(crate) created_at_unix_ms: u64,
-    pub(crate) processed_at_unix_secs: Option<u64>,
+    pub(crate) created_at: chrono::DateTime<chrono::Utc>,
+    pub(crate) processed_at: Option<chrono::DateTime<chrono::Utc>>,
 }
 
 impl std::fmt::Debug for GatewayAdminPaymentCallbackView {
@@ -361,8 +361,8 @@ impl std::fmt::Debug for GatewayAdminPaymentCallbackView {
                 "error_message",
                 &self.error_message.as_ref().map(|_| "[REDACTED]"),
             )
-            .field("created_at_unix_ms", &self.created_at_unix_ms)
-            .field("processed_at_unix_secs", &self.processed_at_unix_secs)
+            .field("created_at", &self.created_at)
+            .field("processed_at", &self.processed_at)
             .finish()
     }
 }
@@ -381,8 +381,8 @@ impl From<super::AdminPaymentCallbackRecord> for GatewayAdminPaymentCallbackView
             status: value.status,
             payload: value.payload,
             error_message: value.error_message,
-            created_at_unix_ms: value.created_at_unix_ms,
-            processed_at_unix_secs: value.processed_at_unix_secs,
+            created_at: value.created_at,
+            processed_at: value.processed_at,
         }
     }
 }

@@ -1,5 +1,6 @@
-use crate::handlers::admin::shared::unix_secs_to_rfc3339;
+use aether_contracts::rfc3339_utc;
 use aether_data_contracts::repository::global_models::StoredAdminProviderModel;
+use chrono::{DateTime, Utc};
 
 const EMBEDDING_API_FORMATS: &[&str] = &[
     "openai:embedding",
@@ -78,10 +79,11 @@ fn model_effective_embedding_capability(model: &StoredAdminProviderModel) -> boo
             .is_some_and(value_contains_embedding_metadata)
 }
 
-pub(crate) fn timestamp_or_now(value: Option<u64>, now_unix_secs: u64) -> serde_json::Value {
-    unix_secs_to_rfc3339(value.unwrap_or(now_unix_secs))
-        .map(serde_json::Value::String)
-        .unwrap_or(serde_json::Value::Null)
+pub(crate) fn timestamp_or_now(
+    value: Option<DateTime<Utc>>,
+    now: DateTime<Utc>,
+) -> serde_json::Value {
+    serde_json::Value::String(rfc3339_utc(value.unwrap_or(now)))
 }
 
 pub(crate) fn normalize_required_trimmed_string(

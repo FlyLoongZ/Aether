@@ -541,9 +541,9 @@ pub struct StoredRequestUsageAudit {
     pub local_execution_runtime_miss_reason: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_metadata: Option<Value>,
-    pub created_at_unix_ms: u64,
-    pub updated_at_unix_secs: u64,
-    pub finalized_at_unix_secs: Option<u64>,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+    pub finalized_at: Option<DateTime<Utc>>,
 }
 
 impl StoredRequestUsageAudit {
@@ -582,9 +582,9 @@ impl StoredRequestUsageAudit {
         first_byte_time_ms: Option<i32>,
         status: String,
         billing_status: String,
-        created_at_unix_ms: i64,
-        updated_at_unix_secs: i64,
-        finalized_at_unix_secs: Option<i64>,
+        created_at: DateTime<Utc>,
+        updated_at: DateTime<Utc>,
+        finalized_at: Option<DateTime<Utc>>,
     ) -> Result<Self, crate::DataLayerError> {
         if request_id.trim().is_empty() {
             return Err(crate::DataLayerError::UnexpectedValue(
@@ -681,14 +681,9 @@ impl StoredRequestUsageAudit {
             execution_path: None,
             local_execution_runtime_miss_reason: None,
             request_metadata: None,
-            created_at_unix_ms: parse_timestamp(created_at_unix_ms, "usage.created_at_unix_ms")?,
-            updated_at_unix_secs: parse_timestamp(
-                updated_at_unix_secs,
-                "usage.updated_at_unix_secs",
-            )?,
-            finalized_at_unix_secs: finalized_at_unix_secs
-                .map(|value| parse_timestamp(value, "usage.finalized_at_unix_secs"))
-                .transpose()?,
+            created_at,
+            updated_at,
+            finalized_at,
         })
     }
 
@@ -1124,7 +1119,7 @@ impl StoredRequestUsageAudit {
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct StoredProviderUsageWindow {
     pub provider_id: String,
-    pub window_start_unix_secs: u64,
+    pub window_start: DateTime<Utc>,
     pub total_requests: u64,
     pub successful_requests: u64,
     pub failed_requests: u64,
@@ -1136,7 +1131,7 @@ impl StoredProviderUsageWindow {
     #[allow(clippy::too_many_arguments)]
     pub fn new(
         provider_id: String,
-        window_start_unix_secs: i64,
+        window_start: DateTime<Utc>,
         total_requests: i64,
         successful_requests: i64,
         failed_requests: i64,
@@ -1156,10 +1151,7 @@ impl StoredProviderUsageWindow {
 
         Ok(Self {
             provider_id,
-            window_start_unix_secs: parse_timestamp(
-                window_start_unix_secs,
-                "provider_usage_tracking.window_start_unix_secs",
-            )?,
+            window_start,
             total_requests: parse_timestamp(
                 total_requests,
                 "provider_usage_tracking.total_requests",
@@ -1193,7 +1185,7 @@ pub struct StoredProviderApiKeyUsageSummary {
     pub request_count: u64,
     pub total_tokens: u64,
     pub total_cost_usd: f64,
-    pub last_used_at_unix_secs: Option<u64>,
+    pub last_used_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -1403,8 +1395,8 @@ pub struct StoredUsageSettledCostSummary {
     pub output_tokens: u64,
     pub cache_creation_tokens: u64,
     pub cache_read_tokens: u64,
-    pub first_finalized_at_unix_secs: Option<u64>,
-    pub last_finalized_at_unix_secs: Option<u64>,
+    pub first_finalized_at: Option<DateTime<Utc>>,
+    pub last_finalized_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
@@ -1449,7 +1441,7 @@ pub struct StoredUsageCacheAffinityIntervalRow {
     pub group_id: String,
     pub username: Option<String>,
     pub model: String,
-    pub created_at_unix_secs: u64,
+    pub created_at: DateTime<Utc>,
     pub interval_minutes: f64,
 }
 
@@ -2877,7 +2869,7 @@ pub trait UsageReadRepository: Send + Sync {
         let snapshot = self.read_usage_counter_health().await?;
         Ok(UsageCounterPendingHealthSnapshot {
             pending_rows: snapshot.pending_rows,
-            oldest_pending_created_at_unix_secs: snapshot.oldest_pending_created_at_unix_secs,
+            oldest_pending_created_at: snapshot.oldest_pending_created_at,
             pending_by_kind: snapshot.pending_by_kind,
         })
     }
@@ -2953,9 +2945,9 @@ pub struct UpsertUsageRecord {
     pub execution_path: Option<String>,
     pub local_execution_runtime_miss_reason: Option<String>,
     pub request_metadata: Option<Value>,
-    pub finalized_at_unix_secs: Option<u64>,
-    pub created_at_unix_ms: Option<u64>,
-    pub updated_at_unix_secs: u64,
+    pub finalized_at: Option<DateTime<Utc>>,
+    pub created_at: Option<DateTime<Utc>>,
+    pub updated_at: DateTime<Utc>,
     #[doc(hidden)]
     #[serde(skip)]
     pub capture_retention: super::UsageCaptureRetention,
@@ -3037,9 +3029,9 @@ impl Clone for UpsertUsageRecord {
             execution_path: self.execution_path.clone(),
             local_execution_runtime_miss_reason: self.local_execution_runtime_miss_reason.clone(),
             request_metadata: self.request_metadata.clone(),
-            finalized_at_unix_secs: self.finalized_at_unix_secs,
-            created_at_unix_ms: self.created_at_unix_ms,
-            updated_at_unix_secs: self.updated_at_unix_secs,
+            finalized_at: self.finalized_at,
+            created_at: self.created_at,
+            updated_at: self.updated_at,
             capture_retention,
         };
         if !retain_bodies {
@@ -3363,8 +3355,8 @@ pub struct UsageCounterFlushSummary {
 pub struct UsageCounterHealthSnapshot {
     pub pending_rows: u64,
     pub processed_rows: u64,
-    pub oldest_pending_created_at_unix_secs: Option<u64>,
-    pub latest_processed_at_unix_secs: Option<u64>,
+    pub oldest_pending_created_at: Option<DateTime<Utc>>,
+    pub latest_processed_at: Option<DateTime<Utc>>,
     pub pending_by_kind: std::collections::BTreeMap<String, u64>,
 }
 
@@ -3376,7 +3368,7 @@ pub struct UsageCounterHealthSnapshot {
 #[derive(Debug, Clone, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub struct UsageCounterPendingHealthSnapshot {
     pub pending_rows: u64,
-    pub oldest_pending_created_at_unix_secs: Option<u64>,
+    pub oldest_pending_created_at: Option<DateTime<Utc>>,
     pub pending_by_kind: std::collections::BTreeMap<String, u64>,
 }
 
@@ -3408,7 +3400,7 @@ impl ProxyNodeCounterDelta {
 pub struct ManagementTokenCounterDelta {
     pub token_id: String,
     pub usage_count_delta: i64,
-    pub last_used_at_unix_secs: Option<u64>,
+    pub last_used_at: Option<DateTime<Utc>>,
     pub last_used_ip: Option<String>,
 }
 
@@ -3416,7 +3408,7 @@ impl ManagementTokenCounterDelta {
     pub fn is_noop(&self) -> bool {
         self.token_id.trim().is_empty()
             || (self.usage_count_delta <= 0
-                && self.last_used_at_unix_secs.is_none()
+                && self.last_used_at.is_none()
                 && self
                     .last_used_ip
                     .as_deref()
@@ -3429,7 +3421,7 @@ impl ManagementTokenCounterDelta {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ApiKeyLastUsedDelta {
     pub api_key_id: String,
-    pub last_used_at_unix_secs: u64,
+    pub last_used_at: DateTime<Utc>,
 }
 
 impl ApiKeyLastUsedDelta {

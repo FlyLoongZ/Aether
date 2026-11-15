@@ -21,7 +21,6 @@ use aether_data_contracts::repository::provider_catalog::{
 };
 use aether_provider_transport::provider_types::provider_type_is_fixed;
 use serde_json::json;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 pub(crate) async fn build_admin_update_provider_key_record(
     state: &AdminAppState<'_>,
@@ -392,10 +391,7 @@ pub(crate) fn build_admin_update_provider_key_record_with_existing_keys(
             .transpose()?;
     }
 
-    updated.updated_at_unix_secs = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .ok()
-        .map(|duration| duration.as_secs());
+    updated.updated_at = Some(chrono::Utc::now());
     let credential_identity_changed = !updated.auth_type.eq_ignore_ascii_case(&existing.auth_type)
         || updated.encrypted_api_key != existing.encrypted_api_key
         || updated.encrypted_auth_config != existing.encrypted_auth_config;

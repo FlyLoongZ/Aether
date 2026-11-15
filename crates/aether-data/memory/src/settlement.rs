@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, RwLock};
 
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 
 use crate::wallet::InMemoryWalletRepository;
 use aether_data_contracts::repository::settlement::{
@@ -15,6 +16,30 @@ use aether_data_contracts::repository::settlement::{
 };
 use aether_data_contracts::repository::wallet::StoredWalletSnapshot;
 use aether_data_contracts::DataLayerError;
+
+/// Converts an injected epoch-second window boundary into the instant it names.
+///
+/// Window bounds stay `u64` on purpose: they are *computed* boundaries (a caller does
+/// `admitted_at + window_secs`, or lands on a calendar edge and resolves it to seconds), not
+/// stored instants. Everything that is stored is a `DateTime<Utc>`, so a comparison converts
+/// the boundary once instead of narrowing the instant back to whole seconds.
+///
+/// `i64::try_from` rather than `as i64`: an out-of-range bound saturates to the end of the
+/// representable range instead of wrapping `u64::MAX` into 1969.
+fn instant_from_unix_secs(unix_secs: u64) -> DateTime<Utc> {
+    DateTime::<Utc>::from_timestamp(i64::try_from(unix_secs).unwrap_or(i64::MAX), 0)
+        .unwrap_or(DateTime::<Utc>::MAX_UTC)
+}
+
+/// Whether a retry reuses the admission second of the stored row.
+///
+/// Mirrors the Postgres adapter: the idempotency contract is "one token keeps the `admitted_at`
+/// it was admitted with", and callers derive that value from a whole-second clock reading.
+/// Comparing whole seconds keeps the rule the integers always stated without narrowing either
+/// stored instant to an epoch count.
+fn usage_policy_admission_second_eq(admitted_at: DateTime<Utc>, expected: DateTime<Utc>) -> bool {
+    admitted_at.timestamp() == expected.timestamp()
+}
 
 #[derive(Debug)]
 enum InMemorySettlementWalletStore {
@@ -103,14 +128,12 @@ impl SettlementWriteRepository for InMemorySettlementRepository {
             if existing.request_id != input.request_id || existing.subject_id != input.subject_id {
                 return Ok(ReserveUsagePolicyRequestOutcome::Conflict);
             }
-            if existing.admitted_at_unix_secs != input.admitted_at_unix_secs {
+            if !usage_policy_admission_second_eq(existing.admitted_at, input.admitted_at) {
                 return Err(DataLayerError::InvalidInput(
                     "usage policy event_token must keep its original admitted_at".to_string(),
                 ));
             }
-            existing.retain_until_unix_secs = existing
-                .retain_until_unix_secs
-                .max(input.retain_until_unix_secs);
+            existing.retain_until = existing.retain_until.max(input.retain_until);
             if existing.state == UsagePolicyRequestAdmissionState::Released {
                 return Ok(ReserveUsagePolicyRequestOutcome::AlreadyReleased);
             }
@@ -123,8 +146,9 @@ impl SettlementWriteRepository for InMemorySettlementRepository {
                 .filter(|admission| {
                     admission.state == UsagePolicyRequestAdmissionState::Active
                         && admission.subject_id == input.subject_id
-                        && admission.admitted_at_unix_secs >= window.starts_at_unix_secs
-                        && admission.admitted_at_unix_secs < window.ends_at_unix_secs
+                        && admission.admitted_at
+                            >= instant_from_unix_secs(window.starts_at_unix_secs)
+                        && admission.admitted_at < instant_from_unix_secs(window.ends_at_unix_secs)
                 })
                 .count() as u64;
             if used_requests >= window.limit_requests {
@@ -142,10 +166,10 @@ impl SettlementWriteRepository for InMemorySettlementRepository {
                 request_id: input.request_id,
                 subject_id: input.subject_id,
                 event_token: input.event_token,
-                admitted_at_unix_secs: input.admitted_at_unix_secs,
-                retain_until_unix_secs: input.retain_until_unix_secs,
+                admitted_at: input.admitted_at,
+                retain_until: input.retain_until,
                 state: UsagePolicyRequestAdmissionState::Active,
-                released_at_unix_secs: None,
+                released_at: None,
             },
         );
         Ok(ReserveUsagePolicyRequestOutcome::Allowed)
@@ -166,14 +190,14 @@ impl SettlementWriteRepository for InMemorySettlementRepository {
         if admission.request_id != input.request_id || admission.subject_id != input.subject_id {
             return Ok(None);
         }
-        if input.released_at_unix_secs < admission.admitted_at_unix_secs {
+        if input.released_at < admission.admitted_at {
             return Err(DataLayerError::InvalidInput(
                 "usage policy released_at must not precede admitted_at".to_string(),
             ));
         }
         if admission.state == UsagePolicyRequestAdmissionState::Active {
             admission.state = UsagePolicyRequestAdmissionState::Released;
-            admission.released_at_unix_secs = Some(input.released_at_unix_secs);
+            admission.released_at = Some(input.released_at);
         }
         Ok(Some(admission.clone()))
     }
@@ -192,7 +216,9 @@ impl SettlementWriteRepository for InMemorySettlementRepository {
             .expect("usage policy request admission lock");
         let tokens = admissions
             .iter()
-            .filter(|(_, admission)| admission.retain_until_unix_secs <= now_unix_secs)
+            .filter(|(_, admission)| {
+                admission.retain_until <= instant_from_unix_secs(now_unix_secs)
+            })
             .map(|(token, _)| token.clone())
             .take(batch_size)
             .collect::<Vec<_>>();
@@ -221,7 +247,7 @@ impl SettlementWriteRepository for InMemorySettlementRepository {
                     state: existing.state,
                 });
             }
-            if existing.admitted_at_unix_secs != input.admitted_at_unix_secs {
+            if !usage_policy_admission_second_eq(existing.admitted_at, input.admitted_at) {
                 return Err(DataLayerError::InvalidInput(
                     "usage policy reservation_token must keep its original admitted_at".to_string(),
                 ));
@@ -233,30 +259,32 @@ impl SettlementWriteRepository for InMemorySettlementRepository {
             .map(|reservation| reservation.reserved_cost_units)
             .unwrap_or(0)
             .max(input.reserved_cost_units);
-        let target_reservation_expires_at_unix_secs = existing
-            .as_ref()
-            .map(|reservation| reservation.reservation_expires_at_unix_secs)
-            .unwrap_or(0)
-            .max(input.reservation_expires_at_unix_secs);
-        let target_retain_until_unix_secs = existing
-            .as_ref()
-            .map(|reservation| reservation.retain_until_unix_secs)
-            .unwrap_or(0)
-            .max(input.retain_until_unix_secs);
+        let target_reservation_expires_at =
+            existing
+                .as_ref()
+                .map_or(input.reservation_expires_at, |reservation| {
+                    reservation
+                        .reservation_expires_at
+                        .max(input.reservation_expires_at)
+                });
+        let target_retain_until = existing.as_ref().map_or(input.retain_until, |reservation| {
+            reservation.retain_until.max(input.retain_until)
+        });
         for (window_index, window) in input.windows.iter().enumerate() {
             let used_cost_units = reservations
                 .values()
                 .filter(|reservation| {
                     reservation.reservation_token != input.reservation_token
                         && reservation.subject_id == input.subject_id
-                        && reservation.admitted_at_unix_secs >= window.starts_at_unix_secs
-                        && reservation.admitted_at_unix_secs < window.ends_at_unix_secs
+                        && reservation.admitted_at
+                            >= instant_from_unix_secs(window.starts_at_unix_secs)
+                        && reservation.admitted_at
+                            < instant_from_unix_secs(window.ends_at_unix_secs)
                 })
                 .try_fold(0_u64, |used, reservation| {
                     let cost_units = match reservation.state {
                         UsagePolicyCostReservationState::Reserved
-                            if reservation.reservation_expires_at_unix_secs
-                                > input.admitted_at_unix_secs =>
+                            if reservation.reservation_expires_at > input.admitted_at =>
                         {
                             reservation.reserved_cost_units
                         }
@@ -294,13 +322,13 @@ impl SettlementWriteRepository for InMemorySettlementRepository {
                 request_id: input.request_id,
                 subject_id: input.subject_id,
                 reservation_token: input.reservation_token,
-                admitted_at_unix_secs: input.admitted_at_unix_secs,
+                admitted_at: input.admitted_at,
                 reserved_cost_units: target_reserved_cost_units,
                 actual_cost_units: None,
                 state: UsagePolicyCostReservationState::Reserved,
-                reservation_expires_at_unix_secs: target_reservation_expires_at_unix_secs,
-                retain_until_unix_secs: target_retain_until_unix_secs,
-                finalized_at_unix_secs: None,
+                reservation_expires_at: target_reservation_expires_at,
+                retain_until: target_retain_until,
+                finalized_at: None,
             },
         );
         Ok(ReserveUsagePolicyCostOutcome::Allowed {
@@ -331,7 +359,7 @@ impl SettlementWriteRepository for InMemorySettlementRepository {
         if reservation.state == UsagePolicyCostReservationState::Reserved {
             reservation.state = input.terminal_state;
             reservation.actual_cost_units = Some(input.actual_cost_units);
-            reservation.finalized_at_unix_secs = Some(input.finalized_at_unix_secs);
+            reservation.finalized_at = Some(input.finalized_at);
         }
         Ok(Some(reservation.clone()))
     }
@@ -350,7 +378,9 @@ impl SettlementWriteRepository for InMemorySettlementRepository {
             .expect("usage policy cost reservation lock");
         let tokens = reservations
             .iter()
-            .filter(|(_, reservation)| reservation.retain_until_unix_secs <= now_unix_secs)
+            .filter(|(_, reservation)| {
+                reservation.retain_until <= instant_from_unix_secs(now_unix_secs)
+            })
             .map(|(token, _)| token.clone())
             .take(batch_size)
             .collect::<Vec<_>>();
@@ -393,7 +423,9 @@ impl SettlementWriteRepository for InMemorySettlementRepository {
                 wallet_gift_balance_before: None,
                 wallet_gift_balance_after: None,
                 provider_monthly_used_usd: None,
-                finalized_at_unix_secs: input.finalized_at_unix_secs,
+                // `None` stays `None`: the in-memory mirror must not invent an instant the
+                // Postgres column would hold as NULL.
+                finalized_at: input.finalized_at,
             }));
         }
 
@@ -458,7 +490,7 @@ impl SettlementWriteRepository for InMemorySettlementRepository {
                 wallet_gift_balance_before: None,
                 wallet_gift_balance_after: None,
                 provider_monthly_used_usd: None,
-                finalized_at_unix_secs: input.finalized_at_unix_secs,
+                finalized_at: input.finalized_at,
             };
 
             if let Some(wallet) = wallet {
@@ -545,6 +577,16 @@ mod usage_policy_request_admission_tests {
     use super::*;
     use aether_data_contracts::repository::settlement::UsagePolicyRequestWindow;
 
+    /// Fixtures spell instants as epoch seconds because that is how they read as data; the
+    /// fields they build hold real instants.
+    fn ts(secs: u64) -> chrono::DateTime<chrono::Utc> {
+        chrono::DateTime::<chrono::Utc>::from_timestamp(
+            i64::try_from(secs).expect("test instant fits"),
+            0,
+        )
+        .expect("valid test instant")
+    }
+
     fn reserve(
         request_id: &str,
         event_token: &str,
@@ -563,12 +605,12 @@ mod usage_policy_request_admission_tests {
             request_id: request_id.to_string(),
             subject_id: "user-1".to_string(),
             event_token: event_token.to_string(),
-            admitted_at_unix_secs: admitted_at,
-            retain_until_unix_secs: windows
+            admitted_at: ts(admitted_at),
+            retain_until: ts(windows
                 .iter()
                 .map(|window| window.ends_at_unix_secs)
                 .max()
-                .unwrap_or(admitted_at + 1),
+                .unwrap_or(admitted_at + 1)),
             windows,
         }
     }
@@ -616,7 +658,7 @@ mod usage_policy_request_admission_tests {
             ReserveUsagePolicyRequestOutcome::Allowed
         );
         let mut extended = initial.clone();
-        extended.retain_until_unix_secs = 2_000;
+        extended.retain_until = ts(2_000);
         extended.windows[0].ends_at_unix_secs = 2_000;
         assert_eq!(
             repository
@@ -632,8 +674,8 @@ mod usage_policy_request_admission_tests {
                 .expect("admission lock")
                 .get("event-1")
                 .expect("admission")
-                .retain_until_unix_secs,
-            2_000
+                .retain_until,
+            ts(2_000)
         );
 
         let mut conflicting = initial.clone();
@@ -646,7 +688,7 @@ mod usage_policy_request_admission_tests {
             ReserveUsagePolicyRequestOutcome::Conflict
         );
         let mut changed_timestamp = initial;
-        changed_timestamp.admitted_at_unix_secs = 101;
+        changed_timestamp.admitted_at = ts(101);
         assert!(matches!(
             repository
                 .reserve_usage_policy_request(changed_timestamp)
@@ -668,7 +710,7 @@ mod usage_policy_request_admission_tests {
                 request_id: "request-1".to_string(),
                 subject_id: "user-1".to_string(),
                 event_token: "event-1".to_string(),
-                released_at_unix_secs: 101,
+                released_at: ts(101),
             })
             .await
             .unwrap()
@@ -680,16 +722,16 @@ mod usage_policy_request_admission_tests {
                 request_id: "request-1".to_string(),
                 subject_id: "user-1".to_string(),
                 event_token: "event-1".to_string(),
-                released_at_unix_secs: 999,
+                released_at: ts(999),
             })
             .await
             .unwrap()
             .expect("released admission retry");
-        assert_eq!(released_again.released_at_unix_secs, Some(101));
+        assert_eq!(released_again.released_at, Some(ts(101)));
 
         let mut retry = initial;
         retry.windows[0].ends_at_unix_secs = 2_000;
-        retry.retain_until_unix_secs = 2_000;
+        retry.retain_until = ts(2_000);
         assert_eq!(
             repository
                 .reserve_usage_policy_request(retry)
@@ -704,8 +746,8 @@ mod usage_policy_request_admission_tests {
                 .expect("admission lock")
                 .get("event-1")
                 .expect("released admission")
-                .retain_until_unix_secs,
-            2_000
+                .retain_until,
+            ts(2_000)
         );
         assert_eq!(
             repository
@@ -796,6 +838,16 @@ mod usage_policy_cost_tests {
     use super::*;
     use aether_data_contracts::repository::settlement::UsagePolicyCostWindow;
 
+    /// Fixtures spell instants as epoch seconds because that is how they read as data; the
+    /// fields they build hold real instants.
+    fn ts(secs: u64) -> chrono::DateTime<chrono::Utc> {
+        chrono::DateTime::<chrono::Utc>::from_timestamp(
+            i64::try_from(secs).expect("test instant fits"),
+            0,
+        )
+        .expect("valid test instant")
+    }
+
     fn reserve(
         request_id: &str,
         admitted_at: u64,
@@ -806,10 +858,10 @@ mod usage_policy_cost_tests {
             request_id: request_id.to_string(),
             subject_id: "user-1".to_string(),
             reservation_token: format!("token-{request_id}"),
-            admitted_at_unix_secs: admitted_at,
+            admitted_at: ts(admitted_at),
             reserved_cost_units: reserved,
-            reservation_expires_at_unix_secs: admitted_at + 86_400,
-            retain_until_unix_secs: admitted_at + 32 * 86_400,
+            reservation_expires_at: ts(admitted_at + 86_400),
+            retain_until: ts(admitted_at + 32 * 86_400),
             windows: vec![UsagePolicyCostWindow {
                 window_id: "rolling-5h".to_string(),
                 starts_at_unix_secs: admitted_at.saturating_sub(18_000),
@@ -861,7 +913,7 @@ mod usage_policy_cost_tests {
                 reservation_token: "token-request-1".to_string(),
                 actual_cost_units: 30,
                 terminal_state: UsagePolicyCostReservationState::Finalized,
-                finalized_at_unix_secs: 20_001,
+                finalized_at: ts(20_001),
             })
             .await
             .unwrap();
@@ -899,7 +951,7 @@ mod usage_policy_cost_tests {
                 reservation_token: "another-inbound-request".to_string(),
                 actual_cost_units: 8,
                 terminal_state: UsagePolicyCostReservationState::Finalized,
-                finalized_at_unix_secs: 20_001,
+                finalized_at: ts(20_001),
             })
             .await
             .unwrap()
@@ -916,7 +968,7 @@ mod usage_policy_cost_tests {
                     reservation_token: "forged-token".to_string(),
                     actual_cost_units: 0,
                     terminal_state: UsagePolicyCostReservationState::Released,
-                    finalized_at_unix_secs: 20_002,
+                    finalized_at: ts(20_002),
                 })
                 .await
                 .unwrap(),
@@ -938,8 +990,8 @@ mod usage_policy_cost_tests {
     async fn expired_and_released_reservations_stop_consuming_capacity() {
         let repository = InMemorySettlementRepository::default();
         let mut expired = reserve("expired", 10, 100, 100);
-        expired.reservation_expires_at_unix_secs = 11;
-        expired.retain_until_unix_secs = 100_000;
+        expired.reservation_expires_at = ts(11);
+        expired.retain_until = ts(100_000);
         repository.reserve_usage_policy_cost(expired).await.unwrap();
         assert!(matches!(
             repository
@@ -956,7 +1008,7 @@ mod usage_policy_cost_tests {
                 reservation_token: "token-after-expiry".to_string(),
                 actual_cost_units: 0,
                 terminal_state: UsagePolicyCostReservationState::Released,
-                finalized_at_unix_secs: 13,
+                finalized_at: ts(13),
             })
             .await
             .unwrap();
@@ -973,13 +1025,13 @@ mod usage_policy_cost_tests {
     async fn retries_only_extend_expiry_and_retention_and_cleanup_is_bounded() {
         let repository = InMemorySettlementRepository::default();
         let mut initial = reserve("retry", 20_000, 10, 100);
-        initial.reservation_expires_at_unix_secs = 30_000;
-        initial.retain_until_unix_secs = 50_000;
+        initial.reservation_expires_at = ts(30_000);
+        initial.retain_until = ts(50_000);
         repository.reserve_usage_policy_cost(initial).await.unwrap();
 
         let mut shorter = reserve("retry", 20_000, 10, 100);
-        shorter.reservation_expires_at_unix_secs = 25_000;
-        shorter.retain_until_unix_secs = 45_000;
+        shorter.reservation_expires_at = ts(25_000);
+        shorter.retain_until = ts(45_000);
         repository.reserve_usage_policy_cost(shorter).await.unwrap();
 
         let stored = repository
@@ -989,8 +1041,8 @@ mod usage_policy_cost_tests {
             .get("token-retry")
             .cloned()
             .expect("reservation");
-        assert_eq!(stored.reservation_expires_at_unix_secs, 30_000);
-        assert_eq!(stored.retain_until_unix_secs, 50_000);
+        assert_eq!(stored.reservation_expires_at, ts(30_000));
+        assert_eq!(stored.retain_until, ts(50_000));
         assert_eq!(
             repository
                 .cleanup_usage_policy_cost_reservations(49_999, 10)
@@ -1022,7 +1074,7 @@ mod usage_policy_cost_tests {
                 reservation_token: "forged-token".to_string(),
                 actual_cost_units: 0,
                 terminal_state: UsagePolicyCostReservationState::Released,
-                finalized_at_unix_secs: 20_001,
+                finalized_at: ts(20_001),
             })
             .await
             .unwrap();
@@ -1051,6 +1103,13 @@ mod tests {
     use aether_data_contracts::repository::wallet::StoredWalletSnapshot;
     use std::sync::Arc;
 
+    /// Fixtures spell instants as epoch seconds because that is how they read as
+    /// data; the fields they build hold real instants.
+    fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+        chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0)
+            .expect("test timestamp should be in range")
+    }
+
     fn sample_wallet() -> StoredWalletSnapshot {
         StoredWalletSnapshot::new(
             "wallet-1".to_string(),
@@ -1065,7 +1124,7 @@ mod tests {
             0.0,
             0.0,
             0.0,
-            100,
+            ts(100),
         )
         .expect("wallet should build")
     }
@@ -1084,7 +1143,7 @@ mod tests {
             0.0,
             0.0,
             0.0,
-            100,
+            ts(100),
         )
         .expect("wallet should build")
     }
@@ -1101,7 +1160,7 @@ mod tests {
             total_cost_usd: 2.0,
             actual_total_cost_usd: 0.5,
             billing_cost_usd: Some(3.0),
-            finalized_at_unix_secs: Some(200),
+            finalized_at: Some(ts(200)),
         }
     }
 
@@ -1214,7 +1273,7 @@ mod tests {
                 total_cost_usd: 3.0,
                 actual_total_cost_usd: 6.0,
                 billing_cost_usd: None,
-                finalized_at_unix_secs: Some(200),
+                finalized_at: Some(ts(200)),
             })
             .await
             .expect("settlement should succeed")
@@ -1242,7 +1301,7 @@ mod tests {
                 total_cost_usd: 3.0,
                 actual_total_cost_usd: 6.0,
                 billing_cost_usd: None,
-                finalized_at_unix_secs: Some(200),
+                finalized_at: Some(ts(200)),
             })
             .await
             .expect("settlement should succeed")
@@ -1268,7 +1327,7 @@ mod tests {
                 total_cost_usd: 3.0,
                 actual_total_cost_usd: 6.0,
                 billing_cost_usd: None,
-                finalized_at_unix_secs: Some(200),
+                finalized_at: Some(ts(200)),
             })
             .await
             .expect("settlement should succeed")
@@ -1298,7 +1357,7 @@ mod tests {
                 total_cost_usd: 3.0,
                 actual_total_cost_usd: 1.5,
                 billing_cost_usd: None,
-                finalized_at_unix_secs: Some(200),
+                finalized_at: Some(ts(200)),
             })
             .await
             .expect("settlement should succeed")
@@ -1325,7 +1384,7 @@ mod tests {
                 total_cost_usd: 3.0,
                 actual_total_cost_usd: 15.0,
                 billing_cost_usd: None,
-                finalized_at_unix_secs: Some(200),
+                finalized_at: Some(ts(200)),
             })
             .await
             .expect("settlement should succeed")
@@ -1353,7 +1412,7 @@ mod tests {
             total_cost_usd: 3.0,
             actual_total_cost_usd: 6.0,
             billing_cost_usd: None,
-            finalized_at_unix_secs: Some(200),
+            finalized_at: Some(ts(200)),
         };
 
         let first = repository
@@ -1383,7 +1442,7 @@ mod tests {
             total_cost_usd: 3.0,
             actual_total_cost_usd: 6.0,
             billing_cost_usd: None,
-            finalized_at_unix_secs: Some(200),
+            finalized_at: Some(ts(200)),
         };
         let mut tasks = Vec::new();
         for _ in 0..8 {
@@ -1424,7 +1483,7 @@ mod tests {
                     total_cost_usd: 1.0,
                     actual_total_cost_usd: 1.0,
                     billing_cost_usd: None,
-                    finalized_at_unix_secs: Some(200),
+                    finalized_at: Some(ts(200)),
                 })
                 .await;
             assert!(result.is_err());
@@ -1456,7 +1515,7 @@ mod tests {
                 total_cost_usd: 2.0,
                 actual_total_cost_usd: 1.0,
                 billing_cost_usd: None,
-                finalized_at_unix_secs: Some(250),
+                finalized_at: Some(ts(250)),
             })
             .await
             .expect("settlement should succeed")
@@ -1474,7 +1533,7 @@ mod tests {
                 total_cost_usd: 2.0,
                 actual_total_cost_usd: 1.0,
                 billing_cost_usd: None,
-                finalized_at_unix_secs: Some(250),
+                finalized_at: Some(ts(250)),
             })
             .await
             .expect("replay should succeed")

@@ -126,8 +126,8 @@ fn announcement(id: &str, pinned: bool, priority: i32, created_at: i64) -> Store
         Some("Author".into()),
         None,
         None,
-        created_at,
-        created_at,
+        ts(created_at),
+        ts(created_at),
     )
     .unwrap()
 }
@@ -147,9 +147,9 @@ async fn announcement_user_list_keeps_visible_order_and_global_unread_counts_acr
     let mut draft = announcement("draft", true, 999, now);
     draft.is_active = false;
     let mut future = announcement("future", true, 999, now);
-    future.start_time_unix_secs = Some((now + 3600) as u64);
+    future.start_time = Some(ts(now + 3600));
     let mut expired = announcement("expired", true, 999, now);
-    expired.end_time_unix_secs = Some((now - 3600) as u64);
+    expired.end_time = Some(ts(now - 3600));
     let repository = Arc::new(InMemoryAnnouncementReadRepository::seed_with_reads(
         vec![
             announcement("active-e", false, 100, now - 20),

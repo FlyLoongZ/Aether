@@ -10,6 +10,7 @@ use aether_data_contracts::repository::provider_catalog::{
 use aether_provider_transport::provider_types::{
     fixed_provider_template, FixedProviderEndpointTemplate, FixedProviderTemplate,
 };
+use chrono::Utc;
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -128,7 +129,7 @@ async fn reconcile_admin_fixed_provider_template_endpoints_with_adoption_provide
         retired_metadata.retired = true;
         upsert_fixed_provider_endpoint_metadata(&mut retired, &retired_metadata);
         if retired != *existing_endpoint {
-            retired.updated_at_unix_secs = Some(current_unix_secs());
+            retired.updated_at = Some(Utc::now());
             let Some(_) = state.update_provider_catalog_endpoint(&retired).await? else {
                 return Err(GatewayError::Internal(
                     "provider catalog endpoint writer unavailable".to_string(),
@@ -364,7 +365,7 @@ fn reconcile_fixed_provider_endpoint_with_adoption_provider(
     updated.config = materialize_endpoint_config(config, &next_metadata);
 
     if updated != *existing_endpoint {
-        updated.updated_at_unix_secs = Some(current_unix_secs());
+        updated.updated_at = Some(Utc::now());
     }
     Ok(updated)
 }
@@ -611,14 +612,6 @@ fn fixed_provider_endpoint_config_defaults(
 
 fn config_override_key(key: &str) -> String {
     format!("config.{key}")
-}
-
-fn current_unix_secs() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .ok()
-        .map(|duration| duration.as_secs())
-        .unwrap_or(0)
 }
 
 fn sync_override<T>(overrides: &mut BTreeSet<String>, key: &str, actual: &T, desired: &T)

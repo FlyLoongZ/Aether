@@ -4,7 +4,7 @@ use super::super::super::{
     normalize_admin_user_ip_rules, AdminCreateUserApiKeyRequest,
 };
 use super::super::helpers::{
-    attach_audit_response, default_admin_user_api_key_name, format_optional_unix_secs_iso8601,
+    attach_audit_response, default_admin_user_api_key_name, format_optional_instant_rfc3339,
     generate_admin_user_api_key_plaintext, hash_admin_user_api_key, masked_user_api_key_display,
     normalize_admin_api_key_providers, normalize_admin_optional_api_key_name,
 };
@@ -199,9 +199,9 @@ pub(crate) async fn build_admin_create_user_api_key_response(
                 "rate_limit": created.rate_limit,
                 "concurrent_limit": created.concurrent_limit,
                 "ip_rules": created.ip_rules,
-                "expires_at": format_optional_unix_secs_iso8601(created.expires_at_unix_secs),
-                "last_used_at": format_optional_unix_secs_iso8601(created.last_used_at_unix_secs),
-                "created_at": format_optional_unix_secs_iso8601(created.created_at_unix_secs),
+                "expires_at": format_optional_instant_rfc3339(created.expires_at),
+                "last_used_at": format_optional_instant_rfc3339(created.last_used_at),
+                "created_at": format_optional_instant_rfc3339(created.created_at),
                 "feature_settings": created.feature_settings,
                 "message": "API Key创建成功，请妥善保存完整密钥",
             }))

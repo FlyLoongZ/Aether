@@ -1,4 +1,5 @@
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 use serde_json::Value;
 
 const EMBEDDING_CAPABILITY: &str = "embedding";
@@ -741,8 +742,8 @@ pub struct StoredAdminGlobalModel {
     pub provider_count: u64,
     pub active_provider_count: u64,
     pub usage_count: u64,
-    pub created_at_unix_ms: Option<u64>,
-    pub updated_at_unix_secs: Option<u64>,
+    pub created_at: Option<DateTime<Utc>>,
+    pub updated_at: Option<DateTime<Utc>>,
 }
 
 impl StoredAdminGlobalModel {
@@ -759,8 +760,8 @@ impl StoredAdminGlobalModel {
         provider_count: u64,
         active_provider_count: u64,
         usage_count: u64,
-        created_at_unix_ms: Option<u64>,
-        updated_at_unix_secs: Option<u64>,
+        created_at: Option<DateTime<Utc>>,
+        updated_at: Option<DateTime<Utc>>,
     ) -> Result<Self, crate::DataLayerError> {
         if id.trim().is_empty() {
             return Err(crate::DataLayerError::UnexpectedValue(
@@ -796,8 +797,8 @@ impl StoredAdminGlobalModel {
             provider_count,
             active_provider_count,
             usage_count,
-            created_at_unix_ms,
-            updated_at_unix_secs,
+            created_at,
+            updated_at,
         })
     }
 }
@@ -827,8 +828,8 @@ pub struct StoredAdminProviderModel {
     pub is_active: bool,
     pub is_available: bool,
     pub config: Option<Value>,
-    pub created_at_unix_ms: Option<u64>,
-    pub updated_at_unix_secs: Option<u64>,
+    pub created_at: Option<DateTime<Utc>>,
+    pub updated_at: Option<DateTime<Utc>>,
     pub global_model_name: Option<String>,
     pub global_model_display_name: Option<String>,
     pub global_model_default_price_per_request: Option<f64>,
@@ -855,8 +856,8 @@ impl StoredAdminProviderModel {
         is_active: bool,
         is_available: bool,
         config: Option<Value>,
-        created_at_unix_ms: Option<u64>,
-        updated_at_unix_secs: Option<u64>,
+        created_at: Option<DateTime<Utc>>,
+        updated_at: Option<DateTime<Utc>>,
         global_model_name: Option<String>,
         global_model_display_name: Option<String>,
         global_model_default_price_per_request: Option<f64>,
@@ -902,8 +903,8 @@ impl StoredAdminProviderModel {
             is_active,
             is_available,
             config,
-            created_at_unix_ms,
-            updated_at_unix_secs,
+            created_at,
+            updated_at,
             global_model_name,
             global_model_display_name,
             global_model_default_price_per_request,

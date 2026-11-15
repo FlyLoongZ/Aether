@@ -23,6 +23,10 @@ use aether_data_contracts::repository::usage::{
 };
 use serde_json::json;
 
+fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
+}
+
 #[tokio::test]
 async fn customer_billing_statistics_use_frozen_factors_and_preserve_legacy_provider_cost() {
     use aether_data_contracts::repository::usage::*;
@@ -606,7 +610,7 @@ async fn overview_memory_health_does_not_treat_upstream_cancellation_as_client()
     assert_eq!(summary.overall.excluded_count, 1);
 }
 
-fn sample_usage(request_id: &str, created_at_unix_ms: i64) -> StoredRequestUsageAudit {
+fn sample_usage(request_id: &str, created_at: i64) -> StoredRequestUsageAudit {
     StoredRequestUsageAudit::new(
         "usage-1".to_string(),
         request_id.to_string(),
@@ -641,9 +645,9 @@ fn sample_usage(request_id: &str, created_at_unix_ms: i64) -> StoredRequestUsage
         Some(120),
         "completed".to_string(),
         "settled".to_string(),
-        created_at_unix_ms,
-        created_at_unix_ms + 1,
-        Some(created_at_unix_ms + 2),
+        ts(created_at),
+        ts(created_at + 1),
+        Some(ts(created_at + 2)),
     )
     .expect("usage should build")
 }
@@ -707,9 +711,9 @@ fn sample_upsert_usage_record(request_id: &str) -> UpsertUsageRecord {
         execution_path: None,
         local_execution_runtime_miss_reason: None,
         request_metadata: None,
-        finalized_at_unix_secs: None,
-        created_at_unix_ms: Some(1_700_000_000),
-        updated_at_unix_secs: 1_700_000_000,
+        finalized_at: None,
+        created_at: Some(ts(1_700_000_000)),
+        updated_at: ts(1_700_000_000),
     }
 }
 
@@ -743,7 +747,7 @@ async fn upsert_preserves_routing_group_snapshot_across_terminal_metadata_replac
         let mut terminal = sample_upsert_usage_record("req-group-snapshot");
         terminal.status = "completed".to_string();
         terminal.request_metadata = terminal_metadata;
-        terminal.updated_at_unix_secs += 1;
+        terminal.updated_at += chrono::Duration::seconds(1);
         let stored = repository
             .upsert(terminal)
             .await
@@ -788,7 +792,7 @@ async fn upsert_preserves_full_http_captures_across_lifecycle_updates() {
 
     let mut streaming = sample_upsert_usage_record(&pending.request_id);
     streaming.status = "streaming".to_string();
-    streaming.updated_at_unix_secs += 1;
+    streaming.updated_at += chrono::Duration::seconds(1);
     let stored_streaming = repository.upsert(streaming).await.unwrap();
     assert_eq!(stored_streaming.request_body, pending.request_body);
     assert_eq!(
@@ -798,8 +802,8 @@ async fn upsert_preserves_full_http_captures_across_lifecycle_updates() {
 
     let mut terminal = sample_upsert_usage_record(&pending.request_id);
     terminal.status = "completed".to_string();
-    terminal.updated_at_unix_secs += 2;
-    terminal.finalized_at_unix_secs = Some(terminal.updated_at_unix_secs);
+    terminal.updated_at += chrono::Duration::seconds(2);
+    terminal.finalized_at = Some(terminal.updated_at);
     terminal.response_headers =
         Some(json!({"content-type": "text/event-stream", "set-cookie": "private"}));
     terminal.response_body = Some(CapturedBody::from_bytes(
@@ -893,8 +897,8 @@ async fn upsert_uses_the_captured_provider_body_as_the_fast_fact_snapshot() {
         terminal.provider_request_body = body;
         terminal.request_metadata =
             incoming_tier.map(|tier| json!({"provider_service_tier": tier}));
-        terminal.updated_at_unix_secs += 1;
-        terminal.finalized_at_unix_secs = Some(terminal.updated_at_unix_secs);
+        terminal.updated_at += chrono::Duration::seconds(1);
+        terminal.finalized_at = Some(terminal.updated_at);
         let terminal = repository
             .upsert(terminal)
             .await
@@ -1181,9 +1185,9 @@ async fn stale_pending_update_does_not_regress_finalized_usage() {
             execution_path: None,
             local_execution_runtime_miss_reason: None,
             request_metadata: None,
-            finalized_at_unix_secs: Some(101),
-            created_at_unix_ms: Some(100),
-            updated_at_unix_secs: 101,
+            finalized_at: Some(ts(101)),
+            created_at: Some(ts(100)),
+            updated_at: ts(101),
         })
         .await
         .expect("completed usage should upsert");
@@ -1247,9 +1251,9 @@ async fn stale_pending_update_does_not_regress_finalized_usage() {
             execution_path: None,
             local_execution_runtime_miss_reason: None,
             request_metadata: None,
-            finalized_at_unix_secs: None,
-            created_at_unix_ms: Some(100),
-            updated_at_unix_secs: 102,
+            finalized_at: None,
+            created_at: Some(ts(100)),
+            updated_at: ts(102),
         })
         .await
         .expect("stale pending usage should upsert");
@@ -1262,7 +1266,7 @@ async fn stale_pending_update_does_not_regress_finalized_usage() {
     assert_eq!(stored.status, "completed");
     assert_eq!(stored.status_code, Some(200));
     assert_eq!(stored.total_tokens, 8);
-    assert_eq!(stored.finalized_at_unix_secs, Some(101));
+    assert_eq!(stored.finalized_at, Some(ts(101)));
 }
 
 #[tokio::test]
@@ -1327,9 +1331,9 @@ async fn upsert_allows_completed_recovery_after_void_failure() {
             execution_path: None,
             local_execution_runtime_miss_reason: None,
             request_metadata: None,
-            finalized_at_unix_secs: Some(101),
-            created_at_unix_ms: Some(100),
-            updated_at_unix_secs: 101,
+            finalized_at: Some(ts(101)),
+            created_at: Some(ts(100)),
+            updated_at: ts(101),
         })
         .await
         .expect("failed usage should upsert");
@@ -1395,9 +1399,9 @@ async fn upsert_allows_completed_recovery_after_void_failure() {
             request_metadata: Some(json!({
                 "trace_id": "trace-recovered"
             })),
-            finalized_at_unix_secs: Some(102),
-            created_at_unix_ms: Some(100),
-            updated_at_unix_secs: 102,
+            finalized_at: Some(ts(102)),
+            created_at: Some(ts(100)),
+            updated_at: ts(102),
         })
         .await
         .expect("recovery usage should upsert");
@@ -1411,7 +1415,7 @@ async fn upsert_allows_completed_recovery_after_void_failure() {
     assert_eq!(stored.billing_status, "pending");
     assert_eq!(stored.status_code, Some(200));
     assert_eq!(stored.error_message, None);
-    assert_eq!(stored.finalized_at_unix_secs, Some(102));
+    assert_eq!(stored.finalized_at, Some(ts(102)));
     assert_eq!(
         stored.request_metadata,
         Some(json!({ "trace_id": "trace-recovered" }))
@@ -1433,8 +1437,8 @@ async fn stale_terminal_event_cannot_replace_usage_routing_or_counter_contributi
     newer.total_cost_usd = Some(0.5);
     newer.candidate_id = Some("candidate-new".to_string());
     newer.route_kind = Some("route-new".to_string());
-    newer.updated_at_unix_secs = 200;
-    newer.finalized_at_unix_secs = Some(200);
+    newer.updated_at = ts(200);
+    newer.finalized_at = Some(ts(200));
     repository
         .upsert(newer)
         .await
@@ -1449,8 +1453,8 @@ async fn stale_terminal_event_cannot_replace_usage_routing_or_counter_contributi
     stale.total_cost_usd = Some(99.0);
     stale.candidate_id = Some("candidate-stale".to_string());
     stale.route_kind = Some("route-stale".to_string());
-    stale.updated_at_unix_secs = 199;
-    stale.finalized_at_unix_secs = Some(199);
+    stale.updated_at = ts(199);
+    stale.finalized_at = Some(ts(199));
     let stored = repository
         .upsert(stale)
         .await
@@ -1463,7 +1467,7 @@ async fn stale_terminal_event_cannot_replace_usage_routing_or_counter_contributi
     assert_eq!(stored.total_cost_usd, 0.5);
     assert_eq!(stored.routing_candidate_id(), Some("candidate-new"));
     assert_eq!(stored.routing_route_kind(), Some("route-new"));
-    assert_eq!(stored.updated_at_unix_secs, 200);
+    assert_eq!(stored.updated_at, ts(200));
 
     let key = auth_api_keys
         .list_export_api_keys_by_ids(&["api-key-1".to_string()])
@@ -1500,8 +1504,8 @@ async fn upsert_rejects_non_authoritative_void_failure_recovery() {
                 status: "failed".to_string(),
                 billing_status: "void".to_string(),
                 status_code: Some(503),
-                finalized_at_unix_secs: Some(101),
-                updated_at_unix_secs: 101,
+                finalized_at: Some(ts(101)),
+                updated_at: ts(101),
                 ..sample_upsert_usage_record(request_id)
             })
             .await
@@ -1512,8 +1516,8 @@ async fn upsert_rejects_non_authoritative_void_failure_recovery() {
                 status: status.to_string(),
                 billing_status: billing_status.to_string(),
                 status_code,
-                finalized_at_unix_secs: None,
-                updated_at_unix_secs: 102,
+                finalized_at: None,
+                updated_at: ts(102),
                 ..sample_upsert_usage_record(request_id)
             })
             .await
@@ -1522,7 +1526,7 @@ async fn upsert_rejects_non_authoritative_void_failure_recovery() {
         assert_eq!(stored.status, "failed");
         assert_eq!(stored.billing_status, "void");
         assert_eq!(stored.status_code, Some(503));
-        assert_eq!(stored.finalized_at_unix_secs, Some(101));
+        assert_eq!(stored.finalized_at, Some(ts(101)));
     }
 }
 
@@ -1537,9 +1541,9 @@ async fn stale_pending_update_does_not_reopen_void_failure() {
             error_message: Some("provider timeout".to_string()),
             error_category: Some("provider_error".to_string()),
             response_time_ms: Some(90),
-            finalized_at_unix_secs: Some(101),
-            created_at_unix_ms: Some(100),
-            updated_at_unix_secs: 101,
+            finalized_at: Some(ts(101)),
+            created_at: Some(ts(100)),
+            updated_at: ts(101),
             ..sample_upsert_usage_record("req-void-failure-1")
         })
         .await
@@ -1547,8 +1551,8 @@ async fn stale_pending_update_does_not_reopen_void_failure() {
 
     repository
         .upsert(UpsertUsageRecord {
-            created_at_unix_ms: Some(100),
-            updated_at_unix_secs: 102,
+            created_at: Some(ts(100)),
+            updated_at: ts(102),
             ..sample_upsert_usage_record("req-void-failure-1")
         })
         .await
@@ -1562,7 +1566,7 @@ async fn stale_pending_update_does_not_reopen_void_failure() {
     assert_eq!(stored.status, "failed");
     assert_eq!(stored.billing_status, "void");
     assert_eq!(stored.status_code, Some(503));
-    assert_eq!(stored.finalized_at_unix_secs, Some(101));
+    assert_eq!(stored.finalized_at, Some(ts(101)));
 }
 
 #[tokio::test]
@@ -1629,9 +1633,9 @@ async fn stale_pending_update_does_not_regress_streaming_usage() {
             request_metadata: Some(json!({
                 "trace_id": "trace-streaming"
             })),
-            finalized_at_unix_secs: None,
-            created_at_unix_ms: Some(100),
-            updated_at_unix_secs: 101,
+            finalized_at: None,
+            created_at: Some(ts(100)),
+            updated_at: ts(101),
         })
         .await
         .expect("streaming usage should upsert");
@@ -1695,9 +1699,9 @@ async fn stale_pending_update_does_not_regress_streaming_usage() {
             execution_path: None,
             local_execution_runtime_miss_reason: None,
             request_metadata: None,
-            finalized_at_unix_secs: None,
-            created_at_unix_ms: Some(100),
-            updated_at_unix_secs: 102,
+            finalized_at: None,
+            created_at: Some(ts(100)),
+            updated_at: ts(102),
         })
         .await
         .expect("stale pending usage should upsert");
@@ -1811,9 +1815,9 @@ async fn upsert_writes_usage_record() {
             execution_path: None,
             local_execution_runtime_miss_reason: None,
             request_metadata: None,
-            finalized_at_unix_secs: None,
-            created_at_unix_ms: Some(100),
-            updated_at_unix_secs: 101,
+            finalized_at: None,
+            created_at: Some(ts(100)),
+            updated_at: ts(101),
         })
         .await
         .expect("upsert should succeed");
@@ -1895,14 +1899,14 @@ async fn upsert_defaults_created_at_to_second_timestamp() {
             execution_path: None,
             local_execution_runtime_miss_reason: None,
             request_metadata: None,
-            finalized_at_unix_secs: None,
-            created_at_unix_ms: None,
-            updated_at_unix_secs: 101,
+            finalized_at: None,
+            created_at: None,
+            updated_at: ts(101),
         })
         .await
         .expect("upsert should succeed");
 
-    assert_eq!(stored.created_at_unix_ms, 101);
+    assert_eq!(stored.created_at, ts(101));
 }
 
 #[tokio::test]
@@ -1969,9 +1973,9 @@ async fn upsert_does_not_backfill_legacy_output_price_from_request_metadata() {
             request_metadata: Some(json!({
                 "output_price_per_1m": 15.0
             })),
-            finalized_at_unix_secs: None,
-            created_at_unix_ms: Some(100),
-            updated_at_unix_secs: 101,
+            finalized_at: None,
+            created_at: Some(ts(100)),
+            updated_at: ts(101),
         })
         .await
         .expect("upsert should succeed");
@@ -2044,9 +2048,9 @@ async fn upsert_keeps_typed_routing_fields_out_of_request_metadata() {
             request_metadata: Some(json!({
                 "trace_id": "trace-1"
             })),
-            finalized_at_unix_secs: None,
-            created_at_unix_ms: Some(100),
-            updated_at_unix_secs: 101,
+            finalized_at: None,
+            created_at: Some(ts(100)),
+            updated_at: ts(101),
         })
         .await
         .expect("upsert should succeed");
@@ -2133,9 +2137,9 @@ async fn upsert_does_not_persist_legacy_display_columns_for_new_rows() {
             execution_path: None,
             local_execution_runtime_miss_reason: None,
             request_metadata: None,
-            finalized_at_unix_secs: None,
-            created_at_unix_ms: Some(100),
-            updated_at_unix_secs: 101,
+            finalized_at: None,
+            created_at: Some(ts(100)),
+            updated_at: ts(101),
         })
         .await
         .expect("upsert should succeed");
@@ -2205,9 +2209,9 @@ async fn upsert_preserves_existing_legacy_display_columns_when_new_write_omits_t
         execution_path: None,
         local_execution_runtime_miss_reason: None,
         request_metadata: None,
-        created_at_unix_ms: 100,
-        updated_at_unix_secs: 101,
-        finalized_at_unix_secs: None,
+        created_at: ts(100),
+        updated_at: ts(101),
+        finalized_at: None,
     }]);
     let stored = repository
         .upsert(UpsertUsageRecord {
@@ -2268,9 +2272,9 @@ async fn upsert_preserves_existing_legacy_display_columns_when_new_write_omits_t
             execution_path: None,
             local_execution_runtime_miss_reason: None,
             request_metadata: None,
-            finalized_at_unix_secs: None,
-            created_at_unix_ms: Some(100),
-            updated_at_unix_secs: 102,
+            finalized_at: None,
+            created_at: Some(ts(100)),
+            updated_at: ts(102),
         })
         .await
         .expect("upsert should succeed");
@@ -2285,7 +2289,7 @@ async fn summarizes_provider_usage_windows_since_timestamp() {
     let repository = InMemoryUsageReadRepository::default().with_provider_usage_windows(vec![
         StoredProviderUsageWindow::new(
             "provider-1".to_string(),
-            1_700_000_000,
+            ts(1_700_000_000),
             10,
             9,
             1,
@@ -2295,7 +2299,7 @@ async fn summarizes_provider_usage_windows_since_timestamp() {
         .expect("window should build"),
         StoredProviderUsageWindow::new(
             "provider-1".to_string(),
-            1_700_003_600,
+            ts(1_700_003_600),
             6,
             5,
             1,
@@ -2305,7 +2309,7 @@ async fn summarizes_provider_usage_windows_since_timestamp() {
         .expect("window should build"),
         StoredProviderUsageWindow::new(
             "provider-2".to_string(),
-            1_700_003_600,
+            ts(1_700_003_600),
             99,
             99,
             0,
@@ -2345,7 +2349,7 @@ async fn summarizes_usage_by_provider_api_key_ids() {
     assert_eq!(item.request_count, 2);
     assert_eq!(item.total_tokens, 300);
     assert_eq!(item.total_cost_usd, 0.24);
-    assert_eq!(item.last_used_at_unix_secs, Some(1_711_000_250));
+    assert_eq!(item.last_used_at, Some(ts(1_711_000_250)));
 }
 
 #[tokio::test]
@@ -2649,7 +2653,7 @@ async fn summarizes_provider_api_key_last_used_at_in_seconds() {
         .get("provider-key-1")
         .expect("provider key summary should exist");
     assert_eq!(usage.request_count, 2);
-    assert_eq!(usage.last_used_at_unix_secs, Some(2_500));
+    assert_eq!(usage.last_used_at, Some(ts(2_500)));
 }
 
 fn sample_provider_catalog_key(key_id: &str) -> StoredProviderCatalogKey {
@@ -2754,8 +2758,8 @@ async fn upsert_syncs_linked_provider_key_stats_without_double_counting_request_
             provider_api_key_id: Some("provider-key-1".to_string()),
             total_tokens: Some(100),
             total_cost_usd: Some(0.5),
-            created_at_unix_ms: Some(1_711_100_000),
-            updated_at_unix_secs: 1_711_100_000,
+            created_at: Some(ts(1_711_100_000)),
+            updated_at: ts(1_711_100_000),
             ..sample_upsert_usage_record("req-linked-1")
         })
         .await
@@ -2769,9 +2773,9 @@ async fn upsert_syncs_linked_provider_key_stats_without_double_counting_request_
             response_time_ms: Some(240),
             total_tokens: Some(180),
             total_cost_usd: Some(0.75),
-            created_at_unix_ms: Some(1_711_100_000),
-            updated_at_unix_secs: 1_711_100_010,
-            finalized_at_unix_secs: Some(1_711_100_011),
+            created_at: Some(ts(1_711_100_000)),
+            updated_at: ts(1_711_100_010),
+            finalized_at: Some(ts(1_711_100_011)),
             ..sample_upsert_usage_record("req-linked-1")
         })
         .await
@@ -2790,7 +2794,7 @@ async fn upsert_syncs_linked_provider_key_stats_without_double_counting_request_
     assert_eq!(key.total_tokens, 180);
     assert_eq!(key.total_cost_usd, 0.75);
     assert_eq!(key.total_response_time_ms, Some(240));
-    assert_eq!(key.last_used_at_unix_secs, Some(1_711_100_000));
+    assert_eq!(key.last_used_at, Some(ts(1_711_100_000)));
 }
 
 #[tokio::test]
@@ -2804,8 +2808,8 @@ async fn upsert_syncs_linked_api_key_stats_without_double_counting_request_count
             api_key_id: Some("api-key-1".to_string()),
             total_tokens: Some(100),
             total_cost_usd: Some(0.5),
-            created_at_unix_ms: Some(1_711_100_000),
-            updated_at_unix_secs: 1_711_100_000,
+            created_at: Some(ts(1_711_100_000)),
+            updated_at: ts(1_711_100_000),
             ..sample_upsert_usage_record("req-api-key-1")
         })
         .await
@@ -2817,9 +2821,9 @@ async fn upsert_syncs_linked_api_key_stats_without_double_counting_request_count
             billing_status: "settled".to_string(),
             total_tokens: Some(180),
             total_cost_usd: Some(0.75),
-            created_at_unix_ms: Some(1_711_100_000),
-            updated_at_unix_secs: 1_711_100_010,
-            finalized_at_unix_secs: Some(1_711_100_011),
+            created_at: Some(ts(1_711_100_000)),
+            updated_at: ts(1_711_100_010),
+            finalized_at: Some(ts(1_711_100_011)),
             ..sample_upsert_usage_record("req-api-key-1")
         })
         .await
@@ -2853,9 +2857,9 @@ async fn upsert_moves_linked_provider_key_stats_when_key_assignment_changes() {
             response_time_ms: Some(100),
             total_tokens: Some(120),
             total_cost_usd: Some(0.4),
-            created_at_unix_ms: Some(1_711_200_000),
-            updated_at_unix_secs: 1_711_200_000,
-            finalized_at_unix_secs: Some(1_711_200_001),
+            created_at: Some(ts(1_711_200_000)),
+            updated_at: ts(1_711_200_000),
+            finalized_at: Some(ts(1_711_200_001)),
             ..sample_upsert_usage_record("req-move-1")
         })
         .await
@@ -2869,9 +2873,9 @@ async fn upsert_moves_linked_provider_key_stats_when_key_assignment_changes() {
             response_time_ms: Some(150),
             total_tokens: Some(140),
             total_cost_usd: Some(0.6),
-            created_at_unix_ms: Some(1_711_200_000),
-            updated_at_unix_secs: 1_711_200_010,
-            finalized_at_unix_secs: Some(1_711_200_011),
+            created_at: Some(ts(1_711_200_000)),
+            updated_at: ts(1_711_200_010),
+            finalized_at: Some(ts(1_711_200_011)),
             ..sample_upsert_usage_record("req-move-1")
         })
         .await
@@ -2895,14 +2899,14 @@ async fn upsert_moves_linked_provider_key_stats_when_key_assignment_changes() {
     assert_eq!(key_a.total_tokens, 0);
     assert_eq!(key_a.total_cost_usd, 0.0);
     assert_eq!(key_a.total_response_time_ms, Some(0));
-    assert_eq!(key_a.last_used_at_unix_secs, None);
+    assert_eq!(key_a.last_used_at, None);
 
     assert_eq!(key_b.request_count, Some(1));
     assert_eq!(key_b.success_count, Some(1));
     assert_eq!(key_b.total_tokens, 140);
     assert_eq!(key_b.total_cost_usd, 0.6);
     assert_eq!(key_b.total_response_time_ms, Some(150));
-    assert_eq!(key_b.last_used_at_unix_secs, Some(1_711_200_000));
+    assert_eq!(key_b.last_used_at, Some(ts(1_711_200_000)));
 }
 
 #[tokio::test]
@@ -2918,9 +2922,9 @@ async fn upsert_moves_linked_api_key_stats_when_key_assignment_changes() {
             billing_status: "settled".to_string(),
             total_tokens: Some(120),
             total_cost_usd: Some(0.4),
-            created_at_unix_ms: Some(1_711_200_000),
-            updated_at_unix_secs: 1_711_200_000,
-            finalized_at_unix_secs: Some(1_711_200_001),
+            created_at: Some(ts(1_711_200_000)),
+            updated_at: ts(1_711_200_000),
+            finalized_at: Some(ts(1_711_200_001)),
             ..sample_upsert_usage_record("req-api-move-1")
         })
         .await
@@ -2932,9 +2936,9 @@ async fn upsert_moves_linked_api_key_stats_when_key_assignment_changes() {
             billing_status: "settled".to_string(),
             total_tokens: Some(140),
             total_cost_usd: Some(0.6),
-            created_at_unix_ms: Some(1_711_200_000),
-            updated_at_unix_secs: 1_711_200_010,
-            finalized_at_unix_secs: Some(1_711_200_011),
+            created_at: Some(ts(1_711_200_000)),
+            updated_at: ts(1_711_200_010),
+            finalized_at: Some(ts(1_711_200_011)),
             ..sample_upsert_usage_record("req-api-move-1")
         })
         .await
@@ -2978,7 +2982,7 @@ async fn rebuild_provider_key_usage_stats_resets_linked_catalog_to_current_usage
     stale_key.total_tokens = 9_999;
     stale_key.total_cost_usd = 42.0;
     stale_key.total_response_time_ms = Some(9_999);
-    stale_key.last_used_at_unix_secs = Some(9_999);
+    stale_key.last_used_at = Some(ts(9_999));
     provider_catalog
         .update_key(&stale_key)
         .await
@@ -3009,7 +3013,7 @@ async fn rebuild_provider_key_usage_stats_resets_linked_catalog_to_current_usage
     assert_eq!(key.total_tokens, 300);
     assert_eq!(key.total_cost_usd, 0.24);
     assert_eq!(key.total_response_time_ms, Some(840));
-    assert_eq!(key.last_used_at_unix_secs, Some(1_711_300_250));
+    assert_eq!(key.last_used_at, Some(ts(1_711_300_250)));
 }
 
 #[tokio::test]
@@ -3196,7 +3200,7 @@ async fn future_dashboard_summary_excludes_old_rows_and_preserves_canonical_cach
     included.billing_status = "settled".into();
     let mut excluded = included.clone();
     excluded.request_id = "before-activation".into();
-    excluded.created_at_unix_ms = (since - chrono::Duration::days(500)).timestamp() as u64;
+    excluded.created_at = since - chrono::Duration::days(500);
     let repo =
         InMemoryUsageReadRepository::seed([included, excluded]).with_dashboard_stats_since(since);
     let first = repo
@@ -3229,7 +3233,7 @@ async fn future_dashboard_summary_excludes_old_rows_and_preserves_canonical_cach
         .await
         .unwrap();
     assert_eq!(retained.total, first.total);
-    assert_eq!(retained.stats_since, since.to_rfc3339());
+    assert_eq!(retained.stats_since, aether_contracts::rfc3339_utc(since));
 }
 
 #[tokio::test]

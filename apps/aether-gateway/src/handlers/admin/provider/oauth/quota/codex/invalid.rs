@@ -5,7 +5,7 @@ pub(super) fn codex_build_invalid_state(
     key: &StoredProviderCatalogKey,
     candidate_reason: String,
     now_unix_secs: u64,
-) -> (Option<u64>, Option<String>) {
+) -> (Option<chrono::DateTime<chrono::Utc>>, Option<String>) {
     admin_provider_quota_pure::codex_build_invalid_state(key, candidate_reason, now_unix_secs)
 }
 

@@ -1,4 +1,5 @@
 use super::InMemoryUsageReadRepository;
+use aether_contracts::{rfc3339_utc, rfc3339_utc_opt};
 use aether_data_contracts::repository::candidates::{
     RequestCandidateStatus, StoredRequestCandidate,
 };
@@ -80,15 +81,12 @@ fn provider_display_label(
         .map(str::to_owned)
         .or_else(|| Some(id.to_owned()))
 }
-// The legacy audit contract stores epoch seconds despite its historical field name.
 fn usage_started_ms(row: &StoredRequestUsageAudit) -> u64 {
-    row.created_at_unix_ms.saturating_mul(1000)
+    u64::try_from(row.created_at.timestamp_millis()).unwrap_or_default()
 }
 
 fn timestamp(ms: u64) -> String {
-    DateTime::<Utc>::from_timestamp_millis(ms as i64)
-        .unwrap_or_default()
-        .to_rfc3339()
+    rfc3339_utc(DateTime::<Utc>::from_timestamp_millis(ms as i64).unwrap_or_default())
 }
 fn amount_units(value: &Option<String>) -> Option<i128> {
     let (whole, fraction) = value.as_ref()?.split_once('.')?;
@@ -459,12 +457,12 @@ impl InMemoryUsageReadRepository {
         let mut result = StoredUsageAnalytics {
             total: summary.request_count,
             summary,
-            generated_at: Utc::now().to_rfc3339(),
+            generated_at: rfc3339_utc(Utc::now()),
             read_revision: format!(
                 "memory:{}:{}",
                 rows.len(),
                 rows.values()
-                    .map(|row| row.updated_at_unix_secs)
+                    .map(|row| row.updated_at.timestamp())
                     .max()
                     .unwrap_or(0)
             ),
@@ -479,7 +477,7 @@ impl InMemoryUsageReadRepository {
             UsageAnalyticsView::Consumption => {
                 let mut sorted = filtered.clone();
                 sorted.sort_by(|left, right| {
-                    let order = left.created_at_unix_ms.cmp(&right.created_at_unix_ms);
+                    let order = left.created_at.cmp(&right.created_at);
                     (if query.descending {
                         order.reverse()
                     } else {
@@ -676,7 +674,7 @@ impl InMemoryUsageReadRepository {
                                 .today_start(local.with_timezone(&Utc))?,
                             ),
                         };
-                        bucket.map(|d| d.to_rfc3339())
+                        rfc3339_utc_opt(bucket)
                     } else {
                         match query.group_by {
                             UsageAnalyticsGroupBy::Model => Some(row.model.clone()),
@@ -801,7 +799,7 @@ impl InMemoryUsageReadRepository {
                     .or_default()
                     .push(row);
                 models
-                    .entry((bucket.to_rfc3339(), row.model.clone()))
+                    .entry((rfc3339_utc(bucket), row.model.clone()))
                     .or_default()
                     .push(row);
             }
@@ -859,7 +857,7 @@ impl InMemoryUsageReadRepository {
                     .unwrap_or(date)
                 };
                 timeline
-                    .entry((bucket.to_rfc3339(), row.provider_id.clone()))
+                    .entry((rfc3339_utc(bucket), row.provider_id.clone()))
                     .or_default()
                     .push(row);
                 providers
@@ -949,7 +947,7 @@ impl InMemoryUsageReadRepository {
             "memory:{}:{}",
             rows.len(),
             rows.values()
-                .map(|row| row.updated_at_unix_secs)
+                .map(|row| row.updated_at.timestamp())
                 .max()
                 .unwrap_or(0)
         );
@@ -984,16 +982,16 @@ impl InMemoryUsageReadRepository {
                 total: summary.request_count,
                 summary,
                 read_revision: revision.clone(),
-                generated_at: now.to_rfc3339(),
+                generated_at: rfc3339_utc(now),
                 ..Default::default()
             }
         };
         Ok(StoredUsageDashboardAnalytics {
             today: snapshot(today_from.timestamp_millis().max(0) as u64, true),
             total: snapshot(total_from.unwrap_or(to), false),
-            today_from: today_from.to_rfc3339(),
+            today_from: rfc3339_utc(today_from),
             total_from: total_from.map(timestamp),
-            to: now.to_rfc3339(),
+            to: rfc3339_utc(now),
             history_complete: None,
         })
     }
@@ -1128,7 +1126,7 @@ impl InMemoryUsageReadRepository {
         }
         for candidate in candidates
             .iter()
-            .filter(|candidate| candidate.status.is_attempted(candidate.started_at_unix_ms))
+            .filter(|candidate| candidate.status.is_attempted(candidate.started_at))
         {
             let row = rows.get(&candidate.request_id);
             let object = match query.object_kind {
@@ -1138,7 +1136,7 @@ impl InMemoryUsageReadRepository {
             };
             observe(
                 object,
-                candidate.created_at_unix_ms,
+                u64::try_from(candidate.created_at.timestamp_millis()).unwrap_or_default(),
                 &|m| match candidate.status {
                     RequestCandidateStatus::Success => m.attempt_succeeded_count += 1,
                     RequestCandidateStatus::Failed => m.attempt_failed_count += 1,

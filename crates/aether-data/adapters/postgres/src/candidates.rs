@@ -1,6 +1,7 @@
 use std::sync::LazyLock;
 
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 use futures_util::{future::BoxFuture, stream::TryStream, TryStreamExt};
 use sqlx::{postgres::PgRow, PgPool, Postgres, QueryBuilder, Row};
 use uuid::Uuid;
@@ -102,9 +103,9 @@ SELECT
   concurrent_requests,
   extra_data,
   required_capabilities,
-  CAST(EXTRACT(EPOCH FROM created_at) * 1000 AS BIGINT) AS created_at_unix_ms,
-  CAST(EXTRACT(EPOCH FROM started_at) * 1000 AS BIGINT) AS started_at_unix_ms,
-  CAST(EXTRACT(EPOCH FROM finished_at) * 1000 AS BIGINT) AS finished_at_unix_ms
+  created_at,
+  started_at,
+  finished_at
 FROM request_candidates
 WHERE request_id = $1
 ORDER BY candidate_index ASC, retry_index ASC, created_at ASC
@@ -117,8 +118,8 @@ SELECT
   COUNT(id) AS total_count,
   SUM(CASE WHEN status = 'success' THEN 1 ELSE 0 END) AS success_count,
   SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) AS failed_count,
-  CAST(EXTRACT(EPOCH FROM MIN(created_at)) * 1000 AS BIGINT) AS min_created_at_unix_ms,
-  CAST(EXTRACT(EPOCH FROM MAX(created_at)) * 1000 AS BIGINT) AS max_created_at_unix_ms
+  MIN(created_at) AS min_created_at,
+  MAX(created_at) AS max_created_at
 FROM request_candidates
 WHERE endpoint_id = ANY($1)
   AND created_at >= TO_TIMESTAMP($2)
@@ -138,9 +139,9 @@ SELECT
   NULL::text AS error_type, NULL::text AS error_message,
   latency_ms, concurrent_requests,
   NULL::jsonb AS extra_data, NULL::jsonb AS required_capabilities,
-  CAST(EXTRACT(EPOCH FROM created_at) * 1000 AS BIGINT) AS created_at_unix_ms,
-  CAST(EXTRACT(EPOCH FROM started_at) * 1000 AS BIGINT) AS started_at_unix_ms,
-  CAST(EXTRACT(EPOCH FROM finished_at) * 1000 AS BIGINT) AS finished_at_unix_ms
+  created_at,
+  started_at,
+  finished_at
 FROM request_candidates
 "#;
 
@@ -196,14 +197,14 @@ VALUES (
   $21,
   COALESCE(
     CASE
-      WHEN $22 IS NOT NULL AND $22 > 1000.0 THEN TO_TIMESTAMP($22 / 1000.0)
+      WHEN $22 > TO_TIMESTAMP(1) THEN $22
     END,
-    TO_TIMESTAMP($23 / 1000.0),
-    TO_TIMESTAMP($24 / 1000.0),
+    $23,
+    $24,
     NOW()
   ),
-  TO_TIMESTAMP($23 / 1000.0),
-  TO_TIMESTAMP($24 / 1000.0)
+  $23,
+  $24
 )
 ON CONFLICT (request_id, candidate_index, retry_index)
 DO UPDATE SET
@@ -251,9 +252,9 @@ RETURNING
   concurrent_requests,
   extra_data,
   required_capabilities,
-  CAST(EXTRACT(EPOCH FROM created_at) * 1000 AS BIGINT) AS created_at_unix_ms,
-  CAST(EXTRACT(EPOCH FROM started_at) * 1000 AS BIGINT) AS started_at_unix_ms,
-  CAST(EXTRACT(EPOCH FROM finished_at) * 1000 AS BIGINT) AS finished_at_unix_ms
+  created_at,
+  started_at,
+  finished_at
 "#
 );
 
@@ -649,63 +650,46 @@ impl SqlxRequestCandidateReadRepository {
             .fetch(&self.pool);
         let mut buckets = Vec::new();
         while let Some(row) = rows.try_next().await.map_postgres_err()? {
-            let bucket = {
-                let raw_segment_idx = row_get::<i64>(&row, "segment_idx")?;
-                let segment_idx = if raw_segment_idx < 0 {
-                    0
-                } else {
-                    u32::try_from(raw_segment_idx).map_err(|_| {
-                        DataLayerError::UnexpectedValue(format!(
-                            "public health segment idx out of range: {raw_segment_idx}"
-                        ))
-                    })?
-                }
-                .min(segments.saturating_sub(1));
+            let bucket =
+                {
+                    let raw_segment_idx = row_get::<i64>(&row, "segment_idx")?;
+                    let segment_idx = if raw_segment_idx < 0 {
+                        0
+                    } else {
+                        u32::try_from(raw_segment_idx).map_err(|_| {
+                            DataLayerError::UnexpectedValue(format!(
+                                "public health segment idx out of range: {raw_segment_idx}"
+                            ))
+                        })?
+                    }
+                    .min(segments.saturating_sub(1));
 
-                PublicHealthTimelineBucket {
-                    endpoint_id: row_get(&row, "endpoint_id")?,
-                    segment_idx,
-                    total_count: u64::try_from(row_get::<i64>(&row, "total_count")?).map_err(
-                        |_| {
-                            DataLayerError::UnexpectedValue(
-                                "public health total_count out of range".to_string(),
-                            )
-                        },
-                    )?,
-                    success_count: u64::try_from(row_get::<i64>(&row, "success_count")?).map_err(
-                        |_| {
-                            DataLayerError::UnexpectedValue(
-                                "public health success_count out of range".to_string(),
-                            )
-                        },
-                    )?,
-                    failed_count: u64::try_from(row_get::<i64>(&row, "failed_count")?).map_err(
-                        |_| {
-                            DataLayerError::UnexpectedValue(
-                                "public health failed_count out of range".to_string(),
-                            )
-                        },
-                    )?,
-                    min_created_at_unix_ms: row_get::<Option<i64>>(&row, "min_created_at_unix_ms")?
-                        .map(|value| {
-                            u64::try_from(value).map_err(|_| {
-                                DataLayerError::UnexpectedValue(format!(
-                                    "public health min_created_at_unix_ms out of range: {value}"
-                                ))
-                            })
-                        })
-                        .transpose()?,
-                    max_created_at_unix_ms: row_get::<Option<i64>>(&row, "max_created_at_unix_ms")?
-                        .map(|value| {
-                            u64::try_from(value).map_err(|_| {
-                                DataLayerError::UnexpectedValue(format!(
-                                    "public health max_created_at_unix_ms out of range: {value}"
-                                ))
-                            })
-                        })
-                        .transpose()?,
-                }
-            };
+                    PublicHealthTimelineBucket {
+                        endpoint_id: row_get(&row, "endpoint_id")?,
+                        segment_idx,
+                        total_count: u64::try_from(row_get::<i64>(&row, "total_count")?).map_err(
+                            |_| {
+                                DataLayerError::UnexpectedValue(
+                                    "public health total_count out of range".to_string(),
+                                )
+                            },
+                        )?,
+                        success_count: u64::try_from(row_get::<i64>(&row, "success_count")?)
+                            .map_err(|_| {
+                                DataLayerError::UnexpectedValue(
+                                    "public health success_count out of range".to_string(),
+                                )
+                            })?,
+                        failed_count: u64::try_from(row_get::<i64>(&row, "failed_count")?)
+                            .map_err(|_| {
+                                DataLayerError::UnexpectedValue(
+                                    "public health failed_count out of range".to_string(),
+                                )
+                            })?,
+                        min_created_at: row_get::<Option<DateTime<Utc>>>(&row, "min_created_at")?,
+                        max_created_at: row_get::<Option<DateTime<Utc>>>(&row, "max_created_at")?,
+                    }
+                };
             buckets.push(bucket);
         }
         Ok(buckets)
@@ -746,9 +730,9 @@ impl SqlxRequestCandidateReadRepository {
                         .bind(candidate.concurrent_requests.map(to_i32).transpose()?)
                         .bind(&candidate.extra_data)
                         .bind(&candidate.required_capabilities)
-                        .bind(candidate.created_at_unix_ms.map(|value| value as f64))
-                        .bind(candidate.started_at_unix_ms.map(|value| value as f64))
-                        .bind(candidate.finished_at_unix_ms.map(|value| value as f64))
+                        .bind(candidate.created_at)
+                        .bind(candidate.started_at)
+                        .bind(candidate.finished_at)
                         .fetch_one(&mut **tx)
                         .await
                         .map_postgres_err()?;
@@ -855,9 +839,9 @@ struct BatchUpsertRequestCandidateRow {
     concurrent_requests: Option<i32>,
     extra_data: Option<serde_json::Value>,
     required_capabilities: Option<serde_json::Value>,
-    created_at_unix_ms: Option<f64>,
-    started_at_unix_ms: Option<f64>,
-    finished_at_unix_ms: Option<f64>,
+    created_at: Option<DateTime<Utc>>,
+    started_at: Option<DateTime<Utc>>,
+    finished_at: Option<DateTime<Utc>>,
 }
 
 impl TryFrom<UpsertRequestCandidateRecord> for BatchUpsertRequestCandidateRow {
@@ -892,9 +876,9 @@ impl TryFrom<UpsertRequestCandidateRecord> for BatchUpsertRequestCandidateRow {
             concurrent_requests: candidate.concurrent_requests.map(to_i32).transpose()?,
             extra_data: candidate.extra_data,
             required_capabilities: candidate.required_capabilities,
-            created_at_unix_ms: candidate.created_at_unix_ms.map(|value| value as f64),
-            started_at_unix_ms: candidate.started_at_unix_ms.map(|value| value as f64),
-            finished_at_unix_ms: candidate.finished_at_unix_ms.map(|value| value as f64),
+            created_at: candidate.created_at,
+            started_at: candidate.started_at,
+            finished_at: candidate.finished_at,
         })
     }
 }
@@ -933,22 +917,16 @@ async fn execute_upsert_many_batch(
             .push_bind(row.extra_data.as_ref())
             .push_bind(row.required_capabilities.as_ref())
             .push("COALESCE(CASE WHEN ")
-            .push_bind_unseparated(row.created_at_unix_ms)
-            .push_unseparated(" IS NOT NULL AND ")
-            .push_bind_unseparated(row.created_at_unix_ms)
-            .push_unseparated(" > 1000.0 THEN TO_TIMESTAMP(")
-            .push_bind_unseparated(row.created_at_unix_ms)
-            .push_unseparated(" / 1000.0) END, TO_TIMESTAMP(")
-            .push_bind_unseparated(row.started_at_unix_ms)
-            .push_unseparated(" / 1000.0), TO_TIMESTAMP(")
-            .push_bind_unseparated(row.finished_at_unix_ms)
-            .push_unseparated(" / 1000.0), NOW())")
-            .push("TO_TIMESTAMP(")
-            .push_bind_unseparated(row.started_at_unix_ms)
-            .push_unseparated(" / 1000.0)")
-            .push("TO_TIMESTAMP(")
-            .push_bind_unseparated(row.finished_at_unix_ms)
-            .push_unseparated(" / 1000.0)");
+            .push_bind_unseparated(row.created_at)
+            .push_unseparated(" > TO_TIMESTAMP(1) THEN ")
+            .push_bind_unseparated(row.created_at)
+            .push_unseparated(" END, ")
+            .push_bind_unseparated(row.started_at)
+            .push_unseparated(", ")
+            .push_bind_unseparated(row.finished_at)
+            .push_unseparated(", NOW())")
+            .push_bind(row.started_at)
+            .push_bind(row.finished_at);
     });
     builder.push(upsert_many_conflict_sql(overwrite_is_cached));
     let result = builder
@@ -1128,9 +1106,9 @@ fn map_request_candidate_row(row: &PgRow) -> Result<StoredRequestCandidate, Data
         row_get(row, "concurrent_requests")?,
         row_get(row, "extra_data")?,
         row_get(row, "required_capabilities")?,
-        row_get(row, "created_at_unix_ms")?,
-        row_get(row, "started_at_unix_ms")?,
-        row_get(row, "finished_at_unix_ms")?,
+        row_get(row, "created_at")?,
+        row_get(row, "started_at")?,
+        row_get(row, "finished_at")?,
     )
 }
 
@@ -1263,15 +1241,26 @@ mod tests {
     use aether_data_contracts::repository::candidates::{
         RequestCandidateStatus, UpsertRequestCandidateRecord,
     };
+    use chrono::{DateTime, Utc};
     use serde_json::{json, Map, Value};
 
+    /// The fixtures spell their inputs in epoch milliseconds, so keep one
+    /// converter for them.
+    fn ts_ms(ms: i64) -> DateTime<Utc> {
+        DateTime::<Utc>::from_timestamp_millis(ms).expect("test instant should be representable")
+    }
+
     #[test]
-    fn upsert_sql_does_not_default_missing_or_epoch_created_at_to_epoch() {
+    fn upsert_sql_binds_instants_directly_and_still_repairs_epoch_created_at() {
         assert!(!UPSERT_SQL_TEMPLATE.contains("COALESCE($22, 0)"));
-        assert!(UPSERT_SQL_TEMPLATE.contains("WHEN $22 IS NOT NULL AND $22 > 1000.0"));
-        assert!(UPSERT_SQL_TEMPLATE.contains("TO_TIMESTAMP($22 / 1000.0)"));
-        assert!(UPSERT_SQL_TEMPLATE.contains("TO_TIMESTAMP($23 / 1000.0)"));
-        assert!(UPSERT_SQL_TEMPLATE.contains("TO_TIMESTAMP($24 / 1000.0)"));
+        assert!(UPSERT_SQL_TEMPLATE.contains("WHEN $22 > TO_TIMESTAMP(1) THEN $22"));
+        assert!(UPSERT_SQL_TEMPLATE.contains("    $23,"));
+        assert!(UPSERT_SQL_TEMPLATE.contains("    $24,"));
+        // The timestamps are real instants now, so none of the millisecond
+        // rescaling (`$22 / 1000.0`) may survive in the write path.
+        assert!(!UPSERT_SQL_TEMPLATE.contains("TO_TIMESTAMP($22"));
+        assert!(!UPSERT_SQL_TEMPLATE.contains("TO_TIMESTAMP($23"));
+        assert!(!UPSERT_SQL_TEMPLATE.contains("TO_TIMESTAMP($24"));
         assert!(UPSERT_SQL_TEMPLATE.contains("NOW()"));
         assert!(UPSERT_SQL_TEMPLATE.contains("request_candidates.created_at <= TO_TIMESTAMP(1)"));
         assert!(UPSERT_SQL_TEMPLATE.contains("THEN EXCLUDED.created_at"));
@@ -1346,9 +1335,9 @@ mod tests {
             concurrent_requests: None,
             extra_data: Some(Value::Object(extra_data)),
             required_capabilities: Some(Value::Object(required_capabilities)),
-            created_at_unix_ms: Some(1),
-            started_at_unix_ms: None,
-            finished_at_unix_ms: Some(2),
+            created_at: Some(ts_ms(1)),
+            started_at: None,
+            finished_at: Some(ts_ms(2)),
         };
 
         assert_eq!(sanitize_request_candidate_for_postgres(&mut candidate), 1);
@@ -1464,9 +1453,9 @@ VALUES ($1, $2, 0, 0, 'pending', $3, $4, $5::jsonb, $6::jsonb, $7, NOW())
             concurrent_requests: None,
             extra_data: Some(json!({"new": true, "nested": "new\0value"})),
             required_capabilities: None,
-            created_at_unix_ms: Some(1_700_000_000_000),
-            started_at_unix_ms: Some(1_700_000_000_000),
-            finished_at_unix_ms: Some(1_700_000_000_001),
+            created_at: Some(ts_ms(1_700_000_000_000)),
+            started_at: Some(ts_ms(1_700_000_000_000)),
+            finished_at: Some(ts_ms(1_700_000_000_001)),
         };
 
         repository

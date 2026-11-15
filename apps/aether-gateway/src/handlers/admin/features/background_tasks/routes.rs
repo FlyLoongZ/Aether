@@ -1,12 +1,12 @@
 use crate::handlers::admin::request::{AdminAppState, AdminRequestContext};
 use crate::handlers::admin::shared::{
     attach_admin_audit_response, mark_sensitive_admin_response_no_store, query_param_value,
-    unix_secs_to_rfc3339,
 };
 use crate::task_runtime::{
     self, set_cancel_signal, TASK_KEY_PROVIDER_DELETE, TASK_KEY_PROVIDER_OAUTH_BATCH_IMPORT,
 };
 use crate::GatewayError;
+use aether_contracts::{rfc3339_utc, rfc3339_utc_opt};
 use aether_data_contracts::repository::background_tasks::{
     BackgroundTaskKind, BackgroundTaskListQuery, BackgroundTaskStatus, StoredBackgroundTaskRun,
 };
@@ -39,10 +39,10 @@ fn build_background_task_list_item(run: &StoredBackgroundTaskRun) -> serde_json:
         "has_error": run.error_message.is_some(),
         "cancel_requested": run.cancel_requested,
         "created_by": run.created_by,
-        "created_at": unix_secs_to_rfc3339(run.created_at_unix_secs),
-        "started_at": run.started_at_unix_secs.and_then(unix_secs_to_rfc3339),
-        "finished_at": run.finished_at_unix_secs.and_then(unix_secs_to_rfc3339),
-        "updated_at": unix_secs_to_rfc3339(run.updated_at_unix_secs),
+        "created_at": rfc3339_utc(run.created_at),
+        "started_at": rfc3339_utc_opt(run.started_at),
+        "finished_at": rfc3339_utc_opt(run.finished_at),
+        "updated_at": rfc3339_utc(run.updated_at),
     })
 }
 
@@ -174,10 +174,10 @@ pub(super) async fn maybe_build_local_admin_background_tasks_response(
                     "error_message": run.error_message,
                     "cancel_requested": run.cancel_requested,
                     "created_by": run.created_by,
-                    "created_at": unix_secs_to_rfc3339(run.created_at_unix_secs),
-                    "started_at": run.started_at_unix_secs.and_then(unix_secs_to_rfc3339),
-                    "finished_at": run.finished_at_unix_secs.and_then(unix_secs_to_rfc3339),
-                    "updated_at": unix_secs_to_rfc3339(run.updated_at_unix_secs),
+                    "created_at": rfc3339_utc(run.created_at),
+                    "started_at": rfc3339_utc_opt(run.started_at),
+                    "finished_at": rfc3339_utc_opt(run.finished_at),
+                    "updated_at": rfc3339_utc(run.updated_at),
                     }))
                     .into_response(),
                     "admin_task_detail_viewed",
@@ -219,7 +219,7 @@ pub(super) async fn maybe_build_local_admin_background_tasks_response(
                             "event_type": event.event_type,
                             "message": event.message,
                             "payload": event.payload_json,
-                            "created_at": unix_secs_to_rfc3339(event.created_at_unix_secs),
+                            "created_at": rfc3339_utc(event.created_at),
                         })
                     }).collect::<Vec<_>>(),
                     "page": page,
@@ -383,7 +383,12 @@ mod tests {
     use aether_data_contracts::repository::background_tasks::{
         BackgroundTaskKind, BackgroundTaskStatus, StoredBackgroundTaskRun,
     };
+    use chrono::{DateTime, Utc};
     use serde_json::json;
+
+    fn ts(secs: i64) -> DateTime<Utc> {
+        DateTime::<Utc>::from_timestamp(secs, 0).expect("test instant should be representable")
+    }
 
     #[test]
     fn task_list_item_exposes_only_safe_diagnostic_presence_flags() {
@@ -403,10 +408,10 @@ mod tests {
             error_message: Some("upstream error containing secret-api-key".to_string()),
             cancel_requested: false,
             created_by: Some("admin".to_string()),
-            created_at_unix_secs: 1,
-            started_at_unix_secs: Some(2),
-            finished_at_unix_secs: Some(3),
-            updated_at_unix_secs: 3,
+            created_at: ts(1),
+            started_at: Some(ts(2)),
+            finished_at: Some(ts(3)),
+            updated_at: ts(3),
         };
 
         let item = build_background_task_list_item(&run);

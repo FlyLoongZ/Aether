@@ -6,9 +6,8 @@ CREATE TABLE IF NOT EXISTS public.routing_groups (
     is_system_default boolean DEFAULT false NOT NULL,
     config_json jsonb NOT NULL,
     version bigint DEFAULT 1 NOT NULL,
-    created_at bigint NOT NULL,
-    updated_at bigint NOT NULL,
-    published_at bigint
+    created_at timestamp with time zone NOT NULL,
+    updated_at timestamp with time zone NOT NULL
 );
 
 DO $$
@@ -36,8 +35,8 @@ CREATE TABLE IF NOT EXISTS public.routing_group_bindings (
     subject_id character varying(64) NOT NULL,
     is_default boolean DEFAULT false NOT NULL,
     allow_explicit_select boolean DEFAULT true NOT NULL,
-    created_at bigint NOT NULL,
-    updated_at bigint NOT NULL
+    created_at timestamp with time zone NOT NULL,
+    updated_at timestamp with time zone NOT NULL
 );
 
 DO $$
@@ -59,7 +58,7 @@ CREATE TABLE IF NOT EXISTS public.routing_group_versions (
     group_id character varying(64) NOT NULL,
     version bigint NOT NULL,
     config_json jsonb NOT NULL,
-    created_at bigint NOT NULL,
+    created_at timestamp with time zone NOT NULL,
     created_by character varying(64)
 );
 

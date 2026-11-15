@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 use std::sync::RwLock;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use async_trait::async_trait;
+use chrono::Utc;
 
 use aether_data_contracts::repository::management_tokens::{
     ActivateManagementTokenIfMatches, CreateManagementTokenRecord, ManagementTokenListQuery,
@@ -38,13 +38,6 @@ impl InMemoryManagementTokenRepository {
             items: RwLock::new(items.into_iter().collect()),
             hashes: RwLock::new(hashes.into_iter().collect()),
         }
-    }
-
-    fn now_unix_secs() -> Option<u64> {
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .ok()
-            .map(|duration| duration.as_secs())
     }
 
     fn remove_hash_for_token(hashes: &mut BTreeMap<String, String>, token_id: &str) {
@@ -102,16 +95,16 @@ impl InMemoryManagementTokenRepository {
         }
 
         if record.clear_expires_at {
-            items[index].token.expires_at_unix_secs = None;
-        } else if let Some(expires_at_unix_secs) = record.expires_at_unix_secs {
-            items[index].token.expires_at_unix_secs = Some(expires_at_unix_secs);
+            items[index].token.expires_at = None;
+        } else if let Some(expires_at) = record.expires_at {
+            items[index].token.expires_at = Some(expires_at);
         }
 
         if let Some(is_active) = record.is_active {
             items[index].token.is_active = is_active;
         }
 
-        items[index].token.updated_at_unix_secs = Self::now_unix_secs();
+        items[index].token.updated_at = Some(Utc::now());
         Ok(Some(items[index].token.clone()))
     }
 
@@ -159,7 +152,7 @@ impl InMemoryManagementTokenRepository {
                     .unwrap_or(true)
         })?;
         item.token.is_active = is_active;
-        item.token.updated_at_unix_secs = Self::now_unix_secs();
+        item.token.updated_at = Some(Utc::now());
         Some(item.token.clone())
     }
 
@@ -230,7 +223,7 @@ impl InMemoryManagementTokenRepository {
         Self::remove_hash_for_token(&mut hashes, &mutation.token_id);
         hashes.insert(mutation.token_hash.clone(), mutation.token_id.clone());
         item.token.token_prefix = mutation.token_prefix.clone();
-        item.token.updated_at_unix_secs = Self::now_unix_secs();
+        item.token.updated_at = Some(Utc::now());
         Ok(Some(item.token.clone()))
     }
 }
@@ -258,8 +251,8 @@ impl ManagementTokenReadRepository for InMemoryManagementTokenRepository {
         filtered.sort_by(|left, right| {
             right
                 .token
-                .created_at_unix_ms
-                .cmp(&left.token.created_at_unix_ms)
+                .created_at
+                .cmp(&left.token.created_at)
                 .then_with(|| right.token.id.cmp(&left.token.id))
         });
 
@@ -325,7 +318,7 @@ impl ManagementTokenWriteRepository for InMemoryManagementTokenRepository {
             )));
         }
 
-        let now = Self::now_unix_secs();
+        let now = Some(Utc::now());
         let token = StoredManagementToken::new(
             record.id.clone(),
             record.user_id.clone(),
@@ -337,7 +330,7 @@ impl ManagementTokenWriteRepository for InMemoryManagementTokenRepository {
             record.allowed_ips.clone(),
         )
         .with_permissions(record.permissions.clone())
-        .with_runtime_fields(record.expires_at_unix_secs, None, None, 0, record.is_active)
+        .with_runtime_fields(record.expires_at, None, None, 0, record.is_active)
         .with_timestamps(now, now);
         items.push(StoredManagementTokenWithUser::new(
             token.clone(),
@@ -432,10 +425,10 @@ impl ManagementTokenWriteRepository for InMemoryManagementTokenRepository {
         let Some(item) = items.iter_mut().find(|item| item.token.id == token_id) else {
             return Ok(None);
         };
-        item.token.last_used_at_unix_secs = Self::now_unix_secs();
+        item.token.last_used_at = Some(Utc::now());
         item.token.last_used_ip = last_used_ip.map(ToOwned::to_owned);
         item.token.usage_count = item.token.usage_count.saturating_add(1);
-        item.token.updated_at_unix_secs = Self::now_unix_secs();
+        item.token.updated_at = Some(Utc::now());
         Ok(Some(item.token.clone()))
     }
 }
@@ -450,11 +443,16 @@ mod tests {
         StoredManagementTokenWithUser, UpdateManagementTokenRecord,
     };
 
+    fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+        chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0)
+            .expect("test timestamp should be in range")
+    }
+
     fn sample_token(id: &str, user_id: &str, is_active: bool) -> StoredManagementTokenWithUser {
         let token = StoredManagementToken::new(id.to_string(), user_id.to_string(), id.to_string())
             .expect("token should build")
             .with_runtime_fields(None, None, None, 2, is_active)
-            .with_timestamps(Some(1_700_000_000), Some(1_700_000_100));
+            .with_timestamps(Some(ts(1_700_000_000)), Some(ts(1_700_000_100)));
         let user = StoredManagementTokenUserSummary::new(
             user_id.to_string(),
             Some(format!("{user_id}@example.com")),
@@ -514,7 +512,7 @@ mod tests {
                 description: Some("created token".to_string()),
                 allowed_ips: Some(serde_json::json!(["127.0.0.1"])),
                 permissions: Some(serde_json::json!(["admin:usage:read"])),
-                expires_at_unix_secs: Some(1_800_000_000),
+                expires_at: Some(ts(1_800_000_000)),
                 is_active: true,
             })
             .await
@@ -534,7 +532,7 @@ mod tests {
                 allowed_ips: Some(serde_json::json!(["10.0.0.1"])),
                 clear_allowed_ips: false,
                 permissions: Some(serde_json::json!(["admin:usage:read", "admin:usage:write"])),
-                expires_at_unix_secs: None,
+                expires_at: None,
                 clear_expires_at: true,
                 is_active: Some(false),
             })
@@ -548,7 +546,7 @@ mod tests {
             updated.permissions,
             Some(serde_json::json!(["admin:usage:read", "admin:usage:write"]))
         );
-        assert_eq!(updated.expires_at_unix_secs, None);
+        assert_eq!(updated.expires_at, None);
         assert!(!updated.is_active);
 
         let regenerated = repository
@@ -608,7 +606,7 @@ mod tests {
             allowed_ips: None,
             clear_allowed_ips: false,
             permissions: None,
-            expires_at_unix_secs: None,
+            expires_at: None,
             clear_expires_at: false,
             is_active: None,
         };
@@ -659,7 +657,7 @@ mod tests {
         let mut pending = sample_token("token-1", "user-1", false);
         pending.token.allowed_ips = Some(serde_json::json!(["127.0.0.1"]));
         pending.token.permissions = Some(serde_json::json!(["admin:proxy_nodes:write"]));
-        pending.token.expires_at_unix_secs = Some(1_800_000_000);
+        pending.token.expires_at = Some(ts(1_800_000_000));
         let expected_token = pending.token.clone();
         let repository = InMemoryManagementTokenRepository::seed_with_hashes(
             [pending],

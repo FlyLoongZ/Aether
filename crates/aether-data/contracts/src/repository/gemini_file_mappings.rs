@@ -1,4 +1,5 @@
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 
 pub const GEMINI_FILE_MAPPING_MAX_FILE_NAME_CHARS: usize = 512;
 pub const GEMINI_FILE_MAPPING_MAX_DISPLAY_NAME_CHARS: usize = 512;
@@ -43,8 +44,8 @@ pub struct StoredGeminiFileMapping {
     pub display_name: Option<String>,
     pub mime_type: Option<String>,
     pub source_hash: Option<String>,
-    pub created_at_unix_ms: u64,
-    pub expires_at_unix_secs: u64,
+    pub created_at: DateTime<Utc>,
+    pub expires_at: DateTime<Utc>,
 }
 
 impl StoredGeminiFileMapping {
@@ -52,8 +53,8 @@ impl StoredGeminiFileMapping {
         id: String,
         file_name: String,
         key_id: String,
-        created_at_unix_ms: i64,
-        expires_at_unix_secs: i64,
+        created_at: DateTime<Utc>,
+        expires_at: DateTime<Utc>,
     ) -> Result<Self, crate::DataLayerError> {
         if file_name.trim().is_empty() {
             return Err(crate::DataLayerError::UnexpectedValue(
@@ -65,16 +66,6 @@ impl StoredGeminiFileMapping {
                 "gemini_file_mappings.key_id is empty".to_string(),
             ));
         }
-        let created_at_unix_ms = u64::try_from(created_at_unix_ms).map_err(|_| {
-            crate::DataLayerError::UnexpectedValue(format!(
-                "invalid gemini_file_mappings.created_at: {created_at_unix_ms}"
-            ))
-        })?;
-        let expires_at_unix_secs = u64::try_from(expires_at_unix_secs).map_err(|_| {
-            crate::DataLayerError::UnexpectedValue(format!(
-                "invalid gemini_file_mappings.expires_at: {expires_at_unix_secs}"
-            ))
-        })?;
         Ok(Self {
             id,
             file_name,
@@ -83,8 +74,8 @@ impl StoredGeminiFileMapping {
             display_name: None,
             mime_type: None,
             source_hash: None,
-            created_at_unix_ms,
-            expires_at_unix_secs,
+            created_at,
+            expires_at,
         })
     }
 }
@@ -98,7 +89,7 @@ pub struct UpsertGeminiFileMappingRecord {
     pub display_name: Option<String>,
     pub mime_type: Option<String>,
     pub source_hash: Option<String>,
-    pub expires_at_unix_secs: u64,
+    pub expires_at: DateTime<Utc>,
 }
 
 impl UpsertGeminiFileMappingRecord {
@@ -132,7 +123,7 @@ impl UpsertGeminiFileMappingRecord {
                 "gemini_file_mappings.key_id is empty".to_string(),
             ));
         }
-        if self.expires_at_unix_secs == 0 {
+        if self.expires_at == DateTime::<Utc>::UNIX_EPOCH {
             return Err(crate::DataLayerError::InvalidInput(
                 "gemini_file_mappings.expires_at is empty".to_string(),
             ));
@@ -255,6 +246,11 @@ mod tests {
         GEMINI_FILE_MAPPING_MAX_FILE_NAME_CHARS, GEMINI_FILE_MAPPING_MAX_MIME_TYPE_CHARS,
     };
     use crate::DataLayerError;
+    use chrono::{DateTime, Utc};
+
+    fn ts(secs: i64) -> DateTime<Utc> {
+        DateTime::<Utc>::from_timestamp(secs, 0).expect("test timestamp should be in range")
+    }
 
     fn record() -> UpsertGeminiFileMappingRecord {
         UpsertGeminiFileMappingRecord {
@@ -265,7 +261,7 @@ mod tests {
             display_name: Some("example".to_string()),
             mime_type: Some("application/octet-stream".to_string()),
             source_hash: None,
-            expires_at_unix_secs: 1,
+            expires_at: ts(1),
         }
     }
 

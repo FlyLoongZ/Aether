@@ -15,6 +15,18 @@ use std::sync::{Arc, Mutex};
 
 pub(super) const PROXY_NODE_TEST_GENERATION: &str = "test-generation-1";
 
+/// Unix seconds to a `DateTime<Utc>` for fixtures that seed stored timestamps.
+pub(super) fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0)
+        .expect("test timestamp should be in range")
+}
+
+/// Request-candidate fixtures still spell their instants as epoch milliseconds.
+pub(super) fn ts_ms(ms: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp_millis(ms)
+        .expect("test timestamp should be in range")
+}
+
 pub(super) use crate::tests::support::{
     build_test_auth_token, sample_key, sample_provider, sample_request_candidate,
 };
@@ -95,10 +107,10 @@ pub(super) fn sample_proxy_node(node_id: &str) -> StoredProxyNode {
     .with_runtime_fields(
         Some("test".to_string()),
         Some("system".to_string()),
-        Some(1_710_000_000),
+        Some(ts(1_710_000_000)),
         None,
-        Some(1_709_000_000),
-        Some(1_710_000_100),
+        Some(ts(1_709_000_000)),
+        Some(ts(1_710_000_100)),
     )
     .with_node_generation(PROXY_NODE_TEST_GENERATION.to_string())
 }
@@ -110,8 +122,8 @@ pub(super) fn sample_provider_quota(provider_id: &str) -> StoredProviderQuotaSna
         Some(100.0),
         12.5,
         Some(30),
-        Some(1_711_000_000),
-        Some(1_711_000_000 + 30 * 24 * 60 * 60),
+        Some(ts(1_711_000_000)),
+        Some(ts(1_711_000_000 + 30 * 24 * 60 * 60)),
         true,
     )
     .expect("provider quota should build")
@@ -152,13 +164,13 @@ pub(super) fn sample_management_token(
         Some(json!(["127.0.0.1"])),
     )
     .with_runtime_fields(
-        Some(4_102_444_800),
-        Some(1_711_000_000),
+        Some(ts(4_102_444_800)),
+        Some(ts(1_711_000_000)),
         Some("127.0.0.1".to_string()),
         7,
         is_active,
     )
-    .with_timestamps(Some(1_710_000_000), Some(1_711_000_100));
+    .with_timestamps(Some(ts(1_710_000_000)), Some(ts(1_711_000_100)));
     let user = StoredManagementTokenUserSummary::new(
         user_id.to_string(),
         Some(format!("{username}@example.com")),
@@ -197,8 +209,8 @@ pub(super) fn sample_admin_provider_model(
         true,
         true,
         Some(json!({"billing": {"mode": "local"}, "provider_hint": provider_model_name})),
-        Some(1_711_000_000),
-        Some(1_711_000_100),
+        Some(ts(1_711_000_000)),
+        Some(ts(1_711_000_100)),
         Some("gpt-5".to_string()),
         Some("GPT 5".to_string()),
         Some(0.03),
@@ -238,8 +250,8 @@ pub(super) fn sample_admin_global_model(
         0,
         0,
         0,
-        Some(1_711_000_000),
-        Some(1_711_000_100),
+        Some(ts(1_711_000_000)),
+        Some(ts(1_711_000_100)),
     )
     .expect("admin global model should build")
 }
@@ -414,9 +426,9 @@ pub(super) fn sample_recent_key_rpm_candidate(
         Some(concurrent_requests),
         None,
         None,
-        (now_unix_secs - 10) * 1_000,
-        Some((now_unix_secs - 10) * 1_000),
-        Some((now_unix_secs - 8) * 1_000),
+        ts_ms((now_unix_secs - 10) * 1_000),
+        Some(ts_ms((now_unix_secs - 10) * 1_000)),
+        Some(ts_ms((now_unix_secs - 8) * 1_000)),
     )
     .expect("request candidate should build")
 }

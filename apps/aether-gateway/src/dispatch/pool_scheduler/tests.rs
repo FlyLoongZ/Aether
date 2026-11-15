@@ -49,6 +49,10 @@ use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
 
+fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
+}
+
 #[tokio::test]
 async fn scheduling_runtime_preserves_pool_ranking_and_cost_rejections() {
     let runtime = aether_runtime_state::RuntimeState::memory(
@@ -2475,7 +2479,7 @@ async fn pool_scheduler_skips_invalid_and_exhausted_high_priority_hot_pool_befor
     let endpoint_b = sample_codex_pool_endpoint("provider-b", "endpoint-b");
 
     let mut key_a_invalid = sample_codex_pool_key("provider-a", "key-a-invalid");
-    key_a_invalid.oauth_invalid_at_unix_secs = Some(1_710_000_000);
+    key_a_invalid.oauth_invalid_at = Some(ts(1_710_000_000));
     key_a_invalid.oauth_invalid_reason = Some("[OAUTH_EXPIRED] token invalidated".to_string());
     let exhausted_status_snapshot = json!({
         "quota": {
@@ -2577,7 +2581,7 @@ async fn pool_scheduler_skips_invalid_high_priority_hot_pool_account_even_with_r
     let endpoint_b = sample_codex_pool_endpoint("provider-b", "endpoint-b");
 
     let mut key_a_invalid = sample_codex_pool_key("provider-a", "key-a-invalid");
-    key_a_invalid.oauth_invalid_at_unix_secs = Some(1_710_000_000);
+    key_a_invalid.oauth_invalid_at = Some(ts(1_710_000_000));
     key_a_invalid.oauth_invalid_reason = Some("[OAUTH_EXPIRED] token invalidated".to_string());
     key_a_invalid.status_snapshot = Some(json!({
         "quota": {
@@ -2657,7 +2661,7 @@ async fn pool_scheduler_skips_invalid_high_priority_hot_pool_account_even_with_r
 #[test]
 fn pool_key_reauth_scheduling_keeps_recoverable_oauth_markers_usable() {
     let mut key = sample_codex_pool_key("provider-a", "key-refresh-failed");
-    key.expires_at_unix_secs = Some(200);
+    key.expires_at = Some(ts(200));
     key.oauth_invalid_reason = Some(
         "[REFRESH_FAILED] Token 续期失败 (401): refresh_token 已被使用并轮换，请重新登录授权"
             .to_string(),
@@ -2667,7 +2671,7 @@ fn pool_key_reauth_scheduling_keeps_recoverable_oauth_markers_usable() {
     assert!(pool_key_requires_reauth_for_scheduling(&key, 200));
 
     key.oauth_invalid_reason = Some("[REQUEST_FAILED] 账号状态检查失败".to_string());
-    key.oauth_invalid_at_unix_secs = Some(100);
+    key.oauth_invalid_at = Some(ts(100));
     assert!(!pool_key_requires_reauth_for_scheduling(&key, 300));
 
     key.oauth_invalid_reason = Some("[OAUTH_EXPIRED] session expired".to_string());
@@ -2681,15 +2685,15 @@ fn pool_key_reauth_scheduling_blocks_invalid_oauth_markers_without_affecting_non
     assert!(pool_key_requires_reauth_for_scheduling(&key, 100));
 
     key.oauth_invalid_reason = Some("[OAUTH_EXPIRED] token invalidated".to_string());
-    key.oauth_invalid_at_unix_secs = None;
+    key.oauth_invalid_at = None;
     assert!(pool_key_requires_reauth_for_scheduling(&key, 100));
 
     key.oauth_invalid_reason = Some("Kiro Token 无效或已过期".to_string());
-    key.oauth_invalid_at_unix_secs = None;
+    key.oauth_invalid_at = None;
     assert!(pool_key_requires_reauth_for_scheduling(&key, 100));
 
     key.oauth_invalid_reason = None;
-    key.oauth_invalid_at_unix_secs = Some(100);
+    key.oauth_invalid_at = Some(ts(100));
     assert!(pool_key_requires_reauth_for_scheduling(&key, 100));
 
     key.auth_type = "api_key".to_string();
@@ -2855,7 +2859,7 @@ fn builds_pool_catalog_context_from_status_snapshot_and_auth_config() {
     }));
     key.success_count = Some(4);
     key.total_response_time_ms = Some(200);
-    key.last_used_at_unix_secs = Some(1_711_000_123);
+    key.last_used_at = Some(ts(1_711_000_123));
 
     let app = AppState::new()
         .expect("state should build")
@@ -3159,7 +3163,7 @@ fn large_pool_fixture(
         )
         .expect("key transport should build");
         key.internal_priority = 10;
-        key.last_used_at_unix_secs = Some(index as u64);
+        key.last_used_at = Some(ts(index as i64));
         keys.push(key);
         rows.push(StoredMinimalCandidateSelectionRow {
             provider_id: "provider-pool".to_string(),
@@ -3216,7 +3220,7 @@ fn sample_provider_key_pool_score(
         hard_state: PoolMemberHardState::Available,
         score_version: 1,
         score_reason: json!({}),
-        last_ranked_at: Some(1_000),
+        last_ranked_at: Some(ts(1_000)),
         last_scheduled_at: None,
         last_success_at: None,
         last_failure_at: None,
@@ -3226,7 +3230,7 @@ fn sample_provider_key_pool_score(
         last_probe_failure_at: None,
         probe_failure_count: 0,
         probe_status: PoolMemberProbeStatus::Ok,
-        updated_at: 1_000,
+        updated_at: ts(1_000),
     }
 }
 
@@ -3301,7 +3305,7 @@ fn sample_codex_pool_key(provider_id: &str, key_id: &str) -> StoredProviderCatal
         None,
         Some(json!({"openai:responses": 1})),
         None,
-        Some(4_102_444_800),
+        Some(ts(4_102_444_800)),
         None,
         None,
     )

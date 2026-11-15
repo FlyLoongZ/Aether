@@ -63,6 +63,10 @@ const PROVIDER_STRATEGY_DATA_UNAVAILABLE_MESSAGE: &str = "Admin provider strateg
 const PROVIDER_STRATEGY_STATS_DATA_UNAVAILABLE_MESSAGE: &str =
     "Admin provider strategy stats data unavailable";
 
+fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
+}
+
 #[tokio::test]
 async fn gateway_handles_admin_provider_strategy_list_locally_with_trusted_admin_principal() {
     let upstream_hits = Arc::new(Mutex::new(0usize));
@@ -185,7 +189,7 @@ async fn gateway_updates_admin_provider_strategy_billing_locally_with_trusted_ad
                 None,
                 Some(12.5),
                 Some(9),
-                Some(1_711_000_000),
+                Some(ts(1_711_000_000)),
                 None,
             ),
         ],
@@ -236,11 +240,8 @@ async fn gateway_updates_admin_provider_strategy_billing_locally_with_trusted_ad
     assert_eq!(updated[0].monthly_used_usd, Some(12.5));
     assert_eq!(updated[0].quota_reset_day, Some(30));
     assert_eq!(updated[0].provider_priority, 100);
-    assert_eq!(
-        updated[0].quota_last_reset_at_unix_secs,
-        Some(1_772_323_200)
-    );
-    assert_eq!(updated[0].quota_expires_at_unix_secs, Some(1_775_001_600));
+    assert_eq!(updated[0].quota_last_reset_at, Some(ts(1_772_323_200)));
+    assert_eq!(updated[0].quota_expires_at, Some(ts(1_775_001_600)));
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
 
     gateway_handle.abort();
@@ -269,7 +270,7 @@ async fn gateway_syncs_admin_provider_strategy_monthly_usage_from_reset_window_l
                 None,
                 Some(12.5),
                 Some(9),
-                Some(1_711_000_000),
+                Some(ts(1_711_000_000)),
                 None,
             ),
         ],
@@ -280,7 +281,7 @@ async fn gateway_syncs_admin_provider_strategy_monthly_usage_from_reset_window_l
         InMemoryUsageReadRepository::default().with_provider_usage_windows(vec![
             StoredProviderUsageWindow::new(
                 "provider-openai".to_string(),
-                1_772_236_799,
+                ts(1_772_236_799),
                 8,
                 7,
                 1,
@@ -290,7 +291,7 @@ async fn gateway_syncs_admin_provider_strategy_monthly_usage_from_reset_window_l
             .expect("window should build"),
             StoredProviderUsageWindow::new(
                 "provider-openai".to_string(),
-                1_772_323_200,
+                ts(1_772_323_200),
                 5,
                 5,
                 0,
@@ -300,7 +301,7 @@ async fn gateway_syncs_admin_provider_strategy_monthly_usage_from_reset_window_l
             .expect("window should build"),
             StoredProviderUsageWindow::new(
                 "provider-openai".to_string(),
-                1_772_409_600,
+                ts(1_772_409_600),
                 6,
                 5,
                 1,
@@ -375,8 +376,8 @@ async fn gateway_reads_admin_provider_strategy_stats_locally_with_trusted_admin_
                 Some(80.0),
                 Some(12.5),
                 Some(30),
-                Some(1_711_000_000),
-                Some(1_774_966_400),
+                Some(ts(1_711_000_000)),
+                Some(ts(1_774_966_400)),
             ),
         ],
         vec![],
@@ -386,7 +387,7 @@ async fn gateway_reads_admin_provider_strategy_stats_locally_with_trusted_admin_
         InMemoryUsageReadRepository::default().with_provider_usage_windows(vec![
             StoredProviderUsageWindow::new(
                 "provider-openai".to_string(),
-                1_700_000_000,
+                ts(1_700_000_000),
                 10,
                 9,
                 1,
@@ -396,7 +397,7 @@ async fn gateway_reads_admin_provider_strategy_stats_locally_with_trusted_admin_
             .expect("window should build"),
             StoredProviderUsageWindow::new(
                 "provider-openai".to_string(),
-                1_700_003_600,
+                ts(1_700_003_600),
                 6,
                 5,
                 1,
@@ -472,8 +473,8 @@ async fn gateway_rounds_admin_provider_strategy_stats_total_cost_locally() {
                 Some(80.0),
                 Some(12.5),
                 Some(30),
-                Some(1_711_000_000),
-                Some(1_774_966_400),
+                Some(ts(1_711_000_000)),
+                Some(ts(1_774_966_400)),
             ),
         ],
         vec![],
@@ -483,7 +484,7 @@ async fn gateway_rounds_admin_provider_strategy_stats_total_cost_locally() {
         InMemoryUsageReadRepository::default().with_provider_usage_windows(vec![
             StoredProviderUsageWindow::new(
                 "provider-openai".to_string(),
-                1_700_000_000,
+                ts(1_700_000_000),
                 2,
                 2,
                 0,

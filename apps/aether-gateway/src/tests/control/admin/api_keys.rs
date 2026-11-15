@@ -3,6 +3,7 @@ use std::sync::Arc;
 use aether_data_contracts::repository::auth::{
     StoredAuthApiKeyExportRecord, StoredAuthApiKeySnapshot,
 };
+
 use aether_data_contracts::repository::usage::StoredRequestUsageAudit;
 use aether_data_contracts::repository::wallet::StoredWalletSnapshot;
 use aether_data_contracts::repository::wallet::WalletLookupKey;
@@ -19,6 +20,7 @@ use super::super::{
 use crate::tests::DEV_FERNET_KEY;
 
 use super::super::helpers::admin_request;
+use super::super::helpers::ts;
 
 use crate::tests::hash_api_key;
 
@@ -47,7 +49,7 @@ fn sample_standalone_api_key_snapshot(
         true,
         Some(120),
         Some(5),
-        Some(4_102_444_800),
+        Some(ts(4_102_444_800)),
         Some(json!(["openai"])),
         Some(json!(["openai:chat"])),
         Some(json!(["gpt-4.1"])),
@@ -85,7 +87,7 @@ fn sample_standalone_export_record(
         Some(5),
         None,
         is_active,
-        Some(4_102_444_800),
+        Some(ts(4_102_444_800)),
         false,
         7,
         0,
@@ -93,9 +95,9 @@ fn sample_standalone_export_record(
         true,
     )
     .expect("export record should build");
-    record.created_at_unix_secs = Some(1_711_000_100);
-    record.updated_at_unix_secs = Some(1_711_000_101);
-    record.last_used_at_unix_secs = Some(1_711_000_102);
+    record.created_at = Some(ts(1_711_000_100));
+    record.updated_at = Some(ts(1_711_000_101));
+    record.last_used_at = Some(ts(1_711_000_102));
     record
 }
 
@@ -113,7 +115,7 @@ fn sample_standalone_wallet(api_key_id: &str) -> StoredWalletSnapshot {
         2.0,
         0.0,
         0.0,
-        1_710_000_000,
+        ts(1_710_000_000),
     )
     .expect("wallet should build")
 }
@@ -158,9 +160,9 @@ fn sample_usage_row(
         Some(80),
         "completed".to_string(),
         "settled".to_string(),
-        1_711_000_000,
-        1_711_000_001,
-        Some(1_711_000_002),
+        ts(1_711_000_000),
+        ts(1_711_000_001),
+        Some(ts(1_711_000_002)),
     )
     .expect("usage row should build")
 }
@@ -229,11 +231,11 @@ async fn gateway_handles_admin_api_keys_list_locally_with_trusted_admin_principa
     assert_eq!(payload["api_keys"][0]["total_tokens"], json!(0));
     assert_eq!(
         payload["api_keys"][0]["created_at"],
-        json!("2024-03-21T05:48:20+00:00")
+        json!("2024-03-21T05:48:20Z")
     );
     assert_eq!(
         payload["api_keys"][0]["last_used_at"],
-        json!("2024-03-21T05:48:22+00:00")
+        json!("2024-03-21T05:48:22Z")
     );
     assert_eq!(
         payload["api_keys"][0]["wallet"]["id"],
@@ -300,8 +302,8 @@ async fn gateway_handles_admin_api_keys_detail_locally_with_trusted_admin_princi
     assert_eq!(payload["wallet"]["balance"], json!(20.0));
     assert_eq!(payload["key_display"], json!("sk-ke...text"));
     assert_eq!(payload["total_tokens"], json!(77));
-    assert_eq!(payload["created_at"], json!("2024-03-21T05:48:20+00:00"));
-    assert_eq!(payload["last_used_at"], json!("2024-03-21T05:48:22+00:00"));
+    assert_eq!(payload["created_at"], json!("2024-03-21T05:48:20Z"));
+    assert_eq!(payload["last_used_at"], json!("2024-03-21T05:48:22Z"));
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
 
     gateway_handle.abort();

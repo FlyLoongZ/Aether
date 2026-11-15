@@ -48,10 +48,10 @@ impl<'a> AdminAppState<'a> {
     pub(crate) async fn request_cancel_background_task_run(
         &self,
         run_id: &str,
-        updated_at_unix_secs: u64,
+        updated_at: u64,
     ) -> Result<bool, GatewayError> {
         self.app
-            .request_cancel_background_task_run(run_id, updated_at_unix_secs)
+            .request_cancel_background_task_run(run_id, updated_at)
             .await
     }
 

@@ -13,6 +13,7 @@ use aether_admin::observability::usage::{
     build_admin_usage_active_requests_response, build_admin_usage_records_response,
     build_admin_usage_summary_stats_response_from_summary, ADMIN_USAGE_DATA_UNAVAILABLE_DETAIL,
 };
+use aether_contracts::rfc3339_utc;
 use aether_data_contracts::repository::users::StoredUserSummary;
 use aether_data_contracts::repository::{
     candidates::{
@@ -51,8 +52,8 @@ async fn load_admin_usage_by_ids(
 fn sort_usage_newest_first(items: &mut [StoredRequestUsageAudit]) {
     items.sort_by(|left, right| {
         right
-            .created_at_unix_ms
-            .cmp(&left.created_at_unix_ms)
+            .created_at
+            .cmp(&left.created_at)
             .then_with(|| left.id.cmp(&right.id))
     });
 }
@@ -113,7 +114,7 @@ fn admin_usage_attempt_status_filter(status: Option<&str>) -> Option<&'static st
 }
 
 fn admin_usage_candidate_failed_before_fallback(candidate: &StoredRequestCandidate) -> bool {
-    candidate.status.is_attempted(candidate.started_at_unix_ms)
+    candidate.status.is_attempted(candidate.started_at)
         && (matches!(
             candidate.status,
             RequestCandidateStatus::Failed | RequestCandidateStatus::Cancelled
@@ -121,7 +122,7 @@ fn admin_usage_candidate_failed_before_fallback(candidate: &StoredRequestCandida
 }
 
 fn admin_usage_candidate_was_retried(candidate: &StoredRequestCandidate) -> bool {
-    candidate.retry_index > 0 && candidate.status.is_attempted(candidate.started_at_unix_ms)
+    candidate.retry_index > 0 && candidate.status.is_attempted(candidate.started_at)
 }
 
 fn admin_usage_final_candidate_index(
@@ -140,7 +141,7 @@ fn admin_usage_final_candidate_index(
     item.routing_candidate_index().or_else(|| {
         candidates
             .iter()
-            .filter(|candidate| candidate.status.is_attempted(candidate.started_at_unix_ms))
+            .filter(|candidate| candidate.status.is_attempted(candidate.started_at))
             .max_by(|left, right| {
                 left.candidate_index
                     .cmp(&right.candidate_index)
@@ -305,9 +306,7 @@ fn latest_admin_usage_image_progress(
                 .get("image_progress")?
                 .clone();
             Some((
-                candidate
-                    .started_at_unix_ms
-                    .unwrap_or(candidate.created_at_unix_ms),
+                candidate.started_at.unwrap_or(candidate.created_at),
                 candidate.candidate_index,
                 candidate.retry_index,
                 progress,
@@ -337,20 +336,11 @@ fn admin_usage_current_candidate(
                 candidate.candidate_index,
                 candidate.retry_index,
                 candidate
-                    .started_at_unix_ms
-                    .or(candidate.finished_at_unix_ms)
-                    .unwrap_or(candidate.created_at_unix_ms),
+                    .started_at
+                    .or(candidate.finished_at)
+                    .unwrap_or(candidate.created_at),
             )
         })
-}
-
-fn admin_usage_unix_millis_to_rfc3339(unix_ms: u64) -> Option<String> {
-    let secs = i64::try_from(unix_ms / 1_000).ok()?;
-    let nanos = u32::try_from(unix_ms % 1_000)
-        .ok()?
-        .saturating_mul(1_000_000);
-    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, nanos)
-        .map(|timestamp| timestamp.to_rfc3339())
 }
 
 pub(super) fn admin_usage_terminal_candidate_state_override(
@@ -367,24 +357,27 @@ pub(super) fn admin_usage_terminal_candidate_state_override(
         RequestCandidateStatus::Cancelled => "cancelled",
         _ => return None,
     };
+    // `latency_ms` is a genuine millisecond latency: either the stored column or
+    // the difference between two real instants. Neither is epoch-millisecond
+    // arithmetic any more, so the fallback measures the instants directly.
     let latency_ms = candidate.latency_ms.or_else(|| {
-        Some(
-            candidate
-                .finished_at_unix_ms?
-                .saturating_sub(candidate.started_at_unix_ms?),
-        )
+        let elapsed = candidate.finished_at? - candidate.started_at?;
+        Some(elapsed.num_milliseconds().max(0) as u64)
     });
     let mut payload = json!({ "status": status });
     if let Some(latency_ms) = latency_ms {
         payload["response_time_ms"] = json!(latency_ms);
         if let Some(response_time_updated_at) = candidate
-            .finished_at_unix_ms
+            .finished_at
             .or_else(|| {
-                candidate
-                    .started_at_unix_ms
-                    .map(|started_at| started_at.saturating_add(latency_ms))
+                candidate.started_at.map(|started_at| {
+                    started_at
+                        + chrono::Duration::milliseconds(
+                            i64::try_from(latency_ms).unwrap_or(i64::MAX),
+                        )
+                })
             })
-            .and_then(admin_usage_unix_millis_to_rfc3339)
+            .map(rfc3339_utc)
         {
             payload["response_time_updated_at"] = json!(response_time_updated_at);
         }
@@ -1129,6 +1122,10 @@ pub(super) async fn maybe_build_local_admin_usage_summary_response(
 
 #[cfg(test)]
 mod tests {
+    fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+        chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
+    }
+
     #[test]
     fn precise_record_ranges_preserve_minutes_and_reject_mixed_presets() {
         let range = "from=2026-09-01T23:45:00Z&to=2026-09-02T00:15:00Z&timezone=Asia%2FShanghai";
@@ -1216,6 +1213,7 @@ mod tests {
         RequestCandidateStatus, StoredRequestCandidate,
     };
     use aether_data_contracts::repository::usage::StoredRequestUsageAudit;
+    use chrono::{DateTime, Utc};
     use serde_json::json;
 
     use super::{
@@ -1224,6 +1222,11 @@ mod tests {
         build_admin_usage_records_query, latest_admin_usage_image_progress,
         AdminUsageSearchContext,
     };
+
+    /// These fixtures spell request-candidate instants as epoch milliseconds.
+    fn ts_ms(ms: i64) -> DateTime<Utc> {
+        DateTime::<Utc>::from_timestamp_millis(ms).expect("test instant should be representable")
+    }
 
     fn sample_candidate(
         candidate_index: i32,
@@ -1254,9 +1257,9 @@ mod tests {
             None,
             None,
             None,
-            1_000,
-            Some(1_000),
-            Some(10_210),
+            ts_ms(1_000),
+            Some(ts_ms(1_000)),
+            Some(ts_ms(10_210)),
         )
         .expect("candidate should build")
     }
@@ -1272,7 +1275,7 @@ mod tests {
         );
         candidate.skip_reason = Some(reason.to_string());
         // 跳过候选没有开始时间，is_attempted 因此为 false
-        candidate.started_at_unix_ms = None;
+        candidate.started_at = None;
         candidate
     }
 
@@ -1392,8 +1395,8 @@ mod tests {
             None,
             "completed".to_string(),
             "settled".to_string(),
-            1_000,
-            1_001,
+            ts(1_000),
+            ts(1_001),
             None,
         )
         .expect("usage should build")
@@ -1416,7 +1419,7 @@ mod tests {
         assert_eq!(payload["response_time_ms"], 9_210);
         assert_eq!(
             payload["response_time_updated_at"],
-            "1970-01-01T00:00:10.210+00:00"
+            "1970-01-01T00:00:10.210Z"
         );
     }
 
@@ -1431,8 +1434,8 @@ mod tests {
         );
         let mut streaming =
             sample_candidate(1, RequestCandidateStatus::Streaming, None, None, None);
-        streaming.started_at_unix_ms = Some(10_500);
-        streaming.finished_at_unix_ms = None;
+        streaming.started_at = Some(ts_ms(10_500));
+        streaming.finished_at = None;
 
         let payload = admin_usage_terminal_candidate_state_override(&[failed, streaming]);
 

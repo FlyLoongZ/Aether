@@ -285,6 +285,10 @@ mod tests {
     use super::*;
     use aether_data_memory::auth::InMemoryAuthApiKeySnapshotRepository;
 
+    fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+        chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
+    }
+
     fn sample_snapshot(api_key_id: &str, user_id: &str) -> StoredAuthApiKeySnapshot {
         StoredAuthApiKeySnapshot::new(
             user_id.to_string(),
@@ -304,7 +308,7 @@ mod tests {
             false,
             Some(60),
             Some(5),
-            Some(200),
+            Some(ts(200)),
             Some(serde_json::json!(["openai"])),
             Some(serde_json::json!(["openai:chat"])),
             Some(serde_json::json!(["gpt-4.1"])),

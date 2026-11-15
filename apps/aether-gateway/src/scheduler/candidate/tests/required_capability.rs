@@ -8,6 +8,11 @@ use aether_data_memory::candidates::InMemoryRequestCandidateRepository;
 use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
 use aether_data_memory::quota::InMemoryProviderQuotaRepository;
 use aether_scheduler_core::ClientSessionAffinity;
+use chrono::{DateTime, Utc};
+
+fn ts_ms(ms: i64) -> DateTime<Utc> {
+    DateTime::<Utc>::from_timestamp_millis(ms).expect("test instant should be representable")
+}
 
 use crate::cache::SchedulerAffinityTarget;
 use crate::data::GatewayDataState;
@@ -247,8 +252,8 @@ async fn required_capability_reports_auth_limit_signal_when_every_model_is_block
             None,
             None,
             None,
-            95_000,
-            Some(95_000),
+            ts_ms(95_000),
+            Some(ts_ms(95_000)),
             None,
         )
         .expect("candidate should build"),

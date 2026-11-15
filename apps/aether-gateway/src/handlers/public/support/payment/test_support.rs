@@ -1,4 +1,5 @@
 use super::super::support_wallet::wallet_test_recharge_store;
+use aether_contracts::rfc3339_utc;
 use axum::{body::Body, response::Response};
 use chrono::Utc;
 use serde_json::json;
@@ -92,7 +93,7 @@ pub(super) async fn handle_payment_callback_with_test_store(
         return payment_callback_success_response();
     }
 
-    let now = Utc::now().to_rfc3339();
+    let now = rfc3339_utc(Utc::now());
     order.payload["status"] = json!("credited");
     order.payload["gateway_response"] =
         sanitize_wallet_gateway_response(Some(payload.payload.clone()));

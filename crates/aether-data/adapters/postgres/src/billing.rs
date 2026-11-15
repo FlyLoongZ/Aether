@@ -251,8 +251,8 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW(), NOW())
 RETURNING
   id, name, task_type, global_model_id, model_id, expression, variables,
   dimension_mappings, is_enabled,
-  CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT) AS created_at_unix_ms,
-  CAST(EXTRACT(EPOCH FROM updated_at) AS BIGINT) AS updated_at_unix_secs
+  created_at,
+  updated_at
             "#,
         )
         .bind(&rule_id)
@@ -308,8 +308,8 @@ WHERE ($1::TEXT IS NULL OR task_type = $1)
 SELECT
   id, name, task_type, global_model_id, model_id, expression, variables,
   dimension_mappings, is_enabled,
-  CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT) AS created_at_unix_ms,
-  CAST(EXTRACT(EPOCH FROM updated_at) AS BIGINT) AS updated_at_unix_secs
+  created_at,
+  updated_at
 FROM billing_rules
 WHERE ($1::TEXT IS NULL OR task_type = $1)
   AND ($2::BOOL IS NULL OR is_enabled = $2)
@@ -344,8 +344,8 @@ LIMIT $4
 SELECT
   id, name, task_type, global_model_id, model_id, expression, variables,
   dimension_mappings, is_enabled,
-  CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT) AS created_at_unix_ms,
-  CAST(EXTRACT(EPOCH FROM updated_at) AS BIGINT) AS updated_at_unix_secs
+  created_at,
+  updated_at
 FROM billing_rules
 WHERE id = $1
             "#,
@@ -379,8 +379,8 @@ WHERE id = $1
 RETURNING
   id, name, task_type, global_model_id, model_id, expression, variables,
   dimension_mappings, is_enabled,
-  CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT) AS created_at_unix_ms,
-  CAST(EXTRACT(EPOCH FROM updated_at) AS BIGINT) AS updated_at_unix_secs
+  created_at,
+  updated_at
             "#,
         )
         .bind(rule_id)
@@ -426,8 +426,8 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW(), NOW())
 RETURNING
   id, api_format, task_type, dimension_name, source_type, source_path, value_type,
   transform_expression, default_value, priority, is_enabled,
-  CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT) AS created_at_unix_ms,
-  CAST(EXTRACT(EPOCH FROM updated_at) AS BIGINT) AS updated_at_unix_secs
+  created_at,
+  updated_at
             "#,
         )
         .bind(&collector_id)
@@ -491,8 +491,8 @@ WHERE ($1::TEXT IS NULL OR api_format = $1)
 SELECT
   id, api_format, task_type, dimension_name, source_type, source_path, value_type,
   transform_expression, default_value, priority, is_enabled,
-  CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT) AS created_at_unix_ms,
-  CAST(EXTRACT(EPOCH FROM updated_at) AS BIGINT) AS updated_at_unix_secs
+  created_at,
+  updated_at
 FROM dimension_collectors
 WHERE ($1::TEXT IS NULL OR api_format = $1)
   AND ($2::TEXT IS NULL OR task_type = $2)
@@ -531,8 +531,8 @@ LIMIT $6
 SELECT
   id, api_format, task_type, dimension_name, source_type, source_path, value_type,
   transform_expression, default_value, priority, is_enabled,
-  CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT) AS created_at_unix_ms,
-  CAST(EXTRACT(EPOCH FROM updated_at) AS BIGINT) AS updated_at_unix_secs
+  created_at,
+  updated_at
 FROM dimension_collectors
 WHERE id = $1
             "#,
@@ -570,8 +570,8 @@ WHERE id = $1
 RETURNING
   id, api_format, task_type, dimension_name, source_type, source_path, value_type,
   transform_expression, default_value, priority, is_enabled,
-  CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT) AS created_at_unix_ms,
-  CAST(EXTRACT(EPOCH FROM updated_at) AS BIGINT) AS updated_at_unix_secs
+  created_at,
+  updated_at
             "#,
         )
         .bind(collector_id)
@@ -738,8 +738,8 @@ SELECT
   CAST(usd_exchange_rate AS DOUBLE PRECISION) AS usd_exchange_rate,
   CAST(min_recharge_usd AS DOUBLE PRECISION) AS min_recharge_usd,
   channels_json,
-  CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT) AS created_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM updated_at) AS BIGINT) AS updated_at_unix_secs
+  created_at,
+  updated_at
 FROM payment_gateway_configs
 WHERE provider = $1
 LIMIT 1
@@ -805,8 +805,8 @@ RETURNING
   CAST(usd_exchange_rate AS DOUBLE PRECISION) AS usd_exchange_rate,
   CAST(min_recharge_usd AS DOUBLE PRECISION) AS min_recharge_usd,
   channels_json,
-  CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT) AS created_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM updated_at) AS BIGINT) AS updated_at_unix_secs
+  created_at,
+  updated_at
                 "#,
             )
             .bind(&provider)
@@ -840,8 +840,8 @@ RETURNING
   CAST(usd_exchange_rate AS DOUBLE PRECISION) AS usd_exchange_rate,
   CAST(min_recharge_usd AS DOUBLE PRECISION) AS min_recharge_usd,
   channels_json,
-  CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT) AS created_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM updated_at) AS BIGINT) AS updated_at_unix_secs
+  created_at,
+  updated_at
                 "#,
             )
             .bind(&provider)
@@ -900,8 +900,8 @@ RETURNING
   CAST(usd_exchange_rate AS DOUBLE PRECISION) AS usd_exchange_rate,
   CAST(min_recharge_usd AS DOUBLE PRECISION) AS min_recharge_usd,
   channels_json,
-  CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT) AS created_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM updated_at) AS BIGINT) AS updated_at_unix_secs
+  created_at,
+  updated_at
             "#,
         )
         .bind(&provider)
@@ -934,8 +934,8 @@ SELECT
   CAST(price_amount AS DOUBLE PRECISION) AS price_amount,
   price_currency, duration_unit, duration_value, enabled, sort_order,
   max_active_per_user, purchase_limit_scope, entitlements_json,
-  CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT) AS created_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM updated_at) AS BIGINT) AS updated_at_unix_secs
+  created_at,
+  updated_at
 FROM billing_plans
 WHERE ($1::BOOL = TRUE OR enabled = TRUE)
 ORDER BY sort_order ASC, price_amount ASC, id ASC
@@ -963,8 +963,8 @@ SELECT
   CAST(price_amount AS DOUBLE PRECISION) AS price_amount,
   price_currency, duration_unit, duration_value, enabled, sort_order,
   max_active_per_user, purchase_limit_scope, entitlements_json,
-  CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT) AS created_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM updated_at) AS BIGINT) AS updated_at_unix_secs
+  created_at,
+  updated_at
 FROM billing_plans
 WHERE id = $1
 LIMIT 1
@@ -1047,8 +1047,8 @@ RETURNING
   CAST(price_amount AS DOUBLE PRECISION) AS price_amount,
   price_currency, duration_unit, duration_value, enabled, sort_order,
   max_active_per_user, purchase_limit_scope, entitlements_json,
-  CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT) AS created_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM updated_at) AS BIGINT) AS updated_at_unix_secs
+  created_at,
+  updated_at
             "#,
         )
         .bind(plan_id)
@@ -1133,11 +1133,11 @@ WHERE product_id = $1
             r#"
 SELECT
   id, user_id, plan_id, payment_order_id, status,
-  CAST(EXTRACT(EPOCH FROM starts_at) AS BIGINT) AS starts_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM expires_at) AS BIGINT) AS expires_at_unix_secs,
+  starts_at,
+  expires_at,
   entitlements_snapshot,
-  CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT) AS created_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM updated_at) AS BIGINT) AS updated_at_unix_secs
+  created_at,
+  updated_at
 FROM user_plan_entitlements
 WHERE user_id = $1
   AND ($2 OR (status = 'active' AND expires_at > NOW()))
@@ -1274,8 +1274,8 @@ RETURNING
   CAST(price_amount AS DOUBLE PRECISION) AS price_amount,
   price_currency, duration_unit, duration_value, enabled, sort_order,
   max_active_per_user, purchase_limit_scope, entitlements_json,
-  CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT) AS created_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM updated_at) AS BIGINT) AS updated_at_unix_secs
+  created_at,
+  updated_at
 "#;
 
 const BILLING_PLAN_UPDATE_RETURNING_SQL: &str = r#"
@@ -1299,8 +1299,8 @@ RETURNING
   CAST(price_amount AS DOUBLE PRECISION) AS price_amount,
   price_currency, duration_unit, duration_value, enabled, sort_order,
   max_active_per_user, purchase_limit_scope, entitlements_json,
-  CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT) AS created_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM updated_at) AS BIGINT) AS updated_at_unix_secs
+  created_at,
+  updated_at
 "#;
 
 fn map_row(row: &sqlx::postgres::PgRow) -> Result<StoredBillingModelContext, DataLayerError> {
@@ -1402,14 +1402,8 @@ fn map_payment_gateway_config_row(
             .try_get::<Option<serde_json::Value>, _>("channels_json")
             .map_postgres_err()?
             .unwrap_or_else(|| serde_json::json!([])),
-        created_at_unix_secs: row
-            .try_get::<i64, _>("created_at_unix_secs")
-            .map_postgres_err()?
-            .max(0) as u64,
-        updated_at_unix_secs: row
-            .try_get::<i64, _>("updated_at_unix_secs")
-            .map_postgres_err()?
-            .max(0) as u64,
+        created_at: row.try_get("created_at").map_postgres_err()?,
+        updated_at: row.try_get("updated_at").map_postgres_err()?,
     })
 }
 
@@ -1427,14 +1421,8 @@ fn map_billing_plan_row(row: &sqlx::postgres::PgRow) -> Result<BillingPlanRecord
         max_active_per_user: row.try_get("max_active_per_user").map_postgres_err()?,
         purchase_limit_scope: row.try_get("purchase_limit_scope").map_postgres_err()?,
         entitlements_json: row.try_get("entitlements_json").map_postgres_err()?,
-        created_at_unix_secs: row
-            .try_get::<i64, _>("created_at_unix_secs")
-            .map_postgres_err()?
-            .max(0) as u64,
-        updated_at_unix_secs: row
-            .try_get::<i64, _>("updated_at_unix_secs")
-            .map_postgres_err()?
-            .max(0) as u64,
+        created_at: row.try_get("created_at").map_postgres_err()?,
+        updated_at: row.try_get("updated_at").map_postgres_err()?,
     })
 }
 
@@ -1447,23 +1435,11 @@ fn map_user_plan_entitlement_row(
         plan_id: row.try_get("plan_id").map_postgres_err()?,
         payment_order_id: row.try_get("payment_order_id").map_postgres_err()?,
         status: row.try_get("status").map_postgres_err()?,
-        starts_at_unix_secs: row
-            .try_get::<i64, _>("starts_at_unix_secs")
-            .map_postgres_err()?
-            .max(0) as u64,
-        expires_at_unix_secs: row
-            .try_get::<i64, _>("expires_at_unix_secs")
-            .map_postgres_err()?
-            .max(0) as u64,
+        starts_at: row.try_get("starts_at").map_postgres_err()?,
+        expires_at: row.try_get("expires_at").map_postgres_err()?,
         entitlements_snapshot: row.try_get("entitlements_snapshot").map_postgres_err()?,
-        created_at_unix_secs: row
-            .try_get::<i64, _>("created_at_unix_secs")
-            .map_postgres_err()?
-            .max(0) as u64,
-        updated_at_unix_secs: row
-            .try_get::<i64, _>("updated_at_unix_secs")
-            .map_postgres_err()?
-            .max(0) as u64,
+        created_at: row.try_get("created_at").map_postgres_err()?,
+        updated_at: row.try_get("updated_at").map_postgres_err()?,
     })
 }
 
@@ -1486,14 +1462,8 @@ fn map_admin_billing_rule_row(
             .map_postgres_err()?
             .unwrap_or_else(|| serde_json::json!({})),
         is_enabled: row.try_get("is_enabled").map_postgres_err()?,
-        created_at_unix_ms: row
-            .try_get::<i64, _>("created_at_unix_ms")
-            .map_postgres_err()?
-            .max(0) as u64,
-        updated_at_unix_secs: row
-            .try_get::<i64, _>("updated_at_unix_secs")
-            .map_postgres_err()?
-            .max(0) as u64,
+        created_at: row.try_get("created_at").map_postgres_err()?,
+        updated_at: row.try_get("updated_at").map_postgres_err()?,
     })
 }
 
@@ -1512,13 +1482,7 @@ fn map_admin_billing_collector_row(
         default_value: row.try_get("default_value").map_postgres_err()?,
         priority: row.try_get("priority").map_postgres_err()?,
         is_enabled: row.try_get("is_enabled").map_postgres_err()?,
-        created_at_unix_ms: row
-            .try_get::<i64, _>("created_at_unix_ms")
-            .map_postgres_err()?
-            .max(0) as u64,
-        updated_at_unix_secs: row
-            .try_get::<i64, _>("updated_at_unix_secs")
-            .map_postgres_err()?
-            .max(0) as u64,
+        created_at: row.try_get("created_at").map_postgres_err()?,
+        updated_at: row.try_get("updated_at").map_postgres_err()?,
     })
 }

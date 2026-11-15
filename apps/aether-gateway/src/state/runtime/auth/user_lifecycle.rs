@@ -1111,7 +1111,7 @@ impl AppState {
                 0.0,
                 0.0,
                 gift_balance,
-                now.timestamp(),
+                now,
             )
             .map_err(|err| GatewayError::Internal(err.to_string()))?;
             user_store

@@ -86,13 +86,13 @@ SELECT
   usage_settlement_snapshots.billing_pricing_source AS settlement_billing_pricing_source,
   usage_settlement_snapshots.billing_rule_id AS settlement_billing_rule_id,
   usage_settlement_snapshots.billing_rule_version AS settlement_billing_rule_version,
-  CAST(EXTRACT(EPOCH FROM "usage".created_at) AS BIGINT) AS created_at_unix_ms,
-  COALESCE(
-    NULLIF("usage".updated_at_unix_secs, 0),
-    CAST(EXTRACT(EPOCH FROM usage_settlement_snapshots.finalized_at) AS BIGINT),
-    CAST(EXTRACT(EPOCH FROM "usage".created_at) AS BIGINT)
-  ) AS updated_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM usage_settlement_snapshots.finalized_at) AS BIGINT) AS finalized_at_unix_secs
+  -- The three instants are read as timestamptz so the contract can hand out
+  -- `DateTime<Utc>` values instead of epoch integers whose unit the field name
+  -- had to guess. `updated_at` carries the revision stamp; every writer supplies
+  -- it and the column is NOT NULL, so no read-time COALESCE chain is needed.
+  "usage".created_at,
+  "usage".updated_at,
+  usage_settlement_snapshots.finalized_at
 FROM "usage"
 LEFT JOIN usage_billing_facts billing
   ON billing.request_id = "usage".request_id

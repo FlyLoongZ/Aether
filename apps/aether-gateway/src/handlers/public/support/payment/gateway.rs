@@ -1,4 +1,6 @@
 #[cfg(test)]
+use aether_contracts::rfc3339_utc;
+#[cfg(test)]
 use chrono::{DateTime, Utc};
 #[cfg(test)]
 use serde_json::json;
@@ -92,7 +94,7 @@ impl PaymentGatewayAdapter for AlipayAdapter {
         &self,
         input: &CreateCheckoutSessionInput,
     ) -> Result<CreateCheckoutSessionOutput, String> {
-        let expires_at = input.expires_at.to_rfc3339();
+        let expires_at = rfc3339_utc(input.expires_at);
         let gateway_order_id = format!("ali_{}", input.order_no);
         Ok(CreateCheckoutSessionOutput {
             gateway_order_id: gateway_order_id.clone(),
@@ -120,7 +122,7 @@ impl PaymentGatewayAdapter for WechatAdapter {
         &self,
         input: &CreateCheckoutSessionInput,
     ) -> Result<CreateCheckoutSessionOutput, String> {
-        let expires_at = input.expires_at.to_rfc3339();
+        let expires_at = rfc3339_utc(input.expires_at);
         let gateway_order_id = format!("wx_{}", input.order_no);
         Ok(CreateCheckoutSessionOutput {
             gateway_order_id: gateway_order_id.clone(),
@@ -148,7 +150,7 @@ impl PaymentGatewayAdapter for ManualAdapter {
         &self,
         input: &CreateCheckoutSessionInput,
     ) -> Result<CreateCheckoutSessionOutput, String> {
-        let expires_at = input.expires_at.to_rfc3339();
+        let expires_at = rfc3339_utc(input.expires_at);
         let gateway_order_id = format!("manual_{}", input.order_no);
         Ok(CreateCheckoutSessionOutput {
             gateway_order_id: gateway_order_id.clone(),

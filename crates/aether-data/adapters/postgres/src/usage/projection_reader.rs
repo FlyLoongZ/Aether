@@ -2,6 +2,7 @@ use super::analytics::{
     analytics_additive_metrics_sql, dashboard_total_metrics_sql, push_analytics_filter,
 };
 use crate::error::SqlxResultExt;
+use aether_contracts::rfc3339_utc_opt;
 use aether_data_contracts::{repository::usage::*, DataLayerError};
 use chrono::{DateTime, Utc};
 use sqlx::{Postgres, QueryBuilder, Row};
@@ -46,14 +47,14 @@ pub(super) async fn read_projection_coverage(
         .bind(DateTime::<Utc>::from_timestamp_millis(query.to_unix_ms as i64).expect("validated"))
         .fetch_one(&mut **tx).await.map_postgres_err()?;
     Ok(UsageAnalyticsProjectionCoverage {
-        projection_from: row
-            .try_get::<Option<DateTime<Utc>>, _>("projection_from")
-            .map_postgres_err()?
-            .map(|value| value.to_rfc3339()),
-        projection_through: row
-            .try_get::<Option<DateTime<Utc>>, _>("projection_through")
-            .map_postgres_err()?
-            .map(|value| value.to_rfc3339()),
+        projection_from: rfc3339_utc_opt(
+            row.try_get::<Option<DateTime<Utc>>, _>("projection_from")
+                .map_postgres_err()?,
+        ),
+        projection_through: rfc3339_utc_opt(
+            row.try_get::<Option<DateTime<Utc>>, _>("projection_through")
+                .map_postgres_err()?,
+        ),
         dirty_bucket_count: row.try_get::<i64, _>("dirty").map_postgres_err()? as u64,
         missing_bucket_count: row.try_get::<i64, _>("missing").map_postgres_err()? as u64,
         read_enabled,

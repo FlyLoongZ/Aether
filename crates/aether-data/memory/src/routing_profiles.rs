@@ -3,6 +3,7 @@ use std::sync::RwLock;
 
 use aether_data_contracts::repository::routing_profiles::{apply_binding_patch, apply_group_patch};
 use async_trait::async_trait;
+use chrono::Utc;
 
 use aether_data_contracts::repository::routing_profiles::{
     CreateRoutingGroupBindingRecord, CreateRoutingGroupRecord, CreateRoutingGroupVersionRecord,
@@ -62,10 +63,10 @@ impl InMemoryRoutingGroupRepository {
                 disabled.push(serde_json::json!(provider_id));
             }
             group.version = group.version.saturating_add(1);
-            group.updated_at = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap_or_default()
-                .as_secs() as i64;
+            // 落库时间：与 Postgres 侧的 `timestamptz` 对齐。原来是 `SystemTime` 截到
+            // 整秒，现在精度到微秒；`routing_group_cache` 的「system default 取
+            // `updated_at` 最大」排序仍单调（`Utc::now()` 不回退，`Ord` 与整数比较等价）。
+            group.updated_at = Utc::now();
         }
         let created = create()?;
         *groups = updated;
@@ -318,9 +319,16 @@ impl RoutingGroupWriteRepository for InMemoryRoutingGroupRepository {
 #[cfg(test)]
 mod tests {
     use aether_data_contracts::repository::routing_profiles::RoutingGroupBindingSubject;
+    use chrono::DateTime;
     use serde_json::json;
 
     use super::*;
+
+    /// 契约里的瞬时是 `DateTime<Utc>`；夹具沿用秒级 epoch 数字表达，
+    /// 换算只发生在这一个 helper 里。
+    fn ts(secs: i64) -> DateTime<Utc> {
+        DateTime::<Utc>::from_timestamp(secs, 0).expect("valid test instant")
+    }
 
     #[tokio::test]
     async fn stores_groups_bindings_and_versions() {
@@ -335,9 +343,8 @@ mod tests {
                 sort_order: 0,
                 config_json: json!({}),
                 version: 1,
-                created_at: 1,
-                updated_at: 1,
-                published_at: None,
+                created_at: ts(1),
+                updated_at: ts(1),
             })
             .await
             .expect("group should store");
@@ -360,8 +367,8 @@ mod tests {
                 subject_id: "api-key-1".to_string(),
                 is_default: true,
                 allow_explicit_select: true,
-                created_at: 1,
-                updated_at: 1,
+                created_at: ts(1),
+                updated_at: ts(1),
             })
             .await
             .unwrap();
@@ -398,9 +405,8 @@ mod tests {
                     sort_order,
                     config_json: json!({}),
                     version: 1,
-                    created_at: 1,
-                    updated_at: 1,
-                    published_at: None,
+                    created_at: ts(1),
+                    updated_at: ts(1),
                 })
                 .await
                 .expect("group should store");
@@ -440,7 +446,7 @@ mod tests {
                 "group-1",
                 UpdateRoutingGroupRecord {
                     is_system_default: Some(true),
-                    updated_at: 2,
+                    updated_at: ts(2),
                     ..UpdateRoutingGroupRecord::default()
                 },
             )
@@ -475,7 +481,7 @@ mod tests {
                 "binding-1",
                 UpdateRoutingGroupBindingRecord {
                     is_default: Some(true),
-                    updated_at: 2,
+                    updated_at: ts(2),
                     ..UpdateRoutingGroupBindingRecord::default()
                 },
             )
@@ -495,7 +501,7 @@ mod tests {
                 "binding-3",
                 UpdateRoutingGroupBindingRecord {
                     subject_id: Some("subject-1".to_string()),
-                    updated_at: 3,
+                    updated_at: ts(3),
                     ..UpdateRoutingGroupBindingRecord::default()
                 },
             )
@@ -520,9 +526,8 @@ mod tests {
             sort_order: 0,
             config_json: json!({}),
             version: 1,
-            created_at: 1,
-            updated_at: 1,
-            published_at: None,
+            created_at: ts(1),
+            updated_at: ts(1),
         }
     }
 
@@ -539,8 +544,8 @@ mod tests {
             subject_id: subject_id.to_string(),
             is_default,
             allow_explicit_select: true,
-            created_at: 1,
-            updated_at: 1,
+            created_at: ts(1),
+            updated_at: ts(1),
         }
     }
 

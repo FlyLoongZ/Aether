@@ -4,9 +4,9 @@ use super::super::shared::{
     wallet_owner_summary_from_fields,
 };
 use crate::handlers::admin::request::{AdminAppState, AdminRequestContext};
-use crate::handlers::admin::shared::{query_param_value, unix_secs_to_rfc3339};
+use crate::handlers::admin::shared::query_param_value;
 use crate::GatewayError;
-use aether_data_contracts::repository::wallet::stored_timestamp_unix_secs;
+use aether_contracts::rfc3339_utc_opt;
 use axum::{
     body::Body,
     response::{IntoResponse, Response},
@@ -69,11 +69,8 @@ pub(in super::super) async fn build_admin_wallet_list_response(
             "total_consumed": wallet.total_consumed,
             "total_refunded": wallet.total_refunded,
             "total_adjusted": wallet.total_adjusted,
-            "created_at": wallet
-                .created_at_unix_ms
-                .map(stored_timestamp_unix_secs)
-                .and_then(unix_secs_to_rfc3339),
-            "updated_at": wallet.updated_at_unix_secs.and_then(unix_secs_to_rfc3339),
+            "created_at": rfc3339_utc_opt(wallet.created_at),
+            "updated_at": rfc3339_utc_opt(wallet.updated_at),
         });
         enrich_admin_wallet_package_summary(
             state,

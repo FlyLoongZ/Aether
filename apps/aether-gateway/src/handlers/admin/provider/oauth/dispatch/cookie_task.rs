@@ -12,7 +12,7 @@ use super::cookie::normalize_claude_session_key;
 use crate::handlers::admin::provider::shared::paths::admin_provider_oauth_cookie_task_provider_id;
 use crate::handlers::admin::request::{AdminAppState, AdminRequestContext};
 use crate::task_runtime::{
-    append_event_with_logging, now_unix_secs, task_definition, update_run_status,
+    append_event_with_logging, now_unix_secs, task_definition, task_instant, update_run_status,
     upsert_run_with_logging, TASK_KEY_PROVIDER_OAUTH_BATCH_IMPORT,
 };
 use crate::GatewayError;
@@ -160,10 +160,10 @@ pub(super) async fn handle_admin_provider_oauth_start_cookie_task(
             error_message: None,
             cancel_requested: false,
             created_by: Some("admin".to_string()),
-            created_at_unix_secs: created_at,
-            started_at_unix_secs: None,
-            finished_at_unix_secs: None,
-            updated_at_unix_secs: created_at,
+            created_at: task_instant(created_at),
+            started_at: None,
+            finished_at: None,
+            updated_at: task_instant(created_at),
         };
         let _ = upsert_run_with_logging(state.app(), run).await;
         append_event_with_logging(
@@ -215,7 +215,7 @@ pub(super) async fn handle_admin_provider_oauth_start_cookie_task(
             Some("Claude Cookie authorization started".to_string()),
             None,
             None,
-            Some(started_at),
+            Some(task_instant(started_at)),
             None,
         )
         .await;
@@ -353,7 +353,7 @@ pub(super) async fn handle_admin_provider_oauth_start_cookie_task(
             })),
             None,
             None,
-            Some(finished_at),
+            Some(task_instant(finished_at)),
         )
         .await;
         append_event_with_logging(

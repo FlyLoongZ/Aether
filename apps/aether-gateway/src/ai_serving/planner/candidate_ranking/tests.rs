@@ -343,6 +343,10 @@ fn current_unix_secs() -> u64 {
         .as_secs()
 }
 
+fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
+}
+
 fn sample_auth_snapshot() -> GatewayAuthApiKeySnapshot {
     GatewayAuthApiKeySnapshot::from_stored(
         StoredAuthApiKeySnapshot::new(
@@ -363,7 +367,7 @@ fn sample_auth_snapshot() -> GatewayAuthApiKeySnapshot {
             false,
             Some(60),
             Some(5),
-            Some(4_102_444_800),
+            Some(ts(4_102_444_800)),
             None,
             None,
             None,
@@ -597,9 +601,8 @@ async fn local_execution_ranking_keeps_cross_format_priority_when_strategy_overr
                 }
             }),
             version: 1,
-            created_at: 1,
-            updated_at: 1,
-            published_at: None,
+            created_at: ts(1),
+            updated_at: ts(1),
         })
         .await
         .expect("routing strategy should be created");
