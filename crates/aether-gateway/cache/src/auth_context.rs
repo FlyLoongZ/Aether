@@ -1,14 +1,12 @@
 use std::future::Future;
-#[cfg(test)]
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use aether_cache::{OnceMap, OnceMapError};
 
-use crate::control::{GatewayControlAuthContext, GatewayLocalAuthRejection};
-use crate::GatewayError;
+use aether_gateway_control::{GatewayControlAuthContext, GatewayLocalAuthRejection};
 
-pub(crate) const AUTH_CONTEXT_CACHE_TTL: Duration = Duration::from_secs(60);
+pub const AUTH_CONTEXT_CACHE_TTL: Duration = Duration::from_secs(60);
 const AUTH_CONTEXT_CACHE_CAPACITY_BYTES: usize = 8 * 1024 * 1024;
 const AUTH_CONTEXT_CACHE_MAX_INFLIGHT: usize = 1024;
 
@@ -18,7 +16,7 @@ const AUTH_CONTEXT_CACHE_MAX_INFLIGHT: usize = 1024;
 /// from hammering the database, so it lives inside a much shorter window than a
 /// resolved context. The cache is the only place that distinction survives, so
 /// the predicate lives here with it.
-pub(crate) fn is_negative_auth_context(auth_context: &GatewayControlAuthContext) -> bool {
+pub fn is_negative_auth_context(auth_context: &GatewayControlAuthContext) -> bool {
     auth_context.user_id.is_empty()
         || auth_context.api_key_id.is_empty()
         || matches!(
@@ -37,26 +35,32 @@ pub(crate) fn is_negative_auth_context(auth_context: &GatewayControlAuthContext)
 /// The value is `Option` because a resolution can legitimately find no principal
 /// at all, which callers treat as a miss.
 #[derive(Debug)]
-pub(crate) struct AuthContextCache {
-    entries: OnceMap<String, Option<GatewayControlAuthContext>, GatewayError>,
-    #[cfg(test)]
+pub struct AuthContextCache<E> {
+    entries: OnceMap<String, Option<GatewayControlAuthContext>, E>,
+    #[cfg(any(test, feature = "testkit"))]
     refresh_interval_override_millis: AtomicU64,
 }
 
-impl Default for AuthContextCache {
+impl<E> Default for AuthContextCache<E>
+where
+    E: From<String> + Clone + Send + Sync + 'static,
+{
     fn default() -> Self {
         Self {
             entries: OnceMap::builder()
                 .capacity_bytes(AUTH_CONTEXT_CACHE_CAPACITY_BYTES)
                 .max_inflight(AUTH_CONTEXT_CACHE_MAX_INFLIGHT)
                 .build(),
-            #[cfg(test)]
+            #[cfg(any(test, feature = "testkit"))]
             refresh_interval_override_millis: AtomicU64::new(0),
         }
     }
 }
 
-impl AuthContextCache {
+impl<E> AuthContextCache<E>
+where
+    E: From<String> + Clone + Send + Sync + 'static,
+{
     /// A cached answer for `cache_key` still inside the window its own kind
     /// allows, together with the age it was published at.
     ///
@@ -68,7 +72,7 @@ impl AuthContextCache {
     /// Freshness is decided here rather than by the entry's own window, because
     /// both kinds share one slot: an entry stored with the longer window would
     /// otherwise keep a rejection readable for the resolved window's lifetime.
-    pub(crate) fn peek_within(
+    pub fn peek_within(
         &self,
         cache_key: &str,
         resolved_max_age: Duration,
@@ -87,7 +91,7 @@ impl AuthContextCache {
 
     /// Stores `auth_context` and drops any load in flight for the key, so a
     /// slower read cannot overwrite what the application just decided.
-    pub(crate) fn publish(
+    pub fn publish(
         &self,
         cache_key: &str,
         auth_context: GatewayControlAuthContext,
@@ -98,16 +102,16 @@ impl AuthContextCache {
     }
 
     /// Resolves through the cache, running the loader once per credential.
-    pub(crate) async fn get_or_load<F, Fut>(
+    pub async fn get_or_load<F, Fut>(
         &self,
         cache_key: &str,
         resolved_ttl: Duration,
         negative_ttl: Duration,
         load: F,
-    ) -> Result<Option<GatewayControlAuthContext>, GatewayError>
+    ) -> Result<Option<GatewayControlAuthContext>, E>
     where
         F: FnOnce() -> Fut,
-        Fut: Future<Output = Result<Option<GatewayControlAuthContext>, GatewayError>>,
+        Fut: Future<Output = Result<Option<GatewayControlAuthContext>, E>>,
     {
         if let Some((context, _)) = self.peek_within(cache_key, resolved_ttl, negative_ttl) {
             return Ok(Some(context));
@@ -118,7 +122,7 @@ impl AuthContextCache {
             .reload(cache_key.to_string(), resolved_ttl.max(negative_ttl), load)
             .await
             .map(|value| (*value).clone())
-            .map_err(|error| error.or_else_load(GatewayError::Internal))
+            .map_err(|error| error.or_else_load(E::from))
     }
 
     /// Re-resolves in the foreground even when an answer is cached, running the
@@ -127,16 +131,16 @@ impl AuthContextCache {
     ///
     /// The cache failure stays in the error so callers can tell a failed
     /// resolution from one that never ran.
-    pub(crate) async fn reload<F, Fut>(
+    pub async fn reload<F, Fut>(
         &self,
         cache_key: &str,
         resolved_ttl: Duration,
         negative_ttl: Duration,
         load: F,
-    ) -> Result<GatewayControlAuthContext, OnceMapError<GatewayError>>
+    ) -> Result<GatewayControlAuthContext, OnceMapError<E>>
     where
         F: FnOnce() -> Fut,
-        Fut: Future<Output = Result<GatewayControlAuthContext, GatewayError>>,
+        Fut: Future<Output = Result<GatewayControlAuthContext, E>>,
     {
         let value = self
             .entries
@@ -152,30 +156,28 @@ impl AuthContextCache {
         // the authorization path, where a failed refresh already has a
         // handling story.
         value.as_ref().clone().ok_or_else(|| {
-            OnceMapError::Load(GatewayError::Internal(
-                "cache reload returned no auth context".to_string(),
-            ))
+            OnceMapError::Load(E::from("cache reload returned no auth context".to_string()))
         })
     }
 
     /// Drops the cached answer for one credential.
-    pub(crate) fn invalidate(&self, cache_key: &str) {
+    pub fn invalidate(&self, cache_key: &str) {
         self.entries.invalidate(cache_key);
     }
 
-    pub(crate) fn invalidate_all(&self) {
+    pub fn invalidate_all(&self) {
         self.entries.invalidate_all();
     }
 
-    #[cfg(test)]
-    pub(crate) fn set_refresh_interval_for_tests(&self, interval: Duration) {
+    #[cfg(any(test, feature = "testkit"))]
+    pub fn set_refresh_interval_for_tests(&self, interval: Duration) {
         let millis = u64::try_from(interval.as_millis()).unwrap_or(u64::MAX);
         self.refresh_interval_override_millis
             .store(millis.max(1), Ordering::Release);
     }
 
-    #[cfg(test)]
-    pub(crate) fn refresh_interval_for_tests(&self) -> Option<Duration> {
+    #[cfg(any(test, feature = "testkit"))]
+    pub fn refresh_interval_for_tests(&self) -> Option<Duration> {
         let millis = self
             .refresh_interval_override_millis
             .load(Ordering::Acquire);
@@ -183,7 +185,7 @@ impl AuthContextCache {
     }
 
     #[cfg(test)]
-    pub(crate) fn len(&self) -> usize {
+    pub fn len(&self) -> usize {
         self.entries.len()
     }
 }
@@ -191,8 +193,7 @@ impl AuthContextCache {
 #[cfg(test)]
 mod tests {
     use super::{is_negative_auth_context, AuthContextCache, AUTH_CONTEXT_CACHE_TTL};
-    use crate::control::{GatewayControlAuthContext, GatewayLocalAuthRejection};
-    use crate::GatewayError;
+    use aether_gateway_control::{GatewayControlAuthContext, GatewayLocalAuthRejection};
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
     use std::time::Duration;
@@ -237,13 +238,13 @@ mod tests {
         }
     }
 
-    fn peek(cache: &AuthContextCache) -> Option<(GatewayControlAuthContext, Duration)> {
+    fn peek(cache: &AuthContextCache<String>) -> Option<(GatewayControlAuthContext, Duration)> {
         cache.peek_within("key-a", AUTH_CONTEXT_CACHE_TTL, NEGATIVE_TTL)
     }
 
     #[tokio::test]
     async fn a_resolved_context_is_served_from_the_cache() {
-        let cache = AuthContextCache::default();
+        let cache = AuthContextCache::<String>::default();
         let loads = Arc::new(AtomicUsize::new(0));
 
         for _ in 0..4 {
@@ -274,7 +275,7 @@ mod tests {
 
     #[tokio::test]
     async fn concurrent_resolutions_of_one_key_run_once() {
-        let cache = Arc::new(AuthContextCache::default());
+        let cache = Arc::new(AuthContextCache::<String>::default());
         let loads = Arc::new(AtomicUsize::new(0));
 
         let mut tasks = Vec::new();
@@ -305,7 +306,7 @@ mod tests {
 
     #[test]
     fn a_resolution_that_finds_nothing_is_not_readable() {
-        let cache = AuthContextCache::default();
+        let cache = AuthContextCache::<String>::default();
         cache.entries.publish(
             "key-a".to_string(),
             None,
@@ -319,7 +320,7 @@ mod tests {
     /// the resolved window just because it shares the entry.
     #[test]
     fn a_rejection_is_not_readable_past_the_negative_window() {
-        let cache = AuthContextCache::default();
+        let cache = AuthContextCache::<String>::default();
         cache.publish(
             "key-a",
             rejection(),
@@ -338,7 +339,7 @@ mod tests {
     /// A disabled negative cache must not fall back to reading the entry.
     #[test]
     fn a_rejection_is_never_readable_with_a_zero_negative_window() {
-        let cache = AuthContextCache::default();
+        let cache = AuthContextCache::<String>::default();
         cache.publish("key-a", rejection(), AUTH_CONTEXT_CACHE_TTL);
 
         assert!(cache
@@ -356,7 +357,7 @@ mod tests {
     /// over, even though the entry is retained for longer.
     #[tokio::test]
     async fn an_expired_rejection_triggers_a_new_load() {
-        let cache = AuthContextCache::default();
+        let cache = AuthContextCache::<String>::default();
         let loads = Arc::new(AtomicUsize::new(0));
         let negative_ttl = Duration::from_millis(20);
 
@@ -382,7 +383,7 @@ mod tests {
 
     #[test]
     fn invalidate_drops_only_one_key() {
-        let cache = AuthContextCache::default();
+        let cache = AuthContextCache::<String>::default();
         cache.publish("key-a", context("api-key-a"), AUTH_CONTEXT_CACHE_TTL);
         cache.publish("key-a-neg", rejection(), AUTH_CONTEXT_CACHE_TTL);
         cache.publish("key-b", context("api-key-b"), AUTH_CONTEXT_CACHE_TTL);
@@ -402,7 +403,7 @@ mod tests {
 
     #[test]
     fn invalidate_all_drops_every_key() {
-        let cache = AuthContextCache::default();
+        let cache = AuthContextCache::<String>::default();
         cache.publish("key-a", context("api-key-a"), AUTH_CONTEXT_CACHE_TTL);
         cache.publish("key-b", context("api-key-b"), AUTH_CONTEXT_CACHE_TTL);
 
@@ -413,7 +414,7 @@ mod tests {
 
     #[tokio::test]
     async fn reload_runs_the_loader_even_when_a_context_is_cached() {
-        let cache = AuthContextCache::default();
+        let cache = AuthContextCache::<String>::default();
         cache.publish("key-a", context("stale"), AUTH_CONTEXT_CACHE_TTL);
 
         let refreshed = cache
@@ -438,7 +439,7 @@ mod tests {
     /// window rather than live on the resolved one.
     #[tokio::test]
     async fn a_reload_that_denies_replaces_the_allow_it_revalidated() {
-        let cache = AuthContextCache::default();
+        let cache = AuthContextCache::<String>::default();
         let negative_ttl = Duration::from_millis(20);
         cache.publish("key-a", context("api-key-a"), AUTH_CONTEXT_CACHE_TTL);
         assert!(cache
@@ -472,16 +473,16 @@ mod tests {
 
     #[tokio::test]
     async fn a_failed_load_publishes_nothing() {
-        let cache = AuthContextCache::default();
+        let cache = AuthContextCache::<String>::default();
 
         let error = cache
             .get_or_load("key-a", AUTH_CONTEXT_CACHE_TTL, NEGATIVE_TTL, || async {
-                Err(GatewayError::Internal("forced failure".to_string()))
+                Err("forced failure".to_string())
             })
             .await
             .expect_err("the failure should surface");
 
-        assert_eq!(error.into_message(), "forced failure");
+        assert_eq!(error, "forced failure");
         assert!(peek(&cache).is_none());
     }
 }

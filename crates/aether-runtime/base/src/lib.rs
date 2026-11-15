@@ -6,6 +6,7 @@ pub mod distributed;
 mod error;
 pub mod metrics;
 mod observability;
+pub mod process_metrics;
 pub mod queue;
 pub mod redaction;
 pub mod shutdown;
@@ -28,6 +29,7 @@ pub use metrics::{prometheus_response, service_up_sample, MetricKind, MetricLabe
 pub use observability::{
     FileLoggingConfig, LogDestination, LogRotation, ServiceObservabilityConfig,
 };
+pub use process_metrics::{GatewayProcessResourceMonitor, GatewayProcessResourceSnapshot};
 pub use queue::{
     bounded_queue, BoundedQueueReceiver, BoundedQueueSender, QueueSendError, QueueSnapshot,
 };

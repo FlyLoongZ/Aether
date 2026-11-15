@@ -1,12 +1,18 @@
 //! Provider pool policy and quota rules.
 //!
-//! `pool` / `redaction` / `status` were written for the admin UI but their logic
-//! is pure: `status` and `redaction` only read `serde_json` values, `pool` reads
-//! provider-catalog rows. Living in `aether-admin` forced the request path to
-//! reach through the admin crate to use them, so they live in this lower crate
-//! and `aether-admin` re-exports them unchanged.
+//! `pool` / `redaction` / `status` were written for the admin UI but their logic is pure:
+//! `status` and `redaction` only read `serde_json` values, `pool` reads provider-catalog
+//! rows. They live in this lower crate so the request path does not reach through
+//! `aether-admin-values`, which re-exports them unchanged.
+//!
+//! `demand` and `execution_activity` are the provider in-flight guards and the node-local
+//! provider and model activity they feed. They only need a `RuntimeState` handle, so they
+//! live here too; the gateway keeps thin wrappers for the parts that resolve gateway
+//! data-layer state (the per-key concurrency limit) before calling in.
 
 pub mod config;
+pub mod demand;
+pub mod execution_activity;
 pub mod pool;
 pub mod redaction;
 pub mod status;
@@ -22,6 +28,14 @@ mod service;
 pub mod providers;
 
 pub use capability::{ProviderPoolCapabilities, ProviderPoolCapability};
+pub use demand::{
+    acquire_provider_pool_execution_guard, acquire_provider_pool_execution_guard_unobserved,
+    provider_pool_burst_pending, provider_pool_burst_pending_key, provider_pool_desired_hot,
+    provider_pool_live_in_flight_count, read_provider_pool_demand_snapshot,
+    sample_provider_pool_demand, ProviderPoolDemandSnapshot, ProviderPoolInFlightAdmission,
+    ProviderPoolInFlightGuard,
+};
+pub use execution_activity::{ExecutionActivity, ExecutionActivityGuard};
 pub use plan::{derive_oauth_plan_type, derive_plan_tier, normalize_provider_plan_tier};
 pub use presets::{
     build_admin_pool_scheduling_presets_payload, normalize_provider_scheduling_presets,

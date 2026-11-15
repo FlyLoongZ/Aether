@@ -11,6 +11,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
+use aether_contracts::REQUEST_ID_HEADER;
 use aether_contracts::{ExecutionPlan, ExecutionTelemetry, RequestBody};
 use aether_data_contracts::repository::settlement::{StoredUsageSettlement, UsageSettlementInput};
 use aether_data_contracts::repository::usage::{
@@ -5140,7 +5141,7 @@ async fn first_byte_append_failure_is_retried_locally() {
                     model: "gpt-5".to_string(),
                     status_code: Some(200),
                     first_byte_time_ms: Some(12),
-                    request_headers: Some(json!({"x-request-id": "full-event"})),
+                    request_headers: Some(json!({(REQUEST_ID_HEADER): "full-event"})),
                     request_body: Some(CapturedBody::json(
                         json!({"messages": [{"content": "hello"}]}),
                     )),
@@ -5172,7 +5173,7 @@ async fn first_byte_append_failure_is_retried_locally() {
     assert_eq!(event.data.first_byte_time_ms, Some(12));
     assert_eq!(
         event.data.request_headers,
-        Some(json!({"x-request-id": "full-event"}))
+        Some(json!({(REQUEST_ID_HEADER): "full-event"}))
     );
     assert_eq!(
         event.data.request_body,

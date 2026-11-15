@@ -1,4 +1,9 @@
-pub(crate) const TRACE_ID_HEADER: &str = "x-trace-id";
+#[cfg(test)]
+pub(crate) use aether_contracts::headers::REQUEST_ID_HEADER;
+/// Trace id header. The name is protocol vocabulary owned by
+/// `aether-contracts`, which sits below every service that has to agree on it;
+/// re-exported so `crate::constants::TRACE_ID_HEADER` keeps working.
+pub(crate) use aether_contracts::headers::TRACE_ID_HEADER;
 pub(crate) const READYZ_PATH: &str = "/readyz";
 pub(crate) const EXECUTION_PATH_HEADER: &str = "x-aether-execution-path";
 pub(crate) const DEPENDENCY_REASON_HEADER: &str = "x-aether-dependency-reason";

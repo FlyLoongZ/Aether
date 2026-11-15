@@ -4,7 +4,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll};
 
-use aether_routing_core::RoutingExecutionPolicy;
 use aether_usage_runtime::{UsageProducerGuard, UsageRuntime};
 use axum::body::{Body, Bytes, HttpBody};
 use http::Response;
@@ -15,9 +14,19 @@ use crate::request_diagnostics::{scope_request_diagnostics_with, RequestDiagnost
 use crate::GatewayError;
 
 tokio::task_local! {
-    static CANCEL_ON_CLIENT_DISCONNECT: Arc<AtomicBool>;
     static REQUEST_ACTIVITY: Arc<Mutex<Option<aether_runtime::AdmissionPermit>>>;
 }
+
+/// The disconnect flag and its reader belong to routing:
+/// `aether_routing_core::client_routing` declares the task local and publishes
+/// it from every resolved policy. Re-exported here so the request lifecycle
+/// stays the one module that opens the scope and answers for it.
+pub(crate) use aether_routing_core::{cancel_on_client_disconnect, CANCEL_ON_CLIENT_DISCONNECT};
+
+/// Only request-scoped tests set the flag directly; production code publishes it
+/// from [`aether_routing_core::resolve_gateway_routing_policy`].
+#[cfg(test)]
+pub(crate) use aether_routing_core::configure_client_disconnect;
 
 /// Begin observing only after routing chose local AI execution. The surrounding
 /// request/body lifecycle keeps this holder alive through disconnect draining.
@@ -25,18 +34,6 @@ pub(crate) fn track_request_activity(permit: aether_runtime::AdmissionPermit) {
     let _ = REQUEST_ACTIVITY.try_with(|activity| {
         *activity.lock().unwrap_or_else(|error| error.into_inner()) = Some(permit);
     });
-}
-
-pub(crate) fn configure_client_disconnect(policy: RoutingExecutionPolicy) {
-    let _ = CANCEL_ON_CLIENT_DISCONNECT.try_with(|cancel| {
-        cancel.store(policy.cancel_on_client_disconnect, Ordering::Release);
-    });
-}
-
-pub(crate) fn cancel_on_client_disconnect() -> bool {
-    CANCEL_ON_CLIENT_DISCONNECT
-        .try_with(|cancel| cancel.load(Ordering::Acquire))
-        .unwrap_or(false)
 }
 
 #[cfg(test)]
@@ -238,6 +235,8 @@ mod tests {
     use http::HeaderMap;
     use http_body_util::StreamBody;
     use tokio::sync::{mpsc, oneshot};
+
+    use aether_routing_core::RoutingExecutionPolicy;
 
     use super::*;
 

@@ -12,13 +12,13 @@ use std::time::Duration;
 /// Each endpoint keeps its own window: the aggregate stats panel is cheap to
 /// recompute, the daily series is the expensive query, and the provider status
 /// strip is the one operators expect to move first.
-pub(crate) const DASHBOARD_STATS_CACHE_TTL: Duration = Duration::from_secs(30);
-pub(crate) const DASHBOARD_DAILY_CACHE_TTL: Duration = Duration::from_secs(60);
-pub(crate) const DASHBOARD_PROVIDER_STATUS_CACHE_TTL: Duration = Duration::from_secs(20);
+pub const DASHBOARD_STATS_CACHE_TTL: Duration = Duration::from_secs(30);
+pub const DASHBOARD_DAILY_CACHE_TTL: Duration = Duration::from_secs(60);
+pub const DASHBOARD_PROVIDER_STATUS_CACHE_TTL: Duration = Duration::from_secs(20);
 const DASHBOARD_RESPONSE_CACHE_CAPACITY_BYTES: usize = 16 * 1024 * 1024;
 
 #[derive(Debug)]
-pub(crate) struct DashboardResponseCache {
+pub struct DashboardResponseCache {
     entries: PublishedMap<String, Bytes>,
 }
 
@@ -33,13 +33,13 @@ impl Default for DashboardResponseCache {
 }
 
 impl DashboardResponseCache {
-    pub(crate) fn get(&self, key: &str, ttl: Duration) -> Option<Bytes> {
+    pub fn get(&self, key: &str, ttl: Duration) -> Option<Bytes> {
         self.entries
             .peek_within(key, ttl)
             .map(|cached| (*cached).clone())
     }
 
-    pub(crate) fn insert(&self, key: String, value: Bytes, ttl: Duration) {
+    pub fn insert(&self, key: String, value: Bytes, ttl: Duration) {
         self.entries.publish(key, value, ttl);
     }
 }

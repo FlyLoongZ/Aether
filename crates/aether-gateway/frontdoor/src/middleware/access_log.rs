@@ -9,10 +9,13 @@ use axum::response::Response;
 use tracing::{info, trace, warn};
 
 use aether_ai_formats::api::sanitize_request_path_and_query;
+use aether_contracts::request_id::short_request_id;
 
-use crate::request_id::short_request_id;
+/// Request/response header carrying the correlation id. The name is protocol
+/// vocabulary owned by `aether-contracts`; re-exported so the middleware that
+/// stamps and reads it keeps exposing it from a single path.
+pub use aether_contracts::headers::TRACE_ID_HEADER;
 
-pub const TRACE_ID_HEADER: &str = "x-trace-id";
 pub const EXECUTION_PATH_HEADER: &str = "x-aether-execution-path";
 pub const CONTROL_ROUTE_CLASS_HEADER: &str = "x-aether-control-route-class";
 pub const CONTROL_REQUEST_ID_HEADER: &str = "x-aether-control-request-id";

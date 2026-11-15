@@ -1,3 +1,12 @@
+//! "Which routing group serves this request?"
+//!
+//! Pure decision logic over [`RoutingGroupReadRepository`]: explicit header,
+//! then the API key's saved group, then administrator-granted default bindings,
+//! then the system default. It lives in the data layer rather than in
+//! `aether-routing-core` because it reads
+//! `aether_data_contracts::repository::routing_profiles` and that crate already
+//! depends on `aether-routing-core` — the reverse edge would be a cycle.
+
 use aether_data_contracts::repository::routing_profiles::{
     RoutingGroupBindingQuery, RoutingGroupBindingSubject, RoutingGroupLookupKey,
     RoutingGroupReadRepository, StoredRoutingGroup,
@@ -11,10 +20,10 @@ fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
         .expect("test fixture epoch seconds should be a valid instant")
 }
 
-pub(crate) const ROUTING_GROUP_HEADER: &str = "x-aether-scheduler-group";
+pub const ROUTING_GROUP_HEADER: &str = "x-aether-scheduler-group";
 
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
-pub(crate) enum GatewayRoutingSelectionError {
+pub enum GatewayRoutingSelectionError {
     #[error("no enabled routing strategy is configured for this request")]
     NoDefault,
     #[error("routing group was explicitly requested but was not found: {0}")]
@@ -28,7 +37,7 @@ pub(crate) enum GatewayRoutingSelectionError {
 }
 
 #[derive(Debug, Clone, Default)]
-pub(crate) struct GatewayRoutingSelectionInput<'a> {
+pub struct GatewayRoutingSelectionInput<'a> {
     pub explicit_group: Option<&'a str>,
     /// A public group selected on the user's API key. Explicit request headers
     /// take precedence, while an unavailable saved choice must fail closed.
@@ -39,7 +48,7 @@ pub(crate) struct GatewayRoutingSelectionInput<'a> {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub(crate) struct GatewayRoutingGroupSelection {
+pub struct GatewayRoutingGroupSelection {
     pub group: Option<StoredRoutingGroup>,
     pub source: String,
 }
@@ -58,7 +67,7 @@ impl aether_cache::CacheWeight for GatewayRoutingGroupSelection {
     }
 }
 
-pub(crate) async fn select_gateway_routing_group(
+pub async fn select_gateway_routing_group(
     repository: &(impl RoutingGroupReadRepository + ?Sized),
     input: GatewayRoutingSelectionInput<'_>,
 ) -> Result<GatewayRoutingGroupSelection, GatewayRoutingSelectionError> {
@@ -198,7 +207,7 @@ async fn explicit_group_allowed(
     Ok(false)
 }
 
-pub(crate) fn routing_group_is_user_visible(group: &StoredRoutingGroup) -> bool {
+pub fn routing_group_is_user_visible(group: &StoredRoutingGroup) -> bool {
     group
         .config_json
         .get("user_visible")

@@ -7,6 +7,26 @@ pub use aether_task_core::{RetryPolicy, TaskDefinition, TaskKind};
 use tokio::task::{JoinHandle, JoinSet};
 use tokio_util::sync::CancellationToken;
 use tracing::warn;
+use uuid::Uuid;
+
+pub mod journal;
+pub mod registry;
+
+pub use journal::{
+    append_event_with_logging, spawn_record_worker_boot, update_run_status,
+    upsert_run_with_logging, BackgroundTaskJournal,
+};
+pub use registry::*;
+
+/// The task runtime counts time in epoch seconds while the repository contracts
+/// carry instants, so this is the one place a task timestamp crosses over.
+///
+/// Both names are the crate's existing clock readers, re-exported rather than
+/// reimplemented: a second copy of the epoch conversion is a second chance to
+/// disagree with it.
+pub use aether_contracts::{
+    current_unix_secs as now_unix_secs, instant_from_unix_secs as task_instant,
+};
 
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
@@ -358,6 +378,27 @@ impl Default for TaskSupervisor {
     fn default() -> Self {
         Self::new()
     }
+}
+
+/// A fresh run id for an on-demand or fire-and-forget task.
+pub fn build_task_run_id() -> String {
+    Uuid::new_v4().to_string()
+}
+
+/// The runtime-KV key an admin writes to ask a running task to stop.
+pub fn task_cancel_kv_key(run_id: &str) -> String {
+    format!("task_runtime:run:{run_id}:cancel")
+}
+
+/// Spawn a task that nothing supervises and nobody joins.
+///
+/// Named so it still shows up in the runtime's task logs; the name is the only
+/// handle on it afterwards.
+pub fn spawn_fire_and_forget<F>(task_name: &'static str, future: F) -> JoinHandle<()>
+where
+    F: Future<Output = ()> + Send + 'static,
+{
+    spawn_named(task_name, future)
 }
 
 #[cfg(test)]

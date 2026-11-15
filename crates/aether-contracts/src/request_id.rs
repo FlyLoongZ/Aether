@@ -1,3 +1,17 @@
+//! Request identifier formatting shared by every log-emitting crate.
+//!
+//! The compact form of a request id is a log label, not an HTTP concern;
+//! formatting a string is a leaf operation, so it lives in contracts, the crate
+//! every layer already depends on.
+//!
+//! The rules are fixed because humans read log lines and operators match them:
+//!
+//! - empty → `-`
+//! - 12 characters or fewer → unchanged
+//! - UUID-shaped → the first 8 characters
+//! - anything else long → first 6, `...`, last 4
+
+/// Compact form of a request id for log lines.
 pub fn short_request_id(value: &str) -> String {
     let trimmed = value.trim();
     if trimmed.is_empty() {

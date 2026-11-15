@@ -3,19 +3,20 @@ use std::time::Duration;
 
 use aether_cache::OnceMap;
 
-use crate::GatewayError;
-
 const SYSTEM_CONFIG_CACHE_CAPACITY_BYTES: usize = 4 * 1024 * 1024;
 const SYSTEM_CONFIG_CACHE_LOAD_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// One `OnceMap` for every system config key. The data layer no longer caches
 /// config values at all; freshness is decided per call here.
 #[derive(Debug)]
-pub(crate) struct SystemConfigCache {
-    entries: OnceMap<String, Option<serde_json::Value>, GatewayError>,
+pub struct SystemConfigCache<E> {
+    entries: OnceMap<String, Option<serde_json::Value>, E>,
 }
 
-impl Default for SystemConfigCache {
+impl<E> Default for SystemConfigCache<E>
+where
+    E: From<String> + Clone + Send + Sync + 'static,
+{
     fn default() -> Self {
         Self {
             entries: OnceMap::builder()
@@ -26,47 +27,50 @@ impl Default for SystemConfigCache {
     }
 }
 
-impl SystemConfigCache {
+impl<E> SystemConfigCache<E>
+where
+    E: From<String> + Clone + Send + Sync + 'static,
+{
     /// A value within `fresh` is served as is, one within `stale` is served
     /// while a single background refresh runs, and anything older blocks on a
     /// load.
-    pub(crate) async fn get_or_load<C, CF, B, BF>(
+    pub async fn get_or_load<C, CF, B, BF>(
         &self,
         key: String,
         fresh: Duration,
         stale: Duration,
         cold_load: C,
         background_refresh: B,
-    ) -> Result<Option<serde_json::Value>, GatewayError>
+    ) -> Result<Option<serde_json::Value>, E>
     where
         C: FnOnce() -> CF,
-        CF: Future<Output = Result<Option<serde_json::Value>, GatewayError>>,
+        CF: Future<Output = Result<Option<serde_json::Value>, E>>,
         B: FnOnce() -> BF,
-        BF: Future<Output = Result<Option<serde_json::Value>, GatewayError>> + Send + 'static,
+        BF: Future<Output = Result<Option<serde_json::Value>, E>> + Send + 'static,
     {
         self.entries
             .get_or_load_revalidating(key, fresh, stale, cold_load, background_refresh)
             .await
             .map(|value| (*value).clone())
-            .map_err(|error| error.or_else_load(GatewayError::Internal))
+            .map_err(|error| error.or_else_load(E::from))
     }
 
     /// Publishes a value written through the application and drops any load in
     /// flight, so a slower stale read cannot overwrite it.
-    pub(crate) fn publish(&self, key: String, value: Option<serde_json::Value>, window: Duration) {
+    pub fn publish(&self, key: String, value: Option<serde_json::Value>, window: Duration) {
         self.entries.publish(key, value, window);
     }
 
-    pub(crate) fn invalidate(&self, key: &str) {
+    pub fn invalidate(&self, key: &str) {
         self.entries.invalidate(key);
     }
 
-    pub(crate) fn invalidate_all(&self) {
+    pub fn invalidate_all(&self) {
         self.entries.invalidate_all();
     }
 
-    #[cfg(test)]
-    pub(crate) fn peek(&self, key: &str, max_age: Duration) -> Option<Option<serde_json::Value>> {
+    #[cfg(any(test, feature = "testkit"))]
+    pub fn peek(&self, key: &str, max_age: Duration) -> Option<Option<serde_json::Value>> {
         self.entries
             .peek_within(key, max_age)
             .map(|value| (*value).clone())
@@ -76,7 +80,6 @@ impl SystemConfigCache {
 #[cfg(test)]
 mod tests {
     use super::SystemConfigCache;
-    use crate::GatewayError;
     use serde_json::json;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
@@ -88,7 +91,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_repeat_read_is_served_from_the_cache() {
-        let cache = SystemConfigCache::default();
+        let cache = SystemConfigCache::<String>::default();
         let loads = Arc::new(AtomicUsize::new(0));
         let (fresh, stale) = windows();
 
@@ -114,7 +117,7 @@ mod tests {
 
     #[tokio::test]
     async fn concurrent_reads_of_one_key_load_once() {
-        let cache = Arc::new(SystemConfigCache::default());
+        let cache = Arc::new(SystemConfigCache::<String>::default());
         let loads = Arc::new(AtomicUsize::new(0));
         let (fresh, stale) = windows();
 
@@ -147,7 +150,7 @@ mod tests {
 
     #[tokio::test]
     async fn an_application_write_is_visible_immediately() {
-        let cache = SystemConfigCache::default();
+        let cache = SystemConfigCache::<String>::default();
         let (fresh, stale) = windows();
         cache
             .get_or_load(
@@ -181,7 +184,7 @@ mod tests {
 
     #[tokio::test]
     async fn invalidate_forces_the_next_read_to_load() {
-        let cache = SystemConfigCache::default();
+        let cache = SystemConfigCache::<String>::default();
         let (fresh, stale) = windows();
         let loads = Arc::new(AtomicUsize::new(0));
 
@@ -210,7 +213,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_failed_load_publishes_nothing() {
-        let cache = SystemConfigCache::default();
+        let cache = SystemConfigCache::<String>::default();
         let (fresh, stale) = windows();
 
         let error = cache
@@ -218,12 +221,12 @@ mod tests {
                 "smtp_host".to_string(),
                 fresh,
                 stale,
-                || async { Err(GatewayError::Internal("forced failure".to_string())) },
+                || async { Err("forced failure".to_string()) },
                 || async { Ok(Some(json!("refreshed"))) },
             )
             .await
             .expect_err("the failure should surface");
-        assert_eq!(error.into_message(), "forced failure");
+        assert_eq!(error, "forced failure");
 
         let value = cache
             .get_or_load(

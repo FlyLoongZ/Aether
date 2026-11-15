@@ -7,6 +7,7 @@
 //! needs from the host application arrives through [`crate::report_ports`], so
 //! this module holds no application state.
 
+use aether_contracts::request_id::short_request_id;
 use aether_contracts::{ContractError, ExecutionError};
 use aether_data_contracts::repository::candidates::RequestCandidateStatus;
 use aether_scheduler_core::{
@@ -42,7 +43,7 @@ fn log_local_report_handled(
         trace_id = %trace_id,
         report_scope,
         report_kind = %report_kind,
-        report_request_id = %short_report_request_id(report_request_id(report_context)),
+        report_request_id = %short_request_id(report_request_id(report_context)),
         has_report_context = report_context.is_some(),
         "gateway handled execution report locally"
     );
@@ -61,7 +62,7 @@ fn log_local_report_effect_only(
         trace_id = %trace_id,
         report_scope,
         report_kind = %report_kind,
-        report_request_id = %short_report_request_id(report_request_id(report_context)),
+        report_request_id = %short_request_id(report_request_id(report_context)),
         has_report_context = report_context.is_some(),
         "gateway handled execution report locally without actionable request-candidate context"
     );
@@ -80,64 +81,10 @@ fn log_dropped_report(
         trace_id = %trace_id,
         report_scope,
         report_kind = %report_kind,
-        report_request_id = %short_report_request_id(report_request_id(report_context)),
+        report_request_id = %short_request_id(report_request_id(report_context)),
         has_report_context = report_context.is_some(),
         "gateway dropped execution report because local handling context was not actionable"
     );
-}
-
-/// Compact form of a request id for log lines.
-///
-/// Mirrors `aether_gateway_frontdoor::short_request_id`. Duplicated instead of
-/// depended on: the front door is the HTTP edge (axum middleware, body
-/// buffering) and this crate must not pull it in for a log-formatting helper.
-fn short_report_request_id(value: &str) -> String {
-    let trimmed = value.trim();
-    if trimmed.is_empty() {
-        return "-".to_string();
-    }
-
-    if trimmed.chars().count() <= 12 {
-        return trimmed.to_string();
-    }
-
-    if looks_like_uuid(trimmed) {
-        return trimmed.chars().take(8).collect();
-    }
-
-    let prefix: String = trimmed.chars().take(6).collect();
-    let suffix: String = trimmed
-        .chars()
-        .rev()
-        .take(4)
-        .collect::<String>()
-        .chars()
-        .rev()
-        .collect();
-    format!("{prefix}...{suffix}")
-}
-
-fn looks_like_uuid(value: &str) -> bool {
-    let bytes = value.as_bytes();
-    if bytes.len() != 36 {
-        return false;
-    }
-
-    for (index, byte) in bytes.iter().enumerate() {
-        let is_hyphen = matches!(index, 8 | 13 | 18 | 23);
-        if is_hyphen {
-            if *byte != b'-' {
-                return false;
-            }
-            continue;
-        }
-
-        if !byte.is_ascii_hexdigit() {
-            return false;
-        }
-    }
-
-    true
 }
 
 pub async fn submit_sync_report(
@@ -217,7 +164,7 @@ where
         + 'static,
 {
     let report_request_id_for_log =
-        short_report_request_id(report_request_id(payload.report_context.as_ref()));
+        short_request_id(report_request_id(payload.report_context.as_ref()));
     let task_host = host.clone();
     host.spawn_report_task(
         TASK_KEY_USAGE_SYNC_REPORT,

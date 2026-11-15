@@ -4,6 +4,7 @@ mod client_response_headers;
 mod config;
 mod dns;
 mod header_security;
+pub mod request_headers;
 mod response_body;
 mod retry;
 

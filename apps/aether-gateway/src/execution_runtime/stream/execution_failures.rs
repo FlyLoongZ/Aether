@@ -1090,6 +1090,7 @@ pub(super) async fn submit_midstream_stream_failure(
 
 #[cfg(test)]
 mod tests {
+    use crate::constants::REQUEST_ID_HEADER;
     use std::collections::BTreeMap;
     use std::sync::Arc;
 
@@ -1327,7 +1328,7 @@ mod tests {
                 ("Content-Length".to_string(), "4096".to_string()),
                 ("Content-Type".to_string(), "text/event-stream".to_string()),
                 (
-                    "x-request-id".to_string(),
+                    REQUEST_ID_HEADER.to_string(),
                     "req_usage-cyber-risk-demo".to_string(),
                 ),
             ]),

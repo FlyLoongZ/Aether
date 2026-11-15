@@ -8,7 +8,7 @@
 //! data layer without depending on the gateway binary. The dependency arrow must
 //! never point the other way: `apps/aether-gateway` depends on this crate.
 //!
-//! Three things live here that were app-local only because the data code needed
+//! Five things live here that were app-local only because the data code needed
 //! them:
 //!
 //! - [`LocalMutationOutcome`] — the "applied / not found / invalid /
@@ -16,6 +16,13 @@
 //! - [`DbOperationObserver`] — the sink for per-request database timings. The
 //!   crate measures, the gateway decides where the numbers go.
 //! - [`GatewayDataConfig`] / [`GatewayDataState`] — the facade itself.
+//! - [`request_candidate_runtime`] — the request-candidate write path: seeding a
+//!   candidate slot, moving it through `available`/`skipped`/`streaming`/
+//!   terminal, and the log lines that go with each write. It is generic over the
+//!   reader/writer traits its host implements, so nothing here names the
+//!   gateway's `AppState`.
+//! - [`routing_selection`] — turning a routing-group header, an API key's saved
+//!   group and the binding table into the group that serves one request.
 
 pub mod auth;
 pub mod candidate_queue;
@@ -25,6 +32,8 @@ pub mod config;
 pub mod db_observation;
 pub mod decision_trace;
 pub mod local_mutation;
+pub mod request_candidate_runtime;
+pub mod routing_selection;
 pub mod state;
 
 pub use config::GatewayDataConfig;
@@ -33,6 +42,21 @@ pub use db_observation::{
     NoopDbOperationObserver,
 };
 pub use local_mutation::LocalMutationOutcome;
+pub use request_candidate_runtime::{
+    ensure_execution_request_candidate_slot, persist_available_local_candidate,
+    persist_local_request_candidate_status_record, persist_skipped_local_candidate,
+    record_local_request_candidate_extra_data, record_local_request_candidate_status,
+    record_local_request_candidate_status_snapshot, record_report_request_candidate_status,
+    resolve_locally_actionable_request_candidate_report_context,
+    resolve_request_candidate_required_capabilities, snapshot_local_request_candidate_status,
+    try_enqueue_local_request_candidate_status_snapshot, LocalCandidatePersistenceInput,
+    LocalRequestCandidateStatusSnapshot, RequestCandidateRuntimeCapabilityReader,
+    RequestCandidateRuntimeReader, RequestCandidateRuntimeWriter,
+};
+pub use routing_selection::{
+    routing_group_is_user_visible, select_gateway_routing_group, GatewayRoutingGroupSelection,
+    GatewayRoutingSelectionError, GatewayRoutingSelectionInput, ROUTING_GROUP_HEADER,
+};
 
 use aether_contracts::ContractError;
 pub use state::GatewayDataState;

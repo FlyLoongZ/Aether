@@ -123,6 +123,7 @@ pub(crate) async fn frontdoor_cors_middleware(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::constants::TRACE_ID_HEADER;
 
     #[test]
     fn client_readable_headers_are_explicitly_exposed_for_credentialed_requests() {
@@ -141,7 +142,7 @@ mod tests {
         // The wildcard is not a wildcard for credentialed requests, so every
         // header the frontend reads has to be listed explicitly.
         for name in [
-            "x-trace-id",
+            TRACE_ID_HEADER,
             "retry-after",
             "content-disposition",
             "x-aether-body-encoding",

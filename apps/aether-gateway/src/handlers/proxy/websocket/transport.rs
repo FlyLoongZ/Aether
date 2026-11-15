@@ -637,6 +637,7 @@ mod tests {
         TEARDOWN_WRITE_TIMEOUT,
     };
     use crate::ai_serving::AiExecutionDecision;
+    use crate::constants::REQUEST_ID_HEADER;
     use crate::frontdoor_loop_guard::configured_gateway_frontdoor_base_url;
     use aether_contracts::{ProxySnapshot, ResolvedTransportProfile};
     use axum::http::HeaderMap;
@@ -735,7 +736,7 @@ mod tests {
     fn upstream_handshake_observability_drops_credential_bearing_headers() {
         let mut headers = HeaderMap::new();
         headers.insert("x-codex-primary-used-percent", "10".parse().unwrap());
-        headers.insert("x-request-id", "request-123".parse().unwrap());
+        headers.insert(REQUEST_ID_HEADER, "request-123".parse().unwrap());
         headers.insert("set-cookie", "session=secret".parse().unwrap());
         headers.insert("www-authenticate", "Bearer secret".parse().unwrap());
         headers.insert("authentication-info", "nextnonce=secret".parse().unwrap());
@@ -749,7 +750,7 @@ mod tests {
             Some("10")
         );
         assert_eq!(
-            retained.get("x-request-id").map(String::as_str),
+            retained.get(REQUEST_ID_HEADER).map(String::as_str),
             Some("request-123")
         );
         assert!(!retained.contains_key("set-cookie"));

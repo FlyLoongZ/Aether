@@ -520,8 +520,10 @@ impl RequestCandidateRuntimeReader for AppState {
     async fn read_request_candidates_by_request_id(
         &self,
         request_id: &str,
-    ) -> Result<Vec<StoredRequestCandidate>, GatewayError> {
-        AppState::read_request_candidates_by_request_id(self, request_id).await
+    ) -> Result<Vec<StoredRequestCandidate>, aether_contracts::ContractError> {
+        AppState::read_request_candidates_by_request_id(self, request_id)
+            .await
+            .map_err(GatewayError::into_contract_error)
     }
 }
 
@@ -530,16 +532,20 @@ impl RequestCandidateRuntimeCapabilityReader for AppState {
     async fn read_request_candidate_user_model_capability_settings(
         &self,
         user_id: &str,
-    ) -> Result<Option<Value>, GatewayError> {
-        AppState::read_user_model_capability_settings(self, user_id).await
+    ) -> Result<Option<Value>, aether_contracts::ContractError> {
+        AppState::read_user_model_capability_settings(self, user_id)
+            .await
+            .map_err(GatewayError::into_contract_error)
     }
 
     async fn read_request_candidate_api_key_force_capabilities(
         &self,
         user_id: &str,
         api_key_id: &str,
-    ) -> Result<Option<Value>, GatewayError> {
-        AppState::read_auth_api_key_force_capabilities(self, user_id, api_key_id).await
+    ) -> Result<Option<Value>, aether_contracts::ContractError> {
+        AppState::read_auth_api_key_force_capabilities(self, user_id, api_key_id)
+            .await
+            .map_err(GatewayError::into_contract_error)
     }
 }
 
@@ -552,15 +558,19 @@ impl RequestCandidateRuntimeWriter for AppState {
     async fn upsert_request_candidate(
         &self,
         candidate: UpsertRequestCandidateRecord,
-    ) -> Result<Option<StoredRequestCandidate>, GatewayError> {
-        AppState::upsert_request_candidate(self, candidate).await
+    ) -> Result<Option<StoredRequestCandidate>, aether_contracts::ContractError> {
+        AppState::upsert_request_candidate(self, candidate)
+            .await
+            .map_err(GatewayError::into_contract_error)
     }
 
     async fn enqueue_request_candidate_status(
         &self,
         candidate: UpsertRequestCandidateRecord,
-    ) -> Result<Option<()>, GatewayError> {
-        AppState::enqueue_request_candidate_status(self, candidate).await
+    ) -> Result<Option<()>, aether_contracts::ContractError> {
+        AppState::enqueue_request_candidate_status(self, candidate)
+            .await
+            .map_err(GatewayError::into_contract_error)
     }
 
     fn try_enqueue_request_candidate_status(

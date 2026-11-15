@@ -2,6 +2,8 @@ use super::super::test_support::{
     request_context, sample_candidate, sample_endpoint, sample_key, sample_provider, sample_usage,
 };
 use super::local_monitoring_response;
+use crate::constants::REQUEST_ID_HEADER;
+use crate::constants::TRACE_ID_HEADER;
 use crate::data::GatewayDataState;
 use crate::tests::DEV_FERNET_KEY;
 use crate::AppState;
@@ -121,7 +123,7 @@ async fn admin_monitoring_trace_request_resolves_usage_id_to_header_trace_id() {
     usage.id = "usage-row-1".to_string();
     usage.candidate_id = Some("cand-used".to_string());
     usage.request_headers = Some(json!({
-        "x-trace-id": "trace-1"
+        TRACE_ID_HEADER: "trace-1"
     }));
     usage.response_body = Some(CapturedBody::json(json!({"id": "resp-trace-1"})));
     let usage_repository = Arc::new(InMemoryUsageReadRepository::seed(vec![usage]));
@@ -869,7 +871,7 @@ async fn admin_monitoring_trace_request_keeps_candidate_errors_without_hydrating
             "status_code": 400,
             "headers": {
                 "content-type": "text/event-stream",
-                "x-request-id": "stale-request-like-body"
+                (REQUEST_ID_HEADER): "stale-request-like-body"
             },
             "body": {
                 "error": {"message": "candidate-specific upstream failure"}
@@ -896,7 +898,7 @@ async fn admin_monitoring_trace_request_keeps_candidate_errors_without_hydrating
     usage.candidate_id = Some("cand-used".to_string());
     usage.response_headers = Some(json!({
         "content-type": "application/json",
-        "x-request-id": "req_usage-cyber-risk-demo"
+        (REQUEST_ID_HEADER): "req_usage-cyber-risk-demo"
     }));
     usage.response_body = Some(CapturedBody::json(json!({
         "error": {

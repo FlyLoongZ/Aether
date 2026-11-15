@@ -2,7 +2,6 @@ pub mod body;
 mod connection;
 mod first_request;
 pub mod middleware;
-mod request_id;
 
 pub use body::{
     BodyBufferBudget, BodyBufferError, BodyBufferPolicy, BodyBufferReservation, BufferedBody,
@@ -18,4 +17,8 @@ pub use middleware::access_log::{
     GatewayRequestAcceptedAt, RequestLogEmitted,
 };
 pub use middleware::cf_headers::{apply_cf_header_stripping, strip_cf_headers_middleware};
-pub use request_id::short_request_id;
+
+// The formatter is a leaf operation with no HTTP dependency, so it lives in
+// `aether-contracts`; re-exported here so every existing
+// `aether_gateway_frontdoor::short_request_id` import keeps working.
+pub use aether_contracts::request_id::short_request_id;
