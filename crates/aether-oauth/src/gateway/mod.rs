@@ -14,10 +14,23 @@
 //! The HTTP execution side is *not* here on purpose: `OAuthHttpExecutor` still
 //! needs the gateway execution runtime, so its implementation lives in the app.
 
+pub mod identity_ports;
+pub mod identity_repo;
 pub mod ports;
 pub mod proxy;
 pub mod state_store;
 
+pub use identity_ports::{
+    IdentityOAuthHost, IdentityOAuthProviderSource, IdentityOAuthUserRepository,
+    IdentityOAuthWalletProvisioner, SystemConfigJsonSource,
+};
+pub use identity_repo::{
+    bind_identity_oauth_to_user, get_enabled_identity_oauth_provider_config,
+    list_bindable_identity_oauth_providers, list_enabled_identity_oauth_providers,
+    list_identity_oauth_links, lock_identity_oauth_mutation, resolve_identity_oauth_login_user,
+    unbind_identity_oauth, IdentityOAuthAccountError, IdentityOAuthLinkSummary,
+    IdentityOAuthProviderSummary,
+};
 pub use ports::{OAuthProxyResolver, OAuthStateKv, OAuthStateSecretSealer};
 pub use proxy::{
     resolve_identity_oauth_network_context, resolve_provider_oauth_operation_proxy_snapshot,

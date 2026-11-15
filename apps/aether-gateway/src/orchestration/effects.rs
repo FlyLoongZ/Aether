@@ -13,6 +13,13 @@ use aether_data_contracts::repository::provider_catalog::{
     ProviderCatalogKeyAdaptiveState, ProviderCatalogKeyAdaptiveStateUpdate,
     ProviderCatalogKeyHealthStateUpdate,
 };
+use aether_dispatch_core::pure::{
+    adaptive_status_snapshot_patch, bearer_access_token, error_body_indicates_quota_exhaustion,
+    local_candidate_failure_should_apply_key_effects,
+    local_candidate_failure_should_invalidate_affinity_for_provider,
+    local_candidate_failure_should_record_pool_error, pool_score_delta_for_status,
+    report_context_string_field, report_context_u64_field,
+};
 use aether_routing_core::RoutingPoolPolicyOverride;
 use aether_scheduler_core::{
     build_scheduler_affinity_cache_key_for_api_key_id_with_client_session_and_scope,
@@ -27,10 +34,10 @@ use tokio::sync::Mutex as TokioMutex;
 use tracing::warn;
 
 use super::{
-    classify_failure_disposition, local_failover_error_message, project_local_adaptive_rate_limit,
+    local_failover_error_message, project_local_adaptive_rate_limit,
     project_local_adaptive_success, project_local_failure_health, project_local_key_circuit_closed,
     project_local_key_circuit_failure, project_local_success_health,
-    resolve_local_failover_analysis_for_attempt, FailureScope, LocalFailoverAnalysis,
+    resolve_local_failover_analysis_for_attempt, LocalFailoverAnalysis,
     LocalFailoverClassification,
 };
 use crate::ai_serving::extract_pool_sticky_session_token;
@@ -561,27 +568,6 @@ async fn release_pool_key_lease(state: &AppState, lease: &aether_runtime_state::
     }
 }
 
-fn report_context_string_field<'a>(
-    report_context: Option<&'a Value>,
-    field: &str,
-) -> Option<&'a str> {
-    report_context
-        .and_then(|context| context.get(field))
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-}
-
-fn report_context_u64_field(report_context: Option<&Value>, field: &str) -> Option<u64> {
-    report_context
-        .and_then(|context| context.get(field))
-        .and_then(|value| {
-            value
-                .as_u64()
-                .or_else(|| value.as_str().and_then(|value| value.parse::<u64>().ok()))
-        })
-}
-
 fn local_scheduler_affinity_cache_key(report_context: Option<&Value>) -> Option<String> {
     let client_session_affinity = local_client_session_affinity(report_context);
     let policy_context = scheduler_affinity_policy_context_from_report_context(report_context);
@@ -1039,31 +1025,6 @@ async fn record_adaptive_rate_limit_effect(
         "gateway orchestration effects: adaptive rate-limit CAS retries exhausted for provider {} endpoint {} key {}",
         context.plan.provider_id, context.plan.endpoint_id, context.plan.key_id
     );
-}
-
-fn adaptive_status_snapshot_patch(status_snapshot: &Value) -> Value {
-    const OWNED_FIELDS: [&str; 6] = [
-        "observation_count",
-        "header_observation_count",
-        "latest_upstream_limit",
-        "learning_confidence",
-        "enforcement_active",
-        "known_boundary",
-    ];
-    let Some(snapshot) = status_snapshot.as_object() else {
-        return serde_json::json!({});
-    };
-    Value::Object(
-        OWNED_FIELDS
-            .into_iter()
-            .filter_map(|field| {
-                snapshot
-                    .get(field)
-                    .cloned()
-                    .map(|value| (field.to_string(), value))
-            })
-            .collect(),
-    )
 }
 
 async fn record_adaptive_success_effect(
@@ -1785,13 +1746,6 @@ fn execution_plan_bearer_matches_transport(
         .is_some_and(|current_token| current_token == plan_token)
 }
 
-fn bearer_access_token(authorization: &str) -> Option<&str> {
-    let mut parts = authorization.split_ascii_whitespace();
-    let scheme = parts.next()?;
-    let token = parts.next()?;
-    (scheme.eq_ignore_ascii_case("bearer") && parts.next().is_none()).then_some(token)
-}
-
 fn resolve_local_oauth_invalid_reason(
     provider_type: &str,
     status_code: u16,
@@ -1811,80 +1765,6 @@ fn resolve_local_oauth_invalid_reason(
         )),
         _ => None,
     }
-}
-
-fn local_candidate_failure_should_invalidate_affinity(
-    classification: LocalFailoverClassification,
-    status_code: u16,
-) -> bool {
-    if status_code < 400 {
-        return false;
-    }
-
-    match classification {
-        LocalFailoverClassification::RetrySuccessPattern
-        | LocalFailoverClassification::RetryStatusCode
-        | LocalFailoverClassification::RetryUpstreamFailure => true,
-        LocalFailoverClassification::UseDefault | LocalFailoverClassification::StopStatusCode => {
-            status_code >= 500
-        }
-        LocalFailoverClassification::StopErrorPattern
-        | LocalFailoverClassification::StopExecutionError
-        | LocalFailoverClassification::StopCyberPolicy => false,
-    }
-}
-
-fn local_candidate_failure_should_invalidate_affinity_for_provider(
-    provider_api_format: &str,
-    classification: LocalFailoverClassification,
-    status_code: u16,
-) -> bool {
-    if !local_candidate_failure_should_invalidate_affinity(classification, status_code) {
-        return false;
-    }
-    if !provider_api_format
-        .trim()
-        .eq_ignore_ascii_case("claude:messages")
-    {
-        return true;
-    }
-
-    // Only `retry_action` and `failure_scope` are read here, so the exhaustion
-    // switch is irrelevant to this decision.
-    let disposition =
-        classify_failure_disposition(provider_api_format, classification, status_code, true);
-    !(disposition.retry_action == crate::orchestration::FailureRetryAction::Stop
-        && disposition.failure_scope == FailureScope::None)
-}
-
-fn local_candidate_failure_should_apply_key_effects(
-    provider_api_format: &str,
-    classification: LocalFailoverClassification,
-    status_code: u16,
-) -> bool {
-    if !provider_api_format
-        .trim()
-        .eq_ignore_ascii_case("claude:messages")
-    {
-        return true;
-    }
-
-    matches!(
-        classify_failure_disposition(provider_api_format, classification, status_code, true)
-            .failure_scope,
-        FailureScope::Credential
-    )
-}
-
-fn local_candidate_failure_should_record_pool_error(
-    classification: LocalFailoverClassification,
-    status_code: u16,
-) -> bool {
-    if status_code == 400 {
-        return false;
-    }
-
-    local_candidate_failure_should_invalidate_affinity(classification, status_code)
 }
 
 async fn record_pool_stream_timeout_effect(
@@ -2056,27 +1936,6 @@ fn pool_score_hard_state_for_status(
     }
 }
 
-fn error_body_indicates_quota_exhaustion(error_body: Option<&str>) -> bool {
-    let body = error_body.unwrap_or_default().to_ascii_lowercase();
-    [
-        "quota exhausted",
-        "quota_exhausted",
-        "quota exceeded",
-        "quota_exceeded",
-        "insufficient_quota",
-        "resource exhausted",
-        "resource has been exhausted",
-        "resource_exhausted",
-        "usage_limit_reached",
-        "limit_reached",
-        "quota limit reached",
-        "credits exhausted",
-        "insufficient credits",
-    ]
-    .iter()
-    .any(|marker| body.contains(marker))
-}
-
 fn pool_score_hard_state_for_terminal_error_reason(reason: &str) -> PoolMemberHardState {
     if reason.starts_with("payment_required_") {
         PoolMemberHardState::QuotaExhausted
@@ -2084,16 +1943,6 @@ fn pool_score_hard_state_for_terminal_error_reason(reason: &str) -> PoolMemberHa
         PoolMemberHardState::AuthInvalid
     } else {
         PoolMemberHardState::Banned
-    }
-}
-
-fn pool_score_delta_for_status(status_code: u16) -> i32 {
-    match status_code {
-        401 | 403 => -2_000,
-        402 => -1_000,
-        429 => -500,
-        500..=599 => -300,
-        _ => -100,
     }
 }
 

@@ -1,3 +1,4 @@
+pub use aether_contracts::handler_values::system_config_string as coerce_json_string;
 use aether_contracts::ExecutionResult;
 use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogKey;
 use serde_json::json;
@@ -161,14 +162,6 @@ pub fn coerce_json_bool(value: &serde_json::Value) -> Option<bool> {
         },
         _ => None,
     }
-}
-
-pub fn coerce_json_string(value: Option<&serde_json::Value>) -> Option<String> {
-    value
-        .and_then(serde_json::Value::as_str)
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .map(ToOwned::to_owned)
 }
 
 pub fn extract_execution_error_message(result: &ExecutionResult) -> Option<String> {

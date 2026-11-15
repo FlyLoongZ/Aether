@@ -1,40 +1,29 @@
 use crate::admin_api::AdminAppState;
 use crate::{AppState, GatewayError};
 use aether_contracts::{
-    ExecutionPlan, ExecutionResult, ExecutionTimeouts, ProxySnapshot, RequestBody,
+    ExecutionPlan, ExecutionResult, ExecutionTimeouts, RequestBody,
     EXECUTION_REQUEST_FOLLOW_REDIRECTS_HEADER,
 };
 use aether_oauth::core::OAuthError;
 use aether_oauth::network::{
     OAuthHttpExecutor, OAuthHttpRequest, OAuthHttpResponse, OAuthNetworkPolicy, OAuthTimeouts,
 };
+// The pure identity-OAuth transport policy (proxy rejection, endpoint origin
+// policy, header shaping, response-body decoding) now lives in `aether-oauth`.
+// These re-exports keep the existing in-file and `super::…` test paths working.
+pub(crate) use aether_oauth::oauth_pure::{
+    decode_response_bytes_with_limit, identity_oauth_headers,
+    identity_oauth_origin_allows_benchmarking_dns, identity_oauth_redirect_policy,
+    identity_oauth_route, oauth_response_too_large, IdentityOAuthRoute,
+    OAUTH_RESPONSE_BODY_LIMIT_BYTES,
+};
 use async_trait::async_trait;
 use base64::{engine::general_purpose::STANDARD, Engine as _};
-use flate2::read::{DeflateDecoder, GzDecoder};
 use futures_util::StreamExt;
-use reqwest::header::{HeaderMap, HeaderName, HeaderValue, CONTENT_ENCODING, CONTENT_TYPE};
+use reqwest::header::CONTENT_ENCODING;
 use std::collections::BTreeMap;
-use std::io::Read;
 use std::net::{IpAddr, SocketAddr};
 use std::time::Duration;
-
-const OAUTH_RESPONSE_BODY_LIMIT_BYTES: usize = 4 * 1024 * 1024;
-
-// Some local DNS interception deployments return RFC 2544's benchmarking
-// range (198.18.0.0/15) for well-known public services.  Identity OAuth is a
-// sensitive direct-connection path, so the range is never accepted globally:
-// only exact, built-in public origins may use it.  URL validation below still
-// requires HTTPS, strips credentials/fragments, pins the resolved addresses,
-// and disables redirects.
-const TRUSTED_IDENTITY_BENCHMARKING_DNS_HOSTS: &[&str] = &[
-    "accounts.google.com",
-    "auth.openai.com",
-    "claude.ai",
-    "connect.linux.do",
-    "connect.linuxdo.org",
-    "oauth2.googleapis.com",
-    "platform.claude.com",
-];
 
 #[derive(Clone)]
 pub(crate) struct GatewayOAuthHttpExecutor<'a> {
@@ -82,41 +71,6 @@ impl<'a> OAuthHttpExecutor for GatewayOAuthHttpExecutor<'a> {
             }
         }
     }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum IdentityOAuthRoute {
-    Direct,
-}
-
-fn identity_oauth_route(
-    policy: OAuthNetworkPolicy,
-    proxy: Option<&ProxySnapshot>,
-) -> Result<IdentityOAuthRoute, OAuthError> {
-    let Some(proxy) = proxy.filter(|proxy| proxy.enabled != Some(false)) else {
-        return Ok(IdentityOAuthRoute::Direct);
-    };
-
-    if policy == OAuthNetworkPolicy::DirectOnly {
-        return Err(OAuthError::transport(
-            "identity OAuth direct-only transport cannot use a proxy",
-        ));
-    }
-
-    let has_proxy_url = proxy
-        .url
-        .as_deref()
-        .map(str::trim)
-        .is_some_and(|value| !value.is_empty());
-    if has_proxy_url {
-        return Err(OAuthError::transport(
-            "identity OAuth HTTP/SOCKS proxies are disabled; use direct transport",
-        ));
-    }
-
-    Err(OAuthError::transport(
-        "identity OAuth cannot use a configured proxy; use direct transport",
-    ))
 }
 
 async fn execute_provider_oauth_via_runtime(
@@ -336,20 +290,6 @@ fn validate_identity_oauth_resolved_addrs(
     Ok(())
 }
 
-fn identity_oauth_origin_allows_benchmarking_dns(url: &reqwest::Url) -> bool {
-    url.scheme() == "https"
-        && url.port_or_known_default() == Some(443)
-        && url.username().is_empty()
-        && url.password().is_none()
-        && url.fragment().is_none()
-        && url.host_str().is_some_and(|host| {
-            let host = host.trim_end_matches('.');
-            TRUSTED_IDENTITY_BENCHMARKING_DNS_HOSTS
-                .iter()
-                .any(|trusted| trusted.eq_ignore_ascii_case(host))
-        })
-}
-
 async fn resolve_identity_oauth_endpoint(
     raw_url: &str,
     policy: IdentityOAuthEndpointPolicy,
@@ -384,36 +324,6 @@ fn build_pinned_identity_oauth_client(
         .resolve_to_addrs(host, addrs)
         .build()
         .map_err(|_| OAuthError::transport("identity OAuth HTTP client initialization failed"))
-}
-
-fn identity_oauth_redirect_policy() -> reqwest::redirect::Policy {
-    reqwest::redirect::Policy::none()
-}
-
-fn identity_oauth_headers(
-    headers: &BTreeMap<String, String>,
-    content_type: Option<&str>,
-) -> Result<HeaderMap, OAuthError> {
-    let mut result = HeaderMap::new();
-    for (name, value) in headers {
-        if name.eq_ignore_ascii_case(EXECUTION_REQUEST_FOLLOW_REDIRECTS_HEADER) {
-            continue;
-        }
-        let name = HeaderName::from_bytes(name.as_bytes())
-            .map_err(|_| OAuthError::transport("identity OAuth request has an invalid header"))?;
-        let value = HeaderValue::from_str(value)
-            .map_err(|_| OAuthError::transport("identity OAuth request has an invalid header"))?;
-        result.insert(name, value);
-    }
-    if !result.contains_key(CONTENT_TYPE) {
-        if let Some(content_type) = content_type {
-            let value = HeaderValue::from_str(content_type).map_err(|_| {
-                OAuthError::transport("identity OAuth request has an invalid content type")
-            })?;
-            result.insert(CONTENT_TYPE, value);
-        }
-    }
-    Ok(result)
 }
 
 async fn execute_direct_identity_oauth(
@@ -482,12 +392,6 @@ async fn collect_identity_oauth_response_body(
     Ok(body)
 }
 
-fn oauth_response_too_large() -> OAuthError {
-    OAuthError::transport(format!(
-        "OAuth response body exceeds {OAUTH_RESPONSE_BODY_LIMIT_BYTES} bytes"
-    ))
-}
-
 fn execution_result_to_oauth_response(result: &ExecutionResult) -> OAuthHttpResponse {
     OAuthHttpResponse {
         status_code: result.status_code,
@@ -545,47 +449,6 @@ fn execution_body_bytes(
     .ok()
     .flatten()
     .or(Some(bytes))
-}
-
-fn decode_response_bytes_with_limit(
-    bytes: &[u8],
-    content_encoding: Option<&str>,
-    limit_bytes: usize,
-) -> Result<Option<Vec<u8>>, OAuthError> {
-    match content_encoding
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .map(str::to_ascii_lowercase)
-        .as_deref()
-    {
-        Some("gzip") => {
-            let mut decoder = GzDecoder::new(bytes);
-            read_oauth_response_decoder(&mut decoder, limit_bytes).map(Some)
-        }
-        Some("deflate") => {
-            let mut decoder = DeflateDecoder::new(bytes);
-            read_oauth_response_decoder(&mut decoder, limit_bytes).map(Some)
-        }
-        _ => Ok(None),
-    }
-}
-
-fn read_oauth_response_decoder(
-    decoder: &mut impl Read,
-    limit_bytes: usize,
-) -> Result<Vec<u8>, OAuthError> {
-    let read_limit = u64::try_from(limit_bytes)
-        .unwrap_or(u64::MAX)
-        .saturating_add(1);
-    let mut limited = decoder.take(read_limit);
-    let mut out = Vec::new();
-    limited
-        .read_to_end(&mut out)
-        .map_err(|_| OAuthError::transport("OAuth response body decompression failed"))?;
-    if out.len() > limit_bytes {
-        return Err(oauth_response_too_large());
-    }
-    Ok(out)
 }
 
 fn gateway_error_to_oauth_error(error: GatewayError) -> OAuthError {

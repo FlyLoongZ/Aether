@@ -7,9 +7,12 @@ repository.workspace = true
 description = "Billing domain core for Aether"
 
 [dependencies]
+aether-cache.workspace = true
 aether-data-contracts.workspace = true
 aether-usage-runtime.workspace = true
 async-trait.workspace = true
+chrono-tz.workspace = true
+chrono.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

@@ -2,6 +2,7 @@ pub mod core;
 pub mod gateway;
 pub mod identity;
 pub mod network;
+pub mod oauth_pure;
 pub mod provider;
 
 pub use core::{

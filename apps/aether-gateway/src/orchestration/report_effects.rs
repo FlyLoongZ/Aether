@@ -3,6 +3,12 @@ use std::time::Duration;
 
 use aether_admin::provider::quota as admin_provider_quota_pure;
 use aether_data_contracts::repository::provider_catalog::ProviderCatalogKeyRuntimeMetadataUpdate;
+use aether_dispatch_core::pure::{
+    claude_code_quota_headers_reportable, codex_websocket_quota_from_report_context,
+    merge_metadata_object, quota_status_snapshot_patch, report_context_key_id,
+    report_context_provider_response_headers, report_context_string,
+    upstream_metadata_namespace_value,
+};
 use aether_usage_runtime::{
     decode_internal_report_body_base64, extract_gemini_file_mapping_entries,
     gemini_file_mapping_cache_key, normalize_gemini_file_name, report_request_id,
@@ -21,17 +27,6 @@ use crate::log_ids::short_request_id;
 use crate::{AppState, GatewayError};
 
 const RUNTIME_METADATA_CAS_MAX_ATTEMPTS: usize = 16;
-const CODEX_WEBSOCKET_RATE_LIMITS_REPORT_CONTEXT_FIELD: &str = "codex_websocket_rate_limits";
-
-fn upstream_metadata_namespace_value(
-    upstream_metadata: Option<&Value>,
-    namespace: &str,
-) -> Option<Value> {
-    upstream_metadata
-        .and_then(Value::as_object)
-        .and_then(|metadata| metadata.get(namespace))
-        .cloned()
-}
 
 /// The two effects an app-side report path can be asked to apply.
 ///
@@ -51,74 +46,10 @@ pub(crate) async fn apply_local_report_effect(state: &AppState, effect: LocalRep
     }
 }
 
-fn report_context_key_id(report_context: Option<&Value>) -> Option<String> {
-    report_context
-        .and_then(|context| context.get("key_id"))
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .map(ToOwned::to_owned)
-}
-
 fn report_context_u64(report_context: Option<&Value>, key: &str) -> Option<u64> {
     report_context
         .and_then(|context| context.get(key))
         .and_then(admin_provider_quota_pure::coerce_json_u64)
-}
-
-fn report_context_string<'a>(report_context: Option<&'a Value>, key: &str) -> Option<&'a str> {
-    report_context
-        .and_then(|context| context.get(key))
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-}
-
-fn report_context_provider_response_headers(
-    report_context: Option<&Value>,
-) -> Option<BTreeMap<String, String>> {
-    let headers = report_context
-        .and_then(|context| context.get("provider_response_headers"))
-        .and_then(Value::as_object)?;
-    let mut out = BTreeMap::new();
-    for (key, value) in headers {
-        let Some(value) = value.as_str() else {
-            continue;
-        };
-        out.insert(key.clone(), value.to_string());
-    }
-    (!out.is_empty()).then_some(out)
-}
-
-fn codex_websocket_quota_from_report_context(report_context: Option<&Value>) -> Option<Value> {
-    report_context
-        .and_then(|context| context.get(CODEX_WEBSOCKET_RATE_LIMITS_REPORT_CONTEXT_FIELD))
-        .filter(|value| value.as_object().is_some_and(|object| !object.is_empty()))
-        .cloned()
-}
-fn merge_metadata_object(
-    current: Option<&Value>,
-    section_key: &str,
-    section_value: Value,
-) -> Option<Value> {
-    let mut merged = current
-        .and_then(Value::as_object)
-        .cloned()
-        .unwrap_or_default();
-    merged.insert(section_key.to_string(), section_value);
-    Some(Value::Object(merged))
-}
-
-fn quota_status_snapshot_patch(status_snapshot: Option<&Value>) -> Value {
-    let mut patch = serde_json::Map::new();
-    if let Some(quota) = status_snapshot
-        .and_then(Value::as_object)
-        .and_then(|snapshot| snapshot.get("quota"))
-        .cloned()
-    {
-        patch.insert("quota".to_string(), quota);
-    }
-    Value::Object(patch)
 }
 
 fn codex_websocket_quota_from_stream_payload(
@@ -462,12 +393,6 @@ async fn sync_codex_quota_from_response_headers(
         observed_credential_generation,
     )
     .await
-}
-
-fn claude_code_quota_headers_reportable(status_code: u16) -> bool {
-    // Real limit 429s carry the unified headers (fingerprint-rejection 429s do not, and then
-    // the parser finds nothing to record).
-    (200..300).contains(&status_code) || status_code == 429
 }
 
 /// Passive sampling of Anthropic's `anthropic-ratelimit-unified-*` response headers into the

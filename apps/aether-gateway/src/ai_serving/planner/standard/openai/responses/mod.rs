@@ -259,12 +259,7 @@ impl ResponsesWebSocketPinnedCandidate {
     }
 }
 
-fn non_empty_decision_identity(value: Option<&str>) -> Option<String> {
-    value
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .map(str::to_string)
-}
+pub(crate) use aether_ai_formats::planner_pure::non_empty_decision_identity;
 
 /// Everything needed to re-run provider-body normalization for the candidate a
 /// socket is already bound to.

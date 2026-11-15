@@ -1,51 +1,13 @@
+pub(crate) use aether_dispatch_core::pure::{
+    apply_provider_failure_disposition, decision_from_classification, LocalFailoverAnalysis,
+    LocalFailoverDecision, LocalTransportFailoverAnalysis,
+};
+
 use super::classifier::{
-    classify_failure_disposition, classify_local_failover, classify_local_transport_error,
-    FailureRetryAction, LocalFailoverClassification, LocalFailoverInput,
+    classify_local_failover, classify_local_transport_error, LocalFailoverInput,
     LocalTransportFailoverClassification,
 };
 use super::LocalFailoverPolicy;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum LocalFailoverDecision {
-    UseDefault,
-    RetryNextCandidate,
-    StopLocalFailover,
-}
-
-impl LocalFailoverDecision {
-    pub(crate) const fn as_str(self) -> &'static str {
-        match self {
-            Self::UseDefault => "use_default",
-            Self::RetryNextCandidate => "retry_next_candidate",
-            Self::StopLocalFailover => "stop_local_failover",
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct LocalFailoverAnalysis {
-    pub(crate) classification: LocalFailoverClassification,
-    pub(crate) decision: LocalFailoverDecision,
-    /// Whether a retryable upstream error should still be kept as the client
-    /// visible response once every candidate is exhausted.
-    pub(crate) preserve_on_exhaustion: bool,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct LocalTransportFailoverAnalysis {
-    pub(crate) classification: LocalTransportFailoverClassification,
-    pub(crate) decision: LocalFailoverDecision,
-}
-
-impl LocalFailoverAnalysis {
-    pub(crate) const fn use_default() -> Self {
-        Self {
-            classification: LocalFailoverClassification::UseDefault,
-            decision: LocalFailoverDecision::UseDefault,
-            preserve_on_exhaustion: true,
-        }
-    }
-}
 
 pub(crate) fn analyze_local_failover(
     policy: &LocalFailoverPolicy,
@@ -77,63 +39,12 @@ pub(crate) fn analyze_local_transport_error(
     }
 }
 
-pub(crate) fn apply_provider_failure_disposition(
-    provider_api_format: &str,
-    status_code: u16,
-    analysis: LocalFailoverAnalysis,
-) -> LocalFailoverAnalysis {
-    if status_code < 400
-        && matches!(
-            analysis.classification,
-            LocalFailoverClassification::UseDefault
-        )
-    {
-        return analysis;
-    }
-
-    let disposition = classify_failure_disposition(
-        provider_api_format,
-        analysis.classification,
-        status_code,
-        analysis.preserve_on_exhaustion,
-    );
-    let decision = match disposition.retry_action {
-        FailureRetryAction::Stop => LocalFailoverDecision::StopLocalFailover,
-        FailureRetryAction::NextCandidate
-        | FailureRetryAction::NextCredential
-        | FailureRetryAction::NextEndpoint => LocalFailoverDecision::RetryNextCandidate,
-    };
-
-    LocalFailoverAnalysis {
-        classification: analysis.classification,
-        decision,
-        preserve_on_exhaustion: analysis.preserve_on_exhaustion,
-    }
-}
-
 #[cfg(test)]
 pub(crate) fn recover_local_failover_decision(
     policy: &LocalFailoverPolicy,
     input: LocalFailoverInput<'_>,
 ) -> LocalFailoverDecision {
     analyze_local_failover(policy, input).decision
-}
-
-const fn decision_from_classification(
-    classification: LocalFailoverClassification,
-) -> LocalFailoverDecision {
-    match classification {
-        LocalFailoverClassification::UseDefault => LocalFailoverDecision::UseDefault,
-        LocalFailoverClassification::StopStatusCode
-        | LocalFailoverClassification::StopErrorPattern
-        | LocalFailoverClassification::StopExecutionError
-        | LocalFailoverClassification::StopCyberPolicy => LocalFailoverDecision::StopLocalFailover,
-        LocalFailoverClassification::RetrySuccessPattern
-        | LocalFailoverClassification::RetryStatusCode
-        | LocalFailoverClassification::RetryUpstreamFailure => {
-            LocalFailoverDecision::RetryNextCandidate
-        }
-    }
 }
 
 #[cfg(test)]

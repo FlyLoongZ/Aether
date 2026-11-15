@@ -1,3 +1,4 @@
+use aether_contracts::handler_values;
 use aether_data_contracts::DataLayerError;
 use chrono::{DateTime, Utc};
 use serde_json::Value;
@@ -11,16 +12,8 @@ pub(super) async fn system_config_bool(
     key: &str,
     default: bool,
 ) -> Result<bool, DataLayerError> {
-    Ok(match data.find_system_config_value(key).await? {
-        Some(Value::Bool(value)) => value,
-        Some(Value::Number(value)) => value.as_i64().map(|raw| raw != 0).unwrap_or(default),
-        Some(Value::String(value)) => match value.trim().to_ascii_lowercase().as_str() {
-            "true" | "1" | "yes" | "on" => true,
-            "false" | "0" | "no" | "off" => false,
-            _ => default,
-        },
-        _ => default,
-    })
+    let value = data.find_system_config_value(key).await?;
+    Ok(handler_values::system_config_bool(value.as_ref(), default))
 }
 
 pub(super) async fn system_config_u64(
@@ -64,17 +57,9 @@ pub(super) async fn system_config_string(
     key: &str,
     default: &str,
 ) -> Result<String, DataLayerError> {
-    Ok(match data.find_system_config_value(key).await? {
-        Some(Value::String(value)) => {
-            let trimmed = value.trim();
-            if trimmed.is_empty() {
-                default.to_string()
-            } else {
-                trimmed.to_string()
-            }
-        }
-        _ => default.to_string(),
-    })
+    let value = data.find_system_config_value(key).await?;
+    let configured = handler_values::system_config_string(value.as_ref());
+    Ok(configured.unwrap_or_else(|| default.to_string()))
 }
 
 pub(super) async fn pending_cleanup_timeout_minutes(

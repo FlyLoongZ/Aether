@@ -69,9 +69,7 @@ fn default_transport_request_content_encoding(
     Some("zstd".to_string())
 }
 
-fn is_codex_request_compression_api_format(api_format: &str) -> bool {
-    normalize_api_format_alias(api_format) == "openai:responses"
-}
+pub(crate) use aether_ai_formats::planner_pure::is_codex_request_compression_api_format;
 
 fn transport_request_gzip_policy_from_config(
     config: Option<&Value>,
@@ -142,41 +140,7 @@ fn transport_request_gzip_policy_from_value(value: &Value) -> Option<AiRequestGz
     }
 }
 
-fn first_config_bool(object: &serde_json::Map<String, Value>, keys: &[&str]) -> Option<bool> {
-    keys.iter()
-        .find_map(|key| object.get(*key).and_then(config_bool))
-}
-
-fn config_bool(value: &Value) -> Option<bool> {
-    value.as_bool().or_else(|| {
-        value.as_str().and_then(|text| {
-            let normalized = text.trim();
-            if normalized.eq_ignore_ascii_case("true") {
-                Some(true)
-            } else if normalized.eq_ignore_ascii_case("false") {
-                Some(false)
-            } else {
-                None
-            }
-        })
-    })
-}
-
-fn first_config_usize(object: &serde_json::Map<String, Value>, keys: &[&str]) -> Option<usize> {
-    keys.iter()
-        .find_map(|key| object.get(*key).and_then(config_usize))
-}
-
-fn config_usize(value: &Value) -> Option<usize> {
-    value
-        .as_u64()
-        .and_then(|number| usize::try_from(number).ok())
-        .or_else(|| {
-            value
-                .as_str()
-                .and_then(|text| text.trim().parse::<usize>().ok())
-        })
-}
+pub(crate) use aether_ai_formats::planner_pure::{first_config_bool, first_config_usize};
 
 #[cfg(test)]
 mod tests {

@@ -8,14 +8,17 @@
 
 use std::collections::BTreeMap;
 
+pub(crate) use aether_dispatch_core::pure::{
+    codex_account_id_from_headers, codex_quota_breaker_keys,
+    codex_quota_breaker_keys_from_report_context,
+};
+
 use serde_json::{json, Map, Value};
-use sha2::{Digest, Sha256};
 use tracing::{info, warn};
 
 use crate::clock::current_unix_secs;
 use crate::{AppState, GatewayError};
 
-const CODEX_QUOTA_BREAKER_KEY_PREFIX: &str = "aether:codex:quota-breaker:v1";
 const CODEX_QUOTA_BREAKER_FALLBACK_TTL_SECONDS: u64 = 300;
 const CODEX_QUOTA_BREAKER_MAX_TTL_SECONDS: u64 = 31 * 24 * 60 * 60;
 
@@ -86,68 +89,6 @@ pub(crate) async fn codex_quota_breaker_blocks_candidate(
         }
     }
     Ok(false)
-}
-
-fn codex_quota_breaker_keys_from_report_context(report_context: Option<&Value>) -> Vec<String> {
-    let key_id = report_context
-        .and_then(|context| context.get("key_id"))
-        .and_then(Value::as_str);
-    let account_id = report_context
-        .and_then(|context| context.get("provider_request_headers"))
-        .and_then(Value::as_object)
-        .and_then(account_id_from_header_object);
-    codex_quota_breaker_keys(key_id, account_id)
-}
-
-fn codex_quota_breaker_keys(key_id: Option<&str>, account_id: Option<&str>) -> Vec<String> {
-    let mut keys = Vec::with_capacity(2);
-    if let Some(account_id) = normalize_identifier(account_id) {
-        keys.push(codex_quota_breaker_runtime_key("account", account_id));
-    }
-    if let Some(key_id) = normalize_identifier(key_id) {
-        keys.push(codex_quota_breaker_runtime_key("key", key_id));
-    }
-    keys
-}
-
-fn codex_quota_breaker_runtime_key(scope: &str, identifier: &str) -> String {
-    format!(
-        "{CODEX_QUOTA_BREAKER_KEY_PREFIX}:{scope}:{}",
-        opaque_identifier(identifier)
-    )
-}
-
-fn opaque_identifier(identifier: &str) -> String {
-    let digest = Sha256::digest(identifier.as_bytes());
-    let mut encoded = String::with_capacity(digest.len().saturating_mul(2));
-    for byte in digest {
-        use std::fmt::Write as _;
-        let _ = write!(encoded, "{byte:02x}");
-    }
-    encoded
-}
-
-fn normalize_identifier(value: Option<&str>) -> Option<&str> {
-    value.map(str::trim).filter(|value| !value.is_empty())
-}
-
-pub(crate) fn codex_account_id_from_headers(headers: &BTreeMap<String, String>) -> Option<&str> {
-    headers.iter().find_map(|(name, value)| {
-        name.trim()
-            .eq_ignore_ascii_case("chatgpt-account-id")
-            .then_some(value.as_str())
-            .and_then(|value| normalize_identifier(Some(value)))
-    })
-}
-
-fn account_id_from_header_object(headers: &Map<String, Value>) -> Option<&str> {
-    headers.iter().find_map(|(name, value)| {
-        name.trim()
-            .eq_ignore_ascii_case("chatgpt-account-id")
-            .then(|| value.as_str())
-            .flatten()
-            .and_then(|value| normalize_identifier(Some(value)))
-    })
 }
 
 fn codex_quota_breaker_ttl(quota_metadata: &Value, now_unix_secs: u64) -> (u64, Option<u64>) {

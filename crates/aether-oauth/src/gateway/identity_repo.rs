@@ -1,8 +1,6 @@
-use crate::handlers::shared::{
-    decrypt_or_migrate_identity_oauth_provider_client_secret, module_available_from_env,
-    system_config_bool as system_config_bool_with_default,
-};
-use crate::{AppState, GatewayError};
+use crate::gateway::identity_ports::IdentityOAuthHost;
+use crate::identity::{IdentityClaims, IdentityOAuthProviderConfig};
+use aether_contracts::ContractError;
 use aether_data_contracts::repository::oauth_providers::{
     validate_oauth_frontend_callback_url, validate_oauth_provider_endpoint_config,
     validate_oauth_redirect_uri, StoredOAuthProviderConfig,
@@ -11,7 +9,6 @@ use aether_data_contracts::repository::users::{
     BindUserOAuthLinkOutcome, BindUserOAuthLinkSessionExpectation, DeleteUserOAuthLinkOutcome,
     ResolveOAuthLinkedUserOutcome, StoredUserAuthRecord, StoredUserOAuthLinkSummary,
 };
-use aether_oauth::identity::{IdentityClaims, IdentityOAuthProviderConfig};
 use chrono::Utc;
 use serde::Serialize;
 use serde_json::Value;
@@ -23,31 +20,31 @@ const LINUXDO_USERINFO_URL: &str = "https://connect.linux.do/api/user";
 
 static IDENTITY_OAUTH_MUTATION_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
-pub(crate) async fn lock_identity_oauth_mutation() -> tokio::sync::MutexGuard<'static, ()> {
+pub async fn lock_identity_oauth_mutation() -> tokio::sync::MutexGuard<'static, ()> {
     IDENTITY_OAUTH_MUTATION_LOCK.lock().await
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub(crate) struct IdentityOAuthProviderSummary {
-    pub(crate) provider_type: String,
-    pub(crate) display_name: String,
+pub struct IdentityOAuthProviderSummary {
+    pub provider_type: String,
+    pub display_name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) icon_url: Option<String>,
+    pub icon_url: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
-pub(crate) struct IdentityOAuthLinkSummary {
-    pub(crate) provider_type: String,
-    pub(crate) display_name: String,
-    pub(crate) provider_username: Option<String>,
-    pub(crate) provider_email: Option<String>,
-    pub(crate) linked_at: Option<String>,
-    pub(crate) last_login_at: Option<String>,
-    pub(crate) provider_enabled: bool,
+pub struct IdentityOAuthLinkSummary {
+    pub provider_type: String,
+    pub display_name: String,
+    pub provider_username: Option<String>,
+    pub provider_email: Option<String>,
+    pub linked_at: Option<String>,
+    pub last_login_at: Option<String>,
+    pub provider_enabled: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum IdentityOAuthAccountError {
+pub enum IdentityOAuthAccountError {
     ProviderUnavailable,
     RegistrationDisabled,
     EmailExistsLocal,
@@ -62,7 +59,7 @@ pub(crate) enum IdentityOAuthAccountError {
 }
 
 impl IdentityOAuthAccountError {
-    pub(crate) fn code(&self) -> &'static str {
+    pub fn code(&self) -> &'static str {
         match self {
             Self::ProviderUnavailable | Self::Storage(_) => "provider_unavailable",
             Self::RegistrationDisabled => "registration_disabled",
@@ -77,7 +74,7 @@ impl IdentityOAuthAccountError {
         }
     }
 
-    pub(crate) fn detail(&self) -> String {
+    pub fn detail(&self) -> String {
         match self {
             Self::Storage(message) => message.clone(),
             _ => self.code().to_string(),
@@ -85,14 +82,15 @@ impl IdentityOAuthAccountError {
     }
 }
 
-pub(crate) async fn list_enabled_identity_oauth_providers(
-    state: &AppState,
-) -> Result<Vec<IdentityOAuthProviderSummary>, GatewayError> {
-    if !identity_oauth_module_enabled(state).await? {
+pub async fn list_enabled_identity_oauth_providers(
+    host: &IdentityOAuthHost<'_>,
+) -> Result<Vec<IdentityOAuthProviderSummary>, ContractError> {
+    if !identity_oauth_module_enabled(host).await? {
         return Ok(Vec::new());
     }
 
-    let mut providers = state
+    let mut providers = host
+        .providers
         .list_oauth_provider_configs()
         .await?
         .into_iter()
@@ -107,65 +105,67 @@ pub(crate) async fn list_enabled_identity_oauth_providers(
     Ok(providers)
 }
 
-pub(crate) async fn get_enabled_identity_oauth_provider_config(
-    state: &AppState,
+pub async fn get_enabled_identity_oauth_provider_config(
+    host: &IdentityOAuthHost<'_>,
     provider_type: &str,
 ) -> Result<Option<IdentityOAuthProviderConfig>, IdentityOAuthAccountError> {
-    if !identity_oauth_module_enabled(state)
+    if !identity_oauth_module_enabled(host)
         .await
-        .map_err(|err| IdentityOAuthAccountError::Storage(format!("{err:?}")))?
+        .map_err(|err| IdentityOAuthAccountError::Storage(err.to_string()))?
     {
         return Ok(None);
     }
 
     let provider_type = provider_type.trim().to_ascii_lowercase();
-    let config = state
+    let config = host
+        .providers
         .get_oauth_provider_config(&provider_type)
         .await
-        .map_err(|err| IdentityOAuthAccountError::Storage(format!("{err:?}")))?;
+        .map_err(|err| IdentityOAuthAccountError::Storage(err.to_string()))?;
     let Some(config) = config.filter(|config| config.is_enabled) else {
         return Ok(None);
     };
-    stored_provider_config_to_identity_config(state, config)
+    stored_provider_config_to_identity_config(host, config)
         .await
         .map(Some)
 }
 
-async fn identity_oauth_module_enabled(state: &AppState) -> Result<bool, GatewayError> {
+async fn identity_oauth_module_enabled(
+    host: &IdentityOAuthHost<'_>,
+) -> Result<bool, ContractError> {
     if !module_available_from_env("OAUTH_AVAILABLE", true) {
         return Ok(false);
     }
 
-    let enabled = state
+    let enabled = host
+        .system_config
         .read_system_config_json_value("module.oauth.enabled")
         .await?;
-    Ok(system_config_bool_with_default(enabled.as_ref(), false))
+    Ok(enabled.as_ref().map(system_config_bool).unwrap_or(false))
 }
 
-pub(crate) async fn list_identity_oauth_links(
-    state: &AppState,
+pub async fn list_identity_oauth_links(
+    host: &IdentityOAuthHost<'_>,
     user_id: &str,
-) -> Result<Vec<IdentityOAuthLinkSummary>, GatewayError> {
-    state
-        .data
+) -> Result<Vec<IdentityOAuthLinkSummary>, ContractError> {
+    host.users
         .list_user_oauth_links(user_id)
-        .await
-        .map_err(data_gateway_error)?
+        .await?
         .into_iter()
         .map(map_link_summary)
         .collect()
 }
 
-pub(crate) async fn list_bindable_identity_oauth_providers(
-    state: &AppState,
+pub async fn list_bindable_identity_oauth_providers(
+    host: &IdentityOAuthHost<'_>,
     user_id: &str,
-) -> Result<Vec<IdentityOAuthProviderSummary>, GatewayError> {
-    let linked = list_identity_oauth_links(state, user_id)
+) -> Result<Vec<IdentityOAuthProviderSummary>, ContractError> {
+    let linked = list_identity_oauth_links(host, user_id)
         .await?
         .into_iter()
         .map(|link| link.provider_type)
         .collect::<std::collections::BTreeSet<_>>();
-    let providers = list_enabled_identity_oauth_providers(state)
+    let providers = list_enabled_identity_oauth_providers(host)
         .await?
         .into_iter()
         .filter(|provider| !linked.contains(&provider.provider_type))
@@ -173,23 +173,24 @@ pub(crate) async fn list_bindable_identity_oauth_providers(
     Ok(providers)
 }
 
-pub(crate) async fn resolve_identity_oauth_login_user(
-    state: &AppState,
+pub async fn resolve_identity_oauth_login_user(
+    host: &IdentityOAuthHost<'_>,
     claims: &IdentityClaims,
 ) -> Result<StoredUserAuthRecord, IdentityOAuthAccountError> {
     let _mutation_guard = lock_identity_oauth_mutation().await;
     let now = Utc::now();
-    let provider_enabled = state
+    let provider_enabled = host
+        .providers
         .get_oauth_provider_config(&claims.provider_type)
         .await
-        .map_err(|err| IdentityOAuthAccountError::Storage(format!("{err:?}")))?
+        .map_err(|err| IdentityOAuthAccountError::Storage(err.to_string()))?
         .is_some_and(|provider| provider.is_enabled);
     let verified_email = claims
         .email_verified
         .then(|| normalize_identity_email(claims.email.as_deref()))
         .flatten();
-    match state
-        .data
+    match host
+        .users
         .resolve_enabled_oauth_linked_user(
             &claims.provider_type,
             &claims.subject,
@@ -201,7 +202,7 @@ pub(crate) async fn resolve_identity_oauth_login_user(
             provider_enabled,
         )
         .await
-        .map_err(repo_data_error)?
+        .map_err(repository_error)?
     {
         ResolveOAuthLinkedUserOutcome::Linked(user) => return Ok(user),
         ResolveOAuthLinkedUserOutcome::NotLinked => {}
@@ -213,11 +214,11 @@ pub(crate) async fn resolve_identity_oauth_login_user(
 
     let email = normalize_identity_email(claims.email.as_deref());
     if let Some(email) = email.as_deref() {
-        if let Some(existing) = state
-            .data
+        if let Some(existing) = host
+            .users
             .find_active_user_auth_by_email_ci(email)
             .await
-            .map_err(repo_data_error)?
+            .map_err(repository_error)?
         {
             return Err(match existing.auth_source.to_ascii_lowercase().as_str() {
                 "local" => IdentityOAuthAccountError::EmailExistsLocal,
@@ -227,10 +228,11 @@ pub(crate) async fn resolve_identity_oauth_login_user(
         }
     }
 
-    let registration_enabled = state
+    let registration_enabled = host
+        .system_config
         .read_system_config_json_value("enable_registration")
         .await
-        .map_err(|err| IdentityOAuthAccountError::Storage(format!("{err:?}")))?
+        .map_err(|err| IdentityOAuthAccountError::Storage(err.to_string()))?
         .as_ref()
         .map(system_config_bool)
         .unwrap_or(false);
@@ -238,51 +240,58 @@ pub(crate) async fn resolve_identity_oauth_login_user(
         return Err(IdentityOAuthAccountError::RegistrationDisabled);
     }
 
-    let initial_gift = state
+    let initial_gift = host
+        .system_config
         .read_system_config_json_value("default_user_initial_gift_usd")
         .await
-        .map_err(|err| IdentityOAuthAccountError::Storage(format!("{err:?}")))?
+        .map_err(|err| IdentityOAuthAccountError::Storage(err.to_string()))?
         .as_ref()
         .map(|value| system_config_f64(value, 10.0))
         .unwrap_or(10.0);
 
-    let username = unique_oauth_username(state, claims).await?;
+    let username = unique_oauth_username(host, claims).await?;
     let email_verified = email.is_some() && claims.email_verified;
-    let user = state
-        .data
+    let user = host
+        .users
         .create_oauth_auth_user(email, email_verified, username, now)
         .await
-        .map_err(repo_data_error)?
+        .map_err(repository_error)?
         .ok_or_else(|| IdentityOAuthAccountError::Storage("oauth user not created".to_string()))?;
-    let owned_wallet_id = match state
+    let owned_wallet_id = match host
+        .wallets
         .initialize_auth_user_wallet_with_outcome(&user.id, initial_gift, false)
         .await
     {
         Ok(Some(outcome)) => outcome.created.then_some(outcome.wallet.id),
         Ok(None) => {
-            let _ = state
+            let _ = host
+                .wallets
                 .rollback_provisional_auth_user_with_wallet(&user.id, None)
                 .await;
             return Err(IdentityOAuthAccountError::ProviderUnavailable);
         }
         Err(err) => {
-            let _ = state
+            let _ = host
+                .wallets
                 .rollback_provisional_auth_user_with_wallet(&user.id, None)
                 .await;
-            return Err(IdentityOAuthAccountError::Storage(format!("{err:?}")));
+            return Err(IdentityOAuthAccountError::Storage(err.to_string()));
         }
     };
-    if let Err(err) = state
+    if let Err(err) = host
+        .users
         .assign_default_group_to_self_registered_user(&user.id)
         .await
     {
-        let _ = state
+        let _ = host
+            .wallets
             .rollback_provisional_auth_user_with_wallet(&user.id, owned_wallet_id.as_deref())
             .await;
-        return Err(IdentityOAuthAccountError::Storage(format!("{err:?}")));
+        return Err(IdentityOAuthAccountError::Storage(err.to_string()));
     }
-    if let Err(err) = bind_oauth_link_for_new_user(state, &user.id, claims, now).await {
-        let _ = state
+    if let Err(err) = bind_oauth_link_for_new_user(host, &user.id, claims, now).await {
+        let _ = host
+            .wallets
             .rollback_provisional_auth_user_with_wallet(&user.id, owned_wallet_id.as_deref())
             .await;
         return Err(err);
@@ -290,8 +299,8 @@ pub(crate) async fn resolve_identity_oauth_login_user(
     Ok(user)
 }
 
-pub(crate) async fn bind_identity_oauth_to_user(
-    state: &AppState,
+pub async fn bind_identity_oauth_to_user(
+    host: &IdentityOAuthHost<'_>,
     user: &StoredUserAuthRecord,
     claims: &IdentityClaims,
     session_expectation: &BindUserOAuthLinkSessionExpectation,
@@ -300,7 +309,7 @@ pub(crate) async fn bind_identity_oauth_to_user(
         return Err(IdentityOAuthAccountError::EmailIsLdap);
     }
     let now = Utc::now();
-    match bind_oauth_link(state, &user.id, claims, now, Some(session_expectation)).await? {
+    match bind_oauth_link(host, &user.id, claims, now, Some(session_expectation)).await? {
         BindUserOAuthLinkOutcome::Bound => {}
         BindUserOAuthLinkOutcome::IdentityAlreadyBoundToUser
         | BindUserOAuthLinkOutcome::UserAlreadyLinkedProvider => {
@@ -320,18 +329,17 @@ pub(crate) async fn bind_identity_oauth_to_user(
     }
     if claims.email_verified {
         if let Some(verified_email) = normalize_identity_email(claims.email.as_deref()) {
-            state
-                .data
+            host.users
                 .upgrade_oauth_email_verification_if_matches(&user.id, &verified_email, now)
                 .await
-                .map_err(repo_data_error)?;
+                .map_err(repository_error)?;
         }
     }
     Ok(())
 }
 
-pub(crate) async fn unbind_identity_oauth(
-    state: &AppState,
+pub async fn unbind_identity_oauth(
+    host: &IdentityOAuthHost<'_>,
     user: &StoredUserAuthRecord,
     provider_type: &str,
     local_password_login_allowed: bool,
@@ -340,16 +348,17 @@ pub(crate) async fn unbind_identity_oauth(
         return Err(IdentityOAuthAccountError::EmailIsLdap);
     }
     let _mutation_guard = lock_identity_oauth_mutation().await;
-    let enabled_provider_types_snapshot = state
+    let enabled_provider_types_snapshot = host
+        .providers
         .list_oauth_provider_configs()
         .await
-        .map_err(|err| IdentityOAuthAccountError::Storage(format!("{err:?}")))?
+        .map_err(|err| IdentityOAuthAccountError::Storage(err.to_string()))?
         .into_iter()
         .filter(|provider| provider.is_enabled)
         .map(|provider| provider.provider_type)
         .collect::<Vec<_>>();
-    let outcome = state
-        .data
+    let outcome = host
+        .users
         .delete_user_oauth_link(
             &user.id,
             provider_type.trim(),
@@ -357,7 +366,7 @@ pub(crate) async fn unbind_identity_oauth(
             &enabled_provider_types_snapshot,
         )
         .await
-        .map_err(repo_data_error)?;
+        .map_err(repository_error)?;
     match outcome {
         DeleteUserOAuthLinkOutcome::Deleted => Ok(true),
         DeleteUserOAuthLinkOutcome::NotFound => Ok(false),
@@ -371,7 +380,7 @@ pub(crate) async fn unbind_identity_oauth(
 }
 
 async fn stored_provider_config_to_identity_config(
-    state: &AppState,
+    host: &IdentityOAuthHost<'_>,
     config: StoredOAuthProviderConfig,
 ) -> Result<IdentityOAuthProviderConfig, IdentityOAuthAccountError> {
     validate_oauth_redirect_uri(config.redirect_uri.trim())
@@ -403,7 +412,9 @@ async fn stored_provider_config_to_identity_config(
         .userinfo_url_override
         .clone()
         .or_else(|| defaults.map(|defaults| defaults.2.to_string()));
-    let client_secret = decrypt_or_migrate_identity_oauth_provider_client_secret(state, &config)
+    let client_secret = host
+        .providers
+        .read_provider_client_secret(&config)
         .await
         .map_err(|_| IdentityOAuthAccountError::ProviderUnavailable)?;
 
@@ -438,7 +449,7 @@ fn identity_provider_defaults(
 
 fn map_link_summary(
     row: StoredUserOAuthLinkSummary,
-) -> Result<IdentityOAuthLinkSummary, GatewayError> {
+) -> Result<IdentityOAuthLinkSummary, ContractError> {
     Ok(IdentityOAuthLinkSummary {
         provider_type: row.provider_type,
         display_name: row.display_name,
@@ -451,7 +462,7 @@ fn map_link_summary(
 }
 
 async fn unique_oauth_username(
-    state: &AppState,
+    host: &IdentityOAuthHost<'_>,
     claims: &IdentityClaims,
 ) -> Result<String, IdentityOAuthAccountError> {
     let base = normalize_oauth_username(
@@ -477,11 +488,11 @@ async fn unique_oauth_username(
                 short_uuid()
             )
         };
-        let taken = state
-            .data
+        let taken = host
+            .users
             .find_user_auth_by_username(&candidate)
             .await
-            .map_err(repo_data_error)?
+            .map_err(repository_error)?
             .is_some();
         if !taken {
             return Ok(candidate);
@@ -491,23 +502,23 @@ async fn unique_oauth_username(
 }
 
 async fn bind_oauth_link(
-    state: &AppState,
+    host: &IdentityOAuthHost<'_>,
     user_id: &str,
     claims: &IdentityClaims,
     now: chrono::DateTime<Utc>,
     session_expectation: Option<&BindUserOAuthLinkSessionExpectation>,
 ) -> Result<BindUserOAuthLinkOutcome, IdentityOAuthAccountError> {
     let _mutation_guard = lock_identity_oauth_mutation().await;
-    let provider_enabled = state
+    let provider_enabled = host
+        .providers
         .get_oauth_provider_config(&claims.provider_type)
         .await
-        .map_err(|err| IdentityOAuthAccountError::Storage(format!("{err:?}")))?
+        .map_err(|err| IdentityOAuthAccountError::Storage(err.to_string()))?
         .is_some_and(|provider| provider.is_enabled);
     if !provider_enabled {
         return Ok(BindUserOAuthLinkOutcome::ProviderNotFound);
     }
-    state
-        .data
+    host.users
         .bind_user_oauth_link(
             user_id,
             &claims.provider_type,
@@ -520,16 +531,16 @@ async fn bind_oauth_link(
             session_expectation,
         )
         .await
-        .map_err(repo_data_error)
+        .map_err(repository_error)
 }
 
 async fn bind_oauth_link_for_new_user(
-    state: &AppState,
+    host: &IdentityOAuthHost<'_>,
     user_id: &str,
     claims: &IdentityClaims,
     now: chrono::DateTime<Utc>,
 ) -> Result<(), IdentityOAuthAccountError> {
-    match bind_oauth_link(state, user_id, claims, now, None).await? {
+    match bind_oauth_link(host, user_id, claims, now, None).await? {
         BindUserOAuthLinkOutcome::Bound => Ok(()),
         BindUserOAuthLinkOutcome::IdentityAlreadyBoundToUser
         | BindUserOAuthLinkOutcome::IdentityBoundToAnotherUser => {
@@ -592,16 +603,12 @@ fn short_uuid() -> String {
     Uuid::new_v4().simple().to_string()[..8].to_string()
 }
 
+/// One-argument form of the canonical two-argument helper
+/// (`aether_contracts::handler_values::system_config_bool`). Both call sites
+/// below load a single config key and treat an unrecognised value as
+/// "disabled", i.e. the canonical `default` is `false` everywhere here.
 fn system_config_bool(value: &Value) -> bool {
-    match value {
-        Value::Bool(value) => *value,
-        Value::Number(value) => value.as_i64().is_some_and(|value| value != 0),
-        Value::String(value) => matches!(
-            value.trim().to_ascii_lowercase().as_str(),
-            "1" | "true" | "yes" | "on"
-        ),
-        _ => false,
-    }
+    aether_contracts::handler_values::system_config_bool(Some(value), false)
 }
 
 fn system_config_f64(value: &Value, default: f64) -> f64 {
@@ -612,10 +619,20 @@ fn system_config_f64(value: &Value, default: f64) -> f64 {
     }
 }
 
-fn repo_data_error(error: aether_data::DataLayerError) -> IdentityOAuthAccountError {
-    IdentityOAuthAccountError::Storage(error.to_string())
+/// Environment kill-switch for the OAuth module.
+///
+/// Pure environment read, carried over with the module: it needs no host state,
+/// so keeping it here avoids a second port for one `std::env::var`.
+fn module_available_from_env(env_key: &str, default_available: bool) -> bool {
+    match std::env::var(env_key) {
+        Ok(value) => matches!(
+            value.trim().to_ascii_lowercase().as_str(),
+            "true" | "1" | "yes"
+        ),
+        Err(_) => default_available,
+    }
 }
 
-fn data_gateway_error(error: aether_data::DataLayerError) -> GatewayError {
-    GatewayError::Internal(error.to_string())
+fn repository_error(error: ContractError) -> IdentityOAuthAccountError {
+    IdentityOAuthAccountError::Storage(error.to_string())
 }

@@ -1,3 +1,4 @@
+use aether_contracts::handler_values::{query_param_value, unix_ms_to_rfc3339};
 use aether_data_contracts::repository::{
     candidates::{
         sanitize_request_candidate_api_formats, sanitize_request_candidate_error_type,
@@ -1200,26 +1201,6 @@ fn path_identifier_from_path(request_path: &str, prefix: &str) -> Option<String>
     } else {
         Some(value)
     }
-}
-
-fn unix_ms_to_rfc3339(unix_ms: u64) -> Option<String> {
-    let secs = (unix_ms / 1000) as i64;
-    let nanos = ((unix_ms % 1000) * 1_000_000) as u32;
-    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, nanos)
-        .map(|value| value.to_rfc3339_opts(chrono::SecondsFormat::Millis, true))
-}
-
-fn query_param_value(query: Option<&str>, key: &str) -> Option<String> {
-    let query = query?;
-    for (entry_key, value) in url::form_urlencoded::parse(query.as_bytes()) {
-        if entry_key == key {
-            let value = value.trim();
-            if !value.is_empty() {
-                return Some(value.to_string());
-            }
-        }
-    }
-    None
 }
 
 fn matches_dynamic_segments(path: &str, prefix: &str, dynamic_segments: usize) -> bool {

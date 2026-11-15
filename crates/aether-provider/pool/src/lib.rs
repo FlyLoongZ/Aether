@@ -1,3 +1,15 @@
+//! Provider pool policy and quota rules.
+//!
+//! `pool` / `redaction` / `status` were written for the admin UI but their logic
+//! is pure: `status` and `redaction` only read `serde_json` values, `pool` reads
+//! provider-catalog rows. Living in `aether-admin` forced the request path to
+//! reach through the admin crate to use them, so they live in this lower crate
+//! and `aether-admin` re-exports them unchanged.
+
+pub mod pool;
+pub mod redaction;
+pub mod status;
+
 mod capability;
 mod plan;
 mod presets;

@@ -32,6 +32,10 @@ use crate::execution_runtime::transport::{
 use crate::execution_runtime::DirectUpstreamStreamExecution;
 use crate::GatewayError;
 
+pub(crate) use aether_provider_transport::execution_pure::{
+    response_body_is_json, response_headers_indicate_sse, rewrite_headers_for_bridged_sse_response,
+};
+
 const STREAM_USAGE_OBSERVER_MAX_LINE_BYTES: usize = 1024 * 1024;
 const UPSTREAM_STREAM_READ_ERROR_MESSAGE: &str = "Upstream response stream failed";
 
@@ -561,12 +565,6 @@ fn append_buffered_upstream_body_chunk(
     })
 }
 
-fn response_headers_indicate_sse(headers: &BTreeMap<String, String>) -> bool {
-    headers
-        .get("content-type")
-        .is_some_and(|value| value.to_ascii_lowercase().contains("text/event-stream"))
-}
-
 fn should_treat_upstream_response_as_stream(
     headers: &BTreeMap<String, String>,
     report_context: &Value,
@@ -743,29 +741,6 @@ fn maybe_bridge_non_sse_sync_json_to_stream(
         client_api_format,
         Some(report_context),
     )
-}
-
-fn rewrite_headers_for_bridged_sse_response(
-    headers: &BTreeMap<String, String>,
-    body_len: usize,
-) -> BTreeMap<String, String> {
-    let mut rewritten = headers.clone();
-    rewritten.remove("content-encoding");
-    rewritten.insert("content-type".to_string(), "text/event-stream".to_string());
-    rewritten.insert("content-length".to_string(), body_len.to_string());
-    rewritten
-}
-
-fn response_body_is_json(headers: &BTreeMap<String, String>, body_bytes: &[u8]) -> bool {
-    if headers
-        .get("content-type")
-        .map(|value| value.to_ascii_lowercase())
-        .is_some_and(|value| value.contains("json"))
-    {
-        return true;
-    }
-
-    serde_json::from_slice::<Value>(body_bytes).is_ok()
 }
 
 fn observe_stream_chunk(

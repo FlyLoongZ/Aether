@@ -1,6 +1,7 @@
 use axum::http;
 
 use super::{classified, ClassifiedRoute};
+use aether_gateway_control::control_pure::has_single_segment_after_prefix;
 
 pub(super) fn classify_admin_basic_family_route(
     method: &http::Method,
@@ -797,11 +798,4 @@ pub(super) fn classify_admin_basic_family_route(
     } else {
         None
     }
-}
-
-fn has_single_segment_after_prefix(path: &str, prefix: &str) -> bool {
-    let Some(suffix) = path.strip_prefix(prefix) else {
-        return false;
-    };
-    !suffix.is_empty() && !suffix.contains('/')
 }

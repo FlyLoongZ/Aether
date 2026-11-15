@@ -1,6 +1,6 @@
 use aether_contracts::ExecutionPlan;
 use base64::Engine as _;
-use serde_json::{json, Map, Value};
+use serde_json::{json, Value};
 
 use crate::AppState;
 
@@ -93,87 +93,12 @@ pub(crate) async fn resolve_local_transport_failover_analysis_for_attempt(
     analyze_local_transport_error(&policy)
 }
 
-pub(crate) fn build_local_error_flow_metadata(
-    status_code: u16,
-    response_text: Option<&str>,
-    analysis: LocalFailoverAnalysis,
-) -> Value {
-    let safe_to_expose = matches!(
-        analysis.classification,
-        LocalFailoverClassification::StopStatusCode
-            | LocalFailoverClassification::StopErrorPattern
-            | LocalFailoverClassification::StopExecutionError
-            | LocalFailoverClassification::StopCyberPolicy
-    );
-    let propagation = match analysis.decision {
-        LocalFailoverDecision::RetryNextCandidate => "suppressed",
-        LocalFailoverDecision::StopLocalFailover if safe_to_expose => "converted",
-        LocalFailoverDecision::StopLocalFailover => "suppressed",
-        LocalFailoverDecision::UseDefault if status_code >= 400 => "passthrough",
-        LocalFailoverDecision::UseDefault => "none",
-    };
-    json!({
-        "stage": "candidate",
-        "source": "upstream_response",
-        "status_code": status_code,
-        "classification": analysis.classification.as_str(),
-        "decision": analysis.decision.as_str(),
-        "retryable": matches!(analysis.decision, LocalFailoverDecision::RetryNextCandidate),
-        "safe_to_expose": safe_to_expose,
-        "propagation": propagation,
-        "message": local_failover_error_message(response_text),
-    })
-}
-
-pub(crate) fn with_error_flow_report_context(
-    report_context: Option<&Value>,
-    error_flow: Value,
-) -> Option<Value> {
-    let mut object = report_context?.as_object()?.clone();
-    if !object.contains_key("analytics_failure")
-        && error_flow.get("source").and_then(Value::as_str) == Some("upstream_response")
-        && error_flow
-            .get("status_code")
-            .and_then(Value::as_u64)
-            .is_some_and(|status| status >= 400)
-    {
-        object.insert("analytics_failure".into(), json!({
-            "origin": "upstream", "stage": "response", "reason": "upstream_response_error", "schema_version": 1,
-        }));
-    }
-    object.insert("error_flow".to_string(), error_flow);
-    Some(Value::Object(object))
-}
-
-pub(crate) fn with_upstream_response_report_context(
-    report_context: Option<&Value>,
-    status_code: u16,
-    headers: Option<&std::collections::BTreeMap<String, String>>,
-    body: Option<&Value>,
-    body_ref: Option<&str>,
-    body_state: Option<&str>,
-) -> Option<Value> {
-    let mut object = report_context?.as_object()?.clone();
-    let mut upstream_response = serde_json::Map::new();
-    upstream_response.insert("status_code".to_string(), json!(status_code));
-    if let Some(headers) = headers {
-        upstream_response.insert("headers".to_string(), trace_headers_to_json(headers));
-    }
-    if let Some(body) = body {
-        upstream_response.insert("body".to_string(), body.clone());
-    }
-    if let Some(body_ref) = body_ref {
-        upstream_response.insert("body_ref".to_string(), json!(body_ref));
-    }
-    if let Some(body_state) = body_state {
-        upstream_response.insert("body_state".to_string(), json!(body_state));
-    }
-    object.insert(
-        "upstream_response".to_string(),
-        Value::Object(upstream_response),
-    );
-    Some(Value::Object(object))
-}
+#[cfg(test)]
+pub(crate) use aether_dispatch_core::pure::mask_trace_header_value;
+pub(crate) use aether_dispatch_core::pure::{
+    build_local_error_flow_metadata, with_error_flow_report_context,
+    with_upstream_response_report_context,
+};
 
 pub(crate) fn trace_upstream_response_body(
     body_json: Option<&Value>,
@@ -232,48 +157,6 @@ fn limit_trace_upstream_response_text(text: &str) -> String {
         out.push(ch);
     }
     out
-}
-
-fn trace_headers_to_json(headers: &std::collections::BTreeMap<String, String>) -> Value {
-    Value::Object(Map::from_iter(headers.iter().map(|(key, value)| {
-        (
-            key.clone(),
-            Value::String(mask_trace_header_value(key, value)),
-        )
-    })))
-}
-
-fn mask_trace_header_value(name: &str, value: &str) -> String {
-    if !trace_header_is_sensitive(name) {
-        return value.to_string();
-    }
-    if value.len() <= 8 {
-        return "****".to_string();
-    }
-    let prefix = value.chars().take(4).collect::<String>();
-    let suffix = value
-        .chars()
-        .rev()
-        .take(4)
-        .collect::<String>()
-        .chars()
-        .rev()
-        .collect::<String>();
-    format!("{prefix}****{suffix}")
-}
-
-fn trace_header_is_sensitive(name: &str) -> bool {
-    [
-        "authorization",
-        "x-api-key",
-        "api-key",
-        "x-goog-api-key",
-        "cookie",
-        "set-cookie",
-        "proxy-authorization",
-    ]
-    .iter()
-    .any(|candidate| name.trim().eq_ignore_ascii_case(candidate))
 }
 
 #[cfg(test)]

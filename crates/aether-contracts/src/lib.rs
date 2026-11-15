@@ -2,6 +2,7 @@ pub mod cache_weight;
 mod contract_error;
 mod error;
 mod frame;
+pub mod handler_values;
 mod plan;
 mod result;
 mod usage;

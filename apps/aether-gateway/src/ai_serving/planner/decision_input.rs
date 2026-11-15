@@ -11,7 +11,7 @@ use aether_scheduler_core::ClientSessionAffinity;
 use async_trait::async_trait;
 use http::StatusCode;
 use http::{HeaderMap, HeaderName, HeaderValue};
-use serde_json::{json, Value};
+use serde_json::Value;
 
 use crate::ai_serving::planner::common::extract_standard_requested_model;
 use crate::ai_serving::transport::ProviderOutboundRequestContext;
@@ -957,53 +957,10 @@ fn invalid_routing_provider_headers() -> GatewayError {
     }
 }
 
-fn headers_to_routing_value(headers: &http::HeaderMap) -> Value {
-    let mut object = serde_json::Map::new();
-    for (name, value) in headers {
-        if let Ok(value) = value.to_str() {
-            object.insert(name.as_str().to_ascii_lowercase(), json!(value));
-        }
-    }
-    Value::Object(object)
-}
-
-fn routing_header_value_str(headers: &http::HeaderMap, key: &str) -> Option<String> {
-    headers
-        .get(key)
-        .and_then(|value| value.to_str().ok())
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .map(ToOwned::to_owned)
-}
-
-fn routing_group_selection_cache_key(
-    explicit_group: Option<&str>,
-    preferred_group: Option<&str>,
-    user_id: Option<&str>,
-    api_key_id: Option<&str>,
-    user_group_ids: &[String],
-) -> String {
-    let groups = user_group_ids
-        .iter()
-        .map(|value| escape_cache_key_part(value))
-        .collect::<Vec<_>>()
-        .join(",");
-    format!(
-        "v2|explicit={}|preferred={}|user={}|api_key={}|groups={}",
-        escape_cache_key_part(explicit_group.unwrap_or_default()),
-        escape_cache_key_part(preferred_group.unwrap_or_default()),
-        escape_cache_key_part(user_id.unwrap_or_default()),
-        escape_cache_key_part(api_key_id.unwrap_or_default()),
-        groups
-    )
-}
-
-fn escape_cache_key_part(value: &str) -> String {
-    value
-        .replace('%', "%25")
-        .replace('|', "%7C")
-        .replace(',', "%2C")
-}
+pub(crate) use aether_ai_formats::planner_pure::{
+    header_map_to_btree_headers, headers_to_routing_value, routing_group_selection_cache_key,
+    routing_header_value_str,
+};
 
 fn btree_headers_to_header_map(
     headers: &BTreeMap<String, String>,
@@ -1016,18 +973,6 @@ fn btree_headers_to_header_map(
         output.insert(name, value);
     }
     Ok(output)
-}
-
-fn header_map_to_btree_headers(headers: &HeaderMap) -> BTreeMap<String, String> {
-    headers
-        .iter()
-        .filter_map(|(name, value)| {
-            value
-                .to_str()
-                .ok()
-                .map(|value| (name.as_str().to_string(), value.to_string()))
-        })
-        .collect()
 }
 
 fn update_report_context_provider_request_mutation(

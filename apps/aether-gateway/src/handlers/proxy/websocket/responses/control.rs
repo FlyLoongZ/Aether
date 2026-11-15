@@ -70,7 +70,7 @@ pub(super) async fn resolve_responses_websocket_turn_control(
     // Model-directive configuration is mutable policy too; do not retain the
     // Upgrade-time snapshot for the lifetime of the socket.
     decision.model_directive_policy =
-        crate::system_features::ModelDirectivePolicySnapshot::load(state).await;
+        crate::system_features::load_model_directive_policy_snapshot(state).await;
 
     if let Some(rejection) = decision.local_auth_rejection.clone() {
         return Err(websocket_auth_rejection_error(rejection));

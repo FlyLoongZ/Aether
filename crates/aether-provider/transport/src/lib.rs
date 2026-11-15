@@ -9,6 +9,7 @@ pub mod client_identity;
 mod codex_fingerprint;
 pub mod conversion;
 mod diagnostics;
+pub mod execution_pure;
 mod gemini_files;
 mod generic_oauth;
 mod headers;

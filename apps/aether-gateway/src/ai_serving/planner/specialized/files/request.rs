@@ -244,15 +244,7 @@ async fn candidate_matches_owned_gemini_file_mapping(
         && mapping.key_id == attempt.eligible.transport.key.id
 }
 
-pub(crate) fn normalize_gemini_file_name_from_path(path: &str) -> Option<String> {
-    let suffix = path.strip_prefix("/v1beta/files/")?.trim_matches('/');
-    let suffix = suffix.strip_suffix(":download").unwrap_or(suffix).trim();
-    let suffix = suffix.strip_prefix("files/").unwrap_or(suffix).trim();
-    if suffix.is_empty() || suffix.contains('/') {
-        return None;
-    }
-    Some(format!("files/{suffix}"))
-}
+pub(crate) use aether_ai_formats::planner_pure::normalize_gemini_file_name_from_path;
 
 #[cfg(test)]
 mod tests {

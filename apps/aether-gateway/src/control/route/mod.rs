@@ -1,7 +1,6 @@
 use axum::http::Uri;
 
 use crate::ai_serving::{ApiOperation, ClientSurface};
-use crate::headers::header_value_str;
 use crate::{AppState, GatewayError};
 
 mod admin;
@@ -11,78 +10,14 @@ mod public_support;
 
 use super::auth::{
     resolve_control_decision_auth, resolve_gateway_credential_carrier,
-    ControlDecisionAuthResolution, GatewayCredentialCarrier,
+    ControlDecisionAuthResolution,
 };
-use super::{GatewayAdminPrincipalContext, GatewayControlAuthContext, GatewayLocalAuthRejection};
 
-#[derive(Debug, Clone)]
-pub(crate) struct GatewayControlDecision {
-    pub(crate) public_path: String,
-    pub(crate) public_query_string: Option<String>,
-    pub(crate) route_class: Option<String>,
-    pub(crate) route_family: Option<String>,
-    pub(crate) route_kind: Option<String>,
-    pub(crate) client_surface: Option<ClientSurface>,
-    pub(crate) api_operation: Option<ApiOperation>,
-    pub(crate) gateway_credential_carrier: Option<GatewayCredentialCarrier>,
-    pub(crate) request_auth_channel: Option<String>,
-    pub(crate) auth_endpoint_signature: Option<String>,
-    pub(crate) execution_runtime_candidate: bool,
-    pub(crate) auth_context: Option<GatewayControlAuthContext>,
-    pub(crate) admin_principal: Option<GatewayAdminPrincipalContext>,
-    pub(crate) local_auth_rejection: Option<GatewayLocalAuthRejection>,
-    pub(crate) model_directive_policy: crate::system_features::ModelDirectivePolicySnapshot,
-}
-
-impl GatewayControlDecision {
-    pub(crate) fn synthetic(
-        public_path: impl Into<String>,
-        route_class: Option<String>,
-        route_family: Option<String>,
-        route_kind: Option<String>,
-        auth_endpoint_signature: Option<String>,
-    ) -> Self {
-        Self {
-            public_path: public_path.into(),
-            public_query_string: None,
-            route_class,
-            route_family,
-            route_kind,
-            client_surface: None,
-            api_operation: None,
-            gateway_credential_carrier: None,
-            request_auth_channel: None,
-            auth_endpoint_signature,
-            execution_runtime_candidate: false,
-            auth_context: None,
-            admin_principal: None,
-            local_auth_rejection: None,
-            model_directive_policy: Default::default(),
-        }
-    }
-
-    pub(crate) fn proxy_path_and_query(&self) -> String {
-        if let Some(query) = self
-            .public_query_string
-            .as_deref()
-            .filter(|value| !value.is_empty())
-        {
-            format!("{}?{}", self.public_path, query)
-        } else {
-            self.public_path.clone()
-        }
-    }
-
-    pub(crate) fn is_execution_runtime_candidate(&self) -> bool {
-        self.execution_runtime_candidate
-    }
-
-    #[cfg(test)]
-    pub(crate) fn with_execution_runtime_candidate(mut self, value: bool) -> Self {
-        self.execution_runtime_candidate = value;
-        self
-    }
-}
+pub(super) use aether_gateway_control::control_pure::{
+    detect_claude_client_surface, detect_public_models_auth_signature, is_gemini_models_route,
+    is_gemini_operation_route,
+};
+pub(crate) use aether_gateway_control::GatewayControlDecision;
 
 #[derive(Debug, Clone)]
 pub(super) struct ClassifiedRoute {
@@ -182,7 +117,7 @@ pub(crate) async fn resolve_control_route(
     decision.public_query_string = uri.query().map(ToOwned::to_owned);
     if decision.route_class.as_deref() == Some("ai_public") {
         decision.model_directive_policy =
-            crate::system_features::ModelDirectivePolicySnapshot::load(state).await;
+            crate::system_features::load_model_directive_policy_snapshot(state).await;
     }
 
     match resolve_control_decision_auth(state, headers, uri, trace_id, decision).await? {
@@ -224,73 +159,4 @@ pub(crate) fn classify_control_route(
         }
     }
     Some(decision)
-}
-
-pub(super) fn detect_public_models_auth_signature(uri: &Uri, headers: &http::HeaderMap) -> String {
-    let has_claude_key = header_value_str(headers, "x-api-key")
-        .or_else(|| header_value_str(headers, "api-key"))
-        .is_some();
-    let has_anthropic_version = header_value_str(headers, "anthropic-version").is_some();
-    if has_claude_key && has_anthropic_version {
-        return "claude:messages".to_string();
-    }
-
-    let has_gemini_key = header_value_str(headers, "x-goog-api-key").is_some()
-        || uri.query().is_some_and(|query| {
-            url::form_urlencoded::parse(query.as_bytes())
-                .any(|(key, value)| key == "key" && !value.trim().is_empty())
-        });
-    if has_gemini_key {
-        return "gemini:generate_content".to_string();
-    }
-
-    let has_codex_client_version = uri.path() == "/v1/models"
-        && uri.query().is_some_and(|query| {
-            url::form_urlencoded::parse(query.as_bytes()).any(|(key, _)| key == "client_version")
-        });
-    if has_codex_client_version {
-        return "openai:responses".to_string();
-    }
-
-    if uri.path().starts_with("/v1beta/models") {
-        return "gemini:generate_content".to_string();
-    }
-
-    "openai:chat".to_string()
-}
-
-pub(super) fn detect_claude_client_surface(headers: &http::HeaderMap) -> ClientSurface {
-    let user_agent = header_value_str(headers, http::header::USER_AGENT.as_str())
-        .unwrap_or_default()
-        .to_ascii_lowercase();
-    let x_app_is_cli = header_value_str(headers, "x-app")
-        .is_some_and(|value| value.trim().eq_ignore_ascii_case("cli"));
-    if user_agent.contains("claude-code")
-        || user_agent.contains("claude-cli")
-        || user_agent.contains("claude code")
-        || x_app_is_cli
-        || header_value_str(headers, "x-claude-code-session-id").is_some()
-    {
-        ClientSurface::ClaudeCode
-    } else if user_agent.contains("anthropic/")
-        || header_value_str(headers, "x-stainless-lang").is_some()
-    {
-        ClientSurface::AnthropicSdk
-    } else {
-        ClientSurface::GenericCompatible
-    }
-}
-
-pub(super) fn is_gemini_models_route(path: &str) -> bool {
-    (path.starts_with("/v1/models/") || path.starts_with("/v1beta/models/"))
-        && (path.contains(":generateContent")
-            || path.contains(":streamGenerateContent")
-            || path.contains(":embedContent")
-            || path.contains(":batchEmbedContents"))
-}
-
-pub(super) fn is_gemini_operation_route(path: &str) -> bool {
-    (path.starts_with("/v1beta/models/") && path.contains("/operations/"))
-        || path == "/v1beta/operations"
-        || path.starts_with("/v1beta/operations/")
 }

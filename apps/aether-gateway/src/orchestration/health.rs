@@ -1,11 +1,14 @@
 use serde_json::{json, Value};
 
+pub(crate) use aether_dispatch_core::pure::{
+    append_request_result_window, current_bool, local_candidate_failure_should_project_health,
+    next_circuit_probe_interval_minutes, next_probe_at_unix_secs,
+    normalize_max_probe_interval_minutes, projected_failure_health_score,
+    LOCAL_KEY_CIRCUIT_FAILURE_THRESHOLD,
+};
+
 use super::LocalFailoverClassification;
 use crate::handlers::shared::unix_secs_to_rfc3339;
-
-const LOCAL_HEALTH_SCORE_FLOOR: f64 = 0.2;
-pub(crate) const LOCAL_KEY_CIRCUIT_FAILURE_THRESHOLD: u64 = 8;
-const LOCAL_KEY_CIRCUIT_MAX_PROBE_INTERVAL_MINUTES: u64 = 32;
 
 pub(crate) fn project_local_failure_health(
     current_health_by_format: Option<&Value>,
@@ -258,100 +261,6 @@ pub(crate) fn project_local_key_circuit_closed(
         }),
     );
     Some(Value::Object(circuit_by_format))
-}
-
-fn current_bool(current: &serde_json::Map<String, Value>, field: &str) -> bool {
-    current.get(field).and_then(Value::as_bool).unwrap_or(false)
-}
-
-fn normalize_max_probe_interval_minutes(value: i32) -> u64 {
-    value.clamp(0, LOCAL_KEY_CIRCUIT_MAX_PROBE_INTERVAL_MINUTES as i32) as u64
-}
-
-fn next_circuit_probe_interval_minutes(
-    current: &serde_json::Map<String, Value>,
-    max_probe_interval_minutes: u64,
-) -> u64 {
-    if max_probe_interval_minutes == 0 {
-        return 0;
-    }
-    if !current_bool(current, "open") {
-        return 1.min(max_probe_interval_minutes);
-    }
-    current
-        .get("probe_interval_minutes")
-        .and_then(Value::as_u64)
-        .unwrap_or(1)
-        .max(1)
-        .saturating_mul(2)
-        .min(max_probe_interval_minutes)
-}
-
-fn next_probe_at_unix_secs(observed_at_unix_secs: u64, interval_minutes: u64) -> u64 {
-    observed_at_unix_secs.saturating_add(interval_minutes.saturating_mul(60))
-}
-
-fn append_request_result_window(
-    current: &serde_json::Map<String, Value>,
-    observed_at_unix_secs: u64,
-    ok: bool,
-) -> Value {
-    let mut window = current
-        .get("request_results_window")
-        .and_then(Value::as_array)
-        .cloned()
-        .unwrap_or_default();
-    window.push(json!({
-        "ts": observed_at_unix_secs,
-        "ok": ok,
-    }));
-    let keep = usize::try_from(LOCAL_KEY_CIRCUIT_FAILURE_THRESHOLD)
-        .unwrap_or(8)
-        .max(1);
-    if window.len() > keep {
-        window = window.split_off(window.len() - keep);
-    }
-    Value::Array(window)
-}
-
-fn local_candidate_failure_should_project_health(
-    classification: LocalFailoverClassification,
-    status_code: u16,
-) -> bool {
-    if status_code < 400 {
-        return false;
-    }
-    if status_code == 400 {
-        return false;
-    }
-
-    match classification {
-        LocalFailoverClassification::RetrySuccessPattern
-        | LocalFailoverClassification::RetryStatusCode
-        | LocalFailoverClassification::RetryUpstreamFailure => true,
-        LocalFailoverClassification::UseDefault | LocalFailoverClassification::StopStatusCode => {
-            status_code >= 500
-        }
-        LocalFailoverClassification::StopErrorPattern
-        | LocalFailoverClassification::StopExecutionError
-        | LocalFailoverClassification::StopCyberPolicy => false,
-    }
-}
-
-fn projected_failure_health_score(
-    classification: LocalFailoverClassification,
-    status_code: u16,
-    consecutive_failures: u64,
-) -> f64 {
-    let base_score = match classification {
-        LocalFailoverClassification::RetrySuccessPattern => 0.75,
-        _ if status_code >= 500 => 0.6,
-        _ => 0.7,
-    };
-
-    let penalty = consecutive_failures.saturating_sub(1) as f64 * 0.15;
-    let normalized = (base_score - penalty).max(LOCAL_HEALTH_SCORE_FLOOR);
-    (normalized * 1000.0).round() / 1000.0
 }
 
 #[cfg(test)]

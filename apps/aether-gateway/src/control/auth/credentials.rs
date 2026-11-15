@@ -3,7 +3,6 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use axum::body::Bytes;
 use axum::http::Uri;
 use sha2::{Digest, Sha256};
-use url::form_urlencoded;
 
 use crate::{
     ai_serving::extract_gemini_model_from_path,
@@ -14,6 +13,12 @@ use super::super::GatewayControlDecision;
 use super::types::{
     GatewayCredentialBundle, GatewayCredentialCarrier, GatewayExtractedCredentials,
     GatewayPrimaryCredential,
+};
+
+pub(super) use aether_gateway_control::control_pure::contains_string;
+pub(crate) use aether_gateway_control::control_pure::hash_api_key;
+use aether_gateway_control::control_pure::{
+    extract_bearer_token, extract_query_api_key, unique_header_value_str,
 };
 
 pub(crate) fn extract_requested_model(
@@ -76,20 +81,6 @@ pub(super) fn extract_request_credentials(
     let primary = select_primary_credential(auth_endpoint_signature, &bundle);
 
     GatewayExtractedCredentials { bundle, primary }
-}
-
-fn unique_header_value_str(headers: &http::HeaderMap, key: &str) -> Option<String> {
-    let mut values = headers.get_all(key).iter();
-    let value = values.next()?;
-    if values.next().is_some() {
-        return None;
-    }
-    value
-        .to_str()
-        .ok()
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .map(ToOwned::to_owned)
 }
 
 pub(in crate::control) fn resolve_gateway_credential_carrier(
@@ -286,39 +277,6 @@ fn credential_value(
         GatewayCredentialCarrier::QueryKey => bundle.query_key.clone(),
         GatewayCredentialCarrier::CookieHeader => bundle.cookie_header.clone(),
     }
-}
-
-fn extract_query_api_key(uri: &Uri) -> Option<String> {
-    let query = uri.query()?;
-    form_urlencoded::parse(query.as_bytes())
-        .find(|(key, value)| key == "key" && !value.trim().is_empty())
-        .map(|(_, value)| value.into_owned())
-}
-
-fn extract_bearer_token(value: &str) -> Option<&str> {
-    let trimmed = value.trim();
-    let (scheme, token) = trimmed.split_once(' ')?;
-    if !scheme.eq_ignore_ascii_case("bearer") {
-        return None;
-    }
-    let token = token.trim();
-    if token.is_empty() || token.chars().any(char::is_whitespace) {
-        None
-    } else {
-        Some(token)
-    }
-}
-
-pub(super) fn hash_api_key(value: &str) -> String {
-    let mut hasher = Sha256::new();
-    hasher.update(value.as_bytes());
-    hex::encode(hasher.finalize())
-}
-
-pub(super) fn contains_string(items: &[String], target: &str) -> bool {
-    items
-        .iter()
-        .any(|item| item.trim().eq_ignore_ascii_case(target.trim()))
 }
 
 pub(super) fn current_unix_secs() -> u64 {

@@ -1,5 +1,3 @@
-use std::time::{SystemTime, UNIX_EPOCH};
-
 use axum::extract::{Path, Query, State};
 use axum::response::IntoResponse;
 use axum::Json;
@@ -9,6 +7,8 @@ use serde_json::json;
 use crate::{AppState, GatewayError};
 use aether_data_contracts::repository::audit::RequestAuditBundle;
 use aether_data_contracts::repository::usage::StoredRequestUsageAudit;
+// The system-clock helper is pure and already lives in the crate.
+use aether_oauth::core::current_unix_secs;
 
 #[derive(Debug, Deserialize)]
 pub(crate) struct GetRequestAuditBundleQuery {
@@ -70,11 +70,4 @@ pub(crate) async fn get_request_audit_bundle(
             .into_response()
             .into()),
     }
-}
-
-fn current_unix_secs() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs()
 }

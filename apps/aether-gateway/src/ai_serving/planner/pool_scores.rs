@@ -140,24 +140,7 @@ fn provider_key_score_input(
     }
 }
 
-fn json_f64(value: &Value) -> Option<f64> {
-    value.as_f64().or_else(|| {
-        value
-            .as_str()
-            .map(str::trim)
-            .filter(|value| !value.is_empty())
-            .and_then(|value| value.parse::<f64>().ok())
-    })
-}
-
-fn stable_hash(bytes: &[u8]) -> u64 {
-    let mut hash = 0xcbf29ce484222325u64;
-    for byte in bytes {
-        hash ^= u64::from(*byte);
-        hash = hash.wrapping_mul(0x100000001b3);
-    }
-    hash
-}
+pub(crate) use aether_ai_formats::planner_pure::{json_f64, stable_hash};
 
 #[cfg(test)]
 mod tests {

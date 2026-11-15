@@ -39,15 +39,7 @@ pub(crate) fn endpoint_config_forces_body_stream_field(
     endpoint_config_forces_upstream_stream_policy_impl(endpoint_config)
 }
 
-pub(crate) fn request_requires_body_stream_field(
-    body_json: &serde_json::Value,
-    force_body_stream_field: bool,
-) -> bool {
-    force_body_stream_field
-        || body_json
-            .as_object()
-            .is_some_and(|object| object.contains_key("stream"))
-}
+pub(crate) use aether_ai_formats::planner_pure::request_requires_body_stream_field;
 
 pub(crate) fn enforce_provider_body_stream_policy(
     provider_request_body: &mut serde_json::Value,

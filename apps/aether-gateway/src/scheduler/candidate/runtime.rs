@@ -1,11 +1,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
 
-use aether_admin::provider::{
-    pool as admin_provider_pool_pure, status as admin_provider_status_pure,
-};
 use aether_data_contracts::repository::candidates::StoredRequestCandidate;
 use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogKey;
+use aether_provider_pool::{
+    pool as admin_provider_pool_pure, status as admin_provider_status_pure,
+};
 use aether_scheduler_core::{
     auth_api_key_concurrency_limit_reached, build_provider_concurrent_limit_map,
     candidate_runtime_skip_reason_with_state, effective_provider_key_rpm_limit,

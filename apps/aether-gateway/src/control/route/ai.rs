@@ -3,6 +3,10 @@ use super::{
     is_gemini_models_route, ClassifiedRoute,
 };
 use crate::ai_serving::ApiOperation;
+use aether_gateway_control::control_pure::{
+    claude_request_auth_channel, is_gemini_files_method, is_websocket_upgrade_request,
+    realtime_query_has_codex_live_intent, realtime_query_is_codex_v2,
+};
 
 pub(super) fn classify_ai_public_route(
     method: &http::Method,
@@ -186,94 +190,6 @@ pub(super) fn classify_ai_public_route(
     } else {
         None
     }
-}
-
-/// Codex's standalone realtime WebSocket is distinguished from the ordinary
-/// OpenAI Realtime API by its `intent=quicksilver` selector.  Keep this check
-/// deliberately narrow: `call_id` is also used by ordinary OpenAI Realtime
-/// sideband sockets, and neither it nor a model query may select the
-/// `codex:live` permission surface on its own.
-fn realtime_query_has_codex_live_intent(query: Option<&str>) -> bool {
-    let mut seen = false;
-    for (key, value) in url::form_urlencoded::parse(query.unwrap_or_default().as_bytes()) {
-        if key.eq_ignore_ascii_case("intent") {
-            if seen || !value.eq_ignore_ascii_case("quicksilver") {
-                return false;
-            }
-            seen = true;
-        }
-    }
-    seen
-}
-
-/// Codex realtime v2 intentionally omits the v1 `intent=quicksilver` query
-/// marker.  Its default headers still carry the stable Codex originator, so
-/// use that identity plus a model query to select the Codex Live permission
-/// surface without stealing ordinary OpenAI Realtime sockets.
-fn realtime_query_is_codex_v2(query: Option<&str>, headers: &http::HeaderMap) -> bool {
-    let mut has_model = false;
-    for (key, value) in url::form_urlencoded::parse(query.unwrap_or_default().as_bytes()) {
-        // V2 has no intent marker. If one is present, let the normal
-        // Realtime/V1 classifier handle it instead of silently treating a
-        // conflicting request as Codex V2.
-        if key.eq_ignore_ascii_case("intent") || key.eq_ignore_ascii_case("call_id") {
-            return false;
-        }
-        if key.eq_ignore_ascii_case("model") && !value.trim().is_empty() {
-            has_model = true;
-        }
-    }
-    if !has_model {
-        return false;
-    }
-    let Some(originator) = crate::headers::header_value_str(headers, "originator") else {
-        return false;
-    };
-    originator.split_whitespace().next().is_some_and(|value| {
-        value.eq_ignore_ascii_case("codex_cli_rs")
-            || value.to_ascii_lowercase().starts_with("codex_cli_rs/")
-            || value.eq_ignore_ascii_case("codex_work_desktop")
-            || value.eq_ignore_ascii_case("codex_work_web")
-            || value.eq_ignore_ascii_case("codex_work_mobile")
-    })
-}
-
-fn claude_request_auth_channel(headers: &http::HeaderMap) -> &'static str {
-    if crate::headers::header_value_str(headers, "x-api-key").is_some()
-        || crate::headers::header_value_str(headers, "api-key").is_some()
-    {
-        "api_key"
-    } else if crate::headers::header_value_str(headers, http::header::AUTHORIZATION.as_str())
-        .is_some_and(|value| value.trim().to_ascii_lowercase().starts_with("bearer "))
-    {
-        "bearer_like"
-    } else {
-        "api_key"
-    }
-}
-
-fn is_websocket_upgrade_request(headers: &http::HeaderMap) -> bool {
-    let has_upgrade_connection = headers
-        .get(http::header::CONNECTION)
-        .and_then(|value| value.to_str().ok())
-        .is_some_and(|value| {
-            value
-                .split(',')
-                .map(str::trim)
-                .any(|value| value.eq_ignore_ascii_case("upgrade"))
-        });
-    let has_websocket_upgrade = headers
-        .get(http::header::UPGRADE)
-        .and_then(|value| value.to_str().ok())
-        .is_some_and(|value| value.eq_ignore_ascii_case("websocket"));
-
-    has_upgrade_connection && has_websocket_upgrade
-}
-
-fn is_gemini_files_method(method: &http::Method, normalized_path: &str) -> bool {
-    (method == http::Method::POST && normalized_path == "/upload/v1beta/files")
-        || ((method == http::Method::GET || method == http::Method::DELETE)
-            && normalized_path.starts_with("/v1beta/files"))
 }
 
 fn classify_antigravity_v1internal_route(

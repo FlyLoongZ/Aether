@@ -16,6 +16,7 @@ use aether_data_contracts::repository::pool_scores::{
     PoolMemberScheduleFeedback, PoolScoreScope, StoredPoolMemberScore, POOL_KIND_PROVIDER_KEY_POOL,
 };
 use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogKey;
+use aether_dispatch_core::pure::{pool_distribution_mode_preset, pool_oauth_reason_has_tag};
 use aether_pool_core::{
     run_pool_scheduler, PoolCandidateFacts, PoolCandidateInput, PoolCandidateOrchestration,
     PoolMemberSignals, PoolRuntimeState, PoolSchedulingConfig, PoolSchedulingPreset,
@@ -1635,13 +1636,6 @@ fn pool_key_requires_reauth_for_scheduling(
     key.oauth_invalid_at_unix_secs.is_some()
 }
 
-fn pool_oauth_reason_has_tag(reason: &str, tag: &str) -> bool {
-    reason
-        .lines()
-        .map(str::trim)
-        .any(|line| line.starts_with(tag))
-}
-
 #[cfg(test)]
 fn apply_local_execution_pool_scheduler_with_runtime_map(
     candidates: Vec<EligibleLocalExecutionCandidate>,
@@ -1966,10 +1960,6 @@ fn pool_key_candidate_order_for_group(
         return StoredPoolKeyCandidateOrder::Lru;
     }
     StoredPoolKeyCandidateOrder::InternalPriority
-}
-
-fn pool_distribution_mode_preset(preset: &str) -> bool {
-    matches!(preset, "cache_affinity" | "load_balance" | "single_account")
 }
 
 fn pool_sort_seed() -> String {

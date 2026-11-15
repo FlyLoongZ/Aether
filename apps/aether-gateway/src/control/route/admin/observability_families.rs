@@ -1,6 +1,7 @@
 use axum::http;
 
 use super::{classified, ClassifiedRoute};
+use aether_gateway_control::control_pure::classify_overview_route;
 
 pub(super) fn classify_admin_observability_family_route(
     method: &http::Method,
@@ -714,34 +715,5 @@ pub(super) fn classify_admin_observability_family_route(
         ))
     } else {
         None
-    }
-}
-
-fn classify_overview_route(method: &http::Method, path: &str) -> Option<&'static str> {
-    if method != http::Method::GET {
-        return None;
-    }
-    match path.strip_prefix("/api/admin/overview/")? {
-        "dashboard" => Some("dashboard"),
-        "dashboard/summary" => Some("dashboard_summary"),
-        "dashboard/total" => Some("dashboard_total"),
-        "dashboard/charts" => Some("dashboard_charts"),
-        "summary" => Some("summary"),
-        "timeseries" => Some("timeseries"),
-        "breakdown" => Some("breakdown"),
-        "users" => Some("users"),
-        "consumption" => Some("consumption"),
-        "costs" => Some("costs"),
-        "operations/live" => Some("operations_live"),
-        "operations/performance" => Some("operations_performance"),
-        "operations/resources" => Some("operations_resources"),
-        detail
-            if detail
-                .strip_prefix("users/")
-                .is_some_and(|id| !id.is_empty() && !id.contains('/')) =>
-        {
-            Some("user_detail")
-        }
-        _ => None,
     }
 }

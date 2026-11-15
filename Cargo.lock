@@ -118,10 +118,13 @@ dependencies = [
 name = "aether-billing"
 version = "0.1.0"
 dependencies = [
+ "aether-cache",
  "aether-data-contracts",
  "aether-runtime-state",
  "aether-usage-runtime",
  "async-trait",
+ "chrono",
+ "chrono-tz",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
@@ -158,6 +161,7 @@ name = "aether-contracts"
 version = "0.1.0"
 dependencies = [
  "bytes",
+ "chrono",
  "serde",
  "serde_json",
  "url",
@@ -267,8 +271,12 @@ dependencies = [
 name = "aether-dispatch-core"
 version = "0.1.0"
 dependencies = [
+ "aether-routing-core",
  "async-trait",
+ "regex",
  "serde",
+ "serde_json",
+ "sha2 0.11.1",
  "thiserror 2.0.21",
  "tokio",
 ]
@@ -370,7 +378,16 @@ dependencies = [
 name = "aether-gateway-control"
 version = "0.1.0"
 dependencies = [
+ "aether-ai-formats",
+ "aether-cache",
+ "aether-contracts",
+ "aether-scheduler-core",
+ "hex",
  "http",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "url",
 ]
 
 [[package]]
@@ -529,8 +546,11 @@ name = "aether-oauth"
 version = "0.1.0"
 dependencies = [
  "aether-contracts",
+ "aether-data-contracts",
  "async-trait",
  "base64 0.23.1",
+ "chrono",
+ "flate2",
  "hex",
  "http",
  "reqwest",
@@ -559,6 +579,7 @@ dependencies = [
  "aether-pool-core",
  "aether-provider-transport",
  "chrono",
+ "serde",
  "serde_json",
  "url",
  "uuid",

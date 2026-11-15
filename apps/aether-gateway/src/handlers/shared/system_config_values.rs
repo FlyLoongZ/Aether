@@ -9,6 +9,8 @@ use aether_crypto::{looks_like_python_fernet_ciphertext, SecretContext, SecretKe
 use std::future::Future;
 use url::Url;
 
+pub(crate) use aether_contracts::handler_values::{system_config_bool, system_config_string};
+
 const SYSTEM_CONFIG_SECRET_MIGRATION_RETRIES: usize = 8;
 const LDAP_BIND_PASSWORD_MIGRATION_RETRIES: usize = 8;
 const BARK_DEVICE_KEY_MIGRATION_RETRIES: usize = 8;
@@ -390,37 +392,6 @@ pub(crate) fn module_available_from_env(env_key: &str, default_available: bool) 
             "true" | "1" | "yes"
         ),
         Err(_) => default_available,
-    }
-}
-
-pub(crate) fn system_config_bool(value: Option<&serde_json::Value>, default: bool) -> bool {
-    match value {
-        Some(serde_json::Value::Bool(value)) => *value,
-        Some(serde_json::Value::Number(value)) => {
-            value.as_i64().map(|value| value != 0).unwrap_or(default)
-        }
-        Some(serde_json::Value::String(value)) => {
-            match value.trim().to_ascii_lowercase().as_str() {
-                "true" | "1" | "yes" | "on" => true,
-                "false" | "0" | "no" | "off" => false,
-                _ => default,
-            }
-        }
-        _ => default,
-    }
-}
-
-pub(crate) fn system_config_string(value: Option<&serde_json::Value>) -> Option<String> {
-    match value {
-        Some(serde_json::Value::String(value)) => {
-            let value = value.trim();
-            if value.is_empty() {
-                None
-            } else {
-                Some(value.to_string())
-            }
-        }
-        _ => None,
     }
 }
 

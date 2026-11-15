@@ -12,24 +12,10 @@ const PROVIDER_OPS_CREDENTIAL_ENVELOPE_FAMILY: &str = "aether-provider-ops-crede
 const PROVIDER_OPS_CREDENTIAL_ENVELOPE_V2: &str = "aether-provider-ops-credential-v2:";
 const PROVIDER_OPS_CREDENTIAL_PURPOSE_V2: &str = "provider-ops-credential-bound-v2";
 
-pub(crate) const PROVIDER_OPS_PERSISTENT_SECRET_FIELDS: &[&str] = &[
-    "api_key",
-    "password",
-    "refresh_token",
-    "session_token",
-    "session_cookie",
-    "token_cookie",
-    "auth_cookie",
-    "cookie_string",
-    "cookie",
-];
-pub(crate) const PROVIDER_OPS_TRANSIENT_SECRET_FIELDS: &[&str] = &["_cached_access_token"];
-pub(crate) const PROVIDER_OPS_TRANSIENT_METADATA_FIELDS: &[&str] = &["_cached_token_expires_at"];
-
-pub(crate) fn provider_ops_credential_field_is_secret(field: &str) -> bool {
-    PROVIDER_OPS_PERSISTENT_SECRET_FIELDS.contains(&field)
-        || PROVIDER_OPS_TRANSIENT_SECRET_FIELDS.contains(&field)
-}
+pub(crate) use aether_contracts::handler_values::{
+    provider_ops_credential_field_is_secret, PROVIDER_OPS_PERSISTENT_SECRET_FIELDS,
+    PROVIDER_OPS_TRANSIENT_METADATA_FIELDS, PROVIDER_OPS_TRANSIENT_SECRET_FIELDS,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ProviderOpsCanonicalDestination {
