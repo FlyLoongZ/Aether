@@ -146,6 +146,7 @@ dependencies = [
 name = "aether-cache"
 version = "0.1.0"
 dependencies = [
+ "aether-contracts",
  "bytes",
  "serde_json",
  "tokio",
@@ -156,6 +157,7 @@ dependencies = [
 name = "aether-contracts"
 version = "0.1.0"
 dependencies = [
+ "bytes",
  "serde",
  "serde_json",
  "url",
@@ -203,7 +205,6 @@ name = "aether-data-contracts"
 version = "0.1.0"
 dependencies = [
  "aether-ai-formats",
- "aether-cache",
  "aether-contracts",
  "aether-routing-core",
  "async-trait",
@@ -474,13 +475,19 @@ dependencies = [
  "aether-crypto",
  "aether-data-contracts",
  "aether-provider-transport",
+ "aether-runtime-state",
  "aether-scheduler-core",
  "async-trait",
  "aws-lc-rs",
  "base64 0.23.1",
+ "futures-util",
  "regex",
+ "semver",
+ "serde",
  "serde_json",
+ "sha2 0.11.1",
  "tokio",
+ "tracing",
  "url",
  "uuid",
 ]
@@ -562,6 +569,7 @@ dependencies = [
 name = "aether-routing-core"
 version = "0.1.0"
 dependencies = [
+ "http",
  "regex",
  "serde",
  "serde_json",
@@ -613,6 +621,7 @@ dependencies = [
  "aether-contracts",
  "aether-data-contracts",
  "aether-wallet",
+ "async-trait",
  "chrono",
  "regex",
  "serde",

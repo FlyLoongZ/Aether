@@ -1,10 +1,12 @@
 mod actions;
+mod apply;
 mod conditions;
 mod failover;
 mod model;
 mod mutations;
 mod policy;
 mod ranking;
+mod resolve;
 mod trace;
 mod validation;
 
@@ -12,6 +14,7 @@ pub use actions::{
     RoutingAction, RoutingHeaderPatch, RoutingJsonPatchOperation, RoutingRulePhase,
     RoutingSchedulingMode, RoutingSetPriorityMode,
 };
+pub use apply::apply_routing_mutation_plan;
 pub use conditions::{RoutingCondition, RoutingConditionContext, RoutingConditionOp};
 pub use failover::{
     validate_routing_failover_rules, RoutingFailoverRule, RoutingFailoverRules,
@@ -34,6 +37,11 @@ pub use ranking::{
     rank_vector_for_candidate, CandidateKind, RankingOverlay, RoutingCandidateFacts,
     RoutingCandidateRankVector, ROUTING_PRIORITY_UNSPECIFIED,
 };
+pub use resolve::{
+    resolve_routing_group_policy, resolve_static_default_routing_policy, RoutingGroupPolicyInput,
+    RoutingResolutionError, StaticRoutingPolicyInput,
+};
+pub use trace::build_routing_trace_seed;
 pub use trace::{
     RoutingCandidateTrace, RoutingDecisionTrace, RoutingPatchSummary, RoutingPoolExpansionTrace,
     RoutingRuntimeFacts,

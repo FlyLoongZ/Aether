@@ -11,6 +11,7 @@ mod queue_read_budget;
 pub mod record;
 pub mod report;
 pub mod report_context;
+pub mod report_failure;
 mod request_metadata;
 pub mod runtime;
 pub mod settlement;

@@ -32,10 +32,13 @@ pub trait UsageSettlementWriter: Send + Sync {
     ) -> Result<Option<StoredUsageSettlement>, DataLayerError>;
 }
 
-pub async fn reconcile_usage_policy_cost_for_event(
-    writer: &dyn UsageSettlementWriter,
+pub async fn reconcile_usage_policy_cost_for_event<T>(
+    writer: &T,
     event: &UsageEvent,
-) -> Result<(), DataLayerError> {
+) -> Result<(), DataLayerError>
+where
+    T: UsageSettlementWriter + ?Sized,
+{
     reconcile_usage_policy_cost_for_event_with_result(writer, event)
         .await
         .map(|_| ())
@@ -43,10 +46,13 @@ pub async fn reconcile_usage_policy_cost_for_event(
 
 pub(crate) struct ReconciledUsagePolicyCost(ReconcileUsagePolicyCostInput);
 
-pub(crate) async fn reconcile_usage_policy_cost_for_event_with_result(
-    writer: &dyn UsageSettlementWriter,
+pub(crate) async fn reconcile_usage_policy_cost_for_event_with_result<T>(
+    writer: &T,
     event: &UsageEvent,
-) -> Result<Option<ReconciledUsagePolicyCost>, DataLayerError> {
+) -> Result<Option<ReconciledUsagePolicyCost>, DataLayerError>
+where
+    T: UsageSettlementWriter + ?Sized,
+{
     if !writer.has_usage_settlement_writer() {
         return Ok(None);
     }
@@ -117,18 +123,24 @@ pub(crate) async fn reconcile_usage_policy_cost_for_event_with_result(
     Ok(matches.then_some(ReconciledUsagePolicyCost(input)))
 }
 
-pub async fn settle_usage_if_needed(
-    writer: &dyn UsageSettlementWriter,
+pub async fn settle_usage_if_needed<T>(
+    writer: &T,
     usage: &StoredRequestUsageAudit,
-) -> Result<(), DataLayerError> {
+) -> Result<(), DataLayerError>
+where
+    T: UsageSettlementWriter + ?Sized,
+{
     settle_usage_with_reconciled_cost(writer, usage, None).await
 }
 
-pub(crate) async fn settle_usage_after_upsert(
-    writer: &dyn UsageSettlementWriter,
+pub(crate) async fn settle_usage_after_upsert<T>(
+    writer: &T,
     usage: &StoredRequestUsageAudit,
     event: &UsageEvent,
-) -> Result<(), DataLayerError> {
+) -> Result<(), DataLayerError>
+where
+    T: UsageSettlementWriter + ?Sized,
+{
     // Different admissions can share a client request id. Finalize that event's
     // own server-issued reservation without borrowing the other admission's rate.
     if event_usage_policy_reservation_token(event).is_some()
@@ -152,11 +164,14 @@ pub(crate) async fn settle_usage_after_upsert(
     settle_usage_if_needed(writer, usage).await
 }
 
-pub(crate) async fn settle_usage_with_reconciled_cost(
-    writer: &dyn UsageSettlementWriter,
+pub(crate) async fn settle_usage_with_reconciled_cost<T>(
+    writer: &T,
     usage: &StoredRequestUsageAudit,
     reconciled: Option<ReconciledUsagePolicyCost>,
-) -> Result<(), DataLayerError> {
+) -> Result<(), DataLayerError>
+where
+    T: UsageSettlementWriter + ?Sized,
+{
     if !writer.has_usage_settlement_writer() {
         return Ok(());
     }
