@@ -13,7 +13,6 @@ use aether_data_contracts::repository::global_models::{
 };
 use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogKey;
 use serde_json::json;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 #[derive(Debug, Clone)]
 struct MappingPreviewGlobalModel {
@@ -76,13 +75,7 @@ pub(crate) async fn run_admin_provider_delete_task(
 
     if provider.is_active {
         provider.is_active = false;
-        provider.updated_at_unix_secs = Some(
-            SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .ok()
-                .map(|duration| duration.as_secs())
-                .unwrap_or(0),
-        );
+        provider.updated_at = Some(chrono::Utc::now());
         let _ = app.update_provider_catalog_provider(&provider).await?;
     }
     task.stage = "disabling".to_string();

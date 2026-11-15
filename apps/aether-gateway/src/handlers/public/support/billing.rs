@@ -5,7 +5,7 @@ use super::support_payment::payment_epay::{
 use super::{
     build_auth_error_response, build_auth_json_response, mark_sensitive_response_no_store,
     prepare_billing_gateway_response_for_storage, resolve_authenticated_local_user,
-    resolve_direct_gateway_channel, sanitize_wallet_gateway_response, unix_secs_to_rfc3339,
+    resolve_direct_gateway_channel, sanitize_wallet_gateway_response,
     wallet_payment_instructions_from_checkout, wallet_payment_instructions_from_stored, AppState,
     GatewayPublicRequestContext,
 };
@@ -14,6 +14,7 @@ use crate::handlers::shared::{
     close_direct_gateway_checkout, create_alipay_direct_checkout, create_stripe_direct_checkout,
     create_wxpay_direct_checkout, DirectPaymentCheckoutError, DirectPaymentCheckoutInput,
 };
+use aether_contracts::{rfc3339_utc, rfc3339_utc_opt};
 use axum::{
     body::{Body, Bytes},
     http,
@@ -26,8 +27,6 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use tracing::warn;
 use uuid::Uuid;
-
-use aether_data_contracts::repository::wallet::stored_timestamp_unix_secs;
 
 const BILLING_STORAGE_UNAVAILABLE_DETAIL: &str = "套餐后端暂不可用";
 const BILLING_ORDER_IDENTITY_BUCKET_SECS: u64 = 30 * 60;
@@ -246,8 +245,8 @@ fn plan_purchase_order_matches_checkout(
     } = *identity;
     if !order.status.eq_ignore_ascii_case("pending")
         || !order
-            .expires_at_unix_secs
-            .is_some_and(|expires_at| expires_at > Utc::now().timestamp().max(0) as u64)
+            .expires_at
+            .is_some_and(|expires_at| expires_at > Utc::now())
         || !payment_amounts_match(amount_usd, order.amount_usd)
         || !payment_amounts_match(pay_amount, order.pay_amount.unwrap_or(f64::NAN))
         || !order
@@ -452,8 +451,8 @@ fn billing_plan_payload(
         "max_active_per_user": record.max_active_per_user,
         "purchase_limit_scope": record.purchase_limit_scope,
         "entitlements": record.entitlements_json,
-        "created_at": record.created_at_unix_secs,
-        "updated_at": record.updated_at_unix_secs,
+        "created_at": rfc3339_utc(record.created_at),
+        "updated_at": rfc3339_utc(record.updated_at),
     })
 }
 
@@ -496,8 +495,8 @@ fn payment_order_payload(
     // form parameters, and provider metadata from the public payload.
     let gateway_response = if record.status.eq_ignore_ascii_case("pending")
         && record
-            .expires_at_unix_secs
-            .is_some_and(|expires_at| expires_at > Utc::now().timestamp().max(0) as u64)
+            .expires_at
+            .is_some_and(|expires_at| expires_at > Utc::now())
     {
         record.gateway_response.clone()
     } else {
@@ -519,10 +518,10 @@ fn payment_order_payload(
         "order_kind": "plan_purchase",
         "product_id": plan.id,
         "product": billing_plan_payload(plan),
-        "created_at": unix_secs_to_rfc3339(stored_timestamp_unix_secs(record.created_at_unix_ms)),
-        "paid_at": record.paid_at_unix_secs.and_then(unix_secs_to_rfc3339),
-        "credited_at": record.credited_at_unix_secs.and_then(unix_secs_to_rfc3339),
-        "expires_at": record.expires_at_unix_secs.and_then(unix_secs_to_rfc3339),
+        "created_at": rfc3339_utc(record.created_at),
+        "paid_at": rfc3339_utc_opt(record.paid_at),
+        "credited_at": rfc3339_utc_opt(record.credited_at),
+        "expires_at": rfc3339_utc_opt(record.expires_at),
     })
 }
 
@@ -552,11 +551,11 @@ fn entitlement_payload(
         "plan_id": record.plan_id,
         "payment_order_id": record.payment_order_id,
         "status": record.status,
-        "starts_at": unix_secs_to_rfc3339(record.starts_at_unix_secs),
-        "expires_at": unix_secs_to_rfc3339(record.expires_at_unix_secs),
+        "starts_at": rfc3339_utc(record.starts_at),
+        "expires_at": rfc3339_utc(record.expires_at),
         "entitlements": record.entitlements_snapshot,
-        "created_at": unix_secs_to_rfc3339(record.created_at_unix_secs),
-        "updated_at": unix_secs_to_rfc3339(record.updated_at_unix_secs),
+        "created_at": rfc3339_utc(record.created_at),
+        "updated_at": rfc3339_utc(record.updated_at),
     })
 }
 
@@ -659,15 +658,13 @@ pub(super) async fn handle_billing_entitlements(
             )
         }
     };
-    let now = Utc::now().timestamp().max(0) as u64;
+    let now = Utc::now();
     let items = entitlements
         .iter()
         .map(|record| {
             let mut payload = entitlement_payload(record);
             payload["active"] = json!(
-                record.status == "active"
-                    && record.starts_at_unix_secs <= now
-                    && record.expires_at_unix_secs > now
+                record.status == "active" && record.starts_at <= now && record.expires_at > now
             );
             payload
         })
@@ -858,7 +855,7 @@ pub(super) async fn handle_billing_plan_checkout(
                     order_no: order_no.clone(),
                     product_id: plan.id.clone(),
                     product_snapshot: billing_plan_snapshot(&plan),
-                    expires_at_unix_secs: expires_at.timestamp().max(0) as u64,
+                    expires_at,
                 },
             )
             .await
@@ -1146,7 +1143,7 @@ pub(super) async fn handle_billing_plan_checkout(
                     order_no: order_no.clone(),
                     product_id: plan.id.clone(),
                     product_snapshot: billing_plan_snapshot(&plan),
-                    expires_at_unix_secs: expires_at.timestamp().max(0) as u64,
+                    expires_at,
                 },
             )
             .await
@@ -1290,6 +1287,13 @@ mod tests {
     use chrono::Utc;
     use serde_json::json;
 
+    /// Fixtures spell instants as epoch seconds because that is how they read as
+    /// data; the fields they build hold real instants.
+    fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+        chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0)
+            .expect("test timestamp should be in range")
+    }
+
     fn request(
         payment_method: Option<&str>,
         payment_provider: Option<&str>,
@@ -1393,8 +1397,8 @@ mod tests {
             max_active_per_user: 0,
             purchase_limit_scope: "none".to_string(),
             entitlements_json: json!({}),
-            created_at_unix_secs: 0,
-            updated_at_unix_secs: 0,
+            created_at: ts(0),
+            updated_at: ts(0),
         }
     }
 
@@ -1458,10 +1462,10 @@ mod tests {
             gateway_order_id: Some("gateway-test".to_string()),
             gateway_response: Some(gateway_response),
             status: "pending".to_string(),
-            created_at_unix_ms: now.saturating_mul(1000),
-            paid_at_unix_secs: None,
-            credited_at_unix_secs: None,
-            expires_at_unix_secs: Some(now.saturating_add(600)),
+            created_at: ts(now as i64),
+            paid_at: None,
+            credited_at: None,
+            expires_at: Some(ts(now as i64 + 600)),
         }
     }
 
@@ -1637,8 +1641,8 @@ mod tests {
             channels_json: json!([
                 {"channel": "native", "display_name": "Native", "fee_rate": 0.0}
             ]),
-            created_at_unix_secs: 0,
-            updated_at_unix_secs: 0,
+            created_at: ts(0),
+            updated_at: ts(0),
         };
         let selected = super::resolve_direct_gateway_channel("wxpay", &record, None)
             .expect("configured native channel should be selected");

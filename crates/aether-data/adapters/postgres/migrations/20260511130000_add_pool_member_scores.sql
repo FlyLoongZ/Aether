@@ -11,17 +11,17 @@ CREATE TABLE IF NOT EXISTS public.pool_member_scores (
     hard_state character varying(64) NOT NULL DEFAULT 'unknown',
     score_version bigint NOT NULL DEFAULT 1,
     score_reason jsonb NOT NULL,
-    last_ranked_at bigint,
-    last_scheduled_at bigint,
-    last_success_at bigint,
-    last_failure_at bigint,
+    last_ranked_at timestamp with time zone,
+    last_scheduled_at timestamp with time zone,
+    last_success_at timestamp with time zone,
+    last_failure_at timestamp with time zone,
     failure_count bigint NOT NULL DEFAULT 0,
-    last_probe_attempt_at bigint,
-    last_probe_success_at bigint,
-    last_probe_failure_at bigint,
+    last_probe_attempt_at timestamp with time zone,
+    last_probe_success_at timestamp with time zone,
+    last_probe_failure_at timestamp with time zone,
     probe_failure_count bigint NOT NULL DEFAULT 0,
     probe_status character varying(64) NOT NULL DEFAULT 'never',
-    updated_at bigint NOT NULL
+    updated_at timestamp with time zone NOT NULL
 );
 
 CREATE INDEX IF NOT EXISTS pool_member_scores_rank_idx

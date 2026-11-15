@@ -4,8 +4,10 @@ use axum::{
     response::{IntoResponse, Response},
     Json,
 };
+use chrono::{DateTime, Utc};
 use serde_json::json;
 
+use aether_contracts::{rfc3339_utc, rfc3339_utc_opt};
 use aether_data_contracts::repository::announcements::{
     AnnouncementListQuery, StoredAnnouncement, StoredAnnouncementPage,
 };
@@ -15,15 +17,11 @@ use crate::GatewayError;
 
 pub(super) fn announcement_is_public_at(
     announcement: &StoredAnnouncement,
-    now_unix_secs: u64,
+    now: DateTime<Utc>,
 ) -> bool {
     announcement.is_active
-        && announcement
-            .start_time_unix_secs
-            .is_none_or(|value| value <= now_unix_secs)
-        && announcement
-            .end_time_unix_secs
-            .is_none_or(|value| value >= now_unix_secs)
+        && announcement.start_time.is_none_or(|value| value <= now)
+        && announcement.end_time.is_none_or(|value| value >= now)
 }
 
 pub(super) fn parse_public_announcements_query(
@@ -96,10 +94,10 @@ pub(super) fn build_public_announcement_payload(
             "id": announcement.author_id,
             "username": announcement.author_username,
         },
-        "start_time": format_optional_unix_datetime(announcement.start_time_unix_secs),
-        "end_time": format_optional_unix_datetime(announcement.end_time_unix_secs),
-        "created_at": format_required_unix_datetime(announcement.created_at_unix_ms),
-        "updated_at": format_required_unix_datetime(announcement.updated_at_unix_secs),
+        "start_time": rfc3339_utc_opt(announcement.start_time),
+        "end_time": rfc3339_utc_opt(announcement.end_time),
+        "created_at": rfc3339_utc(announcement.created_at),
+        "updated_at": rfc3339_utc(announcement.updated_at),
     })
 }
 
@@ -153,25 +151,14 @@ pub(super) fn announcements_internal_detail(err: GatewayError) -> String {
     err.into_message()
 }
 
-pub(super) fn parse_optional_rfc3339_unix_secs(
+pub(super) fn parse_optional_rfc3339(
     value: Option<&str>,
     field_name: &str,
-) -> Result<Option<u64>, String> {
+) -> Result<Option<DateTime<Utc>>, String> {
     let Some(value) = value.map(str::trim).filter(|value| !value.is_empty()) else {
         return Ok(None);
     };
     chrono::DateTime::parse_from_rfc3339(value)
-        .map(|datetime| datetime.timestamp().max(0) as u64)
-        .map(Some)
+        .map(|datetime| Some(datetime.with_timezone(&Utc)))
         .map_err(|_| format!("{field_name} must be a valid RFC3339 datetime"))
-}
-
-fn format_required_unix_datetime(unix_secs: u64) -> String {
-    chrono::DateTime::<chrono::Utc>::from_timestamp(unix_secs as i64, 0)
-        .map(|value| value.to_rfc3339_opts(chrono::SecondsFormat::Secs, true))
-        .unwrap_or_else(|| "1970-01-01T00:00:00Z".to_string())
-}
-
-fn format_optional_unix_datetime(unix_secs: Option<u64>) -> Option<String> {
-    unix_secs.map(format_required_unix_datetime)
 }

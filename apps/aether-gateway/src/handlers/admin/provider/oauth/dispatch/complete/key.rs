@@ -21,6 +21,20 @@ use crate::handlers::admin::provider::shared::paths::admin_provider_oauth_comple
 use crate::handlers::admin::request::{AdminAppState, AdminRequestContext};
 use crate::handlers::shared::sync_provider_key_oauth_status_snapshot;
 use crate::provider_key_auth::provider_key_is_oauth_managed;
+use chrono::{DateTime, Utc};
+
+/// Widens an epoch-seconds caller value into the stored instant form.
+fn instant_from_unix_secs(unix_secs: u64) -> Option<DateTime<Utc>> {
+    i64::try_from(unix_secs)
+        .ok()
+        .and_then(|secs| DateTime::<Utc>::from_timestamp(secs, 0))
+}
+
+/// The instant form of the caller's injected `now`.
+fn now_instant(now_unix_secs: u64) -> DateTime<Utc> {
+    instant_from_unix_secs(now_unix_secs).unwrap_or_else(Utc::now)
+}
+
 use crate::GatewayError;
 use aether_data_contracts::repository::provider_catalog::{
     ProviderCatalogKeyOAuthCredentialFence, ProviderCatalogKeyOAuthRuntimeStateCasUpdate,
@@ -348,10 +362,10 @@ pub(super) async fn handle_admin_provider_oauth_complete_key(
     let mut recovered_key = key.clone();
     recovered_key.encrypted_api_key = Some(encrypted_api_key.clone());
     recovered_key.encrypted_auth_config = Some(encrypted_auth_config.clone());
-    recovered_key.expires_at_unix_secs = expires_at;
-    recovered_key.oauth_invalid_at_unix_secs = None;
+    recovered_key.expires_at = expires_at.and_then(instant_from_unix_secs);
+    recovered_key.oauth_invalid_at = None;
     recovered_key.oauth_invalid_reason = None;
-    recovered_key.updated_at_unix_secs = Some(now_unix_secs);
+    recovered_key.updated_at = Some(now_instant(now_unix_secs));
     recovered_key.status_snapshot = sync_provider_key_oauth_status_snapshot(
         recovered_key.status_snapshot.as_ref(),
         &recovered_key,
@@ -409,8 +423,8 @@ pub(super) async fn handle_admin_provider_oauth_complete_key(
                         ),
                         encrypted_auth_config: persisted_encrypted_auth_config.clone(),
                         encrypted_api_key_update: Some(encrypted_api_key.clone()),
-                        expires_at_unix_secs_update: Some(expires_at),
-                        oauth_invalid_at_unix_secs: None,
+                        expires_at_update: Some(expires_at.and_then(instant_from_unix_secs)),
+                        oauth_invalid_at: None,
                         oauth_invalid_reason: None,
                         reset_error_count: true,
                         upstream_metadata_patch: (provider_type == "codex")
@@ -419,7 +433,7 @@ pub(super) async fn handle_admin_provider_oauth_complete_key(
                         status_snapshot_patch: serde_json::Value::Object(
                             status_snapshot_patch.clone(),
                         ),
-                        updated_at_unix_secs: Some(now_unix_secs),
+                        updated_at: Some(now_instant(now_unix_secs)),
                     },
                 )
                 .await?;

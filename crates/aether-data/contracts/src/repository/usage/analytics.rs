@@ -1,3 +1,4 @@
+use aether_contracts::rfc3339_utc;
 use serde::{Deserialize, Serialize};
 
 pub const USAGE_ANALYTICS_VERSION: &str = "overview-v2";
@@ -422,7 +423,7 @@ pub fn fill_usage_analytics_timeseries(
         })
         .collect::<std::collections::BTreeMap<_, _>>();
     while bucket.timestamp_millis() < query.to_unix_ms as i64 {
-        let start = bucket.to_rfc3339();
+        let start = rfc3339_utc(bucket);
         rows.push(
             existing
                 .remove(&bucket.timestamp_millis())

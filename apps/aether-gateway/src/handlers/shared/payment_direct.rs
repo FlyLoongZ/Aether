@@ -3,6 +3,7 @@ use aes_gcm::{
     aead::{Aead, Payload},
     Aes256Gcm, KeyInit, Nonce,
 };
+use aether_contracts::rfc3339_utc;
 use aether_crypto::{rsa_pkcs1_sha256_sign, rsa_pkcs1_sha256_verify, RsaPkcs1Sha256Error};
 use axum::http;
 use base64::{engine::general_purpose::STANDARD as BASE64_STANDARD, Engine as _};
@@ -252,7 +253,7 @@ fn payment_callback_projection(
         "currency": currency,
         "status": status,
         "signature_valid": true,
-        "processed_at": Utc::now().to_rfc3339(),
+        "processed_at": rfc3339_utc(Utc::now()),
     })
 }
 
@@ -273,7 +274,7 @@ fn gateway_refund_proof(
         "refund_no": refund_no,
         "amount": amount,
         "currency": currency,
-        "processed_at": Utc::now().to_rfc3339(),
+        "processed_at": rfc3339_utc(Utc::now()),
     })
 }
 
@@ -655,7 +656,7 @@ pub(crate) async fn create_alipay_direct_checkout(
             "payment_channel": input.payment_channel,
             "callback_url": input.notify_url,
             "return_url": return_url,
-            "expires_at": input.expires_at.to_rfc3339(),
+            "expires_at": rfc3339_utc(input.expires_at),
         }));
     }
     if matches!(mode.as_str(), "wap" | "h5") {
@@ -683,7 +684,7 @@ pub(crate) async fn create_alipay_direct_checkout(
             "payment_channel": input.payment_channel,
             "callback_url": input.notify_url,
             "return_url": return_url,
-            "expires_at": input.expires_at.to_rfc3339(),
+            "expires_at": rfc3339_utc(input.expires_at),
         }));
     }
 
@@ -739,7 +740,7 @@ pub(crate) async fn create_alipay_direct_checkout(
                 "payment_channel": input.payment_channel,
                 "callback_url": input.notify_url,
                 "return_url": return_url,
-                "expires_at": input.expires_at.to_rfc3339(),
+                "expires_at": rfc3339_utc(input.expires_at),
                 "integration_status": "precreate_fallback",
             }))
         }
@@ -766,7 +767,7 @@ pub(crate) async fn create_alipay_direct_checkout(
             "payment_channel": input.payment_channel,
             "callback_url": input.notify_url,
             "return_url": return_url,
-            "expires_at": input.expires_at.to_rfc3339(),
+            "expires_at": rfc3339_utc(input.expires_at),
         }))
     }
 }
@@ -1091,7 +1092,7 @@ pub(crate) async fn create_wxpay_direct_checkout(
                 "payment_channel": input.payment_channel,
                 "callback_url": input.notify_url,
                 "return_url": input.return_url,
-                "expires_at": input.expires_at.to_rfc3339(),
+                "expires_at": rfc3339_utc(input.expires_at),
             }))
         }
         "h5" => {
@@ -1136,7 +1137,7 @@ pub(crate) async fn create_wxpay_direct_checkout(
                 "payment_channel": input.payment_channel,
                 "callback_url": input.notify_url,
                 "return_url": input.return_url,
-                "expires_at": input.expires_at.to_rfc3339(),
+                "expires_at": rfc3339_utc(input.expires_at),
             }))
         }
         "jsapi" => Err(DirectPaymentCheckoutError::Failed(
@@ -1286,7 +1287,7 @@ pub(crate) async fn create_stripe_direct_checkout(
         "intent_id": intent_id,
         "client_secret": client_secret,
         "publishable_key": publishable_key,
-        "expires_at": input.expires_at.to_rfc3339(),
+        "expires_at": rfc3339_utc(input.expires_at),
         "pay_amount": input.pay_amount,
         "pay_currency": config.record.pay_currency,
         "payment_channel": input.payment_channel,
@@ -1817,6 +1818,10 @@ mod tests {
     use serde_json::json;
     use std::net::SocketAddr;
 
+    fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+        chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
+    }
+
     #[test]
     fn direct_gateway_config_debug_output_redacts_decrypted_secrets() {
         let config = DirectGatewayConfig {
@@ -1831,8 +1836,8 @@ mod tests {
                 usd_exchange_rate: 1.0,
                 min_recharge_usd: 1.0,
                 channels_json: json!({}),
-                created_at_unix_secs: 1,
-                updated_at_unix_secs: 1,
+                created_at: ts(1),
+                updated_at: ts(1),
             },
             config: serde_json::Map::from_iter([(
                 "private_config".to_string(),

@@ -1,5 +1,6 @@
-use aether_contracts::handler_values::unix_secs_to_rfc3339;
+use aether_contracts::rfc3339_utc;
 use aether_data_contracts::repository::global_models::StoredAdminProviderModel;
+use chrono::{DateTime, Utc};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 
@@ -114,10 +115,8 @@ fn merge_admin_provider_model_effective_config(model: &StoredAdminProviderModel)
     }
 }
 
-fn timestamp_or_now(value: Option<u64>, now_unix_secs: u64) -> Value {
-    unix_secs_to_rfc3339(value.unwrap_or(now_unix_secs))
-        .map(Value::String)
-        .unwrap_or(Value::Null)
+fn timestamp_or_now(value: Option<DateTime<Utc>>, now: DateTime<Utc>) -> Value {
+    Value::String(rfc3339_utc(value.unwrap_or(now)))
 }
 
 pub fn admin_provider_model_effective_input_price(model: &StoredAdminProviderModel) -> Option<f64> {
@@ -179,7 +178,7 @@ pub fn admin_provider_model_effective_capability(
 
 pub fn build_admin_provider_model_response(
     model: &StoredAdminProviderModel,
-    now_unix_secs: u64,
+    now: DateTime<Utc>,
 ) -> Value {
     let effective_tiered_pricing = model
         .tiered_pricing
@@ -231,8 +230,8 @@ pub fn build_admin_provider_model_response(
         "effective_config": effective_config,
         "global_model_name": model.global_model_name.clone(),
         "global_model_display_name": model.global_model_display_name.clone(),
-        "created_at": timestamp_or_now(model.created_at_unix_ms, now_unix_secs),
-        "updated_at": timestamp_or_now(model.updated_at_unix_secs, now_unix_secs),
+        "created_at": timestamp_or_now(model.created_at, now),
+        "updated_at": timestamp_or_now(model.updated_at, now),
     })
 }
 

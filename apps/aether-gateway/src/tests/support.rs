@@ -10,6 +10,7 @@ use aether_crypto::{derive_python_fernet_key, encrypt_python_fernet_plaintext};
 /// (encrypt + decrypt). The derived key material is byte-identical, so
 /// ciphertext still round-trips with the gateway configured for the
 /// passphrase; only the encoding of the same key changes.
+
 pub(crate) const DEV_FERNET_KEY: &str = "qGVbbzTSey8Hi1DRtS6wkb2jL33pRBHXTQW-GO6qne0=";
 
 /// Fixed administrator identity seeded into every `AppState` under `cfg(test)`.
@@ -211,7 +212,13 @@ use aether_data_contracts::repository::candidates::{
 use aether_data_contracts::repository::provider_catalog::{
     StoredProviderCatalogEndpoint, StoredProviderCatalogKey, StoredProviderCatalogProvider,
 };
+use chrono::{DateTime, Utc};
 use serde_json::json;
+
+/// These fixtures spell request-candidate instants in epoch seconds.
+pub(crate) fn ts(secs: i64) -> DateTime<Utc> {
+    DateTime::<Utc>::from_timestamp(secs, 0).expect("test instant should be representable")
+}
 
 pub(crate) fn test_auth_secret() -> String {
     std::env::var("JWT_SECRET_KEY")
@@ -297,7 +304,7 @@ pub(crate) fn sample_auth_snapshot_with(
         false,
         Some(60),
         Some(5),
-        Some(4_102_444_800),
+        Some(ts(4_102_444_800)),
         Some(allowed_providers),
         Some(allowed_api_formats),
         Some(allowed_models),
@@ -454,8 +461,8 @@ pub(crate) fn sample_request_candidate(
     created_at_unix_secs: i64,
     finished_at_unix_secs: Option<i64>,
 ) -> StoredRequestCandidate {
-    let created_at_unix_ms = created_at_unix_secs * 1_000;
-    let finished_at_unix_ms = finished_at_unix_secs.map(|v| v * 1_000);
+    let created_at = ts(created_at_unix_secs);
+    let finished_at = finished_at_unix_secs.map(ts);
     StoredRequestCandidate::new(
         id.to_string(),
         request_id.to_string(),
@@ -478,9 +485,9 @@ pub(crate) fn sample_request_candidate(
         Some(1),
         None,
         None,
-        created_at_unix_ms,
-        Some(created_at_unix_ms),
-        finished_at_unix_ms,
+        created_at,
+        Some(created_at),
+        finished_at,
     )
     .expect("request candidate should build")
 }
@@ -717,7 +724,7 @@ pub(crate) fn local_openai_auth_snapshot(
         false,
         Some(60),
         Some(5),
-        Some(4_102_444_800),
+        Some(ts(4_102_444_800)),
         Some(serde_json::json!(["openai"])),
         Some(serde_json::json!(["openai:chat"])),
         Some(serde_json::json!(["gpt-5"])),

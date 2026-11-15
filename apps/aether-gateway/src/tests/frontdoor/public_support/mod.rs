@@ -51,6 +51,12 @@ use chrono::{TimeZone, Utc};
 const TEST_EMAIL_VERIFICATION_TOKEN: &str =
     "test-email-verification-token-00000000000000000000000000000000";
 
+/// Unix seconds to a `DateTime<Utc>` for fixtures that seed stored timestamps.
+fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0)
+        .expect("test timestamp should be in range")
+}
+
 mod announcement_user_list;
 mod announcements;
 mod api_key_routing;
@@ -165,13 +171,13 @@ fn sample_users_me_management_token(
         Some(json!(["127.0.0.1"])),
     )
     .with_runtime_fields(
-        Some(4_102_444_800),
-        Some(1_711_000_000),
+        Some(ts(4_102_444_800)),
+        Some(ts(1_711_000_000)),
         Some("127.0.0.1".to_string()),
         7,
         is_active,
     )
-    .with_timestamps(Some(1_710_000_000), Some(1_711_000_100));
+    .with_timestamps(Some(ts(1_710_000_000)), Some(ts(1_711_000_100)));
     let user = StoredManagementTokenUserSummary::new(
         user_id.to_string(),
         Some(format!("{username}@example.com")),
@@ -196,7 +202,7 @@ fn sample_auth_wallet(user_id: &str, now: chrono::DateTime<chrono::Utc>) -> Stor
         4.5,
         0.0,
         0.0,
-        now.timestamp(),
+        now,
     )
     .expect("wallet should build")
 }
@@ -218,7 +224,7 @@ fn sample_standalone_auth_wallet(
         2.5,
         0.0,
         0.0,
-        now.timestamp(),
+        now,
     )
     .expect("standalone wallet should build")
 }
@@ -520,9 +526,9 @@ fn sample_user_usage_audit(
         } else {
             "pending".to_string()
         },
-        created_at.timestamp(),
-        created_at.timestamp() + 1,
-        Some(created_at.timestamp() + 2),
+        ts(created_at.timestamp()),
+        ts(created_at.timestamp() + 1),
+        Some(ts(created_at.timestamp() + 2)),
     )
     .expect("usage should build");
     usage.cache_creation_input_tokens = 10;

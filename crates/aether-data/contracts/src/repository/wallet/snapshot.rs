@@ -1,5 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use chrono::{DateTime, Utc};
+
 use super::{
     AdminPaymentOrderListQuery, AdminRedeemCodeBatchListQuery, AdminRedeemCodeListQuery,
     AdminWalletLedgerQuery, AdminWalletListQuery, AdminWalletRefundRequestListQuery,
@@ -131,14 +133,14 @@ impl WalletReadSnapshot {
                 total_adjusted: wallet.total_adjusted,
                 user_name: None,
                 api_key_name: None,
-                created_at_unix_ms: None,
-                updated_at_unix_secs: Some(wallet.updated_at_unix_secs),
+                created_at: None,
+                updated_at: Some(wallet.updated_at),
             })
             .collect::<Vec<_>>();
         items.sort_by(|left, right| {
             right
-                .updated_at_unix_secs
-                .cmp(&left.updated_at_unix_secs)
+                .updated_at
+                .cmp(&left.updated_at)
                 .then_with(|| right.id.cmp(&left.id))
         });
         let total = items.len() as u64;
@@ -197,14 +199,14 @@ impl WalletReadSnapshot {
                     wallet_api_key_id: wallet.api_key_id.clone(),
                     api_key_name: None,
                     wallet_status: wallet.status.clone(),
-                    created_at_unix_ms: Some(refund.created_at_unix_ms),
-                    updated_at_unix_secs: Some(refund.updated_at_unix_secs),
-                    processed_at_unix_secs: refund.processed_at_unix_secs,
-                    completed_at_unix_secs: refund.completed_at_unix_secs,
+                    created_at: Some(refund.created_at),
+                    updated_at: Some(refund.updated_at),
+                    processed_at: refund.processed_at,
+                    completed_at: refund.completed_at,
                 })
             })
             .collect::<Vec<_>>();
-        items.sort_by_key(|item| std::cmp::Reverse(item.created_at_unix_ms));
+        items.sort_by_key(|item| std::cmp::Reverse(item.created_at));
         page(items, query.offset, query.limit, |items, total| {
             StoredAdminWalletRefundRequestPage { items, total }
         })
@@ -222,7 +224,7 @@ impl WalletReadSnapshot {
             .filter(|item| item.wallet_id == wallet_id)
             .cloned()
             .collect::<Vec<_>>();
-        items.sort_by_key(|item| std::cmp::Reverse(item.created_at_unix_ms));
+        items.sort_by_key(|item| std::cmp::Reverse(item.created_at));
         page(items, offset, limit, |items, total| {
             StoredAdminWalletTransactionPage { items, total }
         })
@@ -251,7 +253,7 @@ impl WalletReadSnapshot {
             .filter(|item| item.wallet_id == wallet_id)
             .cloned()
             .collect::<Vec<_>>();
-        items.sort_by_key(|item| std::cmp::Reverse(item.created_at_unix_ms));
+        items.sort_by_key(|item| std::cmp::Reverse(item.created_at));
         page(items, offset, limit, |items, total| {
             StoredAdminWalletRefundPage { items, total }
         })
@@ -269,8 +271,8 @@ impl WalletReadSnapshot {
                 query.status.as_deref().is_none_or(|expected| {
                     let effective = if order.status == "pending"
                         && order
-                            .expires_at_unix_secs
-                            .is_some_and(|value| value <= now_unix_secs)
+                            .expires_at
+                            .is_some_and(|value| value <= now_from_unix_secs(now_unix_secs))
                     {
                         "expired"
                     } else {
@@ -284,7 +286,7 @@ impl WalletReadSnapshot {
             })
             .cloned()
             .collect::<Vec<_>>();
-        items.sort_by_key(|item| std::cmp::Reverse(item.created_at_unix_ms));
+        items.sort_by_key(|item| std::cmp::Reverse(item.created_at));
         page(items, query.offset, query.limit, |items, total| {
             StoredAdminPaymentOrderPage { items, total }
         })
@@ -314,7 +316,7 @@ impl WalletReadSnapshot {
             })
             .cloned()
             .collect::<Vec<_>>();
-        items.sort_by_key(|item| std::cmp::Reverse(item.created_at_unix_ms));
+        items.sort_by_key(|item| std::cmp::Reverse(item.created_at));
         page(items, offset, limit, |items, total| {
             StoredAdminPaymentOrderPage { items, total }
         })
@@ -371,8 +373,8 @@ impl WalletReadSnapshot {
                 order.user_id.as_deref() == Some(user_id)
                     && order.status == "pending"
                     && order
-                        .expires_at_unix_secs
-                        .is_some_and(|expires_at| expires_at > now_unix_secs)
+                        .expires_at
+                        .is_some_and(|expires_at| expires_at > now_from_unix_secs(now_unix_secs))
                     && order.gateway_response.as_ref().is_some_and(|response| {
                         response
                             .get("order_kind")
@@ -384,7 +386,7 @@ impl WalletReadSnapshot {
                                 == Some(product_id)
                     })
             })
-            .max_by_key(|order| order.created_at_unix_ms)
+            .max_by_key(|order| order.created_at)
             .cloned()
     }
 
@@ -411,7 +413,7 @@ impl WalletReadSnapshot {
             .filter(|item| payment_method.is_none_or(|value| item.payment_method == value))
             .cloned()
             .collect::<Vec<_>>();
-        items.sort_by_key(|item| std::cmp::Reverse(item.created_at_unix_ms));
+        items.sort_by_key(|item| std::cmp::Reverse(item.created_at));
         page(items, offset, limit, |items, total| {
             StoredAdminPaymentCallbackPage { items, total }
         })
@@ -432,7 +434,7 @@ impl WalletReadSnapshot {
             })
             .cloned()
             .collect::<Vec<_>>();
-        items.sort_by_key(|item| std::cmp::Reverse(item.created_at_unix_ms));
+        items.sort_by_key(|item| std::cmp::Reverse(item.created_at));
         page(items, query.offset, query.limit, |items, total| {
             StoredAdminRedeemCodeBatchPage { items, total }
         })
@@ -461,11 +463,18 @@ impl WalletReadSnapshot {
             })
             .cloned()
             .collect::<Vec<_>>();
-        items.sort_by_key(|item| std::cmp::Reverse(item.created_at_unix_ms));
+        items.sort_by_key(|item| std::cmp::Reverse(item.created_at));
         page(items, query.offset, query.limit, |items, total| {
             StoredAdminRedeemCodePage { items, total }
         })
     }
+}
+
+/// The read-model queries take "now" as epoch seconds because that is what the
+/// repository API receives; comparisons are between instants.
+fn now_from_unix_secs(unix_secs: u64) -> DateTime<Utc> {
+    let seconds = i64::try_from(unix_secs).unwrap_or(i64::MAX);
+    DateTime::<Utc>::from_timestamp(seconds, 0).unwrap_or(DateTime::<Utc>::MAX_UTC)
 }
 
 fn by_id<T>(items: Vec<T>, id: impl Fn(&T) -> &str) -> BTreeMap<String, T> {
@@ -485,6 +494,11 @@ mod tests {
     use super::{
         AdminPaymentOrderListQuery, StoredAdminPaymentOrder, WalletReadSeed, WalletReadSnapshot,
     };
+    use chrono::{DateTime, Utc};
+
+    fn ts(secs: i64) -> DateTime<Utc> {
+        DateTime::<Utc>::from_timestamp(secs, 0).expect("test timestamp should be in range")
+    }
 
     #[test]
     fn payment_orders_expire_at_the_exact_boundary() {
@@ -505,10 +519,10 @@ mod tests {
             gateway_order_id: None,
             gateway_response: None,
             status: "pending".to_string(),
-            created_at_unix_ms: 1,
-            paid_at_unix_secs: None,
-            credited_at_unix_secs: None,
-            expires_at_unix_secs: Some(100),
+            created_at: ts(1),
+            paid_at: None,
+            credited_at: None,
+            expires_at: Some(ts(100)),
         };
         let snapshot = WalletReadSnapshot::new(WalletReadSeed {
             payment_orders: vec![order],

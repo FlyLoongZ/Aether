@@ -238,7 +238,7 @@ impl GlobalModelSnapshot {
         filtered.sort_by(|left, right| {
             left.global_model_name
                 .cmp(&right.global_model_name)
-                .then_with(|| right.created_at_unix_ms.cmp(&left.created_at_unix_ms))
+                .then_with(|| right.created_at.cmp(&left.created_at))
                 .then_with(|| left.id.cmp(&right.id))
         });
         filtered
@@ -343,10 +343,11 @@ fn sort_public_catalog_models(items: &mut [StoredPublicCatalogModel]) {
 
 fn sort_admin_provider_models(items: &mut [StoredAdminProviderModel]) {
     items.sort_by(|left, right| {
+        // `Option<DateTime<Utc>>` orders `None` before `Some`, so comparing the
+        // options directly puts undated rows last in this newest-first sort.
         right
-            .created_at_unix_ms
-            .unwrap_or_default()
-            .cmp(&left.created_at_unix_ms.unwrap_or_default())
+            .created_at
+            .cmp(&left.created_at)
             .then_with(|| left.id.cmp(&right.id))
     });
 }

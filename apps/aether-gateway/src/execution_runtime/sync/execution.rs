@@ -10,7 +10,7 @@ use aether_contracts::{
 };
 use aether_data_contracts::repository::candidates::RequestCandidateStatus;
 use aether_scheduler_core::{
-    execution_error_details, parse_request_candidate_report_context,
+    execution_error_details, parse_request_candidate_report_context, request_candidate_instant,
     SchedulerRequestCandidateStatusUpdate,
 };
 use aether_usage_runtime::{
@@ -332,8 +332,8 @@ async fn record_sync_attempt_forced_terminal_state(
             error_type: Some(error_type.to_string()),
             error_message: Some(error_message.clone()),
             latency_ms: Some(latency_ms),
-            started_at_unix_ms: Some(candidate_started_unix_ms),
-            finished_at_unix_ms: Some(terminal_unix_ms),
+            started_at: Some(request_candidate_instant(candidate_started_unix_ms)),
+            finished_at: Some(request_candidate_instant(terminal_unix_ms)),
         },
     )
     .await;
@@ -572,8 +572,8 @@ fn record_sync_response_started(
                 error_type: None,
                 error_message: None,
                 latency_ms: Some(ttfb_ms),
-                started_at_unix_ms: Some(candidate_started_unix_ms),
-                finished_at_unix_ms: None,
+                started_at: Some(request_candidate_instant(candidate_started_unix_ms)),
+                finished_at: None,
             },
         );
     }
@@ -601,8 +601,8 @@ fn record_sync_execution_active(
                 error_type: None,
                 error_message: None,
                 latency_ms: None,
-                started_at_unix_ms: Some(candidate_started_unix_ms),
-                finished_at_unix_ms: None,
+                started_at: Some(request_candidate_instant(candidate_started_unix_ms)),
+                finished_at: None,
             },
         );
     }
@@ -2068,8 +2068,8 @@ async fn execute_execution_runtime_sync_impl(
                             "provider key concurrency limit reached: {limit}"
                         )),
                         latency_ms: Some(0),
-                        started_at_unix_ms: Some(candidate_started_unix_secs),
-                        finished_at_unix_ms: Some(candidate_started_unix_secs),
+                        started_at: Some(request_candidate_instant(candidate_started_unix_secs)),
+                        finished_at: Some(request_candidate_instant(candidate_started_unix_secs)),
                     },
                 )
                 .await;
@@ -2092,8 +2092,8 @@ async fn execute_execution_runtime_sync_impl(
             error_type: None,
             error_message: None,
             latency_ms: None,
-            started_at_unix_ms: Some(candidate_started_unix_secs),
-            finished_at_unix_ms: None,
+            started_at: Some(request_candidate_instant(candidate_started_unix_secs)),
+            finished_at: None,
         },
     )
     .await;
@@ -2172,8 +2172,12 @@ async fn execute_execution_runtime_sync_impl(
                                     error_type: Some(failure_error_type.to_string()),
                                     error_message: Some(err.message),
                                     latency_ms: Some(failure_latency_ms),
-                                    started_at_unix_ms: Some(candidate_started_unix_secs),
-                                    finished_at_unix_ms: Some(terminal_unix_secs),
+                                    started_at: Some(request_candidate_instant(
+                                        candidate_started_unix_secs,
+                                    )),
+                                    finished_at: Some(request_candidate_instant(
+                                        terminal_unix_secs,
+                                    )),
                                 },
                             )
                             .await;
@@ -2227,8 +2231,10 @@ async fn execute_execution_runtime_sync_impl(
                             error_type: Some("execution_runtime_unavailable".to_string()),
                             error_message: Some(transport_error_message.clone()),
                             latency_ms: Some(elapsed_ms_since(candidate_started_at)),
-                            started_at_unix_ms: Some(candidate_started_unix_secs),
-                            finished_at_unix_ms: Some(terminal_unix_secs),
+                            started_at: Some(request_candidate_instant(
+                                candidate_started_unix_secs,
+                            )),
+                            finished_at: Some(request_candidate_instant(terminal_unix_secs)),
                         },
                     )
                     .await;
@@ -2314,8 +2320,12 @@ async fn execute_execution_runtime_sync_impl(
                                     error_type: Some(failure_error_type.to_string()),
                                     error_message: Some(err.message),
                                     latency_ms: Some(failure_latency_ms),
-                                    started_at_unix_ms: Some(candidate_started_unix_secs),
-                                    finished_at_unix_ms: Some(terminal_unix_secs),
+                                    started_at: Some(request_candidate_instant(
+                                        candidate_started_unix_secs,
+                                    )),
+                                    finished_at: Some(request_candidate_instant(
+                                        terminal_unix_secs,
+                                    )),
                                 },
                             )
                             .await;
@@ -2667,8 +2677,8 @@ async fn execute_execution_runtime_sync_impl(
                 error_type: result_error_type.clone(),
                 error_message: result_error_message.clone(),
                 latency_ms: result_latency_ms,
-                started_at_unix_ms: Some(candidate_started_unix_secs),
-                finished_at_unix_ms: Some(terminal_unix_secs),
+                started_at: Some(request_candidate_instant(candidate_started_unix_secs)),
+                finished_at: Some(request_candidate_instant(terminal_unix_secs)),
             },
         )
         .await;
@@ -2763,8 +2773,8 @@ async fn execute_execution_runtime_sync_impl(
                 error_type: result_error_type.clone(),
                 error_message: result_error_message.clone(),
                 latency_ms: result_latency_ms,
-                started_at_unix_ms: Some(candidate_started_unix_secs),
-                finished_at_unix_ms: Some(terminal_unix_secs),
+                started_at: Some(request_candidate_instant(candidate_started_unix_secs)),
+                finished_at: Some(request_candidate_instant(terminal_unix_secs)),
             },
         )
         .await;
@@ -2801,8 +2811,8 @@ async fn execute_execution_runtime_sync_impl(
             error_type: result_error_type.clone(),
             error_message: result_error_message.clone(),
             latency_ms: result_latency_ms,
-            started_at_unix_ms: Some(candidate_started_unix_secs),
-            finished_at_unix_ms: Some(terminal_unix_secs),
+            started_at: Some(request_candidate_instant(candidate_started_unix_secs)),
+            finished_at: Some(request_candidate_instant(terminal_unix_secs)),
         },
     )
     .await;
@@ -3110,8 +3120,8 @@ async fn execute_sync_via_remote_execution_runtime(
                     error_type: Some("execution_runtime_unavailable".to_string()),
                     error_message: Some(persisted_sync_abort_message(&err).to_string()),
                     latency_ms: Some(elapsed_ms_since(candidate_started_at)),
-                    started_at_unix_ms: Some(candidate_started_unix_secs),
-                    finished_at_unix_ms: Some(terminal_unix_secs),
+                    started_at: Some(request_candidate_instant(candidate_started_unix_secs)),
+                    finished_at: Some(request_candidate_instant(terminal_unix_secs)),
                 },
             )
             .await;
@@ -3134,8 +3144,8 @@ async fn execute_sync_via_remote_execution_runtime(
                     response.status()
                 )),
                 latency_ms: Some(elapsed_ms_since(candidate_started_at)),
-                started_at_unix_ms: Some(candidate_started_unix_secs),
-                finished_at_unix_ms: Some(terminal_unix_secs),
+                started_at: Some(request_candidate_instant(candidate_started_unix_secs)),
+                finished_at: Some(request_candidate_instant(terminal_unix_secs)),
             },
         )
         .await;
@@ -3661,8 +3671,8 @@ mod tests {
                 error_type: None,
                 error_message: None,
                 latency_ms: None,
-                started_at_unix_ms: Some(started_at),
-                finished_at_unix_ms: None,
+                started_at: Some(request_candidate_instant(started_at)),
+                finished_at: None,
             },
         )
         .await;
@@ -3813,8 +3823,8 @@ mod tests {
                 error_type: None,
                 error_message: None,
                 latency_ms: None,
-                started_at_unix_ms: Some(started_at),
-                finished_at_unix_ms: None,
+                started_at: Some(request_candidate_instant(started_at)),
+                finished_at: None,
             },
         )
         .await;
@@ -4001,8 +4011,8 @@ mod tests {
             .expect("candidate should exist");
         assert_eq!(active_candidate.status, RequestCandidateStatus::Streaming);
         assert_eq!(active_candidate.status_code, None);
-        assert!(active_candidate.started_at_unix_ms.is_some());
-        assert!(active_candidate.finished_at_unix_ms.is_none());
+        assert!(active_candidate.started_at.is_some());
+        assert!(active_candidate.finished_at.is_none());
 
         let _ = finish_tx.send(());
         let response = tokio::time::timeout(Duration::from_secs(2), exec)

@@ -15,6 +15,10 @@ use super::{
 use crate::cache::SchedulerAffinityTarget;
 use crate::data::GatewayDataState;
 
+fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
+}
+
 #[test]
 fn usage_aggregate_import_invalid_input_is_projected_to_a_safe_client_message() {
     let error = admin_usage_aggregate_import_error(
@@ -321,14 +325,14 @@ fn cached_usage_counter_health_keeps_pending_fields_fresh() {
     pending_by_kind.insert("api_key".to_string(), 3);
     let pending = UsageCounterPendingHealthSnapshot {
         pending_rows: 3,
-        oldest_pending_created_at_unix_secs: Some(1_050),
+        oldest_pending_created_at: Some(ts(1_050)),
         pending_by_kind: pending_by_kind.clone(),
     };
     let exact = UsageCounterHealthSnapshot {
         pending_rows: 99,
         processed_rows: 42,
-        oldest_pending_created_at_unix_secs: Some(1),
-        latest_processed_at_unix_secs: Some(1_100),
+        oldest_pending_created_at: Some(ts(1)),
+        latest_processed_at: Some(ts(1_100)),
         pending_by_kind: std::collections::BTreeMap::new(),
     };
 
@@ -337,8 +341,8 @@ fn cached_usage_counter_health_keeps_pending_fields_fresh() {
         UsageCounterHealthSnapshot {
             pending_rows: 3,
             processed_rows: 42,
-            oldest_pending_created_at_unix_secs: Some(1_050),
-            latest_processed_at_unix_secs: Some(1_100),
+            oldest_pending_created_at: Some(ts(1_050)),
+            latest_processed_at: Some(ts(1_100)),
             pending_by_kind,
         }
     );
@@ -355,8 +359,8 @@ async fn admin_usage_counter_health_reuses_recent_exact_snapshot() {
         UsageCounterHealthSnapshot {
             pending_rows: 99,
             processed_rows: 42,
-            oldest_pending_created_at_unix_secs: Some(1),
-            latest_processed_at_unix_secs: Some(1_100),
+            oldest_pending_created_at: Some(ts(1)),
+            latest_processed_at: Some(ts(1_100)),
             pending_by_kind: std::collections::BTreeMap::new(),
         },
     ));
@@ -368,9 +372,9 @@ async fn admin_usage_counter_health_reuses_recent_exact_snapshot() {
         .expect("cached health read should succeed");
 
     assert_eq!(snapshot.pending_rows, 0);
-    assert_eq!(snapshot.oldest_pending_created_at_unix_secs, None);
+    assert_eq!(snapshot.oldest_pending_created_at, None);
     assert_eq!(snapshot.processed_rows, 42);
-    assert_eq!(snapshot.latest_processed_at_unix_secs, Some(1_100));
+    assert_eq!(snapshot.latest_processed_at, Some(ts(1_100)));
 }
 
 #[tokio::test]
@@ -383,7 +387,7 @@ async fn admin_usage_counter_health_serves_bounded_stale_exact_snapshot_during_b
         std::time::Instant::now() - USAGE_COUNTER_EXACT_HEALTH_METRICS_TTL - Duration::from_secs(1),
         UsageCounterHealthSnapshot {
             processed_rows: 42,
-            latest_processed_at_unix_secs: Some(1_100),
+            latest_processed_at: Some(ts(1_100)),
             ..UsageCounterHealthSnapshot::default()
         },
     ));
@@ -395,7 +399,7 @@ async fn admin_usage_counter_health_serves_bounded_stale_exact_snapshot_during_b
         .expect("bounded stale health should remain available during retry backoff");
 
     assert_eq!(snapshot.processed_rows, 42);
-    assert_eq!(snapshot.latest_processed_at_unix_secs, Some(1_100));
+    assert_eq!(snapshot.latest_processed_at, Some(ts(1_100)));
 }
 
 #[tokio::test]
@@ -410,7 +414,7 @@ async fn admin_usage_counter_health_rejects_exact_snapshot_past_max_staleness() 
             - Duration::from_secs(1),
         UsageCounterHealthSnapshot {
             processed_rows: 42,
-            latest_processed_at_unix_secs: Some(1_100),
+            latest_processed_at: Some(ts(1_100)),
             ..UsageCounterHealthSnapshot::default()
         },
     ));

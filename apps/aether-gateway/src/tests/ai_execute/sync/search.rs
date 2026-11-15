@@ -34,6 +34,10 @@ where
 use crate::tests::hash_api_key;
 use crate::tests::DEV_FERNET_KEY;
 
+fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
+}
+
 fn auth_snapshot() -> StoredAuthApiKeySnapshot {
     StoredAuthApiKeySnapshot::new(
         "user-search-1".to_string(),
@@ -53,7 +57,7 @@ fn auth_snapshot() -> StoredAuthApiKeySnapshot {
         false,
         Some(60),
         Some(5),
-        Some(4_102_444_800_i64),
+        Some(ts(4_102_444_800)),
         Some(json!(["openai", "codex"])),
         Some(json!(["openai:responses"])),
         None,
@@ -168,7 +172,7 @@ fn key() -> StoredProviderCatalogKey {
         None,
         Some(json!({"openai:search": 1})),
         None,
-        Some(4_102_444_800),
+        Some(ts(4_102_444_800)),
         None,
         None,
     )

@@ -320,7 +320,9 @@ async fn reserve_cost_with_wallet_fallback(
                 request_id: snapshot.admission_event_id.to_string(),
                 subject_id: auth.user_id.clone(),
                 event_token: snapshot.admission_event_id.to_string(),
-                released_at_unix_secs: crate::clock::current_unix_secs(),
+                released_at: crate::clock::instant_from_unix_secs(
+                    crate::clock::current_unix_secs(),
+                ),
             })
             .await
             .map_err(|error| GatewayError::Internal(error.to_string()))?;
@@ -393,10 +395,12 @@ async fn reserve_plan_usage_policy_cost_with_policy(
             request_id: plan.request_id.clone(),
             reservation_token: reservation_token.to_string(),
             subject_id: auth.user_id.clone(),
-            admitted_at_unix_secs,
+            admitted_at: crate::clock::instant_from_unix_secs(admitted_at_unix_secs),
             reserved_cost_units,
-            reservation_expires_at_unix_secs,
-            retain_until_unix_secs,
+            reservation_expires_at: crate::clock::instant_from_unix_secs(
+                reservation_expires_at_unix_secs,
+            ),
+            retain_until: crate::clock::instant_from_unix_secs(retain_until_unix_secs),
             windows: runtime_rules
                 .iter()
                 .map(|rule| rule.window.clone())
@@ -451,7 +455,7 @@ pub(crate) async fn release_plan_usage_policy_cost(
     decision: &GatewayControlDecision,
     plan: &aether_contracts::ExecutionPlan,
     reservation_token: &str,
-    finalized_at_unix_secs: u64,
+    finalized_at: u64,
 ) -> Result<(), GatewayError> {
     let Some(auth) = decision
         .auth_context
@@ -470,7 +474,7 @@ pub(crate) async fn release_plan_usage_policy_cost(
             plan.request_id.as_str(),
             auth.user_id.as_str(),
             reservation_token,
-            finalized_at_unix_secs,
+            finalized_at,
         ))
         .await
         .map_err(|error| GatewayError::Internal(error.to_string()))?;
@@ -481,7 +485,7 @@ fn build_usage_policy_cost_release_input(
     request_id: &str,
     subject_id: &str,
     reservation_token: &str,
-    finalized_at_unix_secs: u64,
+    finalized_at: u64,
 ) -> ReconcileUsagePolicyCostInput {
     ReconcileUsagePolicyCostInput {
         request_id: request_id.to_string(),
@@ -489,7 +493,7 @@ fn build_usage_policy_cost_release_input(
         reservation_token: reservation_token.to_string(),
         actual_cost_units: 0,
         terminal_state: UsagePolicyCostReservationState::Released,
-        finalized_at_unix_secs,
+        finalized_at: crate::clock::instant_from_unix_secs(finalized_at),
     }
 }
 
@@ -704,8 +708,8 @@ async fn check_and_acquire_compiled_plan_usage_policy(
                 request_id: event_id.to_string(),
                 subject_id: subject_id.to_string(),
                 event_token: event_id.to_string(),
-                admitted_at_unix_secs: now_unix_secs,
-                retain_until_unix_secs,
+                admitted_at: crate::clock::instant_from_unix_secs(now_unix_secs),
+                retain_until: crate::clock::instant_from_unix_secs(retain_until_unix_secs),
                 windows: durable_rules
                     .iter()
                     .map(|rule| rule.window.clone())
@@ -918,6 +922,13 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    /// Fixtures spell instants as epoch seconds because that is how they read as
+    /// data; the fields they build hold real instants.
+    fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+        chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0)
+            .expect("test timestamp should be in range")
+    }
+
     fn fallback_test_state(enabled: bool, balance: f64) -> AppState {
         use aether_data_contracts::repository::billing::StoredBillingModelContext;
         use aether_data_contracts::repository::wallet::StoredWalletSnapshot;
@@ -938,7 +949,7 @@ mod tests {
             0.0,
             0.0,
             0.0,
-            100,
+            ts(100),
         )
         .unwrap();
         let mut preferences = crate::GatewayUserPreferenceView::default_for_user("user-1");
@@ -1204,10 +1215,10 @@ mod tests {
             request_id: "request-cost".into(),
             subject_id: "user-1".into(),
             reservation_token: reservation.token().into(),
-            admitted_at_unix_secs: 2_000,
+            admitted_at: crate::clock::instant_from_unix_secs(2_000),
             reserved_cost_units: 5_000_000,
-            reservation_expires_at_unix_secs: 88_400,
-            retain_until_unix_secs: 32 * 86_400 + 2_000,
+            reservation_expires_at: crate::clock::instant_from_unix_secs(88_400),
+            retain_until: crate::clock::instant_from_unix_secs(32 * 86_400 + 2_000),
             windows: vec![rule.window],
         };
         assert!(matches!(
@@ -1287,11 +1298,11 @@ mod tests {
             plan_id: "plan-1".to_string(),
             payment_order_id: "order-1".to_string(),
             status: "active".to_string(),
-            starts_at_unix_secs: 1_000,
-            expires_at_unix_secs: 10_000,
+            starts_at: ts(1_000),
+            expires_at: ts(10_000),
             entitlements_snapshot: snapshot,
-            created_at_unix_secs: 1_000,
-            updated_at_unix_secs: 1_000,
+            created_at: ts(1_000),
+            updated_at: ts(1_000),
         }
     }
 
@@ -1532,7 +1543,10 @@ mod tests {
             input.terminal_state,
             UsagePolicyCostReservationState::Released
         );
-        assert_eq!(input.finalized_at_unix_secs, 12_345);
+        assert_eq!(
+            input.finalized_at,
+            crate::clock::instant_from_unix_secs(12_345)
+        );
         input.validate().expect("release input should validate");
     }
 }

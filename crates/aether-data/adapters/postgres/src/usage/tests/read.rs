@@ -1,13 +1,66 @@
 use super::*;
 
+/// The readers hand the contract `timestamptz` columns instead of epoch
+/// integers, so the three instants arrive typed and no alias has to promise a
+/// unit it does not carry.
 #[test]
-fn usage_sql_does_not_require_updated_at_column() {
-    assert!(!super::super::FIND_BY_REQUEST_ID_SQL.contains("COALESCE(updated_at, created_at)"));
-    assert!(!super::super::LIST_USAGE_AUDITS_PREFIX.contains("COALESCE(updated_at, created_at)"));
-    assert!(!super::super::UPSERT_SQL.contains("\n  updated_at\n"));
-    assert!(!super::super::UPSERT_SQL.contains("updated_at = CASE"));
+fn usage_reads_project_stored_instants_directly() {
+    for sql in [
+        super::super::FIND_BY_REQUEST_ID_SQL,
+        super::super::FIND_BY_ID_SQL,
+        super::super::LIST_USAGE_AUDITS_PREFIX,
+        super::super::LIST_RECENT_USAGE_AUDITS_PREFIX,
+    ] {
+        assert!(
+            sql.contains("\"usage\".created_at,"),
+            "readers must project the created_at column"
+        );
+        assert!(
+            sql.contains("\"usage\".updated_at,"),
+            "readers must project the stored revision column"
+        );
+        assert!(
+            !sql.contains("created_at_unix_ms"),
+            "no reader may alias epoch seconds as milliseconds"
+        );
+        assert!(
+            !sql.contains("CAST(EXTRACT(EPOCH FROM"),
+            "no reader may still flatten an instant back to epoch seconds"
+        );
+    }
 }
 
+/// The revision stamp is `usage.updated_at`. The writers dual-write the legacy
+/// seconds mirror from the same instant parameter — no new bind, no
+/// renumbering — and the guarded conflict branch advances both together with the
+/// same `created_at` floor that keeps a retried older event from pulling the
+/// revision back.
+/// `usage.updated_at` is the only revision stamp: the legacy seconds mirror
+/// column was dropped, so no writer may mention it and no instant may be
+/// flattened back into epoch numbers.
+#[test]
+fn usage_writers_keep_only_the_instant_revision_stamp() {
+    for sql in [
+        super::super::UPSERT_SQL,
+        super::super::UPSERT_FIRST_BYTE_SQL,
+    ] {
+        assert!(
+            !sql.contains("updated_at_unix_secs"),
+            "the retired seconds mirror must not be written"
+        );
+        assert!(
+            !sql.contains("TO_TIMESTAMP($"),
+            "instants are bound as timestamptz, not rescaled from numbers"
+        );
+    }
+    assert!(super::super::UPSERT_SQL
+        .contains("GREATEST(\"usage\".updated_at, EXCLUDED.updated_at, \"usage\".created_at)"));
+    assert!(super::super::UPSERT_FIRST_BYTE_SQL
+        .contains("EXCLUDED.updated_at >= COALESCE(\"usage\".updated_at, \"usage\".created_at)"));
+}
+
+/// The settlement timestamp stays a separate field so a caller can still tell a
+/// lifecycle revision from a settlement finalization.
 #[test]
 fn usage_sql_preserves_nonzero_lifecycle_updated_revision() {
     for sql in [
@@ -16,12 +69,39 @@ fn usage_sql_preserves_nonzero_lifecycle_updated_revision() {
         super::super::LIST_USAGE_AUDITS_PREFIX,
         super::super::LIST_RECENT_USAGE_AUDITS_PREFIX,
     ] {
-        assert!(sql.contains("COALESCE(\n    NULLIF(\"usage\".updated_at_unix_secs, 0),"));
-        assert!(sql.contains(
-            "CAST(EXTRACT(EPOCH FROM usage_settlement_snapshots.finalized_at) AS BIGINT)"
-        ));
+        assert!(sql.contains("usage_settlement_snapshots.finalized_at"));
         assert!(!sql.contains("\"usage\".finalized_at"));
     }
+}
+
+/// `decode_usage_settled_cost_row` reads `first_finalized_at` / `last_finalized_at`
+/// as instants. The pre-aggregated stats tables still store those two bounds as
+/// epoch seconds, so every query that feeds the decoder must convert them instead
+/// of aliasing the seconds column under the name the decoder no longer reads.
+///
+/// This is a text assertion on the adapter source because the aggregate queries
+/// are inline `sqlx::query` strings rather than constants. It caught a real
+/// runtime `ColumnNotFound` after the read model moved to instants.
+#[test]
+fn settled_cost_aggregates_project_the_columns_the_decoder_reads() {
+    let source = include_str!("../mod.rs");
+    assert!(
+        !source.contains("AS first_finalized_at_unix_secs"),
+        "the decoder no longer reads this alias; convert the value instead"
+    );
+    assert!(
+        !source.contains("AS last_finalized_at_unix_secs"),
+        "the decoder no longer reads this alias; convert the value instead"
+    );
+    assert_eq!(
+        source
+            .matches(
+                "to_timestamp(MIN(settled_first_finalized_at_unix_secs)) AS first_finalized_at,"
+            )
+            .count(),
+        4,
+        "every stats aggregate (user / daily / hourly / hourly-user) needs the conversion"
+    );
 }
 
 #[test]
@@ -277,7 +357,7 @@ fn usage_sql_qualifies_shared_usage_columns_for_single_record_fetches() {
         assert!(!sql.contains("\"usage\".billing_status"));
         assert!(sql
             .contains("CAST(usage_settlement_snapshots.output_price_per_1m AS DOUBLE PRECISION)"));
-        assert!(sql.contains("EXTRACT(EPOCH FROM \"usage\".created_at)"));
+        assert!(sql.contains("\"usage\".created_at,"));
         assert!(sql.contains("usage_settlement_snapshots.finalized_at"));
         assert!(!sql.contains("CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT)"));
         assert!(!sql.contains("CAST(output_price_per_1m AS DOUBLE PRECISION)"));

@@ -5,6 +5,11 @@ use aether_data_contracts::repository::routing_profiles::{
 };
 use aether_data_memory::routing_profiles::InMemoryRoutingGroupRepository;
 
+fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0)
+        .expect("test fixture epoch seconds should be a valid instant")
+}
+
 #[tokio::test]
 async fn users_me_api_key_routing_selection_round_trips_and_cannot_bypass_visibility() {
     let groups = Arc::new(InMemoryRoutingGroupRepository::default());
@@ -23,9 +28,8 @@ async fn users_me_api_key_routing_selection_round_trips_and_cannot_bypass_visibi
                 sort_order: 0,
                 config_json: json!({"user_visible": visible}),
                 version: 1,
-                created_at: 1,
-                updated_at: 1,
-                published_at: None,
+                created_at: ts(1),
+                updated_at: ts(1),
             })
             .await
             .unwrap();

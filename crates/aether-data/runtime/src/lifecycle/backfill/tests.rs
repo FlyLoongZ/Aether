@@ -249,7 +249,8 @@ fn pending_backfills_from_applied_returns_all_versions_when_none_applied() {
             20260722140744,
             20261102010000,
             20261118000000,
-            20261118000100
+            20261118000100,
+            20261121000000
         ]
     );
 }
@@ -274,7 +275,8 @@ fn pending_backfills_from_applied_skips_versions_already_applied() {
             20260722140744,
             20261102010000,
             20261118000000,
-            20261118000100
+            20261118000100,
+            20261121000000
         ]
     );
 }
@@ -449,7 +451,7 @@ async fn run_backfills_rebuilds_stats_and_records_execution() {
     let pending_before = pending_backfills(&pool)
         .await
         .expect("pending backfills should load");
-    assert_eq!(pending_before.len(), 10);
+    assert_eq!(pending_before.len(), 11);
     assert_eq!(pending_before[0].version, 20260422110000);
     assert_eq!(pending_before[1].version, 20260422120000);
     assert_eq!(pending_before[2].version, 20260504120000);
@@ -460,6 +462,7 @@ async fn run_backfills_rebuilds_stats_and_records_execution() {
     assert_eq!(pending_before[7].version, 20261102010000);
     assert_eq!(pending_before[8].version, 20261118000000);
     assert_eq!(pending_before[9].version, 20261118000100);
+    assert_eq!(pending_before[10].version, 20261121000000);
 
     run_backfills(&pool)
         .await
@@ -487,7 +490,8 @@ async fn run_backfills_rebuilds_stats_and_records_execution() {
             20260722140744,
             20261102010000,
             20261118000000,
-            20261118000100
+            20261118000100,
+            20261121000000
         ]
     );
 
@@ -538,9 +542,9 @@ async fn run_backfills_rebuilds_stats_and_records_execution() {
         )
     );
 
-    let expected_finalized_unix_secs = chrono::DateTime::parse_from_rfc3339("2024-05-06T07:18:09Z")
+    let expected_finalized_at = chrono::DateTime::parse_from_rfc3339("2024-05-06T07:18:09Z")
         .expect("expected finalized timestamp should parse")
-        .timestamp();
+        .with_timezone(&chrono::Utc);
 
     let hourly_requests: i64 =
         query_scalar("SELECT COALESCE(SUM(total_requests), 0)::BIGINT FROM public.stats_hourly")
@@ -779,25 +783,22 @@ async fn run_backfills_rebuilds_stats_and_records_execution() {
     .expect("daily settled cache read tokens should load");
     assert_eq!(daily_settled_cache_read_tokens, 20);
 
-    let daily_settled_first_finalized_at: Option<i64> =
-        query_scalar("SELECT MIN(settled_first_finalized_at_unix_secs) FROM public.stats_daily")
+    let daily_settled_first_finalized_at: Option<chrono::DateTime<chrono::Utc>> =
+        query_scalar("SELECT MIN(settled_first_finalized_at) FROM public.stats_daily")
             .fetch_one(&pool)
             .await
             .expect("daily settled first finalized timestamp should load");
     assert_eq!(
         daily_settled_first_finalized_at,
-        Some(expected_finalized_unix_secs)
+        Some(expected_finalized_at)
     );
 
-    let daily_settled_last_finalized_at: Option<i64> =
-        query_scalar("SELECT MAX(settled_last_finalized_at_unix_secs) FROM public.stats_daily")
+    let daily_settled_last_finalized_at: Option<chrono::DateTime<chrono::Utc>> =
+        query_scalar("SELECT MAX(settled_last_finalized_at) FROM public.stats_daily")
             .fetch_one(&pool)
             .await
             .expect("daily settled last finalized timestamp should load");
-    assert_eq!(
-        daily_settled_last_finalized_at,
-        Some(expected_finalized_unix_secs)
-    );
+    assert_eq!(daily_settled_last_finalized_at, Some(expected_finalized_at));
 
     let hourly_settled_total_cost: f64 = query_scalar(
         "SELECT COALESCE(SUM(settled_total_cost), 0)::DOUBLE PRECISION FROM public.stats_hourly",
@@ -847,24 +848,24 @@ async fn run_backfills_rebuilds_stats_and_records_execution() {
     .expect("hourly settled cache read tokens should load");
     assert_eq!(hourly_settled_cache_read_tokens, 20);
 
-    let hourly_settled_first_finalized_at: Option<i64> =
-        query_scalar("SELECT MIN(settled_first_finalized_at_unix_secs) FROM public.stats_hourly")
+    let hourly_settled_first_finalized_at: Option<chrono::DateTime<chrono::Utc>> =
+        query_scalar("SELECT MIN(settled_first_finalized_at) FROM public.stats_hourly")
             .fetch_one(&pool)
             .await
             .expect("hourly settled first finalized timestamp should load");
     assert_eq!(
         hourly_settled_first_finalized_at,
-        Some(expected_finalized_unix_secs)
+        Some(expected_finalized_at)
     );
 
-    let hourly_settled_last_finalized_at: Option<i64> =
-        query_scalar("SELECT MAX(settled_last_finalized_at_unix_secs) FROM public.stats_hourly")
+    let hourly_settled_last_finalized_at: Option<chrono::DateTime<chrono::Utc>> =
+        query_scalar("SELECT MAX(settled_last_finalized_at) FROM public.stats_hourly")
             .fetch_one(&pool)
             .await
             .expect("hourly settled last finalized timestamp should load");
     assert_eq!(
         hourly_settled_last_finalized_at,
-        Some(expected_finalized_unix_secs)
+        Some(expected_finalized_at)
     );
 
     let daily_model_provider_requests: i64 = query_scalar(
@@ -966,26 +967,24 @@ ORDER BY total_tokens
     .expect("user daily settled cache read tokens should load");
     assert_eq!(user_daily_settled_cache_read_tokens, 20);
 
-    let user_daily_settled_first_finalized_at: Option<i64> = query_scalar(
-        "SELECT MIN(settled_first_finalized_at_unix_secs) FROM public.stats_user_daily",
-    )
-    .fetch_one(&pool)
-    .await
-    .expect("user daily settled first finalized timestamp should load");
+    let user_daily_settled_first_finalized_at: Option<chrono::DateTime<chrono::Utc>> =
+        query_scalar("SELECT MIN(settled_first_finalized_at) FROM public.stats_user_daily")
+            .fetch_one(&pool)
+            .await
+            .expect("user daily settled first finalized timestamp should load");
     assert_eq!(
         user_daily_settled_first_finalized_at,
-        Some(expected_finalized_unix_secs)
+        Some(expected_finalized_at)
     );
 
-    let user_daily_settled_last_finalized_at: Option<i64> = query_scalar(
-        "SELECT MAX(settled_last_finalized_at_unix_secs) FROM public.stats_user_daily",
-    )
-    .fetch_one(&pool)
-    .await
-    .expect("user daily settled last finalized timestamp should load");
+    let user_daily_settled_last_finalized_at: Option<chrono::DateTime<chrono::Utc>> =
+        query_scalar("SELECT MAX(settled_last_finalized_at) FROM public.stats_user_daily")
+            .fetch_one(&pool)
+            .await
+            .expect("user daily settled last finalized timestamp should load");
     assert_eq!(
         user_daily_settled_last_finalized_at,
-        Some(expected_finalized_unix_secs)
+        Some(expected_finalized_at)
     );
 
     let hourly_user_settled_total_cost: f64 = query_scalar(
@@ -1036,26 +1035,24 @@ ORDER BY total_tokens
     .expect("hourly user settled cache read tokens should load");
     assert_eq!(hourly_user_settled_cache_read_tokens, 20);
 
-    let hourly_user_settled_first_finalized_at: Option<i64> = query_scalar(
-        "SELECT MIN(settled_first_finalized_at_unix_secs) FROM public.stats_hourly_user",
-    )
-    .fetch_one(&pool)
-    .await
-    .expect("hourly user settled first finalized timestamp should load");
+    let hourly_user_settled_first_finalized_at: Option<chrono::DateTime<chrono::Utc>> =
+        query_scalar("SELECT MIN(settled_first_finalized_at) FROM public.stats_hourly_user")
+            .fetch_one(&pool)
+            .await
+            .expect("hourly user settled first finalized timestamp should load");
     assert_eq!(
         hourly_user_settled_first_finalized_at,
-        Some(expected_finalized_unix_secs)
+        Some(expected_finalized_at)
     );
 
-    let hourly_user_settled_last_finalized_at: Option<i64> = query_scalar(
-        "SELECT MAX(settled_last_finalized_at_unix_secs) FROM public.stats_hourly_user",
-    )
-    .fetch_one(&pool)
-    .await
-    .expect("hourly user settled last finalized timestamp should load");
+    let hourly_user_settled_last_finalized_at: Option<chrono::DateTime<chrono::Utc>> =
+        query_scalar("SELECT MAX(settled_last_finalized_at) FROM public.stats_hourly_user")
+            .fetch_one(&pool)
+            .await
+            .expect("hourly user settled last finalized timestamp should load");
     assert_eq!(
         hourly_user_settled_last_finalized_at,
-        Some(expected_finalized_unix_secs)
+        Some(expected_finalized_at)
     );
 
     let daily_cost_savings_cache_read_tokens: i64 = query_scalar(
@@ -1161,7 +1158,7 @@ ORDER BY total_tokens
         .fetch_one(&pool)
         .await
         .expect("backfill count should load");
-    assert_eq!(applied_count, 10);
+    assert_eq!(applied_count, 11);
 }
 
 #[tokio::test]

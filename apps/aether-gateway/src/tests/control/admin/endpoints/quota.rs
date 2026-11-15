@@ -25,6 +25,10 @@ use super::super::super::{
 use crate::data::GatewayDataState;
 use crate::tests::DEV_FERNET_KEY;
 
+fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
+}
+
 fn open_provider_catalog_credential_for_test(
     key: &StoredProviderCatalogKey,
     field: &str,
@@ -396,7 +400,7 @@ async fn gateway_codex_quota_refresh_persists_after_automatic_oauth_token_refres
         "expired-codex-access-token",
     );
     key.auth_type = "oauth".to_string();
-    key.expires_at_unix_secs = Some(1);
+    key.expires_at = Some(ts(1));
     key.encrypted_auth_config = Some(
         encrypt_python_fernet_plaintext(
             DEV_FERNET_KEY,
@@ -635,7 +639,7 @@ async fn gateway_codex_reset_credit_retries_until_same_window_usage_drop_is_auth
         "codex-reset-access-token",
     );
     key.auth_type = "oauth".to_string();
-    key.expires_at_unix_secs = Some(4_102_444_800);
+    key.expires_at = Some(ts(4_102_444_800));
     key.encrypted_auth_config = Some(
         encrypt_python_fernet_plaintext(
             DEV_FERNET_KEY,
@@ -849,7 +853,7 @@ async fn gateway_marks_codex_quota_exhausted_when_wham_usage_returns_payment_req
         .await
         .expect("keys should read");
     assert_eq!(reloaded.len(), 1);
-    assert_eq!(reloaded[0].oauth_invalid_at_unix_secs, None);
+    assert_eq!(reloaded[0].oauth_invalid_at, None);
     assert_eq!(reloaded[0].oauth_invalid_reason, None);
     assert_eq!(
         reloaded[0]
@@ -924,8 +928,8 @@ async fn gateway_auto_removes_codex_key_when_quota_proves_oauth_invalid() {
         "stale-access-token",
     );
     key.auth_type = "oauth".to_string();
-    key.expires_at_unix_secs = Some(4_102_444_800);
-    key.oauth_invalid_at_unix_secs = Some(1);
+    key.expires_at = Some(ts(4_102_444_800));
+    key.oauth_invalid_at = Some(ts(1));
     key.oauth_invalid_reason = Some(
         "[REFRESH_FAILED] Token 续期失败 (401): refresh_token 无效、已过期或已撤销，请重新登录授权"
             .to_string(),
@@ -1607,7 +1611,7 @@ async fn gateway_auto_removes_kiro_quota_refresh_after_terminal_oauth_refresh_fa
         None,
     )
     .expect("key transport should build");
-    key.expires_at_unix_secs = Some(1);
+    key.expires_at = Some(ts(1));
 
     let mut provider = StoredProviderCatalogProvider::new(
         "provider-kiro-auto-remove".to_string(),

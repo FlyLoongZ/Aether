@@ -123,6 +123,10 @@ pub(crate) fn spawn_fixed_provider_reconciliation_task(
 
 #[cfg(test)]
 mod tests {
+    fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+        chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
+    }
+
     use std::sync::Arc;
 
     use aether_data_contracts::repository::provider_catalog::{
@@ -208,7 +212,7 @@ mod tests {
             Some(json!({"url": "http://proxy.internal:8080"})),
         )
         .expect("endpoint transport should build");
-        responses.updated_at_unix_secs = Some(100);
+        responses.updated_at = Some(ts(100));
 
         let mut live = StoredProviderCatalogEndpoint::new(
             "endpoint-codex-live".to_string(),
@@ -230,7 +234,7 @@ mod tests {
             Some(json!({"url": "http://voice-proxy.internal:8080"})),
         )
         .expect("Live endpoint transport should build");
-        live.updated_at_unix_secs = Some(100);
+        live.updated_at = Some(ts(100));
 
         let mut key = StoredProviderCatalogKey::new(
             "key-codex".to_string(),

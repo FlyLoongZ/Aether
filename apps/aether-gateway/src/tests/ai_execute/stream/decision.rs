@@ -2068,8 +2068,8 @@ async fn gateway_retries_next_local_openai_chat_stream_candidate_after_retryable
     );
     assert_eq!(success_candidate.status, RequestCandidateStatus::Success);
     assert_eq!(success_candidate.status_code, Some(200));
-    assert!(success_candidate.started_at_unix_ms.is_some());
-    assert!(success_candidate.finished_at_unix_ms.is_some());
+    assert!(success_candidate.started_at.is_some());
+    assert!(success_candidate.finished_at.is_some());
 
     tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     assert!(

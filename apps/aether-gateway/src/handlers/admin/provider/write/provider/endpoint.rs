@@ -1,3 +1,11 @@
+/// The instant form of the caller's injected `now`.
+fn now_instant(now_unix_secs: u64) -> chrono::DateTime<chrono::Utc> {
+    i64::try_from(now_unix_secs)
+        .ok()
+        .and_then(|secs| chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0))
+        .unwrap_or_else(chrono::Utc::now)
+}
+
 use crate::api::ai::{admin_default_body_rules_for_signature, admin_endpoint_signature_parts};
 use crate::handlers::public::normalize_admin_base_url;
 use aether_data_contracts::repository::provider_catalog::{
@@ -77,7 +85,10 @@ pub(crate) fn build_admin_fixed_provider_endpoint_record(
         defaults.is_active,
     )
     .map_err(|err| err.to_string())?
-    .with_timestamps(Some(now_unix_secs), Some(now_unix_secs))
+    .with_timestamps(
+        Some(now_instant(now_unix_secs)),
+        Some(now_instant(now_unix_secs)),
+    )
     .with_transport_fields(
         defaults.base_url,
         defaults.header_rules,

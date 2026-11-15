@@ -1,4 +1,5 @@
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 use futures_util::TryStreamExt;
 use sqlx::{postgres::PgRow, PgPool, Row};
 
@@ -15,6 +16,11 @@ impl<T> SqlxResultExt<T> for Result<T, sqlx::Error> {
     }
 }
 
+// The five instant columns (`created_at` / `updated_at` on the group, plus the
+// binding and version timestamps) are projected as `timestamptz` and decoded
+// into `DateTime<Utc>` directly. Do not
+// reintroduce `CAST(EXTRACT(EPOCH FROM ..) AS BIGINT)` here: the unit would move
+// into the column alias and silently truncate to whole seconds.
 const ROUTING_GROUP_SELECT: &str = r#"
 SELECT
   id,
@@ -26,8 +32,7 @@ SELECT
   config_json,
   version,
   created_at,
-  updated_at,
-  published_at
+  updated_at
 FROM routing_groups
 "#;
 
@@ -184,9 +189,9 @@ impl RoutingGroupWriteRepository for PostgresRoutingGroupRepository {
             r#"
 INSERT INTO routing_groups (
   id, name, description, enabled, is_system_default, sort_order, config_json,
-  version, created_at, updated_at, published_at
+  version, created_at, updated_at
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 "#,
         )
         .bind(&group.id)
@@ -199,7 +204,6 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
         .bind(group.version)
         .bind(group.created_at)
         .bind(group.updated_at)
-        .bind(group.published_at)
         .execute(&mut *tx)
         .await
         .map_postgres_err()?;
@@ -247,8 +251,7 @@ SET name = $2,
     sort_order = $6,
     config_json = $7,
     version = $8,
-    updated_at = $9,
-    published_at = $10
+    updated_at = $9
 WHERE id = $1
 "#,
         )
@@ -261,7 +264,6 @@ WHERE id = $1
         .bind(&group.config_json)
         .bind(group.version)
         .bind(group.updated_at)
-        .bind(group.published_at)
         .execute(&mut *tx)
         .await
         .map_postgres_err()?;
@@ -451,10 +453,16 @@ fn map_group_row(row: &PgRow) -> Result<StoredRoutingGroup, DataLayerError> {
         is_system_default: row.try_get("is_system_default").map_postgres_err()?,
         sort_order: row.try_get("sort_order").map_postgres_err()?,
         config_json: row.try_get("config_json").map_postgres_err()?,
+        // Revision number, deliberately not an instant.
         version: row.try_get("version").map_postgres_err()?,
-        created_at: row.try_get("created_at").map_postgres_err()?,
-        updated_at: row.try_get("updated_at").map_postgres_err()?,
-        published_at: row.try_get("published_at").map_postgres_err()?,
+        created_at: row
+            .try_get::<DateTime<Utc>, _>("created_at")
+            .map_postgres_err()?,
+        updated_at: row
+            .try_get::<DateTime<Utc>, _>("updated_at")
+            .map_postgres_err()?,
+        // `NULL` stays `None` ("never published"); it must never be filled with
+        // an epoch value or the published check flips.
     })
 }
 
@@ -468,8 +476,12 @@ fn map_binding_row(row: &PgRow) -> Result<StoredRoutingGroupBinding, DataLayerEr
         subject_id: row.try_get("subject_id").map_postgres_err()?,
         is_default: row.try_get("is_default").map_postgres_err()?,
         allow_explicit_select: row.try_get("allow_explicit_select").map_postgres_err()?,
-        created_at: row.try_get("created_at").map_postgres_err()?,
-        updated_at: row.try_get("updated_at").map_postgres_err()?,
+        created_at: row
+            .try_get::<DateTime<Utc>, _>("created_at")
+            .map_postgres_err()?,
+        updated_at: row
+            .try_get::<DateTime<Utc>, _>("updated_at")
+            .map_postgres_err()?,
     })
 }
 
@@ -479,7 +491,9 @@ fn map_version_row(row: &PgRow) -> Result<StoredRoutingGroupVersion, DataLayerEr
         group_id: row.try_get("group_id").map_postgres_err()?,
         version: row.try_get("version").map_postgres_err()?,
         config_json: row.try_get("config_json").map_postgres_err()?,
-        created_at: row.try_get("created_at").map_postgres_err()?,
+        created_at: row
+            .try_get::<DateTime<Utc>, _>("created_at")
+            .map_postgres_err()?,
         created_by: row.try_get("created_by").map_postgres_err()?,
     })
 }

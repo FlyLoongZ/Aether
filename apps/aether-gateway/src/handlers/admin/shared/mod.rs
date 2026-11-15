@@ -18,5 +18,5 @@ pub(crate) use crate::handlers::shared::{
     normalize_json_array, normalize_json_object, normalize_string_list,
     parse_catalog_auth_config_json, provider_catalog_key_supports_format,
     provider_key_health_summary_at, provider_key_status_snapshot_payload, query_param_bool,
-    query_param_optional_bool, query_param_value, unix_secs_to_rfc3339,
+    query_param_optional_bool, query_param_value,
 };

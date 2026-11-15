@@ -480,7 +480,7 @@ impl<'a> AdminAppState<'a> {
         total_consumed: f64,
         total_refunded: f64,
         total_adjusted: f64,
-        updated_at_unix_secs: Option<u64>,
+        updated_at: Option<u64>,
     ) -> Result<Option<aether_data_contracts::repository::wallet::StoredWalletSnapshot>, GatewayError>
     {
         self.app
@@ -495,7 +495,7 @@ impl<'a> AdminAppState<'a> {
                 total_consumed,
                 total_refunded,
                 total_adjusted,
-                updated_at_unix_secs,
+                updated_at,
             )
             .await
     }
@@ -513,7 +513,7 @@ impl<'a> AdminAppState<'a> {
         total_consumed: f64,
         total_refunded: f64,
         total_adjusted: f64,
-        updated_at_unix_secs: Option<u64>,
+        updated_at: Option<u64>,
     ) -> Result<Option<aether_data_contracts::repository::wallet::StoredWalletSnapshot>, GatewayError>
     {
         self.app
@@ -528,7 +528,7 @@ impl<'a> AdminAppState<'a> {
                 total_consumed,
                 total_refunded,
                 total_adjusted,
-                updated_at_unix_secs,
+                updated_at,
             )
             .await
     }

@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 
 use crate::repository::provider_catalog::{
     StoredProviderCatalogEndpoint, StoredProviderCatalogKey, StoredProviderCatalogProvider,
@@ -182,10 +183,10 @@ impl RequestCandidateStatus {
         }
     }
 
-    pub fn is_attempted(self, started_at_unix_ms: Option<u64>) -> bool {
+    pub fn is_attempted(self, started_at: Option<DateTime<Utc>>) -> bool {
         match self {
             Self::Available | Self::Unused | Self::Skipped => false,
-            Self::Pending => started_at_unix_ms.is_some(),
+            Self::Pending => started_at.is_some(),
             Self::Streaming | Self::Success | Self::Failed | Self::Cancelled => true,
         }
     }
@@ -214,9 +215,9 @@ pub struct StoredRequestCandidate {
     pub concurrent_requests: Option<u32>,
     pub extra_data: Option<serde_json::Value>,
     pub required_capabilities: Option<serde_json::Value>,
-    pub created_at_unix_ms: u64,
-    pub started_at_unix_ms: Option<u64>,
-    pub finished_at_unix_ms: Option<u64>,
+    pub created_at: DateTime<Utc>,
+    pub started_at: Option<DateTime<Utc>>,
+    pub finished_at: Option<DateTime<Utc>>,
 }
 
 impl StoredRequestCandidate {
@@ -244,9 +245,9 @@ impl StoredRequestCandidate {
             concurrent_requests: self.concurrent_requests,
             extra_data: None,
             required_capabilities: None,
-            created_at_unix_ms: self.created_at_unix_ms,
-            started_at_unix_ms: self.started_at_unix_ms,
-            finished_at_unix_ms: self.finished_at_unix_ms,
+            created_at: self.created_at,
+            started_at: self.started_at,
+            finished_at: self.finished_at,
         }
     }
 
@@ -299,9 +300,9 @@ impl StoredRequestCandidate {
         concurrent_requests: Option<i32>,
         extra_data: Option<serde_json::Value>,
         required_capabilities: Option<serde_json::Value>,
-        created_at_unix_ms: i64,
-        started_at_unix_ms: Option<i64>,
-        finished_at_unix_ms: Option<i64>,
+        created_at: DateTime<Utc>,
+        started_at: Option<DateTime<Utc>>,
+        finished_at: Option<DateTime<Utc>>,
     ) -> Result<Self, crate::DataLayerError> {
         let candidate_index = u32::try_from(candidate_index).map_err(|_| {
             crate::DataLayerError::UnexpectedValue(format!(
@@ -340,29 +341,6 @@ impl StoredRequestCandidate {
                 })
             })
             .transpose()?;
-        let created_at_unix_ms = u64::try_from(created_at_unix_ms).map_err(|_| {
-            crate::DataLayerError::UnexpectedValue(format!(
-                "invalid request_candidates.created_at_unix_ms: {created_at_unix_ms}"
-            ))
-        })?;
-        let started_at_unix_ms = started_at_unix_ms
-            .map(|value| {
-                u64::try_from(value).map_err(|_| {
-                    crate::DataLayerError::UnexpectedValue(format!(
-                        "invalid request_candidates.started_at_unix_ms: {value}"
-                    ))
-                })
-            })
-            .transpose()?;
-        let finished_at_unix_ms = finished_at_unix_ms
-            .map(|value| {
-                u64::try_from(value).map_err(|_| {
-                    crate::DataLayerError::UnexpectedValue(format!(
-                        "invalid request_candidates.finished_at_unix_ms: {value}"
-                    ))
-                })
-            })
-            .transpose()?;
 
         let mut candidate = Self {
             id,
@@ -386,9 +364,9 @@ impl StoredRequestCandidate {
             concurrent_requests,
             extra_data,
             required_capabilities,
-            created_at_unix_ms,
-            started_at_unix_ms,
-            finished_at_unix_ms,
+            created_at,
+            started_at,
+            finished_at,
         };
         candidate.sanitize_for_persistence();
         Ok(candidate)
@@ -436,7 +414,7 @@ impl RequestCandidateTrace {
         let candidates = if attempted_only {
             all_candidates
                 .iter()
-                .filter(|candidate| candidate.status.is_attempted(candidate.started_at_unix_ms))
+                .filter(|candidate| candidate.status.is_attempted(candidate.started_at))
                 .cloned()
                 .collect::<Vec<_>>()
         } else {
@@ -456,9 +434,12 @@ impl RequestCandidateTrace {
             .map(|candidate| {
                 candidate.latency_ms.unwrap_or_else(|| {
                     candidate
-                        .finished_at_unix_ms
-                        .zip(candidate.started_at_unix_ms)
-                        .map(|(finished_at, started_at)| finished_at.saturating_sub(started_at))
+                        .finished_at
+                        .zip(candidate.started_at)
+                        .map(|(finished_at, started_at)| {
+                            u64::try_from((finished_at - started_at).num_milliseconds())
+                                .unwrap_or(0)
+                        })
                         .unwrap_or(0)
                 })
             })
@@ -689,8 +670,8 @@ pub struct PublicHealthTimelineBucket {
     pub total_count: u64,
     pub success_count: u64,
     pub failed_count: u64,
-    pub min_created_at_unix_ms: Option<u64>,
-    pub max_created_at_unix_ms: Option<u64>,
+    pub min_created_at: Option<DateTime<Utc>>,
+    pub max_created_at: Option<DateTime<Utc>>,
 }
 
 #[async_trait]
@@ -708,7 +689,7 @@ pub trait RequestCandidateReadRepository: Send + Sync {
             .list_by_request_id(request_id)
             .await?
             .into_iter()
-            .filter(|candidate| candidate.status.is_attempted(candidate.started_at_unix_ms))
+            .filter(|candidate| candidate.status.is_attempted(candidate.started_at))
             .collect())
     }
 
@@ -781,9 +762,9 @@ pub struct UpsertRequestCandidateRecord {
     pub concurrent_requests: Option<u32>,
     pub extra_data: Option<serde_json::Value>,
     pub required_capabilities: Option<serde_json::Value>,
-    pub created_at_unix_ms: Option<u64>,
-    pub started_at_unix_ms: Option<u64>,
-    pub finished_at_unix_ms: Option<u64>,
+    pub created_at: Option<DateTime<Utc>>,
+    pub started_at: Option<DateTime<Utc>>,
+    pub finished_at: Option<DateTime<Utc>>,
 }
 
 impl UpsertRequestCandidateRecord {
@@ -1933,6 +1914,12 @@ mod tests {
         REQUEST_CANDIDATE_ERROR_TYPE_ALIASES, REQUEST_CANDIDATE_SKIP_REASONS,
         UNCLASSIFIED_CANDIDATE_ERROR_TYPE, UNCLASSIFIED_CANDIDATE_SKIP_REASON,
     };
+    use chrono::{DateTime, Utc};
+
+    /// These fixtures spell request-candidate instants as epoch milliseconds.
+    fn ts_ms(ms: i64) -> DateTime<Utc> {
+        DateTime::<Utc>::from_timestamp_millis(ms).expect("test instant should be representable")
+    }
 
     fn candidate(
         id: &str,
@@ -1961,9 +1948,9 @@ mod tests {
             None,
             None,
             None,
-            1_700_000_000_000,
-            Some(1_700_000_000_000),
-            Some(1_700_000_000_100),
+            ts_ms(1_700_000_000_000),
+            Some(ts_ms(1_700_000_000_000)),
+            Some(ts_ms(1_700_000_000_100)),
         )
         .expect("candidate should build")
     }
@@ -2082,9 +2069,9 @@ mod tests {
             concurrent_requests: None,
             extra_data: None,
             required_capabilities: None,
-            created_at_unix_ms: None,
-            started_at_unix_ms: None,
-            finished_at_unix_ms: None,
+            created_at: None,
+            started_at: None,
+            finished_at: None,
         };
 
         record.request_id = "request\0poison".to_string();
@@ -2211,9 +2198,9 @@ mod tests {
                 "tenant_secret_capability": "Bearer secret",
                 "billing": {"account": "secret-account"}
             })),
-            created_at_unix_ms: None,
-            started_at_unix_ms: None,
-            finished_at_unix_ms: None,
+            created_at: None,
+            started_at: None,
+            finished_at: None,
         };
 
         record.sanitize_for_persistence();
@@ -2384,9 +2371,9 @@ mod tests {
             concurrent_requests: None,
             extra_data: None,
             required_capabilities: None,
-            created_at_unix_ms: None,
-            started_at_unix_ms: None,
-            finished_at_unix_ms: None,
+            created_at: None,
+            started_at: None,
+            finished_at: None,
         };
 
         record.sanitize_for_persistence();
@@ -2460,9 +2447,9 @@ mod tests {
             None,
             None,
             None,
-            1,
+            ts_ms(1),
             None,
-            Some(2),
+            Some(ts_ms(2)),
         )
         .expect("candidate should build");
 

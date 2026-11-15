@@ -72,6 +72,9 @@ fn oauth_refresh_diagnostic_keeps_http_status_without_provider_body() {
     assert!(!diagnostic.contains("unstructured-provider-secret"));
 }
 
+fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
+}
 #[tokio::test]
 async fn oauth_refresh_diagnostic_is_hidden_from_client_response() {
     use axum::body::to_bytes;
@@ -217,7 +220,7 @@ fn provider_oauth_state(
         None,
         Some(json!({"openai:chat": 1})),
         None,
-        Some(4_102_444_800),
+        Some(ts(4_102_444_800)),
         None,
         None,
     )
@@ -1047,7 +1050,10 @@ async fn antigravity_refresh_entry_persists_tokens_and_expiry() {
 
     assert_eq!(access_token, "fresh-access-token");
     assert_eq!(auth_config["refresh_token"], json!("legacy-refresh-token"));
-    assert_eq!(stored.expires_at_unix_secs, Some(expires_at));
+    assert_eq!(
+        stored.expires_at.map(|at| at.timestamp()),
+        Some(i64::try_from(expires_at).expect("test expiry is in range"))
+    );
 }
 
 #[tokio::test]
@@ -1131,7 +1137,7 @@ async fn stale_bearer_refresh_cannot_overwrite_agent_replacement() {
         .expect("key should exist");
     replaced.encrypted_auth_config = Some(replacement_auth_config.clone());
     replaced.encrypted_api_key = Some(replacement_api_key.clone());
-    replaced.expires_at_unix_secs = None;
+    replaced.expires_at = None;
     replace_key_credential_for_test(repository.as_ref(), replaced, "codex").await;
 
     let refreshed_entry = crate::provider_transport::CachedOAuthEntry {
@@ -1170,7 +1176,7 @@ async fn stale_bearer_refresh_cannot_overwrite_agent_replacement() {
         stored.encrypted_api_key.as_deref(),
         Some(replacement_api_key.as_str())
     );
-    assert_eq!(stored.expires_at_unix_secs, None);
+    assert_eq!(stored.expires_at, None);
 }
 
 #[tokio::test]
@@ -1218,7 +1224,7 @@ async fn stale_refresh_failure_does_not_mark_access_token_only_replacement() {
         stored.encrypted_api_key.as_deref(),
         Some(replacement_api_key.as_str())
     );
-    assert!(stored.oauth_invalid_at_unix_secs.is_none());
+    assert!(stored.oauth_invalid_at.is_none());
     assert!(stored.oauth_invalid_reason.is_none());
 }
 
@@ -1268,7 +1274,7 @@ async fn stale_request_invalidation_does_not_mark_access_token_only_replacement(
         stored.encrypted_api_key.as_deref(),
         Some(replacement_api_key.as_str())
     );
-    assert!(stored.oauth_invalid_at_unix_secs.is_none());
+    assert!(stored.oauth_invalid_at.is_none());
     assert!(stored.oauth_invalid_reason.is_none());
 }
 
@@ -1312,7 +1318,7 @@ async fn newer_runtime_oauth_success_clears_older_invalid_and_advances_watermark
         .expect("key should reload")
         .pop()
         .expect("key should remain");
-    assert!(stored.oauth_invalid_at_unix_secs.is_none());
+    assert!(stored.oauth_invalid_at.is_none());
     assert!(stored.oauth_invalid_reason.is_none());
     let codex = stored
         .upstream_metadata
@@ -1388,7 +1394,7 @@ async fn runtime_oauth_success_allows_equal_quota_watermark() {
         .expect("key should reload")
         .pop()
         .expect("key should remain");
-    assert!(stored.oauth_invalid_at_unix_secs.is_none());
+    assert!(stored.oauth_invalid_at.is_none());
     assert!(stored.oauth_invalid_reason.is_none());
     let codex = stored
         .upstream_metadata
@@ -1546,7 +1552,7 @@ async fn runtime_oauth_success_preserves_account_block() {
         stored.oauth_invalid_reason.as_deref(),
         Some("[ACCOUNT_BLOCK] account deactivated")
     );
-    assert_eq!(stored.oauth_invalid_at_unix_secs, Some(1));
+    assert_eq!(stored.oauth_invalid_at, Some(ts(1)));
 }
 
 #[tokio::test]
@@ -1828,7 +1834,7 @@ async fn newer_success_clears_observed_refresh_failure() {
         .expect("key should reload")
         .pop()
         .expect("key should remain");
-    assert!(stored.oauth_invalid_at_unix_secs.is_none());
+    assert!(stored.oauth_invalid_at.is_none());
     assert!(stored.oauth_invalid_reason.is_none());
 }
 
@@ -1935,7 +1941,7 @@ async fn codex_runtime_invalid_is_not_auto_removed_before_newer_success() {
         invalid.oauth_invalid_reason.as_deref(),
         Some("oauth_token_invalid")
     );
-    assert!(invalid.oauth_invalid_at_unix_secs.is_some());
+    assert!(invalid.oauth_invalid_at.is_some());
     assert_eq!(
         invalid
             .upstream_metadata
@@ -2012,7 +2018,7 @@ async fn codex_observed_terminal_refresh_failure_is_persisted_without_auto_remov
         .expect("combined invalid reason should persist");
     assert!(reason.starts_with("[OAUTH_EXPIRED] session expired"));
     assert!(reason.contains("[REFRESH_FAILED]"));
-    assert!(stored.oauth_invalid_at_unix_secs.is_some());
+    assert!(stored.oauth_invalid_at.is_some());
     assert_eq!(
         stored
             .upstream_metadata

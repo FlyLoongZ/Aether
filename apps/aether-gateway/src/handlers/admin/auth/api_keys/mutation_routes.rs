@@ -10,7 +10,7 @@ use crate::handlers::admin::shared::{
     may_adjust_wallet_balances, warn_dropped_wallet_fields,
 };
 use crate::handlers::admin::users::{
-    default_admin_user_api_key_name, format_optional_unix_secs_iso8601,
+    default_admin_user_api_key_name, format_optional_instant_rfc3339,
     generate_admin_user_api_key_plaintext, hash_admin_user_api_key, masked_user_api_key_display,
     normalize_admin_feature_settings, normalize_admin_optional_api_key_name,
     normalize_admin_user_api_formats, normalize_admin_user_ip_rules,
@@ -321,7 +321,7 @@ pub(super) async fn build_admin_create_api_key_response(
                 "allowed_providers": created.allowed_providers,
                 "allowed_api_formats": created.allowed_api_formats,
                 "allowed_models": created.allowed_models,
-                "expires_at": format_optional_unix_secs_iso8601(created.expires_at_unix_secs),
+                "expires_at": format_optional_instant_rfc3339(created.expires_at),
                 "auto_delete_on_expiry": created.auto_delete_on_expiry,
                 "feature_settings": created.feature_settings,
                 "wallet": serialize_admin_system_users_export_wallet(Some(&wallet)),
@@ -462,7 +462,11 @@ pub(super) async fn build_admin_update_api_key_response(
             Err(detail) => return Ok(build_admin_api_keys_bad_request_response(detail)),
         }
     } else {
-        existing.expires_at_unix_secs
+        // The update record takes the expiry as epoch seconds, so the stored
+        // instant is narrowed here, at the write boundary.
+        existing
+            .expires_at
+            .map(|value| value.timestamp().max(0) as u64)
     };
     let effective_auto_delete_on_expiry = if field_presence.contains("auto_delete_on_expiry") {
         payload.auto_delete_on_expiry.unwrap_or(false)
@@ -708,6 +712,13 @@ mod tests {
             .expect("key should be returned");
     }
 
+    /// Fixtures spell instants as epoch seconds because that is how they read as
+    /// data; the fields they build hold real instants.
+    fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+        chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0)
+            .expect("test timestamp should be in range")
+    }
+
     fn wallet_for_key(api_key_id: &str, balance: f64) -> StoredWalletSnapshot {
         StoredWalletSnapshot::new(
             format!("wallet-{api_key_id}"),
@@ -722,7 +733,7 @@ mod tests {
             0.0,
             0.0,
             0.0,
-            1,
+            ts(1),
         )
         .expect("wallet should build")
     }

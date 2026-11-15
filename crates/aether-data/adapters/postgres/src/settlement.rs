@@ -1,4 +1,5 @@
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 use sqlx::{PgPool, Postgres, QueryBuilder, Row};
 
 use aether_data_contracts::repository::settlement::{
@@ -29,9 +30,7 @@ SELECT
   CAST(usage_settlement_snapshots.wallet_gift_balance_after AS DOUBLE PRECISION) AS wallet_gift_balance_after,
   CAST(usage_settlement_snapshots.provider_monthly_used_usd AS DOUBLE PRECISION) AS provider_monthly_used_usd,
   usage_record.provider_id,
-  CAST(
-    EXTRACT(EPOCH FROM usage_settlement_snapshots.finalized_at) AS BIGINT
-  ) AS finalized_at_unix_secs
+  usage_settlement_snapshots.finalized_at
 FROM "usage" AS usage_record
 LEFT JOIN usage_settlement_snapshots
   ON usage_settlement_snapshots.request_id = usage_record.request_id
@@ -70,10 +69,7 @@ INSERT INTO usage_settlement_snapshots (
   $8,
   $9,
   $10,
-  CASE
-    WHEN $11 IS NULL THEN NULL
-    ELSE TO_TIMESTAMP($11::double precision)
-  END
+  $11
 )
 ON CONFLICT (request_id)
 DO UPDATE SET
@@ -149,6 +145,16 @@ fn usage_policy_cost_u64(value: i64, field: &str) -> Result<u64, DataLayerError>
         .map_err(|_| DataLayerError::UnexpectedValue(format!("{field} must not be negative")))
 }
 
+/// Whether a retry reuses the admission second of the stored row.
+///
+/// The idempotency contract is "one `event_token` keeps the `admitted_at` it was admitted
+/// with", and callers derive that value from a whole-second clock reading. The contract is
+/// therefore stated in whole seconds, and the comparison is written the same way: comparing the
+/// instants exactly would implement a stricter rule than the one callers can satisfy.
+fn usage_policy_admission_second_eq(admitted_at: DateTime<Utc>, expected: DateTime<Utc>) -> bool {
+    admitted_at.timestamp() == expected.timestamp()
+}
+
 fn usage_policy_request_admission_from_postgres_row(
     row: &sqlx::postgres::PgRow,
 ) -> Result<StoredUsagePolicyRequestAdmission, DataLayerError> {
@@ -157,24 +163,16 @@ fn usage_policy_request_admission_from_postgres_row(
         request_id: row.try_get("request_id").map_postgres_err()?,
         subject_id: row.try_get("subject_id").map_postgres_err()?,
         event_token: row.try_get("event_token").map_postgres_err()?,
-        admitted_at_unix_secs: usage_policy_cost_u64(
-            row.try_get("admitted_at_unix_secs").map_postgres_err()?,
-            "usage policy request admitted_at",
-        )?,
-        retain_until_unix_secs: usage_policy_cost_u64(
-            row.try_get("retain_until_unix_secs").map_postgres_err()?,
-            "usage policy request retain_until",
-        )?,
+        admitted_at: row.try_get("admitted_at").map_postgres_err()?,
+        retain_until: row.try_get("retain_until").map_postgres_err()?,
         state: UsagePolicyRequestAdmissionState::parse(&state).ok_or_else(|| {
             DataLayerError::UnexpectedValue(format!(
                 "unknown usage policy request admission state {state}"
             ))
         })?,
-        released_at_unix_secs: row
-            .try_get::<Option<i64>, _>("released_at_unix_secs")
-            .map_postgres_err()?
-            .map(|value| usage_policy_cost_u64(value, "usage policy request released_at"))
-            .transpose()?,
+        // The column is NULL until the row is released, and it stays `None` here: substituting an
+        // instant would turn "never released" into "released at the epoch".
+        released_at: row.try_get("released_at").map_postgres_err()?,
     })
 }
 
@@ -183,10 +181,10 @@ SELECT
   request_id,
   subject_id,
   event_token,
-  CAST(EXTRACT(EPOCH FROM admitted_at) AS BIGINT) AS admitted_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM retain_until) AS BIGINT) AS retain_until_unix_secs,
+  admitted_at,
+  retain_until,
   state,
-  CAST(EXTRACT(EPOCH FROM released_at) AS BIGINT) AS released_at_unix_secs
+  released_at
 FROM usage_request_admissions
 WHERE event_token = $1
 FOR UPDATE
@@ -200,10 +198,7 @@ fn usage_policy_cost_reservation_from_postgres_row(
         request_id: row.try_get("request_id").map_postgres_err()?,
         subject_id: row.try_get("subject_id").map_postgres_err()?,
         reservation_token: row.try_get("reservation_token").map_postgres_err()?,
-        admitted_at_unix_secs: usage_policy_cost_u64(
-            row.try_get("admitted_at_unix_secs").map_postgres_err()?,
-            "usage policy admitted_at",
-        )?,
+        admitted_at: row.try_get("admitted_at").map_postgres_err()?,
         reserved_cost_units: usage_policy_cost_u64(
             row.try_get("reserved_cost_units").map_postgres_err()?,
             "usage policy reserved_cost_units",
@@ -218,20 +213,10 @@ fn usage_policy_cost_reservation_from_postgres_row(
                 "unknown usage policy reservation state {state}"
             ))
         })?,
-        reservation_expires_at_unix_secs: usage_policy_cost_u64(
-            row.try_get("reservation_expires_at_unix_secs")
-                .map_postgres_err()?,
-            "usage policy reservation_expires_at",
-        )?,
-        retain_until_unix_secs: usage_policy_cost_u64(
-            row.try_get("retain_until_unix_secs").map_postgres_err()?,
-            "usage policy retain_until",
-        )?,
-        finalized_at_unix_secs: row
-            .try_get::<Option<i64>, _>("finalized_at_unix_secs")
-            .map_postgres_err()?
-            .map(|value| usage_policy_cost_u64(value, "usage policy finalized_at"))
-            .transpose()?,
+        reservation_expires_at: row.try_get("reservation_expires_at").map_postgres_err()?,
+        retain_until: row.try_get("retain_until").map_postgres_err()?,
+        // NULL while the reservation is still `reserved`; absence stays absence.
+        finalized_at: row.try_get("finalized_at").map_postgres_err()?,
     })
 }
 
@@ -240,14 +225,13 @@ SELECT
   request_id,
   subject_id,
   reservation_token,
-  CAST(EXTRACT(EPOCH FROM admitted_at) AS BIGINT) AS admitted_at_unix_secs,
+  admitted_at,
   reserved_cost_units,
   actual_cost_units,
   state,
-  CAST(EXTRACT(EPOCH FROM reservation_expires_at) AS BIGINT)
-    AS reservation_expires_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM retain_until) AS BIGINT) AS retain_until_unix_secs,
-  CAST(EXTRACT(EPOCH FROM finalized_at) AS BIGINT) AS finalized_at_unix_secs
+  reservation_expires_at,
+  retain_until,
+  finalized_at
 FROM usage_cost_reservations
 WHERE reservation_token = $1
 FOR UPDATE
@@ -336,14 +320,18 @@ async fn usage_policy_cost_window_totals(
         input.windows.iter().map(|window| (window.starts_at_unix_secs, window.ends_at_unix_secs)),
         "SUM(CASE WHEN state = 'finalized' THEN COALESCE(actual_cost_units, 0) ELSE reserved_cost_units END)",
     )?;
-    query.push(" FROM usage_cost_reservations WHERE subject_id = ")
+    query
+        .push(" FROM usage_cost_reservations WHERE subject_id = ")
         .push_bind(input.subject_id.clone())
-        .push(" AND admitted_at >= TO_TIMESTAMP(").push_bind(earliest)
-        .push("::double precision) AND admitted_at < TO_TIMESTAMP(").push_bind(latest)
-        .push("::double precision) AND reservation_token <> ").push_bind(input.reservation_token.clone())
-        .push(" AND (state = 'finalized' OR (state = 'reserved' AND reservation_expires_at > TO_TIMESTAMP(")
-        .push_bind(usage_policy_cost_i64(input.admitted_at_unix_secs, "usage policy admitted_at")?)
-        .push("::double precision)))");
+        .push(" AND admitted_at >= TO_TIMESTAMP(")
+        .push_bind(earliest)
+        .push("::double precision) AND admitted_at < TO_TIMESTAMP(")
+        .push_bind(latest)
+        .push("::double precision) AND reservation_token <> ")
+        .push_bind(input.reservation_token.clone())
+        .push(" AND (state = 'finalized' OR (state = 'reserved' AND reservation_expires_at > ")
+        .push_bind(input.admitted_at)
+        .push("))");
     query.build().fetch_one(&mut **tx).await.map_postgres_err()
 }
 
@@ -371,10 +359,8 @@ fn settlement_from_row(
         provider_monthly_used_usd: row
             .try_get("provider_monthly_used_usd")
             .map_postgres_err()?,
-        finalized_at_unix_secs: row
-            .try_get::<Option<i64>, _>("finalized_at_unix_secs")
-            .map_postgres_err()?
-            .map(|value| value as u64),
+        // `NULL` means this settlement has never been finalized; it must not become the epoch.
+        finalized_at: row.try_get("finalized_at").map_postgres_err()?,
     })
 }
 
@@ -396,7 +382,9 @@ where
         .bind(settlement.wallet_gift_balance_before)
         .bind(settlement.wallet_gift_balance_after)
         .bind(settlement.provider_monthly_used_usd)
-        .bind(settlement.finalized_at_unix_secs.map(|value| value as f64))
+        // `finalized_at` is a `timestamptz` column: bind the instant, do not rebuild it from epoch
+        // seconds, which used to truncate the sub-second part and could not express NULL cleanly.
+        .bind(settlement.finalized_at)
         .execute(executor)
         .await
         .map_postgres_err()?;
@@ -676,7 +664,10 @@ impl SettlementWriteRepository for SqlxSettlementRepository {
                         {
                             return Ok(ReserveUsagePolicyRequestOutcome::Conflict);
                         }
-                        if existing.admitted_at_unix_secs != input.admitted_at_unix_secs {
+                        if !usage_policy_admission_second_eq(
+                            existing.admitted_at,
+                            input.admitted_at,
+                        ) {
                             return Err(DataLayerError::InvalidInput(
                                 "usage policy event_token must keep its original admitted_at"
                                     .to_string(),
@@ -685,15 +676,12 @@ impl SettlementWriteRepository for SqlxSettlementRepository {
                         sqlx::query(
                             r#"
 UPDATE usage_request_admissions
-SET retain_until = GREATEST(retain_until, TO_TIMESTAMP($2::double precision))
+SET retain_until = GREATEST(retain_until, $2)
 WHERE event_token = $1
                             "#,
                         )
                         .bind(&input.event_token)
-                        .bind(usage_policy_cost_i64(
-                            input.retain_until_unix_secs,
-                            "usage policy request retain_until",
-                        )?)
+                        .bind(input.retain_until)
                         .execute(&mut **tx)
                         .await
                         .map_postgres_err()?;
@@ -728,8 +716,8 @@ INSERT INTO usage_request_admissions (
   request_id, subject_id, event_token, admitted_at, retain_until,
   state, released_at, created_at
 ) VALUES (
-  $1, $2, $3, TO_TIMESTAMP($4::double precision),
-  TO_TIMESTAMP($5::double precision), 'active', NULL, NOW()
+  $1, $2, $3, $4,
+  $5, 'active', NULL, NOW()
 )
 ON CONFLICT (event_token) DO NOTHING
                         "#,
@@ -737,14 +725,8 @@ ON CONFLICT (event_token) DO NOTHING
                     .bind(&input.request_id)
                     .bind(&input.subject_id)
                     .bind(&input.event_token)
-                    .bind(usage_policy_cost_i64(
-                        input.admitted_at_unix_secs,
-                        "usage policy request admitted_at",
-                    )?)
-                    .bind(usage_policy_cost_i64(
-                        input.retain_until_unix_secs,
-                        "usage policy request retain_until",
-                    )?)
+                    .bind(input.admitted_at)
+                    .bind(input.retain_until)
                     .execute(&mut **tx)
                     .await
                     .map_postgres_err()?;
@@ -765,7 +747,7 @@ ON CONFLICT (event_token) DO NOTHING
                     {
                         return Ok(ReserveUsagePolicyRequestOutcome::Conflict);
                     }
-                    if existing.admitted_at_unix_secs != input.admitted_at_unix_secs {
+                    if !usage_policy_admission_second_eq(existing.admitted_at, input.admitted_at) {
                         return Err(DataLayerError::InvalidInput(
                             "usage policy event_token must keep its original admitted_at"
                                 .to_string(),
@@ -809,7 +791,7 @@ ON CONFLICT (event_token) DO NOTHING
                     {
                         return Ok(None);
                     }
-                    if input.released_at_unix_secs < admission.admitted_at_unix_secs {
+                    if input.released_at < admission.admitted_at {
                         return Err(DataLayerError::InvalidInput(
                             "usage policy released_at must not precede admitted_at".to_string(),
                         ));
@@ -818,20 +800,17 @@ ON CONFLICT (event_token) DO NOTHING
                         sqlx::query(
                             r#"
 UPDATE usage_request_admissions
-SET state = 'released', released_at = TO_TIMESTAMP($2::double precision)
+SET state = 'released', released_at = $2
 WHERE event_token = $1 AND state = 'active'
                             "#,
                         )
                         .bind(&input.event_token)
-                        .bind(usage_policy_cost_i64(
-                            input.released_at_unix_secs,
-                            "usage policy request released_at",
-                        )?)
+                        .bind(input.released_at)
                         .execute(&mut **tx)
                         .await
                         .map_postgres_err()?;
                         admission.state = UsagePolicyRequestAdmissionState::Released;
-                        admission.released_at_unix_secs = Some(input.released_at_unix_secs);
+                        admission.released_at = Some(input.released_at);
                     }
                     Ok(Some(admission))
                 })
@@ -847,6 +826,8 @@ WHERE event_token = $1 AND state = 'active'
         if batch_size == 0 {
             return Ok(0);
         }
+        // `now_unix_secs` is the injected "now" the maintenance loop read from the clock, not a
+        // stored instant, so it stays an integer and is converted once inside the SQL.
         let now = usage_policy_cost_i64(now_unix_secs, "usage policy request cleanup timestamp")?;
         let limit = i64::try_from(batch_size).unwrap_or(i64::MAX);
         let result = sqlx::query(
@@ -901,7 +882,10 @@ WHERE retain_until <= TO_TIMESTAMP($1::double precision)
                                 state: existing.state,
                             });
                         }
-                        if existing.admitted_at_unix_secs != input.admitted_at_unix_secs {
+                        if !usage_policy_admission_second_eq(
+                            existing.admitted_at,
+                            input.admitted_at,
+                        ) {
                             return Err(DataLayerError::InvalidInput(
                                 "usage policy reservation_token must keep its original admitted_at"
                                     .to_string(),
@@ -940,8 +924,8 @@ INSERT INTO usage_cost_reservations (
   reserved_cost_units, actual_cost_units,
   state, reservation_expires_at, retain_until, finalized_at, created_at, updated_at
 ) VALUES (
-  $1, $2, $3, TO_TIMESTAMP($4::double precision), $5, NULL,
-  'reserved', TO_TIMESTAMP($6::double precision), TO_TIMESTAMP($7::double precision),
+  $1, $2, $3, $4, $5, NULL,
+  'reserved', $6, $7,
   NULL, NOW(), NOW()
 )
 ON CONFLICT (reservation_token) DO UPDATE SET
@@ -963,22 +947,13 @@ ON CONFLICT (reservation_token) DO UPDATE SET
                     .bind(&input.request_id)
                     .bind(&input.subject_id)
                     .bind(&input.reservation_token)
-                    .bind(usage_policy_cost_i64(
-                        input.admitted_at_unix_secs,
-                        "usage policy admitted_at",
-                    )?)
+                    .bind(input.admitted_at)
                     .bind(usage_policy_cost_i64(
                         target_reserved_cost_units,
                         "usage policy reserved_cost_units",
                     )?)
-                    .bind(usage_policy_cost_i64(
-                        input.reservation_expires_at_unix_secs,
-                        "usage policy reservation_expires_at",
-                    )?)
-                    .bind(usage_policy_cost_i64(
-                        input.retain_until_unix_secs,
-                        "usage policy retain_until",
-                    )?)
+                    .bind(input.reservation_expires_at)
+                    .bind(input.retain_until)
                     .execute(&mut **tx)
                     .await
                     .map_postgres_err()?;
@@ -1026,7 +1001,7 @@ ON CONFLICT (reservation_token) DO UPDATE SET
 UPDATE usage_cost_reservations
 SET state = $4,
     actual_cost_units = $5,
-    finalized_at = TO_TIMESTAMP($6::double precision),
+    finalized_at = $6,
     updated_at = NOW()
 WHERE reservation_token = $1
   AND request_id = $2
@@ -1042,16 +1017,13 @@ WHERE reservation_token = $1
                             input.actual_cost_units,
                             "usage policy actual_cost_units",
                         )?)
-                        .bind(usage_policy_cost_i64(
-                            input.finalized_at_unix_secs,
-                            "usage policy finalized_at",
-                        )?)
+                        .bind(input.finalized_at)
                         .execute(&mut **tx)
                         .await
                         .map_postgres_err()?;
                         reservation.state = input.terminal_state;
                         reservation.actual_cost_units = Some(input.actual_cost_units);
-                        reservation.finalized_at_unix_secs = Some(input.finalized_at_unix_secs);
+                        reservation.finalized_at = Some(input.finalized_at);
                     }
                     Ok(Some(reservation))
                 })
@@ -1119,16 +1091,10 @@ WHERE retain_until <= TO_TIMESTAMP($1::double precision)
 
                     let mut final_billing_status =
                         settlement_billing_status_for_usage_status(&input.status).to_string();
-                    let finalized_at =
-                        i64::try_from(input.finalized_at_unix_secs.unwrap_or_else(|| {
-                            std::time::SystemTime::now()
-                                .duration_since(std::time::UNIX_EPOCH)
-                                .unwrap_or_default()
-                                .as_secs()
-                        }))
-                        .map_err(|_| {
-                            DataLayerError::InvalidInput("finalized_at overflow".to_string())
-                        })?;
+                    // A caller that does not know the finalization instant gets "now" as a typed
+                    // instant, which is what the column stores; the old epoch-second round trip
+                    // through `SystemTime` existed only to feed `TO_TIMESTAMP`.
+                    let finalized_at = input.finalized_at.unwrap_or_else(Utc::now);
 
                     let mut settlement = StoredUsageSettlement {
                         request_id: input.request_id.clone(),
@@ -1141,7 +1107,7 @@ WHERE retain_until <= TO_TIMESTAMP($1::double precision)
                         wallet_gift_balance_before: None,
                         wallet_gift_balance_after: None,
                         provider_monthly_used_usd: None,
-                        finalized_at_unix_secs: Some(finalized_at as u64),
+                        finalized_at: Some(finalized_at),
                     };
                     let mut quota_covered = 0.0_f64;
                     let mut wallet_consumed = 0.0_f64;
@@ -1460,6 +1426,13 @@ mod tests {
     use futures_util::FutureExt;
     use std::panic::AssertUnwindSafe;
 
+    /// Fixtures spell instants as epoch seconds because that is how they read as data; the
+    /// fields they build hold real instants.
+    fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+        chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0)
+            .expect("test timestamp should be in range")
+    }
+
     async fn isolated_settlement_test_pool() -> (sqlx::PgPool, String) {
         let database_url = std::env::var("AETHER_TEST_DATABASE_URL")
             .expect("AETHER_TEST_DATABASE_URL must point at the test database");
@@ -1544,7 +1517,7 @@ mod tests {
                     provider_id: Some("provider".to_string()),
                     status: "completed".to_string(), billing_status: "pending".to_string(),
                     total_cost_usd: 10.0, actual_total_cost_usd: 5.0,
-                    billing_cost_usd: Some(charge), finalized_at_unix_secs: None,
+                    billing_cost_usd: Some(charge), finalized_at: None,
                 };
                 let settled = repository.settle_usage(input.clone()).await.unwrap().unwrap();
                 assert_eq!(settled.billing_status, "settled", "{scenario}");
@@ -1601,7 +1574,7 @@ mod tests {
             let repo = SqlxSettlementRepository::new(pool.clone());
             let mut request = ReserveUsagePolicyRequestInput {
                 request_id: "new".to_string(), subject_id: "subject".to_string(), event_token: "new".to_string(),
-                admitted_at_unix_secs: 175, retain_until_unix_secs: 500,
+                admitted_at: ts(175), retain_until: ts(500),
                 windows: vec![
                     UsagePolicyRequestWindow { starts_at_unix_secs: 100, ends_at_unix_secs: 200, limit_requests: 2 },
                     UsagePolicyRequestWindow { starts_at_unix_secs: 0, ends_at_unix_secs: 300, limit_requests: 4 },
@@ -1618,7 +1591,7 @@ mod tests {
             assert_eq!(sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM usage_request_admissions WHERE event_token = 'new'")
                 .fetch_one(&pool).await.unwrap(), 1);
             repo.release_usage_policy_request_admission(ReleaseUsagePolicyRequestAdmissionInput {
-                request_id: request.request_id.clone(), subject_id: request.subject_id.clone(), event_token: request.event_token.clone(), released_at_unix_secs: 180,
+                request_id: request.request_id.clone(), subject_id: request.subject_id.clone(), event_token: request.event_token.clone(), released_at: ts(180),
             }).await.unwrap();
             assert_eq!(repo.reserve_usage_policy_request(request).await.unwrap(), ReserveUsagePolicyRequestOutcome::AlreadyReleased);
 
@@ -1632,7 +1605,7 @@ mod tests {
                 .execute(&pool).await.unwrap();
             let mut cost = ReserveUsagePolicyCostInput {
                 request_id: "cost".to_string(), subject_id: "subject".to_string(), reservation_token: "cost".to_string(),
-                admitted_at_unix_secs: 175, reserved_cost_units: 3, reservation_expires_at_unix_secs: 400, retain_until_unix_secs: 500,
+                admitted_at: ts(175), reserved_cost_units: 3, reservation_expires_at: ts(400), retain_until: ts(500),
                 windows: vec![
                     UsagePolicyCostWindow { window_id: "short".to_string(), starts_at_unix_secs: 100, ends_at_unix_secs: 200, limit_cost_units: 14 },
                     UsagePolicyCostWindow { window_id: "long".to_string(), starts_at_unix_secs: 0, ends_at_unix_secs: 300, limit_cost_units: 38 },
@@ -1655,7 +1628,7 @@ mod tests {
             sqlx::query("DELETE FROM usage_request_admissions").execute(&pool).await.unwrap();
             let make_request = |id: &str| ReserveUsagePolicyRequestInput {
                 request_id: id.to_string(), subject_id: "subject".to_string(), event_token: id.to_string(),
-                admitted_at_unix_secs: 175, retain_until_unix_secs: 500,
+                admitted_at: ts(175), retain_until: ts(500),
                 windows: vec![UsagePolicyRequestWindow { starts_at_unix_secs: 0, ends_at_unix_secs: 300, limit_requests: 1 }],
             };
             let (first, second) = tokio::join!(repo.reserve_usage_policy_request(make_request("race-a")), repo.reserve_usage_policy_request(make_request("race-b")));
@@ -1859,8 +1832,10 @@ mod tests {
         assert!(super::UPSERT_USAGE_SETTLEMENT_SNAPSHOT_SQL
             .contains("INSERT INTO usage_settlement_snapshots"));
         assert!(super::UPSERT_USAGE_SETTLEMENT_SNAPSHOT_SQL.contains("provider_monthly_used_usd"));
-        assert!(super::UPSERT_USAGE_SETTLEMENT_SNAPSHOT_SQL
-            .contains("TO_TIMESTAMP($11::double precision)"));
+        // `finalized_at` is a `timestamptz` column, so the instant is bound directly. The old
+        // `CASE WHEN $11 IS NULL ... TO_TIMESTAMP($11::double precision)` shape rebuilt it from
+        // epoch seconds, which is exactly the truncation this migration removes.
+        assert!(!super::UPSERT_USAGE_SETTLEMENT_SNAPSHOT_SQL.contains("TO_TIMESTAMP"));
     }
 
     #[test]

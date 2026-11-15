@@ -14,9 +14,18 @@ use aether_usage_runtime::{
     gemini_file_mapping_cache_key, normalize_gemini_file_name, report_request_id,
     GatewayStreamReportRequest, GatewaySyncReportRequest, GEMINI_FILE_MAPPING_TTL_SECONDS,
 };
+use chrono::{DateTime, Utc};
 use serde_json::Value;
 use tracing::warn;
 use uuid::Uuid;
+
+/// The instant form of the caller's injected `now`.
+fn now_instant(now_unix_secs: u64) -> DateTime<Utc> {
+    i64::try_from(now_unix_secs)
+        .ok()
+        .and_then(|secs| DateTime::<Utc>::from_timestamp(secs, 0))
+        .unwrap_or_else(Utc::now)
+}
 
 use super::codex_quota_breaker::{
     install_codex_quota_exhaustion_breaker, log_codex_quota_breaker_install_failure,
@@ -286,7 +295,12 @@ pub(crate) async fn store_local_gemini_file_mapping(
     let Some(file_name) = normalize_gemini_file_name(file_name) else {
         return Ok(());
     };
-    let expires_at_unix_secs = current_unix_secs().saturating_add(GEMINI_FILE_MAPPING_TTL_SECONDS);
+    // The stored expiry is an instant, so the TTL is added with chrono instead of
+    // by scaling a raw epoch count.
+    let ttl = chrono::Duration::seconds(
+        i64::try_from(GEMINI_FILE_MAPPING_TTL_SECONDS).unwrap_or(i64::MAX),
+    );
+    let expires_at = chrono::Utc::now() + ttl;
 
     let stored = state
         .upsert_gemini_file_mapping_if_owner_matches(
@@ -298,7 +312,7 @@ pub(crate) async fn store_local_gemini_file_mapping(
                 display_name: display_name.map(ToOwned::to_owned),
                 mime_type: mime_type.map(ToOwned::to_owned),
                 source_hash: None,
-                expires_at_unix_secs,
+                expires_at,
             },
         )
         .await?;
@@ -502,7 +516,7 @@ async fn sync_claude_code_quota_from_response_headers(
                     status_snapshot_patch: quota_status_snapshot_patch(
                         updated_status_snapshot.as_ref(),
                     ),
-                    updated_at_unix_secs: Some(observed_at_unix_secs),
+                    updated_at: Some(now_instant(observed_at_unix_secs)),
                 },
             )
             .await?;
@@ -660,7 +674,7 @@ async fn sync_codex_quota_metadata_with_observation(
                     status_snapshot_patch: quota_status_snapshot_patch(
                         updated_status_snapshot.as_ref(),
                     ),
-                    updated_at_unix_secs: Some(observed_at_unix_secs),
+                    updated_at: Some(now_instant(observed_at_unix_secs)),
                 },
             )
             .await?;

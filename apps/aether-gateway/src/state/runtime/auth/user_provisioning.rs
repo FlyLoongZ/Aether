@@ -18,6 +18,16 @@ pub(crate) struct LdapAuthProvisioningResult {
     pub(crate) owned_wallet_id: Option<String>,
 }
 
+/// The snapshot-update API takes its explicit `updated_at` as epoch seconds
+/// because the importer still speaks them; the wallet row stores an instant.
+/// Only the in-memory test store applies that override locally.
+#[cfg(test)]
+fn instant_from_unix_secs(unix_secs: u64) -> chrono::DateTime<chrono::Utc> {
+    let seconds = i64::try_from(unix_secs).unwrap_or(i64::MAX);
+    chrono::DateTime::<chrono::Utc>::from_timestamp(seconds, 0)
+        .unwrap_or(chrono::DateTime::<chrono::Utc>::MAX_UTC)
+}
+
 #[cfg(test)]
 pub(super) fn record_test_initial_gift_transaction(
     state: &AppState,
@@ -31,11 +41,7 @@ pub(super) fn record_test_initial_gift_transaction(
     let Some(store) = state.admin_wallet_transaction_store.as_ref() else {
         return;
     };
-    let created_at_unix_ms = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis()
-        .min(u64::MAX as u128) as u64;
+    let created_at = chrono::Utc::now();
     let transaction = crate::AdminWalletTransactionRecord {
         id: uuid::Uuid::new_v4().to_string(),
         wallet_id: wallet.id.clone(),
@@ -52,7 +58,7 @@ pub(super) fn record_test_initial_gift_transaction(
         link_id: Some(owner_id.to_string()),
         operator_id: None,
         description: Some(description.to_string()),
-        created_at_unix_ms,
+        created_at,
     };
     store
         .lock()
@@ -861,10 +867,7 @@ impl AppState {
             } else {
                 initial_gift_usd.max(0.0)
             };
-            let now_unix_secs = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap_or_default()
-                .as_secs() as i64;
+            let now = chrono::Utc::now();
             let wallet = aether_data_contracts::repository::wallet::StoredWalletSnapshot::new(
                 uuid::Uuid::new_v4().to_string(),
                 Some(user_id.to_string()),
@@ -882,7 +885,7 @@ impl AppState {
                 0.0,
                 0.0,
                 gift_balance,
-                now_unix_secs,
+                now,
             )
             .map_err(|err| GatewayError::Internal(err.to_string()))?;
             let mut wallets = store.lock().expect("auth wallet store should lock");
@@ -937,10 +940,7 @@ impl AppState {
             } else {
                 initial_gift_usd.max(0.0)
             };
-            let now_unix_secs = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap_or_default()
-                .as_secs() as i64;
+            let now = chrono::Utc::now();
             let wallet = aether_data_contracts::repository::wallet::StoredWalletSnapshot::new(
                 uuid::Uuid::new_v4().to_string(),
                 Some(user_id.to_string()),
@@ -958,7 +958,7 @@ impl AppState {
                 0.0,
                 0.0,
                 gift_balance,
-                now_unix_secs,
+                now,
             )
             .map_err(|err| GatewayError::Internal(err.to_string()))?;
             let mut wallets = store.lock().expect("auth wallet store should lock");
@@ -1014,10 +1014,7 @@ impl AppState {
             } else {
                 initial_gift_usd.max(0.0)
             };
-            let now_unix_secs = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap_or_default()
-                .as_secs() as i64;
+            let now = chrono::Utc::now();
             let wallet = aether_data_contracts::repository::wallet::StoredWalletSnapshot::new(
                 uuid::Uuid::new_v4().to_string(),
                 None,
@@ -1035,7 +1032,7 @@ impl AppState {
                 0.0,
                 0.0,
                 gift_balance,
-                now_unix_secs,
+                now,
             )
             .map_err(|err| GatewayError::Internal(err.to_string()))?;
             let mut wallets = store.lock().expect("auth wallet store should lock");
@@ -1095,10 +1092,7 @@ impl AppState {
             } else {
                 initial_gift_usd.max(0.0)
             };
-            let now_unix_secs = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap_or_default()
-                .as_secs() as i64;
+            let now = chrono::Utc::now();
             let wallet = aether_data_contracts::repository::wallet::StoredWalletSnapshot::new(
                 uuid::Uuid::new_v4().to_string(),
                 None,
@@ -1116,7 +1110,7 @@ impl AppState {
                 0.0,
                 0.0,
                 gift_balance,
-                now_unix_secs,
+                now,
             )
             .map_err(|err| GatewayError::Internal(err.to_string()))?;
             let mut wallets = store.lock().expect("auth wallet store should lock");
@@ -1170,7 +1164,7 @@ impl AppState {
             };
             let _ = wallet_id;
             wallet.limit_mode = limit_mode.to_string();
-            wallet.updated_at_unix_secs = chrono::Utc::now().timestamp().max(0) as u64;
+            wallet.updated_at = chrono::Utc::now();
             let wallet = wallet.clone();
             drop(guard);
             self.invalidate_auth_context_cache();
@@ -1205,7 +1199,7 @@ impl AppState {
             };
             let _ = wallet_id;
             wallet.limit_mode = limit_mode.to_string();
-            wallet.updated_at_unix_secs = chrono::Utc::now().timestamp().max(0) as u64;
+            wallet.updated_at = chrono::Utc::now();
             let wallet = wallet.clone();
             drop(guard);
             self.invalidate_auth_context_cache();
@@ -1236,7 +1230,7 @@ impl AppState {
         total_consumed: f64,
         total_refunded: f64,
         total_adjusted: f64,
-        updated_at_unix_secs: Option<u64>,
+        updated_at: Option<u64>,
     ) -> Result<Option<aether_data_contracts::repository::wallet::StoredWalletSnapshot>, GatewayError>
     {
         #[cfg(test)]
@@ -1257,8 +1251,8 @@ impl AppState {
             wallet.total_consumed = total_consumed;
             wallet.total_refunded = total_refunded;
             wallet.total_adjusted = total_adjusted;
-            if let Some(updated_at_unix_secs) = updated_at_unix_secs {
-                wallet.updated_at_unix_secs = updated_at_unix_secs;
+            if let Some(updated_at) = updated_at {
+                wallet.updated_at = instant_from_unix_secs(updated_at);
             }
             let wallet = wallet.clone();
             drop(guard);
@@ -1279,7 +1273,7 @@ impl AppState {
                 total_consumed,
                 total_refunded,
                 total_adjusted,
-                updated_at_unix_secs,
+                updated_at,
             )
             .await
             .map_err(|err| GatewayError::Internal(err.to_string()))?;
@@ -1302,7 +1296,7 @@ impl AppState {
         total_consumed: f64,
         total_refunded: f64,
         total_adjusted: f64,
-        updated_at_unix_secs: Option<u64>,
+        updated_at: Option<u64>,
     ) -> Result<Option<aether_data_contracts::repository::wallet::StoredWalletSnapshot>, GatewayError>
     {
         #[cfg(test)]
@@ -1323,8 +1317,8 @@ impl AppState {
             wallet.total_consumed = total_consumed;
             wallet.total_refunded = total_refunded;
             wallet.total_adjusted = total_adjusted;
-            if let Some(updated_at_unix_secs) = updated_at_unix_secs {
-                wallet.updated_at_unix_secs = updated_at_unix_secs;
+            if let Some(updated_at) = updated_at {
+                wallet.updated_at = instant_from_unix_secs(updated_at);
             }
             let wallet = wallet.clone();
             drop(guard);
@@ -1345,7 +1339,7 @@ impl AppState {
                 total_consumed,
                 total_refunded,
                 total_adjusted,
-                updated_at_unix_secs,
+                updated_at,
             )
             .await
             .map_err(|err| GatewayError::Internal(err.to_string()))?;
@@ -1463,7 +1457,7 @@ mod tests {
             0.0,
             0.0,
             0.0,
-            chrono::Utc::now().timestamp(),
+            chrono::Utc::now(),
         )
         .expect("wallet should build");
         let wallet_id = wallet.id.clone();
@@ -1505,7 +1499,7 @@ mod tests {
             0.0,
             0.0,
             0.0,
-            chrono::Utc::now().timestamp(),
+            chrono::Utc::now(),
         )
         .expect("wallet should build");
         let state = AppState::new()
@@ -1563,7 +1557,7 @@ mod tests {
             0.0,
             0.0,
             0.0,
-            chrono::Utc::now().timestamp(),
+            chrono::Utc::now(),
         )
         .expect("api-key wallet should build");
         let state = AppState::new()

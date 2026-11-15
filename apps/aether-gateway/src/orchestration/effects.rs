@@ -61,6 +61,19 @@ use crate::scheduler::affinity::{
     SCHEDULER_AFFINITY_TTL,
 };
 use crate::AppState;
+use chrono::{DateTime, Utc};
+
+/// Widens an epoch-seconds caller value into the stored instant form.
+fn instant_from_unix_secs(unix_secs: u64) -> Option<DateTime<Utc>> {
+    i64::try_from(unix_secs)
+        .ok()
+        .and_then(|secs| DateTime::<Utc>::from_timestamp(secs, 0))
+}
+
+/// The instant form of the caller's injected `now`.
+fn now_instant(now_unix_secs: u64) -> DateTime<Utc> {
+    instant_from_unix_secs(now_unix_secs).unwrap_or_else(Utc::now)
+}
 
 const POOL_SCORE_SUCCESS_FEEDBACK_MIN_INTERVAL_ENV: &str =
     "AETHER_GATEWAY_POOL_SCORE_SUCCESS_FEEDBACK_MIN_INTERVAL_SECS";
@@ -989,11 +1002,13 @@ async fn record_adaptive_rate_limit_effect(
         let mut next = expected.clone();
         next.rpm_429_count = Some(projection.rpm_429_count);
         next.learned_rpm_limit = projection.learned_rpm_limit;
-        next.last_429_at_unix_secs = Some(projection.last_429_at_unix_secs);
+        next.last_429_at = instant_from_unix_secs(projection.last_429_at_unix_secs);
         next.last_429_type = Some(projection.last_429_type);
         next.adjustment_history = projection.adjustment_history;
         next.utilization_samples = projection.utilization_samples;
-        next.last_probe_increase_at_unix_secs = projection.last_probe_increase_at_unix_secs;
+        next.last_probe_increase_at = projection
+            .last_probe_increase_at_unix_secs
+            .and_then(instant_from_unix_secs);
         next.last_rpm_peak = projection.last_rpm_peak;
         let update = ProviderCatalogKeyAdaptiveStateUpdate {
             key_id: context.plan.key_id.clone(),
@@ -1003,7 +1018,7 @@ async fn record_adaptive_rate_limit_effect(
             expected,
             next,
             status_snapshot_patch: adaptive_status_snapshot_patch(&projection.status_snapshot),
-            updated_at_unix_secs: Some(observed_at_unix_secs),
+            updated_at: Some(now_instant(observed_at_unix_secs)),
         };
         provider_key_adaptive_success_persist_gate_reset(&context.plan.key_id);
         match state
@@ -1119,7 +1134,9 @@ async fn record_adaptive_success_effect(
         next.learned_rpm_limit = projection.learned_rpm_limit;
         next.adjustment_history = projection.adjustment_history;
         next.utilization_samples = projection.utilization_samples;
-        next.last_probe_increase_at_unix_secs = projection.last_probe_increase_at_unix_secs;
+        next.last_probe_increase_at = projection
+            .last_probe_increase_at_unix_secs
+            .and_then(instant_from_unix_secs);
         let update = ProviderCatalogKeyAdaptiveStateUpdate {
             key_id: context.plan.key_id.clone(),
             expected_encrypted_auth_config: auth_config_fence
@@ -1128,7 +1145,7 @@ async fn record_adaptive_success_effect(
             expected,
             next,
             status_snapshot_patch: adaptive_status_snapshot_patch(&projection.status_snapshot),
-            updated_at_unix_secs: Some(observed_at_unix_secs),
+            updated_at: Some(now_instant(observed_at_unix_secs)),
         };
         match state
             .compare_and_update_provider_catalog_key_adaptive_state(&update)

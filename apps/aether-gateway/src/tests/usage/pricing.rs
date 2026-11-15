@@ -19,6 +19,13 @@ use aether_data_memory::wallet::InMemoryWalletRepository;
 use serde_json::Value;
 use tokio::task::JoinHandle;
 
+/// Fixtures spell instants as epoch seconds because that is how they read as
+/// data; the fields they build hold real instants.
+fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0)
+        .expect("test timestamp should be in range")
+}
+
 const INPUT_PRICE_PER_1M: f64 = 3.0;
 const OUTPUT_PRICE_PER_1M: f64 = 15.0;
 const CACHE_CREATION_PRICE_PER_1M: f64 = 3.75;
@@ -205,7 +212,7 @@ fn sample_auth_snapshot(
         false,
         Some(60),
         Some(5),
-        Some(4_102_444_800),
+        Some(ts(4_102_444_800)),
         Some(json!([spec.provider_name])),
         Some(json!([spec.api_format])),
         Some(json!([spec.global_model_name])),
@@ -397,7 +404,7 @@ fn sample_wallet_snapshot(user_id: &str) -> StoredWalletSnapshot {
         0.0,
         0.0,
         0.0,
-        100,
+        ts(100),
     )
     .expect("wallet should build")
 }

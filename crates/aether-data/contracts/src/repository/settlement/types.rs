@@ -1,8 +1,25 @@
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 
 use crate::repository::billing::MAX_USAGE_POLICY_TOTAL_RULES;
 
 const MAX_USAGE_POLICY_LEDGER_ID_BYTES: usize = 128;
+
+/// Converts an injected epoch-second window boundary into the instant it names.
+///
+/// Window bounds stay `u64` because they are computed boundaries, not stored instants: a
+/// caller does `admitted_at + window_secs`, or resolves a calendar edge to seconds.
+/// Everything stored is a `DateTime<Utc>`, so a comparison converts the boundary once
+/// instead of narrowing the instant back to whole seconds.
+///
+/// `i64::try_from` rather than `as i64`, so an out-of-range bound saturates to the end of
+/// the representable range instead of wrapping `u64::MAX` into 1969. Bounds are whole
+/// seconds and admissions are written from a whole-second clock reading, so the
+/// conversion is exact.
+fn instant_from_unix_secs(unix_secs: u64) -> DateTime<Utc> {
+    DateTime::<Utc>::from_timestamp(i64::try_from(unix_secs).unwrap_or(i64::MAX), 0)
+        .unwrap_or(DateTime::<Utc>::MAX_UTC)
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct UsagePolicyRequestWindow {
@@ -16,10 +33,12 @@ pub struct ReserveUsagePolicyRequestInput {
     pub request_id: String,
     pub subject_id: String,
     pub event_token: String,
-    pub admitted_at_unix_secs: u64,
-    /// Exclusive timestamp after which this admission cannot affect any supplied window and its
+    /// The instant this request was admitted. A stored instant (`timestamptz`), not a window
+    /// boundary: it is read back, compared against other rows and rendered.
+    pub admitted_at: DateTime<Utc>,
+    /// Exclusive instant after which this admission cannot affect any supplied window and its
     /// idempotency tombstone may be deleted safely.
-    pub retain_until_unix_secs: u64,
+    pub retain_until: DateTime<Utc>,
     pub windows: Vec<UsagePolicyRequestWindow>,
 }
 
@@ -28,8 +47,11 @@ impl ReserveUsagePolicyRequestInput {
         validate_bounded_id(&self.request_id, "usage policy request_id")?;
         validate_bounded_id(&self.subject_id, "usage policy subject_id")?;
         validate_bounded_id(&self.event_token, "usage policy event_token")?;
-        validate_database_u64(self.admitted_at_unix_secs, "usage policy admitted_at")?;
-        validate_database_u64(self.retain_until_unix_secs, "usage policy retain_until")?;
+        // `admitted_at` / `retain_until` used to be validated with `validate_database_u64`
+        // because a `u64` can hold a value the database integer range cannot. A
+        // `DateTime<Utc>` cannot: chrono's range sits entirely inside `timestamptz`'s, and a
+        // typed instant has no representation for a negative or overflowing epoch. The check
+        // is therefore unreachable rather than removed.
         if self.windows.is_empty() || self.windows.len() > MAX_USAGE_POLICY_TOTAL_RULES {
             return Err(crate::DataLayerError::InvalidInput(format!(
                 "usage policy request admission requires 1 to {MAX_USAGE_POLICY_TOTAL_RULES} windows"
@@ -48,16 +70,18 @@ impl ReserveUsagePolicyRequestInput {
                 window.limit_requests,
                 &format!("usage policy request window {index} limit"),
             )?;
+            // `starts_at`/`ends_at` stay integers, so each side is compared as an instant:
+            // the boundary is converted once, the stored instant is never narrowed.
             if window.limit_requests == 0
                 || window.starts_at_unix_secs >= window.ends_at_unix_secs
-                || self.admitted_at_unix_secs < window.starts_at_unix_secs
-                || self.admitted_at_unix_secs >= window.ends_at_unix_secs
+                || self.admitted_at < instant_from_unix_secs(window.starts_at_unix_secs)
+                || self.admitted_at >= instant_from_unix_secs(window.ends_at_unix_secs)
             {
                 return Err(crate::DataLayerError::InvalidInput(format!(
                     "usage policy request window {index} does not contain admission or has invalid bounds"
                 )));
             }
-            if self.retain_until_unix_secs < window.ends_at_unix_secs {
+            if self.retain_until < instant_from_unix_secs(window.ends_at_unix_secs) {
                 return Err(crate::DataLayerError::InvalidInput(format!(
                     "usage policy request retain_until precedes window {index} end"
                 )));
@@ -109,7 +133,8 @@ pub struct ReleaseUsagePolicyRequestAdmissionInput {
     pub request_id: String,
     pub subject_id: String,
     pub event_token: String,
-    pub released_at_unix_secs: u64,
+    /// The instant the admission is released.
+    pub released_at: DateTime<Utc>,
 }
 
 impl ReleaseUsagePolicyRequestAdmissionInput {
@@ -117,7 +142,9 @@ impl ReleaseUsagePolicyRequestAdmissionInput {
         validate_bounded_id(&self.request_id, "usage policy request_id")?;
         validate_bounded_id(&self.subject_id, "usage policy subject_id")?;
         validate_bounded_id(&self.event_token, "usage policy event_token")?;
-        validate_database_u64(self.released_at_unix_secs, "usage policy released_at")
+        // `released_at` needs no range check once it is an instant: see
+        // `ReserveUsagePolicyRequestInput::validate` for why the `u64` bound was removed.
+        Ok(())
     }
 }
 
@@ -126,10 +153,16 @@ pub struct StoredUsagePolicyRequestAdmission {
     pub request_id: String,
     pub subject_id: String,
     pub event_token: String,
-    pub admitted_at_unix_secs: u64,
-    pub retain_until_unix_secs: u64,
+    pub admitted_at: DateTime<Utc>,
+    pub retain_until: DateTime<Utc>,
     pub state: UsagePolicyRequestAdmissionState,
-    pub released_at_unix_secs: Option<u64>,
+    /// `None` exactly while `state` is `Active`.
+    ///
+    /// The column is `NULL` until the row is released, and the database enforces the pairing
+    /// (`state = 'active'` implies `released_at IS NULL`). Absence must stay absence: filling
+    /// in the epoch would turn "never released" into "released at 1970-01-01", which every
+    /// "has this been released?" check would then answer wrongly.
+    pub released_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -145,12 +178,12 @@ pub struct ReserveUsagePolicyCostInput {
     pub request_id: String,
     pub subject_id: String,
     pub reservation_token: String,
-    pub admitted_at_unix_secs: u64,
+    pub admitted_at: DateTime<Utc>,
     pub reserved_cost_units: u64,
-    pub reservation_expires_at_unix_secs: u64,
-    /// Exclusive timestamp after which this reservation can no longer affect any future window
+    pub reservation_expires_at: DateTime<Utc>,
+    /// Exclusive instant after which this reservation can no longer affect any future window
     /// and its idempotency tombstone may be deleted safely.
-    pub retain_until_unix_secs: u64,
+    pub retain_until: DateTime<Utc>,
     pub windows: Vec<UsagePolicyCostWindow>,
 }
 
@@ -160,12 +193,12 @@ impl ReserveUsagePolicyCostInput {
         validate_bounded_id(&self.subject_id, "usage policy subject_id")?;
         validate_bounded_id(&self.reservation_token, "usage policy reservation_token")?;
         validate_cost_units(self.reserved_cost_units, "reserved_cost_units")?;
-        if self.reservation_expires_at_unix_secs <= self.admitted_at_unix_secs {
+        if self.reservation_expires_at <= self.admitted_at {
             return Err(crate::DataLayerError::InvalidInput(
                 "usage policy reservation must expire after admission".to_string(),
             ));
         }
-        if self.retain_until_unix_secs < self.reservation_expires_at_unix_secs {
+        if self.retain_until < self.reservation_expires_at {
             return Err(crate::DataLayerError::InvalidInput(
                 "usage policy retain_until must not precede reservation expiry".to_string(),
             ));
@@ -184,10 +217,12 @@ impl ReserveUsagePolicyCostInput {
                 window.limit_cost_units,
                 &format!("usage policy window {index} limit_cost_units"),
             )?;
+            // Same boundary rule as the request admission: the integer window edge is
+            // converted to an instant, the stored instant is not narrowed.
             if window.limit_cost_units == 0
                 || window.starts_at_unix_secs >= window.ends_at_unix_secs
-                || self.admitted_at_unix_secs < window.starts_at_unix_secs
-                || self.admitted_at_unix_secs >= window.ends_at_unix_secs
+                || self.admitted_at < instant_from_unix_secs(window.starts_at_unix_secs)
+                || self.admitted_at >= instant_from_unix_secs(window.ends_at_unix_secs)
             {
                 return Err(crate::DataLayerError::InvalidInput(format!(
                     "usage policy window {index} does not contain admission or has invalid bounds"
@@ -259,7 +294,7 @@ pub struct ReconcileUsagePolicyCostInput {
     pub reservation_token: String,
     pub actual_cost_units: u64,
     pub terminal_state: UsagePolicyCostReservationState,
-    pub finalized_at_unix_secs: u64,
+    pub finalized_at: DateTime<Utc>,
 }
 
 impl ReconcileUsagePolicyCostInput {
@@ -288,13 +323,15 @@ pub struct StoredUsagePolicyCostReservation {
     pub request_id: String,
     pub subject_id: String,
     pub reservation_token: String,
-    pub admitted_at_unix_secs: u64,
+    pub admitted_at: DateTime<Utc>,
     pub reserved_cost_units: u64,
     pub actual_cost_units: Option<u64>,
     pub state: UsagePolicyCostReservationState,
-    pub reservation_expires_at_unix_secs: u64,
-    pub retain_until_unix_secs: u64,
-    pub finalized_at_unix_secs: Option<u64>,
+    pub reservation_expires_at: DateTime<Utc>,
+    pub retain_until: DateTime<Utc>,
+    /// `None` exactly while `state` is `Reserved`, mirroring the `NULL` column: an
+    /// unfinalized reservation must not read as "finalized at the epoch".
+    pub finalized_at: Option<DateTime<Utc>>,
 }
 
 fn validate_non_empty_id(value: &str, field: &str) -> Result<(), crate::DataLayerError> {
@@ -350,7 +387,8 @@ pub struct UsageSettlementInput {
     /// Missing values retain the legacy charge based on `actual_total_cost_usd`.
     #[serde(default)]
     pub billing_cost_usd: Option<f64>,
-    pub finalized_at_unix_secs: Option<u64>,
+    /// The instant settlement was finalized; `None` lets the adapter stamp "now".
+    pub finalized_at: Option<DateTime<Utc>>,
 }
 
 impl UsageSettlementInput {
@@ -394,7 +432,9 @@ pub struct StoredUsageSettlement {
     pub wallet_gift_balance_before: Option<f64>,
     pub wallet_gift_balance_after: Option<f64>,
     pub provider_monthly_used_usd: Option<f64>,
-    pub finalized_at_unix_secs: Option<u64>,
+    /// `None` when the settlement snapshot has never been finalized; the column is nullable
+    /// and an unsnapshotted settlement must not claim a 1970 finalization.
+    pub finalized_at: Option<DateTime<Utc>>,
 }
 
 #[async_trait]
@@ -538,6 +578,13 @@ mod tests {
         UsageSettlementInput,
     };
 
+    /// Fixtures spell instants as epoch seconds because that is how they read as data; the
+    /// fields they build hold real instants.
+    fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+        chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0)
+            .expect("test timestamp should be in range")
+    }
+
     #[test]
     fn rejects_invalid_settlement_input() {
         let input = UsageSettlementInput {
@@ -551,7 +598,7 @@ mod tests {
             total_cost_usd: 0.1,
             actual_total_cost_usd: 0.1,
             billing_cost_usd: None,
-            finalized_at_unix_secs: None,
+            finalized_at: None,
         };
         assert!(input.validate().is_err());
     }
@@ -567,7 +614,7 @@ mod tests {
             "billing_status": "pending",
             "total_cost_usd": 2.0,
             "actual_total_cost_usd": 0.5,
-            "finalized_at_unix_secs": null,
+            "finalized_at": null,
         }))
         .expect("legacy settlement input should deserialize");
         assert_eq!(input.billing_cost_usd, None);
@@ -620,8 +667,8 @@ mod tests {
             request_id: "request-1".to_string(),
             subject_id: "user-1".to_string(),
             event_token: "event-1".to_string(),
-            admitted_at_unix_secs: 100,
-            retain_until_unix_secs: 200,
+            admitted_at: ts(100),
+            retain_until: ts(200),
             windows: vec![UsagePolicyRequestWindow {
                 starts_at_unix_secs: 50,
                 ends_at_unix_secs: 200,
@@ -631,7 +678,7 @@ mod tests {
         assert!(valid.validate().is_ok());
 
         let mut invalid_retention = valid.clone();
-        invalid_retention.retain_until_unix_secs = 199;
+        invalid_retention.retain_until = ts(199);
         assert!(invalid_retention.validate().is_err());
 
         let mut invalid_window = valid;
@@ -646,10 +693,10 @@ mod tests {
             request_id: bounded.clone(),
             subject_id: bounded.clone(),
             reservation_token: bounded.clone(),
-            admitted_at_unix_secs: 100,
+            admitted_at: ts(100),
             reserved_cost_units: 1,
-            reservation_expires_at_unix_secs: 150,
-            retain_until_unix_secs: 200,
+            reservation_expires_at: ts(150),
+            retain_until: ts(200),
             windows: vec![UsagePolicyCostWindow {
                 window_id: "window-1".to_string(),
                 starts_at_unix_secs: 50,
@@ -676,7 +723,7 @@ mod tests {
             reservation_token: bounded,
             actual_cost_units: 1,
             terminal_state: UsagePolicyCostReservationState::Finalized,
-            finalized_at_unix_secs: 200,
+            finalized_at: ts(200),
         };
         assert!(reconcile.validate().is_ok());
         for field in ["request_id", "subject_id", "reservation_token"] {

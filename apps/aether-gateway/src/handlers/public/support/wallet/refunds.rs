@@ -1,8 +1,7 @@
 use super::{
     build_auth_error_response, build_auth_json_response, build_wallet_payload,
     build_wallet_refund_storage_unavailable_response, http, resolve_authenticated_local_user,
-    unix_secs_to_rfc3339, wallet_normalize_optional_string_field, AppState, Body,
-    GatewayPublicRequestContext, Response,
+    wallet_normalize_optional_string_field, AppState, Body, GatewayPublicRequestContext, Response,
 };
 #[cfg(test)]
 use super::{
@@ -17,9 +16,8 @@ use uuid::Uuid;
 use crate::handlers::shared::{
     payment_gateway_allow_user_refund, payment_gateway_provider_for_payment_method,
 };
-use aether_data_contracts::repository::wallet::{
-    canonicalize_wallet_refund_fields, stored_timestamp_unix_secs,
-};
+use aether_contracts::{rfc3339_utc, rfc3339_utc_opt};
+use aether_data_contracts::repository::wallet::canonicalize_wallet_refund_fields;
 
 const WALLET_REFUND_CONFIGURED_PROVIDERS: &[&str] = &["epay", "alipay", "wxpay", "stripe"];
 
@@ -143,10 +141,10 @@ fn wallet_refund_payload_from_record(
         "gateway_refund_id": record.gateway_refund_id,
         "payout_method": record.payout_method,
         "payout_reference": record.payout_reference,
-        "created_at": unix_secs_to_rfc3339(stored_timestamp_unix_secs(record.created_at_unix_ms)),
-        "updated_at": unix_secs_to_rfc3339(record.updated_at_unix_secs),
-        "processed_at": record.processed_at_unix_secs.and_then(unix_secs_to_rfc3339),
-        "completed_at": record.completed_at_unix_secs.and_then(unix_secs_to_rfc3339),
+        "created_at": rfc3339_utc(record.created_at),
+        "updated_at": rfc3339_utc(record.updated_at),
+        "processed_at": rfc3339_utc_opt(record.processed_at),
+        "completed_at": rfc3339_utc_opt(record.completed_at),
     })
 }
 
@@ -217,10 +215,10 @@ pub(super) async fn handle_wallet_refunds_list(
                 "gateway_refund_id": record.gateway_refund_id,
                 "payout_method": record.payout_method,
                 "payout_reference": record.payout_reference,
-                "created_at": unix_secs_to_rfc3339(stored_timestamp_unix_secs(record.created_at_unix_ms)),
-                "updated_at": unix_secs_to_rfc3339(record.updated_at_unix_secs),
-                "processed_at": record.processed_at_unix_secs.and_then(unix_secs_to_rfc3339),
-                "completed_at": record.completed_at_unix_secs.and_then(unix_secs_to_rfc3339),
+                "created_at": rfc3339_utc(record.created_at),
+                "updated_at": rfc3339_utc(record.updated_at),
+                "processed_at": rfc3339_utc_opt(record.processed_at),
+                "completed_at": rfc3339_utc_opt(record.completed_at),
             })
         })
         .collect::<Vec<_>>();
@@ -479,8 +477,8 @@ pub(super) async fn handle_wallet_create_refund(
                 "gateway_refund_id": serde_json::Value::Null,
                 "payout_method": serde_json::Value::Null,
                 "payout_reference": serde_json::Value::Null,
-                "created_at": now.to_rfc3339(),
-                "updated_at": now.to_rfc3339(),
+                "created_at": rfc3339_utc(now),
+                "updated_at": rfc3339_utc(now),
                 "processed_at": serde_json::Value::Null,
                 "completed_at": serde_json::Value::Null,
             });
@@ -585,7 +583,14 @@ pub(super) async fn handle_wallet_create_refund(
 mod tests {
     use super::wallet_refund_payload_from_record;
     use aether_data_contracts::repository::wallet::StoredAdminWalletRefund;
+    use chrono::{DateTime, Utc};
     use serde_json::json;
+
+    /// Fixtures spell instants as epoch seconds because that is how they read as
+    /// data; the fields they build hold real instants.
+    fn ts(secs: i64) -> DateTime<Utc> {
+        DateTime::<Utc>::from_timestamp(secs, 0).expect("test timestamp should be in range")
+    }
 
     #[test]
     fn public_refund_projection_excludes_payout_proof_and_upstream_payload() {
@@ -614,10 +619,10 @@ mod tests {
             requested_by: Some("user-1".to_string()),
             approved_by: Some("admin-1".to_string()),
             processed_by: Some("admin-1".to_string()),
-            created_at_unix_ms: 1,
-            updated_at_unix_secs: 1,
-            processed_at_unix_secs: Some(1),
-            completed_at_unix_secs: None,
+            created_at: ts(1),
+            updated_at: ts(1),
+            processed_at: Some(ts(1)),
+            completed_at: None,
         };
 
         let payload = wallet_refund_payload_from_record(&record);

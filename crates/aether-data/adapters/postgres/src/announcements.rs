@@ -1,5 +1,4 @@
 use async_trait::async_trait;
-use chrono::{TimeZone, Utc};
 use sqlx::{postgres::PgRow, PgPool, Postgres, QueryBuilder, Row};
 
 use crate::query::{push_eq, push_limit, push_limit_offset, WhereClause};
@@ -20,10 +19,10 @@ SELECT
   a.requires_ack,
   a.author_id,
   u.username AS author_username,
-  EXTRACT(EPOCH FROM a.start_time)::bigint AS start_time_unix_secs,
-  EXTRACT(EPOCH FROM a.end_time)::bigint AS end_time_unix_secs,
-  EXTRACT(EPOCH FROM a.created_at)::bigint AS created_at_unix_ms,
-  EXTRACT(EPOCH FROM a.updated_at)::bigint AS updated_at_unix_secs
+  a.start_time,
+  a.end_time,
+  a.created_at,
+  a.updated_at
 FROM announcements a
 LEFT JOIN users u ON u.id = a.author_id
 "#;
@@ -40,10 +39,10 @@ SELECT
   a.requires_ack,
   a.author_id,
   u.username AS author_username,
-  EXTRACT(EPOCH FROM a.start_time)::bigint AS start_time_unix_secs,
-  EXTRACT(EPOCH FROM a.end_time)::bigint AS end_time_unix_secs,
-  EXTRACT(EPOCH FROM a.created_at)::bigint AS created_at_unix_ms,
-  EXTRACT(EPOCH FROM a.updated_at)::bigint AS updated_at_unix_secs
+  a.start_time,
+  a.end_time,
+  a.created_at,
+  a.updated_at
 FROM announcements a
 LEFT JOIN users u ON u.id = a.author_id
 WHERE a.is_active = TRUE
@@ -88,10 +87,10 @@ SELECT
   a.is_read,
   a.author_id,
   u.username AS author_username,
-  EXTRACT(EPOCH FROM a.start_time)::bigint AS start_time_unix_secs,
-  EXTRACT(EPOCH FROM a.end_time)::bigint AS end_time_unix_secs,
-  EXTRACT(EPOCH FROM a.created_at)::bigint AS created_at_unix_ms,
-  EXTRACT(EPOCH FROM a.updated_at)::bigint AS updated_at_unix_secs
+  a.start_time,
+  a.end_time,
+  a.created_at,
+  a.updated_at
 FROM counts
 LEFT JOIN LATERAL (
   SELECT * FROM visible WHERE NOT $3 OR NOT is_read
@@ -144,10 +143,10 @@ RETURNING
   requires_ack,
   author_id,
   (SELECT username FROM users WHERE id = announcements.author_id) AS author_username,
-  EXTRACT(EPOCH FROM start_time)::bigint AS start_time_unix_secs,
-  EXTRACT(EPOCH FROM end_time)::bigint AS end_time_unix_secs,
-  EXTRACT(EPOCH FROM created_at)::bigint AS created_at_unix_ms,
-  EXTRACT(EPOCH FROM updated_at)::bigint AS updated_at_unix_secs
+  start_time,
+  end_time,
+  created_at,
+  updated_at
 "#;
 
 const UPDATE_ANNOUNCEMENT_SQL: &str = r#"
@@ -175,10 +174,10 @@ RETURNING
   requires_ack,
   author_id,
   (SELECT username FROM users WHERE id = announcements.author_id) AS author_username,
-  EXTRACT(EPOCH FROM start_time)::bigint AS start_time_unix_secs,
-  EXTRACT(EPOCH FROM end_time)::bigint AS end_time_unix_secs,
-  EXTRACT(EPOCH FROM created_at)::bigint AS created_at_unix_ms,
-  EXTRACT(EPOCH FROM updated_at)::bigint AS updated_at_unix_secs
+  start_time,
+  end_time,
+  created_at,
+  updated_at
 "#;
 
 const DELETE_ANNOUNCEMENT_SQL: &str = r#"
@@ -394,8 +393,8 @@ impl AnnouncementWriteRepository for SqlxAnnouncementReadRepository {
             .bind(record.author_id)
             .bind(record.is_pinned)
             .bind(record.requires_ack)
-            .bind(optional_datetime(record.start_time_unix_secs))
-            .bind(optional_datetime(record.end_time_unix_secs))
+            .bind(record.start_time)
+            .bind(record.end_time)
             .fetch_one(&self.pool)
             .await
             .map_postgres_err()?;
@@ -416,8 +415,8 @@ impl AnnouncementWriteRepository for SqlxAnnouncementReadRepository {
             .bind(record.is_active)
             .bind(record.is_pinned)
             .bind(record.requires_ack)
-            .bind(optional_datetime(record.start_time_unix_secs))
-            .bind(optional_datetime(record.end_time_unix_secs))
+            .bind(record.start_time)
+            .bind(record.end_time)
             .fetch_optional(&self.pool)
             .await
             .map_postgres_err()?;
@@ -458,14 +457,6 @@ impl AnnouncementWriteRepository for SqlxAnnouncementReadRepository {
     }
 }
 
-fn optional_datetime(unix_secs: Option<u64>) -> Option<chrono::DateTime<Utc>> {
-    unix_secs.and_then(|value| {
-        i64::try_from(value)
-            .ok()
-            .and_then(|value| Utc.timestamp_opt(value, 0).single())
-    })
-}
-
 fn current_unix_secs() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -485,10 +476,10 @@ fn map_announcement_row(row: &PgRow) -> Result<StoredAnnouncement, DataLayerErro
         row.try_get("requires_ack").map_postgres_err()?,
         row.try_get("author_id").map_postgres_err()?,
         row.try_get("author_username").map_postgres_err()?,
-        row.try_get("start_time_unix_secs").map_postgres_err()?,
-        row.try_get("end_time_unix_secs").map_postgres_err()?,
-        row.try_get("created_at_unix_ms").map_postgres_err()?,
-        row.try_get("updated_at_unix_secs").map_postgres_err()?,
+        row.try_get("start_time").map_postgres_err()?,
+        row.try_get("end_time").map_postgres_err()?,
+        row.try_get("created_at").map_postgres_err()?,
+        row.try_get("updated_at").map_postgres_err()?,
     )
 }
 

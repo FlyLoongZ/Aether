@@ -4,9 +4,9 @@ use super::super::shared::{
     wallet_owner_summary_from_fields,
 };
 use crate::handlers::admin::request::{AdminAppState, AdminRequestContext};
-use crate::handlers::admin::shared::{query_param_value, unix_secs_to_rfc3339};
+use crate::handlers::admin::shared::query_param_value;
 use crate::GatewayError;
-use aether_data_contracts::repository::wallet::stored_timestamp_unix_secs;
+use aether_contracts::rfc3339_utc_opt;
 use axum::{
     body::Body,
     response::{IntoResponse, Response},
@@ -70,10 +70,7 @@ pub(in super::super) async fn build_admin_wallet_ledger_response(
                 "operator_name": entry.operator_name,
                 "operator_email": entry.operator_email,
                 "description": entry.description,
-                "created_at": entry
-                    .created_at_unix_ms
-                    .map(stored_timestamp_unix_secs)
-                    .and_then(unix_secs_to_rfc3339),
+                "created_at": rfc3339_utc_opt(entry.created_at),
             })
         })
         .collect::<Vec<_>>();

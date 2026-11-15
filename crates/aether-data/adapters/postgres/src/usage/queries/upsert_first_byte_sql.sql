@@ -26,7 +26,7 @@ INSERT INTO "usage" (
   billing_status,
   request_metadata,
   created_at,
-  updated_at_unix_secs
+  updated_at
 ) VALUES (
   $1,
   $2,
@@ -61,11 +61,8 @@ INSERT INTO "usage" (
   'streaming',
   'pending',
   $22::jsonb,
-  COALESCE(TO_TIMESTAMP($23::double precision), NOW()),
-  COALESCE(
-    NULLIF($24::bigint, 0),
-    CAST(EXTRACT(EPOCH FROM COALESCE(TO_TIMESTAMP($23::double precision), NOW())) AS BIGINT)
-  )
+  COALESCE($23, NOW()),
+  COALESCE(NULLIF($24, TO_TIMESTAMP(0)), COALESCE($23, NOW()))
 )
 ON CONFLICT (request_id)
 DO UPDATE SET
@@ -110,15 +107,12 @@ DO UPDATE SET
     ELSE EXCLUDED.first_byte_time_ms
   END,
   status = 'streaming',
-  request_metadata = COALESCE("usage".request_metadata, EXCLUDED.request_metadata),
-  updated_at_unix_secs = "usage".updated_at_unix_secs
+  request_metadata = COALESCE("usage".request_metadata, EXCLUDED.request_metadata)
 WHERE "usage".billing_status = 'pending'
   AND "usage".status IN ('pending', 'streaming')
-  AND EXCLUDED.updated_at_unix_secs >= COALESCE(
-    NULLIF("usage".updated_at_unix_secs, 0),
-    CAST(EXTRACT(EPOCH FROM "usage".created_at) AS BIGINT)
-  )
+  -- Revisions only move forward: an older event must not overwrite a newer row.
+  AND EXCLUDED.updated_at >= COALESCE("usage".updated_at, "usage".created_at)
 RETURNING
   request_id,
   provider_api_key_id,
-  CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT) AS created_at_unix_secs
+  created_at

@@ -1,11 +1,10 @@
+use aether_contracts::rfc3339_utc_opt;
 use aether_data_contracts::repository::management_tokens::{
     StoredManagementToken, StoredManagementTokenUserSummary,
 };
 use serde_json::json;
 
 use crate::control::management_token_permission_mode_and_summary;
-
-use super::unix_secs_to_rfc3339;
 
 fn build_management_token_user_payload(
     user: &StoredManagementTokenUserSummary,
@@ -34,13 +33,13 @@ pub(crate) fn build_management_token_payload(
         "permissions": token.permissions,
         "permission_mode": permission_mode,
         "permission_summary": permission_summary,
-        "expires_at": token.expires_at_unix_secs.and_then(unix_secs_to_rfc3339),
-        "last_used_at": token.last_used_at_unix_secs.and_then(unix_secs_to_rfc3339),
+        "expires_at": rfc3339_utc_opt(token.expires_at),
+        "last_used_at": rfc3339_utc_opt(token.last_used_at),
         "last_used_ip": token.last_used_ip,
         "usage_count": token.usage_count,
         "is_active": token.is_active,
-        "created_at": token.created_at_unix_ms.and_then(unix_secs_to_rfc3339),
-        "updated_at": token.updated_at_unix_secs.and_then(unix_secs_to_rfc3339),
+        "created_at": rfc3339_utc_opt(token.created_at),
+        "updated_at": rfc3339_utc_opt(token.updated_at),
     });
     if let Some(user) = user {
         payload["user"] = build_management_token_user_payload(user);

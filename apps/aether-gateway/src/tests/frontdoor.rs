@@ -30,6 +30,10 @@ pub(super) use super::support::{
     sample_endpoint, sample_key, sample_provider, sample_request_candidate,
 };
 
+fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
+}
+
 fn unrestricted_models_snapshot(api_key_id: &str, user_id: &str) -> StoredAuthApiKeySnapshot {
     StoredAuthApiKeySnapshot::new(
         user_id.to_string(),
@@ -49,7 +53,7 @@ fn unrestricted_models_snapshot(api_key_id: &str, user_id: &str) -> StoredAuthAp
         false,
         Some(10),
         Some(5),
-        Some(4_102_444_800),
+        Some(ts(4_102_444_800)),
         None,
         None,
         None,

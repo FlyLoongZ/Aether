@@ -211,7 +211,7 @@ fn persist_admin_audit_event(record: AdminAuditRecord<'_>) {
             "admin_session_id": record.admin_session_id,
             "admin_management_token_id": record.management_token_id,
         })),
-        created_at_unix_secs: chrono::Utc::now().timestamp().max(0) as u64,
+        created_at: chrono::Utc::now(),
     };
     handle.spawn(async move {
         if let Err(error) = writer.insert_admin_audit_log(log).await {

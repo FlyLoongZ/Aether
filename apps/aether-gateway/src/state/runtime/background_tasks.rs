@@ -70,10 +70,10 @@ impl AppState {
     pub(crate) async fn request_cancel_background_task_run(
         &self,
         run_id: &str,
-        updated_at_unix_secs: u64,
+        updated_at: u64,
     ) -> Result<bool, GatewayError> {
         self.data
-            .request_cancel_background_task_run(run_id, updated_at_unix_secs)
+            .request_cancel_background_task_run(run_id, updated_at)
             .await
             .map_err(|err| GatewayError::Internal(err.to_string()))
     }

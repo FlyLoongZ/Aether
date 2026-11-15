@@ -12,6 +12,7 @@ use serde_json::json;
 use super::super::{build_router_with_state, start_server, AppState};
 
 use super::super::helpers::admin_request;
+use super::super::helpers::ts;
 
 use super::super::helpers::start_unreachable_upstream;
 
@@ -29,7 +30,7 @@ fn sample_wallet(wallet_id: &str, user_id: &str) -> StoredWalletSnapshot {
         10.0,
         3.0,
         1.5,
-        1_710_000_000,
+        ts(1_710_000_000),
     )
     .expect("wallet should build")
 }
@@ -42,8 +43,8 @@ fn sample_payment_order(
     amount_usd: f64,
     payment_method: &str,
     status: &str,
-    created_at_unix_ms: u64,
-    expires_at_unix_secs: Option<u64>,
+    created_at: chrono::DateTime<chrono::Utc>,
+    expires_at: Option<chrono::DateTime<chrono::Utc>>,
 ) -> crate::AdminWalletPaymentOrderRecord {
     crate::AdminWalletPaymentOrderRecord {
         id: order_id.to_string(),
@@ -60,10 +61,10 @@ fn sample_payment_order(
         gateway_order_id: None,
         status: status.to_string(),
         gateway_response: None,
-        created_at_unix_ms,
-        paid_at_unix_secs: None,
-        credited_at_unix_secs: None,
-        expires_at_unix_secs,
+        created_at,
+        paid_at: None,
+        credited_at: None,
+        expires_at,
     }
 }
 
@@ -73,7 +74,7 @@ fn sample_payment_callback(
     payment_method: &str,
     callback_key: &str,
     status: &str,
-    created_at_unix_ms: u64,
+    created_at: chrono::DateTime<chrono::Utc>,
 ) -> crate::state::AdminPaymentCallbackRecord {
     crate::state::AdminPaymentCallbackRecord {
         id: callback_id.to_string(),
@@ -87,8 +88,8 @@ fn sample_payment_callback(
         status: status.to_string(),
         payload: Some(json!({ "source": callback_id })),
         error_message: (status == "failed").then(|| "signature mismatch".to_string()),
-        created_at_unix_ms,
-        processed_at_unix_secs: Some(created_at_unix_ms.saturating_add(60)),
+        created_at,
+        processed_at: Some(created_at + chrono::Duration::seconds(60)),
     }
 }
 
@@ -108,8 +109,8 @@ async fn gateway_handles_admin_payments_list_orders_locally_with_trusted_admin_p
                     12.5,
                     "alipay",
                     "pending",
-                    1_710_000_000,
-                    Some(4_102_444_800),
+                    ts(1_710_000_000),
+                    Some(ts(4_102_444_800)),
                 ),
                 sample_payment_order(
                     "order-2",
@@ -118,7 +119,7 @@ async fn gateway_handles_admin_payments_list_orders_locally_with_trusted_admin_p
                     8.0,
                     "manual",
                     "failed",
-                    1_709_000_000,
+                    ts(1_709_000_000),
                     None,
                 ),
             ]),
@@ -164,8 +165,8 @@ async fn gateway_handles_admin_payments_get_order_locally_with_trusted_admin_pri
                 12.5,
                 "wechat",
                 "pending",
-                1_710_000_000,
-                Some(4_102_444_800),
+                ts(1_710_000_000),
+                Some(ts(4_102_444_800)),
             )]),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
@@ -203,8 +204,8 @@ async fn gateway_handles_admin_payments_expire_order_locally_with_trusted_admin_
                 12.5,
                 "wechat",
                 "pending",
-                1_710_000_000,
-                Some(4_102_444_800),
+                ts(1_710_000_000),
+                Some(ts(4_102_444_800)),
             )]),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
@@ -246,8 +247,8 @@ async fn gateway_handles_admin_payments_credit_order_locally_with_trusted_admin_
                 12.5,
                 "wechat",
                 "pending",
-                1_710_000_000,
-                Some(4_102_444_800),
+                ts(1_710_000_000),
+                Some(ts(4_102_444_800)),
             )]),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
@@ -306,8 +307,8 @@ async fn gateway_handles_admin_payments_fail_order_locally_with_trusted_admin_pr
                 12.5,
                 "wechat",
                 "pending",
-                1_710_000_000,
-                Some(4_102_444_800),
+                ts(1_710_000_000),
+                Some(ts(4_102_444_800)),
             )]),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
@@ -347,7 +348,7 @@ async fn gateway_handles_admin_payments_callbacks_locally_with_trusted_admin_pri
                     "alipay",
                     "callback-key-1",
                     "processed",
-                    1_710_100_000,
+                    ts(1_710_100_000),
                 ),
                 sample_payment_callback(
                     "callback-2",
@@ -355,7 +356,7 @@ async fn gateway_handles_admin_payments_callbacks_locally_with_trusted_admin_pri
                     "wechat",
                     "callback-key-2",
                     "failed",
-                    1_710_000_000,
+                    ts(1_710_000_000),
                 ),
             ]),
     );
@@ -461,8 +462,8 @@ async fn gateway_handles_admin_payments_trailing_slash_routes_locally_with_trust
                 12.5,
                 "wechat",
                 "pending",
-                1_710_000_000,
-                Some(4_102_444_800),
+                ts(1_710_000_000),
+                Some(ts(4_102_444_800)),
             )]),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
@@ -498,8 +499,8 @@ async fn gateway_handles_admin_payments_trailing_slash_routes_locally_with_trust
             12.5,
             "wechat",
             "pending",
-            1_710_000_000,
-            Some(4_102_444_800),
+            ts(1_710_000_000),
+            Some(ts(4_102_444_800)),
         )]);
     let gateway = build_router_with_state(state);
     let (gateway_url, gateway_handle_credit) = start_server(gateway).await;
@@ -530,8 +531,8 @@ async fn gateway_handles_admin_payments_trailing_slash_routes_locally_with_trust
                 12.5,
                 "wechat",
                 "pending",
-                1_710_000_000,
-                Some(4_102_444_800),
+                ts(1_710_000_000),
+                Some(ts(4_102_444_800)),
             )]),
     );
     let (gateway_url, gateway_handle_fail) = start_server(gateway).await;

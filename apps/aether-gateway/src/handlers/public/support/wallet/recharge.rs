@@ -6,8 +6,8 @@ use super::super::support_payment::payment_epay::{
 use super::{
     build_auth_error_response, build_auth_json_response, build_wallet_payload,
     build_wallet_recharge_storage_unavailable_response, http, resolve_authenticated_local_user,
-    unix_secs_to_rfc3339, wallet_normalize_optional_string_field, AppState, Body,
-    GatewayPublicRequestContext, Response, WALLET_SAFE_GATEWAY_RESPONSE_KEYS,
+    wallet_normalize_optional_string_field, AppState, Body, GatewayPublicRequestContext, Response,
+    WALLET_SAFE_GATEWAY_RESPONSE_KEYS,
 };
 
 const MAX_PAYMENT_GATEWAY_RESPONSE_BYTES: usize = 1024 * 1024;
@@ -86,8 +86,9 @@ use uuid::Uuid;
 pub(crate) use super::super::support_payment::payment_gateway::{
     CreateCheckoutSessionInput, PaymentGatewayRegistry,
 };
+use aether_contracts::{rfc3339_utc, rfc3339_utc_opt};
 use aether_data_contracts::repository::wallet::{
-    wallet_recharge_checkout_claim_response, wallet_recharge_order_created_at_unix_secs,
+    wallet_recharge_checkout_claim_response, wallet_recharge_order_created_at,
     wallet_recharge_order_is_reclaimable_placeholder, FailWalletRechargeCheckoutInput,
     ReclaimWalletRechargeCheckoutInput,
 };
@@ -521,11 +522,10 @@ fn payment_order_stripe_secret_identity_matches(
 fn payment_order_is_live_pending(
     order: &aether_data_contracts::repository::wallet::StoredAdminPaymentOrder,
 ) -> bool {
-    let now_unix_secs = Utc::now().timestamp().max(0) as u64;
     order.status.trim().eq_ignore_ascii_case("pending")
         && order
-            .expires_at_unix_secs
-            .is_some_and(|expires_at| expires_at > now_unix_secs)
+            .expires_at
+            .is_some_and(|expires_at| expires_at > Utc::now())
 }
 
 async fn decrypt_or_migrate_payment_order_stripe_client_secret(
@@ -573,7 +573,7 @@ async fn decrypt_or_migrate_payment_order_stripe_client_secret(
                 order_kind: current.order_kind.clone(),
                 gateway_order_id: current.gateway_order_id.clone(),
                 expected_status: current.status.clone(),
-                expected_expires_at_unix_secs: current.expires_at_unix_secs,
+                expected_expires_at: current.expires_at,
                 expected_gateway_response: gateway_response,
                 expected_client_secret_encrypted: observed,
                 replacement_client_secret_encrypted: projection.protected,
@@ -653,7 +653,9 @@ struct WalletPaymentOrderPayload {
     gateway_order_id: Option<String>,
     gateway_response: Option<serde_json::Value>,
     status: String,
-    created_at: Option<String>,
+    /// A payment order always has a creation instant, so this stays a plain
+    /// string while the optional lifecycle timestamps below are `Option`.
+    created_at: String,
     paid_at: Option<String>,
     credited_at: Option<String>,
     expires_at: Option<String>,
@@ -684,10 +686,10 @@ impl WalletPaymentOrderPayload {
             gateway_order_id: record.gateway_order_id.clone(),
             gateway_response,
             status: record.status.clone(),
-            created_at: unix_secs_to_rfc3339(wallet_recharge_order_created_at_unix_secs(record)),
-            paid_at: record.paid_at_unix_secs.and_then(unix_secs_to_rfc3339),
-            credited_at: record.credited_at_unix_secs.and_then(unix_secs_to_rfc3339),
-            expires_at: record.expires_at_unix_secs.and_then(unix_secs_to_rfc3339),
+            created_at: rfc3339_utc(wallet_recharge_order_created_at(record)),
+            paid_at: rfc3339_utc_opt(record.paid_at),
+            credited_at: rfc3339_utc_opt(record.credited_at),
+            expires_at: rfc3339_utc_opt(record.expires_at),
         }
     }
 }
@@ -771,8 +773,8 @@ fn wallet_recharge_order_is_pending_and_live(
 ) -> bool {
     order.status.eq_ignore_ascii_case("pending")
         && order
-            .expires_at_unix_secs
-            .is_some_and(|expires_at| expires_at > Utc::now().timestamp().max(0) as u64)
+            .expires_at
+            .is_some_and(|expires_at| expires_at > Utc::now())
 }
 
 fn wallet_recharge_exchange_rates_match(
@@ -1144,14 +1146,14 @@ async fn reclaim_wallet_recharge_checkout(
     order: &aether_data_contracts::repository::wallet::StoredAdminPaymentOrder,
     placeholder: Value,
     claim_token: &str,
-    expires_at_unix_secs: u64,
+    expires_at: chrono::DateTime<Utc>,
 ) -> Result<aether_data_contracts::repository::wallet::StoredAdminPaymentOrder, String> {
     match state
         .reclaim_wallet_recharge_checkout(ReclaimWalletRechargeCheckoutInput {
             order_id: order.id.clone(),
             claim_token: claim_token.to_string(),
             gateway_response: placeholder,
-            expires_at_unix_secs,
+            expires_at,
         })
         .await
     {
@@ -1489,7 +1491,7 @@ async fn create_stripe_wallet_recharge_checkout(
         "intent_id": intent_id,
         "client_secret": client_secret,
         "publishable_key": publishable_key,
-        "expires_at": expires_at.to_rfc3339(),
+        "expires_at": rfc3339_utc(expires_at),
         "pay_amount": pay_amount,
         "pay_currency": record.pay_currency,
         "payment_channel": payment_channel,
@@ -1671,10 +1673,10 @@ pub(super) async fn handle_wallet_create_recharge(
                 gateway_order_id: Some(checkout.gateway_order_id.clone()),
                 gateway_response: Some(checkout.gateway_response.clone()),
                 status: "pending".to_string(),
-                created_at: Some(now.to_rfc3339()),
+                created_at: rfc3339_utc(now),
                 paid_at: None,
                 credited_at: None,
-                expires_at: Some(expires_at.to_rfc3339()),
+                expires_at: Some(rfc3339_utc(expires_at)),
             });
             if let Some(object) = order_payload.as_object_mut() {
                 object.insert(
@@ -1760,7 +1762,6 @@ pub(super) async fn handle_wallet_create_recharge(
         };
         let payment_channel_id = payment_channel.channel.clone();
         let claim_token = wallet_recharge_claim_token();
-        let expires_at_unix_secs = expires_at.timestamp().max(0) as u64;
         let placeholder = json!({
             "gateway": "epay",
             "gateway_order_id": order_no.clone(),
@@ -1798,7 +1799,7 @@ pub(super) async fn handle_wallet_create_recharge(
                         gateway_order_id: order_no.clone(),
                         gateway_response: placeholder.clone(),
                         order_no: order_no.clone(),
-                        expires_at_unix_secs,
+                        expires_at,
                     },
                 )
                 .await
@@ -1861,7 +1862,7 @@ pub(super) async fn handle_wallet_create_recharge(
                         &order,
                         placeholder.clone(),
                         &claim_token,
-                        expires_at_unix_secs,
+                        expires_at,
                     )
                     .await
                     {
@@ -2130,7 +2131,6 @@ pub(super) async fn handle_wallet_create_recharge(
         };
         let payment_channel_id = payment_channel.channel.clone();
         let claim_token = wallet_recharge_claim_token();
-        let expires_at_unix_secs = expires_at.timestamp().max(0) as u64;
         let placeholder = json!({
             "gateway": requested_provider,
             "gateway_order_id": order_no.clone(),
@@ -2168,7 +2168,7 @@ pub(super) async fn handle_wallet_create_recharge(
                         gateway_order_id: order_no.clone(),
                         gateway_response: placeholder.clone(),
                         order_no: order_no.clone(),
-                        expires_at_unix_secs,
+                        expires_at,
                     },
                 )
                 .await
@@ -2231,7 +2231,7 @@ pub(super) async fn handle_wallet_create_recharge(
                         &order,
                         placeholder.clone(),
                         &claim_token,
-                        expires_at_unix_secs,
+                        expires_at,
                     )
                     .await
                     {
@@ -2778,10 +2778,16 @@ mod tests {
     use crate::data::GatewayDataState;
     use crate::handlers::shared::encrypt_catalog_secret_with_fallbacks;
 
+    /// Fixtures spell instants as epoch seconds because that is how they read as
+    /// data; the fields they build hold real instants.
+    fn ts(secs: i64) -> chrono::DateTime<Utc> {
+        chrono::DateTime::<Utc>::from_timestamp(secs, 0).expect("test timestamp should be in range")
+    }
+
     fn stored_checkout_order(
         provider: &str,
         status: &str,
-        expires_at_unix_secs: Option<u64>,
+        expires_at: Option<chrono::DateTime<Utc>>,
         gateway_response: serde_json::Value,
     ) -> StoredAdminPaymentOrder {
         StoredAdminPaymentOrder {
@@ -2801,10 +2807,10 @@ mod tests {
             gateway_order_id: Some("gateway-test".to_string()),
             gateway_response: Some(gateway_response),
             status: status.to_string(),
-            created_at_unix_ms: 1,
-            paid_at_unix_secs: None,
-            credited_at_unix_secs: None,
-            expires_at_unix_secs,
+            created_at: ts(1),
+            paid_at: None,
+            credited_at: None,
+            expires_at,
         }
     }
 
@@ -2877,7 +2883,12 @@ mod tests {
 
         let fresh = wallet_payment_instructions_from_checkout("stripe", &checkout);
         assert_eq!(fresh["client_secret"], client_secret);
-        let order = stored_checkout_order("stripe", "pending", Some(u64::MAX), stored);
+        let order = stored_checkout_order(
+            "stripe",
+            "pending",
+            Some(chrono::DateTime::<chrono::Utc>::MAX_UTC),
+            stored,
+        );
         let resumed = wallet_payment_instructions_from_stored(&state, &order).await;
         assert_eq!(resumed["client_secret"], client_secret);
     }
@@ -2898,7 +2909,12 @@ mod tests {
             }),
         )
         .expect("source checkout should encrypt");
-        let mut source = stored_checkout_order("stripe", "pending", Some(u64::MAX), stored.clone());
+        let mut source = stored_checkout_order(
+            "stripe",
+            "pending",
+            Some(chrono::DateTime::<chrono::Utc>::MAX_UTC),
+            stored.clone(),
+        );
         source.id = "order-source".to_string();
         source.order_no = "po-source".to_string();
         source.user_id = Some("user-source".to_string());
@@ -2954,7 +2970,7 @@ mod tests {
         let plaintext = "pi_legacy_wallet_secret_capability";
         let legacy = encrypt_catalog_secret_with_fallbacks(&state, plaintext)
             .expect("legacy Fernet should encrypt");
-        let expires_at = Utc::now().timestamp().max(0) as u64 + 600;
+        let expires_at = Utc::now() + chrono::Duration::seconds(600);
         let order = match wallet_repository
             .create_wallet_recharge_order(CreateWalletRechargeOrderInput {
                 preferred_wallet_id: Some("wallet-legacy".to_string()),
@@ -2973,7 +2989,7 @@ mod tests {
                     (STRIPE_CLIENT_SECRET_ENCRYPTED_KEY): legacy,
                 }),
                 order_no: "po-legacy".to_string(),
-                expires_at_unix_secs: expires_at,
+                expires_at,
             })
             .await
             .expect("legacy order creation should run")
@@ -3014,7 +3030,7 @@ mod tests {
                     (STRIPE_CLIENT_SECRET_ENCRYPTED_KEY): unknown,
                 }),
                 order_no: "po-unknown".to_string(),
-                expires_at_unix_secs: expires_at,
+                expires_at,
             })
             .await
             .expect("unknown-envelope order creation should run")
@@ -3066,7 +3082,12 @@ mod tests {
             "publishable_key": "pk_test_public",
         });
 
-        let order = stored_checkout_order("stripe", "pending", Some(u64::MAX), legacy);
+        let order = stored_checkout_order(
+            "stripe",
+            "pending",
+            Some(chrono::DateTime::<chrono::Utc>::MAX_UTC),
+            legacy,
+        );
         let instructions = wallet_payment_instructions_from_stored(&state, &order).await;
         assert!(instructions.get("client_secret").is_none());
         assert_eq!(instructions["publishable_key"], "pk_test_public");
@@ -3090,10 +3111,10 @@ mod tests {
         .expect("Stripe checkout should encrypt");
 
         for (status, expires_at) in [
-            ("paid", Some(u64::MAX)),
-            ("credited", Some(u64::MAX)),
-            ("expired", Some(u64::MAX)),
-            ("pending", Some(0)),
+            ("paid", Some(chrono::DateTime::<Utc>::MAX_UTC)),
+            ("credited", Some(chrono::DateTime::<Utc>::MAX_UTC)),
+            ("expired", Some(chrono::DateTime::<Utc>::MAX_UTC)),
+            ("pending", Some(ts(0))),
             ("pending", None),
         ] {
             let order = stored_checkout_order("stripe", status, expires_at, stored.clone());
@@ -3112,7 +3133,7 @@ mod tests {
         let live_order = stored_checkout_order(
             "stripe",
             "pending",
-            Some(chrono::Utc::now().timestamp().max(0) as u64 + 60),
+            Some(chrono::Utc::now() + chrono::Duration::seconds(60)),
             stored,
         );
         let live = wallet_payment_instructions_from_stored(&state, &live_order).await;
@@ -3134,21 +3155,21 @@ mod tests {
                 "sign": "signed-value",
             },
         });
-        let now = chrono::Utc::now().timestamp().max(0) as u64;
+        let now = chrono::Utc::now();
 
         let live_order = stored_checkout_order(
             "alipay",
             "pending",
-            Some(now.saturating_add(60)),
+            Some(now + chrono::Duration::seconds(60)),
             checkout.clone(),
         );
         let live = wallet_payment_instructions_from_stored(&state, &live_order).await;
         assert_eq!(live["payment_url"], checkout["payment_url"]);
 
         for (status, expires_at) in [
-            ("paid", Some(now.saturating_add(60))),
-            ("credited", Some(now.saturating_add(60))),
-            ("pending", Some(now.saturating_sub(1))),
+            ("paid", Some(now + chrono::Duration::seconds(60))),
+            ("credited", Some(now + chrono::Duration::seconds(60))),
+            ("pending", Some(now - chrono::Duration::seconds(1))),
             ("pending", None),
         ] {
             let order = stored_checkout_order("alipay", status, expires_at, checkout.clone());
@@ -3184,12 +3205,10 @@ mod tests {
                 "payment_params": {"out_trade_no": "po-historical", "sign": "signed"},
             })),
             status: "credited".to_string(),
-            // SQL adapters expose this field in seconds despite its legacy
-            // name; the public projection must preserve that meaning.
-            created_at_unix_ms: 1_700_000_000,
-            paid_at_unix_secs: Some(1_700_000_001),
-            credited_at_unix_secs: Some(1_700_000_002),
-            expires_at_unix_secs: Some(1_700_000_003),
+            created_at: ts(1_700_000_000),
+            paid_at: Some(ts(1_700_000_001)),
+            credited_at: Some(ts(1_700_000_002)),
+            expires_at: Some(ts(1_700_000_003)),
         };
 
         let payload = wallet_payment_order_payload_from_record(&order);
@@ -3287,10 +3306,10 @@ mod tests {
                 "payment_channel": "alipay",
             })),
             status: "pending".to_string(),
-            created_at_unix_ms: 0,
-            paid_at_unix_secs: None,
-            credited_at_unix_secs: None,
-            expires_at_unix_secs: Some(0),
+            created_at: ts(0),
+            paid_at: None,
+            credited_at: None,
+            expires_at: Some(ts(0)),
         };
 
         assert_eq!(
@@ -3322,10 +3341,10 @@ mod tests {
                 "integration_status": "checkout_pending",
             })),
             status: "pending".to_string(),
-            created_at_unix_ms: 0,
-            paid_at_unix_secs: None,
-            credited_at_unix_secs: None,
-            expires_at_unix_secs: Some(u64::MAX),
+            created_at: ts(0),
+            paid_at: None,
+            credited_at: None,
+            expires_at: Some(chrono::DateTime::<Utc>::MAX_UTC),
         };
 
         assert!(!wallet_recharge_order_matches_effective_request(
@@ -3371,10 +3390,10 @@ mod tests {
                 "payment_url": "https://pay.example.test/gw-1"
             })),
             status: "pending".to_string(),
-            created_at_unix_ms: 1_700_000_000_000,
-            paid_at_unix_secs: None,
-            credited_at_unix_secs: None,
-            expires_at_unix_secs: Some(u64::MAX),
+            created_at: ts(1_700_000_000),
+            paid_at: None,
+            credited_at: None,
+            expires_at: Some(chrono::DateTime::<Utc>::MAX_UTC),
         };
 
         assert!(wallet_recharge_order_matches_effective_request(
@@ -3408,10 +3427,10 @@ mod tests {
                 "integration_status": "checkout_pending",
             })),
             status: "pending".to_string(),
-            created_at_unix_ms: 0,
-            paid_at_unix_secs: None,
-            credited_at_unix_secs: None,
-            expires_at_unix_secs: Some(u64::MAX),
+            created_at: ts(0),
+            paid_at: None,
+            credited_at: None,
+            expires_at: Some(chrono::DateTime::<Utc>::MAX_UTC),
         };
 
         assert!(wallet_recharge_order_matches_effective_request(
@@ -3449,10 +3468,10 @@ mod tests {
                 "payment_url": "https://pay.example.test/gw-1"
             })),
             status: "credited".to_string(),
-            created_at_unix_ms: 1_700_000_000_000,
-            paid_at_unix_secs: Some(1_700_000_010),
-            credited_at_unix_secs: Some(1_700_000_010),
-            expires_at_unix_secs: Some(u64::MAX),
+            created_at: ts(1_700_000_000),
+            paid_at: Some(ts(1_700_000_010)),
+            credited_at: Some(ts(1_700_000_010)),
+            expires_at: Some(chrono::DateTime::<Utc>::MAX_UTC),
         };
 
         assert!(wallet_recharge_order_is_settled(&order));
@@ -3567,10 +3586,10 @@ mod tests {
                 "integration_status": "checkout_pending"
             })),
             status: "pending".to_string(),
-            created_at_unix_ms: 0,
-            paid_at_unix_secs: None,
-            credited_at_unix_secs: None,
-            expires_at_unix_secs: Some(u64::MAX),
+            created_at: ts(0),
+            paid_at: None,
+            credited_at: None,
+            expires_at: Some(chrono::DateTime::<Utc>::MAX_UTC),
         };
         let payload = |payment_method: &str, payment_channel: Option<&str>| {
             NormalizedWalletCreateRechargeRequest {
@@ -3694,8 +3713,8 @@ mod tests {
                 {"channel": "H5", "display_name": "H5", "fee_rate": 0.0},
                 {"channel": "APP", "display_name": "Unsupported", "fee_rate": 0.0}
             ]),
-            created_at_unix_secs: 0,
-            updated_at_unix_secs: 0,
+            created_at: ts(0),
+            updated_at: ts(0),
         };
 
         let channels = super::direct_gateway_channels("WXPAY", &record);

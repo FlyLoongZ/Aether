@@ -294,8 +294,8 @@ fn pending_usage_event_round_trips_to_lightweight_upsert_record() {
     assert_eq!(record.status, "pending");
     assert_eq!(record.billing_status, "pending");
     assert_eq!(record.request_type.as_deref(), Some("compact"));
-    assert_eq!(record.finalized_at_unix_secs, None);
-    assert_eq!(record.updated_at_unix_secs, 1_700_000_020);
+    assert_eq!(record.finalized_at, None);
+    assert_eq!(record.updated_at.timestamp(), 1_700_000_020);
     assert!(record.request_body.is_none());
     assert!(record.provider_request_body.is_none());
     assert_eq!(record.candidate_id.as_deref(), Some("cand-pending-event-1"));
@@ -371,8 +371,8 @@ fn streaming_usage_event_round_trips_to_lightweight_upsert_record() {
     assert_eq!(record.status, "streaming");
     assert_eq!(record.billing_status, "pending");
     assert_eq!(record.status_code, Some(200));
-    assert_eq!(record.finalized_at_unix_secs, None);
-    assert_eq!(record.updated_at_unix_secs, 1_700_000_030);
+    assert_eq!(record.finalized_at, None);
+    assert_eq!(record.updated_at.timestamp(), 1_700_000_030);
     assert!(record.request_body.is_none());
     assert!(record.provider_request_body.is_none());
     assert_eq!(

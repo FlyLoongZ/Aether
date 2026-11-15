@@ -97,8 +97,7 @@ pub(crate) async fn maybe_build_local_public_announcements_response(
                     ))
                 }
             };
-            let now_unix_secs = chrono::Utc::now().timestamp().max(0) as u64;
-            if !announcement_is_public_at(&announcement, now_unix_secs) {
+            if !announcement_is_public_at(&announcement, chrono::Utc::now()) {
                 return Some(announcements_not_found_response());
             }
             Some(Json(build_public_announcement_payload(&announcement)).into_response())

@@ -8,9 +8,9 @@ use super::super::shared::{
     ADMIN_WALLETS_API_KEY_GIFT_ADJUST_DETAIL,
 };
 use crate::handlers::admin::request::{AdminAppState, AdminRequestContext};
-use crate::handlers::admin::shared::{attach_admin_audit_response, unix_secs_to_rfc3339};
+use crate::handlers::admin::shared::attach_admin_audit_response;
 use crate::GatewayError;
-use aether_data_contracts::repository::wallet::stored_timestamp_unix_secs;
+use aether_contracts::rfc3339_utc;
 use axum::{
     body::Body,
     response::{IntoResponse, Response},
@@ -100,7 +100,7 @@ pub(in super::super) async fn build_admin_wallet_adjust_response(
         transaction.link_id.as_deref(),
         transaction.operator_id.as_deref(),
         transaction.description.as_deref(),
-        unix_secs_to_rfc3339(stored_timestamp_unix_secs(transaction.created_at_unix_ms)),
+        rfc3339_utc(transaction.created_at),
     );
     let response = Json(json!({
         "wallet": wallet_payload,

@@ -8,9 +8,10 @@ use crate::handlers::admin::request::{AdminAppState, AdminRequestContext};
 use crate::handlers::admin::shared::{
     admin_gemini_file_mapping_id_from_path, is_admin_gemini_files_capable_keys_root,
     is_admin_gemini_files_mappings_root, is_admin_gemini_files_stats_root,
-    query_param_optional_bool, query_param_value, unix_secs_to_rfc3339,
+    query_param_optional_bool, query_param_value,
 };
 use crate::GatewayError;
+use aether_contracts::{rfc3339_utc, UnixSecs};
 use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogKey;
 use axum::body::Body;
 use axum::http::{self, Response};
@@ -127,6 +128,14 @@ async fn admin_gemini_files_all_keys(
         .await
 }
 
+/// The admin list carries "now" as unix seconds while expiry is an instant, so
+/// the comparison is made between `DateTime<Utc>` values instead of integers.
+fn gemini_files_now_instant(now_unix_secs: u64) -> chrono::DateTime<chrono::Utc> {
+    UnixSecs::new(now_unix_secs)
+        .try_to_datetime()
+        .unwrap_or(chrono::DateTime::<chrono::Utc>::MAX_UTC)
+}
+
 fn build_admin_gemini_file_mapping_payload(
     mapping: &aether_data_contracts::repository::gemini_file_mappings::StoredGeminiFileMapping,
     key_name: Option<&str>,
@@ -142,9 +151,9 @@ fn build_admin_gemini_file_mapping_payload(
         "username": username,
         "display_name": mapping.display_name,
         "mime_type": mapping.mime_type,
-        "created_at": unix_secs_to_rfc3339(mapping.created_at_unix_ms),
-        "expires_at": unix_secs_to_rfc3339(mapping.expires_at_unix_secs),
-        "is_expired": mapping.expires_at_unix_secs <= now_unix_secs,
+        "created_at": rfc3339_utc(mapping.created_at),
+        "expires_at": rfc3339_utc(mapping.expires_at),
+        "is_expired": mapping.expires_at <= gemini_files_now_instant(now_unix_secs),
     })
 }
 

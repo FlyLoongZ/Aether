@@ -2,7 +2,7 @@ use crate::handlers::admin::provider::shared::support::{
     AdminProviderPoolConfig, AdminProviderPoolRuntimeState,
 };
 use crate::handlers::admin::request::AdminAppState;
-use crate::handlers::admin::shared::{provider_key_status_snapshot_payload, unix_secs_to_rfc3339};
+use crate::handlers::admin::shared::provider_key_status_snapshot_payload;
 use crate::provider_key_auth::{
     provider_key_auth_config_is_agent_identity, provider_key_auth_config_uses_header_authorization,
     provider_key_auth_semantics, provider_key_can_export_oauth, provider_key_can_refresh_oauth,
@@ -15,6 +15,7 @@ use aether_admin::provider::redaction::{
     admin_provider_status_snapshot_safe_json, admin_provider_upstream_metadata_safe_json,
     admin_secret_safe_json, admin_secret_safe_proxy,
 };
+use aether_contracts::rfc3339_utc_opt;
 use aether_data_contracts::repository::pool_scores::StoredPoolMemberScore;
 use aether_data_contracts::repository::provider_catalog::{
     StoredProviderCatalogEndpoint, StoredProviderCatalogKey,
@@ -122,8 +123,8 @@ fn admin_pool_derive_oauth_expires_at(
         return None;
     }
 
-    if key.expires_at_unix_secs.is_some() {
-        return key.expires_at_unix_secs;
+    if let Some(expires_at) = optional_instant_unix_secs(key.expires_at) {
+        return Some(expires_at);
     }
 
     for field in ["expires_at", "expiresAt", "expiry", "exp"] {
@@ -360,13 +361,9 @@ fn admin_pool_build_codex_account_quota_from_snapshot(
     None
 }
 
-#[cfg(test)]
-fn admin_pool_current_unix_secs() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .ok()
-        .map(|duration| duration.as_secs())
-        .unwrap_or(0)
+/// Narrows a stored instant to the epoch-seconds shape this payload publishes.
+fn optional_instant_unix_secs(value: Option<chrono::DateTime<chrono::Utc>>) -> Option<u64> {
+    value.and_then(|value| u64::try_from(value.timestamp()).ok())
 }
 
 fn admin_pool_is_regular_codex_cycle_window(
@@ -423,6 +420,15 @@ fn admin_pool_prune_expired_codex_window_usage_at(
             }),
         );
     }
+}
+
+#[cfg(test)]
+fn admin_pool_current_unix_secs() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .ok()
+        .map(|duration| duration.as_secs())
+        .unwrap_or(0)
 }
 
 #[cfg(test)]
@@ -849,7 +855,7 @@ pub(super) fn build_admin_pool_key_payload(
     let account_quota = admin_pool_build_account_quota(provider_type, quota_snapshot);
     let oauth_invalid_at = if auth_semantics.can_show_oauth_metadata() {
         admin_pool_json_to_u64(oauth_snapshot.and_then(|item| item.get("invalid_at")))
-            .or(key.oauth_invalid_at_unix_secs)
+            .or_else(|| optional_instant_unix_secs(key.oauth_invalid_at))
     } else {
         None
     };
@@ -1160,15 +1166,15 @@ pub(super) fn build_admin_pool_key_payload(
     );
     payload.insert(
         "created_at".to_string(),
-        json!(key.created_at_unix_ms.and_then(unix_secs_to_rfc3339)),
+        json!(rfc3339_utc_opt(key.created_at)),
     );
     payload.insert(
         "imported_at".to_string(),
-        json!(key.created_at_unix_ms.and_then(unix_secs_to_rfc3339)),
+        json!(rfc3339_utc_opt(key.created_at)),
     );
     payload.insert(
         "last_used_at".to_string(),
-        json!(key.last_used_at_unix_secs.and_then(unix_secs_to_rfc3339)),
+        json!(rfc3339_utc_opt(key.last_used_at)),
     );
     payload.insert("scheduling_status".to_string(), json!(scheduling_status));
     payload.insert("scheduling_reason".to_string(), json!(scheduling_reason));

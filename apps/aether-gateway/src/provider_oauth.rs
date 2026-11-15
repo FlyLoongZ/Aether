@@ -33,7 +33,11 @@ pub struct StoredAdminProviderOAuthDeviceSession {
     pub expires_at_unix_secs: u64,
     pub status: String,
     pub proxy_node_id: Option<String>,
-    pub created_at_unix_ms: u64,
+    /// Epoch seconds. Named `created_at` because the value is seconds even though the
+    /// old field name said milliseconds; the alias keeps device sessions written by the
+    /// previous release readable for one deploy.
+    #[serde(alias = "created_at_unix_ms")]
+    pub created_at: u64,
     pub key_id: Option<String>,
     pub email: Option<String>,
     pub replaced: bool,

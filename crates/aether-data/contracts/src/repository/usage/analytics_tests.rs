@@ -32,7 +32,7 @@ fn local_days_follow_dst_and_empty_buckets_remain_visible() {
     assert_eq!(rows.len(), 3);
     assert_eq!(
         rows[2].bucket_start.as_deref(),
-        Some("2026-03-09T04:00:00+00:00")
+        Some("2026-03-09T04:00:00Z")
     );
     assert_eq!(
         rows[0].metrics.billable_amount.as_deref(),
@@ -63,15 +63,15 @@ fn dashboard_today_uses_local_day_including_skipped_midnight() {
         .unwrap()
         .with_timezone(&chrono::Utc);
     assert_eq!(
-        query.today_start(now).unwrap().to_rfc3339(),
-        "2018-11-04T03:00:00+00:00"
+        aether_contracts::rfc3339_utc(query.today_start(now).unwrap()),
+        "2018-11-04T03:00:00Z"
     );
     let query = UsageDashboardAnalyticsQuery {
         timezone: "Asia/Shanghai".into(),
     };
     assert_eq!(
-        query.today_start(now).unwrap().to_rfc3339(),
-        "2018-11-03T16:00:00+00:00"
+        aether_contracts::rfc3339_utc(query.today_start(now).unwrap()),
+        "2018-11-03T16:00:00Z"
     );
     assert!(UsageDashboardAnalyticsQuery {
         timezone: "invalid".into()
@@ -93,10 +93,10 @@ fn daily_series_continues_after_skipped_midnight() {
     assert_eq!(rows.len(), 3);
     assert_eq!(
         rows[1].bucket_start.as_deref(),
-        Some("2026-09-06T04:00:00+00:00")
+        Some("2026-09-06T04:00:00Z")
     );
     assert_eq!(
         rows[2].bucket_start.as_deref(),
-        Some("2026-09-07T03:00:00+00:00")
+        Some("2026-09-07T03:00:00Z")
     );
 }

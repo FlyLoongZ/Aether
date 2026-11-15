@@ -2,6 +2,7 @@ use aether_data_contracts::repository::candidates::{
     RequestCandidateStatus, StoredRequestCandidate,
 };
 use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogKey;
+use chrono::{DateTime, Utc};
 
 const FAILURE_COOLDOWN_WINDOW_SECS: u64 = 60;
 const FAILURE_COOLDOWN_THRESHOLD: usize = 8;
@@ -43,6 +44,12 @@ impl ProviderKeyHealthBucket {
     }
 }
 
+/// The health windows in this module are expressed in epoch seconds, while the
+/// candidate instants are real instants now. Truncate once, at the comparison.
+fn instant_unix_secs(instant: DateTime<Utc>) -> u64 {
+    u64::try_from(instant.timestamp()).unwrap_or_default()
+}
+
 pub fn is_candidate_in_recent_failure_cooldown(
     recent_candidates: &[StoredRequestCandidate],
     provider_id: &str,
@@ -61,10 +68,10 @@ pub fn is_candidate_in_recent_failure_cooldown(
         }
 
         let observed_at_unix_secs = candidate
-            .finished_at_unix_ms
-            .or(candidate.started_at_unix_ms)
-            .map(|ms| ms / 1000)
-            .unwrap_or(candidate.created_at_unix_ms / 1000);
+            .finished_at
+            .or(candidate.started_at)
+            .map(instant_unix_secs)
+            .unwrap_or(instant_unix_secs(candidate.created_at));
         if now_unix_secs.saturating_sub(observed_at_unix_secs) > FAILURE_COOLDOWN_WINDOW_SECS {
             continue;
         }
@@ -170,9 +177,9 @@ pub fn count_recent_rpm_requests_for_provider_key_since(
             continue;
         }
         let observed_at_unix_secs = candidate
-            .started_at_unix_ms
-            .map(|ms| ms / 1000)
-            .unwrap_or(candidate.created_at_unix_ms / 1000);
+            .started_at
+            .map(instant_unix_secs)
+            .unwrap_or(instant_unix_secs(candidate.created_at));
         if reset_after_unix_secs.is_some_and(|reset_after| observed_at_unix_secs <= reset_after) {
             continue;
         }
@@ -393,6 +400,18 @@ fn provider_key_dynamic_reservation_ratio(
         + confidence * (STABLE_MAX_RESERVATION_RATIO - STABLE_MIN_RESERVATION_RATIO)
 }
 
+/// Whole seconds elapsed from `since` to the caller's injected `now`, floored at
+/// zero. A `now` outside the representable instant range reports zero.
+fn elapsed_secs_since(now_unix_secs: u64, since: DateTime<Utc>) -> u64 {
+    let now = i64::try_from(now_unix_secs)
+        .ok()
+        .and_then(|secs| DateTime::<Utc>::from_timestamp(secs, 0));
+    match now {
+        Some(now) => u64::try_from(now.signed_duration_since(since).num_seconds()).unwrap_or(0),
+        None => 0,
+    }
+}
+
 fn provider_key_adaptive_learning_confidence(
     key: &StoredProviderCatalogKey,
     now_unix_secs: u64,
@@ -406,9 +425,9 @@ fn provider_key_adaptive_learning_confidence(
         return 0.0;
     }
 
-    let time_decay = match key.last_429_at_unix_secs {
-        Some(last_429_at_unix_secs) => {
-            now_unix_secs.saturating_sub(last_429_at_unix_secs) as f64 / 60.0
+    let time_decay = match key.last_429_at {
+        Some(last_429_at) => {
+            elapsed_secs_since(now_unix_secs, last_429_at) as f64 / 60.0
                 * CONFIDENCE_DECAY_PER_MINUTE
         }
         None => 1.0,
@@ -533,7 +552,7 @@ fn provider_key_recent_tail<T>(values: &[T], limit: usize) -> &[T] {
 }
 
 fn is_recently_active(candidate: &StoredRequestCandidate, now_unix_secs: u64) -> bool {
-    if candidate.finished_at_unix_ms.is_some() {
+    if candidate.finished_at.is_some() {
         return false;
     }
 
@@ -545,21 +564,21 @@ fn is_recently_active(candidate: &StoredRequestCandidate, now_unix_secs: u64) ->
     }
 
     let observed_at_unix_secs = candidate
-        .started_at_unix_ms
-        .map(|ms| ms / 1000)
-        .unwrap_or(candidate.created_at_unix_ms / 1000);
+        .started_at
+        .map(instant_unix_secs)
+        .unwrap_or(instant_unix_secs(candidate.created_at));
     now_unix_secs.saturating_sub(observed_at_unix_secs) <= ACTIVE_REQUEST_WINDOW_SECS
 }
 
 fn is_recent_rpm_observation(candidate: &StoredRequestCandidate, now_unix_secs: u64) -> bool {
-    if !candidate.status.is_attempted(candidate.started_at_unix_ms) {
+    if !candidate.status.is_attempted(candidate.started_at) {
         return false;
     }
 
     let observed_at_unix_secs = candidate
-        .started_at_unix_ms
-        .map(|ms| ms / 1000)
-        .unwrap_or(candidate.created_at_unix_ms / 1000);
+        .started_at
+        .map(instant_unix_secs)
+        .unwrap_or(instant_unix_secs(candidate.created_at));
     now_unix_secs.saturating_sub(observed_at_unix_secs) <= PROVIDER_KEY_RPM_WINDOW_SECS
 }
 
@@ -608,10 +627,9 @@ fn provider_key_reservation_confidence(key: &StoredProviderCatalogKey, now_unix_
         0.0
     };
 
-    let cooldown_score = match key.last_429_at_unix_secs {
-        Some(last_429_at_unix_secs) => {
-            let hours_since_429 =
-                now_unix_secs.saturating_sub(last_429_at_unix_secs) as f64 / 3600.0;
+    let cooldown_score = match key.last_429_at {
+        Some(last_429_at) => {
+            let hours_since_429 = elapsed_secs_since(now_unix_secs, last_429_at) as f64 / 3600.0;
             (hours_since_429 / COOLDOWN_HOURS_FOR_FULL_CONFIDENCE).min(1.0) * 0.3
         }
         None => 0.3,
@@ -673,6 +691,7 @@ mod tests {
         RequestCandidateStatus, StoredRequestCandidate,
     };
     use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogKey;
+    use chrono::{DateTime, Utc};
 
     use super::{
         aggregate_provider_key_health_score, count_recent_active_requests_for_api_key,
@@ -685,12 +704,23 @@ mod tests {
         provider_key_rpm_allows_request_since, ProviderKeyHealthBucket,
     };
 
+    /// `created_at_unix_secs` stays seconds because the health windows in these
+    /// tests are expressed in seconds.
+    fn ts(secs: i64) -> DateTime<Utc> {
+        DateTime::<Utc>::from_timestamp(secs, 0).expect("test instant should be representable")
+    }
+
+    /// Directly built candidates keep their original millisecond literals.
+    fn ts_ms(ms: i64) -> DateTime<Utc> {
+        DateTime::<Utc>::from_timestamp_millis(ms).expect("test instant should be representable")
+    }
+
     fn stored_candidate(
         id: &str,
         status: RequestCandidateStatus,
         created_at_unix_secs: i64,
     ) -> StoredRequestCandidate {
-        let created_at_unix_ms = created_at_unix_secs * 1000;
+        let created_at = ts(created_at_unix_secs);
         StoredRequestCandidate::new(
             id.to_string(),
             format!("req-{id}"),
@@ -713,9 +743,9 @@ mod tests {
             None,
             None,
             None,
-            created_at_unix_ms,
-            Some(created_at_unix_ms),
-            Some(created_at_unix_ms),
+            created_at,
+            Some(created_at),
+            Some(created_at),
         )
         .expect("candidate should build")
     }
@@ -737,8 +767,8 @@ mod tests {
             let mut row = stored_candidate(&index.to_string(), status, 100 - index as i64);
             row.api_key_id = Some("api-key".into());
             row.concurrent_requests = Some(index as u32);
-            row.started_at_unix_ms = (index % 2 == 0).then_some(99_000);
-            row.finished_at_unix_ms = (index % 3 == 0).then_some(101_000);
+            row.started_at = (index % 2 == 0).then_some(ts(99));
+            row.finished_at = (index % 3 == 0).then_some(ts(101));
             row.extra_data = Some(serde_json::json!({"stream_completed": true}));
             candidates.push(row);
         }
@@ -860,8 +890,8 @@ mod tests {
                 None,
                 None,
                 None,
-                95,
-                Some(95),
+                ts_ms(95),
+                Some(ts_ms(95)),
                 None,
             )
             .expect("candidate should build"),
@@ -887,8 +917,8 @@ mod tests {
                 None,
                 None,
                 None,
-                96,
-                Some(96),
+                ts_ms(96),
+                Some(ts_ms(96)),
                 None,
             )
             .expect("candidate should build"),
@@ -914,9 +944,9 @@ mod tests {
                 None,
                 None,
                 None,
-                97,
-                Some(97),
-                Some(98),
+                ts_ms(97),
+                Some(ts_ms(97)),
+                Some(ts_ms(98)),
             )
             .expect("candidate should build"),
         ];
@@ -956,8 +986,8 @@ mod tests {
                 None,
                 None,
                 None,
-                900_000,
-                Some(900_000),
+                ts_ms(900_000),
+                Some(ts_ms(900_000)),
                 None,
             )
             .expect("candidate should build"),
@@ -983,8 +1013,8 @@ mod tests {
                 None,
                 None,
                 None,
-                950_000,
-                Some(950_000),
+                ts_ms(950_000),
+                Some(ts_ms(950_000)),
                 None,
             )
             .expect("candidate should build"),
@@ -1010,9 +1040,9 @@ mod tests {
                 None,
                 None,
                 None,
-                975_000,
-                Some(975_000),
-                Some(976_000),
+                ts_ms(975_000),
+                Some(ts_ms(975_000)),
+                Some(ts_ms(976_000)),
             )
             .expect("candidate should build"),
             StoredRequestCandidate::new(
@@ -1037,9 +1067,9 @@ mod tests {
                 None,
                 None,
                 None,
-                980_000,
-                Some(980_000),
-                Some(981_000),
+                ts_ms(980_000),
+                Some(ts_ms(980_000)),
+                Some(ts_ms(981_000)),
             )
             .expect("candidate should build"),
             StoredRequestCandidate::new(
@@ -1064,9 +1094,9 @@ mod tests {
                 None,
                 None,
                 None,
-                982_000,
-                Some(982_000),
-                Some(983_000),
+                ts_ms(982_000),
+                Some(ts_ms(982_000)),
+                Some(ts_ms(983_000)),
             )
             .expect("candidate should build"),
             StoredRequestCandidate::new(
@@ -1091,8 +1121,8 @@ mod tests {
                 None,
                 None,
                 None,
-                699_000,
-                Some(699_000),
+                ts_ms(699_000),
+                Some(ts_ms(699_000)),
                 None,
             )
             .expect("candidate should build"),
@@ -1118,8 +1148,8 @@ mod tests {
                 None,
                 None,
                 None,
-                990_000,
-                Some(990_000),
+                ts_ms(990_000),
+                Some(ts_ms(990_000)),
                 None,
             )
             .expect("candidate should build"),
@@ -1156,7 +1186,7 @@ mod tests {
             Some(80),
             Some(0),
             Some(0),
-            Some(99),
+            Some(ts(99)),
             None,
             Some(5),
             Some(1),
@@ -1169,7 +1199,7 @@ mod tests {
             Some(80),
             Some(0),
             Some(0),
-            Some(99),
+            Some(ts(99)),
             Some(serde_json::json!([
                 {
                     "timestamp": "2026-04-19T00:00:00Z",
@@ -1197,7 +1227,7 @@ mod tests {
             Some(80),
             Some(0),
             Some(2),
-            Some(99),
+            Some(ts(99)),
             Some(serde_json::json!([
                 {
                     "type": "429_observation",
@@ -1244,9 +1274,9 @@ mod tests {
                 Some(7),
                 None,
                 None,
-                95_000,
-                Some(95_000),
-                Some(96_000),
+                ts_ms(95_000),
+                Some(ts_ms(95_000)),
+                Some(ts_ms(96_000)),
             )
             .expect("candidate should build"),
             StoredRequestCandidate::new(
@@ -1271,9 +1301,9 @@ mod tests {
                 None,
                 None,
                 None,
-                98_000,
-                Some(98_000),
-                Some(99_000),
+                ts_ms(98_000),
+                Some(ts_ms(98_000)),
+                Some(ts_ms(99_000)),
             )
             .expect("candidate should build"),
         ];
@@ -1309,9 +1339,9 @@ mod tests {
                 Some(7),
                 None,
                 None,
-                95_000,
-                Some(95_000),
-                Some(96_000),
+                ts_ms(95_000),
+                Some(ts_ms(95_000)),
+                Some(ts_ms(96_000)),
             )
             .expect("candidate should build"),
             StoredRequestCandidate::new(
@@ -1336,9 +1366,9 @@ mod tests {
                 Some(2),
                 None,
                 None,
-                99_000,
-                Some(99_000),
-                Some(100_000),
+                ts_ms(99_000),
+                Some(ts_ms(99_000)),
+                Some(ts_ms(100_000)),
             )
             .expect("candidate should build"),
         ];
@@ -1389,9 +1419,9 @@ mod tests {
             Some(9),
             None,
             None,
-            95_000,
-            Some(95_000),
-            Some(96_000),
+            ts_ms(95_000),
+            Some(ts_ms(95_000)),
+            Some(ts_ms(96_000)),
         )
         .expect("candidate should build")];
 

@@ -442,11 +442,9 @@ impl UsageRecordWriter for TestUsageStore {
             record.first_byte_time_ms.map(|value| value as i32),
             record.status,
             record.billing_status,
-            record
-                .created_at_unix_ms
-                .unwrap_or(record.updated_at_unix_secs) as i64,
-            record.updated_at_unix_secs as i64,
-            record.finalized_at_unix_secs.map(|value| value as i64),
+            record.created_at.unwrap_or(record.updated_at),
+            record.updated_at,
+            record.finalized_at,
         )
         .expect("stored usage should build");
         stored.request_metadata = record.request_metadata;

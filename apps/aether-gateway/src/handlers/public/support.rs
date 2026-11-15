@@ -11,7 +11,7 @@ use crate::handlers::shared::{
     decrypt_or_migrate_ldap_bind_password, decrypt_or_migrate_system_config_secret,
     escape_admin_email_template_html, module_available_from_env, query_param_optional_bool,
     query_param_value, read_admin_email_template_payload, render_admin_email_template_html,
-    system_config_bool, system_config_string, unix_secs_to_rfc3339,
+    system_config_bool, system_config_string,
 };
 use crate::{AppState, GatewayError};
 use axum::body::{Body, Bytes};

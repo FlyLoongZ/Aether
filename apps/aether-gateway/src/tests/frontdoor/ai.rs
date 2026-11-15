@@ -45,6 +45,11 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use tokio::sync::oneshot;
 use wreq::ws::message::Message as WreqWsMessage;
 
+fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0)
+        .expect("test timestamp should be in range")
+}
+
 fn codex_models_snapshot(
     api_key_id: &str,
     user_id: &str,
@@ -68,7 +73,7 @@ fn codex_models_snapshot(
         false,
         Some(10),
         Some(5),
-        Some(4_102_444_800),
+        Some(ts(4_102_444_800)),
         Some(json!(["codex"])),
         Some(json!(["openai:responses"])),
         Some(json!(allowed_models)),
@@ -2690,8 +2695,8 @@ async fn gateway_openai_models_list_drops_disabled_global_model_after_cache_inva
                 0,
                 1,
                 0,
-                Some(1_711_000_000),
-                Some(1_711_000_000),
+                Some(ts(1_711_000_000)),
+                Some(ts(1_711_000_000)),
             )
             .expect("global model should build"),
         ]),

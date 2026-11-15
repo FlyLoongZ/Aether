@@ -63,20 +63,13 @@ pub fn admin_usage_bad_request_response(detail: impl Into<String>) -> Response<B
         .into_response()
 }
 
-fn unix_secs_to_rfc3339(unix_secs: u64) -> Option<String> {
-    let timestamp =
-        chrono::DateTime::<chrono::Utc>::from_timestamp(i64::try_from(unix_secs).ok()?, 0)?;
-    Some(timestamp.to_rfc3339())
-}
-
 fn admin_usage_response_time_updated_at(item: &StoredRequestUsageAudit) -> Option<String> {
     item.response_time_ms?;
-    if matches!(item.status.as_str(), "pending" | "streaming")
-        && item.updated_at_unix_secs <= item.created_at_unix_ms
+    if matches!(item.status.as_str(), "pending" | "streaming") && item.updated_at <= item.created_at
     {
         return None;
     }
-    unix_secs_to_rfc3339(item.updated_at_unix_secs)
+    Some(aether_contracts::rfc3339_utc(item.updated_at))
 }
 
 pub fn admin_usage_parse_limit(query: Option<&str>) -> Result<usize, String> {
@@ -1228,7 +1221,7 @@ fn admin_usage_active_request_json(
         "actual_cost": round_to(item.actual_total_cost_usd, 6),
         "response_time_ms": item.response_time_ms,
         "first_byte_time_ms": item.first_byte_time_ms,
-        "updated_at": unix_secs_to_rfc3339(item.updated_at_unix_secs),
+        "updated_at": aether_contracts::rfc3339_utc(item.updated_at),
         "response_time_updated_at": admin_usage_response_time_updated_at(item),
         "status_code": item.status_code,
         "error_message": admin_usage_safe_error_message(item),
@@ -1348,8 +1341,8 @@ pub fn admin_usage_record_json(
         "rate_multiplier": rate_multiplier,
         "response_time_ms": item.response_time_ms,
         "first_byte_time_ms": item.first_byte_time_ms,
-        "created_at": unix_secs_to_rfc3339(item.created_at_unix_ms),
-        "updated_at": unix_secs_to_rfc3339(item.updated_at_unix_secs),
+        "created_at": aether_contracts::rfc3339_utc(item.created_at),
+        "updated_at": aether_contracts::rfc3339_utc(item.updated_at),
         "input_price_per_1m": input_price_per_1m,
         "output_price_per_1m": output_price_per_1m,
         "cache_creation_price_per_1m": cache_creation_price_per_1m,
@@ -1973,15 +1966,7 @@ pub fn admin_usage_heatmap_json(usage: &[StoredRequestUsageAudit]) -> Value {
         .unwrap_or(today);
     let mut grouped: BTreeMap<chrono::NaiveDate, (u64, u64, f64, f64)> = BTreeMap::new();
     for item in usage {
-        let Ok(created_at_unix_ms) = i64::try_from(item.created_at_unix_ms) else {
-            continue;
-        };
-        let Some(created_at) =
-            chrono::DateTime::<chrono::Utc>::from_timestamp(created_at_unix_ms, 0)
-        else {
-            continue;
-        };
-        let date_key = created_at.date_naive();
+        let date_key = item.created_at.date_naive();
         if date_key < start_date || date_key > today {
             continue;
         }
@@ -2069,13 +2054,13 @@ pub fn admin_usage_group_completed_by_api_key(
 pub fn admin_usage_collect_request_intervals_minutes(
     items: &[StoredRequestUsageAudit],
 ) -> Vec<f64> {
-    let mut previous_created_at_unix_ms = None;
+    let mut previous_created_at: Option<chrono::DateTime<chrono::Utc>> = None;
     let mut intervals = Vec::new();
     for item in items {
-        if let Some(previous) = previous_created_at_unix_ms {
-            intervals.push(item.created_at_unix_ms.saturating_sub(previous) as f64 / 60.0);
+        if let Some(previous) = previous_created_at {
+            intervals.push((item.created_at - previous).num_seconds() as f64 / 60.0);
         }
-        previous_created_at_unix_ms = Some(item.created_at_unix_ms);
+        previous_created_at = Some(item.created_at);
     }
     intervals
 }

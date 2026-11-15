@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use aether_ai_serving::UPSTREAM_IS_STREAM_KEY;
 use aether_billing::normalize_input_tokens_for_billing;
+use aether_contracts::rfc3339_utc;
 use aether_data_contracts::repository::{
     candidates::{RequestCandidateStatus, StoredRequestCandidate},
     usage::{
@@ -26,7 +27,7 @@ use crate::GatewayError;
 use super::{
     admin_stats_bad_request_response, build_auth_error_response, build_auth_wallet_summary_payload,
     parse_bounded_u32, query_param_value, resolve_authenticated_local_user, round_to,
-    unix_secs_to_rfc3339, AdminStatsTimeRange, AppState, GatewayPublicRequestContext,
+    AdminStatsTimeRange, AppState, GatewayPublicRequestContext,
 };
 
 const USERS_ME_USAGE_DATA_UNAVAILABLE_DETAIL: &str = "用户用量数据暂不可用";
@@ -502,7 +503,7 @@ fn build_users_me_usage_record_payload(
         "status": item.status,
         "has_fallback": item.has_fallback(),
         "chat_pii_redaction": users_me_usage_chat_pii_redacted(item),
-        "created_at": unix_secs_to_rfc3339(item.created_at_unix_ms),
+        "created_at": rfc3339_utc(item.created_at),
         "cache_creation_input_tokens": cache_creation_input_tokens,
         "cache_creation_ephemeral_5m_input_tokens": item.cache_creation_ephemeral_5m_input_tokens,
         "cache_creation_ephemeral_1h_input_tokens": item.cache_creation_ephemeral_1h_input_tokens,
@@ -574,7 +575,7 @@ fn build_users_me_usage_active_payload(item: &StoredRequestUsageAudit) -> serde_
         "billing_cost": billing_cost,
         "response_time_ms": item.response_time_ms,
         "first_byte_time_ms": item.first_byte_time_ms,
-        "updated_at": unix_secs_to_rfc3339(item.updated_at_unix_secs),
+        "updated_at": rfc3339_utc(item.updated_at),
         "response_time_updated_at": users_me_usage_response_time_updated_at(item),
         "status_code": item.status_code,
         "error_message": users_me_usage_public_error_message(item),
@@ -641,20 +642,11 @@ fn build_users_me_usage_active_payload(item: &StoredRequestUsageAudit) -> serde_
 
 fn users_me_usage_response_time_updated_at(item: &StoredRequestUsageAudit) -> Option<String> {
     item.response_time_ms?;
-    if matches!(item.status.as_str(), "pending" | "streaming")
-        && item.updated_at_unix_secs <= item.created_at_unix_ms
+    if matches!(item.status.as_str(), "pending" | "streaming") && item.updated_at <= item.created_at
     {
         return None;
     }
-    unix_secs_to_rfc3339(item.updated_at_unix_secs)
-}
-
-fn unix_millis_to_rfc3339(unix_ms: u64) -> Option<String> {
-    let secs = i64::try_from(unix_ms / 1_000).ok()?;
-    let nanos = u32::try_from(unix_ms % 1_000)
-        .ok()?
-        .saturating_mul(1_000_000);
-    chrono::DateTime::<Utc>::from_timestamp(secs, nanos).map(|timestamp| timestamp.to_rfc3339())
+    Some(rfc3339_utc(item.updated_at))
 }
 
 fn users_me_usage_current_candidate(
@@ -675,9 +667,9 @@ fn users_me_usage_current_candidate(
                 candidate.candidate_index,
                 candidate.retry_index,
                 candidate
-                    .started_at_unix_ms
-                    .or(candidate.finished_at_unix_ms)
-                    .unwrap_or(candidate.created_at_unix_ms),
+                    .started_at
+                    .or(candidate.finished_at)
+                    .unwrap_or(candidate.created_at),
             )
         })
 }
@@ -693,24 +685,26 @@ fn users_me_usage_terminal_candidate_state_override(
         RequestCandidateStatus::Cancelled => "cancelled",
         _ => return None,
     };
+    // `latency_ms` is a genuine millisecond latency: either the stored column or
+    // the distance between two real instants.
     let latency_ms = candidate.latency_ms.or_else(|| {
-        Some(
-            candidate
-                .finished_at_unix_ms?
-                .saturating_sub(candidate.started_at_unix_ms?),
-        )
+        let elapsed = candidate.finished_at? - candidate.started_at?;
+        Some(elapsed.num_milliseconds().max(0) as u64)
     });
     let mut payload = json!({ "status": status });
     if let Some(latency_ms) = latency_ms {
         payload["response_time_ms"] = json!(latency_ms);
         if let Some(response_time_updated_at) = candidate
-            .finished_at_unix_ms
+            .finished_at
             .or_else(|| {
-                candidate
-                    .started_at_unix_ms
-                    .map(|started_at| started_at.saturating_add(latency_ms))
+                candidate.started_at.map(|started_at| {
+                    started_at
+                        + chrono::Duration::milliseconds(
+                            i64::try_from(latency_ms).unwrap_or(i64::MAX),
+                        )
+                })
             })
-            .and_then(unix_millis_to_rfc3339)
+            .map(rfc3339_utc)
         {
             payload["response_time_updated_at"] = json!(response_time_updated_at);
         }
@@ -1323,8 +1317,8 @@ pub(super) async fn handle_users_me_usage_active_get(
             Ok(mut value) => {
                 value.sort_by(|left, right| {
                     right
-                        .created_at_unix_ms
-                        .cmp(&left.created_at_unix_ms)
+                        .created_at
+                        .cmp(&left.created_at)
                         .then_with(|| left.id.cmp(&right.id))
                 });
                 value
@@ -1463,7 +1457,7 @@ pub(super) async fn handle_users_me_usage_interval_timeline_get(
         .into_iter()
         .map(|row| {
             json!({
-                "x": unix_secs_to_rfc3339(row.created_at_unix_secs),
+                "x": rfc3339_utc(row.created_at),
                 "y": round_to(row.interval_minutes, 2),
                 "model": row.model,
             })
@@ -1598,12 +1592,17 @@ async fn build_usage_heatmap_summaries(
 
 #[cfg(test)]
 mod tests {
+    fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+        chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
+    }
+
     use std::collections::BTreeMap;
 
     use aether_data_contracts::repository::{
         candidates::{RequestCandidateStatus, StoredRequestCandidate},
         usage::{BodyEncoding, CapturedBody, StoredRequestUsageAudit},
     };
+    use chrono::{DateTime, Utc};
     use serde_json::json;
 
     use super::{
@@ -1613,6 +1612,11 @@ mod tests {
         users_me_usage_terminal_candidate_state_override, users_me_usage_upstream_is_stream,
         MAX_USERS_ME_USAGE_IDS, MAX_USERS_ME_USAGE_ID_BYTES,
     };
+
+    /// These fixtures spell request-candidate instants as epoch milliseconds.
+    fn ts_ms(ms: i64) -> DateTime<Utc> {
+        DateTime::<Utc>::from_timestamp_millis(ms).expect("test instant should be representable")
+    }
 
     #[test]
     fn user_active_usage_ids_are_trimmed_and_deduplicated() {
@@ -1711,9 +1715,9 @@ mod tests {
             None,
             status.to_string(),
             "settled".to_string(),
-            100,
-            101,
-            Some(102),
+            ts(100),
+            ts(101),
+            Some(ts(102)),
         )
         .expect("usage should build")
     }
@@ -1746,9 +1750,9 @@ mod tests {
             None,
             None,
             None,
-            1_000,
-            Some(1_000),
-            Some(10_210),
+            ts_ms(1_000),
+            Some(ts_ms(1_000)),
+            Some(ts_ms(10_210)),
         )
         .expect("candidate should build")
     }
@@ -1979,7 +1983,7 @@ mod tests {
         assert!(!payload.to_string().contains("private upstream diagnostic"));
         assert_eq!(
             payload["response_time_updated_at"],
-            "1970-01-01T00:00:10.210+00:00"
+            "1970-01-01T00:00:10.210Z"
         );
     }
 
@@ -1993,8 +1997,8 @@ mod tests {
         );
         let mut streaming = sample_candidate(RequestCandidateStatus::Streaming, None, None, None);
         streaming.candidate_index = 1;
-        streaming.started_at_unix_ms = Some(10_500);
-        streaming.finished_at_unix_ms = None;
+        streaming.started_at = Some(ts_ms(10_500));
+        streaming.finished_at = None;
 
         let payload = users_me_usage_terminal_candidate_state_override(&[failed, streaming]);
 

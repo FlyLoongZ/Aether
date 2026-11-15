@@ -1,8 +1,21 @@
 //! An administrator-maintained purchasing ledger. Entries are not inferred from request prices.
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 const SCALE: u128 = 100_000_000;
+
+/// Inclusive upper bound for a stored expense instant, matching the export
+/// format's four-digit-year limit (`9999-12-31T23:59:59.999Z`).
+const MAX_STORED_UNIX_MS: i64 = 253_402_300_799_000;
+
+/// The list query still carries its bounds as epoch milliseconds because that is
+/// what the HTTP surface receives; stored rows hold instants, so each comparison
+/// converts the boundary once.
+fn instant_at_unix_ms(unix_ms: u64) -> DateTime<Utc> {
+    DateTime::<Utc>::from_timestamp_millis(i64::try_from(unix_ms).unwrap_or(i64::MAX))
+        .unwrap_or(DateTime::<Utc>::MAX_UTC)
+}
 
 pub fn provider_expense_amount_units(value: &str) -> Option<u128> {
     let (whole, fraction) = value.split_once('.').unwrap_or((value, ""));
@@ -38,9 +51,9 @@ pub struct ProviderExpenseInput {
     pub kind: String,
     pub amount: String,
     pub currency: String,
-    pub paid_at_unix_ms: u64,
-    pub period_start_unix_ms: Option<u64>,
-    pub period_end_unix_ms: Option<u64>,
+    pub paid_at: DateTime<Utc>,
+    pub period_start: Option<DateTime<Utc>>,
+    pub period_end: Option<DateTime<Utc>>,
     pub note: Option<String>,
     pub external_reference: Option<String>,
     pub created_by: Option<String>,
@@ -55,9 +68,9 @@ impl ProviderExpenseInput {
             && provider_expense_amount_units(&self.amount)
                 == provider_expense_amount_units(&other.amount)
             && self.currency == other.currency
-            && self.paid_at_unix_ms == other.paid_at_unix_ms
-            && self.period_start_unix_ms == other.period_start_unix_ms
-            && self.period_end_unix_ms == other.period_end_unix_ms
+            && self.paid_at == other.paid_at
+            && self.period_start == other.period_start
+            && self.period_end == other.period_end
             && self.note == other.note
             && self.external_reference == other.external_reference
             && self.created_by == other.created_by
@@ -84,17 +97,17 @@ impl ProviderExpenseInput {
         if self.currency.len() != 3 || !self.currency.bytes().all(|c| c.is_ascii_uppercase()) {
             return Err("currency must be a 3-letter uppercase code".into());
         }
-        if self.paid_at_unix_ms > 253_402_300_799_000
+        if self.paid_at.timestamp_millis() > MAX_STORED_UNIX_MS
             || self
-                .period_start_unix_ms
-                .is_some_and(|v| v > 253_402_300_799_000)
+                .period_start
+                .is_some_and(|value| value.timestamp_millis() > MAX_STORED_UNIX_MS)
             || self
-                .period_end_unix_ms
-                .is_some_and(|v| v > 253_402_300_799_000)
+                .period_end
+                .is_some_and(|value| value.timestamp_millis() > MAX_STORED_UNIX_MS)
         {
             return Err("invalid timestamp".into());
         }
-        match (self.period_start_unix_ms, self.period_end_unix_ms) {
+        match (self.period_start, self.period_end) {
             (None, None) => {}
             (Some(start), Some(end)) if start < end => {}
             _ => {
@@ -121,8 +134,8 @@ pub struct ProviderExpenseRecord {
     pub id: String,
     #[serde(flatten)]
     pub entry: ProviderExpenseInput,
-    pub created_at_unix_ms: u64,
-    pub voided_at_unix_ms: Option<u64>,
+    pub created_at: DateTime<Utc>,
+    pub voided_at: Option<DateTime<Utc>>,
     pub voided_by: Option<String>,
 }
 
@@ -180,17 +193,15 @@ pub fn provider_expense_memory_page(
     query: &ProviderExpenseQuery,
 ) -> Result<ProviderExpensePage, crate::DataLayerError> {
     query.validate()?;
+    let from = instant_at_unix_ms(query.from_unix_ms);
+    let to = instant_at_unix_ms(query.to_unix_ms);
     let mut entries = entries
-        .filter(|r| {
-            r.voided_at_unix_ms.is_none()
-                && r.entry.paid_at_unix_ms >= query.from_unix_ms
-                && r.entry.paid_at_unix_ms < query.to_unix_ms
-        })
+        .filter(|r| r.voided_at.is_none() && r.entry.paid_at >= from && r.entry.paid_at < to)
         .collect::<Vec<_>>();
     entries.sort_by(|a, b| {
         b.entry
-            .paid_at_unix_ms
-            .cmp(&a.entry.paid_at_unix_ms)
+            .paid_at
+            .cmp(&a.entry.paid_at)
             .then_with(|| b.id.cmp(&a.id))
     });
     let mut currencies = BTreeMap::<String, ([u128; 3], u64)>::new();
@@ -252,6 +263,11 @@ pub fn provider_expense_memory_page(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn ts_ms(ms: i64) -> DateTime<Utc> {
+        DateTime::<Utc>::from_timestamp_millis(ms).expect("test instant should be representable")
+    }
+
     #[test]
     fn provider_expense_amounts_are_exact_and_reject_ambiguous_inputs() {
         assert_eq!(
@@ -275,7 +291,7 @@ mod tests {
     #[test]
     fn provider_expense_report_has_currency_separation_void_exclusion_and_full_page_totals() {
         let entry =
-            |id: &str, currency: &str, amount: &str, kind: &str, paid: u64, voided: bool| {
+            |id: &str, currency: &str, amount: &str, kind: &str, paid: i64, voided: bool| {
                 ProviderExpenseRecord {
                     id: id.into(),
                     entry: ProviderExpenseInput {
@@ -285,15 +301,15 @@ mod tests {
                         kind: kind.into(),
                         amount: amount.into(),
                         currency: currency.into(),
-                        paid_at_unix_ms: paid,
-                        period_start_unix_ms: None,
-                        period_end_unix_ms: None,
+                        paid_at: ts_ms(paid),
+                        period_start: None,
+                        period_end: None,
                         note: None,
                         external_reference: None,
                         created_by: None,
                     },
-                    created_at_unix_ms: paid,
-                    voided_at_unix_ms: voided.then_some(paid + 1),
+                    created_at: ts_ms(paid),
+                    voided_at: voided.then_some(ts_ms(paid + 1)),
                     voided_by: None,
                 }
             };

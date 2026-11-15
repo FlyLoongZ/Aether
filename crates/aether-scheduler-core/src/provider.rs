@@ -14,8 +14,8 @@ pub fn should_skip_provider_quota(
         monthly_quota_usd: quota.monthly_quota_usd,
         monthly_used_usd: quota.monthly_used_usd,
         quota_reset_day: quota.quota_reset_day,
-        quota_last_reset_at_unix_secs: quota.quota_last_reset_at_unix_secs,
-        quota_expires_at_unix_secs: quota.quota_expires_at_unix_secs,
+        quota_last_reset_at: quota.quota_last_reset_at,
+        quota_expires_at: quota.quota_expires_at,
         is_active: quota.is_active,
     };
 
@@ -45,6 +45,12 @@ pub fn build_provider_concurrent_limit_map(
 #[cfg(test)]
 mod tests {
     use super::{build_provider_concurrent_limit_map, should_skip_provider_quota};
+    use chrono::{DateTime, Utc};
+
+    fn ts(secs: i64) -> DateTime<Utc> {
+        DateTime::<Utc>::from_timestamp(secs, 0).expect("test instant should be representable")
+    }
+
     use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogProvider;
     use aether_data_contracts::repository::quota::StoredProviderQuotaSnapshot;
 
@@ -77,7 +83,7 @@ mod tests {
             Some(10.0),
             1.0,
             Some(30),
-            Some(1_000),
+            Some(ts(1_000)),
             None,
             false,
         )
@@ -90,8 +96,8 @@ mod tests {
             Some(10.0),
             1.0,
             Some(30),
-            Some(1_000),
-            Some(1_500),
+            Some(ts(1_000)),
+            Some(ts(1_500)),
             true,
         )
         .expect("quota should build");
@@ -103,7 +109,7 @@ mod tests {
             Some(10.0),
             10.0,
             Some(30),
-            Some(1_000),
+            Some(ts(1_000)),
             None,
             true,
         )

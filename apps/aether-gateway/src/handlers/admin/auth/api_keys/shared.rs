@@ -1,8 +1,6 @@
 use crate::handlers::admin::request::{AdminAppState, AdminRequestContext};
 use crate::handlers::admin::shared::{query_param_value, AdminTypedObjectPatch};
-use crate::handlers::admin::users::{
-    format_optional_unix_secs_iso8601, masked_user_api_key_display,
-};
+use crate::handlers::admin::users::{format_optional_instant_rfc3339, masked_user_api_key_display};
 use crate::handlers::shared::deserialize_optional_string_list_patch;
 use aether_admin::system::serialize_admin_system_users_export_wallet;
 use axum::{
@@ -162,10 +160,10 @@ pub(super) fn build_admin_api_key_list_item_payload(
         "allowed_api_formats": record.allowed_api_formats,
         "allowed_models": record.allowed_models,
         "ip_rules": record.ip_rules,
-        "last_used_at": format_optional_unix_secs_iso8601(record.last_used_at_unix_secs),
-        "expires_at": format_optional_unix_secs_iso8601(record.expires_at_unix_secs),
-        "created_at": format_optional_unix_secs_iso8601(record.created_at_unix_secs),
-        "updated_at": format_optional_unix_secs_iso8601(record.updated_at_unix_secs),
+        "last_used_at": format_optional_instant_rfc3339(record.last_used_at),
+        "expires_at": format_optional_instant_rfc3339(record.expires_at),
+        "created_at": format_optional_instant_rfc3339(record.created_at),
+        "updated_at": format_optional_instant_rfc3339(record.updated_at),
         "auto_delete_on_expiry": record.auto_delete_on_expiry,
         "feature_settings": record.feature_settings,
         "wallet": serialize_admin_system_users_export_wallet(wallet),
@@ -193,10 +191,10 @@ pub(super) fn build_admin_api_key_detail_payload(
         "allowed_api_formats": record.allowed_api_formats,
         "allowed_models": record.allowed_models,
         "ip_rules": record.ip_rules,
-        "last_used_at": format_optional_unix_secs_iso8601(record.last_used_at_unix_secs),
-        "expires_at": format_optional_unix_secs_iso8601(record.expires_at_unix_secs),
-        "created_at": format_optional_unix_secs_iso8601(record.created_at_unix_secs),
-        "updated_at": format_optional_unix_secs_iso8601(record.updated_at_unix_secs),
+        "last_used_at": format_optional_instant_rfc3339(record.last_used_at),
+        "expires_at": format_optional_instant_rfc3339(record.expires_at),
+        "created_at": format_optional_instant_rfc3339(record.created_at),
+        "updated_at": format_optional_instant_rfc3339(record.updated_at),
         "auto_delete_on_expiry": record.auto_delete_on_expiry,
         "feature_settings": record.feature_settings,
         "wallet": serialize_admin_system_users_export_wallet(wallet),

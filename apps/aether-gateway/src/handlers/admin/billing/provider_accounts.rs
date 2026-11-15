@@ -2,6 +2,7 @@
 use super::build_admin_billing_data_unavailable_response;
 use crate::handlers::admin::request::{AdminAppState, AdminRequestContext};
 use crate::GatewayError;
+use aether_contracts::rfc3339_utc;
 use axum::{
     body::Body,
     http,
@@ -113,25 +114,34 @@ pub(super) async fn response(
             Err(_) => (vec![None; keys.len()], true),
         }
     };
-    let items = providers.iter().enumerate().map(|(index, p)| {
-        let limit = p.monthly_quota_usd.filter(|v| v.is_finite() && *v >= 0.0);
-        let used = p.monthly_used_usd.filter(|v| v.is_finite() && *v >= 0.0);
-        let quota = if p.billing_type.as_deref() == Some("monthly_quota") || limit.is_some() {
+    let items = providers
+        .iter()
+        .enumerate()
+        .map(|(index, p)| {
+            let limit = p.monthly_quota_usd.filter(|v| v.is_finite() && *v >= 0.0);
+            let used = p.monthly_used_usd.filter(|v| v.is_finite() && *v >= 0.0);
+            let quota = if p.billing_type.as_deref() == Some("monthly_quota") || limit.is_some() {
+                json!({
+                    "limit": limit, "used": used,
+                    "remaining": limit.zip(used).map(|(l,u)| (l-u).max(0.0)),
+                    "currency": "USD",
+                    "period_start": p.quota_last_reset_at.map(rfc3339_utc),
+                    "expires_at": p.quota_expires_at.map(rfc3339_utc),
+                })
+            } else {
+                Value::Null
+            };
+            let balance = cached
+                .get(index)
+                .and_then(|v| v.as_deref())
+                .and_then(|v| serde_json::from_str::<Value>(v).ok())
+                .and_then(|v| balance(&v));
             json!({
-                "limit": limit, "used": used,
-                "remaining": limit.zip(used).map(|(l,u)| (l-u).max(0.0)),
-                "currency": "USD",
-                "period_start": p.quota_last_reset_at_unix_secs.and_then(|v| timestamp(Some(&json!(v)))),
-                "expires_at": p.quota_expires_at_unix_secs.and_then(|v| timestamp(Some(&json!(v)))),
+                "provider_id": p.id, "provider_name": p.name, "is_active": p.is_active,
+                "billing_type": p.billing_type, "quota": quota, "balance": balance,
             })
-        } else { Value::Null };
-        let balance = cached.get(index).and_then(|v| v.as_deref())
-            .and_then(|v| serde_json::from_str::<Value>(v).ok()).and_then(|v| balance(&v));
-        json!({
-            "provider_id": p.id, "provider_name": p.name, "is_active": p.is_active,
-            "billing_type": p.billing_type, "quota": quota, "balance": balance,
         })
-    }).collect::<Vec<_>>();
+        .collect::<Vec<_>>();
     Ok(Some((
         [(http::header::CACHE_CONTROL, "private, no-store")],
         Json(json!({

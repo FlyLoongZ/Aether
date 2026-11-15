@@ -107,7 +107,7 @@ pub struct ReferralRewardRecord {
     pub admin_operator_id: Option<String>,
     pub admin_note: Option<String>,
     pub created_at_unix_secs: u64,
-    pub updated_at_unix_secs: u64,
+    pub updated_at: u64,
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -262,7 +262,7 @@ macro_rules! reward_from_row {
             admin_operator_id: row_optional_string!($row, "admin_operator_id"),
             admin_note: row_optional_string!($row, "admin_note"),
             created_at_unix_secs: row_unix_secs($row, "created_at_unix_secs")?,
-            updated_at_unix_secs: row_unix_secs($row, "updated_at_unix_secs")?,
+            updated_at: row_unix_secs($row, "updated_at_unix_secs")?,
         })
     }};
 }

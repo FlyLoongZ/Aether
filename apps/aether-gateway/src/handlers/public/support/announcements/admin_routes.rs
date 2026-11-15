@@ -11,8 +11,7 @@ use crate::{AppState, GatewayError};
 
 use super::announcements_shared::{
     announcements_bad_request_response, announcements_not_found_response,
-    build_public_announcement_payload, parse_optional_rfc3339_unix_secs,
-    public_announcement_id_from_path,
+    build_public_announcement_payload, parse_optional_rfc3339, public_announcement_id_from_path,
 };
 use aether_data_contracts::repository::announcements::{
     CreateAnnouncementRecord, UpdateAnnouncementRecord,
@@ -174,16 +173,10 @@ fn build_create_record(
         is_pinned: payload.is_pinned.unwrap_or(false),
         requires_ack: payload.requires_ack.unwrap_or(false),
         author_id: operator_id,
-        start_time_unix_secs: parse_optional_rfc3339_unix_secs(
-            payload.start_time.as_deref(),
-            "start_time",
-        )
-        .map_err(GatewayError::Internal)?,
-        end_time_unix_secs: parse_optional_rfc3339_unix_secs(
-            payload.end_time.as_deref(),
-            "end_time",
-        )
-        .map_err(GatewayError::Internal)?,
+        start_time: parse_optional_rfc3339(payload.start_time.as_deref(), "start_time")
+            .map_err(GatewayError::Internal)?,
+        end_time: parse_optional_rfc3339(payload.end_time.as_deref(), "end_time")
+            .map_err(GatewayError::Internal)?,
     })
 }
 
@@ -200,15 +193,9 @@ fn build_update_record(
         is_active: payload.is_active,
         is_pinned: payload.is_pinned,
         requires_ack: payload.requires_ack,
-        start_time_unix_secs: parse_optional_rfc3339_unix_secs(
-            payload.start_time.as_deref(),
-            "start_time",
-        )
-        .map_err(GatewayError::Internal)?,
-        end_time_unix_secs: parse_optional_rfc3339_unix_secs(
-            payload.end_time.as_deref(),
-            "end_time",
-        )
-        .map_err(GatewayError::Internal)?,
+        start_time: parse_optional_rfc3339(payload.start_time.as_deref(), "start_time")
+            .map_err(GatewayError::Internal)?,
+        end_time: parse_optional_rfc3339(payload.end_time.as_deref(), "end_time")
+            .map_err(GatewayError::Internal)?,
     })
 }

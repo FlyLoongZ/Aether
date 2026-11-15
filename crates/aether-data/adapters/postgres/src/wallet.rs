@@ -4,6 +4,7 @@ use futures_util::{stream::TryStream, TryStreamExt};
 use sqlx::{postgres::PgRow, PgPool, Row};
 use uuid::Uuid;
 
+use aether_contracts::rfc3339_utc;
 use aether_data_contracts::repository::billing::{
     checked_plan_duration_days_from_snapshot, entitlements_have_replacement_selector,
     entitlements_should_replace_existing,
@@ -73,7 +74,7 @@ SELECT
   CAST(total_consumed AS DOUBLE PRECISION) AS total_consumed,
   CAST(total_refunded AS DOUBLE PRECISION) AS total_refunded,
   CAST(total_adjusted AS DOUBLE PRECISION) AS total_adjusted,
-  CAST(EXTRACT(EPOCH FROM updated_at) AS BIGINT) AS updated_at_unix_secs
+  updated_at
 FROM wallets
 WHERE id = $1
 LIMIT 1
@@ -93,7 +94,7 @@ SELECT
   CAST(total_consumed AS DOUBLE PRECISION) AS total_consumed,
   CAST(total_refunded AS DOUBLE PRECISION) AS total_refunded,
   CAST(total_adjusted AS DOUBLE PRECISION) AS total_adjusted,
-  CAST(EXTRACT(EPOCH FROM updated_at) AS BIGINT) AS updated_at_unix_secs
+  updated_at
 FROM wallets
 WHERE user_id = $1
 LIMIT 1
@@ -113,7 +114,7 @@ SELECT
   CAST(total_consumed AS DOUBLE PRECISION) AS total_consumed,
   CAST(total_refunded AS DOUBLE PRECISION) AS total_refunded,
   CAST(total_adjusted AS DOUBLE PRECISION) AS total_adjusted,
-  CAST(EXTRACT(EPOCH FROM updated_at) AS BIGINT) AS updated_at_unix_secs
+  updated_at
 FROM wallets
 WHERE api_key_id = $1
 LIMIT 1
@@ -133,7 +134,7 @@ SELECT
   CAST(total_consumed AS DOUBLE PRECISION) AS total_consumed,
   CAST(total_refunded AS DOUBLE PRECISION) AS total_refunded,
   CAST(total_adjusted AS DOUBLE PRECISION) AS total_adjusted,
-  CAST(EXTRACT(EPOCH FROM updated_at) AS BIGINT) AS updated_at_unix_secs
+  updated_at
 FROM wallets
 WHERE user_id = ANY($1)
 "#;
@@ -152,7 +153,7 @@ SELECT
   CAST(total_consumed AS DOUBLE PRECISION) AS total_consumed,
   CAST(total_refunded AS DOUBLE PRECISION) AS total_refunded,
   CAST(total_adjusted AS DOUBLE PRECISION) AS total_adjusted,
-  CAST(EXTRACT(EPOCH FROM updated_at) AS BIGINT) AS updated_at_unix_secs
+  updated_at
 FROM wallets
 WHERE api_key_id = ANY($1)
 "#;
@@ -185,8 +186,8 @@ SELECT
   CAST(w.total_adjusted AS DOUBLE PRECISION) AS total_adjusted,
   users.username AS user_name,
   api_keys.name AS api_key_name,
-  CAST(EXTRACT(EPOCH FROM w.created_at) AS BIGINT) AS created_at_unix_ms,
-  CAST(EXTRACT(EPOCH FROM w.updated_at) AS BIGINT) AS updated_at_unix_secs
+  w.created_at,
+  w.updated_at
 FROM wallets w
 LEFT JOIN users ON users.id = w.user_id
 LEFT JOIN api_keys ON api_keys.id = w.api_key_id
@@ -239,7 +240,7 @@ SELECT
   api_keys.name AS api_key_name,
   operator_users.username AS operator_name,
   operator_users.email AS operator_email,
-  CAST(EXTRACT(EPOCH FROM tx.created_at) AS BIGINT) AS created_at_unix_ms
+  tx.created_at
 FROM wallet_transactions tx
 JOIN wallets w ON w.id = tx.wallet_id
 LEFT JOIN users wallet_users ON wallet_users.id = w.user_id
@@ -291,10 +292,10 @@ SELECT
   w.status AS wallet_status,
   wallet_users.username AS wallet_user_name,
   api_keys.name AS api_key_name,
-  CAST(EXTRACT(EPOCH FROM rr.created_at) AS BIGINT) AS created_at_unix_ms,
-  CAST(EXTRACT(EPOCH FROM rr.updated_at) AS BIGINT) AS updated_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM rr.processed_at) AS BIGINT) AS processed_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM rr.completed_at) AS BIGINT) AS completed_at_unix_secs
+  rr.created_at,
+  rr.updated_at,
+  rr.processed_at,
+  rr.completed_at
 FROM refund_requests rr
 JOIN wallets w ON w.id = rr.wallet_id
 LEFT JOIN users wallet_users ON wallet_users.id = w.user_id
@@ -331,7 +332,7 @@ SELECT
   tx.description,
   operator_users.username AS operator_name,
   operator_users.email AS operator_email,
-  CAST(EXTRACT(EPOCH FROM tx.created_at) AS BIGINT) AS created_at_unix_ms
+  tx.created_at
 FROM wallet_transactions tx
 LEFT JOIN users operator_users
   ON operator_users.id = tx.operator_id
@@ -352,9 +353,9 @@ SELECT
   output_tokens,
   cache_creation_tokens,
   cache_read_tokens,
-  CAST(EXTRACT(EPOCH FROM first_finalized_at) AS BIGINT) AS first_finalized_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM last_finalized_at) AS BIGINT) AS last_finalized_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM aggregated_at) AS BIGINT) AS aggregated_at_unix_secs
+  first_finalized_at,
+  last_finalized_at,
+  aggregated_at
 FROM wallet_daily_usage_ledgers
 WHERE wallet_id = $1
   AND billing_timezone = $2
@@ -381,9 +382,9 @@ SELECT
   output_tokens,
   cache_creation_tokens,
   cache_read_tokens,
-  CAST(EXTRACT(EPOCH FROM first_finalized_at) AS BIGINT) AS first_finalized_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM last_finalized_at) AS BIGINT) AS last_finalized_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM aggregated_at) AS BIGINT) AS aggregated_at_unix_secs
+  first_finalized_at,
+  last_finalized_at,
+  aggregated_at
 FROM wallet_daily_usage_ledgers
 WHERE wallet_id = $1
   AND billing_timezone = $2
@@ -426,10 +427,10 @@ SELECT
   requested_by,
   approved_by,
   processed_by,
-  CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT) AS created_at_unix_ms,
-  CAST(EXTRACT(EPOCH FROM updated_at) AS BIGINT) AS updated_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM processed_at) AS BIGINT) AS processed_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM completed_at) AS BIGINT) AS completed_at_unix_secs
+  created_at,
+  updated_at,
+  processed_at,
+  completed_at
 FROM refund_requests
 WHERE wallet_id = $1
 ORDER BY created_at DESC
@@ -473,10 +474,10 @@ SELECT
   gateway_order_id,
   gateway_response,
   status,
-  CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT) AS created_at_unix_ms,
-  CAST(EXTRACT(EPOCH FROM paid_at) AS BIGINT) AS paid_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM credited_at) AS BIGINT) AS credited_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM expires_at) AS BIGINT) AS expires_at_unix_secs
+  created_at,
+  paid_at,
+  credited_at,
+  expires_at
 FROM payment_orders
 WHERE ($1::TEXT IS NULL OR payment_method = $1)
   AND (
@@ -514,10 +515,10 @@ SELECT
   gateway_order_id,
   gateway_response,
   status,
-  CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT) AS created_at_unix_ms,
-  CAST(EXTRACT(EPOCH FROM paid_at) AS BIGINT) AS paid_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM credited_at) AS BIGINT) AS credited_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM expires_at) AS BIGINT) AS expires_at_unix_secs
+  created_at,
+  paid_at,
+  credited_at,
+  expires_at
 FROM payment_orders
 WHERE id = $1
 LIMIT 1
@@ -561,10 +562,10 @@ SELECT
     WHEN status = 'pending' AND expires_at IS NOT NULL AND expires_at <= now() THEN 'expired'
     ELSE status
   END AS status,
-  CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT) AS created_at_unix_ms,
-  CAST(EXTRACT(EPOCH FROM paid_at) AS BIGINT) AS paid_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM credited_at) AS BIGINT) AS credited_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM expires_at) AS BIGINT) AS expires_at_unix_secs
+  created_at,
+  paid_at,
+  credited_at,
+  expires_at
 FROM payment_orders
 WHERE user_id = $1
   AND order_kind = 'wallet_recharge'
@@ -597,10 +598,10 @@ SELECT
     WHEN status = 'pending' AND expires_at IS NOT NULL AND expires_at <= now() THEN 'expired'
     ELSE status
   END AS status,
-  CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT) AS created_at_unix_ms,
-  CAST(EXTRACT(EPOCH FROM paid_at) AS BIGINT) AS paid_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM credited_at) AS BIGINT) AS credited_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM expires_at) AS BIGINT) AS expires_at_unix_secs
+  created_at,
+  paid_at,
+  credited_at,
+  expires_at
 FROM payment_orders
 WHERE user_id = $1
   AND id = $2
@@ -632,10 +633,10 @@ SELECT
     WHEN status = 'pending' AND expires_at IS NOT NULL AND expires_at <= now() THEN 'expired'
     ELSE status
   END AS status,
-  CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT) AS created_at_unix_ms,
-  CAST(EXTRACT(EPOCH FROM paid_at) AS BIGINT) AS paid_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM credited_at) AS BIGINT) AS credited_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM expires_at) AS BIGINT) AS expires_at_unix_secs
+  created_at,
+  paid_at,
+  credited_at,
+  expires_at
 FROM payment_orders
 WHERE user_id = $1
   AND order_no = $2
@@ -696,10 +697,10 @@ SELECT
   gateway_order_id,
   gateway_response,
   status,
-  CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT) AS created_at_unix_ms,
-  CAST(EXTRACT(EPOCH FROM paid_at) AS BIGINT) AS paid_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM credited_at) AS BIGINT) AS credited_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM expires_at) AS BIGINT) AS expires_at_unix_secs
+  created_at,
+  paid_at,
+  credited_at,
+  expires_at
 FROM payment_orders
 WHERE user_id = $1
   AND product_id = $2
@@ -731,10 +732,10 @@ SELECT
   gateway_order_id,
   gateway_response,
   status,
-  CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT) AS created_at_unix_ms,
-  CAST(EXTRACT(EPOCH FROM paid_at) AS BIGINT) AS paid_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM credited_at) AS BIGINT) AS credited_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM expires_at) AS BIGINT) AS expires_at_unix_secs
+  created_at,
+  paid_at,
+  credited_at,
+  expires_at
 FROM payment_orders
 WHERE order_no = $1
 LIMIT 1
@@ -761,10 +762,10 @@ SELECT
   requested_by,
   approved_by,
   processed_by,
-  CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT) AS created_at_unix_ms,
-  CAST(EXTRACT(EPOCH FROM updated_at) AS BIGINT) AS updated_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM processed_at) AS BIGINT) AS processed_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM completed_at) AS BIGINT) AS completed_at_unix_secs
+  created_at,
+  updated_at,
+  processed_at,
+  completed_at
 FROM refund_requests
 WHERE wallet_id = $1
   AND id = $2
@@ -790,8 +791,8 @@ SELECT
   status,
   payload,
   error_message,
-  CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT) AS created_at_unix_ms,
-  CAST(EXTRACT(EPOCH FROM processed_at) AS BIGINT) AS processed_at_unix_secs
+  created_at,
+  processed_at
 FROM payment_callbacks
 WHERE ($1::TEXT IS NULL OR payment_method = $1)
 ORDER BY created_at DESC
@@ -836,14 +837,14 @@ async fn persist_admin_wallet_batch_outcomes(
     sqlx::query(
         r#"
 UPDATE admin_user_wallet_balance_batches
-SET user_outcomes = $3, updated_at_unix_secs = $4
+SET user_outcomes = $3, updated_at = $4
 WHERE admin_user_id = $1 AND idempotency_key = $2
         "#,
     )
     .bind(&context.admin_user_id)
     .bind(&context.idempotency_key)
     .bind(outcomes)
-    .bind(Utc::now().timestamp().max(0))
+    .bind(Utc::now())
     .execute(connection)
     .await
     .map_postgres_err()?;
@@ -996,7 +997,7 @@ impl WalletReadRepository for SqlxWalletRepository {
         total_consumed: f64,
         total_refunded: f64,
         total_adjusted: f64,
-        updated_at_unix_secs: Option<u64>,
+        updated_at: Option<u64>,
     ) -> Result<Option<StoredWalletSnapshot>, DataLayerError> {
         update_postgres_wallet_snapshot(
             &self.pool,
@@ -1011,7 +1012,7 @@ impl WalletReadRepository for SqlxWalletRepository {
             total_consumed,
             total_refunded,
             total_adjusted,
-            updated_at_unix_secs,
+            updated_at,
         )
         .await?;
         self.find(WalletLookupKey::UserId(user_id)).await
@@ -1029,7 +1030,7 @@ impl WalletReadRepository for SqlxWalletRepository {
         total_consumed: f64,
         total_refunded: f64,
         total_adjusted: f64,
-        updated_at_unix_secs: Option<u64>,
+        updated_at: Option<u64>,
     ) -> Result<Option<StoredWalletSnapshot>, DataLayerError> {
         update_postgres_wallet_snapshot(
             &self.pool,
@@ -1044,7 +1045,7 @@ impl WalletReadRepository for SqlxWalletRepository {
             total_consumed,
             total_refunded,
             total_adjusted,
-            updated_at_unix_secs,
+            updated_at,
         )
         .await?;
         self.find(WalletLookupKey::ApiKeyId(api_key_id)).await
@@ -1486,9 +1487,9 @@ SELECT
   batches.status,
   batches.description,
   batches.created_by,
-  CAST(EXTRACT(EPOCH FROM batches.expires_at) AS BIGINT) AS expires_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM batches.created_at) AS BIGINT) AS created_at_unix_ms,
-  CAST(EXTRACT(EPOCH FROM batches.updated_at) AS BIGINT) AS updated_at_unix_secs
+  batches.expires_at,
+  batches.created_at,
+  batches.updated_at
 FROM redeem_code_batches AS batches
 LEFT JOIN (
   SELECT
@@ -1533,9 +1534,9 @@ SELECT
   batches.status,
   batches.description,
   batches.created_by,
-  CAST(EXTRACT(EPOCH FROM batches.expires_at) AS BIGINT) AS expires_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM batches.created_at) AS BIGINT) AS created_at_unix_ms,
-  CAST(EXTRACT(EPOCH FROM batches.updated_at) AS BIGINT) AS updated_at_unix_secs
+  batches.expires_at,
+  batches.created_at,
+  batches.updated_at
 FROM redeem_code_batches AS batches
 LEFT JOIN (
   SELECT
@@ -1593,11 +1594,11 @@ SELECT
   codes.redeemed_wallet_id,
   codes.redeemed_payment_order_id,
   orders.order_no AS redeemed_order_no,
-  CAST(EXTRACT(EPOCH FROM codes.redeemed_at) AS BIGINT) AS redeemed_at_unix_secs,
+  codes.redeemed_at,
   codes.disabled_by,
-  CAST(EXTRACT(EPOCH FROM batches.expires_at) AS BIGINT) AS expires_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM codes.created_at) AS BIGINT) AS created_at_unix_ms,
-  CAST(EXTRACT(EPOCH FROM codes.updated_at) AS BIGINT) AS updated_at_unix_secs
+  batches.expires_at,
+  codes.created_at,
+  codes.updated_at
 FROM redeem_codes AS codes
 JOIN redeem_code_batches AS batches
   ON batches.id = codes.batch_id
@@ -1754,7 +1755,7 @@ SELECT
   CAST(total_consumed AS DOUBLE PRECISION) AS total_consumed,
   CAST(total_refunded AS DOUBLE PRECISION) AS total_refunded,
   CAST(total_adjusted AS DOUBLE PRECISION) AS total_adjusted,
-  CAST(EXTRACT(EPOCH FROM updated_at) AS BIGINT) AS updated_at_unix_secs
+  updated_at
 FROM wallets
 WHERE id = $1
   AND {owner_clause}
@@ -1847,11 +1848,6 @@ FOR UPDATE
         if !owner_matches {
             return Ok(false);
         }
-        let before_updated_at = i64::try_from(before.updated_at_unix_secs).map_err(|_| {
-            DataLayerError::InvalidInput(
-                "wallet restore timestamp is outside the supported range".to_string(),
-            )
-        })?;
         let before = before.clone();
         let after = after.clone();
         self.tx_runner
@@ -1876,7 +1872,7 @@ SELECT
   CAST(total_consumed AS DOUBLE PRECISION) AS total_consumed,
   CAST(total_refunded AS DOUBLE PRECISION) AS total_refunded,
   CAST(total_adjusted AS DOUBLE PRECISION) AS total_adjusted,
-  CAST(EXTRACT(EPOCH FROM updated_at) AS BIGINT) AS updated_at_unix_secs
+  updated_at
 FROM wallets
 WHERE id = $1
   AND {owner_clause}
@@ -1909,7 +1905,7 @@ SET balance = $2,
     total_consumed = $8,
     total_refunded = $9,
     total_adjusted = $10,
-    updated_at = to_timestamp($11::DOUBLE PRECISION)
+    updated_at = $11
 WHERE id = $1
 "#,
                     )
@@ -1923,7 +1919,7 @@ WHERE id = $1
                     .bind(before.total_consumed)
                     .bind(before.total_refunded)
                     .bind(before.total_adjusted)
-                    .bind(before_updated_at)
+                    .bind(before.updated_at)
                     .execute(&mut **tx)
                     .await
                     .map_postgres_err()?
@@ -2210,11 +2206,6 @@ RETURNING id, status
                         ));
                     }
 
-                    let expires_at = i64::try_from(input.expires_at_unix_secs).map_err(|_| {
-                        DataLayerError::InvalidInput(
-                            "wallet recharge expires_at overflow".to_string(),
-                        )
-                    })?;
                     let insert_result = sqlx::query(
                         r#"
 INSERT INTO payment_orders (
@@ -2259,7 +2250,7 @@ VALUES (
   $13,
   'pending',
   NOW(),
-  to_timestamp($14)
+  $14
 )
 ON CONFLICT DO NOTHING
 RETURNING
@@ -2282,10 +2273,10 @@ RETURNING
   gateway_order_id,
   gateway_response,
   status,
-  CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT) AS created_at_unix_ms,
-  CAST(EXTRACT(EPOCH FROM paid_at) AS BIGINT) AS paid_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM credited_at) AS BIGINT) AS credited_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM expires_at) AS BIGINT) AS expires_at_unix_secs
+  created_at,
+  paid_at,
+  credited_at,
+  expires_at
                         "#,
                     )
                     .bind(Uuid::new_v4().to_string())
@@ -2301,7 +2292,7 @@ RETURNING
                     .bind(input.payment_channel.as_deref())
                     .bind(&input.gateway_order_id)
                     .bind(&projected_gateway_response)
-                    .bind(expires_at)
+                    .bind(input.expires_at)
                     .fetch_optional(&mut **tx)
                     .await
                     .map_postgres_err()?;
@@ -2636,11 +2627,12 @@ RETURNING
         &self,
         input: ReclaimWalletRechargeCheckoutInput,
     ) -> Result<WalletMutationOutcome<StoredAdminPaymentOrder>, DataLayerError> {
-        let now = Utc::now().timestamp().max(0) as u64;
+        let now = Utc::now();
+        let now_unix_secs = now.timestamp().max(0) as u64;
         if input.order_id.trim().is_empty()
             || input.claim_token.trim().is_empty()
             || input.claim_token.len() > 128
-            || input.expires_at_unix_secs <= now
+            || input.expires_at <= now
         {
             return Ok(WalletMutationOutcome::Invalid(
                 "wallet recharge checkout reclaim identifiers are invalid".to_string(),
@@ -2654,7 +2646,7 @@ RETURNING
         let response = wallet_recharge_checkout_claim_response(
             &input.gateway_response,
             &input.claim_token,
-            now,
+            now_unix_secs,
         )
         .map_err(DataLayerError::InvalidInput)?;
         let order_id = input.order_id.clone();
@@ -2662,7 +2654,7 @@ RETURNING
             .run_read_write(|tx| {
                 Box::pin(async move {
                     let Some(row) = sqlx::query(
-                        "SELECT id, order_no, order_kind, gateway_response, status, CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT) AS created_at_unix_ms, CAST(EXTRACT(EPOCH FROM expires_at) AS BIGINT) AS expires_at_unix_secs FROM payment_orders WHERE id = $1 FOR UPDATE",
+                        "SELECT id, order_no, order_kind, gateway_response, status, created_at, expires_at FROM payment_orders WHERE id = $1 FOR UPDATE",
                     )
                     .bind(&order_id)
                     .fetch_optional(&mut **tx)
@@ -2679,21 +2671,19 @@ RETURNING
                         .map_postgres_err()?;
                     let order = map_admin_payment_order_row(&full_row)?;
                     if order_kind.as_deref() != Some("wallet_recharge")
-                        || !wallet_recharge_order_is_reclaimable_placeholder(&order, now)
+                        || !wallet_recharge_order_is_reclaimable_placeholder(&order, now_unix_secs)
                     {
                         return Ok(WalletMutationOutcome::Invalid(
                             "wallet recharge checkout is still in progress or already completed".to_string(),
                         ));
                     }
                     let updated = sqlx::query(
-                        "UPDATE payment_orders SET gateway_order_id = $2, gateway_response = $3, status = 'pending', expires_at = to_timestamp($4) WHERE id = $1",
+                        "UPDATE payment_orders SET gateway_order_id = $2, gateway_response = $3, status = 'pending', expires_at = $4 WHERE id = $1",
                     )
                     .bind(&order_id)
                     .bind(&order.order_no)
                     .bind(response)
-                    .bind(i64::try_from(input.expires_at_unix_secs).map_err(|_| {
-                        DataLayerError::InvalidInput("wallet recharge expires_at overflow".to_string())
-                    })?)
+                    .bind(input.expires_at)
                     .execute(&mut **tx)
                     .await
                     .map_postgres_err()?;
@@ -2858,11 +2848,6 @@ WHERE user_id = $1
                         }
                     }
 
-                    let expires_at = i64::try_from(input.expires_at_unix_secs).map_err(|_| {
-                        DataLayerError::InvalidInput(
-                            "plan purchase expires_at overflow".to_string(),
-                        )
-                    })?;
                     let row = sqlx::query(
                         r#"
 INSERT INTO payment_orders (
@@ -2892,7 +2877,7 @@ INSERT INTO payment_orders (
 VALUES (
   $1, $2, $3, $4, $5, $6, $7, $8, 0, 0, $9, $10, $11,
   'plan_purchase', $12, $13, 'pending', $14, $15, 'pending', NOW(),
-  to_timestamp($16)
+  $16
 )
 RETURNING
   id,
@@ -2914,10 +2899,10 @@ RETURNING
   gateway_order_id,
   gateway_response,
   status,
-  CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT) AS created_at_unix_ms,
-  CAST(EXTRACT(EPOCH FROM paid_at) AS BIGINT) AS paid_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM credited_at) AS BIGINT) AS credited_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM expires_at) AS BIGINT) AS expires_at_unix_secs
+  created_at,
+  paid_at,
+  credited_at,
+  expires_at
                         "#,
                     )
                     .bind(Uuid::new_v4().to_string())
@@ -2935,7 +2920,7 @@ RETURNING
                     .bind(&input.product_snapshot)
                     .bind(&input.gateway_order_id)
                     .bind(&projected_gateway_response)
-                    .bind(expires_at)
+                    .bind(input.expires_at)
                     .fetch_one(&mut **tx)
                     .await
                     .map_postgres_err()?;
@@ -3166,10 +3151,10 @@ RETURNING
   requested_by,
   approved_by,
   processed_by,
-  CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT) AS created_at_unix_ms,
-  CAST(EXTRACT(EPOCH FROM updated_at) AS BIGINT) AS updated_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM processed_at) AS BIGINT) AS processed_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM completed_at) AS BIGINT) AS completed_at_unix_secs
+  created_at,
+  updated_at,
+  processed_at,
+  completed_at
                         "#,
                     )
                     .bind(Uuid::new_v4().to_string())
@@ -3215,10 +3200,10 @@ SELECT
   requested_by,
   approved_by,
   processed_by,
-  CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT) AS created_at_unix_ms,
-  CAST(EXTRACT(EPOCH FROM updated_at) AS BIGINT) AS updated_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM processed_at) AS BIGINT) AS processed_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM completed_at) AS BIGINT) AS completed_at_unix_secs
+  created_at,
+  updated_at,
+  processed_at,
+  completed_at
 FROM refund_requests
 WHERE user_id = $1
   AND idempotency_key = $2
@@ -3396,10 +3381,10 @@ SELECT
   gateway_order_id,
   gateway_response,
   status,
-  CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT) AS created_at_unix_ms,
-  CAST(EXTRACT(EPOCH FROM paid_at) AS BIGINT) AS paid_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM credited_at) AS BIGINT) AS credited_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM expires_at) AS BIGINT) AS expires_at_unix_secs
+  created_at,
+  paid_at,
+  credited_at,
+  expires_at
 FROM payment_orders
 WHERE order_no = $1
 LIMIT 1
@@ -3433,10 +3418,10 @@ SELECT
   gateway_order_id,
   gateway_response,
   status,
-  CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT) AS created_at_unix_ms,
-  CAST(EXTRACT(EPOCH FROM paid_at) AS BIGINT) AS paid_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM credited_at) AS BIGINT) AS credited_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM expires_at) AS BIGINT) AS expires_at_unix_secs
+  created_at,
+  paid_at,
+  credited_at,
+  expires_at
 FROM payment_orders
 WHERE payment_method = $1
   AND gateway_order_id = $2
@@ -3484,8 +3469,8 @@ FOR UPDATE
                     let order_exchange_rate: Option<f64> =
                         row_get(&order_row, "exchange_rate")?;
                     let order_status: String = row_get(&order_row, "status")?;
-                    let expires_at_unix_secs: Option<i64> =
-                        row_get(&order_row, "expires_at_unix_secs")?;
+                    let order_expires_at: Option<chrono::DateTime<Utc>> =
+                        row_get(&order_row, "expires_at")?;
                     let order_gateway_response: Option<serde_json::Value> =
                         if order_status.eq_ignore_ascii_case("failed") {
                             row_get(&order_row, "gateway_response")?
@@ -3864,8 +3849,8 @@ FOR UPDATE
                     if order_status == "pending"
                         || (failed_checkout_recoverable && !uncertain_checkout)
                     {
-                        let now = Utc::now().timestamp();
-                        if expires_at_unix_secs.is_some_and(|value| value <= now) {
+                        let now = Utc::now();
+                        if order_expires_at.is_some_and(|value| value <= now) {
                             sqlx::query(
                                 "UPDATE payment_orders SET status = 'expired' WHERE id = $1",
                             )
@@ -4076,10 +4061,10 @@ RETURNING
 	  gateway_order_id,
 	  gateway_response,
 	  status,
-  CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT) AS created_at_unix_ms,
-  CAST(EXTRACT(EPOCH FROM paid_at) AS BIGINT) AS paid_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM credited_at) AS BIGINT) AS credited_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM expires_at) AS BIGINT) AS expires_at_unix_secs
+  created_at,
+  paid_at,
+  credited_at,
+  expires_at
                             "#,
                         )
                         .bind(&order_id)
@@ -4293,10 +4278,10 @@ RETURNING
 	  gateway_order_id,
   gateway_response,
   status,
-  CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT) AS created_at_unix_ms,
-  CAST(EXTRACT(EPOCH FROM paid_at) AS BIGINT) AS paid_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM credited_at) AS BIGINT) AS credited_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM expires_at) AS BIGINT) AS expires_at_unix_secs
+  created_at,
+  paid_at,
+  credited_at,
+  expires_at
                         "#,
                     )
                     .bind(&order_id)
@@ -4406,7 +4391,7 @@ SELECT
   CAST(total_consumed AS DOUBLE PRECISION) AS total_consumed,
   CAST(total_refunded AS DOUBLE PRECISION) AS total_refunded,
   CAST(total_adjusted AS DOUBLE PRECISION) AS total_adjusted,
-  CAST(EXTRACT(EPOCH FROM updated_at) AS BIGINT) AS updated_at_unix_secs
+  updated_at
 FROM wallets
 WHERE id = $1
   AND ($2::character varying IS NULL OR user_id = $2::character varying)
@@ -4527,7 +4512,7 @@ RETURNING
   CAST(total_consumed AS DOUBLE PRECISION) AS total_consumed,
   CAST(total_refunded AS DOUBLE PRECISION) AS total_refunded,
   CAST(total_adjusted AS DOUBLE PRECISION) AS total_adjusted,
-  CAST(EXTRACT(EPOCH FROM updated_at) AS BIGINT) AS updated_at_unix_secs
+  updated_at
                         "#,
                     )
                     .bind(&input.wallet_id)
@@ -4540,7 +4525,7 @@ RETURNING
                     let wallet = map_wallet_row(&wallet_row)?;
 
                     let transaction_id = Uuid::new_v4().to_string();
-                    let created_at = Utc::now().timestamp().max(0) as u64;
+                    let created_at = Utc::now();
                     let description = input
                         .description
                         .as_deref()
@@ -4633,7 +4618,7 @@ VALUES (
                             operator_name: None,
                             operator_email: None,
                             description: Some(description),
-                            created_at_unix_ms: Some(created_at),
+                            created_at: Some(created_at),
                         }),
                     )))
                 })
@@ -4654,7 +4639,7 @@ VALUES (
         let warnings = serde_json::to_value(&input.warnings).map_err(|error| {
             DataLayerError::InvalidInput(format!("invalid batch warnings: {error}"))
         })?;
-        let now = Utc::now().timestamp().max(0);
+        let now = Utc::now();
         self.tx_runner
             .run_read_write(|tx| {
                 Box::pin(async move {
@@ -4662,7 +4647,7 @@ VALUES (
                         r#"
 INSERT INTO admin_user_wallet_balance_batches (
   admin_user_id, idempotency_key, request_fingerprint, target_user_ids,
-  missing_user_ids, warnings, user_outcomes, created_at_unix_secs, updated_at_unix_secs
+  missing_user_ids, warnings, user_outcomes, created_at, updated_at
 )
 VALUES ($1, $2, $3, $4, $5, $6, '{}'::jsonb, $7, $7)
 ON CONFLICT (admin_user_id, idempotency_key) DO NOTHING
@@ -4855,14 +4840,14 @@ FOR UPDATE
                     sqlx::query(
                         r#"
 UPDATE admin_user_wallet_balance_batches
-SET user_outcomes = $3, updated_at_unix_secs = $4
+SET user_outcomes = $3, updated_at = $4
 WHERE admin_user_id = $1 AND idempotency_key = $2
                         "#,
                     )
                     .bind(&admin_user_id)
                     .bind(&idempotency_key)
                     .bind(value)
-                    .bind(Utc::now().timestamp().max(0))
+                    .bind(Utc::now())
                     .execute(&mut **tx)
                     .await
                     .map_postgres_err()?;
@@ -4998,7 +4983,7 @@ RETURNING
   CAST(total_consumed AS DOUBLE PRECISION) AS total_consumed,
   CAST(total_refunded AS DOUBLE PRECISION) AS total_refunded,
   CAST(total_adjusted AS DOUBLE PRECISION) AS total_adjusted,
-  CAST(EXTRACT(EPOCH FROM updated_at) AS BIGINT) AS updated_at_unix_secs
+  updated_at
                         "#,
                     )
                     .bind(&input.wallet_id)
@@ -5126,10 +5111,10 @@ SELECT
   requested_by,
   approved_by,
   processed_by,
-  CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT) AS created_at_unix_ms,
-  CAST(EXTRACT(EPOCH FROM updated_at) AS BIGINT) AS updated_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM processed_at) AS BIGINT) AS processed_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM completed_at) AS BIGINT) AS completed_at_unix_secs
+  created_at,
+  updated_at,
+  processed_at,
+  completed_at
 FROM refund_requests
 WHERE id = $1 AND wallet_id = $2
 FOR UPDATE
@@ -5170,7 +5155,7 @@ SELECT
   CAST(total_consumed AS DOUBLE PRECISION) AS total_consumed,
   CAST(total_refunded AS DOUBLE PRECISION) AS total_refunded,
   CAST(total_adjusted AS DOUBLE PRECISION) AS total_adjusted,
-  CAST(EXTRACT(EPOCH FROM updated_at) AS BIGINT) AS updated_at_unix_secs
+  updated_at
 FROM wallets
 WHERE id = $1
 FOR UPDATE
@@ -5309,7 +5294,7 @@ RETURNING
   CAST(total_consumed AS DOUBLE PRECISION) AS total_consumed,
   CAST(total_refunded AS DOUBLE PRECISION) AS total_refunded,
   CAST(total_adjusted AS DOUBLE PRECISION) AS total_adjusted,
-  CAST(EXTRACT(EPOCH FROM updated_at) AS BIGINT) AS updated_at_unix_secs
+  updated_at
                         "#,
                     )
                     .bind(&input.wallet_id)
@@ -5321,7 +5306,7 @@ RETURNING
                     let wallet = map_wallet_row(&wallet_row)?;
 
                     let transaction_id = Uuid::new_v4().to_string();
-                    let created_at_unix_ms = Utc::now().timestamp().max(0) as u64;
+                    let created_at = Utc::now();
                     sqlx::query(
                         r#"
 INSERT INTO wallet_transactions (
@@ -5407,10 +5392,10 @@ RETURNING
   requested_by,
   approved_by,
   processed_by,
-  CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT) AS created_at_unix_ms,
-  CAST(EXTRACT(EPOCH FROM updated_at) AS BIGINT) AS updated_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM processed_at) AS BIGINT) AS processed_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM completed_at) AS BIGINT) AS completed_at_unix_secs
+  created_at,
+  updated_at,
+  processed_at,
+  completed_at
                         "#,
                     )
                     .bind(&input.refund_id)
@@ -5440,7 +5425,7 @@ RETURNING
                             operator_name: None,
                             operator_email: None,
                             description: Some("退款占款".to_string()),
-                            created_at_unix_ms: Some(created_at_unix_ms),
+                            created_at: Some(created_at),
                         },
                     )))
                 })
@@ -5477,10 +5462,10 @@ SELECT
   requested_by,
   approved_by,
   processed_by,
-  CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT) AS created_at_unix_ms,
-  CAST(EXTRACT(EPOCH FROM updated_at) AS BIGINT) AS updated_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM processed_at) AS BIGINT) AS processed_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM completed_at) AS BIGINT) AS completed_at_unix_secs
+  created_at,
+  updated_at,
+  processed_at,
+  completed_at
 FROM refund_requests
 WHERE id = $1 AND wallet_id = $2
 FOR UPDATE
@@ -5562,10 +5547,10 @@ RETURNING
   requested_by,
   approved_by,
   processed_by,
-  CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT) AS created_at_unix_ms,
-  CAST(EXTRACT(EPOCH FROM updated_at) AS BIGINT) AS updated_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM processed_at) AS BIGINT) AS processed_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM completed_at) AS BIGINT) AS completed_at_unix_secs
+  created_at,
+  updated_at,
+  processed_at,
+  completed_at
                         "#,
                     )
                     .bind(&input.refund_id)
@@ -5627,10 +5612,10 @@ SELECT
   requested_by,
   approved_by,
   processed_by,
-  CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT) AS created_at_unix_ms,
-  CAST(EXTRACT(EPOCH FROM updated_at) AS BIGINT) AS updated_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM processed_at) AS BIGINT) AS processed_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM completed_at) AS BIGINT) AS completed_at_unix_secs
+  created_at,
+  updated_at,
+  processed_at,
+  completed_at
 FROM refund_requests
 WHERE id = $1 AND wallet_id = $2
 FOR UPDATE
@@ -5703,10 +5688,10 @@ RETURNING
   requested_by,
   approved_by,
   processed_by,
-  CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT) AS created_at_unix_ms,
-  CAST(EXTRACT(EPOCH FROM updated_at) AS BIGINT) AS updated_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM processed_at) AS BIGINT) AS processed_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM completed_at) AS BIGINT) AS completed_at_unix_secs
+  created_at,
+  updated_at,
+  processed_at,
+  completed_at
                         "#,
                     )
                     .bind(&input.refund_id)
@@ -5760,10 +5745,10 @@ SELECT
   requested_by,
   approved_by,
   processed_by,
-  CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT) AS created_at_unix_ms,
-  CAST(EXTRACT(EPOCH FROM updated_at) AS BIGINT) AS updated_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM processed_at) AS BIGINT) AS processed_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM completed_at) AS BIGINT) AS completed_at_unix_secs
+  created_at,
+  updated_at,
+  processed_at,
+  completed_at
 FROM refund_requests
 WHERE id = $1 AND wallet_id = $2
 FOR UPDATE
@@ -5813,10 +5798,10 @@ RETURNING
   requested_by,
   approved_by,
   processed_by,
-  CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT) AS created_at_unix_ms,
-  CAST(EXTRACT(EPOCH FROM updated_at) AS BIGINT) AS updated_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM processed_at) AS BIGINT) AS processed_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM completed_at) AS BIGINT) AS completed_at_unix_secs
+  created_at,
+  updated_at,
+  processed_at,
+  completed_at
                             "#,
                         )
                         .bind(&input.refund_id)
@@ -5840,7 +5825,7 @@ SELECT
   CAST(total_consumed AS DOUBLE PRECISION) AS total_consumed,
   CAST(total_refunded AS DOUBLE PRECISION) AS total_refunded,
   CAST(total_adjusted AS DOUBLE PRECISION) AS total_adjusted,
-  CAST(EXTRACT(EPOCH FROM updated_at) AS BIGINT) AS updated_at_unix_secs
+  updated_at
 FROM wallets
 WHERE id = $1
                             "#,
@@ -5894,7 +5879,7 @@ SELECT
   CAST(total_consumed AS DOUBLE PRECISION) AS total_consumed,
   CAST(total_refunded AS DOUBLE PRECISION) AS total_refunded,
   CAST(total_adjusted AS DOUBLE PRECISION) AS total_adjusted,
-  CAST(EXTRACT(EPOCH FROM updated_at) AS BIGINT) AS updated_at_unix_secs
+  updated_at
 FROM wallets
 WHERE id = $1
 FOR UPDATE
@@ -6014,7 +5999,7 @@ RETURNING
   CAST(total_consumed AS DOUBLE PRECISION) AS total_consumed,
   CAST(total_refunded AS DOUBLE PRECISION) AS total_refunded,
   CAST(total_adjusted AS DOUBLE PRECISION) AS total_adjusted,
-  CAST(EXTRACT(EPOCH FROM updated_at) AS BIGINT) AS updated_at_unix_secs
+  updated_at
                         "#,
                     )
                     .bind(&input.wallet_id)
@@ -6026,7 +6011,7 @@ RETURNING
                     let wallet = map_wallet_row(&wallet_row)?;
 
                     let transaction_id = Uuid::new_v4().to_string();
-                    let created_at_unix_ms = Utc::now().timestamp().max(0) as u64;
+                    let created_at = Utc::now();
                     sqlx::query(
                         r#"
 INSERT INTO wallet_transactions (
@@ -6135,10 +6120,10 @@ RETURNING
   requested_by,
   approved_by,
   processed_by,
-  CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT) AS created_at_unix_ms,
-  CAST(EXTRACT(EPOCH FROM updated_at) AS BIGINT) AS updated_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM processed_at) AS BIGINT) AS processed_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM completed_at) AS BIGINT) AS completed_at_unix_secs
+  created_at,
+  updated_at,
+  processed_at,
+  completed_at
                         "#,
                     )
                     .bind(&input.refund_id)
@@ -6173,7 +6158,7 @@ RETURNING
                             operator_name: None,
                             operator_email: None,
                             description: Some("退款失败回补".to_string()),
-                            created_at_unix_ms: Some(created_at_unix_ms),
+                            created_at: Some(created_at),
                         }),
                     )))
                 })
@@ -6211,10 +6196,10 @@ SELECT
 	  gateway_order_id,
 	  gateway_response,
 	  status,
-	  CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT) AS created_at_unix_ms,
-	  CAST(EXTRACT(EPOCH FROM paid_at) AS BIGINT) AS paid_at_unix_secs,
-	  CAST(EXTRACT(EPOCH FROM credited_at) AS BIGINT) AS credited_at_unix_secs,
-	  CAST(EXTRACT(EPOCH FROM expires_at) AS BIGINT) AS expires_at_unix_secs
+	  created_at,
+	  paid_at,
+	  credited_at,
+	  expires_at
 	FROM payment_orders
 	WHERE id = $1
 	FOR UPDATE
@@ -6250,7 +6235,7 @@ SELECT
                     );
                     gateway_response.insert(
                         "expired_at".to_string(),
-                        serde_json::Value::String(Utc::now().to_rfc3339()),
+                        serde_json::Value::String(rfc3339_utc(Utc::now())),
                     );
                     let row = sqlx::query(
                         r#"
@@ -6276,10 +6261,10 @@ RETURNING
   gateway_order_id,
   gateway_response,
   status,
-  CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT) AS created_at_unix_ms,
-  CAST(EXTRACT(EPOCH FROM paid_at) AS BIGINT) AS paid_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM credited_at) AS BIGINT) AS credited_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM expires_at) AS BIGINT) AS expires_at_unix_secs
+  created_at,
+  paid_at,
+  credited_at,
+  expires_at
                         "#,
                     )
                     .bind(&order_id)
@@ -6323,10 +6308,10 @@ SELECT
   gateway_order_id,
   gateway_response,
   status,
-  CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT) AS created_at_unix_ms,
-  CAST(EXTRACT(EPOCH FROM paid_at) AS BIGINT) AS paid_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM credited_at) AS BIGINT) AS credited_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM expires_at) AS BIGINT) AS expires_at_unix_secs
+  created_at,
+  paid_at,
+  credited_at,
+  expires_at
 FROM payment_orders
 WHERE id = $1
 FOR UPDATE
@@ -6353,7 +6338,7 @@ FOR UPDATE
                     );
                     gateway_response.insert(
                         "failed_at".to_string(),
-                        serde_json::Value::String(Utc::now().to_rfc3339()),
+                        serde_json::Value::String(rfc3339_utc(Utc::now())),
                     );
                     let row = sqlx::query(
                         r#"
@@ -6379,10 +6364,10 @@ RETURNING
   gateway_order_id,
   gateway_response,
   status,
-  CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT) AS created_at_unix_ms,
-  CAST(EXTRACT(EPOCH FROM paid_at) AS BIGINT) AS paid_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM credited_at) AS BIGINT) AS credited_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM expires_at) AS BIGINT) AS expires_at_unix_secs
+  created_at,
+  paid_at,
+  credited_at,
+  expires_at
                         "#,
                     )
                     .bind(&order_id)
@@ -6427,10 +6412,10 @@ SELECT
   gateway_order_id,
   gateway_response,
   status,
-  CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT) AS created_at_unix_ms,
-  CAST(EXTRACT(EPOCH FROM paid_at) AS BIGINT) AS paid_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM credited_at) AS BIGINT) AS credited_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM expires_at) AS BIGINT) AS expires_at_unix_secs
+  created_at,
+  paid_at,
+  credited_at,
+  expires_at
 FROM payment_orders
 WHERE id = $1
 FOR UPDATE
@@ -6453,10 +6438,7 @@ FOR UPDATE
                             order.status
                         )));
                     }
-                    if order
-                        .expires_at_unix_secs
-                        .is_some_and(|value| value <= Utc::now().timestamp().max(0) as u64)
-                    {
+                    if order.expires_at.is_some_and(|value| value <= Utc::now()) {
                         return Ok(WalletMutationOutcome::Invalid(
                             "payment order expired".to_string(),
                         ));
@@ -6610,9 +6592,7 @@ VALUES ($1, $2, $3, $4, 'active', $5, $6, $7, NOW(), NOW())
                         let next_pay_amount = input.pay_amount.or(order.pay_amount);
                         let next_pay_currency = input.pay_currency.clone().or(order.pay_currency);
                         let next_exchange_rate = input.exchange_rate.or(order.exchange_rate);
-                        let next_paid_at_unix_secs = order
-                            .paid_at_unix_secs
-                            .or(Some(now.timestamp().max(0) as u64));
+                        let next_paid_at = order.paid_at.or(Some(now));
 
                         let referral_snapshot =
                             crate::referrals::capture_paid_referral_obligations(
@@ -6632,7 +6612,7 @@ SET
   status = 'credited',
   fulfillment_status = 'fulfilled',
   fulfillment_error = NULL,
-  paid_at = COALESCE(to_timestamp($7), NOW()),
+  paid_at = COALESCE($7, NOW()),
   credited_at = NOW(),
   refundable_amount_usd = 0
 WHERE id = $1
@@ -6653,10 +6633,10 @@ RETURNING
   gateway_order_id,
   gateway_response,
   status,
-  CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT) AS created_at_unix_ms,
-  CAST(EXTRACT(EPOCH FROM paid_at) AS BIGINT) AS paid_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM credited_at) AS BIGINT) AS credited_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM expires_at) AS BIGINT) AS expires_at_unix_secs
+  created_at,
+  paid_at,
+  credited_at,
+  expires_at
                         "#,
                         )
                         .bind(&input.order_id)
@@ -6668,12 +6648,7 @@ RETURNING
                         .bind(next_pay_amount)
                         .bind(next_pay_currency)
                         .bind(next_exchange_rate)
-                        .bind(
-                            i64::try_from(
-                                next_paid_at_unix_secs.unwrap_or(now.timestamp().max(0) as u64),
-                            )
-                            .unwrap_or_default(),
-                        )
+                        .bind(next_paid_at)
                         .fetch_one(&mut **tx)
                         .await
                         .map_postgres_err()?;
@@ -6730,7 +6705,7 @@ FOR UPDATE
                     }
                     let before_total = before_recharge + before_gift;
                     let after_recharge = before_recharge + order.amount_usd;
-                    let now_unix_secs = Utc::now().timestamp().max(0) as u64;
+                    let now = Utc::now();
                     sqlx::query(
                         r#"
 UPDATE wallets
@@ -6825,7 +6800,7 @@ VALUES (
                     let next_pay_currency =
                         input.pay_currency.clone().or(order.pay_currency.clone());
                     let next_exchange_rate = input.exchange_rate.or(order.exchange_rate);
-                    let next_paid_at_unix_secs = order.paid_at_unix_secs.or(Some(now_unix_secs));
+                    let next_paid_at = order.paid_at.or(Some(now));
 
                     let referral_snapshot =
                         crate::referrals::capture_paid_referral_obligations(tx, &input.order_id)
@@ -6840,7 +6815,7 @@ SET
   pay_currency = $5,
   exchange_rate = $6,
   status = 'credited',
-  paid_at = COALESCE(to_timestamp($7), NOW()),
+  paid_at = COALESCE($7, NOW()),
   credited_at = NOW(),
   refundable_amount_usd = amount_usd
 WHERE id = $1
@@ -6861,10 +6836,10 @@ RETURNING
   gateway_order_id,
   gateway_response,
   status,
-  CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT) AS created_at_unix_ms,
-  CAST(EXTRACT(EPOCH FROM paid_at) AS BIGINT) AS paid_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM credited_at) AS BIGINT) AS credited_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM expires_at) AS BIGINT) AS expires_at_unix_secs
+  created_at,
+  paid_at,
+  credited_at,
+  expires_at
                         "#,
                     )
                     .bind(&input.order_id)
@@ -6876,10 +6851,7 @@ RETURNING
                     .bind(next_pay_amount)
                     .bind(next_pay_currency)
                     .bind(next_exchange_rate)
-                    .bind(
-                        i64::try_from(next_paid_at_unix_secs.unwrap_or(now_unix_secs))
-                            .unwrap_or_default(),
-                    )
+                    .bind(next_paid_at)
                     .fetch_one(&mut **tx)
                     .await
                     .map_postgres_err()?;
@@ -6902,16 +6874,7 @@ RETURNING
             .run_read_write(|tx| {
                 Box::pin(async move {
                     let batch_id = Uuid::new_v4().to_string();
-                    let expires_at = input
-                        .expires_at_unix_secs
-                        .map(|value| {
-                            i64::try_from(value).map_err(|_| {
-                                DataLayerError::InvalidInput(
-                                    "redeem code batch expires_at overflow".to_string(),
-                                )
-                            })
-                        })
-                        .transpose()?;
+                    let expires_at = input.expires_at;
 
                     sqlx::query(
                         r#"
@@ -6939,10 +6902,7 @@ VALUES (
   'active',
   $7,
   $8,
-  CASE
-    WHEN $9 IS NULL THEN NULL
-    ELSE to_timestamp($9)
-  END,
+  $9,
   NOW(),
   NOW()
 )
@@ -7028,11 +6988,11 @@ SELECT
   codes.redeemed_wallet_id,
   codes.redeemed_payment_order_id,
   NULL::TEXT AS redeemed_order_no,
-  CAST(EXTRACT(EPOCH FROM codes.redeemed_at) AS BIGINT) AS redeemed_at_unix_secs,
+  codes.redeemed_at,
   codes.disabled_by,
-  CAST(EXTRACT(EPOCH FROM batches.expires_at) AS BIGINT) AS expires_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM codes.created_at) AS BIGINT) AS created_at_unix_ms,
-  CAST(EXTRACT(EPOCH FROM codes.updated_at) AS BIGINT) AS updated_at_unix_secs
+  batches.expires_at,
+  codes.created_at,
+  codes.updated_at
 FROM redeem_codes AS codes
 JOIN redeem_code_batches AS batches
   ON batches.id = codes.batch_id
@@ -7066,9 +7026,9 @@ SELECT
   batches.status,
   batches.description,
   batches.created_by,
-  CAST(EXTRACT(EPOCH FROM batches.expires_at) AS BIGINT) AS expires_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM batches.created_at) AS BIGINT) AS created_at_unix_ms,
-  CAST(EXTRACT(EPOCH FROM batches.updated_at) AS BIGINT) AS updated_at_unix_secs
+  batches.expires_at,
+  batches.created_at,
+  batches.updated_at
 FROM redeem_code_batches AS batches
 LEFT JOIN (
   SELECT
@@ -7134,9 +7094,9 @@ SELECT
   batches.status,
   batches.description,
   batches.created_by,
-  CAST(EXTRACT(EPOCH FROM batches.expires_at) AS BIGINT) AS expires_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM batches.created_at) AS BIGINT) AS created_at_unix_ms,
-  CAST(EXTRACT(EPOCH FROM batches.updated_at) AS BIGINT) AS updated_at_unix_secs
+  batches.expires_at,
+  batches.created_at,
+  batches.updated_at
 FROM redeem_code_batches AS batches
 LEFT JOIN (
   SELECT
@@ -7205,9 +7165,9 @@ SELECT
   batches.status,
   batches.description,
   batches.created_by,
-  CAST(EXTRACT(EPOCH FROM batches.expires_at) AS BIGINT) AS expires_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM batches.created_at) AS BIGINT) AS created_at_unix_ms,
-  CAST(EXTRACT(EPOCH FROM batches.updated_at) AS BIGINT) AS updated_at_unix_secs
+  batches.expires_at,
+  batches.created_at,
+  batches.updated_at
 FROM redeem_code_batches AS batches
 LEFT JOIN (
   SELECT
@@ -7296,9 +7256,9 @@ SELECT
   batches.status,
   batches.description,
   batches.created_by,
-  CAST(EXTRACT(EPOCH FROM batches.expires_at) AS BIGINT) AS expires_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM batches.created_at) AS BIGINT) AS created_at_unix_ms,
-  CAST(EXTRACT(EPOCH FROM batches.updated_at) AS BIGINT) AS updated_at_unix_secs
+  batches.expires_at,
+  batches.created_at,
+  batches.updated_at
 FROM redeem_code_batches AS batches
 LEFT JOIN (
   SELECT
@@ -7398,11 +7358,11 @@ SELECT
   codes.redeemed_wallet_id,
   codes.redeemed_payment_order_id,
   orders.order_no AS redeemed_order_no,
-  CAST(EXTRACT(EPOCH FROM codes.redeemed_at) AS BIGINT) AS redeemed_at_unix_secs,
+  codes.redeemed_at,
   codes.disabled_by,
-  CAST(EXTRACT(EPOCH FROM batches.expires_at) AS BIGINT) AS expires_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM codes.created_at) AS BIGINT) AS created_at_unix_ms,
-  CAST(EXTRACT(EPOCH FROM codes.updated_at) AS BIGINT) AS updated_at_unix_secs
+  batches.expires_at,
+  codes.created_at,
+  codes.updated_at
 FROM redeem_codes AS codes
 JOIN redeem_code_batches AS batches
   ON batches.id = codes.batch_id
@@ -7453,7 +7413,6 @@ WHERE id = $1
                     };
                     let code_hash = hash_redeem_code(&normalized_code);
                     let now = Utc::now();
-                    let now_unix_secs = now.timestamp().max(0) as u64;
 
                     let Some(code_row) = sqlx::query(
                         r#"
@@ -7465,8 +7424,8 @@ SELECT
   batches.status AS batch_status,
   batches.balance_bucket,
   CAST(batches.amount_usd AS DOUBLE PRECISION) AS amount_usd,
-  CAST(EXTRACT(EPOCH FROM batches.expires_at) AS BIGINT) AS batch_expires_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM codes.redeemed_at) AS BIGINT) AS redeemed_at_unix_secs
+  batches.expires_at AS batch_expires_at,
+  codes.redeemed_at
 FROM redeem_codes AS codes
 JOIN redeem_code_batches AS batches
   ON batches.id = codes.batch_id
@@ -7489,10 +7448,8 @@ FOR UPDATE OF codes, batches
                     let batch_status: String = row_get(&code_row, "batch_status")?;
                     let balance_bucket: String = row_get(&code_row, "balance_bucket")?;
                     let amount_usd: f64 = row_get(&code_row, "amount_usd")?;
-                    let batch_expires_at_unix_secs = parse_optional_timestamp(
-                        row_get(&code_row, "batch_expires_at_unix_secs")?,
-                        "redeem_code_batches.expires_at",
-                    )?;
+                    let batch_expires_at: Option<chrono::DateTime<Utc>> =
+                        row_get(&code_row, "batch_expires_at")?;
                     if code_status == "disabled" {
                         return Ok(RedeemWalletCodeOutcome::CodeDisabled);
                     }
@@ -7502,7 +7459,7 @@ FOR UPDATE OF codes, batches
                     if batch_status != "active" {
                         return Ok(RedeemWalletCodeOutcome::BatchDisabled);
                     }
-                    if batch_expires_at_unix_secs.is_some_and(|value| value <= now_unix_secs) {
+                    if batch_expires_at.is_some_and(|value| value <= now) {
                         return Ok(RedeemWalletCodeOutcome::CodeExpired);
                     }
 
@@ -7521,7 +7478,7 @@ SELECT
   CAST(total_consumed AS DOUBLE PRECISION) AS total_consumed,
   CAST(total_refunded AS DOUBLE PRECISION) AS total_refunded,
   CAST(total_adjusted AS DOUBLE PRECISION) AS total_adjusted,
-  CAST(EXTRACT(EPOCH FROM updated_at) AS BIGINT) AS updated_at_unix_secs
+  updated_at
 FROM wallets
 WHERE user_id = $1
 FOR UPDATE
@@ -7583,7 +7540,7 @@ RETURNING
   CAST(total_consumed AS DOUBLE PRECISION) AS total_consumed,
   CAST(total_refunded AS DOUBLE PRECISION) AS total_refunded,
   CAST(total_adjusted AS DOUBLE PRECISION) AS total_adjusted,
-  CAST(EXTRACT(EPOCH FROM updated_at) AS BIGINT) AS updated_at_unix_secs
+  updated_at
                                 "#,
                             )
                             .bind(&wallet_id)
@@ -7633,7 +7590,7 @@ RETURNING
   CAST(total_consumed AS DOUBLE PRECISION) AS total_consumed,
   CAST(total_refunded AS DOUBLE PRECISION) AS total_refunded,
   CAST(total_adjusted AS DOUBLE PRECISION) AS total_adjusted,
-  CAST(EXTRACT(EPOCH FROM updated_at) AS BIGINT) AS updated_at_unix_secs
+  updated_at
                         "#,
                     )
                     .bind(&wallet_snapshot.id)
@@ -7707,10 +7664,10 @@ RETURNING
   gateway_order_id,
   gateway_response,
   status,
-  CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT) AS created_at_unix_ms,
-  CAST(EXTRACT(EPOCH FROM paid_at) AS BIGINT) AS paid_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM credited_at) AS BIGINT) AS credited_at_unix_secs,
-  CAST(EXTRACT(EPOCH FROM expires_at) AS BIGINT) AS expires_at_unix_secs
+  created_at,
+  paid_at,
+  credited_at,
+  expires_at
                         "#,
                     )
                     .bind(&order_id)
@@ -8243,18 +8200,6 @@ WHERE id = $1
     Ok(())
 }
 
-fn parse_timestamp(value: i64, field: &str) -> Result<u64, DataLayerError> {
-    u64::try_from(value)
-        .map_err(|_| DataLayerError::UnexpectedValue(format!("{field} is negative: {value}")))
-}
-
-fn parse_optional_timestamp(
-    value: Option<i64>,
-    field: &str,
-) -> Result<Option<u64>, DataLayerError> {
-    value.map(|inner| parse_timestamp(inner, field)).transpose()
-}
-
 fn row_get<T>(row: &PgRow, column: &str) -> Result<T, DataLayerError>
 where
     for<'r> T: sqlx::Decode<'r, sqlx::Postgres> + sqlx::Type<sqlx::Postgres>,
@@ -8299,14 +8244,8 @@ fn map_admin_wallet_list_item_row(
         total_adjusted: row_get(row, "total_adjusted")?,
         user_name: row_get(row, "user_name")?,
         api_key_name: row_get(row, "api_key_name")?,
-        created_at_unix_ms: parse_optional_timestamp(
-            row_get(row, "created_at_unix_ms")?,
-            "wallets.created_at",
-        )?,
-        updated_at_unix_secs: parse_optional_timestamp(
-            row_get(row, "updated_at_unix_secs")?,
-            "wallets.updated_at",
-        )?,
+        created_at: row_get(row, "created_at")?,
+        updated_at: row_get(row, "updated_at")?,
     })
 }
 
@@ -8336,10 +8275,7 @@ fn map_admin_wallet_ledger_item_row(
         wallet_api_key_id: row_get(row, "api_key_id")?,
         api_key_name: row_get(row, "api_key_name")?,
         wallet_status: row_get(row, "wallet_status")?,
-        created_at_unix_ms: parse_optional_timestamp(
-            row_get(row, "created_at_unix_ms")?,
-            "wallet_transactions.created_at",
-        )?,
+        created_at: row_get(row, "created_at")?,
     })
 }
 
@@ -8371,22 +8307,10 @@ fn map_admin_wallet_refund_request_item_row(
         wallet_api_key_id: row_get(row, "wallet_api_key_id")?,
         api_key_name: row_get(row, "api_key_name")?,
         wallet_status: row_get(row, "wallet_status")?,
-        created_at_unix_ms: parse_optional_timestamp(
-            row_get(row, "created_at_unix_ms")?,
-            "refund_requests.created_at",
-        )?,
-        updated_at_unix_secs: parse_optional_timestamp(
-            row_get(row, "updated_at_unix_secs")?,
-            "refund_requests.updated_at",
-        )?,
-        processed_at_unix_secs: parse_optional_timestamp(
-            row_get(row, "processed_at_unix_secs")?,
-            "refund_requests.processed_at",
-        )?,
-        completed_at_unix_secs: parse_optional_timestamp(
-            row_get(row, "completed_at_unix_secs")?,
-            "refund_requests.completed_at",
-        )?,
+        created_at: row_get(row, "created_at")?,
+        updated_at: row_get(row, "updated_at")?,
+        processed_at: row_get(row, "processed_at")?,
+        completed_at: row_get(row, "completed_at")?,
     })
 }
 
@@ -8411,10 +8335,7 @@ fn map_admin_wallet_transaction_row(
         operator_name: row_get(row, "operator_name")?,
         operator_email: row_get(row, "operator_email")?,
         description: row_get(row, "description")?,
-        created_at_unix_ms: parse_optional_timestamp(
-            row_get(row, "created_at_unix_ms")?,
-            "wallet_transactions.created_at",
-        )?,
+        created_at: row_get(row, "created_at")?,
     })
 }
 
@@ -8429,18 +8350,9 @@ fn map_wallet_daily_usage_row(row: &PgRow) -> Result<StoredWalletDailyUsageLedge
         output_tokens: row_get::<i64>(row, "output_tokens")?.max(0) as u64,
         cache_creation_tokens: row_get::<i64>(row, "cache_creation_tokens")?.max(0) as u64,
         cache_read_tokens: row_get::<i64>(row, "cache_read_tokens")?.max(0) as u64,
-        first_finalized_at_unix_secs: parse_optional_timestamp(
-            row_get(row, "first_finalized_at_unix_secs")?,
-            "wallet_daily_usage_ledgers.first_finalized_at",
-        )?,
-        last_finalized_at_unix_secs: parse_optional_timestamp(
-            row_get(row, "last_finalized_at_unix_secs")?,
-            "wallet_daily_usage_ledgers.last_finalized_at",
-        )?,
-        aggregated_at_unix_secs: parse_optional_timestamp(
-            row_get(row, "aggregated_at_unix_secs")?,
-            "wallet_daily_usage_ledgers.aggregated_at",
-        )?,
+        first_finalized_at: row_get(row, "first_finalized_at")?,
+        last_finalized_at: row_get(row, "last_finalized_at")?,
+        aggregated_at: row_get(row, "aggregated_at")?,
     })
 }
 
@@ -8465,22 +8377,10 @@ fn map_admin_wallet_refund_row(row: &PgRow) -> Result<StoredAdminWalletRefund, D
         requested_by: row_get(row, "requested_by")?,
         approved_by: row_get(row, "approved_by")?,
         processed_by: row_get(row, "processed_by")?,
-        created_at_unix_ms: parse_timestamp(
-            row_get(row, "created_at_unix_ms")?,
-            "refund_requests.created_at",
-        )?,
-        updated_at_unix_secs: parse_timestamp(
-            row_get(row, "updated_at_unix_secs")?,
-            "refund_requests.updated_at",
-        )?,
-        processed_at_unix_secs: parse_optional_timestamp(
-            row_get(row, "processed_at_unix_secs")?,
-            "refund_requests.processed_at",
-        )?,
-        completed_at_unix_secs: parse_optional_timestamp(
-            row_get(row, "completed_at_unix_secs")?,
-            "refund_requests.completed_at",
-        )?,
+        created_at: row_get(row, "created_at")?,
+        updated_at: row_get(row, "updated_at")?,
+        processed_at: row_get(row, "processed_at")?,
+        completed_at: row_get(row, "completed_at")?,
     })
 }
 
@@ -8499,14 +8399,8 @@ fn map_admin_payment_callback_row(
         status: row_get(row, "status")?,
         payload: row_get(row, "payload")?,
         error_message: row_get(row, "error_message")?,
-        created_at_unix_ms: parse_timestamp(
-            row_get(row, "created_at_unix_ms")?,
-            "payment_callbacks.created_at",
-        )?,
-        processed_at_unix_secs: parse_optional_timestamp(
-            row_get(row, "processed_at_unix_secs")?,
-            "payment_callbacks.processed_at",
-        )?,
+        created_at: row_get(row, "created_at")?,
+        processed_at: row_get(row, "processed_at")?,
     })
 }
 
@@ -8525,18 +8419,9 @@ fn map_admin_redeem_code_batch_row(
         status: row_get(row, "status")?,
         description: row_get(row, "description")?,
         created_by: row_get(row, "created_by")?,
-        expires_at_unix_secs: parse_optional_timestamp(
-            row_get(row, "expires_at_unix_secs")?,
-            "redeem_code_batches.expires_at",
-        )?,
-        created_at_unix_ms: parse_timestamp(
-            row_get(row, "created_at_unix_ms")?,
-            "redeem_code_batches.created_at",
-        )?,
-        updated_at_unix_secs: parse_timestamp(
-            row_get(row, "updated_at_unix_secs")?,
-            "redeem_code_batches.updated_at",
-        )?,
+        expires_at: row_get(row, "expires_at")?,
+        created_at: row_get(row, "created_at")?,
+        updated_at: row_get(row, "updated_at")?,
     })
 }
 
@@ -8556,23 +8441,11 @@ fn map_admin_redeem_code_row(row: &PgRow) -> Result<StoredAdminRedeemCode, DataL
         redeemed_wallet_id: row_get(row, "redeemed_wallet_id")?,
         redeemed_payment_order_id: row_get(row, "redeemed_payment_order_id")?,
         redeemed_order_no: row_get(row, "redeemed_order_no")?,
-        redeemed_at_unix_secs: parse_optional_timestamp(
-            row_get(row, "redeemed_at_unix_secs")?,
-            "redeem_codes.redeemed_at",
-        )?,
+        redeemed_at: row_get(row, "redeemed_at")?,
         disabled_by: row_get(row, "disabled_by")?,
-        expires_at_unix_secs: parse_optional_timestamp(
-            row_get(row, "expires_at_unix_secs")?,
-            "redeem_code_batches.expires_at",
-        )?,
-        created_at_unix_ms: parse_timestamp(
-            row_get(row, "created_at_unix_ms")?,
-            "redeem_codes.created_at",
-        )?,
-        updated_at_unix_secs: parse_timestamp(
-            row_get(row, "updated_at_unix_secs")?,
-            "redeem_codes.updated_at",
-        )?,
+        expires_at: row_get(row, "expires_at")?,
+        created_at: row_get(row, "created_at")?,
+        updated_at: row_get(row, "updated_at")?,
     })
 }
 
@@ -8618,22 +8491,10 @@ fn map_admin_payment_order_row(row: &PgRow) -> Result<StoredAdminPaymentOrder, D
         gateway_order_id: row_get(row, "gateway_order_id")?,
         gateway_response: row_get(row, "gateway_response")?,
         status: row_get(row, "status")?,
-        created_at_unix_ms: parse_timestamp(
-            row_get(row, "created_at_unix_ms")?,
-            "payment_orders.created_at",
-        )?,
-        paid_at_unix_secs: parse_optional_timestamp(
-            row_get(row, "paid_at_unix_secs")?,
-            "payment_orders.paid_at",
-        )?,
-        credited_at_unix_secs: parse_optional_timestamp(
-            row_get(row, "credited_at_unix_secs")?,
-            "payment_orders.credited_at",
-        )?,
-        expires_at_unix_secs: parse_optional_timestamp(
-            row_get(row, "expires_at_unix_secs")?,
-            "payment_orders.expires_at",
-        )?,
+        created_at: row_get(row, "created_at")?,
+        paid_at: row_get(row, "paid_at")?,
+        credited_at: row_get(row, "credited_at")?,
+        expires_at: row_get(row, "expires_at")?,
     })
 }
 
@@ -8651,7 +8512,7 @@ fn map_wallet_row(row: &sqlx::postgres::PgRow) -> Result<StoredWalletSnapshot, D
         row_get(row, "total_consumed")?,
         row_get(row, "total_refunded")?,
         row_get(row, "total_adjusted")?,
-        row_get(row, "updated_at_unix_secs")?,
+        row_get(row, "updated_at")?,
     )
 }
 
@@ -8669,7 +8530,7 @@ async fn update_postgres_wallet_snapshot(
     total_consumed: f64,
     total_refunded: f64,
     total_adjusted: f64,
-    updated_at_unix_secs: Option<u64>,
+    updated_at: Option<u64>,
 ) -> Result<(), DataLayerError> {
     let owner_predicate = match owner_column {
         "user_id" => "user_id = $1",
@@ -8707,7 +8568,7 @@ WHERE {owner_predicate}
         .bind(total_consumed)
         .bind(total_refunded)
         .bind(total_adjusted)
-        .bind(updated_at_unix_secs.map(|value| value as i64))
+        .bind(updated_at.map(|value| value as i64))
         .execute(pool)
         .await
         .map_postgres_err()?;
@@ -8796,7 +8657,7 @@ async fn initialize_postgres_auth_wallet(
         }
     }
     let existing_sql = format!(
-        "SELECT id, user_id, api_key_id, CAST(balance AS DOUBLE PRECISION) AS balance, CAST(gift_balance AS DOUBLE PRECISION) AS gift_balance, limit_mode, currency, status, CAST(total_recharged AS DOUBLE PRECISION) AS total_recharged, CAST(total_consumed AS DOUBLE PRECISION) AS total_consumed, CAST(total_refunded AS DOUBLE PRECISION) AS total_refunded, CAST(total_adjusted AS DOUBLE PRECISION) AS total_adjusted, CAST(EXTRACT(EPOCH FROM updated_at) AS BIGINT) AS updated_at_unix_secs FROM wallets WHERE {owner_column} = $1 LIMIT 1 FOR UPDATE"
+        "SELECT id, user_id, api_key_id, CAST(balance AS DOUBLE PRECISION) AS balance, CAST(gift_balance AS DOUBLE PRECISION) AS gift_balance, limit_mode, currency, status, CAST(total_recharged AS DOUBLE PRECISION) AS total_recharged, CAST(total_consumed AS DOUBLE PRECISION) AS total_consumed, CAST(total_refunded AS DOUBLE PRECISION) AS total_refunded, CAST(total_adjusted AS DOUBLE PRECISION) AS total_adjusted, updated_at FROM wallets WHERE {owner_column} = $1 LIMIT 1 FOR UPDATE"
     );
     if let Some(row) = sqlx::query(sqlx::AssertSqlSafe(existing_sql.as_str()))
         .bind(owner_value)
@@ -8831,7 +8692,7 @@ RETURNING
     CAST(total_consumed AS DOUBLE PRECISION) AS total_consumed,
     CAST(total_refunded AS DOUBLE PRECISION) AS total_refunded,
     CAST(total_adjusted AS DOUBLE PRECISION) AS total_adjusted,
-    CAST(EXTRACT(EPOCH FROM updated_at) AS BIGINT) AS updated_at_unix_secs
+    updated_at
 "#,
     )
     .bind(Uuid::new_v4().to_string())
@@ -8935,7 +8796,7 @@ mod tests {
                 continue;
             };
             if !sql.contains("payment_orders")
-                || !sql.contains("AS created_at_unix_ms")
+                || !sql.contains("created_at")
                 || !sql.contains("pay_currency")
             {
                 continue;
@@ -9114,7 +8975,7 @@ mod tests {
         assert_eq!(order.status, "credited");
         assert_eq!(order.wallet_id, wallet_id);
         assert_eq!(order.amount_usd, 5.0);
-        assert!(order.credited_at_unix_secs.is_some());
+        assert!(order.credited_at.is_some());
         assert_eq!(
             repository
                 .process_payment_callback(input.clone())
@@ -9283,8 +9144,8 @@ mod tests {
         assert_eq!(order.payment_provider, None);
         assert_eq!(order.order_kind, "wallet_recharge");
         assert_eq!(order.status, "credited");
-        assert!(order.paid_at_unix_secs.is_some());
-        assert!(order.credited_at_unix_secs.is_some());
+        assert!(order.paid_at.is_some());
+        assert!(order.credited_at.is_some());
         assert_eq!(
             order.gateway_response,
             Some(serde_json::json!({
@@ -9708,8 +9569,8 @@ mod tests {
         assert_eq!(order.status, "credited");
         assert_eq!(order.payment_provider.as_deref(), Some("stripe"));
         assert_eq!(order.order_kind, order_kind);
-        assert!(order.paid_at_unix_secs.is_some());
-        assert!(order.credited_at_unix_secs.is_some());
+        assert!(order.paid_at.is_some());
+        assert!(order.credited_at.is_some());
         assert_eq!(
             repository
                 .find_admin_payment_order(&order_id)

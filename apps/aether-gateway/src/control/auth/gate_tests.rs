@@ -29,6 +29,13 @@ use crate::control::{GatewayControlAuthContext, GatewayControlDecision};
 use crate::data::GatewayDataState;
 use crate::AppState;
 
+/// Fixtures spell instants as epoch seconds because that is how they read as
+/// data; the fields they build hold real instants.
+fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0)
+        .expect("test timestamp should be in range")
+}
+
 fn sample_row() -> StoredMinimalCandidateSelectionRow {
     StoredMinimalCandidateSelectionRow {
         provider_id: "provider-1".to_string(),
@@ -262,7 +269,7 @@ fn sample_wallet(user_id: &str, balance: f64) -> StoredWalletSnapshot {
         0.0,
         0.0,
         0.0,
-        100,
+        ts(100),
     )
     .expect("wallet should build")
 }

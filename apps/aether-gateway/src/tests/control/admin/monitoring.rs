@@ -23,6 +23,12 @@ use serde_json::json;
 
 use super::super::{build_router_with_state, start_server, AppState};
 use crate::tests::DEV_FERNET_KEY;
+use chrono::{DateTime, Utc};
+
+/// These fixtures spell request-candidate start/created instants in epoch seconds.
+fn ts(secs: i64) -> DateTime<Utc> {
+    DateTime::<Utc>::from_timestamp(secs, 0).expect("test instant should be representable")
+}
 
 #[tokio::test]
 async fn gateway_handles_admin_monitoring_audit_logs_locally_with_trusted_admin_principal() {
@@ -77,7 +83,7 @@ fn sample_usage(
     total_cost_usd: f64,
     status: &str,
     status_code: Option<i32>,
-    created_at_unix_ms: i64,
+    created_at: i64,
 ) -> StoredRequestUsageAudit {
     let is_error = status_code.is_some_and(|value| value >= 400)
         || status.trim().eq_ignore_ascii_case("failed")
@@ -116,9 +122,9 @@ fn sample_usage(
         Some(30),
         status.to_string(),
         "billed".to_string(),
-        created_at_unix_ms,
-        created_at_unix_ms,
-        Some(created_at_unix_ms),
+        ts(created_at),
+        ts(created_at),
+        Some(ts(created_at)),
     )
     .expect("usage should build")
 }
@@ -235,7 +241,7 @@ fn sample_candidate(
     request_id: &str,
     candidate_index: i32,
     status: RequestCandidateStatus,
-    started_at_unix_ms: Option<i64>,
+    started_at_secs: Option<i64>,
     latency_ms: Option<i32>,
     status_code: Option<i32>,
 ) -> StoredRequestCandidate {
@@ -261,9 +267,9 @@ fn sample_candidate(
         Some(1),
         None,
         Some(json!({"cache_1h": true})),
-        (100 + i64::from(candidate_index)) * 1_000,
-        started_at_unix_ms.map(|v| v * 1_000),
-        started_at_unix_ms.map(|value| (value + 1) * 1_000),
+        ts(100 + i64::from(candidate_index)),
+        started_at_secs.map(ts),
+        started_at_secs.map(|secs| ts(secs + 1)),
     )
     .expect("candidate should build")
 }

@@ -1,6 +1,8 @@
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
+use chrono::{DateTime, Utc};
+
 use super::{
     ProviderCatalogKeyListOrder, ProviderCatalogKeyListQuery, StoredProviderCatalogEndpoint,
     StoredProviderCatalogKey, StoredProviderCatalogKeyMaintenanceSummary,
@@ -195,9 +197,9 @@ impl ProviderCatalogSnapshot {
     }
 }
 
-fn compare_optional_u64_null_last(
-    left: Option<u64>,
-    right: Option<u64>,
+fn compare_optional_instant_null_last(
+    left: Option<DateTime<Utc>>,
+    right: Option<DateTime<Utc>>,
     descending: bool,
 ) -> Ordering {
     match (left, right) {
@@ -220,34 +222,30 @@ fn sort_key_page(items: &mut [StoredProviderCatalogKey], order: ProviderCatalogK
             .internal_priority
             .cmp(&right.internal_priority)
             .then(
-                left.created_at_unix_ms
-                    .unwrap_or_default()
-                    .cmp(&right.created_at_unix_ms.unwrap_or_default()),
+                left.created_at
+                    .unwrap_or(DateTime::<Utc>::UNIX_EPOCH)
+                    .cmp(&right.created_at.unwrap_or(DateTime::<Utc>::UNIX_EPOCH)),
             )
             .then(left.id.cmp(&right.id)),
         ProviderCatalogKeyListOrder::CreatedAtAsc => {
-            compare_optional_u64_null_last(left.created_at_unix_ms, right.created_at_unix_ms, false)
+            compare_optional_instant_null_last(left.created_at, right.created_at, false)
                 .then(left.name.cmp(&right.name))
                 .then(left.id.cmp(&right.id))
         }
         ProviderCatalogKeyListOrder::CreatedAtDesc => {
-            compare_optional_u64_null_last(left.created_at_unix_ms, right.created_at_unix_ms, true)
+            compare_optional_instant_null_last(left.created_at, right.created_at, true)
                 .then(left.name.cmp(&right.name))
                 .then(left.id.cmp(&right.id))
         }
-        ProviderCatalogKeyListOrder::LastUsedAtAsc => compare_optional_u64_null_last(
-            left.last_used_at_unix_secs,
-            right.last_used_at_unix_secs,
-            false,
-        )
-        .then(left.name.cmp(&right.name))
-        .then(left.id.cmp(&right.id)),
-        ProviderCatalogKeyListOrder::LastUsedAtDesc => compare_optional_u64_null_last(
-            left.last_used_at_unix_secs,
-            right.last_used_at_unix_secs,
-            true,
-        )
-        .then(left.name.cmp(&right.name))
-        .then(left.id.cmp(&right.id)),
+        ProviderCatalogKeyListOrder::LastUsedAtAsc => {
+            compare_optional_instant_null_last(left.last_used_at, right.last_used_at, false)
+                .then(left.name.cmp(&right.name))
+                .then(left.id.cmp(&right.id))
+        }
+        ProviderCatalogKeyListOrder::LastUsedAtDesc => {
+            compare_optional_instant_null_last(left.last_used_at, right.last_used_at, true)
+                .then(left.name.cmp(&right.name))
+                .then(left.id.cmp(&right.id))
+        }
     });
 }

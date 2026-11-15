@@ -8,15 +8,13 @@ use aether_data_contracts::repository::global_models::{
     AdminProviderModelListQuery, StoredAdminProviderModel,
 };
 use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogProvider;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 pub(super) fn build_admin_provider_model_response(
     provider: &StoredProviderCatalogProvider,
     model: &StoredAdminProviderModel,
-    now_unix_secs: u64,
+    now: chrono::DateTime<chrono::Utc>,
 ) -> serde_json::Value {
-    let mut payload =
-        admin_provider_models_pure::build_admin_provider_model_response(model, now_unix_secs);
+    let mut payload = admin_provider_models_pure::build_admin_provider_model_response(model, now);
     let fallback_supports_image_generation = payload
         .get("effective_supports_image_generation")
         .and_then(serde_json::Value::as_bool)
@@ -70,15 +68,11 @@ pub(super) async fn build_admin_provider_models_payload(
             .cmp(&right.provider_model_name)
             .then_with(|| left.id.cmp(&right.id))
     });
-    let now_unix_secs = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .ok()
-        .map(|duration| duration.as_secs())
-        .unwrap_or(0);
+    let now = chrono::Utc::now();
     Some(serde_json::Value::Array(
         models
             .iter()
-            .map(|model| build_admin_provider_model_response(&provider, model, now_unix_secs))
+            .map(|model| build_admin_provider_model_response(&provider, model, now))
             .collect(),
     ))
 }
@@ -101,16 +95,8 @@ pub(super) async fn build_admin_provider_model_payload(
         .get_admin_provider_model(provider_id, model_id)
         .await
         .ok()??;
-    let now_unix_secs = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .ok()
-        .map(|duration| duration.as_secs())
-        .unwrap_or(0);
-    Some(build_admin_provider_model_response(
-        &provider,
-        &model,
-        now_unix_secs,
-    ))
+    let now = chrono::Utc::now();
+    Some(build_admin_provider_model_response(&provider, &model, now))
 }
 
 pub(super) async fn admin_provider_model_name_exists(

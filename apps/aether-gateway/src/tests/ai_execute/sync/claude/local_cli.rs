@@ -676,6 +676,10 @@ fn gateway_marks_claude_cli_cross_format_runtime_miss_when_format_conversion_is_
     );
 }
 
+fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
+}
+
 async fn gateway_marks_claude_cli_cross_format_runtime_miss_when_format_conversion_is_disabled_impl(
 ) {
     fn sample_auth_snapshot(api_key_id: &str, user_id: &str) -> StoredAuthApiKeySnapshot {
@@ -697,7 +701,7 @@ async fn gateway_marks_claude_cli_cross_format_runtime_miss_when_format_conversi
             false,
             Some(60),
             Some(5),
-            Some(4_102_444_800),
+            Some(ts(4_102_444_800)),
             None,
             Some(serde_json::json!(["claude:messages"])),
             Some(serde_json::json!(["gpt-5.4"])),

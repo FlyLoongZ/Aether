@@ -1,6 +1,7 @@
 use super::dashboard_history::{complete_activation_day, read_dashboard_history};
 use super::SqlxUsageReadRepository;
 use crate::error::SqlxResultExt;
+use aether_contracts::rfc3339_utc;
 use aether_data_contracts::{repository::usage::*, DataLayerError};
 use chrono::{DateTime, NaiveDate, Timelike, Utc};
 use serde_json::Value;
@@ -167,11 +168,11 @@ impl SqlxUsageReadRepository {
         let events = sqlx::query("SELECT COALESCE(sum(created_count),0)::bigint AS created, COALESCE(sum(deleted_count),0)::bigint AS deleted FROM dashboard_user_events_minute WHERE bucket_start >= $1 AND bucket_start <= $2")
             .bind(minute_from).bind(now).fetch_one(&mut *tx).await.map_postgres_err()?;
         let summary = StoredDashboardSummary {
-            stats_since: display_since.to_rfc3339(),
-            generated_at: now.to_rfc3339(),
+            stats_since: rfc3339_utc(display_since),
+            generated_at: rfc3339_utc(now),
             timezone: query.timezone.clone(),
             activity_timezone: activity_timezone.to_string(),
-            today_from: today_from.to_rfc3339(),
+            today_from: rfc3339_utc(today_from),
             window_seconds: (now - today_from).num_milliseconds().max(0) as f64 / 1000.0,
             today,
             total,

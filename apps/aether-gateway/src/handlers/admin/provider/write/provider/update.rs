@@ -1,7 +1,7 @@
 use crate::handlers::admin::provider::shared::payloads::AdminProviderUpdatePatch;
 use crate::handlers::admin::provider::shared::support::{
     normalize_provider_billing_type, normalize_provider_transfer_limit,
-    normalize_provider_transfer_limit_json, parse_optional_rfc3339_unix_secs,
+    normalize_provider_transfer_limit_json, parse_optional_rfc3339_instant,
     PROVIDER_MAX_TRANSFER_COUNT_CONFIG_KEY, PROVIDER_MAX_TRANSFER_TIMEOUT_SECONDS_CONFIG_KEY,
 };
 use crate::handlers::admin::provider::write::normalize::normalize_chat_pii_redaction_config;
@@ -16,7 +16,6 @@ use aether_admin::provider::redaction::{
 };
 use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogProvider;
 use serde_json::json;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 pub(crate) async fn build_admin_update_provider_record(
     state: &AdminAppState<'_>,
@@ -136,27 +135,25 @@ pub(crate) async fn build_admin_update_provider_record(
 
     if fields.contains("quota_last_reset_at") {
         if fields.is_null("quota_last_reset_at") {
-            updated.quota_last_reset_at_unix_secs = None;
+            updated.quota_last_reset_at = None;
         } else {
             let Some(raw) = payload.quota_last_reset_at.as_deref() else {
                 return Err("quota_last_reset_at 必须是字符串".to_string());
             };
-            updated.quota_last_reset_at_unix_secs = Some(parse_optional_rfc3339_unix_secs(
-                raw,
-                "quota_last_reset_at",
-            )?);
+            updated.quota_last_reset_at =
+                Some(parse_optional_rfc3339_instant(raw, "quota_last_reset_at")?);
         }
     }
 
     if fields.contains("quota_expires_at") {
         if fields.is_null("quota_expires_at") {
-            updated.quota_expires_at_unix_secs = None;
+            updated.quota_expires_at = None;
         } else {
             let Some(raw) = payload.quota_expires_at.as_deref() else {
                 return Err("quota_expires_at 必须是字符串".to_string());
             };
-            updated.quota_expires_at_unix_secs =
-                Some(parse_optional_rfc3339_unix_secs(raw, "quota_expires_at")?);
+            updated.quota_expires_at =
+                Some(parse_optional_rfc3339_instant(raw, "quota_expires_at")?);
         }
     }
 
@@ -388,9 +385,6 @@ pub(crate) async fn build_admin_update_provider_record(
         updated.config.as_ref(),
     )
     .map_err(|_| "无效的 Anthropic compatibility profile".to_string())?;
-    updated.updated_at_unix_secs = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .ok()
-        .map(|duration| duration.as_secs());
+    updated.updated_at = Some(chrono::Utc::now());
     Ok(updated)
 }

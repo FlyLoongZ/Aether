@@ -1214,6 +1214,10 @@ fn gateway_records_failed_usage_for_claude_runtime_miss_without_execution_exhaus
     );
 }
 
+fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
+}
+
 async fn gateway_records_failed_usage_for_claude_runtime_miss_without_execution_exhaustion_impl() {
     fn sample_claude_auth_snapshot(api_key_id: &str, user_id: &str) -> StoredAuthApiKeySnapshot {
         StoredAuthApiKeySnapshot::new(
@@ -1234,7 +1238,7 @@ async fn gateway_records_failed_usage_for_claude_runtime_miss_without_execution_
             false,
             Some(60),
             Some(5),
-            Some(4_102_444_800),
+            Some(ts(4_102_444_800)),
             Some(serde_json::json!(["claude"])),
             Some(serde_json::json!(["claude:messages"])),
             Some(serde_json::json!(["claude-sonnet-4-5"])),

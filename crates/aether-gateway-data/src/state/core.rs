@@ -7,13 +7,6 @@ use std::sync::Arc;
 
 use super::{GatewayDataConfig, GatewayDataState, StoredSystemConfigEntry};
 
-fn current_system_config_updated_at_unix_secs() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs()
-}
-
 impl GatewayDataState {
     pub fn disabled() -> Self {
         Self::default()
@@ -497,8 +490,7 @@ impl GatewayDataState {
                 match values.get_mut(key) {
                     Some(entry) if entry.value.as_str() == Some(expected) => {
                         entry.value = serde_json::Value::String(replacement.to_string());
-                        entry.updated_at_unix_secs =
-                            Some(current_system_config_updated_at_unix_secs());
+                        entry.updated_at = Some(chrono::Utc::now());
                         true
                     }
                     _ => false,
@@ -585,7 +577,7 @@ impl GatewayDataState {
                 key: key.to_string(),
                 value: value.clone(),
                 description,
-                updated_at_unix_secs: Some(current_system_config_updated_at_unix_secs()),
+                updated_at: Some(chrono::Utc::now()),
             };
             values.insert(key.to_string(), entry.clone());
             return Ok(entry);
@@ -602,7 +594,7 @@ impl GatewayDataState {
             key: key.to_string(),
             value: value.clone(),
             description: description.map(ToOwned::to_owned),
-            updated_at_unix_secs: Some(current_system_config_updated_at_unix_secs()),
+            updated_at: Some(chrono::Utc::now()),
         })
     }
 

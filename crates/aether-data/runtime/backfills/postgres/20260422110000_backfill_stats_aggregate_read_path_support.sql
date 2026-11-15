@@ -1879,8 +1879,8 @@ SET
     settled_output_tokens = 0,
     settled_cache_creation_tokens = 0,
     settled_cache_read_tokens = 0,
-    settled_first_finalized_at_unix_secs = NULL,
-    settled_last_finalized_at_unix_secs = NULL;
+    settled_first_finalized_at = NULL,
+    settled_last_finalized_at = NULL;
 
 WITH aggregated AS (
     SELECT
@@ -1896,18 +1896,18 @@ WITH aggregated AS (
             AS settled_cache_creation_tokens,
         COALESCE(SUM(GREATEST(COALESCE(usage.cache_read_input_tokens, 0), 0)), 0)::BIGINT
             AS settled_cache_read_tokens,
-        MIN(CAST(EXTRACT(EPOCH FROM (
+        MIN((
             SELECT usage_settlement_snapshots.finalized_at
             FROM usage_settlement_snapshots
             WHERE usage_settlement_snapshots.request_id = usage.request_id
-        )) AS BIGINT))
-            AS settled_first_finalized_at_unix_secs,
-        MAX(CAST(EXTRACT(EPOCH FROM (
+        ))
+            AS settled_first_finalized_at,
+        MAX((
             SELECT usage_settlement_snapshots.finalized_at
             FROM usage_settlement_snapshots
             WHERE usage_settlement_snapshots.request_id = usage.request_id
-        )) AS BIGINT))
-            AS settled_last_finalized_at_unix_secs
+        ))
+            AS settled_last_finalized_at
     FROM usage_billing_facts AS usage
     CROSS JOIN tmp_stats_settled_cost_context AS context
     WHERE usage.created_at < context.current_day_utc
@@ -1923,8 +1923,8 @@ SET
     settled_output_tokens = aggregated.settled_output_tokens,
     settled_cache_creation_tokens = aggregated.settled_cache_creation_tokens,
     settled_cache_read_tokens = aggregated.settled_cache_read_tokens,
-    settled_first_finalized_at_unix_secs = aggregated.settled_first_finalized_at_unix_secs,
-    settled_last_finalized_at_unix_secs = aggregated.settled_last_finalized_at_unix_secs,
+    settled_first_finalized_at = aggregated.settled_first_finalized_at,
+    settled_last_finalized_at = aggregated.settled_last_finalized_at,
     updated_at = context.now_utc
 FROM aggregated
 CROSS JOIN tmp_stats_settled_cost_context AS context
@@ -1938,8 +1938,8 @@ SET
     settled_output_tokens = 0,
     settled_cache_creation_tokens = 0,
     settled_cache_read_tokens = 0,
-    settled_first_finalized_at_unix_secs = NULL,
-    settled_last_finalized_at_unix_secs = NULL;
+    settled_first_finalized_at = NULL,
+    settled_last_finalized_at = NULL;
 
 WITH aggregated AS (
     SELECT
@@ -1955,18 +1955,18 @@ WITH aggregated AS (
             AS settled_cache_creation_tokens,
         COALESCE(SUM(GREATEST(COALESCE(usage.cache_read_input_tokens, 0), 0)), 0)::BIGINT
             AS settled_cache_read_tokens,
-        MIN(CAST(EXTRACT(EPOCH FROM (
+        MIN((
             SELECT usage_settlement_snapshots.finalized_at
             FROM usage_settlement_snapshots
             WHERE usage_settlement_snapshots.request_id = usage.request_id
-        )) AS BIGINT))
-            AS settled_first_finalized_at_unix_secs,
-        MAX(CAST(EXTRACT(EPOCH FROM (
+        ))
+            AS settled_first_finalized_at,
+        MAX((
             SELECT usage_settlement_snapshots.finalized_at
             FROM usage_settlement_snapshots
             WHERE usage_settlement_snapshots.request_id = usage.request_id
-        )) AS BIGINT))
-            AS settled_last_finalized_at_unix_secs
+        ))
+            AS settled_last_finalized_at
     FROM usage_billing_facts AS usage
     CROSS JOIN tmp_stats_settled_cost_context AS context
     WHERE usage.created_at < context.current_hour_utc
@@ -1982,8 +1982,8 @@ SET
     settled_output_tokens = aggregated.settled_output_tokens,
     settled_cache_creation_tokens = aggregated.settled_cache_creation_tokens,
     settled_cache_read_tokens = aggregated.settled_cache_read_tokens,
-    settled_first_finalized_at_unix_secs = aggregated.settled_first_finalized_at_unix_secs,
-    settled_last_finalized_at_unix_secs = aggregated.settled_last_finalized_at_unix_secs,
+    settled_first_finalized_at = aggregated.settled_first_finalized_at,
+    settled_last_finalized_at = aggregated.settled_last_finalized_at,
     updated_at = context.now_utc
 FROM aggregated
 CROSS JOIN tmp_stats_settled_cost_context AS context
@@ -1997,8 +1997,8 @@ SET
     settled_output_tokens = 0,
     settled_cache_creation_tokens = 0,
     settled_cache_read_tokens = 0,
-    settled_first_finalized_at_unix_secs = NULL,
-    settled_last_finalized_at_unix_secs = NULL;
+    settled_first_finalized_at = NULL,
+    settled_last_finalized_at = NULL;
 
 WITH aggregated AS (
     SELECT
@@ -2015,18 +2015,18 @@ WITH aggregated AS (
             AS settled_cache_creation_tokens,
         COALESCE(SUM(GREATEST(COALESCE(usage.cache_read_input_tokens, 0), 0)), 0)::BIGINT
             AS settled_cache_read_tokens,
-        MIN(CAST(EXTRACT(EPOCH FROM (
+        MIN((
             SELECT usage_settlement_snapshots.finalized_at
             FROM usage_settlement_snapshots
             WHERE usage_settlement_snapshots.request_id = usage.request_id
-        )) AS BIGINT))
-            AS settled_first_finalized_at_unix_secs,
-        MAX(CAST(EXTRACT(EPOCH FROM (
+        ))
+            AS settled_first_finalized_at,
+        MAX((
             SELECT usage_settlement_snapshots.finalized_at
             FROM usage_settlement_snapshots
             WHERE usage_settlement_snapshots.request_id = usage.request_id
-        )) AS BIGINT))
-            AS settled_last_finalized_at_unix_secs
+        ))
+            AS settled_last_finalized_at
     FROM usage_billing_facts AS usage
     CROSS JOIN tmp_stats_settled_cost_context AS context
     WHERE usage.created_at < context.current_day_utc
@@ -2043,8 +2043,8 @@ SET
     settled_output_tokens = aggregated.settled_output_tokens,
     settled_cache_creation_tokens = aggregated.settled_cache_creation_tokens,
     settled_cache_read_tokens = aggregated.settled_cache_read_tokens,
-    settled_first_finalized_at_unix_secs = aggregated.settled_first_finalized_at_unix_secs,
-    settled_last_finalized_at_unix_secs = aggregated.settled_last_finalized_at_unix_secs,
+    settled_first_finalized_at = aggregated.settled_first_finalized_at,
+    settled_last_finalized_at = aggregated.settled_last_finalized_at,
     updated_at = context.now_utc
 FROM aggregated
 CROSS JOIN tmp_stats_settled_cost_context AS context
@@ -2059,8 +2059,8 @@ SET
     settled_output_tokens = 0,
     settled_cache_creation_tokens = 0,
     settled_cache_read_tokens = 0,
-    settled_first_finalized_at_unix_secs = NULL,
-    settled_last_finalized_at_unix_secs = NULL;
+    settled_first_finalized_at = NULL,
+    settled_last_finalized_at = NULL;
 
 WITH aggregated AS (
     SELECT
@@ -2077,18 +2077,18 @@ WITH aggregated AS (
             AS settled_cache_creation_tokens,
         COALESCE(SUM(GREATEST(COALESCE(usage.cache_read_input_tokens, 0), 0)), 0)::BIGINT
             AS settled_cache_read_tokens,
-        MIN(CAST(EXTRACT(EPOCH FROM (
+        MIN((
             SELECT usage_settlement_snapshots.finalized_at
             FROM usage_settlement_snapshots
             WHERE usage_settlement_snapshots.request_id = usage.request_id
-        )) AS BIGINT))
-            AS settled_first_finalized_at_unix_secs,
-        MAX(CAST(EXTRACT(EPOCH FROM (
+        ))
+            AS settled_first_finalized_at,
+        MAX((
             SELECT usage_settlement_snapshots.finalized_at
             FROM usage_settlement_snapshots
             WHERE usage_settlement_snapshots.request_id = usage.request_id
-        )) AS BIGINT))
-            AS settled_last_finalized_at_unix_secs
+        ))
+            AS settled_last_finalized_at
     FROM usage_billing_facts AS usage
     CROSS JOIN tmp_stats_settled_cost_context AS context
     WHERE usage.created_at < context.current_hour_utc
@@ -2105,8 +2105,8 @@ SET
     settled_output_tokens = aggregated.settled_output_tokens,
     settled_cache_creation_tokens = aggregated.settled_cache_creation_tokens,
     settled_cache_read_tokens = aggregated.settled_cache_read_tokens,
-    settled_first_finalized_at_unix_secs = aggregated.settled_first_finalized_at_unix_secs,
-    settled_last_finalized_at_unix_secs = aggregated.settled_last_finalized_at_unix_secs,
+    settled_first_finalized_at = aggregated.settled_first_finalized_at,
+    settled_last_finalized_at = aggregated.settled_last_finalized_at,
     updated_at = context.now_utc
 FROM aggregated
 CROSS JOIN tmp_stats_settled_cost_context AS context

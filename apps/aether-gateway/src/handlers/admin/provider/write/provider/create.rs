@@ -1,7 +1,7 @@
 use crate::handlers::admin::provider::shared::payloads::AdminProviderCreateRequest;
 use crate::handlers::admin::provider::shared::support::{
     normalize_provider_billing_type, normalize_provider_transfer_limit,
-    normalize_provider_transfer_limit_json, parse_optional_rfc3339_unix_secs,
+    normalize_provider_transfer_limit_json, parse_optional_rfc3339_instant,
     PROVIDER_MAX_TRANSFER_COUNT_CONFIG_KEY, PROVIDER_MAX_TRANSFER_TIMEOUT_SECONDS_CONFIG_KEY,
 };
 use crate::handlers::admin::provider::write::normalize::normalize_chat_pii_redaction_config;
@@ -12,6 +12,14 @@ use crate::handlers::admin::provider::write::normalize::validate_responses_webso
 use crate::handlers::admin::request::AdminAppState;
 use crate::handlers::admin::shared::normalize_json_object;
 use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogProvider;
+
+/// The instant form of the caller's injected `now`.
+fn now_instant(now_unix_secs: u64) -> chrono::DateTime<chrono::Utc> {
+    i64::try_from(now_unix_secs)
+        .ok()
+        .and_then(|secs| chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0))
+        .unwrap_or_else(chrono::Utc::now)
+}
 use serde_json::json;
 use std::time::{SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
@@ -64,15 +72,15 @@ pub(crate) async fn build_admin_create_provider_record(
         Some(_) => return Err("quota_reset_day 必须是 1 到 365 之间的整数".to_string()),
         None => Some(30),
     };
-    let quota_last_reset_at_unix_secs = payload
+    let quota_last_reset_at = payload
         .quota_last_reset_at
         .as_deref()
-        .map(|value| parse_optional_rfc3339_unix_secs(value, "quota_last_reset_at"))
+        .map(|value| parse_optional_rfc3339_instant(value, "quota_last_reset_at"))
         .transpose()?;
-    let quota_expires_at_unix_secs = payload
+    let quota_expires_at = payload
         .quota_expires_at
         .as_deref()
-        .map(|value| parse_optional_rfc3339_unix_secs(value, "quota_expires_at"))
+        .map(|value| parse_optional_rfc3339_instant(value, "quota_expires_at"))
         .transpose()?;
     let provider_priority = match payload.provider_priority {
         Some(value) if (0..=10_000).contains(&value) => value,
@@ -220,8 +228,8 @@ pub(crate) async fn build_admin_create_provider_record(
         monthly_quota_usd,
         None,
         quota_reset_day,
-        quota_last_reset_at_unix_secs,
-        quota_expires_at_unix_secs,
+        quota_last_reset_at,
+        quota_expires_at,
     )
     .with_routing_fields(provider_priority)
     .with_transport_fields(
@@ -235,7 +243,10 @@ pub(crate) async fn build_admin_create_provider_record(
         stream_first_byte_timeout_secs,
         config,
     )
-    .with_timestamps(Some(now_unix_secs), Some(now_unix_secs));
+    .with_timestamps(
+        Some(now_instant(now_unix_secs)),
+        Some(now_instant(now_unix_secs)),
+    );
 
     Ok((record, shift_existing_priorities_from))
 }

@@ -1,14 +1,13 @@
 use super::{
     build_auth_error_response, build_auth_json_response, build_auth_wallet_summary_payload, http,
-    resolve_authenticated_local_user, sanitize_wallet_gateway_response, unix_secs_to_rfc3339,
+    resolve_authenticated_local_user, sanitize_wallet_gateway_response,
     wallet_normalize_optional_string_field, AppState, Body, GatewayPublicRequestContext, Response,
 };
+use aether_contracts::{rfc3339_utc, rfc3339_utc_opt};
 use chrono::Utc;
 use serde::Deserialize;
 use serde_json::json;
 use uuid::Uuid;
-
-use aether_data_contracts::repository::wallet::stored_timestamp_unix_secs;
 
 #[derive(Debug, Deserialize)]
 struct WalletRedeemRequest {
@@ -41,10 +40,10 @@ fn build_wallet_payment_order_payload(
         "gateway_order_id": record.gateway_order_id,
         "gateway_response": sanitize_wallet_gateway_response(record.gateway_response.clone()),
         "status": record.status,
-        "created_at": unix_secs_to_rfc3339(stored_timestamp_unix_secs(record.created_at_unix_ms)),
-        "paid_at": record.paid_at_unix_secs.and_then(unix_secs_to_rfc3339),
-        "credited_at": record.credited_at_unix_secs.and_then(unix_secs_to_rfc3339),
-        "expires_at": record.expires_at_unix_secs.and_then(unix_secs_to_rfc3339),
+        "created_at": rfc3339_utc(record.created_at),
+        "paid_at": rfc3339_utc_opt(record.paid_at),
+        "credited_at": rfc3339_utc_opt(record.credited_at),
+        "expires_at": rfc3339_utc_opt(record.expires_at),
     })
 }
 

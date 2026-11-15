@@ -1,30 +1,27 @@
 //! Pure value coercion shared by the gateway handlers.
 //!
 //! Every item here must stay **non-`async`, state-free, I/O-free and
-//! environment-free**.  `aether-contracts` is the leaf crate of the workspace,
+//! environment-free**. `aether-contracts` is the leaf crate of the workspace,
 //! so anything that needs `AppState`, a database handle, a request context or
 //! `std::env` belongs in the layer that owns that state, not here.
 //!
-//! These helpers were lifted out of `apps/aether-gateway/src/handlers/shared/*`
-//! so several layers can share one copy of the same coercion rules instead of
-//! each growing a private near-copy (the crate already carries five copies of
-//! `query_param_value` and seven of `unix_secs_to_rfc3339`).
+//! Several layers share these rules, so no caller keeps a private near-copy.
+//! Timestamp rendering is deliberately NOT here: it lives in `unix_time`,
+//! where the unit is part of the type.
 
 use std::collections::BTreeSet;
 use std::net::IpAddr;
 
-use chrono::{SecondsFormat, Utc};
 use serde_json::{Map, Value};
 
 // ---------------------------------------------------------------------------
 // System-config value coercion
-// (was `handlers/shared/system_config_values.rs`)
 // ---------------------------------------------------------------------------
 
 /// Coerce a raw system-config value into a boolean.
 ///
-/// Missing, null and unparsable values fall back to `default` so a malformed
-/// config row can never silently flip a feature on.
+/// Missing, null and unparsable values fall back to `default`. Pass `false` for
+/// a feature flag: then a malformed row cannot turn the feature on.
 pub fn system_config_bool(value: Option<&serde_json::Value>, default: bool) -> bool {
     match value {
         Some(serde_json::Value::Bool(value)) => *value,
@@ -42,24 +39,27 @@ pub fn system_config_bool(value: Option<&serde_json::Value>, default: bool) -> b
     }
 }
 
+/// Reads a non-blank trimmed string out of an optional JSON value.
+///
+/// The neutral name lets callers outside the system-config modules reuse it.
+/// `system_config_string` is a thin alias.
+pub fn json_string(value: Option<&Value>) -> Option<String> {
+    value
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(ToOwned::to_owned)
+}
+
 /// Coerce a raw system-config value into a trimmed, non-empty string.
+///
+/// States the value's provenance at the call site. Delegates to [`json_string`].
 pub fn system_config_string(value: Option<&serde_json::Value>) -> Option<String> {
-    match value {
-        Some(serde_json::Value::String(value)) => {
-            let value = value.trim();
-            if value.is_empty() {
-                None
-            } else {
-                Some(value.to_string())
-            }
-        }
-        _ => None,
-    }
+    json_string(value)
 }
 
 // ---------------------------------------------------------------------------
 // JSON / IP-rule normalization
-// (was `handlers/shared/normalize.rs`)
 // ---------------------------------------------------------------------------
 
 /// Trim, drop empties and de-duplicate a string list.
@@ -466,7 +466,6 @@ fn normalize_notification_push_service_feature_object(
 
 // ---------------------------------------------------------------------------
 // Query-string and timestamp coercion
-// (was `handlers/shared/request_utils.rs`)
 // ---------------------------------------------------------------------------
 
 pub fn security_log_url_origin(value: &str) -> String {
@@ -526,23 +525,6 @@ pub fn query_param_value(query: Option<&str>, key: &str) -> Option<String> {
     None
 }
 
-pub fn unix_secs_to_rfc3339(unix_secs: u64) -> Option<String> {
-    let timestamp = i64::try_from(unix_secs).ok()?;
-    Some(
-        chrono::DateTime::<Utc>::from_timestamp(timestamp, 0)?
-            .to_rfc3339_opts(SecondsFormat::Secs, true),
-    )
-}
-
-pub fn unix_ms_to_rfc3339(unix_ms: u64) -> Option<String> {
-    let secs = i64::try_from(unix_ms / 1000).ok()?;
-    let nanos = ((unix_ms % 1000) * 1_000_000) as u32;
-    Some(
-        chrono::DateTime::<Utc>::from_timestamp(secs, nanos)?
-            .to_rfc3339_opts(SecondsFormat::Millis, true),
-    )
-}
-
 pub fn json_string_list(value: Option<&serde_json::Value>) -> Vec<String> {
     value
         .and_then(serde_json::Value::as_array)
@@ -555,14 +537,12 @@ pub fn json_string_list(value: Option<&serde_json::Value>) -> Vec<String> {
 
 // ---------------------------------------------------------------------------
 // Payment currency conversion
-// (was `handlers/shared/payment_currency.rs`)
 // ---------------------------------------------------------------------------
 
 /// Normalize a payment currency at an external payment boundary.
 ///
-/// Payment-order storage uses a three-character ISO-style code.  Keep the
-/// boundary deliberately narrow so values cannot be truncated differently by
-/// the individual database adapters or payment providers.
+/// Payment-order storage uses a three-character ISO-style code. Keep the
+/// boundary narrow so adapters and providers cannot truncate it differently.
 pub fn normalize_payment_currency(value: &str, field: &str) -> Result<String, String> {
     let trimmed = value.trim();
     if trimmed.len() != 3 || !trimmed.bytes().all(|byte| byte.is_ascii_alphabetic()) {
@@ -571,10 +551,9 @@ pub fn normalize_payment_currency(value: &str, field: &str) -> Result<String, St
     Ok(trimmed.to_ascii_uppercase())
 }
 
-/// Return the exchange rate that should be persisted and used for settlement.
-/// USD is already the canonical accounting currency, so a configured
-/// conversion rate (often the CNY default) must never be applied to USD
-/// checkouts.
+/// Return the exchange rate to persist and settle with.
+/// USD is the canonical accounting currency, so a configured conversion rate
+/// must never be applied to USD checkouts.
 pub fn effective_payment_exchange_rate(
     pay_currency: &str,
     configured_rate: f64,
@@ -613,8 +592,8 @@ pub fn stripe_amount_to_major(amount_minor: i64, currency: &str) -> f64 {
 
 // ---------------------------------------------------------------------------
 // Payment-gateway config JSON projection
-// (was `handlers/shared/payment_gateway_config.rs`; the HTTPS-URL validators
-// stayed in the app because they call `aether_http::is_private_or_reserved_ip`)
+// HTTPS-URL validators live in the app: they call
+// `aether_http::is_private_or_reserved_ip`.
 // ---------------------------------------------------------------------------
 
 const REFUND_ENABLED_KEY: &str = "refund_enabled";
@@ -701,7 +680,6 @@ pub fn payment_gateway_provider_for_payment_method(payment_method: &str) -> Opti
 
 // ---------------------------------------------------------------------------
 // Timeline sampling
-// (was `handlers/shared/usage_stats.rs`)
 // ---------------------------------------------------------------------------
 
 /// Sample chronologically sorted points by index, keeping both ends of the window.
@@ -736,8 +714,6 @@ pub fn sample_interval_timeline<T>(items: Vec<T>, limit: usize) -> Vec<T> {
 
 // ---------------------------------------------------------------------------
 // Secret display masking and input limits
-// (was `handlers/shared/api_keys.rs` and
-// `handlers/shared/payment_order_stripe_secret.rs`)
 // ---------------------------------------------------------------------------
 
 pub fn masked_secret_display(
@@ -796,8 +772,7 @@ pub fn normalize_stripe_client_secret(value: &str) -> Option<&str> {
 
 // ---------------------------------------------------------------------------
 // Provider-Ops credential field classification
-// (was `handlers/shared/provider_ops_credential.rs`; the envelope sealing
-// stayed in the app because it needs `AppState` and `aether_crypto`)
+// Envelope sealing lives in the app: it needs `AppState` and `aether_crypto`.
 // ---------------------------------------------------------------------------
 
 pub const PROVIDER_OPS_PERSISTENT_SECRET_FIELDS: &[&str] = &[

@@ -7,7 +7,7 @@ use url::form_urlencoded;
 
 pub(crate) use aether_contracts::handler_values::{
     json_string_list, query_param_bool, query_param_optional_bool, query_param_value,
-    security_log_url_origin, unix_ms_to_rfc3339, unix_secs_to_rfc3339,
+    security_log_url_origin,
 };
 
 use super::OFFICIAL_EXTERNAL_MODEL_PROVIDERS;

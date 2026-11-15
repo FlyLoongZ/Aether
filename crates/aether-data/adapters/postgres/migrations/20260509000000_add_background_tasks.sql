@@ -14,10 +14,10 @@ CREATE TABLE IF NOT EXISTS background_task_runs (
     error_message text,
     cancel_requested boolean NOT NULL DEFAULT false,
     created_by character varying(200),
-    created_at_unix_secs bigint NOT NULL,
-    started_at_unix_secs bigint,
-    finished_at_unix_secs bigint,
-    updated_at_unix_secs bigint NOT NULL
+    created_at timestamp with time zone NOT NULL,
+    started_at timestamp with time zone,
+    finished_at timestamp with time zone,
+    updated_at timestamp with time zone NOT NULL
 );
 
 CREATE INDEX IF NOT EXISTS idx_background_task_runs_task_key
@@ -27,7 +27,7 @@ CREATE INDEX IF NOT EXISTS idx_background_task_runs_status
 CREATE INDEX IF NOT EXISTS idx_background_task_runs_kind
     ON background_task_runs (kind);
 CREATE INDEX IF NOT EXISTS idx_background_task_runs_created_at
-    ON background_task_runs (created_at_unix_secs DESC);
+    ON background_task_runs (created_at DESC);
 
 CREATE TABLE IF NOT EXISTS background_task_events (
     id character varying(64) PRIMARY KEY,
@@ -35,8 +35,8 @@ CREATE TABLE IF NOT EXISTS background_task_events (
     event_type character varying(64) NOT NULL,
     message text NOT NULL,
     payload_json jsonb,
-    created_at_unix_secs bigint NOT NULL
+    created_at timestamp with time zone NOT NULL
 );
 
 CREATE INDEX IF NOT EXISTS idx_background_task_events_run_id
-    ON background_task_events (run_id, created_at_unix_secs ASC);
+    ON background_task_events (run_id, created_at ASC);

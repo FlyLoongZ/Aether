@@ -16,6 +16,11 @@ use aether_scheduler_core::{
     SchedulerPriorityMode, SchedulerRankableCandidate, SchedulerRankingContext,
     SchedulerRankingMode,
 };
+use chrono::{DateTime, Utc};
+
+fn ts_ms(ms: i64) -> DateTime<Utc> {
+    DateTime::<Utc>::from_timestamp_millis(ms).expect("test instant should be representable")
+}
 
 use crate::cache::SchedulerAffinityTarget;
 use crate::data::auth::GatewayAuthApiKeySnapshot;
@@ -305,9 +310,9 @@ async fn cached_affinity_candidate_cannot_use_reserved_provider_key_rpm_capacity
             Some(9),
             None,
             None,
-            95_000,
-            Some(95_000),
-            Some(96_000),
+            ts_ms(95_000),
+            Some(ts_ms(95_000)),
+            Some(ts_ms(96_000)),
         )
         .expect("candidate should build"),
     ]));

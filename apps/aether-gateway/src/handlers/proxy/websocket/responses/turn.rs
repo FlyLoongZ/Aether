@@ -19,7 +19,7 @@ use aether_data_contracts::repository::usage::{
     PLAN_USAGE_RESERVATION_DEFERRED_METADATA_KEY, WEBSOCKET_MODE_METADATA_KEY,
     WEBSOCKET_TRANSPORT_METADATA_KEY,
 };
-use aether_scheduler_core::SchedulerRequestCandidateStatusUpdate;
+use aether_scheduler_core::{request_candidate_instant, SchedulerRequestCandidateStatusUpdate};
 use axum::http::StatusCode;
 use serde_json::{json, Map, Value};
 use tracing::warn;
@@ -803,8 +803,8 @@ fn responses_websocket_admission_failure_update(
         error_type: Some(error_type.to_string()),
         error_message: Some(error_message),
         latency_ms: Some(terminal_at_unix_ms.saturating_sub(candidate_started_at_unix_ms)),
-        started_at_unix_ms: Some(candidate_started_at_unix_ms),
-        finished_at_unix_ms: Some(terminal_at_unix_ms),
+        started_at: Some(request_candidate_instant(candidate_started_at_unix_ms)),
+        finished_at: Some(request_candidate_instant(terminal_at_unix_ms)),
     }
 }
 
@@ -1411,6 +1411,7 @@ mod tests {
 
     use aether_contracts::ExecutionTimeouts;
     use aether_data_contracts::repository::candidates::RequestCandidateStatus;
+    use aether_scheduler_core::request_candidate_instant;
     use serde_json::json;
 
     use super::super::observation::ResponsesStructuredTerminalObserver;
@@ -1505,8 +1506,8 @@ mod tests {
             Some("gateway admission gate gateway_upstream_execution timed out after 25ms")
         );
         assert_eq!(update.latency_ms, Some(25));
-        assert_eq!(update.started_at_unix_ms, Some(1_000));
-        assert_eq!(update.finished_at_unix_ms, Some(1_025));
+        assert_eq!(update.started_at, Some(request_candidate_instant(1_000)));
+        assert_eq!(update.finished_at, Some(request_candidate_instant(1_025)));
     }
 
     #[test]
@@ -1524,8 +1525,8 @@ mod tests {
             Some("gateway_admission_failed")
         );
         assert_eq!(update.latency_ms, Some(0));
-        assert_eq!(update.started_at_unix_ms, Some(50));
-        assert_eq!(update.finished_at_unix_ms, Some(40));
+        assert_eq!(update.started_at, Some(request_candidate_instant(50)));
+        assert_eq!(update.finished_at, Some(request_candidate_instant(40)));
     }
 
     #[test]

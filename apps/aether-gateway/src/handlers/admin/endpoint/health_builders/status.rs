@@ -1,10 +1,9 @@
 use crate::handlers::admin::request::AdminAppState;
-use crate::handlers::admin::shared::unix_secs_to_rfc3339;
 use crate::handlers::public::{
     api_format_display_name, build_public_health_timeline, build_public_health_timeline_details,
 };
-use crate::handlers::shared::unix_ms_to_rfc3339;
 use crate::provider_key_auth::provider_key_effective_api_formats;
+use aether_contracts::{rfc3339_utc, rfc3339_utc_opt, UnixSecs};
 use aether_data_contracts::repository::candidates::PublicHealthTimelineBucket;
 use aether_scheduler_core::{
     any_provider_key_circuit_open_at, is_provider_key_circuit_open_at, provider_key_health_score,
@@ -149,24 +148,22 @@ pub(crate) async fn build_admin_endpoint_health_status_payload(
                 total_count: 0,
                 success_count: 0,
                 failed_count: 0,
-                min_created_at_unix_ms: None,
-                max_created_at_unix_ms: None,
+                min_created_at: None,
+                max_created_at: None,
             });
         bucket.total_count += row.total_count;
         bucket.success_count += row.success_count;
         bucket.failed_count += row.failed_count;
-        bucket.min_created_at_unix_ms =
-            match (bucket.min_created_at_unix_ms, row.min_created_at_unix_ms) {
-                (Some(left), Some(right)) => Some(left.min(right)),
-                (None, Some(right)) => Some(right),
-                (left, None) => left,
-            };
-        bucket.max_created_at_unix_ms =
-            match (bucket.max_created_at_unix_ms, row.max_created_at_unix_ms) {
-                (Some(left), Some(right)) => Some(left.max(right)),
-                (None, Some(right)) => Some(right),
-                (left, None) => left,
-            };
+        bucket.min_created_at = match (bucket.min_created_at, row.min_created_at) {
+            (Some(left), Some(right)) => Some(left.min(right)),
+            (None, Some(right)) => Some(right),
+            (left, None) => left,
+        };
+        bucket.max_created_at = match (bucket.max_created_at, row.max_created_at) {
+            (Some(left), Some(right)) => Some(left.max(right)),
+            (None, Some(right)) => Some(right),
+            (left, None) => left,
+        };
     }
 
     let mut payload = endpoint_ids_by_format
@@ -211,8 +208,12 @@ pub(crate) async fn build_admin_endpoint_health_status_payload(
                 "health_score": health_score,
                 "timeline": timeline,
                 "timeline_details": timeline_details,
-                "time_range_start": time_range_start.and_then(unix_ms_to_rfc3339),
-                "time_range_end": time_range_end.map(unix_ms_to_rfc3339).unwrap_or_else(|| unix_secs_to_rfc3339(now_unix_secs)),
+                "time_range_start": rfc3339_utc_opt(time_range_start),
+                // The present branch renders the stored instant at its own
+                // precision; the fallback renders a whole second.
+                "time_range_end": time_range_end
+                    .map(rfc3339_utc)
+                    .or_else(|| UnixSecs::new(now_unix_secs).to_rfc3339()),
                 "total_endpoints": endpoint_ids.len(),
                 "total_keys": total_keys,
                 "active_keys": active_keys_by_format.get(&api_format).map(BTreeSet::len).unwrap_or(0),

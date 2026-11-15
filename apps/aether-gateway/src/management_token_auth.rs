@@ -128,11 +128,11 @@ where
         return Err(ManagementTokenAuthError::Invalid);
     }
 
-    let now = chrono::Utc::now().timestamp().max(0) as u64;
+    let now = chrono::Utc::now();
     if !token_with_user.token.is_active
         || token_with_user
             .token
-            .expires_at_unix_secs
+            .expires_at
             .is_some_and(|expires_at| expires_at <= now)
         || !crate::handlers::shared::json_ip_rules_allow(
             token_with_user.token.allowed_ips.as_ref(),

@@ -18,6 +18,13 @@ use aether_routing_core::{ResolvedRoutingPolicy, DEFAULT_STICKY_KEY_ATTEMPTS};
 #[cfg(test)]
 use aether_scheduler_core::SchedulerPriorityMode;
 
+/// 只服务于 `mod tests` 的夹具构造；生产构建里不该存在。
+#[cfg(test)]
+fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0)
+        .expect("test fixture epoch seconds should be a valid instant")
+}
+
 /// Ordering config from the enabled system-default routing group, if any.
 pub(crate) async fn read_system_default_routing_ordering_config(
     state: &AppState,
@@ -106,9 +113,8 @@ mod tests {
                 sort_order: 0,
                 config_json,
                 version: 1,
-                created_at: 1,
-                updated_at: 1,
-                published_at: None,
+                created_at: ts(1),
+                updated_at: ts(1),
             })
             .await
             .unwrap();

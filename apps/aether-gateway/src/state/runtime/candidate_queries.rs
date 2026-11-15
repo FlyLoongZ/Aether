@@ -1,5 +1,6 @@
 use crate::{AppState, GatewayError};
 use aether_data_contracts::repository::{candidate_selection, candidates, quota};
+use aether_scheduler_core::request_candidate_instant;
 use std::time::Duration;
 
 const PROVIDER_QUOTA_RUNTIME_CACHE_TTL: Duration = Duration::from_secs(5);
@@ -179,18 +180,12 @@ fn stored_request_candidate_from_upsert(
         candidate.extra_data.clone(),
         candidate.required_capabilities.clone(),
         candidate
-            .created_at_unix_ms
-            .or(candidate.started_at_unix_ms)
-            .or(candidate.finished_at_unix_ms)
-            .unwrap_or_else(crate::clock::current_unix_ms)
-            .try_into()
-            .unwrap_or(i64::MAX),
-        candidate
-            .started_at_unix_ms
-            .map(|value| value.try_into().unwrap_or(i64::MAX)),
-        candidate
-            .finished_at_unix_ms
-            .map(|value| value.try_into().unwrap_or(i64::MAX)),
+            .created_at
+            .or(candidate.started_at)
+            .or(candidate.finished_at)
+            .unwrap_or(request_candidate_instant(crate::clock::current_unix_ms())),
+        candidate.started_at,
+        candidate.finished_at,
     )
     .map_err(|err| GatewayError::Internal(err.to_string()))
 }

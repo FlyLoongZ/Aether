@@ -3,7 +3,7 @@ use aether_contracts::{
     ExecutionError, ExecutionErrorKind, ExecutionPhase, ExecutionPlan, ExecutionTelemetry,
 };
 use aether_data_contracts::repository::candidates::RequestCandidateStatus;
-use aether_scheduler_core::SchedulerRequestCandidateStatusUpdate;
+use aether_scheduler_core::{request_candidate_instant, SchedulerRequestCandidateStatusUpdate};
 use aether_usage_runtime::{
     build_sync_terminal_usage_payload_seed, build_terminal_usage_context_seed,
 };
@@ -504,7 +504,7 @@ async fn record_stream_sync_failure(
     report_context: Option<&Value>,
     payload: &GatewaySyncReportRequest,
     candidate_status_code: Option<u16>,
-    started_at_unix_ms: Option<u64>,
+    started_at_ms: Option<u64>,
     handling: StreamFailureHandling,
 ) -> LocalFailoverAnalysis {
     let error_type = stream_failure_body_field(payload, "type").unwrap_or("internal");
@@ -644,8 +644,10 @@ async fn record_stream_sync_failure(
                 .telemetry
                 .as_ref()
                 .and_then(|telemetry| telemetry.elapsed_ms),
-            started_at_unix_ms: started_at_unix_ms.or(Some(terminal_unix_secs)),
-            finished_at_unix_ms: Some(terminal_unix_secs),
+            started_at: Some(request_candidate_instant(
+                started_at_ms.unwrap_or(terminal_unix_secs),
+            )),
+            finished_at: Some(request_candidate_instant(terminal_unix_secs)),
         },
     )
     .await;
@@ -985,8 +987,8 @@ async fn handle_prefetch_transport_stream_failure(
                 .as_ref()
                 .and_then(|telemetry| telemetry.elapsed_ms)
                 .or(Some(candidate_elapsed_ms)),
-            started_at_unix_ms: Some(candidate_started_unix_ms),
-            finished_at_unix_ms: Some(terminal_unix_ms),
+            started_at: Some(request_candidate_instant(candidate_started_unix_ms)),
+            finished_at: Some(request_candidate_instant(terminal_unix_ms)),
         },
     )
     .await;
@@ -1042,7 +1044,7 @@ pub(super) async fn submit_midstream_stream_failure(
     headers: std::collections::BTreeMap<String, String>,
     telemetry: Option<ExecutionTelemetry>,
     buffered_body: &[u8],
-    started_at_unix_ms: u64,
+    started_at_ms: u64,
     failure: StreamFailureReport,
 ) {
     let background_report_kind =
@@ -1067,7 +1069,7 @@ pub(super) async fn submit_midstream_stream_failure(
         payload.report_context.as_ref(),
         &payload,
         candidate_status_code,
-        Some(started_at_unix_ms),
+        Some(started_at_ms),
         StreamFailureHandling::Terminal,
     )
     .await;

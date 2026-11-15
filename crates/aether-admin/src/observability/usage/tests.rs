@@ -10,6 +10,11 @@ use super::{
     admin_usage_safe_metadata_value, admin_usage_total_tokens, admin_usage_upstream_is_stream,
     build_admin_usage_detail_payload,
 };
+
+fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
+}
+
 use aether_data_contracts::repository::usage::{
     BodyEncoding, CapturedBody, StoredRequestUsageAudit, UsageBodyField,
 };
@@ -53,9 +58,9 @@ fn sample_usage(
         None,
         status.to_string(),
         "settled".to_string(),
-        100,
-        101,
-        Some(102),
+        ts(100),
+        ts(101),
+        Some(ts(102)),
     )
     .expect("usage should build")
 }

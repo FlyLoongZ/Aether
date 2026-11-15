@@ -19,7 +19,7 @@ use std::time::Instant;
 
 use aether_contracts::ExecutionPlan;
 use aether_data_contracts::repository::candidates::RequestCandidateStatus;
-use aether_scheduler_core::SchedulerRequestCandidateStatusUpdate;
+use aether_scheduler_core::{request_candidate_instant, SchedulerRequestCandidateStatusUpdate};
 use aether_usage_runtime::{
     build_usage_event_data_seed_describing_request_bodies, captured_body_from_value, UsageEvent,
     UsageEventData, UsageEventType,
@@ -162,8 +162,8 @@ async fn settle_cancelled_attempt(
                 error_type: Some(error_type.to_string()),
                 error_message: Some(error_message.to_string()),
                 latency_ms: Some(latency_ms),
-                started_at_unix_ms: Some(candidate_started_unix_ms),
-                finished_at_unix_ms: Some(terminal_unix_ms),
+                started_at: Some(request_candidate_instant(candidate_started_unix_ms)),
+                finished_at: Some(request_candidate_instant(terminal_unix_ms)),
             },
         )
         .await;
@@ -378,8 +378,8 @@ mod tests {
                 error_type: None,
                 error_message: None,
                 latency_ms: None,
-                started_at_unix_ms: Some(candidate_started_unix_ms),
-                finished_at_unix_ms: None,
+                started_at: Some(request_candidate_instant(candidate_started_unix_ms)),
+                finished_at: None,
             },
         )
         .await;
@@ -454,7 +454,7 @@ mod tests {
         assert_eq!(candidate.status, RequestCandidateStatus::Cancelled);
         assert_eq!(candidate.status_code, Some(CLIENT_CANCELLED_STATUS_CODE));
         assert_eq!(candidate.error_type.as_deref(), Some(TEST_ERROR_TYPE));
-        assert!(candidate.finished_at_unix_ms.is_some());
+        assert!(candidate.finished_at.is_some());
     }
 
     #[tokio::test]

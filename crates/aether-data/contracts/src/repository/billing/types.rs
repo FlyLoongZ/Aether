@@ -1,5 +1,6 @@
 use aether_contracts::cache_weight::{value_weight, CacheWeight};
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 use serde_json::Value;
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -86,8 +87,8 @@ pub struct AdminBillingRuleRecord {
     pub variables: Value,
     pub dimension_mappings: Value,
     pub is_enabled: bool,
-    pub created_at_unix_ms: u64,
-    pub updated_at_unix_secs: u64,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -115,8 +116,8 @@ pub struct AdminBillingCollectorRecord {
     pub default_value: Option<String>,
     pub priority: i32,
     pub is_enabled: bool,
-    pub created_at_unix_ms: u64,
-    pub updated_at_unix_secs: u64,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -163,8 +164,8 @@ pub struct PaymentGatewayConfigRecord {
     pub usd_exchange_rate: f64,
     pub min_recharge_usd: f64,
     pub channels_json: Value,
-    pub created_at_unix_secs: u64,
-    pub updated_at_unix_secs: u64,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
 }
 
 impl std::fmt::Debug for PaymentGatewayConfigRecord {
@@ -184,8 +185,8 @@ impl std::fmt::Debug for PaymentGatewayConfigRecord {
                 &self.merchant_key_encrypted.as_ref().map(|_| "[REDACTED]"),
             )
             .field("channels_json", &"[REDACTED]")
-            .field("created_at_unix_secs", &self.created_at_unix_secs)
-            .field("updated_at_unix_secs", &self.updated_at_unix_secs)
+            .field("created_at", &self.created_at)
+            .field("updated_at", &self.updated_at)
             .finish_non_exhaustive()
     }
 }
@@ -283,8 +284,8 @@ pub struct BillingPlanRecord {
     pub max_active_per_user: i64,
     pub purchase_limit_scope: String,
     pub entitlements_json: Value,
-    pub created_at_unix_secs: u64,
-    pub updated_at_unix_secs: u64,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -346,11 +347,11 @@ pub struct UserPlanEntitlementRecord {
     pub plan_id: String,
     pub payment_order_id: String,
     pub status: String,
-    pub starts_at_unix_secs: u64,
-    pub expires_at_unix_secs: u64,
+    pub starts_at: DateTime<Utc>,
+    pub expires_at: DateTime<Utc>,
     pub entitlements_snapshot: Value,
-    pub created_at_unix_secs: u64,
-    pub updated_at_unix_secs: u64,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]

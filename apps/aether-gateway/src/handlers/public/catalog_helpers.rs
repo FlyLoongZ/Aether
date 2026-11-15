@@ -1,7 +1,7 @@
 use crate::api::ai::public_api_format_local_path;
-use crate::handlers::shared::{unix_ms_to_rfc3339, unix_secs_to_rfc3339};
 use crate::provider_key_auth::provider_key_effective_api_formats;
 use crate::AppState;
+use aether_contracts::{rfc3339_utc, rfc3339_utc_opt, UnixSecs};
 use aether_data_contracts::repository::candidates::{
     sanitize_request_candidate_error_type, PublicHealthTimelineBucket, RequestCandidateStatus,
     StoredRequestCandidate,
@@ -12,6 +12,7 @@ use aether_data_contracts::repository::usage::{
     UsageAuditListQuery, UsageBreakdownGroupBy, UsageBreakdownSummaryQuery,
     UsageHealthTimelineGroupBy, UsageHealthTimelineQuery,
 };
+use chrono::{DateTime, Utc};
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -104,11 +105,13 @@ pub(crate) fn request_candidate_status_label(status: RequestCandidateStatus) -> 
     }
 }
 
-pub(crate) fn request_candidate_event_unix_ms(candidate: &StoredRequestCandidate) -> u64 {
+/// The newest instant a candidate can be attributed to: it finished, else it
+/// started, else it was created. Always present because `created_at` is.
+pub(crate) fn request_candidate_event_at(candidate: &StoredRequestCandidate) -> DateTime<Utc> {
     candidate
-        .finished_at_unix_ms
-        .or(candidate.started_at_unix_ms)
-        .unwrap_or(candidate.created_at_unix_ms)
+        .finished_at
+        .or(candidate.started_at)
+        .unwrap_or(candidate.created_at)
 }
 
 pub(crate) fn normalize_admin_base_url(base_url: &str) -> Result<String, String> {
@@ -303,6 +306,11 @@ pub(crate) fn sanitize_public_tiered_pricing(
     }
 
     (!public.is_empty()).then(|| serde_json::Value::Object(public))
+}
+
+fn instant_from_unix_secs(secs: u64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(i64::try_from(secs).unwrap_or(i64::MAX), 0)
+        .unwrap_or(chrono::DateTime::<chrono::Utc>::UNIX_EPOCH)
 }
 
 fn public_string_array(value: Option<&serde_json::Value>) -> Option<Vec<serde_json::Value>> {
@@ -664,24 +672,22 @@ pub(crate) async fn build_api_format_health_monitor_payload(
                 total_count: 0,
                 success_count: 0,
                 failed_count: 0,
-                min_created_at_unix_ms: None,
-                max_created_at_unix_ms: None,
+                min_created_at: None,
+                max_created_at: None,
             });
         bucket.total_count += row.total_count;
         bucket.success_count += row.success_count;
         bucket.failed_count += row.failed_count;
-        bucket.min_created_at_unix_ms =
-            match (bucket.min_created_at_unix_ms, row.min_created_at_unix_ms) {
-                (Some(left), Some(right)) => Some(left.min(right)),
-                (None, Some(right)) => Some(right),
-                (left, None) => left,
-            };
-        bucket.max_created_at_unix_ms =
-            match (bucket.max_created_at_unix_ms, row.max_created_at_unix_ms) {
-                (Some(left), Some(right)) => Some(left.max(right)),
-                (None, Some(right)) => Some(right),
-                (left, None) => left,
-            };
+        bucket.min_created_at = match (bucket.min_created_at, row.min_created_at) {
+            (Some(left), Some(right)) => Some(left.min(right)),
+            (None, Some(right)) => Some(right),
+            (left, None) => left,
+        };
+        bucket.max_created_at = match (bucket.max_created_at, row.max_created_at) {
+            (Some(left), Some(right)) => Some(left.max(right)),
+            (None, Some(right)) => Some(right),
+            (left, None) => left,
+        };
     }
 
     let mut formats = Vec::new();
@@ -704,12 +710,7 @@ pub(crate) async fn build_api_format_health_monitor_payload(
         } else {
             1.0
         };
-        let last_event_at = attempts.first().and_then(|candidate| {
-            candidate
-                .finished_at_unix_ms
-                .or(candidate.started_at_unix_ms)
-                .or(Some(candidate.created_at_unix_ms))
-        });
+        let last_event_at = attempts.first().map(request_candidate_event_at);
         let avg_latency_ms = usage_breakdown_by_format
             .get(&api_format)
             .and_then(model_health_average_latency_ms)
@@ -763,12 +764,16 @@ pub(crate) async fn build_api_format_health_monitor_payload(
             "avg_latency_ms": avg_latency_ms,
             "avg_first_byte_ms": avg_first_byte_ms,
             "avg_tps": avg_tps,
-            "last_event_at": last_event_at.and_then(unix_ms_to_rfc3339),
+            "last_event_at": rfc3339_utc_opt(last_event_at),
             "events": events,
             "timeline": timeline,
             "timeline_details": timeline_details,
-            "time_range_start": time_range_start.and_then(unix_ms_to_rfc3339),
-            "time_range_end": time_range_end.map(unix_ms_to_rfc3339).unwrap_or_else(|| unix_secs_to_rfc3339(now_unix_secs)),
+            "time_range_start": rfc3339_utc_opt(time_range_start),
+            // The present branch renders the stored instant at its own
+            // precision; the fallback renders a whole second.
+            "time_range_end": time_range_end
+                .map(rfc3339_utc)
+                .or_else(|| UnixSecs::new(now_unix_secs).to_rfc3339()),
         });
         if options.include_api_path {
             format_payload["api_path"] = json!(public_api_format_local_path(&api_format));
@@ -787,7 +792,7 @@ pub(crate) async fn build_api_format_health_monitor_payload(
     }
 
     Some(json!({
-        "generated_at": unix_secs_to_rfc3339(now_unix_secs),
+        "generated_at": UnixSecs::new(now_unix_secs).to_rfc3339(),
         "formats": formats,
     }))
 }
@@ -796,11 +801,11 @@ fn public_request_candidate_health_event(
     candidate: StoredRequestCandidate,
 ) -> Option<serde_json::Value> {
     let timestamp = candidate
-        .finished_at_unix_ms
-        .or(candidate.started_at_unix_ms)
-        .unwrap_or(candidate.created_at_unix_ms);
+        .finished_at
+        .or(candidate.started_at)
+        .unwrap_or(candidate.created_at);
     Some(json!({
-        "timestamp": unix_ms_to_rfc3339(timestamp)?,
+        "timestamp": rfc3339_utc(timestamp),
         "status": request_candidate_status_label(candidate.status),
         "status_code": candidate.status_code,
         "latency_ms": candidate.latency_ms,
@@ -909,9 +914,7 @@ pub(crate) async fn build_model_health_monitor_payload(
         );
         let provider_count = model_health_provider_count(&events);
         let first_byte_average = usage_health_average_first_byte_ms(buckets);
-        let last_event_at = events
-            .first()
-            .and_then(|item| unix_secs_to_rfc3339(item.created_at_unix_ms));
+        let last_event_at = events.first().map(|item| rfc3339_utc(item.created_at));
         let event_payload = events
             .iter()
             .rev()
@@ -943,8 +946,8 @@ pub(crate) async fn build_model_health_monitor_payload(
             "events": event_payload,
             "timeline": timeline,
             "timeline_details": timeline_details,
-            "time_range_start": unix_secs_to_rfc3339(since_unix_secs),
-            "time_range_end": unix_secs_to_rfc3339(now_unix_secs),
+            "time_range_start": UnixSecs::new(since_unix_secs).to_rfc3339(),
+            "time_range_end": UnixSecs::new(now_unix_secs).to_rfc3339(),
         });
         if options.include_provider_count {
             model_payload["provider_count"] = json!(provider_count);
@@ -953,7 +956,7 @@ pub(crate) async fn build_model_health_monitor_payload(
     }
 
     Some(json!({
-        "generated_at": unix_secs_to_rfc3339(now_unix_secs),
+        "generated_at": UnixSecs::new(now_unix_secs).to_rfc3339(),
         "models": models,
     }))
 }
@@ -1062,7 +1065,7 @@ pub(crate) async fn build_provider_health_monitor_payload(
     });
 
     Some(json!({
-        "generated_at": unix_secs_to_rfc3339(now_unix_secs),
+        "generated_at": UnixSecs::new(now_unix_secs).to_rfc3339(),
         "providers": payload,
     }))
 }
@@ -1332,7 +1335,7 @@ pub(crate) async fn build_related_health_monitor_payload(
     }
 
     Some(json!({
-        "generated_at": unix_secs_to_rfc3339(now_unix_secs),
+        "generated_at": UnixSecs::new(now_unix_secs).to_rfc3339(),
         "dimension": dimension.as_str(),
         "value": value,
         "related_endpoints": related_endpoints,
@@ -1500,9 +1503,7 @@ fn related_health_item_payload(
     } else {
         1.0
     };
-    let last_event_at = events
-        .first()
-        .and_then(|item| unix_secs_to_rfc3339(item.created_at_unix_ms));
+    let last_event_at = events.first().map(|item| rfc3339_utc(item.created_at));
 
     json!({
         "kind": kind,
@@ -1519,8 +1520,8 @@ fn related_health_item_payload(
         "last_event_at": last_event_at,
         "timeline": timeline,
         "timeline_details": timeline_details,
-        "time_range_start": unix_secs_to_rfc3339(since_unix_secs),
-        "time_range_end": unix_secs_to_rfc3339(now_unix_secs),
+        "time_range_start": UnixSecs::new(since_unix_secs).to_rfc3339(),
+        "time_range_end": UnixSecs::new(now_unix_secs).to_rfc3339(),
     })
 }
 
@@ -1706,8 +1707,8 @@ async fn build_provider_health_payload(
     );
     let last_event_at = provider_events
         .iter()
-        .max_by_key(|event| event.created_at_unix_ms)
-        .and_then(|event| unix_secs_to_rfc3339(event.created_at_unix_ms));
+        .max_by_key(|event| event.created_at)
+        .map(|event| rfc3339_utc(event.created_at));
 
     json!({
         "provider_id": provider.id,
@@ -1725,8 +1726,8 @@ async fn build_provider_health_payload(
         "last_event_at": last_event_at,
         "timeline": timeline,
         "timeline_details": timeline_details,
-        "time_range_start": unix_secs_to_rfc3339(since_unix_secs),
-        "time_range_end": unix_secs_to_rfc3339(now_unix_secs),
+        "time_range_start": UnixSecs::new(since_unix_secs).to_rfc3339(),
+        "time_range_end": UnixSecs::new(now_unix_secs).to_rfc3339(),
         "models": models,
     })
 }
@@ -1779,9 +1780,7 @@ fn model_health_payload_from_row(
         now_unix_secs,
         MODEL_HEALTH_TIMELINE_SEGMENTS,
     );
-    let last_event_at = events
-        .first()
-        .and_then(|item| unix_secs_to_rfc3339(item.created_at_unix_ms));
+    let last_event_at = events.first().map(|item| rfc3339_utc(item.created_at));
     let event_payload = events
         .iter()
         .rev()
@@ -1811,8 +1810,8 @@ fn model_health_payload_from_row(
         "events": event_payload,
         "timeline": timeline,
         "timeline_details": timeline_details,
-        "time_range_start": unix_secs_to_rfc3339(since_unix_secs),
-        "time_range_end": unix_secs_to_rfc3339(now_unix_secs),
+        "time_range_start": UnixSecs::new(since_unix_secs).to_rfc3339(),
+        "time_range_end": UnixSecs::new(now_unix_secs).to_rfc3339(),
     });
     if let Some(provider_count) = provider_count {
         model_payload["provider_count"] = json!(provider_count);
@@ -1883,7 +1882,7 @@ fn model_health_provider_count(events: &[StoredRequestUsageAudit]) -> usize {
 
 fn model_health_event_payload(event: &StoredRequestUsageAudit) -> serde_json::Value {
     json!({
-        "timestamp": unix_secs_to_rfc3339(event.created_at_unix_ms),
+        "timestamp": rfc3339_utc(event.created_at),
         "status": model_health_event_status(event),
         "status_code": event.status_code,
         "latency_ms": event.response_time_ms,
@@ -1936,19 +1935,18 @@ fn health_timeline_success_rate(success_count: u64, failed_count: u64) -> Option
 }
 
 fn health_timeline_segment_index(
-    timestamp_unix_secs: u64,
+    timestamp: chrono::DateTime<chrono::Utc>,
     since_unix_secs: u64,
     until_unix_secs: u64,
     segments: u32,
 ) -> Option<usize> {
-    if segments == 0
-        || timestamp_unix_secs < since_unix_secs
-        || timestamp_unix_secs > until_unix_secs
-    {
+    let since = instant_from_unix_secs(since_unix_secs);
+    let until = instant_from_unix_secs(until_unix_secs);
+    if segments == 0 || timestamp < since || timestamp > until {
         return None;
     }
     let safe_range = until_unix_secs.saturating_sub(since_unix_secs).max(1);
-    let offset = timestamp_unix_secs.saturating_sub(since_unix_secs);
+    let offset = u64::try_from((timestamp - since).num_seconds()).unwrap_or_default();
     let mut segment_idx = ((offset as u128 * segments as u128) / safe_range as u128) as usize;
     if segment_idx >= segments as usize {
         segment_idx = segments.saturating_sub(1) as usize;
@@ -1988,7 +1986,7 @@ fn aggregate_usage_timeline_metrics(
         .collect::<Vec<_>>();
     for event in events {
         let Some(segment_idx) = health_timeline_segment_index(
-            event.created_at_unix_ms,
+            event.created_at,
             since_unix_secs,
             until_unix_secs,
             segments,
@@ -2017,8 +2015,8 @@ fn health_timeline_detail_payload(
     json!({
         "segment_index": segment_idx,
         "status": counts.status,
-        "time_range_start": unix_secs_to_rfc3339(range_start),
-        "time_range_end": unix_secs_to_rfc3339(range_end),
+        "time_range_start": UnixSecs::new(range_start).to_rfc3339(),
+        "time_range_end": UnixSecs::new(range_end).to_rfc3339(),
         "total_attempts": counts.total_attempts,
         "success_count": counts.success_count,
         "failed_count": counts.failed_count,
@@ -2181,7 +2179,7 @@ fn usage_health_buckets_from_events(
     let mut buckets = BTreeMap::new();
     for event in events {
         let Some(segment_idx) = health_timeline_segment_index(
-            event.created_at_unix_ms,
+            event.created_at,
             since_unix_secs,
             until_unix_secs,
             segments,
@@ -2236,10 +2234,14 @@ fn model_health_display_name(model: &str) -> String {
 pub(crate) fn build_public_health_timeline(
     buckets_by_segment: &BTreeMap<u32, PublicHealthTimelineBucket>,
     segments: u32,
-) -> (Vec<&'static str>, Option<u64>, Option<u64>) {
+) -> (
+    Vec<&'static str>,
+    Option<DateTime<Utc>>,
+    Option<DateTime<Utc>>,
+) {
     let mut timeline = Vec::with_capacity(segments as usize);
-    let mut earliest_time: Option<u64> = None;
-    let mut latest_time: Option<u64> = None;
+    let mut earliest_time: Option<DateTime<Utc>> = None;
+    let mut latest_time: Option<DateTime<Utc>> = None;
 
     for segment_idx in 0..segments {
         let Some(bucket) = buckets_by_segment.get(&segment_idx) else {
@@ -2251,12 +2253,12 @@ pub(crate) fn build_public_health_timeline(
             continue;
         }
 
-        earliest_time = match (earliest_time, bucket.min_created_at_unix_ms) {
+        earliest_time = match (earliest_time, bucket.min_created_at) {
             (Some(left), Some(right)) => Some(left.min(right)),
             (None, Some(right)) => Some(right),
             (left, None) => left,
         };
-        latest_time = match (latest_time, bucket.max_created_at_unix_ms) {
+        latest_time = match (latest_time, bucket.max_created_at) {
             (Some(left), Some(right)) => Some(left.max(right)),
             (None, Some(right)) => Some(right),
             (left, None) => left,
@@ -2315,16 +2317,22 @@ pub(crate) fn api_format_display_name(api_format: &str) -> String {
 mod tests {
     use super::{
         build_usage_health_timeline_from_buckets, index_usage_health_timeline_rows,
-        public_request_candidate_health_event, request_candidate_event_unix_ms,
+        public_request_candidate_health_event, request_candidate_event_at,
         sanitize_public_model_capabilities, sanitize_public_model_config_for_user,
         sanitize_public_tiered_pricing, usage_health_average_first_byte_ms,
         usage_health_buckets_from_events,
     };
-    use crate::handlers::shared::{unix_ms_to_rfc3339, unix_secs_to_rfc3339};
+    use aether_contracts::{rfc3339_utc, UnixSecs};
     use aether_data_contracts::repository::candidates::{
         RequestCandidateStatus, StoredRequestCandidate,
     };
     use aether_data_contracts::repository::usage::StoredUsageHealthTimelineRow;
+    use chrono::{DateTime, Utc};
+
+    /// These fixtures spell request-candidate instants as epoch milliseconds.
+    fn ts_ms(ms: i64) -> DateTime<Utc> {
+        DateTime::<Utc>::from_timestamp_millis(ms).expect("test instant should be representable")
+    }
 
     /// 全窗口聚合出 60 段数据时，时间线条必须段段有状态，且计数可对账。
     #[test]
@@ -2371,7 +2379,7 @@ mod tests {
         assert!(!details.is_empty());
         assert_eq!(
             details[0]["time_range_start"].as_str(),
-            unix_secs_to_rfc3339(since).as_deref()
+            UnixSecs::new(since).to_rfc3339().as_deref()
         );
     }
 
@@ -2390,7 +2398,7 @@ mod tests {
     }
 
     #[test]
-    fn request_candidate_event_timestamp_uses_millisecond_precision() {
+    fn request_candidate_event_timestamp_uses_the_newest_instant() {
         let candidate = StoredRequestCandidate::new(
             "cand-1".to_string(),
             "req-1".to_string(),
@@ -2413,17 +2421,19 @@ mod tests {
             Some(1),
             None,
             None,
-            1_700_000_000_000,
-            Some(1_700_000_000_111),
-            Some(1_700_000_000_123),
+            ts_ms(1_700_000_000_000),
+            Some(ts_ms(1_700_000_000_111)),
+            Some(ts_ms(1_700_000_000_123)),
         )
         .expect("candidate should build");
 
-        let event_unix_ms = request_candidate_event_unix_ms(&candidate);
-        assert_eq!(event_unix_ms, 1_700_000_000_123);
         assert_eq!(
-            unix_ms_to_rfc3339(event_unix_ms).as_deref(),
-            Some("2023-11-14T22:13:20.123Z")
+            request_candidate_event_at(&candidate),
+            ts_ms(1_700_000_000_123)
+        );
+        assert_eq!(
+            rfc3339_utc(request_candidate_event_at(&candidate)),
+            "2023-11-14T22:13:20.123Z"
         );
     }
 
@@ -2451,9 +2461,9 @@ mod tests {
             Some(1),
             None,
             None,
-            1_700_000_000_000,
-            Some(1_700_000_000_111),
-            Some(1_700_000_000_123),
+            ts_ms(1_700_000_000_000),
+            Some(ts_ms(1_700_000_000_111)),
+            Some(ts_ms(1_700_000_000_123)),
         )
         .expect("candidate should build");
         candidate.error_type = Some("Bearer public-health-secret".to_string());

@@ -19,8 +19,23 @@ use aether_data_contracts::repository::provider_catalog::{
     StoredProviderCatalogKey,
 };
 use aether_provider_pool::{ProviderPoolQuotaRequestSpec, ProviderPoolService};
-use std::time::{SystemTime, UNIX_EPOCH};
+use chrono::{DateTime, Utc};
 use tracing::warn;
+
+/// The instant form of the caller's injected `now`.
+pub(super) fn now_instant(now_unix_secs: u64) -> DateTime<Utc> {
+    i64::try_from(now_unix_secs)
+        .ok()
+        .and_then(|secs| DateTime::<Utc>::from_timestamp(secs, 0))
+        .unwrap_or_else(Utc::now)
+}
+
+/// Narrows a stored instant back to the epoch seconds the unfenced
+/// `update_key_oauth_runtime_state` repository call still accepts.
+fn instant_from_unix_secs(secs: u64) -> DateTime<Utc> {
+    DateTime::<Utc>::from_timestamp(i64::try_from(secs).unwrap_or(i64::MAX), 0)
+        .unwrap_or(DateTime::<Utc>::UNIX_EPOCH)
+}
 
 const PROVIDER_QUOTA_DEFAULT_TIMEOUT_MS: u64 = 30_000;
 const PROVIDER_QUOTA_PROXY_TIMEOUT_MS: u64 = 60_000;
@@ -249,21 +264,26 @@ fn extract_execution_error_detail(result: &ExecutionResult) -> Option<String> {
 
 pub(super) fn quota_refresh_success_invalid_state(
     key: &StoredProviderCatalogKey,
-) -> (Option<u64>, Option<String>) {
+) -> (Option<DateTime<Utc>>, Option<String>) {
     admin_provider_quota_pure::quota_refresh_success_invalid_state(key)
 }
 
 fn merge_codex_oauth_response_state(
     latest_key: &StoredProviderCatalogKey,
-    incoming_invalid_at_unix_secs: Option<u64>,
+    incoming_invalid_at: Option<DateTime<Utc>>,
     incoming_invalid_reason: Option<&str>,
     observed_at_unix_secs: u64,
-) -> (Option<u64>, Option<String>) {
+) -> (Option<DateTime<Utc>>, Option<String>) {
     match incoming_invalid_reason {
         Some(reason) => admin_provider_quota_pure::codex_build_invalid_state(
             latest_key,
             reason.to_string(),
-            incoming_invalid_at_unix_secs.unwrap_or(observed_at_unix_secs),
+            u64::try_from(
+                incoming_invalid_at
+                    .unwrap_or_else(|| instant_from_unix_secs(observed_at_unix_secs))
+                    .timestamp(),
+            )
+            .unwrap_or_default(),
         ),
         None => admin_provider_quota_pure::quota_refresh_success_invalid_state(latest_key),
     }
@@ -388,7 +408,7 @@ async fn persist_codex_reset_namespace(
     next_codex: serde_json::Value,
     expected_encrypted_auth_config: &str,
     expected_credential: &ProviderCatalogKeyOAuthCredentialFence,
-    updated_at_unix_secs: u64,
+    updated_at: u64,
 ) -> Result<bool, GatewayError> {
     state
         .app()
@@ -405,14 +425,14 @@ async fn persist_codex_reset_namespace(
                 ),
                 encrypted_auth_config: expected_encrypted_auth_config.to_string(),
                 encrypted_api_key_update: None,
-                expires_at_unix_secs_update: None,
-                oauth_invalid_at_unix_secs: key.oauth_invalid_at_unix_secs,
+                expires_at_update: None,
+                oauth_invalid_at: key.oauth_invalid_at,
                 oauth_invalid_reason: key.oauth_invalid_reason.clone(),
                 upstream_metadata_patch: Some(serde_json::json!({"codex": next_codex})),
                 upstream_metadata_namespace_to_remove: None,
                 status_snapshot_patch: serde_json::json!({}),
                 reset_error_count: false,
-                updated_at_unix_secs: Some(updated_at_unix_secs),
+                updated_at: Some(now_instant(updated_at)),
             },
         )
         .await
@@ -864,8 +884,8 @@ pub(crate) async fn persist_codex_account_reset_fence(
                         ),
                         encrypted_auth_config: expected_encrypted_auth_config.to_string(),
                         encrypted_api_key_update: None,
-                        expires_at_unix_secs_update: None,
-                        oauth_invalid_at_unix_secs: latest_key.oauth_invalid_at_unix_secs,
+                        expires_at_update: None,
+                        oauth_invalid_at: latest_key.oauth_invalid_at,
                         oauth_invalid_reason: latest_key.oauth_invalid_reason.clone(),
                         upstream_metadata_patch: Some(serde_json::json!({
                             "codex": next_codex
@@ -873,7 +893,7 @@ pub(crate) async fn persist_codex_account_reset_fence(
                         upstream_metadata_namespace_to_remove: None,
                         status_snapshot_patch: serde_json::json!({}),
                         reset_error_count: false,
-                        updated_at_unix_secs: Some(fence_unix_ms / 1_000),
+                        updated_at: Some(now_instant(fence_unix_ms / 1_000)),
                     },
                 )
                 .await?
@@ -887,7 +907,7 @@ pub(crate) async fn persist_codex_account_reset_fence(
                         expected_upstream_metadata_value: expected_codex,
                         upstream_metadata_value: next_codex,
                         status_snapshot_patch: serde_json::json!({}),
-                        updated_at_unix_secs: Some(fence_unix_ms / 1_000),
+                        updated_at: Some(now_instant(fence_unix_ms / 1_000)),
                     },
                 )
                 .await?
@@ -1004,7 +1024,7 @@ pub(crate) async fn persist_provider_quota_refresh_state(
     state: &AdminAppState<'_>,
     key_id: &str,
     metadata_update: Option<&serde_json::Value>,
-    oauth_invalid_at_unix_secs: Option<u64>,
+    oauth_invalid_at: Option<DateTime<Utc>>,
     oauth_invalid_reason: Option<String>,
     encrypted_auth_config: Option<String>,
 ) -> Result<bool, GatewayError> {
@@ -1012,7 +1032,7 @@ pub(crate) async fn persist_provider_quota_refresh_state(
         state,
         key_id,
         metadata_update,
-        oauth_invalid_at_unix_secs,
+        oauth_invalid_at,
         oauth_invalid_reason,
         encrypted_auth_config,
         None,
@@ -1025,7 +1045,7 @@ pub(crate) async fn persist_credential_fenced_provider_quota_refresh_state(
     state: &AdminAppState<'_>,
     key_id: &str,
     metadata_update: Option<&serde_json::Value>,
-    oauth_invalid_at_unix_secs: Option<u64>,
+    oauth_invalid_at: Option<DateTime<Utc>>,
     oauth_invalid_reason: Option<String>,
     encrypted_auth_config: Option<String>,
     expected_credential_fence: &ProviderTransportCredentialFence,
@@ -1034,7 +1054,7 @@ pub(crate) async fn persist_credential_fenced_provider_quota_refresh_state(
         state,
         key_id,
         metadata_update,
-        oauth_invalid_at_unix_secs,
+        oauth_invalid_at,
         oauth_invalid_reason,
         encrypted_auth_config,
         Some(expected_credential_fence),
@@ -1103,10 +1123,7 @@ pub(crate) async fn persist_codex_provider_quota_refresh_state(
             latest_key.upstream_metadata.as_ref(),
             "refresh_api",
         );
-        latest_key.updated_at_unix_secs = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .ok()
-            .map(|duration| duration.as_secs());
+        latest_key.updated_at = Some(Utc::now());
 
         let persisted = state
             .app()
@@ -1119,7 +1136,7 @@ pub(crate) async fn persist_codex_provider_quota_refresh_state(
                     status_snapshot_patch: provider_quota_refresh_status_patch(
                         latest_key.status_snapshot.as_ref(),
                     ),
-                    updated_at_unix_secs: latest_key.updated_at_unix_secs,
+                    updated_at: latest_key.updated_at,
                 },
             )
             .await?;
@@ -1143,7 +1160,7 @@ pub(crate) async fn persist_fenced_provider_quota_refresh_state(
     key_id: &str,
     expected_encrypted_auth_config: &str,
     metadata_update: Option<&serde_json::Value>,
-    oauth_invalid_at_unix_secs: Option<u64>,
+    oauth_invalid_at: Option<DateTime<Utc>>,
     oauth_invalid_reason: Option<String>,
     merge_context: admin_provider_quota_pure::CodexQuotaMergeContext<'_>,
     expected_credential: &ProviderCatalogKeyOAuthCredentialFence,
@@ -1228,15 +1245,13 @@ pub(crate) async fn persist_fenced_provider_quota_refresh_state(
                     merged_codex.remove(CODEX_OAUTH_STATE_REQUEST_WATERMARK_ID_KEY);
                 }
             }
-            (
-                latest_key.oauth_invalid_at_unix_secs,
-                latest_key.oauth_invalid_reason,
-            ) = merge_codex_oauth_response_state(
-                &latest_key,
-                oauth_invalid_at_unix_secs,
-                oauth_invalid_reason.as_deref(),
-                merge_context.observed_at_unix_secs,
-            );
+            (latest_key.oauth_invalid_at, latest_key.oauth_invalid_reason) =
+                merge_codex_oauth_response_state(
+                    &latest_key,
+                    oauth_invalid_at,
+                    oauth_invalid_reason.as_deref(),
+                    merge_context.observed_at_unix_secs,
+                );
         }
         let merged_metadata_update = serde_json::json!({
             "codex": serde_json::Value::Object(merged_codex)
@@ -1260,10 +1275,7 @@ pub(crate) async fn persist_fenced_provider_quota_refresh_state(
             latest_key.status_snapshot.as_ref(),
             &latest_key,
         );
-        latest_key.updated_at_unix_secs = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .ok()
-            .map(|duration| duration.as_secs());
+        latest_key.updated_at = Some(Utc::now());
 
         let updated = state
             .app()
@@ -1282,8 +1294,8 @@ pub(crate) async fn persist_fenced_provider_quota_refresh_state(
                     ),
                     encrypted_auth_config: expected_encrypted_auth_config.to_string(),
                     encrypted_api_key_update: None,
-                    expires_at_unix_secs_update: None,
-                    oauth_invalid_at_unix_secs: latest_key.oauth_invalid_at_unix_secs,
+                    expires_at_update: None,
+                    oauth_invalid_at: latest_key.oauth_invalid_at,
                     oauth_invalid_reason: latest_key.oauth_invalid_reason.clone(),
                     upstream_metadata_patch: Some(merged_metadata_update),
                     upstream_metadata_namespace_to_remove: None,
@@ -1291,7 +1303,7 @@ pub(crate) async fn persist_fenced_provider_quota_refresh_state(
                         latest_key.status_snapshot.as_ref(),
                     ),
                     reset_error_count: false,
-                    updated_at_unix_secs: latest_key.updated_at_unix_secs,
+                    updated_at: latest_key.updated_at,
                 },
             )
             .await?;
@@ -1310,7 +1322,7 @@ async fn persist_provider_quota_refresh_state_after_read<F>(
     state: &AdminAppState<'_>,
     key_id: &str,
     metadata_update: Option<&serde_json::Value>,
-    oauth_invalid_at_unix_secs: Option<u64>,
+    oauth_invalid_at: Option<DateTime<Utc>>,
     oauth_invalid_reason: Option<String>,
     encrypted_auth_config: Option<String>,
     expected_credential_fence: Option<&ProviderTransportCredentialFence>,
@@ -1349,7 +1361,7 @@ where
     if let Some(encrypted_auth_config) = encrypted_auth_config.as_ref() {
         latest_key.encrypted_auth_config = Some(encrypted_auth_config.clone());
     }
-    latest_key.oauth_invalid_at_unix_secs = oauth_invalid_at_unix_secs;
+    latest_key.oauth_invalid_at = oauth_invalid_at;
     latest_key.oauth_invalid_reason = oauth_invalid_reason;
     if let Some(provider_type) = quota_snapshot_provider_type.as_deref() {
         latest_key.status_snapshot = sync_provider_key_quota_status_snapshot(
@@ -1361,10 +1373,7 @@ where
     }
     latest_key.status_snapshot =
         sync_provider_key_oauth_status_snapshot(latest_key.status_snapshot.as_ref(), &latest_key);
-    latest_key.updated_at_unix_secs = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .ok()
-        .map(|duration| duration.as_secs());
+    latest_key.updated_at = Some(Utc::now());
     let status_patch = provider_quota_refresh_status_patch(latest_key.status_snapshot.as_ref());
     let metadata_updates = metadata_update
         .and_then(serde_json::Value::as_object)
@@ -1425,14 +1434,14 @@ where
                         .clone()
                         .unwrap_or_else(|| expected_credential_fence.encrypted_auth_config.clone()),
                     encrypted_api_key_update: None,
-                    expires_at_unix_secs_update: None,
-                    oauth_invalid_at_unix_secs: latest_key.oauth_invalid_at_unix_secs,
+                    expires_at_update: None,
+                    oauth_invalid_at: latest_key.oauth_invalid_at,
                     oauth_invalid_reason: latest_key.oauth_invalid_reason.clone(),
                     upstream_metadata_patch: metadata_update.cloned(),
                     upstream_metadata_namespace_to_remove: None,
                     status_snapshot_patch: status_patch,
                     reset_error_count: false,
-                    updated_at_unix_secs: latest_key.updated_at_unix_secs,
+                    updated_at: latest_key.updated_at,
                 },
             )
             .await;
@@ -1446,9 +1455,9 @@ where
         if !state
             .update_provider_catalog_key_oauth_runtime_state(
                 key_id,
-                latest_key.oauth_invalid_at_unix_secs,
+                latest_key.oauth_invalid_at,
                 latest_key.oauth_invalid_reason.as_deref(),
-                latest_key.updated_at_unix_secs,
+                latest_key.updated_at,
             )
             .await?
         {
@@ -1458,7 +1467,7 @@ where
             .update_provider_catalog_key_status_snapshot(&ProviderCatalogKeyStatusSnapshotUpdate {
                 key_id: key_id.to_string(),
                 status_snapshot_patch: status_patch,
-                updated_at_unix_secs: latest_key.updated_at_unix_secs,
+                updated_at: latest_key.updated_at,
             })
             .await;
     }
@@ -1483,7 +1492,7 @@ where
                     expected_upstream_metadata_value: expected.clone(),
                     upstream_metadata_value: value.clone(),
                     status_snapshot_patch: patch.clone(),
-                    updated_at_unix_secs: latest_key.updated_at_unix_secs,
+                    updated_at: latest_key.updated_at,
                 },
             )
             .await?;
@@ -1496,9 +1505,9 @@ where
     state
         .update_provider_catalog_key_oauth_runtime_state(
             key_id,
-            latest_key.oauth_invalid_at_unix_secs,
+            latest_key.oauth_invalid_at,
             latest_key.oauth_invalid_reason.as_deref(),
-            latest_key.updated_at_unix_secs,
+            latest_key.updated_at,
         )
         .await
 }

@@ -965,9 +965,8 @@ interface MockRoutingGroup {
   is_system_default: boolean
   config_json: Record<string, unknown>
   version: number
-  created_at: number
-  updated_at: number
-  published_at: number | null
+  created_at: string
+  updated_at: string
 }
 
 interface MockRoutingGroupVersion {
@@ -975,7 +974,8 @@ interface MockRoutingGroupVersion {
   group_id: string
   version: number
   config_json: Record<string, unknown>
-  created_at: number
+  // 后端 `StoredRoutingGroupVersion.created_at` 是 `DateTime<Utc>`，JSON 里是字符串。
+  created_at: string
   created_by: string | null
 }
 
@@ -986,8 +986,8 @@ interface MockRoutingGroupBinding {
   subject_id: string
   is_default: boolean
   allow_explicit_select: boolean
-  created_at: number
-  updated_at: number
+  created_at: string
+  updated_at: string
 }
 
 const mockRoutingNow = Math.floor(Date.now() / 1000)
@@ -1021,9 +1021,8 @@ const MOCK_ROUTING_GROUPS: MockRoutingGroup[] = [
       rules: [],
     },
     version: 1,
-    created_at: mockRoutingNow - 86400,
-    updated_at: mockRoutingNow - 3600,
-    published_at: mockRoutingNow - 3600,
+    created_at: new Date((mockRoutingNow - 86400) * 1000).toISOString(),
+    updated_at: new Date((mockRoutingNow - 3600) * 1000).toISOString(),
   },
 ]
 
@@ -1033,7 +1032,7 @@ const MOCK_ROUTING_GROUP_VERSIONS: MockRoutingGroupVersion[] = [
     group_id: 'routing-default',
     version: 1,
     config_json: MOCK_ROUTING_GROUPS[0].config_json,
-    created_at: MOCK_ROUTING_GROUPS[0].published_at ?? mockRoutingNow,
+    created_at: MOCK_ROUTING_GROUPS[0].updated_at,
     created_by: null,
   },
 ]
@@ -1922,9 +1921,8 @@ const mockHandlers: Record<string, (config: AxiosRequestConfig) => Promise<Axios
       is_system_default: body.is_system_default ?? false,
       config_json: body.config_json ?? {},
       version: 1,
-      created_at: now,
-      updated_at: now,
-      published_at: null,
+      created_at: new Date(now * 1000).toISOString(),
+      updated_at: new Date(now * 1000).toISOString(),
     }
     if (group.is_system_default) {
       unsetOtherMockRoutingDefaults(group.id)
@@ -1954,8 +1952,8 @@ const mockHandlers: Record<string, (config: AxiosRequestConfig) => Promise<Axios
       subject_id: body.subject_id || 'demo',
       is_default: body.is_default ?? false,
       allow_explicit_select: body.allow_explicit_select ?? false,
-      created_at: now,
-      updated_at: now,
+      created_at: new Date(now * 1000).toISOString(),
+      updated_at: new Date(now * 1000).toISOString(),
     }
     MOCK_ROUTING_GROUP_BINDINGS.unshift(binding)
     return createMockResponse({ ...binding })
@@ -3651,7 +3649,7 @@ registerDynamicRoute('PATCH', '/api/admin/routing/groups/:groupId', async (confi
     id: current.id,
     config_json: body.config_json ?? current.config_json,
     version: body.config_json ? current.version + 1 : (body.version ?? current.version),
-    updated_at: now,
+    updated_at: new Date(now * 1000).toISOString(),
   }
   if (updated.is_system_default) {
     unsetOtherMockRoutingDefaults(updated.id)
@@ -3679,14 +3677,13 @@ registerDynamicRoute('POST', '/api/admin/routing/groups/:groupId/publish', async
     throw { response: createMockResponse({ detail: '调度策略不存在' }, 404) }
   }
   const now = Math.floor(Date.now() / 1000)
-  group.published_at = now
-  group.updated_at = now
+  group.updated_at = new Date(now * 1000).toISOString()
   MOCK_ROUTING_GROUP_VERSIONS.unshift({
     id: `${group.id}-v${group.version}-${now}`,
     group_id: group.id,
     version: group.version,
     config_json: group.config_json,
-    created_at: now,
+    created_at: new Date(now * 1000).toISOString(),
     created_by: null,
   })
   return createMockResponse(cloneMockRoutingGroup(group))
@@ -3784,7 +3781,7 @@ registerDynamicRoute('PATCH', '/api/admin/routing/bindings/:bindingId', async (c
     ...MOCK_ROUTING_GROUP_BINDINGS[index],
     ...body,
     id: MOCK_ROUTING_GROUP_BINDINGS[index].id,
-    updated_at: Math.floor(Date.now() / 1000),
+    updated_at: new Date().toISOString(),
   }
   return createMockResponse({ ...MOCK_ROUTING_GROUP_BINDINGS[index] })
 })

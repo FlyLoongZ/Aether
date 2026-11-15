@@ -3,6 +3,10 @@ use std::sync::Arc;
 use aether_data_contracts::repository::provider_catalog::{
     StoredProviderCatalogKey, StoredProviderCatalogProvider,
 };
+fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
+}
+
 use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
 use aether_data_postgres::PostgresPoolMemberScoreRepository;
 use serde_json::json;
@@ -644,7 +648,7 @@ fn oauth_import_only_treats_non_empty_secret_fields_as_credentials() {
 
 #[test]
 fn oauth_import_expiry_tracks_the_supplied_credential_source() {
-    let old_expiry = Some(1_700_000_000);
+    let old_expiry = Some(ts(1_700_000_000));
     assert_eq!(
         imported_oauth_expiry_after_import(old_expiry, false, None, true),
         None,
@@ -662,7 +666,7 @@ fn oauth_import_expiry_tracks_the_supplied_credential_source() {
             Some(&json!({"expires_at": 4_102_444_800u64})),
             false,
         ),
-        Some(4_102_444_800),
+        Some(ts(4_102_444_800)),
         "an explicit auth_config owns the replacement expiry"
     );
 }

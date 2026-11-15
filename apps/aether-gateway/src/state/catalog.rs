@@ -1,7 +1,7 @@
 use super::{AppState, GatewayError, LocalMutationOutcome, LocalProviderDeleteTaskState};
 use crate::handlers::shared::sync_provider_key_oauth_status_snapshot;
 use aether_data_contracts::repository::{candidates, global_models, pool_scores, provider_catalog};
-use std::time::{SystemTime, UNIX_EPOCH};
+use chrono::Utc;
 use tracing::warn;
 
 impl AppState {
@@ -977,15 +977,11 @@ impl AppState {
         &self,
         key_id: &str,
         upstream_metadata: Option<&serde_json::Value>,
-        updated_at_unix_secs: Option<u64>,
+        updated_at: Option<u64>,
     ) -> Result<bool, GatewayError> {
         let updated = self
             .data
-            .update_provider_catalog_key_upstream_metadata(
-                key_id,
-                upstream_metadata,
-                updated_at_unix_secs,
-            )
+            .update_provider_catalog_key_upstream_metadata(key_id, upstream_metadata, updated_at)
             .await
             .map_err(|err| GatewayError::Internal(err.to_string()))?;
         if updated {
@@ -999,15 +995,12 @@ impl AppState {
         key_id: &str,
         namespace: &str,
         value: &serde_json::Value,
-        updated_at_unix_secs: Option<u64>,
+        updated_at: Option<u64>,
     ) -> Result<bool, GatewayError> {
         let updated = self
             .data
             .upsert_provider_catalog_key_upstream_metadata_namespace(
-                key_id,
-                namespace,
-                value,
-                updated_at_unix_secs,
+                key_id, namespace, value, updated_at,
             )
             .await
             .map_err(|err| GatewayError::Internal(err.to_string()))?;
@@ -1023,7 +1016,7 @@ impl AppState {
         allowed_models: Option<&serde_json::Value>,
         last_models_fetch_at_unix_secs: Option<u64>,
         last_models_fetch_error: Option<&str>,
-        updated_at_unix_secs: Option<u64>,
+        updated_at: Option<u64>,
     ) -> Result<bool, GatewayError> {
         let updated = self
             .data
@@ -1032,7 +1025,7 @@ impl AppState {
                 allowed_models,
                 last_models_fetch_at_unix_secs,
                 last_models_fetch_error,
-                updated_at_unix_secs,
+                updated_at,
             )
             .await
             .map_err(|err| GatewayError::Internal(err.to_string()))?;
@@ -1048,7 +1041,7 @@ impl AppState {
         allowed_models: Option<&serde_json::Value>,
         last_models_fetch_at_unix_secs: u64,
         upstream_metadata_updates: &[provider_catalog::ProviderCatalogUpstreamMetadataNamespaceUpdate],
-        updated_at_unix_secs: Option<u64>,
+        updated_at: Option<u64>,
     ) -> Result<bool, GatewayError> {
         let updated = self
             .data
@@ -1057,7 +1050,7 @@ impl AppState {
                 allowed_models,
                 last_models_fetch_at_unix_secs,
                 upstream_metadata_updates,
-                updated_at_unix_secs,
+                updated_at,
             )
             .await
             .map_err(|err| GatewayError::Internal(err.to_string()))?;
@@ -1155,14 +1148,11 @@ impl AppState {
             return Ok(false);
         };
 
-        key.oauth_invalid_at_unix_secs = None;
+        key.oauth_invalid_at = None;
         key.oauth_invalid_reason = None;
         key.status_snapshot =
             sync_provider_key_oauth_status_snapshot(key.status_snapshot.as_ref(), &key);
-        key.updated_at_unix_secs = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .ok()
-            .map(|duration| duration.as_secs());
+        key.updated_at = Some(Utc::now());
 
         let cleared = self
             .data
@@ -1187,7 +1177,7 @@ impl AppState {
                 &provider_catalog::ProviderCatalogKeyStatusSnapshotUpdate {
                     key_id: key_id.to_string(),
                     status_snapshot_patch: serde_json::json!({"oauth":oauth}),
-                    updated_at_unix_secs: key.updated_at_unix_secs,
+                    updated_at: key.updated_at,
                 },
             )
             .await?;
@@ -1389,13 +1379,18 @@ mod tests {
             api_key_is_standalone: false,
             api_key_rate_limit: None,
             api_key_concurrent_limit: None,
-            api_key_expires_at_unix_secs: None,
+            api_key_expires_at: None,
             api_key_allowed_providers: None,
             api_key_allowed_api_formats: None,
             api_key_allowed_models: None,
             api_key_ip_rules: None,
             currently_usable: true,
         }
+    }
+
+    fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+        chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0)
+            .expect("test timestamp should be in range")
     }
 
     fn sample_admin_global_model() -> StoredAdminGlobalModel {
@@ -1411,8 +1406,8 @@ mod tests {
             0,
             0,
             0,
-            Some(1_711_000_000),
-            Some(1_711_000_000),
+            Some(ts(1_711_000_000)),
+            Some(ts(1_711_000_000)),
         )
         .expect("global model should build")
     }
@@ -1745,7 +1740,7 @@ mod tests {
     async fn clearing_oauth_invalid_marker_invalidates_transport_snapshot() {
         let mut key = sample_key();
         key.auth_type = "oauth".to_string();
-        key.oauth_invalid_at_unix_secs = Some(1_700_000_000);
+        key.oauth_invalid_at = Some(ts(1_700_000_000));
         key.oauth_invalid_reason = Some("[REFRESH_FAILED] stale token".to_string());
         let repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
             vec![sample_provider()],
@@ -1782,7 +1777,7 @@ mod tests {
             .into_iter()
             .next()
             .expect("provider key should exist");
-        assert!(persisted.oauth_invalid_at_unix_secs.is_none());
+        assert!(persisted.oauth_invalid_at.is_none());
         assert!(persisted.oauth_invalid_reason.is_none());
         assert!(!Arc::ptr_eq(&transport_before, &transport_after));
     }
@@ -1832,7 +1827,7 @@ mod tests {
                 &aether_data_contracts::repository::provider_catalog::ProviderCatalogKeyStatusSnapshotUpdate {
                     key_id: "key-1".to_string(),
                     status_snapshot_patch: serde_json::json!({"source": "runtime"}),
-                    updated_at_unix_secs: None,
+                    updated_at: None,
                 },
             )
             .await

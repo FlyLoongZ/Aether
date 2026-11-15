@@ -1,4 +1,5 @@
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 
 const REDACTED_DEBUG_VALUE: &str = "[REDACTED]";
 
@@ -27,11 +28,11 @@ pub struct ProviderCatalogKeyAdaptiveState {
     pub learned_rpm_limit: Option<u32>,
     pub concurrent_429_count: Option<u32>,
     pub rpm_429_count: Option<u32>,
-    pub last_429_at_unix_secs: Option<u64>,
+    pub last_429_at: Option<DateTime<Utc>>,
     pub last_429_type: Option<String>,
     pub adjustment_history: Option<serde_json::Value>,
     pub utilization_samples: Option<serde_json::Value>,
-    pub last_probe_increase_at_unix_secs: Option<u64>,
+    pub last_probe_increase_at: Option<DateTime<Utc>>,
     pub last_rpm_peak: Option<u32>,
 }
 
@@ -54,7 +55,7 @@ pub struct ProviderCatalogKeyAdaptiveStateUpdate {
     pub next: ProviderCatalogKeyAdaptiveState,
     /// Top-level status fields owned by adaptive rate-limit learning.
     pub status_snapshot_patch: serde_json::Value,
-    pub updated_at_unix_secs: Option<u64>,
+    pub updated_at: Option<DateTime<Utc>>,
 }
 
 impl std::fmt::Debug for ProviderCatalogKeyAdaptiveStateUpdate {
@@ -69,7 +70,7 @@ impl std::fmt::Debug for ProviderCatalogKeyAdaptiveStateUpdate {
             .field("expected", &self.expected)
             .field("next", &self.next)
             .field("status_snapshot_patch", &REDACTED_DEBUG_VALUE)
-            .field("updated_at_unix_secs", &self.updated_at_unix_secs)
+            .field("updated_at", &self.updated_at)
             .finish()
     }
 }
@@ -89,7 +90,7 @@ pub struct ProviderCatalogKeyRuntimeMetadataUpdate {
     pub upstream_metadata_value: serde_json::Value,
     /// Top-level status fields owned by the metadata producer, normally `quota`.
     pub status_snapshot_patch: serde_json::Value,
-    pub updated_at_unix_secs: Option<u64>,
+    pub updated_at: Option<DateTime<Utc>>,
 }
 
 impl std::fmt::Debug for ProviderCatalogKeyRuntimeMetadataUpdate {
@@ -104,7 +105,7 @@ impl std::fmt::Debug for ProviderCatalogKeyRuntimeMetadataUpdate {
             )
             .field("upstream_metadata_value", &REDACTED_DEBUG_VALUE)
             .field("status_snapshot_patch", &REDACTED_DEBUG_VALUE)
-            .field("updated_at_unix_secs", &self.updated_at_unix_secs)
+            .field("updated_at", &self.updated_at)
             .finish()
     }
 }
@@ -114,7 +115,7 @@ pub struct ProviderCatalogKeyStatusSnapshotUpdate {
     pub key_id: String,
     /// Top-level status fields owned by the caller.
     pub status_snapshot_patch: serde_json::Value,
-    pub updated_at_unix_secs: Option<u64>,
+    pub updated_at: Option<DateTime<Utc>>,
 }
 
 impl std::fmt::Debug for ProviderCatalogKeyStatusSnapshotUpdate {
@@ -123,7 +124,7 @@ impl std::fmt::Debug for ProviderCatalogKeyStatusSnapshotUpdate {
             .debug_struct("ProviderCatalogKeyStatusSnapshotUpdate")
             .field("key_id", &self.key_id)
             .field("status_snapshot_patch", &REDACTED_DEBUG_VALUE)
-            .field("updated_at_unix_secs", &self.updated_at_unix_secs)
+            .field("updated_at", &self.updated_at)
             .finish()
     }
 }
@@ -272,8 +273,8 @@ pub struct ProviderCatalogKeyOAuthRuntimeStateCasUpdate {
     pub encrypted_api_key_update: Option<String>,
     /// `None` preserves expiry; `Some(None)` clears it; `Some(Some(_))` replaces it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub expires_at_unix_secs_update: Option<Option<u64>>,
-    pub oauth_invalid_at_unix_secs: Option<u64>,
+    pub expires_at_update: Option<Option<DateTime<Utc>>>,
+    pub oauth_invalid_at: Option<DateTime<Utc>>,
     pub oauth_invalid_reason: Option<String>,
     /// Top-level runtime metadata namespaces to merge in the same fenced write.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -285,7 +286,7 @@ pub struct ProviderCatalogKeyOAuthRuntimeStateCasUpdate {
     pub status_snapshot_patch: serde_json::Value,
     #[serde(default)]
     pub reset_error_count: bool,
-    pub updated_at_unix_secs: Option<u64>,
+    pub updated_at: Option<DateTime<Utc>>,
 }
 
 impl std::fmt::Debug for ProviderCatalogKeyOAuthRuntimeStateCasUpdate {
@@ -307,14 +308,8 @@ impl std::fmt::Debug for ProviderCatalogKeyOAuthRuntimeStateCasUpdate {
                 "encrypted_api_key_update",
                 &redacted_debug_option(&self.encrypted_api_key_update),
             )
-            .field(
-                "expires_at_unix_secs_update",
-                &self.expires_at_unix_secs_update,
-            )
-            .field(
-                "oauth_invalid_at_unix_secs",
-                &self.oauth_invalid_at_unix_secs,
-            )
+            .field("expires_at_update", &self.expires_at_update)
+            .field("oauth_invalid_at", &self.oauth_invalid_at)
             .field(
                 "oauth_invalid_reason",
                 &redacted_debug_option(&self.oauth_invalid_reason),
@@ -329,7 +324,7 @@ impl std::fmt::Debug for ProviderCatalogKeyOAuthRuntimeStateCasUpdate {
             )
             .field("status_snapshot_patch", &REDACTED_DEBUG_VALUE)
             .field("reset_error_count", &self.reset_error_count)
-            .field("updated_at_unix_secs", &self.updated_at_unix_secs)
+            .field("updated_at", &self.updated_at)
             .finish()
     }
 }
@@ -458,8 +453,8 @@ pub struct StoredProviderCatalogProvider {
     pub monthly_quota_usd: Option<f64>,
     pub monthly_used_usd: Option<f64>,
     pub quota_reset_day: Option<u64>,
-    pub quota_last_reset_at_unix_secs: Option<u64>,
-    pub quota_expires_at_unix_secs: Option<u64>,
+    pub quota_last_reset_at: Option<DateTime<Utc>>,
+    pub quota_expires_at: Option<DateTime<Utc>>,
     pub provider_priority: i32,
     pub is_active: bool,
     pub keep_priority_on_conversion: bool,
@@ -470,8 +465,8 @@ pub struct StoredProviderCatalogProvider {
     pub request_timeout_secs: Option<f64>,
     pub stream_first_byte_timeout_secs: Option<f64>,
     pub config: Option<serde_json::Value>,
-    pub created_at_unix_ms: Option<u64>,
-    pub updated_at_unix_secs: Option<u64>,
+    pub created_at: Option<DateTime<Utc>>,
+    pub updated_at: Option<DateTime<Utc>>,
 }
 
 impl std::fmt::Debug for StoredProviderCatalogProvider {
@@ -485,8 +480,8 @@ impl std::fmt::Debug for StoredProviderCatalogProvider {
             .field("is_active", &self.is_active)
             .field("proxy", &redacted_debug_option(&self.proxy))
             .field("config", &redacted_debug_option(&self.config))
-            .field("created_at_unix_ms", &self.created_at_unix_ms)
-            .field("updated_at_unix_secs", &self.updated_at_unix_secs)
+            .field("created_at", &self.created_at)
+            .field("updated_at", &self.updated_at)
             .finish_non_exhaustive()
     }
 }
@@ -519,8 +514,8 @@ impl StoredProviderCatalogProvider {
             monthly_quota_usd: None,
             monthly_used_usd: None,
             quota_reset_day: None,
-            quota_last_reset_at_unix_secs: None,
-            quota_expires_at_unix_secs: None,
+            quota_last_reset_at: None,
+            quota_expires_at: None,
             provider_priority: 0,
             is_active: true,
             keep_priority_on_conversion: false,
@@ -531,8 +526,8 @@ impl StoredProviderCatalogProvider {
             request_timeout_secs: None,
             stream_first_byte_timeout_secs: None,
             config: None,
-            created_at_unix_ms: None,
-            updated_at_unix_secs: None,
+            created_at: None,
+            updated_at: None,
         })
     }
 
@@ -573,15 +568,15 @@ impl StoredProviderCatalogProvider {
         monthly_quota_usd: Option<f64>,
         monthly_used_usd: Option<f64>,
         quota_reset_day: Option<u64>,
-        quota_last_reset_at_unix_secs: Option<u64>,
-        quota_expires_at_unix_secs: Option<u64>,
+        quota_last_reset_at: Option<DateTime<Utc>>,
+        quota_expires_at: Option<DateTime<Utc>>,
     ) -> Self {
         self.billing_type = billing_type;
         self.monthly_quota_usd = monthly_quota_usd;
         self.monthly_used_usd = monthly_used_usd;
         self.quota_reset_day = quota_reset_day;
-        self.quota_last_reset_at_unix_secs = quota_last_reset_at_unix_secs;
-        self.quota_expires_at_unix_secs = quota_expires_at_unix_secs;
+        self.quota_last_reset_at = quota_last_reset_at;
+        self.quota_expires_at = quota_expires_at;
         self
     }
 
@@ -592,11 +587,11 @@ impl StoredProviderCatalogProvider {
 
     pub fn with_timestamps(
         mut self,
-        created_at_unix_ms: Option<u64>,
-        updated_at_unix_secs: Option<u64>,
+        created_at: Option<DateTime<Utc>>,
+        updated_at: Option<DateTime<Utc>>,
     ) -> Self {
-        self.created_at_unix_ms = created_at_unix_ms;
-        self.updated_at_unix_secs = updated_at_unix_secs;
+        self.created_at = created_at;
+        self.updated_at = updated_at;
         self
     }
 }
@@ -618,8 +613,8 @@ pub struct StoredProviderCatalogEndpoint {
     pub config: Option<serde_json::Value>,
     pub format_acceptance_config: Option<serde_json::Value>,
     pub proxy: Option<serde_json::Value>,
-    pub created_at_unix_ms: Option<u64>,
-    pub updated_at_unix_secs: Option<u64>,
+    pub created_at: Option<DateTime<Utc>>,
+    pub updated_at: Option<DateTime<Utc>>,
 }
 
 impl std::fmt::Debug for StoredProviderCatalogEndpoint {
@@ -637,8 +632,8 @@ impl std::fmt::Debug for StoredProviderCatalogEndpoint {
             .field("body_rules", &redacted_debug_option(&self.body_rules))
             .field("config", &redacted_debug_option(&self.config))
             .field("proxy", &redacted_debug_option(&self.proxy))
-            .field("created_at_unix_ms", &self.created_at_unix_ms)
-            .field("updated_at_unix_secs", &self.updated_at_unix_secs)
+            .field("created_at", &self.created_at)
+            .field("updated_at", &self.updated_at)
             .finish_non_exhaustive()
     }
 }
@@ -674,8 +669,8 @@ impl StoredProviderCatalogEndpoint {
             config: None,
             format_acceptance_config: None,
             proxy: None,
-            created_at_unix_ms: None,
-            updated_at_unix_secs: None,
+            created_at: None,
+            updated_at: None,
         })
     }
 
@@ -715,11 +710,11 @@ impl StoredProviderCatalogEndpoint {
 
     pub fn with_timestamps(
         mut self,
-        created_at_unix_ms: Option<u64>,
-        updated_at_unix_secs: Option<u64>,
+        created_at: Option<DateTime<Utc>>,
+        updated_at: Option<DateTime<Utc>>,
     ) -> Self {
-        self.created_at_unix_ms = created_at_unix_ms;
-        self.updated_at_unix_secs = updated_at_unix_secs;
+        self.created_at = created_at;
+        self.updated_at = updated_at;
         self
     }
 }
@@ -742,7 +737,7 @@ pub struct StoredProviderCatalogKey {
     pub rate_multipliers: Option<serde_json::Value>,
     pub global_priority_by_format: Option<serde_json::Value>,
     pub allowed_models: Option<serde_json::Value>,
-    pub expires_at_unix_secs: Option<u64>,
+    pub expires_at: Option<DateTime<Utc>>,
     pub cache_ttl_minutes: i32,
     pub max_probe_interval_minutes: i32,
     pub proxy: Option<serde_json::Value>,
@@ -752,11 +747,11 @@ pub struct StoredProviderCatalogKey {
     pub learned_rpm_limit: Option<u32>,
     pub concurrent_429_count: Option<u32>,
     pub rpm_429_count: Option<u32>,
-    pub last_429_at_unix_secs: Option<u64>,
+    pub last_429_at: Option<DateTime<Utc>>,
     pub last_429_type: Option<String>,
     pub adjustment_history: Option<serde_json::Value>,
     pub utilization_samples: Option<serde_json::Value>,
-    pub last_probe_increase_at_unix_secs: Option<u64>,
+    pub last_probe_increase_at: Option<DateTime<Utc>>,
     pub last_rpm_peak: Option<u32>,
     pub request_count: Option<u32>,
     pub total_tokens: u64,
@@ -764,19 +759,19 @@ pub struct StoredProviderCatalogKey {
     pub success_count: Option<u32>,
     pub error_count: Option<u32>,
     pub total_response_time_ms: Option<u64>,
-    pub last_used_at_unix_secs: Option<u64>,
+    pub last_used_at: Option<DateTime<Utc>>,
     pub auto_fetch_models: bool,
-    pub last_models_fetch_at_unix_secs: Option<u64>,
+    pub last_models_fetch_at: Option<DateTime<Utc>>,
     pub last_models_fetch_error: Option<String>,
     pub locked_models: Option<serde_json::Value>,
     pub model_include_patterns: Option<serde_json::Value>,
     pub model_exclude_patterns: Option<serde_json::Value>,
     pub upstream_metadata: Option<serde_json::Value>,
-    pub oauth_invalid_at_unix_secs: Option<u64>,
+    pub oauth_invalid_at: Option<DateTime<Utc>>,
     pub oauth_invalid_reason: Option<String>,
     pub status_snapshot: Option<serde_json::Value>,
-    pub created_at_unix_ms: Option<u64>,
-    pub updated_at_unix_secs: Option<u64>,
+    pub created_at: Option<DateTime<Utc>>,
+    pub updated_at: Option<DateTime<Utc>>,
     pub health_by_format: Option<serde_json::Value>,
     pub circuit_breaker_by_format: Option<serde_json::Value>,
 }
@@ -812,8 +807,8 @@ impl std::fmt::Debug for StoredProviderCatalogKey {
                 "status_snapshot",
                 &redacted_debug_option(&self.status_snapshot),
             )
-            .field("created_at_unix_ms", &self.created_at_unix_ms)
-            .field("updated_at_unix_secs", &self.updated_at_unix_secs)
+            .field("created_at", &self.created_at)
+            .field("updated_at", &self.updated_at)
             .finish_non_exhaustive()
     }
 }
@@ -878,7 +873,7 @@ impl StoredProviderCatalogKey {
             rate_multipliers: None,
             global_priority_by_format: None,
             allowed_models: None,
-            expires_at_unix_secs: None,
+            expires_at: None,
             cache_ttl_minutes: 5,
             max_probe_interval_minutes: 32,
             proxy: None,
@@ -888,11 +883,11 @@ impl StoredProviderCatalogKey {
             learned_rpm_limit: None,
             concurrent_429_count: None,
             rpm_429_count: None,
-            last_429_at_unix_secs: None,
+            last_429_at: None,
             last_429_type: None,
             adjustment_history: None,
             utilization_samples: None,
-            last_probe_increase_at_unix_secs: None,
+            last_probe_increase_at: None,
             last_rpm_peak: None,
             request_count: None,
             total_tokens: 0,
@@ -900,19 +895,19 @@ impl StoredProviderCatalogKey {
             success_count: None,
             error_count: None,
             total_response_time_ms: None,
-            last_used_at_unix_secs: None,
+            last_used_at: None,
             auto_fetch_models: false,
-            last_models_fetch_at_unix_secs: None,
+            last_models_fetch_at: None,
             last_models_fetch_error: None,
             locked_models: None,
             model_include_patterns: None,
             model_exclude_patterns: None,
             upstream_metadata: None,
-            oauth_invalid_at_unix_secs: None,
+            oauth_invalid_at: None,
             oauth_invalid_reason: None,
             status_snapshot: None,
-            created_at_unix_ms: None,
-            updated_at_unix_secs: None,
+            created_at: None,
+            updated_at: None,
             health_by_format: None,
             circuit_breaker_by_format: None,
         })
@@ -927,7 +922,7 @@ impl StoredProviderCatalogKey {
         rate_multipliers: Option<serde_json::Value>,
         global_priority_by_format: Option<serde_json::Value>,
         allowed_models: Option<serde_json::Value>,
-        expires_at_unix_secs: Option<u64>,
+        expires_at: Option<DateTime<Utc>>,
         proxy: Option<serde_json::Value>,
         fingerprint: Option<serde_json::Value>,
     ) -> Result<Self, crate::DataLayerError> {
@@ -947,7 +942,7 @@ impl StoredProviderCatalogKey {
         self.rate_multipliers = rate_multipliers;
         self.global_priority_by_format = global_priority_by_format;
         self.allowed_models = allowed_models;
-        self.expires_at_unix_secs = expires_at_unix_secs;
+        self.expires_at = expires_at;
         self.proxy = proxy;
         self.fingerprint = fingerprint;
         Ok(self)
@@ -973,7 +968,7 @@ impl StoredProviderCatalogKey {
         learned_rpm_limit: Option<u32>,
         concurrent_429_count: Option<u32>,
         rpm_429_count: Option<u32>,
-        last_429_at_unix_secs: Option<u64>,
+        last_429_at: Option<DateTime<Utc>>,
         adjustment_history: Option<serde_json::Value>,
         request_count: Option<u32>,
         success_count: Option<u32>,
@@ -983,7 +978,7 @@ impl StoredProviderCatalogKey {
         self.learned_rpm_limit = learned_rpm_limit;
         self.concurrent_429_count = concurrent_429_count;
         self.rpm_429_count = rpm_429_count;
-        self.last_429_at_unix_secs = last_429_at_unix_secs;
+        self.last_429_at = last_429_at;
         self.adjustment_history = adjustment_history;
         self.request_count = request_count;
         self.success_count = success_count;
@@ -1079,11 +1074,11 @@ impl From<&StoredProviderCatalogKey> for ProviderCatalogKeyAdaptiveState {
             learned_rpm_limit: key.learned_rpm_limit,
             concurrent_429_count: Some(key.concurrent_429_count.unwrap_or(0)),
             rpm_429_count: Some(key.rpm_429_count.unwrap_or(0)),
-            last_429_at_unix_secs: key.last_429_at_unix_secs,
+            last_429_at: key.last_429_at,
             last_429_type: key.last_429_type.clone(),
             adjustment_history: key.adjustment_history.clone(),
             utilization_samples: key.utilization_samples.clone(),
-            last_probe_increase_at_unix_secs: key.last_probe_increase_at_unix_secs,
+            last_probe_increase_at: key.last_probe_increase_at,
             last_rpm_peak: key.last_rpm_peak,
         }
     }
@@ -1097,6 +1092,10 @@ mod transport_tests {
         ProviderCatalogUpstreamMetadataNamespaceExpectation, StoredProviderCatalogEndpoint,
         StoredProviderCatalogKey, StoredProviderCatalogProvider,
     };
+
+    fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+        chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
+    }
 
     fn assert_debug_redacts<T: std::fmt::Debug>(value: &T, secrets: &[&str]) {
         let debug = format!("{value:?}");
@@ -1308,8 +1307,8 @@ mod transport_tests {
             ),
             encrypted_auth_config: "runtime-auth-config-canary".to_string(),
             encrypted_api_key_update: Some("runtime-api-key-canary".to_string()),
-            expires_at_unix_secs_update: Some(Some(123)),
-            oauth_invalid_at_unix_secs: Some(124),
+            expires_at_update: Some(Some(ts(123))),
+            oauth_invalid_at: Some(ts(124)),
             oauth_invalid_reason: Some("runtime-provider-error-canary".to_string()),
             upstream_metadata_patch: Some(serde_json::json!({
                 "refresh_token": "runtime-metadata-canary"
@@ -1317,7 +1316,7 @@ mod transport_tests {
             upstream_metadata_namespace_to_remove: None,
             status_snapshot_patch: serde_json::json!({"raw": "runtime-status-canary"}),
             reset_error_count: true,
-            updated_at_unix_secs: Some(125),
+            updated_at: Some(ts(125)),
         };
         assert_debug_redacts(
             &runtime,
@@ -1590,7 +1589,7 @@ pub trait ProviderCatalogWriteRepository: Send + Sync {
         &self,
         key_id: &str,
         upstream_metadata: Option<&serde_json::Value>,
-        updated_at_unix_secs: Option<u64>,
+        updated_at: Option<u64>,
     ) -> Result<bool, crate::DataLayerError>;
 
     async fn upsert_key_upstream_metadata_namespace(
@@ -1598,7 +1597,7 @@ pub trait ProviderCatalogWriteRepository: Send + Sync {
         key_id: &str,
         namespace: &str,
         value: &serde_json::Value,
-        updated_at_unix_secs: Option<u64>,
+        updated_at: Option<u64>,
     ) -> Result<bool, crate::DataLayerError>;
 
     async fn update_key_model_fetch_state(
@@ -1607,7 +1606,7 @@ pub trait ProviderCatalogWriteRepository: Send + Sync {
         allowed_models: Option<&serde_json::Value>,
         last_models_fetch_at_unix_secs: Option<u64>,
         last_models_fetch_error: Option<&str>,
-        updated_at_unix_secs: Option<u64>,
+        updated_at: Option<u64>,
     ) -> Result<bool, crate::DataLayerError>;
 
     async fn update_key_model_fetch_success(
@@ -1616,7 +1615,7 @@ pub trait ProviderCatalogWriteRepository: Send + Sync {
         allowed_models: Option<&serde_json::Value>,
         last_models_fetch_at_unix_secs: u64,
         upstream_metadata_updates: &[ProviderCatalogUpstreamMetadataNamespaceUpdate],
-        updated_at_unix_secs: Option<u64>,
+        updated_at: Option<u64>,
     ) -> Result<bool, crate::DataLayerError>;
 
     async fn delete_key(&self, key_id: &str) -> Result<bool, crate::DataLayerError>;
@@ -1641,7 +1640,7 @@ pub trait ProviderCatalogWriteRepository: Send + Sync {
         key_id: &str,
         oauth_invalid_at_unix_secs: Option<u64>,
         oauth_invalid_reason: Option<&str>,
-        updated_at_unix_secs: Option<u64>,
+        updated_at: Option<u64>,
     ) -> Result<bool, crate::DataLayerError>;
 
     /// Compare-and-swap OAuth runtime credentials/status without replacing any

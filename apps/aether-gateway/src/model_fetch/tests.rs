@@ -21,6 +21,11 @@ use serde_json::json;
 use super::{perform_model_fetch_once, ModelFetchRunSummary};
 use crate::AppState;
 
+fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0)
+        .expect("test timestamp should be in range")
+}
+
 async fn start_server(app: Router) -> (String, tokio::task::JoinHandle<()>) {
     let listener = crate::test_support::bind_loopback_listener()
         .await
@@ -126,8 +131,8 @@ fn sample_global_model(id: &str, name: &str, mappings: &[&str]) -> StoredAdminGl
         0,
         0,
         0,
-        Some(1_711_000_000),
-        Some(1_711_000_000),
+        Some(ts(1_711_000_000)),
+        Some(ts(1_711_000_000)),
     )
     .expect("global model should build")
 }
@@ -156,8 +161,8 @@ fn sample_provider_model(
         true,
         true,
         None,
-        Some(1_711_000_000),
-        Some(1_711_000_000),
+        Some(ts(1_711_000_000)),
+        Some(ts(1_711_000_000)),
         Some(global_model_name.to_string()),
         Some(global_model_name.to_string()),
         None,
@@ -290,7 +295,7 @@ async fn gateway_model_fetch_updates_key_and_syncs_provider_model_whitelist_asso
         Some(json!(["gpt-5", "locked-model"]))
     );
     assert_eq!(updated_key.last_models_fetch_error, None);
-    assert!(updated_key.last_models_fetch_at_unix_secs.is_some());
+    assert!(updated_key.last_models_fetch_at.is_some());
 
     let provider_models = global_model_repository
         .list_admin_provider_models(&AdminProviderModelListQuery {
@@ -498,7 +503,7 @@ async fn gateway_model_fetch_updates_key_and_syncs_provider_model_whitelist_asso
         Some(json!(["gpt-5", "locked-model"]))
     );
     assert_eq!(updated_key.last_models_fetch_error, None);
-    assert!(updated_key.last_models_fetch_at_unix_secs.is_some());
+    assert!(updated_key.last_models_fetch_at.is_some());
 
     upstream_handle.abort();
 }
@@ -586,7 +591,7 @@ async fn gateway_background_model_fetch_updates_key_and_syncs_provider_model_whi
                 .into_iter()
                 .next()
                 .expect("updated key should exist");
-            if updated_key.last_models_fetch_at_unix_secs.is_some() {
+            if updated_key.last_models_fetch_at.is_some() {
                 break updated_key;
             }
             tokio::time::sleep(Duration::from_millis(10)).await;

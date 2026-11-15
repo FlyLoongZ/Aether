@@ -31,7 +31,7 @@ async fn gateway_redeems_wallet_code_locally() {
                 currency: "USD".to_string(),
                 balance_bucket: "gift".to_string(),
                 total_count: 1,
-                expires_at_unix_secs: None,
+                expires_at: None,
                 description: Some("public support".to_string()),
                 created_by: Some("admin-user-1".to_string()),
             },
@@ -113,7 +113,7 @@ async fn gateway_creates_wallet_recharge_orders_locally_without_proxying_upstrea
         4.5,
         0.0,
         0.0,
-        now.timestamp(),
+        now,
     )
     .expect("wallet should build");
     let access_token = build_test_auth_token(
@@ -280,7 +280,7 @@ async fn gateway_reuses_pending_billing_plan_checkout_order_without_proxying_ups
         4.5,
         0.0,
         0.0,
-        now.timestamp(),
+        now,
     )
     .expect("wallet should build");
     let access_token = build_test_auth_token(
@@ -494,7 +494,7 @@ async fn gateway_creates_wallet_refunds_locally_without_proxying_upstream() {
         4.5,
         0.0,
         0.0,
-        now.timestamp(),
+        now,
     )
     .expect("wallet should build");
     let access_token = build_test_auth_token(
@@ -611,7 +611,7 @@ async fn gateway_rejects_wallet_refunds_that_exceed_available_balance_locally() 
         4.5,
         0.0,
         0.0,
-        now.timestamp(),
+        now,
     )
     .expect("wallet should build");
     let access_token = build_test_auth_token(
@@ -1194,7 +1194,7 @@ async fn gateway_handles_payment_callback_route_locally_without_proxying_upstrea
         0.0,
         0.0,
         0.0,
-        now.timestamp(),
+        now,
     )
     .expect("wallet should build");
     let access_token = build_test_auth_token(
@@ -1334,7 +1334,7 @@ async fn gateway_rejects_payment_callback_with_mismatched_payment_method_locally
         0.0,
         0.0,
         0.0,
-        now.timestamp(),
+        now,
     )
     .expect("wallet should build");
     let access_token = build_test_auth_token(

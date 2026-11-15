@@ -870,7 +870,14 @@ async fn build_data_backed_auth_context(
     let invalid_api_key = !snapshot.user_is_active
         || snapshot.user_is_deleted
         || !snapshot.api_key_is_active
-        || api_key_is_expired(snapshot.api_key_expires_at_unix_secs, current_unix_secs());
+        // `api_key_is_expired` lives in the dependency-free control crate and
+        // still compares epoch seconds; the instant is narrowed at this call.
+        || api_key_is_expired(
+            snapshot
+                .api_key_expires_at
+                .map(|expires_at| expires_at.timestamp().max(0) as u64),
+            current_unix_secs(),
+        );
     let locked_api_key = snapshot.api_key_is_locked && !snapshot.api_key_is_standalone;
     let key_access_allowed = header_access_allowed
         .map(|value| value && snapshot.currently_usable)

@@ -14,6 +14,7 @@ use aether_data_memory::candidate_selection::InMemoryMinimalCandidateSelectionRe
 use aether_data_memory::candidates::InMemoryRequestCandidateRepository;
 use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
 use aether_data_memory::usage::InMemoryUsageReadRepository;
+use chrono::{DateTime, Utc};
 use serde_json::Value;
 
 use super::{
@@ -24,6 +25,11 @@ use super::{
 
 use crate::tests::hash_api_key;
 use crate::tests::DEV_FERNET_KEY;
+
+/// These fixtures spell request-candidate start/created instants in epoch seconds.
+fn ts(secs: i64) -> DateTime<Utc> {
+    DateTime::<Utc>::from_timestamp(secs, 0).expect("test instant should be representable")
+}
 
 fn run_async_test_on_large_stack<F>(name: &'static str, future: F)
 where
@@ -182,7 +188,7 @@ fn sample_request_candidate(
     request_id: &str,
     candidate_index: i32,
     status: RequestCandidateStatus,
-    started_at_unix_ms: Option<i64>,
+    started_at_secs: Option<i64>,
     latency_ms: Option<i32>,
     status_code: Option<i32>,
 ) -> StoredRequestCandidate {
@@ -208,9 +214,9 @@ fn sample_request_candidate(
         Some(1),
         None,
         None,
-        (100 + i64::from(candidate_index)) * 1_000,
-        started_at_unix_ms.map(|v| v * 1_000),
-        started_at_unix_ms.map(|value| (value + 1) * 1_000),
+        ts(100 + i64::from(candidate_index)),
+        started_at_secs.map(ts),
+        started_at_secs.map(|secs| ts(secs + 1)),
     )
     .expect("candidate should build")
 }
@@ -296,9 +302,9 @@ fn sample_request_usage(request_id: &str) -> StoredRequestUsageAudit {
         Some(120),
         "completed".to_string(),
         "settled".to_string(),
-        100,
-        101,
-        Some(102),
+        ts(100),
+        ts(101),
+        Some(ts(102)),
     )
     .expect("usage should build")
 }

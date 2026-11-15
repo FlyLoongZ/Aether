@@ -177,11 +177,11 @@ async fn live_overview_dashboard_all_history_and_charts_share_canonical_metrics(
         let coverage_query=UsageAnalyticsQuery{from_unix_ms:coverage_start.timestamp_millis()as u64,to_unix_ms:(coverage_start+chrono::Duration::hours(5)).timestamp_millis()as u64,timezone:"Asia/Kathmandu".into(),limit:1,..Default::default()};
         let mut coverage_tx=pool.begin().await.unwrap();
         let coverage=super::projection_reader::read_projection_coverage(&mut coverage_tx,&coverage_query,true).await.unwrap();
-        assert_eq!(coverage.projection_through,Some((coverage_start+chrono::Duration::hours(1)).to_rfc3339()));
+        assert_eq!(coverage.projection_through,Some(aether_contracts::rfc3339_utc(coverage_start+chrono::Duration::hours(1))));
         assert_eq!(coverage.dirty_bucket_count,2); assert_eq!(coverage.missing_bucket_count,1);
         let partial_query=UsageAnalyticsQuery{from_unix_ms:coverage_query.from_unix_ms+30*60*1000,to_unix_ms:coverage_query.from_unix_ms+3*60*60*1000+30*60*1000,..coverage_query.clone()};
         let partial=super::projection_reader::read_projection_coverage(&mut coverage_tx,&partial_query,true).await.unwrap();
-        assert_eq!(partial.projection_from,Some((coverage_start+chrono::Duration::hours(1)).to_rfc3339()));
+        assert_eq!(partial.projection_from,Some(aether_contracts::rfc3339_utc(coverage_start+chrono::Duration::hours(1))));
         assert_eq!(partial.projection_from,partial.projection_through); assert_eq!(partial.missing_bucket_count,0); assert_eq!(partial.dirty_bucket_count,1);
         coverage_tx.rollback().await.unwrap();
         sqlx::query("DELETE FROM stats_bucket_state").execute(&pool).await.unwrap();
@@ -202,7 +202,7 @@ async fn live_overview_dashboard_all_history_and_charts_share_canonical_metrics(
         assert_eq!(legacy.summary.request_count, 0);
         assert_eq!(legacy.summary.trusted_attribution_count, 0);
         assert_eq!(legacy.coverage.missing_bucket_count, 1);
-        assert_eq!(legacy.coverage.projection_through, Some(coverage_start.to_rfc3339()));
+        assert_eq!(legacy.coverage.projection_through, Some(aether_contracts::rfc3339_utc(coverage_start)));
         let legacy_dashboard = repo.query_dashboard_analytics(&query).await.unwrap();
         assert_eq!(legacy_dashboard.total.summary.request_count, 0);
         assert_eq!(legacy_dashboard.total.summary.billable_amount.as_deref(), Some("0.00000000"));
@@ -213,7 +213,7 @@ async fn live_overview_dashboard_all_history_and_charts_share_canonical_metrics(
         assert_eq!(legacy_lost.history_complete, Some(false));
         assert_eq!(legacy_lost.total.unrecoverable_bucket_count, 1);
         assert_eq!(legacy_lost.total.summary.billable_amount, None);
-        assert_eq!(legacy_lost.total_from, Some(coverage_start.to_rfc3339()));
+        assert_eq!(legacy_lost.total_from, Some(aether_contracts::rfc3339_utc(coverage_start)));
         sqlx::query("DELETE FROM stats_overview_hourly WHERE projection_version='overview-v1'").execute(&pool).await.unwrap();
         sqlx::query("DELETE FROM stats_bucket_state WHERE projection_version='overview-v1'").execute(&pool).await.unwrap();
         let now=Utc::now();
@@ -246,7 +246,7 @@ async fn live_overview_dashboard_all_history_and_charts_share_canonical_metrics(
         assert_eq!(snapshot.total.summary.total_tokens,360);
         assert_eq!(snapshot.total.summary.billable_amount.as_deref(),Some("2.70000000"));
         assert_eq!(snapshot.total.summary.enabled_users,1);
-        assert_eq!(snapshot.total_from,Some(old.to_rfc3339()));
+        assert_eq!(snapshot.total_from,Some(aether_contracts::rfc3339_utc(old)));
         assert_eq!(snapshot.history_complete,None);
         assert_eq!(snapshot.today.read_revision,snapshot.total.read_revision);
         assert_eq!(snapshot.today.generated_at,snapshot.total.generated_at);
@@ -255,7 +255,7 @@ async fn live_overview_dashboard_all_history_and_charts_share_canonical_metrics(
         let projected=repo.query_dashboard_analytics(&query).await.unwrap();
         let raw=SqlxUsageReadRepository::new(pool.clone()).with_overview_projection_reads(false).query_dashboard_analytics(&query).await.unwrap();
         assert_eq!(projected.total.summary,raw.total.summary);
-        assert_eq!(projected.total.coverage.projection_through,Some((old_hour+chrono::Duration::hours(1)).to_rfc3339()));
+        assert_eq!(projected.total.coverage.projection_through,Some(aether_contracts::rfc3339_utc(old_hour+chrono::Duration::hours(1))));
         let chart_query=UsageAnalyticsQuery{from_unix_ms:(day-chrono::Duration::days(1)).timestamp_millis()as u64,to_unix_ms:now.timestamp_millis()as u64,timezone:query.timezone.clone(),view:UsageAnalyticsView::DashboardCharts,limit:1,..Default::default()};
         let charts=repo.query_usage_analytics(&chart_query).await.unwrap();
         assert_eq!(charts.summary.request_count,3); assert_eq!(charts.rows.len(),2);
@@ -433,7 +433,9 @@ async fn live_overview_canonical_queries_and_dirty_rebuild() {
     assert_eq!(projected.summary, summary.summary);
     assert_eq!(
         projected.coverage.projection_through,
-        Some((start + chrono::Duration::hours(1)).to_rfc3339())
+        Some(aether_contracts::rfc3339_utc(
+            start + chrono::Duration::hours(1)
+        ))
     );
     let raw = SqlxUsageReadRepository::new(pool.clone())
         .with_overview_projection_reads(false)
@@ -707,7 +709,7 @@ async fn live_overview_settlement_allocations_preserve_unlimited_and_finite_wall
             total_cost_usd: cost,
             actual_total_cost_usd: cost,
             billing_cost_usd: None,
-            finalized_at_unix_secs: None,
+            finalized_at: None,
         };
         assert_eq!(
             repository

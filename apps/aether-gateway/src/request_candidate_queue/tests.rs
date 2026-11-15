@@ -532,9 +532,9 @@ fn record(
         concurrent_requests: None,
         extra_data: None,
         required_capabilities: None,
-        created_at_unix_ms: None,
-        started_at_unix_ms: None,
-        finished_at_unix_ms: None,
+        created_at: None,
+        started_at: None,
+        finished_at: None,
     }
 }
 

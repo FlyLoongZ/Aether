@@ -1,6 +1,9 @@
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::quantize_money;
+
+const SECONDS_PER_DAY: u64 = 24 * 60 * 60;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ProviderBillingType {
@@ -28,9 +31,17 @@ pub struct ProviderQuotaSnapshot {
     pub monthly_quota_usd: Option<f64>,
     pub monthly_used_usd: f64,
     pub quota_reset_day: Option<u64>,
-    pub quota_last_reset_at_unix_secs: Option<u64>,
-    pub quota_expires_at_unix_secs: Option<u64>,
+    pub quota_last_reset_at: Option<DateTime<Utc>>,
+    pub quota_expires_at: Option<DateTime<Utc>>,
     pub is_active: bool,
+}
+
+/// The injected `now` arrives in epoch seconds (it is a clock value, not a stored
+/// instant). Negative values cannot come from the repository layer, but clamp rather
+/// than wrap so a hand-built snapshot cannot read as the far future.
+fn instant_from_unix_secs(secs: u64) -> DateTime<Utc> {
+    DateTime::<Utc>::from_timestamp(i64::try_from(secs).unwrap_or(i64::MAX), 0)
+        .unwrap_or(DateTime::<Utc>::MAX_UTC)
 }
 
 impl ProviderQuotaSnapshot {
@@ -39,11 +50,15 @@ impl ProviderQuotaSnapshot {
             .map(|quota| quantize_money(quota - self.monthly_used_usd))
     }
 
+    /// `now_unix_secs` is an injected clock value, not a stored instant, so it stays
+    /// in seconds; the comparison itself happens between instants.
     pub fn is_expired(&self, now_unix_secs: u64) -> bool {
-        self.quota_expires_at_unix_secs
-            .is_some_and(|expires_at| expires_at <= now_unix_secs)
+        let now = instant_from_unix_secs(now_unix_secs);
+        self.quota_expires_at
+            .is_some_and(|expires_at| expires_at <= now)
     }
 
+    /// Same injected-clock contract as [`Self::is_expired`].
     pub fn should_reset(&self, now_unix_secs: u64) -> bool {
         if self.billing_type != ProviderBillingType::MonthlyQuota || !self.is_active {
             return false;
@@ -51,16 +66,20 @@ impl ProviderQuotaSnapshot {
         let Some(reset_day) = self.quota_reset_day.filter(|value| *value > 0) else {
             return false;
         };
-        let Some(last_reset) = self.quota_last_reset_at_unix_secs else {
+        let Some(last_reset) = self.quota_last_reset_at else {
             return true;
         };
-        now_unix_secs.saturating_sub(last_reset) >= reset_day.saturating_mul(24 * 60 * 60)
+        let now = instant_from_unix_secs(now_unix_secs);
+        let period = chrono::Duration::seconds(
+            i64::try_from(reset_day.saturating_mul(SECONDS_PER_DAY)).unwrap_or(i64::MAX),
+        );
+        now.signed_duration_since(last_reset) >= period
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{ProviderBillingType, ProviderQuotaSnapshot};
+    use super::{instant_from_unix_secs, ProviderBillingType, ProviderQuotaSnapshot};
 
     #[test]
     fn monthly_quota_resets_after_period() {
@@ -70,8 +89,8 @@ mod tests {
             monthly_quota_usd: Some(20.0),
             monthly_used_usd: 5.0,
             quota_reset_day: Some(7),
-            quota_last_reset_at_unix_secs: Some(1_000),
-            quota_expires_at_unix_secs: None,
+            quota_last_reset_at: Some(instant_from_unix_secs(1_000)),
+            quota_expires_at: None,
             is_active: true,
         };
 

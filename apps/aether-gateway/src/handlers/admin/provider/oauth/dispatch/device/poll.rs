@@ -1106,7 +1106,7 @@ mod tests {
             expires_at_unix_secs: 2,
             status: "pending".to_string(),
             proxy_node_id: None,
-            created_at_unix_ms: 1,
+            created_at: 1,
             key_id: None,
             email: None,
             replaced: false,

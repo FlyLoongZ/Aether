@@ -73,10 +73,16 @@ mod tests {
     };
     use aether_data_memory::candidates::InMemoryRequestCandidateRepository;
     use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
+    use chrono::{DateTime, Utc};
 
     use super::{read_decision_trace, DecisionTrace, DecisionTraceCandidate};
     use crate::candidates::RequestCandidateFinalStatus;
     use crate::GatewayDataState;
+
+    /// These fixtures spell request-candidate instants as epoch milliseconds.
+    fn ts_ms(ms: i64) -> DateTime<Utc> {
+        DateTime::<Utc>::from_timestamp_millis(ms).expect("test instant should be representable")
+    }
 
     fn sample_candidate(request_id: &str) -> StoredRequestCandidate {
         StoredRequestCandidate::new(
@@ -101,9 +107,9 @@ mod tests {
             Some(1),
             None,
             Some(serde_json::json!({"cache_1h": true})),
-            100_000,
-            Some(101_000),
-            Some(102_000),
+            ts_ms(100_000),
+            Some(ts_ms(101_000)),
+            Some(ts_ms(102_000)),
         )
         .expect("candidate should build")
     }

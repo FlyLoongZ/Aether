@@ -10,6 +10,7 @@ use crate::handlers::admin::{
 };
 use crate::handlers::shared::normalize_payment_currency;
 use crate::GatewayError;
+use aether_contracts::{rfc3339_utc, rfc3339_utc_opt};
 use aether_data_contracts::repository::billing::*;
 use axum::{
     body::{Body, Bytes},
@@ -34,17 +35,34 @@ struct ExpenseRequest {
     note: Option<String>,
     external_reference: Option<String>,
 }
-fn datetime(value: u64) -> String {
-    chrono::DateTime::from_timestamp_millis(value as i64)
-        .expect("valid stored timestamp")
-        .to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+const MAX_STORED_UNIX_MS: i64 = 253_402_300_799_000;
+
+/// The list query still carries its window as epoch milliseconds because that is
+/// what the HTTP query string spells; the ledger stores instants.
+fn query_bound_instant(unix_ms: u64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::from_timestamp_millis(unix_ms as i64).expect("validated query bound")
 }
-fn parse_date(value: &str) -> Result<u64, String> {
+
+/// Parses a caller-supplied instant for the ledger rows.
+///
+/// The ledger only accepts the epoch-second-and-later range the export format
+/// documents, so a pre-1970 instant is rejected rather than stored.
+fn parse_stored_instant(value: &str) -> Result<chrono::DateTime<chrono::Utc>, String> {
     chrono::DateTime::parse_from_rfc3339(value)
         .ok()
-        .and_then(|v| u64::try_from(v.timestamp_millis()).ok())
-        .filter(|v| *v <= 253_402_300_799_000)
+        .map(|v| v.with_timezone(&chrono::Utc))
+        .filter(|v| {
+            let millis = v.timestamp_millis();
+            (0..=MAX_STORED_UNIX_MS).contains(&millis)
+        })
         .ok_or_else(|| "timestamps must be RFC3339 dates on or after 1970".into())
+}
+
+/// Parses a caller-supplied instant for a query bound, which is epoch millis.
+fn parse_query_bound(value: &str) -> Result<u64, String> {
+    let instant = parse_stored_instant(value)?;
+    u64::try_from(instant.timestamp_millis())
+        .map_err(|_| "timestamps must be RFC3339 dates on or after 1970".to_string())
 }
 fn optional_text(value: Option<String>) -> Option<String> {
     value.map(|v| v.trim().to_owned()).filter(|v| !v.is_empty())
@@ -55,13 +73,13 @@ fn expense_json(record: &ProviderExpenseRecord) -> Value {
         "id": record.id, "client_request_id": e.client_request_id,
         "provider_id": e.provider_id, "provider_name": e.provider_name,
         "kind": e.kind, "amount": e.amount, "currency": e.currency,
-        "paid_at": datetime(e.paid_at_unix_ms),
-        "period_start": e.period_start_unix_ms.map(datetime),
-        "period_end": e.period_end_unix_ms.map(datetime),
+        "paid_at": rfc3339_utc(e.paid_at),
+        "period_start": rfc3339_utc_opt(e.period_start),
+        "period_end": rfc3339_utc_opt(e.period_end),
         "note": e.note, "external_reference": e.external_reference,
-        "created_by": e.created_by, "created_at": datetime(record.created_at_unix_ms),
-        "status": if record.voided_at_unix_ms.is_some() { "void" } else { "recorded" },
-        "voided_at": record.voided_at_unix_ms.map(datetime), "voided_by": record.voided_by,
+        "created_by": e.created_by, "created_at": rfc3339_utc(record.created_at),
+        "status": if record.voided_at.is_some() { "void" } else { "recorded" },
+        "voided_at": rfc3339_utc_opt(record.voided_at), "voided_by": record.voided_by,
     })
 }
 fn csv_cell(value: &str) -> String {
@@ -85,13 +103,13 @@ fn csv_report(items: &[ProviderExpenseRecord]) -> String {
             e.kind.clone(),
             e.amount.clone(),
             e.currency.clone(),
-            datetime(e.paid_at_unix_ms),
-            e.period_start_unix_ms.map(datetime).unwrap_or_default(),
-            e.period_end_unix_ms.map(datetime).unwrap_or_default(),
+            rfc3339_utc(e.paid_at),
+            rfc3339_utc_opt(e.period_start).unwrap_or_default(),
+            rfc3339_utc_opt(e.period_end).unwrap_or_default(),
             e.note.clone().unwrap_or_default(),
             e.external_reference.clone().unwrap_or_default(),
             e.created_by.clone().unwrap_or_default(),
-            datetime(r.created_at_unix_ms),
+            rfc3339_utc(r.created_at),
         ];
         result.push_str(
             &fields
@@ -108,11 +126,11 @@ fn query(context: &AdminRequestContext<'_>, csv: bool) -> Result<ProviderExpense
     let q = context.query_string();
     let now = chrono::Utc::now().timestamp_millis().max(0) as u64;
     let from = query_param_value(q, "from")
-        .map(|v| parse_date(&v))
+        .map(|v| parse_query_bound(&v))
         .transpose()?
         .unwrap_or(now.saturating_sub(30 * 86_400_000));
     let to = query_param_value(q, "to")
-        .map(|v| parse_date(&v))
+        .map(|v| parse_query_bound(&v))
         .transpose()?
         .unwrap_or(now);
     let limit = if csv {
@@ -205,7 +223,8 @@ pub(super) async fn response(
                     "items": page.items.iter().map(expense_json).collect::<Vec<_>>(),
                     "total": page.total, "totals": page.totals, "providers": page.providers,
                     "limit": q.limit, "offset": q.offset,
-                    "from": datetime(q.from_unix_ms), "to": datetime(q.to_unix_ms),
+                    "from": rfc3339_utc(query_bound_instant(q.from_unix_ms)),
+                    "to": rfc3339_utc(query_bound_instant(q.to_unix_ms)),
                     "time_basis": "paid_at", "source": "manual_ledger",
                 })),
             )
@@ -232,13 +251,17 @@ pub(super) async fn response(
                 kind: payload.kind,
                 amount: format_provider_expense_amount(units),
                 currency: normalize_payment_currency(&payload.currency, "currency")?,
-                paid_at_unix_ms: parse_date(&payload.paid_at)?,
-                period_start_unix_ms: payload
+                paid_at: parse_stored_instant(&payload.paid_at)?,
+                period_start: payload
                     .period_start
                     .as_deref()
-                    .map(parse_date)
+                    .map(parse_stored_instant)
                     .transpose()?,
-                period_end_unix_ms: payload.period_end.as_deref().map(parse_date).transpose()?,
+                period_end: payload
+                    .period_end
+                    .as_deref()
+                    .map(parse_stored_instant)
+                    .transpose()?,
                 note: optional_text(payload.note),
                 external_reference: optional_text(payload.external_reference),
                 created_by: operator.clone(),
@@ -325,10 +348,10 @@ mod tests {
     #[test]
     fn provider_expense_dates_require_explicit_timezone_and_nonnegative_epoch() {
         assert_eq!(
-            parse_date("2026-09-20T08:00:00+08:00"),
-            parse_date("2026-09-20T00:00:00Z")
+            parse_stored_instant("2026-09-20T08:00:00+08:00"),
+            parse_stored_instant("2026-09-20T00:00:00Z")
         );
-        assert!(parse_date("2026-09-20").is_err());
-        assert!(parse_date("1969-01-01T00:00:00Z").is_err());
+        assert!(parse_stored_instant("2026-09-20").is_err());
+        assert!(parse_stored_instant("1969-01-01T00:00:00Z").is_err());
     }
 }

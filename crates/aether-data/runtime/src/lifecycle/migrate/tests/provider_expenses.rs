@@ -29,9 +29,10 @@ async fn postgres_provider_expense_ledger_migration_preserves_exact_sums_idempot
         kind: "recharge".into(),
         amount: "0.10000000".into(),
         currency: "USD".into(),
-        paid_at_unix_ms: 1000,
-        period_start_unix_ms: None,
-        period_end_unix_ms: None,
+        paid_at: chrono::DateTime::<chrono::Utc>::from_timestamp_millis(1000)
+            .expect("test instant should be representable"),
+        period_start: None,
+        period_end: None,
         note: None,
         external_reference: None,
         created_by: Some("admin".into()),

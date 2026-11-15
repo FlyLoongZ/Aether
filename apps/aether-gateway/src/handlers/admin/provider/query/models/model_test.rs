@@ -55,13 +55,16 @@ use aether_data_contracts::repository::provider_catalog::{
 use aether_model_fetch::json_string_list;
 use aether_pool_core::PoolSchedulingPreset;
 use aether_provider_pool::ProviderPoolService;
-use aether_scheduler_core::provider_key_circuit_payload_is_active_open_at;
+use aether_scheduler_core::{
+    provider_key_circuit_payload_is_active_open_at, request_candidate_instant,
+};
 use axum::{
     body::{to_bytes, Body},
     http::{self, HeaderMap, HeaderName, HeaderValue},
     response::{IntoResponse, Response},
     Json,
 };
+use chrono::{DateTime, Utc};
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicU64, Ordering as AtomicOrdering};
@@ -132,8 +135,8 @@ struct ProviderQueryTestTraceUpdate<'a> {
     error_message: Option<&'a str>,
     status_code: Option<u16>,
     latency_ms: Option<u64>,
-    started_at_unix_ms: Option<u64>,
-    finished_at_unix_ms: Option<u64>,
+    started_at: Option<DateTime<Utc>>,
+    finished_at: Option<DateTime<Utc>>,
 }
 
 fn provider_query_test_candidate_trace_id(trace_id: &str, candidate_index: usize) -> String {
@@ -217,9 +220,9 @@ async fn provider_query_persist_test_candidate_trace(
             provider, candidate,
         )),
         required_capabilities: None,
-        created_at_unix_ms: Some(current_unix_ms()),
-        started_at_unix_ms: update.started_at_unix_ms,
-        finished_at_unix_ms: update.finished_at_unix_ms,
+        created_at: Some(request_candidate_instant(current_unix_ms())),
+        started_at: update.started_at,
+        finished_at: update.finished_at,
     };
 
     match state.upsert_request_candidate(record).await {
@@ -293,7 +296,7 @@ async fn provider_query_mark_unused_test_candidate_traces(
     candidates: &[ProviderQueryTestCandidate],
     first_unused_index: usize,
 ) {
-    let finished_at_unix_ms = current_unix_ms();
+    let finished_at = request_candidate_instant(current_unix_ms());
     for (candidate_index, candidate) in candidates.iter().enumerate().skip(first_unused_index) {
         provider_query_persist_test_candidate_trace(
             state,
@@ -303,7 +306,7 @@ async fn provider_query_mark_unused_test_candidate_traces(
             candidate_index,
             RequestCandidateStatus::Unused,
             ProviderQueryTestTraceUpdate {
-                finished_at_unix_ms: Some(finished_at_unix_ms),
+                finished_at: Some(finished_at),
                 ..ProviderQueryTestTraceUpdate::default()
             },
         )
@@ -326,7 +329,7 @@ async fn provider_query_mark_pending_test_candidate_trace(
         candidate_index,
         RequestCandidateStatus::Pending,
         ProviderQueryTestTraceUpdate {
-            started_at_unix_ms: Some(current_unix_ms()),
+            started_at: Some(request_candidate_instant(current_unix_ms())),
             ..ProviderQueryTestTraceUpdate::default()
         },
     )
@@ -359,7 +362,7 @@ async fn provider_query_finish_test_candidate_trace(
             error_message: projected_error_message.as_deref(),
             status_code: execution.status_code,
             latency_ms: execution.latency_ms,
-            finished_at_unix_ms: Some(current_unix_ms()),
+            finished_at: Some(request_candidate_instant(current_unix_ms())),
             ..ProviderQueryTestTraceUpdate::default()
         },
     )
@@ -1281,7 +1284,11 @@ fn provider_query_pool_catalog_key_context(
         ),
         health_score,
         latency_avg_ms,
-        catalog_lru_score: Some(key.last_used_at_unix_secs.unwrap_or(0) as f64),
+        catalog_lru_score: Some(
+            key.last_used_at
+                .and_then(|value| u64::try_from(value.timestamp()).ok())
+                .unwrap_or(0) as f64,
+        ),
     }
 }
 
@@ -3367,7 +3374,7 @@ async fn build_admin_provider_query_kiro_failover_response(
                     RequestCandidateStatus::Failed,
                     ProviderQueryTestTraceUpdate {
                         error_message: Some("model test execution failed"),
-                        finished_at_unix_ms: Some(current_unix_ms()),
+                        finished_at: Some(request_candidate_instant(current_unix_ms())),
                         ..ProviderQueryTestTraceUpdate::default()
                     },
                 )

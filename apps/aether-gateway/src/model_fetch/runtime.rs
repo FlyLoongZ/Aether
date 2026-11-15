@@ -213,7 +213,7 @@ fn sanitize_model_fetch_key(mut key: StoredProviderCatalogKey) -> StoredProvider
     key.internal_priority = 0;
     key.rate_multipliers = None;
     key.global_priority_by_format = None;
-    key.expires_at_unix_secs = None;
+    key.expires_at = None;
     key.cache_ttl_minutes = 0;
     key.max_probe_interval_minutes = 0;
     key.proxy = None;
@@ -223,11 +223,11 @@ fn sanitize_model_fetch_key(mut key: StoredProviderCatalogKey) -> StoredProvider
     key.learned_rpm_limit = None;
     key.concurrent_429_count = None;
     key.rpm_429_count = None;
-    key.last_429_at_unix_secs = None;
+    key.last_429_at = None;
     key.last_429_type = None;
     key.adjustment_history = None;
     key.utilization_samples = None;
-    key.last_probe_increase_at_unix_secs = None;
+    key.last_probe_increase_at = None;
     key.last_rpm_peak = None;
     key.request_count = None;
     key.total_tokens = 0;
@@ -235,10 +235,10 @@ fn sanitize_model_fetch_key(mut key: StoredProviderCatalogKey) -> StoredProvider
     key.success_count = None;
     key.error_count = None;
     key.total_response_time_ms = None;
-    key.last_used_at_unix_secs = None;
-    key.last_models_fetch_at_unix_secs = None;
+    key.last_used_at = None;
+    key.last_models_fetch_at = None;
     key.last_models_fetch_error = None;
-    key.oauth_invalid_at_unix_secs = None;
+    key.oauth_invalid_at = None;
     key.oauth_invalid_reason = None;
     key.status_snapshot = None;
     key
@@ -717,6 +717,13 @@ mod tests {
 
     use crate::provider_transport::LocalResolvedOAuthRequestAuth;
     use crate::GatewayError;
+    /// Widens an epoch-seconds test fixture value into the stored instant form.
+    fn test_instant(unix_secs: u64) -> Option<chrono::DateTime<chrono::Utc>> {
+        i64::try_from(unix_secs)
+            .ok()
+            .and_then(|secs| chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0))
+    }
+
     use aether_provider_transport::snapshot::{
         GatewayProviderTransportEndpoint, GatewayProviderTransportKey,
         GatewayProviderTransportProvider, GatewayProviderTransportSnapshot,
@@ -938,7 +945,7 @@ mod tests {
             allowed_models: Option<&Value>,
             last_models_fetch_at_unix_secs: Option<u64>,
             last_models_fetch_error: Option<&str>,
-            updated_at_unix_secs: Option<u64>,
+            updated_at: Option<u64>,
         ) -> Result<(), aether_contracts::ContractError> {
             let mut keys = self.keys.lock().expect("keys mutex");
             let Some(key) = keys.iter_mut().find(|item| item.id == key_id) else {
@@ -947,9 +954,9 @@ mod tests {
                 ));
             };
             key.allowed_models = allowed_models.cloned();
-            key.last_models_fetch_at_unix_secs = last_models_fetch_at_unix_secs;
+            key.last_models_fetch_at = last_models_fetch_at_unix_secs.and_then(test_instant);
             key.last_models_fetch_error = last_models_fetch_error.map(str::to_string);
-            key.updated_at_unix_secs = updated_at_unix_secs;
+            key.updated_at = updated_at.and_then(test_instant);
             Ok(())
         }
 
@@ -959,7 +966,7 @@ mod tests {
             allowed_models: Option<&Value>,
             last_models_fetch_at_unix_secs: u64,
             upstream_metadata_updates: &[ProviderCatalogUpstreamMetadataNamespaceUpdate],
-            updated_at_unix_secs: Option<u64>,
+            updated_at: Option<u64>,
         ) -> Result<(), aether_contracts::ContractError> {
             let mut keys = self.keys.lock().expect("keys mutex");
             let Some(key) = keys.iter_mut().find(|key| key.id == key_id) else {
@@ -968,7 +975,7 @@ mod tests {
                 ));
             };
             key.allowed_models = allowed_models.cloned();
-            key.last_models_fetch_at_unix_secs = Some(last_models_fetch_at_unix_secs);
+            key.last_models_fetch_at = test_instant(last_models_fetch_at_unix_secs);
             key.last_models_fetch_error = None;
             if !upstream_metadata_updates.is_empty() {
                 let metadata = key
@@ -980,7 +987,7 @@ mod tests {
                     metadata.insert(update.namespace.clone(), update.value.clone());
                 }
             }
-            key.updated_at_unix_secs = updated_at_unix_secs;
+            key.updated_at = updated_at.and_then(test_instant);
             drop(keys);
             self.upstream_metadata_updates
                 .lock()
@@ -990,7 +997,7 @@ mod tests {
                         key_id.to_string(),
                         update.namespace.clone(),
                         update.value.clone(),
-                        updated_at_unix_secs,
+                        updated_at,
                     )
                 }));
             Ok(())

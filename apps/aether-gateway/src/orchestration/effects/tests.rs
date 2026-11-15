@@ -16,6 +16,7 @@ use aether_data_memory::candidates::InMemoryRequestCandidateRepository;
 use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
 use aether_test_support::ManagedRedisServer;
 use aether_usage_runtime::GatewaySyncReportRequest;
+use chrono::{DateTime, Utc};
 use serde_json::{json, Value};
 
 use super::{
@@ -42,6 +43,15 @@ use aether_scheduler_core::{
     build_scheduler_affinity_cache_key_for_api_key_id_with_client_session_and_scope,
     ClientSessionAffinity, SchedulerAffinityScope, SchedulerAffinityTarget,
 };
+
+/// These fixtures spell request-candidate instants as epoch milliseconds.
+fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
+}
+
+fn ts_ms(ms: i64) -> DateTime<Utc> {
+    DateTime::<Utc>::from_timestamp_millis(ms).expect("test instant should be representable")
+}
 
 async fn start_managed_redis_or_skip() -> Option<ManagedRedisServer> {
     match ManagedRedisServer::start().await {
@@ -1685,7 +1695,7 @@ async fn oauth_invalidation_marks_claude_code_authentication_failures_only() {
         .into_iter()
         .next()
         .expect("stored key should exist");
-    assert!(unmarked.oauth_invalid_at_unix_secs.is_none());
+    assert!(unmarked.oauth_invalid_at.is_none());
 
     apply_local_execution_effect(
         &state,
@@ -1708,7 +1718,7 @@ async fn oauth_invalidation_marks_claude_code_authentication_failures_only() {
         .into_iter()
         .next()
         .expect("stored key should exist");
-    assert!(marked.oauth_invalid_at_unix_secs.is_some());
+    assert!(marked.oauth_invalid_at.is_some());
     assert_eq!(
         marked.oauth_invalid_reason.as_deref(),
         Some("[OAUTH_EXPIRED] invalid access token")
@@ -1742,7 +1752,7 @@ async fn oauth_invalidation_marks_claude_code_unauthorized_without_body() {
         .into_iter()
         .next()
         .expect("stored key should exist");
-    assert!(stored_key.oauth_invalid_at_unix_secs.is_some());
+    assert!(stored_key.oauth_invalid_at.is_some());
     assert_eq!(
         stored_key.oauth_invalid_reason.as_deref(),
         Some("[OAUTH_EXPIRED] OAuth access token was rejected")
@@ -1776,7 +1786,7 @@ async fn oauth_invalidation_marks_codex_key_expired() {
         .into_iter()
         .next()
         .expect("stored key should exist");
-    assert!(stored_key.oauth_invalid_at_unix_secs.is_some());
+    assert!(stored_key.oauth_invalid_at.is_some());
     assert_eq!(
         stored_key.oauth_invalid_reason.as_deref(),
         Some("[OAUTH_EXPIRED] Codex Token 已过期")
@@ -1795,7 +1805,7 @@ async fn oauth_invalidation_marks_codex_key_expired() {
 #[tokio::test]
 async fn oauth_success_clears_recoverable_codex_invalid_state() {
     let mut key = sample_codex_key();
-    key.oauth_invalid_at_unix_secs = Some(100);
+    key.oauth_invalid_at = Some(ts(100));
     key.oauth_invalid_reason = Some("[OAUTH_EXPIRED] session expired".to_string());
     key.upstream_metadata = Some(json!({
         "codex": {
@@ -1833,7 +1843,7 @@ async fn oauth_success_clears_recoverable_codex_invalid_state() {
         .into_iter()
         .next()
         .expect("stored key should exist");
-    assert_eq!(stored_key.oauth_invalid_at_unix_secs, None);
+    assert_eq!(stored_key.oauth_invalid_at, None);
     assert_eq!(stored_key.oauth_invalid_reason, None);
     assert_eq!(
         stored_key
@@ -1854,7 +1864,7 @@ async fn oauth_success_clears_recoverable_codex_invalid_state() {
 #[tokio::test]
 async fn same_millisecond_older_oauth_success_does_not_clear_newer_codex_invalidation() {
     let mut key = sample_codex_key();
-    key.oauth_invalid_at_unix_secs = Some(300);
+    key.oauth_invalid_at = Some(ts(300));
     key.oauth_invalid_reason = Some("[OAUTH_EXPIRED] session expired".to_string());
     key.upstream_metadata = Some(json!({
         "codex": {
@@ -1892,7 +1902,7 @@ async fn same_millisecond_older_oauth_success_does_not_clear_newer_codex_invalid
         .into_iter()
         .next()
         .expect("stored key should exist");
-    assert_eq!(stored_key.oauth_invalid_at_unix_secs, Some(300));
+    assert_eq!(stored_key.oauth_invalid_at, Some(ts(300)));
     assert_eq!(
         stored_key.oauth_invalid_reason.as_deref(),
         Some("[OAUTH_EXPIRED] session expired")
@@ -1909,7 +1919,7 @@ async fn same_millisecond_older_oauth_success_does_not_clear_newer_codex_invalid
 #[tokio::test]
 async fn oauth_success_preserves_codex_account_block() {
     let mut key = sample_codex_key();
-    key.oauth_invalid_at_unix_secs = Some(100);
+    key.oauth_invalid_at = Some(ts(100));
     key.oauth_invalid_reason = Some("[ACCOUNT_BLOCK] account deactivated".to_string());
     key.upstream_metadata = Some(json!({
         "codex": {
@@ -1945,7 +1955,7 @@ async fn oauth_success_preserves_codex_account_block() {
         .into_iter()
         .next()
         .expect("stored key should exist");
-    assert_eq!(stored_key.oauth_invalid_at_unix_secs, Some(100));
+    assert_eq!(stored_key.oauth_invalid_at, Some(ts(100)));
     assert_eq!(
         stored_key.oauth_invalid_reason.as_deref(),
         Some("[ACCOUNT_BLOCK] account deactivated")
@@ -1962,7 +1972,7 @@ async fn oauth_success_preserves_codex_account_block() {
 #[tokio::test]
 async fn oauth_success_does_not_clear_codex_invalid_state_for_replaced_bearer() {
     let mut key = sample_codex_key();
-    key.oauth_invalid_at_unix_secs = Some(100);
+    key.oauth_invalid_at = Some(ts(100));
     key.oauth_invalid_reason = Some("[OAUTH_EXPIRED] session expired".to_string());
     key.upstream_metadata = Some(json!({
         "codex": {
@@ -2002,7 +2012,7 @@ async fn oauth_success_does_not_clear_codex_invalid_state_for_replaced_bearer() 
         .into_iter()
         .next()
         .expect("stored key should exist");
-    assert_eq!(stored_key.oauth_invalid_at_unix_secs, Some(100));
+    assert_eq!(stored_key.oauth_invalid_at, Some(ts(100)));
     assert_eq!(
         stored_key.oauth_invalid_reason.as_deref(),
         Some("[OAUTH_EXPIRED] session expired")
@@ -2017,7 +2027,7 @@ async fn oauth_success_does_not_clear_codex_invalid_state_for_replaced_bearer() 
 #[tokio::test]
 async fn oauth_success_effect_ignores_non_success_status() {
     let mut key = sample_codex_key();
-    key.oauth_invalid_at_unix_secs = Some(100);
+    key.oauth_invalid_at = Some(ts(100));
     key.oauth_invalid_reason = Some("[OAUTH_EXPIRED] session expired".to_string());
     key.upstream_metadata = Some(json!({
         "codex": {
@@ -2053,7 +2063,7 @@ async fn oauth_success_effect_ignores_non_success_status() {
         .into_iter()
         .next()
         .expect("stored key should exist");
-    assert_eq!(stored_key.oauth_invalid_at_unix_secs, Some(100));
+    assert_eq!(stored_key.oauth_invalid_at, Some(ts(100)));
     assert_eq!(
         stored_key.oauth_invalid_reason.as_deref(),
         Some("[OAUTH_EXPIRED] session expired")
@@ -2090,7 +2100,7 @@ async fn oauth_invalidation_marks_generic_codex_403_as_token_invalid() {
         .into_iter()
         .next()
         .expect("stored key should exist");
-    assert!(stored_key.oauth_invalid_at_unix_secs.is_some());
+    assert!(stored_key.oauth_invalid_at.is_some());
     assert_eq!(
         stored_key.oauth_invalid_reason.as_deref(),
         Some("[OAUTH_EXPIRED] Codex Token 已失效 (403)")
@@ -2133,7 +2143,7 @@ async fn oauth_invalidation_marks_codex_inactive_pat_owner_403_as_token_invalid(
         .into_iter()
         .next()
         .expect("stored key should exist");
-    assert!(stored_key.oauth_invalid_at_unix_secs.is_some());
+    assert!(stored_key.oauth_invalid_at.is_some());
     assert_eq!(
         stored_key.oauth_invalid_reason.as_deref(),
         Some("[OAUTH_EXPIRED] Codex Token 已失效")
@@ -2269,7 +2279,7 @@ async fn oauth_invalidation_does_not_mutate_replacement_after_agent_request() {
         .into_iter()
         .next()
         .expect("replacement OAuth key should not be removed");
-    assert_eq!(stored_key.oauth_invalid_at_unix_secs, None);
+    assert_eq!(stored_key.oauth_invalid_at, None);
     assert_eq!(stored_key.oauth_invalid_reason, None);
 }
 
@@ -2307,7 +2317,7 @@ async fn oauth_invalidation_does_not_mutate_agent_replacement_after_bearer_reque
         .into_iter()
         .next()
         .expect("Agent Identity replacement should not be removed");
-    assert_eq!(stored_key.oauth_invalid_at_unix_secs, None);
+    assert_eq!(stored_key.oauth_invalid_at, None);
     assert_eq!(stored_key.oauth_invalid_reason, None);
 }
 
@@ -2347,7 +2357,7 @@ async fn oauth_invalidation_rejects_stale_codex_credential_generation() {
         .into_iter()
         .next()
         .expect("stored key should exist");
-    assert_eq!(stored_key.oauth_invalid_at_unix_secs, None);
+    assert_eq!(stored_key.oauth_invalid_at, None);
     assert_eq!(stored_key.oauth_invalid_reason, None);
     assert!(stored_key
         .upstream_metadata
@@ -2444,7 +2454,7 @@ async fn delayed_codex_quota_report_does_not_clear_newer_oauth_invalidation() {
         stored_key.oauth_invalid_reason.as_deref(),
         Some("[OAUTH_EXPIRED] Codex Token 已过期")
     );
-    assert!(stored_key.oauth_invalid_at_unix_secs.is_some());
+    assert!(stored_key.oauth_invalid_at.is_some());
     assert_eq!(
         stored_key
             .upstream_metadata
@@ -2930,7 +2940,7 @@ async fn health_success_projection_is_rate_limited_until_failure_resets_gate() {
         .into_iter()
         .next()
         .expect("stored key should exist")
-        .updated_at_unix_secs;
+        .updated_at;
 
     apply_local_execution_effect(
         &state,
@@ -2948,7 +2958,7 @@ async fn health_success_projection_is_rate_limited_until_failure_resets_gate() {
         .into_iter()
         .next()
         .expect("stored key should exist")
-        .updated_at_unix_secs;
+        .updated_at;
     assert_eq!(second_updated_at, first_updated_at);
 
     apply_local_execution_effect(
@@ -3072,7 +3082,7 @@ async fn adaptive_rate_limit_effect_updates_adaptive_key_observation() {
         .expect("stored key should exist");
     assert_eq!(stored_key.rpm_429_count, Some(2));
     assert_eq!(stored_key.last_429_type.as_deref(), Some("rpm"));
-    assert!(stored_key.last_429_at_unix_secs.is_some());
+    assert!(stored_key.last_429_at.is_some());
     assert_eq!(
         stored_key
             .status_snapshot
@@ -3183,7 +3193,7 @@ async fn adaptive_rate_limit_effect_ignores_fixed_limit_key() {
         .next()
         .expect("stored key should exist");
     assert_eq!(stored_key.rpm_429_count, None);
-    assert_eq!(stored_key.last_429_at_unix_secs, None);
+    assert_eq!(stored_key.last_429_at, None);
     assert_eq!(stored_key.last_429_type, None);
 }
 
@@ -3227,7 +3237,7 @@ async fn adaptive_success_effect_expands_limit_from_recent_rpm_usage() {
     let mut key = sample_adaptive_key();
     key.learned_rpm_limit = Some(20);
     key.last_rpm_peak = Some(25);
-    key.last_429_at_unix_secs = Some(now_unix_secs.saturating_sub(600));
+    key.last_429_at = Some(ts(now_unix_secs.saturating_sub(600) as i64));
     key.adjustment_history = Some(json!([
         {
             "timestamp": "2026-04-19T00:00:00Z",
@@ -3267,16 +3277,9 @@ async fn adaptive_success_effect_expands_limit_from_recent_rpm_usage() {
             Some(19),
             None,
             None,
-            i64::try_from(now_unix_secs.saturating_sub(30) * 1000)
-                .expect("candidate created_at should fit i64"),
-            Some(
-                i64::try_from(now_unix_secs.saturating_sub(30) * 1000)
-                    .expect("candidate started_at should fit i64"),
-            ),
-            Some(
-                i64::try_from(now_unix_secs.saturating_sub(29) * 1000)
-                    .expect("candidate finished_at should fit i64"),
-            ),
+            ts_ms((now_unix_secs.saturating_sub(30) as i64) * 1000),
+            Some(ts_ms((now_unix_secs.saturating_sub(30) as i64) * 1000)),
+            Some(ts_ms((now_unix_secs.saturating_sub(29) as i64) * 1000)),
         )
         .expect("request candidate should build")],
     );

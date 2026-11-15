@@ -1,6 +1,6 @@
 use crate::handlers::admin::request::AdminAppState;
-use crate::handlers::admin::shared::unix_secs_to_rfc3339;
 use aether_admin::provider::redaction::admin_secret_safe_url;
+use aether_contracts::rfc3339_utc_opt;
 use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogEndpoint;
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
@@ -94,8 +94,8 @@ pub(crate) async fn build_admin_providers_payload(
                     "api_key": has_any_key_by_provider.contains(&provider_id).then_some("***"),
                     "priority": provider.provider_priority,
                     "is_active": provider.is_active,
-                    "created_at": provider.created_at_unix_ms.and_then(unix_secs_to_rfc3339),
-                    "updated_at": provider.updated_at_unix_secs.and_then(unix_secs_to_rfc3339),
+                    "created_at": rfc3339_utc_opt(provider.created_at),
+                    "updated_at": rfc3339_utc_opt(provider.updated_at),
                 })
             })
             .collect(),

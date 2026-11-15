@@ -9,6 +9,7 @@ use axum::{
     response::{IntoResponse, Response},
     Json,
 };
+use chrono::{DateTime, Utc};
 use serde_json::{json, Value};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -71,7 +72,7 @@ pub(super) async fn maybe_handle(
         .update_provider_catalog_key_status_snapshot(&ProviderCatalogKeyStatusSnapshotUpdate {
             key_id: key.id.clone(),
             status_snapshot_patch: json!({"quota":quota}),
-            updated_at_unix_secs: Some(now_unix_secs),
+            updated_at: Some(now_instant(now_unix_secs)),
         })
         .await?
     {
@@ -86,6 +87,14 @@ pub(super) async fn maybe_handle(
         }))
         .into_response(),
     ))
+}
+
+/// The instant form of the caller's injected `now`.
+fn now_instant(now_unix_secs: u64) -> DateTime<Utc> {
+    i64::try_from(now_unix_secs)
+        .ok()
+        .and_then(|secs| DateTime::<Utc>::from_timestamp(secs, 0))
+        .unwrap_or_else(Utc::now)
 }
 
 fn current_unix_secs() -> u64 {

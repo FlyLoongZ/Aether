@@ -273,11 +273,7 @@ async fn provider_query_sort_antigravity_keys(
 ) -> Result<Vec<StoredProviderCatalogKey>, GatewayError> {
     let mut ranked = Vec::new();
     for key in keys {
-        let availability = if key.oauth_invalid_at_unix_secs.is_some() {
-            0
-        } else {
-            1
-        };
+        let availability = if key.oauth_invalid_at.is_some() { 0 } else { 1 };
         let tier_weight = if let Some(endpoint) = selected_models_fetch_endpoints(endpoints, &key)
             .into_iter()
             .next()

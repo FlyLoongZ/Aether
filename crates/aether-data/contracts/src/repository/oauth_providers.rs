@@ -1,4 +1,5 @@
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 use std::net::IpAddr;
 use url::{Host, Url};
 
@@ -223,8 +224,8 @@ pub struct StoredOAuthProviderConfig {
     pub extra_config: Option<serde_json::Value>,
     pub icon_url: Option<String>,
     pub is_enabled: bool,
-    pub created_at_unix_ms: Option<u64>,
-    pub updated_at_unix_secs: Option<u64>,
+    pub created_at: Option<DateTime<Utc>>,
+    pub updated_at: Option<DateTime<Utc>>,
 }
 
 impl std::fmt::Debug for StoredOAuthProviderConfig {
@@ -266,8 +267,8 @@ impl std::fmt::Debug for StoredOAuthProviderConfig {
             )
             .field("icon_url", &self.icon_url)
             .field("is_enabled", &self.is_enabled)
-            .field("created_at_unix_ms", &self.created_at_unix_ms)
-            .field("updated_at_unix_secs", &self.updated_at_unix_secs)
+            .field("created_at", &self.created_at)
+            .field("updated_at", &self.updated_at)
             .finish()
     }
 }
@@ -321,8 +322,8 @@ impl StoredOAuthProviderConfig {
             extra_config: None,
             icon_url: None,
             is_enabled: false,
-            created_at_unix_ms: None,
-            updated_at_unix_secs: None,
+            created_at: None,
+            updated_at: None,
         })
     }
 
@@ -353,11 +354,11 @@ impl StoredOAuthProviderConfig {
 
     pub fn with_timestamps(
         mut self,
-        created_at_unix_ms: Option<u64>,
-        updated_at_unix_secs: Option<u64>,
+        created_at: Option<DateTime<Utc>>,
+        updated_at: Option<DateTime<Utc>>,
     ) -> Self {
-        self.created_at_unix_ms = created_at_unix_ms;
-        self.updated_at_unix_secs = updated_at_unix_secs;
+        self.created_at = created_at;
+        self.updated_at = updated_at;
         self
     }
 }

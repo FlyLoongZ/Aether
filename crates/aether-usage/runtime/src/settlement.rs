@@ -11,9 +11,19 @@ use aether_data_contracts::repository::usage::{
 };
 use aether_data_contracts::{DataLayerError, DataLayerError::InvalidInput};
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 
 use crate::event::{UsageEvent, UsageEventType};
 use crate::keyed_lock::KeyedAsyncLockPool;
+
+/// The event carries its instant as an epoch-millisecond integer (the wire format), so it is
+/// converted once here instead of being divided down to whole seconds at every call site.
+fn instant_from_unix_millis(ms: u64) -> DateTime<Utc> {
+    i64::try_from(ms)
+        .ok()
+        .and_then(DateTime::<Utc>::from_timestamp_millis)
+        .unwrap_or(DateTime::<Utc>::UNIX_EPOCH)
+}
 
 #[async_trait]
 pub trait UsageSettlementWriter: Send + Sync {
@@ -107,7 +117,9 @@ where
         reservation_token: reservation_token.to_string(),
         actual_cost_units,
         terminal_state,
-        finalized_at_unix_secs: event.timestamp_ms / 1_000,
+        // The event timestamp is the authoritative reservation instant; it is already the unit
+        // the column stores, so nothing is narrowed on the way in.
+        finalized_at: instant_from_unix_millis(event.timestamp_ms),
     };
     let stored = writer.reconcile_usage_policy_cost(input.clone()).await?;
     // A successful call alone is insufficient: None or a different existing terminal
@@ -118,7 +130,7 @@ where
             && stored.reservation_token == input.reservation_token
             && stored.actual_cost_units == Some(input.actual_cost_units)
             && stored.state == input.terminal_state
-            && stored.finalized_at_unix_secs == Some(input.finalized_at_unix_secs)
+            && stored.finalized_at == Some(input.finalized_at)
     });
     Ok(matches.then_some(ReconciledUsagePolicyCost(input)))
 }
@@ -184,9 +196,7 @@ where
         None => finite_cost(usage.actual_total_cost_usd)?.max(0.0),
     };
 
-    let finalized_at_unix_secs = usage
-        .finalized_at_unix_secs
-        .or(Some(usage.updated_at_unix_secs));
+    let finalized_at = usage.finalized_at.unwrap_or(usage.updated_at);
     let settlement_key = usage_settlement_lock_key_for_usage(usage);
     let settlement_lock = usage_settlement_lock(&settlement_key);
     let _guard = settlement_lock.lock().await;
@@ -223,8 +233,9 @@ where
                 reservation_token: reservation_token.to_string(),
                 actual_cost_units,
                 terminal_state,
-                finalized_at_unix_secs: finalized_at_unix_secs
-                    .unwrap_or(usage.updated_at_unix_secs),
+                // `finalized_at` is the usage row's own instant; it is already the type the
+                // reservation stores, so there is nothing to narrow here any more.
+                finalized_at,
             };
             if !reconciled
                 .as_ref()
@@ -252,7 +263,7 @@ where
         total_cost_usd: finite_cost(usage.total_cost_usd)?,
         actual_total_cost_usd: finite_cost(usage.actual_total_cost_usd)?,
         billing_cost_usd: Some(billing_cost_usd),
-        finalized_at_unix_secs,
+        finalized_at: Some(finalized_at),
     };
     let _ = writer.settle_usage(input).await?;
     Ok(())
@@ -352,6 +363,11 @@ fn finite_cost(value: f64) -> Result<f64, DataLayerError> {
 
 #[cfg(test)]
 mod tests {
+
+    fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+        chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
+    }
+
     mod reconciliation_reuse {
         include!("settlement_reuse_tests.rs");
     }
@@ -480,8 +496,8 @@ mod tests {
             None,
             "completed".to_string(),
             "pending".to_string(),
-            100,
-            200,
+            ts(100),
+            ts(200),
             None,
         )
         .expect("usage should build");
@@ -508,7 +524,7 @@ mod tests {
         assert_eq!(inputs[0].request_id, "req-1");
         assert_eq!(inputs[0].status, "completed");
         assert_eq!(inputs[0].billing_status, "pending");
-        assert_eq!(inputs[0].finalized_at_unix_secs, Some(200));
+        assert_eq!(inputs[0].finalized_at, Some(ts(200)));
         assert_eq!(inputs[0].total_cost_usd, 1.25);
         assert_eq!(inputs[0].actual_total_cost_usd, 0.75);
         assert!(!inputs[0].api_key_is_standalone);

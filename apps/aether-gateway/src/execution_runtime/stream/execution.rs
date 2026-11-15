@@ -19,7 +19,8 @@ use aether_data_contracts::repository::candidates::{
 };
 use aether_data_contracts::repository::usage::UsageBodyCaptureState;
 use aether_scheduler_core::{
-    parse_request_candidate_report_context, SchedulerRequestCandidateStatusUpdate,
+    parse_request_candidate_report_context, request_candidate_instant,
+    SchedulerRequestCandidateStatusUpdate,
 };
 #[cfg(test)]
 use aether_usage_runtime::DEFAULT_USAGE_RESPONSE_BODY_CAPTURE_LIMIT_BYTES;
@@ -597,8 +598,8 @@ async fn record_stream_admission_timeout_candidate_failure(
             error_type: Some(error_type.to_string()),
             error_message: Some(error_message.clone()),
             latency_ms: Some(latency_ms),
-            started_at_unix_ms: Some(candidate_started_unix_ms),
-            finished_at_unix_ms: Some(terminal_unix_ms),
+            started_at: Some(request_candidate_instant(candidate_started_unix_ms)),
+            finished_at: Some(request_candidate_instant(terminal_unix_ms)),
         },
     )
     .await;
@@ -2151,8 +2152,8 @@ impl DirectPassthroughFinalizerCore {
                     error_type: None,
                     error_message: None,
                     latency_ms: None,
-                    started_at_unix_ms: Some(self.candidate_started_unix_secs),
-                    finished_at_unix_ms: None,
+                    started_at: Some(request_candidate_instant(self.candidate_started_unix_secs)),
+                    finished_at: None,
                 },
             );
         }
@@ -2323,8 +2324,10 @@ impl DirectPassthroughFinalizerCore {
                         .telemetry
                         .as_ref()
                         .and_then(|value| value.elapsed_ms),
-                    started_at_unix_ms: Some(candidate_started_unix_secs),
-                    finished_at_unix_ms: Some(current_request_candidate_unix_ms()),
+                    started_at: Some(request_candidate_instant(candidate_started_unix_secs)),
+                    finished_at: Some(request_candidate_instant(
+                        current_request_candidate_unix_ms(),
+                    )),
                 },
             )
             .await;
@@ -2474,8 +2477,10 @@ impl DirectPassthroughFinalizerCore {
                     .telemetry
                     .as_ref()
                     .and_then(|value| value.elapsed_ms),
-                started_at_unix_ms: Some(candidate_started_unix_secs),
-                finished_at_unix_ms: Some(current_request_candidate_unix_ms()),
+                started_at: Some(request_candidate_instant(candidate_started_unix_secs)),
+                finished_at: Some(request_candidate_instant(
+                    current_request_candidate_unix_ms(),
+                )),
             },
         )
         .await;
@@ -3239,8 +3244,12 @@ async fn execute_execution_runtime_stream_inner(
                                 "provider key concurrency limit reached: {limit}"
                             )),
                             latency_ms: Some(0),
-                            started_at_unix_ms: Some(candidate_started_unix_secs),
-                            finished_at_unix_ms: Some(candidate_started_unix_secs),
+                            started_at: Some(request_candidate_instant(
+                                candidate_started_unix_secs,
+                            )),
+                            finished_at: Some(request_candidate_instant(
+                                candidate_started_unix_secs,
+                            )),
                         },
                     )
                     .await;
@@ -3272,8 +3281,8 @@ async fn execute_execution_runtime_stream_inner(
                 error_type: None,
                 error_message: None,
                 latency_ms: None,
-                started_at_unix_ms: Some(candidate_started_unix_secs),
-                finished_at_unix_ms: None,
+                started_at: Some(request_candidate_instant(candidate_started_unix_secs)),
+                finished_at: None,
             },
         )
         .await;
@@ -3352,8 +3361,8 @@ async fn execute_execution_runtime_stream_inner(
                     error_type: Some("kiro_web_search_mcp_unavailable".to_string()),
                     error_message: Some(transport_error_message.clone()),
                     latency_ms: Some(stream_elapsed_ms_since(stream_started_at)),
-                    started_at_unix_ms: Some(candidate_started_unix_secs),
-                    finished_at_unix_ms: Some(terminal_unix_secs),
+                    started_at: Some(request_candidate_instant(candidate_started_unix_secs)),
+                    finished_at: Some(request_candidate_instant(terminal_unix_secs)),
                 },
             )
             .await;
@@ -3426,8 +3435,8 @@ async fn execute_execution_runtime_stream_inner(
                         error_type: Some("execution_runtime_unavailable".to_string()),
                         error_message: Some(transport_error_message.clone()),
                         latency_ms: Some(stream_elapsed_ms_since(stream_started_at)),
-                        started_at_unix_ms: Some(candidate_started_unix_secs),
-                        finished_at_unix_ms: Some(terminal_unix_secs),
+                        started_at: Some(request_candidate_instant(candidate_started_unix_secs)),
+                        finished_at: Some(request_candidate_instant(terminal_unix_secs)),
                     },
                 )
                 .await;
@@ -3566,8 +3575,10 @@ async fn execute_execution_runtime_stream_inner(
                             error_type: Some("execution_runtime_unavailable".to_string()),
                             error_message: Some(transport_error_message.clone()),
                             latency_ms: Some(stream_elapsed_ms_since(stream_started_at)),
-                            started_at_unix_ms: Some(candidate_started_unix_secs),
-                            finished_at_unix_ms: Some(terminal_unix_secs),
+                            started_at: Some(request_candidate_instant(
+                                candidate_started_unix_secs,
+                            )),
+                            finished_at: Some(request_candidate_instant(terminal_unix_secs)),
                         },
                     )
                     .await;
@@ -3689,8 +3700,8 @@ async fn execute_execution_runtime_stream_inner(
                         error_type: Some("execution_runtime_unavailable".to_string()),
                         error_message: Some(transport_error_message.clone()),
                         latency_ms: Some(stream_elapsed_ms_since(stream_started_at)),
-                        started_at_unix_ms: Some(candidate_started_unix_secs),
-                        finished_at_unix_ms: Some(terminal_unix_secs),
+                        started_at: Some(request_candidate_instant(candidate_started_unix_secs)),
+                        finished_at: Some(request_candidate_instant(terminal_unix_secs)),
                     },
                 )
                 .await;
@@ -3727,8 +3738,8 @@ async fn execute_execution_runtime_stream_inner(
                         response.status()
                     )),
                     latency_ms: None,
-                    started_at_unix_ms: Some(candidate_started_unix_secs),
-                    finished_at_unix_ms: Some(terminal_unix_secs),
+                    started_at: Some(request_candidate_instant(candidate_started_unix_secs)),
+                    finished_at: Some(request_candidate_instant(terminal_unix_secs)),
                 },
             )
             .await;
@@ -4882,8 +4893,8 @@ async fn record_prefetch_success_failover(
             error_type: Some("success_failover_pattern".to_string()),
             error_message: Some("HTTP 200 response matched a precommit failover rule".to_string()),
             latency_ms: Some(elapsed_ms),
-            started_at_unix_ms: None,
-            finished_at_unix_ms: Some(finished_at),
+            started_at: None,
+            finished_at: Some(request_candidate_instant(finished_at)),
         },
     )
     .await;
@@ -5081,8 +5092,8 @@ async fn execute_stream_from_frame_stream_with_retry_scope(
                             .to_string(),
                     ),
                     latency_ms: None,
-                    started_at_unix_ms: Some(candidate_started_unix_secs),
-                    finished_at_unix_ms: Some(terminal_unix_secs),
+                    started_at: Some(request_candidate_instant(candidate_started_unix_secs)),
+                    finished_at: Some(request_candidate_instant(terminal_unix_secs)),
                 },
             )
             .await;
@@ -5296,8 +5307,8 @@ async fn execute_stream_from_frame_stream_with_retry_scope(
                         "execution runtime stream returned retryable status {status_code}"
                     )),
                     latency_ms: None,
-                    started_at_unix_ms: Some(candidate_started_unix_secs),
-                    finished_at_unix_ms: Some(terminal_unix_secs),
+                    started_at: Some(request_candidate_instant(candidate_started_unix_secs)),
+                    finished_at: Some(request_candidate_instant(terminal_unix_secs)),
                 },
             )
             .await;
@@ -5348,8 +5359,8 @@ async fn execute_stream_from_frame_stream_with_retry_scope(
                         "stream decision fell back to control after status {status_code}"
                     )),
                     latency_ms: None,
-                    started_at_unix_ms: Some(candidate_started_unix_secs),
-                    finished_at_unix_ms: Some(terminal_unix_secs),
+                    started_at: Some(request_candidate_instant(candidate_started_unix_secs)),
+                    finished_at: Some(request_candidate_instant(terminal_unix_secs)),
                 },
             )
             .await;
@@ -5425,8 +5436,8 @@ async fn execute_stream_from_frame_stream_with_retry_scope(
                     "execution runtime stream returned non-success status {status_code}"
                 )),
                 latency_ms: None,
-                started_at_unix_ms: Some(candidate_started_unix_secs),
-                finished_at_unix_ms: Some(terminal_unix_secs),
+                started_at: Some(request_candidate_instant(candidate_started_unix_secs)),
+                finished_at: Some(request_candidate_instant(terminal_unix_secs)),
             },
         )
         .await;
@@ -6256,8 +6267,8 @@ async fn execute_stream_from_frame_stream_with_retry_scope(
                 error_type: None,
                 error_message: None,
                 latency_ms,
-                started_at_unix_ms: Some(candidate_started_unix_secs),
-                finished_at_unix_ms: None,
+                started_at: Some(request_candidate_instant(candidate_started_unix_secs)),
+                finished_at: None,
             },
         )
         .await;
@@ -7216,8 +7227,12 @@ async fn execute_stream_from_frame_stream_with_retry_scope(
                         .telemetry
                         .as_ref()
                         .and_then(|value| value.elapsed_ms),
-                    started_at_unix_ms: Some(candidate_started_unix_secs_for_report),
-                    finished_at_unix_ms: Some(current_request_candidate_unix_ms()),
+                    started_at: Some(request_candidate_instant(
+                        candidate_started_unix_secs_for_report,
+                    )),
+                    finished_at: Some(request_candidate_instant(
+                        current_request_candidate_unix_ms(),
+                    )),
                 },
             )
             .await;
@@ -7403,8 +7418,12 @@ async fn execute_stream_from_frame_stream_with_retry_scope(
                     .telemetry
                     .as_ref()
                     .and_then(|value| value.elapsed_ms),
-                started_at_unix_ms: Some(candidate_started_unix_secs_for_report),
-                finished_at_unix_ms: Some(current_request_candidate_unix_ms()),
+                started_at: Some(request_candidate_instant(
+                    candidate_started_unix_secs_for_report,
+                )),
+                finished_at: Some(request_candidate_instant(
+                    current_request_candidate_unix_ms(),
+                )),
             },
         )
         .await;

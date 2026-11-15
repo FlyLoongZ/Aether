@@ -35,14 +35,20 @@ mod tests {
         derive_request_candidate_final_status, RequestCandidateStatus, StoredRequestCandidate,
     };
     use aether_data_memory::candidates::InMemoryRequestCandidateRepository;
+    use chrono::{DateTime, Utc};
     use std::sync::Arc;
+
+    /// These fixtures spell request-candidate start/created instants in epoch seconds.
+    fn ts(secs: i64) -> DateTime<Utc> {
+        DateTime::<Utc>::from_timestamp(secs, 0).expect("test instant should be representable")
+    }
 
     fn sample_candidate(
         id: &str,
         request_id: &str,
         candidate_index: i32,
         status: RequestCandidateStatus,
-        started_at_unix_ms: Option<i64>,
+        started_at_secs: Option<i64>,
         latency_ms: Option<i32>,
         status_code: Option<i32>,
     ) -> StoredRequestCandidate {
@@ -68,9 +74,9 @@ mod tests {
             Some(1),
             None,
             None,
-            (100 + i64::from(candidate_index)) * 1_000,
-            started_at_unix_ms.map(|v| v * 1_000),
-            started_at_unix_ms.map(|value| (value + 1) * 1_000),
+            ts(100 + i64::from(candidate_index)),
+            started_at_secs.map(ts),
+            started_at_secs.map(|secs| ts(secs + 1)),
         )
         .expect("candidate should build")
     }

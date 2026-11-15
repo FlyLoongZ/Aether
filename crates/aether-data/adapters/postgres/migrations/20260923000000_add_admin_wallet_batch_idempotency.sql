@@ -6,7 +6,7 @@ CREATE TABLE IF NOT EXISTS public.admin_user_wallet_balance_batches (
     missing_user_ids jsonb NOT NULL,
     warnings jsonb NOT NULL,
     user_outcomes jsonb NOT NULL,
-    created_at_unix_secs bigint NOT NULL,
-    updated_at_unix_secs bigint NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    updated_at timestamp with time zone NOT NULL,
     CONSTRAINT admin_user_wallet_balance_batches_pkey PRIMARY KEY (admin_user_id, idempotency_key)
 );

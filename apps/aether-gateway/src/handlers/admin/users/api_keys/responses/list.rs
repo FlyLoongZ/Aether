@@ -1,5 +1,5 @@
 use super::super::super::build_admin_users_bad_request_response;
-use super::super::helpers::{format_optional_unix_secs_iso8601, masked_user_api_key_display};
+use super::super::helpers::{format_optional_instant_rfc3339, masked_user_api_key_display};
 use super::super::paths::admin_user_id_from_api_keys_path;
 
 use crate::handlers::admin::request::{AdminAppState, AdminRequestContext};
@@ -65,9 +65,9 @@ pub(crate) async fn build_admin_list_user_api_keys_response(
                 "concurrent_limit": record.concurrent_limit,
                 "feature_settings": record.feature_settings,
                 "ip_rules": record.ip_rules,
-                "expires_at": format_optional_unix_secs_iso8601(record.expires_at_unix_secs),
-                "last_used_at": format_optional_unix_secs_iso8601(record.last_used_at_unix_secs),
-                "created_at": format_optional_unix_secs_iso8601(record.created_at_unix_secs),
+                "expires_at": format_optional_instant_rfc3339(record.expires_at),
+                "last_used_at": format_optional_instant_rfc3339(record.last_used_at),
+                "created_at": format_optional_instant_rfc3339(record.created_at),
             })
         })
         .collect::<Vec<_>>();

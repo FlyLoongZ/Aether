@@ -1,3 +1,4 @@
+use aether_contracts::rfc3339_utc;
 use axum::{
     body::Body,
     http,
@@ -40,11 +41,11 @@ pub(super) async fn handle_user_rate_limit_status(
         }
     };
     let bucket = limiter.current_bucket(now_unix_secs);
-    let reset_time = (now
-        + chrono::Duration::seconds(
+    let reset_time = rfc3339_utc(
+        now + chrono::Duration::seconds(
             i64::try_from(limiter.retry_after(now_unix_secs)).unwrap_or(0),
-        ))
-    .to_rfc3339();
+        ),
+    );
     let window = format!("{}s", limiter.config().bucket_seconds());
 
     let export_records = match state

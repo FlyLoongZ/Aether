@@ -11,7 +11,8 @@ use aether_scheduler_core::{
     candidate_runtime_skip_reason_with_state, effective_provider_key_rpm_limit,
     CandidateRuntimeSelectabilityInput,
 };
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use chrono::{DateTime, Utc};
+use std::time::Duration;
 use tokio::time::Instant;
 
 use crate::data::auth::GatewayAuthApiKeySnapshot;
@@ -492,17 +493,16 @@ fn oauth_invalid_reason_has_tag(reason: &str, tag: &str) -> bool {
 }
 
 fn oauth_access_token_expired(key: &StoredProviderCatalogKey, now_unix_secs: u64) -> bool {
-    let now_unix_secs = if now_unix_secs == 0 {
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .ok()
-            .map(|duration| duration.as_secs())
-            .unwrap_or(0)
+    let now = if now_unix_secs == 0 {
+        Utc::now()
     } else {
-        now_unix_secs
+        i64::try_from(now_unix_secs)
+            .ok()
+            .and_then(|secs| DateTime::<Utc>::from_timestamp(secs, 0))
+            .unwrap_or_else(Utc::now)
     };
-    key.expires_at_unix_secs
-        .is_none_or(|expires_at| expires_at == 0 || expires_at <= now_unix_secs)
+    key.expires_at
+        .is_none_or(|expires_at| expires_at == DateTime::<Utc>::UNIX_EPOCH || expires_at <= now)
 }
 
 fn oauth_account_state_code_is_hard_block(code: &str) -> bool {

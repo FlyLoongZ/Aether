@@ -1,4 +1,5 @@
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 use futures_util::{stream::TryStream, TryStreamExt};
 use serde_json::Value;
 use sqlx::{postgres::PgRow, PgPool, Postgres, QueryBuilder, Row};
@@ -117,8 +118,8 @@ SELECT
   m.is_active,
   COALESCE(m.is_available, TRUE) AS is_available,
   m.config,
-  EXTRACT(EPOCH FROM m.created_at)::bigint AS created_at_unix_ms,
-  EXTRACT(EPOCH FROM m.updated_at)::bigint AS updated_at_unix_secs,
+  m.created_at,
+  m.updated_at,
   gm.name AS global_model_name,
   gm.display_name AS global_model_display_name,
   CAST(gm.default_price_per_request AS DOUBLE PRECISION) AS global_model_default_price_per_request,
@@ -142,8 +143,8 @@ SELECT
   COALESCE(gm_stats.provider_count, 0) AS provider_count,
   COALESCE(gm_stats.active_provider_count, 0) AS active_provider_count,
   COALESCE(gm.usage_count, 0)::bigint AS usage_count,
-  EXTRACT(EPOCH FROM gm.created_at)::bigint AS created_at_unix_ms,
-  EXTRACT(EPOCH FROM gm.updated_at)::bigint AS updated_at_unix_secs
+  gm.created_at,
+  gm.updated_at
 FROM global_models gm
 LEFT JOIN (
   SELECT
@@ -322,8 +323,8 @@ SELECT
   m.is_active,
   COALESCE(m.is_available, TRUE) AS is_available,
   m.config,
-  EXTRACT(EPOCH FROM m.created_at)::bigint AS created_at_unix_ms,
-  EXTRACT(EPOCH FROM m.updated_at)::bigint AS updated_at_unix_secs,
+  m.created_at,
+  m.updated_at,
   gm.name AS global_model_name,
   gm.display_name AS global_model_display_name,
   CAST(gm.default_price_per_request AS DOUBLE PRECISION) AS global_model_default_price_per_request,
@@ -369,8 +370,8 @@ SELECT
   m.is_active,
   COALESCE(m.is_available, TRUE) AS is_available,
   m.config,
-  EXTRACT(EPOCH FROM m.created_at)::bigint AS created_at_unix_ms,
-  EXTRACT(EPOCH FROM m.updated_at)::bigint AS updated_at_unix_secs,
+  m.created_at,
+  m.updated_at,
   gm.name AS global_model_name,
   gm.display_name AS global_model_display_name,
   CAST(gm.default_price_per_request AS DOUBLE PRECISION) AS global_model_default_price_per_request,
@@ -410,8 +411,8 @@ SELECT
   COALESCE(gm_stats.provider_count, 0) AS provider_count,
   COALESCE(gm_stats.active_provider_count, 0) AS active_provider_count,
   COALESCE(gm.usage_count, 0)::bigint AS usage_count,
-  EXTRACT(EPOCH FROM gm.created_at)::bigint AS created_at_unix_ms,
-  EXTRACT(EPOCH FROM gm.updated_at)::bigint AS updated_at_unix_secs
+  gm.created_at,
+  gm.updated_at
 FROM global_models gm
 LEFT JOIN (
   SELECT
@@ -457,8 +458,8 @@ SELECT
   COALESCE(gm_stats.provider_count, 0) AS provider_count,
   COALESCE(gm_stats.active_provider_count, 0) AS active_provider_count,
   COALESCE(gm.usage_count, 0)::bigint AS usage_count,
-  EXTRACT(EPOCH FROM gm.created_at)::bigint AS created_at_unix_ms,
-  EXTRACT(EPOCH FROM gm.updated_at)::bigint AS updated_at_unix_secs
+  gm.created_at,
+  gm.updated_at
 FROM global_models gm
 LEFT JOIN (
   SELECT
@@ -509,8 +510,8 @@ SELECT
   m.is_active,
   COALESCE(m.is_available, TRUE) AS is_available,
   m.config,
-  EXTRACT(EPOCH FROM m.created_at)::bigint AS created_at_unix_ms,
-  EXTRACT(EPOCH FROM m.updated_at)::bigint AS updated_at_unix_secs,
+  m.created_at,
+  m.updated_at,
   gm.name AS global_model_name,
   gm.display_name AS global_model_display_name,
   CAST(gm.default_price_per_request AS DOUBLE PRECISION) AS global_model_default_price_per_request,
@@ -1100,14 +1101,12 @@ fn map_public_catalog_model_row(row: &PgRow) -> Result<StoredPublicCatalogModel,
 }
 
 fn map_admin_provider_model_row(row: &PgRow) -> Result<StoredAdminProviderModel, DataLayerError> {
-    let created_at_unix_ms = row
-        .try_get::<Option<i64>, _>("created_at_unix_ms")
-        .map_postgres_err()?
-        .map(|value| value.max(0) as u64);
-    let updated_at_unix_secs = row
-        .try_get::<Option<i64>, _>("updated_at_unix_secs")
-        .map_postgres_err()?
-        .map(|value| value.max(0) as u64);
+    let created_at = row
+        .try_get::<Option<DateTime<Utc>>, _>("created_at")
+        .map_postgres_err()?;
+    let updated_at = row
+        .try_get::<Option<DateTime<Utc>>, _>("updated_at")
+        .map_postgres_err()?;
     StoredAdminProviderModel::new(
         row.try_get("id").map_postgres_err()?,
         row.try_get("provider_id").map_postgres_err()?,
@@ -1127,8 +1126,8 @@ fn map_admin_provider_model_row(row: &PgRow) -> Result<StoredAdminProviderModel,
         row.try_get("is_active").map_postgres_err()?,
         row.try_get("is_available").map_postgres_err()?,
         row.try_get("config").map_postgres_err()?,
-        created_at_unix_ms,
-        updated_at_unix_secs,
+        created_at,
+        updated_at,
         row.try_get("global_model_name").map_postgres_err()?,
         row.try_get("global_model_display_name")
             .map_postgres_err()?,
@@ -1143,14 +1142,12 @@ fn map_admin_provider_model_row(row: &PgRow) -> Result<StoredAdminProviderModel,
 }
 
 fn map_admin_global_model_row(row: &PgRow) -> Result<StoredAdminGlobalModel, DataLayerError> {
-    let created_at_unix_ms = row
-        .try_get::<Option<i64>, _>("created_at_unix_ms")
-        .map_postgres_err()?
-        .map(|value| value.max(0) as u64);
-    let updated_at_unix_secs = row
-        .try_get::<Option<i64>, _>("updated_at_unix_secs")
-        .map_postgres_err()?
-        .map(|value| value.max(0) as u64);
+    let created_at = row
+        .try_get::<Option<DateTime<Utc>>, _>("created_at")
+        .map_postgres_err()?;
+    let updated_at = row
+        .try_get::<Option<DateTime<Utc>>, _>("updated_at")
+        .map_postgres_err()?;
     let provider_count = row
         .try_get::<i64, _>("provider_count")
         .map_postgres_err()?
@@ -1176,8 +1173,8 @@ fn map_admin_global_model_row(row: &PgRow) -> Result<StoredAdminGlobalModel, Dat
         provider_count,
         active_provider_count,
         usage_count,
-        created_at_unix_ms,
-        updated_at_unix_secs,
+        created_at,
+        updated_at,
     )
 }
 

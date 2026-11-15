@@ -22,6 +22,20 @@ use crate::{
 
 const RESERVATION_TOKEN: &str = "550e8400-e29b-41d4-a716-446655440000";
 
+/// Fixtures spell instants as epoch seconds because that is how they read as
+/// data; the fields they build hold real instants.
+fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0)
+        .expect("test timestamp should be in range")
+}
+
+/// The event envelope carries its instant in milliseconds, and that instant is what a
+/// reconciliation must record — not a value truncated to whole seconds.
+fn ts_ms(millis: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp_millis(millis)
+        .expect("test timestamp should be in range")
+}
+
 fn sample_usage() -> StoredRequestUsageAudit {
     let mut usage = base_usage();
     usage.request_metadata = Some(json!({"plan_usage_reservation_token": RESERVATION_TOKEN}));
@@ -80,13 +94,13 @@ impl UsageSettlementWriter for ReuseStore {
             request_id: input.request_id,
             subject_id: input.subject_id,
             reservation_token: input.reservation_token,
-            admitted_at_unix_secs: 100,
+            admitted_at: ts(100),
             reserved_cost_units: 100_000_000,
             actual_cost_units: Some(input.actual_cost_units),
             state: input.terminal_state,
-            reservation_expires_at_unix_secs: 500,
-            retain_until_unix_secs: 1_000,
-            finalized_at_unix_secs: Some(input.finalized_at_unix_secs),
+            reservation_expires_at: ts(500),
+            retain_until: ts(1_000),
+            finalized_at: Some(input.finalized_at),
         };
         match self.response {
             ReconcileResponse::Exact => {}
@@ -134,8 +148,8 @@ impl UsageRecordWriter for ReuseStore {
         stored.total_cost_usd = record.total_cost_usd.unwrap_or_default();
         stored.actual_total_cost_usd = record.actual_total_cost_usd.unwrap_or_default();
         stored.request_metadata = record.request_metadata;
-        stored.updated_at_unix_secs = record.updated_at_unix_secs;
-        stored.finalized_at_unix_secs = record.finalized_at_unix_secs;
+        stored.updated_at = record.updated_at;
+        stored.finalized_at = record.finalized_at;
         Ok(Some(stored))
     }
 }
@@ -197,7 +211,7 @@ async fn worker_and_direct_writes_persist_before_reconciling_and_settling_wallet
         let reconciliations = store.reconciliations.lock().unwrap();
         assert_eq!(reconciliations.len(), 1, "direct={direct}");
         assert_eq!(reconciliations[0].actual_cost_units, 75_000_000);
-        assert_eq!(reconciliations[0].finalized_at_unix_secs, 200);
+        assert_eq!(reconciliations[0].finalized_at, ts_ms(200_999));
         let settlements = store.settlements.lock().unwrap();
         assert_eq!(settlements.len(), 1);
         assert_eq!(settlements[0].request_id, "req-1");
@@ -216,8 +230,8 @@ async fn missing_or_different_reconciliation_results_do_not_repeat_stored_usage_
         |row| row.actual_cost_units = None,
         |row| row.state = UsagePolicyCostReservationState::Reserved,
         |row| row.state = UsagePolicyCostReservationState::Released,
-        |row| row.finalized_at_unix_secs = Some(199),
-        |row| row.finalized_at_unix_secs = None,
+        |row| row.finalized_at = Some(ts(199)),
+        |row| row.finalized_at = None,
     ];
     for direct in [false, true] {
         for response in std::iter::once(ReconcileResponse::Missing)
@@ -245,7 +259,7 @@ async fn changed_stored_usage_is_reconciled_using_its_own_identity_cost_and_term
         },
         |row| row.actual_total_cost_usd = 0.25,
         |row| row.status = "failed".to_string(),
-        |row| row.finalized_at_unix_secs = Some(199),
+        |row| row.finalized_at = Some(ts(199)),
     ];
     for direct in [false, true] {
         for change in changes {
@@ -302,10 +316,8 @@ async fn changed_stored_usage_is_reconciled_using_its_own_identity_cost_and_term
                 }
             );
             assert_eq!(
-                reconciliation.finalized_at_unix_secs,
-                stored
-                    .finalized_at_unix_secs
-                    .unwrap_or(stored.updated_at_unix_secs)
+                reconciliation.finalized_at,
+                stored.finalized_at.unwrap_or(stored.updated_at)
             );
             let settlements = store.settlements.lock().unwrap();
             assert_eq!(settlements.len(), 1);
@@ -671,7 +683,7 @@ async fn concurrent_duplicate_delivery_debits_real_memory_wallet_only_once() {
         0.0,
         0.0,
         0.0,
-        100,
+        ts(100),
     )
     .unwrap();
     let wallets = Arc::new(InMemoryWalletRepository::seed([wallet]));
@@ -680,10 +692,10 @@ async fn concurrent_duplicate_delivery_debits_real_memory_wallet_only_once() {
         request_id: "req-1".to_string(),
         subject_id: "user-1".to_string(),
         reservation_token: RESERVATION_TOKEN.to_string(),
-        admitted_at_unix_secs: 100,
+        admitted_at: ts(100),
         reserved_cost_units: 100_000_000,
-        reservation_expires_at_unix_secs: 500,
-        retain_until_unix_secs: 1_000,
+        reservation_expires_at: ts(500),
+        retain_until: ts(1_000),
         windows: vec![UsagePolicyCostWindow {
             window_id: "window-1".to_string(),
             starts_at_unix_secs: 0,

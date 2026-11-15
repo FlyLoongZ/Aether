@@ -364,6 +364,10 @@ mod tests {
     use aether_data_contracts::DataLayerError;
     use async_trait::async_trait;
 
+    fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+        chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
+    }
+
     use super::super::policy::{
         supports_local_openai_chat_transport, supports_local_standard_transport_with_network,
     };
@@ -507,7 +511,7 @@ mod tests {
             Some(serde_json::json!({"openai:chat": 0.8})),
             Some(serde_json::json!({"openai:chat": 1})),
             Some(serde_json::json!(["gpt-4.1", "gpt-4.1-mini"])),
-            Some(1_800_000_000),
+            Some(ts(1_800_000_000)),
             Some(serde_json::json!({"node_id":"proxy-node-1"})),
             Some(serde_json::json!({"transport_profile":"chrome_136"})),
         )

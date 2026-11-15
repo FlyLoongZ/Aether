@@ -10,6 +10,7 @@ use super::{
 use crate::handlers::public::support::mark_sensitive_response_no_store;
 use crate::local_auth_token::LocalAuthTokenType;
 use crate::GatewayUserSessionView;
+use aether_contracts::{rfc3339_utc, rfc3339_utc_opt};
 use uuid::Uuid;
 
 fn auth_token_error_is_internal(detail: &str) -> bool {
@@ -62,11 +63,7 @@ pub(crate) fn build_auth_wallet_summary_payload(
         "total_consumed": wallet.map(|value| value.total_consumed).unwrap_or(0.0),
         "total_refunded": wallet.map(|value| value.total_refunded).unwrap_or(0.0),
         "total_adjusted": wallet.map(|value| value.total_adjusted).unwrap_or(0.0),
-        "updated_at": wallet
-            .and_then(|value| {
-                chrono::DateTime::<chrono::Utc>::from_timestamp(value.updated_at_unix_secs as i64, 0)
-            })
-            .map(|value| value.to_rfc3339()),
+        "updated_at": wallet.map(|value| rfc3339_utc(value.updated_at)),
     })
 }
 
@@ -87,8 +84,8 @@ fn build_auth_me_payload(
         "role": user.role,
         "is_active": user.is_active,
         "billing": billing,
-        "created_at": user.created_at.map(|value| value.to_rfc3339()),
-        "last_login_at": user.last_login_at.map(|value| value.to_rfc3339()),
+        "created_at": rfc3339_utc_opt(user.created_at),
+        "last_login_at": rfc3339_utc_opt(user.last_login_at),
         "auth_source": user.auth_source,
         "has_password": has_password,
         "feature_settings": feature_settings,
@@ -430,7 +427,7 @@ pub(super) async fn handle_auth_refresh(
             ("role".to_string(), json!(user.role)),
             (
                 "created_at".to_string(),
-                json!(user.created_at.map(|value| value.to_rfc3339())),
+                json!(rfc3339_utc_opt(user.created_at)),
             ),
             ("session_id".to_string(), json!(session.id)),
         ]),
@@ -452,7 +449,7 @@ pub(super) async fn handle_auth_refresh(
             ("user_id".to_string(), json!(user.id)),
             (
                 "created_at".to_string(),
-                json!(user.created_at.map(|value| value.to_rfc3339())),
+                json!(rfc3339_utc_opt(user.created_at)),
             ),
             ("session_id".to_string(), json!(session.id)),
             ("jti".to_string(), json!(uuid::Uuid::new_v4().to_string())),
@@ -535,7 +532,7 @@ pub(crate) async fn build_auth_login_success_response(
             ("role".to_string(), json!(user.role.clone())),
             (
                 "created_at".to_string(),
-                json!(user.created_at.map(|value| value.to_rfc3339())),
+                json!(rfc3339_utc_opt(user.created_at)),
             ),
             ("session_id".to_string(), json!(session_id.clone())),
         ]),
@@ -556,7 +553,7 @@ pub(crate) async fn build_auth_login_success_response(
             ("user_id".to_string(), json!(user.id.clone())),
             (
                 "created_at".to_string(),
-                json!(user.created_at.map(|value| value.to_rfc3339())),
+                json!(rfc3339_utc_opt(user.created_at)),
             ),
             ("session_id".to_string(), json!(session_id.clone())),
             ("jti".to_string(), json!(Uuid::new_v4().to_string())),

@@ -211,7 +211,7 @@ mod tests {
             "model": "test-model",
             "status": "completed",
             "billing_status": "settled",
-            "updated_at_unix_secs": 123,
+            "updated_at": "1970-01-01T00:02:03Z",
             "input_tokens": 100,
             "output_tokens": 500,
             "total_tokens": 600,

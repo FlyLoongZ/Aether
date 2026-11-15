@@ -8,6 +8,11 @@ use aether_data_contracts::repository::{
 };
 use serde_json::json;
 
+fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0)
+        .expect("test fixture epoch seconds should be a valid instant")
+}
+
 #[tokio::test]
 async fn postgres_scoped_provider_creation_rolls_back_and_serializes_group_saves() {
     let Some(server) = ManagedPostgresServer::try_start()
@@ -31,9 +36,8 @@ async fn postgres_scoped_provider_creation_rolls_back_and_serializes_group_saves
                 sort_order: 0,
                 config_json: json!({"disabled_providers": ["existing-disabled"]}),
                 version: 1,
-                created_at: 1,
-                updated_at: 1,
-                published_at: None,
+                created_at: ts(1),
+                updated_at: ts(1),
             })
             .await
             .unwrap();

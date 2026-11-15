@@ -22,14 +22,14 @@ SELECT
   proxy_password,
   CAST(status AS TEXT) AS status,
   registered_by,
-  EXTRACT(EPOCH FROM last_used_at)::bigint AS last_used_at_unix_secs,
+  last_used_at,
   total_requests,
   CAST(avg_latency_ms AS DOUBLE PRECISION) AS avg_latency_ms,
   failed_requests,
   dns_failures,
   stream_errors,
-  EXTRACT(EPOCH FROM created_at)::bigint AS created_at_unix_ms,
-  EXTRACT(EPOCH FROM updated_at)::bigint AS updated_at_unix_secs
+  created_at,
+  updated_at
 FROM proxy_nodes
 WHERE id = $1
 LIMIT 1
@@ -48,14 +48,14 @@ SELECT
   proxy_password,
   CAST(status AS TEXT) AS status,
   registered_by,
-  EXTRACT(EPOCH FROM last_used_at)::bigint AS last_used_at_unix_secs,
+  last_used_at,
   total_requests,
   CAST(avg_latency_ms AS DOUBLE PRECISION) AS avg_latency_ms,
   failed_requests,
   dns_failures,
   stream_errors,
-  EXTRACT(EPOCH FROM created_at)::bigint AS created_at_unix_ms,
-  EXTRACT(EPOCH FROM updated_at)::bigint AS updated_at_unix_secs
+  created_at,
+  updated_at
 FROM proxy_nodes
 ORDER BY created_at ASC, id ASC
 "#;
@@ -158,10 +158,6 @@ impl SqlxProxyNodeRepository {
         Self { pool }
     }
 
-    fn optional_unix_secs(value: Option<i64>) -> Option<u64> {
-        value.and_then(|value| u64::try_from(value).ok())
-    }
-
     fn row_to_stored(row: &PgRow) -> Result<StoredProxyNode, DataLayerError> {
         Ok(StoredProxyNode {
             id: row.try_get("id").map_postgres_err()?,
@@ -175,20 +171,14 @@ impl SqlxProxyNodeRepository {
             proxy_password: row.try_get("proxy_password").map_postgres_err()?,
             status: row.try_get("status").map_postgres_err()?,
             registered_by: row.try_get("registered_by").map_postgres_err()?,
-            last_used_at_unix_secs: Self::optional_unix_secs(
-                row.try_get("last_used_at_unix_secs").map_postgres_err()?,
-            ),
+            last_used_at: row.try_get("last_used_at").map_postgres_err()?,
             total_requests: row.try_get("total_requests").map_postgres_err()?,
             avg_latency_ms: row.try_get("avg_latency_ms").map_postgres_err()?,
             failed_requests: row.try_get("failed_requests").map_postgres_err()?,
             dns_failures: row.try_get("dns_failures").map_postgres_err()?,
             stream_errors: row.try_get("stream_errors").map_postgres_err()?,
-            created_at_unix_ms: Self::optional_unix_secs(
-                row.try_get("created_at_unix_ms").map_postgres_err()?,
-            ),
-            updated_at_unix_secs: Self::optional_unix_secs(
-                row.try_get("updated_at_unix_secs").map_postgres_err()?,
-            ),
+            created_at: row.try_get("created_at").map_postgres_err()?,
+            updated_at: row.try_get("updated_at").map_postgres_err()?,
         })
     }
 }

@@ -231,13 +231,6 @@ fn postgres_cutoff_time(cutoff_unix_secs: u64) -> DateTime<Utc> {
         .unwrap_or_else(|| DateTime::<Utc>::from_timestamp(0, 0).expect("unix epoch is valid"))
 }
 
-fn postgres_created_at_unix_secs(row: &PgRow) -> Result<u64, DataLayerError> {
-    let value = row
-        .try_get::<DateTime<Utc>, _>("created_at")
-        .map_postgres_err()?;
-    Ok(value.timestamp().max(0) as u64)
-}
-
 fn map_postgres_admin_audit_log_row(row: &PgRow) -> Result<StoredAdminAuditLog, DataLayerError> {
     Ok(StoredAdminAuditLog {
         id: row.try_get("id").map_postgres_err()?,
@@ -250,7 +243,7 @@ fn map_postgres_admin_audit_log_row(row: &PgRow) -> Result<StoredAdminAuditLog, 
         status_code: row.try_get("status_code").map_postgres_err()?,
         error_message: row.try_get("error_message").map_postgres_err()?,
         metadata: row.try_get("metadata").map_postgres_err()?,
-        created_at_unix_secs: postgres_created_at_unix_secs(row)?,
+        created_at: row.try_get("created_at").map_postgres_err()?,
     })
 }
 
@@ -264,7 +257,7 @@ fn map_postgres_suspicious_activity_row(
         description: row.try_get("description").map_postgres_err()?,
         ip_address: row.try_get("ip_address").map_postgres_err()?,
         metadata: row.try_get("metadata").map_postgres_err()?,
-        created_at_unix_secs: postgres_created_at_unix_secs(row)?,
+        created_at: row.try_get("created_at").map_postgres_err()?,
     })
 }
 
@@ -275,7 +268,7 @@ fn map_postgres_user_audit_log_row(row: &PgRow) -> Result<StoredUserAuditLog, Da
         description: row.try_get("description").map_postgres_err()?,
         ip_address: row.try_get("ip_address").map_postgres_err()?,
         status_code: row.try_get("status_code").map_postgres_err()?,
-        created_at_unix_secs: postgres_created_at_unix_secs(row)?,
+        created_at: row.try_get("created_at").map_postgres_err()?,
     })
 }
 
@@ -325,7 +318,7 @@ ON CONFLICT (id) DO NOTHING
         .bind(log.metadata)
         .bind(log.status_code)
         .bind(log.error_message.as_deref())
-        .bind(postgres_cutoff_time(log.created_at_unix_secs))
+        .bind(log.created_at)
         .execute(&self.pool)
         .await
         .map_postgres_err()?;

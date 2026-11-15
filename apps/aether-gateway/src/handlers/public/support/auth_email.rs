@@ -10,6 +10,7 @@ use aether_admin::system::{
     admin_email_template_subject_is_valid, ADMIN_EMAIL_TEMPLATE_MAX_PREVIEW_VALUE_BYTES,
     ADMIN_EMAIL_TEMPLATE_MAX_SUBJECT_BYTES,
 };
+use aether_contracts::rfc3339_utc;
 use hmac::{KeyInit, Mac};
 use sha2::{Digest, Sha256};
 
@@ -290,7 +291,7 @@ pub(super) async fn store_auth_email_verification_code(
     let key = auth_email_verification_key(email)?;
     let value = json!({
         "code_hash": auth_verification_code_hash(verification_token, code),
-        "created_at": created_at.to_rfc3339(),
+        "created_at": rfc3339_utc(created_at),
         "verification_token_hash": auth_verification_token_hash(verification_token),
     })
     .to_string();

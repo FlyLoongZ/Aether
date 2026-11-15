@@ -1,8 +1,19 @@
 use aether_contracts::cache_weight::{optional_strings_weight, value_weight, CacheWeight};
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 
 fn redacted_optional_secret<T>(value: &Option<T>) -> Option<&'static str> {
     value.as_ref().map(|_| "[REDACTED]")
+}
+
+/// The usability checks take "now" as epoch seconds because that is what the
+/// repository call sites receive; the comparison itself is between instants.
+///
+/// A `u64` beyond chrono's calendar range means "far future", which would have
+/// expired every key under the old integer comparison too.
+fn now_from_unix_secs(unix_secs: u64) -> DateTime<Utc> {
+    DateTime::<Utc>::from_timestamp(i64::try_from(unix_secs).unwrap_or(i64::MAX), 0)
+        .unwrap_or(DateTime::<Utc>::MAX_UTC)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -25,7 +36,7 @@ pub struct StoredAuthApiKeySnapshot {
     pub api_key_is_standalone: bool,
     pub api_key_rate_limit: Option<i32>,
     pub api_key_concurrent_limit: Option<i32>,
-    pub api_key_expires_at_unix_secs: Option<u64>,
+    pub api_key_expires_at: Option<DateTime<Utc>>,
     pub api_key_allowed_providers: Option<Vec<String>>,
     pub api_key_allowed_api_formats: Option<Vec<String>>,
     pub api_key_allowed_models: Option<Vec<String>>,
@@ -52,7 +63,7 @@ impl StoredAuthApiKeySnapshot {
         api_key_is_standalone: bool,
         api_key_rate_limit: Option<i32>,
         api_key_concurrent_limit: Option<i32>,
-        api_key_expires_at_unix_secs: Option<i64>,
+        api_key_expires_at: Option<DateTime<Utc>>,
         api_key_allowed_providers: Option<serde_json::Value>,
         api_key_allowed_api_formats: Option<serde_json::Value>,
         api_key_allowed_models: Option<serde_json::Value>,
@@ -82,15 +93,7 @@ impl StoredAuthApiKeySnapshot {
             api_key_is_standalone,
             api_key_rate_limit,
             api_key_concurrent_limit,
-            api_key_expires_at_unix_secs: api_key_expires_at_unix_secs
-                .map(|value| {
-                    u64::try_from(value).map_err(|_| {
-                        crate::DataLayerError::UnexpectedValue(format!(
-                            "invalid api_keys.expires_at_unix_secs: {value}"
-                        ))
-                    })
-                })
-                .transpose()?,
+            api_key_expires_at,
             api_key_allowed_providers: parse_string_list(
                 api_key_allowed_providers,
                 "api_keys.allowed_providers",
@@ -125,8 +128,8 @@ impl StoredAuthApiKeySnapshot {
         if self.api_key_is_locked && !self.api_key_is_standalone {
             return false;
         }
-        if let Some(expires_at_unix_secs) = self.api_key_expires_at_unix_secs {
-            if expires_at_unix_secs <= now_unix_secs {
+        if let Some(expires_at) = self.api_key_expires_at {
+            if expires_at <= now_from_unix_secs(now_unix_secs) {
                 return false;
             }
         }
@@ -159,7 +162,7 @@ pub struct ResolvedAuthApiKeySnapshot {
     pub api_key_is_standalone: bool,
     pub api_key_rate_limit: Option<i32>,
     pub api_key_concurrent_limit: Option<i32>,
-    pub api_key_expires_at_unix_secs: Option<u64>,
+    pub api_key_expires_at: Option<DateTime<Utc>>,
     pub api_key_allowed_providers: Option<Vec<String>>,
     pub api_key_allowed_api_formats: Option<Vec<String>>,
     pub api_key_allowed_models: Option<Vec<String>>,
@@ -210,7 +213,7 @@ impl ResolvedAuthApiKeySnapshot {
             api_key_is_standalone: snapshot.api_key_is_standalone,
             api_key_rate_limit: snapshot.api_key_rate_limit,
             api_key_concurrent_limit: snapshot.api_key_concurrent_limit,
-            api_key_expires_at_unix_secs: snapshot.api_key_expires_at_unix_secs,
+            api_key_expires_at: snapshot.api_key_expires_at,
             api_key_allowed_providers: snapshot.api_key_allowed_providers,
             api_key_allowed_api_formats: snapshot.api_key_allowed_api_formats,
             api_key_allowed_models: snapshot.api_key_allowed_models,
@@ -392,14 +395,14 @@ pub struct StoredAuthApiKeyExportRecord {
     pub force_capabilities: Option<serde_json::Value>,
     pub feature_settings: Option<serde_json::Value>,
     pub is_active: bool,
-    pub expires_at_unix_secs: Option<u64>,
+    pub expires_at: Option<DateTime<Utc>>,
     pub auto_delete_on_expiry: bool,
     pub total_requests: u64,
     pub total_tokens: u64,
     pub total_cost_usd: f64,
-    pub last_used_at_unix_secs: Option<u64>,
-    pub created_at_unix_secs: Option<u64>,
-    pub updated_at_unix_secs: Option<u64>,
+    pub last_used_at: Option<DateTime<Utc>>,
+    pub created_at: Option<DateTime<Utc>>,
+    pub updated_at: Option<DateTime<Utc>>,
     pub is_standalone: bool,
 }
 
@@ -434,7 +437,7 @@ impl StoredAuthApiKeyExportRecord {
         concurrent_limit: Option<i32>,
         force_capabilities: Option<serde_json::Value>,
         is_active: bool,
-        expires_at_unix_secs: Option<i64>,
+        expires_at: Option<DateTime<Utc>>,
         auto_delete_on_expiry: bool,
         total_requests: i64,
         total_tokens: i64,
@@ -480,35 +483,27 @@ impl StoredAuthApiKeyExportRecord {
             force_capabilities,
             feature_settings: None,
             is_active,
-            expires_at_unix_secs: expires_at_unix_secs
-                .map(|value| parse_u64_i64(value, "api_keys.expires_at_unix_secs"))
-                .transpose()?,
+            expires_at,
             auto_delete_on_expiry,
             total_requests: parse_u64_i64(total_requests, "api_keys.total_requests")?,
             total_tokens: parse_u64_i64(total_tokens, "api_keys.total_tokens")?,
             total_cost_usd,
-            last_used_at_unix_secs: None,
-            created_at_unix_secs: None,
-            updated_at_unix_secs: None,
+            last_used_at: None,
+            created_at: None,
+            updated_at: None,
             is_standalone,
         })
     }
 
     pub fn with_activity_timestamps(
         mut self,
-        last_used_at_unix_secs: Option<i64>,
-        created_at_unix_secs: Option<i64>,
-        updated_at_unix_secs: Option<i64>,
+        last_used_at: Option<DateTime<Utc>>,
+        created_at: Option<DateTime<Utc>>,
+        updated_at: Option<DateTime<Utc>>,
     ) -> Result<Self, crate::DataLayerError> {
-        self.last_used_at_unix_secs = last_used_at_unix_secs
-            .map(|value| parse_u64_i64(value, "api_keys.last_used_at_unix_secs"))
-            .transpose()?;
-        self.created_at_unix_secs = created_at_unix_secs
-            .map(|value| parse_u64_i64(value, "api_keys.created_at_unix_secs"))
-            .transpose()?;
-        self.updated_at_unix_secs = updated_at_unix_secs
-            .map(|value| parse_u64_i64(value, "api_keys.updated_at_unix_secs"))
-            .transpose()?;
+        self.last_used_at = last_used_at;
+        self.created_at = created_at;
+        self.updated_at = updated_at;
         Ok(self)
     }
 
@@ -1144,6 +1139,11 @@ mod tests {
         CompareAndSwapAuthApiKeyCiphertext, ResolvedAuthApiKeySnapshot,
         ResolvedAuthApiKeySnapshotReader, StoredAuthApiKeyExportRecord, StoredAuthApiKeySnapshot,
     };
+    use chrono::{DateTime, Utc};
+
+    fn ts(secs: i64) -> DateTime<Utc> {
+        DateTime::<Utc>::from_timestamp(secs, 0).expect("test instant should be representable")
+    }
 
     #[test]
     fn api_key_record_debug_output_redacts_recoverable_ciphertext() {
@@ -1366,7 +1366,7 @@ mod tests {
             false,
             Some(60),
             Some(5),
-            Some(100),
+            Some(ts(100)),
             None,
             None,
             None,
@@ -1398,7 +1398,7 @@ mod tests {
             false,
             Some(60),
             Some(5),
-            Some(200),
+            Some(ts(200)),
             Some(serde_json::json!(["anthropic", "openai"])),
             Some(serde_json::json!(["claude:messages"])),
             Some(serde_json::json!(["gpt-5"])),
@@ -1436,7 +1436,7 @@ mod tests {
             false,
             Some(60),
             Some(5),
-            Some(200),
+            Some(ts(200)),
             Some(serde_json::json!(["openai", "anthropic"])),
             Some(serde_json::json!(["openai:chat", "claude:messages"])),
             Some(serde_json::json!(["gpt-4.1", "claude-sonnet-4-5"])),
@@ -1692,7 +1692,7 @@ mod tests {
             Some(5),
             Some(serde_json::json!({"cache_1h": true})),
             true,
-            Some(200),
+            Some(ts(200)),
             false,
             12,
             480,
@@ -1786,7 +1786,7 @@ mod tests {
             false,
             Some(60),
             Some(5),
-            Some(200),
+            Some(ts(200)),
             Some(serde_json::json!(["openai"])),
             Some(serde_json::json!(["openai:chat"])),
             Some(serde_json::json!(["gpt-4.1"])),

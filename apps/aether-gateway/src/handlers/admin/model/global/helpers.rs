@@ -6,8 +6,8 @@ use crate::handlers::admin::request::AdminAppState;
 use aether_data_contracts::repository::global_models::{
     StoredAdminGlobalModel, StoredAdminProviderModel,
 };
+use chrono::{DateTime, Utc};
 use serde_json::json;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 pub(crate) async fn resolve_admin_global_model_by_id_or_err(
     state: &AdminAppState<'_>,
@@ -20,12 +20,8 @@ pub(crate) async fn resolve_admin_global_model_by_id_or_err(
         .ok_or_else(|| format!("GlobalModel {global_model_id} 不存在"))
 }
 
-pub(super) fn admin_global_models_now_unix_secs() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .ok()
-        .map(|duration| duration.as_secs())
-        .unwrap_or(0)
+pub(super) fn admin_global_models_now() -> DateTime<Utc> {
+    Utc::now()
 }
 
 pub(super) fn build_admin_global_model_price_range(

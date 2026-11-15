@@ -3,6 +3,7 @@ use std::sync::RwLock;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
 use aether_data_contracts::repository::announcements::{
@@ -45,6 +46,19 @@ impl InMemoryAnnouncementReadRepository {
     }
 }
 
+/// Ceiling for turning a caller supplied `now` into an instant. Anything past
+/// `9999-12-31T23:59:59Z` is treated as the far future instead of wrapping
+/// negative through an `as i64` cast.
+const MAX_SUPPORTED_UNIX_SECS: u64 = 253_402_300_799;
+
+/// The query contracts still carry `now` as unix seconds, but the stored
+/// columns are instants, so every visibility check compares in the calendar
+/// domain.
+fn now_datetime(unix_secs: u64) -> DateTime<Utc> {
+    DateTime::<Utc>::from_timestamp(unix_secs.min(MAX_SUPPORTED_UNIX_SECS) as i64, 0)
+        .expect("clamped unix seconds should be a valid instant")
+}
+
 #[async_trait]
 impl AnnouncementReadRepository for InMemoryAnnouncementReadRepository {
     async fn find_by_id(
@@ -64,7 +78,7 @@ impl AnnouncementReadRepository for InMemoryAnnouncementReadRepository {
         &self,
         query: &AnnouncementListQuery,
     ) -> Result<StoredAnnouncementPage, DataLayerError> {
-        let now_unix_secs = query.now_unix_secs.unwrap_or_else(Self::now_unix_secs);
+        let now = now_datetime(query.now_unix_secs.unwrap_or_else(Self::now_unix_secs));
         let announcements = self
             .announcements
             .read()
@@ -77,12 +91,8 @@ impl AnnouncementReadRepository for InMemoryAnnouncementReadRepository {
                     return true;
                 }
                 announcement.is_active
-                    && announcement
-                        .start_time_unix_secs
-                        .is_none_or(|value| value <= now_unix_secs)
-                    && announcement
-                        .end_time_unix_secs
-                        .is_none_or(|value| value >= now_unix_secs)
+                    && announcement.start_time.is_none_or(|value| value <= now)
+                    && announcement.end_time.is_none_or(|value| value >= now)
             })
             .cloned()
             .collect();
@@ -92,7 +102,7 @@ impl AnnouncementReadRepository for InMemoryAnnouncementReadRepository {
                 .is_pinned
                 .cmp(&left.is_pinned)
                 .then_with(|| right.priority.cmp(&left.priority))
-                .then_with(|| right.created_at_unix_ms.cmp(&left.created_at_unix_ms))
+                .then_with(|| right.created_at.cmp(&left.created_at))
                 .then_with(|| left.id.cmp(&right.id))
         });
 
@@ -112,6 +122,7 @@ impl AnnouncementReadRepository for InMemoryAnnouncementReadRepository {
         query: &UserAnnouncementListQuery,
     ) -> Result<StoredUserAnnouncementPage, DataLayerError> {
         query.validate()?;
+        let now = now_datetime(query.now_unix_secs);
         let announcements = self
             .announcements
             .read()
@@ -125,12 +136,8 @@ impl AnnouncementReadRepository for InMemoryAnnouncementReadRepository {
             .iter()
             .filter(|announcement| {
                 announcement.is_active
-                    && announcement
-                        .start_time_unix_secs
-                        .is_none_or(|value| value <= query.now_unix_secs)
-                    && announcement
-                        .end_time_unix_secs
-                        .is_none_or(|value| value >= query.now_unix_secs)
+                    && announcement.start_time.is_none_or(|value| value <= now)
+                    && announcement.end_time.is_none_or(|value| value >= now)
             })
             .filter_map(|announcement| {
                 let is_read = reads.contains(&(user_id.to_string(), announcement.id.clone()));
@@ -145,7 +152,7 @@ impl AnnouncementReadRepository for InMemoryAnnouncementReadRepository {
                 .is_pinned
                 .cmp(&left.is_pinned)
                 .then_with(|| right.priority.cmp(&left.priority))
-                .then_with(|| right.created_at_unix_ms.cmp(&left.created_at_unix_ms))
+                .then_with(|| right.created_at.cmp(&left.created_at))
                 .then_with(|| left.id.cmp(&right.id))
         });
         let total = items.len() as u64;
@@ -170,6 +177,7 @@ impl AnnouncementReadRepository for InMemoryAnnouncementReadRepository {
         user_id: &str,
         now_unix_secs: u64,
     ) -> Result<u64, DataLayerError> {
+        let now = now_datetime(now_unix_secs);
         let announcements = self
             .announcements
             .read()
@@ -183,12 +191,8 @@ impl AnnouncementReadRepository for InMemoryAnnouncementReadRepository {
             .iter()
             .filter(|announcement| {
                 announcement.is_active
-                    && announcement
-                        .start_time_unix_secs
-                        .is_none_or(|value| value <= now_unix_secs)
-                    && announcement
-                        .end_time_unix_secs
-                        .is_none_or(|value| value >= now_unix_secs)
+                    && announcement.start_time.is_none_or(|value| value <= now)
+                    && announcement.end_time.is_none_or(|value| value >= now)
                     && !reads.contains(&(user_id.to_string(), announcement.id.clone()))
             })
             .count() as u64;
@@ -202,6 +206,7 @@ impl AnnouncementReadRepository for InMemoryAnnouncementReadRepository {
         now_unix_secs: u64,
         limit: usize,
     ) -> Result<Vec<StoredAnnouncement>, DataLayerError> {
+        let now = now_datetime(now_unix_secs);
         let announcements = self
             .announcements
             .read()
@@ -216,12 +221,8 @@ impl AnnouncementReadRepository for InMemoryAnnouncementReadRepository {
             .filter(|announcement| {
                 announcement.requires_ack
                     && announcement.is_active
-                    && announcement
-                        .start_time_unix_secs
-                        .is_none_or(|value| value <= now_unix_secs)
-                    && announcement
-                        .end_time_unix_secs
-                        .is_none_or(|value| value >= now_unix_secs)
+                    && announcement.start_time.is_none_or(|value| value <= now)
+                    && announcement.end_time.is_none_or(|value| value >= now)
                     && !reads.contains(&(user_id.to_string(), announcement.id.clone()))
             })
             .cloned()
@@ -231,7 +232,7 @@ impl AnnouncementReadRepository for InMemoryAnnouncementReadRepository {
                 .is_pinned
                 .cmp(&left.is_pinned)
                 .then_with(|| right.priority.cmp(&left.priority))
-                .then_with(|| right.created_at_unix_ms.cmp(&left.created_at_unix_ms))
+                .then_with(|| right.created_at.cmp(&left.created_at))
                 .then_with(|| left.id.cmp(&right.id))
         });
         items.truncate(limit);
@@ -246,7 +247,7 @@ impl AnnouncementWriteRepository for InMemoryAnnouncementReadRepository {
         record: CreateAnnouncementRecord,
     ) -> Result<StoredAnnouncement, DataLayerError> {
         record.validate()?;
-        let now_unix_secs = Self::now_unix_secs();
+        let now = Utc::now();
         let announcement = StoredAnnouncement::new(
             Uuid::new_v4().to_string(),
             record.title,
@@ -258,10 +259,10 @@ impl AnnouncementWriteRepository for InMemoryAnnouncementReadRepository {
             record.requires_ack,
             Some(record.author_id),
             None,
-            record.start_time_unix_secs.map(|value| value as i64),
-            record.end_time_unix_secs.map(|value| value as i64),
-            now_unix_secs as i64,
-            now_unix_secs as i64,
+            record.start_time,
+            record.end_time,
+            now,
+            now,
         )?;
         self.announcements
             .write()
@@ -307,13 +308,13 @@ impl AnnouncementWriteRepository for InMemoryAnnouncementReadRepository {
         if let Some(requires_ack) = record.requires_ack {
             announcement.requires_ack = requires_ack;
         }
-        if let Some(start_time_unix_secs) = record.start_time_unix_secs {
-            announcement.start_time_unix_secs = Some(start_time_unix_secs);
+        if let Some(start_time) = record.start_time {
+            announcement.start_time = Some(start_time);
         }
-        if let Some(end_time_unix_secs) = record.end_time_unix_secs {
-            announcement.end_time_unix_secs = Some(end_time_unix_secs);
+        if let Some(end_time) = record.end_time {
+            announcement.end_time = Some(end_time);
         }
-        announcement.updated_at_unix_secs = Self::now_unix_secs();
+        announcement.updated_at = Utc::now();
         Ok(Some(announcement.clone()))
     }
 
@@ -357,6 +358,11 @@ mod tests {
         StoredAnnouncement, UpdateAnnouncementRecord, UserAnnouncementListQuery,
     };
 
+    fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+        chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0)
+            .expect("test timestamp should be in range")
+    }
+
     #[tokio::test]
     async fn personal_announcement_page_preserves_global_unread_and_visibility() {
         let now = 1_800_000_000;
@@ -381,10 +387,10 @@ mod tests {
                 false,
                 None,
                 None,
-                start,
-                end,
-                now,
-                now,
+                start.map(ts),
+                end.map(ts),
+                ts(now),
+                ts(now),
             )
             .unwrap()
         });
@@ -458,8 +464,8 @@ mod tests {
             Some("admin".to_string()),
             None,
             None,
-            1_711_000_000,
-            1_711_000_100,
+            ts(1_711_000_000),
+            ts(1_711_000_100),
         )
         .expect("announcement should build")]);
 
@@ -486,8 +492,8 @@ mod tests {
                 is_pinned: true,
                 requires_ack: false,
                 author_id: "admin-1".to_string(),
-                start_time_unix_secs: None,
-                end_time_unix_secs: None,
+                start_time: None,
+                end_time: None,
             })
             .await
             .expect("create should succeed");
@@ -503,8 +509,8 @@ mod tests {
                 is_active: Some(false),
                 is_pinned: Some(false),
                 requires_ack: Some(true),
-                start_time_unix_secs: None,
-                end_time_unix_secs: None,
+                start_time: None,
+                end_time: None,
             })
             .await
             .expect("update should succeed")
@@ -537,8 +543,8 @@ mod tests {
                     Some("admin".to_string()),
                     None,
                     None,
-                    1_711_000_000,
-                    1_711_000_100,
+                    ts(1_711_000_000),
+                    ts(1_711_000_100),
                 )
                 .expect("announcement should build"),
                 StoredAnnouncement::new(
@@ -554,8 +560,8 @@ mod tests {
                     Some("admin".to_string()),
                     None,
                     None,
-                    1_711_000_000,
-                    1_711_000_100,
+                    ts(1_711_000_000),
+                    ts(1_711_000_100),
                 )
                 .expect("announcement should build"),
             ],

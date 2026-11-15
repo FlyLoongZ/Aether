@@ -26,6 +26,10 @@ struct SeenProviderStreamRequest {
 use crate::tests::hash_api_key;
 use crate::tests::DEV_FERNET_KEY;
 
+fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
+}
+
 fn auth_snapshot() -> StoredAuthApiKeySnapshot {
     StoredAuthApiKeySnapshot::new(
         "user-ai-execute-stream-pii-redaction".to_string(),
@@ -45,7 +49,7 @@ fn auth_snapshot() -> StoredAuthApiKeySnapshot {
         false,
         Some(60),
         Some(5),
-        Some(4_102_444_800),
+        Some(ts(4_102_444_800)),
         Some(serde_json::json!(["openai"])),
         Some(serde_json::json!(["openai:chat"])),
         Some(serde_json::json!(["gpt-5"])),
@@ -80,9 +84,7 @@ fn auth_export_record(
         snapshot.api_key_concurrent_limit,
         None,
         snapshot.api_key_is_active,
-        snapshot
-            .api_key_expires_at_unix_secs
-            .map(|value| value as i64),
+        snapshot.api_key_expires_at,
         false,
         0,
         0,

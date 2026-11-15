@@ -38,7 +38,7 @@ impl AppState {
             );
             gateway_response.insert(
                 "expired_at".to_string(),
-                serde_json::Value::String(chrono::Utc::now().to_rfc3339()),
+                serde_json::Value::String(aether_contracts::rfc3339_utc(chrono::Utc::now())),
             );
             order.status = "expired".to_string();
             order.gateway_response = Some(serde_json::Value::Object(gateway_response));
@@ -88,7 +88,7 @@ impl AppState {
             );
             gateway_response.insert(
                 "failed_at".to_string(),
-                serde_json::Value::String(chrono::Utc::now().to_rfc3339()),
+                serde_json::Value::String(aether_contracts::rfc3339_utc(chrono::Utc::now())),
             );
             order.status = "failed".to_string();
             order.gateway_response = Some(serde_json::Value::Object(gateway_response));
@@ -144,8 +144,8 @@ impl AppState {
                 )));
             }
             if order
-                .expires_at_unix_secs
-                .is_some_and(|value| value <= chrono::Utc::now().timestamp().max(0) as u64)
+                .expires_at
+                .is_some_and(|value| value <= chrono::Utc::now())
             {
                 return Ok(AdminWalletMutationOutcome::Invalid(
                     "payment order expired".to_string(),
@@ -164,7 +164,7 @@ impl AppState {
                 ));
             }
 
-            let now_unix_secs = chrono::Utc::now().timestamp().max(0) as u64;
+            let now = chrono::Utc::now();
             let mut gateway_response =
                 admin_payment_gateway_response_map(order.gateway_response.take());
             if let Some(serde_json::Value::Object(map)) = gateway_response_patch {
@@ -180,7 +180,7 @@ impl AppState {
 
             wallet.balance += order.amount_usd;
             wallet.total_recharged += order.amount_usd;
-            wallet.updated_at_unix_secs = now_unix_secs;
+            wallet.updated_at = now;
 
             if let Some(value) = gateway_order_id {
                 order.gateway_order_id = Some(value.to_string());
@@ -195,8 +195,8 @@ impl AppState {
                 order.exchange_rate = Some(value);
             }
             order.status = "credited".to_string();
-            order.paid_at_unix_secs = order.paid_at_unix_secs.or(Some(now_unix_secs));
-            order.credited_at_unix_secs = Some(now_unix_secs);
+            order.paid_at = order.paid_at.or(Some(now));
+            order.credited_at = Some(now);
             order.refundable_amount_usd = order.amount_usd;
             order.gateway_response = Some(serde_json::Value::Object(gateway_response));
             let updated_order = order.clone();
@@ -394,9 +394,9 @@ fn stored_admin_payment_order_to_gateway(
         gateway_order_id: order.gateway_order_id,
         status: order.status,
         gateway_response: order.gateway_response,
-        created_at_unix_ms: order.created_at_unix_ms,
-        paid_at_unix_secs: order.paid_at_unix_secs,
-        credited_at_unix_secs: order.credited_at_unix_secs,
-        expires_at_unix_secs: order.expires_at_unix_secs,
+        created_at: order.created_at,
+        paid_at: order.paid_at,
+        credited_at: order.credited_at,
+        expires_at: order.expires_at,
     }
 }

@@ -2,6 +2,7 @@ use aether_data_contracts::repository::usage::{
     UpsertUsageRecord, USAGE_AVAILABLE_METADATA_KEY, USAGE_PRICING_AVAILABLE_METADATA_KEY,
 };
 use aether_data_contracts::DataLayerError;
+use chrono::{DateTime, Utc};
 
 use crate::request_metadata::{
     attach_client_request_body_metadata, attach_provider_request_body_metadata,
@@ -32,15 +33,25 @@ fn metadata_u64(metadata: Option<&serde_json::Value>, key: &str) -> Option<u64> 
         })
 }
 
+fn instant_from_unix_millis(ms: u64) -> DateTime<Utc> {
+    i64::try_from(ms)
+        .ok()
+        .and_then(DateTime::<Utc>::from_timestamp_millis)
+        .unwrap_or(DateTime::<Utc>::UNIX_EPOCH)
+}
+
 pub fn build_upsert_usage_record_from_event(
     event: &UsageEvent,
 ) -> Result<UpsertUsageRecord, DataLayerError> {
     let (status, billing_status) =
         lifecycle_status_and_billing(event.event_type, event.data.request_metadata.as_ref());
-    let finalized_at_unix_secs = match event.event_type {
+    // The event timestamp is the authoritative event time, so `created_at` and the
+    // terminal `finalized_at` both derive from it instead of from the process clock.
+    let event_at = instant_from_unix_millis(event.timestamp_ms);
+    let finalized_at = match event.event_type {
         UsageEventType::Pending | UsageEventType::Streaming => None,
         UsageEventType::Completed | UsageEventType::Failed | UsageEventType::Cancelled => {
-            Some(event.timestamp_ms / 1_000)
+            Some(event_at)
         }
     };
     let mut data = event.data.clone();
@@ -93,8 +104,6 @@ pub fn build_upsert_usage_record_from_event(
         data.response_body.as_ref(),
         data.endpoint_api_format.as_deref(),
     );
-    let now_unix_secs = event.timestamp_ms / 1_000;
-
     Ok(UpsertUsageRecord {
         request_id: event.request_id.clone(),
         user_id: data.user_id,
@@ -173,9 +182,9 @@ pub fn build_upsert_usage_record_from_event(
             },
         ),
         request_metadata: sanitize_usage_request_metadata(data.request_metadata),
-        finalized_at_unix_secs,
-        created_at_unix_ms: Some(now_unix_secs),
-        updated_at_unix_secs: now_unix_secs,
+        finalized_at,
+        created_at: Some(event_at),
+        updated_at: event_at,
         capture_retention: data.capture_retention,
     })
 }
@@ -367,7 +376,10 @@ mod tests {
                 .and_then(serde_json::Value::as_str),
             Some("default")
         );
-        assert_eq!(record.finalized_at_unix_secs, Some(1_700_000_000));
+        assert_eq!(
+            record.finalized_at.map(|at| at.timestamp()),
+            Some(1_700_000_000)
+        );
     }
 
     #[test]

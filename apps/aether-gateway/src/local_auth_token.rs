@@ -252,6 +252,7 @@ mod tests {
         local_auth_token_identity_matches_user, validate_jwt_secret_value, LocalAuthTokenType,
         MAX_LOCAL_AUTH_TOKEN_BYTES, TEST_JWT_SECRET,
     };
+    use aether_contracts::rfc3339_utc;
     use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
     use hmac::{KeyInit, Mac};
     use serde_json::{json, Map, Value};
@@ -279,7 +280,7 @@ mod tests {
             ("role".to_string(), json!("user")),
             (
                 "created_at".to_string(),
-                json!(chrono::Utc::now().to_rfc3339()),
+                json!(rfc3339_utc(chrono::Utc::now())),
             ),
         ])
     }
@@ -344,7 +345,7 @@ mod tests {
             "user_id": "user-1",
             "session_id": "session-1",
             "role": "user",
-            "created_at": chrono::Utc::now().to_rfc3339(),
+            "created_at": rfc3339_utc(chrono::Utc::now()),
             "type": "access",
             "exp": exp,
         });
@@ -399,7 +400,7 @@ mod tests {
         )
         .expect("test user should be valid");
         let claims = Map::from_iter([
-            ("created_at".to_string(), json!(created_at.to_rfc3339())),
+            ("created_at".to_string(), json!(rfc3339_utc(created_at))),
             ("user_id".to_string(), json!("user-1")),
         ]);
 
@@ -432,7 +433,7 @@ mod tests {
         )
         .expect("test user should be valid");
         let mut claims = Map::from_iter([
-            ("created_at".to_string(), json!(created_at.to_rfc3339())),
+            ("created_at".to_string(), json!(rfc3339_utc(created_at))),
             ("user_id".to_string(), json!("user-1")),
         ]);
 

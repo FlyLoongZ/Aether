@@ -1,3 +1,4 @@
+use aether_contracts::rfc3339_utc;
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use serde_json::Value;
@@ -34,7 +35,7 @@ pub struct StoredAdminAuditLog {
     pub status_code: Option<i32>,
     pub error_message: Option<String>,
     pub metadata: Option<Value>,
-    pub created_at_unix_secs: u64,
+    pub created_at: DateTime<Utc>,
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -45,7 +46,7 @@ pub struct StoredSuspiciousActivity {
     pub description: Option<String>,
     pub ip_address: Option<String>,
     pub metadata: Option<Value>,
-    pub created_at_unix_secs: u64,
+    pub created_at: DateTime<Utc>,
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -55,29 +56,27 @@ pub struct StoredUserAuditLog {
     pub description: Option<String>,
     pub ip_address: Option<String>,
     pub status_code: Option<i32>,
-    pub created_at_unix_secs: u64,
-}
-
-fn unix_secs_to_rfc3339(secs: u64) -> Option<String> {
-    DateTime::<Utc>::from_timestamp(secs.min(i64::MAX as u64) as i64, 0)
-        .map(|value| value.to_rfc3339())
+    pub created_at: DateTime<Utc>,
 }
 
 impl StoredAdminAuditLog {
-    pub fn created_at_rfc3339(&self) -> Option<String> {
-        unix_secs_to_rfc3339(self.created_at_unix_secs)
+    /// RFC 3339 rendering of [`Self::created_at`] with the project's `Z` suffix.
+    pub fn created_at_rfc3339(&self) -> String {
+        rfc3339_utc(self.created_at)
     }
 }
 
 impl StoredSuspiciousActivity {
-    pub fn created_at_rfc3339(&self) -> Option<String> {
-        unix_secs_to_rfc3339(self.created_at_unix_secs)
+    /// RFC 3339 rendering of [`Self::created_at`] with the project's `Z` suffix.
+    pub fn created_at_rfc3339(&self) -> String {
+        rfc3339_utc(self.created_at)
     }
 }
 
 impl StoredUserAuditLog {
-    pub fn created_at_rfc3339(&self) -> Option<String> {
-        unix_secs_to_rfc3339(self.created_at_unix_secs)
+    /// RFC 3339 rendering of [`Self::created_at`] with the project's `Z` suffix.
+    pub fn created_at_rfc3339(&self) -> String {
+        rfc3339_utc(self.created_at)
     }
 }
 
@@ -109,7 +108,7 @@ pub struct NewAdminAuditLog {
     pub status_code: Option<i32>,
     pub error_message: Option<String>,
     pub metadata: Option<Value>,
-    pub created_at_unix_secs: u64,
+    pub created_at: DateTime<Utc>,
 }
 
 #[async_trait]
@@ -253,6 +252,16 @@ mod tests {
     };
     use crate::repository::usage::StoredRequestUsageAudit;
     use crate::DataLayerError;
+    use chrono::{DateTime, Utc};
+
+    fn ts(secs: i64) -> DateTime<Utc> {
+        DateTime::<Utc>::from_timestamp(secs, 0).expect("test instant should be representable")
+    }
+
+    /// These fixtures spell request-candidate instants as epoch milliseconds.
+    fn ts_ms(ms: i64) -> DateTime<Utc> {
+        DateTime::<Utc>::from_timestamp_millis(ms).expect("test instant should be representable")
+    }
 
     #[derive(Default)]
     struct FakeRequestAuditReader {
@@ -376,9 +385,9 @@ mod tests {
             Some(120),
             "completed".to_string(),
             "settled".to_string(),
-            100,
-            101,
-            Some(102),
+            ts(100),
+            ts(101),
+            Some(ts(102)),
         )
         .expect("usage should build")
     }
@@ -406,9 +415,9 @@ mod tests {
             None,
             None,
             None,
-            100,
-            Some(101),
-            Some(102),
+            ts_ms(100),
+            Some(ts_ms(101)),
+            Some(ts_ms(102)),
         )
         .expect("candidate should build");
         DecisionTrace {
@@ -461,7 +470,7 @@ mod tests {
             false,
             Some(60),
             Some(5),
-            Some(4_102_444_800),
+            Some(ts(4_102_444_800)),
             Some(serde_json::json!(["openai"])),
             Some(serde_json::json!(["openai:chat"])),
             Some(serde_json::json!(["gpt-4.1"])),

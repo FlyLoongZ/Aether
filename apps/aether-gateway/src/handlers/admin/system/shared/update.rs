@@ -2,6 +2,7 @@ use crate::handlers::admin::system::shared::update_client::{
     build_update_http_client, is_trusted_update_url,
 };
 use crate::GatewayError;
+use aether_contracts::rfc3339_utc;
 use axum::http;
 use futures_util::StreamExt;
 use serde_json::json;
@@ -275,7 +276,7 @@ fn append_update_history_at_path(
     output: Option<&str>,
 ) {
     let entry = UpdateHistoryEntry {
-        timestamp: chrono::Utc::now().to_rfc3339(),
+        timestamp: rfc3339_utc(chrono::Utc::now()),
         operation: safe_system_update_operation(operation).to_string(),
         success,
         error: error.map(|error| safe_system_update_error(error).to_string()),

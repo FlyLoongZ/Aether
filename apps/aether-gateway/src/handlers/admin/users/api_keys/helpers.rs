@@ -8,10 +8,10 @@ use axum::{body::Body, response::Response};
 use serde_json::json;
 use std::collections::BTreeSet;
 
-pub(crate) fn format_optional_unix_secs_iso8601(value: Option<u64>) -> Option<String> {
-    let secs = value?;
-    let secs = i64::try_from(secs).ok()?;
-    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).map(|value| value.to_rfc3339())
+pub(crate) fn format_optional_instant_rfc3339(
+    value: Option<chrono::DateTime<chrono::Utc>>,
+) -> Option<String> {
+    aether_contracts::rfc3339_utc_opt(value)
 }
 
 pub(crate) fn masked_user_api_key_display(
@@ -41,9 +41,9 @@ pub(super) fn build_admin_user_api_key_detail_payload(
         "concurrent_limit": record.concurrent_limit,
         "ip_rules": record.ip_rules,
         "feature_settings": record.feature_settings,
-        "expires_at": format_optional_unix_secs_iso8601(record.expires_at_unix_secs),
-        "last_used_at": format_optional_unix_secs_iso8601(record.last_used_at_unix_secs),
-        "created_at": format_optional_unix_secs_iso8601(record.created_at_unix_secs),
+        "expires_at": format_optional_instant_rfc3339(record.expires_at),
+        "last_used_at": format_optional_instant_rfc3339(record.last_used_at),
+        "created_at": format_optional_instant_rfc3339(record.created_at),
     })
 }
 

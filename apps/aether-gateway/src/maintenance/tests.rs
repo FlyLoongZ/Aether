@@ -13,6 +13,7 @@ use axum::body::Body;
 use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::{Json, Router};
+use chrono::{DateTime, Utc};
 use serde_json::json;
 
 use super::ProviderCheckinRunSummary;
@@ -43,10 +44,18 @@ async fn gateway_background_request_candidate_cleanup_deletes_expired_entries_in
             .as_millis() as u64
     }
 
+    /// These fixtures spell request-candidate instants as epoch milliseconds.
+    fn ts_ms(ms: u64) -> DateTime<Utc> {
+        i64::try_from(ms)
+            .ok()
+            .and_then(DateTime::<Utc>::from_timestamp_millis)
+            .expect("test instant should be representable")
+    }
+
     async fn seed_candidate(
         repository: &InMemoryRequestCandidateRepository,
         id: &str,
-        created_at_unix_ms: u64,
+        created_at: u64,
     ) {
         repository
             .upsert(UpsertRequestCandidateRecord {
@@ -71,9 +80,9 @@ async fn gateway_background_request_candidate_cleanup_deletes_expired_entries_in
                 concurrent_requests: Some(1),
                 extra_data: None,
                 required_capabilities: None,
-                created_at_unix_ms: Some(created_at_unix_ms),
-                started_at_unix_ms: Some(created_at_unix_ms),
-                finished_at_unix_ms: Some(created_at_unix_ms.saturating_add(1)),
+                created_at: Some(ts_ms(created_at)),
+                started_at: Some(ts_ms(created_at)),
+                finished_at: Some(ts_ms(created_at.saturating_add(1))),
             })
             .await
             .expect("candidate should seed");

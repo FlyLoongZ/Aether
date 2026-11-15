@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 use std::sync::{Mutex, RwLock};
 
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 
 #[cfg(test)]
 use aether_data_contracts::repository::wallet::WalletReadSeed;
@@ -221,7 +222,7 @@ impl InMemoryWalletRepository {
                     existing.gateway_response = Some(claimed);
                     existing.gateway_order_id = Some(existing.order_no.clone());
                     existing.status = "pending".to_string();
-                    existing.expires_at_unix_secs = order.expires_at_unix_secs;
+                    existing.expires_at = order.expires_at;
                     return Ok((Some(existing.clone()), true));
                 }
                 return Ok((Some(existing.clone()), false));
@@ -352,12 +353,20 @@ impl InMemoryWalletRepository {
     }
 }
 
+/// Epoch seconds for the few places that still speak them.
+///
+/// Stored instants are `DateTime<Utc>` now, so this helper is used only where a
+/// value is *not* a stored instant: the checkout-claim JSON projection keeps a
+/// seconds count, and the repository API takes "now" as seconds.
 fn current_unix_secs() -> u64 {
-    chrono::Utc::now().timestamp().max(0) as u64
+    Utc::now().timestamp().max(0) as u64
 }
 
-fn current_unix_ms() -> u64 {
-    chrono::Utc::now().timestamp_millis().max(0) as u64
+/// The snapshot-update API takes an explicit `updated_at` as epoch seconds
+/// because the importer still speaks them; the wallet row stores an instant.
+fn instant_from_unix_secs(unix_secs: u64) -> DateTime<Utc> {
+    let seconds = i64::try_from(unix_secs).unwrap_or(i64::MAX);
+    DateTime::<Utc>::from_timestamp(seconds, 0).unwrap_or(DateTime::<Utc>::MAX_UTC)
 }
 
 struct WalletSnapshotUpdate<'a> {
@@ -370,7 +379,7 @@ struct WalletSnapshotUpdate<'a> {
     total_consumed: f64,
     total_refunded: f64,
     total_adjusted: f64,
-    updated_at_unix_secs: Option<u64>,
+    updated_at: Option<u64>,
 }
 
 fn update_wallet_by_owner(
@@ -401,9 +410,10 @@ fn update_wallet_snapshot_by_owner(
         wallet.total_consumed = update.total_consumed;
         wallet.total_refunded = update.total_refunded;
         wallet.total_adjusted = update.total_adjusted;
-        wallet.updated_at_unix_secs = update
-            .updated_at_unix_secs
-            .unwrap_or_else(current_unix_secs);
+        wallet.updated_at = update
+            .updated_at
+            .map(instant_from_unix_secs)
+            .unwrap_or_else(Utc::now);
     })
 }
 
@@ -466,7 +476,7 @@ fn initialize_auth_wallet_in_memory(
         0.0,
         0.0,
         gift_amount,
-        current_unix_secs() as i64,
+        Utc::now(),
     )?;
     wallets_by_id
         .write()
@@ -498,7 +508,7 @@ fn initialize_auth_wallet_in_memory(
             operator_name: None,
             operator_email: None,
             description: Some(description.to_string()),
-            created_at_unix_ms: Some(current_unix_ms()),
+            created_at: Some(Utc::now()),
         };
         wallet_transactions_by_id
             .write()
@@ -580,7 +590,7 @@ impl WalletReadRepository for InMemoryWalletRepository {
             |wallet| wallet.user_id.as_deref() == Some(user_id),
             |wallet| {
                 wallet.limit_mode = limit_mode.to_string();
-                wallet.updated_at_unix_secs = current_unix_secs();
+                wallet.updated_at = Utc::now();
             },
         )
     }
@@ -595,7 +605,7 @@ impl WalletReadRepository for InMemoryWalletRepository {
             |wallet| wallet.api_key_id.as_deref() == Some(api_key_id),
             |wallet| {
                 wallet.limit_mode = limit_mode.to_string();
-                wallet.updated_at_unix_secs = current_unix_secs();
+                wallet.updated_at = Utc::now();
             },
         )
     }
@@ -720,7 +730,7 @@ impl WalletReadRepository for InMemoryWalletRepository {
         total_consumed: f64,
         total_refunded: f64,
         total_adjusted: f64,
-        updated_at_unix_secs: Option<u64>,
+        updated_at: Option<u64>,
     ) -> Result<Option<StoredWalletSnapshot>, DataLayerError> {
         update_wallet_snapshot_by_owner(
             &self.wallets_by_id,
@@ -735,7 +745,7 @@ impl WalletReadRepository for InMemoryWalletRepository {
                 total_consumed,
                 total_refunded,
                 total_adjusted,
-                updated_at_unix_secs,
+                updated_at,
             },
         )
     }
@@ -752,7 +762,7 @@ impl WalletReadRepository for InMemoryWalletRepository {
         total_consumed: f64,
         total_refunded: f64,
         total_adjusted: f64,
-        updated_at_unix_secs: Option<u64>,
+        updated_at: Option<u64>,
     ) -> Result<Option<StoredWalletSnapshot>, DataLayerError> {
         update_wallet_snapshot_by_owner(
             &self.wallets_by_id,
@@ -767,7 +777,7 @@ impl WalletReadRepository for InMemoryWalletRepository {
                 total_consumed,
                 total_refunded,
                 total_adjusted,
-                updated_at_unix_secs,
+                updated_at,
             },
         )
     }
@@ -857,14 +867,14 @@ impl WalletReadRepository for InMemoryWalletRepository {
                 total_adjusted: wallet.total_adjusted,
                 user_name: None,
                 api_key_name: None,
-                created_at_unix_ms: None,
-                updated_at_unix_secs: Some(wallet.updated_at_unix_secs),
+                created_at: None,
+                updated_at: Some(wallet.updated_at),
             })
             .collect::<Vec<_>>();
         items.sort_by(|left, right| {
             right
-                .updated_at_unix_secs
-                .cmp(&left.updated_at_unix_secs)
+                .updated_at
+                .cmp(&left.updated_at)
                 .then_with(|| right.id.cmp(&left.id))
         });
         let total = items.len() as u64;
@@ -926,14 +936,14 @@ impl WalletReadRepository for InMemoryWalletRepository {
                     wallet_api_key_id: wallet.api_key_id.clone(),
                     api_key_name: None,
                     wallet_status: wallet.status.clone(),
-                    created_at_unix_ms: Some(refund.created_at_unix_ms),
-                    updated_at_unix_secs: Some(refund.updated_at_unix_secs),
-                    processed_at_unix_secs: refund.processed_at_unix_secs,
-                    completed_at_unix_secs: refund.completed_at_unix_secs,
+                    created_at: Some(refund.created_at),
+                    updated_at: Some(refund.updated_at),
+                    processed_at: refund.processed_at,
+                    completed_at: refund.completed_at,
                 })
             })
             .collect::<Vec<_>>();
-        items.sort_by_key(|item| std::cmp::Reverse(item.created_at_unix_ms));
+        items.sort_by_key(|item| std::cmp::Reverse(item.created_at));
         let total = items.len() as u64;
         let items = items
             .into_iter()
@@ -971,7 +981,7 @@ impl WalletReadRepository for InMemoryWalletRepository {
             .filter(|tx| tx.wallet_id == wallet_id)
             .cloned()
             .collect::<Vec<_>>();
-        items.sort_by_key(|item| std::cmp::Reverse(item.created_at_unix_ms));
+        items.sort_by_key(|item| std::cmp::Reverse(item.created_at));
         let total = items.len() as u64;
         let items = items.into_iter().skip(offset).take(limit).collect();
         Ok(StoredAdminWalletTransactionPage { items, total })
@@ -1008,7 +1018,7 @@ impl WalletReadRepository for InMemoryWalletRepository {
             .filter(|refund| refund.wallet_id == wallet_id)
             .cloned()
             .collect::<Vec<_>>();
-        items.sort_by_key(|item| std::cmp::Reverse(item.created_at_unix_ms));
+        items.sort_by_key(|item| std::cmp::Reverse(item.created_at));
         let total = items.len() as u64;
         let items = items.into_iter().skip(offset).take(limit).collect();
         Ok(StoredAdminWalletRefundPage { items, total })
@@ -1018,7 +1028,7 @@ impl WalletReadRepository for InMemoryWalletRepository {
         &self,
         query: &AdminPaymentOrderListQuery,
     ) -> Result<StoredAdminPaymentOrderPage, DataLayerError> {
-        let now = current_unix_secs();
+        let now = Utc::now();
         let mut items = self
             .payment_orders_by_id
             .read()
@@ -1027,7 +1037,7 @@ impl WalletReadRepository for InMemoryWalletRepository {
             .filter(|order| {
                 query.status.as_deref().is_none_or(|expected| {
                     let effective = if order.status == "pending"
-                        && order.expires_at_unix_secs.is_some_and(|value| value <= now)
+                        && order.expires_at.is_some_and(|value| value <= now)
                     {
                         "expired"
                     } else {
@@ -1041,7 +1051,7 @@ impl WalletReadRepository for InMemoryWalletRepository {
             })
             .cloned()
             .collect::<Vec<_>>();
-        items.sort_by_key(|item| std::cmp::Reverse(item.created_at_unix_ms));
+        items.sort_by_key(|item| std::cmp::Reverse(item.created_at));
         let total = items.len() as u64;
         let items = items
             .into_iter()
@@ -1085,7 +1095,7 @@ impl WalletReadRepository for InMemoryWalletRepository {
             })
             .cloned()
             .collect::<Vec<_>>();
-        items.sort_by_key(|item| std::cmp::Reverse(item.created_at_unix_ms));
+        items.sort_by_key(|item| std::cmp::Reverse(item.created_at));
         let total = items.len() as u64;
         let items = items.into_iter().skip(offset).take(limit).collect();
         Ok(StoredAdminPaymentOrderPage { items, total })
@@ -1173,7 +1183,7 @@ impl WalletReadRepository for InMemoryWalletRepository {
         user_id: &str,
         product_id: &str,
     ) -> Result<Option<StoredAdminPaymentOrder>, DataLayerError> {
-        let now = current_unix_secs();
+        let now = Utc::now();
         Ok(self
             .payment_orders_by_id
             .read()
@@ -1182,9 +1192,7 @@ impl WalletReadRepository for InMemoryWalletRepository {
             .filter(|order| {
                 order.user_id.as_deref() == Some(user_id)
                     && order.status == "pending"
-                    && order
-                        .expires_at_unix_secs
-                        .is_some_and(|expires_at| expires_at > now)
+                    && order.expires_at.is_some_and(|expires_at| expires_at > now)
                     && order
                         .gateway_response
                         .as_ref()
@@ -1199,7 +1207,7 @@ impl WalletReadRepository for InMemoryWalletRepository {
                                     == Some(product_id)
                         })
             })
-            .max_by_key(|order| order.created_at_unix_ms)
+            .max_by_key(|order| order.created_at)
             .cloned())
     }
 
@@ -1246,7 +1254,7 @@ impl WalletReadRepository for InMemoryWalletRepository {
             })
             .cloned()
             .collect::<Vec<_>>();
-        items.sort_by_key(|item| std::cmp::Reverse(item.created_at_unix_ms));
+        items.sort_by_key(|item| std::cmp::Reverse(item.created_at));
         let total = items.len() as u64;
         let items = items.into_iter().skip(offset).take(limit).collect();
         Ok(StoredAdminPaymentCallbackPage { items, total })
@@ -1269,7 +1277,7 @@ impl WalletReadRepository for InMemoryWalletRepository {
             })
             .cloned()
             .collect::<Vec<_>>();
-        items.sort_by_key(|item| std::cmp::Reverse(item.created_at_unix_ms));
+        items.sort_by_key(|item| std::cmp::Reverse(item.created_at));
         let total = items.len() as u64;
         let items = items
             .into_iter()
@@ -1309,7 +1317,7 @@ impl WalletReadRepository for InMemoryWalletRepository {
             })
             .cloned()
             .collect::<Vec<_>>();
-        items.sort_by_key(|item| std::cmp::Reverse(item.created_at_unix_ms));
+        items.sort_by_key(|item| std::cmp::Reverse(item.created_at));
         let total = items.len() as u64;
         let items = items
             .into_iter()
@@ -1667,7 +1675,6 @@ impl WalletWriteRepository for InMemoryWalletRepository {
             || input
                 .exchange_rate
                 .is_some_and(|value| !value.is_finite() || value <= 0.0)
-            || input.expires_at_unix_secs > i64::MAX as u64
         {
             return Err(DataLayerError::InvalidInput(
                 "invalid wallet recharge numeric fields".to_string(),
@@ -1700,7 +1707,7 @@ impl WalletWriteRepository for InMemoryWalletRepository {
             .wallet_lifecycle_lock
             .lock()
             .expect("wallet lifecycle lock");
-        let now_secs = current_unix_secs();
+        let now = Utc::now();
         // Keep the wallet and payment-order locks in separate scopes.  The
         // repository stores them in independent maps, and holding one while
         // acquiring the other can deadlock with refund/order readers.
@@ -1742,7 +1749,7 @@ impl WalletWriteRepository for InMemoryWalletRepository {
                         0.0,
                         0.0,
                         0.0,
-                        now_secs as i64,
+                        now,
                     )?;
                     wallets.insert(wallet_id.clone(), wallet);
                     (wallet_id, true)
@@ -1768,12 +1775,16 @@ impl WalletWriteRepository for InMemoryWalletRepository {
             gateway_order_id: Some(input.gateway_order_id),
             gateway_response: Some(gateway_response),
             status: "pending".to_string(),
-            created_at_unix_ms: current_unix_ms(),
-            paid_at_unix_secs: None,
-            credited_at_unix_secs: None,
-            expires_at_unix_secs: Some(input.expires_at_unix_secs),
+            created_at: now,
+            paid_at: None,
+            credited_at: None,
+            expires_at: Some(input.expires_at),
         };
-        match self.insert_wallet_recharge_order_unique(order.clone(), now_secs, &replay_input) {
+        match self.insert_wallet_recharge_order_unique(
+            order.clone(),
+            now.timestamp().max(0) as u64,
+            &replay_input,
+        ) {
             Ok((Some(existing), true)) => {
                 if created_wallet {
                     self.remove_created_wallet_if_unreferenced(&wallet_id);
@@ -1855,10 +1866,9 @@ impl WalletWriteRepository for InMemoryWalletRepository {
                 "wallet recharge order is no longer pending".to_string(),
             ));
         }
-        let now_secs = current_unix_secs();
         if current_order
-            .expires_at_unix_secs
-            .is_none_or(|expires_at| expires_at <= now_secs)
+            .expires_at
+            .is_none_or(|expires_at| expires_at <= Utc::now())
         {
             return Ok(WalletMutationOutcome::Invalid(
                 "wallet recharge order is expired".to_string(),
@@ -1976,7 +1986,7 @@ impl WalletWriteRepository for InMemoryWalletRepository {
         if input.order_id.trim().is_empty()
             || input.claim_token.trim().is_empty()
             || input.claim_token.len() > 128
-            || input.expires_at_unix_secs <= current_unix_secs()
+            || input.expires_at <= Utc::now()
         {
             return Ok(WalletMutationOutcome::Invalid(
                 "wallet recharge checkout reclaim identifiers are invalid".to_string(),
@@ -1990,18 +2000,18 @@ impl WalletWriteRepository for InMemoryWalletRepository {
                 "wallet recharge reclaim response must be a placeholder".to_string(),
             ));
         }
-        let now = current_unix_secs();
+        let now_unix_secs = current_unix_secs();
         let response = wallet_recharge_checkout_claim_response(
             &input.gateway_response,
             &input.claim_token,
-            now,
+            now_unix_secs,
         )
         .map_err(DataLayerError::InvalidInput)?;
         let mut orders = self.payment_orders_by_id.write().expect("wallet repo lock");
         let Some(order) = orders.get_mut(&input.order_id) else {
             return Ok(WalletMutationOutcome::NotFound);
         };
-        if !wallet_recharge_order_is_reclaimable_placeholder(order, now) {
+        if !wallet_recharge_order_is_reclaimable_placeholder(order, now_unix_secs) {
             return Ok(WalletMutationOutcome::Invalid(
                 "wallet recharge checkout is still in progress or already completed".to_string(),
             ));
@@ -2009,7 +2019,7 @@ impl WalletWriteRepository for InMemoryWalletRepository {
         order.gateway_response = Some(response);
         order.gateway_order_id = Some(order.order_no.clone());
         order.status = "pending".to_string();
-        order.expires_at_unix_secs = Some(input.expires_at_unix_secs);
+        order.expires_at = Some(input.expires_at);
         Ok(WalletMutationOutcome::Applied(order.clone()))
     }
 
@@ -2059,7 +2069,7 @@ impl WalletWriteRepository for InMemoryWalletRepository {
             .and_then(serde_json::Value::as_str)
             .unwrap_or("active_period");
         if purchase_limit_scope != "unlimited" {
-            let now_secs = current_unix_secs();
+            let now = Utc::now();
             let existing_count = self
                 .payment_orders_by_id
                 .read()
@@ -2081,17 +2091,13 @@ impl WalletWriteRepository for InMemoryWalletRepository {
                 })
                 .filter(|order| {
                     if order.status == "pending" {
-                        return order
-                            .expires_at_unix_secs
-                            .is_some_and(|expires_at| expires_at > now_secs);
+                        return order.expires_at.is_some_and(|expires_at| expires_at > now);
                     }
                     if purchase_limit_scope == "lifetime" {
                         return order.status == "credited";
                     }
                     order.status == "credited"
-                        && order
-                            .expires_at_unix_secs
-                            .is_some_and(|expires_at| expires_at > now_secs)
+                        && order.expires_at.is_some_and(|expires_at| expires_at > now)
                 })
                 .count() as i64;
             if existing_count >= max_active_per_user {
@@ -2132,10 +2138,10 @@ impl WalletWriteRepository for InMemoryWalletRepository {
             gateway_order_id: Some(input.gateway_order_id),
             gateway_response: Some(serde_json::Value::Object(gateway_response)),
             status: "pending".to_string(),
-            created_at_unix_ms: current_unix_ms(),
-            paid_at_unix_secs: None,
-            credited_at_unix_secs: None,
-            expires_at_unix_secs: Some(input.expires_at_unix_secs),
+            created_at: Utc::now(),
+            paid_at: None,
+            credited_at: None,
+            expires_at: Some(input.expires_at),
         };
         self.insert_payment_order_unique(order.clone())?;
         Ok(CreatePlanPurchaseOrderOutcome::Created(order))
@@ -2299,6 +2305,7 @@ impl WalletWriteRepository for InMemoryWalletRepository {
         let idempotency_key = input.idempotency_key.clone();
         let user_id = input.user_id.clone();
 
+        let now = Utc::now();
         let refund = StoredAdminWalletRefund {
             id: format!("refund-{}", uuid::Uuid::new_v4()),
             refund_no: input.refund_no,
@@ -2319,10 +2326,10 @@ impl WalletWriteRepository for InMemoryWalletRepository {
             requested_by: None,
             approved_by: None,
             processed_by: None,
-            created_at_unix_ms: current_unix_ms(),
-            updated_at_unix_secs: current_unix_secs(),
-            processed_at_unix_secs: None,
-            completed_at_unix_secs: None,
+            created_at: now,
+            updated_at: now,
+            processed_at: None,
+            completed_at: None,
         };
         self.refunds_by_id
             .write()
@@ -2439,7 +2446,7 @@ impl WalletWriteRepository for InMemoryWalletRepository {
         {
             refund.payout_proof = input.payout_proof;
         }
-        refund.updated_at_unix_secs = current_unix_secs();
+        refund.updated_at = Utc::now();
         Ok(WalletMutationOutcome::Applied(refund.clone()))
     }
 
@@ -2490,8 +2497,7 @@ impl WalletWriteRepository for InMemoryWalletRepository {
         input: CreateAdminRedeemCodeBatchInput,
     ) -> Result<CreateAdminRedeemCodeBatchResult, DataLayerError> {
         validate_admin_redeem_code_batch_input(&input).map_err(DataLayerError::InvalidInput)?;
-        let now_ms = current_unix_ms();
-        let now_secs = current_unix_secs();
+        let now = Utc::now();
         let batch_id = format!("redeem-batch-{}", uuid::Uuid::new_v4());
         let mut plaintext_codes = Vec::with_capacity(input.total_count);
         let mut codes_by_id = self.redeem_codes_by_id.write().expect("wallet repo lock");
@@ -2535,11 +2541,11 @@ impl WalletWriteRepository for InMemoryWalletRepository {
                         redeemed_wallet_id: None,
                         redeemed_payment_order_id: None,
                         redeemed_order_no: None,
-                        redeemed_at_unix_secs: None,
+                        redeemed_at: None,
                         disabled_by: None,
-                        expires_at_unix_secs: input.expires_at_unix_secs,
-                        created_at_unix_ms: now_ms,
-                        updated_at_unix_secs: now_secs,
+                        expires_at: input.expires_at,
+                        created_at: now,
+                        updated_at: now,
                     },
                 );
                 code_hash_to_id.insert(code_hash, code_id.clone());
@@ -2564,9 +2570,9 @@ impl WalletWriteRepository for InMemoryWalletRepository {
             status: "active".to_string(),
             description: input.description,
             created_by: input.created_by,
-            expires_at_unix_secs: input.expires_at_unix_secs,
-            created_at_unix_ms: now_ms,
-            updated_at_unix_secs: now_secs,
+            expires_at: input.expires_at,
+            created_at: now,
+            updated_at: now,
         };
         self.redeem_batches_by_id
             .write()
@@ -2582,14 +2588,14 @@ impl WalletWriteRepository for InMemoryWalletRepository {
         &self,
         input: DisableAdminRedeemCodeBatchInput,
     ) -> Result<WalletMutationOutcome<StoredAdminRedeemCodeBatch>, DataLayerError> {
-        let now_secs = current_unix_secs();
+        let now = Utc::now();
         let updated = {
             let mut batches = self.redeem_batches_by_id.write().expect("wallet repo lock");
             let Some(batch) = batches.get_mut(&input.batch_id) else {
                 return Ok(WalletMutationOutcome::NotFound);
             };
             batch.status = "disabled".to_string();
-            batch.updated_at_unix_secs = now_secs;
+            batch.updated_at = now;
             batch.clone()
         };
 
@@ -2601,7 +2607,7 @@ impl WalletWriteRepository for InMemoryWalletRepository {
             if code.status == "active" {
                 code.status = "disabled".to_string();
                 code.disabled_by = input.operator_id.clone();
-                code.updated_at_unix_secs = now_secs;
+                code.updated_at = now;
             }
         }
         if let Some(batch) = self
@@ -2671,7 +2677,7 @@ impl WalletWriteRepository for InMemoryWalletRepository {
         &self,
         input: DisableAdminRedeemCodeInput,
     ) -> Result<WalletMutationOutcome<StoredAdminRedeemCode>, DataLayerError> {
-        let now_secs = current_unix_secs();
+        let now = Utc::now();
         let updated = {
             let mut codes = self.redeem_codes_by_id.write().expect("wallet repo lock");
             let Some(code) = codes.get_mut(&input.code_id) else {
@@ -2684,7 +2690,7 @@ impl WalletWriteRepository for InMemoryWalletRepository {
             }
             code.status = "disabled".to_string();
             code.disabled_by = input.operator_id;
-            code.updated_at_unix_secs = now_secs;
+            code.updated_at = now;
             code.clone()
         };
 
@@ -2701,7 +2707,7 @@ impl WalletWriteRepository for InMemoryWalletRepository {
                 .values()
                 .filter(|code| code.batch_id == updated.batch_id && code.status == "active")
                 .count() as u64;
-            batch.updated_at_unix_secs = now_secs;
+            batch.updated_at = now;
         }
 
         Ok(WalletMutationOutcome::Applied(updated))
@@ -2729,8 +2735,7 @@ impl WalletWriteRepository for InMemoryWalletRepository {
             return Ok(RedeemWalletCodeOutcome::CodeNotFound);
         };
 
-        let now_secs = current_unix_secs();
-        let now_ms = current_unix_ms();
+        let now = Utc::now();
         let (batch_id, batch_name, balance_bucket, amount_usd) = {
             let batches = self.redeem_batches_by_id.read().expect("wallet repo lock");
             let codes = self.redeem_codes_by_id.read().expect("wallet repo lock");
@@ -2742,10 +2747,7 @@ impl WalletWriteRepository for InMemoryWalletRepository {
                 "redeemed" => return Ok(RedeemWalletCodeOutcome::CodeRedeemed),
                 _ => {}
             }
-            if code
-                .expires_at_unix_secs
-                .is_some_and(|value| value <= now_secs)
-            {
+            if code.expires_at.is_some_and(|value| value <= now) {
                 return Ok(RedeemWalletCodeOutcome::CodeExpired);
             }
             let Some(batch) = batches.get(&code.batch_id) else {
@@ -2754,10 +2756,7 @@ impl WalletWriteRepository for InMemoryWalletRepository {
             if batch.status != "active" {
                 return Ok(RedeemWalletCodeOutcome::BatchDisabled);
             }
-            if batch
-                .expires_at_unix_secs
-                .is_some_and(|value| value <= now_secs)
-            {
+            if batch.expires_at.is_some_and(|value| value <= now) {
                 return Ok(RedeemWalletCodeOutcome::CodeExpired);
             }
             (
@@ -2791,7 +2790,7 @@ impl WalletWriteRepository for InMemoryWalletRepository {
                 wallet.balance = after_recharge;
                 wallet.gift_balance = after_gift;
                 wallet.total_recharged = after_total_recharged;
-                wallet.updated_at_unix_secs = now_secs;
+                wallet.updated_at = now;
                 (wallet, balance_before, gift_before)
             } else {
                 let (after_recharge, after_gift, after_total_recharged) =
@@ -2810,7 +2809,7 @@ impl WalletWriteRepository for InMemoryWalletRepository {
                     0.0,
                     0.0,
                     0.0,
-                    now_secs as i64,
+                    now,
                 )?;
                 (wallet, 0.0, 0.0)
             }
@@ -2838,10 +2837,10 @@ impl WalletWriteRepository for InMemoryWalletRepository {
                 "balance_bucket": balance_bucket,
             })),
             status: "credited".to_string(),
-            created_at_unix_ms: now_ms,
-            paid_at_unix_secs: Some(now_secs),
-            credited_at_unix_secs: Some(now_secs),
-            expires_at_unix_secs: None,
+            created_at: now,
+            paid_at: Some(now),
+            credited_at: Some(now),
+            expires_at: None,
         };
         // Reserve the globally unique payment identity before publishing any
         // wallet mutation. Every operation after this point is infallible map
@@ -2870,7 +2869,7 @@ impl WalletWriteRepository for InMemoryWalletRepository {
             operator_name: None,
             operator_email: None,
             description: Some("兑换码充值".to_string()),
-            created_at_unix_ms: Some(now_ms),
+            created_at: Some(now),
         };
         self.wallet_transactions_by_id
             .write()
@@ -2888,8 +2887,8 @@ impl WalletWriteRepository for InMemoryWalletRepository {
             code.redeemed_wallet_id = Some(wallet.id.clone());
             code.redeemed_payment_order_id = Some(order.id.clone());
             code.redeemed_order_no = Some(order.order_no.clone());
-            code.redeemed_at_unix_secs = Some(now_secs);
-            code.updated_at_unix_secs = now_secs;
+            code.redeemed_at = Some(now);
+            code.updated_at = now;
         }
         if let Some(batch) = self
             .redeem_batches_by_id
@@ -2899,7 +2898,7 @@ impl WalletWriteRepository for InMemoryWalletRepository {
         {
             batch.redeemed_count = batch.redeemed_count.saturating_add(1);
             batch.active_count = batch.active_count.saturating_sub(1);
-            batch.updated_at_unix_secs = now_secs;
+            batch.updated_at = now;
         }
 
         Ok(RedeemWalletCodeOutcome::Redeemed {

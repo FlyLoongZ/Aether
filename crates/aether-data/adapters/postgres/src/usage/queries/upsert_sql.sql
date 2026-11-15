@@ -30,7 +30,7 @@ INSERT INTO "usage" (
   billing_status,
   request_metadata,
   created_at,
-  updated_at_unix_secs
+  updated_at
 ) VALUES (
   $1,
   $2,
@@ -69,11 +69,8 @@ INSERT INTO "usage" (
   $27,
   $28,
   $29::jsonb,
-  COALESCE(TO_TIMESTAMP($30::double precision), NOW()),
-  COALESCE(
-    NULLIF($31::bigint, 0),
-    CAST(EXTRACT(EPOCH FROM COALESCE(TO_TIMESTAMP($29::double precision), NOW())) AS BIGINT)
-  )
+  COALESCE($30, NOW()),
+  COALESCE(NULLIF($31, TO_TIMESTAMP(0)), COALESCE($30, NOW()))
 )
 ON CONFLICT (request_id)
 DO UPDATE SET
@@ -133,12 +130,6 @@ DO UPDATE SET
   END ELSE "usage".status END,
   billing_status = CASE WHEN "usage".billing_status = 'pending' THEN EXCLUDED.billing_status ELSE "usage".billing_status END,
   request_metadata = CASE WHEN "usage".billing_status = 'pending' AND $32 THEN COALESCE(EXCLUDED.request_metadata, "usage".request_metadata) ELSE "usage".request_metadata END,
-  updated_at_unix_secs = CASE WHEN "usage".billing_status = 'pending' AND $33 THEN
-    GREATEST(
-      COALESCE(NULLIF("usage".updated_at_unix_secs, 0), 0),
-      COALESCE(NULLIF(EXCLUDED.updated_at_unix_secs, 0), 0),
-      CAST(EXTRACT(EPOCH FROM "usage".created_at) AS BIGINT)
-    )
-  ELSE "usage".updated_at_unix_secs END
+  updated_at = CASE WHEN "usage".billing_status = 'pending' AND $33 THEN GREATEST("usage".updated_at, EXCLUDED.updated_at, "usage".created_at) ELSE "usage".updated_at END
 RETURNING
   request_id

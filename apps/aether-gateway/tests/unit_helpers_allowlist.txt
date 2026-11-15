@@ -1,0 +1,17 @@
+# Removal ratchet for the seconds/milliseconds compatibility helpers.
+#
+# `stored_timestamp_unix_secs` guesses whether a `*_unix_ms` value is really
+# seconds or milliseconds by comparing it against a threshold. It only exists
+# because the SQL adapters alias `EXTRACT(EPOCH ...)` seconds as `*_unix_ms`;
+# once the staged migration in `crates/aether-data/adapters/postgres` fixes
+# those projections, the helper must be deleted instead of kept as a fallback
+# that hides the next unit mistake.
+#
+# The helper has no definition left, so the file is empty; the companion test
+# fails both when a definition appears that is not listed here and when an entry
+# outlives its definition.
+#
+# Format: one `<relative/path>  <name>` line per definition (no `fn ` prefix).
+#
+# `apps/aether-gateway/tests/architecture_guard.rs` (test
+# `legacy_stored_timestamp_unix_secs_helper_only_shrinks`) enforces this.

@@ -1,7 +1,6 @@
 use crate::handlers::admin::request::AdminAppState;
-use crate::handlers::admin::shared::unix_secs_to_rfc3339;
-use crate::handlers::public::{request_candidate_event_unix_ms, request_candidate_status_label};
-use crate::handlers::shared::unix_ms_to_rfc3339;
+use crate::handlers::public::{request_candidate_event_at, request_candidate_status_label};
+use aether_contracts::{rfc3339_utc, UnixSecs};
 use aether_data_contracts::repository::candidates::{
     sanitize_request_candidate_error_type, RequestCandidateStatus, StoredRequestCandidate,
 };
@@ -47,7 +46,7 @@ pub(crate) async fn build_admin_provider_health_monitor_payload(
         return Some(json!({
             "provider_id": provider.id,
             "provider_name": provider.name,
-            "generated_at": unix_secs_to_rfc3339(now_unix_secs),
+            "generated_at": UnixSecs::new(now_unix_secs).to_rfc3339(),
             "endpoints": [],
         }));
     }
@@ -83,14 +82,14 @@ pub(crate) async fn build_admin_provider_health_monitor_payload(
     for candidates in attempts_by_endpoint.values_mut() {
         candidates.sort_by(|left, right| {
             right
-                .created_at_unix_ms
-                .cmp(&left.created_at_unix_ms)
+                .created_at
+                .cmp(&left.created_at)
                 .then_with(|| right.id.cmp(&left.id))
         });
         candidates.truncate(per_endpoint_limit);
         candidates.sort_by(|left, right| {
-            request_candidate_event_unix_ms(left)
-                .cmp(&request_candidate_event_unix_ms(right))
+            request_candidate_event_at(left)
+                .cmp(&request_candidate_event_at(right))
                 .then_with(|| left.id.cmp(&right.id))
         });
     }
@@ -98,7 +97,9 @@ pub(crate) async fn build_admin_provider_health_monitor_payload(
     let endpoints = endpoints
         .into_iter()
         .map(|endpoint| {
-            let candidates = attempts_by_endpoint.remove(&endpoint.id).unwrap_or_default();
+            let candidates = attempts_by_endpoint
+                .remove(&endpoint.id)
+                .unwrap_or_default();
             let success_count = candidates
                 .iter()
                 .filter(|candidate| candidate.status == RequestCandidateStatus::Success)
@@ -119,12 +120,12 @@ pub(crate) async fn build_admin_provider_health_monitor_payload(
             };
             let last_event_at = candidates
                 .last()
-                .and_then(|candidate| unix_ms_to_rfc3339(request_candidate_event_unix_ms(candidate)));
+                .map(|candidate| rfc3339_utc(request_candidate_event_at(candidate)));
             let events = candidates
                 .into_iter()
                 .filter_map(|candidate| {
                     Some(json!({
-                        "timestamp": unix_ms_to_rfc3339(request_candidate_event_unix_ms(&candidate))?,
+                        "timestamp": rfc3339_utc(request_candidate_event_at(&candidate)),
                         "status": request_candidate_status_label(candidate.status),
                         "status_code": candidate.status_code,
                         "latency_ms": candidate.latency_ms,
@@ -152,7 +153,7 @@ pub(crate) async fn build_admin_provider_health_monitor_payload(
     Some(json!({
         "provider_id": provider.id,
         "provider_name": provider.name,
-        "generated_at": unix_secs_to_rfc3339(now_unix_secs),
+        "generated_at": UnixSecs::new(now_unix_secs).to_rfc3339(),
         "endpoints": endpoints,
     }))
 }

@@ -544,8 +544,8 @@ CREATE TABLE public.admin_user_wallet_balance_batches (
     missing_user_ids jsonb NOT NULL,
     warnings jsonb NOT NULL,
     user_outcomes jsonb NOT NULL,
-    created_at_unix_secs bigint NOT NULL,
-    updated_at_unix_secs bigint NOT NULL
+    created_at timestamp with time zone NOT NULL,
+    updated_at timestamp with time zone NOT NULL
 );
 
 
@@ -678,7 +678,7 @@ CREATE TABLE public.background_task_events (
     event_type character varying(64) NOT NULL,
     message text NOT NULL,
     payload_json jsonb,
-    created_at_unix_secs bigint NOT NULL
+    created_at timestamp with time zone NOT NULL
 );
 
 
@@ -702,10 +702,10 @@ CREATE TABLE public.background_task_runs (
     error_message text,
     cancel_requested boolean DEFAULT false NOT NULL,
     created_by character varying(200),
-    created_at_unix_secs bigint NOT NULL,
-    started_at_unix_secs bigint,
-    finished_at_unix_secs bigint,
-    updated_at_unix_secs bigint NOT NULL
+    created_at timestamp with time zone NOT NULL,
+    started_at timestamp with time zone,
+    finished_at timestamp with time zone,
+    updated_at timestamp with time zone NOT NULL
 );
 
 
@@ -1164,17 +1164,17 @@ CREATE TABLE public.pool_member_scores (
     hard_state character varying(64) DEFAULT 'unknown'::character varying NOT NULL,
     score_version bigint DEFAULT 1 NOT NULL,
     score_reason jsonb NOT NULL,
-    last_ranked_at bigint,
-    last_scheduled_at bigint,
-    last_success_at bigint,
-    last_failure_at bigint,
+    last_ranked_at timestamp with time zone,
+    last_scheduled_at timestamp with time zone,
+    last_success_at timestamp with time zone,
+    last_failure_at timestamp with time zone,
     failure_count bigint DEFAULT 0 NOT NULL,
-    last_probe_attempt_at bigint,
-    last_probe_success_at bigint,
-    last_probe_failure_at bigint,
+    last_probe_attempt_at timestamp with time zone,
+    last_probe_success_at timestamp with time zone,
+    last_probe_failure_at timestamp with time zone,
     probe_failure_count bigint DEFAULT 0 NOT NULL,
     probe_status character varying(64) DEFAULT 'never'::character varying NOT NULL,
-    updated_at bigint NOT NULL
+    updated_at timestamp with time zone NOT NULL
 );
 
 
@@ -1526,8 +1526,8 @@ CREATE TABLE public.routing_group_bindings (
     subject_id character varying(64) NOT NULL,
     is_default boolean DEFAULT false NOT NULL,
     allow_explicit_select boolean DEFAULT true NOT NULL,
-    created_at bigint NOT NULL,
-    updated_at bigint NOT NULL
+    created_at timestamp with time zone NOT NULL,
+    updated_at timestamp with time zone NOT NULL
 );
 
 
@@ -1540,7 +1540,7 @@ CREATE TABLE public.routing_group_versions (
     group_id character varying(64) NOT NULL,
     version bigint NOT NULL,
     config_json jsonb NOT NULL,
-    created_at bigint NOT NULL,
+    created_at timestamp with time zone NOT NULL,
     created_by character varying(64)
 );
 
@@ -1557,9 +1557,8 @@ CREATE TABLE public.routing_groups (
     is_system_default boolean DEFAULT false NOT NULL,
     config_json jsonb NOT NULL,
     version bigint DEFAULT 1 NOT NULL,
-    created_at bigint NOT NULL,
-    updated_at bigint NOT NULL,
-    published_at bigint,
+    created_at timestamp with time zone NOT NULL,
+    updated_at timestamp with time zone NOT NULL,
     sort_order bigint DEFAULT 0 NOT NULL
 );
 
@@ -1651,8 +1650,8 @@ CREATE TABLE public.stats_daily (
     settled_output_tokens bigint DEFAULT 0 NOT NULL,
     settled_cache_creation_tokens bigint DEFAULT 0 NOT NULL,
     settled_cache_read_tokens bigint DEFAULT 0 NOT NULL,
-    settled_first_finalized_at_unix_secs bigint,
-    settled_last_finalized_at_unix_secs bigint,
+    settled_first_finalized_at timestamp with time zone,
+    settled_last_finalized_at timestamp with time zone,
     billing_cost numeric(20,8)
 );
 
@@ -1864,8 +1863,8 @@ CREATE TABLE public.stats_hourly (
     settled_output_tokens bigint DEFAULT 0 NOT NULL,
     settled_cache_creation_tokens bigint DEFAULT 0 NOT NULL,
     settled_cache_read_tokens bigint DEFAULT 0 NOT NULL,
-    settled_first_finalized_at_unix_secs bigint,
-    settled_last_finalized_at_unix_secs bigint
+    settled_first_finalized_at timestamp with time zone,
+    settled_last_finalized_at timestamp with time zone
 );
 
 
@@ -1933,8 +1932,8 @@ CREATE TABLE public.stats_hourly_user (
     settled_output_tokens bigint DEFAULT 0 NOT NULL,
     settled_cache_creation_tokens bigint DEFAULT 0 NOT NULL,
     settled_cache_read_tokens bigint DEFAULT 0 NOT NULL,
-    settled_first_finalized_at_unix_secs bigint,
-    settled_last_finalized_at_unix_secs bigint
+    settled_first_finalized_at timestamp with time zone,
+    settled_last_finalized_at timestamp with time zone
 );
 
 
@@ -2054,8 +2053,8 @@ CREATE TABLE public.stats_user_daily (
     settled_output_tokens bigint DEFAULT 0 NOT NULL,
     settled_cache_creation_tokens bigint DEFAULT 0 NOT NULL,
     settled_cache_read_tokens bigint DEFAULT 0 NOT NULL,
-    settled_first_finalized_at_unix_secs bigint,
-    settled_last_finalized_at_unix_secs bigint
+    settled_first_finalized_at timestamp with time zone,
+    settled_last_finalized_at timestamp with time zone
 );
 
 
@@ -2340,7 +2339,7 @@ CREATE TABLE public.usage (
     username character varying(100),
     api_key_name character varying(200),
     total_tokens integer DEFAULT 0 NOT NULL,
-    updated_at_unix_secs bigint DEFAULT 0 NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
     upstream_is_stream boolean,
     failure_origin text,
     failure_stage text,
@@ -2855,11 +2854,11 @@ CREATE TABLE public.usage_counter_deltas (
     total_tokens_delta bigint DEFAULT 0 NOT NULL,
     total_cost_usd_delta double precision DEFAULT 0 NOT NULL,
     total_response_time_ms_delta bigint DEFAULT 0 NOT NULL,
-    last_used_at_unix_secs bigint,
+    last_used_at timestamp with time zone,
     last_used_ip text,
-    candidate_last_used_at_unix_secs bigint,
-    removed_last_used_at_unix_secs bigint,
-    usage_created_at_unix_secs bigint,
+    candidate_last_used_at timestamp with time zone,
+    removed_last_used_at timestamp with time zone,
+    usage_created_at timestamp with time zone,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     processed_at timestamp with time zone,
     target_node_generation character varying(64),
@@ -4466,14 +4465,14 @@ CREATE INDEX idx_apikey_provider_enabled ON public.api_key_provider_mappings USI
 -- Name: idx_background_task_events_run_id; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX idx_background_task_events_run_id ON public.background_task_events USING btree (run_id, created_at_unix_secs);
+CREATE INDEX idx_background_task_events_run_id ON public.background_task_events USING btree (run_id, created_at);
 
 
 --
 -- Name: idx_background_task_runs_created_at; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX idx_background_task_runs_created_at ON public.background_task_runs USING btree (created_at_unix_secs DESC);
+CREATE INDEX idx_background_task_runs_created_at ON public.background_task_runs USING btree (created_at DESC);
 
 
 --
@@ -4487,7 +4486,7 @@ CREATE INDEX idx_background_task_runs_kind ON public.background_task_runs USING 
 -- Name: idx_background_task_runs_kind_created; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX idx_background_task_runs_kind_created ON public.background_task_runs USING btree (kind, created_at_unix_secs DESC, updated_at_unix_secs DESC);
+CREATE INDEX idx_background_task_runs_kind_created ON public.background_task_runs USING btree (kind, created_at DESC, updated_at DESC);
 
 
 --
@@ -4501,7 +4500,7 @@ CREATE INDEX idx_background_task_runs_status ON public.background_task_runs USIN
 -- Name: idx_background_task_runs_status_created; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX idx_background_task_runs_status_created ON public.background_task_runs USING btree (status, created_at_unix_secs DESC, updated_at_unix_secs DESC);
+CREATE INDEX idx_background_task_runs_status_created ON public.background_task_runs USING btree (status, created_at DESC, updated_at DESC);
 
 
 --

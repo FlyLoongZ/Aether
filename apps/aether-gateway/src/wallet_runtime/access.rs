@@ -164,6 +164,13 @@ mod tests {
         }
     }
 
+    /// Fixtures spell instants as epoch seconds because that is how they read as
+    /// data; the fields they build hold real instants.
+    fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+        chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0)
+            .expect("test timestamp should be in range")
+    }
+
     #[test]
     fn maps_wallet_snapshot_and_derives_balance_denied() {
         let stored = StoredWalletSnapshot::new(
@@ -179,7 +186,7 @@ mod tests {
             0.0,
             0.0,
             0.0,
-            100,
+            ts(100),
         )
         .expect("wallet should build");
 
@@ -226,7 +233,7 @@ mod tests {
             0.0,
             0.0,
             0.0,
-            100,
+            ts(100),
         )
         .expect("wallet should build");
 
@@ -459,7 +466,7 @@ mod tests {
             0.0,
             0.0,
             0.0,
-            100,
+            ts(100),
         )
         .expect("wallet should build")
     }
@@ -498,7 +505,7 @@ mod tests {
             api_key_is_standalone: false,
             api_key_rate_limit: None,
             api_key_concurrent_limit: None,
-            api_key_expires_at_unix_secs: None,
+            api_key_expires_at: None,
             api_key_allowed_providers: None,
             api_key_allowed_api_formats: None,
             api_key_allowed_models: None,

@@ -1,6 +1,7 @@
 use super::{
     CapturedBody, StoredRequestUsageAudit, UpsertUsageRecord, UsageBodyCaptureState, UsageBodyField,
 };
+use chrono::{DateTime, Utc};
 use serde_json::{Map, Value};
 
 const MAX_USAGE_CANDIDATE_INDEX: u64 = i32::MAX as u64;
@@ -18,7 +19,7 @@ pub struct ApiKeyUsageContribution {
     pub total_requests: i64,
     pub total_tokens: i64,
     pub total_cost_usd: f64,
-    pub last_used_at_unix_secs: Option<u64>,
+    pub last_used_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -26,8 +27,8 @@ pub struct ApiKeyUsageDelta {
     pub total_requests: i64,
     pub total_tokens: i64,
     pub total_cost_usd: f64,
-    pub candidate_last_used_at_unix_secs: Option<u64>,
-    pub removed_last_used_at_unix_secs: Option<u64>,
+    pub candidate_last_used_at: Option<DateTime<Utc>>,
+    pub removed_last_used_at: Option<DateTime<Utc>>,
 }
 
 impl ApiKeyUsageDelta {
@@ -36,11 +37,8 @@ impl ApiKeyUsageDelta {
             total_requests: after.total_requests - before.total_requests,
             total_tokens: after.total_tokens - before.total_tokens,
             total_cost_usd: after.total_cost_usd - before.total_cost_usd,
-            candidate_last_used_at_unix_secs: newer_last_used_at(
-                before.last_used_at_unix_secs,
-                after.last_used_at_unix_secs,
-            ),
-            removed_last_used_at_unix_secs: None,
+            candidate_last_used_at: newer_last_used_at(before.last_used_at, after.last_used_at),
+            removed_last_used_at: None,
         }
     }
 
@@ -49,8 +47,8 @@ impl ApiKeyUsageDelta {
             total_requests: after.total_requests,
             total_tokens: after.total_tokens,
             total_cost_usd: after.total_cost_usd,
-            candidate_last_used_at_unix_secs: after.last_used_at_unix_secs,
-            removed_last_used_at_unix_secs: None,
+            candidate_last_used_at: after.last_used_at,
+            removed_last_used_at: None,
         }
     }
 
@@ -59,8 +57,8 @@ impl ApiKeyUsageDelta {
             total_requests: -before.total_requests,
             total_tokens: -before.total_tokens,
             total_cost_usd: -before.total_cost_usd,
-            candidate_last_used_at_unix_secs: None,
-            removed_last_used_at_unix_secs: before.last_used_at_unix_secs,
+            candidate_last_used_at: None,
+            removed_last_used_at: before.last_used_at,
         }
     }
 
@@ -68,8 +66,8 @@ impl ApiKeyUsageDelta {
         self.total_requests == 0
             && self.total_tokens == 0
             && self.total_cost_usd == 0.0
-            && self.candidate_last_used_at_unix_secs.is_none()
-            && self.removed_last_used_at_unix_secs.is_none()
+            && self.candidate_last_used_at.is_none()
+            && self.removed_last_used_at.is_none()
     }
 }
 
@@ -117,8 +115,8 @@ pub struct ProviderApiKeyUsageContribution {
     pub total_tokens: i64,
     pub total_cost_usd: f64,
     pub total_response_time_ms: i64,
-    pub last_used_at_unix_secs: Option<u64>,
-    pub usage_created_at_unix_secs: Option<u64>,
+    pub last_used_at: Option<DateTime<Utc>>,
+    pub usage_created_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -129,9 +127,9 @@ pub struct ProviderApiKeyUsageDelta {
     pub total_tokens: i64,
     pub total_cost_usd: f64,
     pub total_response_time_ms: i64,
-    pub candidate_last_used_at_unix_secs: Option<u64>,
-    pub removed_last_used_at_unix_secs: Option<u64>,
-    pub usage_created_at_unix_secs: Option<u64>,
+    pub candidate_last_used_at: Option<DateTime<Utc>>,
+    pub removed_last_used_at: Option<DateTime<Utc>>,
+    pub usage_created_at: Option<DateTime<Utc>>,
 }
 
 impl ProviderApiKeyUsageDelta {
@@ -146,12 +144,9 @@ impl ProviderApiKeyUsageDelta {
             total_tokens: after.total_tokens - before.total_tokens,
             total_cost_usd: after.total_cost_usd - before.total_cost_usd,
             total_response_time_ms: after.total_response_time_ms - before.total_response_time_ms,
-            candidate_last_used_at_unix_secs: newer_last_used_at(
-                before.last_used_at_unix_secs,
-                after.last_used_at_unix_secs,
-            ),
-            removed_last_used_at_unix_secs: None,
-            usage_created_at_unix_secs: after.usage_created_at_unix_secs,
+            candidate_last_used_at: newer_last_used_at(before.last_used_at, after.last_used_at),
+            removed_last_used_at: None,
+            usage_created_at: after.usage_created_at,
         }
     }
 
@@ -163,9 +158,9 @@ impl ProviderApiKeyUsageDelta {
             total_tokens: after.total_tokens,
             total_cost_usd: after.total_cost_usd,
             total_response_time_ms: after.total_response_time_ms,
-            candidate_last_used_at_unix_secs: after.last_used_at_unix_secs,
-            removed_last_used_at_unix_secs: None,
-            usage_created_at_unix_secs: after.usage_created_at_unix_secs,
+            candidate_last_used_at: after.last_used_at,
+            removed_last_used_at: None,
+            usage_created_at: after.usage_created_at,
         }
     }
 
@@ -177,9 +172,9 @@ impl ProviderApiKeyUsageDelta {
             total_tokens: -before.total_tokens,
             total_cost_usd: -before.total_cost_usd,
             total_response_time_ms: -before.total_response_time_ms,
-            candidate_last_used_at_unix_secs: None,
-            removed_last_used_at_unix_secs: before.last_used_at_unix_secs,
-            usage_created_at_unix_secs: before.usage_created_at_unix_secs,
+            candidate_last_used_at: None,
+            removed_last_used_at: before.last_used_at,
+            usage_created_at: before.usage_created_at,
         }
     }
 
@@ -190,8 +185,8 @@ impl ProviderApiKeyUsageDelta {
             && self.total_tokens == 0
             && self.total_cost_usd == 0.0
             && self.total_response_time_ms == 0
-            && self.candidate_last_used_at_unix_secs.is_none()
-            && self.removed_last_used_at_unix_secs.is_none()
+            && self.candidate_last_used_at.is_none()
+            && self.removed_last_used_at.is_none()
     }
 }
 
@@ -215,30 +210,28 @@ pub fn usage_can_recover_terminal_failure(
 
 /// Decide whether an incoming lifecycle event may replace an existing usage revision.
 ///
-/// `updated_at_unix_secs` is authoritative. `finalized_at_unix_secs` breaks ties when writers
-/// observe multiple transitions in the same second. Equal pending revisions may still progress to
-/// streaming or terminal states, while every terminal replay requires a strictly newer revision.
-/// The explicit void-failure recovery remains available at an equal revision, but never for an
-/// older event.
+/// `updated_at` is authoritative. `finalized_at` breaks ties when a writer observes multiple
+/// transitions at the same revision. Equal pending revisions may still progress to streaming or
+/// terminal states, while every terminal replay requires a strictly newer revision. The explicit
+/// void-failure recovery remains available at an equal revision, but never for an older event.
+///
+/// The tiebreaker is kept on purpose. `finalized_at` and `updated_at` are separate fields and a
+/// caller may advance one without the other, so the comparison is written against the pair rather
+/// than against `updated_at` alone. `Option` orders `None` before every `Some`, which is exactly
+/// what the deleted `unwrap_or_default()` did to the `u64` form.
 #[allow(clippy::too_many_arguments)]
 pub fn usage_lifecycle_update_allowed(
     existing_status: &str,
     existing_billing_status: &str,
-    existing_updated_at_unix_secs: u64,
-    existing_finalized_at_unix_secs: Option<u64>,
+    existing_updated_at: DateTime<Utc>,
+    existing_finalized_at: Option<DateTime<Utc>>,
     incoming_status: &str,
     incoming_billing_status: &str,
-    incoming_updated_at_unix_secs: u64,
-    incoming_finalized_at_unix_secs: Option<u64>,
+    incoming_updated_at: DateTime<Utc>,
+    incoming_finalized_at: Option<DateTime<Utc>>,
 ) -> bool {
-    let existing_revision = (
-        existing_updated_at_unix_secs,
-        existing_finalized_at_unix_secs.unwrap_or_default(),
-    );
-    let incoming_revision = (
-        incoming_updated_at_unix_secs,
-        incoming_finalized_at_unix_secs.unwrap_or_default(),
-    );
+    let existing_revision = (existing_updated_at, existing_finalized_at);
+    let incoming_revision = (incoming_updated_at, incoming_finalized_at);
     if incoming_revision < existing_revision {
         return false;
     }
@@ -731,8 +724,8 @@ pub fn provider_api_key_usage_contribution(
         } else {
             0
         },
-        last_used_at_unix_secs: Some(usage.created_at_unix_ms),
-        usage_created_at_unix_secs: Some(usage.created_at_unix_ms),
+        last_used_at: Some(usage.created_at),
+        usage_created_at: Some(usage.created_at),
     })
 }
 
@@ -777,11 +770,14 @@ pub fn api_key_usage_contribution(
         } else {
             0.0
         },
-        last_used_at_unix_secs: Some(usage.created_at_unix_ms),
+        last_used_at: Some(usage.created_at),
     })
 }
 
-fn newer_last_used_at(before: Option<u64>, after: Option<u64>) -> Option<u64> {
+fn newer_last_used_at(
+    before: Option<DateTime<Utc>>,
+    after: Option<DateTime<Utc>>,
+) -> Option<DateTime<Utc>> {
     match (before, after) {
         (Some(before), Some(after)) if after > before => Some(after),
         (None, Some(after)) => Some(after),
@@ -791,6 +787,11 @@ fn newer_last_used_at(before: Option<u64>, after: Option<u64>) -> Option<u64> {
 
 #[cfg(test)]
 mod tests {
+
+    fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+        chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
+    }
+
     use serde_json::json;
 
     use super::{
@@ -861,9 +862,9 @@ mod tests {
             execution_path: None,
             local_execution_runtime_miss_reason: None,
             request_metadata: Some(json!({"client_ip": "203.0.113.8"})),
-            finalized_at_unix_secs: Some(2),
-            created_at_unix_ms: Some(1_000),
-            updated_at_unix_secs: 2,
+            finalized_at: Some(ts(2)),
+            created_at: Some(ts(1_000)),
+            updated_at: ts(2),
         }
     }
 
@@ -1127,42 +1128,42 @@ mod tests {
         assert!(!usage_lifecycle_update_allowed(
             "completed",
             "pending",
-            20,
-            Some(20),
+            ts(20),
+            Some(ts(20)),
             "failed",
             "void",
-            19,
-            Some(19),
+            ts(19),
+            Some(ts(19)),
         ));
         assert!(!usage_lifecycle_update_allowed(
             "completed",
             "pending",
-            20,
-            Some(20),
+            ts(20),
+            Some(ts(20)),
             "failed",
             "void",
-            20,
-            Some(20),
+            ts(20),
+            Some(ts(20)),
         ));
         assert!(!usage_lifecycle_update_allowed(
             "completed",
             "pending",
-            20,
-            Some(20),
+            ts(20),
+            Some(ts(20)),
             "completed",
             "settled",
-            20,
-            Some(20),
+            ts(20),
+            Some(ts(20)),
         ));
         assert!(usage_lifecycle_update_allowed(
             "completed",
             "pending",
-            20,
-            Some(20),
+            ts(20),
+            Some(ts(20)),
             "failed",
             "void",
-            21,
-            Some(21),
+            ts(21),
+            Some(ts(21)),
         ));
     }
 
@@ -1171,42 +1172,42 @@ mod tests {
         assert!(usage_lifecycle_update_allowed(
             "pending",
             "pending",
-            20,
+            ts(20),
             None,
             "streaming",
             "pending",
-            20,
+            ts(20),
             None,
         ));
         assert!(usage_lifecycle_update_allowed(
             "streaming",
             "pending",
-            20,
+            ts(20),
             None,
             "completed",
             "pending",
-            20,
-            Some(20),
+            ts(20),
+            Some(ts(20)),
         ));
         assert!(usage_lifecycle_update_allowed(
             "failed",
             "void",
-            20,
-            Some(20),
+            ts(20),
+            Some(ts(20)),
             "completed",
             "pending",
-            20,
-            Some(20),
+            ts(20),
+            Some(ts(20)),
         ));
         assert!(!usage_lifecycle_update_allowed(
             "failed",
             "void",
-            20,
-            Some(21),
+            ts(20),
+            Some(ts(21)),
             "completed",
             "pending",
-            20,
-            Some(20),
+            ts(20),
+            Some(ts(20)),
         ));
     }
 
@@ -1248,9 +1249,9 @@ mod tests {
             Some(30),
             "completed".to_string(),
             "void".to_string(),
-            100,
-            101,
-            Some(102),
+            ts(100),
+            ts(101),
+            Some(ts(102)),
         )
         .expect("usage should build");
         usage.request_metadata = Some(json!({

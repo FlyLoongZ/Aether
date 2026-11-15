@@ -25,12 +25,12 @@ impl<'a> PlannerAppState<'a> {
     pub(crate) async fn persist_available_local_candidate(
         self,
         input: crate::request_candidate_runtime::LocalCandidatePersistenceInput<'_>,
-        created_at_unix_ms: u64,
+        created_at_ms: u64,
     ) -> String {
         crate::request_candidate_runtime::persist_available_local_candidate(
             self.app(),
             input,
-            created_at_unix_ms,
+            created_at_ms,
         )
         .await
     }
@@ -39,13 +39,13 @@ impl<'a> PlannerAppState<'a> {
         self,
         input: crate::request_candidate_runtime::LocalCandidatePersistenceInput<'_>,
         skip_reason: &str,
-        finished_at_unix_ms: u64,
+        finished_at_ms: u64,
     ) {
         crate::request_candidate_runtime::persist_skipped_local_candidate(
             self.app(),
             input,
             skip_reason,
-            finished_at_unix_ms,
+            finished_at_ms,
         )
         .await
     }

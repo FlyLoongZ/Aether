@@ -3,6 +3,17 @@ use std::sync::Arc;
 use std::sync::RwLock;
 
 use aether_ai_formats::UPSTREAM_IS_STREAM_KEY;
+
+/// Upper bound for a `u64` query boundary when it is turned into an instant.
+///
+/// The query contracts still carry `*_from_unix_secs`/`*_until_unix_secs` as
+/// `u64` because they are caller-supplied boundaries; stored rows are typed, so
+/// each comparison converts the boundary once instead of degrading the row.
+fn instant_at_unix_secs(secs: u64) -> DateTime<Utc> {
+    DateTime::<Utc>::from_timestamp(i64::try_from(secs).unwrap_or(i64::MAX), 0)
+        .unwrap_or(DateTime::<Utc>::MAX_UTC)
+}
+
 use aether_data_contracts::repository::usage::{
     preserve_usage_routing_group_snapshot, sanitize_usage_request_metadata, CapturedBody,
     StoredUsageAuditAggregation, StoredUsageAuditSummary, StoredUsageBreakdownSummaryRow,
@@ -30,7 +41,7 @@ use aether_data_contracts::repository::usage::{
     ROUTING_GROUP_NAME_METADATA_KEY,
 };
 use async_trait::async_trait;
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 use serde_json::Value;
 
 use crate::auth::InMemoryAuthApiKeySnapshotRepository;
@@ -160,10 +171,7 @@ fn accumulate_provider_api_key_usage_contribution(
     entry.total_response_time_ms = entry
         .total_response_time_ms
         .saturating_add(contribution.total_response_time_ms);
-    entry.last_used_at_unix_secs = match (
-        entry.last_used_at_unix_secs,
-        contribution.last_used_at_unix_secs,
-    ) {
+    entry.last_used_at = match (entry.last_used_at, contribution.last_used_at) {
         (Some(existing), Some(candidate)) => Some(existing.max(candidate)),
         (None, Some(candidate)) => Some(candidate),
         (existing, None) => existing,
@@ -185,10 +193,7 @@ fn accumulate_api_key_usage_contribution(
         .saturating_add(contribution.total_requests);
     entry.total_tokens = entry.total_tokens.saturating_add(contribution.total_tokens);
     entry.total_cost_usd += contribution.total_cost_usd;
-    entry.last_used_at_unix_secs = match (
-        entry.last_used_at_unix_secs,
-        contribution.last_used_at_unix_secs,
-    ) {
+    entry.last_used_at = match (entry.last_used_at, contribution.last_used_at) {
         (Some(existing), Some(candidate)) => Some(existing.max(candidate)),
         (None, Some(candidate)) => Some(candidate),
         (existing, None) => existing,
@@ -256,15 +261,15 @@ fn usage_matches_list_query(
     {
         return false;
     }
-    // The field is historically named `created_at_unix_ms`, but usage audit rows
+    // The field is historically named `created_at`, but usage audit rows
     // across gateway handlers, SQL repositories and tests are stored as epoch seconds.
     if let Some(created_from_unix_secs) = query.created_from_unix_secs {
-        if item.created_at_unix_ms < created_from_unix_secs {
+        if item.created_at < instant_at_unix_secs(created_from_unix_secs) {
             return false;
         }
     }
     if let Some(created_until_unix_secs) = query.created_until_unix_secs {
-        if item.created_at_unix_ms >= created_until_unix_secs {
+        if item.created_at >= instant_at_unix_secs(created_until_unix_secs) {
             return false;
         }
     }
@@ -378,12 +383,12 @@ fn usage_matches_keyword_search_query(
         return false;
     }
     if let Some(created_from_unix_secs) = query.created_from_unix_secs {
-        if item.created_at_unix_ms < created_from_unix_secs {
+        if item.created_at < instant_at_unix_secs(created_from_unix_secs) {
             return false;
         }
     }
     if let Some(created_until_unix_secs) = query.created_until_unix_secs {
-        if item.created_at_unix_ms >= created_until_unix_secs {
+        if item.created_at >= instant_at_unix_secs(created_until_unix_secs) {
             return false;
         }
     }
@@ -527,8 +532,8 @@ fn usage_matches_summary_query(
     item: &StoredRequestUsageAudit,
     query: &UsageAuditSummaryQuery,
 ) -> bool {
-    if item.created_at_unix_ms < query.created_from_unix_secs
-        || item.created_at_unix_ms >= query.created_until_unix_secs
+    if item.created_at < instant_at_unix_secs(query.created_from_unix_secs)
+        || item.created_at >= instant_at_unix_secs(query.created_until_unix_secs)
     {
         return false;
     }
@@ -570,8 +575,8 @@ fn usage_matches_time_series_query(
     item: &StoredRequestUsageAudit,
     query: &UsageTimeSeriesQuery,
 ) -> bool {
-    if item.created_at_unix_ms < query.created_from_unix_secs
-        || item.created_at_unix_ms >= query.created_until_unix_secs
+    if item.created_at < instant_at_unix_secs(query.created_from_unix_secs)
+        || item.created_at >= instant_at_unix_secs(query.created_until_unix_secs)
     {
         return false;
     }
@@ -613,8 +618,8 @@ fn usage_matches_dashboard_summary_query(
     item: &StoredRequestUsageAudit,
     query: &UsageDashboardSummaryQuery,
 ) -> bool {
-    if item.created_at_unix_ms < query.created_from_unix_secs
-        || item.created_at_unix_ms >= query.created_until_unix_secs
+    if item.created_at < instant_at_unix_secs(query.created_from_unix_secs)
+        || item.created_at >= instant_at_unix_secs(query.created_until_unix_secs)
         || matches!(item.status.as_str(), "pending" | "streaming")
         || matches!(item.provider_name.as_str(), "unknown" | "pending")
     {
@@ -632,8 +637,8 @@ fn usage_matches_dashboard_daily_breakdown_query(
     item: &StoredRequestUsageAudit,
     query: &UsageDashboardDailyBreakdownQuery,
 ) -> bool {
-    if item.created_at_unix_ms < query.created_from_unix_secs
-        || item.created_at_unix_ms >= query.created_until_unix_secs
+    if item.created_at < instant_at_unix_secs(query.created_from_unix_secs)
+        || item.created_at >= instant_at_unix_secs(query.created_until_unix_secs)
         || matches!(item.status.as_str(), "pending" | "streaming")
         || matches!(item.provider_name.as_str(), "unknown" | "pending")
     {
@@ -651,8 +656,8 @@ fn usage_matches_dashboard_provider_counts_query(
     item: &StoredRequestUsageAudit,
     query: &UsageDashboardProviderCountsQuery,
 ) -> bool {
-    if item.created_at_unix_ms < query.created_from_unix_secs
-        || item.created_at_unix_ms >= query.created_until_unix_secs
+    if item.created_at < instant_at_unix_secs(query.created_from_unix_secs)
+        || item.created_at >= instant_at_unix_secs(query.created_until_unix_secs)
         || matches!(item.status.as_str(), "pending" | "streaming")
         || matches!(item.provider_name.as_str(), "unknown" | "pending")
     {
@@ -670,8 +675,8 @@ fn usage_matches_breakdown_summary_query(
     item: &StoredRequestUsageAudit,
     query: &UsageBreakdownSummaryQuery,
 ) -> bool {
-    if item.created_at_unix_ms < query.created_from_unix_secs
-        || item.created_at_unix_ms >= query.created_until_unix_secs
+    if item.created_at < instant_at_unix_secs(query.created_from_unix_secs)
+        || item.created_at >= instant_at_unix_secs(query.created_until_unix_secs)
         || matches!(item.status.as_str(), "pending" | "streaming")
         || matches!(item.provider_name.as_str(), "unknown" | "pending")
     {
@@ -731,8 +736,8 @@ fn usage_matches_monitoring_error_count_query(
     item: &StoredRequestUsageAudit,
     query: &UsageMonitoringErrorCountQuery,
 ) -> bool {
-    item.created_at_unix_ms >= query.created_from_unix_secs
-        && item.created_at_unix_ms < query.created_until_unix_secs
+    item.created_at >= instant_at_unix_secs(query.created_from_unix_secs)
+        && item.created_at < instant_at_unix_secs(query.created_until_unix_secs)
         && usage_is_monitoring_error(item)
 }
 
@@ -740,8 +745,8 @@ fn usage_matches_monitoring_error_list_query(
     item: &StoredRequestUsageAudit,
     query: &UsageMonitoringErrorListQuery,
 ) -> bool {
-    item.created_at_unix_ms >= query.created_from_unix_secs
-        && item.created_at_unix_ms < query.created_until_unix_secs
+    item.created_at >= instant_at_unix_secs(query.created_from_unix_secs)
+        && item.created_at < instant_at_unix_secs(query.created_until_unix_secs)
         && usage_is_monitoring_error(item)
 }
 
@@ -749,8 +754,8 @@ fn usage_matches_error_distribution_query(
     item: &StoredRequestUsageAudit,
     query: &UsageErrorDistributionQuery,
 ) -> bool {
-    if item.created_at_unix_ms < query.created_from_unix_secs
-        || item.created_at_unix_ms >= query.created_until_unix_secs
+    if item.created_at < instant_at_unix_secs(query.created_from_unix_secs)
+        || item.created_at >= instant_at_unix_secs(query.created_until_unix_secs)
     {
         return false;
     }
@@ -764,8 +769,8 @@ fn usage_matches_performance_percentiles_query(
     item: &StoredRequestUsageAudit,
     query: &UsagePerformancePercentilesQuery,
 ) -> bool {
-    item.created_at_unix_ms >= query.created_from_unix_secs
-        && item.created_at_unix_ms < query.created_until_unix_secs
+    item.created_at >= instant_at_unix_secs(query.created_from_unix_secs)
+        && item.created_at < instant_at_unix_secs(query.created_until_unix_secs)
         && item.status == "completed"
 }
 
@@ -797,8 +802,8 @@ fn usage_matches_provider_performance_query(
     item: &StoredRequestUsageAudit,
     query: &UsageProviderPerformanceQuery,
 ) -> Option<(String, String)> {
-    if item.created_at_unix_ms < query.created_from_unix_secs
-        || item.created_at_unix_ms >= query.created_until_unix_secs
+    if item.created_at < instant_at_unix_secs(query.created_from_unix_secs)
+        || item.created_at >= instant_at_unix_secs(query.created_until_unix_secs)
         || matches!(item.status.as_str(), "pending" | "streaming")
     {
         return None;
@@ -840,8 +845,8 @@ fn usage_matches_cost_savings_query(
     item: &StoredRequestUsageAudit,
     query: &UsageCostSavingsSummaryQuery,
 ) -> bool {
-    if item.created_at_unix_ms < query.created_from_unix_secs
-        || item.created_at_unix_ms >= query.created_until_unix_secs
+    if item.created_at < instant_at_unix_secs(query.created_from_unix_secs)
+        || item.created_at >= instant_at_unix_secs(query.created_until_unix_secs)
     {
         return false;
     }
@@ -867,8 +872,8 @@ fn usage_matches_cache_affinity_hit_summary_query(
     item: &StoredRequestUsageAudit,
     query: &UsageCacheAffinityHitSummaryQuery,
 ) -> bool {
-    if item.created_at_unix_ms < query.created_from_unix_secs
-        || item.created_at_unix_ms >= query.created_until_unix_secs
+    if item.created_at < instant_at_unix_secs(query.created_from_unix_secs)
+        || item.created_at >= instant_at_unix_secs(query.created_until_unix_secs)
         || item.status != "completed"
     {
         return false;
@@ -890,8 +895,8 @@ fn usage_matches_cache_affinity_interval_query(
     item: &StoredRequestUsageAudit,
     query: &UsageCacheAffinityIntervalQuery,
 ) -> Option<String> {
-    if item.created_at_unix_ms < query.created_from_unix_secs
-        || item.created_at_unix_ms >= query.created_until_unix_secs
+    if item.created_at < instant_at_unix_secs(query.created_from_unix_secs)
+        || item.created_at >= instant_at_unix_secs(query.created_until_unix_secs)
         || item.status != "completed"
     {
         return None;
@@ -916,8 +921,7 @@ fn usage_dashboard_local_date(
     item: &StoredRequestUsageAudit,
     tz_offset_minutes: i32,
 ) -> Option<String> {
-    let timestamp =
-        chrono::DateTime::<Utc>::from_timestamp(i64::try_from(item.created_at_unix_ms).ok()?, 0)?;
+    let timestamp = item.created_at;
     let local =
         timestamp.checked_add_signed(chrono::Duration::minutes(i64::from(tz_offset_minutes)))?;
     Some(local.date_naive().to_string())
@@ -941,8 +945,7 @@ fn usage_time_series_bucket_key(
     granularity: UsageTimeSeriesGranularity,
     tz_offset_minutes: i32,
 ) -> Option<String> {
-    let timestamp =
-        chrono::DateTime::<Utc>::from_timestamp(i64::try_from(item.created_at_unix_ms).ok()?, 0)?;
+    let timestamp = item.created_at;
     let local =
         timestamp.checked_add_signed(chrono::Duration::minutes(i64::from(tz_offset_minutes)))?;
     Some(match granularity {
@@ -955,8 +958,8 @@ fn usage_matches_leaderboard_query(
     item: &StoredRequestUsageAudit,
     query: &UsageLeaderboardQuery,
 ) -> bool {
-    if item.created_at_unix_ms < query.created_from_unix_secs
-        || item.created_at_unix_ms >= query.created_until_unix_secs
+    if item.created_at < instant_at_unix_secs(query.created_from_unix_secs)
+        || item.created_at >= instant_at_unix_secs(query.created_until_unix_secs)
         || matches!(item.status.as_str(), "pending" | "streaming")
         || matches!(item.provider_name.as_str(), "unknown" | "pending")
     {
@@ -999,9 +1002,9 @@ fn usage_matches_leaderboard_query(
 fn sort_usage_items(items: &mut [StoredRequestUsageAudit], newest_first: bool) {
     items.sort_by(|left, right| {
         let created_order = if newest_first {
-            right.created_at_unix_ms.cmp(&left.created_at_unix_ms)
+            right.created_at.cmp(&left.created_at)
         } else {
-            left.created_at_unix_ms.cmp(&right.created_at_unix_ms)
+            left.created_at.cmp(&right.created_at)
         };
         if newest_first {
             created_order.then_with(|| left.id.cmp(&right.id))
@@ -1407,8 +1410,8 @@ impl UsageReadRepository for InMemoryUsageReadRepository {
             .expect("usage repository lock")
             .values()
         {
-            if item.created_at_unix_ms < query.created_from_unix_secs
-                || item.created_at_unix_ms >= query.created_until_unix_secs
+            if item.created_at < instant_at_unix_secs(query.created_from_unix_secs)
+                || item.created_at >= instant_at_unix_secs(query.created_until_unix_secs)
                 || matches!(item.status.as_str(), "pending" | "streaming")
                 || (query.exclude_reserved_provider_labels
                     && usage_provider_aggregation_identity(item).is_none())
@@ -1590,8 +1593,8 @@ impl UsageReadRepository for InMemoryUsageReadRepository {
             .expect("usage repository lock")
             .values()
         {
-            if item.created_at_unix_ms < query.created_from_unix_secs
-                || item.created_at_unix_ms >= query.created_until_unix_secs
+            if item.created_at < instant_at_unix_secs(query.created_from_unix_secs)
+                || item.created_at >= instant_at_unix_secs(query.created_until_unix_secs)
             {
                 continue;
             }
@@ -1620,8 +1623,8 @@ impl UsageReadRepository for InMemoryUsageReadRepository {
             .expect("usage repository lock")
             .values()
         {
-            if item.created_at_unix_ms < query.created_from_unix_secs
-                || item.created_at_unix_ms >= query.created_until_unix_secs
+            if item.created_at < instant_at_unix_secs(query.created_from_unix_secs)
+                || item.created_at >= instant_at_unix_secs(query.created_until_unix_secs)
             {
                 continue;
             }
@@ -1649,18 +1652,18 @@ impl UsageReadRepository for InMemoryUsageReadRepository {
             summary.cache_read_tokens = summary
                 .cache_read_tokens
                 .saturating_add(item.cache_read_input_tokens);
-            if let Some(finalized_at_unix_secs) = item.finalized_at_unix_secs {
-                summary.first_finalized_at_unix_secs = Some(
+            if let Some(finalized_at) = item.finalized_at {
+                summary.first_finalized_at = Some(
                     summary
-                        .first_finalized_at_unix_secs
-                        .map(|value| value.min(finalized_at_unix_secs))
-                        .unwrap_or(finalized_at_unix_secs),
+                        .first_finalized_at
+                        .map(|value| value.min(finalized_at))
+                        .unwrap_or(finalized_at),
                 );
-                summary.last_finalized_at_unix_secs = Some(
+                summary.last_finalized_at = Some(
                     summary
-                        .last_finalized_at_unix_secs
-                        .map(|value| value.max(finalized_at_unix_secs))
-                        .unwrap_or(finalized_at_unix_secs),
+                        .last_finalized_at
+                        .map(|value| value.max(finalized_at))
+                        .unwrap_or(finalized_at),
                 );
             }
         }
@@ -1942,8 +1945,8 @@ impl UsageReadRepository for InMemoryUsageReadRepository {
             .expect("usage repository lock")
             .values()
         {
-            if item.created_at_unix_ms < query.created_from_unix_secs
-                || item.created_at_unix_ms >= query.created_until_unix_secs
+            if item.created_at < instant_at_unix_secs(query.created_from_unix_secs)
+                || item.created_at >= instant_at_unix_secs(query.created_until_unix_secs)
                 || matches!(item.status.as_str(), "pending" | "streaming")
                 || matches!(item.provider_name.as_str(), "unknown" | "pending")
             {
@@ -1983,9 +1986,11 @@ impl UsageReadRepository for InMemoryUsageReadRepository {
             if !query.group_values.iter().any(|value| value == &group_key) {
                 continue;
             }
-            let offset_secs = item
-                .created_at_unix_ms
-                .saturating_sub(query.created_from_unix_secs);
+            let offset_secs = u64::try_from(
+                (item.created_at - instant_at_unix_secs(query.created_from_unix_secs))
+                    .num_seconds(),
+            )
+            .unwrap_or_default();
             let mut segment_idx = if width_secs <= 0.0 {
                 0
             } else {
@@ -2457,28 +2462,24 @@ impl UsageReadRepository for InMemoryUsageReadRepository {
             .collect();
         items.sort_by(|left, right| {
             left.1
-                .created_at_unix_ms
-                .cmp(&right.1.created_at_unix_ms)
+                .created_at
+                .cmp(&right.1.created_at)
                 .then_with(|| left.1.id.cmp(&right.1.id))
         });
 
-        let mut previous_created_at_by_group = BTreeMap::<String, u64>::new();
+        let mut previous_created_at_by_group = BTreeMap::<String, DateTime<Utc>>::new();
         let mut rows = Vec::new();
         for (group_id, item) in items {
-            let previous =
-                previous_created_at_by_group.insert(group_id.clone(), item.created_at_unix_ms);
-            let Some(previous_created_at_unix_secs) = previous else {
+            let previous = previous_created_at_by_group.insert(group_id.clone(), item.created_at);
+            let Some(previous_created_at) = previous else {
                 continue;
             };
             rows.push(StoredUsageCacheAffinityIntervalRow {
                 group_id,
                 username: item.username.clone(),
                 model: item.model.clone(),
-                created_at_unix_secs: item.created_at_unix_ms,
-                interval_minutes: item
-                    .created_at_unix_ms
-                    .saturating_sub(previous_created_at_unix_secs)
-                    as f64
+                created_at: item.created_at,
+                interval_minutes: (item.created_at - previous_created_at).num_seconds() as f64
                     / 60.0,
             });
         }
@@ -2587,8 +2588,8 @@ impl UsageReadRepository for InMemoryUsageReadRepository {
             .collect();
         items.sort_by(|left, right| {
             right
-                .created_at_unix_ms
-                .cmp(&left.created_at_unix_ms)
+                .created_at
+                .cmp(&left.created_at)
                 .then_with(|| left.id.cmp(&right.id))
         });
         items.truncate(limit);
@@ -2695,12 +2696,10 @@ impl UsageReadRepository for InMemoryUsageReadRepository {
                 entry.total_tokens = entry.total_tokens.saturating_add(item.total_tokens);
                 entry.total_cost_usd += item.total_cost_usd;
             }
-            entry.last_used_at_unix_secs = Some(
-                entry
-                    .last_used_at_unix_secs
-                    .unwrap_or_default()
-                    .max(item.created_at_unix_ms),
-            );
+            entry.last_used_at = Some(match entry.last_used_at {
+                Some(existing) => existing.max(item.created_at),
+                None => item.created_at,
+            });
         }
         Ok(summaries)
     }
@@ -2741,8 +2740,8 @@ impl UsageReadRepository for InMemoryUsageReadRepository {
                 if item.provider_api_key_id.as_deref() != Some(provider_api_key_id) {
                     continue;
                 }
-                if item.created_at_unix_ms < request.start_unix_secs
-                    || item.created_at_unix_ms >= request.end_unix_secs
+                if item.created_at < instant_at_unix_secs(request.start_unix_secs)
+                    || item.created_at >= instant_at_unix_secs(request.end_unix_secs)
                 {
                     continue;
                 }
@@ -2773,7 +2772,8 @@ impl UsageReadRepository for InMemoryUsageReadRepository {
         let mut summary = StoredProviderUsageSummary::default();
         let mut response_time_samples = 0u64;
         for window in windows.iter().filter(|window| {
-            window.provider_id == provider_id && window.window_start_unix_secs >= since_unix_secs
+            window.provider_id == provider_id
+                && window.window_start >= instant_at_unix_secs(since_unix_secs)
         }) {
             summary.total_requests = summary.total_requests.saturating_add(window.total_requests);
             summary.successful_requests = summary
@@ -2801,7 +2801,7 @@ impl UsageReadRepository for InMemoryUsageReadRepository {
         let items = self.by_request_id.read().expect("usage repository lock");
         let mut daily = BTreeMap::<String, (u64, u64, f64, f64)>::new();
         for item in items.values() {
-            if item.created_at_unix_ms < query.created_from_unix_secs {
+            if item.created_at < instant_at_unix_secs(query.created_from_unix_secs) {
                 continue;
             }
             if let Some(user_id) = &query.user_id {
@@ -2817,11 +2817,7 @@ impl UsageReadRepository for InMemoryUsageReadRepository {
             {
                 continue;
             }
-            let ts = i64::try_from(item.created_at_unix_ms).unwrap_or_default();
-            let Some(dt) = chrono::DateTime::<chrono::Utc>::from_timestamp(ts, 0) else {
-                continue;
-            };
-            let date_key = dt.date_naive().to_string();
+            let date_key = item.created_at.date_naive().to_string();
             let entry = daily.entry(date_key).or_insert((0, 0, 0.0, 0.0));
             entry.0 += 1;
             if !item.usage_available() {
@@ -3001,12 +2997,12 @@ impl UsageWriteRepository for InMemoryUsageReadRepository {
             if !usage_lifecycle_update_allowed(
                 &existing.status,
                 &existing.billing_status,
-                existing.updated_at_unix_secs,
-                existing.finalized_at_unix_secs,
+                existing.updated_at,
+                existing.finalized_at,
                 &usage.status,
                 &usage.billing_status,
-                usage.updated_at_unix_secs,
-                usage.finalized_at_unix_secs,
+                usage.updated_at,
+                usage.finalized_at,
             ) {
                 return Ok(existing.clone());
             }
@@ -3028,11 +3024,11 @@ impl UsageWriteRepository for InMemoryUsageReadRepository {
             existing.request_metadata =
                 sanitize_usage_request_metadata(existing.request_metadata.take());
         }
-        let created_at_unix_ms = by_request_id
+        let created_at = by_request_id
             .get(&usage.request_id)
-            .map(|existing| existing.created_at_unix_ms)
-            .or(usage.created_at_unix_ms)
-            .unwrap_or(usage.updated_at_unix_secs);
+            .map(|existing| existing.created_at)
+            .or(usage.created_at)
+            .unwrap_or(usage.updated_at);
 
         let total_tokens = usage
             .total_tokens
@@ -3328,9 +3324,9 @@ impl UsageWriteRepository for InMemoryUsageReadRepository {
                         .and_then(|existing| existing.client_family.clone())
                 }),
             request_metadata,
-            created_at_unix_ms,
-            updated_at_unix_secs: usage.updated_at_unix_secs,
-            finalized_at_unix_secs: usage.finalized_at_unix_secs,
+            created_at,
+            updated_at: usage.updated_at,
+            finalized_at: usage.finalized_at,
         };
 
         self.dashboard_projection
@@ -3350,19 +3346,19 @@ impl UsageWriteRepository for InMemoryUsageReadRepository {
                 _ => {
                     if let Some(before) = before_contribution.as_ref() {
                         let delta = ApiKeyUsageDelta::removal(before);
-                        let recomputed_last_used_at_unix_secs = by_request_id
+                        let recomputed_last_used_at = by_request_id
                             .values()
                             .filter_map(|item| {
                                 item.api_key_id
                                     .as_deref()
                                     .filter(|api_key_id| *api_key_id == before.api_key_id.as_str())
-                                    .map(|_| item.created_at_unix_ms)
+                                    .map(|_| item.created_at)
                             })
                             .max();
                         auth_api_keys.apply_usage_stats_delta(
                             before.api_key_id.as_str(),
                             &delta,
-                            recomputed_last_used_at_unix_secs,
+                            recomputed_last_used_at,
                         );
                     }
                     if let Some(after) = after_contribution.as_ref() {
@@ -3390,19 +3386,19 @@ impl UsageWriteRepository for InMemoryUsageReadRepository {
                 _ => {
                     if let Some(before) = before_contribution.as_ref() {
                         let delta = ProviderApiKeyUsageDelta::removal(before);
-                        let recomputed_last_used_at_unix_secs = by_request_id
+                        let recomputed_last_used_at = by_request_id
                             .values()
                             .filter_map(|item| {
                                 item.provider_api_key_id
                                     .as_deref()
                                     .filter(|key_id| *key_id == before.key_id.as_str())
-                                    .map(|_| item.created_at_unix_ms)
+                                    .map(|_| item.created_at)
                             })
                             .max();
                         provider_catalog.apply_usage_stats_delta(
                             before.key_id.as_str(),
                             &delta,
-                            recomputed_last_used_at_unix_secs,
+                            recomputed_last_used_at,
                         );
                     }
                     if let Some(after) = after_contribution.as_ref() {

@@ -3,6 +3,7 @@ use std::sync::RwLock;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 
 use aether_data_contracts::repository::auth::{
     AuthApiKeyExportSummary, AuthApiKeyLookupKey, AuthApiKeyReadRepository,
@@ -13,6 +14,25 @@ use aether_data_contracts::repository::auth::{
 use aether_data_contracts::repository::usage::{ApiKeyUsageContribution, ApiKeyUsageDelta};
 use aether_data_contracts::repository::users::StoredUserAuthRecord;
 use aether_data_contracts::DataLayerError;
+
+/// The export summaries take "now" as epoch seconds because that is what the
+/// repository API receives; the comparison itself is between instants.
+fn instant_from_unix_secs(unix_secs: u64) -> DateTime<Utc> {
+    DateTime::<Utc>::from_timestamp(i64::try_from(unix_secs).unwrap_or(i64::MAX), 0)
+        .unwrap_or(DateTime::<Utc>::MAX_UTC)
+}
+
+/// Create records still carry the caller-supplied expiry as epoch seconds; the
+/// stored snapshot holds an instant, so the conversion happens here and keeps
+/// rejecting values that no calendar can represent.
+fn expiry_instant_from_unix_secs(unix_secs: u64) -> Result<DateTime<Utc>, DataLayerError> {
+    let secs = i64_from_u64(unix_secs, "api_keys.expires_at")?;
+    DateTime::<Utc>::from_timestamp(secs, 0).ok_or_else(|| {
+        DataLayerError::InvalidInput(format!(
+            "api_keys.expires_at is outside the supported timestamp range: {unix_secs}"
+        ))
+    })
+}
 
 fn current_unix_secs() -> u64 {
     SystemTime::now()
@@ -140,9 +160,7 @@ impl InMemoryAuthApiKeySnapshotRepository {
                     snapshot.api_key_concurrent_limit,
                     None,
                     snapshot.api_key_is_active,
-                    snapshot
-                        .api_key_expires_at_unix_secs
-                        .map(|value| value as i64),
+                    snapshot.api_key_expires_at,
                     false,
                     0,
                     0,
@@ -271,7 +289,7 @@ impl InMemoryAuthApiKeySnapshotRepository {
         &self,
         api_key_id: &str,
         delta: &ApiKeyUsageDelta,
-        _recomputed_last_used_at_unix_secs: Option<u64>,
+        _recomputed_last_used_at: Option<DateTime<Utc>>,
     ) {
         let mut index = self
             .index
@@ -557,8 +575,8 @@ impl AuthApiKeyReadRepository for InMemoryAuthApiKeySnapshotRepository {
             summary.total = summary.total.saturating_add(1);
             if record.is_active
                 && record
-                    .expires_at_unix_secs
-                    .is_none_or(|expires_at_unix_secs| expires_at_unix_secs >= now_unix_secs)
+                    .expires_at
+                    .is_none_or(|expires_at| expires_at >= instant_from_unix_secs(now_unix_secs))
             {
                 summary.active = summary.active.saturating_add(1);
             }
@@ -584,8 +602,8 @@ impl AuthApiKeyReadRepository for InMemoryAuthApiKeySnapshotRepository {
             summary.total = summary.total.saturating_add(1);
             if record.is_active
                 && record
-                    .expires_at_unix_secs
-                    .is_none_or(|expires_at_unix_secs| expires_at_unix_secs >= now_unix_secs)
+                    .expires_at
+                    .is_none_or(|expires_at| expires_at >= instant_from_unix_secs(now_unix_secs))
             {
                 summary.active = summary.active.saturating_add(1);
             }
@@ -626,8 +644,8 @@ impl AuthApiKeyReadRepository for InMemoryAuthApiKeySnapshotRepository {
             summary.total = summary.total.saturating_add(1);
             if record.is_active
                 && record
-                    .expires_at_unix_secs
-                    .is_none_or(|expires_at_unix_secs| expires_at_unix_secs >= now_unix_secs)
+                    .expires_at
+                    .is_none_or(|expires_at| expires_at >= instant_from_unix_secs(now_unix_secs))
             {
                 summary.active = summary.active.saturating_add(1);
             }
@@ -748,14 +766,17 @@ impl AuthApiKeyWriteRepository for InMemoryAuthApiKeySnapshotRepository {
             api_key_is_standalone: false,
             api_key_rate_limit: Some(record.rate_limit),
             api_key_concurrent_limit: record.concurrent_limit,
-            api_key_expires_at_unix_secs: record.expires_at_unix_secs,
+            api_key_expires_at: record
+                .expires_at_unix_secs
+                .map(expiry_instant_from_unix_secs)
+                .transpose()?,
             api_key_allowed_providers: record.allowed_providers.clone(),
             api_key_allowed_api_formats: record.allowed_api_formats.clone(),
             api_key_allowed_models: record.allowed_models.clone(),
             api_key_ip_rules: record.ip_rules.clone(),
         };
 
-        let now_unix_secs = current_unix_secs() as i64;
+        let now = instant_from_unix_secs(current_unix_secs());
         let export = StoredAuthApiKeyExportRecord::new(
             record.user_id.clone(),
             record.api_key_id.clone(),
@@ -780,7 +801,7 @@ impl AuthApiKeyWriteRepository for InMemoryAuthApiKeySnapshotRepository {
             record.is_active,
             record
                 .expires_at_unix_secs
-                .map(|value| i64_from_u64(value, "api_keys.expires_at"))
+                .map(expiry_instant_from_unix_secs)
                 .transpose()?,
             record.auto_delete_on_expiry,
             i64_from_u64(record.total_requests, "api_keys.total_requests")?,
@@ -795,7 +816,7 @@ impl AuthApiKeyWriteRepository for InMemoryAuthApiKeySnapshotRepository {
                 .map(|value| serde_json::json!(value)),
         )?
         .with_feature_settings(record.feature_settings)
-        .with_activity_timestamps(None, Some(now_unix_secs), Some(now_unix_secs))?;
+        .with_activity_timestamps(None, Some(now), Some(now))?;
 
         index
             .by_key_hash
@@ -844,7 +865,10 @@ impl AuthApiKeyWriteRepository for InMemoryAuthApiKeySnapshotRepository {
                 api_key_is_standalone: true,
                 api_key_rate_limit: record.rate_limit,
                 api_key_concurrent_limit: record.concurrent_limit,
-                api_key_expires_at_unix_secs: record.expires_at_unix_secs,
+                api_key_expires_at: record
+                    .expires_at_unix_secs
+                    .map(expiry_instant_from_unix_secs)
+                    .transpose()?,
                 api_key_allowed_providers: record.allowed_providers.clone(),
                 api_key_allowed_api_formats: record.allowed_api_formats.clone(),
                 api_key_allowed_models: record.allowed_models.clone(),
@@ -875,7 +899,7 @@ impl AuthApiKeyWriteRepository for InMemoryAuthApiKeySnapshotRepository {
                 record.concurrent_limit,
                 record
                     .expires_at_unix_secs
-                    .map(|value| i64_from_u64(value, "api_keys.expires_at"))
+                    .map(expiry_instant_from_unix_secs)
                     .transpose()?,
                 record
                     .allowed_providers
@@ -898,7 +922,7 @@ impl AuthApiKeyWriteRepository for InMemoryAuthApiKeySnapshotRepository {
             )?
         };
 
-        let now_unix_secs = current_unix_secs() as i64;
+        let now = instant_from_unix_secs(current_unix_secs());
         let export = StoredAuthApiKeyExportRecord::new(
             record.user_id.clone(),
             record.api_key_id.clone(),
@@ -923,7 +947,7 @@ impl AuthApiKeyWriteRepository for InMemoryAuthApiKeySnapshotRepository {
             record.is_active,
             record
                 .expires_at_unix_secs
-                .map(|value| i64_from_u64(value, "api_keys.expires_at"))
+                .map(expiry_instant_from_unix_secs)
                 .transpose()?,
             record.auto_delete_on_expiry,
             i64_from_u64(record.total_requests, "api_keys.total_requests")?,
@@ -937,7 +961,7 @@ impl AuthApiKeyWriteRepository for InMemoryAuthApiKeySnapshotRepository {
                 .as_ref()
                 .map(|value| serde_json::json!(value)),
         )?
-        .with_activity_timestamps(None, Some(now_unix_secs), Some(now_unix_secs))?;
+        .with_activity_timestamps(None, Some(now), Some(now))?;
 
         index
             .by_key_hash
@@ -1191,11 +1215,15 @@ impl AuthApiKeyWriteRepository for InMemoryAuthApiKeySnapshotRepository {
             }
         }
         if record.expires_at_present {
+            let expires_at = record
+                .expires_at_unix_secs
+                .map(expiry_instant_from_unix_secs)
+                .transpose()?;
             if let Some(snapshot) = index.by_api_key_id.get_mut(&record.api_key_id) {
-                snapshot.api_key_expires_at_unix_secs = record.expires_at_unix_secs;
+                snapshot.api_key_expires_at = expires_at;
             }
             if let Some(export) = index.export_by_api_key_id.get_mut(&record.api_key_id) {
-                export.expires_at_unix_secs = record.expires_at_unix_secs;
+                export.expires_at = expires_at;
             }
         }
         if record.auto_delete_on_expiry_present {
@@ -1236,7 +1264,7 @@ impl AuthApiKeyWriteRepository for InMemoryAuthApiKeySnapshotRepository {
             snapshot.api_key_is_active = restored.is_active;
             snapshot.api_key_rate_limit = restored.rate_limit;
             snapshot.api_key_concurrent_limit = restored.concurrent_limit;
-            snapshot.api_key_expires_at_unix_secs = restored.expires_at_unix_secs;
+            snapshot.api_key_expires_at = restored.expires_at;
             snapshot.api_key_allowed_providers = restored.allowed_providers.clone();
             snapshot.api_key_allowed_api_formats = restored.allowed_api_formats.clone();
             snapshot.api_key_allowed_models = restored.allowed_models.clone();

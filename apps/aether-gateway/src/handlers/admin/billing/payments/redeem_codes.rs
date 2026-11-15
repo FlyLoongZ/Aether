@@ -4,11 +4,9 @@ use super::{
     parse_admin_payments_limit, parse_admin_payments_offset,
 };
 use crate::handlers::admin::request::{AdminAppState, AdminRequestContext};
-use crate::handlers::admin::shared::{
-    attach_admin_audit_response, query_param_value, unix_secs_to_rfc3339,
-};
+use crate::handlers::admin::shared::{attach_admin_audit_response, query_param_value};
 use crate::GatewayError;
-use aether_data_contracts::repository::wallet::stored_timestamp_unix_secs;
+use aether_contracts::{rfc3339_utc, rfc3339_utc_opt};
 use axum::{
     body::Body,
     http,
@@ -90,13 +88,15 @@ fn parse_code_id_from_suffix_path(path: &str, suffix: &str) -> Option<String> {
         .filter(|value| !value.is_empty() && !value.contains('/'))
 }
 
-fn parse_batch_expires_at(value: Option<String>) -> Result<Option<u64>, String> {
+fn parse_batch_expires_at(
+    value: Option<String>,
+) -> Result<Option<chrono::DateTime<chrono::Utc>>, String> {
     let Some(value) = normalize_optional_text(value, "expires_at", 64)? else {
         return Ok(None);
     };
     let parsed = chrono::DateTime::parse_from_rfc3339(&value)
         .map_err(|_| "expires_at 必须为 ISO8601 时间".to_string())?;
-    Ok(Some(parsed.timestamp().max(0) as u64))
+    Ok(Some(parsed.with_timezone(&chrono::Utc)))
 }
 
 fn build_redeem_code_not_found_response(detail: &str) -> Response<Body> {
@@ -122,9 +122,9 @@ fn build_batch_payload(
         "status": batch.status,
         "description": batch.description,
         "created_by": batch.created_by,
-        "expires_at": batch.expires_at_unix_secs.and_then(unix_secs_to_rfc3339),
-        "created_at": unix_secs_to_rfc3339(stored_timestamp_unix_secs(batch.created_at_unix_ms)),
-        "updated_at": unix_secs_to_rfc3339(batch.updated_at_unix_secs),
+        "expires_at": rfc3339_utc_opt(batch.expires_at),
+        "created_at": rfc3339_utc(batch.created_at),
+        "updated_at": rfc3339_utc(batch.updated_at),
     })
 }
 
@@ -144,11 +144,11 @@ fn build_code_payload(
         "redeemed_wallet_id": code.redeemed_wallet_id,
         "redeemed_payment_order_id": code.redeemed_payment_order_id,
         "redeemed_order_no": code.redeemed_order_no,
-        "redeemed_at": code.redeemed_at_unix_secs.and_then(unix_secs_to_rfc3339),
+        "redeemed_at": rfc3339_utc_opt(code.redeemed_at),
         "disabled_by": code.disabled_by,
-        "expires_at": code.expires_at_unix_secs.and_then(unix_secs_to_rfc3339),
-        "created_at": unix_secs_to_rfc3339(stored_timestamp_unix_secs(code.created_at_unix_ms)),
-        "updated_at": unix_secs_to_rfc3339(code.updated_at_unix_secs),
+        "expires_at": rfc3339_utc_opt(code.expires_at),
+        "created_at": rfc3339_utc(code.created_at),
+        "updated_at": rfc3339_utc(code.updated_at),
     })
 }
 
@@ -246,7 +246,7 @@ async fn build_admin_create_redeem_code_batch_response(
         Ok(value) => value,
         Err(detail) => return Ok(build_admin_payments_bad_request_response(detail)),
     };
-    let expires_at_unix_secs = match parse_batch_expires_at(payload.expires_at) {
+    let expires_at = match parse_batch_expires_at(payload.expires_at) {
         Ok(value) => value,
         Err(detail) => return Ok(build_admin_payments_bad_request_response(detail)),
     };
@@ -259,7 +259,7 @@ async fn build_admin_create_redeem_code_batch_response(
                 currency: "USD".to_string(),
                 balance_bucket: "gift".to_string(),
                 total_count: payload.total_count,
-                expires_at_unix_secs,
+                expires_at,
                 description,
                 created_by: admin_payment_operator_id(request_context),
             },

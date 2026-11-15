@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use aether_contracts::handler_values::json_string;
 use aether_contracts::{
     ExecutionError, ExecutionErrorKind, ExecutionPlan, ExecutionResult, RequestBody,
 };
@@ -1793,14 +1794,6 @@ fn append_query_param(mut url: String, key: &str, value: &str) -> String {
     url.push('=');
     url.push_str(&encoded_value);
     url
-}
-
-fn json_string(value: Option<&Value>) -> Option<String> {
-    value
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .map(ToOwned::to_owned)
 }
 
 fn normalize_api_format(value: &str) -> String {

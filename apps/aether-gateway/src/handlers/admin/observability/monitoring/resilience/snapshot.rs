@@ -1,7 +1,8 @@
 use super::super::usage_helpers::admin_monitoring_usage_is_error;
 use crate::handlers::admin::request::AdminAppState;
-use crate::handlers::admin::shared::{provider_key_health_summary_at, unix_secs_to_rfc3339};
+use crate::handlers::admin::shared::provider_key_health_summary_at;
 use crate::GatewayError;
+use aether_contracts::rfc3339_utc;
 use aether_data_contracts::repository::{
     provider_catalog::StoredProviderCatalogKey,
     usage::{UsageMonitoringErrorCountQuery, UsageMonitoringErrorListQuery},
@@ -172,7 +173,7 @@ pub(super) async fn build_admin_monitoring_resilience_snapshot(
         .into_iter()
         .filter(admin_monitoring_usage_is_error)
         .collect::<Vec<_>>();
-    recent_usage_errors.sort_by_key(|item| std::cmp::Reverse(item.created_at_unix_ms));
+    recent_usage_errors.sort_by_key(|item| std::cmp::Reverse(item.created_at));
 
     let mut error_breakdown = BTreeMap::<String, usize>::new();
     for item in &recent_usage_errors {
@@ -210,7 +211,7 @@ pub(super) async fn build_admin_monitoring_resilience_snapshot(
                 "error_id": item.id,
                 "error_type": error_type,
                 "operation": operation,
-                "timestamp": unix_secs_to_rfc3339(item.created_at_unix_ms),
+                "timestamp": rfc3339_utc(item.created_at),
                 "context": {
                     "request_id": item.request_id,
                     "provider_id": item.provider_id,

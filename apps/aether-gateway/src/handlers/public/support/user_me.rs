@@ -4,9 +4,8 @@ use super::{
     build_auth_wallet_summary_payload, consume_auth_email_registration_proof, handle_auth_me,
     query_param_optional_bool, query_param_value, resolve_authenticated_local_user,
     sanitize_public_model_capabilities, sanitize_public_model_config_for_user,
-    sanitize_public_tiered_pricing, unix_secs_to_rfc3339, validate_auth_register_password,
-    AppState, AuthenticatedLocalUserContext, GatewayPublicRequestContext,
-    PUBLIC_CAPABILITY_DEFINITIONS,
+    sanitize_public_tiered_pricing, validate_auth_register_password, AppState,
+    AuthenticatedLocalUserContext, GatewayPublicRequestContext, PUBLIC_CAPABILITY_DEFINITIONS,
 };
 use crate::admin_api::build_admin_endpoint_health_status_payload;
 use crate::handlers::shared::build_management_token_payload;

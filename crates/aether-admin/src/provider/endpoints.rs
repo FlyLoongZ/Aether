@@ -1,8 +1,9 @@
+use aether_contracts::rfc3339_utc;
 use aether_data_contracts::repository::provider_catalog::{
     StoredProviderCatalogEndpoint, StoredProviderCatalogKey,
 };
 use aether_provider_transport::provider_types::fixed_provider_key_inherits_api_formats;
-use chrono::{TimeZone, Utc};
+use chrono::{DateTime, Utc};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
@@ -14,14 +15,16 @@ use super::redaction::{
     admin_validate_retained_header_rule_secrets,
 };
 
-pub fn normalize_endpoint_api_format(api_format: &str) -> String {
-    aether_ai_formats::normalize_api_format_alias(api_format)
+/// The instant form of the caller's injected `now`.
+fn now_instant(now_unix_secs: u64) -> chrono::DateTime<chrono::Utc> {
+    i64::try_from(now_unix_secs)
+        .ok()
+        .and_then(|secs| chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0))
+        .unwrap_or_else(chrono::Utc::now)
 }
 
-fn unix_secs_to_rfc3339(unix_secs: u64) -> Option<String> {
-    Utc.timestamp_opt(unix_secs as i64, 0)
-        .single()
-        .map(|value| value.to_rfc3339())
+pub fn normalize_endpoint_api_format(api_format: &str) -> String {
+    aether_ai_formats::normalize_api_format_alias(api_format)
 }
 
 pub fn key_api_formats_without_entry(
@@ -131,10 +134,19 @@ pub fn endpoint_key_counts_by_format(
     (total, active)
 }
 
-fn endpoint_timestamp_or_now(value: Option<u64>, now_unix_secs: u64) -> serde_json::Value {
-    unix_secs_to_rfc3339(value.unwrap_or(now_unix_secs))
-        .map(serde_json::Value::String)
-        .unwrap_or(serde_json::Value::Null)
+fn endpoint_timestamp_or_now(
+    value: Option<DateTime<Utc>>,
+    now_unix_secs: u64,
+) -> serde_json::Value {
+    let instant = value.or_else(|| {
+        i64::try_from(now_unix_secs)
+            .ok()
+            .and_then(|secs| DateTime::<Utc>::from_timestamp(secs, 0))
+    });
+    match instant {
+        Some(instant) => serde_json::Value::String(rfc3339_utc(instant)),
+        None => serde_json::Value::Null,
+    }
 }
 
 pub fn build_admin_provider_endpoint_response(
@@ -160,8 +172,8 @@ pub fn build_admin_provider_endpoint_response(
         "format_acceptance_config": admin_secret_safe_json(endpoint.format_acceptance_config.as_ref()),
         "total_keys": total_keys,
         "active_keys": active_keys,
-        "created_at": endpoint_timestamp_or_now(endpoint.created_at_unix_ms, now_unix_secs),
-        "updated_at": endpoint_timestamp_or_now(endpoint.updated_at_unix_secs, now_unix_secs),
+        "created_at": endpoint_timestamp_or_now(endpoint.created_at, now_unix_secs),
+        "updated_at": endpoint_timestamp_or_now(endpoint.updated_at, now_unix_secs),
     })
 }
 
@@ -221,7 +233,10 @@ pub fn build_admin_provider_endpoint_record(
         true,
     )
     .map_err(|err| err.to_string())?
-    .with_timestamps(Some(now_unix_secs), Some(now_unix_secs))
+    .with_timestamps(
+        Some(now_instant(now_unix_secs)),
+        Some(now_instant(now_unix_secs)),
+    )
     .with_transport_fields(
         base_url,
         header_rules,

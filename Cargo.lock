@@ -231,6 +231,7 @@ name = "aether-data-memory"
 version = "0.1.0"
 dependencies = [
  "aether-ai-formats",
+ "aether-contracts",
  "aether-data-contracts",
  "aether-wallet",
  "async-trait",
@@ -251,6 +252,7 @@ version = "0.1.0"
 dependencies = [
  "aether-ai-formats",
  "aether-body-store",
+ "aether-contracts",
  "aether-data-contracts",
  "async-trait",
  "chrono",
@@ -484,6 +486,7 @@ dependencies = [
  "aether-testkit",
  "async-stream",
  "axum",
+ "chrono",
  "futures-util",
  "hex",
  "http",
@@ -740,6 +743,7 @@ dependencies = [
  "aether-scheduler-core",
  "async-trait",
  "base64 0.23.1",
+ "chrono",
  "futures-util",
  "serde",
  "serde_json",
@@ -751,6 +755,7 @@ dependencies = [
 name = "aether-wallet"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "serde",
 ]
 

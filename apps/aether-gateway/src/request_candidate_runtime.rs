@@ -6,6 +6,7 @@ use aether_scheduler_core::{
     build_execution_request_candidate_seed, build_local_request_candidate_status_record,
     build_report_request_candidate_status_record,
     finalize_execution_request_candidate_report_context, parse_request_candidate_report_context,
+    request_candidate_instant,
     resolve_report_request_candidate_slot as resolve_report_request_candidate_slot_from_candidates,
     LocalRequestCandidateStatusRecordInput, ReportRequestCandidateStatusRecordInput,
     SchedulerMinimalCandidateSelectionCandidate, SchedulerRequestCandidateStatusUpdate,
@@ -411,9 +412,9 @@ pub(crate) async fn record_local_request_candidate_extra_data(
         concurrent_requests: None,
         extra_data: Some(extra_data),
         required_capabilities: None,
-        created_at_unix_ms: None,
-        started_at_unix_ms: None,
-        finished_at_unix_ms: None,
+        created_at: None,
+        started_at: None,
+        finished_at: None,
     };
     persist_local_request_candidate_status_record(state, record).await;
 }
@@ -428,8 +429,8 @@ fn build_local_request_candidate_status_snapshot_record(
         error_type,
         error_message,
         latency_ms,
-        started_at_unix_ms,
-        finished_at_unix_ms,
+        started_at,
+        finished_at,
     } = status_update;
     let skip_reason = local_request_candidate_skip_reason(status, error_type.as_deref());
     UpsertRequestCandidateRecord {
@@ -454,9 +455,9 @@ fn build_local_request_candidate_status_snapshot_record(
         concurrent_requests: None,
         extra_data: None,
         required_capabilities: None,
-        created_at_unix_ms: None,
-        started_at_unix_ms,
-        finished_at_unix_ms,
+        created_at: None,
+        started_at,
+        finished_at,
     }
 }
 
@@ -720,10 +721,12 @@ pub(crate) struct LocalCandidatePersistenceInput<'a> {
     pub error_context: &'static str,
 }
 
+/// `created_at_ms` is the caller's clock reading, not a stored instant; it becomes
+/// a `DateTime<Utc>` exactly once, at the record below.
 pub(crate) async fn persist_available_local_candidate(
     state: &(impl RequestCandidateRuntimeWriter + ?Sized),
     input: LocalCandidatePersistenceInput<'_>,
-    created_at_unix_ms: u64,
+    created_at_ms: u64,
 ) -> String {
     let LocalCandidatePersistenceInput {
         trace_id,
@@ -763,9 +766,9 @@ pub(crate) async fn persist_available_local_candidate(
             concurrent_requests: None,
             extra_data,
             required_capabilities: required_capabilities.cloned(),
-            created_at_unix_ms: Some(created_at_unix_ms),
-            started_at_unix_ms: None,
-            finished_at_unix_ms: None,
+            created_at: Some(request_candidate_instant(created_at_ms)),
+            started_at: None,
+            finished_at: None,
         })
         .await
     {
@@ -816,11 +819,12 @@ pub(crate) async fn persist_available_local_candidate(
     }
 }
 
+/// `finished_at_ms` is the caller's clock reading, not a stored instant.
 pub(crate) async fn persist_skipped_local_candidate(
     state: &(impl RequestCandidateRuntimeWriter + ?Sized),
     input: LocalCandidatePersistenceInput<'_>,
     skip_reason: &str,
-    finished_at_unix_ms: u64,
+    finished_at_ms: u64,
 ) {
     let LocalCandidatePersistenceInput {
         trace_id,
@@ -860,9 +864,9 @@ pub(crate) async fn persist_skipped_local_candidate(
             concurrent_requests: None,
             extra_data,
             required_capabilities: required_capabilities.cloned(),
-            created_at_unix_ms: None,
-            started_at_unix_ms: None,
-            finished_at_unix_ms: Some(finished_at_unix_ms),
+            created_at: None,
+            started_at: None,
+            finished_at: Some(request_candidate_instant(finished_at_ms)),
         })
         .await
     {
@@ -987,7 +991,13 @@ mod tests {
     use aether_data_memory::candidates::InMemoryRequestCandidateRepository;
     use aether_data_memory::usage::InMemoryUsageReadRepository;
     use aether_scheduler_core::SchedulerMinimalCandidateSelectionCandidate;
+    use chrono::{DateTime, Utc};
     use serde_json::json;
+
+    /// These fixtures spell request-candidate instants as epoch milliseconds.
+    fn ts_ms(ms: i64) -> DateTime<Utc> {
+        DateTime::<Utc>::from_timestamp_millis(ms).expect("test instant should be representable")
+    }
 
     use super::{
         ensure_execution_request_candidate_slot, persist_available_local_candidate,
@@ -1096,8 +1106,8 @@ mod tests {
                 error_type: None,
                 error_message: None,
                 latency_ms: None,
-                started_at_unix_ms: Some(123),
-                finished_at_unix_ms: None,
+                started_at: Some(ts_ms(123)),
+                finished_at: None,
             },
         )
         .expect("streaming status should use the synchronous enqueue path");
@@ -1128,8 +1138,8 @@ mod tests {
                 error_type: Some("provider_key_concurrency_limit_reached".to_string()),
                 error_message: Some("provider key concurrency limit reached: 1".to_string()),
                 latency_ms: Some(0),
-                started_at_unix_ms: Some(123),
-                finished_at_unix_ms: Some(123),
+                started_at: Some(ts_ms(123)),
+                finished_at: Some(ts_ms(123)),
             },
         )
         .expect("saturated status should use the synchronous enqueue path");
@@ -1306,8 +1316,8 @@ mod tests {
                 None,
                 None,
                 None,
-                100_000,
-                Some(100_000),
+                ts_ms(100_000),
+                Some(ts_ms(100_000)),
                 None,
             )
             .expect("request candidate should build"),
@@ -1332,8 +1342,8 @@ mod tests {
                 error_type: None,
                 error_message: None,
                 latency_ms: Some(25),
-                started_at_unix_ms: Some(101),
-                finished_at_unix_ms: Some(102),
+                started_at: Some(ts_ms(101)),
+                finished_at: Some(ts_ms(102)),
             },
         )
         .await;
@@ -1350,8 +1360,8 @@ mod tests {
         // Report updates preserve the original attempt start timestamp from
         // the persisted slot; the update's value is only used when no start
         // timestamp has been recorded yet.
-        assert_eq!(stored[0].started_at_unix_ms, Some(100_000));
-        assert_eq!(stored[0].finished_at_unix_ms, Some(102));
+        assert_eq!(stored[0].started_at, Some(ts_ms(100_000)));
+        assert_eq!(stored[0].finished_at, Some(ts_ms(102)));
     }
 
     #[tokio::test]

@@ -64,14 +64,14 @@ impl InMemoryBillingReadRepository {
     }
 }
 
-fn current_unix_secs() -> u64 {
-    chrono::Utc::now().timestamp().max(0) as u64
+fn now() -> chrono::DateTime<chrono::Utc> {
+    chrono::Utc::now()
 }
 
 fn billing_plan_from_input(
     id: String,
     input: &BillingPlanWriteInput,
-    created_at: u64,
+    created_at: chrono::DateTime<chrono::Utc>,
 ) -> BillingPlanRecord {
     BillingPlanRecord {
         id,
@@ -86,14 +86,14 @@ fn billing_plan_from_input(
         max_active_per_user: input.max_active_per_user,
         purchase_limit_scope: input.purchase_limit_scope.clone(),
         entitlements_json: input.entitlements_json.clone(),
-        created_at_unix_secs: created_at,
-        updated_at_unix_secs: current_unix_secs(),
+        created_at,
+        updated_at: now(),
     }
 }
 
 fn daily_quota_availability_from_entitlements(
     entitlements: impl IntoIterator<Item = UserPlanEntitlementRecord>,
-    now: u64,
+    now: chrono::DateTime<chrono::Utc>,
 ) -> UserDailyQuotaAvailabilityRecord {
     let mut has_active_daily_quota = false;
     let mut total_quota_usd = 0.0;
@@ -101,8 +101,8 @@ fn daily_quota_availability_from_entitlements(
     let mut remaining_usd = 0.0;
     for entitlement in entitlements {
         if entitlement.status != "active"
-            || entitlement.starts_at_unix_secs > now
-            || entitlement.expires_at_unix_secs <= now
+            || entitlement.starts_at > now
+            || entitlement.expires_at <= now
         {
             continue;
         }
@@ -240,7 +240,7 @@ impl BillingReadRepository for InMemoryBillingReadRepository {
     ) -> Result<AdminBillingMutationOutcome<PaymentGatewayConfigRecord>, DataLayerError> {
         let input = &mutation.input;
         let provider = input.provider.trim().to_ascii_lowercase();
-        let now = current_unix_secs();
+        let now = now();
         let mut configs = self
             .gateway_configs_by_provider
             .write()
@@ -257,9 +257,7 @@ impl BillingReadRepository for InMemoryBillingReadRepository {
             return Ok(AdminBillingMutationOutcome::NotFound);
         }
 
-        let created_at = existing
-            .map(|value| value.created_at_unix_secs)
-            .unwrap_or(now);
+        let created_at = existing.map(|value| value.created_at).unwrap_or(now);
         let merchant_key_encrypted = if input.preserve_existing_secret {
             existing.and_then(|value| value.merchant_key_encrypted.clone())
         } else {
@@ -276,8 +274,8 @@ impl BillingReadRepository for InMemoryBillingReadRepository {
             usd_exchange_rate: input.usd_exchange_rate,
             min_recharge_usd: input.min_recharge_usd,
             channels_json: input.channels_json.clone(),
-            created_at_unix_secs: created_at,
-            updated_at_unix_secs: now,
+            created_at,
+            updated_at: now,
         };
         configs.insert(provider, record.clone());
         Ok(AdminBillingMutationOutcome::Applied(record))
@@ -288,14 +286,14 @@ impl BillingReadRepository for InMemoryBillingReadRepository {
         input: &PaymentGatewayConfigWriteInput,
     ) -> Result<AdminBillingMutationOutcome<PaymentGatewayConfigRecord>, DataLayerError> {
         let provider = input.provider.trim().to_ascii_lowercase();
-        let now = current_unix_secs();
+        let now = now();
         let mut configs = self
             .gateway_configs_by_provider
             .write()
             .expect("billing repository lock");
         let created_at = configs
             .get(&provider)
-            .map(|value| value.created_at_unix_secs)
+            .map(|value| value.created_at)
             .unwrap_or(now);
         let merchant_key_encrypted = if input.preserve_existing_secret {
             configs
@@ -315,8 +313,8 @@ impl BillingReadRepository for InMemoryBillingReadRepository {
             usd_exchange_rate: input.usd_exchange_rate,
             min_recharge_usd: input.min_recharge_usd,
             channels_json: input.channels_json.clone(),
-            created_at_unix_secs: created_at,
-            updated_at_unix_secs: now,
+            created_at,
+            updated_at: now,
         };
         configs.insert(provider, record.clone());
         Ok(AdminBillingMutationOutcome::Applied(record))
@@ -358,8 +356,8 @@ impl BillingReadRepository for InMemoryBillingReadRepository {
         let record = ProviderExpenseRecord {
             id: uuid::Uuid::new_v4().to_string(),
             entry: input.clone(),
-            created_at_unix_ms: chrono::Utc::now().timestamp_millis().max(0) as u64,
-            voided_at_unix_ms: None,
+            created_at: now(),
+            voided_at: None,
             voided_by: None,
         };
         guard.insert(record.id.clone(), record.clone());
@@ -377,8 +375,8 @@ impl BillingReadRepository for InMemoryBillingReadRepository {
         let Some(record) = guard.get_mut(id) else {
             return Ok(AdminBillingMutationOutcome::NotFound);
         };
-        if record.voided_at_unix_ms.is_none() {
-            record.voided_at_unix_ms = Some(chrono::Utc::now().timestamp_millis().max(0) as u64);
+        if record.voided_at.is_none() {
+            record.voided_at = Some(now());
             record.voided_by = operator.map(str::to_owned);
         }
         Ok(AdminBillingMutationOutcome::Applied(record.clone()))
@@ -422,7 +420,7 @@ impl BillingReadRepository for InMemoryBillingReadRepository {
         input: &BillingPlanWriteInput,
     ) -> Result<AdminBillingMutationOutcome<BillingPlanRecord>, DataLayerError> {
         let id = uuid::Uuid::new_v4().to_string();
-        let record = billing_plan_from_input(id.clone(), input, current_unix_secs());
+        let record = billing_plan_from_input(id.clone(), input, now());
         self.billing_plans_by_id
             .write()
             .expect("billing repository lock")
@@ -442,8 +440,7 @@ impl BillingReadRepository for InMemoryBillingReadRepository {
         let Some(existing) = plans.get(plan_id).cloned() else {
             return Ok(AdminBillingMutationOutcome::NotFound);
         };
-        let record =
-            billing_plan_from_input(plan_id.to_string(), input, existing.created_at_unix_secs);
+        let record = billing_plan_from_input(plan_id.to_string(), input, existing.created_at);
         plans.insert(plan_id.to_string(), record.clone());
         Ok(AdminBillingMutationOutcome::Applied(record))
     }
@@ -461,7 +458,7 @@ impl BillingReadRepository for InMemoryBillingReadRepository {
             return Ok(AdminBillingMutationOutcome::NotFound);
         };
         record.enabled = enabled;
-        record.updated_at_unix_secs = current_unix_secs();
+        record.updated_at = now();
         Ok(AdminBillingMutationOutcome::Applied(record.clone()))
     }
 
@@ -504,7 +501,7 @@ impl BillingReadRepository for InMemoryBillingReadRepository {
         user_id: &str,
         include_inactive: bool,
     ) -> Result<Option<Vec<UserPlanEntitlementRecord>>, DataLayerError> {
-        let now = current_unix_secs();
+        let now = now();
         let mut items = self
             .entitlements_by_id
             .read()
@@ -512,12 +509,11 @@ impl BillingReadRepository for InMemoryBillingReadRepository {
             .values()
             .filter(|item| {
                 item.user_id == user_id
-                    && (include_inactive
-                        || (item.status == "active" && item.expires_at_unix_secs > now))
+                    && (include_inactive || (item.status == "active" && item.expires_at > now))
             })
             .cloned()
             .collect::<Vec<_>>();
-        items.sort_by_key(|item| (item.expires_at_unix_secs, item.created_at_unix_secs));
+        items.sort_by_key(|item| (item.expires_at, item.created_at));
         Ok(Some(items))
     }
 
@@ -526,7 +522,7 @@ impl BillingReadRepository for InMemoryBillingReadRepository {
         user_id: &str,
         entitlement_id: &str,
     ) -> Result<AdminBillingMutationOutcome<()>, DataLayerError> {
-        let now = current_unix_secs();
+        let now = now();
         let mut entitlements = self
             .entitlements_by_id
             .write()
@@ -536,13 +532,13 @@ impl BillingReadRepository for InMemoryBillingReadRepository {
         };
         if entitlement.user_id != user_id
             || entitlement.status != "active"
-            || entitlement.expires_at_unix_secs <= now
+            || entitlement.expires_at <= now
         {
             return Ok(AdminBillingMutationOutcome::NotFound);
         }
         entitlement.status = "revoked".to_string();
-        entitlement.expires_at_unix_secs = entitlement.expires_at_unix_secs.min(now);
-        entitlement.updated_at_unix_secs = now;
+        entitlement.expires_at = entitlement.expires_at.min(now);
+        entitlement.updated_at = now;
         Ok(AdminBillingMutationOutcome::Applied(()))
     }
 
@@ -550,7 +546,7 @@ impl BillingReadRepository for InMemoryBillingReadRepository {
         &self,
         user_id: &str,
     ) -> Result<Option<UserDailyQuotaAvailabilityRecord>, DataLayerError> {
-        let now = current_unix_secs();
+        let now = now();
         let entitlements = self
             .entitlements_by_id
             .read()
@@ -658,13 +654,38 @@ mod tests {
     #[tokio::test]
     async fn list_user_plan_entitlements_history_includes_inactive_only_for_selected_user() {
         let repository = InMemoryBillingReadRepository::default();
-        let now = super::current_unix_secs();
+        let now = super::now();
         for (id, user_id, status, expires_at) in [
-            ("active", "user-1", "active", now + 3600),
-            ("expired", "user-1", "active", now - 60),
-            ("revoked", "user-1", "revoked", now + 3600),
-            ("replaced", "user-1", "replaced", now + 3600),
-            ("another-user", "user-2", "revoked", now + 3600),
+            (
+                "active",
+                "user-1",
+                "active",
+                now + chrono::Duration::hours(1),
+            ),
+            (
+                "expired",
+                "user-1",
+                "active",
+                now - chrono::Duration::minutes(1),
+            ),
+            (
+                "revoked",
+                "user-1",
+                "revoked",
+                now + chrono::Duration::hours(1),
+            ),
+            (
+                "replaced",
+                "user-1",
+                "replaced",
+                now + chrono::Duration::hours(1),
+            ),
+            (
+                "another-user",
+                "user-2",
+                "revoked",
+                now + chrono::Duration::hours(1),
+            ),
         ] {
             repository.entitlements_by_id.write().unwrap().insert(
                 id.to_string(),
@@ -674,11 +695,11 @@ mod tests {
                     plan_id: "plan-1".to_string(),
                     payment_order_id: format!("order-{id}"),
                     status: status.to_string(),
-                    starts_at_unix_secs: now - 120,
-                    expires_at_unix_secs: expires_at,
+                    starts_at: now - chrono::Duration::minutes(2),
+                    expires_at,
                     entitlements_snapshot: json!([]),
-                    created_at_unix_secs: now - 120,
-                    updated_at_unix_secs: now - 60,
+                    created_at: now - chrono::Duration::minutes(2),
+                    updated_at: now - chrono::Duration::minutes(1),
                 },
             );
         }
@@ -900,6 +921,12 @@ mod tests {
 mod provider_expense_tests {
     use super::*;
     use aether_data_contracts::repository::billing::{ProviderExpenseInput, ProviderExpenseQuery};
+
+    fn test_ts_ms(ms: i64) -> chrono::DateTime<chrono::Utc> {
+        chrono::DateTime::<chrono::Utc>::from_timestamp_millis(ms)
+            .expect("test instant should be representable")
+    }
+
     fn input() -> ProviderExpenseInput {
         ProviderExpenseInput {
             client_request_id: uuid::Uuid::new_v4().to_string(),
@@ -908,9 +935,9 @@ mod provider_expense_tests {
             kind: "recharge".into(),
             amount: "12.34000000".into(),
             currency: "USD".into(),
-            paid_at_unix_ms: 1000,
-            period_start_unix_ms: None,
-            period_end_unix_ms: None,
+            paid_at: test_ts_ms(1000),
+            period_start: None,
+            period_end: None,
             note: Some("test".into()),
             external_reference: None,
             created_by: Some("admin-1".into()),
@@ -993,7 +1020,7 @@ mod provider_expense_tests {
         };
         assert_eq!(a.id, b.id);
         let mut invalid = input.clone();
-        invalid.period_start_unix_ms = Some(100);
+        invalid.period_start = Some(test_ts_ms(100));
         assert!(matches!(
             repo.create_provider_expense(&invalid).await.unwrap(),
             AdminBillingMutationOutcome::Invalid(_)

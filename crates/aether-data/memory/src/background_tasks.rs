@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::RwLock;
 
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 
 use aether_data_contracts::repository::background_tasks::{
     BackgroundTaskListQuery, BackgroundTaskReadRepository, BackgroundTaskStatus,
@@ -10,6 +11,13 @@ use aether_data_contracts::repository::background_tasks::{
     UpsertBackgroundTaskEvent, UpsertBackgroundTaskRun,
 };
 use aether_data_contracts::DataLayerError;
+
+/// `request_cancel` still takes "now" as epoch seconds because that is the
+/// repository contract; the column it writes is an instant.
+fn instant_from_unix_secs(unix_secs: u64) -> DateTime<Utc> {
+    DateTime::<Utc>::from_timestamp(i64::try_from(unix_secs).unwrap_or(i64::MAX), 0)
+        .unwrap_or(DateTime::<Utc>::MAX_UTC)
+}
 
 #[derive(Debug, Default)]
 struct InMemoryBackgroundTaskIndex {
@@ -93,9 +101,9 @@ impl BackgroundTaskReadRepository for InMemoryBackgroundTaskRepository {
             .collect::<Vec<_>>();
         items.sort_by(|left, right| {
             right
-                .created_at_unix_secs
-                .cmp(&left.created_at_unix_secs)
-                .then_with(|| right.updated_at_unix_secs.cmp(&left.updated_at_unix_secs))
+                .created_at
+                .cmp(&left.created_at)
+                .then_with(|| right.updated_at.cmp(&left.updated_at))
         });
 
         let total = items.len();
@@ -208,27 +216,23 @@ impl BackgroundTaskWriteRepository for InMemoryBackgroundTaskRepository {
         if let Some(value) = update.error_message {
             run.error_message = Some(value);
         }
-        if let Some(value) = update.started_at_unix_secs {
-            run.started_at_unix_secs = Some(value);
+        if let Some(value) = update.started_at {
+            run.started_at = Some(value);
         }
-        if let Some(value) = update.finished_at_unix_secs {
-            run.finished_at_unix_secs = Some(value);
+        if let Some(value) = update.finished_at {
+            run.finished_at = Some(value);
         }
-        run.updated_at_unix_secs = update.updated_at_unix_secs;
+        run.updated_at = update.updated_at;
         Ok(true)
     }
 
-    async fn request_cancel(
-        &self,
-        run_id: &str,
-        updated_at_unix_secs: u64,
-    ) -> Result<bool, DataLayerError> {
+    async fn request_cancel(&self, run_id: &str, updated_at: u64) -> Result<bool, DataLayerError> {
         let mut guard = self.index.write().expect("background task repository lock");
         let Some(run) = guard.runs.get_mut(run_id) else {
             return Ok(false);
         };
         run.cancel_requested = true;
-        run.updated_at_unix_secs = updated_at_unix_secs;
+        run.updated_at = instant_from_unix_secs(updated_at);
         Ok(true)
     }
 
@@ -252,8 +256,8 @@ impl BackgroundTaskWriteRepository for InMemoryBackgroundTaskRepository {
         let mut seen = BTreeSet::new();
         entries.retain(|entry| seen.insert(entry.id.clone()));
         entries.sort_by(|left, right| {
-            left.created_at_unix_secs
-                .cmp(&right.created_at_unix_secs)
+            left.created_at
+                .cmp(&right.created_at)
                 .then_with(|| left.id.cmp(&right.id))
         });
         Ok(stored)

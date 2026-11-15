@@ -8,6 +8,14 @@ use aether_data_contracts::repository::quota::{
 };
 use aether_data_contracts::DataLayerError;
 use aether_wallet::{ProviderBillingType, ProviderQuotaSnapshot};
+use chrono::{DateTime, Utc};
+
+/// `reset_due` still receives "now" as epoch seconds because that is the
+/// repository contract; the column it writes is an instant.
+fn instant_from_unix_secs(unix_secs: u64) -> DateTime<Utc> {
+    DateTime::<Utc>::from_timestamp(i64::try_from(unix_secs).unwrap_or(i64::MAX), 0)
+        .unwrap_or(DateTime::<Utc>::MAX_UTC)
+}
 
 #[derive(Debug, Default)]
 pub struct InMemoryProviderQuotaRepository {
@@ -67,13 +75,13 @@ impl ProviderQuotaWriteRepository for InMemoryProviderQuotaRepository {
                 monthly_quota_usd: quota.monthly_quota_usd,
                 monthly_used_usd: quota.monthly_used_usd,
                 quota_reset_day: quota.quota_reset_day,
-                quota_last_reset_at_unix_secs: quota.quota_last_reset_at_unix_secs,
-                quota_expires_at_unix_secs: quota.quota_expires_at_unix_secs,
+                quota_last_reset_at: quota.quota_last_reset_at,
+                quota_expires_at: quota.quota_expires_at,
                 is_active: quota.is_active,
             };
             if snapshot.should_reset(now_unix_secs) {
                 quota.monthly_used_usd = 0.0;
-                quota.quota_last_reset_at_unix_secs = Some(now_unix_secs);
+                quota.quota_last_reset_at = Some(instant_from_unix_secs(now_unix_secs));
                 count += 1;
             }
         }
@@ -87,6 +95,11 @@ mod tests {
     use aether_data_contracts::repository::quota::{
         ProviderQuotaReadRepository, ProviderQuotaWriteRepository, StoredProviderQuotaSnapshot,
     };
+    use chrono::{DateTime, Utc};
+
+    fn ts(secs: i64) -> DateTime<Utc> {
+        DateTime::<Utc>::from_timestamp(secs, 0).expect("test instant should be representable")
+    }
 
     fn sample_quota() -> StoredProviderQuotaSnapshot {
         StoredProviderQuotaSnapshot::new(
@@ -95,7 +108,7 @@ mod tests {
             Some(20.0),
             5.0,
             Some(7),
-            Some(1_000),
+            Some(ts(1_000)),
             None,
             true,
         )

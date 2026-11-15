@@ -4,9 +4,8 @@ use super::super::shared::{
     parse_admin_wallets_limit, parse_admin_wallets_offset, resolve_admin_wallet_owner_summary,
 };
 use crate::handlers::admin::request::{AdminAppState, AdminRequestContext};
-use crate::handlers::admin::shared::unix_secs_to_rfc3339;
 use crate::GatewayError;
-use aether_data_contracts::repository::wallet::stored_timestamp_unix_secs;
+use aether_contracts::rfc3339_utc_opt;
 use axum::{
     body::Body,
     response::{IntoResponse, Response},
@@ -82,10 +81,7 @@ pub(in super::super) async fn build_admin_wallet_transactions_response(
             "operator_name": operator_name,
             "operator_email": operator_email,
             "description": transaction.description,
-            "created_at": transaction
-                .created_at_unix_ms
-                .map(stored_timestamp_unix_secs)
-                .and_then(unix_secs_to_rfc3339),
+            "created_at": rfc3339_utc_opt(transaction.created_at),
         }));
     }
 

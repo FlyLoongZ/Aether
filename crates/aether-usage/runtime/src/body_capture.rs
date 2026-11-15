@@ -493,9 +493,13 @@ mod tests {
             model: "model".to_string(),
             status: "completed".to_string(),
             billing_status: "pending".to_string(),
-            updated_at_unix_secs: 1,
+            updated_at: test_instant(1),
             ..test_record_defaults()
         }
+    }
+
+    fn test_instant(secs: i64) -> chrono::DateTime<chrono::Utc> {
+        chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
     }
 
     fn test_record_defaults() -> UpsertUsageRecord {
@@ -558,9 +562,9 @@ mod tests {
             execution_path: None,
             local_execution_runtime_miss_reason: None,
             request_metadata: None,
-            finalized_at_unix_secs: None,
-            created_at_unix_ms: None,
-            updated_at_unix_secs: 0,
+            finalized_at: None,
+            created_at: None,
+            updated_at: test_instant(0),
             capture_retention: Default::default(),
         }
     }

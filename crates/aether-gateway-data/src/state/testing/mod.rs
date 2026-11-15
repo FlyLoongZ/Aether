@@ -122,10 +122,7 @@ impl GatewayDataState {
     where
         I: IntoIterator<Item = (String, serde_json::Value)>,
     {
-        let now_unix_secs = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs();
+        let now = chrono::Utc::now();
         let values = entries
             .into_iter()
             .map(|(key, value)| {
@@ -133,7 +130,7 @@ impl GatewayDataState {
                     key: key.clone(),
                     value,
                     description: None,
-                    updated_at_unix_secs: Some(now_unix_secs),
+                    updated_at: Some(now),
                 };
                 (key, entry)
             })
@@ -332,7 +329,7 @@ impl GatewayDataState {
     }
 
     pub fn with_system_default_routing_group_for_tests(self) -> Self {
-        let now = 1;
+        let now = chrono::DateTime::<chrono::Utc>::UNIX_EPOCH;
         let repository = Arc::new(InMemoryRoutingGroupRepository::seed(
             [StoredRoutingGroup {
                 id: "system-default".to_string(),
@@ -346,7 +343,6 @@ impl GatewayDataState {
                 version: 1,
                 created_at: now,
                 updated_at: now,
-                published_at: Some(now),
             }],
             std::iter::empty::<StoredRoutingGroupBinding>(),
             std::iter::empty::<StoredRoutingGroupVersion>(),

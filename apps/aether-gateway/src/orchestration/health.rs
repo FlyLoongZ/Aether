@@ -1,3 +1,4 @@
+use aether_contracts::UnixSecs;
 use serde_json::{json, Value};
 
 pub(crate) use aether_dispatch_core::pure::{
@@ -8,7 +9,6 @@ pub(crate) use aether_dispatch_core::pure::{
 };
 
 use super::LocalFailoverClassification;
-use crate::handlers::shared::unix_secs_to_rfc3339;
 
 pub(crate) fn project_local_failure_health(
     current_health_by_format: Option<&Value>,
@@ -47,7 +47,7 @@ pub(crate) fn project_local_failure_health(
         json!({
             "health_score": projected_failure_health_score(classification, status_code, consecutive_failures),
             "consecutive_failures": consecutive_failures,
-            "last_failure_at": unix_secs_to_rfc3339(observed_at_unix_secs),
+            "last_failure_at": UnixSecs::new(observed_at_unix_secs).to_rfc3339(),
         }),
     );
 
@@ -111,7 +111,7 @@ pub(crate) fn project_local_key_circuit_open(
         .get("open_at")
         .filter(|_| current_bool(&current, "open"))
         .cloned()
-        .unwrap_or_else(|| json!(unix_secs_to_rfc3339(observed_at_unix_secs)));
+        .unwrap_or_else(|| json!(UnixSecs::new(observed_at_unix_secs).to_rfc3339()));
     let half_open_failures = current
         .get("half_open_failures")
         .and_then(Value::as_u64)
@@ -125,13 +125,13 @@ pub(crate) fn project_local_key_circuit_open(
             "open": true,
             "open_at": open_at,
             "reason": reason,
-            "next_probe_at": unix_secs_to_rfc3339(next_probe_at_unix_secs),
+            "next_probe_at": UnixSecs::new(next_probe_at_unix_secs).to_rfc3339(),
             "next_probe_at_unix_secs": next_probe_at_unix_secs,
             "probe_interval_minutes": probe_interval_minutes,
             "max_probe_interval_minutes": max_probe_interval_minutes,
-            "last_failure_at": unix_secs_to_rfc3339(observed_at_unix_secs),
+            "last_failure_at": UnixSecs::new(observed_at_unix_secs).to_rfc3339(),
             "last_probe_failure_at": if half_open_failures > 0 {
-                json!(unix_secs_to_rfc3339(observed_at_unix_secs))
+                json!(UnixSecs::new(observed_at_unix_secs).to_rfc3339())
             } else {
                 Value::Null
             },
@@ -180,7 +180,7 @@ pub(crate) fn project_local_key_circuit_failure(
                 "probe_interval_minutes": 0,
                 "max_probe_interval_minutes": normalize_max_probe_interval_minutes(max_probe_interval_minutes),
                 "failure_count": consecutive_failures,
-                "last_failure_at": unix_secs_to_rfc3339(observed_at_unix_secs),
+                "last_failure_at": UnixSecs::new(observed_at_unix_secs).to_rfc3339(),
                 "last_probe_failure_at": Value::Null,
                 "half_open_until": Value::Null,
                 "half_open_successes": 0,
@@ -201,7 +201,7 @@ pub(crate) fn project_local_key_circuit_failure(
         .get("open_at")
         .filter(|_| already_open)
         .cloned()
-        .unwrap_or_else(|| json!(unix_secs_to_rfc3339(observed_at_unix_secs)));
+        .unwrap_or_else(|| json!(UnixSecs::new(observed_at_unix_secs).to_rfc3339()));
     let half_open_failures = current
         .get("half_open_failures")
         .and_then(Value::as_u64)
@@ -214,14 +214,14 @@ pub(crate) fn project_local_key_circuit_failure(
             "open": true,
             "open_at": open_at,
             "reason": format!("consecutive_failures_{LOCAL_KEY_CIRCUIT_FAILURE_THRESHOLD}"),
-            "next_probe_at": unix_secs_to_rfc3339(next_probe_at_unix_secs),
+            "next_probe_at": UnixSecs::new(next_probe_at_unix_secs).to_rfc3339(),
             "next_probe_at_unix_secs": next_probe_at_unix_secs,
             "probe_interval_minutes": probe_interval_minutes,
             "max_probe_interval_minutes": max_probe_interval_minutes,
             "failure_count": consecutive_failures,
-            "last_failure_at": unix_secs_to_rfc3339(observed_at_unix_secs),
+            "last_failure_at": UnixSecs::new(observed_at_unix_secs).to_rfc3339(),
             "last_probe_failure_at": if already_open {
-                json!(unix_secs_to_rfc3339(observed_at_unix_secs))
+                json!(UnixSecs::new(observed_at_unix_secs).to_rfc3339())
             } else {
                 Value::Null
             },

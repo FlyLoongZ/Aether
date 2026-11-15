@@ -8,9 +8,9 @@ use super::super::shared::{
     ADMIN_WALLETS_API_KEY_RECHARGE_DETAIL,
 };
 use crate::handlers::admin::request::{AdminAppState, AdminRequestContext};
-use crate::handlers::admin::shared::{attach_admin_audit_response, unix_secs_to_rfc3339};
+use crate::handlers::admin::shared::attach_admin_audit_response;
 use crate::GatewayError;
-use aether_data_contracts::repository::wallet::stored_timestamp_unix_secs;
+use aether_contracts::{rfc3339_utc, rfc3339_utc_opt};
 use axum::{
     body::Body,
     response::{IntoResponse, Response},
@@ -90,10 +90,8 @@ pub(in super::super) async fn build_admin_wallet_recharge_response(
             payment_order.amount_usd,
             payment_order.payment_method,
             payment_order.status,
-            unix_secs_to_rfc3339(stored_timestamp_unix_secs(payment_order.created_at_unix_ms)),
-            payment_order
-                .credited_at_unix_secs
-                .and_then(unix_secs_to_rfc3339),
+            rfc3339_utc(payment_order.created_at),
+            rfc3339_utc_opt(payment_order.credited_at),
         ),
     }))
     .into_response();

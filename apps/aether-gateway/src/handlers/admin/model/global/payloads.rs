@@ -1,6 +1,6 @@
 use super::super::super::shared::json_string_list;
 use super::super::payloads::timestamp_or_now;
-use super::helpers::{admin_global_models_now_unix_secs, build_admin_global_model_price_range};
+use super::helpers::{admin_global_models_now, build_admin_global_model_price_range};
 use crate::handlers::admin::request::AdminAppState;
 use aether_data_contracts::repository::global_models::{
     AdminGlobalModelListQuery, StoredAdminGlobalModel,
@@ -9,7 +9,7 @@ use serde_json::json;
 
 pub(crate) fn build_admin_global_model_response(
     global_model: &StoredAdminGlobalModel,
-    now_unix_secs: u64,
+    now: chrono::DateTime<chrono::Utc>,
 ) -> serde_json::Value {
     json!({
         "id": &global_model.id,
@@ -23,8 +23,8 @@ pub(crate) fn build_admin_global_model_response(
         "provider_count": global_model.provider_count,
         "active_provider_count": global_model.active_provider_count,
         "usage_count": global_model.usage_count,
-        "created_at": timestamp_or_now(global_model.created_at_unix_ms, now_unix_secs),
-        "updated_at": timestamp_or_now(global_model.updated_at_unix_secs, now_unix_secs),
+        "created_at": timestamp_or_now(global_model.created_at, now),
+        "updated_at": timestamp_or_now(global_model.updated_at, now),
     })
 }
 
@@ -47,7 +47,7 @@ pub(crate) async fn build_admin_global_models_payload(
         })
         .await
         .ok()?;
-    let now_unix_secs = admin_global_models_now_unix_secs();
+    let now = admin_global_models_now();
     let mut models = page.items;
     models.sort_by(|left, right| {
         left.name
@@ -56,7 +56,7 @@ pub(crate) async fn build_admin_global_models_payload(
     });
     let mut payload_models = Vec::with_capacity(models.len());
     for model in models {
-        payload_models.push(build_admin_global_model_response(&model, now_unix_secs));
+        payload_models.push(build_admin_global_model_response(&model, now));
     }
     Some(json!({
         "models": payload_models,
@@ -80,9 +80,9 @@ pub(crate) async fn build_admin_global_model_payload(
         .await
         .ok()
         .unwrap_or_default();
-    let now_unix_secs = admin_global_models_now_unix_secs();
+    let now = admin_global_models_now();
     let total_models = provider_models.len();
-    let mut payload = build_admin_global_model_response(&model, now_unix_secs);
+    let mut payload = build_admin_global_model_response(&model, now);
     if let Some(object) = payload.as_object_mut() {
         object.insert("total_models".to_string(), json!(total_models));
         object.insert("total_providers".to_string(), json!(model.provider_count));
@@ -98,7 +98,12 @@ pub(crate) async fn build_admin_global_model_payload(
 mod tests {
     use super::build_admin_global_model_response;
     use aether_data_contracts::repository::global_models::StoredAdminGlobalModel;
+    use chrono::{DateTime, Utc};
     use serde_json::json;
+
+    fn ts(secs: i64) -> DateTime<Utc> {
+        DateTime::<Utc>::from_timestamp(secs, 0).expect("test timestamp should be in range")
+    }
 
     #[test]
     fn admin_global_model_response_uses_stored_stats_and_usage_count() {
@@ -123,12 +128,12 @@ mod tests {
             3,
             3,
             1,
-            Some(1_711_000_000),
-            Some(1_711_000_100),
+            Some(ts(1_711_000_000)),
+            Some(ts(1_711_000_100)),
         )
         .expect("global model should build");
 
-        let payload = build_admin_global_model_response(&global_model, 1_711_000_100);
+        let payload = build_admin_global_model_response(&global_model, ts(1_711_000_100));
 
         assert_eq!(payload["provider_count"], 3);
         assert_eq!(payload["active_provider_count"], 3);

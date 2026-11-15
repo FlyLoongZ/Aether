@@ -27,6 +27,13 @@ use crate::control::GatewayControlDecision;
 use crate::data::{GatewayDataConfig, GatewayDataState};
 use crate::AppState;
 
+/// Fixtures spell instants as epoch seconds because that is how they read as
+/// data; the fields they build hold real instants.
+fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0)
+        .expect("test timestamp should be in range")
+}
+
 fn sample_snapshot(api_key_id: &str, user_id: &str) -> StoredAuthApiKeySnapshot {
     StoredAuthApiKeySnapshot::new(
         user_id.to_string(),
@@ -46,7 +53,7 @@ fn sample_snapshot(api_key_id: &str, user_id: &str) -> StoredAuthApiKeySnapshot 
         false,
         Some(60),
         Some(5),
-        Some(4_102_444_800),
+        Some(ts(4_102_444_800)),
         Some(serde_json::json!(["openai"])),
         Some(serde_json::json!(["openai:chat"])),
         Some(serde_json::json!(["gpt-4.1"])),
@@ -490,7 +497,7 @@ async fn data_backed_auth_context_marks_wallet_denial_as_not_allowed() {
             0.0,
             0.0,
             0.0,
-            100,
+            ts(100),
         )
         .expect("wallet should build"),
     ]));
@@ -545,7 +552,7 @@ async fn execution_runtime_auth_context_revalidates_cached_wallet_state() {
             0.0,
             0.0,
             0.0,
-            100,
+            ts(100),
         )
         .expect("wallet should build"),
     ]));

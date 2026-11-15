@@ -195,16 +195,12 @@ fn push_postgres_usage_excluded_status_codes(
 
 /// 构建健康监控时间线条（History 状态条）的分段聚合 SQL。
 ///
-/// 抽成独立函数是为了能在没有真实数据库的环境里断言生成的 SQL 结构
-/// （本仓库的 PostgreSQL 集成测试需要 AETHER_TEST_DATABASE_URL，默认不执行）。
+/// 与 `summarize_usage_breakdown_raw` 使用同一张 `usage_billing_facts` 视图，并复用
+/// 相同的 `status`/`provider_name` 过滤与成功判定表达式，使时间线条与卡片头部的
+/// 请求数、可用率可以逐字对账。
 ///
-/// Note: 为什么必须走库内全窗口聚合、放弃了哪些替代方案，见 `.agents/notes/implemented/bug-fix/2026-10-09-model-health-history-timeline-truncated-sample.md`。
-///
-/// 关键点：
-/// - 与 `summarize_usage_breakdown_raw` 使用同一张 `usage_billing_facts` 视图，
-///   并复用同样的 `status`/`provider_name` 过滤与成功判定表达式，保证时间线条
-///   与卡片头部的请求数、可用率可以逐字对账。
-/// - 分桶（`FLOOR(偏移秒 / 分段宽度)`）在数据库侧完成，因此不受事件样本条数影响。
+/// 分桶（`FLOOR(偏移秒 / 分段宽度)`）在数据库侧完成，因此不受事件样本条数影响。
+/// 抽成独立函数是为了在没有真实数据库的环境里也能断言生成的 SQL 结构。
 fn build_usage_health_timeline_query(
     query: &UsageHealthTimelineQuery,
 ) -> Option<QueryBuilder<Postgres>> {
@@ -1022,18 +1018,12 @@ fn absorb_usage_settled_cost_summary(
     target.cache_read_tokens = target
         .cache_read_tokens
         .saturating_add(row.cache_read_tokens);
-    target.first_finalized_at_unix_secs = match (
-        target.first_finalized_at_unix_secs,
-        row.first_finalized_at_unix_secs,
-    ) {
+    target.first_finalized_at = match (target.first_finalized_at, row.first_finalized_at) {
         (Some(existing), Some(candidate)) => Some(existing.min(candidate)),
         (None, candidate) => candidate,
         (existing, None) => existing,
     };
-    target.last_finalized_at_unix_secs = match (
-        target.last_finalized_at_unix_secs,
-        row.last_finalized_at_unix_secs,
-    ) {
+    target.last_finalized_at = match (target.last_finalized_at, row.last_finalized_at) {
         (Some(existing), Some(candidate)) => Some(existing.max(candidate)),
         (None, candidate) => candidate,
         (existing, None) => existing,
@@ -1065,14 +1055,12 @@ fn decode_usage_settled_cost_row(
             .try_get::<i64, _>("cache_read_tokens")
             .map_postgres_err()?
             .max(0) as u64,
-        first_finalized_at_unix_secs: row
-            .try_get::<Option<i64>, _>("first_finalized_at_unix_secs")
-            .map_postgres_err()?
-            .map(|value| value.max(0) as u64),
-        last_finalized_at_unix_secs: row
-            .try_get::<Option<i64>, _>("last_finalized_at_unix_secs")
-            .map_postgres_err()?
-            .map(|value| value.max(0) as u64),
+        first_finalized_at: row
+            .try_get::<Option<chrono::DateTime<chrono::Utc>>, _>("first_finalized_at")
+            .map_postgres_err()?,
+        last_finalized_at: row
+            .try_get::<Option<chrono::DateTime<chrono::Utc>>, _>("last_finalized_at")
+            .map_postgres_err()?,
     })
 }
 
@@ -1580,7 +1568,7 @@ const FIND_USAGE_PROVIDER_CONTRIBUTIONS_SQL: &str = r#"
 SELECT
   u.request_id,
   u.provider_api_key_id,
-  CAST(EXTRACT(EPOCH FROM u.created_at) AS BIGINT) AS created_at_unix_secs
+  u.created_at
 FROM "usage" AS u
 WHERE u.request_id = ANY($1)
 "#;
@@ -1639,11 +1627,11 @@ INSERT INTO usage_counter_deltas (
   total_tokens_delta,
   total_cost_usd_delta,
   total_response_time_ms_delta,
-  last_used_at_unix_secs,
+  last_used_at,
   last_used_ip,
-  candidate_last_used_at_unix_secs,
-  removed_last_used_at_unix_secs,
-  usage_created_at_unix_secs
+  candidate_last_used_at,
+  removed_last_used_at,
+  usage_created_at
 ) VALUES (
   $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19
 )
@@ -1664,11 +1652,11 @@ INSERT INTO usage_counter_deltas (
   total_tokens_delta,
   total_cost_usd_delta,
   total_response_time_ms_delta,
-  last_used_at_unix_secs,
+  last_used_at,
   last_used_ip,
-  candidate_last_used_at_unix_secs,
-  removed_last_used_at_unix_secs,
-  usage_created_at_unix_secs
+  candidate_last_used_at,
+  removed_last_used_at,
+  usage_created_at
 ) "#;
 const USAGE_COUNTER_DELTA_INSERT_BINDS_PER_ROW: usize = 19;
 const USAGE_COUNTER_DELTA_INSERT_BATCH_SIZE: usize =
@@ -1697,11 +1685,11 @@ SELECT
   delta.total_tokens_delta,
   delta.total_cost_usd_delta,
   delta.total_response_time_ms_delta,
-  delta.last_used_at_unix_secs,
+  delta.last_used_at,
   delta.last_used_ip,
-  delta.candidate_last_used_at_unix_secs,
-  delta.removed_last_used_at_unix_secs,
-  delta.usage_created_at_unix_secs
+  delta.candidate_last_used_at,
+  delta.removed_last_used_at,
+  delta.usage_created_at
 FROM usage_counter_deltas AS delta
 JOIN claimed ON claimed.id = delta.id
 ORDER BY delta.created_at ASC, delta.id ASC
@@ -1720,15 +1708,15 @@ SELECT
     WHERE processed_at IS NOT NULL
   ) AS processed_rows,
   (
-    SELECT CAST(EXTRACT(EPOCH FROM MIN(created_at)) AS BIGINT)
+    SELECT MIN(created_at)
     FROM usage_counter_deltas
     WHERE processed_at IS NULL
-  ) AS oldest_pending_created_at_unix_secs,
+  ) AS oldest_pending_created_at,
   (
-    SELECT CAST(EXTRACT(EPOCH FROM MAX(processed_at)) AS BIGINT)
+    SELECT MAX(processed_at)
     FROM usage_counter_deltas
     WHERE processed_at IS NOT NULL
-  ) AS latest_processed_at_unix_secs
+  ) AS latest_processed_at
 "#;
 
 const READ_PENDING_USAGE_COUNTER_DELTAS_BY_KIND_SQL: &str = r#"
@@ -1746,8 +1734,7 @@ const READ_USAGE_COUNTER_PENDING_HEALTH_SQL: &str = r#"
 SELECT
   kind,
   COUNT(*)::BIGINT AS pending_rows,
-  CAST(EXTRACT(EPOCH FROM MIN(created_at)) AS BIGINT)
-    AS oldest_pending_created_at_unix_secs
+  MIN(created_at) AS oldest_pending_created_at
 FROM usage_counter_deltas
 WHERE processed_at IS NULL
 GROUP BY kind
@@ -1808,8 +1795,8 @@ UPDATE management_tokens
 SET
   usage_count = COALESCE(usage_count, 0) + GREATEST($2::bigint, 0),
   last_used_at = CASE
-    WHEN $3::double precision IS NULL THEN last_used_at
-    ELSE GREATEST(COALESCE(last_used_at, TO_TIMESTAMP(0)), TO_TIMESTAMP($3::double precision))
+    WHEN $3 IS NULL THEN last_used_at
+    ELSE GREATEST(COALESCE(last_used_at, TO_TIMESTAMP(0)), $3)
   END,
   last_used_ip = COALESCE($4, last_used_ip),
   updated_at = NOW()
@@ -1818,7 +1805,7 @@ WHERE id = $1
 
 const APPLY_API_KEY_LAST_USED_DELTA_SQL: &str = r#"
 UPDATE api_keys
-SET last_used_at = GREATEST(COALESCE(last_used_at, TO_TIMESTAMP(0)), TO_TIMESTAMP($2::double precision))
+SET last_used_at = GREATEST(COALESCE(last_used_at, TO_TIMESTAMP(0)), $2)
 WHERE id = $1
 "#;
 
@@ -2113,7 +2100,7 @@ INSERT INTO "usage" (
   billing_status,
   request_metadata,
   created_at,
-  updated_at_unix_secs
+  updated_at
 )
 "#;
 const UPSERT_FIRST_BYTE_BATCH_PREFIX_SQL: &str = r#"
@@ -2145,7 +2132,7 @@ INSERT INTO "usage" (
   billing_status,
   request_metadata,
   created_at,
-  updated_at_unix_secs
+  updated_at
 )
 "#;
 
@@ -2267,8 +2254,8 @@ struct PreparedFirstByteUsage {
     request_metadata_json: Option<String>,
     response_time_ms: Option<i32>,
     first_byte_time_ms: Option<i32>,
-    created_at_unix_ms: Option<f64>,
-    updated_at_unix_secs: i64,
+    created_at: Option<chrono::DateTime<chrono::Utc>>,
+    updated_at: chrono::DateTime<chrono::Utc>,
 }
 
 type PartitionedFirstByteUsages = (Vec<PreparedFirstByteUsage>, Vec<(usize, UpsertUsageRecord)>);
@@ -2280,15 +2267,15 @@ struct PreparedPendingUsage {
     response_time_ms: Option<i32>,
     first_byte_time_ms: Option<i32>,
     routing_candidate_index: Option<i32>,
-    created_at_unix_ms: Option<f64>,
-    updated_at_unix_secs: i64,
+    created_at: Option<chrono::DateTime<chrono::Utc>>,
+    updated_at: chrono::DateTime<chrono::Utc>,
 }
 
 #[derive(Debug)]
 struct InsertedPendingUsage {
     request_id: String,
     provider_api_key_id: Option<String>,
-    created_at_unix_secs: u64,
+    created_at: chrono::DateTime<chrono::Utc>,
 }
 
 impl PreparedPendingUsage {
@@ -2310,13 +2297,8 @@ impl PreparedPendingUsage {
             .candidate_index
             .map(to_i32)
             .transpose()?;
-        let created_at_unix_ms = usage.created_at_unix_ms.map(|value| value as f64);
-        let updated_at_unix_secs = i64::try_from(usage.updated_at_unix_secs).map_err(|_| {
-            DataLayerError::InvalidInput(format!(
-                "usage.updated_at_unix_secs out of range: {}",
-                usage.updated_at_unix_secs
-            ))
-        })?;
+        let created_at = usage.created_at;
+        let updated_at = usage.updated_at;
 
         Ok(Self {
             usage,
@@ -2324,8 +2306,8 @@ impl PreparedPendingUsage {
             response_time_ms,
             first_byte_time_ms,
             routing_candidate_index,
-            created_at_unix_ms,
-            updated_at_unix_secs,
+            created_at,
+            updated_at,
         })
     }
 }
@@ -2344,21 +2326,16 @@ impl PreparedFirstByteUsage {
         let request_metadata_json = json_bind_text(usage.request_metadata.as_ref())?;
         let response_time_ms = usage.response_time_ms.map(to_i32).transpose()?;
         let first_byte_time_ms = usage.first_byte_time_ms.map(to_i32).transpose()?;
-        let created_at_unix_ms = usage.created_at_unix_ms.map(|value| value as f64);
-        let updated_at_unix_secs = i64::try_from(usage.updated_at_unix_secs).map_err(|_| {
-            DataLayerError::InvalidInput(format!(
-                "usage.updated_at_unix_secs out of range: {}",
-                usage.updated_at_unix_secs
-            ))
-        })?;
+        let created_at = usage.created_at;
+        let updated_at = usage.updated_at;
 
         Ok(Self {
             usage,
             request_metadata_json,
             response_time_ms,
             first_byte_time_ms,
-            created_at_unix_ms,
-            updated_at_unix_secs,
+            created_at,
+            updated_at,
         })
     }
 }
@@ -4146,10 +4123,8 @@ SELECT
     AS cache_creation_tokens,
   COALESCE(SUM(GREATEST(COALESCE("usage".cache_read_input_tokens, 0), 0)), 0)::BIGINT
     AS cache_read_tokens,
-  MIN(CAST(EXTRACT(EPOCH FROM "usage".finalized_at) AS BIGINT))
-    AS first_finalized_at_unix_secs,
-  MAX(CAST(EXTRACT(EPOCH FROM "usage".finalized_at) AS BIGINT))
-    AS last_finalized_at_unix_secs
+  MIN("usage".finalized_at) AS first_finalized_at,
+  MAX("usage".finalized_at) AS last_finalized_at
 FROM usage_billing_facts AS "usage"
 "#,
         );
@@ -4210,8 +4185,11 @@ SELECT
   COALESCE(SUM(settled_output_tokens), 0)::BIGINT AS output_tokens,
   COALESCE(SUM(settled_cache_creation_tokens), 0)::BIGINT AS cache_creation_tokens,
   COALESCE(SUM(settled_cache_read_tokens), 0)::BIGINT AS cache_read_tokens,
-  MIN(settled_first_finalized_at_unix_secs) AS first_finalized_at_unix_secs,
-  MAX(settled_last_finalized_at_unix_secs) AS last_finalized_at_unix_secs
+  -- The pre-aggregated stats tables still store these two bounds as epoch seconds;
+  -- the read model hands out instants, so they are converted here. `to_timestamp`
+  -- of NULL stays NULL, which is what a bucket without any settled row means.
+  to_timestamp(MIN(settled_first_finalized_at_unix_secs)) AS first_finalized_at,
+  to_timestamp(MAX(settled_last_finalized_at_unix_secs)) AS last_finalized_at
 FROM stats_user_daily
 WHERE date >= $1
   AND date < $2
@@ -4234,8 +4212,11 @@ SELECT
   COALESCE(SUM(settled_output_tokens), 0)::BIGINT AS output_tokens,
   COALESCE(SUM(settled_cache_creation_tokens), 0)::BIGINT AS cache_creation_tokens,
   COALESCE(SUM(settled_cache_read_tokens), 0)::BIGINT AS cache_read_tokens,
-  MIN(settled_first_finalized_at_unix_secs) AS first_finalized_at_unix_secs,
-  MAX(settled_last_finalized_at_unix_secs) AS last_finalized_at_unix_secs
+  -- The pre-aggregated stats tables still store these two bounds as epoch seconds;
+  -- the read model hands out instants, so they are converted here. `to_timestamp`
+  -- of NULL stays NULL, which is what a bucket without any settled row means.
+  to_timestamp(MIN(settled_first_finalized_at_unix_secs)) AS first_finalized_at,
+  to_timestamp(MAX(settled_last_finalized_at_unix_secs)) AS last_finalized_at
 FROM stats_daily
 WHERE date >= $1
   AND date < $2
@@ -4266,8 +4247,11 @@ SELECT
   COALESCE(SUM(settled_output_tokens), 0)::BIGINT AS output_tokens,
   COALESCE(SUM(settled_cache_creation_tokens), 0)::BIGINT AS cache_creation_tokens,
   COALESCE(SUM(settled_cache_read_tokens), 0)::BIGINT AS cache_read_tokens,
-  MIN(settled_first_finalized_at_unix_secs) AS first_finalized_at_unix_secs,
-  MAX(settled_last_finalized_at_unix_secs) AS last_finalized_at_unix_secs
+  -- The pre-aggregated stats tables still store these two bounds as epoch seconds;
+  -- the read model hands out instants, so they are converted here. `to_timestamp`
+  -- of NULL stays NULL, which is what a bucket without any settled row means.
+  to_timestamp(MIN(settled_first_finalized_at_unix_secs)) AS first_finalized_at,
+  to_timestamp(MAX(settled_last_finalized_at_unix_secs)) AS last_finalized_at
 FROM stats_hourly_user
 WHERE hour_utc >= $1
   AND hour_utc < $2
@@ -4290,8 +4274,11 @@ SELECT
   COALESCE(SUM(settled_output_tokens), 0)::BIGINT AS output_tokens,
   COALESCE(SUM(settled_cache_creation_tokens), 0)::BIGINT AS cache_creation_tokens,
   COALESCE(SUM(settled_cache_read_tokens), 0)::BIGINT AS cache_read_tokens,
-  MIN(settled_first_finalized_at_unix_secs) AS first_finalized_at_unix_secs,
-  MAX(settled_last_finalized_at_unix_secs) AS last_finalized_at_unix_secs
+  -- The pre-aggregated stats tables still store these two bounds as epoch seconds;
+  -- the read model hands out instants, so they are converted here. `to_timestamp`
+  -- of NULL stays NULL, which is what a bucket without any settled row means.
+  to_timestamp(MIN(settled_first_finalized_at_unix_secs)) AS first_finalized_at,
+  to_timestamp(MAX(settled_last_finalized_at_unix_secs)) AS last_finalized_at
 FROM stats_hourly
 WHERE hour_utc >= $1
   AND hour_utc < $2
@@ -4752,7 +4739,7 @@ intervals AS (
     group_id,
     username,
     model,
-    CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT) AS created_at_unix_secs,
+    created_at,
     usage_id,
     CAST((
       EXTRACT(EPOCH FROM (
@@ -4768,11 +4755,11 @@ SELECT
   group_id,
   username,
   model,
-  created_at_unix_secs,
+  created_at,
   interval_minutes
 FROM intervals
 WHERE interval_minutes IS NOT NULL
-ORDER BY created_at_unix_secs ASC, group_id ASC, usage_id ASC
+ORDER BY created_at ASC, group_id ASC, usage_id ASC
 "#,
         );
 
@@ -4785,10 +4772,9 @@ ORDER BY created_at_unix_secs ASC, group_id ASC, usage_id ASC
                     .try_get::<Option<String>, _>("username")
                     .map_postgres_err()?,
                 model: row.try_get::<String, _>("model").map_postgres_err()?,
-                created_at_unix_secs: row
-                    .try_get::<i64, _>("created_at_unix_secs")
-                    .map_postgres_err()?
-                    .max(0) as u64,
+                created_at: row
+                    .try_get::<chrono::DateTime<chrono::Utc>, _>("created_at")
+                    .map_postgres_err()?,
                 interval_minutes: row
                     .try_get::<f64, _>("interval_minutes")
                     .map_postgres_err()?,
@@ -8492,17 +8478,9 @@ ORDER BY "usage".user_id ASC
                     "usage.total_cost_usd aggregate is not finite".to_string(),
                 ));
             }
-            let last_used_at_unix_secs = row
-                .try_get::<Option<i64>, _>("last_used_at_unix_secs")
-                .map_postgres_err()?
-                .map(|value| {
-                    value.try_into().map_err(|_| {
-                        DataLayerError::UnexpectedValue(
-                            "usage.last_used_at_unix_secs aggregate is negative".to_string(),
-                        )
-                    })
-                })
-                .transpose()?;
+            let last_used_at = row
+                .try_get::<Option<chrono::DateTime<chrono::Utc>>, _>("last_used_at")
+                .map_postgres_err()?;
 
             summaries.insert(
                 provider_api_key_id.clone(),
@@ -8511,7 +8489,7 @@ ORDER BY "usage".user_id ASC
                     request_count,
                     total_tokens,
                     total_cost_usd,
-                    last_used_at_unix_secs,
+                    last_used_at,
                 },
             );
         }
@@ -8636,12 +8614,12 @@ ORDER BY "usage".user_id ASC
                         if !usage_lifecycle_update_allowed(
                             &previous.status,
                             &previous.billing_status,
-                            previous.updated_at_unix_secs,
-                            previous.finalized_at_unix_secs,
+                            previous.updated_at,
+                            previous.finalized_at,
                             &usage.status,
                             &usage.billing_status,
-                            usage.updated_at_unix_secs,
-                            usage.finalized_at_unix_secs,
+                            usage.updated_at,
+                            usage.finalized_at,
                         ) {
                             return Ok(previous.clone());
                         }
@@ -8760,13 +8738,8 @@ ORDER BY "usage".user_id ASC
                         .bind(&usage.status)
                         .bind(&usage.billing_status)
                         .bind(&request_metadata_json)
-                        .bind(usage.created_at_unix_ms.map(|value| value as f64))
-                        .bind(i64::try_from(usage.updated_at_unix_secs).map_err(|_| {
-                            DataLayerError::InvalidInput(format!(
-                                "usage.updated_at_unix_secs out of range: {}",
-                                usage.updated_at_unix_secs
-                            ))
-                        })?)
+                        .bind(usage.created_at)
+                        .bind(usage.updated_at)
                         .bind(capture_update_allowed)
                         .bind(
                             client_request_body.carries_content
@@ -8796,7 +8769,7 @@ ORDER BY "usage".user_id ASC
                                     &provider_request_body,
                                     &provider_response_body,
                                 ],
-                                updated_at_unix_secs: Some(usage.updated_at_unix_secs),
+                                updated_at: Some(usage.updated_at),
                             },
                         )
                         .await?;
@@ -9147,14 +9120,14 @@ ORDER BY "usage".user_id ASC
                 .push("CAST(")
                 .push_bind_unseparated(row.prepared.request_metadata_json.clone())
                 .push_unseparated(" AS jsonb)")
-                .push("COALESCE(TO_TIMESTAMP(")
-                .push_bind_unseparated(row.created_at_unix_ms)
-                .push_unseparated("::double precision), NOW())")
+                .push("COALESCE(")
+                .push_bind_unseparated(row.created_at)
+                .push_unseparated(", NOW())")
                 .push("COALESCE(NULLIF(")
-                .push_bind_unseparated(row.updated_at_unix_secs)
-                .push_unseparated("::bigint, 0), CAST(EXTRACT(EPOCH FROM COALESCE(TO_TIMESTAMP(")
-                .push_bind_unseparated(row.created_at_unix_ms)
-                .push_unseparated("::double precision), NOW())) AS BIGINT))");
+                .push_bind_unseparated(row.updated_at)
+                .push_unseparated(", TO_TIMESTAMP(0)), COALESCE(")
+                .push_bind_unseparated(row.created_at)
+                .push_unseparated(", NOW()))");
         });
         builder.push(
             r#"
@@ -9162,7 +9135,7 @@ ON CONFLICT (request_id) DO NOTHING
 RETURNING
   request_id,
   provider_api_key_id,
-  CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT) AS created_at_unix_secs
+  created_at
 "#,
         );
 
@@ -9173,17 +9146,10 @@ RETURNING
             .map_postgres_err()?;
         rows.into_iter()
             .map(|row| {
-                let created_at_unix_secs = row
-                    .try_get::<i64, _>("created_at_unix_secs")
-                    .map_postgres_err()?;
                 Ok(InsertedPendingUsage {
                     request_id: row.try_get("request_id").map_postgres_err()?,
                     provider_api_key_id: row.try_get("provider_api_key_id").map_postgres_err()?,
-                    created_at_unix_secs: u64::try_from(created_at_unix_secs).map_err(|_| {
-                        DataLayerError::UnexpectedValue(format!(
-                            "pending usage created_at is negative: {created_at_unix_secs}"
-                        ))
-                    })?,
+                    created_at: row.try_get("created_at").map_postgres_err()?,
                 })
             })
             .collect()
@@ -9414,12 +9380,12 @@ ON CONFLICT (request_id) DO UPDATE SET
 id, request_id, kind, target_id, request_count_delta, total_requests_delta,
 success_count_delta, error_count_delta, dns_failures_delta, stream_errors_delta,
 total_tokens_delta, total_cost_usd_delta, total_response_time_ms_delta,
-last_used_at_unix_secs, last_used_ip, candidate_last_used_at_unix_secs,
-removed_last_used_at_unix_secs, usage_created_at_unix_secs
+last_used_at, last_used_ip, candidate_last_used_at,
+removed_last_used_at, usage_created_at
 ) "#,
         );
         builder.push_values(&rows, |mut values, row| {
-            let created_at_unix_secs = i64::try_from(row.created_at_unix_secs).unwrap_or(i64::MAX);
+            let created_at = row.created_at;
             values
                 .push_bind(Uuid::new_v4().to_string())
                 .push_bind(row.request_id.clone())
@@ -9440,11 +9406,11 @@ removed_last_used_at_unix_secs, usage_created_at_unix_secs
                 .push_bind(0_i64)
                 .push_bind(0.0_f64)
                 .push_bind(0_i64)
-                .push_bind(None::<i64>)
+                .push_bind(None::<DateTime<Utc>>)
                 .push_bind(None::<String>)
-                .push_bind(Some(created_at_unix_secs))
-                .push_bind(None::<i64>)
-                .push_bind(Some(created_at_unix_secs));
+                .push_bind(Some(created_at))
+                .push_bind(None::<DateTime<Utc>>)
+                .push_bind(Some(created_at));
         });
         builder
             .build()
@@ -9467,12 +9433,6 @@ removed_last_used_at_unix_secs, usage_created_at_unix_secs
         let request_metadata_json = json_bind_text(usage.request_metadata.as_ref())?;
         let response_time_ms = usage.response_time_ms.map(to_i32).transpose()?;
         let first_byte_time_ms = usage.first_byte_time_ms.map(to_i32).transpose()?;
-        let updated_at_unix_secs = i64::try_from(usage.updated_at_unix_secs).map_err(|_| {
-            DataLayerError::InvalidInput(format!(
-                "usage.updated_at_unix_secs out of range: {}",
-                usage.updated_at_unix_secs
-            ))
-        })?;
 
         let mut tx = self.pool.begin().await.map_postgres_err()?;
         let request_ids = vec![usage.request_id.clone()];
@@ -9502,8 +9462,8 @@ removed_last_used_at_unix_secs, usage_created_at_unix_secs
             .bind(response_time_ms)
             .bind(first_byte_time_ms)
             .bind(&request_metadata_json)
-            .bind(usage.created_at_unix_ms.map(|value| value as f64))
-            .bind(updated_at_unix_secs)
+            .bind(usage.created_at)
+            .bind(usage.updated_at)
             .fetch_optional(&mut *tx)
             .await
             .map_postgres_err()?;
@@ -9621,14 +9581,14 @@ removed_last_used_at_unix_secs, usage_created_at_unix_secs
                 .push("CAST(")
                 .push_bind_unseparated(row.request_metadata_json.clone())
                 .push_unseparated(" AS jsonb)")
-                .push("COALESCE(TO_TIMESTAMP(")
-                .push_bind_unseparated(row.created_at_unix_ms)
-                .push_unseparated("::double precision), NOW())")
+                .push("COALESCE(")
+                .push_bind_unseparated(row.created_at)
+                .push_unseparated(", NOW())")
                 .push("COALESCE(NULLIF(")
-                .push_bind_unseparated(row.updated_at_unix_secs)
-                .push_unseparated("::bigint, 0), CAST(EXTRACT(EPOCH FROM COALESCE(TO_TIMESTAMP(")
-                .push_bind_unseparated(row.created_at_unix_ms)
-                .push_unseparated("::double precision), NOW())) AS BIGINT))");
+                .push_bind_unseparated(row.updated_at)
+                .push_unseparated(", TO_TIMESTAMP(0)), COALESCE(")
+                .push_bind_unseparated(row.created_at)
+                .push_unseparated(", NOW()))");
         });
         builder.push(
             r#"
@@ -9686,22 +9646,15 @@ DO UPDATE SET
     ELSE EXCLUDED.first_byte_time_ms
   END,
   status = 'streaming',
-  request_metadata = COALESCE("usage".request_metadata, EXCLUDED.request_metadata),
-  updated_at_unix_secs = GREATEST(
-    COALESCE(NULLIF("usage".updated_at_unix_secs, 0), 0),
-    COALESCE(NULLIF(EXCLUDED.updated_at_unix_secs, 0), 0),
-    CAST(EXTRACT(EPOCH FROM "usage".created_at) AS BIGINT)
-  )
+  request_metadata = COALESCE("usage".request_metadata, EXCLUDED.request_metadata)
   WHERE "usage".billing_status = 'pending'
   AND "usage".status IN ('pending', 'streaming')
-  AND EXCLUDED.updated_at_unix_secs >= COALESCE(
-    NULLIF("usage".updated_at_unix_secs, 0),
-    CAST(EXTRACT(EPOCH FROM "usage".created_at) AS BIGINT)
-  )
+  -- Revisions only move forward: an older event must not overwrite a newer row.
+  AND EXCLUDED.updated_at >= COALESCE("usage".updated_at, "usage".created_at)
 RETURNING
   request_id,
   provider_api_key_id,
-  CAST(EXTRACT(EPOCH FROM created_at) AS BIGINT) AS created_at_unix_secs
+  created_at
 "#,
         );
         builder
@@ -9851,11 +9804,11 @@ RETURNING
                             total_tokens_delta: 0,
                             total_cost_usd_delta: 0.0,
                             total_response_time_ms_delta: 0,
-                            last_used_at_unix_secs: None,
+                            last_used_at: None,
                             last_used_ip: None,
-                            candidate_last_used_at_unix_secs: None,
-                            removed_last_used_at_unix_secs: None,
-                            usage_created_at_unix_secs: None,
+                            candidate_last_used_at: None,
+                            removed_last_used_at: None,
+                            usage_created_at: None,
                         },
                     )
                     .await?;
@@ -9873,15 +9826,13 @@ RETURNING
             return Ok(false);
         }
         let token_id = delta.token_id.trim().to_string();
-        let last_used_ip = delta
+        let _last_used_ip = delta
             .last_used_ip
             .as_deref()
             .map(str::trim)
             .filter(|value| !value.is_empty())
             .map(ToOwned::to_owned);
-        let last_used_at = delta
-            .last_used_at_unix_secs
-            .unwrap_or_else(|| chrono::Utc::now().timestamp().max(0) as u64);
+        let _last_used_at = delta.last_used_at.unwrap_or_else(chrono::Utc::now);
         let request_id = format!("management_token:{token_id}:{}", Uuid::new_v4());
         self.tx_runner
             .run_read_write(|tx| {
@@ -9902,11 +9853,11 @@ RETURNING
                             total_tokens_delta: 0,
                             total_cost_usd_delta: 0.0,
                             total_response_time_ms_delta: 0,
-                            last_used_at_unix_secs: Some(last_used_at),
-                            last_used_ip: last_used_ip.as_deref(),
-                            candidate_last_used_at_unix_secs: None,
-                            removed_last_used_at_unix_secs: None,
-                            usage_created_at_unix_secs: None,
+                            last_used_at: delta.last_used_at,
+                            last_used_ip: delta.last_used_ip.as_deref(),
+                            candidate_last_used_at: None,
+                            removed_last_used_at: None,
+                            usage_created_at: None,
                         },
                     )
                     .await?;
@@ -9944,11 +9895,11 @@ RETURNING
                             total_tokens_delta: 0,
                             total_cost_usd_delta: 0.0,
                             total_response_time_ms_delta: 0,
-                            last_used_at_unix_secs: Some(delta.last_used_at_unix_secs),
+                            last_used_at: Some(delta.last_used_at),
                             last_used_ip: None,
-                            candidate_last_used_at_unix_secs: None,
-                            removed_last_used_at_unix_secs: None,
-                            usage_created_at_unix_secs: None,
+                            candidate_last_used_at: None,
+                            removed_last_used_at: None,
+                            usage_created_at: None,
                         },
                     )
                     .await?;
@@ -10131,14 +10082,12 @@ RETURNING
                 .try_get::<i64, _>("processed_rows")
                 .map_postgres_err()?
                 .max(0) as u64,
-            oldest_pending_created_at_unix_secs: row
-                .try_get::<Option<i64>, _>("oldest_pending_created_at_unix_secs")
-                .map_postgres_err()?
-                .map(|value| value.max(0) as u64),
-            latest_processed_at_unix_secs: row
-                .try_get::<Option<i64>, _>("latest_processed_at_unix_secs")
-                .map_postgres_err()?
-                .map(|value| value.max(0) as u64),
+            oldest_pending_created_at: row
+                .try_get::<Option<chrono::DateTime<chrono::Utc>>, _>("oldest_pending_created_at")
+                .map_postgres_err()?,
+            latest_processed_at: row
+                .try_get::<Option<chrono::DateTime<chrono::Utc>>, _>("latest_processed_at")
+                .map_postgres_err()?,
             pending_by_kind: BTreeMap::new(),
         };
 
@@ -10171,16 +10120,15 @@ RETURNING
                 .try_get::<i64, _>("pending_rows")
                 .map_postgres_err()?
                 .max(0) as u64;
-            let oldest_pending_created_at_unix_secs = row
-                .try_get::<Option<i64>, _>("oldest_pending_created_at_unix_secs")
-                .map_postgres_err()?
-                .map(|value| value.max(0) as u64);
+            let oldest_pending_created_at = row
+                .try_get::<Option<chrono::DateTime<chrono::Utc>>, _>("oldest_pending_created_at")
+                .map_postgres_err()?;
 
             snapshot.pending_rows = snapshot.pending_rows.saturating_add(pending_rows);
-            if let Some(oldest) = oldest_pending_created_at_unix_secs {
-                snapshot.oldest_pending_created_at_unix_secs = Some(
+            if let Some(oldest) = oldest_pending_created_at {
+                snapshot.oldest_pending_created_at = Some(
                     snapshot
-                        .oldest_pending_created_at_unix_secs
+                        .oldest_pending_created_at
                         .map_or(oldest, |current| current.min(oldest)),
                 );
             }
@@ -10751,15 +10699,13 @@ fn usage_body_side_column(field: UsageBodyField) -> &'static str {
 
 /// Loads one request's captured bodies outside a transaction.
 ///
-/// The accounting row and the capture rows are separate tables, so every reader
-/// that needs the bytes asks for them explicitly instead of paying for them on
-/// the bounded list queries. File-backed sides are resolved from the body file
-/// store; the ledger's `storage: "file"` is the routing key.
+/// Every reader that needs the bytes asks for them explicitly instead of paying for
+/// them on the bounded list queries. File-backed sides are resolved from the body file
+/// store, routed by the ledger's `storage: "file"`.
 ///
-/// The file day is the request's **last** write, not its first: a body file is
-/// written under the day of the event that produced it, and the last event
-/// (the terminal one) rewrites every side. Using `created_at` would miss the
-/// response bodies of a request that crossed UTC midnight.
+/// The file day is the request's last write, not its first: the terminal event
+/// rewrites every side, so using `created_at` would miss the response bodies of a
+/// request that crossed UTC midnight.
 async fn load_usage_http_bodies(
     pool: &sqlx::PgPool,
     usage: &StoredRequestUsageAudit,
@@ -10799,21 +10745,21 @@ async fn load_usage_http_bodies(
     // A database-backed record would otherwise pay a `read_dir` on every
     // detail read for a directory that does not exist.
     let mut file_bodies = if usage_has_file_backed_body(metadata) {
-        match (
-            aether_body_store::global(),
-            aether_body_store::day_from_unix_secs(usage.updated_at_unix_secs),
-        ) {
-            (Some(store), Some(day)) => match store.read_request(day, &usage.request_id).await {
-                Ok(bodies) => Some(bodies),
-                Err(error) => {
-                    tracing::warn!(
-                        request_id = %usage.request_id,
-                        error = %error,
-                        "usage body file read failed"
-                    );
-                    None
+        match aether_body_store::global() {
+            Some(store) => {
+                let day = aether_body_store::day_from_datetime(usage.updated_at);
+                match store.read_request(day, &usage.request_id).await {
+                    Ok(bodies) => Some(bodies),
+                    Err(error) => {
+                        tracing::warn!(
+                            request_id = %usage.request_id,
+                            error = %error,
+                            "usage body file read failed"
+                        );
+                        None
+                    }
                 }
-            },
+            }
             _ => None,
         }
     } else {
@@ -10889,7 +10835,7 @@ async fn read_usage_body_file_side(
     let Some(store) = aether_body_store::global() else {
         return Some(CapturedBody::Unavailable);
     };
-    let Some(day) = aether_body_store::day_from_unix_secs(usage.updated_at_unix_secs) else {
+    let Some(day) = Some(aether_body_store::day_from_datetime(usage.updated_at)) else {
         return Some(CapturedBody::Unavailable);
     };
     match store.read_side(day, &usage.request_id, field).await {
@@ -11059,19 +11005,12 @@ async fn lock_and_find_usage_provider_contributions_in_tx(
     let mut contributions = BTreeMap::new();
     for row in rows {
         let request_id = row.try_get::<String, _>("request_id").map_postgres_err()?;
-        let created_at_unix_secs = row
-            .try_get::<i64, _>("created_at_unix_secs")
-            .map_postgres_err()?;
         contributions.insert(
             request_id.clone(),
             InsertedPendingUsage {
                 request_id,
                 provider_api_key_id: row.try_get("provider_api_key_id").map_postgres_err()?,
-                created_at_unix_secs: u64::try_from(created_at_unix_secs).map_err(|_| {
-                    DataLayerError::UnexpectedValue(format!(
-                        "first-byte existing usage created_at is negative: {created_at_unix_secs}"
-                    ))
-                })?,
+                created_at: row.try_get("created_at").map_postgres_err()?,
             },
         );
     }
@@ -11095,8 +11034,8 @@ fn pending_provider_api_key_contribution(
         total_tokens: 0,
         total_cost_usd: 0.0,
         total_response_time_ms: 0,
-        last_used_at_unix_secs: Some(usage.created_at_unix_secs),
-        usage_created_at_unix_secs: Some(usage.created_at_unix_secs),
+        last_used_at: Some(usage.created_at),
+        usage_created_at: Some(usage.created_at),
     })
 }
 
@@ -11176,11 +11115,11 @@ fn prepare_first_byte_provider_contribution_transitions(
                 total_tokens_delta: transition.delta.total_tokens,
                 total_cost_usd_delta: transition.delta.total_cost_usd,
                 total_response_time_ms_delta: transition.delta.total_response_time_ms,
-                last_used_at_unix_secs: None,
+                last_used_at: None,
                 last_used_ip: None,
-                candidate_last_used_at_unix_secs: transition.delta.candidate_last_used_at_unix_secs,
-                removed_last_used_at_unix_secs: transition.delta.removed_last_used_at_unix_secs,
-                usage_created_at_unix_secs: transition.delta.usage_created_at_unix_secs,
+                candidate_last_used_at: transition.delta.candidate_last_used_at,
+                removed_last_used_at: transition.delta.removed_last_used_at,
+                usage_created_at: transition.delta.usage_created_at,
             };
             if let Some(input) = prepare_usage_counter_delta_insert(input)? {
                 prepared.push(input);
@@ -11209,19 +11148,13 @@ async fn enqueue_first_byte_provider_contribution_transition_in_tx(
 
 fn map_inserted_pending_usage(
     row: PgRow,
-    context: &str,
+    _context: &str,
 ) -> Result<InsertedPendingUsage, DataLayerError> {
-    let created_at_unix_secs = row
-        .try_get::<i64, _>("created_at_unix_secs")
-        .map_postgres_err()?;
+    let created_at = row.try_get("created_at").map_postgres_err()?;
     Ok(InsertedPendingUsage {
         request_id: row.try_get("request_id").map_postgres_err()?,
         provider_api_key_id: row.try_get("provider_api_key_id").map_postgres_err()?,
-        created_at_unix_secs: u64::try_from(created_at_unix_secs).map_err(|_| {
-            DataLayerError::UnexpectedValue(format!(
-                "{context} created_at is negative: {created_at_unix_secs}"
-            ))
-        })?,
+        created_at,
     })
 }
 
@@ -11239,11 +11172,11 @@ struct UsageCounterDeltaRow {
     total_tokens_delta: i64,
     total_cost_usd_delta: f64,
     total_response_time_ms_delta: i64,
-    last_used_at_unix_secs: Option<u64>,
+    last_used_at: Option<chrono::DateTime<chrono::Utc>>,
     last_used_ip: Option<String>,
-    candidate_last_used_at_unix_secs: Option<u64>,
-    removed_last_used_at_unix_secs: Option<u64>,
-    usage_created_at_unix_secs: Option<u64>,
+    candidate_last_used_at: Option<chrono::DateTime<chrono::Utc>>,
+    removed_last_used_at: Option<chrono::DateTime<chrono::Utc>>,
+    usage_created_at: Option<chrono::DateTime<chrono::Utc>>,
 }
 
 #[derive(Default)]
@@ -11277,13 +11210,10 @@ impl UsageCounterDeltaAggregates {
                     entry.total_tokens += row.total_tokens_delta;
                     entry.total_cost_usd += row.total_cost_usd_delta;
                     merge_optional_max(
-                        &mut entry.candidate_last_used_at_unix_secs,
-                        row.candidate_last_used_at_unix_secs,
+                        &mut entry.candidate_last_used_at,
+                        row.candidate_last_used_at,
                     );
-                    merge_optional_max(
-                        &mut entry.removed_last_used_at_unix_secs,
-                        row.removed_last_used_at_unix_secs,
-                    );
+                    merge_optional_max(&mut entry.removed_last_used_at, row.removed_last_used_at);
                 }
                 USAGE_COUNTER_KIND_PROVIDER_API_KEY => {
                     let entry = aggregates
@@ -11297,17 +11227,11 @@ impl UsageCounterDeltaAggregates {
                     entry.total_cost_usd += row.total_cost_usd_delta;
                     entry.total_response_time_ms += row.total_response_time_ms_delta;
                     merge_optional_max(
-                        &mut entry.candidate_last_used_at_unix_secs,
-                        row.candidate_last_used_at_unix_secs,
+                        &mut entry.candidate_last_used_at,
+                        row.candidate_last_used_at,
                     );
-                    merge_optional_max(
-                        &mut entry.removed_last_used_at_unix_secs,
-                        row.removed_last_used_at_unix_secs,
-                    );
-                    merge_optional_max(
-                        &mut entry.usage_created_at_unix_secs,
-                        row.usage_created_at_unix_secs,
-                    );
+                    merge_optional_max(&mut entry.removed_last_used_at, row.removed_last_used_at);
+                    merge_optional_max(&mut entry.usage_created_at, row.usage_created_at);
                 }
                 USAGE_COUNTER_KIND_MODEL => {
                     let entry = aggregates.models.entry(row.target_id.clone()).or_default();
@@ -11355,19 +11279,19 @@ impl UsageCounterDeltaAggregates {
                         .or_insert(ManagementTokenCounterDelta {
                             token_id: row.target_id.clone(),
                             usage_count_delta: 0,
-                            last_used_at_unix_secs: None,
+                            last_used_at: None,
                             last_used_ip: None,
                         });
                     entry.usage_count_delta += row.request_count_delta;
                     merge_latest_optional_timestamp_with_value(
-                        &mut entry.last_used_at_unix_secs,
+                        &mut entry.last_used_at,
                         &mut entry.last_used_ip,
-                        row.last_used_at_unix_secs,
+                        row.last_used_at,
                         row.last_used_ip.clone(),
                     );
                 }
                 USAGE_COUNTER_KIND_API_KEY_LAST_USED => {
-                    let Some(last_used_at_unix_secs) = row.last_used_at_unix_secs else {
+                    let Some(last_used_at) = row.last_used_at else {
                         continue;
                     };
                     let entry = aggregates
@@ -11375,10 +11299,10 @@ impl UsageCounterDeltaAggregates {
                         .entry(row.target_id.clone())
                         .or_insert(ApiKeyLastUsedDelta {
                             api_key_id: row.target_id.clone(),
-                            last_used_at_unix_secs,
+                            last_used_at,
                         });
-                    if last_used_at_unix_secs > entry.last_used_at_unix_secs {
-                        entry.last_used_at_unix_secs = last_used_at_unix_secs;
+                    if last_used_at > entry.last_used_at {
+                        entry.last_used_at = last_used_at;
                     }
                 }
                 other => {
@@ -11392,7 +11316,10 @@ impl UsageCounterDeltaAggregates {
     }
 }
 
-fn merge_optional_max(target: &mut Option<u64>, value: Option<u64>) {
+fn merge_optional_max(
+    target: &mut Option<chrono::DateTime<chrono::Utc>>,
+    value: Option<chrono::DateTime<chrono::Utc>>,
+) {
     if let Some(value) = value {
         if target.is_none_or(|current| value > current) {
             *target = Some(value);
@@ -11401,9 +11328,9 @@ fn merge_optional_max(target: &mut Option<u64>, value: Option<u64>) {
 }
 
 fn merge_latest_optional_timestamp_with_value(
-    target_timestamp: &mut Option<u64>,
+    target_timestamp: &mut Option<chrono::DateTime<chrono::Utc>>,
     target_value: &mut Option<String>,
-    timestamp: Option<u64>,
+    timestamp: Option<chrono::DateTime<chrono::Utc>>,
     value: Option<String>,
 ) {
     let Some(timestamp) = timestamp else {
@@ -11421,19 +11348,7 @@ fn merge_latest_optional_timestamp_with_value(
     }
 }
 
-fn optional_unix_secs_to_i64(
-    field_name: &str,
-    value: Option<u64>,
-) -> Result<Option<i64>, DataLayerError> {
-    value
-        .map(|value| {
-            i64::try_from(value).map_err(|_| {
-                DataLayerError::UnexpectedValue(format!("{field_name} exceeds i64: {value}"))
-            })
-        })
-        .transpose()
-}
-
+#[allow(dead_code)]
 fn optional_i64_to_unix_secs(
     field_name: &str,
     value: Option<i64>,
@@ -11477,11 +11392,11 @@ async fn enqueue_api_key_usage_delta_in_tx(
             total_tokens_delta: delta.total_tokens,
             total_cost_usd_delta,
             total_response_time_ms_delta: 0,
-            last_used_at_unix_secs: None,
+            last_used_at: None,
             last_used_ip: None,
-            candidate_last_used_at_unix_secs: delta.candidate_last_used_at_unix_secs,
-            removed_last_used_at_unix_secs: delta.removed_last_used_at_unix_secs,
-            usage_created_at_unix_secs: None,
+            candidate_last_used_at: delta.candidate_last_used_at,
+            removed_last_used_at: delta.removed_last_used_at,
+            usage_created_at: None,
         },
     )
     .await
@@ -11512,11 +11427,11 @@ async fn enqueue_model_usage_delta_in_tx(
             total_tokens_delta: 0,
             total_cost_usd_delta: 0.0,
             total_response_time_ms_delta: 0,
-            last_used_at_unix_secs: None,
+            last_used_at: None,
             last_used_ip: None,
-            candidate_last_used_at_unix_secs: None,
-            removed_last_used_at_unix_secs: None,
-            usage_created_at_unix_secs: None,
+            candidate_last_used_at: None,
+            removed_last_used_at: None,
+            usage_created_at: None,
         },
     )
     .await
@@ -11552,11 +11467,11 @@ async fn enqueue_provider_api_key_usage_delta_in_tx(
             total_tokens_delta: delta.total_tokens,
             total_cost_usd_delta,
             total_response_time_ms_delta: delta.total_response_time_ms,
-            last_used_at_unix_secs: None,
+            last_used_at: None,
             last_used_ip: None,
-            candidate_last_used_at_unix_secs: delta.candidate_last_used_at_unix_secs,
-            removed_last_used_at_unix_secs: delta.removed_last_used_at_unix_secs,
-            usage_created_at_unix_secs: delta.usage_created_at_unix_secs,
+            candidate_last_used_at: delta.candidate_last_used_at,
+            removed_last_used_at: delta.removed_last_used_at,
+            usage_created_at: delta.usage_created_at,
         },
     )
     .await
@@ -11576,11 +11491,11 @@ struct UsageCounterDeltaInsert<'a> {
     total_tokens_delta: i64,
     total_cost_usd_delta: f64,
     total_response_time_ms_delta: i64,
-    last_used_at_unix_secs: Option<u64>,
+    last_used_at: Option<chrono::DateTime<chrono::Utc>>,
     last_used_ip: Option<&'a str>,
-    candidate_last_used_at_unix_secs: Option<u64>,
-    removed_last_used_at_unix_secs: Option<u64>,
-    usage_created_at_unix_secs: Option<u64>,
+    candidate_last_used_at: Option<chrono::DateTime<chrono::Utc>>,
+    removed_last_used_at: Option<chrono::DateTime<chrono::Utc>>,
+    usage_created_at: Option<chrono::DateTime<chrono::Utc>>,
 }
 
 #[derive(Debug)]
@@ -11599,11 +11514,11 @@ struct PreparedUsageCounterDeltaInsert {
     total_tokens_delta: i64,
     total_cost_usd_delta: f64,
     total_response_time_ms_delta: i64,
-    last_used_at_unix_secs: Option<i64>,
+    last_used_at: Option<chrono::DateTime<chrono::Utc>>,
     last_used_ip: Option<String>,
-    candidate_last_used_at_unix_secs: Option<i64>,
-    removed_last_used_at_unix_secs: Option<i64>,
-    usage_created_at_unix_secs: Option<i64>,
+    candidate_last_used_at: Option<chrono::DateTime<chrono::Utc>>,
+    removed_last_used_at: Option<chrono::DateTime<chrono::Utc>>,
+    usage_created_at: Option<chrono::DateTime<chrono::Utc>>,
 }
 
 fn prepare_usage_counter_delta_insert(
@@ -11614,22 +11529,10 @@ fn prepare_usage_counter_delta_insert(
     if request_id.is_empty() || target_id.is_empty() {
         return Ok(None);
     }
-    let candidate_last_used_at_unix_secs = optional_unix_secs_to_i64(
-        "usage counter candidate_last_used_at_unix_secs",
-        input.candidate_last_used_at_unix_secs,
-    )?;
-    let removed_last_used_at_unix_secs = optional_unix_secs_to_i64(
-        "usage counter removed_last_used_at_unix_secs",
-        input.removed_last_used_at_unix_secs,
-    )?;
-    let usage_created_at_unix_secs = optional_unix_secs_to_i64(
-        "usage counter usage_created_at_unix_secs",
-        input.usage_created_at_unix_secs,
-    )?;
-    let last_used_at_unix_secs = optional_unix_secs_to_i64(
-        "usage counter last_used_at_unix_secs",
-        input.last_used_at_unix_secs,
-    )?;
+    let candidate_last_used_at = input.candidate_last_used_at;
+    let removed_last_used_at = input.removed_last_used_at;
+    let usage_created_at = input.usage_created_at;
+    let last_used_at = input.last_used_at;
     let total_cost_usd_delta = if input.total_cost_usd_delta.is_finite() {
         input.total_cost_usd_delta
     } else {
@@ -11655,15 +11558,15 @@ fn prepare_usage_counter_delta_insert(
         total_tokens_delta: input.total_tokens_delta,
         total_cost_usd_delta,
         total_response_time_ms_delta: input.total_response_time_ms_delta,
-        last_used_at_unix_secs,
+        last_used_at,
         last_used_ip: input
             .last_used_ip
             .map(str::trim)
             .filter(|value| !value.is_empty())
             .map(ToOwned::to_owned),
-        candidate_last_used_at_unix_secs,
-        removed_last_used_at_unix_secs,
-        usage_created_at_unix_secs,
+        candidate_last_used_at,
+        removed_last_used_at,
+        usage_created_at,
     }))
 }
 
@@ -11690,11 +11593,11 @@ async fn insert_usage_counter_delta_in_tx(
         .bind(input.total_tokens_delta)
         .bind(input.total_cost_usd_delta)
         .bind(input.total_response_time_ms_delta)
-        .bind(input.last_used_at_unix_secs)
+        .bind(input.last_used_at)
         .bind(input.last_used_ip)
-        .bind(input.candidate_last_used_at_unix_secs)
-        .bind(input.removed_last_used_at_unix_secs)
-        .bind(input.usage_created_at_unix_secs)
+        .bind(input.candidate_last_used_at)
+        .bind(input.removed_last_used_at)
+        .bind(input.usage_created_at)
         .execute(&mut **tx)
         .await
         .map_postgres_err()?;
@@ -11723,11 +11626,11 @@ async fn insert_usage_counter_deltas_batch_in_tx(
                 .push_bind(input.total_tokens_delta)
                 .push_bind(input.total_cost_usd_delta)
                 .push_bind(input.total_response_time_ms_delta)
-                .push_bind(input.last_used_at_unix_secs)
+                .push_bind(input.last_used_at)
                 .push_bind(input.last_used_ip.clone())
-                .push_bind(input.candidate_last_used_at_unix_secs)
-                .push_bind(input.removed_last_used_at_unix_secs)
-                .push_bind(input.usage_created_at_unix_secs);
+                .push_bind(input.candidate_last_used_at)
+                .push_bind(input.removed_last_used_at)
+                .push_bind(input.usage_created_at);
         });
         builder
             .build()
@@ -11794,29 +11697,21 @@ fn map_usage_counter_delta_row(row: &PgRow) -> Result<UsageCounterDeltaRow, Data
         total_response_time_ms_delta: row
             .try_get::<i64, _>("total_response_time_ms_delta")
             .map_postgres_err()?,
-        last_used_at_unix_secs: optional_i64_to_unix_secs(
-            "usage_counter_deltas.last_used_at_unix_secs",
-            row.try_get::<Option<i64>, _>("last_used_at_unix_secs")
-                .map_postgres_err()?,
-        )?,
+        last_used_at: row
+            .try_get::<Option<DateTime<Utc>>, _>("last_used_at")
+            .map_postgres_err()?,
         last_used_ip: row
             .try_get::<Option<String>, _>("last_used_ip")
             .map_postgres_err()?,
-        candidate_last_used_at_unix_secs: optional_i64_to_unix_secs(
-            "usage_counter_deltas.candidate_last_used_at_unix_secs",
-            row.try_get::<Option<i64>, _>("candidate_last_used_at_unix_secs")
-                .map_postgres_err()?,
-        )?,
-        removed_last_used_at_unix_secs: optional_i64_to_unix_secs(
-            "usage_counter_deltas.removed_last_used_at_unix_secs",
-            row.try_get::<Option<i64>, _>("removed_last_used_at_unix_secs")
-                .map_postgres_err()?,
-        )?,
-        usage_created_at_unix_secs: optional_i64_to_unix_secs(
-            "usage_counter_deltas.usage_created_at_unix_secs",
-            row.try_get::<Option<i64>, _>("usage_created_at_unix_secs")
-                .map_postgres_err()?,
-        )?,
+        candidate_last_used_at: row
+            .try_get::<Option<DateTime<Utc>>, _>("candidate_last_used_at")
+            .map_postgres_err()?,
+        removed_last_used_at: row
+            .try_get::<Option<DateTime<Utc>>, _>("removed_last_used_at")
+            .map_postgres_err()?,
+        usage_created_at: row
+            .try_get::<Option<DateTime<Utc>>, _>("usage_created_at")
+            .map_postgres_err()?,
     })
 }
 
@@ -11887,16 +11782,8 @@ async fn apply_api_key_usage_delta_in_tx(
         .bind(delta.total_requests)
         .bind(delta.total_tokens)
         .bind(total_cost_usd_delta)
-        .bind(
-            delta
-                .candidate_last_used_at_unix_secs
-                .map(|value| value as f64),
-        )
-        .bind(
-            delta
-                .removed_last_used_at_unix_secs
-                .map(|value| value as f64),
-        )
+        .bind(delta.candidate_last_used_at)
+        .bind(delta.removed_last_used_at)
         .execute(&mut **tx)
         .await
         .map_postgres_err()?;
@@ -11950,16 +11837,8 @@ async fn apply_provider_api_key_main_usage_delta_in_tx(
         .bind(delta.total_tokens)
         .bind(total_cost_usd_delta)
         .bind(delta.total_response_time_ms)
-        .bind(
-            delta
-                .candidate_last_used_at_unix_secs
-                .map(|value| value as f64),
-        )
-        .bind(
-            delta
-                .removed_last_used_at_unix_secs
-                .map(|value| value as f64),
-        )
+        .bind(delta.candidate_last_used_at)
+        .bind(delta.removed_last_used_at)
         .execute(&mut **tx)
         .await
         .map_postgres_err()?;
@@ -12020,7 +11899,7 @@ async fn apply_management_token_counter_delta_in_tx(
     if delta.is_noop() || token_id.trim().is_empty() {
         return Ok(());
     }
-    let last_used_at = delta.last_used_at_unix_secs.map(|value| value as f64);
+    let last_used_at = delta.last_used_at;
 
     sqlx::query(APPLY_MANAGEMENT_TOKEN_COUNTER_DELTA_SQL)
         .bind(token_id)
@@ -12044,7 +11923,7 @@ async fn apply_api_key_last_used_delta_in_tx(
 
     sqlx::query(APPLY_API_KEY_LAST_USED_DELTA_SQL)
         .bind(api_key_id)
-        .bind(delta.last_used_at_unix_secs as f64)
+        .bind(delta.last_used_at)
         .execute(&mut **tx)
         .await
         .map_postgres_err()?;
@@ -12053,12 +11932,12 @@ async fn apply_api_key_last_used_delta_in_tx(
 
 // Build the usage read model from the split storage layout.
 //
-// Query projections read the newer audit/snapshot owners directly; deprecated `public.usage`
-// mirror columns are not part of the runtime read model.
+// Query projections read the newer audit/snapshot owners directly; deprecated
+// `public.usage` mirror columns are not part of the runtime read model.
 //
-// Some read paths intentionally project only the core usage fields. For the newer adjunct
-// audit/snapshot columns, treat a missing projection the same as SQL NULL so older callers and
-// partial rollouts do not fail the whole read.
+// Some read paths intentionally project only the core usage fields. For the adjunct
+// audit/snapshot columns, treat a missing projection the same as SQL NULL so older
+// callers and partial rollouts do not fail the whole read.
 fn row_try_get_optional<T>(
     row: &sqlx::postgres::PgRow,
     column: &str,
@@ -12108,9 +11987,9 @@ fn map_usage_row(row: &sqlx::postgres::PgRow) -> Result<StoredRequestUsageAudit,
         row.try_get("first_byte_time_ms").map_postgres_err()?,
         row.try_get("status").map_postgres_err()?,
         row.try_get("billing_status").map_postgres_err()?,
-        row.try_get("created_at_unix_ms").map_postgres_err()?,
-        row.try_get("updated_at_unix_secs").map_postgres_err()?,
-        row.try_get("finalized_at_unix_secs").map_postgres_err()?,
+        row.try_get("created_at").map_postgres_err()?,
+        row.try_get("updated_at").map_postgres_err()?,
+        row.try_get("finalized_at").map_postgres_err()?,
     )?;
     usage.cache_creation_input_tokens = row
         .try_get::<Option<i32>, _>("cache_creation_input_tokens")

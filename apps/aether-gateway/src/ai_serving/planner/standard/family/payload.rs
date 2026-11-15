@@ -352,7 +352,7 @@ mod tests {
             api_key_is_standalone: false,
             api_key_rate_limit: None,
             api_key_concurrent_limit: None,
-            api_key_expires_at_unix_secs: None,
+            api_key_expires_at: None,
             api_key_allowed_providers: None,
             api_key_allowed_api_formats: None,
             api_key_allowed_models: None,

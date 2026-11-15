@@ -5,6 +5,7 @@ use aether_data_contracts::repository::gemini_file_mappings::{
 use aether_data_memory::gemini_file_mappings::InMemoryGeminiFileMappingRepository;
 
 #[test]
+
 fn gateway_background_gemini_file_mapping_cleanup_deletes_expired_entries() {
     super::run_files_test(
         "gateway_background_gemini_file_mapping_cleanup_deletes_expired_entries",
@@ -13,25 +14,30 @@ fn gateway_background_gemini_file_mapping_cleanup_deletes_expired_entries() {
 }
 
 async fn gateway_background_gemini_file_mapping_cleanup_deletes_expired_entries_impl() {
+    fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+        chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0)
+            .expect("test timestamp should be in range")
+    }
+
     fn sample_mapping(
         id: &str,
         file_name: &str,
-        expires_at_unix_secs: i64,
+        expires_at: chrono::DateTime<chrono::Utc>,
     ) -> StoredGeminiFileMapping {
         StoredGeminiFileMapping::new(
             id.to_string(),
             file_name.to_string(),
             "key-gemini-files-local-1".to_string(),
-            1,
-            expires_at_unix_secs,
+            ts(1),
+            expires_at,
         )
         .expect("mapping should build")
     }
 
     let request_candidate_repository = Arc::new(InMemoryRequestCandidateRepository::default());
     let gemini_file_mapping_repository = Arc::new(InMemoryGeminiFileMappingRepository::seed(vec![
-        sample_mapping("mapping-expired", "files/expired", 1),
-        sample_mapping("mapping-active", "files/active", 4_102_444_800),
+        sample_mapping("mapping-expired", "files/expired", ts(1)),
+        sample_mapping("mapping-active", "files/active", ts(4_102_444_800)),
     ]));
 
     let gateway_state = AppState::new()

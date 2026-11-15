@@ -1,11 +1,11 @@
 use super::{
     build_auth_error_response, build_auth_json_response, build_auth_wallet_summary_payload, http,
-    query_param_value, resolve_authenticated_local_user, unix_secs_to_rfc3339, wallet_timezone,
-    AppState, Body, GatewayPublicRequestContext, Response,
+    query_param_value, resolve_authenticated_local_user, wallet_timezone, AppState, Body,
+    GatewayPublicRequestContext, Response,
 };
 use crate::handlers::shared::round_to;
+use aether_contracts::{rfc3339_utc, rfc3339_utc_opt};
 use aether_data_contracts::repository::usage::UsageSettledCostSummaryQuery;
-use aether_data_contracts::repository::wallet::stored_timestamp_unix_secs;
 use chrono::{TimeZone, Utc};
 use serde_json::json;
 
@@ -224,13 +224,9 @@ impl WalletDailyUsagePayload {
             output_tokens: entry.output_tokens,
             cache_creation_tokens: entry.cache_creation_tokens,
             cache_read_tokens: entry.cache_read_tokens,
-            first_finalized_at: entry
-                .first_finalized_at_unix_secs
-                .and_then(unix_secs_to_rfc3339),
-            last_finalized_at: entry
-                .last_finalized_at_unix_secs
-                .and_then(unix_secs_to_rfc3339),
-            aggregated_at: entry.aggregated_at_unix_secs.and_then(unix_secs_to_rfc3339),
+            first_finalized_at: rfc3339_utc_opt(entry.first_finalized_at),
+            last_finalized_at: rfc3339_utc_opt(entry.last_finalized_at),
+            aggregated_at: rfc3339_utc_opt(entry.aggregated_at),
             is_today,
         }
     }
@@ -289,7 +285,7 @@ pub(super) fn build_wallet_zero_today_entry() -> serde_json::Value {
         cache_read_tokens: 0,
         first_finalized_at: None,
         last_finalized_at: None,
-        aggregated_at: Some(Utc::now().to_rfc3339()),
+        aggregated_at: Some(rfc3339_utc(Utc::now())),
         is_today: true,
     })
 }
@@ -323,13 +319,9 @@ async fn build_wallet_live_today_usage_payload_for_auth_scope(
             output_tokens: summary.output_tokens,
             cache_creation_tokens: summary.cache_creation_tokens,
             cache_read_tokens: summary.cache_read_tokens,
-            first_finalized_at: summary
-                .first_finalized_at_unix_secs
-                .and_then(unix_secs_to_rfc3339),
-            last_finalized_at: summary
-                .last_finalized_at_unix_secs
-                .and_then(unix_secs_to_rfc3339),
-            aggregated_at: Some(Utc::now().to_rfc3339()),
+            first_finalized_at: rfc3339_utc_opt(summary.first_finalized_at),
+            last_finalized_at: rfc3339_utc_opt(summary.last_finalized_at),
+            aggregated_at: Some(rfc3339_utc(Utc::now())),
             is_today: true,
         },
     )))
@@ -367,10 +359,7 @@ pub(super) fn wallet_transaction_payload_from_record(
         "link_id": record.link_id.clone(),
         "operator_id": record.operator_id.clone(),
         "description": record.description.clone(),
-        "created_at": record
-            .created_at_unix_ms
-            .map(stored_timestamp_unix_secs)
-            .and_then(unix_secs_to_rfc3339),
+        "created_at": rfc3339_utc_opt(record.created_at),
     })
 }
 

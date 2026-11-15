@@ -3,7 +3,7 @@ pub struct StoredSystemConfigEntry {
     pub key: String,
     pub value: serde_json::Value,
     pub description: Option<String>,
-    pub updated_at_unix_secs: Option<u64>,
+    pub updated_at: Option<chrono::DateTime<chrono::Utc>>,
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -42,7 +42,7 @@ pub struct AdminSystemStatsDailyAggregate {
     pub total_cost: f64,
     pub actual_total_cost: f64,
     pub is_complete: bool,
-    pub aggregated_at_unix_secs: Option<u64>,
+    pub aggregated_at: Option<chrono::DateTime<chrono::Utc>>,
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]

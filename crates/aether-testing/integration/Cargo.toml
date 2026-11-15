@@ -20,6 +20,8 @@ uuid.workspace = true
 
 [dev-dependencies]
 aether-gateway = { workspace = true, features = ["testkit"] }
+# 契约里的 `updated_at` 已是 `DateTime<Utc>`；夹具要构造「晚一秒」需要直接用它。
+chrono.workspace = true
 aether-testkit = { workspace = true, features = ["gateway", "postgres"] }
 futures-util.workspace = true
 http.workspace = true

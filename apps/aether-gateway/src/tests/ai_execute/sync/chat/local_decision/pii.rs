@@ -6,6 +6,10 @@ large_stack_async_test!(
     proxy_pii_redaction_local_openai_chat_runtime_masks_headers_and_restores_sync_response_impl
 );
 
+fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
+}
+
 async fn proxy_pii_redaction_local_openai_chat_runtime_masks_headers_and_restores_sync_response_impl(
 ) {
     #[derive(Debug, Clone)]
@@ -34,7 +38,7 @@ async fn proxy_pii_redaction_local_openai_chat_runtime_masks_headers_and_restore
             false,
             Some(60),
             Some(5),
-            Some(4_102_444_800),
+            Some(ts(4_102_444_800)),
             Some(serde_json::json!(["openai"])),
             Some(serde_json::json!(["openai:chat"])),
             Some(serde_json::json!(["gpt-5"])),
@@ -69,9 +73,7 @@ async fn proxy_pii_redaction_local_openai_chat_runtime_masks_headers_and_restore
             snapshot.api_key_concurrent_limit,
             None,
             snapshot.api_key_is_active,
-            snapshot
-                .api_key_expires_at_unix_secs
-                .map(|value| value as i64),
+            snapshot.api_key_expires_at,
             false,
             0,
             0,

@@ -42,7 +42,7 @@ SELECT
     key,
     value,
     description,
-    EXTRACT(EPOCH FROM updated_at)::bigint AS updated_at_unix_secs
+    updated_at
 FROM system_configs
 ORDER BY key ASC
 "#;
@@ -58,7 +58,7 @@ RETURNING
     key,
     value,
     description,
-    EXTRACT(EPOCH FROM updated_at)::bigint AS updated_at_unix_secs
+    updated_at
 "#;
 
 const DELETE_SYSTEM_CONFIG_VALUE_SQL: &str = r#"
@@ -93,7 +93,7 @@ SELECT
     COALESCE(CAST(total_cost AS DOUBLE PRECISION), 0) AS total_cost,
     COALESCE(CAST(actual_total_cost AS DOUBLE PRECISION), 0) AS actual_total_cost,
     COALESCE(is_complete, FALSE) AS is_complete,
-    CAST(EXTRACT(EPOCH FROM aggregated_at) AS BIGINT) AS aggregated_at_unix_secs
+    aggregated_at
 FROM stats_daily
 WHERE total_requests <> 0
    OR input_tokens <> 0
@@ -213,7 +213,7 @@ INSERT INTO stats_daily (
 VALUES (
     $1, TO_TIMESTAMP($2::double precision), $3, $4, $5,
     $6, $7, $8, $9, $10, $11, $12,
-    CASE WHEN $13::BIGINT IS NULL THEN NULL ELSE TO_TIMESTAMP($13::double precision) END,
+    $13,
     NOW(), NOW()
 )
 ON CONFLICT (date) DO UPDATE
@@ -261,10 +261,7 @@ SET total_requests = EXCLUDED.total_requests,
         .bind(row.total_cost)
         .bind(row.actual_total_cost)
         .bind(row.is_complete || row.total_requests > 0)
-        .bind(optional_i64_from_u64(
-            row.aggregated_at_unix_secs,
-            "stats_daily.aggregated_at",
-        )?)
+        .bind(row.aggregated_at)
         .execute(&mut *tx)
         .await
         .map_postgres_err()?;
@@ -1016,10 +1013,7 @@ impl PostgresBackend {
                 key: row.try_get("key").map_postgres_err()?,
                 value: row.try_get("value").map_postgres_err()?,
                 description: row.try_get("description").map_postgres_err()?,
-                updated_at_unix_secs: row
-                    .try_get::<Option<i64>, _>("updated_at_unix_secs")
-                    .map_postgres_err()?
-                    .map(|value| value.max(0) as u64),
+                updated_at: row.try_get("updated_at").map_postgres_err()?,
             });
         }
         Ok(entries)
@@ -1043,10 +1037,7 @@ impl PostgresBackend {
             key: row.try_get("key").map_postgres_err()?,
             value: row.try_get("value").map_postgres_err()?,
             description: row.try_get("description").map_postgres_err()?,
-            updated_at_unix_secs: row
-                .try_get::<Option<i64>, _>("updated_at_unix_secs")
-                .map_postgres_err()?
-                .map(|value| value.max(0) as u64),
+            updated_at: row.try_get("updated_at").map_postgres_err()?,
         })
     }
 
@@ -1108,10 +1099,7 @@ pub(super) fn map_stats_daily_aggregate(
         total_cost: row.try_get("total_cost").map_postgres_err()?,
         actual_total_cost: row.try_get("actual_total_cost").map_postgres_err()?,
         is_complete: row.try_get("is_complete").map_postgres_err()?,
-        aggregated_at_unix_secs: row
-            .try_get::<Option<i64>, _>("aggregated_at_unix_secs")
-            .map_postgres_err()?
-            .map(u64_from_i64),
+        aggregated_at: row.try_get("aggregated_at").map_postgres_err()?,
     })
 }
 

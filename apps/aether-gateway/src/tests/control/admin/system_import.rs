@@ -55,6 +55,10 @@ use crate::handlers::shared::{
 use crate::restore_backup_json;
 use crate::tests::DEV_FERNET_KEY;
 
+fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
+}
+
 fn decrypt_test_provider_catalog_credential(
     key: &aether_data_contracts::repository::provider_catalog::StoredProviderCatalogKey,
     field: ProviderCatalogCredentialField,
@@ -1357,7 +1361,7 @@ async fn gateway_prevalidates_usage_integer_storage_before_user_mutation_impl() 
                     "total_cost": 0.0,
                     "actual_total_cost": 0.0,
                     "is_complete": true,
-                    "aggregated_at_unix_secs": 86400
+                    "aggregated_at": "1970-01-02T00:00:00Z"
                 }],
                 "stats_user_daily": [],
                 "stats_daily_api_key": []
@@ -1413,7 +1417,7 @@ async fn gateway_prevalidates_duplicate_usage_dimensions_before_user_mutation_im
         "total_cost": 0.0,
         "actual_total_cost": 0.0,
         "is_complete": true,
-        "aggregated_at_unix_secs": 86400
+        "aggregated_at": "1970-01-02T00:00:00Z"
     });
     let response = reqwest::Client::new()
         .post(format!("{gateway_url}/api/admin/system/users/import"))
@@ -2329,10 +2333,10 @@ async fn gateway_imports_admin_system_users_locally_and_persists_data_impl() {
     assert_eq!(user_wallet.total_refunded, 2.5);
     assert_eq!(user_wallet.total_adjusted, 7.75);
     assert_eq!(
-        user_wallet.updated_at_unix_secs,
+        user_wallet.updated_at,
         chrono::DateTime::parse_from_rfc3339(user_wallet_updated_at)
             .expect("user wallet updated_at should parse")
-            .timestamp() as u64
+            .with_timezone(&chrono::Utc)
     );
 
     let user_api_keys = state
@@ -2386,10 +2390,10 @@ async fn gateway_imports_admin_system_users_locally_and_persists_data_impl() {
     assert_eq!(standalone_wallet.total_refunded, 4.5);
     assert_eq!(standalone_wallet.total_adjusted, 13.0);
     assert_eq!(
-        standalone_wallet.updated_at_unix_secs,
+        standalone_wallet.updated_at,
         chrono::DateTime::parse_from_rfc3339(standalone_wallet_updated_at)
             .expect("standalone wallet updated_at should parse")
-            .timestamp() as u64
+            .with_timezone(&chrono::Utc)
     );
 
     gateway_handle.abort();
@@ -3280,9 +3284,9 @@ async fn gateway_overwrites_oauth_provider_key_credentials_from_admin_system_imp
     assert!(state
         .update_provider_catalog_key_oauth_runtime_state(
             &keys[0].id,
-            Some(1_700_000_001),
+            Some(ts(1_700_000_001)),
             Some("[REFRESH_FAILED] imported token remains invalid"),
-            Some(1_700_000_001),
+            Some(ts(1_700_000_001)),
         )
         .await
         .expect("invalid marker should be seeded"));
@@ -3309,7 +3313,7 @@ async fn gateway_overwrites_oauth_provider_key_credentials_from_admin_system_imp
         .await
         .expect("keys should reload");
     assert_eq!(keys[0].internal_priority, 71);
-    assert_eq!(keys[0].oauth_invalid_at_unix_secs, Some(1_700_000_001));
+    assert_eq!(keys[0].oauth_invalid_at, Some(ts(1_700_000_001)));
     assert_eq!(
         keys[0].oauth_invalid_reason.as_deref(),
         Some("[REFRESH_FAILED] imported token remains invalid")
@@ -3331,7 +3335,7 @@ async fn gateway_overwrites_oauth_provider_key_credentials_from_admin_system_imp
         .list_keys_by_provider_ids(std::slice::from_ref(&providers[0].id))
         .await
         .expect("keys should reload after credential recovery");
-    assert_eq!(keys[0].oauth_invalid_at_unix_secs, None);
+    assert_eq!(keys[0].oauth_invalid_at, None);
     assert_eq!(keys[0].oauth_invalid_reason, None);
 
     gateway_handle.abort();
@@ -3383,9 +3387,9 @@ async fn gateway_overwrites_oauth_provider_key_credentials_from_admin_system_imp
     );
     existing_key.name = "oauth-primary".to_string();
     existing_key.auth_type = "oauth".to_string();
-    existing_key.expires_at_unix_secs = Some(1);
+    existing_key.expires_at = Some(ts(1));
     existing_key.learned_rpm_limit = Some(31);
-    existing_key.oauth_invalid_at_unix_secs = Some(1_700_000_000);
+    existing_key.oauth_invalid_at = Some(ts(1_700_000_000));
     existing_key.oauth_invalid_reason =
         Some("[REFRESH_FAILED] refresh_token 无效、已过期或已撤销，请重新登录授权".to_string());
     existing_key.error_count = Some(7);
@@ -3425,9 +3429,9 @@ async fn gateway_overwrites_oauth_provider_key_credentials_from_admin_system_imp
         aether_pool_core::PoolMemberScoreRules::default(),
     )
     .into_stored();
-    invalid_score.last_failure_at = Some(1_700_000_000);
+    invalid_score.last_failure_at = Some(ts(1_700_000_000));
     invalid_score.failure_count = 9;
-    invalid_score.last_probe_failure_at = Some(1_700_000_000);
+    invalid_score.last_probe_failure_at = Some(ts(1_700_000_000));
     invalid_score.probe_failure_count = 4;
     invalid_score.probe_status = PoolMemberProbeStatus::Failed;
     assert_eq!(invalid_score.hard_state, PoolMemberHardState::AuthInvalid);
@@ -3504,9 +3508,9 @@ async fn gateway_overwrites_oauth_provider_key_credentials_from_admin_system_imp
     assert_eq!(keys.len(), 1);
     let key = &keys[0];
     assert_eq!(key.name, "oauth-primary");
-    assert_eq!(key.oauth_invalid_at_unix_secs, None);
+    assert_eq!(key.oauth_invalid_at, None);
     assert_eq!(key.oauth_invalid_reason, None);
-    assert_eq!(key.expires_at_unix_secs, None);
+    assert_eq!(key.expires_at, None);
     assert_eq!(key.learned_rpm_limit, None);
     assert_eq!(key.error_count, Some(0));
     assert_eq!(key.health_by_format, Some(json!({})));

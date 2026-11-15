@@ -103,8 +103,8 @@ fn validate_admin_provider_oauth_device_session(
             record.status.as_str(),
             "pending" | "authorized" | "expired" | "error"
         )
-        || record.created_at_unix_ms == 0
-        || record.expires_at_unix_secs < record.created_at_unix_ms
+        || record.created_at == 0
+        || record.expires_at_unix_secs < record.created_at
         || (record.status == "authorized"
             && record
                 .key_id
@@ -194,16 +194,16 @@ impl<'a> AdminAppState<'a> {
     pub(crate) async fn update_provider_catalog_key_oauth_runtime_state(
         &self,
         key_id: &str,
-        oauth_invalid_at_unix_secs: Option<u64>,
+        oauth_invalid_at: Option<chrono::DateTime<chrono::Utc>>,
         oauth_invalid_reason: Option<&str>,
-        updated_at_unix_secs: Option<u64>,
+        updated_at: Option<chrono::DateTime<chrono::Utc>>,
     ) -> Result<bool, GatewayError> {
         self.app
             .update_provider_catalog_key_oauth_runtime_state(
                 key_id,
-                oauth_invalid_at_unix_secs,
+                oauth_invalid_at,
                 oauth_invalid_reason,
-                updated_at_unix_secs,
+                updated_at,
             )
             .await
     }
@@ -942,7 +942,7 @@ mod response_decode_tests {
             expires_at_unix_secs: now.saturating_add(600),
             status: "pending".to_string(),
             proxy_node_id: None,
-            created_at_unix_ms: now,
+            created_at: now,
             key_id: None,
             email: None,
             replaced: false,

@@ -4,6 +4,11 @@ use aether_crypto::encrypt_python_fernet_plaintext;
 use aether_data_contracts::repository::auth::{
     StoredAuthApiKeyExportRecord, StoredAuthApiKeySnapshot,
 };
+
+fn ts_ms(ms: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp_millis(ms).expect("valid test instant")
+}
+
 use aether_data_contracts::repository::usage::StoredRequestUsageAudit;
 use aether_data_contracts::repository::users::{
     StoredUserAuthRecord, StoredUserExportRow, UpsertUserGroupRecord, UserReadRepository,
@@ -22,6 +27,7 @@ use chrono::{TimeZone, Utc};
 use http::StatusCode;
 use serde_json::json;
 
+use super::super::helpers::ts;
 use super::super::{
     build_router_with_state, hash_api_key, hash_management_token, issue_test_admin_access_token,
     sample_management_token, start_server, AppState,
@@ -129,7 +135,7 @@ fn sample_admin_wallet(user_id: &str, limit_mode: &str) -> StoredWalletSnapshot 
         10.0,
         3.0,
         1.5,
-        1_710_000_000,
+        ts(1_710_000_000),
     )
     .expect("wallet should build")
 }
@@ -176,9 +182,10 @@ fn sample_usage_row(
         Some(120),
         status.to_string(),
         "settled".to_string(),
-        1_711_000_000_000,
-        1_711_000_001,
-        Some(1_711_000_002),
+        // The old fixture wrote milliseconds into a field that holds seconds.
+        ts_ms(1_711_000_000_000),
+        ts(1_711_000_001),
+        Some(ts(1_711_000_002)),
     )
     .expect("usage row should build")
 }
@@ -202,7 +209,7 @@ fn sample_admin_api_key_snapshot(user_id: &str, api_key_id: &str) -> StoredAuthA
         false,
         Some(60),
         Some(5),
-        Some(200),
+        Some(ts(200)),
         Some(json!(["openai"])),
         Some(json!(["openai:chat"])),
         Some(json!(["gpt-4.1"])),
@@ -1760,7 +1767,7 @@ async fn gateway_handles_admin_user_api_key_routes_locally_with_trusted_admin_pr
             Some(5),
             None,
             true,
-            Some(200),
+            Some(ts(200)),
             false,
             9,
             0,
@@ -1769,9 +1776,9 @@ async fn gateway_handles_admin_user_api_key_routes_locally_with_trusted_admin_pr
         )
         .expect("export record should build")
         .with_activity_timestamps(
-            Some(1_711_000_102),
-            Some(1_711_000_100),
-            Some(1_711_000_101),
+            Some(ts(1_711_000_102)),
+            Some(ts(1_711_000_100)),
+            Some(ts(1_711_000_101)),
         )
         .expect("export activity timestamps should build")]),
     );
@@ -1853,7 +1860,7 @@ async fn gateway_handles_admin_user_api_key_routes_locally_with_trusted_admin_pr
     assert_eq!(update_payload["is_locked"], false);
     assert_eq!(update_payload["rate_limit"], 120);
     assert_eq!(update_payload["concurrent_limit"], 9);
-    assert_eq!(update_payload["created_at"], "2024-03-21T05:48:20+00:00");
+    assert_eq!(update_payload["created_at"], "2024-03-21T05:48:20Z");
     assert_eq!(update_payload["message"], "API Key更新成功");
 
     let lock_response = client
@@ -2156,7 +2163,7 @@ async fn gateway_returns_conflict_for_admin_create_user_api_key_when_writer_unav
             Some(5),
             None,
             true,
-            Some(200),
+            Some(ts(200)),
             false,
             9,
             0,
@@ -2281,7 +2288,7 @@ async fn gateway_returns_conflict_for_admin_lock_user_api_key_when_writer_unavai
             Some(5),
             None,
             true,
-            Some(200),
+            Some(ts(200)),
             false,
             9,
             0,
@@ -2478,7 +2485,7 @@ async fn gateway_returns_conflict_for_admin_update_user_api_key_when_writer_unav
             Some(5),
             None,
             true,
-            Some(200),
+            Some(ts(200)),
             false,
             9,
             0,
@@ -2551,7 +2558,7 @@ async fn gateway_returns_conflict_for_admin_delete_user_api_key_when_writer_unav
             Some(5),
             None,
             true,
-            Some(200),
+            Some(ts(200)),
             false,
             9,
             0,
@@ -2625,7 +2632,7 @@ async fn gateway_lists_admin_user_api_keys_locally_with_trusted_admin_principal(
             Some(5),
             None,
             true,
-            Some(200),
+            Some(ts(200)),
             false,
             9,
             0,
@@ -2634,9 +2641,9 @@ async fn gateway_lists_admin_user_api_keys_locally_with_trusted_admin_principal(
         )
         .expect("export record should build")
         .with_activity_timestamps(
-            Some(1_711_000_102),
-            Some(1_711_000_100),
-            Some(1_711_000_101),
+            Some(ts(1_711_000_102)),
+            Some(ts(1_711_000_100)),
+            Some(ts(1_711_000_101)),
         )
         .expect("export activity timestamps should build")
         .with_ip_rules(Some(json!(["203.0.113.0/24"])))
@@ -2682,13 +2689,10 @@ async fn gateway_lists_admin_user_api_keys_locally_with_trusted_admin_principal(
     assert_eq!(payload["api_keys"][0]["total_requests"], 9);
     assert_eq!(payload["api_keys"][0]["total_cost_usd"], 1.5);
     assert_eq!(payload["api_keys"][0]["rate_limit"], 60);
-    assert_eq!(
-        payload["api_keys"][0]["created_at"],
-        "2024-03-21T05:48:20+00:00"
-    );
+    assert_eq!(payload["api_keys"][0]["created_at"], "2024-03-21T05:48:20Z");
     assert_eq!(
         payload["api_keys"][0]["last_used_at"],
-        "2024-03-21T05:48:22+00:00"
+        "2024-03-21T05:48:22Z"
     );
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
 
@@ -2829,7 +2833,7 @@ async fn gateway_reveals_admin_user_full_key_locally_with_trusted_admin_principa
             Some(5),
             None,
             true,
-            Some(200),
+            Some(ts(200)),
             false,
             9,
             0,

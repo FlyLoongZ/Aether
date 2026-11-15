@@ -78,7 +78,7 @@ async fn overview_dashboard_summary_reads_only_the_new_collection_and_all_curren
     let mut historical = recent.clone();
     historical.id = "dashboard-old-row".into();
     historical.request_id = "dashboard-old-request".into();
-    historical.created_at_unix_ms = (now - chrono::Duration::days(500)).timestamp() as u64;
+    historical.created_at = now - chrono::Duration::days(500);
     let repository = Arc::new(
         InMemoryUsageReadRepository::seed([recent, historical])
             .with_dashboard_stats_since(since)
@@ -105,7 +105,7 @@ async fn overview_dashboard_summary_reads_only_the_new_collection_and_all_curren
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
     let value: serde_json::Value = response.json().await.unwrap();
-    assert_eq!(value["stats_since"], since.to_rfc3339());
+    assert_eq!(value["stats_since"], aether_contracts::rfc3339_utc(since));
     assert_eq!(value["today"]["request_count"], 1);
     assert_eq!(value["total"]["request_count"], 1);
     assert_eq!(value["today"]["input_tokens"], 100);
@@ -147,11 +147,11 @@ async fn overview_dashboard_keeps_today_and_lifetime_totals_separate() {
     let mut historical = row.clone();
     historical.id = "historical-row".into();
     historical.request_id = "historical-request".into();
-    historical.created_at_unix_ms = (now - chrono::Duration::days(500)).timestamp() as u64;
+    historical.created_at = now - chrono::Duration::days(500);
     let mut future = row.clone();
     future.id = "future-row".into();
     future.request_id = "future-request".into();
-    future.created_at_unix_ms = (now + chrono::Duration::days(1)).timestamp() as u64;
+    future.created_at = now + chrono::Duration::days(1);
     let repository = Arc::new(
         InMemoryUsageReadRepository::seed([row, historical, future]).with_analytics_users([
             sample_user_summary("user-1", "Alice", "user", true),
@@ -298,7 +298,8 @@ async fn overview_preserves_scope_pagination_amounts_and_csv_across_precise_rang
     let mut outside = row.clone();
     outside.id = "row-outside".into();
     outside.request_id = "request-outside".into();
-    outside.created_at_unix_ms = (from + 30 * 60) as u64;
+    outside.created_at =
+        ts(i64::try_from(from).unwrap_or_default()) + chrono::Duration::seconds(30 * 60);
     let repository = Arc::new(
         InMemoryUsageReadRepository::seed([row, outside]).with_analytics_users([
             sample_user_summary("user-1", "Alice", "user", true),

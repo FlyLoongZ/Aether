@@ -198,7 +198,7 @@ impl<'a> AdminAppState<'a> {
         &self,
         key_id: &str,
         learned_rpm_limit: Option<u32>,
-        updated_at_unix_secs: Option<u64>,
+        updated_at: Option<chrono::DateTime<chrono::Utc>>,
     ) -> Result<
         Option<aether_data_contracts::repository::provider_catalog::StoredProviderCatalogKey>,
         GatewayError,
@@ -233,7 +233,7 @@ impl<'a> AdminAppState<'a> {
                             "learning_confidence": 0.0,
                             "enforcement_active": false
                         }),
-                        updated_at_unix_secs,
+                        updated_at,
                     },
                 )
                 .await?

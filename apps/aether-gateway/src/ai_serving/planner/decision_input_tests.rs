@@ -13,6 +13,11 @@ use aether_provider_transport::snapshot::{
 };
 use serde_json::json;
 
+fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0)
+        .expect("test fixture epoch seconds should be a valid instant")
+}
+
 #[test]
 fn explicit_routing_selection_cache_key_is_principal_specific() {
     let first = routing_group_selection_cache_key(
@@ -191,9 +196,8 @@ async fn api_key_routing_selection_applies_at_planner_and_invalidates_after_chan
                 sort_order: 0,
                 config_json: json!({ "user_visible": visible, "billing_multiplier": multiplier }),
                 version: 1,
-                created_at: 1,
-                updated_at: 1,
-                published_at: None,
+                created_at: ts(1),
+                updated_at: ts(1),
             })
             .await
             .unwrap();
@@ -319,9 +323,8 @@ async fn explicit_routing_attachment_authorizes_and_caches_per_principal() {
             sort_order: 0,
             config_json: json!({"billing_multiplier": 0.5}),
             version: 1,
-            created_at: 1,
-            updated_at: 1,
-            published_at: None,
+            created_at: ts(1),
+            updated_at: ts(1),
         })
         .await
         .unwrap();
@@ -333,8 +336,8 @@ async fn explicit_routing_attachment_authorizes_and_caches_per_principal() {
             subject_id: "user-1".to_string(),
             is_default: false,
             allow_explicit_select: true,
-            created_at: 1,
-            updated_at: 1,
+            created_at: ts(1),
+            updated_at: ts(1),
         })
         .await
         .unwrap();
@@ -423,7 +426,7 @@ fn sample_auth_snapshot() -> std::sync::Arc<GatewayAuthApiKeySnapshot> {
         api_key_is_standalone: false,
         api_key_rate_limit: None,
         api_key_concurrent_limit: None,
-        api_key_expires_at_unix_secs: None,
+        api_key_expires_at: None,
         api_key_allowed_providers: None,
         api_key_allowed_api_formats: None,
         api_key_allowed_models: None,

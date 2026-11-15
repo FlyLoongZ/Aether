@@ -142,11 +142,11 @@ impl<'a> AdminAppState<'a> {
                 learned_rpm_limit: None,
                 concurrent_429_count: Some(0),
                 rpm_429_count: Some(0),
-                last_429_at_unix_secs: None,
+                last_429_at: None,
                 last_429_type: None,
                 adjustment_history: None,
                 utilization_samples: None,
-                last_probe_increase_at_unix_secs: None,
+                last_probe_increase_at: None,
                 last_rpm_peak: None,
             };
             if self
@@ -164,7 +164,7 @@ impl<'a> AdminAppState<'a> {
                             "enforcement_active": false,
                             "known_boundary": null
                         }),
-                        updated_at_unix_secs: None,
+                        updated_at: None,
                     },
                 )
                 .await?

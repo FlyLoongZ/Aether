@@ -4,6 +4,7 @@ use super::{
     SqlxUsageReadRepository,
 };
 use crate::error::SqlxResultExt;
+use aether_contracts::rfc3339_utc;
 use aether_data_contracts::{repository::usage::*, DataLayerError};
 use chrono::{DateTime, Duration, Utc};
 use serde::de::DeserializeOwned;
@@ -264,10 +265,11 @@ SELECT
                 .try_get::<i64, _>("unrecoverable_bucket_count")
                 .map_postgres_err()? as u64,
             read_revision: state.try_get("revision").map_postgres_err()?,
-            generated_at: state
-                .try_get::<DateTime<Utc>, _>("generated_at")
-                .map_postgres_err()?
-                .to_rfc3339(),
+            generated_at: rfc3339_utc(
+                state
+                    .try_get::<DateTime<Utc>, _>("generated_at")
+                    .map_postgres_err()?,
+            ),
             ..Default::default()
         };
         result.summary.enabled_users = state

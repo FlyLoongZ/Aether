@@ -787,6 +787,15 @@ async fn next_execution_attempt_times_out_instead_of_waiting_forever() {
     }
 }
 
+/// Fixtures compute instants as "now plus an offset in unix seconds"; the
+/// entitlement fields they build hold real instants.
+fn unix_secs_ts(unix_secs: u64) -> chrono::DateTime<chrono::Utc> {
+    i64::try_from(unix_secs)
+        .ok()
+        .and_then(|secs| chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0))
+        .unwrap_or(chrono::DateTime::<chrono::Utc>::MAX_UTC)
+}
+
 #[tokio::test]
 async fn dynamic_sync_planning_error_releases_reserved_http_plan_cost() {
     let now_unix_secs = current_unix_ms() / 1_000;
@@ -818,8 +827,8 @@ async fn dynamic_sync_planning_error_releases_reserved_http_plan_cost() {
             plan_id: "plan-http-reservation-planning-error".to_string(),
             payment_order_id: "order-http-reservation-planning-error".to_string(),
             status: "active".to_string(),
-            starts_at_unix_secs: now_unix_secs.saturating_sub(60),
-            expires_at_unix_secs: now_unix_secs.saturating_add(3_600),
+            starts_at: unix_secs_ts(now_unix_secs.saturating_sub(60)),
+            expires_at: unix_secs_ts(now_unix_secs.saturating_add(3_600)),
             entitlements_snapshot: json!([{
                 "type": "usage_policy",
                 "rules": [{
@@ -828,8 +837,8 @@ async fn dynamic_sync_planning_error_releases_reserved_http_plan_cost() {
                     "limit": 10.0
                 }]
             }]),
-            created_at_unix_secs: now_unix_secs.saturating_sub(60),
-            updated_at_unix_secs: now_unix_secs.saturating_sub(60),
+            created_at: unix_secs_ts(now_unix_secs.saturating_sub(60)),
+            updated_at: unix_secs_ts(now_unix_secs.saturating_sub(60)),
         },
     });
     let data = crate::data::GatewayDataState::with_billing_reader_for_tests(billing)
@@ -950,10 +959,14 @@ async fn dynamic_sync_planning_error_releases_reserved_http_plan_cost() {
             request_id: request_id.to_string(),
             subject_id: subject_id.to_string(),
             reservation_token,
-            admitted_at_unix_secs,
+            admitted_at: crate::clock::instant_from_unix_secs(admitted_at_unix_secs),
             reserved_cost_units: 1,
-            reservation_expires_at_unix_secs: admitted_at_unix_secs.saturating_add(86_400),
-            retain_until_unix_secs: admitted_at_unix_secs.saturating_add(32 * 86_400),
+            reservation_expires_at: crate::clock::instant_from_unix_secs(
+                admitted_at_unix_secs.saturating_add(86_400),
+            ),
+            retain_until: crate::clock::instant_from_unix_secs(
+                admitted_at_unix_secs.saturating_add(32 * 86_400),
+            ),
             windows: vec![UsagePolicyCostWindow {
                 window_id: "release-state-probe".to_string(),
                 starts_at_unix_secs: admitted_at_unix_secs.saturating_sub(1),

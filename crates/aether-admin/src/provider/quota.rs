@@ -1,6 +1,7 @@
-pub use aether_contracts::handler_values::system_config_string as coerce_json_string;
+pub use aether_contracts::handler_values::json_string as coerce_json_string;
 use aether_contracts::ExecutionResult;
 use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogKey;
+use chrono::{DateTime, Utc};
 use serde_json::json;
 use std::collections::BTreeMap;
 
@@ -79,17 +80,20 @@ fn oauth_refresh_failure_is_terminal(reason: Option<&str>) -> bool {
 }
 
 fn oauth_access_token_expired(key: &StoredProviderCatalogKey, now_unix_secs: u64) -> bool {
-    let now_unix_secs = if now_unix_secs == 0 {
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .ok()
-            .map(|duration| duration.as_secs())
-            .unwrap_or(0)
+    let now = if now_unix_secs == 0 {
+        Utc::now()
     } else {
-        now_unix_secs
+        instant_unix_secs(now_unix_secs).unwrap_or_else(Utc::now)
     };
-    key.expires_at_unix_secs
-        .is_none_or(|expires_at| expires_at == 0 || expires_at <= now_unix_secs)
+    key.expires_at
+        .is_none_or(|expires_at| expires_at == DateTime::<Utc>::UNIX_EPOCH || expires_at <= now)
+}
+
+/// Widens an epoch-seconds caller value into the stored instant form.
+fn instant_unix_secs(unix_secs: u64) -> Option<DateTime<Utc>> {
+    i64::try_from(unix_secs)
+        .ok()
+        .and_then(|secs| DateTime::<Utc>::from_timestamp(secs, 0))
 }
 
 pub fn should_auto_remove_oauth_invalid_key(
@@ -211,7 +215,7 @@ pub fn extract_execution_error_detail(result: &ExecutionResult) -> Option<String
 
 pub fn quota_refresh_success_invalid_state(
     key: &StoredProviderCatalogKey,
-) -> (Option<u64>, Option<String>) {
+) -> (Option<DateTime<Utc>>, Option<String>) {
     let current_reason = key
         .oauth_invalid_reason
         .as_deref()
@@ -219,7 +223,7 @@ pub fn quota_refresh_success_invalid_state(
         .unwrap_or_default();
     if current_reason.starts_with(OAUTH_ACCOUNT_BLOCK_PREFIX) {
         return (
-            key.oauth_invalid_at_unix_secs,
+            key.oauth_invalid_at,
             (!current_reason.is_empty()).then_some(current_reason.to_string()),
         );
     }
@@ -228,7 +232,7 @@ pub fn quota_refresh_success_invalid_state(
 
 pub fn parse_antigravity_usage_response(
     value: &serde_json::Value,
-    updated_at_unix_secs: u64,
+    updated_at: u64,
 ) -> Option<serde_json::Value> {
     let models = value.get("models")?.as_object()?;
     let mut quota_by_model = serde_json::Map::new();
@@ -271,7 +275,7 @@ pub fn parse_antigravity_usage_response(
     }
 
     Some(json!({
-        "updated_at": updated_at_unix_secs,
+        "updated_at": updated_at,
         "is_forbidden": false,
         "forbidden_reason": serde_json::Value::Null,
         "forbidden_at": serde_json::Value::Null,
@@ -412,7 +416,7 @@ pub const CLAUDE_CODE_USAGE_WINDOWS: [(&str, &str); 4] = [
 /// skipped; `None` is returned when no window is present at all.
 pub fn parse_claude_code_oauth_usage_response(
     value: &serde_json::Value,
-    updated_at_unix_secs: u64,
+    updated_at: u64,
 ) -> Option<serde_json::Value> {
     let root = value.as_object()?;
     let mut bucket = serde_json::Map::new();
@@ -455,13 +459,9 @@ pub fn parse_claude_code_oauth_usage_response(
     // Explicit null so a refresh overwrites (rather than keeps) credits that were used up.
     bucket.insert(
         "reset_credits".to_string(),
-        parse_claude_code_reset_credits(root, updated_at_unix_secs)
-            .unwrap_or(serde_json::Value::Null),
+        parse_claude_code_reset_credits(root, updated_at).unwrap_or(serde_json::Value::Null),
     );
-    bucket.insert(
-        "updated_at".to_string(),
-        serde_json::json!(updated_at_unix_secs),
-    );
+    bucket.insert("updated_at".to_string(), serde_json::json!(updated_at));
     Some(serde_json::Value::Object(bucket))
 }
 
@@ -539,7 +539,7 @@ fn parse_claude_code_reset_credits(
 /// seconds (millisecond values are normalized). Returns `None` when no window is reported.
 pub fn parse_claude_code_usage_headers(
     headers: &BTreeMap<String, String>,
-    updated_at_unix_secs: u64,
+    updated_at: u64,
 ) -> Option<serde_json::Value> {
     let normalized = headers
         .iter()
@@ -584,10 +584,7 @@ pub fn parse_claude_code_usage_headers(
     if bucket.is_empty() {
         return None;
     }
-    bucket.insert(
-        "updated_at".to_string(),
-        serde_json::json!(updated_at_unix_secs),
-    );
+    bucket.insert("updated_at".to_string(), serde_json::json!(updated_at));
     Some(serde_json::Value::Object(bucket))
 }
 
@@ -659,7 +656,7 @@ pub fn normalize_codex_plan_type(value: Option<&str>) -> Option<String> {
 
 pub fn build_codex_quota_exhausted_fallback_metadata(
     plan_type: Option<&str>,
-    updated_at_unix_secs: u64,
+    updated_at: u64,
 ) -> serde_json::Value {
     let mut object = serde_json::Map::new();
     if let Some(plan_type) = normalize_codex_plan_type(plan_type) {
@@ -668,7 +665,7 @@ pub fn build_codex_quota_exhausted_fallback_metadata(
             serde_json::Value::String(plan_type),
         );
     }
-    object.insert("updated_at".to_string(), json!(updated_at_unix_secs));
+    object.insert("updated_at".to_string(), json!(updated_at));
     object.insert("primary_used_percent".to_string(), json!(100.0));
     if normalize_codex_plan_type(plan_type) != Some("free".to_string()) {
         object.insert("secondary_used_percent".to_string(), json!(100.0));
@@ -2010,12 +2007,12 @@ pub fn merge_codex_quota_metadata_snapshot(
     let changed =
         codex_quota_semantic_metadata(&current_object) != codex_quota_semantic_metadata(&merged);
     if changed {
-        let updated_at_unix_secs = current_object
+        let updated_at = current_object
             .get("updated_at")
             .and_then(coerce_json_u64)
             .unwrap_or_default()
             .max(context.observed_at_unix_secs);
-        merged.insert("updated_at".to_string(), json!(updated_at_unix_secs));
+        merged.insert("updated_at".to_string(), json!(updated_at));
         Some(CodexQuotaMergeOutcome {
             metadata: serde_json::Value::Object(merged),
             changed: true,
@@ -2261,13 +2258,10 @@ fn codex_reset_credits_available_count(
     .find_map(|key| container.get(*key).and_then(coerce_json_u64))
 }
 
-fn codex_reset_credits_count_snapshot(
-    available_count: u64,
-    updated_at_unix_secs: u64,
-) -> serde_json::Value {
+fn codex_reset_credits_count_snapshot(available_count: u64, updated_at: u64) -> serde_json::Value {
     json!({
         "available_count": available_count,
-        "updated_at": updated_at_unix_secs,
+        "updated_at": updated_at,
         "detail_source": "wham_usage",
         "detail_status": "not_requested",
         "credits": [],
@@ -2276,7 +2270,7 @@ fn codex_reset_credits_count_snapshot(
 
 pub fn parse_codex_wham_usage_response(
     value: &serde_json::Value,
-    updated_at_unix_secs: u64,
+    updated_at: u64,
 ) -> Option<serde_json::Value> {
     let root = value.as_object()?;
     if root.is_empty() {
@@ -2362,14 +2356,14 @@ pub fn parse_codex_wham_usage_response(
     if let Some(available_count) = codex_reset_credits_available_count(root) {
         result.insert(
             "reset_credits".to_string(),
-            codex_reset_credits_count_snapshot(available_count, updated_at_unix_secs),
+            codex_reset_credits_count_snapshot(available_count, updated_at),
         );
     }
 
     if result.is_empty() {
         return None;
     }
-    result.insert("updated_at".to_string(), json!(updated_at_unix_secs));
+    result.insert("updated_at".to_string(), json!(updated_at));
     Some(serde_json::Value::Object(result))
 }
 
@@ -2381,16 +2375,16 @@ pub fn parse_codex_wham_usage_response(
 /// contain the authoritative final quota snapshot.
 pub fn parse_codex_websocket_rate_limits_response(
     value: &serde_json::Value,
-    updated_at_unix_secs: u64,
+    updated_at: u64,
 ) -> Option<serde_json::Value> {
-    let mut latest = parse_codex_websocket_quota_event(value, updated_at_unix_secs);
+    let mut latest = parse_codex_websocket_quota_event(value, updated_at);
     for chunk in value
         .get("chunks")
         .and_then(serde_json::Value::as_array)
         .into_iter()
         .flatten()
     {
-        if let Some(parsed) = parse_codex_websocket_quota_event(chunk, updated_at_unix_secs) {
+        if let Some(parsed) = parse_codex_websocket_quota_event(chunk, updated_at) {
             latest = Some(parsed);
         }
     }
@@ -2467,10 +2461,10 @@ pub fn codex_websocket_usage_limit_reset_at(
 
 fn parse_codex_websocket_quota_event(
     value: &serde_json::Value,
-    updated_at_unix_secs: u64,
+    updated_at: u64,
 ) -> Option<serde_json::Value> {
-    parse_codex_websocket_rate_limits_chunk(value, updated_at_unix_secs)
-        .or_else(|| parse_codex_websocket_usage_limit_error(value, updated_at_unix_secs))
+    parse_codex_websocket_rate_limits_chunk(value, updated_at)
+        .or_else(|| parse_codex_websocket_usage_limit_error(value, updated_at))
 }
 
 /// Returns whether normalized Codex rate-limit metadata says that the account
@@ -2495,7 +2489,7 @@ pub fn codex_rate_limit_metadata_exhausted(value: &serde_json::Value) -> bool {
 
 fn parse_codex_websocket_rate_limits_chunk(
     value: &serde_json::Value,
-    updated_at_unix_secs: u64,
+    updated_at: u64,
 ) -> Option<serde_json::Value> {
     let root = value.as_object()?;
     if root.get("type").and_then(serde_json::Value::as_str) != Some("codex.rate_limits") {
@@ -2535,13 +2529,13 @@ fn parse_codex_websocket_rate_limits_chunk(
     if result.is_empty() {
         return None;
     }
-    result.insert("updated_at".to_string(), json!(updated_at_unix_secs));
+    result.insert("updated_at".to_string(), json!(updated_at));
     Some(serde_json::Value::Object(result))
 }
 
 fn parse_codex_websocket_usage_limit_error(
     value: &serde_json::Value,
-    updated_at_unix_secs: u64,
+    updated_at: u64,
 ) -> Option<serde_json::Value> {
     let root = value.as_object()?;
     let error = codex_websocket_usage_limit_error(value)?;
@@ -2560,7 +2554,7 @@ fn parse_codex_websocket_usage_limit_error(
                 .collect::<BTreeMap<_, _>>()
         })
         .unwrap_or_default();
-    let mut result = parse_codex_usage_headers(&headers, updated_at_unix_secs)
+    let mut result = parse_codex_usage_headers(&headers, updated_at)
         .and_then(|value| value.as_object().cloned())
         .unwrap_or_default();
     let account_scoped = codex_headers_carry_account_windows(&headers);
@@ -2603,7 +2597,7 @@ fn parse_codex_websocket_usage_limit_error(
         result.insert("allowed".to_string(), json!(false));
         result.insert("limit_reached".to_string(), json!(true));
     }
-    result.insert("updated_at".to_string(), json!(updated_at_unix_secs));
+    result.insert("updated_at".to_string(), json!(updated_at));
     Some(serde_json::Value::Object(result))
 }
 
@@ -2736,7 +2730,7 @@ fn parse_codex_reset_credit_detail_item(item: &serde_json::Value) -> Option<serd
 
 pub fn parse_codex_wham_reset_credits_detail_response(
     value: &serde_json::Value,
-    updated_at_unix_secs: u64,
+    updated_at: u64,
 ) -> Option<serde_json::Value> {
     let root = value.as_object();
     let detail_items = codex_reset_credit_detail_items(value);
@@ -2783,7 +2777,7 @@ pub fn parse_codex_wham_reset_credits_detail_response(
         "empty"
     };
     let mut reset_credits = serde_json::Map::new();
-    reset_credits.insert("updated_at".to_string(), json!(updated_at_unix_secs));
+    reset_credits.insert("updated_at".to_string(), json!(updated_at));
     reset_credits.insert("detail_source".to_string(), json!("wham_readonly"));
     reset_credits.insert("detail_status".to_string(), json!(detail_status));
     reset_credits.insert("credits".to_string(), serde_json::Value::Array(credits));
@@ -2895,7 +2889,7 @@ fn codex_backend_me_plan_object<'a>(
 
 pub fn parse_codex_backend_me_response(
     value: &serde_json::Value,
-    updated_at_unix_secs: u64,
+    updated_at: u64,
 ) -> Option<serde_json::Value> {
     let root = value.as_object()?;
     if root.is_empty() {
@@ -2954,7 +2948,7 @@ pub fn parse_codex_backend_me_response(
     if result.is_empty() {
         return None;
     }
-    result.insert("updated_at".to_string(), json!(updated_at_unix_secs));
+    result.insert("updated_at".to_string(), json!(updated_at));
     Some(serde_json::Value::Object(result))
 }
 
@@ -3019,7 +3013,7 @@ fn codex_named_limit_owns_unprefixed_windows(
 
 pub fn parse_codex_usage_headers(
     headers: &BTreeMap<String, String>,
-    updated_at_unix_secs: u64,
+    updated_at: u64,
 ) -> Option<serde_json::Value> {
     let mut result = serde_json::Map::new();
     let normalized = codex_normalized_headers(headers);
@@ -3153,7 +3147,7 @@ pub fn parse_codex_usage_headers(
     if result.is_empty() {
         return None;
     }
-    result.insert("updated_at".to_string(), json!(updated_at_unix_secs));
+    result.insert("updated_at".to_string(), json!(updated_at));
     Some(serde_json::Value::Object(result))
 }
 
@@ -3218,13 +3212,13 @@ pub fn codex_build_invalid_state(
     key: &StoredProviderCatalogKey,
     candidate_reason: String,
     now_unix_secs: u64,
-) -> (Option<u64>, Option<String>) {
+) -> (Option<DateTime<Utc>>, Option<String>) {
     let current_reason = codex_current_invalid_reason(key);
     let merged_reason = codex_merge_invalid_reason(&current_reason, &candidate_reason);
     if merged_reason == current_reason {
-        return (key.oauth_invalid_at_unix_secs, Some(merged_reason));
+        return (key.oauth_invalid_at, Some(merged_reason));
     }
-    (Some(now_unix_secs), Some(merged_reason))
+    (instant_unix_secs(now_unix_secs), Some(merged_reason))
 }
 
 pub fn codex_looks_like_token_invalidated(message: Option<&str>) -> bool {
@@ -3424,7 +3418,7 @@ fn compute_kiro_current_usage(breakdown: &serde_json::Value) -> f64 {
 
 pub fn parse_kiro_usage_response(
     value: &serde_json::Value,
-    updated_at_unix_secs: u64,
+    updated_at: u64,
 ) -> Option<serde_json::Value> {
     let root = value.as_object()?;
     let breakdown = root
@@ -3446,7 +3440,7 @@ pub fn parse_kiro_usage_response(
     result.insert("usage_limit".to_string(), json!(usage_limit));
     result.insert("remaining".to_string(), json!(remaining));
     result.insert("usage_percentage".to_string(), json!(usage_percentage));
-    result.insert("updated_at".to_string(), json!(updated_at_unix_secs));
+    result.insert("updated_at".to_string(), json!(updated_at));
 
     if let Some(subscription_title) = root
         .get("subscriptionInfo")
@@ -3482,7 +3476,7 @@ pub fn parse_kiro_usage_response(
 
 pub fn parse_xai_billing_response(
     value: &serde_json::Value,
-    updated_at_unix_secs: u64,
+    updated_at: u64,
 ) -> Option<serde_json::Value> {
     let root = value.as_object()?;
     let config = root
@@ -3547,7 +3541,7 @@ pub fn parse_xai_billing_response(
     }
 
     let mut result = serde_json::Map::new();
-    result.insert("updated_at".to_string(), json!(updated_at_unix_secs));
+    result.insert("updated_at".to_string(), json!(updated_at));
     if let Some(value) = usage_percentage {
         result.insert("usage_percentage".to_string(), json!(value));
     }

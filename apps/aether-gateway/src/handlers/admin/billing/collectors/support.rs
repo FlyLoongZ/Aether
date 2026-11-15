@@ -3,8 +3,7 @@ use super::super::{
     normalize_admin_billing_optional_text, normalize_admin_billing_required_text,
 };
 use crate::handlers::admin::request::AdminAppState;
-use crate::handlers::admin::shared::unix_secs_to_rfc3339;
-use aether_data_contracts::repository::wallet::stored_timestamp_unix_secs;
+use aether_contracts::rfc3339_utc;
 use axum::{
     body::{Body, Bytes},
     http,
@@ -53,8 +52,8 @@ pub(super) fn build_admin_billing_collector_payload_from_record(
         "default_value": record.default_value,
         "priority": record.priority,
         "is_enabled": record.is_enabled,
-        "created_at": unix_secs_to_rfc3339(stored_timestamp_unix_secs(record.created_at_unix_ms)),
-        "updated_at": unix_secs_to_rfc3339(record.updated_at_unix_secs),
+        "created_at": rfc3339_utc(record.created_at),
+        "updated_at": rfc3339_utc(record.updated_at),
     })
 }
 

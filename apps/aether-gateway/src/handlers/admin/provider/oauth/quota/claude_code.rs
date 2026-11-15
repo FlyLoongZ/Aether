@@ -120,8 +120,7 @@ pub(crate) async fn refresh_claude_code_provider_quota_locally(
             .map(|duration| duration.as_secs())
             .unwrap_or(0);
         let mut metadata_update = None::<serde_json::Value>;
-        let (oauth_invalid_at_unix_secs, oauth_invalid_reason) =
-            quota_refresh_success_invalid_state(&key);
+        let (oauth_invalid_at, oauth_invalid_reason) = quota_refresh_success_invalid_state(&key);
         let mut status = "error".to_string();
         let mut message = None::<String>;
 
@@ -157,7 +156,7 @@ pub(crate) async fn refresh_claude_code_provider_quota_locally(
             state,
             &key.id,
             metadata_update.as_ref(),
-            oauth_invalid_at_unix_secs,
+            oauth_invalid_at,
             oauth_invalid_reason,
             None,
         )

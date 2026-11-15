@@ -15,6 +15,14 @@ use serde_json::{json, Value};
 use std::sync::Arc;
 use tokio::sync::Barrier;
 
+fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
+}
+
+fn ts_ms(ms: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp_millis(ms).expect("valid test instant")
+}
+
 fn sample_provider(id: &str) -> StoredProviderCatalogProvider {
     StoredProviderCatalogProvider::new(
         id.to_string(),
@@ -69,9 +77,8 @@ async fn scoped_provider_creation_is_atomic_and_rejects_stale_group_updates() {
                 sort_order: 0,
                 config_json: json!({"disabled_providers": ["already-disabled"], "rules": []}),
                 version: 1,
-                created_at: 1,
-                updated_at: 1,
-                published_at: None,
+                created_at: ts(1),
+                updated_at: ts(1),
             })
             .await
             .unwrap();
@@ -243,7 +250,7 @@ async fn unfenced_oauth_runtime_state_update_preserves_credentials() {
         stored.encrypted_auth_config.as_deref(),
         Some("ciphertext-auth")
     );
-    assert_eq!(stored.oauth_invalid_at_unix_secs, Some(123));
+    assert_eq!(stored.oauth_invalid_at, Some(ts(123)));
     assert_eq!(
         stored.oauth_invalid_reason.as_deref(),
         Some("refresh failed")
@@ -284,14 +291,14 @@ async fn oauth_runtime_cas_preserves_admin_fields_and_rejects_stale_config() {
         expected_upstream_metadata_namespace: None,
         encrypted_auth_config: "ciphertext-auth-2".to_string(),
         encrypted_api_key_update: Some("ciphertext-api-2".to_string()),
-        expires_at_unix_secs_update: Some(Some(456)),
-        oauth_invalid_at_unix_secs: None,
+        expires_at_update: Some(Some(ts(456))),
+        oauth_invalid_at: None,
         oauth_invalid_reason: None,
         upstream_metadata_patch: Some(json!({"codex":{"remaining":3}})),
         upstream_metadata_namespace_to_remove: None,
         status_snapshot_patch: json!({"oauth":{"code":"none"}}),
         reset_error_count: false,
-        updated_at_unix_secs: Some(123),
+        updated_at: Some(ts(123)),
     };
     assert!(repository
         .compare_and_update_key_oauth_runtime_state(&update)
@@ -312,7 +319,7 @@ async fn oauth_runtime_cas_preserves_admin_fields_and_rejects_stale_config() {
         stored.encrypted_api_key.as_deref(),
         Some("ciphertext-api-2")
     );
-    assert_eq!(stored.expires_at_unix_secs, Some(456));
+    assert_eq!(stored.expires_at, Some(ts(456)));
     assert_eq!(
         stored.status_snapshot.as_ref().unwrap()["quota"]["remaining"],
         7
@@ -364,14 +371,14 @@ async fn oauth_runtime_cas_fences_metadata_namespace_value_and_absence() {
             ),
             encrypted_auth_config: "ciphertext-auth-1".to_string(),
             encrypted_api_key_update: None,
-            expires_at_unix_secs_update: None,
-            oauth_invalid_at_unix_secs: None,
+            expires_at_update: None,
+            oauth_invalid_at: None,
             oauth_invalid_reason: None,
             upstream_metadata_patch: Some(json!({"codex":{"remaining":remaining}})),
             upstream_metadata_namespace_to_remove: None,
             status_snapshot_patch: json!({"oauth":{"generation":remaining}}),
             reset_error_count: false,
-            updated_at_unix_secs: Some(123),
+            updated_at: Some(ts(123)),
         }
     };
 
@@ -526,14 +533,14 @@ async fn oauth_runtime_cas_rejects_changed_credential_context() {
         expected_upstream_metadata_namespace: None,
         encrypted_auth_config: "ciphertext-auth-2".to_string(),
         encrypted_api_key_update: Some("ciphertext-api-2".to_string()),
-        expires_at_unix_secs_update: None,
-        oauth_invalid_at_unix_secs: None,
+        expires_at_update: None,
+        oauth_invalid_at: None,
         oauth_invalid_reason: None,
         upstream_metadata_patch: None,
         upstream_metadata_namespace_to_remove: None,
         status_snapshot_patch: json!({}),
         reset_error_count: false,
-        updated_at_unix_secs: Some(123),
+        updated_at: Some(ts(123)),
     };
 
     let api_key_repository = repository();
@@ -806,7 +813,7 @@ async fn materializes_codex_window_usage_stats_delta_in_memory() {
             request_count: 2,
             total_tokens: 25,
             total_cost_usd: 0.25,
-            usage_created_at_unix_secs: Some(110_000),
+            usage_created_at: Some(ts(110_000)),
             ..ProviderApiKeyUsageDelta::default()
         },
         None,
@@ -882,11 +889,11 @@ async fn paginates_provider_keys_by_created_at_when_requested() {
     let mut early = sample_key("key-1", "provider-1");
     early.name = "zeta".to_string();
     early.internal_priority = 10;
-    early.created_at_unix_ms = Some(10);
+    early.created_at = Some(ts_ms(10));
     let mut late = sample_key("key-2", "provider-1");
     late.name = "alpha".to_string();
     late.internal_priority = 10;
-    late.created_at_unix_ms = Some(20);
+    late.created_at = Some(ts_ms(20));
     let repository = InMemoryProviderCatalogReadRepository::seed(
         vec![sample_provider("provider-1")],
         vec![],
@@ -919,16 +926,16 @@ async fn paginates_provider_keys_by_created_at_when_requested() {
 async fn paginates_provider_keys_by_pool_sort_fields() {
     let mut old = sample_key("key-1", "provider-1");
     old.name = "old".to_string();
-    old.created_at_unix_ms = Some(10);
-    old.last_used_at_unix_secs = Some(30);
+    old.created_at = Some(ts_ms(10));
+    old.last_used_at = Some(ts(30));
     let mut fresh = sample_key("key-2", "provider-1");
     fresh.name = "fresh".to_string();
-    fresh.created_at_unix_ms = Some(20);
-    fresh.last_used_at_unix_secs = Some(10);
+    fresh.created_at = Some(ts_ms(20));
+    fresh.last_used_at = Some(ts(10));
     let mut unused = sample_key("key-3", "provider-1");
     unused.name = "unused".to_string();
-    unused.created_at_unix_ms = None;
-    unused.last_used_at_unix_secs = None;
+    unused.created_at = None;
+    unused.last_used_at = None;
     let repository = InMemoryProviderCatalogReadRepository::seed(
         vec![sample_provider("provider-1")],
         vec![],
@@ -1179,7 +1186,7 @@ async fn adaptive_cas_detects_conflicts_and_merges_only_owned_status_fields() {
             "learning_confidence": 0.5,
             "quota": {"remaining": 0}
         }),
-        updated_at_unix_secs: Some(10),
+        updated_at: Some(ts(10)),
     };
 
     let stale_generation_update = ProviderCatalogKeyAdaptiveStateUpdate {
@@ -1240,7 +1247,7 @@ async fn runtime_metadata_update_preserves_adaptive_state_and_other_namespaces()
             expected_upstream_metadata_value: Some(json!({"remaining": 5})),
             upstream_metadata_value: json!({"remaining": 3}),
             status_snapshot_patch: json!({"quota":{"remaining":3}}),
-            updated_at_unix_secs: Some(20),
+            updated_at: Some(ts(20)),
         })
         .await
         .expect("runtime metadata should update"));
@@ -1311,7 +1318,7 @@ async fn runtime_metadata_namespace_cas_serializes_concurrent_read_modify_writes
                     expected_upstream_metadata_value: expected,
                     upstream_metadata_value: Value::Object(next),
                     status_snapshot_patch: json!({}),
-                    updated_at_unix_secs: Some(100),
+                    updated_at: Some(ts(100)),
                 })
                 .await
                 .expect("CAS should run");
@@ -1350,7 +1357,7 @@ async fn runtime_metadata_namespace_cas_serializes_concurrent_read_modify_writes
                     expected_upstream_metadata_value: expected,
                     upstream_metadata_value: Value::Object(next),
                     status_snapshot_patch: json!({}),
-                    updated_at_unix_secs: Some(101),
+                    updated_at: Some(ts(101)),
                 })
                 .await
                 .expect("retry CAS should run");
@@ -1390,7 +1397,7 @@ async fn runtime_metadata_namespace_cas_distinguishes_missing_and_stale_values()
         expected_upstream_metadata_value: None,
         upstream_metadata_value: json!({"value": 1}),
         status_snapshot_patch: json!({}),
-        updated_at_unix_secs: Some(1),
+        updated_at: Some(ts(1)),
     };
     assert!(repository
         .update_key_runtime_metadata(&create)
@@ -1417,7 +1424,7 @@ async fn runtime_metadata_namespace_cas_rejects_non_object_metadata_roots() {
         let mut key = sample_key("key-1", "provider-1");
         key.upstream_metadata = Some(invalid_root.clone());
         key.status_snapshot = Some(json!({"quota":{"remaining":9}}));
-        key.updated_at_unix_secs = Some(10);
+        key.updated_at = Some(ts(10));
         let repository = InMemoryProviderCatalogReadRepository::seed(
             vec![sample_provider("provider-1")],
             vec![],
@@ -1431,7 +1438,7 @@ async fn runtime_metadata_namespace_cas_rejects_non_object_metadata_roots() {
                 expected_upstream_metadata_value: None,
                 upstream_metadata_value: json!({"remaining":1}),
                 status_snapshot_patch: json!({"quota":{"remaining":1}}),
-                updated_at_unix_secs: Some(20),
+                updated_at: Some(ts(20)),
             })
             .await
             .expect("non-object root should be a CAS miss"));
@@ -1449,14 +1456,14 @@ async fn runtime_metadata_namespace_cas_rejects_non_object_metadata_roots() {
                     ),
                     encrypted_auth_config: "next-auth".to_string(),
                     encrypted_api_key_update: None,
-                    expires_at_unix_secs_update: None,
-                    oauth_invalid_at_unix_secs: None,
+                    expires_at_update: None,
+                    oauth_invalid_at: None,
                     oauth_invalid_reason: None,
                     upstream_metadata_patch: Some(json!({"codex":{"remaining":1}})),
                     upstream_metadata_namespace_to_remove: None,
                     status_snapshot_patch: json!({"quota":{"remaining":1}}),
                     reset_error_count: false,
-                    updated_at_unix_secs: Some(20),
+                    updated_at: Some(ts(20)),
                 },
             )
             .await
@@ -1493,7 +1500,7 @@ async fn runtime_metadata_namespace_cas_rejects_non_object_metadata_roots() {
             Some(json!({"quota":{"remaining":9}}))
         );
         assert_eq!(stored.encrypted_auth_config, None);
-        assert_eq!(stored.updated_at_unix_secs, Some(10));
+        assert_eq!(stored.updated_at, Some(ts(10)));
     }
 }
 
@@ -1537,7 +1544,7 @@ async fn stale_admin_update_preserves_concurrent_runtime_owned_fields() {
             expected,
             next,
             status_snapshot_patch: json!({"observation_count":2}),
-            updated_at_unix_secs: Some(20),
+            updated_at: Some(ts(20)),
         })
         .await
         .expect("adaptive CAS should run");
@@ -1548,7 +1555,7 @@ async fn stale_admin_update_preserves_concurrent_runtime_owned_fields() {
             expected_upstream_metadata_value: Some(json!({"remaining": 5})),
             upstream_metadata_value: json!({"remaining":3}),
             status_snapshot_patch: json!({"quota":{"remaining":3}}),
-            updated_at_unix_secs: Some(21),
+            updated_at: Some(ts(21)),
         })
         .await
         .expect("runtime metadata should update");
@@ -1608,7 +1615,7 @@ async fn admin_cas_rotates_codex_namespace_and_rejects_stale_credentials() {
         "quota":{"used_ratio":0.8},
         "oauth":{"invalid":true}
     }));
-    key.oauth_invalid_at_unix_secs = Some(123);
+    key.oauth_invalid_at = Some(ts(123));
     key.oauth_invalid_reason = Some("expired".to_string());
     key.error_count = Some(9);
     key.health_by_format = Some(json!({"openai:chat":{"failures":2}}));
@@ -1662,7 +1669,7 @@ async fn admin_cas_rotates_codex_namespace_and_rejects_stale_credentials() {
         stored.status_snapshot,
         Some(json!({"quota":null,"oauth":null}))
     );
-    assert_eq!(stored.oauth_invalid_at_unix_secs, None);
+    assert_eq!(stored.oauth_invalid_at, None);
     assert_eq!(stored.oauth_invalid_reason, None);
     assert_eq!(stored.error_count, Some(0));
     assert_eq!(

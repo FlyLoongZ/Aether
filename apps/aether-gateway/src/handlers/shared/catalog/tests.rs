@@ -1,6 +1,10 @@
 use super::*;
 use crate::tests::DEV_FERNET_KEY;
 
+fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
+}
+
 fn sample_catalog_key() -> StoredProviderCatalogKey {
     let encrypted_api_key = encrypt_python_fernet_plaintext(DEV_FERNET_KEY, "sk-test-123")
         .expect("api key ciphertext should build");
@@ -1715,7 +1719,7 @@ fn provider_key_status_snapshot_payload_backfills_account_block_from_oauth_inval
 fn provider_key_status_snapshot_payload_upgrades_deleted_agent_runtime_to_invalid() {
     let mut key = sample_catalog_key();
     key.auth_type = "oauth".to_string();
-    key.oauth_invalid_at_unix_secs = Some(1_784_728_663);
+    key.oauth_invalid_at = Some(ts(1_784_728_663));
     key.oauth_invalid_reason = Some("[REQUEST_FAILED] Agent runtime has been deleted.".to_string());
 
     let payload = provider_key_status_snapshot_payload(&key, "codex");
@@ -1757,7 +1761,7 @@ fn admin_provider_key_response_projects_historical_sensitive_diagnostics() {
     let state = AppState::new().expect("gateway should build");
     let mut key = sample_catalog_key();
     key.auth_type = "oauth".to_string();
-    key.oauth_invalid_at_unix_secs = Some(1_777_000_000);
+    key.oauth_invalid_at = Some(ts(1_777_000_000));
     key.oauth_invalid_reason = Some(
         "[ACCOUNT_BLOCK] account has been deactivated: Authorization: Bearer upstream-secret https://user:password@internal.test?q=secret"
             .to_string(),

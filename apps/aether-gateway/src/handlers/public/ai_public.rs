@@ -4,12 +4,13 @@ use crate::ai_serving::{
 use crate::control::GatewayControlDecision;
 use crate::control::GatewayPublicRequestContext;
 use crate::handlers::shared::{
-    parse_multipart_boundary, parse_multipart_fields, query_param_value, unix_ms_to_rfc3339,
-    unix_secs_to_rfc3339, MultipartField, BACKGROUND_TRUE_NOT_SUPPORTED_DETAIL,
-    CONVERSATION_NOT_SUPPORTED_DETAIL, STORE_TRUE_NOT_SUPPORTED_DETAIL,
+    parse_multipart_boundary, parse_multipart_fields, query_param_value, MultipartField,
+    BACKGROUND_TRUE_NOT_SUPPORTED_DETAIL, CONVERSATION_NOT_SUPPORTED_DETAIL,
+    STORE_TRUE_NOT_SUPPORTED_DETAIL,
 };
 use crate::image_capabilities::openai_image_gateway_max_generation_count;
 use crate::AppState;
+use aether_contracts::rfc3339_utc;
 use aether_data_contracts::repository::gemini_file_mappings::StoredGeminiFileMapping;
 use axum::body::{Body, Bytes};
 use axum::http::{self, Response};
@@ -301,12 +302,14 @@ fn build_gemini_file_mapping_payload(mapping: &StoredGeminiFileMapping) -> Value
     if let Some(mime_type) = mapping.mime_type.as_ref() {
         payload.insert("mimeType".to_string(), Value::String(mime_type.clone()));
     }
-    if let Some(created_at) = unix_ms_to_rfc3339(mapping.created_at_unix_ms) {
-        payload.insert("createTime".to_string(), Value::String(created_at));
-    }
-    if let Some(expires_at) = unix_secs_to_rfc3339(mapping.expires_at_unix_secs) {
-        payload.insert("expirationTime".to_string(), Value::String(expires_at));
-    }
+    payload.insert(
+        "createTime".to_string(),
+        Value::String(rfc3339_utc(mapping.created_at)),
+    );
+    payload.insert(
+        "expirationTime".to_string(),
+        Value::String(rfc3339_utc(mapping.expires_at)),
+    );
     payload.insert("state".to_string(), Value::String("ACTIVE".to_string()));
     Value::Object(payload)
 }
@@ -1659,20 +1662,29 @@ mod tests {
         }
     }
 
+    fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+        chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0)
+            .expect("test timestamp should be in range")
+    }
+
     #[test]
-    fn gemini_file_payload_formats_millisecond_timestamps_as_milliseconds() {
+    fn gemini_file_payload_formats_epoch_second_timestamps_as_seconds() {
+        // `gemini_file_mappings.created_at` is now a `DateTime<Utc>`, so the
+        // payload renders the instant directly instead of reinterpreting an
+        // epoch integer.
         let mapping = StoredGeminiFileMapping::new(
             "mapping-1".to_string(),
             "files/file-1".to_string(),
             "key-1".to_string(),
-            1_710_000_123_456,
-            1_710_003_723,
+            ts(1_710_000_123),
+            ts(1_710_003_723),
         )
         .expect("mapping should be valid");
 
         let payload = build_gemini_file_mapping_payload(&mapping);
 
-        assert_eq!(payload["createTime"], "2024-03-09T16:02:03.456Z");
+        assert_eq!(payload["createTime"], "2024-03-09T16:02:03Z");
+        assert_eq!(payload["expirationTime"], "2024-03-09T17:02:03Z");
     }
 
     #[test]

@@ -12,6 +12,7 @@ use axum::{extract::Request, Router};
 use http::StatusCode;
 use serde_json::json;
 
+use super::super::helpers::ts;
 use super::super::{
     build_router_with_state, issue_test_admin_access_token, start_server, AppState,
 };
@@ -37,7 +38,7 @@ fn sample_wallet_snapshot(
         10.0,
         3.0,
         1.5,
-        1_710_000_000,
+        ts(1_710_000_000),
     )
     .expect("wallet should build")
 }
@@ -65,10 +66,10 @@ fn sample_payment_order_record(
         gateway_order_id: None,
         status: "credited".to_string(),
         gateway_response: None,
-        created_at_unix_ms: 1_710_000_000,
-        paid_at_unix_secs: Some(1_710_000_060),
-        credited_at_unix_secs: Some(1_710_000_120),
-        expires_at_unix_secs: None,
+        created_at: ts(1_710_000_000),
+        paid_at: Some(ts(1_710_000_060)),
+        credited_at: Some(ts(1_710_000_120)),
+        expires_at: None,
     }
 }
 
@@ -93,7 +94,7 @@ fn sample_transaction_record(
         link_id: Some("order-123".to_string()),
         operator_id: operator_id.map(ToOwned::to_owned),
         description: Some("Admin manual credit".to_string()),
-        created_at_unix_ms: 1_710_000_200,
+        created_at: ts(1_710_000_200),
     }
 }
 
@@ -107,7 +108,7 @@ fn sample_refund_record(
     status: &str,
     approved_by: Option<&str>,
     processed_by: Option<&str>,
-    processed_at_unix_secs: Option<u64>,
+    processed_at: Option<chrono::DateTime<chrono::Utc>>,
 ) -> crate::AdminWalletRefundRecord {
     crate::AdminWalletRefundRecord {
         id: refund_id.to_string(),
@@ -129,10 +130,10 @@ fn sample_refund_record(
         requested_by: user_id.map(ToOwned::to_owned),
         approved_by: approved_by.map(ToOwned::to_owned),
         processed_by: processed_by.map(ToOwned::to_owned),
-        created_at_unix_ms: 1_710_000_000,
-        updated_at_unix_secs: processed_at_unix_secs.unwrap_or(1_710_000_000),
-        processed_at_unix_secs,
-        completed_at_unix_secs: None,
+        created_at: ts(1_710_000_000),
+        updated_at: processed_at.unwrap_or_else(|| ts(1_710_000_000)),
+        processed_at,
+        completed_at: None,
     }
 }
 
@@ -341,7 +342,7 @@ async fn gateway_handles_admin_wallets_refund_requests_locally_with_trusted_admi
                         None,
                         None,
                     );
-                    refund.created_at_unix_ms = 1_710_000_300;
+                    refund.created_at = ts(1_710_000_300);
                     refund
                 },
                 {
@@ -356,7 +357,7 @@ async fn gateway_handles_admin_wallets_refund_requests_locally_with_trusted_admi
                         None,
                         None,
                     );
-                    refund.created_at_unix_ms = 1_710_000_200;
+                    refund.created_at = ts(1_710_000_200);
                     refund
                 },
                 sample_refund_record(
@@ -511,7 +512,7 @@ async fn gateway_handles_admin_wallets_detail_locally_with_trusted_admin_princip
                         "wallet-user-123",
                         Some("admin-user-operator"),
                     );
-                    transaction.created_at_unix_ms = 1_710_000_300;
+                    transaction.created_at = ts(1_710_000_300);
                     transaction.description = Some("Most recent credit".to_string());
                     transaction
                 },
@@ -692,7 +693,7 @@ async fn gateway_handles_admin_wallets_transactions_locally_with_trusted_admin_p
                         "wallet-user-123",
                         Some("admin-user-operator"),
                     );
-                    transaction.created_at_unix_ms = 1_710_000_300;
+                    transaction.created_at = ts(1_710_000_300);
                     transaction.description = Some("Most recent credit".to_string());
                     transaction
                 },
@@ -840,7 +841,7 @@ async fn gateway_handles_admin_wallets_refunds_locally_with_trusted_admin_princi
                         None,
                         None,
                     );
-                    refund.created_at_unix_ms = 1_710_000_300;
+                    refund.created_at = ts(1_710_000_300);
                     refund
                 },
                 {
@@ -853,9 +854,9 @@ async fn gateway_handles_admin_wallets_refunds_locally_with_trusted_admin_princi
                         "processing",
                         Some("admin-user-123"),
                         Some("admin-user-123"),
-                        Some(1_710_000_250),
+                        Some(ts(1_710_000_250)),
                     );
-                    refund.created_at_unix_ms = 1_710_000_200;
+                    refund.created_at = ts(1_710_000_200);
                     refund
                 },
                 sample_refund_record(
@@ -867,7 +868,7 @@ async fn gateway_handles_admin_wallets_refunds_locally_with_trusted_admin_princi
                     "succeeded",
                     Some("admin-user-123"),
                     Some("admin-user-123"),
-                    Some(1_710_000_150),
+                    Some(ts(1_710_000_150)),
                 ),
             ]),
     );
@@ -1277,7 +1278,7 @@ async fn gateway_handles_admin_wallets_complete_refund_locally_with_trusted_admi
                 "processing",
                 Some("admin-user-123"),
                 Some("admin-user-123"),
-                Some(1_710_000_500),
+                Some(ts(1_710_000_500)),
             )]),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
@@ -1360,7 +1361,7 @@ async fn gateway_rejects_admin_wallets_fail_processing_refund_with_trusted_admin
                 "processing",
                 Some("admin-user-123"),
                 Some("admin-user-123"),
-                Some(1_710_000_500),
+                Some(ts(1_710_000_500)),
             )]),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
@@ -1417,7 +1418,7 @@ async fn gateway_releases_offline_processing_refund_without_gateway_evidence() {
         "processing",
         Some("admin-user-123"),
         Some("admin-user-123"),
-        Some(1_710_000_500),
+        Some(ts(1_710_000_500)),
     );
     refund.refund_mode = "offline_payout".to_string();
 
@@ -1697,7 +1698,7 @@ async fn referral_refund_approved_gateway_failure_stays_processing_and_retries()
             "processing",
             Some("admin-user-123"),
             Some("admin-user-123"),
-            Some(1_710_000_500),
+            Some(ts(1_710_000_500)),
         )])
         .with_admin_wallet_payment_orders_for_tests([order]);
     let (url, handle) = start_server(build_router_with_state(state.clone())).await;

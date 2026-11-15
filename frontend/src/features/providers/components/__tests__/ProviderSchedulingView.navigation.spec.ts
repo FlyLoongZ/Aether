@@ -49,7 +49,7 @@ const mounted: Array<{ app: App; root: HTMLElement }> = []
 const collapsedStorageKey = 'aether-provider-policy-collapsed'
 const originalScrollIntoView = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollIntoView')
 function group(id: string, overrides: Partial<RoutingGroupRecord> = {}): RoutingGroupRecord {
-  return { id, name: id, enabled: true, is_system_default: false, sort_order: 0, config_json: createEmptyRoutingGroupConfig(), version: 1, created_at: 1, updated_at: 1, ...overrides }
+  return { id, name: id, enabled: true, is_system_default: false, sort_order: 0, config_json: createEmptyRoutingGroupConfig(), version: 1, created_at: '1970-01-01T00:00:01Z', updated_at: '1970-01-01T00:00:01Z', ...overrides }
 }
 async function flush() {
   await nextTick()

@@ -1,6 +1,6 @@
 use super::super::analytics::list_usage_cache_affinity_intervals;
 use crate::handlers::admin::request::{AdminAppState, AdminRequestContext};
-use crate::handlers::admin::shared::{query_param_bool, query_param_value, unix_secs_to_rfc3339};
+use crate::handlers::admin::shared::{query_param_bool, query_param_value};
 use crate::handlers::shared::sample_interval_timeline;
 use crate::GatewayError;
 use aether_admin::observability::usage::{
@@ -8,6 +8,7 @@ use aether_admin::observability::usage::{
     admin_usage_parse_recent_hours, admin_usage_parse_timeline_limit, admin_usage_point_sort_key,
     admin_usage_proportional_limits, ADMIN_USAGE_DATA_UNAVAILABLE_DETAIL,
 };
+use aether_contracts::rfc3339_utc;
 use aether_data_contracts::repository::usage::UsageCacheAffinityIntervalGroupBy;
 use axum::{
     body::Body,
@@ -67,7 +68,7 @@ pub(super) async fn build_admin_usage_cache_affinity_interval_timeline_response(
 
     for row in intervals {
         let mut point = json!({
-            "x": unix_secs_to_rfc3339(row.created_at_unix_secs),
+            "x": rfc3339_utc(row.created_at),
             "y": ((row.interval_minutes * 100.0).round()) / 100.0,
         });
         if !row.model.trim().is_empty() {

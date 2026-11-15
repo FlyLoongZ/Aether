@@ -14,6 +14,14 @@ use aether_data_contracts::repository::provider_catalog::{
     StoredProviderCatalogKey, StoredProviderCatalogProvider,
 };
 use aether_provider_transport::provider_types::provider_type_is_fixed;
+
+/// The instant form of the caller's injected `now`.
+fn now_instant(now_unix_secs: u64) -> chrono::DateTime<chrono::Utc> {
+    i64::try_from(now_unix_secs)
+        .ok()
+        .and_then(|secs| chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0))
+        .unwrap_or_else(chrono::Utc::now)
+}
 use serde_json::json;
 use std::time::{SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
@@ -220,8 +228,8 @@ pub(crate) async fn build_admin_create_provider_key_record(
         "allow_auth_channel_mismatch_formats",
         &api_formats,
     )?;
-    key.created_at_unix_ms = Some(now_unix_secs);
-    key.updated_at_unix_secs = Some(now_unix_secs);
+    key.created_at = Some(now_instant(now_unix_secs));
+    key.updated_at = Some(now_instant(now_unix_secs));
     rotate_codex_credential_generation(&mut key, &provider.provider_type);
     Ok(key)
 }

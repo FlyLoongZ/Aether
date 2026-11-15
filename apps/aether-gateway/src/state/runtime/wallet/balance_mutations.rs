@@ -5,9 +5,9 @@ use aether_data_contracts::repository::wallet::{
 };
 
 use super::admin_wallet_build_order_no;
-#[cfg(test)]
+#[cfg(any(test, feature = "testkit"))]
 pub(crate) use aether_data_contracts::repository::wallet::StoredAdminUserWalletBalanceBatch;
-#[cfg(test)]
+#[cfg(any(test, feature = "testkit"))]
 pub(crate) use std::collections::BTreeMap;
 
 impl AppState {
@@ -15,7 +15,7 @@ impl AppState {
         &self,
         input: PrepareAdminUserWalletBalanceBatchInput,
     ) -> Result<PrepareAdminUserWalletBalanceBatchOutcome, GatewayError> {
-        #[cfg(test)]
+        #[cfg(any(test, feature = "testkit"))]
         if let Some(store) = self.auth_wallet_batch_store_for_tests.as_ref() {
             let mut batches = store.lock().expect("auth wallet batch store should lock");
             let key = (input.admin_user_id.clone(), input.idempotency_key.clone());
@@ -55,7 +55,7 @@ impl AppState {
         idempotency_key: &str,
         request_fingerprint: &str,
     ) -> Result<Option<PrepareAdminUserWalletBalanceBatchOutcome>, GatewayError> {
-        #[cfg(test)]
+        #[cfg(any(test, feature = "testkit"))]
         if let Some(store) = self.auth_wallet_batch_store_for_tests.as_ref() {
             let batches = store.lock().expect("auth wallet batch store should lock");
             return Ok(batches
@@ -83,7 +83,7 @@ impl AppState {
         &self,
         input: AdjustWalletBalanceInBatchInput,
     ) -> Result<AdminUserWalletBalanceBatchUserOutcome, GatewayError> {
-        #[cfg(test)]
+        #[cfg(any(test, feature = "testkit"))]
         if let Some(store) = self.auth_wallet_batch_store_for_tests.as_ref() {
             let _operation = self.auth_wallet_batch_operation_lock_for_tests.lock().await;
             let key = (input.admin_user_id.clone(), input.idempotency_key.clone());
@@ -148,7 +148,7 @@ impl AppState {
         user_id: &str,
         reason: &str,
     ) -> Result<AdminUserWalletBalanceBatchUserOutcome, GatewayError> {
-        #[cfg(test)]
+        #[cfg(any(test, feature = "testkit"))]
         if self
             .auth_wallet_batch_failure_record_error_for_tests
             .as_deref()
@@ -159,7 +159,7 @@ impl AppState {
             ));
         }
 
-        #[cfg(test)]
+        #[cfg(any(test, feature = "testkit"))]
         if let Some(store) = self.auth_wallet_batch_store_for_tests.as_ref() {
             let _operation = self.auth_wallet_batch_operation_lock_for_tests.lock().await;
             let key = (admin_user_id.to_string(), idempotency_key.to_string());
@@ -210,7 +210,7 @@ impl AppState {
         )>,
         GatewayError,
     > {
-        #[cfg(test)]
+        #[cfg(any(test, feature = "testkit"))]
         if self.auth_wallet_adjustment_error_for_tests.as_deref() == Some(wallet_id) {
             return Err(GatewayError::Internal(
                 "injected test wallet adjustment failure".to_string(),
@@ -274,7 +274,7 @@ impl AppState {
             wallet.balance = after_recharge;
             wallet.gift_balance = after_gift;
             wallet.total_adjusted += amount_usd;
-            wallet.updated_at_unix_secs = chrono::Utc::now().timestamp().max(0) as u64;
+            wallet.updated_at = chrono::Utc::now();
 
             let transaction = AdminWalletTransactionRecord {
                 id: uuid::Uuid::new_v4().to_string(),
@@ -297,7 +297,7 @@ impl AppState {
                         .unwrap_or("管理员调账")
                         .to_string(),
                 ),
-                created_at_unix_ms: chrono::Utc::now().timestamp().max(0) as u64,
+                created_at: chrono::Utc::now(),
             };
             let updated_wallet = wallet.clone();
             drop(guard);
@@ -348,9 +348,8 @@ impl AppState {
             };
             wallet.balance += amount_usd;
             wallet.total_recharged += amount_usd;
-            wallet.updated_at_unix_secs = chrono::Utc::now().timestamp().max(0) as u64;
+            wallet.updated_at = chrono::Utc::now();
             let now = chrono::Utc::now();
-            let created_at = now.timestamp().max(0) as u64;
             let order = AdminWalletPaymentOrderRecord {
                 id: uuid::Uuid::new_v4().to_string(),
                 order_no: admin_wallet_build_order_no(now),
@@ -370,10 +369,10 @@ impl AppState {
                     "operator_id": operator_id,
                     "description": description,
                 })),
-                created_at_unix_ms: created_at,
-                paid_at_unix_secs: Some(created_at),
-                credited_at_unix_secs: Some(created_at),
-                expires_at_unix_secs: None,
+                created_at: now,
+                paid_at: Some(now),
+                credited_at: Some(now),
+                expires_at: None,
             };
             let updated_wallet = wallet.clone();
             drop(guard);
@@ -418,7 +417,7 @@ fn stored_wallet_transaction_to_gateway(
         link_id: transaction.link_id,
         operator_id: transaction.operator_id,
         description: transaction.description,
-        created_at_unix_ms: transaction.created_at_unix_ms.unwrap_or_default(),
+        created_at: transaction.created_at.unwrap_or_default(),
     }
 }
 
@@ -440,9 +439,9 @@ fn stored_admin_payment_order_to_gateway(
         gateway_order_id: order.gateway_order_id,
         status: order.status,
         gateway_response: order.gateway_response,
-        created_at_unix_ms: order.created_at_unix_ms,
-        paid_at_unix_secs: order.paid_at_unix_secs,
-        credited_at_unix_secs: order.credited_at_unix_secs,
-        expires_at_unix_secs: order.expires_at_unix_secs,
+        created_at: order.created_at,
+        paid_at: order.paid_at,
+        credited_at: order.credited_at,
+        expires_at: order.expires_at,
     }
 }

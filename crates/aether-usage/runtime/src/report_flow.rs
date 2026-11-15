@@ -9,7 +9,9 @@
 
 use aether_contracts::{ContractError, ExecutionError};
 use aether_data_contracts::repository::candidates::RequestCandidateStatus;
-use aether_scheduler_core::{execution_error_details, SchedulerRequestCandidateStatusUpdate};
+use aether_scheduler_core::{
+    execution_error_details, request_candidate_instant, SchedulerRequestCandidateStatusUpdate,
+};
 use tracing::{debug, warn};
 
 use crate::event::now_ms;
@@ -321,8 +323,8 @@ async fn handle_local_sync_report(
             error_type,
             error_message,
             latency_ms,
-            started_at_unix_ms: None,
-            finished_at_unix_ms: Some(terminal_unix_ms),
+            started_at: None,
+            finished_at: Some(request_candidate_instant(terminal_unix_ms)),
         },
     )
     .await?;
@@ -373,8 +375,8 @@ async fn handle_local_stream_report(
                     })
             }),
             latency_ms,
-            started_at_unix_ms: None,
-            finished_at_unix_ms: Some(terminal_unix_ms),
+            started_at: None,
+            finished_at: Some(request_candidate_instant(terminal_unix_ms)),
         },
     )
     .await?;

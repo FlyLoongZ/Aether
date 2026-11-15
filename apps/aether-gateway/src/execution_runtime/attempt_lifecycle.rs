@@ -35,7 +35,7 @@ use std::time::Duration;
 use aether_contracts::{ExecutionPlan, ExecutionStreamTerminalSummary, ExecutionTelemetry};
 use aether_data_contracts::repository::candidates::RequestCandidateStatus;
 use aether_data_contracts::repository::usage::UsageBodyCaptureState;
-use aether_scheduler_core::SchedulerRequestCandidateStatusUpdate;
+use aether_scheduler_core::{request_candidate_instant, SchedulerRequestCandidateStatusUpdate};
 use aether_usage_runtime::{
     build_lifecycle_usage_seed, build_stream_terminal_usage_payload_seed,
     build_terminal_usage_context_seed, stream_report_represents_failure,
@@ -538,8 +538,8 @@ impl ExecutionAttemptLifecycle {
                 error_type: None,
                 error_message: None,
                 latency_ms: None,
-                started_at_unix_ms: Some(candidate_started_at_unix_ms),
-                finished_at_unix_ms: None,
+                started_at: Some(request_candidate_instant(candidate_started_at_unix_ms)),
+                finished_at: None,
             },
         )
         .await;
@@ -612,8 +612,10 @@ impl ExecutionAttemptLifecycle {
                         error_type: None,
                         error_message: None,
                         latency_ms: None,
-                        started_at_unix_ms: Some(self.candidate_started_at_unix_ms),
-                        finished_at_unix_ms: None,
+                        started_at: Some(request_candidate_instant(
+                            self.candidate_started_at_unix_ms,
+                        )),
+                        finished_at: None,
                     },
                 ),
             )
@@ -726,8 +728,8 @@ impl ExecutionAttemptLifecycle {
                 .telemetry
                 .as_ref()
                 .and_then(|value| value.elapsed_ms),
-            started_at_unix_ms: Some(self.candidate_started_at_unix_ms),
-            finished_at_unix_ms: Some(current_unix_ms()),
+            started_at: Some(request_candidate_instant(self.candidate_started_at_unix_ms)),
+            finished_at: Some(request_candidate_instant(current_unix_ms())),
         };
         self.stage_guard
             .await_detachable_stage(self.trace_id.as_str(), "candidate_terminal", async move {

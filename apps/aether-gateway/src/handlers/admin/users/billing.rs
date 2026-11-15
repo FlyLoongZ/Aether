@@ -1,11 +1,9 @@
 use super::{build_admin_users_bad_request_response, build_admin_users_data_unavailable_response};
 use crate::handlers::admin::billing::admin_payment_gateway_response_projection;
 use crate::handlers::admin::request::{AdminAppState, AdminRequestContext};
-use crate::handlers::admin::shared::{
-    attach_admin_audit_response, query_param_value, unix_secs_to_rfc3339,
-};
-use crate::handlers::shared::unix_ms_to_rfc3339;
+use crate::handlers::admin::shared::{attach_admin_audit_response, query_param_value};
 use crate::GatewayError;
+use aether_contracts::{rfc3339_utc, rfc3339_utc_opt};
 use aether_data_contracts::repository::billing::{BillingPlanRecord, UserPlanEntitlementRecord};
 use axum::{
     body::{Body, Bytes},
@@ -96,8 +94,8 @@ fn billing_plan_payload(record: &BillingPlanRecord) -> serde_json::Value {
         "max_active_per_user": record.max_active_per_user,
         "purchase_limit_scope": record.purchase_limit_scope,
         "entitlements": record.entitlements_json,
-        "created_at": record.created_at_unix_secs,
-        "updated_at": record.updated_at_unix_secs,
+        "created_at": rfc3339_utc(record.created_at),
+        "updated_at": rfc3339_utc(record.updated_at),
     })
 }
 
@@ -145,17 +143,17 @@ fn admin_payment_order_payload(record: &crate::AdminWalletPaymentOrderRecord) ->
         "has_gateway_response": record.gateway_response.is_some(),
         "status": record.status,
         "order_kind": "plan_purchase",
-        "created_at": unix_ms_to_rfc3339(record.created_at_unix_ms),
-        "paid_at": record.paid_at_unix_secs.and_then(unix_secs_to_rfc3339),
-        "credited_at": record.credited_at_unix_secs.and_then(unix_secs_to_rfc3339),
-        "expires_at": record.expires_at_unix_secs.and_then(unix_secs_to_rfc3339),
+        "created_at": rfc3339_utc(record.created_at),
+        "paid_at": rfc3339_utc_opt(record.paid_at),
+        "credited_at": rfc3339_utc_opt(record.credited_at),
+        "expires_at": rfc3339_utc_opt(record.expires_at),
     })
 }
 
 fn entitlement_payload(
     record: &UserPlanEntitlementRecord,
     plan: Option<&BillingPlanRecord>,
-    now_unix_secs: u64,
+    now: chrono::DateTime<Utc>,
 ) -> serde_json::Value {
     json!({
         "id": record.id,
@@ -163,16 +161,16 @@ fn entitlement_payload(
         "plan_id": record.plan_id,
         "payment_order_id": record.payment_order_id,
         "status": record.status,
-        "starts_at": unix_secs_to_rfc3339(record.starts_at_unix_secs),
-        "expires_at": unix_secs_to_rfc3339(record.expires_at_unix_secs),
+        "starts_at": rfc3339_utc(record.starts_at),
+        "expires_at": rfc3339_utc(record.expires_at),
         "entitlements": record.entitlements_snapshot,
         "active": record.status == "active"
-            && record.starts_at_unix_secs <= now_unix_secs
-            && record.expires_at_unix_secs > now_unix_secs,
+            && record.starts_at <= now
+            && record.expires_at > now,
         "plan_title": plan.map(|plan| plan.title.clone()),
         "plan": plan.map(billing_plan_payload),
-        "created_at": unix_secs_to_rfc3339(record.created_at_unix_secs),
-        "updated_at": unix_secs_to_rfc3339(record.updated_at_unix_secs),
+        "created_at": rfc3339_utc(record.created_at),
+        "updated_at": rfc3339_utc(record.updated_at),
     })
 }
 
@@ -197,7 +195,7 @@ async fn load_admin_user_entitlements_payload(
         .into_iter()
         .map(|plan| (plan.id.clone(), plan))
         .collect::<BTreeMap<_, _>>();
-    let now = Utc::now().timestamp().max(0) as u64;
+    let now = Utc::now();
     let items = entitlements
         .iter()
         .map(|record| entitlement_payload(record, plans.get(&record.plan_id), now))
@@ -343,7 +341,7 @@ pub(in super::super) async fn build_admin_grant_user_billing_plan_response(
         "source": "admin_grant",
         "operator_id": operator_id.as_deref(),
         "reason": reason,
-        "granted_at": now.to_rfc3339(),
+        "granted_at": rfc3339_utc(now),
     });
     let outcome = match state
         .app()
@@ -366,8 +364,7 @@ pub(in super::super) async fn build_admin_grant_user_billing_plan_response(
                 order_no: order_no.clone(),
                 product_id: plan.id.clone(),
                 product_snapshot: billing_plan_snapshot(&plan),
-                expires_at_unix_secs: (now + chrono::Duration::minutes(30)).timestamp().max(0)
-                    as u64,
+                expires_at: now + chrono::Duration::minutes(30),
             },
         )
         .await?

@@ -4,6 +4,11 @@ use aether_data_contracts::repository::routing_profiles::{
 };
 use aether_data_memory::routing_profiles::InMemoryRoutingGroupRepository;
 
+fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0)
+        .expect("test fixture epoch seconds should be a valid instant")
+}
+
 #[tokio::test]
 async fn users_me_routing_groups_requires_auth_and_exposes_only_public_enabled_summaries() {
     let repository = Arc::new(InMemoryRoutingGroupRepository::default());
@@ -41,9 +46,8 @@ async fn users_me_routing_groups_requires_auth_and_exposes_only_public_enabled_s
                 sort_order: 0,
                 config_json: config,
                 version: 1,
-                created_at: 1,
-                updated_at: 1,
-                published_at: None,
+                created_at: ts(1),
+                updated_at: ts(1),
             })
             .await
             .unwrap();

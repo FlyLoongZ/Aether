@@ -31,24 +31,8 @@ impl SqlxGeminiFileMappingRepository {
             display_name: row.try_get("display_name").ok().flatten(),
             mime_type: row.try_get("mime_type").ok().flatten(),
             source_hash: row.try_get("source_hash").ok().flatten(),
-            created_at_unix_ms: u64::try_from(
-                row.try_get::<i64, _>("created_at_unix_ms")
-                    .map_postgres_err()?,
-            )
-            .map_err(|_| {
-                DataLayerError::UnexpectedValue(
-                    "gemini_file_mappings.created_at is invalid".to_string(),
-                )
-            })?,
-            expires_at_unix_secs: u64::try_from(
-                row.try_get::<i64, _>("expires_at_unix_secs")
-                    .map_postgres_err()?,
-            )
-            .map_err(|_| {
-                DataLayerError::UnexpectedValue(
-                    "gemini_file_mappings.expires_at is invalid".to_string(),
-                )
-            })?,
+            created_at: row.try_get("created_at").map_postgres_err()?,
+            expires_at: row.try_get("expires_at").map_postgres_err()?,
         })
     }
 }
@@ -69,8 +53,8 @@ SELECT
   display_name,
   mime_type,
   source_hash,
-  EXTRACT(EPOCH FROM created_at)::bigint AS created_at_unix_ms,
-  EXTRACT(EPOCH FROM expires_at)::bigint AS expires_at_unix_secs
+  created_at,
+  expires_at
 FROM gemini_file_mappings
 WHERE file_name = $1
 "#,
@@ -102,8 +86,8 @@ SELECT
   display_name,
   mime_type,
   source_hash,
-  EXTRACT(EPOCH FROM created_at)::bigint AS created_at_unix_ms,
-  EXTRACT(EPOCH FROM expires_at)::bigint AS expires_at_unix_secs
+  created_at,
+  expires_at
 FROM gemini_file_mappings
 WHERE file_name = $1
   AND user_id = $2
@@ -137,8 +121,8 @@ SELECT
   display_name,
   mime_type,
   source_hash,
-  EXTRACT(EPOCH FROM created_at)::bigint AS created_at_unix_ms,
-  EXTRACT(EPOCH FROM expires_at)::bigint AS expires_at_unix_secs
+  created_at,
+  expires_at
 FROM gemini_file_mappings
 WHERE file_name = $1
   AND key_id = $2
@@ -257,7 +241,7 @@ INSERT INTO gemini_file_mappings (
   created_at,
   expires_at
 )
-VALUES ($1,$2,$3,$4,$5,$6,$7,NOW(),TO_TIMESTAMP($8::double precision))
+VALUES ($1,$2,$3,$4,$5,$6,$7,NOW(),$8)
 ON CONFLICT (file_name)
 DO UPDATE
 SET
@@ -275,8 +259,8 @@ RETURNING
   display_name,
   mime_type,
   source_hash,
-  EXTRACT(EPOCH FROM created_at)::bigint AS created_at_unix_ms,
-  EXTRACT(EPOCH FROM expires_at)::bigint AS expires_at_unix_secs
+  created_at,
+  expires_at
 "#,
         )
         .bind(record.id.clone())
@@ -286,7 +270,7 @@ RETURNING
         .bind(record.display_name.clone())
         .bind(record.mime_type.clone())
         .bind(record.source_hash.clone())
-        .bind(record.expires_at_unix_secs as f64)
+        .bind(record.expires_at)
         .fetch_one(&self.pool)
         .await
         .map_postgres_err()?;
@@ -312,7 +296,7 @@ INSERT INTO gemini_file_mappings (
   created_at,
   expires_at
 )
-VALUES ($1,$2,$3,$4,$5,$6,$7,NOW(),TO_TIMESTAMP($8::double precision))
+VALUES ($1,$2,$3,$4,$5,$6,$7,NOW(),$8)
 ON CONFLICT (file_name)
 DO UPDATE
 SET
@@ -330,8 +314,8 @@ RETURNING
   display_name,
   mime_type,
   source_hash,
-  EXTRACT(EPOCH FROM created_at)::bigint AS created_at_unix_ms,
-  EXTRACT(EPOCH FROM expires_at)::bigint AS expires_at_unix_secs
+  created_at,
+  expires_at
 "#,
         )
         .bind(record.id)
@@ -341,7 +325,7 @@ RETURNING
         .bind(record.display_name)
         .bind(record.mime_type)
         .bind(record.source_hash)
-        .bind(record.expires_at_unix_secs as f64)
+        .bind(record.expires_at)
         .fetch_optional(&self.pool)
         .await
         .map_postgres_err()?;
@@ -422,8 +406,8 @@ RETURNING
   display_name,
   mime_type,
   source_hash,
-  EXTRACT(EPOCH FROM created_at)::bigint AS created_at_unix_ms,
-  EXTRACT(EPOCH FROM expires_at)::bigint AS expires_at_unix_secs
+  created_at,
+  expires_at
 "#,
         )
         .bind(mapping_id)
@@ -472,8 +456,8 @@ SELECT
   display_name,
   mime_type,
   source_hash,
-  EXTRACT(EPOCH FROM created_at)::bigint AS created_at_unix_ms,
-  EXTRACT(EPOCH FROM expires_at)::bigint AS expires_at_unix_secs
+  created_at,
+  expires_at
 FROM gemini_file_mappings
 "#,
     );

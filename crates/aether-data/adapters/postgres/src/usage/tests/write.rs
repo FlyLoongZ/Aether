@@ -1,5 +1,9 @@
 use super::*;
 
+fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
+}
+
 #[tokio::test]
 async fn pending_batch_is_opt_in_and_rejects_non_pending_before_connecting() {
     let repository = lazy_usage_repository();
@@ -100,9 +104,9 @@ async fn validates_upsert_before_hitting_database() {
             execution_path: None,
             local_execution_runtime_miss_reason: None,
             request_metadata: None,
-            finalized_at_unix_secs: None,
-            created_at_unix_ms: Some(100),
-            updated_at_unix_secs: 101,
+            finalized_at: None,
+            created_at: Some(ts(100)),
+            updated_at: ts(101),
         })
         .await;
 
@@ -152,8 +156,8 @@ fn stale_pending_cleanup_index_matches_the_batch_filter_and_order() {
 #[test]
 fn usage_sql_insert_values_aligns_request_metadata_and_timestamps() {
     let sql = normalize_newlines(super::super::UPSERT_SQL);
-    assert!(sql.contains("\n  $29::jsonb,\n  COALESCE(TO_TIMESTAMP($30::double precision)"));
-    assert!(sql.contains("NULLIF($31::bigint, 0)"));
+    assert!(sql.contains("\n  $29::jsonb,\n  COALESCE($30, NOW()),"));
+    assert!(sql.contains("NULLIF($31, TO_TIMESTAMP(0))"));
 }
 
 #[test]
@@ -345,10 +349,8 @@ fn usage_sql_does_not_allow_streaming_to_regress_back_to_pending() {
 #[test]
 fn first_byte_upsert_sql_is_single_row_guarded_and_preserves_existing_metadata() {
     let sql = normalize_newlines(super::super::UPSERT_FIRST_BYTE_SQL);
-    let revision_guard = r#"AND EXCLUDED.updated_at_unix_secs >= COALESCE(
-    NULLIF("usage".updated_at_unix_secs, 0),
-    CAST(EXTRACT(EPOCH FROM "usage".created_at) AS BIGINT)
-  )"#;
+    let revision_guard =
+        r#"AND EXCLUDED.updated_at >= COALESCE("usage".updated_at, "usage".created_at)"#;
     assert_eq!(sql.matches("INSERT INTO").count(), 1);
     assert!(!sql.contains("usage_http_audits"));
     assert!(!sql.contains("usage_routing_snapshots"));
@@ -472,11 +474,11 @@ fn first_byte_batch_partition_preserves_duplicate_input_order_and_fields() {
 
 #[test]
 fn first_byte_provider_counter_transitions_cover_key_changes_and_same_key_noops() {
-    let usage = |request_id: &str, key_id: Option<&str>, created_at_unix_secs: u64| {
+    let usage = |request_id: &str, key_id: Option<&str>, created_at: i64| {
         super::super::InsertedPendingUsage {
             request_id: request_id.to_string(),
             provider_api_key_id: key_id.map(ToOwned::to_owned),
-            created_at_unix_secs,
+            created_at: ts(created_at),
         }
     };
 
@@ -485,8 +487,8 @@ fn first_byte_provider_counter_transitions_cover_key_changes_and_same_key_noops(
     assert_eq!(missing.len(), 1);
     assert_eq!(missing[0].key_id, "key-new");
     assert_eq!(missing[0].delta.request_count, 1);
-    assert_eq!(missing[0].delta.candidate_last_used_at_unix_secs, Some(10));
-    assert_eq!(missing[0].delta.usage_created_at_unix_secs, Some(10));
+    assert_eq!(missing[0].delta.candidate_last_used_at, Some(ts(10)));
+    assert_eq!(missing[0].delta.usage_created_at, Some(ts(10)));
 
     let no_key_before = usage("req-no-key", None, 11);
     let no_key_after = usage("req-no-key", Some("key-added"), 11);
@@ -507,10 +509,10 @@ fn first_byte_provider_counter_transitions_cover_key_changes_and_same_key_noops(
     assert_eq!(changed.len(), 2);
     assert_eq!(changed[0].key_id, "key-a");
     assert_eq!(changed[0].delta.request_count, -1);
-    assert_eq!(changed[0].delta.removed_last_used_at_unix_secs, Some(12));
+    assert_eq!(changed[0].delta.removed_last_used_at, Some(ts(12)));
     assert_eq!(changed[1].key_id, "key-b");
     assert_eq!(changed[1].delta.request_count, 1);
-    assert_eq!(changed[1].delta.candidate_last_used_at_unix_secs, Some(12));
+    assert_eq!(changed[1].delta.candidate_last_used_at, Some(ts(12)));
 
     let same_before = usage("req-same", Some("key-same"), 13);
     let same_after = usage("req-same", Some("key-same"), 13);
@@ -528,7 +530,7 @@ fn first_byte_provider_counter_transitions_cover_key_changes_and_same_key_noops(
     assert_eq!(newer.len(), 1);
     assert_eq!(newer[0].key_id, "key-same");
     assert_eq!(newer[0].delta.request_count, 0);
-    assert_eq!(newer[0].delta.candidate_last_used_at_unix_secs, Some(14));
+    assert_eq!(newer[0].delta.candidate_last_used_at, Some(ts(14)));
 }
 
 #[test]
@@ -547,11 +549,11 @@ fn first_byte_provider_counter_batch_prepares_all_columns_before_query_building(
         total_tokens_delta: 7,
         total_cost_usd_delta: f64::NAN,
         total_response_time_ms_delta: 8,
-        last_used_at_unix_secs: Some(9),
+        last_used_at: Some(ts(9)),
         last_used_ip: Some("  127.0.0.1  "),
-        candidate_last_used_at_unix_secs: Some(10),
-        removed_last_used_at_unix_secs: Some(11),
-        usage_created_at_unix_secs: Some(12),
+        candidate_last_used_at: Some(ts(10)),
+        removed_last_used_at: Some(ts(11)),
+        usage_created_at: Some(ts(12)),
     };
     let prepared = super::super::prepare_usage_counter_delta_insert(input)
         .expect("counter row should prepare")
@@ -570,11 +572,11 @@ fn first_byte_provider_counter_batch_prepares_all_columns_before_query_building(
     assert_eq!(prepared.total_tokens_delta, 7);
     assert_eq!(prepared.total_cost_usd_delta, 0.0);
     assert_eq!(prepared.total_response_time_ms_delta, 8);
-    assert_eq!(prepared.last_used_at_unix_secs, Some(9));
+    assert_eq!(prepared.last_used_at, Some(ts(9)));
     assert_eq!(prepared.last_used_ip.as_deref(), Some("127.0.0.1"));
-    assert_eq!(prepared.candidate_last_used_at_unix_secs, Some(10));
-    assert_eq!(prepared.removed_last_used_at_unix_secs, Some(11));
-    assert_eq!(prepared.usage_created_at_unix_secs, Some(12));
+    assert_eq!(prepared.candidate_last_used_at, Some(ts(10)));
+    assert_eq!(prepared.removed_last_used_at, Some(ts(11)));
+    assert_eq!(prepared.usage_created_at, Some(ts(12)));
     const { assert!(super::super::USAGE_COUNTER_DELTA_INSERT_BATCH_SIZE >= 1_024) };
     assert!(
         super::super::USAGE_COUNTER_DELTA_INSERT_BATCH_SIZE
@@ -587,8 +589,12 @@ fn first_byte_provider_counter_batch_prepares_all_columns_before_query_building(
             > u16::MAX as usize
     );
 
-    let out_of_range = super::super::UsageCounterDeltaInsert {
-        request_id: "req-counter-out-of-range",
+    // Typing the instant columns as `DateTime<Utc>` removed the old "candidate timestamp is
+    // out of the `i64` range" rejection entirely: the value cannot be out of range any more.
+    // What remains is the blank-identity skip, which must yield no prepared row rather than an
+    // error.
+    let blank_identity = super::super::UsageCounterDeltaInsert {
+        request_id: "  ",
         kind: "provider_api_key",
         target_id: "key-counter-out-of-range",
         target_node_generation: None,
@@ -601,13 +607,17 @@ fn first_byte_provider_counter_batch_prepares_all_columns_before_query_building(
         total_tokens_delta: 0,
         total_cost_usd_delta: 0.0,
         total_response_time_ms_delta: 0,
-        last_used_at_unix_secs: None,
+        last_used_at: None,
         last_used_ip: None,
-        candidate_last_used_at_unix_secs: Some(u64::MAX),
-        removed_last_used_at_unix_secs: None,
-        usage_created_at_unix_secs: None,
+        candidate_last_used_at: Some(ts(1)),
+        removed_last_used_at: None,
+        usage_created_at: None,
     };
-    assert!(super::super::prepare_usage_counter_delta_insert(out_of_range).is_err());
+    assert!(
+        super::super::prepare_usage_counter_delta_insert(blank_identity)
+            .expect("blank identity is a skip, not an error")
+            .is_none()
+    );
 }
 
 #[test]

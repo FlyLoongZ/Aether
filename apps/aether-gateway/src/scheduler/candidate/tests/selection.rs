@@ -19,6 +19,7 @@ use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
 use aether_data_memory::quota::InMemoryProviderQuotaRepository;
 use aether_data_memory::routing_profiles::InMemoryRoutingGroupRepository;
 use aether_scheduler_core::{ClientSessionAffinity, SchedulerMinimalCandidateSelectionCandidate};
+use chrono::{DateTime, Utc};
 use serde_json::json;
 
 use crate::cache::SchedulerAffinityTarget;
@@ -34,10 +35,20 @@ use super::super::selection::{
     collect_selectable_candidates_with_skip_reasons as collect_selectable_candidates_with_skip_reasons_impl,
     is_exact_all_skipped_by_auth_limit, select_minimal_candidate as select_candidate_impl,
 };
+
 use super::support::{
     sample_auth_snapshot, sample_key, sample_provider, sample_row,
     sample_row_without_model_mappings,
 };
+
+/// These fixtures spell request-candidate instants as epoch milliseconds.
+fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
+}
+
+fn ts_ms(ms: i64) -> DateTime<Utc> {
+    DateTime::<Utc>::from_timestamp_millis(ms).expect("test instant should be representable")
+}
 
 async fn state_with_routing_default_policy(
     data_state: GatewayDataState,
@@ -54,9 +65,8 @@ async fn state_with_routing_default_policy(
             sort_order: 0,
             config_json: json!({"default_policy": default_policy}),
             version: 1,
-            created_at: 1,
-            updated_at: 1,
-            published_at: None,
+            created_at: ts(1),
+            updated_at: ts(1),
         })
         .await
         .expect("routing strategy should be created");
@@ -226,8 +236,8 @@ fn active_provider_key_candidate(
         None,
         None,
         None,
-        95_000,
-        Some(95_000),
+        ts_ms(95_000),
+        Some(ts_ms(95_000)),
         None,
     )
     .expect("candidate should build")
@@ -849,7 +859,7 @@ async fn selects_next_candidate_when_first_provider_quota_is_exhausted() {
             Some(10.0),
             10.0,
             Some(30),
-            Some(1_000),
+            Some(ts(1_000)),
             None,
             true,
         )
@@ -939,9 +949,9 @@ async fn cooled_down_when_recent_failures_are_recorded_for_same_key() {
             None,
             None,
             None,
-            95_000,
-            Some(95_000),
-            Some(95_000),
+            ts_ms(95_000),
+            Some(ts_ms(95_000)),
+            Some(ts_ms(95_000)),
         )
         .expect("candidate should build"),
         StoredRequestCandidate::new(
@@ -966,9 +976,9 @@ async fn cooled_down_when_recent_failures_are_recorded_for_same_key() {
             None,
             None,
             None,
-            98_000,
-            Some(98_000),
-            Some(98_000),
+            ts_ms(98_000),
+            Some(ts_ms(98_000)),
+            Some(ts_ms(98_000)),
         )
         .expect("candidate should build"),
     ]));
@@ -1052,8 +1062,8 @@ async fn selects_next_candidate_when_first_provider_concurrent_limit_is_reached(
             None,
             None,
             None,
-            95_000,
-            Some(95_000),
+            ts_ms(95_000),
+            Some(ts_ms(95_000)),
             None,
         )
         .expect("candidate should build"),
@@ -1408,8 +1418,8 @@ async fn returns_none_when_auth_api_key_concurrent_limit_is_reached() {
             None,
             None,
             None,
-            95_000,
-            Some(95_000),
+            ts_ms(95_000),
+            Some(ts_ms(95_000)),
             None,
         )
         .expect("candidate should build"),
@@ -1516,9 +1526,9 @@ async fn selects_next_candidate_when_first_provider_key_rpm_slots_are_reserved_f
             Some(9),
             None,
             None,
-            95_000,
-            Some(95_000),
-            Some(96_000),
+            ts_ms(95_000),
+            Some(ts_ms(95_000)),
+            Some(ts_ms(96_000)),
         )
         .expect("candidate should build"),
     ]));
@@ -1872,8 +1882,8 @@ async fn keeps_refresh_failed_oauth_candidate_selectable_before_local_auth_resol
             {
                 let mut key = sample_key("key-codex", "provider-codex", Some(10));
                 key.auth_type = "oauth".to_string();
-                key.expires_at_unix_secs = Some(1_710_000_200);
-                key.oauth_invalid_at_unix_secs = Some(1_710_000_000);
+                key.expires_at = Some(ts(1_710_000_200));
+                key.oauth_invalid_at = Some(ts(1_710_000_000));
                 key.oauth_invalid_reason = Some(
                     "[REFRESH_FAILED] Token 续期失败 (401): refresh_token 已被使用并轮换，请重新登录授权"
                         .to_string(),
@@ -1939,8 +1949,8 @@ async fn skips_refresh_failed_oauth_candidate_after_access_token_expiry() {
         vec![{
             let mut key = sample_key("key-codex", "provider-codex", Some(10));
             key.auth_type = "oauth".to_string();
-            key.expires_at_unix_secs = Some(1_710_000_000);
-            key.oauth_invalid_at_unix_secs = Some(1_710_000_000);
+            key.expires_at = Some(ts(1_710_000_000));
+            key.oauth_invalid_at = Some(ts(1_710_000_000));
             key.oauth_invalid_reason = Some(
                 "[REFRESH_FAILED] Token 续期失败 (401): refresh_token 已被使用并轮换，请重新登录授权"
                     .to_string(),
@@ -2004,8 +2014,8 @@ async fn skips_oauth_candidate_with_account_block_even_when_refresh_failed_is_pr
         vec![{
             let mut key = sample_key("key-codex", "provider-codex", Some(10));
             key.auth_type = "oauth".to_string();
-            key.expires_at_unix_secs = Some(1_710_000_200);
-            key.oauth_invalid_at_unix_secs = Some(1_710_000_000);
+            key.expires_at = Some(ts(1_710_000_200));
+            key.oauth_invalid_at = Some(ts(1_710_000_000));
             key.oauth_invalid_reason = Some(
                 "[REFRESH_FAILED] Token 续期失败 (401): refresh_token 已被使用并轮换，请重新登录授权\n[ACCOUNT_BLOCK] account has been deactivated"
                     .to_string(),
@@ -2068,7 +2078,7 @@ async fn keeps_request_failed_oauth_candidate_selectable() {
         vec![{
             let mut key = sample_key("key-codex", "provider-codex", Some(10));
             key.auth_type = "oauth".to_string();
-            key.oauth_invalid_at_unix_secs = Some(1_710_000_000);
+            key.oauth_invalid_at = Some(ts(1_710_000_000));
             key.oauth_invalid_reason = Some("[REQUEST_FAILED] 账号状态检查失败".to_string());
             key
         }],
@@ -2127,7 +2137,7 @@ async fn keeps_codex_candidate_selectable_when_oauth_token_is_expired() {
         vec![{
             let mut key = sample_key("key-codex", "provider-codex", Some(10));
             key.auth_type = "oauth".to_string();
-            key.oauth_invalid_at_unix_secs = Some(1_710_000_000);
+            key.oauth_invalid_at = Some(ts(1_710_000_000));
             key.oauth_invalid_reason = Some("[OAUTH_EXPIRED] session expired".to_string());
             key
         }],
@@ -2187,7 +2197,7 @@ async fn keeps_refreshable_kiro_candidate_selectable_with_runtime_oauth_invalid_
             let mut key = sample_key("key-kiro", "provider-kiro", Some(10));
             key.auth_type = "oauth".to_string();
             key.encrypted_auth_config = Some(sealed_kiro_auth_config());
-            key.oauth_invalid_at_unix_secs = Some(1_710_000_000);
+            key.oauth_invalid_at = Some(ts(1_710_000_000));
             key.oauth_invalid_reason = Some("Kiro Token 无效或已过期".to_string());
             key
         }],
@@ -2248,7 +2258,7 @@ async fn keeps_refreshable_kiro_candidate_selectable_when_oauth_token_expired() 
             let mut key = sample_key("key-kiro", "provider-kiro", Some(10));
             key.auth_type = "oauth".to_string();
             key.encrypted_auth_config = Some(sealed_kiro_auth_config());
-            key.expires_at_unix_secs = Some(1_710_000_000);
+            key.expires_at = Some(ts(1_710_000_000));
             key
         }],
     ));
@@ -2308,8 +2318,8 @@ async fn keeps_kiro_candidate_selectable_after_refresh_token_failure_until_acces
             let mut key = sample_key("key-kiro", "provider-kiro", Some(10));
             key.auth_type = "oauth".to_string();
             key.encrypted_auth_config = Some(sealed_kiro_auth_config());
-            key.expires_at_unix_secs = Some(1_710_000_200);
-            key.oauth_invalid_at_unix_secs = Some(1_710_000_000);
+            key.expires_at = Some(ts(1_710_000_200));
+            key.oauth_invalid_at = Some(ts(1_710_000_000));
             key.oauth_invalid_reason = Some(
                 "[REFRESH_FAILED] Token 续期失败 (401): refresh_token 无效、已过期或已撤销，请重新登录授权"
                     .to_string(),
@@ -2373,8 +2383,8 @@ async fn skips_kiro_candidate_after_refresh_token_failure_and_access_token_expir
             let mut key = sample_key("key-kiro", "provider-kiro", Some(10));
             key.auth_type = "oauth".to_string();
             key.encrypted_auth_config = Some(sealed_kiro_auth_config());
-            key.expires_at_unix_secs = Some(1_710_000_000);
-            key.oauth_invalid_at_unix_secs = Some(1_710_000_000);
+            key.expires_at = Some(ts(1_710_000_000));
+            key.oauth_invalid_at = Some(ts(1_710_000_000));
             key.oauth_invalid_reason = Some(
                 "[REFRESH_FAILED] Token 续期失败 (401): refresh_token 无效、已过期或已撤销，请重新登录授权"
                     .to_string(),
@@ -2439,7 +2449,7 @@ async fn skips_refreshable_kiro_candidate_when_oauth_marker_is_account_block() {
             let mut key = sample_key("key-kiro", "provider-kiro", Some(10));
             key.auth_type = "oauth".to_string();
             key.encrypted_auth_config = Some(sealed_kiro_auth_config());
-            key.oauth_invalid_at_unix_secs = Some(1_710_000_000);
+            key.oauth_invalid_at = Some(ts(1_710_000_000));
             key.oauth_invalid_reason = Some("账户已封禁: account banned".to_string());
             key
         }],

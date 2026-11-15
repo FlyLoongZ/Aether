@@ -1,0 +1,27 @@
+# Ratchet allowlist for `*_unix_ms` SQL projections that still select seconds.
+#
+# PostgreSQL's `EXTRACT(EPOCH FROM ts)` returns *seconds*. A projection annotated
+# `*_unix_ms` without the `* 1000` scale factor promises milliseconds while the
+# query hands back seconds; the staged migration in
+# `crates/aether-data/adapters/postgres` fixes them file by file.
+#
+# Any entry in this file would be one of those known-bad sites. When you fix a projection, delete the matching line here in
+# the same commit. Never add a line to make a failure go away: the whole point
+# of the file is that the number of lying `*_unix_ms` projections can only go
+# down.
+#
+# Format: one `<relative/path>  <alias>` line per *occurrence*, not per
+# `path`/`alias` pair. The number of lines is therefore part of the baseline: a
+# repeated line means the same bad projection is spelled more than once in that
+# file. Collapsing occurrences into counts would let an already-listed file
+# quietly grow another bad site, which is exactly what this ratchet exists to
+# prevent.
+#
+# `apps/aether-gateway/tests/architecture_guard.rs` (test
+# `sql_epoch_projections_do_not_alias_seconds_as_unix_ms`) asserts both
+# directions: no occurrence that is missing from this file, and no line in this
+# file without a matching occurrence.
+
+# This baseline is now EMPTY: every `EXTRACT(EPOCH ...) AS *_unix_ms` projection
+# has been replaced by a direct `timestamptz` projection. Keep it empty — a new
+# entry means a new lying alias.

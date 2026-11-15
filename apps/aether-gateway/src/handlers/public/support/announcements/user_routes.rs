@@ -86,7 +86,8 @@ pub(crate) async fn maybe_build_local_announcement_user_response(
         Ok(value) => value,
         Err(response) => return Some(response.into()),
     };
-    let now_unix_secs = chrono::Utc::now().timestamp().max(0) as u64;
+    let now = chrono::Utc::now();
+    let now_unix_secs = now.timestamp().max(0) as u64;
 
     match decision.route_kind.as_deref() {
         Some("list")
@@ -213,8 +214,7 @@ pub(crate) async fn maybe_build_local_announcement_user_response(
                     None => return Some(build_unhandled_public_support_response(request_context)),
                 };
             match state.find_announcement_by_id(announcement_id).await {
-                Ok(Some(announcement))
-                    if announcement_is_public_at(&announcement, now_unix_secs) => {}
+                Ok(Some(announcement)) if announcement_is_public_at(&announcement, now) => {}
                 Ok(Some(_)) => return Some(announcements_not_found_response()),
                 Ok(None) => return Some(announcements_not_found_response()),
                 Err(err) => {

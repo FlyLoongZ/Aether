@@ -16,6 +16,10 @@ use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogKe
 use serde_json::json;
 use std::collections::BTreeMap;
 
+fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
+}
+
 fn merge_codex_quota(
     current: Option<&serde_json::Value>,
     incoming: &serde_json::Value,
@@ -1858,7 +1862,7 @@ fn codex_invalid_state_appends_refresh_failure_to_oauth_expired() {
         true,
     )
     .expect("key should build");
-    key.oauth_invalid_at_unix_secs = Some(100);
+    key.oauth_invalid_at = Some(ts(100));
     key.oauth_invalid_reason = Some(format!("{OAUTH_EXPIRED_PREFIX}session expired"));
 
     assert_eq!(
@@ -1868,7 +1872,7 @@ fn codex_invalid_state_appends_refresh_failure_to_oauth_expired() {
             200,
         ),
         (
-            Some(200),
+            Some(ts(200)),
             Some(format!(
                 "{OAUTH_EXPIRED_PREFIX}session expired\n{OAUTH_REFRESH_FAILED_PREFIX}Token 续期失败"
             ))
@@ -1887,7 +1891,7 @@ fn codex_invalid_state_preserves_refresh_failure_when_oauth_expired_arrives_late
         true,
     )
     .expect("key should build");
-    key.oauth_invalid_at_unix_secs = Some(100);
+    key.oauth_invalid_at = Some(ts(100));
     key.oauth_invalid_reason = Some(format!(
         "{OAUTH_REFRESH_FAILED_PREFIX}Token 续期失败 (401): refresh_token 无效"
     ));
@@ -1897,7 +1901,7 @@ fn codex_invalid_state_preserves_refresh_failure_when_oauth_expired_arrives_late
 
     assert_eq!(
         codex_build_invalid_state(&key, format!("{OAUTH_EXPIRED_PREFIX}session expired"), 200,),
-        (Some(200), Some(expected.clone()))
+        (Some(ts(200)), Some(expected.clone()))
     );
 
     key.oauth_invalid_reason = Some(format!(
@@ -1905,7 +1909,7 @@ fn codex_invalid_state_preserves_refresh_failure_when_oauth_expired_arrives_late
     ));
     assert_eq!(
         codex_build_invalid_state(&key, expected.clone(), 200),
-        (Some(200), Some(expected))
+        (Some(ts(200)), Some(expected))
     );
 
     key.oauth_invalid_reason = Some(format!(
@@ -1917,9 +1921,7 @@ fn codex_invalid_state_preserves_refresh_failure_when_oauth_expired_arrives_late
             format!("{OAUTH_EXPIRED_PREFIX}new session expired"),
             300,
         ),
-        (
-            Some(300),
-            Some(format!(
+        (Some(ts(300)), Some(format!(
                 "{OAUTH_EXPIRED_PREFIX}new session expired\n{OAUTH_REFRESH_FAILED_PREFIX}Token 续期失败 (401): refresh_token 无效"
             ))
         )
@@ -1937,7 +1939,7 @@ fn codex_invalid_state_keeps_oauth_expired_over_request_failure() {
         true,
     )
     .expect("key should build");
-    key.oauth_invalid_at_unix_secs = Some(100);
+    key.oauth_invalid_at = Some(ts(100));
     key.oauth_invalid_reason = Some(format!("{OAUTH_EXPIRED_PREFIX}session expired"));
 
     assert_eq!(
@@ -1947,7 +1949,7 @@ fn codex_invalid_state_keeps_oauth_expired_over_request_failure() {
             200,
         ),
         (
-            Some(100),
+            Some(ts(100)),
             Some(format!("{OAUTH_EXPIRED_PREFIX}session expired"))
         )
     );
@@ -1964,7 +1966,7 @@ fn codex_invalid_state_keeps_refresh_failure_over_request_failure() {
         true,
     )
     .expect("key should build");
-    key.oauth_invalid_at_unix_secs = Some(100);
+    key.oauth_invalid_at = Some(ts(100));
     key.oauth_invalid_reason = Some(format!(
         "{OAUTH_REFRESH_FAILED_PREFIX}Token 续期失败 (401): refresh_token 无效"
     ));
@@ -1976,7 +1978,7 @@ fn codex_invalid_state_keeps_refresh_failure_over_request_failure() {
             200,
         ),
         (
-            Some(100),
+            Some(ts(100)),
             Some(format!(
                 "{OAUTH_REFRESH_FAILED_PREFIX}Token 续期失败 (401): refresh_token 无效"
             ))
@@ -1995,7 +1997,7 @@ fn codex_invalid_state_allows_account_block_to_override_oauth_expired() {
         true,
     )
     .expect("key should build");
-    key.oauth_invalid_at_unix_secs = Some(100);
+    key.oauth_invalid_at = Some(ts(100));
     key.oauth_invalid_reason = Some(format!("{OAUTH_EXPIRED_PREFIX}session expired"));
 
     assert_eq!(
@@ -2005,7 +2007,7 @@ fn codex_invalid_state_allows_account_block_to_override_oauth_expired() {
             200,
         ),
         (
-            Some(200),
+            Some(ts(200)),
             Some(format!(
                 "{OAUTH_ACCOUNT_BLOCK_PREFIX}account has been deactivated"
             ))
@@ -2038,7 +2040,7 @@ fn auto_remove_refresh_failed_after_access_token_expiry() {
         true,
     )
     .expect("key should build");
-    key.expires_at_unix_secs = Some(1_000);
+    key.expires_at = Some(ts(1_000));
     key.oauth_invalid_reason = Some(format!(
         "{OAUTH_REFRESH_FAILED_PREFIX}Token 续期失败 (401): refresh_token 无效、已过期或已撤销，请重新登录授权"
     ));
@@ -2062,7 +2064,7 @@ fn auto_remove_combined_refresh_and_access_token_failure() {
         true,
     )
     .expect("key should build");
-    key.expires_at_unix_secs = Some(2_000);
+    key.expires_at = Some(ts(2_000));
     key.oauth_invalid_reason = Some(format!(
         "{OAUTH_REFRESH_FAILED_PREFIX}Token 续期失败 (401): refresh_token 无效、已过期或已撤销，请重新登录授权"
     ));
@@ -2083,7 +2085,7 @@ fn auto_remove_existing_oauth_expired_after_terminal_refresh_failure() {
         true,
     )
     .expect("key should build");
-    key.expires_at_unix_secs = Some(2_000);
+    key.expires_at = Some(ts(2_000));
     key.oauth_invalid_reason = Some(format!(
         "{OAUTH_EXPIRED_PREFIX}access token invalid\n{OAUTH_REFRESH_FAILED_PREFIX}Token 续期失败 (401): refresh_token 无效、已过期或已撤销，请重新登录授权"
     ));
@@ -2104,7 +2106,7 @@ fn candidate_oauth_expired_is_not_auto_remove_proof_by_itself() {
         true,
     )
     .expect("key should build");
-    key.expires_at_unix_secs = Some(2_000);
+    key.expires_at = Some(ts(2_000));
     key.oauth_invalid_reason = Some(format!(
         "{OAUTH_REFRESH_FAILED_PREFIX}Token 续期失败 (401): refresh_token 无效、已过期或已撤销，请重新登录授权"
     ));
@@ -2128,7 +2130,7 @@ fn oauth_token_invalid_is_auto_remove_proof_by_itself() {
         true,
     )
     .expect("key should build");
-    key.expires_at_unix_secs = Some(1_000);
+    key.expires_at = Some(ts(1_000));
     key.oauth_invalid_reason = Some("oauth_token_invalid".to_string());
 
     assert!(super::should_auto_remove_oauth_invalid_key(
@@ -2150,7 +2152,7 @@ fn does_not_auto_remove_access_token_failure_without_refresh_failure() {
         true,
     )
     .expect("key should build");
-    key.expires_at_unix_secs = Some(1_000);
+    key.expires_at = Some(ts(1_000));
     key.oauth_invalid_reason = Some(format!("{OAUTH_EXPIRED_PREFIX}session expired"));
 
     assert!(!super::should_auto_remove_oauth_invalid_key(
@@ -2169,7 +2171,7 @@ fn does_not_auto_remove_non_terminal_refresh_failure() {
         true,
     )
     .expect("key should build");
-    key.expires_at_unix_secs = Some(1_000);
+    key.expires_at = Some(ts(1_000));
     key.oauth_invalid_reason = Some(format!("{OAUTH_REFRESH_FAILED_PREFIX}Token 续期失败"));
 
     assert!(!super::should_auto_remove_oauth_invalid_key(

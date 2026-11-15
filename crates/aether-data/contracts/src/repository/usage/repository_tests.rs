@@ -6,6 +6,10 @@ use super::{
     ProviderApiKeyUsageDelta, StoredRequestUsageAudit, UpsertUsageRecord,
 };
 
+fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
+}
+
 #[test]
 fn strip_deprecated_usage_display_fields_clears_legacy_display_columns() {
     let usage = strip_deprecated_usage_display_fields(UpsertUsageRecord {
@@ -66,9 +70,9 @@ fn strip_deprecated_usage_display_fields_clears_legacy_display_columns() {
         execution_path: None,
         local_execution_runtime_miss_reason: None,
         request_metadata: None,
-        finalized_at_unix_secs: None,
-        created_at_unix_ms: Some(100),
-        updated_at_unix_secs: 101,
+        finalized_at: None,
+        created_at: Some(ts(100)),
+        updated_at: ts(101),
     });
 
     assert_eq!(usage.user_id.as_deref(), Some("user-1"));
@@ -211,9 +215,9 @@ fn provider_key_usage_contribution_tracks_success_response_time() {
         None,
         "completed".to_string(),
         "settled".to_string(),
-        123,
-        124,
-        Some(125),
+        ts(123),
+        ts(124),
+        Some(ts(125)),
     )
     .expect("usage should build");
 
@@ -226,7 +230,7 @@ fn provider_key_usage_contribution_tracks_success_response_time() {
     assert_eq!(contribution.total_tokens, 20);
     assert_eq!(contribution.total_cost_usd, 0.25);
     assert_eq!(contribution.total_response_time_ms, 120);
-    assert_eq!(contribution.last_used_at_unix_secs, Some(123));
+    assert_eq!(contribution.last_used_at, Some(ts(123)));
 }
 
 #[test]
@@ -265,9 +269,9 @@ fn api_key_usage_contribution_tracks_request_totals() {
         None,
         "completed".to_string(),
         "settled".to_string(),
-        123,
-        124,
-        Some(125),
+        ts(123),
+        ts(124),
+        Some(ts(125)),
     )
     .expect("usage should build");
 
@@ -276,7 +280,7 @@ fn api_key_usage_contribution_tracks_request_totals() {
     assert_eq!(contribution.total_requests, 1);
     assert_eq!(contribution.total_tokens, 20);
     assert_eq!(contribution.total_cost_usd, 0.25);
-    assert_eq!(contribution.last_used_at_unix_secs, Some(123));
+    assert_eq!(contribution.last_used_at, Some(ts(123)));
 
     let mut streaming = usage.clone();
     streaming.status = "streaming".to_string();
@@ -323,9 +327,9 @@ fn provider_api_key_usage_contribution_counts_in_flight_requests_once() {
         None,
         "completed".to_string(),
         "settled".to_string(),
-        123,
-        124,
-        Some(125),
+        ts(123),
+        ts(124),
+        Some(ts(125)),
     )
     .expect("usage should build");
 
@@ -371,7 +375,7 @@ fn usage_delta_between_does_not_emit_duplicate_last_used_candidate() {
         total_requests: 1,
         total_tokens: 20,
         total_cost_usd: 0.25,
-        last_used_at_unix_secs: Some(123),
+        last_used_at: Some(ts(123)),
     };
     assert!(ApiKeyUsageDelta::between(&api_key_contribution, &api_key_contribution).is_noop());
 
@@ -383,8 +387,8 @@ fn usage_delta_between_does_not_emit_duplicate_last_used_candidate() {
         total_tokens: 20,
         total_cost_usd: 0.25,
         total_response_time_ms: 120,
-        last_used_at_unix_secs: Some(123),
-        usage_created_at_unix_secs: Some(123),
+        last_used_at: Some(ts(123)),
+        usage_created_at: Some(ts(123)),
     };
     assert!(
         ProviderApiKeyUsageDelta::between(&provider_contribution, &provider_contribution,)
@@ -428,9 +432,9 @@ fn model_usage_contribution_tracks_terminal_requests_only() {
         None,
         "completed".to_string(),
         "settled".to_string(),
-        123,
-        124,
-        Some(125),
+        ts(123),
+        ts(124),
+        Some(ts(125)),
     )
     .expect("usage should build");
     let contribution = model_usage_contribution(&completed).expect("completed usage should count");

@@ -131,10 +131,10 @@ impl AppState {
                 updated_order = Some(order);
             }
 
-            let now_unix_secs = chrono::Utc::now().timestamp().max(0) as u64;
+            let now = chrono::Utc::now();
             updated_wallet.balance = after_recharge;
             updated_wallet.total_refunded = after_total_refunded;
-            updated_wallet.updated_at_unix_secs = now_unix_secs;
+            updated_wallet.updated_at = now;
 
             let transaction = AdminWalletTransactionRecord {
                 id: uuid::Uuid::new_v4().to_string(),
@@ -152,15 +152,15 @@ impl AppState {
                 link_id: Some(refund.id.clone()),
                 operator_id: operator_id.map(ToOwned::to_owned),
                 description: Some("退款占款".to_string()),
-                created_at_unix_ms: now_unix_secs,
+                created_at: now,
             };
 
             let mut updated_refund = refund.clone();
             updated_refund.status = "processing".to_string();
             updated_refund.approved_by = operator_id.map(ToOwned::to_owned);
             updated_refund.processed_by = operator_id.map(ToOwned::to_owned);
-            updated_refund.processed_at_unix_secs = Some(now_unix_secs);
-            updated_refund.updated_at_unix_secs = now_unix_secs;
+            updated_refund.processed_at = Some(now);
+            updated_refund.updated_at = now;
 
             wallet_store
                 .lock()
@@ -263,7 +263,7 @@ impl AppState {
                     "refund status must be processing before completion".to_string(),
                 ));
             }
-            let now_unix_secs = chrono::Utc::now().timestamp().max(0) as u64;
+            let now = chrono::Utc::now();
             let mut updated_refund = refund;
             updated_refund.status = "succeeded".to_string();
             updated_refund.gateway_refund_id = gateway_refund_id
@@ -282,8 +282,8 @@ impl AppState {
             {
                 updated_refund.payout_proof = payout_proof;
             }
-            updated_refund.completed_at_unix_secs = Some(now_unix_secs);
-            updated_refund.updated_at_unix_secs = now_unix_secs;
+            updated_refund.completed_at = Some(now);
+            updated_refund.updated_at = now;
             refund_store
                 .lock()
                 .expect("admin wallet refund store should lock")
@@ -361,12 +361,12 @@ impl AppState {
                 ));
             }
 
-            let now_unix_secs = chrono::Utc::now().timestamp().max(0) as u64;
+            let now = chrono::Utc::now();
             if matches!(refund.status.as_str(), "pending_approval" | "approved") {
                 let mut updated_refund = refund;
                 updated_refund.status = "failed".to_string();
                 updated_refund.failure_reason = Some(reason.to_string());
-                updated_refund.updated_at_unix_secs = now_unix_secs;
+                updated_refund.updated_at = now;
                 refund_store
                     .lock()
                     .expect("admin wallet refund store should lock")
@@ -473,7 +473,7 @@ impl AppState {
             let mut updated_wallet = wallet.clone();
             updated_wallet.balance = after_recharge;
             updated_wallet.total_refunded = after_total_refunded;
-            updated_wallet.updated_at_unix_secs = now_unix_secs;
+            updated_wallet.updated_at = now;
 
             let transaction = AdminWalletTransactionRecord {
                 id: uuid::Uuid::new_v4().to_string(),
@@ -491,7 +491,7 @@ impl AppState {
                 link_id: Some(refund.id.clone()),
                 operator_id: operator_id.map(ToOwned::to_owned),
                 description: Some("退款失败回补".to_string()),
-                created_at_unix_ms: now_unix_secs,
+                created_at: now,
             };
 
             if let Some(updated_order) = updated_order {
@@ -506,7 +506,7 @@ impl AppState {
             let mut updated_refund = refund;
             updated_refund.status = "failed".to_string();
             updated_refund.failure_reason = Some(reason.to_string());
-            updated_refund.updated_at_unix_secs = now_unix_secs;
+            updated_refund.updated_at = now;
 
             wallet_store
                 .lock()
@@ -585,10 +585,10 @@ fn stored_admin_wallet_refund_to_gateway(
         requested_by: refund.requested_by,
         approved_by: refund.approved_by,
         processed_by: refund.processed_by,
-        created_at_unix_ms: refund.created_at_unix_ms,
-        updated_at_unix_secs: refund.updated_at_unix_secs,
-        processed_at_unix_secs: refund.processed_at_unix_secs,
-        completed_at_unix_secs: refund.completed_at_unix_secs,
+        created_at: refund.created_at,
+        updated_at: refund.updated_at,
+        processed_at: refund.processed_at,
+        completed_at: refund.completed_at,
     }
 }
 
@@ -611,7 +611,7 @@ fn stored_admin_wallet_transaction_to_gateway(
         link_id: transaction.link_id,
         operator_id: transaction.operator_id,
         description: transaction.description,
-        created_at_unix_ms: transaction.created_at_unix_ms.unwrap_or_default(),
+        created_at: transaction.created_at.unwrap_or_default(),
     }
 }
 
@@ -619,6 +619,13 @@ fn stored_admin_wallet_transaction_to_gateway(
 mod tests {
     use super::*;
     use serde_json::json;
+
+    /// Fixtures spell instants as epoch seconds because that is how they read as
+    /// data; the fields they build hold real instants.
+    fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+        chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0)
+            .expect("test timestamp should be in range")
+    }
 
     fn refund_with_proof(proof: serde_json::Value) -> AdminWalletRefundRecord {
         AdminWalletRefundRecord {
@@ -641,10 +648,10 @@ mod tests {
             requested_by: Some("user-proof-lifecycle".to_string()),
             approved_by: Some("admin-proof-lifecycle".to_string()),
             processed_by: Some("admin-proof-lifecycle".to_string()),
-            created_at_unix_ms: 1_710_000_000,
-            updated_at_unix_secs: 1_710_000_000,
-            processed_at_unix_secs: Some(1_710_000_010),
-            completed_at_unix_secs: None,
+            created_at: ts(1_710_000_000),
+            updated_at: ts(1_710_000_000),
+            processed_at: Some(ts(1_710_000_010)),
+            completed_at: None,
         }
     }
 

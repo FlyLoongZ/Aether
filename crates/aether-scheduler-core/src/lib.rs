@@ -71,9 +71,10 @@ pub use request_candidate::{
     build_execution_request_candidate_seed, build_local_request_candidate_status_record,
     build_report_request_candidate_status_record, execution_error_details,
     finalize_execution_request_candidate_report_context, is_terminal_candidate_status,
-    parse_request_candidate_report_context, resolve_report_request_candidate_slot,
-    LocalRequestCandidateStatusRecordInput, ReportRequestCandidateStatusRecordInput,
-    SchedulerExecutionRequestCandidateSeed, SchedulerRequestCandidateReportContext,
-    SchedulerRequestCandidateStatusUpdate, SchedulerResolvedReportRequestCandidateSlot,
+    parse_request_candidate_report_context, request_candidate_instant,
+    resolve_report_request_candidate_slot, LocalRequestCandidateStatusRecordInput,
+    ReportRequestCandidateStatusRecordInput, SchedulerExecutionRequestCandidateSeed,
+    SchedulerRequestCandidateReportContext, SchedulerRequestCandidateStatusUpdate,
+    SchedulerResolvedReportRequestCandidateSlot,
 };
 pub use runtime_state::SchedulerRuntimeState;

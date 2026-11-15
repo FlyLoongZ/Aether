@@ -10,6 +10,10 @@ use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
 use serde_json::json;
 use std::sync::Arc;
 
+fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
+}
+
 #[test]
 fn quota_plans_cannot_enable_redirects_through_header_overrides() {
     let mut headers = std::collections::BTreeMap::from([
@@ -1032,7 +1036,7 @@ async fn fenced_stale_codex_refresh_keeps_usage_and_oauth_state() {
         key_id,
         credential_fence.encrypted_auth_config.as_str(),
         Some(&stale_refresh),
-        Some(300),
+        Some(ts(300)),
         Some("refresh-state".to_string()),
         codex_merge_context(100_000),
         &credential_fence.credential,
@@ -1050,7 +1054,7 @@ async fn fenced_stale_codex_refresh_keeps_usage_and_oauth_state() {
         stored.upstream_metadata.as_ref().unwrap()["codex"]["primary_used_percent"],
         json!(60.0)
     );
-    assert_eq!(stored.oauth_invalid_at_unix_secs, None);
+    assert_eq!(stored.oauth_invalid_at, None);
     assert_eq!(stored.oauth_invalid_reason, None);
 }
 
@@ -1085,7 +1089,7 @@ async fn fenced_older_refresh_cannot_overwrite_newer_oauth_state() {
         key_id,
         credential_fence.encrypted_auth_config.as_str(),
         Some(&quota(65.0)),
-        Some(250),
+        Some(ts(250)),
         Some("stale-invalid".to_string()),
         codex_merge_context(250_000),
         &credential_fence.credential,
@@ -1099,7 +1103,7 @@ async fn fenced_older_refresh_cannot_overwrite_newer_oauth_state() {
         .expect("key should reload")
         .pop()
         .expect("key should exist");
-    assert_eq!(stored.oauth_invalid_at_unix_secs, None);
+    assert_eq!(stored.oauth_invalid_at, None);
     assert_eq!(stored.oauth_invalid_reason, None);
     assert_eq!(
         stored.upstream_metadata.as_ref().unwrap()["codex"]
@@ -1137,7 +1141,7 @@ async fn fenced_same_millisecond_refresh_uses_request_id_for_oauth_order() {
         key_id,
         credential_fence.encrypted_auth_config.as_str(),
         Some(&quota),
-        Some(300),
+        Some(ts(300)),
         Some("stale-invalid".to_string()),
         codex_merge_context_with_id(300_000, Some("request-a")),
         &credential_fence.credential,
@@ -1151,7 +1155,7 @@ async fn fenced_same_millisecond_refresh_uses_request_id_for_oauth_order() {
         .expect("key should reload")
         .pop()
         .expect("key should exist");
-    assert_eq!(stored.oauth_invalid_at_unix_secs, None);
+    assert_eq!(stored.oauth_invalid_at, None);
     assert_eq!(stored.oauth_invalid_reason, None);
     let codex = &stored.upstream_metadata.as_ref().unwrap()["codex"];
     assert_eq!(
@@ -1193,7 +1197,7 @@ async fn fenced_same_millisecond_newer_request_id_can_replace_oauth_state() {
         key_id,
         credential_fence.encrypted_auth_config.as_str(),
         Some(&quota),
-        Some(300),
+        Some(ts(300)),
         Some("newer-invalid".to_string()),
         codex_merge_context_with_id(300_000, Some("request-b")),
         &credential_fence.credential,
@@ -1207,7 +1211,7 @@ async fn fenced_same_millisecond_newer_request_id_can_replace_oauth_state() {
         .expect("key should reload")
         .pop()
         .expect("key should exist");
-    assert_eq!(stored.oauth_invalid_at_unix_secs, Some(300));
+    assert_eq!(stored.oauth_invalid_at, Some(ts(300)));
     assert_eq!(
         stored.oauth_invalid_reason.as_deref(),
         Some("newer-invalid")
@@ -1240,7 +1244,7 @@ async fn fenced_older_success_cannot_clear_newer_oauth_invalid_state() {
         key_id,
         credential_fence.encrypted_auth_config.as_str(),
         Some(&quota),
-        Some(300),
+        Some(ts(300)),
         Some("newer-invalid".to_string()),
         codex_merge_context_with_id(300_000, Some("request-newer")),
         &credential_fence.credential,
@@ -1266,7 +1270,7 @@ async fn fenced_older_success_cannot_clear_newer_oauth_invalid_state() {
         .expect("key should reload")
         .pop()
         .expect("key should exist");
-    assert_eq!(stored.oauth_invalid_at_unix_secs, Some(300));
+    assert_eq!(stored.oauth_invalid_at, Some(ts(300)));
     assert_eq!(
         stored.oauth_invalid_reason.as_deref(),
         Some("newer-invalid")
@@ -1299,7 +1303,7 @@ async fn fenced_same_millisecond_older_success_cannot_clear_newer_invalid_state(
         key_id,
         credential_fence.encrypted_auth_config.as_str(),
         Some(&quota),
-        Some(300),
+        Some(ts(300)),
         Some("newer-invalid".to_string()),
         codex_merge_context_with_id(300_000, Some("request-b")),
         &credential_fence.credential,
@@ -1325,7 +1329,7 @@ async fn fenced_same_millisecond_older_success_cannot_clear_newer_invalid_state(
         .expect("key should reload")
         .pop()
         .expect("key should exist");
-    assert_eq!(stored.oauth_invalid_at_unix_secs, Some(300));
+    assert_eq!(stored.oauth_invalid_at, Some(ts(300)));
     assert_eq!(
         stored.oauth_invalid_reason.as_deref(),
         Some("newer-invalid")
@@ -1358,7 +1362,7 @@ async fn metadata_cas_conflict_does_not_persist_stale_oauth_runtime_state() {
     )
     .expect("key should build");
     key.encrypted_auth_config = Some(old_auth_config.clone());
-    key.oauth_invalid_at_unix_secs = Some(100);
+    key.oauth_invalid_at = Some(ts(100));
     key.oauth_invalid_reason = Some("old-invalid-reason".to_string());
     key.upstream_metadata = Some(json!({"codex":{"remaining":5}}));
     key.status_snapshot = Some(json!({"oauth":{"invalid":true}}));
@@ -1397,7 +1401,7 @@ async fn metadata_cas_conflict_does_not_persist_stale_oauth_runtime_state() {
         &admin_state,
         key_id,
         Some(&metadata_update),
-        Some(200),
+        Some(ts(200)),
         Some("new-invalid-reason".to_string()),
         Some(new_auth_config),
         Some(&credential_fence),
@@ -1409,7 +1413,7 @@ async fn metadata_cas_conflict_does_not_persist_stale_oauth_runtime_state() {
                     expected_upstream_metadata_value: Some(json!({"remaining":5})),
                     upstream_metadata_value: json!({"remaining":4}),
                     status_snapshot_patch: json!({}),
-                    updated_at_unix_secs: Some(150),
+                    updated_at: Some(ts(150)),
                 })
                 .await
                 .expect("concurrent metadata update should execute"));
@@ -1429,7 +1433,7 @@ async fn metadata_cas_conflict_does_not_persist_stale_oauth_runtime_state() {
         stored.encrypted_auth_config.as_deref(),
         Some(old_auth_config.as_str())
     );
-    assert_eq!(stored.oauth_invalid_at_unix_secs, Some(100));
+    assert_eq!(stored.oauth_invalid_at, Some(ts(100)));
     assert_eq!(
         stored.oauth_invalid_reason.as_deref(),
         Some("old-invalid-reason")

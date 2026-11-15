@@ -221,13 +221,21 @@ struct LifecycleUsageRecordOptions {
     first_byte_time_ms: Option<u64>,
     response_headers: Option<Value>,
     client_response_headers: Option<Value>,
-    updated_at_unix_secs: u64,
+    updated_at: u64,
     trusted_request_metadata: bool,
 }
 
 const MAX_USAGE_CAPTURE_DEPTH: usize = 64;
 const MAX_USAGE_CAPTURE_NODES: usize = 20_000;
 const MAX_USAGE_CAPTURE_BYTES: usize = 64 * 1024;
+
+/// The write-side builders still take the caller's `now` as `u64` seconds, which keeps
+/// that parameter out of every call site's type signature. This is the single place that
+/// turns it into the instant the record actually stores.
+fn instant_from_unix_secs(secs: u64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(i64::try_from(secs).unwrap_or(i64::MAX), 0)
+        .unwrap_or(chrono::DateTime::<chrono::Utc>::UNIX_EPOCH)
+}
 
 pub fn build_lifecycle_usage_seed(
     plan: &ExecutionPlan,
@@ -307,7 +315,7 @@ pub fn build_lifecycle_usage_seed(
 pub fn build_pending_usage_record(
     plan: &ExecutionPlan,
     report_context: Option<&Value>,
-    updated_at_unix_secs: u64,
+    updated_at: u64,
 ) -> Result<UpsertUsageRecord, DataLayerError> {
     let seed = build_lifecycle_usage_seed(plan, report_context);
     build_lifecycle_usage_record_owned(OwnedLifecycleUsageRecordInput {
@@ -319,7 +327,7 @@ pub fn build_pending_usage_record(
             first_byte_time_ms: None,
             response_headers: None,
             client_response_headers: None,
-            updated_at_unix_secs,
+            updated_at,
             trusted_request_metadata: false,
         },
     })
@@ -327,7 +335,7 @@ pub fn build_pending_usage_record(
 
 pub fn build_pending_usage_record_from_seed(
     seed: &LifecycleUsageSeed,
-    updated_at_unix_secs: u64,
+    updated_at: u64,
 ) -> Result<UpsertUsageRecord, DataLayerError> {
     build_lifecycle_usage_record(LifecycleUsageRecordInput {
         seed,
@@ -338,7 +346,7 @@ pub fn build_pending_usage_record_from_seed(
             first_byte_time_ms: None,
             response_headers: None,
             client_response_headers: None,
-            updated_at_unix_secs,
+            updated_at,
             trusted_request_metadata: false,
         },
     })
@@ -346,7 +354,7 @@ pub fn build_pending_usage_record_from_seed(
 
 pub(crate) fn build_pending_usage_record_from_owned_seed(
     seed: LifecycleUsageSeed,
-    updated_at_unix_secs: u64,
+    updated_at: u64,
 ) -> Result<UpsertUsageRecord, DataLayerError> {
     build_lifecycle_usage_record_owned(OwnedLifecycleUsageRecordInput {
         seed,
@@ -357,7 +365,7 @@ pub(crate) fn build_pending_usage_record_from_owned_seed(
             first_byte_time_ms: None,
             response_headers: None,
             client_response_headers: None,
-            updated_at_unix_secs,
+            updated_at,
             trusted_request_metadata: false,
         },
     })
@@ -365,9 +373,9 @@ pub(crate) fn build_pending_usage_record_from_owned_seed(
 
 pub(crate) fn build_pending_usage_event_from_owned_seed(
     seed: LifecycleUsageSeed,
-    updated_at_unix_secs: u64,
+    updated_at: u64,
 ) -> Result<UsageEvent, DataLayerError> {
-    let record = build_pending_usage_record_from_owned_seed(seed, updated_at_unix_secs)?;
+    let record = build_pending_usage_record_from_owned_seed(seed, updated_at)?;
     Ok(build_lifecycle_usage_event_from_record(
         record,
         UsageEventType::Pending,
@@ -379,7 +387,7 @@ pub fn build_streaming_usage_record(
     report_context: Option<&Value>,
     status_code: u16,
     telemetry: Option<&ExecutionTelemetry>,
-    updated_at_unix_secs: u64,
+    updated_at: u64,
 ) -> Result<UpsertUsageRecord, DataLayerError> {
     let seed = build_lifecycle_usage_seed(plan, report_context);
     build_lifecycle_usage_record_owned(OwnedLifecycleUsageRecordInput {
@@ -391,7 +399,7 @@ pub fn build_streaming_usage_record(
             first_byte_time_ms: telemetry.and_then(|value| value.ttfb_ms),
             response_headers: None,
             client_response_headers: None,
-            updated_at_unix_secs,
+            updated_at,
             trusted_request_metadata: false,
         },
     })
@@ -401,7 +409,7 @@ pub fn build_streaming_usage_record_from_seed(
     seed: &LifecycleUsageSeed,
     status_code: u16,
     telemetry: Option<&ExecutionTelemetry>,
-    updated_at_unix_secs: u64,
+    updated_at: u64,
 ) -> Result<UpsertUsageRecord, DataLayerError> {
     build_lifecycle_usage_record(LifecycleUsageRecordInput {
         seed,
@@ -412,7 +420,7 @@ pub fn build_streaming_usage_record_from_seed(
             first_byte_time_ms: telemetry.and_then(|value| value.ttfb_ms),
             response_headers: None,
             client_response_headers: None,
-            updated_at_unix_secs,
+            updated_at,
             trusted_request_metadata: false,
         },
     })
@@ -420,7 +428,7 @@ pub fn build_streaming_usage_record_from_seed(
 
 pub(crate) fn build_active_usage_event_from_owned_seed(
     seed: LifecycleUsageSeed,
-    updated_at_unix_secs: u64,
+    updated_at: u64,
 ) -> Result<UsageEvent, DataLayerError> {
     let record = build_lifecycle_usage_record_owned(OwnedLifecycleUsageRecordInput {
         seed,
@@ -431,7 +439,7 @@ pub(crate) fn build_active_usage_event_from_owned_seed(
             first_byte_time_ms: None,
             response_headers: None,
             client_response_headers: None,
-            updated_at_unix_secs,
+            updated_at,
             trusted_request_metadata: false,
         },
     })?;
@@ -445,7 +453,7 @@ pub(crate) fn build_streaming_usage_record_from_owned_seed(
     seed: LifecycleUsageSeed,
     status_code: u16,
     telemetry: Option<ExecutionTelemetry>,
-    updated_at_unix_secs: u64,
+    updated_at: u64,
 ) -> Result<UpsertUsageRecord, DataLayerError> {
     build_lifecycle_usage_record_owned(OwnedLifecycleUsageRecordInput {
         seed,
@@ -456,7 +464,7 @@ pub(crate) fn build_streaming_usage_record_from_owned_seed(
             first_byte_time_ms: telemetry.as_ref().and_then(|value| value.ttfb_ms),
             response_headers: None,
             client_response_headers: None,
-            updated_at_unix_secs,
+            updated_at,
             trusted_request_metadata: false,
         },
     })
@@ -466,14 +474,10 @@ pub(crate) fn build_streaming_usage_event_from_owned_seed(
     seed: LifecycleUsageSeed,
     status_code: u16,
     telemetry: Option<ExecutionTelemetry>,
-    updated_at_unix_secs: u64,
+    updated_at: u64,
 ) -> Result<UsageEvent, DataLayerError> {
-    let record = build_streaming_usage_record_from_owned_seed(
-        seed,
-        status_code,
-        telemetry,
-        updated_at_unix_secs,
-    )?;
+    let record =
+        build_streaming_usage_record_from_owned_seed(seed, status_code, telemetry, updated_at)?;
     Ok(build_lifecycle_usage_event_from_record(
         record,
         UsageEventType::Streaming,
@@ -487,7 +491,7 @@ fn build_lifecycle_usage_event_from_record(
     UsageEvent {
         event_type,
         request_id: record.request_id,
-        timestamp_ms: record.updated_at_unix_secs.saturating_mul(1_000),
+        timestamp_ms: u64::try_from(record.updated_at.timestamp_millis()).unwrap_or(0),
         data: UsageEventData {
             user_id: record.user_id,
             api_key_id: record.api_key_id,
@@ -1500,7 +1504,7 @@ fn build_lifecycle_usage_record_owned(
         first_byte_time_ms,
         response_headers,
         client_response_headers,
-        updated_at_unix_secs,
+        updated_at,
         trusted_request_metadata,
     } = options;
     let (status, billing_status) = lifecycle_status_and_billing(lifecycle_state);
@@ -1594,9 +1598,9 @@ fn build_lifecycle_usage_record_owned(
         execution_path: routing.execution_path,
         local_execution_runtime_miss_reason: routing.local_execution_runtime_miss_reason,
         request_metadata,
-        finalized_at_unix_secs: None,
-        created_at_unix_ms: Some(updated_at_unix_secs),
-        updated_at_unix_secs,
+        finalized_at: None,
+        created_at: Some(instant_from_unix_secs(updated_at)),
+        updated_at: instant_from_unix_secs(updated_at),
     })
 }
 
@@ -1611,7 +1615,7 @@ fn build_lifecycle_usage_record_impl(
         first_byte_time_ms,
         response_headers,
         client_response_headers,
-        updated_at_unix_secs,
+        updated_at,
         trusted_request_metadata,
     } = options;
     let (status, billing_status) = lifecycle_status_and_billing(lifecycle_state);
@@ -1680,9 +1684,9 @@ fn build_lifecycle_usage_record_impl(
         execution_path: routing.execution_path,
         local_execution_runtime_miss_reason: routing.local_execution_runtime_miss_reason,
         request_metadata,
-        finalized_at_unix_secs: None,
-        created_at_unix_ms: Some(updated_at_unix_secs),
-        updated_at_unix_secs,
+        finalized_at: None,
+        created_at: Some(instant_from_unix_secs(updated_at)),
+        updated_at: instant_from_unix_secs(updated_at),
     })
 }
 

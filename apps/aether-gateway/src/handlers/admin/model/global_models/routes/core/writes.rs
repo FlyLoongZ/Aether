@@ -8,7 +8,7 @@ use super::super::super::helpers::{
     ADMIN_GLOBAL_MODELS_DATA_UNAVAILABLE_DETAIL,
 };
 use super::shared::{
-    bad_request_response, current_unix_secs, global_model_missing_response,
+    bad_request_response, current_datetime, global_model_missing_response,
     global_model_not_found_response, not_found_detail_response, parse_required_json_body,
     parse_required_json_value, require_json_object,
 };
@@ -139,7 +139,7 @@ async fn build_create_global_model_response(
                 http::StatusCode::CREATED,
                 Json(build_admin_global_model_response(
                     &created,
-                    current_unix_secs(),
+                    current_datetime(),
                 )),
             )
                 .into_response(),
@@ -193,7 +193,7 @@ async fn build_update_global_model_response(
         Some(updated) => attach_admin_audit_response(
             Json(build_admin_global_model_response(
                 &updated,
-                current_unix_secs(),
+                current_datetime(),
             ))
             .into_response(),
             "admin_global_model_updated",

@@ -19,7 +19,7 @@ use aether_data_contracts::repository::billing::{
 use aether_data_contracts::repository::settlement::{
     UsagePolicyCostWindow, UsagePolicyRequestWindow,
 };
-use chrono::{Datelike, TimeZone, Utc, Weekday};
+use chrono::{DateTime, Datelike, TimeZone, Utc, Weekday};
 
 /// Calendar windows with no configured timezone use the gateway's own default.
 const DEFAULT_CALENDAR_TIMEZONE: &str = "Asia/Shanghai";
@@ -137,6 +137,24 @@ pub fn request_rule_uses_runtime_state(rule: &&EffectiveRequestRule) -> bool {
     matches!(rule.window, UsagePolicyWindow::Rolling { seconds } if seconds <= 60)
 }
 
+/// Lift an injected "now" (unix seconds) into the instant domain so entitlement
+/// staleness is decided by `DateTime`'s own ordering.
+///
+/// A count the calendar cannot represent means "as late as expressible", which
+/// preserves the answers the integer comparison gave for such a sentinel.
+fn policy_now(now_unix_secs: u64) -> DateTime<Utc> {
+    i64::try_from(now_unix_secs)
+        .ok()
+        .and_then(|secs| DateTime::<Utc>::from_timestamp(secs, 0))
+        .unwrap_or(DateTime::<Utc>::MAX_UTC)
+}
+
+/// Narrow a stored instant back to unix seconds for the window machinery, whose
+/// ledger and calendar arithmetic is scalar by design.
+fn entitlement_unix_secs(at: DateTime<Utc>) -> u64 {
+    at.timestamp().max(0) as u64
+}
+
 pub fn compile_effective_policy(
     entitlements: &[UserPlanEntitlementRecord],
     now_unix_secs: u64,
@@ -145,16 +163,18 @@ pub fn compile_effective_policy(
     let mut cost_rules = BTreeMap::<String, EffectiveCostRule>::new();
     let mut concurrency_limit = None::<u64>;
     let mut valid_until_unix_secs = None::<u64>;
+    let now = policy_now(now_unix_secs);
 
     for entitlement in entitlements.iter().filter(|entitlement| {
         entitlement.status == "active"
-            && entitlement.starts_at_unix_secs <= now_unix_secs
-            && entitlement.expires_at_unix_secs > now_unix_secs
+            && entitlement.starts_at <= now
+            && entitlement.expires_at > now
     }) {
         valid_until_unix_secs = Some(
-            valid_until_unix_secs.map_or(entitlement.expires_at_unix_secs, |current| {
-                current.min(entitlement.expires_at_unix_secs)
-            }),
+            valid_until_unix_secs
+                .map_or(entitlement_unix_secs(entitlement.expires_at), |current| {
+                    current.min(entitlement_unix_secs(entitlement.expires_at))
+                }),
         );
         let policies = parse_usage_policy_entitlements(&entitlement.entitlements_snapshot)
             .map_err(|error| PlanPolicyError::from(error.to_string()))?;
@@ -182,8 +202,8 @@ pub fn compile_effective_policy(
                             UsagePolicyWindow::SubscriptionPeriod => (
                                 format!("subscription:{}", entitlement.id),
                                 Some((
-                                    entitlement.starts_at_unix_secs,
-                                    entitlement.expires_at_unix_secs,
+                                    entitlement_unix_secs(entitlement.starts_at),
+                                    entitlement_unix_secs(entitlement.expires_at),
                                 )),
                             ),
                             window => (window_identity(window), None),
@@ -214,8 +234,8 @@ pub fn compile_effective_policy(
                             UsagePolicyWindow::SubscriptionPeriod => (
                                 format!("subscription:{}", entitlement.id),
                                 Some((
-                                    entitlement.starts_at_unix_secs,
-                                    entitlement.expires_at_unix_secs,
+                                    entitlement_unix_secs(entitlement.starts_at),
+                                    entitlement_unix_secs(entitlement.expires_at),
                                 )),
                             ),
                             window => (window_identity(window), None),

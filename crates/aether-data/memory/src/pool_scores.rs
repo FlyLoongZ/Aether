@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 use std::sync::RwLock;
 
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 
 use aether_data_contracts::repository::pool_scores::merge_score_reason_patch;
 use aether_data_contracts::repository::pool_scores::{
@@ -56,10 +57,12 @@ impl InMemoryPoolMemberScoreRepository {
                 .partial_cmp(&left.score)
                 .unwrap_or(std::cmp::Ordering::Equal)
                 .then_with(|| {
+                    // 旧实现用 `unwrap_or(0)` 把「未排名」当 1970，这里保留同一个哨兵：
+                    // `None` 与恰好落在 epoch 的瞬时同权重，排序结果不变。
                     right
                         .last_ranked_at
-                        .unwrap_or(0)
-                        .cmp(&left.last_ranked_at.unwrap_or(0))
+                        .unwrap_or(DateTime::<Utc>::UNIX_EPOCH)
+                        .cmp(&left.last_ranked_at.unwrap_or(DateTime::<Utc>::UNIX_EPOCH))
                 })
                 .then_with(|| left.member_id.cmp(&right.member_id))
                 .then_with(|| left.id.cmp(&right.id))
@@ -73,13 +76,21 @@ impl InMemoryPoolMemberScoreRepository {
                 .then_with(|| right.probe_failure_count.cmp(&left.probe_failure_count))
                 .then_with(|| {
                     left.last_probe_success_at
-                        .unwrap_or(0)
-                        .cmp(&right.last_probe_success_at.unwrap_or(0))
+                        .unwrap_or(DateTime::<Utc>::UNIX_EPOCH)
+                        .cmp(
+                            &right
+                                .last_probe_success_at
+                                .unwrap_or(DateTime::<Utc>::UNIX_EPOCH),
+                        )
                 })
                 .then_with(|| {
                     left.last_scheduled_at
-                        .unwrap_or(0)
-                        .cmp(&right.last_scheduled_at.unwrap_or(0))
+                        .unwrap_or(DateTime::<Utc>::UNIX_EPOCH)
+                        .cmp(
+                            &right
+                                .last_scheduled_at
+                                .unwrap_or(DateTime::<Utc>::UNIX_EPOCH),
+                        )
                         .reverse()
                 })
                 .then_with(|| left.member_id.cmp(&right.member_id))
@@ -184,6 +195,12 @@ impl PoolScoreReadRepository for InMemoryPoolMemberScoreRepository {
         &self,
         query: &ListPoolMemberProbeCandidatesQuery,
     ) -> Result<Vec<StoredPoolMemberScore>, DataLayerError> {
+        // 契约里的过期边界是整秒，行里存的是瞬时，所以把边界换成瞬时再比；
+        // 历史值都是整秒，等价于旧的「秒 vs 秒」。
+        let stale_before = instant_from_unix_secs(
+            query.stale_before_unix_secs,
+            "pool probe stale_before_unix_secs",
+        )?;
         let mut scores = self
             .scores
             .read()
@@ -209,10 +226,10 @@ impl PoolScoreReadRepository for InMemoryPoolMemberScoreRepository {
                         | PoolMemberProbeStatus::Stale => true,
                         PoolMemberProbeStatus::Ok => score
                             .last_probe_success_at
-                            .is_none_or(|ts| ts <= query.stale_before_unix_secs),
+                            .is_none_or(|ts| ts <= stale_before),
                         PoolMemberProbeStatus::InProgress => score
                             .last_probe_attempt_at
-                            .is_none_or(|ts| ts <= query.stale_before_unix_secs),
+                            .is_none_or(|ts| ts <= stale_before),
                     }
             })
             .cloned()
@@ -327,6 +344,7 @@ impl PoolMemberScoreWriteRepository for InMemoryPoolMemberScoreRepository {
         &self,
         attempt: PoolMemberProbeAttempt,
     ) -> Result<usize, DataLayerError> {
+        let attempted_at = instant_from_unix_secs(attempt.attempted_at, "pool probe attempted_at")?;
         let mut updated = 0;
         let mut guard = self
             .scores
@@ -338,13 +356,13 @@ impl PoolMemberScoreWriteRepository for InMemoryPoolMemberScoreRepository {
             {
                 continue;
             }
-            score.last_probe_attempt_at = Some(attempt.attempted_at);
+            score.last_probe_attempt_at = Some(attempted_at);
             score.probe_status = PoolMemberProbeStatus::InProgress;
             score.score_reason = merge_score_reason_patch(
                 score.score_reason.clone(),
                 attempt.score_reason_patch.clone(),
             );
-            score.updated_at = attempt.attempted_at;
+            score.updated_at = attempted_at;
             updated += 1;
         }
         Ok(updated)
@@ -354,6 +372,7 @@ impl PoolMemberScoreWriteRepository for InMemoryPoolMemberScoreRepository {
         &self,
         result: PoolMemberProbeResult,
     ) -> Result<usize, DataLayerError> {
+        let attempted_at = instant_from_unix_secs(result.attempted_at, "pool probe attempted_at")?;
         let mut updated = 0;
         let mut guard = self
             .scores
@@ -365,13 +384,13 @@ impl PoolMemberScoreWriteRepository for InMemoryPoolMemberScoreRepository {
             {
                 continue;
             }
-            score.last_probe_attempt_at = Some(result.attempted_at);
+            score.last_probe_attempt_at = Some(attempted_at);
             score.probe_status = result.probe_status;
             if result.succeeded {
-                score.last_probe_success_at = Some(result.attempted_at);
+                score.last_probe_success_at = Some(attempted_at);
                 score.probe_failure_count = 0;
             } else {
-                score.last_probe_failure_at = Some(result.attempted_at);
+                score.last_probe_failure_at = Some(attempted_at);
                 score.probe_failure_count = score.probe_failure_count.saturating_add(1);
             }
             if let Some(hard_state) = result.hard_state {
@@ -381,7 +400,7 @@ impl PoolMemberScoreWriteRepository for InMemoryPoolMemberScoreRepository {
                 score.score_reason.clone(),
                 result.score_reason_patch.clone(),
             );
-            score.updated_at = result.attempted_at;
+            score.updated_at = attempted_at;
             updated += 1;
         }
         Ok(updated)
@@ -391,6 +410,8 @@ impl PoolMemberScoreWriteRepository for InMemoryPoolMemberScoreRepository {
         &self,
         feedback: PoolMemberScheduleFeedback,
     ) -> Result<usize, DataLayerError> {
+        let scheduled_at =
+            instant_from_unix_secs(feedback.scheduled_at, "pool schedule scheduled_at")?;
         let mut updated = 0;
         let mut guard = self
             .scores
@@ -402,13 +423,13 @@ impl PoolMemberScoreWriteRepository for InMemoryPoolMemberScoreRepository {
             {
                 continue;
             }
-            score.last_scheduled_at = Some(feedback.scheduled_at);
+            score.last_scheduled_at = Some(scheduled_at);
             match feedback.succeeded {
                 Some(true) => {
-                    score.last_success_at = Some(feedback.scheduled_at);
+                    score.last_success_at = Some(scheduled_at);
                 }
                 Some(false) => {
-                    score.last_failure_at = Some(feedback.scheduled_at);
+                    score.last_failure_at = Some(scheduled_at);
                     score.failure_count = score.failure_count.saturating_add(1);
                 }
                 None => {}
@@ -421,7 +442,7 @@ impl PoolMemberScoreWriteRepository for InMemoryPoolMemberScoreRepository {
                 score.score_reason.clone(),
                 feedback.score_reason_patch.clone(),
             );
-            score.updated_at = feedback.scheduled_at;
+            score.updated_at = scheduled_at;
             updated += 1;
         }
         Ok(updated)
@@ -434,6 +455,7 @@ impl PoolMemberScoreWriteRepository for InMemoryPoolMemberScoreRepository {
         hard_state: PoolMemberHardState,
         updated_at: u64,
     ) -> Result<usize, DataLayerError> {
+        let updated_at = instant_from_unix_secs(updated_at, "pool hard state updated_at")?;
         let mut updated = 0;
         let mut guard = self
             .scores
@@ -475,6 +497,22 @@ fn probe_priority(score: &StoredPoolMemberScore) -> u8 {
     }
 }
 
+/// 契约里的窗口边界与注入的「现在」仍是 unix 整秒，而行里存的是瞬时，
+/// 所以在适配器这一层把秒换成瞬时，内存实现与 Postgres 实现看到同一套语义。
+///
+/// 用 `i64::try_from` 而不是 `as i64`：超出 `i64` 的秒数必须是一次可见的失败，
+/// 而不是回绕成 1969 年。
+fn instant_from_unix_secs(unix_secs: u64, field: &str) -> Result<DateTime<Utc>, DataLayerError> {
+    let unix_secs = i64::try_from(unix_secs).map_err(|_| {
+        DataLayerError::InvalidInput(format!("{field} exceeds signed 64-bit range"))
+    })?;
+    DateTime::<Utc>::from_timestamp(unix_secs, 0).ok_or_else(|| {
+        DataLayerError::InvalidInput(format!(
+            "{field} is outside the representable instant range"
+        ))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -482,6 +520,10 @@ mod tests {
         POOL_KIND_PROVIDER_KEY_POOL, POOL_MEMBER_KIND_PROVIDER_API_KEY,
         POOL_SCORE_CAPABILITY_API_FORMAT, POOL_SCORE_SCOPE_KIND_MODEL,
     };
+
+    fn ts(secs: i64) -> DateTime<Utc> {
+        DateTime::<Utc>::from_timestamp(secs, 0).expect("test instant should be representable")
+    }
 
     fn score(id: &str, member_id: &str, value: f64) -> StoredPoolMemberScore {
         StoredPoolMemberScore {
@@ -497,7 +539,7 @@ mod tests {
             hard_state: PoolMemberHardState::Available,
             score_version: 1,
             score_reason: serde_json::json!({}),
-            last_ranked_at: Some(1),
+            last_ranked_at: Some(ts(1)),
             last_scheduled_at: None,
             last_success_at: None,
             last_failure_at: None,
@@ -507,7 +549,7 @@ mod tests {
             last_probe_failure_at: None,
             probe_failure_count: 0,
             probe_status: PoolMemberProbeStatus::Never,
-            updated_at: 1,
+            updated_at: ts(1),
         }
     }
 
@@ -605,7 +647,7 @@ mod tests {
             .expect("list should succeed");
 
         assert_eq!(rows.len(), 1);
-        assert_eq!(rows[0].last_probe_attempt_at, Some(100));
+        assert_eq!(rows[0].last_probe_attempt_at, Some(ts(100)));
         assert_eq!(rows[0].probe_failure_count, 0);
     }
 
@@ -623,12 +665,12 @@ mod tests {
     #[tokio::test]
     async fn ordinary_upsert_preserves_existing_nullable_timestamps() {
         let mut existing = score("score-1", "key-1", 0.2);
-        existing.last_scheduled_at = Some(100);
-        existing.last_success_at = Some(101);
-        existing.last_failure_at = Some(102);
-        existing.last_probe_attempt_at = Some(103);
-        existing.last_probe_success_at = Some(104);
-        existing.last_probe_failure_at = Some(105);
+        existing.last_scheduled_at = Some(ts(100));
+        existing.last_success_at = Some(ts(101));
+        existing.last_failure_at = Some(ts(102));
+        existing.last_probe_attempt_at = Some(ts(103));
+        existing.last_probe_success_at = Some(ts(104));
+        existing.last_probe_failure_at = Some(ts(105));
         let repository = InMemoryPoolMemberScoreRepository::seed(vec![existing]);
         let incoming = score("score-1", "key-1", 0.9);
 
@@ -637,12 +679,12 @@ mod tests {
             .await
             .expect("ordinary upsert should succeed");
         let preserved = load_score(&repository).await;
-        assert_eq!(preserved.last_scheduled_at, Some(100));
-        assert_eq!(preserved.last_success_at, Some(101));
-        assert_eq!(preserved.last_failure_at, Some(102));
-        assert_eq!(preserved.last_probe_attempt_at, Some(103));
-        assert_eq!(preserved.last_probe_success_at, Some(104));
-        assert_eq!(preserved.last_probe_failure_at, Some(105));
+        assert_eq!(preserved.last_scheduled_at, Some(ts(100)));
+        assert_eq!(preserved.last_success_at, Some(ts(101)));
+        assert_eq!(preserved.last_failure_at, Some(ts(102)));
+        assert_eq!(preserved.last_probe_attempt_at, Some(ts(103)));
+        assert_eq!(preserved.last_probe_success_at, Some(ts(104)));
+        assert_eq!(preserved.last_probe_failure_at, Some(ts(105)));
     }
 
     #[tokio::test]
@@ -650,22 +692,22 @@ mod tests {
         let mut existing = score("score-1", "key-1", 0.2);
         existing.hard_state = PoolMemberHardState::AuthInvalid;
         existing.score_reason = serde_json::json!({"state": "invalid"});
-        existing.last_ranked_at = Some(90);
-        existing.last_scheduled_at = Some(80);
-        existing.last_success_at = Some(81);
-        existing.last_failure_at = Some(90);
+        existing.last_ranked_at = Some(ts(90));
+        existing.last_scheduled_at = Some(ts(80));
+        existing.last_success_at = Some(ts(81));
+        existing.last_failure_at = Some(ts(90));
         existing.failure_count = 9;
-        existing.last_probe_attempt_at = Some(82);
-        existing.last_probe_success_at = Some(83);
-        existing.last_probe_failure_at = Some(91);
+        existing.last_probe_attempt_at = Some(ts(82));
+        existing.last_probe_success_at = Some(ts(83));
+        existing.last_probe_failure_at = Some(ts(91));
         existing.probe_failure_count = 4;
         existing.probe_status = PoolMemberProbeStatus::Failed;
-        existing.updated_at = 91;
+        existing.updated_at = ts(91);
         let repository = InMemoryPoolMemberScoreRepository::seed(vec![existing]);
         let mut recovery = score("score-1", "key-1", 0.9);
         recovery.score_reason = serde_json::json!({"state": "recovered"});
-        recovery.last_ranked_at = Some(100);
-        recovery.updated_at = 100;
+        recovery.last_ranked_at = Some(ts(100));
+        recovery.updated_at = ts(100);
 
         repository
             .upsert_pool_member_score_with_mode(
@@ -681,17 +723,17 @@ mod tests {
             recovered.score_reason,
             serde_json::json!({"state": "recovered"})
         );
-        assert_eq!(recovered.last_ranked_at, Some(100));
-        assert_eq!(recovered.last_scheduled_at, Some(80));
-        assert_eq!(recovered.last_success_at, Some(81));
+        assert_eq!(recovered.last_ranked_at, Some(ts(100)));
+        assert_eq!(recovered.last_scheduled_at, Some(ts(80)));
+        assert_eq!(recovered.last_success_at, Some(ts(81)));
         assert_eq!(recovered.last_failure_at, None);
         assert_eq!(recovered.failure_count, 0);
-        assert_eq!(recovered.last_probe_attempt_at, Some(82));
-        assert_eq!(recovered.last_probe_success_at, Some(83));
+        assert_eq!(recovered.last_probe_attempt_at, Some(ts(82)));
+        assert_eq!(recovered.last_probe_success_at, Some(ts(83)));
         assert_eq!(recovered.last_probe_failure_at, None);
         assert_eq!(recovered.probe_failure_count, 0);
         assert_eq!(recovered.probe_status, PoolMemberProbeStatus::Never);
-        assert_eq!(recovered.updated_at, 100);
+        assert_eq!(recovered.updated_at, ts(100));
     }
 
     #[tokio::test]
@@ -700,23 +742,23 @@ mod tests {
         current.hard_state = PoolMemberHardState::AuthInvalid;
         current.score_version = 7;
         current.score_reason = serde_json::json!({"state": "newer_failure"});
-        current.last_ranked_at = Some(120);
-        current.last_scheduled_at = Some(120);
-        current.last_success_at = Some(80);
-        current.last_failure_at = Some(120);
+        current.last_ranked_at = Some(ts(120));
+        current.last_scheduled_at = Some(ts(120));
+        current.last_success_at = Some(ts(80));
+        current.last_failure_at = Some(ts(120));
         current.failure_count = 3;
-        current.last_probe_attempt_at = Some(130);
-        current.last_probe_success_at = Some(85);
-        current.last_probe_failure_at = Some(130);
+        current.last_probe_attempt_at = Some(ts(130));
+        current.last_probe_success_at = Some(ts(85));
+        current.last_probe_failure_at = Some(ts(130));
         current.probe_failure_count = 2;
         current.probe_status = PoolMemberProbeStatus::Failed;
-        current.updated_at = 130;
+        current.updated_at = ts(130);
         let repository = InMemoryPoolMemberScoreRepository::seed(vec![current.clone()]);
         let mut stale_recovery = score("score-1", "key-1", 1.0);
         stale_recovery.score_version = 8;
         stale_recovery.score_reason = serde_json::json!({"state": "recovered"});
-        stale_recovery.last_ranked_at = Some(100);
-        stale_recovery.updated_at = 100;
+        stale_recovery.last_ranked_at = Some(ts(100));
+        stale_recovery.updated_at = ts(100);
 
         repository
             .upsert_pool_member_score_with_mode(

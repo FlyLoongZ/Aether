@@ -2563,14 +2563,10 @@ impl GatewayDataState {
     pub async fn request_cancel_background_task_run(
         &self,
         run_id: &str,
-        updated_at_unix_secs: u64,
+        updated_at: u64,
     ) -> Result<bool, DataLayerError> {
         match &self.background_task_writer {
-            Some(repository) => {
-                repository
-                    .request_cancel(run_id, updated_at_unix_secs)
-                    .await
-            }
+            Some(repository) => repository.request_cancel(run_id, updated_at).await,
             None => Ok(false),
         }
     }
@@ -2606,6 +2602,11 @@ mod tests {
     use tokio::sync::Barrier;
 
     use super::GatewayDataState;
+
+    fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+        chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0)
+            .expect("test timestamp should be in range")
+    }
 
     struct SlowBillingContextRepository {
         calls: AtomicUsize,
@@ -2731,8 +2732,8 @@ mod tests {
             1,
             1,
             0,
-            Some(1_711_000_000),
-            Some(1_711_000_000),
+            Some(ts(1_711_000_000)),
+            Some(ts(1_711_000_000)),
         )
         .expect("stored global model should build");
         state.global_model_writer = Some(Arc::new(

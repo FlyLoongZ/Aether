@@ -2,7 +2,6 @@ use crate::handlers::admin::provider::shared::support::{
     provider_transfer_limit_from_config, PROVIDER_MAX_TRANSFER_COUNT_CONFIG_KEY,
     PROVIDER_MAX_TRANSFER_TIMEOUT_SECONDS_CONFIG_KEY,
 };
-use crate::handlers::admin::shared::unix_secs_to_rfc3339;
 use crate::orchestration::{codex_cyber_flag_passthrough_enabled, responses_websocket_adapter};
 use crate::provider_key_auth::provider_key_effective_api_formats;
 use aether_admin::provider::redaction::{admin_secret_safe_json, admin_secret_safe_proxy};
@@ -24,10 +23,19 @@ fn json_truthy(value: &serde_json::Value) -> bool {
     }
 }
 
-fn endpoint_timestamp_or_now(value: Option<u64>, now_unix_secs: u64) -> serde_json::Value {
-    unix_secs_to_rfc3339(value.unwrap_or(now_unix_secs))
-        .map(serde_json::Value::String)
-        .unwrap_or(serde_json::Value::Null)
+fn endpoint_timestamp_or_now(
+    value: Option<chrono::DateTime<chrono::Utc>>,
+    now_unix_secs: u64,
+) -> serde_json::Value {
+    let instant = value.or_else(|| {
+        i64::try_from(now_unix_secs)
+            .ok()
+            .and_then(|secs| chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0))
+    });
+    match instant {
+        Some(instant) => serde_json::Value::String(aether_contracts::rfc3339_utc(instant)),
+        None => serde_json::Value::Null,
+    }
 }
 
 pub(crate) fn build_admin_provider_summary_value(
@@ -173,13 +181,13 @@ pub(crate) fn build_admin_provider_summary_value(
         .and_then(|quota| quota.quota_reset_day)
         .or(provider.quota_reset_day);
     let quota_last_reset_at = quota_snapshot
-        .and_then(|quota| quota.quota_last_reset_at_unix_secs)
-        .or(provider.quota_last_reset_at_unix_secs)
-        .and_then(unix_secs_to_rfc3339);
+        .and_then(|quota| quota.quota_last_reset_at)
+        .or(provider.quota_last_reset_at)
+        .map(aether_contracts::rfc3339_utc);
     let quota_expires_at = quota_snapshot
-        .and_then(|quota| quota.quota_expires_at_unix_secs)
-        .or(provider.quota_expires_at_unix_secs)
-        .and_then(unix_secs_to_rfc3339);
+        .and_then(|quota| quota.quota_expires_at)
+        .or(provider.quota_expires_at)
+        .map(aether_contracts::rfc3339_utc);
 
     json!({
         "id": provider.id.clone(),
@@ -229,7 +237,7 @@ pub(crate) fn build_admin_provider_summary_value(
         ),
         "responses_websocket_enabled": responses_websocket_adapter(&provider.provider_type, provider.config.as_ref()).is_some(),
         "ops_quota_alert_enabled": ops_quota_alert_enabled,
-        "created_at": endpoint_timestamp_or_now(provider.created_at_unix_ms, now_unix_secs),
-        "updated_at": endpoint_timestamp_or_now(provider.updated_at_unix_secs, now_unix_secs),
+        "created_at": endpoint_timestamp_or_now(provider.created_at, now_unix_secs),
+        "updated_at": endpoint_timestamp_or_now(provider.updated_at, now_unix_secs),
     })
 }

@@ -47,6 +47,10 @@ pub(crate) fn spawn_provider_quota_reset_worker(
 
 #[cfg(test)]
 mod tests {
+    fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+        chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
+    }
+
     use std::sync::Arc;
     use std::time::Duration;
 
@@ -68,7 +72,7 @@ mod tests {
                 Some(20.0),
                 4.0,
                 Some(1),
-                Some(1),
+                Some(ts(1)),
                 None,
                 true,
             )
@@ -98,7 +102,7 @@ mod tests {
                 Some(20.0),
                 4.0,
                 Some(1),
-                Some(1),
+                Some(ts(1)),
                 None,
                 true,
             )
@@ -130,6 +134,8 @@ mod tests {
         handle.abort();
 
         assert_eq!(stored.monthly_used_usd, 0.0);
-        assert!(stored.quota_last_reset_at_unix_secs.unwrap_or_default() > 1);
+        assert!(stored
+            .quota_last_reset_at
+            .is_some_and(|at| at.timestamp() > 1));
     }
 }

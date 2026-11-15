@@ -1,4 +1,5 @@
 use super::OverviewRequest;
+use aether_contracts::{rfc3339_utc_opt, rfc3339_with_offset};
 use aether_data_contracts::repository::usage::{
     StoredUsageAnalytics, UsageAnalyticsConsumption, UsageAnalyticsMetrics,
     UsageAnalyticsUserFinance, UsageAnalyticsUserPayments, UsageAnalyticsView,
@@ -410,7 +411,7 @@ fn forecast(request: &OverviewRequest, snapshot: &StoredUsageAnalytics) -> Value
         return unavailable(days.len());
     }
     let Some(projected) = sum
-        .checked_mul((next_month - month).num_days() as i128)
+        .checked_mul(i128::from((next_month - month).num_days()))
         .map(|value| value / days.len() as i128)
     else {
         return unavailable(days.len());
@@ -418,7 +419,7 @@ fn forecast(request: &OverviewRequest, snapshot: &StoredUsageAnalytics) -> Value
     json!({
         "amount": {"value": format_units(projected), "currency": "USD", "basis": "billable_forecast", "status": "estimated"},
         "method": "calendar_month_daily_average", "status": "estimated", "sample_days": days.len(),
-        "period_end": zone.from_local_datetime(&next_month.and_hms_opt(0, 0, 0).expect("midnight exists")).earliest().map(|value| value.to_rfc3339()),
+        "period_end": zone.from_local_datetime(&next_month.and_hms_opt(0, 0, 0).expect("midnight exists")).earliest().map(rfc3339_with_offset),
     })
 }
 
@@ -449,7 +450,7 @@ fn format_units(value: i128) -> String {
 }
 
 fn rfc3339(millis: u64) -> Option<String> {
-    DateTime::<Utc>::from_timestamp_millis(millis as i64).map(|value| value.to_rfc3339())
+    rfc3339_utc_opt(DateTime::<Utc>::from_timestamp_millis(millis as i64))
 }
 
 #[cfg(test)]
@@ -614,11 +615,9 @@ mod tests {
                     .map(|day| UsageAnalyticsRow {
                         id: None,
                         label: None,
-                        bucket_start: Some(
-                            zone.with_ymd_and_hms(2020, 3, day, 0, 0, 0)
-                                .unwrap()
-                                .to_rfc3339(),
-                        ),
+                        bucket_start: Some(rfc3339_with_offset(
+                            zone.with_ymd_and_hms(2020, 3, day, 0, 0, 0).unwrap(),
+                        )),
                         metrics: UsageAnalyticsMetrics {
                             request_count: 1,
                             pricing_available_count: 1,
@@ -640,7 +639,7 @@ mod tests {
             );
             assert_eq!(
                 value["forecast"]["period_end"],
-                to.to_rfc3339(),
+                rfc3339_with_offset(to),
                 "{timezone}"
             );
         }

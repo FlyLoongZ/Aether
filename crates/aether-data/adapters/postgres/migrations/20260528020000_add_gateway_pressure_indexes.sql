@@ -38,7 +38,7 @@ CREATE INDEX IF NOT EXISTS idx_request_candidates_api_key_created
     ON public.request_candidates USING btree (api_key_id, created_at ASC, id ASC);
 
 CREATE INDEX IF NOT EXISTS idx_background_task_runs_status_created
-    ON public.background_task_runs USING btree (status, created_at_unix_secs DESC, updated_at_unix_secs DESC);
+    ON public.background_task_runs USING btree (status, created_at DESC, updated_at DESC);
 
 CREATE INDEX IF NOT EXISTS idx_background_task_runs_kind_created
-    ON public.background_task_runs USING btree (kind, created_at_unix_secs DESC, updated_at_unix_secs DESC);
+    ON public.background_task_runs USING btree (kind, created_at DESC, updated_at DESC);
