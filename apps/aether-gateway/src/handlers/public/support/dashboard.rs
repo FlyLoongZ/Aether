@@ -1,55 +1,20 @@
-pub(super) use super::{
-    build_auth_error_response, build_unhandled_public_support_response, query_param_value,
-    resolve_authenticated_local_user, AppState, GatewayError, GatewayPublicRequestContext,
-};
-use axum::{body::Body, http, response::Response};
+//! The dashboard family's home in the app: the route-family shim and its test.
+//!
+//! `aether-public-catalog` owns the code (`dashboard` + `dashboard_filters`).
+//! What is left here is boundary: the one re-export that keeps `support.rs` on
+//! `support_dashboard::maybe_build_local_dashboard_response`, and the unhandled
+//! route test, which constructs an `AppState` and so cannot leave the binary.
+//!
+//! Nothing here decides anything: the re-export is a `use`, and the entry point
+//! is generic over the host, so `&AppState` still resolves.
 
-#[path = "dashboard_filters.rs"]
-mod dashboard_helpers;
-
-use self::dashboard_helpers::{
-    decision_route_kind, handle_dashboard_daily_stats_get, handle_dashboard_provider_status_get,
-    handle_dashboard_recent_requests_get, handle_dashboard_stats_get,
-};
-
-pub(super) async fn maybe_build_local_dashboard_response(
-    state: &AppState,
-    request_context: &GatewayPublicRequestContext,
-    headers: &http::HeaderMap,
-) -> Response<Body> {
-    match decision_route_kind(request_context) {
-        Some("stats")
-            if request_context.request_method == http::Method::GET
-                && request_context.request_path == "/api/dashboard/stats" =>
-        {
-            handle_dashboard_stats_get(state, request_context, headers).await
-        }
-        Some("recent_requests")
-            if request_context.request_method == http::Method::GET
-                && request_context.request_path == "/api/dashboard/recent-requests" =>
-        {
-            handle_dashboard_recent_requests_get(state, request_context, headers).await
-        }
-        Some("provider_status")
-            if request_context.request_method == http::Method::GET
-                && request_context.request_path == "/api/dashboard/provider-status" =>
-        {
-            handle_dashboard_provider_status_get(state, request_context, headers).await
-        }
-        Some("daily_stats")
-            if request_context.request_method == http::Method::GET
-                && request_context.request_path == "/api/dashboard/daily-stats" =>
-        {
-            handle_dashboard_daily_stats_get(state, request_context, headers).await
-        }
-        _ => build_unhandled_public_support_response(request_context),
-    }
-}
+pub(super) use aether_public_catalog::dashboard::maybe_build_local_dashboard_response;
 
 #[cfg(test)]
 mod tests {
-    use super::{maybe_build_local_dashboard_response, AppState, GatewayPublicRequestContext};
-    use crate::control::GatewayControlDecision;
+    use super::maybe_build_local_dashboard_response;
+    use crate::control::{GatewayControlDecision, GatewayPublicRequestContext};
+    use crate::AppState;
     use axum::body::to_bytes;
     use axum::http::{HeaderMap, Method, StatusCode, Uri};
 

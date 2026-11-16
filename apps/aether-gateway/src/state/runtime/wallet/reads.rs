@@ -164,90 +164,6 @@ impl AppState {
             .map_err(|err| GatewayError::Internal(err.to_string()))
     }
 
-    pub(crate) async fn find_wallet_today_usage(
-        &self,
-        wallet_id: &str,
-        billing_timezone: &str,
-    ) -> Result<
-        Option<aether_data_contracts::repository::wallet::StoredWalletDailyUsageLedger>,
-        GatewayError,
-    > {
-        self.data
-            .find_wallet_today_usage(wallet_id, billing_timezone)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn list_wallet_daily_usage_history(
-        &self,
-        wallet_id: &str,
-        billing_timezone: &str,
-        limit: usize,
-    ) -> Result<
-        aether_data_contracts::repository::wallet::StoredWalletDailyUsageLedgerPage,
-        GatewayError,
-    > {
-        self.data
-            .list_wallet_daily_usage_history(wallet_id, billing_timezone, limit)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn list_wallet_payment_orders_by_user_id(
-        &self,
-        user_id: &str,
-        limit: usize,
-        offset: usize,
-    ) -> Result<aether_data_contracts::repository::wallet::StoredAdminPaymentOrderPage, GatewayError>
-    {
-        self.data
-            .list_wallet_payment_orders_by_user_id(user_id, limit, offset)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn find_wallet_payment_order_by_user_id(
-        &self,
-        user_id: &str,
-        order_id: &str,
-    ) -> Result<
-        Option<aether_data_contracts::repository::wallet::StoredAdminPaymentOrder>,
-        GatewayError,
-    > {
-        self.data
-            .find_wallet_payment_order_by_user_id(user_id, order_id)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn find_wallet_recharge_order_by_order_no(
-        &self,
-        user_id: &str,
-        order_no: &str,
-    ) -> Result<
-        Option<aether_data_contracts::repository::wallet::StoredAdminPaymentOrder>,
-        GatewayError,
-    > {
-        self.data
-            .find_wallet_recharge_order_by_order_no(user_id, order_no)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn find_pending_plan_purchase_order_by_user_id(
-        &self,
-        user_id: &str,
-        product_id: &str,
-    ) -> Result<
-        Option<aether_data_contracts::repository::wallet::StoredAdminPaymentOrder>,
-        GatewayError,
-    > {
-        self.data
-            .find_pending_plan_purchase_order_by_user_id(user_id, product_id)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
     pub(crate) async fn find_payment_order_by_order_no(
         &self,
         order_no: &str,
@@ -257,19 +173,6 @@ impl AppState {
     > {
         self.data
             .find_payment_order_by_order_no(order_no)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn find_payment_order_by_id(
-        &self,
-        order_id: &str,
-    ) -> Result<
-        Option<aether_data_contracts::repository::wallet::StoredAdminPaymentOrder>,
-        GatewayError,
-    > {
-        self.data
-            .find_admin_payment_order(order_id)
             .await
             .map_err(|err| GatewayError::Internal(err.to_string()))
     }

@@ -1,34 +1,14 @@
 //! The two catalogue-wide views: the api-format status list and the summary.
 //!
-//! | builder | reads | answer |
-//! | --- | --- | --- |
-//! | [`build_admin_endpoint_health_status_payload`] | providers (active), their endpoints, their key summaries, the candidate timeline | one entry per api format: 60-segment timeline, details, totals, provider count |
-//! | [`build_admin_health_summary_payload`] | providers, their endpoints, their key summaries | four counters per entity kind |
-//!
-//! # One format, two ways to be unhealthy
-//!
-//! Every format ends up with a `health_score` in `0.0..=1.0`, but the number is
-//! derived from whichever source the window actually has:
-//!
-//! 1. **The timeline**, when any segment has completions: `healthy` counts full,
-//!    `warning` counts `0.8`, `unknown` counts nothing. This is what the operator
-//!    sees in the bar chart, so the score agrees with the bar chart.
-//! 2. **The keys' own health scores**, averaged, when the timeline is empty but
-//!    the format has keys. A format whose requests all failed *before* the window
-//!    still has keys with an opinion.
-//! 3. **`0.1`** when there are keys but none of them healthy enough to score, and
-//!    **`0.0`** when the format has no keys at all.
-//!
-//! That ladder is the app's, carried verbatim: the console colours rows by it and
-//! re-deriving it would re-colour the console.
-//!
-//! # Why the timeline is keyed by api format
-//!
-//! The data layer aggregates by *endpoint id* — that is the column it can group
-//! on — and the view is per *api format*. So the rows are folded back through
-//! `endpoint_to_format` (built while walking the active endpoints) and summed per
-//! `(format, segment)`. An endpoint that is not in that map has been deactivated
-//! between the two reads and is dropped rather than attributed to nothing.
+//! Every format gets a `health_score` in `0.0..=1.0` from whichever source the
+//! window has: the timeline when any segment has completions (`healthy` counts
+//! full, `warning` counts `0.8`, `unknown` counts nothing); the keys' own scores,
+//! averaged, when the timeline is empty but the format has keys; `0.1` when keys
+//! exist but none is healthy enough to score; `0.0` when the format has no keys.
+//! That ladder is the app's, verbatim, because the console colours rows by it.
+//! The timeline arrives keyed by endpoint id, while the view is per api format, so rows are
+//! folded back through `endpoint_to_format` and summed per `(format, segment)`. An endpoint
+//! missing from that map was deactivated between the two reads.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -36,13 +16,16 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use aether_admin_api::AdminAppState;
 use aether_contracts::{rfc3339_utc, rfc3339_utc_opt, UnixSecs};
 use aether_data_contracts::repository::candidates::PublicHealthTimelineBucket;
+use aether_gateway_data::health_timeline::{
+    api_format_display_name, build_public_health_timeline, build_public_health_timeline_details,
+};
 use aether_gateway_handler_support::provider_key_auth::provider_key_effective_api_formats;
 use aether_scheduler_core::{
     any_provider_key_circuit_open_at, is_provider_key_circuit_open_at, provider_key_health_score,
 };
 use serde_json::json;
 
-use crate::{host::EndpointHost, public_views};
+use crate::host::EndpointHost;
 
 /// The console's bar chart is always 60 segments wide, regardless of lookback.
 const ENDPOINT_HEALTH_TIMELINE_SEGMENTS: u32 = 60;
@@ -214,11 +197,11 @@ pub async fn build_admin_endpoint_health_status_payload<H: EndpointHost + ?Sized
             let empty_timeline = BTreeMap::new();
             let timeline_source = timeline_by_format.get(&api_format).unwrap_or(&empty_timeline);
             let (timeline, time_range_start, time_range_end) =
-                public_views::build_public_health_timeline(
+                build_public_health_timeline(
                     timeline_source,
                     ENDPOINT_HEALTH_TIMELINE_SEGMENTS,
                 );
-            let timeline_details = public_views::build_public_health_timeline_details(
+            let timeline_details = build_public_health_timeline_details(
                 timeline_source,
                 since_unix_secs,
                 now_unix_secs,
@@ -250,7 +233,7 @@ pub async fn build_admin_endpoint_health_status_payload<H: EndpointHost + ?Sized
 
             json!({
                 "api_format": api_format.clone(),
-                "display_name": public_views::api_format_display_name(&api_format),
+                "display_name": api_format_display_name(&api_format),
                 "health_score": health_score,
                 "timeline": timeline,
                 "timeline_details": timeline_details,
@@ -285,15 +268,10 @@ pub async fn build_admin_endpoint_health_status_payload<H: EndpointHost + ?Sized
     Some(serde_json::Value::Array(payload))
 }
 
-/// The four counters the summary card renders, per entity kind.
-///
-/// Endpoint health is the row's own `health_score` (below `0.5` is unhealthy); key
-/// health is "any format below `0.5`", because a key is only as healthy as its
-/// worst format. `circuit_open` uses the scheduler's own clock-aware predicate, so
-/// a circuit whose window has expired counts as closed even before anything
-/// rewrites it.
-///
-/// `None` when the catalogue reader is not configured.
+/// The four counters the summary card renders, per entity kind. Endpoint health is the row's
+/// own `health_score` (below `0.5` is unhealthy); key health is "any format below `0.5`",
+/// because a key is only as healthy as its worst format. `circuit_open` uses the scheduler's
+/// clock-aware predicate. `None` when the catalogue reader is missing.
 pub async fn build_admin_health_summary_payload<H: EndpointHost + ?Sized>(
     state: &AdminAppState<'_, H>,
 ) -> Option<serde_json::Value> {

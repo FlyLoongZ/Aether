@@ -49,10 +49,8 @@ use crate::{AppState, GatewayError};
 // The values the rest of the app reaches through this path. Everything else the
 // family exports was internal to it and stayed internal.
 pub(crate) use aether_admin_users::{
-    default_admin_user_api_key_name, format_optional_instant_rfc3339,
-    generate_admin_user_api_key_plaintext, hash_admin_user_api_key, masked_user_api_key_display,
-    maybe_build_local_admin_users_response, normalize_admin_list_policy_mode,
-    normalize_admin_optional_api_key_name, normalize_admin_rate_limit_policy_mode,
+    hash_admin_user_api_key, maybe_build_local_admin_users_response,
+    normalize_admin_list_policy_mode, normalize_admin_rate_limit_policy_mode,
     normalize_admin_user_api_formats, normalize_admin_user_ip_rules,
     normalize_admin_user_string_list,
 };

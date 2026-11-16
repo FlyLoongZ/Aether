@@ -20,6 +20,7 @@ testkit = [
     "aether-system-config/testkit",
     "aether-gateway-handler-support/testkit",
     "aether-admin-observability/testkit",
+    "aether-public-wallet/testkit",
 ]
 
 [dependencies]
@@ -30,6 +31,17 @@ aether-admin-provider.workspace = true
 aether-admin-users.workspace = true
 aether-admin-system.workspace = true
 aether-admin-values.workspace = true
+aether-public-auth.workspace = true
+aether-public-billing.workspace = true
+aether-public-catalog.workspace = true
+aether-public-support.workspace = true
+aether-public-wallet.workspace = true
+aether-public-users.workspace = true
+aether-admin-routing.workspace = true
+aether-admin-endpoint.workspace = true
+aether-admin-features.workspace = true
+aether-admin-model.workspace = true
+aether-admin-auth.workspace = true
 aether-ai-formats.workspace = true
 aether-ai-serving.workspace = true
 aether-body-store.workspace = true
@@ -125,6 +137,7 @@ aether-gateway-handler-support = { workspace = true, features = ["testkit"] }
 aether-system-config = { workspace = true, features = ["testkit"] }
 aether-gateway-cache = { workspace = true, features = ["testkit"] }
 aether-gateway-data = { workspace = true, features = ["testkit"] }
+aether-public-wallet = { workspace = true, features = ["testkit"] }
 aether-data-memory.workspace = true
 aether-testkit = { workspace = true, features = ["postgres"] }
 aether-test-support.workspace = true

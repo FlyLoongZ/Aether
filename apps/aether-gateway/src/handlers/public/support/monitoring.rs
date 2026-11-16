@@ -1,51 +1,25 @@
-use axum::{body::Body, http, response::Response};
+//! Shim onto `aether-public-support`'s `monitoring` module, plus the crate's host impl.
+//!
+//! This module keeps the `support_monitoring::maybe_build_local_user_monitoring_response`
+//! path `support.rs` already spells, and re-exports the crate's dispatcher. [`host`] is
+//! `impl SupportHost for AppState`, one host for all three blocks
+//! `aether-public-support` moved (announcements, this family and the connection probe),
+//! which is why it sits here rather than in three files.
+//!
+//! The family test needs an `AppState` for the unhandled-monitoring-route 501: no
+//! crate-side host could reproduce what this process answers without reimplementing
+//! `AppState::new()`.
 
-pub(super) use super::{
-    build_auth_error_response, build_unhandled_public_support_response,
-    resolve_authenticated_local_user, AppState, GatewayPublicRequestContext,
-};
+#[path = "monitoring/host.rs"]
+mod host;
 
-#[path = "monitoring/audit_logs.rs"]
-mod user_monitoring_audit_logs;
-#[path = "monitoring/rate_limit_status.rs"]
-mod user_monitoring_rate_limit_status;
-
-use self::user_monitoring_audit_logs::handle_user_audit_logs;
-use self::user_monitoring_rate_limit_status::handle_user_rate_limit_status;
-
-pub(super) async fn maybe_build_local_user_monitoring_response(
-    state: &AppState,
-    request_context: &GatewayPublicRequestContext,
-    headers: &http::HeaderMap,
-) -> Option<Response<Body>> {
-    let decision = request_context.control_decision.as_ref()?;
-    if decision.route_family.as_deref() != Some("monitoring_user") {
-        return None;
-    }
-
-    match decision.route_kind.as_deref() {
-        Some("audit_logs")
-            if request_context.request_method == http::Method::GET
-                && request_context.request_path == "/api/monitoring/my-audit-logs" =>
-        {
-            Some(handle_user_audit_logs(state, request_context, headers).await)
-        }
-        Some("rate_limit_status")
-            if request_context.request_method == http::Method::GET
-                && request_context.request_path == "/api/monitoring/rate-limit-status" =>
-        {
-            Some(handle_user_rate_limit_status(state, request_context, headers).await)
-        }
-        _ => Some(build_unhandled_public_support_response(request_context)),
-    }
-}
+pub(super) use aether_public_support::monitoring::maybe_build_local_user_monitoring_response;
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        maybe_build_local_user_monitoring_response, AppState, GatewayPublicRequestContext,
-    };
-    use crate::control::GatewayControlDecision;
+    use super::maybe_build_local_user_monitoring_response;
+    use crate::control::{GatewayControlDecision, GatewayPublicRequestContext};
+    use crate::AppState;
     use axum::body::to_bytes;
     use axum::http::{HeaderMap, Method, StatusCode, Uri};
 

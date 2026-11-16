@@ -1,7 +1,18 @@
 [workspace]
 members = [
     "crates/aether-ai/formats",
+    "crates/aether-public-auth",
+    "crates/aether-public-billing",
+    "crates/aether-public-catalog",
+    "crates/aether-public-support",
+    "crates/aether-public-wallet",
+    "crates/aether-public-users",
     "crates/aether-admin-values",
+    "crates/aether-admin-routing",
+    "crates/aether-admin-endpoint",
+    "crates/aether-admin-features",
+    "crates/aether-admin-model",
+    "crates/aether-admin-auth",
     "crates/aether-admin-api",
     "crates/aether-admin-billing",
     "crates/aether-admin-observability",
@@ -61,7 +72,18 @@ license = "LicenseRef-Aether-NonCommercial"
 repository = "https://github.com/fawney19/Aether.git"
 
 [workspace.dependencies]
+aether-public-auth = { path = "crates/aether-public-auth" }
+aether-public-billing = { path = "crates/aether-public-billing" }
+aether-public-catalog = { path = "crates/aether-public-catalog" }
+aether-public-support = { path = "crates/aether-public-support" }
+aether-public-wallet = { path = "crates/aether-public-wallet" }
+aether-public-users = { path = "crates/aether-public-users" }
 aether-admin-values = { path = "crates/aether-admin-values" }
+aether-admin-routing = { path = "crates/aether-admin-routing" }
+aether-admin-endpoint = { path = "crates/aether-admin-endpoint" }
+aether-admin-features = { path = "crates/aether-admin-features" }
+aether-admin-model = { path = "crates/aether-admin-model" }
+aether-admin-auth = { path = "crates/aether-admin-auth" }
 aether-admin-api = { path = "crates/aether-admin-api" }
 aether-admin-billing = { path = "crates/aether-admin-billing" }
 aether-admin-observability = { path = "crates/aether-admin-observability" }

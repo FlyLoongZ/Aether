@@ -236,29 +236,6 @@ impl AppState {
             None => Ok(AdminWalletMutationOutcome::Unavailable),
         }
     }
-
-    pub(crate) async fn redeem_wallet_code(
-        &self,
-        input: aether_data_contracts::repository::wallet::RedeemWalletCodeInput,
-    ) -> Result<
-        Option<aether_data_contracts::repository::wallet::RedeemWalletCodeOutcome>,
-        GatewayError,
-    > {
-        let outcome = self
-            .data
-            .redeem_wallet_code(input)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))?;
-        if matches!(
-            outcome,
-            Some(
-                aether_data_contracts::repository::wallet::RedeemWalletCodeOutcome::Redeemed { .. }
-            )
-        ) {
-            self.invalidate_auth_context_cache();
-        }
-        Ok(outcome)
-    }
 }
 
 fn stored_admin_payment_order_to_gateway(

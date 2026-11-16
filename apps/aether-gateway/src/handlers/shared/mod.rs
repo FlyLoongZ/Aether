@@ -21,8 +21,9 @@
 //!
 //! - `provider_pool.rs` re-exports `crate::handlers::admin::provider::{pool,shared}`,
 //!   so it cannot move below the app without dragging the admin tree with it.
-//! - `usage_stats.rs` re-exports `crate::admin_api`, which is the admin handler
-//!   tree's public door.
+//! - `usage_stats.rs` re-exports the stats values (`round_to`,
+//!   `parse_bounded_u32`, …) from `aether-admin-values`, which is where the usage
+//!   routes' arithmetic lives.
 //! - `proxy_execution_path.rs` reads the `x-aether-execution-path` vocabulary from
 //!   `crate::constants`, which the middleware that writes those headers also
 //!   owns.
@@ -40,12 +41,8 @@ pub(crate) mod provider_pool;
 mod proxy_execution_path;
 mod usage_stats;
 
-pub(crate) use self::module_status::{read_module_enabled, REFERRAL_ENABLED_CONFIG_KEY};
+pub(crate) use self::module_status::read_module_enabled;
 pub(crate) use self::proxy_execution_path::resolve_local_proxy_execution_path;
-pub(crate) use self::usage_stats::{
-    admin_stats_bad_request_response, parse_bounded_u32, round_to, sample_interval_timeline,
-    AdminStatsTimeRange,
-};
 
 // ---------------------------------------------------------------------------
 // `aether-gateway-handler-support` re-exports
@@ -53,55 +50,27 @@ pub(crate) use self::usage_stats::{
 
 pub(crate) use aether_gateway_handler_support::admin_proxy::{
     build_admin_proxy_auth_required_response, build_admin_route_not_found_response,
-    build_unhandled_admin_proxy_response, mark_sensitive_admin_response_no_store,
-};
-pub(crate) use aether_gateway_handler_support::api_keys::{
-    api_key_placeholder_display, generate_gateway_api_key_plaintext,
-    generate_gateway_secret_plaintext, masked_gateway_api_key_display,
-    normalize_optional_api_key_concurrent_limit,
+    build_unhandled_admin_proxy_response,
 };
 pub(crate) use aether_gateway_handler_support::catalog::{
     decrypt_catalog_secret_with_fallbacks, default_provider_key_status_snapshot,
-    provider_catalog_key_supports_format, provider_key_health_summary,
-    provider_key_status_snapshot_payload, sync_provider_key_oauth_status_snapshot,
-    sync_provider_key_quota_status_snapshot,
+    provider_key_health_summary, provider_key_status_snapshot_payload,
+    sync_provider_key_oauth_status_snapshot, sync_provider_key_quota_status_snapshot,
 };
-pub(crate) use aether_gateway_handler_support::email_templates::escape_admin_email_template_html;
 pub(crate) use aether_gateway_handler_support::internal_metadata::{
     should_expose_internal_metadata, strip_internal_metadata_headers,
 };
-pub(crate) use aether_gateway_handler_support::management_tokens::build_management_token_payload;
 pub(crate) use aether_gateway_handler_support::multipart::{
-    find_multipart_boundary, find_multipart_boundary_after_crlf, parse_multipart_boundary,
-    parse_multipart_fields, MultipartField, MAX_MULTIPART_PARTS, MAX_MULTIPART_PART_HEADER_BYTES,
+    parse_multipart_boundary, parse_multipart_fields, MultipartField,
 };
 pub(crate) use aether_gateway_handler_support::normalize::{
-    deserialize_optional_json_patch, deserialize_optional_string_list_patch,
     ip_rule_pattern_matches, ip_rules_allow, json_ip_rules_allow, normalize_feature_settings,
-    normalize_ip_rules, normalize_json_array, normalize_json_object, normalize_string_list,
-    normalize_user_self_feature_settings_update, parse_json_ip_rules,
-};
-pub(crate) use aether_gateway_handler_support::payment_currency::{
-    effective_payment_exchange_rate, normalize_payment_currency, stripe_amount_to_major,
-    stripe_amount_to_minor,
+    normalize_json_array, normalize_json_object, normalize_string_list,
 };
 #[cfg(test)]
 pub(crate) use aether_gateway_handler_support::payment_direct::set_refund_failure_stub_for_tests;
-pub(crate) use aether_gateway_handler_support::payment_direct::{
-    close_direct_gateway_checkout, create_alipay_direct_checkout, create_stripe_direct_checkout,
-    create_wxpay_direct_checkout, find_payment_callback_order, payment_callback_settlement_values,
-    public_payment_http_client, verify_alipay_notify_callback, verify_wxpay_notify_callback,
-    DirectPaymentCheckoutError, DirectPaymentCheckoutInput,
-};
-pub(crate) use aether_gateway_handler_support::payment_gateway_config::{
-    normalize_payment_callback_base_url, normalize_payment_https_url,
-    payment_gateway_allow_user_refund, payment_gateway_channels_json, payment_gateway_config_json,
-    payment_gateway_provider_for_payment_method,
-};
 pub(crate) use aether_gateway_handler_support::request_utils::{
-    json_string_list, local_proxy_route_requires_buffered_body,
-    mark_external_models_official_providers, query_param_bool, query_param_optional_bool,
-    query_param_value, security_log_url_origin,
+    local_proxy_route_requires_buffered_body, query_param_value, security_log_url_origin,
 };
 pub(crate) use aether_gateway_handler_support::stateless_policy::{
     BACKGROUND_TRUE_NOT_SUPPORTED_DETAIL, CONVERSATION_NOT_SUPPORTED_DETAIL,
@@ -115,7 +84,10 @@ pub(crate) use aether_gateway_handler_support::stateless_policy::{
 #[cfg(test)]
 pub(crate) use aether_system_config::decrypt_system_config_secret;
 #[cfg(test)]
+pub(crate) use aether_system_config::open_auth_api_key_secret;
+#[cfg(test)]
 pub(crate) use aether_system_config::open_provider_ops_credential;
+pub(crate) use aether_system_config::seal_auth_api_key_secret;
 pub(crate) use aether_system_config::{
     bark_device_key_binding, encrypt_ldap_bind_password, encrypt_system_config_secret,
     ldap_attribute_description_is_valid, ldap_bind_password_binding_matches,
@@ -131,12 +103,6 @@ pub(crate) use aether_system_config::{
 pub(crate) use aether_system_config::{
     identity_oauth_provider_secret_binding_matches, seal_identity_oauth_provider_client_secret,
 };
-pub(crate) use aether_system_config::{
-    normalize_stripe_client_secret, open_payment_order_stripe_client_secret,
-    seal_payment_order_stripe_client_secret, PaymentOrderStripeSecretBinding,
-    STRIPE_CLIENT_SECRET_ENCRYPTED_KEY,
-};
-pub(crate) use aether_system_config::{open_auth_api_key_secret, seal_auth_api_key_secret};
 pub(crate) use aether_system_config::{open_payment_gateway_secret, PaymentGatewaySecretBinding};
 pub(crate) use aether_system_config::{
     open_provider_catalog_credential, seal_provider_catalog_credential,
@@ -455,9 +421,9 @@ pub(crate) async fn decrypt_or_migrate_auth_api_key_secret(
 // Each wrapper below is the app's answer to something the crate cannot supply,
 // kept as a wrapper rather than a change at the call sites:
 //
-// - `parse_catalog_auth_config_json`, `masked_catalog_api_key_for_provider` and
-//   the two email-template readers take a narrow port in the crate; here they take
-//   `&AppState`, which is the shape every call site already passes.
+// - `parse_catalog_auth_config_json` and the two email-template readers take a
+//   narrow port in the crate; here they take `&AppState`, which is the shape every
+//   call site already passes.
 // - `read_admin_email_template_payload` and `render_admin_email_template_html`
 //   also keep `GatewayError`: the admin templates endpoint forwards the reader's
 //   `Result` as its own tail expression, so an unchanged signature is what keeps
@@ -468,51 +434,11 @@ pub(crate) async fn decrypt_or_migrate_auth_api_key_secret(
 //   envelope stack, kept test-only.
 // - `attach_admin_audit_response` needs the audit writer.
 
-/// The two email-template readers return the app's error type.
-///
-/// The crate returns `ContractError`; the admin templates endpoint forwards the
-/// reader's `Result` as its own tail expression, so an unchanged signature here is
-/// what keeps that endpoint from needing a conversion of its own.
-pub(crate) async fn read_admin_email_template_payload(
-    state: &AppState,
-    template_type: &str,
-) -> Result<Option<Value>, GatewayError> {
-    aether_gateway_handler_support::email_templates::read_admin_email_template_payload(
-        state,
-        template_type,
-    )
-    .await
-    .map_err(GatewayError::from)
-}
-
-pub(crate) fn render_admin_email_template_html(
-    template_html: &str,
-    variables: &std::collections::BTreeMap<String, String>,
-) -> Result<String, GatewayError> {
-    aether_gateway_handler_support::email_templates::render_admin_email_template_html(
-        template_html,
-        variables,
-    )
-    .map_err(GatewayError::from)
-}
-
 pub(crate) fn parse_catalog_auth_config_json(
     state: &AppState,
     key: &StoredProviderCatalogKey,
 ) -> Option<serde_json::Map<String, serde_json::Value>> {
     aether_gateway_handler_support::catalog::parse_catalog_auth_config_json(state, key)
-}
-
-pub(crate) fn masked_catalog_api_key_for_provider(
-    state: &AppState,
-    key: &StoredProviderCatalogKey,
-    provider_type: &str,
-) -> String {
-    aether_gateway_handler_support::catalog::masked_catalog_api_key_for_provider(
-        state,
-        key,
-        provider_type,
-    )
 }
 
 #[cfg(test)]

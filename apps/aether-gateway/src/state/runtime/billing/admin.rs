@@ -507,26 +507,6 @@ impl AppState {
         )))
     }
 
-    pub(crate) async fn list_billing_plans(
-        &self,
-        include_disabled: bool,
-    ) -> Result<Option<Vec<BillingPlanRecord>>, GatewayError> {
-        self.data
-            .list_billing_plans(include_disabled)
-            .await
-            .map_err(data_error)
-    }
-
-    pub(crate) async fn find_billing_plan(
-        &self,
-        plan_id: &str,
-    ) -> Result<Option<BillingPlanRecord>, GatewayError> {
-        self.data
-            .find_billing_plan(plan_id)
-            .await
-            .map_err(data_error)
-    }
-
     pub(crate) async fn update_billing_plan(
         &self,
         plan_id: &str,

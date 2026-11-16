@@ -7,8 +7,8 @@
 //!
 //! These traits invert that: the proxy names a dispatcher, the composition root
 //! decides who implements it. The implementations live next to the tables they
-//! call (`admin_api`, `handlers::public`), so the dependency arrow now points
-//! *into* those tables instead of out of the proxy tree.
+//! call (`handlers::admin`, `handlers::public::support`), so the dependency arrow
+//! now points *into* those tables instead of out of the proxy tree.
 //!
 //! When the proxy tree becomes its own crate these three traits still cannot
 //! move: their signatures return `GatewayError`, which the control crate cannot
@@ -78,7 +78,7 @@ impl AdminRouteDispatcher for GatewayAdminRoutes {
         request_headers: &HeaderMap,
         request_body: Option<&Bytes>,
     ) -> Result<Option<Response<Body>>, GatewayError> {
-        crate::admin_api::maybe_build_local_admin_response(
+        crate::handlers::admin::maybe_build_local_admin_response(
             crate::admin_api::AdminRouteRequest::new(
                 self.app.as_ref(),
                 request_context,
@@ -105,7 +105,7 @@ impl PublicSupportRouteDispatcher for GatewayPublicSupportRoutes {
         client_ip: std::net::IpAddr,
         request_body: Option<&Bytes>,
     ) -> Option<Response<Body>> {
-        crate::handlers::public::maybe_build_local_public_support_response(
+        crate::handlers::public::support::maybe_build_local_public_support_response(
             self.app.as_ref(),
             request_context,
             headers,

@@ -27,6 +27,8 @@ impl ApiError {
         *self.0
     }
 
+    /// Test-only: production reads the status off `into_inner()`.
+    #[cfg(test)]
     pub(crate) fn status(&self) -> StatusCode {
         self.0.status()
     }

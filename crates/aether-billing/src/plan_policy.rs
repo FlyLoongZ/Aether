@@ -1,16 +1,21 @@
 //! Plan usage policy: the pure half.
 //!
-//! Everything here is a pure function of already-read inputs — entitlements in,
-//! compiled rules and calendar windows out. Nothing in this module is `async`,
-//! and nothing touches a cache, a gate, or a repository. That is deliberate:
-//! the stateful half (single-flight policy loading, admission gates, the durable
-//! request/cost ledgers) stays in the gateway, which is the imperative shell.
+//! Everything here is a pure function of already-read inputs: entitlements in, compiled
+//! rules and calendar windows out. Nothing is `async`, and nothing touches a cache, a gate
+//! or a repository.
 //!
-//! Splitting it this way is the Rust reading of *Functional Core, Imperative
-//! Shell*: "a pure core needs neither `async` nor `Send/Sync`". If this module
-//! ever needs either, side effects have leaked back in.
+//! This is the Rust reading of *Functional Core, Imperative Shell*: a pure core needs
+//! neither `async` nor `Send`/`Sync`. If this module ever needs either, side effects have
+//! leaked back in. The stateful half (single-flight policy loading, admission gates, the
+//! durable request and cost ledgers) stays in the gateway.
+//!
+//! The bottom of the file holds the values an admission decision travels in
+//! ([`PlanUsagePolicySnapshot`], [`PlanUsageReservationContext`] and
+//! [`PlanUsageCostReservationOutcome`]): inert carriers, not the gate itself.
 
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 
 use aether_data_contracts::repository::billing::{
     parse_usage_policy_entitlements, UsagePolicyMetric, UsagePolicyWindow,
@@ -582,4 +587,196 @@ pub fn effective_timezone_name(explicit: Option<&str>) -> String {
 
 pub fn weekday_number(weekday: Weekday) -> u32 {
     weekday.num_days_from_monday() + 1
+}
+
+// ---------------------------------------------------------------------------
+// Admission values
+//
+// These are values the gateway's imperative shell produces and then carries into
+// the request it admitted: which policy was in force, when, under which ledger
+// event, and whether the request already switched to paid fallback.
+//
+// They stay values on purpose. Nothing here is async, nothing reads a cache, a
+// repository or a gate, and nothing needs `Send + Sync` for its own sake: the
+// shared `Arc`s below exist only because the same snapshot is cloned into every
+// retry attempt of one logical request.
+// ---------------------------------------------------------------------------
+
+/// The policy a request was admitted under, frozen at admission time.
+///
+/// The gate compiles the policy once, then attaches this value to the logical
+/// request, so retries keep answering against the windows in force when the request
+/// entered even if the entitlement expires meanwhile.
+///
+/// `wallet_fallback` is a write-once latch shared by every retry of the same
+/// request: once a retry fell back to the wallet, later retries must stop reserving
+/// plan cost. It is interior mutability without I/O: no lock, no await, and no
+/// cross-thread protocol beyond `Release`/`Acquire` on one flag.
+#[derive(Debug, Clone)]
+pub struct PlanUsagePolicySnapshot {
+    /// Admission instant, in unix seconds.
+    ///
+    /// Public because the shell re-derives the cost windows of a reservation
+    /// from the instant the request was admitted, not from `now`.
+    pub admitted_at_unix_secs: u64,
+    subject_id: Arc<str>,
+    policy: Arc<EffectivePlanUsagePolicy>,
+    admission_event_id: Arc<str>,
+    wallet_fallback: Arc<AtomicBool>,
+}
+
+impl PlanUsagePolicySnapshot {
+    /// Build a snapshot for a policy that only carries cost rules.
+    ///
+    /// This is the constructor the admission tests use to build a snapshot
+    /// without going through the stateful gate (no event id, no wallet
+    /// fallback). It was `#[cfg(test)]` while it lived in the gateway; it is
+    /// `pub` here because `cfg(test)` does not cross crate boundaries and the
+    /// gateway's tests still reconstruct snapshots this way.
+    pub fn for_admission(
+        subject_id: &str,
+        policy: EffectivePlanUsagePolicy,
+        admitted_at_unix_secs: u64,
+    ) -> Option<Self> {
+        if policy.cost_rules.is_empty() {
+            return None;
+        }
+        Some(Self {
+            admitted_at_unix_secs,
+            subject_id: subject_id.to_string().into(),
+            policy: Arc::new(policy),
+            admission_event_id: "".into(),
+            wallet_fallback: Arc::new(AtomicBool::new(false)),
+        })
+    }
+
+    /// Build the snapshot the admission gate hands to the request.
+    ///
+    /// A snapshot exists when the policy has cost rules or the request already
+    /// fell back to the wallet; with neither there is nothing to carry.
+    pub fn with_admission(
+        subject_id: &str,
+        policy: EffectivePlanUsagePolicy,
+        admitted_at_unix_secs: u64,
+        event_id: &str,
+        wallet_fallback: bool,
+    ) -> Option<Self> {
+        if policy.cost_rules.is_empty() && !wallet_fallback {
+            return None;
+        }
+        Some(Self {
+            admitted_at_unix_secs,
+            subject_id: subject_id.into(),
+            policy: Arc::new(policy),
+            admission_event_id: event_id.into(),
+            wallet_fallback: Arc::new(AtomicBool::new(wallet_fallback)),
+        })
+    }
+
+    pub fn uses_wallet_fallback(&self) -> bool {
+        self.wallet_fallback.load(Ordering::Acquire)
+    }
+
+    /// Latch this request (and every clone of it) into paid fallback.
+    ///
+    /// Write-once by convention, idempotent by construction.
+    pub fn mark_wallet_fallback(&self) {
+        self.wallet_fallback.store(true, Ordering::Release);
+    }
+
+    /// Derive the reservation identity used to reconcile cost for this request.
+    ///
+    /// Every call mints a fresh token, so a retry cannot collide with the
+    /// reservation a previous attempt already finalized.
+    pub fn new_reservation_context(&self) -> PlanUsageReservationContext {
+        PlanUsageReservationContext {
+            policy_snapshot: self.clone(),
+            token: uuid::Uuid::new_v4().to_string().into(),
+        }
+    }
+
+    pub fn subject_id(&self) -> &str {
+        self.subject_id.as_ref()
+    }
+
+    pub fn policy(&self) -> &EffectivePlanUsagePolicy {
+        self.policy.as_ref()
+    }
+
+    /// Event id the durable request ledger reserved, empty when the policy only
+    /// had cost rules. The shell uses it to release a request admission when a
+    /// paid retry takes over.
+    pub fn admission_event_id(&self) -> &str {
+        self.admission_event_id.as_ref()
+    }
+}
+
+/// A frozen snapshot plus the ledger token that identifies its cost reservation.
+#[derive(Debug, Clone)]
+pub struct PlanUsageReservationContext {
+    policy_snapshot: PlanUsagePolicySnapshot,
+    token: Arc<str>,
+}
+
+impl PlanUsageReservationContext {
+    /// Build a reservation context without a gate or a ledger.
+    ///
+    /// Used by the gateway's planner tests. Kept `pub` for the same reason as
+    /// [`PlanUsagePolicySnapshot::for_admission`]: `cfg(test)` does not cross
+    /// crate boundaries.
+    pub fn for_test(
+        subject_id: impl Into<Arc<str>>,
+        token: impl Into<Arc<str>>,
+        admitted_at_unix_secs: u64,
+        policy: EffectivePlanUsagePolicy,
+    ) -> Self {
+        Self {
+            policy_snapshot: PlanUsagePolicySnapshot {
+                admitted_at_unix_secs,
+                subject_id: subject_id.into(),
+                policy: Arc::new(policy),
+                admission_event_id: "".into(),
+                wallet_fallback: Arc::new(AtomicBool::new(false)),
+            },
+            token: token.into(),
+        }
+    }
+
+    pub fn subject_id(&self) -> &str {
+        self.policy_snapshot.subject_id()
+    }
+
+    pub fn token(&self) -> &str {
+        self.token.as_ref()
+    }
+
+    pub fn policy(&self) -> &EffectivePlanUsagePolicy {
+        self.policy_snapshot.policy()
+    }
+
+    pub fn admitted_at_unix_secs(&self) -> u64 {
+        self.policy_snapshot.admitted_at_unix_secs
+    }
+
+    pub fn uses_wallet_fallback(&self) -> bool {
+        self.policy_snapshot.uses_wallet_fallback()
+    }
+
+    /// The frozen snapshot itself, for the shell's cost reservation.
+    pub fn policy_snapshot(&self) -> &PlanUsagePolicySnapshot {
+        &self.policy_snapshot
+    }
+}
+
+/// What the shell should do with plan cost for one request.
+#[derive(Debug, Clone, PartialEq)]
+pub enum PlanUsageCostReservationOutcome {
+    /// No plan cost rule and no paid fallback apply to this request.
+    NotRequired,
+    /// Cost was reserved against the plan windows.
+    Reserved,
+    /// The request is served on the wallet instead of the plan.
+    WalletFallback,
+    /// A plan window rejected the reservation.
+    Rejected(PlanUsagePolicyRejection),
 }

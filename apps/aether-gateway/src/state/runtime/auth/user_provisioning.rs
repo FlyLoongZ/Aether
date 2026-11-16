@@ -654,16 +654,6 @@ impl AppState {
         Ok(updated)
     }
 
-    pub(crate) async fn find_active_provider_name(
-        &self,
-        provider_id: &str,
-    ) -> Result<Option<String>, GatewayError> {
-        self.data
-            .find_active_provider_name(provider_id)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
     #[allow(clippy::too_many_arguments)]
     pub(crate) async fn get_or_create_ldap_auth_user(
         &self,

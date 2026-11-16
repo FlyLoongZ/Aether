@@ -8,7 +8,7 @@
 //! data layer without depending on the gateway binary. The dependency arrow must
 //! never point the other way: `apps/aether-gateway` depends on this crate.
 //!
-//! Five things live here that were app-local only because the data code needed
+//! Seven things live here that were app-local only because the data code needed
 //! them:
 //!
 //! - [`LocalMutationOutcome`] — the "applied / not found / invalid /
@@ -23,6 +23,13 @@
 //!   gateway's `AppState`.
 //! - [`routing_selection`] — turning a routing-group header, an API key's saved
 //!   group and the binding table into the group that serves one request.
+//! - [`health_options`] — the three option values the health-monitor payload
+//!   builders take (two "which columns" structs and the `?dimension=` enum).
+//!   They are shared by the public catalogue in the binary and by
+//!   `aether-admin-endpoint`, so they cannot live in either.
+//! - [`health_timeline`] — the 60-segment health timeline every health surface
+//!   draws, as pure functions over the rows. Once a copy in one handler crate,
+//!   now one implementation both callers read.
 
 pub mod admin_views;
 pub use admin_views::GatewayAdminPaymentCallbackView;
@@ -33,6 +40,8 @@ pub mod candidates;
 pub mod config;
 pub mod db_observation;
 pub mod decision_trace;
+pub mod health_options;
+pub mod health_timeline;
 pub mod local_mutation;
 pub mod request_candidate_runtime;
 pub mod routing_selection;
@@ -42,6 +51,9 @@ pub use config::GatewayDataConfig;
 pub use db_observation::{
     install_db_operation_observer, observe_db_operation, DbOperationObserver,
     NoopDbOperationObserver,
+};
+pub use health_options::{
+    ApiFormatHealthMonitorOptions, HealthMonitorRelationDimension, ModelHealthMonitorOptions,
 };
 pub use local_mutation::LocalMutationOutcome;
 pub use request_candidate_runtime::{

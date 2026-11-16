@@ -82,29 +82,6 @@ impl AppState {
             .map_err(|err| GatewayError::Internal(err.to_string()))
     }
 
-    pub(crate) async fn summarize_auth_api_key_export_records_by_user_ids(
-        &self,
-        user_ids: &[String],
-        now_unix_secs: u64,
-    ) -> Result<aether_data_contracts::repository::auth::AuthApiKeyExportSummary, GatewayError>
-    {
-        self.data
-            .summarize_auth_api_key_export_records_by_user_ids(user_ids, now_unix_secs)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn summarize_auth_api_key_export_non_standalone_records(
-        &self,
-        now_unix_secs: u64,
-    ) -> Result<aether_data_contracts::repository::auth::AuthApiKeyExportSummary, GatewayError>
-    {
-        self.data
-            .summarize_auth_api_key_export_non_standalone_records(now_unix_secs)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
     pub(crate) async fn list_auth_api_key_export_standalone_records(
         &self,
     ) -> Result<
@@ -113,17 +90,6 @@ impl AppState {
     > {
         self.data
             .list_auth_api_key_export_standalone_records()
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn summarize_auth_api_key_export_standalone_records(
-        &self,
-        now_unix_secs: u64,
-    ) -> Result<aether_data_contracts::repository::auth::AuthApiKeyExportSummary, GatewayError>
-    {
-        self.data
-            .summarize_auth_api_key_export_standalone_records(now_unix_secs)
             .await
             .map_err(|err| GatewayError::Internal(err.to_string()))
     }
@@ -157,15 +123,6 @@ impl AppState {
     {
         self.data
             .list_export_users()
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn summarize_export_users(
-        &self,
-    ) -> Result<aether_data_contracts::repository::users::UserExportSummary, GatewayError> {
-        self.data
-            .summarize_export_users()
             .await
             .map_err(|err| GatewayError::Internal(err.to_string()))
     }
@@ -262,24 +219,6 @@ impl AppState {
             .map_err(|err| GatewayError::Internal(err.to_string()))
     }
 
-    pub(crate) async fn update_user_api_key_basic_if_unlocked(
-        &self,
-        record: aether_data_contracts::repository::auth::UpdateUserApiKeyBasicRecord,
-    ) -> Result<
-        Option<aether_data_contracts::repository::auth::StoredAuthApiKeyExportRecord>,
-        GatewayError,
-    > {
-        let api_key = self
-            .data
-            .update_user_api_key_basic_if_unlocked(record)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))?;
-        if api_key.is_some() {
-            self.invalidate_auth_context_cache();
-        }
-        Ok(api_key)
-    }
-
     pub(crate) async fn update_standalone_api_key_basic(
         &self,
         record: aether_data_contracts::repository::auth::UpdateStandaloneApiKeyBasicRecord,
@@ -334,26 +273,6 @@ impl AppState {
         Ok(api_key)
     }
 
-    pub(crate) async fn set_user_api_key_active_if_unlocked(
-        &self,
-        user_id: &str,
-        api_key_id: &str,
-        is_active: bool,
-    ) -> Result<
-        Option<aether_data_contracts::repository::auth::StoredAuthApiKeyExportRecord>,
-        GatewayError,
-    > {
-        let api_key = self
-            .data
-            .set_user_api_key_active_if_unlocked(user_id, api_key_id, is_active)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))?;
-        if api_key.is_some() {
-            self.invalidate_auth_context_cache();
-        }
-        Ok(api_key)
-    }
-
     pub(crate) async fn set_standalone_api_key_active(
         &self,
         api_key_id: &str,
@@ -393,26 +312,6 @@ impl AppState {
         Ok(api_key)
     }
 
-    pub(crate) async fn set_user_api_key_allowed_providers_if_unlocked(
-        &self,
-        user_id: &str,
-        api_key_id: &str,
-        allowed_providers: Option<Vec<String>>,
-    ) -> Result<
-        Option<aether_data_contracts::repository::auth::StoredAuthApiKeyExportRecord>,
-        GatewayError,
-    > {
-        let api_key = self
-            .data
-            .set_user_api_key_allowed_providers_if_unlocked(user_id, api_key_id, allowed_providers)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))?;
-        if api_key.is_some() {
-            self.invalidate_auth_context_cache();
-        }
-        Ok(api_key)
-    }
-
     pub(crate) async fn set_user_api_key_force_capabilities(
         &self,
         user_id: &str,
@@ -425,30 +324,6 @@ impl AppState {
         let api_key = self
             .data
             .set_user_api_key_force_capabilities(user_id, api_key_id, force_capabilities)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))?;
-        if api_key.is_some() {
-            self.invalidate_auth_context_cache();
-        }
-        Ok(api_key)
-    }
-
-    pub(crate) async fn set_user_api_key_force_capabilities_if_unlocked(
-        &self,
-        user_id: &str,
-        api_key_id: &str,
-        force_capabilities: Option<serde_json::Value>,
-    ) -> Result<
-        Option<aether_data_contracts::repository::auth::StoredAuthApiKeyExportRecord>,
-        GatewayError,
-    > {
-        let api_key = self
-            .data
-            .set_user_api_key_force_capabilities_if_unlocked(
-                user_id,
-                api_key_id,
-                force_capabilities,
-            )
             .await
             .map_err(|err| GatewayError::Internal(err.to_string()))?;
         if api_key.is_some() {
@@ -526,22 +401,6 @@ impl AppState {
         let deleted = self
             .data
             .delete_user_api_key(user_id, api_key_id)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))?;
-        if deleted {
-            self.invalidate_auth_context_cache();
-        }
-        Ok(deleted)
-    }
-
-    pub(crate) async fn delete_user_api_key_if_unlocked(
-        &self,
-        user_id: &str,
-        api_key_id: &str,
-    ) -> Result<bool, GatewayError> {
-        let deleted = self
-            .data
-            .delete_user_api_key_if_unlocked(user_id, api_key_id)
             .await
             .map_err(|err| GatewayError::Internal(err.to_string()))?;
         if deleted {

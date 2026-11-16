@@ -7,10 +7,11 @@ use http_body_util::BodyExt;
 use serde_json::{json, Value};
 
 use super::super::super::{build_router_with_state, sample_endpoint, sample_provider, AppState};
-use crate::admin_api::{maybe_build_local_admin_response, AdminRouteRequest};
+use crate::admin_api::AdminRouteRequest;
 use crate::audit::AdminAuditEvent;
 use crate::control::resolve_public_request_context;
 use crate::data::GatewayDataState;
+use crate::handlers::admin::maybe_build_local_admin_response;
 use crate::tests::send_request;
 
 fn seeded_state() -> AppState {

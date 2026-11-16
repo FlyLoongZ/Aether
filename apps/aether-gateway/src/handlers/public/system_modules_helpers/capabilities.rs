@@ -1,25 +1,26 @@
+// The app keeps only what it renders: `name` for the enabled-set lookup and
+// `short_name` for the console label. `config_mode` (and the
+// user-configurable subset derived from it) moved with `user_me_*` into
+// `aether-public-users`' `capabilities`, which is where the profile payload
+// reads it.
 #[derive(Clone, Copy)]
 pub(crate) struct PublicCapabilityDefinition {
     pub(crate) name: &'static str,
     pub(crate) short_name: &'static str,
-    pub(crate) config_mode: &'static str,
 }
 
 pub(crate) const PUBLIC_CAPABILITY_DEFINITIONS: &[PublicCapabilityDefinition] = &[
     PublicCapabilityDefinition {
         name: "cache_1h",
         short_name: "1h缓存",
-        config_mode: "request_param",
     },
     PublicCapabilityDefinition {
         name: "context_1m",
         short_name: "CLI 1M",
-        config_mode: "request_param",
     },
     PublicCapabilityDefinition {
         name: "gemini_files",
         short_name: "文件API",
-        config_mode: "request_param",
     },
 ];
 

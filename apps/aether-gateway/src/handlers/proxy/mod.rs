@@ -36,7 +36,7 @@ use crate::executor::{
     record_failed_usage_for_exhausted_request, record_failed_usage_for_runtime_miss_request,
     LocalExecutionRequestOutcome,
 };
-use crate::handlers::public::enforce_admin_auth_ip_rate_limit;
+use crate::handlers::public::support::enforce_admin_auth_ip_rate_limit;
 use crate::handlers::shared::{
     build_admin_proxy_auth_required_response, build_admin_route_not_found_response,
     build_unhandled_admin_proxy_response, ip_rules_allow, local_proxy_route_requires_buffered_body,

@@ -16,17 +16,6 @@ impl AppState {
             .map_err(|err| GatewayError::Internal(err.to_string()))
     }
 
-    pub(crate) async fn list_minimal_candidate_selection_rows_for_api_format_and_global_model(
-        &self,
-        api_format: &str,
-        global_model_name: &str,
-    ) -> Result<Vec<candidate_selection::StoredMinimalCandidateSelectionRow>, GatewayError> {
-        self.data
-            .list_minimal_candidate_selection_rows(api_format, global_model_name)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
     pub(crate) async fn list_pool_key_candidate_rows_for_group(
         &self,
         query: &candidate_selection::StoredPoolKeyCandidateRowsQuery,

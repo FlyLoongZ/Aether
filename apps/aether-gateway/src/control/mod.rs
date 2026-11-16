@@ -22,8 +22,7 @@ pub(crate) use management_token_permissions::{
 };
 pub(crate) use management_token_permissions::{
     audit_admin_read_only_management_token_permissions,
-    management_token_permission_keys_from_value, normalize_assignable_management_token_permissions,
-    validate_management_token_admin_route_permission,
+    management_token_permission_keys_from_value, validate_management_token_admin_route_permission,
 };
 pub(crate) use public::{resolve_public_request_context, GatewayPublicRequestContext};
 pub(crate) use public_support_policy::{

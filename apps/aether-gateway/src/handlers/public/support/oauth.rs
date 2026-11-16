@@ -1,18 +1,25 @@
 use super::support_auth::auth_session::build_auth_login_success_response;
 use super::support_auth::local_password_login_allowed_for_user;
 use super::support_auth::{auth_refresh_cookie_secure, extract_cookie_value};
-use super::{
-    build_auth_error_response, build_auth_json_response, extract_client_device_id, http, json,
-    mark_sensitive_response_no_store, resolve_authenticated_local_user, AppState, Body, Bytes,
-    GatewayPublicRequestContext, IntoResponse, Json, Response,
+use crate::control::{build_unhandled_public_support_response, GatewayPublicRequestContext};
+use crate::handlers::public::support::support_auth::auth_session::resolve_authenticated_local_user;
+use crate::handlers::public::support::support_auth::{
+    build_auth_error_response, build_auth_json_response, extract_client_device_id,
+    mark_sensitive_response_no_store,
 };
+use crate::AppState;
 use aether_oauth::core::{generate_oauth_nonce, generate_pkce_verifier, pkce_s256, OAuthError};
 use aether_oauth::identity::{
     IdentityClaims, IdentityOAuthExchangeContext, IdentityOAuthService, IdentityOAuthStartContext,
 };
+use axum::body::{Body, Bytes};
 use axum::http::header::{LOCATION, SET_COOKIE};
 use axum::http::HeaderValue;
+use axum::http::{self, Response};
+use axum::response::IntoResponse;
+use axum::Json;
 use hmac::{Hmac, KeyInit, Mac};
+use serde_json::json;
 use sha2::{Digest, Sha256};
 use url::form_urlencoded;
 
@@ -183,9 +190,7 @@ pub(super) async fn maybe_build_local_oauth_response(
         Some("unbind") if request_context.request_method == http::Method::DELETE => {
             Some(handle_oauth_unbind(state, request_context, headers).await)
         }
-        _ => Some(super::build_unhandled_public_support_response(
-            request_context,
-        )),
+        _ => Some(build_unhandled_public_support_response(request_context)),
     }
 }
 

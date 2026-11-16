@@ -15,6 +15,9 @@ const MAX_LOCAL_AUTH_JWT_PART_BYTES: usize = 64 * 1024;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum LocalAuthTokenType {
     Access,
+    /// Only the app's own tests construct one: production minting moved to
+    /// `aether_public_auth::token`, which mints both kinds.
+    #[allow(dead_code)]
     Refresh,
 }
 
@@ -56,6 +59,7 @@ pub(crate) fn local_auth_jwt_secret() -> Result<String, String> {
     }
 }
 
+#[cfg(test)]
 fn base64url_encode(bytes: &[u8]) -> String {
     URL_SAFE_NO_PAD.encode(bytes)
 }
@@ -106,6 +110,9 @@ fn local_auth_claims_are_valid(
     }
 }
 
+/// Test-only: production minting now happens in `aether_public_auth::token`,
+/// which takes the secret as an argument instead of resolving it here.
+#[cfg(test)]
 pub(crate) fn create_local_auth_token(
     token_type: LocalAuthTokenType,
     mut payload: Map<String, Value>,

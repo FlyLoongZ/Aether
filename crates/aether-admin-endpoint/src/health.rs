@@ -1,28 +1,14 @@
 //! `GET|POST /api/admin/endpoints/health/**` — nine route kinds.
 //!
-//! | route kind | path | answer |
-//! | --- | --- | --- |
-//! | `health_summary` | `/health/summary` | endpoint and key totals, unhealthy and circuit-open counts |
-//! | `key_health` | `/health/key/{id}` | one key's health, optionally one format |
-//! | `recover_key_health` | `POST /health/keys/{id}` | reset one key's health and circuit state |
-//! | `recover_all_keys_health` | `POST /health/keys` | the same for every key with an open circuit |
-//! | `health_api_formats` | `/health/api-formats` | the public api-format monitor |
-//! | `health_models` | `/health/models` | the public model monitor |
-//! | `health_providers` | `/health/providers` | the public provider monitor |
-//! | `health_related` | `/health/related?dimension=&value=` | the public related-rows view |
-//! | `health_status` | `/health/status` | the per-api-format status list (the `users/me` dashboard reads the same payload) |
+//! Summary, one key's health, the two recovery forms, the four public monitor
+//! views, and the per-api-format status list the `users/me` dashboard also renders.
+//! Every kind is gated on the data layers it needs through `state.data().has_*()`;
+//! a missing layer is the route's `503` ("Admin endpoint health data unavailable"),
+//! not an error, so the console degrades and the process keeps serving.
 //!
-//! Every kind is gated on the data layers it needs. The three `has_*` checks are
-//! `state.data().has_*()` — this family has none of the `cfg(test)`
-//! short-circuits the observability family had to keep on its trait — and a
-//! missing layer is the route's `503`, not an error: the console renders
-//! "Admin endpoint health data unavailable" and the process keeps serving
-//! requests.
-//!
-//! The query parsers are one shape: `?field=` → parse → clamp to the
-//! documented range → default. The defaults and ranges are the console's
-//! contract (`lookback_hours` 1..=72, `per_format_limit` 10..=200, …), so they
-//! are spelled out per route rather than shared as a helper with a table.
+//! The query parsers share one shape: `?field=` → parse → clamp to the documented
+//! range → default. The ranges are the console's contract (`lookback_hours` 1..=72,
+//! `per_format_limit` 10..=200, …), so they stay spelled out per route.
 
 use aether_admin_api::{AdminAppState, AdminRequestContext};
 use aether_contracts::handler_values::query_param_value;
@@ -35,6 +21,10 @@ use axum::{
 };
 use serde_json::json;
 
+use aether_gateway_data::health_options::{
+    ApiFormatHealthMonitorOptions, HealthMonitorRelationDimension, ModelHealthMonitorOptions,
+};
+
 use crate::{
     extractors::{admin_health_key_id, admin_recover_key_id},
     health_builders::{
@@ -42,9 +32,6 @@ use crate::{
         build_admin_key_health_payload, recover_admin_key_health, recover_all_admin_key_health,
     },
     host::EndpointHost,
-    options::{
-        ApiFormatHealthMonitorOptions, HealthMonitorRelationDimension, ModelHealthMonitorOptions,
-    },
 };
 
 const ADMIN_ENDPOINT_HEALTH_DATA_UNAVAILABLE_DETAIL: &str =

@@ -1,52 +1,223 @@
-use super::{
-    auth_email_is_verified, auth_password_policy_level, base_url_from_request,
-    build_auth_error_response, build_auth_json_response, build_auth_refresh_cookie_clear_header,
-    build_auth_wallet_summary_payload, consume_auth_email_registration_proof, handle_auth_me,
-    query_param_optional_bool, query_param_value, resolve_authenticated_local_user,
-    sanitize_public_model_capabilities, sanitize_public_model_config_for_user,
-    sanitize_public_tiered_pricing, validate_auth_register_password, AppState,
-    AuthenticatedLocalUserContext, GatewayPublicRequestContext, PUBLIC_CAPABILITY_DEFINITIONS,
-};
-use crate::admin_api::build_admin_endpoint_health_status_payload;
-use crate::handlers::shared::build_management_token_payload;
-use crate::handlers::shared::{
-    admin_stats_bad_request_response, parse_bounded_u32, round_to, AdminStatsTimeRange,
-};
+//! Shim onto `aether-public-users`.
+//!
+//! This module keeps the `support_user_me::maybe_build_local_users_me_response`
+//! path `support.rs` spells. [`host`] is `impl PublicUsersHost for AppState`.
+//!
+//! The two `user_me_api_key_routing` tests need an `AppState` seeded with a
+//! `GatewayDataState`, because they assert on what the process answers. They call
+//! the crate's [`validate_routing_group_patch`] and [`routing_group_names`]
+//! directly, which is why `aether_public_users::api_key_routing` is `pub`.
 
-const USERS_ME_AVAILABLE_MODELS_FETCH_LIMIT: usize = 1000;
+#[path = "user_me/host.rs"]
+mod host;
 
-#[path = "user_me_management_tokens.rs"]
-mod user_me_management_tokens;
-use user_me_management_tokens::*;
+pub(super) use aether_public_users::maybe_build_local_users_me_response;
 
-#[path = "user_me_api_keys.rs"]
-mod user_me_api_keys;
-use user_me_api_keys::*;
-#[path = "user_me_usage.rs"]
-mod user_me_usage;
-use user_me_usage::*;
-#[path = "user_me_catalog.rs"]
-mod user_me_catalog;
-use user_me_catalog::*;
-#[path = "user_me_routing_groups.rs"]
-mod user_me_routing_groups;
-use user_me_routing_groups::*;
-#[path = "user_me_preferences.rs"]
-mod user_me_preferences;
-use user_me_preferences::*;
-#[path = "user_me_referral.rs"]
-mod user_me_referral;
-use user_me_referral::*;
-#[path = "user_me_profile.rs"]
-mod user_me_profile;
-use user_me_profile::*;
-#[path = "user_me_sessions.rs"]
-mod user_me_sessions;
-use user_me_sessions::*;
-#[path = "user_me_shared.rs"]
-mod user_me_shared;
-use user_me_shared::*;
-#[path = "user_me_routes.rs"]
-mod user_me_routes;
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
 
-pub(super) use self::user_me_routes::maybe_build_local_users_me_response;
+    use aether_data_contracts::repository::routing_profiles::StoredRoutingGroup;
+    use aether_data_memory::routing_profiles::InMemoryRoutingGroupRepository;
+    use serde_json::json;
+
+    use aether_public_users::api_key_routing::{
+        merge_api_key_feature_settings, normalize_api_key_feature_settings_patch,
+        routing_group_names, routing_group_payload_fields, validate_routing_group_patch,
+    };
+    use axum::http::StatusCode;
+    use serde_json::Value;
+
+    use crate::AppState;
+
+    fn ts(secs: u64) -> chrono::DateTime<chrono::Utc> {
+        chrono::DateTime::<chrono::Utc>::from_timestamp(i64::try_from(secs).unwrap_or(i64::MAX), 0)
+            .expect("test fixture epoch seconds should be a valid instant")
+    }
+
+    fn group(id: &str, enabled: bool, visible: Value) -> StoredRoutingGroup {
+        StoredRoutingGroup {
+            id: id.to_string(),
+            name: format!("{id} current name"),
+            description: None,
+            enabled,
+            is_system_default: false,
+            sort_order: 0,
+            config_json: json!({"user_visible": visible}),
+            version: 1,
+            created_at: ts(1),
+            updated_at: ts(1),
+        }
+    }
+
+    fn state() -> AppState {
+        let repository = Arc::new(InMemoryRoutingGroupRepository::seed(
+            [
+                group("public", true, json!(true)),
+                group("hidden", true, json!(false)),
+                group("disabled", false, json!(true)),
+                group("legacy", true, Value::Null),
+                group("malformed", true, json!("true")),
+            ],
+            [],
+            [],
+        ));
+        AppState::new().unwrap().with_data_state_for_tests(
+            crate::data::GatewayDataState::disabled()
+                .with_routing_group_repository_for_tests(repository),
+        )
+    }
+
+    #[tokio::test]
+    async fn only_enabled_user_visible_groups_can_be_newly_selected() {
+        let state = state();
+        for id in [
+            "",
+            " ",
+            "missing",
+            "hidden",
+            "disabled",
+            "legacy",
+            "malformed",
+        ] {
+            assert_eq!(
+                validate_routing_group_patch(&state, None, Some(Some(id.to_string())))
+                    .await
+                    .unwrap_err()
+                    .status(),
+                StatusCode::BAD_REQUEST,
+                "id={id}"
+            );
+        }
+        assert_eq!(
+            validate_routing_group_patch(&state, None, Some(Some(" public ".to_string())))
+                .await
+                .unwrap(),
+            Some(Some("public".to_string()))
+        );
+        let unavailable = AppState::new()
+            .unwrap()
+            .with_data_state_for_tests(crate::data::GatewayDataState::disabled());
+        assert_eq!(
+            validate_routing_group_patch(&unavailable, None, Some(Some("public".into())))
+                .await
+                .unwrap_err()
+                .status(),
+            StatusCode::SERVICE_UNAVAILABLE
+        );
+    }
+
+    #[tokio::test]
+    async fn unchanged_or_cleared_choices_do_not_require_current_visibility_or_catalog_access() {
+        let state = AppState::new()
+            .unwrap()
+            .with_data_state_for_tests(crate::data::GatewayDataState::disabled());
+        let current = json!({"routing_group_id": "hidden"});
+        for patch in [None, Some(None), Some(Some("hidden".to_string()))] {
+            assert_eq!(
+                validate_routing_group_patch(&state, Some(&current), patch.clone())
+                    .await
+                    .unwrap(),
+                patch
+            );
+        }
+    }
+
+    #[test]
+    fn feature_patch_does_not_carry_a_pre_read_routing_selection() {
+        assert_eq!(
+            normalize_api_key_feature_settings_patch(None).unwrap(),
+            None
+        );
+        assert_eq!(
+            normalize_api_key_feature_settings_patch(Some(None)).unwrap(),
+            Some(None)
+        );
+        let patch = normalize_api_key_feature_settings_patch(Some(Some(json!({
+            "routing_group_id": "stale-or-forged",
+            "routing_group_name": "stale name",
+            "chat_pii_redaction": {"enabled": false},
+        }))))
+        .unwrap()
+        .flatten()
+        .unwrap();
+        assert!(patch.get("routing_group_id").is_none());
+        assert!(patch.get("routing_group_name").is_none());
+        assert_eq!(patch["chat_pii_redaction"]["enabled"], false);
+    }
+
+    #[test]
+    fn feature_updates_cannot_inject_replace_or_clear_a_routing_choice() {
+        let current =
+            json!({"routing_group_id": "saved", "chat_pii_redaction": {"enabled": false}});
+        let injection = json!({"routing_group_id": "hidden", "routing_group_name": "forged", "chat_pii_redaction": {"enabled": true}});
+        let created = merge_api_key_feature_settings(None, Some(Some(injection.clone())), None)
+            .unwrap()
+            .flatten()
+            .unwrap();
+        assert!(created.get("routing_group_id").is_none());
+        assert!(created.get("routing_group_name").is_none());
+        for feature_patch in [
+            Some(injection),
+            Some(json!({"routing_group_id": null})),
+            None,
+        ] {
+            let updated = merge_api_key_feature_settings(Some(&current), Some(feature_patch), None)
+                .unwrap()
+                .flatten()
+                .unwrap();
+            assert_eq!(updated["routing_group_id"], "saved");
+            assert!(updated.get("routing_group_name").is_none());
+        }
+        let untouched = merge_api_key_feature_settings(Some(&current), None, None).unwrap();
+        assert_eq!(
+            untouched, None,
+            "name/rate/IP-only updates must leave settings untouched"
+        );
+    }
+
+    #[test]
+    fn validated_top_level_selection_and_clear_preserve_other_feature_settings() {
+        let current = json!({"routing_group_id": "saved", "chat_pii_redaction": {"enabled": false}, "another_setting": 7});
+        let selected =
+            merge_api_key_feature_settings(Some(&current), None, Some(Some("public".to_string())))
+                .unwrap()
+                .flatten()
+                .unwrap();
+        assert_eq!(selected["routing_group_id"], "public");
+        assert_eq!(selected["another_setting"], 7);
+        assert_eq!(selected["chat_pii_redaction"]["enabled"], false);
+        let cleared = merge_api_key_feature_settings(Some(&selected), None, Some(None))
+            .unwrap()
+            .flatten()
+            .unwrap();
+        assert!(cleared.get("routing_group_id").is_none());
+        assert_eq!(cleared["another_setting"], 7);
+        let replacement = merge_api_key_feature_settings(
+            None,
+            Some(Some(json!({"routing_group_id": "hidden"}))),
+            Some(Some("public".to_string())),
+        )
+        .unwrap()
+        .flatten()
+        .unwrap();
+        assert_eq!(replacement, json!({"routing_group_id": "public"}));
+    }
+
+    #[tokio::test]
+    async fn names_are_resolved_from_the_catalog_without_persisting_a_name_snapshot() {
+        let state = state();
+        let names = routing_group_names(&state, true).await;
+        let current = json!({"routing_group_id": "hidden", "routing_group_name": "stale"});
+        let fields = routing_group_payload_fields(Some(&current), &names);
+        assert_eq!(fields["routing_group_id"], "hidden");
+        assert_eq!(fields["routing_group_name"], "hidden current name");
+        let missing =
+            routing_group_payload_fields(Some(&json!({"routing_group_id": "deleted"})), &names);
+        assert_eq!(missing["routing_group_id"], "deleted");
+        assert_eq!(missing["routing_group_name"], Value::Null);
+        let default = routing_group_payload_fields(None, &names);
+        assert_eq!(default["routing_group_id"], Value::Null);
+        assert_eq!(default["routing_group_name"], Value::Null);
+    }
+}
