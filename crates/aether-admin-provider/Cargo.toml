@@ -1,0 +1,74 @@
+[package]
+name = "aether-admin-provider"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Admin provider handler family: shared admin-provider vocabulary, provider CRUD and provider-model routes, provider query probes, summary views and key-pool runtime, extracted from the gateway"
+publish = false
+
+[dependencies]
+aether-admin-api.workspace = true
+# Only for `host::data_layer_error`, the one place a `DataLayerError` becomes a
+# `ContractError`. Sharing that function is what keeps every extracted family
+# flattening data-layer failures the same way; a second copy would be a second
+# opinion about what a data error means.
+aether-admin-observability.workspace = true
+aether-admin-values.workspace = true
+aether-ai-formats.workspace = true
+# `run_ai_pool_scheduler` and the `AiPool*` vocabulary the provider-query
+# model test uses to order its candidate keys. The scheduler itself is not
+# admin knowledge; only the input facts are.
+aether-ai-serving.workspace = true
+aether-contracts.workspace = true
+flate2.workspace = true
+brotli.workspace = true
+aether-task-runtime.workspace = true
+aether-system-config.workspace = true
+aether-data-contracts.workspace = true
+# `responses_websocket_enabled`, which the summary view renders as one boolean.
+aether-dispatch-core.workspace = true
+# The provider-key projection and the catalog auth-config parser the pool
+# scheduler and the summary view read.
+aether-gateway-handler-support.workspace = true
+# `max_internal_buffered_body_bytes`, the ceiling the model-test response
+# reader buffers to.
+aether-http.workspace = true
+# The upstream model catalogue: fetch, aggregate, cache and the Codex
+# management catalogue the query payload is built from.
+aether-model-fetch.workspace = true
+aether-oauth.workspace = true
+aether-gateway-control.workspace = true
+aether-gateway-execution.workspace = true
+async-trait.workspace = true
+aether-pool-core.workspace = true
+aether-provider-pool.workspace = true
+aether-provider-transport.workspace = true
+# `provider_key_circuit_payload_is_active_open_at` and
+# `request_candidate_instant`: the two scheduler-core readings the model-test
+# candidate ordering and the candidate-trace writer need.
+aether-scheduler-core.workspace = true
+# `RuntimeState` and its lock/lease handle: the key-pool runtime lives in it.
+aether-runtime-state.workspace = true
+# `GatewaySyncReportRequest`, the body the model-test finalize passes back into
+# the process. The report shape is defined above the gateway binary.
+aether-usage-runtime.workspace = true
+axum.workspace = true
+base64.workspace = true
+chrono.workspace = true
+futures-util.workspace = true
+hex.workspace = true
+http.workspace = true
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+url.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+# `ManagedRedisServer`, for the key-pool runtime tests that must observe a real
+# `RuntimeState` lane counter. Skipped, not failed, when redis-server is absent.
+aether-test-support.workspace = true

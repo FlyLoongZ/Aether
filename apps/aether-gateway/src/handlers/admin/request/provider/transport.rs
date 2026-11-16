@@ -1,79 +1,48 @@
-use super::*;
+//! Ten one-line forwards to `aether-provider-transport`, and the connector-proxy
+//! resolver that uses two of them.
+//!
+//! # Why this file did not move in wave 6
+//!
+//! It is the one file of `handlers/admin/request/provider/**` that is not a
+//! handler. Every method here is either a leaf lookup in
+//! `aether-provider-transport` (`fixed_provider_template`,
+//! `resolve_transport_profile`, `apply_local_header_rules`, …) or a call into
+//! this process's own proxy resolver, and the callers are **not** in the provider
+//! family:
+//!
+//! * `handlers/admin/features/gemini_files/upload/stage.rs` — seven of them;
+//! * `handlers/admin/model/external_cache.rs` — `resolve_admin_proxy_node_snapshot`;
+//! * `maintenance/runtime/fixed_provider_reconciliation.rs` and
+//!   `maintenance/runtime/pool_quota_probe.rs` — `fixed_provider_template`.
+//!
+//! They call them on an `AppState`/`AdminAppState` handle, so the methods have to
+//! be inherent on `AppState` (a crate cannot add an inherent method to a foreign
+//! type), and turning ten pure lookups into `ProviderHost` capabilities would be
+//! exactly the "a port with one pure implementation is not a port" mistake the
+//! earlier waves kept removing. Wave 6 may not edit any of those three callers,
+//! so the file stays where it is, with its tests, until they can name
+//! `aether_provider_transport` directly.
+//!
+//! `resolve_admin_connector_proxy_snapshot` is the one method here that is also a
+//! `ProviderHost` capability (`impl ProviderHost for AppState` forwards to it).
+//! Its body belongs to this process — the proxy-node catalogue, the password
+//! envelope and the `unavailable` snapshot vocabulary are all `state/proxy.rs`'s —
+//! so it stays here too.
+
 use crate::AppState;
 use aether_contracts::ProxySnapshot;
+use aether_provider_transport::GatewayProviderTransportSnapshot as AdminGatewayProviderTransportSnapshot;
 use serde_json::{Map, Value};
+use std::collections::BTreeMap;
 use url::Url;
 
 /// Admin-handler methods `Deref` puts within reach of `AdminAppState<'_>`.
 impl AppState {
-    pub(crate) async fn resolve_local_oauth_header_auth(
-        &self,
-        transport: &AdminGatewayProviderTransportSnapshot,
-    ) -> Result<Option<(String, String)>, GatewayError> {
-        Ok(
-            match self.resolve_local_oauth_request_auth(transport).await? {
-                Some(crate::provider_transport::LocalResolvedOAuthRequestAuth::Header {
-                    name,
-                    value,
-                }) => Some((name, value)),
-                _ => None,
-            },
-        )
-    }
-
-    pub(crate) async fn resolve_local_oauth_kiro_request_auth(
-        &self,
-        transport: &AdminGatewayProviderTransportSnapshot,
-    ) -> Result<Option<AdminKiroRequestAuth>, GatewayError> {
-        Ok(
-            match self.resolve_local_oauth_request_auth(transport).await? {
-                Some(crate::provider_transport::LocalResolvedOAuthRequestAuth::Kiro(auth)) => {
-                    Some(auth)
-                }
-                _ => None,
-            },
-        )
-    }
-
-    pub(crate) fn resolve_local_antigravity_identity_headers(
-        &self,
-        transport: &AdminGatewayProviderTransportSnapshot,
-    ) -> Option<(String, BTreeMap<String, String>)> {
-        match crate::provider_transport::antigravity::resolve_local_antigravity_request_auth(
-            transport,
-        ) {
-            crate::provider_transport::antigravity::AntigravityRequestAuthSupport::Supported(
-                auth,
-            ) => Some((
-                auth.project_id.clone(),
-                crate::provider_transport::antigravity::build_antigravity_static_identity_headers(
-                    &auth,
-                ),
-            )),
-            crate::provider_transport::antigravity::AntigravityRequestAuthSupport::Unsupported(
-                _,
-            ) => None,
-        }
-    }
-
     pub(crate) fn fixed_provider_template(
         &self,
         provider_type: &str,
     ) -> Option<&'static crate::provider_transport::provider_types::FixedProviderTemplate> {
         crate::provider_transport::provider_types::fixed_provider_template(provider_type)
-    }
-
-    pub(crate) fn provider_type_is_fixed(&self, provider_type: &str) -> bool {
-        crate::provider_transport::provider_types::provider_type_is_fixed(provider_type)
-    }
-
-    pub(crate) fn provider_type_enables_format_conversion_by_default(
-        &self,
-        provider_type: &str,
-    ) -> bool {
-        crate::provider_transport::provider_types::provider_type_enables_format_conversion_by_default(
-            provider_type,
-        )
     }
 
     pub(crate) async fn resolve_admin_connector_proxy_snapshot(

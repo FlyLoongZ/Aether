@@ -8,7 +8,7 @@ description = "Admin observability handler family: overview, stats, monitoring a
 publish = false
 
 [dependencies]
-aether-admin.workspace = true
+aether-admin-values.workspace = true
 aether-admin-api.workspace = true
 aether-contracts.workspace = true
 aether-data-contracts.workspace = true

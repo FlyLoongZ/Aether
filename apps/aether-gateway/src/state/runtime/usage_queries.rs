@@ -48,17 +48,6 @@ impl AppState {
             .map_err(|err| GatewayError::Internal(err.to_string()))
     }
 
-    pub(crate) async fn summarize_provider_usage_since(
-        &self,
-        provider_id: &str,
-        since_unix_secs: u64,
-    ) -> Result<usage::StoredProviderUsageSummary, GatewayError> {
-        self.data
-            .summarize_provider_usage_since(provider_id, since_unix_secs)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
     pub(crate) async fn list_request_usage_by_ids(
         &self,
         usage_ids: &[String],
@@ -227,16 +216,6 @@ impl AppState {
     ) -> Result<Vec<usage::StoredUsageUserTotals>, GatewayError> {
         self.data
             .summarize_usage_totals_by_user_ids(user_ids)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn summarize_usage_by_provider_api_key_windows(
-        &self,
-        requests: &[usage::ProviderApiKeyWindowUsageRequest],
-    ) -> Result<Vec<usage::StoredProviderApiKeyWindowUsageSummary>, GatewayError> {
-        self.data
-            .summarize_usage_by_provider_api_key_windows(requests)
             .await
             .map_err(|err| GatewayError::Internal(err.to_string()))
     }

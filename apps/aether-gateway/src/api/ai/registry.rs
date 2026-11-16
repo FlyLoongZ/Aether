@@ -159,31 +159,10 @@ pub(crate) fn public_api_format_local_path(api_format: &str) -> &'static str {
         .unwrap_or("/")
 }
 
-pub(crate) fn normalize_admin_endpoint_signature(api_format: &str) -> Option<&'static str> {
-    let normalized = api_format.trim().to_ascii_lowercase();
-    openai::normalized_signature(&normalized)
-        .or_else(|| claude::normalized_signature(&normalized))
-        .or_else(|| gemini::normalized_signature(&normalized))
-        .or_else(|| jina::normalized_signature(&normalized))
-        .or_else(|| doubao::normalized_signature(&normalized))
-        .or_else(|| aliyun::normalized_signature(&normalized))
-}
-
 pub(crate) fn admin_endpoint_signature_parts(
     api_format: &str,
 ) -> Option<(&'static str, &'static str, &'static str)> {
-    let normalized = normalize_admin_endpoint_signature(api_format)?;
-    let (api_family, endpoint_kind) = normalized.split_once(':')?;
-    Some((normalized, api_family, endpoint_kind))
-}
-
-pub(crate) fn admin_default_body_rules_for_signature(
-    api_format: &str,
-    provider_type: Option<&str>,
-) -> Option<(String, Vec<serde_json::Value>)> {
-    let normalized_api_format = normalize_admin_endpoint_signature(api_format)?.to_string();
-    let _ = provider_type;
-    Some((normalized_api_format, Vec::new()))
+    aether_ai_formats::admin_endpoint::admin_endpoint_signature_parts(api_format)
 }
 
 #[cfg(test)]

@@ -435,7 +435,8 @@ fn quota_result_status_is_blocked(
         status,
         "banned" | "forbidden" | "workspace_deactivated" | "auth_invalid"
     ) || matches!(status_code, Some(401 | 403 | 423))
-        || aether_admin::provider::status::resolve_pool_account_state(None, None, message).blocked
+        || aether_admin_values::provider::status::resolve_pool_account_state(None, None, message)
+            .blocked
 }
 
 async fn perform_quota_refresh_check(

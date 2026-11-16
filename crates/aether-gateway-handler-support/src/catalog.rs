@@ -1,34 +1,20 @@
 //! The admin-facing projection of one stored provider catalog key.
 //!
-//! A key row is mostly *derived* state: the health score and circuit state are
-//! per-format counters, the quota snapshot is a mix of freshly observed windows
-//! and windows materialized on an earlier refresh, the OAuth block narrates an
-//! invalid/expired/refresh-failed token, and the mask depends on the auth type
-//! and on what the encrypted auth config says. Three surfaces render it — the
-//! admin provider list, the pool selection payloads, and the import/export
-//! snapshots — so the derivation lives here once.
+//! A key row is mostly derived state shared by the admin provider list, the
+//! pool selection payloads and the import/export snapshots. Everything here is a
+//! pure function of the stored row, an injected `now` and, for the masking entry
+//! points, one opened credential from `open_provider_catalog_credential`.
 //!
-//! Everything in this module is a pure function of the stored row, an injected
-//! `now`, and (for the three masking entry points) one opened credential. The
-//! credential open goes through
-//! `aether_system_config::open_provider_catalog_credential`, which authenticates
-//! the row's own destination binding; this module never sees a key it can open
-//! against the wrong provider.
-//!
-//! Two rules that look like style but are not:
-//!
-//! - `now` is always a parameter. Status snapshots are compared against a
-//!   caller-supplied instant so a test can pin the clock and a batch render can
-//!   use one instant for every key.
-//! - Nothing here re-seals or writes. A read that observes a legacy ciphertext
-//!   reports it; the migration CAS belongs to the app, which owns the writer.
+//! `now` is always a parameter, so a test can pin the clock and a batch render
+//! can share one instant. Nothing here re-seals or writes: the migration CAS
+//! belongs to the app, which owns the writer.
 
-use aether_admin::provider::quota as admin_provider_quota_pure;
-use aether_admin::provider::redaction::{
+use aether_admin_values::provider::quota as admin_provider_quota_pure;
+use aether_admin_values::provider::redaction::{
     admin_provider_oauth_invalid_reason_safe_text, admin_provider_status_snapshot_safe_json,
     admin_provider_upstream_metadata_safe_json, admin_secret_safe_json, admin_secret_safe_proxy,
 };
-use aether_admin::provider::status as admin_provider_status_pure;
+use aether_admin_values::provider::status as admin_provider_status_pure;
 use aether_contracts::handler_values::{json_string_list, masked_secret_display};
 use aether_contracts::{rfc3339_utc, rfc3339_utc_opt};
 use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogKey;
@@ -69,20 +55,15 @@ pub fn provider_catalog_key_supports_format(
         .any(|candidate| aether_ai_formats::api_format_permission_covers(candidate, api_format))
 }
 
-// The legacy Fernet readers are part of the envelope stack and live in
-// `aether-system-config`. `decrypt_catalog_secret_with_fallbacks` is re-exported
-// because the app's import/export paths read through this module's import
-// surface.
+// The legacy Fernet readers are part of the envelope stack in
+// `aether-system-config`; the re-export keeps the app's import and export paths
+// reading through this module.
 pub use aether_system_config::decrypt_catalog_secret_with_fallbacks;
 
 /// Opens one credential column of a catalog key, or `None` if it cannot be
-/// authenticated.
-///
-/// The caller wants a display string, not an error: an unreadable ciphertext is
-/// rendered as `***ERROR***` and an absent one as `[未设置]`, and neither should
-/// take the admin list down with it. The binding comes from the row itself, so a
-/// ciphertext copied into another key fails here instead of masking a stranger's
-/// secret.
+/// authenticated. One unreadable ciphertext must not take the admin list down,
+/// and the binding comes from the row, so a ciphertext copied into another key
+/// fails here.
 fn open_catalog_credential(
     keys: &dyn SecretKeyRing,
     key: &StoredProviderCatalogKey,
@@ -1792,16 +1773,10 @@ fn codex_upstream_metadata_is_at_least_as_fresh(
     snapshot_updated_at.is_none_or(|updated_at| metadata_updated_at >= updated_at)
 }
 
-/// 读取状态快照时，把已越过重置时间点的配额窗口按“已重置”口径归一化。
-///
-/// 背景：调度侧早已把到期窗口视为未耗尽（`provider_pool_reset_deadline_elapsed`），
-/// 账号额度文本也会按到期强制显示 100%，但列表读取此前直接返回存量快照，
-/// 导致管理端倒计时归零后进度条仍停留在旧的剩余百分比。这里让读取层与
-/// 调度侧、文本侧使用同一口径，避免三处状态互相矛盾。
-///
-/// 覆盖所有带重置时间的提供商窗口（codex/kiro/xai/antigravity/
-/// 其他提供商）：比例（used_ratio/remaining_ratio）、
-/// 数值（used_value/remaining_value）与窗口级耗尽标记会一起恢复为“已重置”。
+/// 读取状态快照时，把已越过重置时间的配额窗口按“已重置”口径归一化。
+/// 调度侧（`provider_pool_reset_deadline_elapsed`）与额度文本早已这样判定。
+/// 读取层若沿用存量快照，倒计时归零后仍会显示旧的剩余百分比。
+/// 比例、数值与窗口级耗尽标记一并恢复为“已重置”。
 fn normalize_expired_quota_windows(snapshot: &mut serde_json::Map<String, Value>) {
     let Some(quota) = snapshot.get_mut("quota").and_then(Value::as_object_mut) else {
         return;
@@ -1909,11 +1884,10 @@ pub fn provider_key_status_snapshot_payload(
         .or_else(|| default_provider_key_status_snapshot().as_object().cloned())
         .unwrap_or_default();
     // Legacy snapshots can retain an exhausted summary after a window reset or
-    // newer quota observation. Use the same decision as scheduling so the
-    // account list and its status filter do not keep displaying that stale block.
-    // 对所有提供商生效：适配器判定已是“重置感知”的，与调度口径保持一致。
-    // Evaluate the resolved payload, since the stored key may lack the quota
-    // snapshot that was just backfilled from upstream metadata.
+    // newer quota observation. Use the same decision as scheduling, for every
+    // provider, so the account list and its status filter stop showing that
+    // stale block. Evaluate the resolved payload, since the stored key may lack
+    // the quota snapshot just backfilled from upstream metadata.
     let mut quota_key = key.clone();
     quota_key.status_snapshot = Some(payload);
     if !aether_provider_pool::provider_pool_key_account_quota_exhausted(&quota_key, provider_type) {
@@ -2126,10 +2100,8 @@ fn derive_catalog_oauth_plan_type(
 
 /// Renders a stored `last_models_fetch_error` for an operator.
 ///
-/// Injected rather than imported: the sanitizer knows which upstream failure
-/// texts are safe to publish and which collapse to a generic message, and that
-/// mapping belongs to the model-fetch subsystem that produces the errors, not to
-/// the key projection that prints them.
+/// Injected rather than imported: the sanitizer owns the mapping from upstream
+/// failure text to a safe message, which belongs to the model-fetch subsystem.
 pub type ModelsFetchErrorSanitizer = fn(&str) -> String;
 
 pub fn build_admin_provider_key_response(

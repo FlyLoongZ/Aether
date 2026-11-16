@@ -2,7 +2,7 @@ use std::fmt;
 use std::future::Future;
 use std::time::Duration;
 
-use aether_admin::system::admin_system_config_default_value;
+use aether_admin_values::system::admin_system_config_default_value;
 use aether_data_contracts::repository::background_tasks::{
     BackgroundTaskKind, BackgroundTaskListQuery, BackgroundTaskStatus, StoredBackgroundTaskRun,
     UpsertBackgroundTaskRun,

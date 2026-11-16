@@ -4,16 +4,16 @@
 //! `handlers/admin/system/adaptive/{shared,routes}.rs` (path split + dispatch) and
 //! the five `AppState` extensions in
 //! `handlers/admin/request/system/adaptive.rs` that the routes called. The payload
-//! shaping was already in `aether_admin::system`; what moved here is the catalog
+//! shaping was already in `aether_admin_values::system`; what moved here is the catalog
 //! read-modify-write around it.
 
-use aether_admin::system::{
+use aether_admin_api::{AdminAppState, AdminRequestContext};
+use aether_admin_values::system::{
     admin_adaptive_dispatcher_not_found_response, admin_adaptive_key_not_found_response,
     admin_adaptive_key_payload, build_admin_adaptive_reset_learning_payload,
     build_admin_adaptive_set_limit_payload, build_admin_adaptive_stats_payload,
     build_admin_adaptive_summary_payload, build_admin_adaptive_toggle_mode_payload,
 };
-use aether_admin_api::{AdminAppState, AdminRequestContext};
 use aether_contracts::ContractError;
 use aether_data_contracts::repository::provider_catalog::{
     ProviderCatalogKeyAdaptiveState, ProviderCatalogKeyAdaptiveStateUpdate,

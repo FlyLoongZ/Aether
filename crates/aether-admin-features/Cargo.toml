@@ -1,0 +1,48 @@
+[package]
+name = "aether-admin-features"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Admin feature family: Gemini file mappings and background task runs, extracted from the gateway"
+publish = false
+
+[dependencies]
+aether-admin-api.workspace = true
+# `data_layer_error`, the one place a `DataLayerError` becomes a `ContractError`.
+aether-admin-observability.workspace = true
+# `ContractError`, the execution plan/result shapes, `rfc3339_utc`, `UnixSecs`
+# and the two query-param readers the routes parse with.
+aether-contracts.workspace = true
+aether-data-contracts.workspace = true
+# `MAX_ERROR_BODY_BYTES`: the ceiling `stage` clamps an upstream error message to.
+aether-gateway-execution.workspace = true
+# The read models behind `AdminHostCore::data()`. Declared rather than reached
+# transitively: every repository call this family makes is on this type.
+aether-gateway-data.workspace = true
+# `admin_proxy::mark_sensitive_admin_response_no_store` and
+# `multipart::{find_multipart_boundary, parse_multipart_boundary, MAX_MULTIPART_*}`
+# — two of the leaf modules the app's `handlers/shared` re-exports.
+aether-gateway-handler-support.workspace = true
+# `max_internal_buffered_body_bytes`: the buffered-body cap the upload response
+# decoder enforces.
+aether-http.workspace = true
+# The ten leaf functions this family used to call through `AppState` forwards:
+# transport policy, Gemini auth, header rules, URL building, profile/timeout
+# resolution and the bounded-body arithmetic.
+aether-provider-transport.workspace = true
+# The `RuntimeState` behind `AdminHostCore::runtime()`: the two cache writes (the
+# cancel flag and the Gemini mapping) go through `kv_set`.
+aether-runtime-state.workspace = true
+# `BackgroundTaskJournal` (the journal seam `AppState` already implements),
+# `registry::*` for the task keys and definitions, and the journal helpers.
+aether-task-runtime.workspace = true
+# `normalize_gemini_file_name`, `gemini_file_mapping_cache_key` and
+# `GEMINI_FILE_MAPPING_TTL_SECONDS` — the mapping write's three inputs.
+aether-usage-runtime.workspace = true
+axum.workspace = true
+base64.workspace = true
+chrono.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+uuid.workspace = true

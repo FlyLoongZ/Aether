@@ -15,7 +15,7 @@ publish = false
 testkit = []
 
 [dependencies]
-aether-admin.workspace = true
+aether-admin-values.workspace = true
 aether-ai-formats.workspace = true
 aether-contracts.workspace = true
 aether-crypto.workspace = true

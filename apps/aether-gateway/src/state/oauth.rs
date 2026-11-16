@@ -4,7 +4,7 @@ use crate::provider_transport::LocalOAuthHttpExecutor;
 
 use super::super::provider_transport;
 use crate::provider_key_auth::provider_key_is_oauth_managed;
-use aether_admin::provider::quota as admin_provider_quota_pure;
+use aether_admin_values::provider::quota as admin_provider_quota_pure;
 use aether_contracts::{
     ExecutionPlan, ExecutionTimeouts, RequestBody, EXECUTION_REQUEST_FOLLOW_REDIRECTS_HEADER,
 };
@@ -151,18 +151,6 @@ fn local_oauth_transport_context_allows_reload(
     true
 }
 
-pub(crate) fn provider_transport_context_allows_credential_rotation(
-    initial: &provider_transport::GatewayProviderTransportSnapshot,
-    current: &provider_transport::GatewayProviderTransportSnapshot,
-) -> bool {
-    initial.provider.id == current.provider.id
-        && initial.endpoint.id == current.endpoint.id
-        && initial.key.id == current.key.id
-        && initial.key.auth_type == current.key.auth_type
-        && initial.provider.provider_type == current.provider.provider_type
-        && local_oauth_transport_context_allows_reload(initial, current)
-}
-
 fn discard_failed_local_oauth_refresh_resolution(
     resolution: &mut Option<provider_transport::LocalOAuthResolution>,
 ) {
@@ -243,8 +231,11 @@ fn oauth_invalid_reason_is_account_block(reason: Option<&str>) -> bool {
     if reason.starts_with(OAUTH_ACCOUNT_BLOCK_PREFIX) {
         return true;
     }
-    let snapshot =
-        aether_admin::provider::status::resolve_account_status_snapshot(None, None, Some(reason));
+    let snapshot = aether_admin_values::provider::status::resolve_account_status_snapshot(
+        None,
+        None,
+        Some(reason),
+    );
     snapshot.blocked
         && !matches!(
             snapshot.code.trim().to_ascii_lowercase().as_str(),
@@ -423,7 +414,9 @@ fn build_oauth_status_snapshot_value(key: &StoredProviderCatalogKey) -> Value {
 
     if let Some(reason) = tagged_reason(invalid_reason.as_deref(), OAUTH_EXPIRED_PREFIX) {
         let (code, label) =
-            aether_admin::provider::status::oauth_token_snapshot_status_parts(reason.as_str());
+            aether_admin_values::provider::status::oauth_token_snapshot_status_parts(
+                reason.as_str(),
+            );
         return json!({
             "code": code,
             "label": label,
@@ -695,16 +688,6 @@ impl AppState {
             .map_err(|err| GatewayError::Internal(err.to_string()))
     }
 
-    pub(crate) async fn has_oauth_links_for_provider(
-        &self,
-        provider_type: &str,
-    ) -> Result<bool, GatewayError> {
-        self.data
-            .has_oauth_links_for_provider(provider_type)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
     pub(crate) async fn get_oauth_provider_config(
         &self,
         provider_type: &str,
@@ -791,46 +774,6 @@ impl AppState {
             }),
             None => Ok(None),
         }
-    }
-
-    pub(crate) async fn upsert_oauth_provider_config_with_force_disable(
-        &self,
-        record: &aether_data_contracts::repository::oauth_providers::UpsertOAuthProviderConfigRecord,
-        force_disable: bool,
-    ) -> Result<
-        Option<
-            aether_data_contracts::repository::oauth_providers::UpsertOAuthProviderConfigOutcome,
-        >,
-        GatewayError,
-    > {
-        let _mutation_guard = crate::oauth::lock_identity_oauth_mutation().await;
-        let ldap_exclusive = self.get_ldap_module_config().await?.is_some_and(|config| {
-            config.is_enabled
-                && config.is_exclusive
-                && config
-                    .bind_password_encrypted
-                    .as_deref()
-                    .map(str::trim)
-                    .is_some_and(|value| !value.is_empty())
-        });
-        let locked_users_snapshot = if record.is_enabled || force_disable {
-            0
-        } else {
-            self.count_locked_users_if_oauth_provider_disabled(
-                &record.provider_type,
-                ldap_exclusive,
-            )
-            .await?
-        };
-        self.data
-            .upsert_oauth_provider_config(
-                record,
-                ldap_exclusive,
-                force_disable,
-                locked_users_snapshot,
-            )
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
     }
 
     pub(crate) async fn delete_oauth_provider_config_if_unlinked(

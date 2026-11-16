@@ -41,8 +41,6 @@ pub(crate) use aether_ai_formats::api::{
     OPENAI_IMAGE_STREAM_PLAN_KIND, OPENAI_RESPONSES_COMPACT_STREAM_PLAN_KIND,
     OPENAI_RESPONSES_STREAM_PLAN_KIND,
 };
-/// Codex 动态客户端画像 API 只允许经此根缝进入 gateway，避免其它模块直接依赖 formats crate。
-pub(crate) use aether_ai_formats::codex_client_version;
 pub(crate) use aether_ai_formats::CODEX_RESPONSES_LITE_HEADER;
 /// Codex client identity accessors re-exported for out-of-crate probe binaries,
 /// which must reach the runtime profile through this seam.

@@ -21,13 +21,6 @@ impl AppState {
         )
     }
 
-    pub(crate) fn parse_catalog_auth_config_json(
-        &self,
-        key: &aether_data_contracts::repository::provider_catalog::StoredProviderCatalogKey,
-    ) -> Option<serde_json::Map<String, serde_json::Value>> {
-        crate::handlers::admin::shared::parse_catalog_auth_config_json(self, key)
-    }
-
     pub(crate) fn has_auth_api_key_writer(&self) -> bool {
         self.data.has_auth_api_key_writer()
     }

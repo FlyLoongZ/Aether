@@ -30,11 +30,6 @@ impl ApiError {
     pub(crate) fn status(&self) -> StatusCode {
         self.0.status()
     }
-
-    #[cfg(test)]
-    pub(crate) fn into_body(self) -> Body {
-        self.into_inner().into_body()
-    }
 }
 
 impl From<Response<Body>> for ApiError {

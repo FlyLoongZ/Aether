@@ -11,7 +11,7 @@ mod leaderboard_routes;
 mod provider_quota_routes;
 mod range;
 pub(crate) use self::range::{resolve_admin_usage_time_range, resolve_usage_time_bounds};
-pub(crate) use aether_admin::observability::stats::{round_to, AdminStatsTimeRange};
+pub(crate) use aether_admin_values::observability::stats::{round_to, AdminStatsTimeRange};
 
 pub async fn maybe_build_local_admin_stats_response<H: ObservabilityHost + ?Sized>(
     state: &AdminAppState<'_, H>,

@@ -16,8 +16,8 @@ use super::cache_store::{
     list_admin_monitoring_cache_affinity_records_by_affinity_keys,
 };
 use super::route_filters::{parse_admin_monitoring_limit, parse_admin_monitoring_offset};
-use aether_admin::observability::monitoring::admin_monitoring_bad_request_response;
 use aether_admin_api::{AdminAppState, AdminRequestContext};
+use aether_admin_values::observability::monitoring::admin_monitoring_bad_request_response;
 use aether_contracts::ContractError;
 use axum::{
     body::Body,

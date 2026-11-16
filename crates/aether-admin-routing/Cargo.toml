@@ -1,0 +1,32 @@
+[package]
+name = "aether-admin-routing"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Admin routing family: routing groups, versions and provider bindings, extracted from the gateway"
+publish = false
+
+[dependencies]
+aether-admin-api.workspace = true
+# `data_layer_error`, the one place a `DataLayerError` becomes a `ContractError`.
+aether-admin-observability.workspace = true
+aether-admin-values.workspace = true
+aether-contracts.workspace = true
+aether-data-contracts.workspace = true
+# The provider-key projection and the catalog auth-config parser.
+aether-gateway-handler-support.workspace = true
+# The read models (`data()`) and `LocalMutationOutcome`.
+aether-gateway-data.workspace = true
+# Policy resolution, mutation application, trace seeding and the config validator.
+aether-routing-core.workspace = true
+async-trait.workspace = true
+axum.workspace = true
+chrono.workspace = true
+futures-util.workspace = true
+http.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+uuid.workspace = true

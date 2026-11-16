@@ -1,5 +1,9 @@
 #[cfg(test)]
-pub(crate) use aether_ai_formats::api::{LocalStandardSourceFamily, LocalStandardSourceMode};
+#[cfg(test)]
+pub(crate) use aether_ai_formats::api::{
+    aggregate_claude_stream_sync_response, aggregate_gemini_stream_sync_response,
+    aggregate_openai_chat_stream_sync_response, aggregate_openai_responses_stream_sync_response,
+};
 
 #[cfg(test)]
 pub(crate) use aether_ai_formats::api::{
@@ -9,25 +13,21 @@ pub(crate) use aether_ai_formats::api::{
     convert_openai_responses_response_to_openai_chat,
 };
 
+#[cfg(test)]
+pub(crate) use aether_ai_formats::api::apply_codex_openai_responses_special_body_edits;
 pub(crate) use aether_ai_formats::api::{
-    aggregate_claude_stream_sync_response, aggregate_gemini_stream_sync_response,
-    aggregate_openai_chat_stream_sync_response, aggregate_openai_responses_stream_sync_response,
     api_format_alias_matches, apply_codex_openai_compact_terminal_headers,
     apply_codex_openai_responses_chat_body_edits, apply_codex_openai_responses_identity_headers,
     apply_codex_openai_responses_lite_header_for_request_body_with_capabilities,
-    apply_codex_openai_responses_special_body_edits,
     apply_codex_openai_responses_special_body_edits_with_source_model_and_capabilities,
     apply_codex_openai_responses_websocket_continuation_body_edits_with_source_model_and_capabilities,
     apply_codex_openai_special_headers, apply_model_directive_mapping_patch,
     apply_openai_responses_compact_special_body_edits, apply_xai_upstream_payload_edits,
     build_codex_openai_image_api_provider_request_body, build_core_error_body_for_client_format,
-    build_cross_format_openai_chat_request_body,
     build_cross_format_openai_chat_request_body_with_provider_context,
     build_cross_format_openai_responses_request_body_with_provider_context,
     build_gemini_image_request_body_from_openai_image_request,
-    build_local_openai_chat_request_body,
     build_local_openai_chat_request_body_with_model_directives,
-    build_local_openai_responses_request_body,
     build_local_openai_responses_request_body_with_model_directives,
     build_local_success_background_report, build_local_success_conversion_background_report,
     build_openai_image_api_provider_request_body,
@@ -38,11 +38,11 @@ pub(crate) use aether_ai_formats::api::{
     finalize_openai_provider_request_with_codex_model_capabilities_and_reasoning_replay_policy,
     finalize_openai_provider_request_with_codex_model_capabilities_and_reasoning_replay_policy_for_websocket_continuation,
     gemini_request_is_image_generation, is_matching_stream_http_request,
-    is_openai_responses_family_format, is_openai_responses_format,
-    maybe_bridge_standard_sync_json_to_stream, maybe_build_ai_surface_stream_rewriter,
-    maybe_build_openai_image_sync_finalize_product, maybe_build_provider_private_stream_normalizer,
-    maybe_build_standard_sync_finalize_product_from_normalized_payload, model_directive_base_model,
-    normalize_api_format_alias, normalize_openai_image_quality, normalize_openai_image_request,
+    is_openai_responses_family_format, maybe_bridge_standard_sync_json_to_stream,
+    maybe_build_ai_surface_stream_rewriter, maybe_build_openai_image_sync_finalize_product,
+    maybe_build_provider_private_stream_normalizer,
+    maybe_build_standard_sync_finalize_product_from_normalized_payload, normalize_api_format_alias,
+    normalize_openai_image_quality, normalize_openai_image_request,
     normalize_openai_image_request_with_options, normalize_provider_private_report_context,
     normalize_provider_private_response_value, parse_codex_auth_identity,
     project_codex_catalog_model_card, project_codex_openai_image_api_request_body,
@@ -65,15 +65,13 @@ pub(crate) use aether_ai_formats::api::{
     LocalSyncReportParts, OpenAiImageNormalizeOptions, OpenAiImageOperation,
     OpenAiProviderRequestFinalization, OpenAiResponsesReasoningReplayPolicy,
     ProviderPrivateStreamNormalizer, RequestConversionKind, StandardSyncFinalizeNormalizedProduct,
-    SyncToStreamBridgeOutcome, ANTIGRAVITY_V1INTERNAL_ENVELOPE_NAME, CLAUDE_CHAT_STREAM_PLAN_KIND,
-    CLAUDE_CHAT_SYNC_PLAN_KIND, CLAUDE_CLI_STREAM_PLAN_KIND, CLAUDE_CLI_SYNC_PLAN_KIND,
-    CLAUDE_COUNT_TOKENS_SYNC_PLAN_KIND, CODEX_LIVE_STREAM_PLAN_KIND, GEMINI_CHAT_STREAM_PLAN_KIND,
-    GEMINI_CHAT_SYNC_FINALIZE_REPORT_KIND, GEMINI_CHAT_SYNC_PLAN_KIND,
+    SyncToStreamBridgeOutcome, CLAUDE_CHAT_STREAM_PLAN_KIND, CLAUDE_CHAT_SYNC_PLAN_KIND,
+    CLAUDE_CLI_STREAM_PLAN_KIND, CLAUDE_CLI_SYNC_PLAN_KIND, CLAUDE_COUNT_TOKENS_SYNC_PLAN_KIND,
+    CODEX_LIVE_STREAM_PLAN_KIND, GEMINI_CHAT_STREAM_PLAN_KIND, GEMINI_CHAT_SYNC_PLAN_KIND,
     GEMINI_EMBEDDING_SYNC_PLAN_KIND, GEMINI_FILES_DELETE_PLAN_KIND,
     GEMINI_FILES_DOWNLOAD_PLAN_KIND, GEMINI_FILES_GET_PLAN_KIND, GEMINI_FILES_LIST_PLAN_KIND,
     GEMINI_FILES_UPLOAD_PLAN_KIND, OPENAI_CHAT_STREAM_PLAN_KIND, OPENAI_CHAT_SYNC_PLAN_KIND,
-    OPENAI_EMBEDDING_SYNC_PLAN_KIND, OPENAI_IMAGE_STREAM_PLAN_KIND,
-    OPENAI_IMAGE_SYNC_FINALIZE_REPORT_KIND, OPENAI_IMAGE_SYNC_PLAN_KIND,
+    OPENAI_EMBEDDING_SYNC_PLAN_KIND, OPENAI_IMAGE_STREAM_PLAN_KIND, OPENAI_IMAGE_SYNC_PLAN_KIND,
     OPENAI_MEMORIES_SYNC_PLAN_KIND, OPENAI_RERANK_SYNC_PLAN_KIND,
     OPENAI_RESPONSES_COMPACT_STREAM_PLAN_KIND, OPENAI_RESPONSES_COMPACT_SYNC_PLAN_KIND,
     OPENAI_RESPONSES_STREAM_PLAN_KIND, OPENAI_RESPONSES_SYNC_PLAN_KIND,
@@ -87,9 +85,8 @@ pub(crate) use aether_ai_formats::api::{
 pub(crate) use aether_ai_formats::strip_incompatible_openai_responses_reasoning_items_with_policy;
 pub(crate) use aether_ai_formats::{
     api_format_defaults_to_client_error_failover, api_format_defaults_to_non_stream,
-    api_format_permission_covers, codex_responses_lite_tool_is_client_executed,
-    is_embedding_api_format, is_rerank_api_format, openai_responses_request_operation,
-    ApiOperation, ClientSurface,
+    codex_responses_lite_tool_is_client_executed, openai_responses_request_operation, ApiOperation,
+    ClientSurface,
 };
 
 pub(crate) fn plan_kind_matches_api_operation(

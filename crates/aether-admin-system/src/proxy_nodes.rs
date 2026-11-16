@@ -6,10 +6,10 @@
 use std::future::Future;
 use std::time::{Duration, Instant};
 
-use aether_admin::system::{
+use aether_admin_api::{AdminAppState, AdminRequestContext};
+use aether_admin_values::system::{
     build_admin_proxy_node_payload, build_admin_proxy_nodes_not_found_response,
 };
-use aether_admin_api::{AdminAppState, AdminRequestContext};
 use aether_contracts::ContractError;
 use aether_data_contracts::repository::proxy_nodes::{
     ProxyNodeManualCreateMutation, ProxyNodeManualUpdateMutation, StoredProxyNode,
@@ -134,7 +134,7 @@ pub async fn maybe_build_local_admin_proxy_nodes_response<H: SystemHost>(
     {
         if !state.data().has_proxy_node_reader() {
             return Ok(Some(
-                aether_admin::system::build_admin_proxy_nodes_data_unavailable_response(),
+                aether_admin_values::system::build_admin_proxy_nodes_data_unavailable_response(),
             ));
         }
         let Some(node_id) = admin_proxy_node_node_id_from_path(request_context.path()) else {
@@ -161,7 +161,7 @@ pub async fn maybe_build_local_admin_proxy_nodes_response<H: SystemHost>(
     {
         if !state.data().has_proxy_node_writer() {
             return Ok(Some(
-                aether_admin::system::build_admin_proxy_nodes_data_unavailable_response(),
+                aether_admin_values::system::build_admin_proxy_nodes_data_unavailable_response(),
             ));
         }
         let input = match parse_json_body::<ManualProxyNodeCreateRequest>(request_body) {
@@ -174,7 +174,7 @@ pub async fn maybe_build_local_admin_proxy_nodes_response<H: SystemHost>(
         };
         let Some(node) = state.create_manual_proxy_node(&mutation).await? else {
             return Ok(Some(
-                aether_admin::system::build_admin_proxy_nodes_data_unavailable_response(),
+                aether_admin_values::system::build_admin_proxy_nodes_data_unavailable_response(),
             ));
         };
         return Ok(Some(
@@ -191,7 +191,7 @@ pub async fn maybe_build_local_admin_proxy_nodes_response<H: SystemHost>(
     {
         if !state.data().has_proxy_node_writer() {
             return Ok(Some(
-                aether_admin::system::build_admin_proxy_nodes_data_unavailable_response(),
+                aether_admin_values::system::build_admin_proxy_nodes_data_unavailable_response(),
             ));
         }
         let Some(node_id) = admin_proxy_node_node_id_from_path(request_context.path()) else {
@@ -222,7 +222,7 @@ pub async fn maybe_build_local_admin_proxy_nodes_response<H: SystemHost>(
     {
         if !state.data().has_proxy_node_reader() || !state.data().has_proxy_node_writer() {
             return Ok(Some(
-                aether_admin::system::build_admin_proxy_nodes_data_unavailable_response(),
+                aether_admin_values::system::build_admin_proxy_nodes_data_unavailable_response(),
             ));
         }
         let Some(node_id) = admin_proxy_node_node_id_from_path(request_context.path()) else {
@@ -282,7 +282,7 @@ pub async fn maybe_build_local_admin_proxy_nodes_response<H: SystemHost>(
     {
         if !state.data().has_proxy_node_reader() {
             return Ok(Some(
-                aether_admin::system::build_admin_proxy_nodes_data_unavailable_response(),
+                aether_admin_values::system::build_admin_proxy_nodes_data_unavailable_response(),
             ));
         }
         let Some(node_id) = admin_proxy_node_test_node_id_from_path(request_context.path()) else {
@@ -318,7 +318,7 @@ pub async fn maybe_build_local_admin_proxy_nodes_response<H: SystemHost>(
     }
 
     Ok(Some(
-        aether_admin::system::build_admin_proxy_nodes_data_unavailable_response(),
+        aether_admin_values::system::build_admin_proxy_nodes_data_unavailable_response(),
     ))
 }
 
@@ -330,11 +330,15 @@ pub async fn build_admin_proxy_nodes_list_response<H: SystemHost>(
     status: Option<String>,
 ) -> Result<Response<Body>, ContractError> {
     if !state.data().has_proxy_node_reader() {
-        return Ok(aether_admin::system::build_admin_proxy_nodes_data_unavailable_response());
+        return Ok(
+            aether_admin_values::system::build_admin_proxy_nodes_data_unavailable_response(),
+        );
     }
     if let Some(status) = status.as_deref() {
         if !matches!(status, "offline" | "online") {
-            return Ok(aether_admin::system::build_admin_proxy_nodes_invalid_status_response());
+            return Ok(
+                aether_admin_values::system::build_admin_proxy_nodes_invalid_status_response(),
+            );
         }
     }
 
@@ -361,7 +365,7 @@ pub async fn build_admin_proxy_nodes_list_response<H: SystemHost>(
         .map(|node| build_admin_proxy_node_payload(&node))
         .collect::<Vec<_>>();
     Ok(
-        aether_admin::system::build_admin_proxy_nodes_list_payload_response(
+        aether_admin_values::system::build_admin_proxy_nodes_list_payload_response(
             items, total, skip, limit,
         ),
     )

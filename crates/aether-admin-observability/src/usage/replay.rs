@@ -1,8 +1,8 @@
-use aether_admin::observability::usage::{
+use aether_admin_api::{AdminAppState, AdminRequestContext};
+use aether_admin_values::observability::usage::{
     admin_usage_bad_request_response, admin_usage_data_unavailable_response,
     ADMIN_USAGE_DATA_UNAVAILABLE_DETAIL,
 };
-use aether_admin_api::{AdminAppState, AdminRequestContext};
 use aether_contracts::ContractError;
 use aether_data_contracts::repository::{
     provider_catalog::StoredProviderCatalogEndpoint,
@@ -20,11 +20,11 @@ use std::collections::BTreeMap;
 use crate::host::ObservabilityHost;
 
 pub(super) fn admin_usage_id_from_detail_path(request_path: &str) -> Option<String> {
-    aether_admin::observability::usage::admin_usage_id_from_detail_path(request_path)
+    aether_admin_values::observability::usage::admin_usage_id_from_detail_path(request_path)
 }
 
 pub(super) fn admin_usage_id_from_action_path(request_path: &str, action: &str) -> Option<String> {
-    aether_admin::observability::usage::admin_usage_id_from_action_path(request_path, action)
+    aether_admin_values::observability::usage::admin_usage_id_from_action_path(request_path, action)
 }
 
 #[derive(Debug, Default, serde::Deserialize)]
@@ -43,7 +43,7 @@ pub(super) fn admin_usage_resolve_request_capture_body(
     item: &StoredRequestUsageAudit,
     body_override: Option<serde_json::Value>,
 ) -> Option<serde_json::Value> {
-    aether_admin::observability::usage::admin_usage_resolve_request_capture_body(
+    aether_admin_values::observability::usage::admin_usage_resolve_request_capture_body(
         item,
         body_override,
     )
@@ -80,7 +80,7 @@ pub(super) fn build_admin_usage_curl_response(
     headers: &BTreeMap<String, String>,
     body: Option<&Value>,
 ) -> Response<Body> {
-    aether_admin::observability::usage::build_admin_usage_curl_response(
+    aether_admin_values::observability::usage::build_admin_usage_curl_response(
         item,
         url,
         headers_json,
@@ -100,7 +100,7 @@ pub(super) fn build_admin_usage_detail_payload(
     request_body: Option<Value>,
     default_headers: &BTreeMap<String, String>,
 ) -> Value {
-    aether_admin::observability::usage::build_admin_usage_detail_payload(
+    aether_admin_values::observability::usage::build_admin_usage_detail_payload(
         item,
         users_by_id,
         api_key_names,
@@ -124,7 +124,7 @@ pub(super) fn build_admin_usage_replay_plan_response(
     same_provider: bool,
     same_endpoint: bool,
 ) -> Response<Body> {
-    aether_admin::observability::usage::build_admin_usage_replay_plan_response(
+    aether_admin_values::observability::usage::build_admin_usage_replay_plan_response(
         item,
         target_provider,
         target_endpoint,
@@ -313,11 +313,11 @@ pub async fn build_admin_usage_replay_response<H: ObservabilityHost + ?Sized>(
 pub(super) fn admin_usage_headers_from_value(
     value: &serde_json::Value,
 ) -> Option<BTreeMap<String, String>> {
-    aether_admin::observability::usage::admin_usage_headers_from_value(value)
+    aether_admin_values::observability::usage::admin_usage_headers_from_value(value)
 }
 
 pub(super) fn admin_usage_curl_headers() -> BTreeMap<String, String> {
-    aether_admin::observability::usage::admin_usage_curl_headers()
+    aether_admin_values::observability::usage::admin_usage_curl_headers()
 }
 
 /// The URL a replay would hit, derived from the endpoint and the recorded format.

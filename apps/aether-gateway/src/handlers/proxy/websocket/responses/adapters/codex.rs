@@ -116,9 +116,11 @@ impl ResponsesWebSocketProtocolAdapter for CodexResponsesWebSocketAdapter {
     ) -> Option<ResponsesWebSocketAdapterObservation> {
         let rate_limits = parse_codex_rate_limits(event)?;
         let account_exhausted =
-            aether_admin::provider::quota::codex_rate_limit_metadata_exhausted(&rate_limits);
+            aether_admin_values::provider::quota::codex_rate_limit_metadata_exhausted(&rate_limits);
         let active_limit_exhausted =
-            aether_admin::provider::quota::codex_websocket_response_has_usage_limit_error(event);
+            aether_admin_values::provider::quota::codex_websocket_response_has_usage_limit_error(
+                event,
+            );
         let now_unix_secs = current_unix_secs();
         let scoped_reset_at = if account_exhausted {
             codex_quota_exhaustion_reset_at(&rate_limits, now_unix_secs)
@@ -127,7 +129,7 @@ impl ResponsesWebSocketProtocolAdapter for CodexResponsesWebSocketAdapter {
         };
         let retry_exclusion_until_unix_secs = active_limit_exhausted
             .then(|| {
-                aether_admin::provider::quota::codex_websocket_usage_limit_reset_at(
+                aether_admin_values::provider::quota::codex_websocket_usage_limit_reset_at(
                     event,
                     now_unix_secs,
                 )
@@ -305,7 +307,7 @@ fn is_codex_private_event_type(event: &Value) -> bool {
 }
 
 fn parse_codex_rate_limits(event: &Value) -> Option<Value> {
-    aether_admin::provider::quota::parse_codex_websocket_rate_limits_response(
+    aether_admin_values::provider::quota::parse_codex_websocket_rate_limits_response(
         event,
         current_unix_secs(),
     )
@@ -439,7 +441,7 @@ mod tests {
         assert_eq!(quota["spark_primary_used_percent"], json!(100.0));
         assert!(quota.get("allowed").is_none());
         assert!(quota.get("limit_reached").is_none());
-        assert!(!aether_admin::provider::quota::codex_rate_limit_metadata_exhausted(&quota));
+        assert!(!aether_admin_values::provider::quota::codex_rate_limit_metadata_exhausted(&quota));
     }
 
     #[test]
@@ -479,7 +481,7 @@ mod tests {
         );
         assert_eq!(quota["allowed"], json!(false));
         assert_eq!(quota["limit_reached"], json!(true));
-        assert!(aether_admin::provider::quota::codex_rate_limit_metadata_exhausted(&quota));
+        assert!(aether_admin_values::provider::quota::codex_rate_limit_metadata_exhausted(&quota));
     }
 
     #[test]

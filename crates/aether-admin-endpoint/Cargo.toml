@@ -1,0 +1,42 @@
+[package]
+name = "aether-admin-endpoint"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Admin endpoint family: key health, RPM state and health summary views, extracted from the gateway"
+publish = false
+
+[dependencies]
+aether-admin-api.workspace = true
+# `ProviderHost`, and the two entry points this family's dispatcher hands
+# `/api/admin/endpoints/keys/**` and `/api/admin/endpoints/**` to. The family
+# therefore requires a host that is already a provider host — see `host`'s
+# `EndpointHost` doc for why that is a statement and not a convenience.
+aether-admin-provider.workspace = true
+# `ContractError`, `UnixSecs`, `rfc3339_utc`, `rfc3339_utc_opt`, and
+# `handler_values::query_param_value` — the four leaf values the routes read.
+aether-contracts.workspace = true
+# `PublicHealthTimelineBucket` and `StoredRequestUsageAudit`: the two rows the
+# public health-timeline view is shaped from.
+aether-data-contracts.workspace = true
+# `provider_key_effective_api_formats`, the key projection shared with the
+# public catalogue and the key pool.
+aether-gateway-handler-support.workspace = true
+# `count_recent_rpm_requests_for_provider_key_since` and the four
+# circuit-breaker/health readers the key views grade with.
+aether-scheduler-core.workspace = true
+axum.workspace = true
+# `DateTime<Utc>`, the timeline view's two range endpoints.
+chrono.workspace = true
+# `json!` and the `Value` every payload builder returns.
+serde_json.workspace = true
+
+# `aether-admin-observability` is deliberately absent even though every other
+# extracted family lists it. The convention it carries is "a `DataLayerError`
+# becomes a `ContractError` through `host::data_layer_error`, never through
+# `ContractError::Internal(e.to_string())`" — and this family has no such
+# conversion point: each of its data-layer reads is `data().<x>(..).await.ok()`
+# (the routes answer `503` for "the data layer is not configured" rather than
+# propagating the reason), and the two reads that *do* propagate go through
+# `ProviderHost`, which already answers `ContractError`.

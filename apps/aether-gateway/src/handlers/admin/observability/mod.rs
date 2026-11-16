@@ -37,10 +37,10 @@ use crate::{AppState, GatewayError};
 
 // The values the rest of the app reaches through this path. Everything else the
 // family used to export was internal and stayed internal.
-pub(crate) use aether_admin::observability::stats::{
+pub(crate) use aether_admin_observability::maybe_build_local_admin_observability_response;
+pub(crate) use aether_admin_values::observability::stats::{
     admin_stats_bad_request_response, parse_bounded_u32, round_to, AdminStatsTimeRange,
 };
-pub(crate) use aether_admin_observability::maybe_build_local_admin_observability_response;
 
 /// The usage route entry point, kept at its old path for the control tests.
 pub(crate) mod usage {

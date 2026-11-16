@@ -38,13 +38,13 @@ use crate::handlers::shared::{
 };
 use crate::AppState;
 use crate::GatewayError;
-use aether_admin::provider::endpoints as admin_provider_endpoints_pure;
-use aether_admin::provider::models_write as admin_provider_models_write_pure;
-use aether_admin::provider::redaction::{
+use aether_admin_values::provider::endpoints as admin_provider_endpoints_pure;
+use aether_admin_values::provider::models_write as admin_provider_models_write_pure;
+use aether_admin_values::provider::redaction::{
     admin_restore_secret_safe_body_rules, admin_restore_secret_safe_header_rules,
     admin_restore_secret_safe_json, admin_restore_secret_safe_proxy,
 };
-use aether_admin::system::{
+use aether_admin_values::system::{
     normalize_admin_system_config_key, parse_admin_system_config_array,
     parse_admin_system_config_import_request, parse_admin_system_config_nested_array,
     parse_admin_system_config_optional_object, parse_admin_system_config_update,
@@ -5864,7 +5864,9 @@ impl AppState {
                         .and_then(Value::as_object)
                         .and_then(|metadata| metadata.get("codex"))
                         .and_then(|codex| {
-                            aether_admin::provider::quota::codex_credential_generation(Some(codex))
+                            aether_admin_values::provider::quota::codex_credential_generation(Some(
+                                codex,
+                            ))
                         })
                         .map(ToOwned::to_owned);
                     match merge_mode {

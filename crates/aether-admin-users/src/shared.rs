@@ -13,11 +13,10 @@ use axum::{
 use regex::Regex;
 use serde_json::{json, Value};
 
-use self::endpoint_signature::normalize_admin_endpoint_signature;
 use super::ADMIN_USERS_DATA_UNAVAILABLE_DETAIL;
 use crate::host::UsersHost;
+use aether_ai_formats::admin_endpoint::normalize_admin_endpoint_signature;
 
-pub(crate) mod endpoint_signature;
 pub(crate) mod wallet_authorization;
 
 #[derive(Debug, serde::Deserialize)]

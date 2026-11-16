@@ -38,7 +38,7 @@ impl SystemExportMode {
 
     /// The schema version every users export stamps.
     pub fn users_export_version(self) -> &'static str {
-        aether_admin::system::ADMIN_SYSTEM_USERS_EXPORT_VERSION
+        aether_admin_values::system::ADMIN_SYSTEM_USERS_EXPORT_VERSION
     }
 
     pub fn credential_state(self) -> Option<String> {

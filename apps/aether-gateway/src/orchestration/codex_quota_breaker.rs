@@ -32,7 +32,7 @@ pub(crate) async fn install_codex_quota_exhaustion_breaker(
     quota_metadata: &Value,
     source: &str,
 ) -> Result<bool, GatewayError> {
-    if !aether_admin::provider::quota::codex_rate_limit_metadata_exhausted(quota_metadata) {
+    if !aether_admin_values::provider::quota::codex_rate_limit_metadata_exhausted(quota_metadata) {
         return Ok(false);
     }
 
@@ -157,7 +157,7 @@ fn codex_quota_exhaustion_reset_at_for_prefixes(
 fn codex_window_is_exhausted(metadata: &Map<String, Value>, prefix: &str) -> bool {
     let used_percent = metadata
         .get(&format!("{prefix}_used_percent"))
-        .and_then(aether_admin::provider::quota::coerce_json_f64);
+        .and_then(aether_admin_values::provider::quota::coerce_json_f64);
     used_percent.is_some_and(|used_percent| used_percent >= 100.0 - 1e-6)
 }
 
@@ -168,12 +168,12 @@ fn codex_window_reset_at(
 ) -> Option<u64> {
     metadata
         .get(&format!("{prefix}_reset_at"))
-        .and_then(aether_admin::provider::quota::coerce_json_u64)
+        .and_then(aether_admin_values::provider::quota::coerce_json_u64)
         .filter(|reset_at| *reset_at > observed_at_unix_secs)
         .or_else(|| {
             metadata
                 .get(&format!("{prefix}_reset_after_seconds"))
-                .and_then(aether_admin::provider::quota::coerce_json_u64)
+                .and_then(aether_admin_values::provider::quota::coerce_json_u64)
                 .and_then(|seconds| observed_at_unix_secs.checked_add(seconds))
         })
 }

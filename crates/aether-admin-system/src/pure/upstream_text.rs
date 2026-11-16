@@ -1,74 +1,24 @@
-//! Two renderings of upstream/proxy failures the app still owns.
+//! Two renderings of upstream/proxy failures this family needs.
 //!
-//! `apps/aether-gateway/src/execution_runtime/transport.rs` owns both:
-//! `format_upstream_request_error` (a `reqwest::Error` plus its cause chain, with
-//! the request URL sanitized) and `normalize_execution_proxy_url` (the
-//! `socks5://` → `socks5h://` rewrite that keeps target-name resolution on the
-//! proxy side). They live in a 2,500-line transport module with routing, pools and
-//! the DNS guard, so moving them is a transport refactor, not a handler move.
-//!
-//! They are copied here **narrowed to this family's one call site**: the manual
-//! proxy connectivity probe, whose result is always projected through
-//! `proxy_nodes::sanitize_proxy_error` into one of six fixed categories. That
-//! projection never echoes its input, which is why the URL sanitizer is not
-//! reproduced: the text below is only ever *classified*, never returned.
-//!
-//! **If either function's classification vocabulary changes in the transport
-//! module, `sanitize_proxy_error`'s table here has to learn it too.**
-
-use std::error::Error as _;
+//! `format_upstream_request_error` re-exports
+//! `aether_http::upstream_errors::upstream_error_summary`. `normalize_socks5_proxy_url` is
+//! a local copy of the app's transport rewrite (`socks5://` → `socks5h://`), narrowed to
+//! this family's one call site, the manual proxy connectivity probe.
+//! The probe's result is always projected through `proxy_nodes::sanitize_proxy_error` into
+//! one of six fixed categories, and that projection never echoes its input, so the URL
+//! sanitizer is not reproduced. **If the transport module's classification vocabulary
+//! changes, `sanitize_proxy_error`'s table has to learn it too.**
 
 /// A `reqwest` failure with the kind markers the probe classifier reads.
 ///
-/// Same shape as the transport version minus the URL sanitizer: `[kind=connect]`
-/// plus the cause chain. `sanitize_proxy_error` looks for `timeout`, `connect`,
-/// `dns`, `socket`, `unauthorized`, … in this text and answers a fixed category.
-pub(crate) fn format_upstream_request_error(err: &reqwest::Error) -> String {
-    let mut kinds = Vec::new();
-    if err.is_connect() {
-        kinds.push("connect");
-    }
-    if err.is_timeout() {
-        kinds.push("timeout");
-    }
-    if err.is_redirect() {
-        kinds.push("redirect");
-    }
-    if err.is_body() {
-        kinds.push("body");
-    }
-    if err.is_decode() {
-        kinds.push("decode");
-    }
-    if err.is_request() {
-        kinds.push("request");
-    }
+/// Same shape as the transport version minus the URL sanitizer: `[kind=connect]` plus
+/// the cause chain. `sanitize_proxy_error` looks for the markers in this text.
+pub(crate) use aether_http::upstream_errors::upstream_error_summary as format_upstream_request_error;
 
-    let mut detail = err.to_string();
-    let mut source = err.source();
-    while let Some(cause) = source {
-        let cause_text = cause.to_string();
-        if !cause_text.is_empty() && !detail.contains(&cause_text) {
-            detail.push_str(": ");
-            detail.push_str(&cause_text);
-        }
-        source = cause.source();
-    }
-
-    if !kinds.is_empty() {
-        detail.push_str(" [kind=");
-        detail.push_str(&kinds.join(","));
-        detail.push(']');
-    }
-    detail
-}
-
-/// The `socks5://` → `socks5h://` rewrite, plus the origin validation around it.
-///
-/// `socks5` resolves the target name locally, which would bypass the gateway's
-/// private-address guard; `socks5h` delegates it to the proxy. HTTP/HTTPS and
-/// already-remote `socks5h` URLs pass through unchanged. The only failure the
-/// caller distinguishes is "not a proxy origin", so the error is `()`.
+/// The `socks5://` → `socks5h://` rewrite, plus the origin validation around it. `socks5`
+/// resolves the target name locally, which would bypass the gateway's private-address guard;
+/// `socks5h` delegates it to the proxy. HTTP/HTTPS and already-remote `socks5h` URLs pass
+/// through unchanged.
 pub(crate) fn normalize_socks5_proxy_url(raw_url: &str) -> Result<String, ()> {
     let mut parsed = url::Url::parse(raw_url).map_err(|_| ())?;
     if !matches!(parsed.scheme(), "http" | "https" | "socks5" | "socks5h")

@@ -33,7 +33,6 @@ pub(crate) use self::candidate_resolution::{
     candidate_auth_channel_skip_reason, read_candidate_transport_snapshot,
     EligibleLocalExecutionCandidate, LocalExecutionCandidateKind, SkippedLocalExecutionCandidate,
 };
-pub(crate) use self::common::resolve_upstream_is_stream_for_provider;
 pub(crate) use self::passthrough::{
     build_local_same_format_stream_attempt_source, build_local_same_format_sync_attempt_source,
     maybe_build_pinned_stream_local_same_format_provider_decision_payload,
@@ -47,8 +46,10 @@ pub(crate) use self::plan_builders::{
     build_openai_responses_stream_plan_from_decision, build_standard_stream_plan_from_decision,
     build_standard_sync_plan_from_decision,
 };
+#[cfg(test)]
+pub(crate) use self::pool_scores::provider_key_pool_score_id;
 pub(crate) use self::pool_scores::{
-    build_provider_key_pool_score_upsert, provider_key_pool_score_id, provider_key_pool_score_scope,
+    build_provider_key_pool_score_upsert, provider_key_pool_score_scope,
 };
 pub(crate) use self::redaction::resolve_provider_chat_pii_redaction;
 pub(crate) use self::request_gzip::resolve_transport_request_encoding_policy;

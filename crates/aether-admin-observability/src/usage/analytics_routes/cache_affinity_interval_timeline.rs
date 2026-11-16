@@ -1,11 +1,11 @@
 use super::super::analytics::list_usage_cache_affinity_intervals;
 use crate::host::ObservabilityHost;
-use aether_admin::observability::usage::{
+use aether_admin_api::{AdminAppState, AdminRequestContext};
+use aether_admin_values::observability::usage::{
     admin_usage_bad_request_response, admin_usage_data_unavailable_response,
     admin_usage_parse_recent_hours, admin_usage_parse_timeline_limit, admin_usage_point_sort_key,
     admin_usage_proportional_limits, ADMIN_USAGE_DATA_UNAVAILABLE_DETAIL,
 };
-use aether_admin_api::{AdminAppState, AdminRequestContext};
 use aether_contracts::handler_values::sample_interval_timeline;
 use aether_contracts::handler_values::{query_param_bool, query_param_value};
 use aether_contracts::rfc3339_utc;

@@ -3524,7 +3524,7 @@ async fn gateway_overwrites_oauth_provider_key_credentials_from_admin_system_imp
     assert_eq!(codex.len(), 1);
     assert_ne!(
         codex
-            .get(aether_admin::provider::quota::CODEX_CREDENTIAL_GENERATION_KEY)
+            .get(aether_admin_values::provider::quota::CODEX_CREDENTIAL_GENERATION_KEY)
             .and_then(Value::as_str),
         Some("generation-before-import")
     );

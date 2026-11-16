@@ -1,4 +1,4 @@
-use aether_admin::observability::usage::admin_usage_is_failed;
+use aether_admin_values::observability::usage::admin_usage_is_failed;
 use aether_data_contracts::repository::usage::StoredRequestUsageAudit;
 
 pub(super) fn admin_monitoring_usage_is_error(item: &StoredRequestUsageAudit) -> bool {

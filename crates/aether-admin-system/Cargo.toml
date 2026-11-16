@@ -16,7 +16,7 @@ aether-admin-api.workspace = true
 aether-admin-observability.workspace = true
 # The family's pure kernel (`aether_admin::system`) and the export redaction
 # helpers (`aether_admin::provider::redaction`).
-aether-admin.workspace = true
+aether-admin-values.workspace = true
 aether-ai-formats.workspace = true
 aether-body-store.workspace = true
 aether-contracts.workspace = true

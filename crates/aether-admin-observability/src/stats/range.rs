@@ -1,6 +1,6 @@
-pub(crate) use aether_admin::observability::stats::parse_bounded_u32;
-use aether_admin::observability::stats::AdminStatsTimeRange;
-pub(super) use aether_admin::observability::stats::{
+pub(crate) use aether_admin_values::observability::stats::parse_bounded_u32;
+use aether_admin_values::observability::stats::AdminStatsTimeRange;
+pub(super) use aether_admin_values::observability::stats::{
     admin_usage_default_days, build_comparison_range, build_time_range_from_days,
     parse_nonnegative_usize, parse_tz_offset_minutes,
 };

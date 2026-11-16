@@ -82,29 +82,6 @@ impl AppState {
             .map_err(|err| GatewayError::Internal(err.to_string()))
     }
 
-    pub(crate) async fn list_auth_api_key_export_standalone_records_page(
-        &self,
-        query: &aether_data_contracts::repository::auth::StandaloneApiKeyExportListQuery,
-    ) -> Result<
-        Vec<aether_data_contracts::repository::auth::StoredAuthApiKeyExportRecord>,
-        GatewayError,
-    > {
-        self.data
-            .list_auth_api_key_export_standalone_records_page(query)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn count_auth_api_key_export_standalone_records(
-        &self,
-        is_active: Option<bool>,
-    ) -> Result<u64, GatewayError> {
-        self.data
-            .count_auth_api_key_export_standalone_records(is_active)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
     pub(crate) async fn summarize_auth_api_key_export_records_by_user_ids(
         &self,
         user_ids: &[String],

@@ -6,7 +6,7 @@ use super::{
 use crate::email_delivery::{
     read_smtp_delivery_config, send_smtp_email, ComposedEmail, SmtpDeliveryConfig,
 };
-use aether_admin::system::{
+use aether_admin_values::system::{
     admin_email_template_subject_is_valid, ADMIN_EMAIL_TEMPLATE_MAX_PREVIEW_VALUE_BYTES,
     ADMIN_EMAIL_TEMPLATE_MAX_SUBJECT_BYTES,
 };

@@ -1,8 +1,8 @@
 use crate::{AppState, GatewayError};
 use aether_data_contracts::repository::background_tasks::{
-    BackgroundTaskListQuery, BackgroundTaskSummary, StoredBackgroundTaskEvent,
-    StoredBackgroundTaskRun, StoredBackgroundTaskRunPage, UpdateBackgroundTaskRunProgress,
-    UpsertBackgroundTaskEvent, UpsertBackgroundTaskRun,
+    BackgroundTaskListQuery, StoredBackgroundTaskEvent, StoredBackgroundTaskRun,
+    StoredBackgroundTaskRunPage, UpdateBackgroundTaskRunProgress, UpsertBackgroundTaskEvent,
+    UpsertBackgroundTaskRun,
 };
 
 impl AppState {
@@ -26,27 +26,6 @@ impl AppState {
             .map_err(|err| GatewayError::Internal(err.to_string()))
     }
 
-    pub(crate) async fn list_background_task_events(
-        &self,
-        run_id: &str,
-        offset: usize,
-        limit: usize,
-    ) -> Result<Vec<StoredBackgroundTaskEvent>, GatewayError> {
-        self.data
-            .list_background_task_events(run_id, offset, limit)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn summarize_background_task_runs(
-        &self,
-    ) -> Result<BackgroundTaskSummary, GatewayError> {
-        self.data
-            .summarize_background_task_runs()
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
     pub(crate) async fn upsert_background_task_run(
         &self,
         run: UpsertBackgroundTaskRun,
@@ -63,17 +42,6 @@ impl AppState {
     ) -> Result<bool, GatewayError> {
         self.data
             .update_background_task_run_progress(update)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn request_cancel_background_task_run(
-        &self,
-        run_id: &str,
-        updated_at: u64,
-    ) -> Result<bool, GatewayError> {
-        self.data
-            .request_cancel_background_task_run(run_id, updated_at)
             .await
             .map_err(|err| GatewayError::Internal(err.to_string()))
     }

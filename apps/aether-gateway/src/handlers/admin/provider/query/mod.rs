@@ -1,19 +1,10 @@
-use crate::admin_api::AdminAppState;
-use crate::admin_api::AdminRequestContext;
-use crate::GatewayError;
-use axum::body::{Body, Bytes};
-use axum::http::Response;
-
-pub(crate) mod models;
-pub(crate) mod payload;
-pub(crate) mod response;
-mod routes;
-
-pub(crate) async fn maybe_build_local_admin_provider_query_response(
-    state: &AdminAppState<'_>,
-    request_context: &AdminRequestContext<'_>,
-    request_body: Option<&Bytes>,
-) -> Result<Option<Response<Body>>, GatewayError> {
-    routes::maybe_build_local_admin_provider_query_response(state, request_context, request_body)
-        .await
-}
+//! `/api/admin/provider-query` — a shim over `aether_admin_provider::query`.
+//!
+//! The body extraction, the canned `4xx` bodies, the model-catalogue probe, the
+//! local model test and the route dispatcher all live in the crate now.
+//!
+//! What is left is the one spelling the rest of the app still writes:
+//! `provider::query::{models, payload, response}`. Wave 6 moved the dispatcher
+//! out, so there is no app-side behaviour here any more. `?` converts the crate's
+//! `ContractError` through the app's `From` impl, so those call sites did not
+//! change either.
