@@ -1,7 +1,7 @@
 use super::error;
 use crate::host::ObservabilityHost;
-use aether_admin::observability::analytics::{envelope, metrics_value, OverviewRequest};
 use aether_admin_api::{AdminAppState, AdminRequestContext};
+use aether_admin_values::observability::analytics::{envelope, metrics_value, OverviewRequest};
 use aether_contracts::ContractError;
 use aether_data_contracts::repository::usage::{UsageAnalyticsQuery, USAGE_ANALYTICS_VERSION};
 use axum::{

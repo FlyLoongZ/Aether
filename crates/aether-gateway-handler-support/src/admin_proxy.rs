@@ -110,3 +110,29 @@ mod tests {
         );
     }
 }
+
+/// The admin proxy error envelope: `{"error": {"type", "message", "details"?}}`.
+///
+/// Five admin families and 17 app call sites spell this shape, and the system
+/// family needs it too. It is 20 lines of pure JSON with no host state, so it
+/// lives here rather than being reached through a host trait or copied.
+pub fn build_proxy_error_response(
+    status: axum::http::StatusCode,
+    error_type: &str,
+    message: impl Into<String>,
+    details: Option<serde_json::Value>,
+) -> axum::response::Response<axum::body::Body> {
+    use axum::response::IntoResponse as _;
+    let message = message.into();
+    let mut error = serde_json::Map::new();
+    error.insert("type".to_string(), serde_json::json!(error_type));
+    error.insert("message".to_string(), serde_json::json!(message));
+    if let Some(details) = details {
+        error.insert("details".to_string(), details);
+    }
+    (
+        status,
+        axum::Json(serde_json::json!({ "error": serde_json::Value::Object(error) })),
+    )
+        .into_response()
+}

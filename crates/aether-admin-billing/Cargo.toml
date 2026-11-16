@@ -16,7 +16,7 @@ aether-admin-api.workspace = true
 aether-admin-observability.workspace = true
 # Only for `observability::stats::round_to`, the rounding rule the wallet summary
 # shares with the admin usage dashboard. One implementation, two families.
-aether-admin.workspace = true
+aether-admin-values.workspace = true
 aether-contracts.workspace = true
 aether-data-contracts.workspace = true
 aether-gateway-data.workspace = true

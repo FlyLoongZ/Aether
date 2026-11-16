@@ -1,4 +1,4 @@
-use aether_admin::provider::redaction::{
+use aether_admin_values::provider::redaction::{
     admin_json_field_has_contextual_secrets, admin_json_field_is_sensitive,
     admin_proxy_credential_field, AdminProxyCredentialField,
 };

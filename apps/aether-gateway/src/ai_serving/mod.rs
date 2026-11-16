@@ -19,6 +19,8 @@ pub(crate) use self::finalize::internal::{
 };
 pub(crate) use self::planner::openai_responses_reasoning_replay_policy;
 #[cfg(test)]
+pub(crate) use self::planner::provider_key_pool_score_id;
+#[cfg(test)]
 pub(crate) use self::planner::{
     build_gemini_stream_plan_from_decision, build_gemini_sync_plan_from_decision,
     build_openai_responses_sync_plan_from_decision, build_passthrough_sync_plan_from_decision,
@@ -41,10 +43,9 @@ pub(crate) use self::planner::{
     maybe_build_pinned_stream_local_same_format_provider_decision_payload,
     maybe_build_responses_websocket_decision, maybe_build_stream_decision_payload,
     maybe_build_stream_plan_payload, maybe_build_sync_plan_payload,
-    planner_is_matching_stream_request, provider_key_pool_score_id, provider_key_pool_score_scope,
+    planner_is_matching_stream_request, provider_key_pool_score_scope,
     read_candidate_transport_snapshot, record_local_runtime_candidate_skip_reason,
-    resolve_provider_chat_pii_redaction, resolve_upstream_is_stream_for_provider,
-    set_local_openai_chat_execution_exhausted_diagnostic,
+    resolve_provider_chat_pii_redaction, set_local_openai_chat_execution_exhausted_diagnostic,
     set_local_openai_image_execution_exhausted_diagnostic, CandidateFailureDiagnostic,
     EligibleLocalExecutionCandidate, GatewayAuthApiKeySnapshot, GatewayProviderTransportSnapshot,
     LocalExecutionAttemptSource, LocalExecutionCandidateKind, LocalResolvedOAuthRequestAuth,

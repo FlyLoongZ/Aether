@@ -1,65 +1,19 @@
-use super::AdminAppState;
-use crate::AppState;
-
-/// Admin-handler methods `Deref` puts within reach of `AdminAppState<'_>`.
-impl AppState {
-    pub(crate) async fn build_admin_health_summary_payload(&self) -> Option<serde_json::Value> {
-        crate::handlers::admin::endpoint::build_admin_health_summary_payload(&AdminAppState::new(
-            self,
-        ))
-        .await
-    }
-
-    pub(crate) async fn build_admin_key_health_payload(
-        &self,
-        key_id: &str,
-        api_format: Option<&str>,
-    ) -> Option<serde_json::Value> {
-        crate::handlers::admin::endpoint::build_admin_key_health_payload(
-            &AdminAppState::new(self),
-            key_id,
-            api_format,
-        )
-        .await
-    }
-
-    pub(crate) async fn recover_admin_key_health(
-        &self,
-        key_id: &str,
-        api_format: Option<&str>,
-    ) -> Option<serde_json::Value> {
-        crate::handlers::admin::endpoint::recover_admin_key_health(
-            &AdminAppState::new(self),
-            key_id,
-            api_format,
-        )
-        .await
-    }
-
-    pub(crate) async fn recover_all_admin_key_health(&self) -> Option<serde_json::Value> {
-        crate::handlers::admin::endpoint::recover_all_admin_key_health(&AdminAppState::new(self))
-            .await
-    }
-
-    pub(crate) async fn build_admin_endpoint_health_status_payload(
-        &self,
-        lookback_hours: u64,
-    ) -> Option<serde_json::Value> {
-        crate::handlers::admin::endpoint::build_admin_endpoint_health_status_payload(
-            &AdminAppState::new(self),
-            lookback_hours,
-        )
-        .await
-    }
-
-    pub(crate) async fn build_admin_key_rpm_payload(
-        &self,
-        key_id: &str,
-    ) -> Option<serde_json::Value> {
-        crate::handlers::admin::endpoint::build_admin_key_rpm_payload(
-            &AdminAppState::new(self),
-            key_id,
-        )
-        .await
-    }
-}
+//! Emptied: the six `impl AppState` forwards that used to live here.
+//!
+//! `build_admin_health_summary_payload`, `build_admin_key_health_payload`,
+//! `build_admin_key_rpm_payload`, `build_admin_endpoint_health_status_payload`,
+//! `recover_admin_key_health` and `recover_all_admin_key_health` were one-line
+//! forwards that made the bodies in `handlers/admin/endpoint/health_builders/`
+//! reachable as `state.<name>(..)` through `AdminAppState`'s deref. Those six
+//! call sites were the only ones, and they are in the files that moved to
+//! `aether-admin-endpoint`; the crate's routes call the functions directly now, so
+//! the forwards had no caller left and were deleted with them.
+//!
+//! The module itself has to stay: `handlers/admin/request/mod.rs` declares
+//! `mod endpoint;` and that file belongs to another wave.
+//!
+//! The one name from that block that is still spelled outside the family —
+//! `build_admin_endpoint_health_status_payload`, which `crate::admin_api` and the
+//! `/users/me` dashboard call — is re-exported by
+//! `handlers/admin/endpoint/mod.rs` as a crate function, not as an `AppState`
+//! method: nothing in this process ever needed it on the handle.

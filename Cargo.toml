@@ -1,10 +1,11 @@
 [workspace]
 members = [
     "crates/aether-ai/formats",
-    "crates/aether-admin",
+    "crates/aether-admin-values",
     "crates/aether-admin-api",
     "crates/aether-admin-billing",
     "crates/aether-admin-observability",
+    "crates/aether-admin-provider",
     "crates/aether-admin-users",
     "crates/aether-admin-system",
     "crates/aether-ai/serving",
@@ -60,10 +61,11 @@ license = "LicenseRef-Aether-NonCommercial"
 repository = "https://github.com/fawney19/Aether.git"
 
 [workspace.dependencies]
-aether-admin = { path = "crates/aether-admin" }
+aether-admin-values = { path = "crates/aether-admin-values" }
 aether-admin-api = { path = "crates/aether-admin-api" }
 aether-admin-billing = { path = "crates/aether-admin-billing" }
 aether-admin-observability = { path = "crates/aether-admin-observability" }
+aether-admin-provider = { path = "crates/aether-admin-provider" }
 aether-admin-users = { path = "crates/aether-admin-users" }
 aether-admin-system = { path = "crates/aether-admin-system" }
 aether-ai-formats = { path = "crates/aether-ai/formats" }

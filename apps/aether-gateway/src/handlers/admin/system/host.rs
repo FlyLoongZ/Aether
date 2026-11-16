@@ -23,13 +23,13 @@ use std::future::Future;
 use std::sync::Arc;
 use std::time::Instant;
 
-use aether_admin::system::AdminSystemUpdateRelease;
 use aether_admin_system::export::SystemExportMode;
 use aether_admin_system::{
     data_layer_error, ManualUsageCleanupOptions, ManualUsageCleanupStartError,
     ManualUsageCleanupStarted, ProviderOpsCredentialSnapshot, PurgeTaskStarted,
     SystemCleanupReport, SystemHost, SystemPurgeTaskKind,
 };
+use aether_admin_values::system::AdminSystemUpdateRelease;
 use aether_contracts::ContractError;
 use aether_data_contracts::repository::global_models::StoredAdminProviderModel;
 use aether_data_contracts::repository::provider_catalog::{
@@ -226,8 +226,7 @@ impl SystemHost for AppState {
                 &AdminAppState::new(self),
                 provider,
             )
-            .await
-            .map_err(GatewayError::into_contract_error)?;
+            .await?;
             Ok(ProviderOpsCredentialSnapshot {
                 provider: snapshot.provider,
                 credentials: snapshot.credentials,

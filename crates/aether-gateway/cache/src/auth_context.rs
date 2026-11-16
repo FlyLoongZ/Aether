@@ -1,10 +1,12 @@
 use std::future::Future;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use aether_cache::{OnceMap, OnceMapError};
 
 use aether_gateway_control::{GatewayControlAuthContext, GatewayLocalAuthRejection};
+
+#[cfg(any(test, feature = "testkit"))]
+use std::sync::atomic::{AtomicU64, Ordering};
 
 pub const AUTH_CONTEXT_CACHE_TTL: Duration = Duration::from_secs(60);
 const AUTH_CONTEXT_CACHE_CAPACITY_BYTES: usize = 8 * 1024 * 1024;

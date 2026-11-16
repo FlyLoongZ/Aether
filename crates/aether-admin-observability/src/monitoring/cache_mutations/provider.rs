@@ -5,11 +5,11 @@ use super::super::cache_affinity::{
 use super::super::cache_route_helpers::admin_monitoring_cache_provider_id_from_path;
 use super::super::cache_store::list_admin_monitoring_cache_affinity_records;
 use crate::host::ObservabilityHost;
-use aether_admin::observability::monitoring::{
+use aether_admin_api::{AdminAppState, AdminRequestContext};
+use aether_admin_values::observability::monitoring::{
     admin_monitoring_bad_request_response, admin_monitoring_cache_provider_not_found_response,
     build_admin_monitoring_cache_provider_delete_success_response,
 };
-use aether_admin_api::{AdminAppState, AdminRequestContext};
 use aether_contracts::ContractError;
 use axum::{body::Body, response::Response};
 

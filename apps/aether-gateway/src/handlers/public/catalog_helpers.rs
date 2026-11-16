@@ -484,18 +484,6 @@ fn nonnegative_finite_number(value: &serde_json::Value) -> Option<serde_json::Va
         .map(serde_json::Value::Number)
 }
 
-pub(crate) fn admin_requested_force_stream(value: &serde_json::Value) -> bool {
-    match value {
-        serde_json::Value::Bool(value) => *value,
-        serde_json::Value::String(value) => matches!(
-            value.trim().to_ascii_lowercase().as_str(),
-            "force_stream" | "stream" | "sse" | "true" | "1" | "yes"
-        ),
-        serde_json::Value::Number(value) => value.as_i64() == Some(1),
-        _ => false,
-    }
-}
-
 #[derive(Clone, Copy)]
 pub(crate) struct ApiFormatHealthMonitorOptions {
     pub(crate) include_api_path: bool,

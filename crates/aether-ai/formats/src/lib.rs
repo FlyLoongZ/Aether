@@ -1,5 +1,6 @@
 extern crate self as aether_ai_formats;
 
+pub mod admin_endpoint;
 pub mod api;
 pub mod auth_channel;
 pub mod client_profile;

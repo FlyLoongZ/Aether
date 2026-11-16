@@ -68,11 +68,9 @@ pub(crate) use oauth_token_refresh::perform_oauth_token_refresh_once;
 use pending_cleanup::*;
 pub(crate) use pool_quota_probe::{
     spawn_pool_quota_probe_replenish_for_request, spawn_pool_quota_probe_worker,
-    PoolQuotaProbeReplenishCoordinator, PoolQuotaProbeWorkerConfig,
+    PoolQuotaProbeReplenishCoordinator,
 };
-pub(crate) use pool_score_rebuild::{
-    ensure_provider_key_pool_scores_for_keys, spawn_pool_score_rebuild_worker,
-};
+pub(crate) use pool_score_rebuild::spawn_pool_score_rebuild_worker;
 pub(crate) use provider_checkin::perform_provider_checkin_once;
 #[cfg(test)]
 pub(crate) use provider_checkin::ProviderCheckinRunSummary;

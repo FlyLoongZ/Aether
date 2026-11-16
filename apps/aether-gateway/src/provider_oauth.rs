@@ -4,7 +4,6 @@ const KIRO_DEVICE_AUTH_SESSION_PREFIX: &str = "device_auth_session:";
 const PROVIDER_OAUTH_BATCH_TASK_PREFIX: &str = "provider_oauth_batch_task:";
 const PROVIDER_OAUTH_STATE_PREFIX: &str = "provider_oauth_state:";
 
-pub const KIRO_DEVICE_AUTH_SESSION_TTL_BUFFER_SECS: u64 = 60;
 pub const PROVIDER_OAUTH_BATCH_TASK_TTL_SECS: u64 = 24 * 60 * 60;
 pub const PROVIDER_OAUTH_STATE_TTL_SECS: u64 = 600;
 
@@ -181,8 +180,7 @@ mod tests {
         build_provider_oauth_batch_task_status_payload, provider_oauth_batch_task_secret_purpose,
         provider_oauth_batch_task_storage_key, provider_oauth_device_session_secret_purpose,
         provider_oauth_device_session_storage_key, provider_oauth_state_storage_key,
-        KIRO_DEVICE_AUTH_SESSION_TTL_BUFFER_SECS, PROVIDER_OAUTH_BATCH_TASK_TTL_SECS,
-        PROVIDER_OAUTH_STATE_TTL_SECS,
+        PROVIDER_OAUTH_BATCH_TASK_TTL_SECS, PROVIDER_OAUTH_STATE_TTL_SECS,
     };
     use serde_json::json;
 
@@ -213,7 +211,6 @@ mod tests {
 
     #[test]
     fn provider_oauth_storage_ttls_match_gateway_expectations() {
-        assert_eq!(KIRO_DEVICE_AUTH_SESSION_TTL_BUFFER_SECS, 60);
         assert_eq!(PROVIDER_OAUTH_BATCH_TASK_TTL_SECS, 24 * 60 * 60);
         assert_eq!(PROVIDER_OAUTH_STATE_TTL_SECS, 600);
     }

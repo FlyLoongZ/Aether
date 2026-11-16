@@ -5,13 +5,13 @@ mod system_modules_helpers;
 
 pub(crate) use self::ai_public::maybe_build_local_ai_public_response;
 pub(crate) use self::catalog_helpers::{
-    admin_requested_force_stream, api_format_display_name, build_api_format_health_monitor_payload,
+    api_format_display_name, build_api_format_health_monitor_payload,
     build_model_health_monitor_payload, build_provider_health_monitor_payload,
     build_public_health_timeline, build_public_health_timeline_details,
-    build_related_health_monitor_payload, normalize_admin_base_url, request_candidate_event_at,
-    request_candidate_status_label, sanitize_public_model_capabilities,
-    sanitize_public_model_config_for_user, sanitize_public_tiered_pricing,
-    ApiFormatHealthMonitorOptions, HealthMonitorRelationDimension, ModelHealthMonitorOptions,
+    build_related_health_monitor_payload, normalize_admin_base_url,
+    sanitize_public_model_capabilities, sanitize_public_model_config_for_user,
+    sanitize_public_tiered_pricing, ApiFormatHealthMonitorOptions, HealthMonitorRelationDimension,
+    ModelHealthMonitorOptions,
 };
 pub(crate) use self::system_modules_helpers::{
     build_admin_keys_grouped_by_format_payload, build_public_auth_modules_status_payload,
@@ -22,6 +22,6 @@ pub(crate) use self::system_modules_helpers::{
 #[cfg(test)]
 pub(crate) use self::support::filter_eligible_model_rows;
 pub(crate) use self::support::{
-    enforce_admin_auth_ip_rate_limit, matches_model_mapping_for_models,
-    maybe_build_local_admin_announcements_response, maybe_build_local_public_support_response,
+    enforce_admin_auth_ip_rate_limit, maybe_build_local_admin_announcements_response,
+    maybe_build_local_public_support_response,
 };

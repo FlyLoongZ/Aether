@@ -1175,6 +1175,7 @@ async fn refresh_provider_probe_keys(
 ) -> Result<Option<Value>, GatewayError> {
     refresh_provider_pool_quota_locally(admin_state, provider, endpoint, provider_type, keys, None)
         .await
+        .map_err(GatewayError::from)
 }
 
 fn pool_quota_probe_worker_error_score_reason(_error: &GatewayError) -> Value {
@@ -1418,7 +1419,9 @@ async fn perform_pool_quota_probe_for_provider(
     let mut summary = PoolQuotaProbeRunSummary::empty();
     let provider_short_id = provider.id.chars().take(8).collect::<String>();
 
-    if aether_admin::provider::quota::provider_auto_remove_banned_keys(provider.config.as_ref()) {
+    if aether_admin_values::provider::quota::provider_auto_remove_banned_keys(
+        provider.config.as_ref(),
+    ) {
         let auto_removed = admin_state
             .cleanup_known_banned_provider_catalog_keys(provider)
             .await?;
@@ -1433,7 +1436,7 @@ async fn perform_pool_quota_probe_for_provider(
             );
         }
     }
-    if aether_admin::provider::quota::provider_auto_remove_quota_exhausted_keys(
+    if aether_admin_values::provider::quota::provider_auto_remove_quota_exhausted_keys(
         provider.config.as_ref(),
     ) {
         let auto_removed = admin_state

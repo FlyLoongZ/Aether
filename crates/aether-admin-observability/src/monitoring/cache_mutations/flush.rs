@@ -4,8 +4,8 @@ use super::super::cache_affinity::{
 };
 use super::super::cache_store::list_admin_monitoring_cache_affinity_records;
 use crate::host::ObservabilityHost;
-use aether_admin::observability::monitoring::build_admin_monitoring_cache_flush_success_response;
 use aether_admin_api::AdminAppState;
+use aether_admin_values::observability::monitoring::build_admin_monitoring_cache_flush_success_response;
 use aether_contracts::ContractError;
 use axum::{body::Body, response::Response};
 

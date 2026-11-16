@@ -7,6 +7,7 @@ mod header_security;
 pub mod request_headers;
 mod response_body;
 mod retry;
+pub mod upstream_errors;
 
 pub use body_limits::{
     max_internal_buffered_body_bytes, max_redacted_sync_response_body_bytes,

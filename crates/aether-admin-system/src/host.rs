@@ -75,8 +75,8 @@ use std::future::Future;
 use std::sync::Arc;
 use std::time::Instant;
 
-use aether_admin::system::AdminSystemUpdateRelease;
 use aether_admin_api::AdminHostCore;
+use aether_admin_values::system::AdminSystemUpdateRelease;
 use aether_contracts::ContractError;
 use aether_data_contracts::repository::global_models::StoredAdminProviderModel;
 use aether_data_contracts::repository::provider_catalog::{

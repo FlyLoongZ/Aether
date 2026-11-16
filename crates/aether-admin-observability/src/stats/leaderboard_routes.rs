@@ -8,11 +8,11 @@ use super::leaderboard::{
 use super::range::{parse_bounded_u32, parse_nonnegative_usize, resolve_precise_time_bounds};
 use super::resolve_admin_usage_time_range;
 use crate::host::ObservabilityHost;
-use aether_admin::observability::stats::{
+use aether_admin_api::{AdminAppState, AdminRequestContext};
+use aether_admin_values::observability::stats::{
     admin_stats_bad_request_response, admin_stats_leaderboard_empty_response,
     AdminStatsLeaderboardMetric, AdminStatsSortOrder, AdminStatsUsageFilter,
 };
-use aether_admin_api::{AdminAppState, AdminRequestContext};
 use aether_contracts::handler_values::{query_param_bool, query_param_value};
 use aether_contracts::ContractError;
 use aether_data_contracts::repository::usage::{UsageLeaderboardGroupBy, UsageLeaderboardQuery};

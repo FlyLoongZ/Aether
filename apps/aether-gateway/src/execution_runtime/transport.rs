@@ -253,37 +253,9 @@ impl wreq::dns::Resolve for ExecutionSafeDnsResolver {
 }
 
 pub(crate) fn format_upstream_request_error(err: &reqwest::Error) -> String {
-    let mut kinds = Vec::new();
-    if err.is_connect() {
-        kinds.push("connect");
-    }
-    if err.is_timeout() {
-        kinds.push("timeout");
-    }
-    if err.is_redirect() {
-        kinds.push("redirect");
-    }
-    if err.is_body() {
-        kinds.push("body");
-    }
-    if err.is_decode() {
-        kinds.push("decode");
-    }
-    if err.is_request() {
-        kinds.push("request");
-    }
-
-    let mut detail = err.to_string();
-    let mut source = err.source();
-    while let Some(cause) = source {
-        let cause_text = cause.to_string();
-        if !cause_text.is_empty() && !detail.contains(&cause_text) {
-            detail.push_str(": ");
-            detail.push_str(&cause_text);
-        }
-        source = cause.source();
-    }
-
+    let mut detail = aether_http::upstream_errors::upstream_error_summary(err);
+    // The gateway is allowed to say *which* upstream it failed against, as long
+    // as credentials and query strings are stripped first.
     if let Some(url) = err.url() {
         let (sanitized_detail, sanitized_url) =
             sanitize_upstream_request_error_detail(&detail, url.as_str());
@@ -292,13 +264,7 @@ pub(crate) fn format_upstream_request_error(err: &reqwest::Error) -> String {
         detail.push_str(&sanitized_url);
         detail.push(']');
     }
-    if !kinds.is_empty() {
-        detail.push_str(" [kind=");
-        detail.push_str(&kinds.join(","));
-        detail.push(']');
-    }
-
-    sanitize_error_detail(&detail)
+    detail
 }
 
 /// Return a bounded diagnostic suitable for scheduler/usage records and

@@ -36,7 +36,9 @@ use super::trace::{
 };
 use aether_admin_api::{AdminAppState, AdminRequestContext};
 
-use aether_admin::observability::monitoring::{match_admin_monitoring_route, AdminMonitoringRoute};
+use aether_admin_values::observability::monitoring::{
+    match_admin_monitoring_route, AdminMonitoringRoute,
+};
 use aether_contracts::ContractError;
 use axum::{body::Body, response::Response};
 

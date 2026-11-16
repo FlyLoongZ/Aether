@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex as StdMutex, Weak};
 use std::time::Duration;
 
-use aether_admin::provider::quota as admin_provider_quota_pure;
+use aether_admin_values::provider::quota as admin_provider_quota_pure;
 use aether_cache::Gate;
 use aether_contracts::{ExecutionPlan, ExecutionTelemetry};
 use aether_data_contracts::repository::pool_scores::{

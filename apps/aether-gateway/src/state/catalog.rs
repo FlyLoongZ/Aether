@@ -223,57 +223,6 @@ impl AppState {
             .map_err(|err| GatewayError::Internal(err.to_string()))
     }
 
-    pub(crate) async fn get_admin_provider_model(
-        &self,
-        provider_id: &str,
-        model_id: &str,
-    ) -> Result<Option<global_models::StoredAdminProviderModel>, GatewayError> {
-        self.data
-            .get_admin_provider_model(provider_id, model_id)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn list_admin_provider_available_source_models(
-        &self,
-        provider_id: &str,
-    ) -> Result<Vec<global_models::StoredAdminProviderModel>, GatewayError> {
-        self.data
-            .list_admin_provider_available_source_models(provider_id)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn get_admin_global_model_by_id(
-        &self,
-        global_model_id: &str,
-    ) -> Result<Option<global_models::StoredAdminGlobalModel>, GatewayError> {
-        self.data
-            .get_admin_global_model_by_id(global_model_id)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn get_admin_global_model_by_name(
-        &self,
-        model_name: &str,
-    ) -> Result<Option<global_models::StoredAdminGlobalModel>, GatewayError> {
-        self.data
-            .get_admin_global_model_by_name(model_name)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn list_admin_provider_models_by_global_model_id(
-        &self,
-        global_model_id: &str,
-    ) -> Result<Vec<global_models::StoredAdminProviderModel>, GatewayError> {
-        self.data
-            .list_admin_provider_models_by_global_model_id(global_model_id)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
     pub(crate) async fn create_admin_provider_model(
         &self,
         record: &global_models::UpsertAdminProviderModelRecord,
@@ -363,16 +312,6 @@ impl AppState {
             self.invalidate_provider_routing_caches();
         }
         Ok(deleted)
-    }
-
-    pub(crate) async fn list_provider_model_stats(
-        &self,
-        provider_ids: &[String],
-    ) -> Result<Vec<global_models::StoredProviderModelStats>, GatewayError> {
-        self.data
-            .list_provider_model_stats(provider_ids)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
     }
 
     pub(crate) async fn list_active_global_model_ids_by_provider_ids(
@@ -501,16 +440,6 @@ impl AppState {
             .map_err(|err| GatewayError::Internal(err.to_string()))?;
         page.items = self.open_provider_catalog_keys(page.items).await?;
         Ok(page)
-    }
-
-    pub(crate) async fn list_provider_catalog_key_stats_by_provider_ids(
-        &self,
-        provider_ids: &[String],
-    ) -> Result<Vec<provider_catalog::StoredProviderCatalogKeyStats>, GatewayError> {
-        self.data
-            .list_provider_catalog_key_stats_by_provider_ids(provider_ids)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
     }
 
     pub(crate) async fn create_provider_catalog_key(

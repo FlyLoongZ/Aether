@@ -57,7 +57,7 @@ pub(crate) use aether_gateway_handler_support::admin_proxy::{
 };
 pub(crate) use aether_gateway_handler_support::api_keys::{
     api_key_placeholder_display, generate_gateway_api_key_plaintext,
-    generate_gateway_secret_plaintext, masked_gateway_api_key_display, masked_secret_display,
+    generate_gateway_secret_plaintext, masked_gateway_api_key_display,
     normalize_optional_api_key_concurrent_limit,
 };
 pub(crate) use aether_gateway_handler_support::catalog::{
@@ -114,6 +114,8 @@ pub(crate) use aether_gateway_handler_support::stateless_policy::{
 
 #[cfg(test)]
 pub(crate) use aether_system_config::decrypt_system_config_secret;
+#[cfg(test)]
+pub(crate) use aether_system_config::open_provider_ops_credential;
 pub(crate) use aether_system_config::{
     bark_device_key_binding, encrypt_ldap_bind_password, encrypt_system_config_secret,
     ldap_attribute_description_is_valid, ldap_bind_password_binding_matches,
@@ -122,10 +124,8 @@ pub(crate) use aether_system_config::{
     stored_secret_uses_known_envelope_family, system_config_bool, system_config_string,
 };
 pub(crate) use aether_system_config::{
-    canonicalize_provider_ops_base_url, open_provider_ops_credential,
-    provider_ops_credential_binding_from_config, provider_ops_credential_field_is_secret,
-    resolve_provider_ops_same_origin_url, seal_provider_ops_credential,
-    ProviderOpsCredentialBinding, PROVIDER_OPS_PERSISTENT_SECRET_FIELDS,
+    canonicalize_provider_ops_base_url, provider_ops_credential_binding_from_config,
+    seal_provider_ops_credential, PROVIDER_OPS_PERSISTENT_SECRET_FIELDS,
     PROVIDER_OPS_TRANSIENT_METADATA_FIELDS, PROVIDER_OPS_TRANSIENT_SECRET_FIELDS,
 };
 pub(crate) use aether_system_config::{
@@ -512,23 +512,6 @@ pub(crate) fn masked_catalog_api_key_for_provider(
         state,
         key,
         provider_type,
-    )
-}
-
-pub(crate) fn build_admin_provider_key_response(
-    state: &AppState,
-    key: &StoredProviderCatalogKey,
-    provider_type: &str,
-    api_formats: &[String],
-    now_unix_secs: u64,
-) -> serde_json::Value {
-    aether_gateway_handler_support::catalog::build_admin_provider_key_response(
-        state,
-        crate::model_fetch::safe_model_fetch_error,
-        key,
-        provider_type,
-        api_formats,
-        now_unix_secs,
     )
 }
 

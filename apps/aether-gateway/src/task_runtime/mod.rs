@@ -33,9 +33,8 @@ mod journal;
 
 pub(crate) use aether_task_runtime::registry::*;
 pub(crate) use aether_task_runtime::{
-    append_event_with_logging, build_task_run_id, now_unix_secs, spawn_fire_and_forget,
-    spawn_record_worker_boot, task_cancel_kv_key, task_instant, update_run_status,
-    upsert_run_with_logging, TaskSupervisor, TaskSupervisorMetrics,
+    append_event_with_logging, build_task_run_id, spawn_fire_and_forget, spawn_record_worker_boot,
+    update_run_status, upsert_run_with_logging, TaskSupervisor, TaskSupervisorMetrics,
 };
 
 const PROVIDER_DELETE_LOCK_TTL_SECS: u64 = 60 * 60 * 6;
@@ -72,11 +71,6 @@ where
         aether_gateway_workers::SingletonWorkerConfig::default(),
         move |context| worker(app.clone(), context),
     )
-}
-
-pub(crate) async fn set_cancel_signal(app: &AppState, run_id: &str) -> Result<(), GatewayError> {
-    app.runtime_kv_setex(&task_cancel_kv_key(run_id), "1", 60 * 60)
-        .await
 }
 
 pub(crate) async fn submit_provider_delete_task(

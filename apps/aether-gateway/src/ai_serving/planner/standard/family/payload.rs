@@ -327,10 +327,10 @@ mod tests {
     };
     use crate::ai_serving::planner::decision_input::LocalRequestedModelDecisionInput;
     use crate::ai_serving::{
-        ExecutionRuntimeAuthContext, GatewayAuthApiKeySnapshot, LocalStandardSourceFamily,
-        LocalStandardSourceMode, LocalStandardSpec,
+        ExecutionRuntimeAuthContext, GatewayAuthApiKeySnapshot, LocalStandardSpec,
     };
     use crate::orchestration::LocalExecutionCandidateMetadata;
+    use aether_ai_formats::api::{LocalStandardSourceFamily, LocalStandardSourceMode};
 
     fn sample_auth_snapshot() -> GatewayAuthApiKeySnapshot {
         GatewayAuthApiKeySnapshot {

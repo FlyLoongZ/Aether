@@ -6,7 +6,8 @@ use super::range::{
 use super::resolve_admin_usage_time_range;
 use crate::host::ObservabilityHost;
 use crate::usage_counter::build_admin_usage_counter_health_payload;
-use aether_admin::observability::stats::{
+use aether_admin_api::{AdminAppState, AdminRequestContext};
+use aether_admin_values::observability::stats::{
     admin_stats_bad_request_response, admin_stats_comparison_empty_response,
     admin_stats_error_distribution_empty_response,
     admin_stats_performance_percentiles_empty_response,
@@ -18,7 +19,6 @@ use aether_admin::observability::stats::{
     build_admin_stats_time_series_response_from_summaries, AdminStatsAggregate,
     AdminStatsComparisonType, AdminStatsGranularity, AdminStatsTimeRange, AdminStatsUsageFilter,
 };
-use aether_admin_api::{AdminAppState, AdminRequestContext};
 use aether_contracts::handler_values::{query_param_optional_bool, query_param_value};
 use aether_contracts::ContractError;
 use aether_data_contracts::repository::usage::{

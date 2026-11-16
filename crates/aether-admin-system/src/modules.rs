@@ -7,8 +7,8 @@
 //! callers were those routes. Below the app they are ordinary functions over the
 //! host.
 
-use aether_admin::system as admin_system_kernel;
 use aether_admin_api::{AdminAppState, AdminRequestContext};
+use aether_admin_values::system as admin_system_kernel;
 use aether_contracts::ContractError;
 use aether_system_config::{module_available_from_env, system_config_bool};
 use axum::body::Bytes;

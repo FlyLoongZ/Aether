@@ -824,7 +824,7 @@ async fn generic_codex_key_credential_switch_rotates_generation_and_clears_quota
     assert_eq!(codex.len(), 1, "unexpected Codex metadata: {codex:?}");
     assert_ne!(
         codex
-            .get(aether_admin::provider::quota::CODEX_CREDENTIAL_GENERATION_KEY)
+            .get(aether_admin_values::provider::quota::CODEX_CREDENTIAL_GENERATION_KEY)
             .and_then(serde_json::Value::as_str),
         Some("generation-before-switch")
     );

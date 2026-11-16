@@ -1,6 +1,8 @@
 use crate::host::ObservabilityHost;
-use aether_admin::observability::analytics::{dashboard_summary_value, parse_dashboard_query};
 use aether_admin_api::{AdminAppState, AdminRequestContext};
+use aether_admin_values::observability::analytics::{
+    dashboard_summary_value, parse_dashboard_query,
+};
 use aether_contracts::ContractError;
 use axum::{
     body::Body,

@@ -1,94 +1,10 @@
-use crate::admin_api::AdminAppState;
-use crate::LocalProviderDeleteTaskState;
-use serde_json::json;
+//! The constants and pure helpers of `aether-admin-provider::shared::support`.
+//!
+//! The glob re-export keeps every `provider::shared::support::…` import inside
+//! the app working.
+//!
+//! `build_admin_provider_delete_task_payload` moved with `crud/`; the crate's
+//! version takes the crate's `AdminProviderDeleteTask` mirror, so it is not the
+//! function this module used to export.
 
-pub(crate) const ADMIN_PROVIDER_MAPPING_PREVIEW_MAX_KEYS: usize = 200;
-pub(crate) const ADMIN_PROVIDER_MAPPING_PREVIEW_MAX_MODELS: usize = 500;
-pub(crate) const ADMIN_PROVIDER_MAPPING_PREVIEW_FETCH_LIMIT: usize = 10_000;
-pub(crate) const ADMIN_PROVIDER_POOL_QUOTA_PROBE_ACTIVE_SET_PREFIX: &str =
-    "ap:quota_probe:active_members";
-pub(crate) const ADMIN_PROVIDER_OAUTH_DATA_UNAVAILABLE_DETAIL: &str =
-    "Admin provider OAuth data unavailable";
-pub(crate) const PROVIDER_MAX_TRANSFER_COUNT_CONFIG_KEY: &str = "max_transfer_count";
-pub(crate) const PROVIDER_MAX_TRANSFER_TIMEOUT_SECONDS_CONFIG_KEY: &str =
-    "max_transfer_timeout_seconds";
-
-pub(crate) fn normalize_provider_transfer_limit(
-    value: i64,
-    field_name: &str,
-) -> Result<u64, String> {
-    u64::try_from(value).map_err(|_| format!("{field_name} 必须是非负整数"))
-}
-
-pub(crate) fn normalize_provider_transfer_limit_json(
-    value: &serde_json::Value,
-    field_name: &str,
-) -> Result<u64, String> {
-    value
-        .as_u64()
-        .ok_or_else(|| format!("{field_name} 必须是非负整数"))
-}
-
-pub(crate) fn provider_transfer_limit_from_config(
-    config: Option<&serde_json::Map<String, serde_json::Value>>,
-    field_name: &str,
-) -> u64 {
-    config
-        .and_then(|config| config.get(field_name))
-        .and_then(serde_json::Value::as_u64)
-        .unwrap_or(0)
-}
-
-pub(crate) fn admin_provider_pool_quota_probe_active_members_key(provider_id: &str) -> String {
-    format!("{ADMIN_PROVIDER_POOL_QUOTA_PROBE_ACTIVE_SET_PREFIX}:{provider_id}")
-}
-
-pub(crate) use aether_provider_pool::config::{
-    AdminProviderPoolConfig, AdminProviderPoolRuntimeState, AdminProviderPoolSchedulingPreset,
-    AdminProviderPoolUnschedulableRule,
-};
-
-pub(crate) fn build_admin_provider_delete_task_payload(
-    task: &LocalProviderDeleteTaskState,
-) -> serde_json::Value {
-    json!({
-        "task_id": task.task_id,
-        "provider_id": task.provider_id,
-        "status": task.status,
-        "stage": task.stage,
-        "total_keys": task.total_keys,
-        "deleted_keys": task.deleted_keys,
-        "total_endpoints": task.total_endpoints,
-        "deleted_endpoints": task.deleted_endpoints,
-        "message": task.message,
-    })
-}
-
-pub(crate) fn put_admin_provider_delete_task(
-    state: &AdminAppState<'_>,
-    task: &LocalProviderDeleteTaskState,
-) {
-    state.as_ref().put_provider_delete_task(task.clone());
-}
-
-pub(crate) fn normalize_provider_billing_type(value: &str) -> Result<String, String> {
-    let normalized = value.trim().to_ascii_lowercase();
-    match normalized.as_str() {
-        "monthly_quota" | "pay_as_you_go" | "free_tier" => Ok(normalized),
-        _ => Err("billing_type 仅支持 monthly_quota / pay_as_you_go / free_tier".to_string()),
-    }
-}
-
-/// Parses an RFC 3339 timestamp into the stored instant form.
-pub(crate) fn parse_optional_rfc3339_instant(
-    value: &str,
-    field_name: &str,
-) -> Result<chrono::DateTime<chrono::Utc>, String> {
-    let trimmed = value.trim();
-    if trimmed.is_empty() {
-        return Err(format!("{field_name} 不能为空"));
-    }
-    chrono::DateTime::parse_from_rfc3339(trimmed)
-        .map(|parsed| parsed.with_timezone(&chrono::Utc))
-        .map_err(|_| format!("{field_name} 必须是合法的 RFC3339 时间"))
-}
+pub(crate) use aether_admin_provider::shared::support::*;

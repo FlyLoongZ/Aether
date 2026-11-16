@@ -7,9 +7,8 @@ use tracing::debug;
 use aether_routing_core::RoutingFailoverRules;
 
 pub(crate) use aether_dispatch_core::pure::{
-    codex_cyber_flag_passthrough_enabled, parse_status_code_list, parse_status_code_set,
-    parse_u64_value, responses_websocket_enabled, routing_execution_policy_from_report_context,
-    ROUTING_EXECUTION_POLICY_REPORT_FIELD,
+    parse_status_code_list, parse_status_code_set, parse_u64_value, responses_websocket_enabled,
+    routing_execution_policy_from_report_context, ROUTING_EXECUTION_POLICY_REPORT_FIELD,
 };
 
 use crate::provider_transport::GatewayProviderTransportSnapshot;
@@ -263,9 +262,12 @@ pub(crate) fn append_local_failover_policy_to_value(
             .and_then(|metadata| metadata.get("codex"));
         object.insert(
             "codex_quota_reset_generation".to_string(),
-            Value::from(aether_admin::provider::quota::codex_quota_account_reset_generation(codex)),
+            Value::from(
+                aether_admin_values::provider::quota::codex_quota_account_reset_generation(codex),
+            ),
         );
-        if let Some(generation) = aether_admin::provider::quota::codex_credential_generation(codex)
+        if let Some(generation) =
+            aether_admin_values::provider::quota::codex_credential_generation(codex)
         {
             object.insert(
                 "codex_credential_generation".to_string(),

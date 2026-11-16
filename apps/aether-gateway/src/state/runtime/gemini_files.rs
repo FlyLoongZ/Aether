@@ -58,19 +58,6 @@ impl AppState {
             .map_err(|err| GatewayError::Internal(err.to_string()))
     }
 
-    pub(crate) async fn summarize_gemini_file_mappings(
-        &self,
-        now_unix_secs: u64,
-    ) -> Result<
-        aether_data_contracts::repository::gemini_file_mappings::GeminiFileMappingStats,
-        GatewayError,
-    > {
-        self.data
-            .summarize_gemini_file_mappings(now_unix_secs)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
     pub(crate) async fn delete_gemini_file_mapping_by_file_name_for_owner(
         &self,
         file_name: &str,
@@ -79,29 +66,6 @@ impl AppState {
     ) -> Result<bool, GatewayError> {
         self.data
             .delete_gemini_file_mapping_by_file_name_for_owner(file_name, key_id, user_id)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn delete_gemini_file_mapping_by_id(
-        &self,
-        mapping_id: &str,
-    ) -> Result<
-        Option<aether_data_contracts::repository::gemini_file_mappings::StoredGeminiFileMapping>,
-        GatewayError,
-    > {
-        self.data
-            .delete_gemini_file_mapping_by_id(mapping_id)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn delete_expired_gemini_file_mappings(
-        &self,
-        now_unix_secs: u64,
-    ) -> Result<usize, GatewayError> {
-        self.data
-            .delete_expired_gemini_file_mappings(now_unix_secs)
             .await
             .map_err(|err| GatewayError::Internal(err.to_string()))
     }

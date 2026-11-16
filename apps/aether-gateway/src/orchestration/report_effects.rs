@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use aether_admin::provider::quota as admin_provider_quota_pure;
+use aether_admin_values::provider::quota as admin_provider_quota_pure;
 use aether_data_contracts::repository::provider_catalog::ProviderCatalogKeyRuntimeMetadataUpdate;
 use aether_dispatch_core::pure::{
     claude_code_quota_headers_reportable, codex_websocket_quota_from_report_context,

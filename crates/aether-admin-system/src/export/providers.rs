@@ -2,11 +2,11 @@
 
 use std::collections::BTreeMap;
 
-use aether_admin::system::{
+use aether_admin_api::AdminAppState;
+use aether_admin_values::system::{
     AdminSystemConfigEndpoint, AdminSystemConfigProvider, AdminSystemConfigProviderKey,
     AdminSystemConfigProviderModel,
 };
-use aether_admin_api::AdminAppState;
 use aether_contracts::ContractError;
 
 use super::support::{

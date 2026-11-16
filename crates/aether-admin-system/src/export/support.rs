@@ -1,6 +1,6 @@
 //! How one config-export field is projected depending on the mode.
 
-use aether_admin::provider::redaction::{
+use aether_admin_values::provider::redaction::{
     admin_secret_safe_body_rules, admin_secret_safe_header_rules, admin_secret_safe_json,
     admin_secret_safe_proxy, admin_secret_safe_url,
 };
@@ -12,7 +12,7 @@ use aether_system_config::{
 };
 
 use super::SystemExportMode;
-use crate::pure::endpoint_signature::admin_endpoint_signature;
+use aether_ai_formats::admin_endpoint::normalize_admin_endpoint_signature;
 
 pub const ADMIN_SYSTEM_EXPORT_PAGE_LIMIT: usize = 10_000;
 
@@ -20,19 +20,19 @@ pub(crate) fn resolve_admin_system_export_key_api_formats(
     raw_formats: Option<&serde_json::Value>,
     provider_endpoint_formats: &[String],
 ) -> Vec<String> {
-    aether_admin::system::resolve_admin_system_export_key_api_formats(
+    aether_admin_values::system::resolve_admin_system_export_key_api_formats(
         raw_formats,
         provider_endpoint_formats,
-        admin_endpoint_signature,
+        |value| normalize_admin_endpoint_signature(value).map(str::to_string),
     )
 }
 
 pub(crate) fn collect_admin_system_export_provider_endpoint_formats(
     endpoints: &[StoredProviderCatalogEndpoint],
 ) -> Vec<String> {
-    aether_admin::system::collect_admin_system_export_provider_endpoint_formats(
+    aether_admin_values::system::collect_admin_system_export_provider_endpoint_formats(
         endpoints,
-        admin_endpoint_signature,
+        |value| normalize_admin_endpoint_signature(value).map(str::to_string),
     )
 }
 

@@ -1,8 +1,30 @@
-use super::*;
+//! The quota-refresh state machine, driven end to end.
+//!
+//! These tests need `AppState::new()`, the testkit's in-memory provider-catalog
+//! repository and the development key ring: they seal a credential, hand the crate an
+//! `AdminAppState<AppState>` and then assert on the stored row, whether the reset
+//! credit's reservation, the generation the fence installed, or the OAuth state a
+//! stale response could not overwrite. A crate-side host would have to reimplement the
+//! data layer to answer that.
+//!
+//! The imports are explicit rather than `use super::*`: the parent module is a shim
+//! over the crate, and a crate `use` of `AdminAppState` is private to the crate.
+
+use crate::admin_api::AdminAppState;
 use crate::data::GatewayDataState;
 use crate::AppState;
+use aether_admin_provider::oauth_quota::shared::{
+    complete_codex_account_reset, persist_codex_account_reset_fence,
+    persist_codex_provider_quota_refresh_state, persist_fenced_provider_quota_refresh_state,
+    persist_provider_quota_refresh_state, persist_provider_quota_refresh_state_after_read,
+    reserve_codex_account_reset, CodexAccountResetCompleteResult, CodexAccountResetFence,
+    CodexAccountResetFenceInstall, CodexAccountResetReservation, CodexAccountResetReserveResult,
+};
+use aether_admin_provider::oauth_quota::ProviderOAuthCredentialFence;
+use aether_admin_values::provider::quota as admin_provider_quota_pure;
 use aether_crypto::DEVELOPMENT_ENCRYPTION_KEY;
 use aether_data_contracts::repository::provider_catalog::{
+    ProviderCatalogKeyOAuthCredentialFence, ProviderCatalogKeyRuntimeMetadataUpdate,
     ProviderCatalogReadRepository, ProviderCatalogWriteRepository, StoredProviderCatalogKey,
     StoredProviderCatalogProvider,
 };
@@ -12,109 +34,6 @@ use std::sync::Arc;
 
 fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
     chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
-}
-
-#[test]
-fn quota_plans_cannot_enable_redirects_through_header_overrides() {
-    let mut headers = std::collections::BTreeMap::from([
-        (
-            "X-Aether-Execution-Follow-Redirects".to_string(),
-            "true".to_string(),
-        ),
-        ("authorization".to_string(), "Bearer secret".to_string()),
-    ]);
-
-    force_provider_quota_redirects_disabled(&mut headers);
-
-    assert_eq!(
-        headers
-            .get(EXECUTION_REQUEST_FOLLOW_REDIRECTS_HEADER)
-            .map(String::as_str),
-        Some("false")
-    );
-    assert_eq!(
-        headers
-            .keys()
-            .filter(|name| { name.eq_ignore_ascii_case(EXECUTION_REQUEST_FOLLOW_REDIRECTS_HEADER) })
-            .count(),
-        1
-    );
-    assert_eq!(
-        headers.get("authorization").map(String::as_str),
-        Some("Bearer secret")
-    );
-}
-
-#[test]
-fn quota_origin_policy_accepts_only_provider_owned_https_origins() {
-    for (provider_name, url) in [
-        (
-            "antigravity",
-            "https://cloudcode-pa.googleapis.com/v1internal:fetchAvailableModels",
-        ),
-        (
-            "antigravity",
-            "https://daily-cloudcode-pa.googleapis.com/v1internal:fetchAvailableModels",
-        ),
-        (
-            "antigravity",
-            "https://daily-cloudcode-pa.sandbox.googleapis.com/v1internal:fetchAvailableModels",
-        ),
-        ("codex", "https://chatgpt.com/backend-api/wham/usage"),
-        (
-            "xai",
-            "https://cli-chat-proxy.grok.com/v1/billing?format=credits",
-        ),
-        ("xai", "https://cli-chat-proxy.grok.com/v1/user"),
-        (
-            "kiro",
-            "https://q.us-east-1.amazonaws.com/getUsageLimits?origin=AI_EDITOR",
-        ),
-    ] {
-        assert!(
-            provider_quota_url_has_allowed_origin(provider_name, url),
-            "expected {provider_name} quota URL to be allowed: {url}"
-        );
-    }
-}
-
-#[test]
-fn quota_origin_policy_rejects_ssrf_and_credential_redirect_origins() {
-    for (provider_name, url) in [
-        ("codex", "https://chatgpt.com:444/backend-api/wham/usage"),
-        (
-            "codex",
-            "https://user:secret@chatgpt.com/backend-api/wham/usage",
-        ),
-        (
-            "codex",
-            "https://chatgpt.com.attacker.test/backend-api/wham/usage",
-        ),
-        (
-            "xai",
-            "https://cli-chat-proxy.grok.com.attacker.test/v1/billing",
-        ),
-        ("xai", "https://api.x.ai/v1/billing?format=credits"),
-        (
-            "antigravity",
-            "https://cloudcode-pa.googleapis.com.attacker.test/quota",
-        ),
-        ("kiro", "https://q.localhost:8443/getUsageLimits"),
-        (
-            "kiro",
-            "https://q.us-east-1.evil.amazonaws.com/getUsageLimits",
-        ),
-        (
-            "kiro",
-            "https://q.us-east-1.amazonaws.com.attacker.test/getUsageLimits",
-        ),
-        ("unknown", "https://chatgpt.com/backend-api/wham/usage"),
-    ] {
-        assert!(
-            !provider_quota_url_has_allowed_origin(provider_name, url),
-            "expected {provider_name} quota URL to be rejected: {url}"
-        );
-    }
 }
 
 fn codex_merge_context(
@@ -161,7 +80,7 @@ fn codex_refresh_test_state(
 ) -> (
     AppState,
     Arc<InMemoryProviderCatalogReadRepository>,
-    Option<ProviderTransportCredentialFence>,
+    Option<ProviderOAuthCredentialFence>,
 ) {
     let provider = StoredProviderCatalogProvider::new(
         "provider-codex-refresh".to_string(),
@@ -198,7 +117,7 @@ fn codex_refresh_test_state(
         }
     }));
     let credential_fence =
-        encrypted_auth_config.map(|encrypted_auth_config| ProviderTransportCredentialFence {
+        encrypted_auth_config.map(|encrypted_auth_config| ProviderOAuthCredentialFence {
             encrypted_auth_config,
             credential: ProviderCatalogKeyOAuthCredentialFence {
                 encrypted_api_key: key.encrypted_api_key.clone(),
@@ -226,7 +145,7 @@ fn codex_reset_state_machine_test_state(
 ) -> (
     AppState,
     Arc<InMemoryProviderCatalogReadRepository>,
-    ProviderTransportCredentialFence,
+    ProviderOAuthCredentialFence,
 ) {
     let provider = StoredProviderCatalogProvider::new(
         "provider-codex-reset-state".to_string(),
@@ -264,7 +183,7 @@ fn codex_reset_state_machine_test_state(
             }
         }
     }));
-    let credential_fence = ProviderTransportCredentialFence {
+    let credential_fence = ProviderOAuthCredentialFence {
         encrypted_auth_config,
         credential: ProviderCatalogKeyOAuthCredentialFence {
             encrypted_api_key: None,
@@ -1107,7 +1026,7 @@ async fn fenced_older_refresh_cannot_overwrite_newer_oauth_state() {
     assert_eq!(stored.oauth_invalid_reason, None);
     assert_eq!(
         stored.upstream_metadata.as_ref().unwrap()["codex"]
-            [CODEX_OAUTH_STATE_REQUEST_WATERMARK_KEY],
+            [admin_provider_quota_pure::CODEX_OAUTH_STATE_REQUEST_WATERMARK_KEY],
         json!(300_000u64)
     );
 }
@@ -1159,11 +1078,11 @@ async fn fenced_same_millisecond_refresh_uses_request_id_for_oauth_order() {
     assert_eq!(stored.oauth_invalid_reason, None);
     let codex = &stored.upstream_metadata.as_ref().unwrap()["codex"];
     assert_eq!(
-        codex[CODEX_OAUTH_STATE_REQUEST_WATERMARK_KEY],
+        codex[admin_provider_quota_pure::CODEX_OAUTH_STATE_REQUEST_WATERMARK_KEY],
         json!(300_000u64)
     );
     assert_eq!(
-        codex[CODEX_OAUTH_STATE_REQUEST_WATERMARK_ID_KEY],
+        codex[admin_provider_quota_pure::CODEX_OAUTH_STATE_REQUEST_WATERMARK_ID_KEY],
         json!("request-b")
     );
 }
@@ -1218,11 +1137,11 @@ async fn fenced_same_millisecond_newer_request_id_can_replace_oauth_state() {
     );
     let codex = &stored.upstream_metadata.as_ref().unwrap()["codex"];
     assert_eq!(
-        codex[CODEX_OAUTH_STATE_REQUEST_WATERMARK_KEY],
+        codex[admin_provider_quota_pure::CODEX_OAUTH_STATE_REQUEST_WATERMARK_KEY],
         json!(300_000u64)
     );
     assert_eq!(
-        codex[CODEX_OAUTH_STATE_REQUEST_WATERMARK_ID_KEY],
+        codex[admin_provider_quota_pure::CODEX_OAUTH_STATE_REQUEST_WATERMARK_ID_KEY],
         json!("request-b")
     );
 }
@@ -1277,11 +1196,11 @@ async fn fenced_older_success_cannot_clear_newer_oauth_invalid_state() {
     );
     let codex = &stored.upstream_metadata.as_ref().unwrap()["codex"];
     assert_eq!(
-        codex[CODEX_OAUTH_STATE_REQUEST_WATERMARK_KEY],
+        codex[admin_provider_quota_pure::CODEX_OAUTH_STATE_REQUEST_WATERMARK_KEY],
         json!(300_000u64)
     );
     assert_eq!(
-        codex[CODEX_OAUTH_STATE_REQUEST_WATERMARK_ID_KEY],
+        codex[admin_provider_quota_pure::CODEX_OAUTH_STATE_REQUEST_WATERMARK_ID_KEY],
         json!("request-newer")
     );
 }
@@ -1336,7 +1255,7 @@ async fn fenced_same_millisecond_older_success_cannot_clear_newer_invalid_state(
     );
     let codex = &stored.upstream_metadata.as_ref().unwrap()["codex"];
     assert_eq!(
-        codex[CODEX_OAUTH_STATE_REQUEST_WATERMARK_ID_KEY],
+        codex[admin_provider_quota_pure::CODEX_OAUTH_STATE_REQUEST_WATERMARK_ID_KEY],
         json!("request-b")
     );
 }
@@ -1385,7 +1304,7 @@ async fn metadata_cas_conflict_does_not_persist_stale_oauth_runtime_state() {
                 .with_encryption_key_for_tests(DEVELOPMENT_ENCRYPTION_KEY),
         );
     let admin_state = AdminAppState::new(&app);
-    let credential_fence = ProviderTransportCredentialFence {
+    let credential_fence = ProviderOAuthCredentialFence {
         encrypted_auth_config: old_auth_config.clone(),
         credential: ProviderCatalogKeyOAuthCredentialFence {
             encrypted_api_key: None,
