@@ -104,54 +104,28 @@ fn execution_dns_answers_allow_private_and_fake_ip_provider_addresses() {
         "[fd00::1]:443".parse().unwrap(),
         "93.184.216.34:443".parse().unwrap(),
     ];
+    // The shared resolver is intentionally policy-free: Fake-IP proxy DNS
+    // answers must survive the gateway's resolver layer.  URL-level policy is
+    // `validate_execution_upstream_url`.
     assert_eq!(
-        super::validate_resolved_execution_addresses(addresses.clone())
+        aether_http::validate_resolved_execution_addresses(addresses.clone())
             .expect("provider DNS answers should pass through"),
         addresses
     );
 }
 
 #[tokio::test]
-async fn execution_dns_resolves_literal_ipv6_provider_targets() {
-    for (host, expected) in [("[::1]", "[::1]:8443"), ("[fd00::1]", "[fd00::1]:8443")] {
-        let addresses = super::resolve_execution_target_addresses(host, 8443)
-            .await
-            .expect("literal IPv6 provider addresses should resolve without DNS");
-        assert_eq!(
-            addresses,
-            vec![expected.parse::<std::net::SocketAddr>().unwrap()]
-        );
-    }
-}
-
-#[tokio::test]
-async fn execution_dns_resolvers_preserve_provider_fake_ip_answers() {
+async fn execution_wreq_dns_resolver_preserves_provider_fake_ip_answers() {
     for host in ["198.18.78.41", "198.19.1.2"] {
         let expected = vec![format!("{host}:0").parse::<std::net::SocketAddr>().unwrap()];
-        let reqwest_addresses =
-            reqwest::dns::Resolve::resolve(&super::ExecutionSafeDnsResolver, host.parse().unwrap())
-                .await
-                .expect("HTTP provider DNS must accept Fake-IP answers")
-                .collect::<Vec<_>>();
         let wreq_addresses =
-            wreq::dns::Resolve::resolve(&super::ExecutionSafeDnsResolver, host.into())
+            wreq::dns::Resolve::resolve(&super::ExecutionSafeWreqDnsResolver, host.into())
                 .await
                 .expect("WebSocket provider DNS must accept Fake-IP answers")
                 .collect::<Vec<_>>();
 
-        assert_eq!(reqwest_addresses, expected);
         assert_eq!(wreq_addresses, expected);
     }
-}
-
-#[test]
-fn execution_dns_rejects_empty_answers() {
-    assert_eq!(
-        super::validate_resolved_execution_addresses(Vec::new())
-            .expect_err("empty DNS answers must fail")
-            .kind(),
-        std::io::ErrorKind::NotFound
-    );
 }
 
 #[test]

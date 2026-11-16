@@ -1,0 +1,59 @@
+[package]
+name = "aether-public-auth"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Public auth surfaces: login, registration, email verification, sessions, LDAP, rate limits and cookie policy, extracted from the gateway"
+publish = false
+
+[dependencies]
+aether-admin-api.workspace = true
+# `UsersHost`: the session and user-lifecycle capabilities this family reuses
+# rather than re-declares.
+aether-admin-users.workspace = true
+# The bounds on a rendered email-template subject: `ADMIN_EMAIL_TEMPLATE_MAX_*`
+# and the validator. Pure values, so the family reads them from the crate that
+# owns the admin email-template vocabulary instead of copying the numbers.
+aether-admin-values.workspace = true
+aether-contracts.workspace = true
+aether-data-contracts.workspace = true
+aether-gateway-control.workspace = true
+aether-gateway-data.workspace = true
+aether-gateway-handler-support.workspace = true
+aether-http.workspace = true
+# `read_smtp_delivery_config` / `send_smtp_email` and the two email shapes.
+aether-notification.workspace = true
+# `UsageLimitRule` / `UsageLimitInput` / `UsageLimitCheck`: the per-identity
+# rate limiter is a usage-limit rule, not a counter of its own.
+aether-runtime-state.workspace = true
+aether-system-config.workspace = true
+axum.workspace = true
+# The JWT segments.
+base64.workspace = true
+# `verify_auth_password` and the registration hash.
+bcrypt.workspace = true
+chrono.workspace = true
+# `auth_verification_token_hash` and the email-key digests.
+hex.workspace = true
+# The keyed subject digests behind the rate limiter, the email storage keys and
+# the access/refresh tokens.
+hmac.workspace = true
+http.workspace = true
+# `authenticate_auth_ldap_user_blocking`.
+ldap3.workspace = true
+# The email and username shape checks in the registration body.
+regex.workspace = true
+# `http_client()` hands this to the Turnstile siteverify POST.
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# `Sha256` for every digest above.
+sha2.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+# `url::form_urlencoded` for `client_device_id`, and `url::Url` for the cookie
+# and base-URL origin checks.
+url.workspace = true
+# Verification codes, verification tokens, session ids and the JWT `jti`.
+uuid.workspace = true

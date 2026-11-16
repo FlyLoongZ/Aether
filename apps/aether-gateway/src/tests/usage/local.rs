@@ -79,8 +79,9 @@ async fn load_admin_usage_capture_detail(
     usage_id: &str,
     include_bodies: bool,
 ) -> serde_json::Value {
-    use crate::admin_api::{maybe_build_local_admin_response, AdminRouteRequest};
+    use crate::admin_api::AdminRouteRequest;
     use crate::control::resolve_public_request_context;
+    use crate::handlers::admin::maybe_build_local_admin_response;
     use http_body_util::BodyExt;
 
     let mut headers = http::HeaderMap::new();

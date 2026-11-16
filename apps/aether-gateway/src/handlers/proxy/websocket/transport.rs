@@ -24,7 +24,7 @@ use wreq::ws::message::{CloseFrame as WreqCloseFrame, Message as WreqWsMessage};
 use crate::ai_serving::AiExecutionDecision;
 use crate::execution_runtime::transport::{
     build_browser_wreq_client, build_request_headers, normalize_execution_proxy_url,
-    validate_execution_upstream_url, ExecutionSafeDnsResolver, ExecutionTransportControls,
+    validate_execution_upstream_url, ExecutionSafeWreqDnsResolver, ExecutionTransportControls,
 };
 use crate::frontdoor_loop_guard::gateway_frontdoor_self_loop_guard_error;
 use crate::handlers::proxy::websocket::session::{
@@ -236,7 +236,7 @@ fn build_websocket_client(
         let proxy = wreq::Proxy::all(proxy_url).map_err(|_| errors.proxy_invalid)?;
         builder = builder.proxy(proxy);
     } else {
-        builder = builder.dns_resolver(ExecutionSafeDnsResolver);
+        builder = builder.dns_resolver(ExecutionSafeWreqDnsResolver);
     }
     builder.build().map_err(|_| errors.client_build_failed)
 }

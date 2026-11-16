@@ -1,0 +1,79 @@
+[package]
+name = "aether-public-wallet"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Public wallet and payment surfaces: balance and usage views, recharge, refunds, redeem codes and the gateway callbacks, extracted from the gateway"
+publish = false
+
+[features]
+# The gateway's test tree drives the wallet family's in-process scaffolds: the
+# process-level recharge/refund order stores behind `wallet/test_support.rs`, the
+# mock payment adapters behind `payment/gateway.rs`, and the five `#[cfg(test)]`
+# branches in the recharge and refund handlers that read them. `cfg(test)` is
+# invisible across a crate boundary — the app compiles this crate as an ordinary
+# dependency — so the app's test build turns this on explicitly, exactly as it
+# does for `aether-gateway-handler-support/testkit` and
+# `aether-gateway-data/testkit`.
+testkit = []
+
+[dependencies]
+# `AdminHostCore`: the `data()`/`runtime()` lanes, named in `host`'s rule and
+# reached as `state.data()`.
+aether-admin-api.workspace = true
+# `BillingHost`: the wallet reads that a test build answers from memory
+# (`find_wallet`, `find_wallet_refund`, `list_admin_wallet_transactions`,
+# `list_admin_wallet_refunds`) and the quota join
+# (`find_user_daily_quota_availability`) are already this family's host
+# contract, worded for the admin billing surfaces. See `host`.
+aether-admin-billing.workspace = true
+# `UsersHost`: `invalidate_auth_context_cache`, which the app's
+# `redeem_wallet_code` and `process_payment_callback` wrappers call after an
+# applied write.
+aether-admin-users.workspace = true
+# `round_to`: the six-decimal balance/usage rounding every payload here renders.
+aether-admin-values.workspace = true
+# `resolve_authenticated_local_user`, `build_auth_wallet_summary_payload`,
+# `AuthenticatedLocalUserContext`, `build_auth_error_response`,
+# `build_auth_json_response`, `mark_sensitive_response_no_store`, the
+# `read_wallet_snapshot_for_auth` cache, and `ApiError`. Every handler here
+# starts by turning a request into the user it belongs to, and that is the auth
+# crate's job.
+aether-public-auth.workspace = true
+aether-contracts.workspace = true
+aether-data-contracts.workspace = true
+aether-gateway-control.workspace = true
+# `AdminHostCore::data()`'s receiver type; the family only calls its inherent
+# methods, but the manifest keeps the crate that owns them explicit.
+aether-gateway-data.workspace = true
+# `PaymentDirectHost` and the direct-gateway helpers: alipay/wxpay/stripe
+# checkout creation and notify verification, the callback order read, the
+# settlement projection, and the merchant-key open. The family reuses that port
+# instead of re-declaring `find_payment_gateway_config`.
+aether-gateway-handler-support.workspace = true
+# `read_response_bytes_with_limit` for the Stripe PaymentIntent POST.
+aether-http.workspace = true
+# The destination-bound merchant-secret and Stripe-client-secret envelope stack.
+aether-system-config.workspace = true
+axum.workspace = true
+chrono.workspace = true
+# `Tz`: the timezone the host bills in.
+chrono-tz.workspace = true
+# `epay_sign`'s hex digest and `payment_callback_signature_matches`' HMAC.
+hex.workspace = true
+hmac.workspace = true
+http.workspace = true
+# EPay signs with MD5: `md5::{Digest, Md5}`.
+md-5.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# The order-number digest and every callback payload hash.
+sha2.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+# `url::form_urlencoded` for the EPay notify body and the return URL, `url::Url`
+# for the submit endpoint.
+url.workspace = true
+# Order and refund numbers.
+uuid.workspace = true

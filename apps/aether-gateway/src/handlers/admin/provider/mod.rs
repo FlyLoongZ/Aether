@@ -76,7 +76,6 @@
 //! side owns, the plural model fetch, and the test echo. See the crate's `host`
 //! module for why each of them cannot be a `data()` call.
 
-pub(crate) mod endpoint_keys;
 pub(crate) mod endpoints_admin;
 pub(crate) mod oauth;
 pub(crate) mod ops;
@@ -1579,7 +1578,12 @@ impl ProviderHost for AppState {
         // The body is `handlers/public/system_modules_helpers/keys_grouped.rs`, which
         // the public catalogue renders too. Wave 6 deleted the one-line `AppState`
         // forward that used to sit in `request/provider/builders.rs`.
-        async move { crate::handlers::public::build_admin_keys_grouped_by_format_payload(self).await }
+        async move {
+            crate::handlers::public::system_modules_helpers::build_admin_keys_grouped_by_format_payload(
+                self,
+            )
+            .await
+        }
     }
 
     fn set_provider_catalog_key_learned_rpm_limit<'a>(

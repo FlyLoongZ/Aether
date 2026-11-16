@@ -13,8 +13,10 @@
 //!   and Stripe directly: signed checkout creation, notify verification, close
 //!   and refund. It reads two things from its host ([`ports::PaymentDirectHost`])
 //!   and everything else is request/response shape.
-//! - **Response shape.** [`admin_proxy`] and [`internal_metadata`] decide what an
-//!   operator-facing error body and an internal-metadata header may contain.
+//! - **Response shape.** [`admin_proxy`], [`public_support`] and
+//!   [`internal_metadata`] decide what an operator-facing error body, a public
+//!   support "no handler here" body and an internal-metadata header may
+//!   contain.
 //! - **Request shape.** [`request_utils`] answers which requests must be
 //!   buffered before a handler runs, and [`stateless_policy`] owns the wording of
 //!   the two lanes that reject server-side state.
@@ -49,6 +51,7 @@ pub mod payment_direct;
 pub mod payment_gateway_config;
 pub mod ports;
 pub mod provider_key_auth;
+pub mod public_support;
 pub mod request_utils;
 pub mod stateless_policy;
 

@@ -1,7 +1,6 @@
 use super::super::error::GatewayError;
 use super::AppState;
 
-mod announcements;
 mod api_key_exports;
 mod auth;
 mod background_tasks;

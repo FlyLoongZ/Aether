@@ -17,9 +17,19 @@ aether-admin-provider.workspace = true
 # `ContractError`, `UnixSecs`, `rfc3339_utc`, `rfc3339_utc_opt`, and
 # `handler_values::query_param_value` — the four leaf values the routes read.
 aether-contracts.workspace = true
-# `PublicHealthTimelineBucket` and `StoredRequestUsageAudit`: the two rows the
-# public health-timeline view is shaped from.
+# `PublicHealthTimelineBucket`: the candidate row the api-format status list
+# folds into its per-segment bar chart. `StoredRequestUsageAudit` used to be
+# listed here too, for the timeline copy this crate carried; the view now lives
+# in `aether-gateway-data` and the audit rows never cross this boundary.
 aether-data-contracts.workspace = true
+# `ApiFormatHealthMonitorOptions`, `ModelHealthMonitorOptions` and
+# `HealthMonitorRelationDimension` — the option bags the four health-monitor
+# builders take — plus `health_timeline`, the 60-segment view those builders and
+# the api-format status list draw. They live in the data layer because the public
+# catalogue (in the gateway binary) passes the same three values: a mirror here
+# would be a second spelling of the same types, and a mirrored timeline would be
+# a second answer to what "healthy" means for the same window.
+aether-gateway-data.workspace = true
 # `provider_key_effective_api_formats`, the key projection shared with the
 # public catalogue and the key pool.
 aether-gateway-handler-support.workspace = true
@@ -27,8 +37,6 @@ aether-gateway-handler-support.workspace = true
 # circuit-breaker/health readers the key views grade with.
 aether-scheduler-core.workspace = true
 axum.workspace = true
-# `DateTime<Utc>`, the timeline view's two range endpoints.
-chrono.workspace = true
 # `json!` and the `Value` every payload builder returns.
 serde_json.workspace = true
 

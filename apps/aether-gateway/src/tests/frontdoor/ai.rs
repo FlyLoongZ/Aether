@@ -825,7 +825,7 @@ async fn run_versioned_codex_model_cards_frontdoor_scenario() {
                 .unwrap_or_default()
                 .as_secs(),
         );
-    let eligible_rows = crate::handlers::public::filter_eligible_model_rows(
+    let eligible_rows = crate::handlers::public::support::filter_eligible_model_rows(
         configured_rows.clone(),
         Some(&resolved_auth),
         "openai:responses",
@@ -852,7 +852,7 @@ async fn run_versioned_codex_model_cards_frontdoor_scenario() {
         .expect("Codex auth snapshot read should succeed")
         .expect("Codex auth snapshot should exist");
     assert_eq!(
-        crate::handlers::public::filter_eligible_model_rows(
+        crate::handlers::public::support::filter_eligible_model_rows(
             configured_rows.clone(),
             Some(&actual_auth),
             "openai:responses",

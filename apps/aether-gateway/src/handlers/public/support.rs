@@ -1,19 +1,12 @@
 use super::{
     build_api_format_health_monitor_payload, build_model_health_monitor_payload,
     build_public_auth_modules_status_payload, build_public_user_modules_status_payload,
-    build_related_health_monitor_payload, ldap_module_config_is_valid,
-    sanitize_public_model_capabilities, sanitize_public_model_config_for_user,
-    sanitize_public_tiered_pricing, ApiFormatHealthMonitorOptions, HealthMonitorRelationDimension,
-    ModelHealthMonitorOptions, PUBLIC_CAPABILITY_DEFINITIONS,
+    build_related_health_monitor_payload, ApiFormatHealthMonitorOptions,
+    HealthMonitorRelationDimension, ModelHealthMonitorOptions,
 };
 use crate::control::GatewayPublicRequestContext;
-use crate::handlers::shared::{
-    decrypt_or_migrate_ldap_bind_password, decrypt_or_migrate_system_config_secret,
-    escape_admin_email_template_html, module_available_from_env, query_param_optional_bool,
-    query_param_value, read_admin_email_template_payload, render_admin_email_template_html,
-    system_config_bool, system_config_string,
-};
-use crate::{AppState, GatewayError};
+use crate::handlers::shared::query_param_value;
+use crate::AppState;
 use axum::body::{Body, Bytes};
 use axum::http::{self, Response};
 use axum::response::IntoResponse;
@@ -56,21 +49,10 @@ pub(crate) use self::support_models::filter_eligible_model_rows;
 use self::support_announcements::{
     maybe_build_local_announcement_user_response, maybe_build_local_public_announcements_response,
 };
-use self::support_auth::auth_registration::{
-    auth_password_policy_level, validate_auth_register_password,
-};
-use self::support_auth::auth_session::{
-    build_auth_wallet_summary_payload, handle_auth_me, resolve_authenticated_local_user,
-    AuthenticatedLocalUserContext,
-};
+use self::support_auth::auth_session::resolve_authenticated_local_user;
+use self::support_auth::dispatch::maybe_build_local_auth_response;
 pub(crate) use self::support_auth::enforce_admin_auth_ip_rate_limit;
-use self::support_auth::{auth_email_is_verified, consume_auth_email_registration_proof};
-use self::support_auth::{
-    build_auth_error_response, build_auth_json_response, build_auth_refresh_cookie_clear_header,
-    build_auth_registration_settings_payload, build_auth_settings_payload,
-    extract_client_device_id, mark_sensitive_response_no_store, maybe_build_local_auth_response,
-};
-pub(crate) use self::support_base_url::base_url_from_request;
+use self::support_auth::{build_auth_registration_settings_payload, build_auth_settings_payload};
 use self::support_billing::maybe_build_local_billing_response;
 use self::support_ccswitch::maybe_build_local_ccswitch_response;
 use self::support_dashboard::maybe_build_local_dashboard_response;
@@ -82,17 +64,9 @@ use self::support_oauth::maybe_build_local_oauth_response;
 use self::support_payment::maybe_build_local_payment_callback_response;
 use self::support_test_connection::maybe_build_local_test_connection_response;
 use self::support_user_me::maybe_build_local_users_me_response;
-#[cfg(test)]
-pub(crate) use self::support_wallet::prepare_wallet_gateway_response_for_storage;
-use self::support_wallet::{
-    build_wallet_balance_payload_for_auth_scope, build_wallet_live_today_usage_payload_for_api_key,
-    build_wallet_live_today_usage_payload_for_user, maybe_build_local_wallet_response,
-    prepare_billing_gateway_response_for_storage, resolve_direct_gateway_channel,
-    sanitize_wallet_gateway_response, wallet_normalize_optional_string_field,
-    wallet_payment_instructions_from_checkout, wallet_payment_instructions_from_stored,
-};
+use self::support_wallet::dispatch::maybe_build_local_wallet_response;
 
-pub(crate) use crate::control::build_unhandled_public_support_response;
+use crate::control::build_unhandled_public_support_response;
 
 pub(crate) async fn maybe_build_local_public_support_response(
     state: &AppState,

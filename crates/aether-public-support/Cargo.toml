@@ -1,0 +1,66 @@
+[package]
+name = "aether-public-support"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Public support surfaces: announcements, the user's audit log and rate-limit status, and the model connection probe"
+publish = false
+
+[dependencies]
+# `AdminHostCore`: named in `host`'s rule, reached as `state.data()`.
+aether-admin-api.workspace = true
+# `ProviderHost`: the five connection-probe reads that open credential envelopes
+# (`list_provider_catalog_providers`,
+# `list_provider_catalog_endpoints_by_provider_ids`,
+# `list_provider_catalog_keys_by_provider_ids`,
+# `read_provider_transport_snapshot`) and the process's OAuth resolve
+# (`resolve_local_oauth_request_auth`). See `host`.
+aether-admin-provider.workspace = true
+# `can_write_admin_console`: the connection probe's admin gate. Also carries
+# `host::data_layer_error`, the one place a `DataLayerError` becomes a
+# `ContractError` — shared rather than copied so every extracted family flattens
+# a data-layer failure the same way.
+aether-admin-users.workspace = true
+# `normalize_api_format_alias`: the probe normalizes the endpoint's stored format
+# before it picks a request body.
+aether-ai-formats.workspace = true
+aether-contracts.workspace = true
+aether-data-contracts.workspace = true
+aether-gateway-control.workspace = true
+# `AdminHostCore::data()`'s receiver type; the family only calls its inherent
+# methods, but the manifest keeps the crate that owns them explicit.
+aether-gateway-data.workspace = true
+# `build_unhandled_public_support_response` and
+# `catalog::provider_catalog_key_supports_format`.
+aether-gateway-handler-support.workspace = true
+# `ExecutionSafeDnsResolver`, `read_response_bytes_with_limit`,
+# `is_private_or_reserved_ip` (the probe's target check).
+aether-http.workspace = true
+# `resolve_authenticated_local_user`, `build_auth_error_response`, `ApiError`
+# and `PublicAuthHost`. Every handler here starts by turning a request into the
+# user it belongs to, and that is the auth crate's job.
+aether-public-auth.workspace = true
+# `apply_local_body_rules`, `apply_local_header_rules`, the three auth resolvers,
+# `build_transport_request_url`, `resolve_transport_profile`,
+# `resolve_transport_execution_timeouts`, `uses_vertex_api_key_query_auth` and the
+# `GatewayProviderTransportSnapshot` / `LocalResolvedOAuthRequestAuth` shapes the
+# probe builds its upstream request out of.
+aether-provider-transport.workspace = true
+# `async-trait`: the `FrontdoorUserRpmStatus` handle is a trait *object*, so its
+# two async capabilities need boxed futures. See `frontdoor_user_rpm`.
+async-trait.workspace = true
+axum.workspace = true
+chrono.workspace = true
+http.workspace = true
+# The probe's own HTTP client (`.dns_resolver(ExecutionSafeDnsResolver)`).
+reqwest.workspace = true
+# `serde` for the two request bodies' derives, `serde_json` for every payload.
+serde.workspace = true
+serde_json.workspace = true
+# Test-only in this family: the redirect test serves two in-process servers.
+tokio.workspace = true
+tracing.workspace = true
+# `url::form_urlencoded` in the user announcement list, `url::Url`/`url::Host` in
+# the probe's target check.
+url.workspace = true

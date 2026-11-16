@@ -689,10 +689,6 @@ impl AppState {
         self.data.has_auth_api_key_reader()
     }
 
-    pub(crate) fn has_proxy_node_reader(&self) -> bool {
-        self.data.has_proxy_node_reader()
-    }
-
     pub(crate) fn frontdoor_cors(&self) -> Option<Arc<FrontdoorCorsConfig>> {
         self.frontdoor_cors.clone()
     }
@@ -1682,10 +1678,6 @@ impl AppState {
         self.runtime_state.is_redis()
     }
 
-    pub(crate) fn runtime_state_backend(&self) -> &'static str {
-        self.runtime_state.backend_kind().as_str()
-    }
-
     pub fn runtime_state(&self) -> &RuntimeState {
         self.runtime_state.as_ref()
     }
@@ -1719,13 +1711,6 @@ impl AppState {
     ) -> Result<Option<String>, GatewayError> {
         self.runtime_state
             .kv_take(key)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn runtime_kv_del(&self, key: &str) -> Result<bool, GatewayError> {
-        self.runtime_state
-            .kv_delete(key)
             .await
             .map_err(|err| GatewayError::Internal(err.to_string()))
     }

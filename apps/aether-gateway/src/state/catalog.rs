@@ -1,4 +1,4 @@
-use super::{AppState, GatewayError, LocalMutationOutcome, LocalProviderDeleteTaskState};
+use super::{AppState, GatewayError, LocalProviderDeleteTaskState};
 use crate::handlers::shared::sync_provider_key_oauth_status_snapshot;
 use aether_data_contracts::repository::{candidates, global_models, pool_scores, provider_catalog};
 use chrono::Utc;
@@ -19,18 +19,6 @@ impl AppState {
 
     pub(crate) fn has_global_model_data_writer(&self) -> bool {
         self.data.has_global_model_writer()
-    }
-
-    pub(crate) fn has_minimal_candidate_selection_reader(&self) -> bool {
-        self.data.has_minimal_candidate_selection_reader()
-    }
-
-    pub(crate) fn has_management_token_reader(&self) -> bool {
-        self.data.has_management_token_reader()
-    }
-
-    pub(crate) fn has_management_token_writer(&self) -> bool {
-        self.data.has_management_token_writer()
     }
 
     pub(crate) async fn list_provider_catalog_providers(
@@ -57,42 +45,6 @@ impl AppState {
         self.open_provider_catalog_endpoints(endpoints).await
     }
 
-    pub(crate) async fn list_public_global_models(
-        &self,
-        query: &global_models::PublicGlobalModelQuery,
-    ) -> Result<global_models::StoredPublicGlobalModelPage, GatewayError> {
-        self.data
-            .list_public_global_models(query)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn list_management_tokens(
-        &self,
-        query: &aether_data_contracts::repository::management_tokens::ManagementTokenListQuery,
-    ) -> Result<
-        aether_data_contracts::repository::management_tokens::StoredManagementTokenListPage,
-        GatewayError,
-    > {
-        self.data
-            .list_management_tokens(query)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn get_management_token_with_user(
-        &self,
-        token_id: &str,
-    ) -> Result<
-        Option<aether_data_contracts::repository::management_tokens::StoredManagementTokenWithUser>,
-        GatewayError,
-    > {
-        self.data
-            .get_management_token_with_user(token_id)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
     pub(crate) async fn get_management_token_with_user_by_hash(
         &self,
         token_hash: &str,
@@ -102,48 +54,6 @@ impl AppState {
     > {
         self.data
             .get_management_token_with_user_by_hash(token_hash)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn create_management_token(
-        &self,
-        record: &aether_data_contracts::repository::management_tokens::CreateManagementTokenRecord,
-    ) -> Result<
-        LocalMutationOutcome<
-            aether_data_contracts::repository::management_tokens::StoredManagementToken,
-        >,
-        GatewayError,
-    > {
-        self.data
-            .create_management_token(record)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn update_management_token_for_user(
-        &self,
-        record: &aether_data_contracts::repository::management_tokens::UpdateManagementTokenRecord,
-        user_id: &str,
-    ) -> Result<
-        LocalMutationOutcome<
-            aether_data_contracts::repository::management_tokens::StoredManagementToken,
-        >,
-        GatewayError,
-    > {
-        self.data
-            .update_management_token_for_user(record, user_id)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn delete_management_token_for_user(
-        &self,
-        token_id: &str,
-        user_id: &str,
-    ) -> Result<bool, GatewayError> {
-        self.data
-            .delete_management_token_for_user(token_id, user_id)
             .await
             .map_err(|err| GatewayError::Internal(err.to_string()))
     }
@@ -158,47 +68,6 @@ impl AppState {
     > {
         self.data
             .record_management_token_usage(token_id, last_used_ip)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn set_management_token_active_for_user(
-        &self,
-        token_id: &str,
-        user_id: &str,
-        is_active: bool,
-    ) -> Result<
-        Option<aether_data_contracts::repository::management_tokens::StoredManagementToken>,
-        GatewayError,
-    > {
-        self.data
-            .set_management_token_active_for_user(token_id, user_id, is_active)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn regenerate_management_token_secret_for_user(
-        &self,
-        mutation: &aether_data_contracts::repository::management_tokens::RegenerateManagementTokenSecret,
-        user_id: &str,
-    ) -> Result<
-        LocalMutationOutcome<
-            aether_data_contracts::repository::management_tokens::StoredManagementToken,
-        >,
-        GatewayError,
-    > {
-        self.data
-            .regenerate_management_token_secret_for_user(mutation, user_id)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn list_public_catalog_models(
-        &self,
-        query: &global_models::PublicCatalogModelListQuery,
-    ) -> Result<Vec<global_models::StoredPublicCatalogModel>, GatewayError> {
-        self.data
-            .list_public_catalog_models(query)
             .await
             .map_err(|err| GatewayError::Internal(err.to_string()))
     }
@@ -312,16 +181,6 @@ impl AppState {
             self.invalidate_provider_routing_caches();
         }
         Ok(deleted)
-    }
-
-    pub(crate) async fn list_active_global_model_ids_by_provider_ids(
-        &self,
-        provider_ids: &[String],
-    ) -> Result<Vec<global_models::StoredProviderActiveGlobalModel>, GatewayError> {
-        self.data
-            .list_active_global_model_ids_by_provider_ids(provider_ids)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
     }
 
     pub(crate) async fn list_finalized_request_candidates_by_endpoint_ids_since(

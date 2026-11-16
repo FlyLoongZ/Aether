@@ -15,13 +15,9 @@ pub(super) mod request;
 pub(super) mod routes;
 mod shared;
 
-pub(crate) use self::endpoint::build_admin_endpoint_health_status_payload;
 #[cfg(test)]
 pub(crate) use self::model::{
     set_admin_external_models_source_url_for_tests, ADMIN_EXTERNAL_MODELS_CONFIG_MUTATION_LOCK_KEY,
-};
-pub(crate) use self::observability::{
-    admin_stats_bad_request_response, parse_bounded_u32, round_to, AdminStatsTimeRange,
 };
 pub(crate) use self::provider::oauth::quota::dispatch::refresh_provider_pool_quota_locally;
 pub(crate) use self::provider::oauth::quota::shared::{

@@ -4,7 +4,7 @@ use std::error::Error as _;
 use std::future::Future;
 use std::io::Read;
 use std::io::Write;
-use std::net::{IpAddr, SocketAddr};
+use std::net::IpAddr;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex as StdMutex};
 use std::time::{Duration, Instant};
@@ -199,52 +199,28 @@ struct DirectReqwestClientCacheMetrics {
 static DIRECT_REQWEST_CLIENT_CACHE_METRICS: LazyLock<DirectReqwestClientCacheMetrics> =
     LazyLock::new(DirectReqwestClientCacheMetrics::default);
 
+// The bounded lookup and the `reqwest` trait implementation live in
+// `aether-http` so every HTTP consumer resolves upstream names identically.
+// Re-exported here because this module is the historical import path for
+// upstream clients on both transports.
+pub(crate) use aether_http::ExecutionSafeDnsResolver;
+
+/// Resolver installed on upstream `wreq` clients.
+///
+/// `wreq` cannot be added to `aether-http` (its non-optional dependency chain
+/// pulls BoringSSL's C++ bindings into every crate that depends on
+/// `aether-http`), and the orphan rule forbids
+/// `impl wreq::dns::Resolve for aether_http::ExecutionSafeDnsResolver` here, so
+/// the WebSocket/browser-emulation transport gets this local wrapper around the
+/// shared resolver instead.
 #[derive(Debug, Clone, Copy, Default)]
-pub(crate) struct ExecutionSafeDnsResolver;
+pub(crate) struct ExecutionSafeWreqDnsResolver;
 
-fn validate_resolved_execution_addresses(
-    addresses: Vec<SocketAddr>,
-) -> Result<Vec<SocketAddr>, std::io::Error> {
-    if addresses.is_empty() {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::NotFound,
-            "upstream DNS resolution returned no addresses",
-        ));
-    }
-    Ok(addresses)
-}
-
-async fn resolve_execution_dns_addresses(host: &str) -> Result<Vec<SocketAddr>, std::io::Error> {
-    resolve_execution_target_addresses(host, 0).await
-}
-
-async fn resolve_execution_target_addresses(
-    host: &str,
-    port: u16,
-) -> Result<Vec<SocketAddr>, std::io::Error> {
-    let addresses =
-        aether_http::lookup_host_with_limits(host, port, aether_http::DEFAULT_DNS_LOOKUP_TIMEOUT)
-            .await?;
-    validate_resolved_execution_addresses(addresses)
-}
-
-impl reqwest::dns::Resolve for ExecutionSafeDnsResolver {
-    fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
-        let host = name.as_str().to_owned();
-        Box::pin(async move {
-            let addresses = resolve_execution_dns_addresses(&host)
-                .await
-                .map_err(|error| Box::new(error) as Box<dyn std::error::Error + Send + Sync>)?;
-            Ok(Box::new(addresses.into_iter()) as reqwest::dns::Addrs)
-        })
-    }
-}
-
-impl wreq::dns::Resolve for ExecutionSafeDnsResolver {
+impl wreq::dns::Resolve for ExecutionSafeWreqDnsResolver {
     fn resolve(&self, name: wreq::dns::Name) -> wreq::dns::Resolving {
         let host = name.as_str().to_owned();
         Box::pin(async move {
-            let addresses = resolve_execution_dns_addresses(&host)
+            let addresses = aether_http::resolve_execution_dns_addresses(&host)
                 .await
                 .map_err(|error| Box::new(error) as Box<dyn std::error::Error + Send + Sync>)?;
             Ok(Box::new(addresses.into_iter()) as wreq::dns::Addrs)
@@ -2227,7 +2203,7 @@ pub(crate) fn build_browser_wreq_client(
         .pool_max_idle_per_host(direct_reqwest_pool_max_idle_per_host())
         .pool_idle_timeout(Duration::from_millis(upstream_pool_idle_timeout_ms()));
     if proxy_url.is_none() {
-        builder = builder.dns_resolver(ExecutionSafeDnsResolver);
+        builder = builder.dns_resolver(ExecutionSafeWreqDnsResolver);
     }
     builder = builder.redirect(if transport_controls.follow_redirects == Some(true) {
         same_origin_wreq_redirect_policy()

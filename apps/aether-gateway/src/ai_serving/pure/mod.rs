@@ -45,8 +45,8 @@ pub(crate) use aether_ai_formats::api::{
     normalize_openai_image_quality, normalize_openai_image_request,
     normalize_openai_image_request_with_options, normalize_provider_private_report_context,
     normalize_provider_private_response_value, parse_codex_auth_identity,
-    project_codex_catalog_model_card, project_codex_openai_image_api_request_body,
-    project_openai_image_api_request_body, provider_adaptation_requires_eventstream_accept,
+    project_codex_openai_image_api_request_body, project_openai_image_api_request_body,
+    provider_adaptation_requires_eventstream_accept,
     provider_private_response_allows_sync_finalize, request_candidate_api_formats,
     request_conversion_kind, request_path_implies_stream_request, resolve_claude_stream_spec,
     resolve_claude_sync_spec, resolve_codex_responses_model_capabilities,
@@ -84,9 +84,8 @@ pub(crate) use aether_ai_formats::api::{
 #[cfg(test)]
 pub(crate) use aether_ai_formats::strip_incompatible_openai_responses_reasoning_items_with_policy;
 pub(crate) use aether_ai_formats::{
-    api_format_defaults_to_client_error_failover, api_format_defaults_to_non_stream,
-    codex_responses_lite_tool_is_client_executed, openai_responses_request_operation, ApiOperation,
-    ClientSurface,
+    api_format_defaults_to_client_error_failover, codex_responses_lite_tool_is_client_executed,
+    openai_responses_request_operation, ApiOperation, ClientSurface,
 };
 
 pub(crate) fn plan_kind_matches_api_operation(

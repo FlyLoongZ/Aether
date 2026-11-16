@@ -9,23 +9,20 @@
 //! `system_config_u16` never fails, so it is re-exported as-is rather than
 //! wrapped.
 
+#[cfg(test)]
 use crate::{AppState, GatewayError};
 
-pub(crate) use aether_notification::smtp::{system_config_u16, ComposedEmail, SmtpDeliveryConfig};
+pub(crate) use aether_notification::smtp::system_config_u16;
+#[cfg(test)]
+pub(crate) use aether_notification::smtp::SmtpDeliveryConfig;
 
+/// Only the app's own tests still call this: every production path goes
+/// straight to `aether_notification::smtp`.
+#[cfg(test)]
 pub(crate) async fn read_smtp_delivery_config(
     state: &AppState,
 ) -> Result<Option<SmtpDeliveryConfig>, GatewayError> {
     aether_notification::smtp::read_smtp_delivery_config(state)
-        .await
-        .map_err(GatewayError::from)
-}
-
-pub(crate) async fn send_smtp_email(
-    config: SmtpDeliveryConfig,
-    email: ComposedEmail,
-) -> Result<(), GatewayError> {
-    aether_notification::smtp::send_smtp_email(config, email)
         .await
         .map_err(GatewayError::from)
 }

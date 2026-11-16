@@ -1,6 +1,5 @@
 use crate::{AppState, GatewayError};
 use aether_data_contracts::repository::{candidates, usage};
-use usage::{StoredUsageDailySummary, UsageDailyHeatmapQuery};
 
 impl AppState {
     pub(crate) async fn query_usage_analytics(
@@ -48,122 +47,12 @@ impl AppState {
             .map_err(|err| GatewayError::Internal(err.to_string()))
     }
 
-    pub(crate) async fn list_request_usage_by_ids(
-        &self,
-        usage_ids: &[String],
-    ) -> Result<Vec<usage::StoredRequestUsageAudit>, GatewayError> {
-        self.data
-            .list_request_usage_by_ids(usage_ids)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
     pub(crate) async fn list_usage_audits(
         &self,
         query: &usage::UsageAuditListQuery,
     ) -> Result<Vec<usage::StoredRequestUsageAudit>, GatewayError> {
         self.data
             .list_usage_audits(query)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn count_usage_audits(
-        &self,
-        query: &usage::UsageAuditListQuery,
-    ) -> Result<u64, GatewayError> {
-        self.data
-            .count_usage_audits(query)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn list_usage_audits_by_keyword_search(
-        &self,
-        query: &usage::UsageAuditKeywordSearchQuery,
-    ) -> Result<Vec<usage::StoredRequestUsageAudit>, GatewayError> {
-        self.data
-            .list_usage_audits_by_keyword_search(query)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn count_usage_audits_by_keyword_search(
-        &self,
-        query: &usage::UsageAuditKeywordSearchQuery,
-    ) -> Result<u64, GatewayError> {
-        self.data
-            .count_usage_audits_by_keyword_search(query)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn aggregate_usage_audits(
-        &self,
-        query: &usage::UsageAuditAggregationQuery,
-    ) -> Result<Vec<usage::StoredUsageAuditAggregation>, GatewayError> {
-        self.data
-            .aggregate_usage_audits(query)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn summarize_usage_settled_cost(
-        &self,
-        query: &usage::UsageSettledCostSummaryQuery,
-    ) -> Result<usage::StoredUsageSettledCostSummary, GatewayError> {
-        self.data
-            .summarize_usage_settled_cost(query)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn list_usage_cache_affinity_intervals(
-        &self,
-        query: &usage::UsageCacheAffinityIntervalQuery,
-    ) -> Result<Vec<usage::StoredUsageCacheAffinityIntervalRow>, GatewayError> {
-        self.data
-            .list_usage_cache_affinity_intervals(query)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn summarize_dashboard_usage(
-        &self,
-        query: &usage::UsageDashboardSummaryQuery,
-    ) -> Result<usage::StoredUsageDashboardSummary, GatewayError> {
-        self.data
-            .summarize_dashboard_usage(query)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn summarize_dashboard_stats(
-        &self,
-        query: &usage::UsageDashboardSummaryQuery,
-    ) -> Result<usage::StoredUsageDashboardStatsSummary, GatewayError> {
-        self.data
-            .summarize_dashboard_stats(query)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn list_dashboard_daily_breakdown(
-        &self,
-        query: &usage::UsageDashboardDailyBreakdownQuery,
-    ) -> Result<Vec<usage::StoredUsageDashboardDailyBreakdownRow>, GatewayError> {
-        self.data
-            .list_dashboard_daily_breakdown(query)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn summarize_dashboard_provider_counts(
-        &self,
-        query: &usage::UsageDashboardProviderCountsQuery,
-    ) -> Result<Vec<usage::StoredUsageDashboardProviderCount>, GatewayError> {
-        self.data
-            .summarize_dashboard_provider_counts(query)
             .await
             .map_err(|err| GatewayError::Internal(err.to_string()))
     }
@@ -185,27 +74,6 @@ impl AppState {
     ) -> Result<Vec<usage::StoredUsageHealthTimelineRow>, GatewayError> {
         self.data
             .aggregate_usage_health_timeline(query)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn summarize_usage_daily_heatmap(
-        &self,
-        query: &UsageDailyHeatmapQuery,
-    ) -> Result<Vec<StoredUsageDailySummary>, GatewayError> {
-        self.data
-            .summarize_usage_daily_heatmap(query)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn list_recent_usage_audits(
-        &self,
-        user_id: Option<&str>,
-        limit: usize,
-    ) -> Result<Vec<usage::StoredRequestUsageAudit>, GatewayError> {
-        self.data
-            .list_recent_usage_audits(user_id, limit)
             .await
             .map_err(|err| GatewayError::Internal(err.to_string()))
     }

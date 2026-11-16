@@ -95,15 +95,6 @@ impl AppState {
         self.data.routing_group_read_repository()
     }
 
-    pub(crate) async fn list_routing_groups(
-        &self,
-    ) -> Result<Vec<StoredRoutingGroup>, GatewayError> {
-        self.data
-            .list_routing_groups()
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
     pub(crate) async fn find_routing_group(
         &self,
         lookup: RoutingGroupLookupKey<'_>,

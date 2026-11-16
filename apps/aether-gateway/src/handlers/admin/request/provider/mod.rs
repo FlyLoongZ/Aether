@@ -79,21 +79,6 @@ use chrono::{DateTime, Utc};
 use crate::{AppState, GatewayError, LocalProviderDeleteTaskState};
 
 impl AppState {
-    /// The console's masked key, for the routing view's key list.
-    ///
-    /// A forward to `handlers/shared`, which owns the mask and the ring.
-    pub(crate) fn masked_catalog_api_key_for_provider(
-        &self,
-        key: &StoredProviderCatalogKey,
-        provider_type: &str,
-    ) -> String {
-        crate::handlers::admin::shared::masked_catalog_api_key_for_provider(
-            self,
-            key,
-            provider_type,
-        )
-    }
-
     pub(crate) async fn build_admin_create_provider_record(
         &self,
         payload: AdminProviderCreateRequest,

@@ -31,9 +31,7 @@
 
 use crate::AppState;
 use aether_contracts::ProxySnapshot;
-use aether_provider_transport::GatewayProviderTransportSnapshot as AdminGatewayProviderTransportSnapshot;
 use serde_json::{Map, Value};
-use std::collections::BTreeMap;
 use url::Url;
 
 /// Admin-handler methods `Deref` puts within reach of `AdminAppState<'_>`.
@@ -78,82 +76,6 @@ impl AppState {
         node_id: Option<&str>,
     ) -> Option<ProxySnapshot> {
         self.resolve_proxy_node_snapshot(node_id).await
-    }
-
-    pub(crate) fn supports_local_gemini_transport_with_network(
-        &self,
-        transport: &AdminGatewayProviderTransportSnapshot,
-        api_format: &str,
-    ) -> bool {
-        crate::provider_transport::policy::supports_local_gemini_transport_with_network(
-            transport, api_format,
-        )
-    }
-
-    pub(crate) fn resolve_local_gemini_auth(
-        &self,
-        transport: &AdminGatewayProviderTransportSnapshot,
-    ) -> Option<(String, String)> {
-        crate::provider_transport::auth::resolve_local_gemini_auth(transport)
-    }
-
-    pub(crate) fn build_passthrough_headers_with_auth(
-        &self,
-        headers: &axum::http::HeaderMap,
-        auth_header: &str,
-        auth_value: &str,
-        extra_headers: &BTreeMap<String, String>,
-    ) -> BTreeMap<String, String> {
-        crate::provider_transport::auth::build_passthrough_headers_with_auth(
-            headers,
-            auth_header,
-            auth_value,
-            extra_headers,
-        )
-    }
-
-    pub(crate) fn apply_local_header_rules(
-        &self,
-        headers: &mut BTreeMap<String, String>,
-        rules: Option<&serde_json::Value>,
-        protected_keys: &[&str],
-        body: &serde_json::Value,
-        original_body: Option<&serde_json::Value>,
-    ) -> bool {
-        crate::provider_transport::apply_local_header_rules(
-            headers,
-            rules,
-            protected_keys,
-            body,
-            original_body,
-        )
-    }
-
-    pub(crate) fn build_gemini_files_passthrough_url(
-        &self,
-        upstream_base_url: &str,
-        path: &str,
-        query: Option<&str>,
-    ) -> Option<String> {
-        crate::provider_transport::url::build_gemini_files_passthrough_url(
-            upstream_base_url,
-            path,
-            query,
-        )
-    }
-
-    pub(crate) fn resolve_transport_profile(
-        &self,
-        transport: &AdminGatewayProviderTransportSnapshot,
-    ) -> Option<aether_contracts::ResolvedTransportProfile> {
-        crate::provider_transport::resolve_transport_profile(transport)
-    }
-
-    pub(crate) fn resolve_transport_execution_timeouts(
-        &self,
-        transport: &AdminGatewayProviderTransportSnapshot,
-    ) -> Option<aether_contracts::ExecutionTimeouts> {
-        crate::provider_transport::resolve_transport_execution_timeouts(transport)
     }
 }
 

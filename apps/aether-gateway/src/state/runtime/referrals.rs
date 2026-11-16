@@ -1,8 +1,8 @@
 use crate::data::state::{
-    ReferralRelationshipListQuery, ReferralRelationshipRecord, ReferralRewardConfig,
-    ReferralRewardListQuery, ReferralRewardRecord, ReferralUserDashboard,
+    ReferralRelationshipListQuery, ReferralRelationshipRecord, ReferralRewardListQuery,
+    ReferralRewardRecord,
 };
-use crate::handlers::shared::{system_config_bool, REFERRAL_ENABLED_CONFIG_KEY};
+use crate::handlers::shared::system_config_bool;
 use crate::{AppState, GatewayError};
 use axum::http::StatusCode;
 use tracing::warn;
@@ -75,46 +75,6 @@ impl AppState {
         )
     }
 
-    pub(crate) async fn register_local_auth_user_with_referral(
-        &self,
-        input: crate::data::state::LocalAuthRegistration<'_>,
-    ) -> Result<
-        Option<(
-            aether_data_contracts::repository::users::StoredUserAuthRecord,
-            aether_data_contracts::repository::wallet::StoredWalletSnapshot,
-            bool,
-        )>,
-        GatewayError,
-    > {
-        self.data
-            .register_local_auth_user_with_referral(crate::data::state::LocalAuthRegistration {
-                unlimited: false,
-                ..input
-            })
-            .await
-            .map_err(referral_data_error)
-    }
-
-    pub(crate) async fn settle_registration_referral_reward(
-        &self,
-        user_id: &str,
-    ) -> Result<(), GatewayError> {
-        self.data
-            .settle_registration_referral_rewards(user_id)
-            .await
-            .map_err(|error| GatewayError::Internal(error.to_string()))?;
-        Ok(())
-    }
-    pub(crate) async fn validate_referral_invite_code(
-        &self,
-        code: Option<&str>,
-    ) -> Result<(), GatewayError> {
-        self.data
-            .validate_referral_invite_code(code)
-            .await
-            .map_err(referral_data_error)
-    }
-
     pub(crate) async fn validate_referral_settings_overlay(
         &self,
         values: &serde_json::Map<String, serde_json::Value>,
@@ -171,45 +131,6 @@ impl AppState {
 
     pub(crate) fn has_referral_data_backend(&self) -> bool {
         self.data.has_referral_data_backend()
-    }
-
-    pub(crate) async fn record_user_privacy_policy_acceptance(
-        &self,
-        user_id: &str,
-        version: &str,
-    ) -> Result<bool, GatewayError> {
-        self.data
-            .record_user_privacy_policy_acceptance(user_id, version)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn referral_reward_config(
-        &self,
-    ) -> Result<Option<ReferralRewardConfig>, GatewayError> {
-        let mut values = serde_json::Map::new();
-        for key in [
-            REFERRAL_ENABLED_CONFIG_KEY,
-            "referral_reward_mode",
-            "referral_recharge_percent",
-            "referral_headcount_amount_usd",
-            "referral_headcount_trigger",
-        ] {
-            if let Some(value) = self.read_system_config_json_value(key).await? {
-                values.insert(key.to_string(), value);
-            }
-        }
-        Ok(aether_data_contracts::repository::referrals::parse_referral_reward_config(&values))
-    }
-
-    pub(crate) async fn referral_dashboard(
-        &self,
-        user_id: &str,
-    ) -> Result<Option<ReferralUserDashboard>, GatewayError> {
-        self.data
-            .referral_dashboard(user_id)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
     }
 
     pub(crate) async fn list_admin_referral_relationships(
@@ -313,26 +234,6 @@ impl AppState {
             .void_referral_reward(reward_id, operator_id, note)
             .await
             .map_err(referral_data_error)
-    }
-
-    pub(crate) async fn apply_referral_rewards_for_paid_order(
-        &self,
-        order: &aether_data_contracts::repository::wallet::StoredAdminPaymentOrder,
-    ) -> Result<Vec<ReferralRewardRecord>, GatewayError> {
-        self.data
-            .settle_paid_order_referral_rewards(&order.id)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn apply_referral_rewards_for_payment_order_id(
-        &self,
-        order_id: &str,
-    ) -> Result<Vec<ReferralRewardRecord>, GatewayError> {
-        self.data
-            .settle_paid_order_referral_rewards(order_id)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
     }
 
     pub(crate) async fn reconcile_referral_rewards_once(

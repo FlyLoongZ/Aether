@@ -3,6 +3,7 @@ mod client;
 mod client_response_headers;
 mod config;
 mod dns;
+mod dns_resolver;
 mod header_security;
 pub mod request_headers;
 mod response_body;
@@ -21,6 +22,10 @@ pub use config::{HttpClientConfig, HttpRetryConfig};
 pub use dns::{
     lookup_host_with_limits, parse_ip_literal_host, DEFAULT_DNS_LOOKUP_TIMEOUT,
     MAX_DNS_RESOLVED_ADDRESSES,
+};
+pub use dns_resolver::{
+    resolve_execution_dns_addresses, resolve_execution_target_addresses,
+    validate_resolved_execution_addresses, ExecutionSafeDnsResolver,
 };
 pub use header_security::{
     connection_declared_header_names, is_https_or_loopback_http_url, is_ipv4_benchmarking_fake_ip,

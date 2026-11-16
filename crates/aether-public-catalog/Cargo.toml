@@ -1,0 +1,64 @@
+[package]
+name = "aether-public-catalog"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Public catalogue and dashboard read surfaces: model listing and the user's usage aggregates"
+publish = false
+
+[dependencies]
+aether-admin-api.workspace = true
+# `BillingHost`: two of the dashboard's reads are already this trait's contract
+# and both are answered by the same `AppState` methods it already forwards —
+# `find_wallet` (the wallet card) and `list_provider_catalog_providers` (the
+# provider-status strip, whose app body opens each provider's credential
+# envelope). The crate names `BillingHost` at those two call sites instead of
+# declaring a method of its own. `find_wallet` is also on `UsersHost` (through
+# `PublicAuthHost`), so the call site has to be explicit either way.
+aether-admin-billing.workspace = true
+# `PublicWalletHost`: this family reuses the wallet host wholesale. The dashboard's
+# fourth card is `build_wallet_balance_payload_for_user`, whose only bound is
+# that host, and `PublicWalletHost` also brings `PublicAuthHost` — which is where
+# `resolve_authenticated_local_user` and the four dashboard entry points start.
+aether-public-wallet.workspace = true
+# `resolve_authenticated_local_user`, `build_auth_error_response`, `ApiError`,
+# and — through `PublicWalletHost` — `UsersHost::resolve_auth_user_summaries_by_ids`
+# (the recent-requests username join) and `PublicAuthHost`.
+aether-public-auth.workspace = true
+# `UsersHost`'s home: the trait itself is reached through `PublicAuthHost`, so
+# nothing here spells `aether_public_users::…`. The manifest keeps the crate that
+# owns `resolve_auth_user_summaries_by_ids` explicit, exactly as
+# `aether-public-wallet` lists `aether-admin-users`.
+# `normalize_api_format_alias` (the model listing's format switch) and
+# `project_codex_catalog_model_card` (the Codex remote catalogue projection).
+aether-ai-formats.workspace = true
+# `CodexCatalogRuntime` is a supertrait: `load_codex_catalogs` takes it, and the
+# app already implements it for `AppState`. The cache timings and the credential
+# scope are the process's, not this crate's, so they stay on that trait instead
+# of becoming a second port here. See `host`.
+aether-model-fetch.workspace = true
+# `select_provider_model_name` (the Codex source-model pick) and the two
+# authorization predicates the model listing shares with the scheduler:
+# `provider_matches_allowed_value`, `matches_model_mapping`.
+aether-scheduler-core.workspace = true
+# `DashboardResponseCache` and the three TTLs the dashboard's payloads are
+# stored under.
+aether-gateway-cache.workspace = true
+aether-contracts.workspace = true
+aether-data-contracts.workspace = true
+aether-gateway-control.workspace = true
+# `AdminHostCore::data()`'s receiver type; the family only calls its inherent
+# methods, but the manifest keeps the crate that owns them explicit.
+aether-gateway-data.workspace = true
+# `query_param_value` and `build_unhandled_public_support_response`.
+aether-gateway-handler-support.workspace = true
+axum.workspace = true
+# The cached dashboard payloads are handed to the response body as `Bytes`.
+bytes.workspace = true
+chrono.workspace = true
+http.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true

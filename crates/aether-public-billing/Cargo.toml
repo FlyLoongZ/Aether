@@ -1,0 +1,59 @@
+[package]
+name = "aether-public-billing"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Public billing surfaces: plan purchase checkout and the client-config switch payload"
+publish = false
+
+[dependencies]
+# `AdminHostCore`: the `data()` lane the five plan reads/writes go through, named
+# in `host`'s rule. The family only calls inherent methods on what `data()`
+# returns, but the manifest keeps the crate that owns the trait explicit.
+aether-admin-api.workspace = true
+# `data_layer_error`: the `ContractError::Internal(err.to_string())` the app built
+# inside its one-line data-layer wrappers, reproduced once at each `data()` call.
+aether-admin-billing.workspace = true
+# `round_to`: the six-decimal rounding `ccswitch` renders its balance and usage
+# with.
+aether-admin-values.workspace = true
+# `rfc3339_utc` / `rfc3339_utc_opt` for every timestamp in the plan, order and
+# entitlement payloads.
+aether-contracts.workspace = true
+# The plan / payment-order / entitlement / gateway-config rows this family reads
+# and writes.
+aether-data-contracts.workspace = true
+# `PublicRequestContext` and `GatewayLocalAuthRejection`: the request context and
+# the auth refusal `ccswitch` maps to a status.
+aether-gateway-control.workspace = true
+# `AdminHostCore::data()`'s receiver type; the family only calls its inherent
+# methods, but the manifest keeps the crate that owns them explicit.
+aether-gateway-data.workspace = true
+# `PaymentDirectHost` (the gateway config and payment-order reads) and the direct
+# checkout adapters: Alipay, WeChat Pay and Stripe checkout creation, checkout
+# compensation, `normalize_payment_currency`.
+aether-gateway-handler-support.workspace = true
+# `resolve_authenticated_local_user`, `build_auth_error_response`,
+# `build_auth_json_response` and `mark_sensitive_response_no_store`. Every billing
+# handler starts by turning a request into the user it belongs to.
+aether-public-auth.workspace = true
+# `PublicWalletHost` — the join this family's host trait names — and the vocabulary
+# it shares with wallet recharge: the EPay config/checkout builders, the
+# stored-gateway-response projection, the payment-instruction builders, the direct
+# channel resolution and the balance/today-usage payloads `ccswitch` renders.
+aether-public-wallet.workspace = true
+axum.workspace = true
+# `Utc` and the 30-minute pending window.
+chrono.workspace = true
+# The 56-hex-character merchant order number.
+hex.workspace = true
+# `Deserialize` for the checkout body.
+serde.workspace = true
+serde_json.workspace = true
+# The order-number identity digest.
+sha2.workspace = true
+# `warn!` on every abandoned or failed direct checkout.
+tracing.workspace = true
+# The nonce that rotates a merchant order number past a colliding row.
+uuid.workspace = true

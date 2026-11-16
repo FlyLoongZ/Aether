@@ -78,10 +78,20 @@ pub(crate) struct GatewayUserSessionView {
 }
 
 impl GatewayUserSessionView {
+    /// Test-only since the session vocabulary moved: production mints, hashes
+    /// and verifies through `aether_public_auth`'s `token` and the data layer's
+    /// `StoredUserSessionRecord`. Kept because this view's own test pins the
+    /// rotation grace window against it.
+    #[cfg(test)]
     pub(crate) const REFRESH_GRACE_SECONDS: i64 = 10;
     pub(crate) const TOUCH_INTERVAL_SECONDS: i64 = 300;
 
     #[allow(clippy::too_many_arguments)]
+    /// Test-only since the session vocabulary moved: production mints, hashes
+    /// and verifies through `aether_public_auth`'s `token` and the data layer's
+    /// `StoredUserSessionRecord`. Kept because this view's own test pins the
+    /// rotation grace window against it.
+    #[cfg(test)]
     pub(crate) fn new(
         id: String,
         user_id: String,
@@ -132,14 +142,11 @@ impl GatewayUserSessionView {
         })
     }
 
-    pub(crate) fn with_security_version(mut self, security_version: i64) -> Result<Self, String> {
-        if security_version < 0 {
-            return Err("user_sessions.security_version is negative".to_string());
-        }
-        self.security_version = security_version;
-        Ok(self)
-    }
-
+    /// Test-only since the session vocabulary moved: production mints, hashes
+    /// and verifies through `aether_public_auth`'s `token` and the data layer's
+    /// `StoredUserSessionRecord`. Kept because this view's own test pins the
+    /// rotation grace window against it.
+    #[cfg(test)]
     pub(crate) fn hash_refresh_token(token: &str) -> String {
         use sha2::Digest;
 
@@ -148,6 +155,11 @@ impl GatewayUserSessionView {
         hex::encode(hasher.finalize())
     }
 
+    /// Test-only since the session vocabulary moved: production mints, hashes
+    /// and verifies through `aether_public_auth`'s `token` and the data layer's
+    /// `StoredUserSessionRecord`. Kept because this view's own test pins the
+    /// rotation grace window against it.
+    #[cfg(test)]
     pub(crate) fn verify_refresh_token(
         &self,
         token: &str,
@@ -261,6 +273,8 @@ pub(crate) struct GatewayUserPreferenceView {
 }
 
 impl GatewayUserPreferenceView {
+    /// Test-only: the profile write path moved to `aether_public_users`.
+    #[cfg(test)]
     pub(crate) fn default_for_user(user_id: impl Into<String>) -> Self {
         Self {
             user_id: user_id.into(),

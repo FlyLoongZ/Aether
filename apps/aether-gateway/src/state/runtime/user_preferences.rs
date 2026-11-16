@@ -12,6 +12,8 @@ impl AppState {
             .map_err(|err| GatewayError::Internal(err.to_string()))
     }
 
+    /// Test-only: the profile write path moved to `aether_public_users`.
+    #[cfg(test)]
     pub(crate) async fn write_user_preferences<T>(
         &self,
         preferences: T,

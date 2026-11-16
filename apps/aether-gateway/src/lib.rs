@@ -97,8 +97,7 @@ pub use self::state::SecretRotationSummary;
 pub(crate) use self::state::{
     AdminWalletMutationOutcome, AdminWalletPaymentOrderRecord, AdminWalletRefundRecord,
     AdminWalletTransactionRecord, GatewayAdminPaymentCallbackView, GatewayUserPreferenceView,
-    GatewayUserSessionView, LocalExecutionRuntimeMissDiagnostic, LocalMutationOutcome,
-    LocalProviderDeleteTaskState,
+    GatewayUserSessionView, LocalExecutionRuntimeMissDiagnostic, LocalProviderDeleteTaskState,
 };
 pub use self::state::{AppState, FrontdoorCorsConfig};
 pub use self::tls::ensure_rustls_crypto_provider;

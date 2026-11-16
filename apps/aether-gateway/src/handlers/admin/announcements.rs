@@ -1,11 +1,11 @@
 use crate::admin_api::AdminRouteRequest;
 use crate::admin_api::AdminRouteResult;
-use crate::handlers::public;
+use crate::handlers::public::support;
 
 pub(crate) async fn maybe_build_local_admin_announcements_response(
     request: AdminRouteRequest<'_>,
 ) -> AdminRouteResult {
-    public::maybe_build_local_admin_announcements_response(
+    support::maybe_build_local_admin_announcements_response(
         request.state().app(),
         &request.request_context(),
         request.request_body(),

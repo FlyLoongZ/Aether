@@ -1,5 +1,3 @@
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
 use std::time::Duration;
 
 use aether_data_contracts::repository::billing::{
@@ -19,7 +17,9 @@ use tracing::warn;
 
 pub(crate) use aether_billing::plan_policy::{
     compile_effective_policy, durable_request_rule, request_rule_uses_runtime_state,
-    runtime_cost_rule, runtime_request_rule, EffectivePlanUsagePolicy, PlanUsagePolicyRejection,
+    runtime_cost_rule, runtime_request_rule, EffectivePlanUsagePolicy,
+    PlanUsageCostReservationOutcome, PlanUsagePolicyRejection, PlanUsagePolicySnapshot,
+    PlanUsageReservationContext,
 };
 
 // The rule shapes are only constructed by the policy tests now; production code
@@ -37,122 +37,6 @@ const CONCURRENCY_GATE: &str = "plan_usage_concurrency";
 const COST_RESERVATION_TTL_SECS: u64 = 24 * 60 * 60;
 const COST_RESERVATION_SAFE_HISTORY_SECS: u64 = 32 * 24 * 60 * 60;
 
-#[derive(Debug, Clone)]
-pub(crate) struct PlanUsagePolicySnapshot {
-    pub(crate) admitted_at_unix_secs: u64,
-    subject_id: Arc<str>,
-    policy: Arc<EffectivePlanUsagePolicy>,
-    admission_event_id: Arc<str>,
-    wallet_fallback: Arc<AtomicBool>,
-}
-
-impl PlanUsagePolicySnapshot {
-    #[cfg(test)]
-    fn for_admission(
-        subject_id: &str,
-        policy: EffectivePlanUsagePolicy,
-        admitted_at_unix_secs: u64,
-    ) -> Option<Self> {
-        if policy.cost_rules.is_empty() {
-            return None;
-        }
-        Some(Self {
-            admitted_at_unix_secs,
-            subject_id: subject_id.to_string().into(),
-            policy: Arc::new(policy),
-            admission_event_id: "".into(),
-            wallet_fallback: Arc::new(AtomicBool::new(false)),
-        })
-    }
-
-    fn with_admission(
-        subject_id: &str,
-        policy: EffectivePlanUsagePolicy,
-        admitted_at_unix_secs: u64,
-        event_id: &str,
-        wallet_fallback: bool,
-    ) -> Option<Self> {
-        if policy.cost_rules.is_empty() && !wallet_fallback {
-            return None;
-        }
-        Some(Self {
-            admitted_at_unix_secs,
-            subject_id: subject_id.into(),
-            policy: Arc::new(policy),
-            admission_event_id: event_id.into(),
-            wallet_fallback: Arc::new(AtomicBool::new(wallet_fallback)),
-        })
-    }
-
-    pub(crate) fn uses_wallet_fallback(&self) -> bool {
-        self.wallet_fallback.load(Ordering::Acquire)
-    }
-
-    pub(crate) fn new_reservation_context(&self) -> PlanUsageReservationContext {
-        PlanUsageReservationContext {
-            policy_snapshot: self.clone(),
-            token: uuid::Uuid::new_v4().to_string().into(),
-        }
-    }
-
-    pub(crate) fn subject_id(&self) -> &str {
-        self.subject_id.as_ref()
-    }
-
-    pub(crate) fn policy(&self) -> &EffectivePlanUsagePolicy {
-        self.policy.as_ref()
-    }
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct PlanUsageReservationContext {
-    policy_snapshot: PlanUsagePolicySnapshot,
-    token: Arc<str>,
-}
-
-impl PlanUsageReservationContext {
-    #[cfg(test)]
-    pub(crate) fn for_test(
-        subject_id: impl Into<Arc<str>>,
-        token: impl Into<Arc<str>>,
-        admitted_at_unix_secs: u64,
-        policy: EffectivePlanUsagePolicy,
-    ) -> Self {
-        Self {
-            policy_snapshot: PlanUsagePolicySnapshot {
-                admitted_at_unix_secs,
-                subject_id: subject_id.into(),
-                policy: Arc::new(policy),
-                admission_event_id: "".into(),
-                wallet_fallback: Arc::new(AtomicBool::new(false)),
-            },
-            token: token.into(),
-        }
-    }
-
-    pub(crate) fn subject_id(&self) -> &str {
-        self.policy_snapshot.subject_id()
-    }
-
-    pub(crate) fn token(&self) -> &str {
-        self.token.as_ref()
-    }
-
-    #[cfg(test)]
-    pub(crate) fn policy(&self) -> &EffectivePlanUsagePolicy {
-        self.policy_snapshot.policy()
-    }
-
-    #[cfg(test)]
-    pub(crate) const fn admitted_at_unix_secs(&self) -> u64 {
-        self.policy_snapshot.admitted_at_unix_secs
-    }
-
-    pub(crate) fn uses_wallet_fallback(&self) -> bool {
-        self.policy_snapshot.uses_wallet_fallback()
-    }
-}
-
 #[derive(Debug)]
 pub(crate) struct HttpPlanUsageAdmission {
     pub(crate) permit: Option<AdmissionPermit>,
@@ -163,14 +47,6 @@ pub(crate) struct HttpPlanUsageAdmission {
 pub(crate) struct PlanUsageAdmission {
     pub(crate) permit: Option<AdmissionPermit>,
     pub(crate) policy_snapshot: Option<PlanUsagePolicySnapshot>,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) enum PlanUsageCostReservationOutcome {
-    NotRequired,
-    Reserved,
-    WalletFallback,
-    Rejected(PlanUsagePolicyRejection),
 }
 
 pub(crate) async fn reserve_admitted_http_plan_usage_policy_cost(
@@ -196,7 +72,7 @@ pub(crate) async fn reserve_admitted_http_plan_usage_policy_cost(
         decision,
         plan,
         report_context,
-        &reservation.policy_snapshot,
+        reservation.policy_snapshot(),
         reservation.token(),
     )
     .await
@@ -307,9 +183,9 @@ async fn reserve_cost_with_wallet_fallback(
         crate::clock::current_unix_secs(),
     )
     .await?;
-    if !snapshot.admission_event_id.is_empty()
+    if !snapshot.admission_event_id().is_empty()
         && snapshot
-            .policy
+            .policy()
             .request_rules
             .iter()
             .any(|rule| !request_rule_uses_runtime_state(&rule))
@@ -317,9 +193,9 @@ async fn reserve_cost_with_wallet_fallback(
         state
             .data
             .release_usage_policy_request_admission(ReleaseUsagePolicyRequestAdmissionInput {
-                request_id: snapshot.admission_event_id.to_string(),
+                request_id: snapshot.admission_event_id().to_string(),
                 subject_id: auth.user_id.clone(),
-                event_token: snapshot.admission_event_id.to_string(),
+                event_token: snapshot.admission_event_id().to_string(),
                 released_at: crate::clock::instant_from_unix_secs(
                     crate::clock::current_unix_secs(),
                 ),
@@ -327,7 +203,7 @@ async fn reserve_cost_with_wallet_fallback(
             .await
             .map_err(|error| GatewayError::Internal(error.to_string()))?;
     }
-    snapshot.wallet_fallback.store(true, Ordering::Release);
+    snapshot.mark_wallet_fallback();
     Ok(PlanUsageCostReservationOutcome::WalletFallback)
 }
 
@@ -919,8 +795,11 @@ async fn load_effective_policy(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use std::sync::Arc;
+
     use serde_json::json;
+
+    use super::*;
 
     /// Fixtures spell instants as epoch seconds because that is how they read as
     /// data; the fields they build hold real instants.
