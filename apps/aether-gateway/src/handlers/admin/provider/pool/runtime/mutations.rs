@@ -1,5 +1,5 @@
 use super::keys::{pool_cooldown_index_key, pool_cooldown_key};
-use crate::handlers::admin::request::AdminAppState;
+use crate::admin_api::AdminAppState;
 
 pub(crate) async fn clear_admin_provider_pool_cooldown(
     state: &AdminAppState<'_>,

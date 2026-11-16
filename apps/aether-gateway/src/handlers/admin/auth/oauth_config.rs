@@ -1,4 +1,4 @@
-use crate::handlers::admin::request::AdminAppState;
+use crate::admin_api::AdminAppState;
 use aether_data_contracts::repository::oauth_providers::{
     validate_oauth_frontend_callback_url, validate_oauth_provider_endpoint_config,
     validate_oauth_redirect_uri, EncryptedSecretUpdate, UpsertOAuthProviderConfigRecord,

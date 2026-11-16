@@ -40,9 +40,7 @@ pub(crate) use self::provider::ops::providers::admin_provider_ops_credential_sna
 pub(crate) use self::provider::ops::providers::store_admin_provider_ops_balance_cache;
 pub(crate) use self::provider::pool::config::admin_provider_pool_config;
 pub(crate) use self::provider::write::provider::reconcile_admin_fixed_provider_template_endpoints;
-pub(crate) use self::request::{
-    AdminAppState, AdminRequestContext, AdminRouteRequest, SystemExportMode,
-};
+pub(crate) use self::request::{AdminAppState, AdminRequestContext, SystemExportMode};
 pub(crate) use self::routes::maybe_build_local_admin_response;
 pub(crate) use self::system::{
     execute_admin_system_import_exclusively, AdminSystemImportLockError,

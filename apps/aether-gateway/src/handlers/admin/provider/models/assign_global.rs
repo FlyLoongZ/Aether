@@ -1,6 +1,7 @@
+use crate::admin_api::AdminAppState;
+use crate::admin_api::AdminRequestContext;
 use crate::handlers::admin::provider::shared::paths::admin_provider_assign_global_models_path;
 use crate::handlers::admin::provider::shared::payloads::AdminBatchAssignGlobalModelsRequest;
-use crate::handlers::admin::request::{AdminAppState, AdminRequestContext};
 use crate::GatewayError;
 use axum::{
     body::{Body, Bytes},

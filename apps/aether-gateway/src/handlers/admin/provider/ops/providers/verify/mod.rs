@@ -2,7 +2,7 @@ mod proxy;
 mod request;
 mod sub2api;
 
-use crate::handlers::admin::request::AdminAppState;
+use crate::admin_api::AdminAppState;
 use crate::handlers::shared::{
     canonicalize_provider_ops_base_url, resolve_provider_ops_same_origin_url,
 };

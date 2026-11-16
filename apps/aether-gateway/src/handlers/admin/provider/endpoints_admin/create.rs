@@ -1,7 +1,8 @@
 use super::extractors::admin_provider_id_for_endpoints;
 use super::payloads::{build_admin_provider_endpoint_response, AdminProviderEndpointCreateRequest};
 use super::support::build_admin_endpoints_data_unavailable_response;
-use crate::handlers::admin::request::{AdminAppState, AdminRequestContext};
+use crate::admin_api::AdminAppState;
+use crate::admin_api::AdminRequestContext;
 use crate::GatewayError;
 use axum::{
     body::{Body, Bytes},

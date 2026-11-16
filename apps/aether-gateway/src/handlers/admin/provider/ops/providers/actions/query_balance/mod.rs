@@ -8,7 +8,7 @@ use super::super::verify::{
 use super::checkin::admin_provider_ops_probe_new_api_checkin;
 use super::responses::{admin_provider_ops_action_error, admin_provider_ops_action_response};
 use super::support::{admin_provider_ops_request_method, admin_provider_ops_request_url};
-use crate::handlers::admin::request::AdminAppState;
+use crate::admin_api::AdminAppState;
 use aether_admin::provider::ops::{
     attach_balance_checkin_outcome, parse_query_balance_payload, ProviderOpsArchitectureSpec,
     ProviderOpsBalanceMode, ProviderOpsCheckinMode,

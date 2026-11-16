@@ -2,7 +2,7 @@ use super::endpoint::{
     build_admin_fixed_provider_endpoint_defaults, build_admin_fixed_provider_endpoint_record,
     AdminFixedProviderEndpointDefaults,
 };
-use crate::handlers::admin::request::AdminAppState;
+use crate::admin_api::AdminAppState;
 use crate::GatewayError;
 use aether_data_contracts::repository::provider_catalog::{
     StoredProviderCatalogEndpoint, StoredProviderCatalogProvider,

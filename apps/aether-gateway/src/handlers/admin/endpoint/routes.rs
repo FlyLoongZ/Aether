@@ -1,6 +1,7 @@
 use super::{health, rpm};
+use crate::admin_api::AdminRouteRequest;
+use crate::admin_api::AdminRouteResult;
 use crate::handlers::admin::provider::{endpoint_keys, endpoints_admin};
-use crate::handlers::admin::request::{AdminRouteRequest, AdminRouteResult};
 
 pub(crate) async fn maybe_build_local_admin_endpoints_response(
     request: AdminRouteRequest<'_>,

@@ -3,16 +3,6 @@ use aether_data_contracts::repository::{candidates, usage};
 use usage::{StoredUsageDailySummary, UsageDailyHeatmapQuery};
 
 impl AppState {
-    pub(crate) async fn query_dashboard_analytics(
-        &self,
-        query: &usage::UsageDashboardAnalyticsQuery,
-    ) -> Result<usage::StoredUsageDashboardAnalytics, GatewayError> {
-        self.data
-            .query_dashboard_analytics(query)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
     pub(crate) async fn query_usage_analytics(
         &self,
         query: &usage::UsageAnalyticsQuery,
@@ -54,17 +44,6 @@ impl AppState {
     ) -> Result<Vec<candidates::StoredRequestCandidate>, GatewayError> {
         self.data
             .list_request_candidates_by_request_id(request_id)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn read_request_candidates_by_provider_id(
-        &self,
-        provider_id: &str,
-        limit: usize,
-    ) -> Result<Vec<candidates::StoredRequestCandidate>, GatewayError> {
-        self.data
-            .list_request_candidates_by_provider_id(provider_id, limit)
             .await
             .map_err(|err| GatewayError::Internal(err.to_string()))
     }
@@ -140,42 +119,12 @@ impl AppState {
             .map_err(|err| GatewayError::Internal(err.to_string()))
     }
 
-    pub(crate) async fn summarize_usage_audits(
-        &self,
-        query: &usage::UsageAuditSummaryQuery,
-    ) -> Result<usage::StoredUsageAuditSummary, GatewayError> {
-        self.data
-            .summarize_usage_audits(query)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn summarize_usage_cache_hit_summary(
-        &self,
-        query: &usage::UsageCacheHitSummaryQuery,
-    ) -> Result<usage::StoredUsageCacheHitSummary, GatewayError> {
-        self.data
-            .summarize_usage_cache_hit_summary(query)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
     pub(crate) async fn summarize_usage_settled_cost(
         &self,
         query: &usage::UsageSettledCostSummaryQuery,
     ) -> Result<usage::StoredUsageSettledCostSummary, GatewayError> {
         self.data
             .summarize_usage_settled_cost(query)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn summarize_usage_cache_affinity_hit_summary(
-        &self,
-        query: &usage::UsageCacheAffinityHitSummaryQuery,
-    ) -> Result<usage::StoredUsageCacheAffinityHitSummary, GatewayError> {
-        self.data
-            .summarize_usage_cache_affinity_hit_summary(query)
             .await
             .map_err(|err| GatewayError::Internal(err.to_string()))
     }
@@ -247,86 +196,6 @@ impl AppState {
     ) -> Result<Vec<usage::StoredUsageHealthTimelineRow>, GatewayError> {
         self.data
             .aggregate_usage_health_timeline(query)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn count_monitoring_usage_errors(
-        &self,
-        query: &usage::UsageMonitoringErrorCountQuery,
-    ) -> Result<u64, GatewayError> {
-        self.data
-            .count_monitoring_usage_errors(query)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn list_monitoring_usage_errors(
-        &self,
-        query: &usage::UsageMonitoringErrorListQuery,
-    ) -> Result<Vec<usage::StoredRequestUsageAudit>, GatewayError> {
-        self.data
-            .list_monitoring_usage_errors(query)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn summarize_usage_error_distribution(
-        &self,
-        query: &usage::UsageErrorDistributionQuery,
-    ) -> Result<Vec<usage::StoredUsageErrorDistributionRow>, GatewayError> {
-        self.data
-            .summarize_usage_error_distribution(query)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn summarize_usage_performance_percentiles(
-        &self,
-        query: &usage::UsagePerformancePercentilesQuery,
-    ) -> Result<Vec<usage::StoredUsagePerformancePercentilesRow>, GatewayError> {
-        self.data
-            .summarize_usage_performance_percentiles(query)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn summarize_usage_provider_performance(
-        &self,
-        query: &usage::UsageProviderPerformanceQuery,
-    ) -> Result<usage::StoredUsageProviderPerformance, GatewayError> {
-        self.data
-            .summarize_usage_provider_performance(query)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn summarize_usage_cost_savings(
-        &self,
-        query: &usage::UsageCostSavingsSummaryQuery,
-    ) -> Result<usage::StoredUsageCostSavingsSummary, GatewayError> {
-        self.data
-            .summarize_usage_cost_savings(query)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn summarize_usage_time_series(
-        &self,
-        query: &usage::UsageTimeSeriesQuery,
-    ) -> Result<Vec<usage::StoredUsageTimeSeriesBucket>, GatewayError> {
-        self.data
-            .summarize_usage_time_series(query)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn summarize_usage_leaderboard(
-        &self,
-        query: &usage::UsageLeaderboardQuery,
-    ) -> Result<Vec<usage::StoredUsageLeaderboardSummary>, GatewayError> {
-        self.data
-            .summarize_usage_leaderboard(query)
             .await
             .map_err(|err| GatewayError::Internal(err.to_string()))
     }

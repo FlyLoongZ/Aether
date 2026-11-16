@@ -1,4 +1,5 @@
-use crate::handlers::admin::request::{AdminAppState, AdminGatewayProviderTransportSnapshot};
+use crate::admin_api::AdminAppState;
+use crate::handlers::admin::request::AdminGatewayProviderTransportSnapshot;
 use aether_data_contracts::repository::provider_catalog::{
     StoredProviderCatalogKey, StoredProviderCatalogProvider,
 };

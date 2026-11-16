@@ -6,7 +6,7 @@ pub(crate) use aether_gateway_cache::dashboard_response::{
     DashboardResponseCache, DASHBOARD_DAILY_CACHE_TTL, DASHBOARD_PROVIDER_STATUS_CACHE_TTL,
     DASHBOARD_STATS_CACHE_TTL,
 };
-pub(crate) use aether_gateway_cache::overview_total::{OverviewTotalCache, OverviewTotalRead};
+pub(crate) use aether_gateway_cache::overview_total::OverviewTotalCache;
 pub(crate) use aether_gateway_cache::scheduler_affinity::{
     SchedulerAffinityCache, SchedulerAffinitySnapshotEntry, SchedulerAffinityTarget,
 };

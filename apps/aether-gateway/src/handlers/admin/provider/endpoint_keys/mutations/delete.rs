@@ -1,5 +1,6 @@
+use crate::admin_api::AdminAppState;
+use crate::admin_api::AdminRequestContext;
 use crate::handlers::admin::provider::shared::paths::admin_update_key_id;
-use crate::handlers::admin::request::{AdminAppState, AdminRequestContext};
 use crate::GatewayError;
 use axum::{
     body::{Body, Bytes},

@@ -2,8 +2,8 @@ use super::{
     AdminBillingCollectorRecord, AdminBillingCollectorWriteInput, AdminBillingMutationOutcome,
     AdminBillingPresetApplyResult, AdminBillingRuleRecord, AdminBillingRuleWriteInput, AppState,
     BillingPlanRecord, BillingPlanWriteInput, GatewayError, LocalMutationOutcome,
-    PaymentGatewayConfigCasWriteInput, PaymentGatewayConfigRecord, PaymentGatewaySecretCasUpdate,
-    UserDailyQuotaAvailabilityRecord, UserPlanEntitlementRecord,
+    PaymentGatewayConfigRecord, PaymentGatewaySecretCasUpdate, UserDailyQuotaAvailabilityRecord,
+    UserPlanEntitlementRecord,
 };
 
 const PAYMENT_GATEWAY_SECRET_MIGRATION_MAX_ATTEMPTS: usize = 8;
@@ -507,17 +507,6 @@ impl AppState {
         )))
     }
 
-    pub(crate) async fn compare_and_swap_payment_gateway_config(
-        &self,
-        input: &PaymentGatewayConfigCasWriteInput,
-    ) -> Result<LocalMutationOutcome<PaymentGatewayConfigRecord>, GatewayError> {
-        self.data
-            .compare_and_swap_payment_gateway_config(input)
-            .await
-            .map(local_mutation_outcome)
-            .map_err(data_error)
-    }
-
     pub(crate) async fn list_billing_plans(
         &self,
         include_disabled: bool,
@@ -538,17 +527,6 @@ impl AppState {
             .map_err(data_error)
     }
 
-    pub(crate) async fn create_billing_plan(
-        &self,
-        input: &BillingPlanWriteInput,
-    ) -> Result<LocalMutationOutcome<BillingPlanRecord>, GatewayError> {
-        self.data
-            .create_billing_plan(input)
-            .await
-            .map(local_mutation_outcome)
-            .map_err(data_error)
-    }
-
     pub(crate) async fn update_billing_plan(
         &self,
         plan_id: &str,
@@ -566,29 +544,6 @@ impl AppState {
         Ok(outcome)
     }
 
-    pub(crate) async fn set_billing_plan_enabled(
-        &self,
-        plan_id: &str,
-        enabled: bool,
-    ) -> Result<LocalMutationOutcome<BillingPlanRecord>, GatewayError> {
-        self.data
-            .set_billing_plan_enabled(plan_id, enabled)
-            .await
-            .map(local_mutation_outcome)
-            .map_err(data_error)
-    }
-
-    pub(crate) async fn delete_billing_plan(
-        &self,
-        plan_id: &str,
-    ) -> Result<LocalMutationOutcome<()>, GatewayError> {
-        self.data
-            .delete_billing_plan(plan_id)
-            .await
-            .map(local_mutation_outcome)
-            .map_err(data_error)
-    }
-
     pub(crate) async fn list_user_plan_entitlements(
         &self,
         user_id: &str,
@@ -597,34 +552,6 @@ impl AppState {
             .list_user_plan_entitlements(user_id)
             .await
             .map_err(data_error)
-    }
-
-    pub(crate) async fn list_user_plan_entitlements_with_history(
-        &self,
-        user_id: &str,
-        include_inactive: bool,
-    ) -> Result<Option<Vec<UserPlanEntitlementRecord>>, GatewayError> {
-        self.data
-            .list_user_plan_entitlements_with_history(user_id, include_inactive)
-            .await
-            .map_err(data_error)
-    }
-
-    pub(crate) async fn revoke_user_plan_entitlement(
-        &self,
-        user_id: &str,
-        entitlement_id: &str,
-    ) -> Result<LocalMutationOutcome<()>, GatewayError> {
-        let outcome = self
-            .data
-            .revoke_user_plan_entitlement(user_id, entitlement_id)
-            .await
-            .map(local_mutation_outcome)
-            .map_err(data_error)?;
-        if matches!(&outcome, LocalMutationOutcome::Applied(_)) {
-            self.invalidate_auth_context_cache();
-        }
-        Ok(outcome)
     }
 
     pub(crate) async fn find_user_daily_quota_availability(

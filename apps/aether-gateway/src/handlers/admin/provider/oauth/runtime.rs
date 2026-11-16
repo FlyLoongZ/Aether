@@ -1,8 +1,8 @@
 use super::quota::dispatch::refresh_provider_pool_quota_locally;
 use super::quota::shared::provider_quota_refresh_endpoint_for_provider;
 use super::quota::shared::provider_type_supports_quota_refresh;
+use crate::admin_api::AdminAppState;
 use crate::handlers::admin::provider::write::provider::reconcile_admin_fixed_provider_template_endpoints;
-use crate::handlers::admin::request::AdminAppState;
 use crate::provider_key_auth::provider_key_is_oauth_managed;
 use crate::task_runtime::{spawn_fire_and_forget, TASK_KEY_PROVIDER_OAUTH_ACCOUNT_REFRESH};
 use crate::{AppState, GatewayError};

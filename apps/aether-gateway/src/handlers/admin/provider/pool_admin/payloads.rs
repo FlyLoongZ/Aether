@@ -1,7 +1,7 @@
+use crate::admin_api::AdminAppState;
 use crate::handlers::admin::provider::shared::support::{
     AdminProviderPoolConfig, AdminProviderPoolRuntimeState,
 };
-use crate::handlers::admin::request::AdminAppState;
 use crate::handlers::admin::shared::provider_key_status_snapshot_payload;
 use crate::provider_key_auth::{
     provider_key_auth_config_is_agent_identity, provider_key_auth_config_uses_header_authorization,

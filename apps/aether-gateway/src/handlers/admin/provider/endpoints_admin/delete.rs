@@ -1,7 +1,8 @@
 use super::extractors::admin_endpoint_id;
 use super::payloads::key_api_formats_without_entry;
 use super::support::build_admin_endpoints_data_unavailable_response;
-use crate::handlers::admin::request::{AdminAppState, AdminRequestContext};
+use crate::admin_api::AdminAppState;
+use crate::admin_api::AdminRequestContext;
 use crate::GatewayError;
 
 /// The instant form of the caller's injected `now`.

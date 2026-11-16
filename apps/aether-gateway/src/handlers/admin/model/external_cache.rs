@@ -1,4 +1,4 @@
-use crate::handlers::admin::request::AdminAppState;
+use crate::admin_api::AdminAppState;
 use crate::handlers::shared::mark_external_models_official_providers;
 use crate::GatewayError;
 use aether_contracts::{
@@ -744,7 +744,7 @@ mod tests {
         set_admin_external_models_source_url_for_tests,
         validate_admin_external_models_source_addresses, ADMIN_EXTERNAL_MODELS_CACHE_MAX_BYTES,
     };
-    use crate::handlers::admin::request::AdminAppState;
+    use crate::admin_api::AdminAppState;
     use crate::tests::{start_server, AppState};
     use axum::routing::get;
     use axum::{Json, Router};

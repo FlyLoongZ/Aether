@@ -24,6 +24,8 @@
 //! - [`routing_selection`] — turning a routing-group header, an API key's saved
 //!   group and the binding table into the group that serves one request.
 
+pub mod admin_views;
+pub use admin_views::GatewayAdminPaymentCallbackView;
 pub mod auth;
 pub mod candidate_queue;
 pub mod candidate_selection;

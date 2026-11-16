@@ -1,8 +1,8 @@
 use super::payloads::{normalize_optional_price, normalize_required_trimmed_string};
+use crate::admin_api::AdminAppState;
 use crate::handlers::admin::model::shared::{
     AdminGlobalModelCreateRequest, AdminGlobalModelUpdatePatch,
 };
-use crate::handlers::admin::request::AdminAppState;
 use crate::handlers::admin::shared::{normalize_json_object, normalize_string_list};
 use aether_data_contracts::repository::global_models::{
     CreateAdminGlobalModelRecord, StoredAdminGlobalModel, UpdateAdminGlobalModelRecord,

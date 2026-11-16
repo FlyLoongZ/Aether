@@ -6,7 +6,7 @@ use super::super::support::{admin_provider_ops_json_object_map, admin_provider_o
 use super::shared::{
     admin_provider_ops_checkin_already_done, admin_provider_ops_checkin_auth_failure,
 };
-use crate::handlers::admin::request::AdminAppState;
+use crate::admin_api::AdminAppState;
 use aether_contracts::ProxySnapshot;
 use serde_json::json;
 

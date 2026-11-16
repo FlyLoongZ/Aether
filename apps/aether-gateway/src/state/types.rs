@@ -49,13 +49,13 @@ impl LocalExecutionRuntimeMissDiagnostic {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) enum AdminWalletMutationOutcome<T> {
-    Applied(T),
-    NotFound,
-    Invalid(String),
-    Unavailable,
-}
+/// Re-exported from `aether-admin-billing`: the four answers an admin wallet
+/// mutation can give.
+///
+/// The handlers that classify these into `200`/`404`/`400`/`503` moved into that
+/// crate with it, so the type had to follow; this re-export keeps the app's 169
+/// references spelling `crate::state::AdminWalletMutationOutcome`.
+pub(crate) use aether_admin_billing::AdminWalletMutationOutcome;
 
 #[derive(Clone, PartialEq)]
 pub(crate) struct GatewayUserSessionView {
@@ -323,69 +323,16 @@ impl From<GatewayUserPreferenceView> for crate::data::state::StoredUserPreferenc
     }
 }
 
-#[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub(crate) struct GatewayAdminPaymentCallbackView {
-    pub(crate) id: String,
-    pub(crate) payment_order_id: Option<String>,
-    pub(crate) payment_method: String,
-    pub(crate) callback_key: String,
-    pub(crate) order_no: Option<String>,
-    pub(crate) gateway_order_id: Option<String>,
-    pub(crate) payload_hash: Option<String>,
-    pub(crate) signature_valid: bool,
-    pub(crate) status: String,
-    pub(crate) payload: Option<serde_json::Value>,
-    pub(crate) error_message: Option<String>,
-    pub(crate) created_at: chrono::DateTime<chrono::Utc>,
-    pub(crate) processed_at: Option<chrono::DateTime<chrono::Utc>>,
-}
-
-impl std::fmt::Debug for GatewayAdminPaymentCallbackView {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("GatewayAdminPaymentCallbackView")
-            .field("id", &self.id)
-            .field("payment_order_id", &self.payment_order_id)
-            .field("payment_method", &self.payment_method)
-            .field("callback_key", &"[REDACTED]")
-            .field("order_no", &self.order_no)
-            .field("gateway_order_id", &self.gateway_order_id)
-            .field(
-                "payload_hash",
-                &self.payload_hash.as_ref().map(|_| "[REDACTED]"),
-            )
-            .field("signature_valid", &self.signature_valid)
-            .field("status", &self.status)
-            .field("payload", &self.payload.as_ref().map(|_| "[REDACTED]"))
-            .field(
-                "error_message",
-                &self.error_message.as_ref().map(|_| "[REDACTED]"),
-            )
-            .field("created_at", &self.created_at)
-            .field("processed_at", &self.processed_at)
-            .finish()
-    }
-}
-
-impl From<super::AdminPaymentCallbackRecord> for GatewayAdminPaymentCallbackView {
-    fn from(value: super::AdminPaymentCallbackRecord) -> Self {
-        Self {
-            id: value.id,
-            payment_order_id: value.payment_order_id,
-            payment_method: value.payment_method,
-            callback_key: value.callback_key,
-            order_no: value.order_no,
-            gateway_order_id: value.gateway_order_id,
-            payload_hash: value.payload_hash,
-            signature_valid: value.signature_valid,
-            status: value.status,
-            payload: value.payload,
-            error_message: value.error_message,
-            created_at: value.created_at,
-            processed_at: value.processed_at,
-        }
-    }
-}
+/// Re-exported from `aether-admin-billing`: one admin-visible row of the payment
+/// callback log.
+///
+/// The type moved with its hand-written `Debug` impl (which redacts
+/// `callback_key`, `payload_hash`, `payload` and `error_message`), its `pub`
+/// rather than `pub(crate)` fields, and its
+/// `From<StoredAdminPaymentCallback>` conversion — that impl has to live where the
+/// target type is local, so `state/runtime/billing/finance_queries.rs` keeps its
+/// `.map(Into::into)` call sites and the impl sits beside the type.
+pub(crate) use aether_admin_billing::GatewayAdminPaymentCallbackView;
 
 #[cfg(test)]
 mod gateway_user_session_view_tests {

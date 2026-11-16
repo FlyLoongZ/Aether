@@ -1,4 +1,4 @@
-use crate::handlers::admin::request::AdminAppState;
+use crate::admin_api::AdminAppState;
 use crate::provider_key_auth::provider_key_is_oauth_managed;
 use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogKey;
 use aether_runtime_state::RuntimeLockLease;

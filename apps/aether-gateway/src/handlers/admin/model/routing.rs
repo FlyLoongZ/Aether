@@ -1,5 +1,5 @@
 use super::resolve_admin_global_model_by_id_or_err;
-use crate::handlers::admin::request::AdminAppState;
+use crate::admin_api::AdminAppState;
 use crate::handlers::admin::shared::{json_string_list, provider_catalog_key_supports_format};
 use aether_data_contracts::repository::global_models::{
     AdminProviderModelListQuery, UpsertAdminProviderModelRecord,

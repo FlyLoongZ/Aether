@@ -11,7 +11,7 @@ use super::shared::{
     admin_provider_ops_checkin_already_done, admin_provider_ops_checkin_auth_failure,
     admin_provider_ops_checkin_payload,
 };
-use crate::handlers::admin::request::AdminAppState;
+use crate::admin_api::AdminAppState;
 use aether_admin::provider::ops::{ProviderOpsArchitectureSpec, ProviderOpsCheckinMode};
 use aether_contracts::ProxySnapshot;
 

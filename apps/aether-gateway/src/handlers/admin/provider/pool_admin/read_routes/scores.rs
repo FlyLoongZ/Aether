@@ -2,7 +2,8 @@ use super::{
     admin_pool_provider_id_from_scores_path, build_admin_pool_error_response,
     parse_admin_pool_page, parse_admin_pool_page_size,
 };
-use crate::handlers::admin::request::{AdminAppState, AdminRequestContext};
+use crate::admin_api::AdminAppState;
+use crate::admin_api::AdminRequestContext;
 use crate::handlers::shared::query_param_value;
 use crate::GatewayError;
 use aether_admin::provider::redaction::admin_provider_metadata_bucket_safe_json;

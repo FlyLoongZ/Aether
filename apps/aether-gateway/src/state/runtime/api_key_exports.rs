@@ -82,19 +82,6 @@ impl AppState {
             .map_err(|err| GatewayError::Internal(err.to_string()))
     }
 
-    pub(crate) async fn list_auth_api_key_export_records_by_name_search(
-        &self,
-        name_search: &str,
-    ) -> Result<
-        Vec<aether_data_contracts::repository::auth::StoredAuthApiKeyExportRecord>,
-        GatewayError,
-    > {
-        self.data
-            .list_auth_api_key_export_records_by_name_search(name_search)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
     pub(crate) async fn list_auth_api_key_export_standalone_records_page(
         &self,
         query: &aether_data_contracts::repository::auth::StandaloneApiKeyExportListQuery,
@@ -206,27 +193,6 @@ impl AppState {
             .map_err(|err| GatewayError::Internal(err.to_string()))
     }
 
-    pub(crate) async fn list_export_users_page(
-        &self,
-        query: &aether_data_contracts::repository::users::UserExportListQuery,
-    ) -> Result<Vec<aether_data_contracts::repository::users::StoredUserExportRow>, GatewayError>
-    {
-        self.data
-            .list_export_users_page(query)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn count_export_users(
-        &self,
-        query: &aether_data_contracts::repository::users::UserExportListQuery,
-    ) -> Result<u64, GatewayError> {
-        self.data
-            .count_export_users(query)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
     pub(crate) async fn find_export_user_by_id(
         &self,
         user_id: &str,
@@ -234,17 +200,6 @@ impl AppState {
     {
         self.data
             .find_export_user_by_id(user_id)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn list_user_auth_by_ids(
-        &self,
-        user_ids: &[String],
-    ) -> Result<Vec<aether_data_contracts::repository::users::StoredUserAuthRecord>, GatewayError>
-    {
-        self.data
-            .list_user_auth_by_ids(user_ids)
             .await
             .map_err(|err| GatewayError::Internal(err.to_string()))
     }
@@ -439,23 +394,6 @@ impl AppState {
             self.invalidate_auth_context_cache();
         }
         Ok(api_key)
-    }
-
-    pub(crate) async fn set_user_api_key_locked(
-        &self,
-        user_id: &str,
-        api_key_id: &str,
-        is_locked: bool,
-    ) -> Result<bool, GatewayError> {
-        let updated = self
-            .data
-            .set_user_api_key_locked(user_id, api_key_id, is_locked)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))?;
-        if updated {
-            self.invalidate_auth_context_cache();
-        }
-        Ok(updated)
     }
 
     pub(crate) async fn set_user_api_key_allowed_providers(

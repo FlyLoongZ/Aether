@@ -1,4 +1,4 @@
-use crate::handlers::admin::request::AdminAppState;
+use crate::admin_api::AdminAppState;
 use crate::handlers::public::{
     api_format_display_name, build_public_health_timeline, build_public_health_timeline_details,
 };

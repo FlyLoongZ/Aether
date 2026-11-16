@@ -1,3 +1,4 @@
+use crate::admin_api::AdminAppState;
 use crate::handlers::admin::provider::shared::payloads::AdminProviderCreateRequest;
 use crate::handlers::admin::provider::shared::support::{
     normalize_provider_billing_type, normalize_provider_transfer_limit,
@@ -9,7 +10,6 @@ use crate::handlers::admin::provider::write::normalize::normalize_pool_advanced_
 use crate::handlers::admin::provider::write::normalize::normalize_provider_type_input;
 use crate::handlers::admin::provider::write::normalize::set_responses_websocket_enabled;
 use crate::handlers::admin::provider::write::normalize::validate_responses_websocket_config;
-use crate::handlers::admin::request::AdminAppState;
 use crate::handlers::admin::shared::normalize_json_object;
 use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogProvider;
 

@@ -1,7 +1,7 @@
 use super::super::balance_cache::clear_admin_provider_ops_balance_cache;
 use super::super::config::build_admin_provider_ops_saved_config_value;
 use super::super::support::AdminProviderOpsSaveConfigRequest;
-use crate::handlers::admin::request::AdminAppState;
+use crate::admin_api::AdminAppState;
 use crate::GatewayError;
 use aether_data_contracts::repository::provider_catalog::ProviderCatalogProviderConfigCasUpdate;
 use axum::{

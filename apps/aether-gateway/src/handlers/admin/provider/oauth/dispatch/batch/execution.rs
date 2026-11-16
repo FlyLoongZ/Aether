@@ -14,6 +14,7 @@ use super::progress::{
     maybe_report_admin_provider_oauth_batch_import_progress,
     AdminProviderOAuthBatchProgressReporter,
 };
+use crate::admin_api::AdminAppState;
 use crate::handlers::admin::provider::oauth::duplicates::{
     acquire_codex_oauth_account_locks, find_duplicate_provider_oauth_key,
     release_codex_oauth_account_locks,
@@ -31,7 +32,7 @@ use crate::handlers::admin::provider::oauth::state::{
     admin_provider_oauth_template, exchange_admin_provider_oauth_refresh_token,
 };
 use crate::handlers::admin::provider::shared::support::ADMIN_PROVIDER_OAUTH_DATA_UNAVAILABLE_DETAIL;
-use crate::handlers::admin::request::{AdminAppState, AdminProviderOAuthTemplate};
+use crate::handlers::admin::request::AdminProviderOAuthTemplate;
 use crate::GatewayError;
 use aether_admin::provider::oauth::parse_admin_provider_oauth_kiro_batch_import_entries;
 use aether_contracts::ProxySnapshot;

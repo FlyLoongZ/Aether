@@ -4,8 +4,9 @@ use super::super::provisioning::{
 };
 use super::super::runtime::resolve_provider_oauth_runtime_endpoints;
 use super::super::state::authorize_admin_provider_oauth_with_cookie;
+use crate::admin_api::AdminAppState;
+use crate::admin_api::AdminRequestContext;
 use crate::handlers::admin::provider::shared::paths::admin_provider_oauth_cookie_provider_id;
-use crate::handlers::admin::request::{AdminAppState, AdminRequestContext};
 use crate::GatewayError;
 use axum::{body::Body, http, response::Response};
 

@@ -2,6 +2,8 @@ use super::state::{
     build_admin_provider_oauth_backend_unavailable_response,
     build_admin_provider_oauth_supported_types_payload,
 };
+use crate::admin_api::AdminAppState;
+use crate::admin_api::AdminRequestContext;
 use crate::handlers::admin::provider::shared::paths::{
     admin_provider_oauth_agent_identity_import_task_provider_id,
     admin_provider_oauth_batch_import_provider_id,
@@ -12,7 +14,6 @@ use crate::handlers::admin::provider::shared::paths::{
     admin_provider_oauth_refresh_key_id, admin_provider_oauth_start_key_id,
     admin_provider_oauth_start_provider_id,
 };
-use crate::handlers::admin::request::{AdminAppState, AdminRequestContext};
 use crate::GatewayError;
 use axum::{
     body::{Body, Bytes},

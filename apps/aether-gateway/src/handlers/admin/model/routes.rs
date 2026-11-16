@@ -1,5 +1,6 @@
 use super::{catalog_routes, global_models};
-use crate::handlers::admin::request::{AdminRouteRequest, AdminRouteResult};
+use crate::admin_api::AdminRouteRequest;
+use crate::admin_api::AdminRouteResult;
 
 pub(crate) async fn maybe_build_local_admin_model_response(
     request: AdminRouteRequest<'_>,

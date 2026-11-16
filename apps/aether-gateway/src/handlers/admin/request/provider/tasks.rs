@@ -1,5 +1,6 @@
 use super::*;
 use crate::ai_serving::provider_key_pool_score_scope;
+use crate::AppState;
 use aether_data_contracts::repository::pool_scores::{
     ListPoolMemberScoresQuery, PoolMemberHardState, POOL_KIND_PROVIDER_KEY_POOL,
 };
@@ -31,10 +32,11 @@ fn build_model_sync_failure_payload(requested: usize) -> Value {
     })
 }
 
-impl<'a> AdminAppState<'a> {
+/// Admin-handler methods `Deref` puts within reach of `AdminAppState<'_>`.
+impl AppState {
     pub(crate) async fn clear_admin_provider_pool_cooldown(&self, provider_id: &str, key_id: &str) {
         crate::handlers::admin::provider::pool::runtime::clear_admin_provider_pool_cooldown(
-            self,
+            &AdminAppState::new(self),
             provider_id,
             key_id,
         )
@@ -43,7 +45,7 @@ impl<'a> AdminAppState<'a> {
 
     pub(crate) async fn reset_admin_provider_pool_cost(&self, provider_id: &str, key_id: &str) {
         crate::handlers::admin::provider::pool::runtime::reset_admin_provider_pool_cost(
-            self,
+            &AdminAppState::new(self),
             provider_id,
             key_id,
         )
@@ -56,18 +58,11 @@ impl<'a> AdminAppState<'a> {
         task_id: &str,
     ) -> Result<crate::LocalProviderDeleteTaskState, GatewayError> {
         crate::handlers::admin::provider::delete_task::run_admin_provider_delete_task(
-            self,
+            &AdminAppState::new(self),
             provider_id,
             task_id,
         )
         .await
-    }
-
-    pub(crate) fn get_provider_delete_task(
-        &self,
-        task_id: &str,
-    ) -> Option<crate::LocalProviderDeleteTaskState> {
-        self.app.get_provider_delete_task(task_id)
     }
 
     pub(crate) fn get_admin_pool_batch_delete_task_for_provider(
@@ -195,8 +190,7 @@ impl<'a> AdminAppState<'a> {
         let mut known_api_keys = existing_keys
             .iter()
             .filter_map(|key| {
-                self.app()
-                    .decrypt_provider_catalog_key_api_key(key)
+                self.decrypt_provider_catalog_key_api_key(key)
                     .ok()
                     .flatten()
             })
@@ -296,8 +290,7 @@ impl<'a> AdminAppState<'a> {
 
             let key_id = uuid::Uuid::new_v4().to_string();
             let Ok(encrypted_api_key) =
-                self.app()
-                    .seal_provider_catalog_key_api_key(&provider.id, &key_id, api_key)
+                self.seal_provider_catalog_key_api_key(&provider.id, &key_id, api_key)
             else {
                 errors.push(json!({
                     "index": index,
@@ -445,13 +438,12 @@ impl<'a> AdminAppState<'a> {
             .map(|key| key.id.clone())
             .collect::<std::collections::BTreeSet<_>>();
 
-        if self.app().data.has_pool_score_reader() {
+        if self.data.has_pool_score_reader() {
             let scope = provider_key_pool_score_scope();
             let page_size = 10_000usize;
             let mut offset = 0usize;
             loop {
                 let scores = self
-                    .app()
                     .data
                     .list_pool_member_scores(&ListPoolMemberScoresQuery {
                         pool_kind: POOL_KIND_PROVIDER_KEY_POOL.to_string(),
@@ -760,7 +752,7 @@ impl<'a> AdminAppState<'a> {
             let typed_patch = AdminProviderKeyUpdatePatch::from_object(patch.clone())
                 .expect("validated batch patch should remain parseable");
             let updated = match build_admin_update_provider_key_record_with_existing_keys(
-                self,
+                &AdminAppState::new(self),
                 &provider,
                 existing,
                 &existing_keys,
@@ -836,7 +828,7 @@ impl<'a> AdminAppState<'a> {
             let score_ensure_budget =
                 (pool_config.score_fallback_scan_limit as usize).clamp(1, 50_000);
             if ensure_provider_key_pool_scores_for_keys(
-                self.as_ref(),
+                self,
                 &provider,
                 &pool_config,
                 &endpoints,
@@ -860,9 +852,7 @@ impl<'a> AdminAppState<'a> {
             serde_json::Value::Null
         } else {
             let requested = model_fetch_key_ids.len();
-            match perform_model_fetch_for_keys(self.as_ref(), &provider.id, &model_fetch_key_ids)
-                .await
-            {
+            match perform_model_fetch_for_keys(self, &provider.id, &model_fetch_key_ids).await {
                 Ok(summary) => json!({
                     "requested": requested,
                     "attempted": summary.attempted,

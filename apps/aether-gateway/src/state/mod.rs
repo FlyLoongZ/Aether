@@ -25,11 +25,15 @@ mod types;
 pub(crate) use self::admin_types::{
     AdminBillingCollectorRecord, AdminBillingCollectorWriteInput, AdminBillingMutationOutcome,
     AdminBillingPresetApplyResult, AdminBillingRuleRecord, AdminBillingRuleWriteInput,
-    AdminPaymentCallbackRecord, AdminSecurityBlacklistEntry, AdminWalletPaymentOrderRecord,
-    AdminWalletRefundRecord, AdminWalletTransactionRecord, BillingPlanRecord,
-    BillingPlanWriteInput, PaymentGatewayConfigCasWriteInput, PaymentGatewayConfigRecord,
-    PaymentGatewaySecretCasUpdate, UserDailyQuotaAvailabilityRecord, UserPlanEntitlementRecord,
+    AdminSecurityBlacklistEntry, AdminWalletPaymentOrderRecord, AdminWalletRefundRecord,
+    AdminWalletTransactionRecord, BillingPlanRecord, BillingPlanWriteInput,
+    PaymentGatewayConfigRecord, PaymentGatewaySecretCasUpdate, UserDailyQuotaAvailabilityRecord,
+    UserPlanEntitlementRecord,
 };
+
+#[cfg(test)]
+pub(crate) use aether_data_contracts::repository::wallet::AdminPaymentCallbackRecord;
+
 pub use self::app::AppState;
 pub(crate) use self::app::{
     upstream_target_gate_auto_limit, upstream_target_gate_limit_from_env,

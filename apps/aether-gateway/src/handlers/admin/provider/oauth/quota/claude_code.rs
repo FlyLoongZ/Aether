@@ -4,7 +4,8 @@ use super::shared::{
     oauth_refresh_auto_removed_result, persist_provider_quota_refresh_state,
     quota_key_auto_removed, quota_refresh_success_invalid_state, ProviderQuotaExecutionOutcome,
 };
-use crate::handlers::admin::request::{AdminAppState, AdminGatewayProviderTransportSnapshot};
+use crate::admin_api::AdminAppState;
+use crate::handlers::admin::request::AdminGatewayProviderTransportSnapshot;
 use crate::GatewayError;
 use aether_admin::provider::quota::parse_claude_code_oauth_usage_response;
 use aether_admin::provider::redaction::admin_provider_metadata_bucket_safe_json;

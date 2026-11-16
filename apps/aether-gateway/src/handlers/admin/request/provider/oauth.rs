@@ -7,6 +7,7 @@ use crate::provider_oauth::{
     StoredAdminProviderOAuthDeviceSession, StoredAdminProviderOAuthState,
     PROVIDER_OAUTH_BATCH_TASK_TTL_SECS, PROVIDER_OAUTH_STATE_TTL_SECS,
 };
+use crate::AppState;
 use aether_contracts::{ProxySnapshot, EXECUTION_REQUEST_FOLLOW_REDIRECTS_HEADER};
 use axum::http;
 use serde_json::{json, Value};
@@ -190,41 +191,8 @@ fn validate_admin_provider_oauth_state(
     Ok(())
 }
 
-impl<'a> AdminAppState<'a> {
-    pub(crate) async fn update_provider_catalog_key_oauth_runtime_state(
-        &self,
-        key_id: &str,
-        oauth_invalid_at: Option<chrono::DateTime<chrono::Utc>>,
-        oauth_invalid_reason: Option<&str>,
-        updated_at: Option<chrono::DateTime<chrono::Utc>>,
-    ) -> Result<bool, GatewayError> {
-        self.app
-            .update_provider_catalog_key_oauth_runtime_state(
-                key_id,
-                oauth_invalid_at,
-                oauth_invalid_reason,
-                updated_at,
-            )
-            .await
-    }
-
-    pub(crate) async fn clear_provider_catalog_key_oauth_invalid_marker(
-        &self,
-        key_id: &str,
-    ) -> Result<bool, GatewayError> {
-        self.app()
-            .clear_provider_catalog_key_oauth_invalid_marker(key_id)
-            .await
-    }
-
-    pub(crate) async fn force_local_oauth_refresh_entry(
-        &self,
-        transport: &AdminGatewayProviderTransportSnapshot,
-    ) -> Result<Option<crate::provider_transport::CachedOAuthEntry>, AdminLocalOAuthRefreshError>
-    {
-        self.app().force_local_oauth_refresh_entry(transport).await
-    }
-
+/// Admin-handler methods `Deref` puts within reach of `AdminAppState<'_>`.
+impl AppState {
     pub(crate) async fn save_provider_oauth_state(
         &self,
         key_id: &str,
@@ -255,16 +223,13 @@ impl<'a> AdminAppState<'a> {
         let value = serde_json::to_string(&record)
             .map_err(|err| GatewayError::Internal(err.to_string()))?;
         let purpose = admin_provider_oauth_state_secret_purpose(&nonce);
-        let sealed =
-            crate::handlers::shared::seal_runtime_secret_payload(self.as_ref(), &purpose, &value)
-                .ok_or_else(|| {
-                GatewayError::Internal("provider OAuth state encryption unavailable".to_string())
-            })?;
-        self.as_ref()
-            .runtime_kv_setex(&key, &sealed, PROVIDER_OAUTH_STATE_TTL_SECS)
+        let sealed = crate::handlers::shared::seal_runtime_secret_payload(self, &purpose, &value)
+            .ok_or_else(|| {
+            GatewayError::Internal("provider OAuth state encryption unavailable".to_string())
+        })?;
+        self.runtime_kv_setex(&key, &sealed, PROVIDER_OAUTH_STATE_TTL_SECS)
             .await?;
-        self.as_ref()
-            .save_provider_oauth_state_for_tests(&key, &value);
+        self.save_provider_oauth_state_for_tests(&key, &value);
         Ok(nonce)
     }
 
@@ -273,8 +238,8 @@ impl<'a> AdminAppState<'a> {
         nonce: &str,
     ) -> Result<Option<StoredAdminProviderOAuthState>, GatewayError> {
         let key = provider_oauth_state_storage_key(nonce);
-        let raw = self.as_ref().runtime_kv_getdel(&key).await?;
-        raw.map(|value| decode_admin_provider_oauth_state(self, nonce, &value))
+        let raw = self.runtime_kv_getdel(&key).await?;
+        raw.map(|value| decode_admin_provider_oauth_state(&AdminAppState::new(self), nonce, &value))
             .transpose()
     }
 
@@ -283,8 +248,8 @@ impl<'a> AdminAppState<'a> {
         nonce: &str,
     ) -> Result<Option<StoredAdminProviderOAuthState>, GatewayError> {
         let key = provider_oauth_state_storage_key(nonce);
-        let raw = self.as_ref().runtime_kv_get(&key).await?;
-        raw.map(|value| decode_admin_provider_oauth_state(self, nonce, &value))
+        let raw = self.runtime_kv_get(&key).await?;
+        raw.map(|value| decode_admin_provider_oauth_state(&AdminAppState::new(self), nonce, &value))
             .transpose()
     }
 
@@ -297,7 +262,7 @@ impl<'a> AdminAppState<'a> {
         proxy: Option<ProxySnapshot>,
     ) -> Result<serde_json::Value, crate::ApiError> {
         crate::handlers::admin::provider::oauth::state::exchange_admin_provider_oauth_code(
-            self,
+            &AdminAppState::new(self),
             template,
             code,
             state_nonce,
@@ -314,7 +279,7 @@ impl<'a> AdminAppState<'a> {
         proxy: Option<ProxySnapshot>,
     ) -> Result<serde_json::Value, crate::ApiError> {
         crate::handlers::admin::provider::oauth::state::exchange_admin_provider_oauth_refresh_token(
-            self,
+            &AdminAppState::new(self),
             template,
             refresh_token,
             proxy,
@@ -347,20 +312,17 @@ impl<'a> AdminAppState<'a> {
         let serialized = serde_json::to_string(task_state)
             .map_err(|err| GatewayError::Internal(err.to_string()))?;
         let purpose = provider_oauth_batch_task_secret_purpose(task_id);
-        let sealed = crate::handlers::shared::seal_runtime_secret_payload(
-            self.as_ref(),
-            &purpose,
-            &serialized,
-        )
-        .ok_or_else(|| {
-            GatewayError::Internal("provider OAuth batch task encryption unavailable".to_string())
-        })?;
+        let sealed =
+            crate::handlers::shared::seal_runtime_secret_payload(self, &purpose, &serialized)
+                .ok_or_else(|| {
+                    GatewayError::Internal(
+                        "provider OAuth batch task encryption unavailable".to_string(),
+                    )
+                })?;
 
-        self.as_ref()
-            .runtime_kv_setex(&key, &sealed, PROVIDER_OAUTH_BATCH_TASK_TTL_SECS)
+        self.runtime_kv_setex(&key, &sealed, PROVIDER_OAUTH_BATCH_TASK_TTL_SECS)
             .await?;
-        self.as_ref()
-            .save_provider_oauth_batch_task_for_tests(&key, &serialized);
+        self.save_provider_oauth_batch_task_for_tests(&key, &serialized);
         Ok(())
     }
 
@@ -376,11 +338,12 @@ impl<'a> AdminAppState<'a> {
             return Ok(None);
         }
         let key = provider_oauth_batch_task_storage_key(task_id);
-        let raw = self.as_ref().runtime_kv_get(&key).await?;
+        let raw = self.runtime_kv_get(&key).await?;
         let Some(raw) = raw else {
             return Ok(None);
         };
-        let parsed = decode_admin_provider_oauth_batch_task(self, task_id, &raw)?;
+        let parsed =
+            decode_admin_provider_oauth_batch_task(&AdminAppState::new(self), task_id, &raw)?;
         let Some(state) = parsed.as_object() else {
             unreachable!("validated provider OAuth batch task must be an object");
         };
@@ -419,16 +382,14 @@ impl<'a> AdminAppState<'a> {
             )
         })?;
         let purpose = provider_oauth_device_session_secret_purpose(session_id);
-        let sealed =
-            crate::handlers::shared::seal_runtime_secret_payload(self.as_ref(), &purpose, &value)
-                .ok_or_else(|| {
-                build_internal_control_error_response(
-                    http::StatusCode::SERVICE_UNAVAILABLE,
-                    "provider oauth session encryption unavailable",
-                )
-            })?;
-        self.as_ref()
-            .runtime_kv_setex(&key, &sealed, ttl_seconds)
+        let sealed = crate::handlers::shared::seal_runtime_secret_payload(self, &purpose, &value)
+            .ok_or_else(|| {
+            build_internal_control_error_response(
+                http::StatusCode::SERVICE_UNAVAILABLE,
+                "provider oauth session encryption unavailable",
+            )
+        })?;
+        self.runtime_kv_setex(&key, &sealed, ttl_seconds)
             .await
             .map_err(|_| {
                 build_internal_control_error_response(
@@ -436,8 +397,7 @@ impl<'a> AdminAppState<'a> {
                     "provider oauth redis unavailable",
                 )
             })?;
-        self.as_ref()
-            .save_provider_oauth_device_session_for_tests(&key, &value);
+        self.save_provider_oauth_device_session_for_tests(&key, &value);
         Ok(())
     }
 
@@ -451,9 +411,15 @@ impl<'a> AdminAppState<'a> {
             return Err(invalid_admin_provider_oauth_device_session_error());
         }
         let key = provider_oauth_device_session_storage_key(session_id);
-        let raw = self.as_ref().runtime_kv_get(&key).await?;
-        raw.map(|value| decode_admin_provider_oauth_device_session(self, session_id, &value))
-            .transpose()
+        let raw = self.runtime_kv_get(&key).await?;
+        raw.map(|value| {
+            decode_admin_provider_oauth_device_session(
+                &AdminAppState::new(self),
+                session_id,
+                &value,
+            )
+        })
+        .transpose()
     }
 
     pub(crate) async fn register_admin_kiro_device_oidc_client(
@@ -464,7 +430,7 @@ impl<'a> AdminAppState<'a> {
     ) -> Result<serde_json::Value, crate::ApiError> {
         let region = aether_provider_transport::kiro::normalize_kiro_region(region);
         let payload = post_kiro_device_oidc_json(
-            self,
+            &AdminAppState::new(self),
             "kiro_device_register",
             format!("https://oidc.{region}.amazonaws.com/client/register"),
             json!({
@@ -511,7 +477,7 @@ impl<'a> AdminAppState<'a> {
     ) -> Result<serde_json::Value, crate::ApiError> {
         let region = aether_provider_transport::kiro::normalize_kiro_region(region);
         let payload = post_kiro_device_oidc_json(
-            self,
+            &AdminAppState::new(self),
             "kiro_device_authorize",
             format!("https://oidc.{region}.amazonaws.com/device_authorization"),
             json!({
@@ -547,7 +513,7 @@ impl<'a> AdminAppState<'a> {
     ) -> Result<serde_json::Value, crate::ApiError> {
         let region = aether_provider_transport::kiro::normalize_kiro_region(region);
         post_kiro_device_oidc_json(
-            self,
+            &AdminAppState::new(self),
             "kiro_device_poll",
             format!("https://oidc.{region}.amazonaws.com/token"),
             json!({
@@ -584,7 +550,7 @@ impl<'a> AdminAppState<'a> {
         String,
     > {
         crate::admin_api::find_duplicate_provider_oauth_key(
-            self,
+            &AdminAppState::new(self),
             provider_id,
             auth_config,
             exclude_key_id,
@@ -607,7 +573,7 @@ impl<'a> AdminAppState<'a> {
         GatewayError,
     > {
         crate::admin_api::create_provider_oauth_catalog_key(
-            self,
+            &AdminAppState::new(self),
             provider_id,
             provider_type,
             name,
@@ -634,7 +600,7 @@ impl<'a> AdminAppState<'a> {
         GatewayError,
     > {
         crate::admin_api::update_existing_provider_oauth_catalog_key(
-            self,
+            &AdminAppState::new(self),
             existing_key,
             provider_type,
             access_token,
@@ -653,7 +619,7 @@ impl<'a> AdminAppState<'a> {
         proxy_override: Option<&ProxySnapshot>,
     ) -> Result<(bool, Option<String>), GatewayError> {
         crate::admin_api::refresh_provider_oauth_account_state_after_update(
-            self,
+            &AdminAppState::new(self),
             provider,
             key_id,
             proxy_override,
@@ -755,7 +721,8 @@ fn kiro_device_oidc_error_code(payload: &Value) -> &'static str {
     }
 }
 
-impl<'a> AdminAppState<'a> {
+/// Admin-handler methods `Deref` puts within reach of `AdminAppState<'_>`.
+impl AppState {
     pub(crate) async fn execute_admin_provider_oauth_http_request(
         &self,
         request_id: &str,
@@ -783,7 +750,7 @@ impl<'a> AdminAppState<'a> {
             transport_profile: None,
         };
         let response = aether_oauth::network::OAuthHttpExecutor::execute(
-            &crate::oauth::GatewayOAuthHttpExecutor::new(*self),
+            &crate::oauth::GatewayOAuthHttpExecutor::new(AdminAppState::new(self)),
             request,
         )
         .await

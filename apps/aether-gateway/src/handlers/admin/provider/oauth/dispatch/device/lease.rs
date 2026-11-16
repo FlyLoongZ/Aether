@@ -1,4 +1,4 @@
-use crate::handlers::admin::request::AdminAppState;
+use crate::admin_api::AdminAppState;
 use aether_runtime_state::{RuntimeLockLease, RuntimeState};
 use sha2::{Digest, Sha256};
 use std::future::Future;

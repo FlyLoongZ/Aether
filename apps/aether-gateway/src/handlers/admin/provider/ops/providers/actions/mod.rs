@@ -11,7 +11,7 @@ use super::support::ADMIN_PROVIDER_OPS_ACTION_RUST_ONLY_MESSAGE;
 use super::verify::{
     admin_provider_ops_anyrouter_acw_cookie, admin_provider_ops_resolve_proxy_snapshot,
 };
-use crate::handlers::admin::request::AdminAppState;
+use crate::admin_api::AdminAppState;
 use aether_admin::provider::ops::{
     build_headers, get_architecture, normalize_architecture_id, resolve_action_config,
 };

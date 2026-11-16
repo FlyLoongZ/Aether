@@ -1,6 +1,7 @@
 use super::extractors::admin_endpoint_id;
 use super::support::build_admin_endpoints_data_unavailable_response;
-use crate::handlers::admin::request::{AdminAppState, AdminRequestContext};
+use crate::admin_api::AdminAppState;
+use crate::admin_api::AdminRequestContext;
 use crate::handlers::admin::shared::{
     attach_admin_audit_response, mark_sensitive_admin_response_no_store,
 };

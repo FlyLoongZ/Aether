@@ -1,99 +1,8 @@
-use super::AdminAppState;
+use crate::AppState;
 use crate::GatewayError;
 
-impl<'a> AdminAppState<'a> {
-    pub(crate) async fn list_background_task_runs(
-        &self,
-        query: &aether_data_contracts::repository::background_tasks::BackgroundTaskListQuery,
-    ) -> Result<
-        aether_data_contracts::repository::background_tasks::StoredBackgroundTaskRunPage,
-        GatewayError,
-    > {
-        self.app.list_background_task_runs(query).await
-    }
-
-    pub(crate) async fn find_background_task_run(
-        &self,
-        run_id: &str,
-    ) -> Result<
-        Option<aether_data_contracts::repository::background_tasks::StoredBackgroundTaskRun>,
-        GatewayError,
-    > {
-        self.app.find_background_task_run(run_id).await
-    }
-
-    pub(crate) async fn list_background_task_events(
-        &self,
-        run_id: &str,
-        offset: usize,
-        limit: usize,
-    ) -> Result<
-        Vec<aether_data_contracts::repository::background_tasks::StoredBackgroundTaskEvent>,
-        GatewayError,
-    > {
-        self.app
-            .list_background_task_events(run_id, offset, limit)
-            .await
-    }
-
-    pub(crate) async fn summarize_background_task_runs(
-        &self,
-    ) -> Result<
-        aether_data_contracts::repository::background_tasks::BackgroundTaskSummary,
-        GatewayError,
-    > {
-        self.app.summarize_background_task_runs().await
-    }
-
-    pub(crate) async fn request_cancel_background_task_run(
-        &self,
-        run_id: &str,
-        updated_at: u64,
-    ) -> Result<bool, GatewayError> {
-        self.app
-            .request_cancel_background_task_run(run_id, updated_at)
-            .await
-    }
-
-    pub(crate) async fn list_gemini_file_mappings(
-        &self,
-        query: &aether_data_contracts::repository::gemini_file_mappings::GeminiFileMappingListQuery,
-    ) -> Result<
-        aether_data_contracts::repository::gemini_file_mappings::StoredGeminiFileMappingListPage,
-        GatewayError,
-    > {
-        self.app.list_gemini_file_mappings(query).await
-    }
-
-    pub(crate) async fn summarize_gemini_file_mappings(
-        &self,
-        now_unix_secs: u64,
-    ) -> Result<
-        aether_data_contracts::repository::gemini_file_mappings::GeminiFileMappingStats,
-        GatewayError,
-    > {
-        self.app.summarize_gemini_file_mappings(now_unix_secs).await
-    }
-
-    pub(crate) async fn delete_gemini_file_mapping_by_id(
-        &self,
-        mapping_id: &str,
-    ) -> Result<
-        Option<aether_data_contracts::repository::gemini_file_mappings::StoredGeminiFileMapping>,
-        GatewayError,
-    > {
-        self.app.delete_gemini_file_mapping_by_id(mapping_id).await
-    }
-
-    pub(crate) async fn delete_expired_gemini_file_mappings(
-        &self,
-        now_unix_secs: u64,
-    ) -> Result<usize, GatewayError> {
-        self.app
-            .delete_expired_gemini_file_mappings(now_unix_secs)
-            .await
-    }
-
+/// Admin-handler methods `Deref` puts within reach of `AdminAppState<'_>`.
+impl AppState {
     pub(crate) async fn store_local_gemini_file_mapping(
         &self,
         file_name: &str,
@@ -103,7 +12,7 @@ impl<'a> AdminAppState<'a> {
         mime_type: Option<&str>,
     ) -> Result<(), GatewayError> {
         crate::orchestration::store_local_gemini_file_mapping(
-            self.app,
+            self,
             file_name,
             key_id,
             user_id,

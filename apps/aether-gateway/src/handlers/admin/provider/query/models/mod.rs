@@ -8,11 +8,11 @@ use super::response::{
     ADMIN_PROVIDER_QUERY_PROVIDER_ID_REQUIRED_DETAIL,
     ADMIN_PROVIDER_QUERY_PROVIDER_NOT_FOUND_DETAIL,
 };
+use crate::admin_api::AdminAppState;
 use crate::clock::current_unix_secs;
 use crate::handlers::admin::provider::shared::model_test_capabilities::{
     admin_provider_model_supports_image_generation, admin_provider_model_test_capabilities_payload,
 };
-use crate::handlers::admin::request::AdminAppState;
 use crate::model_fetch::{safe_model_fetch_error, ModelFetchRuntimeState};
 use crate::{AppState, GatewayError};
 use aether_data_contracts::repository::provider_catalog::{

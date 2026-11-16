@@ -1,7 +1,7 @@
 use super::super::super::shared::json_string_list;
 use super::super::payloads::timestamp_or_now;
 use super::helpers::{admin_global_models_now, build_admin_global_model_price_range};
-use crate::handlers::admin::request::AdminAppState;
+use crate::admin_api::AdminAppState;
 use aether_data_contracts::repository::global_models::{
     AdminGlobalModelListQuery, StoredAdminGlobalModel,
 };

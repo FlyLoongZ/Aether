@@ -9,6 +9,7 @@ description = "Shared OAuth abstractions for Aether identity and provider accoun
 [dependencies]
 aether-contracts.workspace = true
 aether-data-contracts.workspace = true
+aether-http.workspace = true
 async-trait.workspace = true
 base64.workspace = true
 chrono.workspace = true

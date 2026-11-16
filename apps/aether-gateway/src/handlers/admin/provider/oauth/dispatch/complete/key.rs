@@ -17,8 +17,9 @@ use super::shared::{
     admin_provider_oauth_state_matches_principal, parse_admin_provider_oauth_complete_callback,
     parse_admin_provider_oauth_complete_request_body,
 };
+use crate::admin_api::AdminAppState;
+use crate::admin_api::AdminRequestContext;
 use crate::handlers::admin::provider::shared::paths::admin_provider_oauth_complete_key_id;
-use crate::handlers::admin::request::{AdminAppState, AdminRequestContext};
 use crate::handlers::shared::sync_provider_key_oauth_status_snapshot;
 use crate::provider_key_auth::provider_key_is_oauth_managed;
 use chrono::{DateTime, Utc};

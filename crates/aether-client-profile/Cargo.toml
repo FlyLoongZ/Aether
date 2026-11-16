@@ -1,0 +1,25 @@
+[package]
+name = "aether-client-profile"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "CLI client profile publication: official release verification, caching, and per-node sync"
+publish = false
+
+[dependencies]
+aether-ai-formats.workspace = true
+aether-provider-transport.workspace = true
+aether-runtime.workspace = true
+aether-runtime-state.workspace = true
+aether-task-runtime.workspace = true
+chrono.workspace = true
+futures-util.workspace = true
+reqwest.workspace = true
+semver.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+uuid.workspace = true

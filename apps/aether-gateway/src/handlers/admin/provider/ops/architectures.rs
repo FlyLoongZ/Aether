@@ -1,7 +1,7 @@
+use crate::admin_api::AdminRequestContext;
 use crate::handlers::admin::provider::shared::paths::{
     admin_provider_ops_architecture_id_from_path, is_admin_provider_ops_architectures_root,
 };
-use crate::handlers::admin::request::AdminRequestContext;
 use crate::GatewayError;
 use aether_admin::provider::ops::{get_architecture, list_architectures};
 use axum::{

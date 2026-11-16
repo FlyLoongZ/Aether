@@ -2,6 +2,11 @@
 members = [
     "crates/aether-ai/formats",
     "crates/aether-admin",
+    "crates/aether-admin-api",
+    "crates/aether-admin-billing",
+    "crates/aether-admin-observability",
+    "crates/aether-admin-users",
+    "crates/aether-admin-system",
     "crates/aether-ai/serving",
     "crates/aether-pool-core",
     "crates/aether-provider/pool",
@@ -19,7 +24,10 @@ members = [
     "crates/aether-data/runtime",
     "crates/aether-model-fetch",
     "crates/aether-oauth",
+    "crates/aether-client-profile",
+    "crates/aether-notification",
     "crates/aether-privacy",
+    "crates/aether-system-config",
     "crates/aether-provider/transport",
     "crates/aether-scheduler-core",
     "crates/aether-runtime/state",
@@ -31,6 +39,7 @@ members = [
     "crates/aether-gateway/cache",
     "crates/aether-gateway/workers",
     "crates/aether-gateway-data",
+    "crates/aether-gateway-handler-support",
     "crates/aether-testing/loadtools",
     "crates/aether-testing/integration",
     "crates/aether-testing/support",
@@ -52,6 +61,11 @@ repository = "https://github.com/fawney19/Aether.git"
 
 [workspace.dependencies]
 aether-admin = { path = "crates/aether-admin" }
+aether-admin-api = { path = "crates/aether-admin-api" }
+aether-admin-billing = { path = "crates/aether-admin-billing" }
+aether-admin-observability = { path = "crates/aether-admin-observability" }
+aether-admin-users = { path = "crates/aether-admin-users" }
+aether-admin-system = { path = "crates/aether-admin-system" }
 aether-ai-formats = { path = "crates/aether-ai/formats" }
 aether-ai-serving = { path = "crates/aether-ai/serving" }
 aether-pool-core = { path = "crates/aether-pool-core" }
@@ -70,7 +84,10 @@ aether-contracts = { path = "crates/aether-contracts" }
 aether-data = { path = "crates/aether-data/runtime" }
 aether-model-fetch = { path = "crates/aether-model-fetch" }
 aether-oauth = { path = "crates/aether-oauth" }
+aether-client-profile = { path = "crates/aether-client-profile" }
+aether-notification = { path = "crates/aether-notification" }
 aether-privacy = { path = "crates/aether-privacy" }
+aether-system-config = { path = "crates/aether-system-config" }
 aether-provider-transport = { path = "crates/aether-provider/transport" }
 aether-scheduler-core = { path = "crates/aether-scheduler-core" }
 aether-runtime-state = { path = "crates/aether-runtime/state" }
@@ -82,6 +99,7 @@ aether-gateway-cache = { path = "crates/aether-gateway/cache" }
 aether-gateway-execution = { path = "crates/aether-gateway/execution" }
 aether-gateway-workers = { path = "crates/aether-gateway/workers" }
 aether-gateway-data = { path = "crates/aether-gateway-data" }
+aether-gateway-handler-support = { path = "crates/aether-gateway-handler-support" }
 aether-loadtools = { path = "crates/aether-testing/loadtools" }
 aether-test-support = { path = "crates/aether-testing/support" }
 aether-usage-runtime = { path = "crates/aether-usage/runtime" }

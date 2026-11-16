@@ -5,7 +5,8 @@ use super::oauth_config::{
     build_admin_oauth_supported_types_payload, build_admin_oauth_upsert_record,
     validate_admin_oauth_url_override, AdminOAuthProviderUpsertRequest,
 };
-use crate::handlers::admin::request::{AdminAppState, AdminRequestContext};
+use crate::admin_api::AdminAppState;
+use crate::admin_api::AdminRequestContext;
 use crate::handlers::admin::shared::{attach_admin_audit_response, build_proxy_error_response};
 use crate::GatewayError;
 use axum::{

@@ -1,3 +1,4 @@
+use crate::admin_api::AdminAppState;
 use crate::handlers::admin::provider::{
     shared::paths::{
         admin_provider_id_for_provider_strategy_billing,
@@ -17,9 +18,9 @@ use crate::handlers::admin::provider::{
         },
     },
 };
-use crate::handlers::admin::request::AdminAppState;
 use crate::handlers::admin::shared::query_param_value;
 use crate::handlers::admin::AdminRequestContext;
+use crate::AppState;
 use crate::GatewayError;
 use axum::{
     body::{Body, Bytes},
@@ -29,7 +30,8 @@ use axum::{
 };
 use serde_json::json;
 
-impl<'a> AdminAppState<'a> {
+/// Admin-handler methods `Deref` puts within reach of `AdminAppState<'_>`.
+impl AppState {
     pub(crate) async fn maybe_build_admin_provider_strategy_route_response(
         &self,
         request_context: &AdminRequestContext<'_>,
@@ -89,7 +91,12 @@ impl<'a> AdminAppState<'a> {
                 };
 
             return Ok(Some(
-                build_provider_strategy_update_billing_response(self, provider_id, payload).await?,
+                build_provider_strategy_update_billing_response(
+                    &AdminAppState::new(self),
+                    provider_id,
+                    payload,
+                )
+                .await?,
             ));
         }
 
@@ -114,7 +121,12 @@ impl<'a> AdminAppState<'a> {
                 .unwrap_or(24);
 
             return Ok(Some(
-                build_provider_strategy_stats_response(self, provider_id, hours).await?,
+                build_provider_strategy_stats_response(
+                    &AdminAppState::new(self),
+                    provider_id,
+                    hours,
+                )
+                .await?,
             ));
         }
 
@@ -135,7 +147,11 @@ impl<'a> AdminAppState<'a> {
             };
 
             return Ok(Some(
-                build_provider_strategy_reset_quota_response(self, provider_id).await?,
+                build_provider_strategy_reset_quota_response(
+                    &AdminAppState::new(self),
+                    provider_id,
+                )
+                .await?,
             ));
         }
 

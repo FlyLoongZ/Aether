@@ -23,10 +23,10 @@ use super::token_import::{
     provider_oauth_import_authorization_bearer_token_from_object,
     provider_type_supports_access_token_import, validate_claude_access_token_import,
 };
+use crate::admin_api::AdminAppState;
+use crate::admin_api::AdminRequestContext;
 use crate::handlers::admin::provider::shared::paths::admin_provider_oauth_import_provider_id;
-use crate::handlers::admin::request::{
-    AdminAppState, AdminProviderOAuthTemplate, AdminRequestContext,
-};
+use crate::handlers::admin::request::AdminProviderOAuthTemplate;
 use crate::GatewayError;
 use aether_contracts::ProxySnapshot;
 use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogKey;

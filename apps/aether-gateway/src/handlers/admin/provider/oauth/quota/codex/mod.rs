@@ -26,7 +26,8 @@ use super::shared::{
     should_auto_remove_oauth_invalid_key, CodexAccountResetCompleteResult,
     CodexAccountResetReserveResult, CodexAccountResetTerminal, ProviderQuotaExecutionOutcome,
 };
-use crate::handlers::admin::request::{AdminAppState, AdminGatewayProviderTransportSnapshot};
+use crate::admin_api::AdminAppState;
+use crate::handlers::admin::request::AdminGatewayProviderTransportSnapshot;
 use crate::provider_key_auth::provider_key_is_oauth_managed;
 use crate::state::ProviderTransportCredentialFence;
 use crate::GatewayError;

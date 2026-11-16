@@ -5,7 +5,7 @@ use super::super::balance_cache::{
     store_admin_provider_ops_balance_cache, AdminProviderOpsBalanceCacheLookup,
 };
 use super::super::config::admin_provider_ops_config_object;
-use crate::handlers::admin::request::AdminAppState;
+use crate::admin_api::AdminAppState;
 use crate::GatewayError;
 use axum::{
     body::{Body, Bytes},

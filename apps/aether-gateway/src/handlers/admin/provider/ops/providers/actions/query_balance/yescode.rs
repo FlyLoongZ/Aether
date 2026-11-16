@@ -4,7 +4,7 @@ use super::super::super::verify::{
 use super::super::responses::{
     admin_provider_ops_action_error, admin_provider_ops_action_response,
 };
-use crate::handlers::admin::request::AdminAppState;
+use crate::admin_api::AdminAppState;
 use crate::handlers::shared::{
     canonicalize_provider_ops_base_url, resolve_provider_ops_same_origin_url,
 };

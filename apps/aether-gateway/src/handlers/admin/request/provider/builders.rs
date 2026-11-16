@@ -1,4 +1,5 @@
 use super::*;
+use crate::AppState;
 
 fn validate_admin_endpoint_stream_policy(
     api_format: &str,
@@ -21,11 +22,12 @@ fn validate_admin_endpoint_stream_policy(
     Ok(())
 }
 
-impl<'a> AdminAppState<'a> {
+/// Admin-handler methods `Deref` puts within reach of `AdminAppState<'_>`.
+impl AppState {
     pub(crate) async fn build_admin_keys_grouped_by_format_payload(
         &self,
     ) -> Option<serde_json::Value> {
-        crate::handlers::public::build_admin_keys_grouped_by_format_payload(self.app).await
+        crate::handlers::public::build_admin_keys_grouped_by_format_payload(self).await
     }
 
     pub(crate) async fn build_admin_create_provider_key_record(
@@ -35,7 +37,9 @@ impl<'a> AdminAppState<'a> {
     ) -> Result<aether_data_contracts::repository::provider_catalog::StoredProviderCatalogKey, String>
     {
         crate::handlers::admin::provider::write::keys::build_admin_create_provider_key_record(
-            self, provider, payload,
+            &AdminAppState::new(self),
+            provider,
+            payload,
         )
         .await
     }
@@ -48,7 +52,10 @@ impl<'a> AdminAppState<'a> {
     ) -> Result<aether_data_contracts::repository::provider_catalog::StoredProviderCatalogKey, String>
     {
         crate::handlers::admin::provider::write::keys::build_admin_update_provider_key_record(
-            self, provider, existing, patch,
+            &AdminAppState::new(self),
+            provider,
+            existing,
+            patch,
         )
         .await
     }
@@ -61,7 +68,7 @@ impl<'a> AdminAppState<'a> {
         now_unix_secs: u64,
     ) -> serde_json::Value {
         crate::handlers::admin::shared::build_admin_provider_key_response(
-            self.app,
+            self,
             key,
             provider_type,
             api_formats,
@@ -75,7 +82,7 @@ impl<'a> AdminAppState<'a> {
         provider_type: &str,
     ) -> String {
         crate::handlers::admin::shared::masked_catalog_api_key_for_provider(
-            self.app,
+            self,
             key,
             provider_type,
         )
@@ -88,7 +95,7 @@ impl<'a> AdminAppState<'a> {
         limit: usize,
     ) -> Option<serde_json::Value> {
         crate::handlers::admin::provider::write::keys::build_admin_provider_keys_payload(
-            self,
+            &AdminAppState::new(self),
             provider_id,
             skip,
             limit,
@@ -103,7 +110,7 @@ impl<'a> AdminAppState<'a> {
         page_size: usize,
     ) -> Option<serde_json::Value> {
         crate::handlers::admin::provider::write::keys::build_admin_provider_keys_page_payload(
-            self,
+            &AdminAppState::new(self),
             provider_id,
             page,
             page_size,
@@ -115,15 +122,21 @@ impl<'a> AdminAppState<'a> {
         &self,
         key: &aether_data_contracts::repository::provider_catalog::StoredProviderCatalogKey,
     ) -> Result<serde_json::Value, String> {
-        crate::handlers::admin::provider::write::reveal::build_admin_reveal_key_payload(self, key)
+        crate::handlers::admin::provider::write::reveal::build_admin_reveal_key_payload(
+            &AdminAppState::new(self),
+            key,
+        )
     }
 
     pub(crate) async fn build_admin_export_key_payload(
         &self,
         key: &aether_data_contracts::repository::provider_catalog::StoredProviderCatalogKey,
     ) -> Result<serde_json::Value, String> {
-        crate::handlers::admin::provider::write::reveal::build_admin_export_key_payload(self, key)
-            .await
+        crate::handlers::admin::provider::write::reveal::build_admin_export_key_payload(
+            &AdminAppState::new(self),
+            key,
+        )
+        .await
     }
 
     pub(crate) async fn build_admin_providers_payload(
@@ -133,7 +146,10 @@ impl<'a> AdminAppState<'a> {
         is_active: Option<bool>,
     ) -> Option<serde_json::Value> {
         crate::handlers::admin::provider::summary::build_admin_providers_payload(
-            self, skip, limit, is_active,
+            &AdminAppState::new(self),
+            skip,
+            limit,
+            is_active,
         )
         .await
     }
@@ -143,7 +159,7 @@ impl<'a> AdminAppState<'a> {
         provider_id: &str,
     ) -> Result<Option<serde_json::Value>, GatewayError> {
         crate::handlers::admin::provider::summary::build_admin_provider_summary_payload(
-            self,
+            &AdminAppState::new(self),
             provider_id,
         )
         .await
@@ -160,7 +176,8 @@ impl<'a> AdminAppState<'a> {
         String,
     > {
         crate::handlers::admin::provider::write::provider::build_admin_create_provider_record(
-            self, payload,
+            &AdminAppState::new(self),
+            payload,
         )
         .await
     }
@@ -174,7 +191,9 @@ impl<'a> AdminAppState<'a> {
         String,
     > {
         crate::handlers::admin::provider::write::provider::build_admin_update_provider_record(
-            self, existing, patch,
+            &AdminAppState::new(self),
+            existing,
+            patch,
         )
         .await
     }
@@ -189,7 +208,13 @@ impl<'a> AdminAppState<'a> {
         model_id: &str,
     ) -> Option<serde_json::Value> {
         crate::handlers::admin::provider::summary::build_admin_providers_summary_payload(
-            self, page, page_size, search, status, api_format, model_id,
+            &AdminAppState::new(self),
+            page,
+            page_size,
+            search,
+            status,
+            api_format,
+            model_id,
         )
         .await
     }
@@ -201,7 +226,7 @@ impl<'a> AdminAppState<'a> {
         per_endpoint_limit: usize,
     ) -> Option<serde_json::Value> {
         crate::handlers::admin::provider::summary::build_admin_provider_health_monitor_payload(
-            self,
+            &AdminAppState::new(self),
             provider_id,
             lookback_hours,
             per_endpoint_limit,
@@ -214,7 +239,7 @@ impl<'a> AdminAppState<'a> {
         provider_id: &str,
     ) -> Option<serde_json::Value> {
         crate::handlers::admin::provider::delete_task::build_admin_provider_mapping_preview_payload(
-            self,
+            &AdminAppState::new(self),
             provider_id,
         )
         .await
@@ -225,7 +250,7 @@ impl<'a> AdminAppState<'a> {
         provider_id: &str,
     ) -> Option<serde_json::Value> {
         crate::handlers::admin::provider::pool::runtime::build_admin_provider_pool_status_payload(
-            self,
+            &AdminAppState::new(self),
             provider_id,
         )
         .await

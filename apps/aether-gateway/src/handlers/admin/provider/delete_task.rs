@@ -1,8 +1,8 @@
+use crate::admin_api::AdminAppState;
 use crate::handlers::admin::provider::shared::support::{
     put_admin_provider_delete_task, ADMIN_PROVIDER_MAPPING_PREVIEW_FETCH_LIMIT,
     ADMIN_PROVIDER_MAPPING_PREVIEW_MAX_KEYS, ADMIN_PROVIDER_MAPPING_PREVIEW_MAX_MODELS,
 };
-use crate::handlers::admin::request::AdminAppState;
 use crate::handlers::admin::shared::{json_string_list, parse_catalog_auth_config_json};
 use crate::handlers::public::matches_model_mapping_for_models;
 use crate::handlers::shared::masked_secret_display;
@@ -360,7 +360,7 @@ pub(crate) async fn build_admin_provider_mapping_preview_payload(
 #[cfg(test)]
 mod tests {
     use super::mapping_preview_masked_catalog_api_key;
-    use crate::handlers::admin::request::AdminAppState;
+    use crate::admin_api::AdminAppState;
     use crate::tests::DEV_FERNET_KEY;
     use crate::AppState;
     use aether_crypto::encrypt_python_fernet_plaintext;

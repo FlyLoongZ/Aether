@@ -11,6 +11,8 @@ use super::parse::{
 use super::progress::{
     AdminProviderOAuthBatchImportProgress, AdminProviderOAuthBatchProgressReporter,
 };
+use crate::admin_api::AdminAppState;
+use crate::admin_api::AdminRequestContext;
 use crate::handlers::admin::provider::oauth::duplicates::codex_agent_identity_account_lock_keys;
 use crate::handlers::admin::provider::oauth::errors::build_internal_control_error_response;
 use crate::handlers::admin::provider::oauth::state::{
@@ -21,7 +23,6 @@ use crate::handlers::admin::provider::shared::paths::{
     admin_provider_oauth_agent_identity_import_task_provider_id,
     admin_provider_oauth_batch_import_task_provider_id,
 };
-use crate::handlers::admin::request::{AdminAppState, AdminRequestContext};
 use crate::task_runtime::{
     append_event_with_logging, now_unix_secs, task_definition, task_instant, update_run_status,
     upsert_run_with_logging, TASK_KEY_PROVIDER_OAUTH_BATCH_IMPORT,
@@ -747,7 +748,7 @@ mod tests {
         provider_agent_identity_import_lock_key, provider_agent_identity_import_lock_keys,
         release_provider_agent_identity_import_locks, renew_provider_agent_identity_import_locks,
     };
-    use crate::handlers::admin::request::AdminAppState;
+    use crate::admin_api::AdminAppState;
     use crate::AppState;
     use serde_json::json;
 

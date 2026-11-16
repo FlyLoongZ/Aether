@@ -7,7 +7,7 @@ use super::super::responses::{
     admin_provider_ops_action_error, admin_provider_ops_action_response,
 };
 use super::super::support::admin_provider_ops_json_object_map;
-use crate::handlers::admin::request::AdminAppState;
+use crate::admin_api::AdminAppState;
 use aether_admin::provider::ops::parse_sub2api_balance_payload;
 use aether_contracts::ProxySnapshot;
 use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogProvider;

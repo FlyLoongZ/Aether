@@ -1,9 +1,10 @@
 use super::super::errors::build_internal_control_error_response;
+use crate::admin_api::AdminAppState;
+use crate::admin_api::AdminRequestContext;
 use crate::handlers::admin::provider::shared::paths::{
     admin_provider_oauth_agent_identity_import_task_path,
     admin_provider_oauth_batch_import_task_path, admin_provider_oauth_cookie_task_path,
 };
-use crate::handlers::admin::request::{AdminAppState, AdminRequestContext};
 use crate::handlers::admin::shared::attach_admin_audit_response;
 use crate::GatewayError;
 use axum::{

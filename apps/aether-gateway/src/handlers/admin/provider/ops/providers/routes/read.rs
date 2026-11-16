@@ -1,7 +1,7 @@
 use super::super::config::{
     build_admin_provider_ops_config_payload, build_admin_provider_ops_status_payload,
 };
-use crate::handlers::admin::request::AdminAppState;
+use crate::admin_api::AdminAppState;
 use crate::handlers::admin::shared::attach_admin_audit_response;
 use crate::GatewayError;
 use axum::{

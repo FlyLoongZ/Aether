@@ -1,11 +1,12 @@
 use super::ADMIN_SYSTEM_DATA_EXPORT_VERSION;
-use crate::handlers::admin::request::AdminAppState;
+use crate::admin_api::AdminAppState;
 use crate::handlers::admin::system::shared::configs::is_sensitive_admin_system_config_key;
 use crate::handlers::admin::system::shared::export::{
     build_admin_system_export_providers_payload, project_admin_system_export_json,
     project_admin_system_export_optional_url, project_admin_system_export_url,
     ADMIN_SYSTEM_EXPORT_PAGE_LIMIT,
 };
+use crate::AppState;
 
 use crate::handlers::shared::{
     decrypt_or_migrate_auth_api_key_secret,
@@ -19,7 +20,6 @@ use aether_admin::system::{
     serialize_admin_system_users_export_wallet, AdminSystemConfigDocument, AdminSystemConfigEntry,
     AdminSystemConfigGlobalModel, AdminSystemConfigLdap, AdminSystemConfigOAuthProvider,
     AdminSystemConfigProxyNode, ADMIN_SYSTEM_CONFIG_EXPORT_VERSION,
-    ADMIN_SYSTEM_USERS_EXPORT_VERSION,
 };
 use aether_contracts::{rfc3339_utc, rfc3339_utc_opt};
 use aether_data_contracts::repository::global_models::{
@@ -30,37 +30,15 @@ use chrono::Utc;
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
 
-pub(crate) const ADMIN_SYSTEM_EXPORT_CREDENTIALS_NOT_EXPORTED: &str = "not_exported";
+// The export mode and its `not_exported` marker moved to `aether-admin-system`
+// with the export projection: the import side reads the mode too, and both key
+// their redaction decisions off it.
+pub(crate) use aether_admin_system::export::{
+    SystemExportMode, ADMIN_SYSTEM_EXPORT_CREDENTIALS_NOT_EXPORTED,
+};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum SystemExportMode {
-    InteractiveDownload,
-    RecoveryBackup,
-    /// Internal checkpoint used by aggregate imports. It keeps operational enabled/disabled
-    /// flags while retaining the interactive export's credential redaction guarantees.
-    RollbackCheckpoint,
-}
-
-impl SystemExportMode {
-    pub(crate) fn credentials_are_exported(self) -> bool {
-        self == Self::RecoveryBackup
-    }
-
-    pub(crate) fn preserves_active_state(self) -> bool {
-        matches!(self, Self::RecoveryBackup | Self::RollbackCheckpoint)
-    }
-
-    pub(crate) fn credential_state(self) -> Option<String> {
-        (!self.credentials_are_exported())
-            .then(|| ADMIN_SYSTEM_EXPORT_CREDENTIALS_NOT_EXPORTED.to_string())
-    }
-
-    fn users_export_version(self) -> &'static str {
-        ADMIN_SYSTEM_USERS_EXPORT_VERSION
-    }
-}
-
-impl<'a> AdminAppState<'a> {
+/// Admin-handler methods `Deref` puts within reach of `AdminAppState<'_>`.
+impl AppState {
     pub(crate) async fn list_all_admin_global_models_for_system_transfer(
         &self,
     ) -> Result<Vec<StoredAdminGlobalModel>, GatewayError> {
@@ -259,14 +237,17 @@ impl<'a> AdminAppState<'a> {
                 is_active: model.is_active,
             })
             .collect::<Vec<_>>();
-        let providers_data =
-            build_admin_system_export_providers_payload(self, &global_model_name_by_id, mode)
-                .await?;
+        let providers_data = build_admin_system_export_providers_payload(
+            &AdminAppState::new(self),
+            &global_model_name_by_id,
+            mode,
+        )
+        .await?;
 
         let ldap_config = self.get_ldap_module_config().await?;
         let ldap_bind_password = if mode.credentials_are_exported() {
             match ldap_config.as_ref() {
-                Some(config) => decrypt_or_migrate_ldap_bind_password(self.app(), config).await?,
+                Some(config) => decrypt_or_migrate_ldap_bind_password(self, config).await?,
                 None => None,
             }
         } else {
@@ -336,15 +317,11 @@ impl<'a> AdminAppState<'a> {
                                         .to_string(),
                                 ));
                             };
-                            decrypt_or_migrate_smtp_password(
-                                self.as_ref(),
-                                binding,
-                                stored.to_string(),
-                            )
-                            .await?
+                            decrypt_or_migrate_smtp_password(self, binding, stored.to_string())
+                                .await?
                         } else {
                             decrypt_or_migrate_system_config_secret(
-                                self.as_ref(),
+                                self,
                                 &entry.key,
                                 stored.to_string(),
                             )
@@ -376,8 +353,7 @@ impl<'a> AdminAppState<'a> {
         let mut oauth_data = Vec::with_capacity(oauth_providers.len());
         for provider in &oauth_providers {
             let client_secret = if mode.credentials_are_exported() {
-                decrypt_or_migrate_identity_oauth_provider_client_secret(self.as_ref(), provider)
-                    .await?
+                decrypt_or_migrate_identity_oauth_provider_client_secret(self, provider).await?
             } else {
                 None
             };
@@ -419,7 +395,7 @@ impl<'a> AdminAppState<'a> {
         let mut proxy_nodes = self.list_proxy_nodes().await?;
         if mode.credentials_are_exported() {
             for node in &mut proxy_nodes {
-                node.proxy_password = self.app().decrypt_proxy_node_password(&node.id).await?;
+                node.proxy_password = self.decrypt_proxy_node_password(&node.id).await?;
             }
         }
         let proxy_nodes_data = proxy_nodes
@@ -467,7 +443,6 @@ impl<'a> AdminAppState<'a> {
         let users = self.list_non_admin_export_users().await?;
         let user_ids = users.iter().map(|user| user.id.clone()).collect::<Vec<_>>();
         let user_usage_totals = self
-            .app
             .summarize_usage_totals_by_user_ids(&user_ids)
             .await?
             .into_iter()
@@ -501,7 +476,7 @@ impl<'a> AdminAppState<'a> {
                 if key.key_encrypted.is_none() {
                     continue;
                 }
-                let plaintext = decrypt_or_migrate_auth_api_key_secret(self.app(), key).await?;
+                let plaintext = decrypt_or_migrate_auth_api_key_secret(self, key).await?;
                 if recovery_api_key_plaintext_by_id
                     .insert(key.api_key_id.clone(), plaintext)
                     .is_some()

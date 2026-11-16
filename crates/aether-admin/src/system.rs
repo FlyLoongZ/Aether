@@ -18,7 +18,26 @@ use semver::Version;
 use serde::{de, de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeSet;
-use url::Url;
+
+// The key canonicalization and the LDAP configuration validators are
+// config-layer rules, not admin-surface rules: they live in
+// `aether-system-config` so the admin import/export surface, the gateway login
+// path, and the public module-status payload cannot drift apart. The public
+// names stay here so `aether_admin::system::…` keeps its surface.
+//
+// The `*_strict` aliases are the production variants: the crate's canonical
+// entry points accept the test-only `mockldap` transport scheme when its
+// `testkit` feature is on, and no admin validator may ever accept that.
+pub use aether_system_config::{
+    ldap_attribute_description_is_valid, ldap_distinguished_name_is_valid,
+    ldap_module_config_fields_are_valid,
+    ldap_module_config_is_valid_strict as ldap_module_config_is_valid, ldap_search_filter_is_valid,
+    normalize_admin_system_config_key, normalize_ldap_transport_server_url_for_tests,
+    normalize_ldap_transport_server_url_strict as normalize_ldap_transport_server_url,
+};
+use aether_system_config::{
+    LEGACY_REQUEST_LOG_LEVEL_KEY, REQUEST_RECORD_LEVEL_KEY, SENSITIVE_SYSTEM_CONFIG_KEYS,
+};
 
 #[derive(Debug, Clone)]
 pub struct AdminSystemSettingsUpdate {
@@ -908,21 +927,11 @@ struct AdminApiFormatDefinition {
     aliases: &'static [&'static str],
 }
 
-const REQUEST_RECORD_LEVEL_KEY: &str = "request_record_level";
-const LEGACY_REQUEST_LOG_LEVEL_KEY: &str = "request_log_level";
 const REQUEST_RECORD_COMPACT_BASE64_IMAGES_KEY: &str = "request_record_compact_base64_images";
 const REQUEST_RECORD_MAX_BODY_SIZE_KB_KEY: &str = "request_record_max_body_size_kb";
 const BODY_FILE_STORE_ENABLED_KEY: &str = "body_file_store_enabled";
 const MAX_REQUEST_RECORD_BODY_SIZE_KB: u64 = 1_048_576;
 const DEFAULT_BARK_API_BASE: &str = "https://api.day.app";
-const SENSITIVE_SYSTEM_CONFIG_KEYS: &[&str] = &[
-    "smtp_password",
-    "turnstile_secret_key",
-    "backup_s3_secret_access_key",
-    "module.server_chan_push.send_key",
-    "module.important_notification.server_chan_send_key",
-    "module.bark_push.device_key",
-];
 const ADMIN_API_FORMAT_DEFINITIONS: &[AdminApiFormatDefinition] = &[
     AdminApiFormatDefinition {
         value: "openai:chat",
@@ -1530,250 +1539,6 @@ pub fn oauth_module_config_is_valid(providers: &[StoredOAuthProviderModuleConfig
         })
 }
 
-pub fn ldap_module_config_is_valid(config: Option<&StoredLdapModuleConfig>) -> bool {
-    let Some(config) = config else {
-        return false;
-    };
-    normalize_ldap_transport_server_url(&config.server_url, config.use_starttls).is_some()
-        && ldap_module_config_fields_are_valid(config)
-}
-
-/// Validate LDAP configuration fields other than the transport endpoint.
-///
-/// Keeping this separate lets gateway test builds use their in-process
-/// `mockldap` transport while sharing every production data-shape check.
-pub fn ldap_module_config_fields_are_valid(config: &StoredLdapModuleConfig) -> bool {
-    let search_filter = config
-        .user_search_filter
-        .as_deref()
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .unwrap_or("(uid={username})");
-    let username_attr = config
-        .username_attr
-        .as_deref()
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .unwrap_or("uid");
-    let email_attr = config
-        .email_attr
-        .as_deref()
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .unwrap_or("mail");
-    let display_name_attr = config
-        .display_name_attr
-        .as_deref()
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .unwrap_or("cn");
-
-    ldap_distinguished_name_is_valid(&config.bind_dn)
-        && ldap_distinguished_name_is_valid(&config.base_dn)
-        && ldap_search_filter_is_valid(search_filter)
-        && ldap_attribute_description_is_valid(username_attr)
-        && ldap_attribute_description_is_valid(email_attr)
-        && ldap_attribute_description_is_valid(display_name_attr)
-        && config
-            .bind_password_encrypted
-            .as_deref()
-            .map(str::trim)
-            .filter(|value| !value.is_empty())
-            .is_some()
-}
-
-/// Validate the bounded LDAP user filter shape used by the gateway login
-/// implementation.  This pure helper is shared by admin status/validation
-/// code so an imported malformed filter cannot be reported as active.
-pub fn ldap_search_filter_is_valid(value: &str) -> bool {
-    if value.chars().any(char::is_control) {
-        return false;
-    }
-    let value = value.trim();
-    if value.is_empty()
-        || value.len() > 200
-        || !value.contains("{username}")
-        || !value.starts_with('(')
-        || !value.ends_with(')')
-    {
-        return false;
-    }
-
-    let mut depth = 0i32;
-    let mut max_depth = 0i32;
-    let mut chars = value.chars().peekable();
-    while let Some(ch) = chars.next() {
-        match ch {
-            '(' => {
-                depth += 1;
-                max_depth = max_depth.max(depth);
-            }
-            ')' => {
-                depth -= 1;
-                if depth < 0 {
-                    return false;
-                }
-                // A valid LDAP filter has one outer pair. Reaching depth zero
-                // before EOF would allow a second top-level expression.
-                if depth == 0 && chars.peek().is_some() {
-                    return false;
-                }
-            }
-            _ => {}
-        }
-    }
-    depth == 0 && max_depth <= 5
-}
-
-/// Validate a DN as bounded, protocol-safe configuration data.
-///
-/// DN strings are encoded as their own LDAP protocol fields, so reparsing the
-/// full RFC 4514 grammar here would add compatibility risk without preventing
-/// filter injection. Raw control characters and unbounded values are the
-/// relevant configuration hazards at this boundary.
-pub fn ldap_distinguished_name_is_valid(value: &str) -> bool {
-    if value.chars().any(char::is_control) {
-        return false;
-    }
-    let value = value.trim();
-    !value.is_empty() && value.len() <= 4096
-}
-
-/// Validate an RFC 4512 AttributeDescription used both for requested LDAP
-/// attributes and, for the default username lookup, as filter syntax.
-pub fn ldap_attribute_description_is_valid(value: &str) -> bool {
-    if value.chars().any(char::is_control) {
-        return false;
-    }
-    let value = value.trim();
-    if value.is_empty() || value.len() > 128 || !value.is_ascii() {
-        return false;
-    }
-
-    let mut parts = value.split(';');
-    let Some(attribute_type) = parts.next() else {
-        return false;
-    };
-    if !ldap_attribute_type_is_valid(attribute_type) {
-        return false;
-    }
-    parts.all(|option| {
-        !option.is_empty()
-            && option
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
-    })
-}
-
-fn ldap_attribute_type_is_valid(value: &str) -> bool {
-    let mut bytes = value.bytes();
-    if value
-        .as_bytes()
-        .first()
-        .is_some_and(u8::is_ascii_alphabetic)
-    {
-        return bytes.all(|byte| byte.is_ascii_alphanumeric() || byte == b'-');
-    }
-
-    let mut components = value.split('.');
-    let Some(first) = components.next() else {
-        return false;
-    };
-    let Some(second) = components.next() else {
-        return false;
-    };
-    ldap_oid_component_is_valid(first)
-        && ldap_oid_component_is_valid(second)
-        && components.all(ldap_oid_component_is_valid)
-}
-
-fn ldap_oid_component_is_valid(value: &str) -> bool {
-    !value.is_empty()
-        && value.bytes().all(|byte| byte.is_ascii_digit())
-        && (value.len() == 1 || !value.starts_with('0'))
-}
-
-/// Parse and canonicalize an LDAP transport endpoint.
-///
-/// LDAP simple binds carry credentials, therefore plaintext `ldap://` is only
-/// accepted when StartTLS is explicitly enabled.  This helper validates the
-/// transport URL shape and removes URL-controlled request data (credentials,
-/// query strings, fragments, and paths).  It intentionally does not apply an
-/// IP allow/deny policy: LDAP servers are commonly deployed on private
-/// networks, and network reachability policy belongs to the outbound
-/// transport layer rather than this pure configuration validator.
-pub fn normalize_ldap_transport_server_url(raw: &str, use_starttls: bool) -> Option<String> {
-    normalize_ldap_transport_server_url_inner(raw, use_starttls, false)
-}
-
-/// Test-only variant used by gateway fixtures that emulate an LDAP endpoint
-/// with the `mockldap://` scheme.  Production callers must use
-/// [`normalize_ldap_transport_server_url`].
-#[doc(hidden)]
-pub fn normalize_ldap_transport_server_url_for_tests(
-    raw: &str,
-    use_starttls: bool,
-) -> Option<String> {
-    normalize_ldap_transport_server_url_inner(raw, use_starttls, true)
-}
-
-fn normalize_ldap_transport_server_url_inner(
-    raw: &str,
-    use_starttls: bool,
-    allow_mockldap: bool,
-) -> Option<String> {
-    if raw.chars().any(char::is_control) {
-        return None;
-    }
-    let raw = raw.trim();
-    if raw.is_empty() || raw.contains('@') {
-        return None;
-    }
-    let candidate = if raw.contains("://") {
-        raw.to_string()
-    } else {
-        format!("ldap://{raw}")
-    };
-    let Ok(mut parsed) = Url::parse(&candidate) else {
-        return None;
-    };
-    let scheme = parsed.scheme().to_ascii_lowercase();
-    let secure_transport = match scheme.as_str() {
-        "ldaps" => true,
-        "ldap" => use_starttls,
-        "mockldap" => allow_mockldap,
-        _ => false,
-    };
-    if !secure_transport
-        || parsed.host_str().is_none()
-        || !parsed.username().is_empty()
-        || parsed.password().is_some()
-        || parsed.query().is_some()
-        || parsed.fragment().is_some()
-        || (parsed.path() != "" && parsed.path() != "/")
-    {
-        return None;
-    }
-    let host = parsed
-        .host_str()?
-        .trim_end_matches('.')
-        .to_ascii_lowercase();
-    if host.is_empty() {
-        return None;
-    }
-    parsed.set_host(Some(&host)).ok()?;
-    let default_port = match scheme.as_str() {
-        "ldaps" => Some(636),
-        "ldap" => Some(389),
-        "mockldap" => None,
-        _ => None,
-    };
-    if default_port.is_some_and(|port| parsed.port() == Some(port)) {
-        parsed.set_port(None).ok()?;
-    }
-    Some(parsed.to_string().trim_end_matches('/').to_string())
-}
-
 pub struct AdminModuleValidationInput<'a> {
     pub module_name: &'a str,
     pub oauth_providers: &'a [StoredOAuthProviderModuleConfig],
@@ -2129,28 +1894,6 @@ pub fn parse_admin_system_config_import_request(
         },
         root,
     })
-}
-
-pub fn normalize_admin_system_config_key(requested_key: &str) -> String {
-    let trimmed = requested_key.trim();
-    if trimmed.eq_ignore_ascii_case(LEGACY_REQUEST_LOG_LEVEL_KEY) {
-        REQUEST_RECORD_LEVEL_KEY.to_string()
-    } else if trimmed.eq_ignore_ascii_case("module.notification_email.enabled") {
-        "module.important_notification.enabled".to_string()
-    } else if trimmed.eq_ignore_ascii_case("module.important_notification.server_chan_enabled") {
-        "module.server_chan_push.enabled".to_string()
-    } else if trimmed.eq_ignore_ascii_case("module.important_notification.server_chan_send_key") {
-        "module.server_chan_push.send_key".to_string()
-    } else if trimmed.eq_ignore_ascii_case("module.important_notification.server_chan_template") {
-        "module.server_chan_push.template".to_string()
-    } else if let Some(canonical) = SENSITIVE_SYSTEM_CONFIG_KEYS
-        .iter()
-        .find(|candidate| candidate.eq_ignore_ascii_case(trimmed))
-    {
-        (*canonical).to_string()
-    } else {
-        trimmed.to_string()
-    }
 }
 
 pub fn admin_system_config_delete_keys(requested_key: &str) -> Vec<String> {

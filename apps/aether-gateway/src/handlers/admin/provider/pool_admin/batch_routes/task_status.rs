@@ -2,7 +2,8 @@ use super::{
     admin_pool_batch_delete_task_parts, attach_admin_pool_batch_delete_task_terminal_audit,
     build_admin_pool_batch_delete_task_payload, build_admin_pool_error_response,
 };
-use crate::handlers::admin::request::{AdminAppState, AdminRequestContext};
+use crate::admin_api::AdminAppState;
+use crate::admin_api::AdminRequestContext;
 use crate::GatewayError;
 use axum::{
     body::Body,

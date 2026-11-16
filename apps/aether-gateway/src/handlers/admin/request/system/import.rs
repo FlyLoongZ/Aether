@@ -1,5 +1,5 @@
 use super::{
-    is_interactive_export_private_system_config_key, AdminAppState, SystemExportMode,
+    is_interactive_export_private_system_config_key, SystemExportMode,
     ADMIN_SYSTEM_DATA_EXPORT_VERSION, ADMIN_SYSTEM_EXPORT_CREDENTIALS_NOT_EXPORTED,
 };
 use crate::ai_serving::build_provider_key_pool_score_upsert;
@@ -27,6 +27,7 @@ use crate::handlers::admin::users::{
     normalize_admin_rate_limit_policy_mode, normalize_admin_user_api_formats,
     normalize_admin_user_ip_rules, normalize_admin_user_string_list,
 };
+use crate::handlers::admin::AdminAppState;
 use crate::handlers::public::normalize_admin_base_url;
 use crate::handlers::shared::{
     canonicalize_provider_ops_base_url, ldap_attribute_description_is_valid,
@@ -35,6 +36,7 @@ use crate::handlers::shared::{
     seal_auth_api_key_secret, seal_provider_ops_credential, PROVIDER_OPS_PERSISTENT_SECRET_FIELDS,
     PROVIDER_OPS_TRANSIENT_METADATA_FIELDS, PROVIDER_OPS_TRANSIENT_SECRET_FIELDS,
 };
+use crate::AppState;
 use crate::GatewayError;
 use aether_admin::provider::endpoints as admin_provider_endpoints_pure;
 use aether_admin::provider::models_write as admin_provider_models_write_pure;
@@ -2490,7 +2492,8 @@ fn normalize_imported_wallet_target(
     })
 }
 
-impl<'a> AdminAppState<'a> {
+/// Admin-handler methods `Deref` puts within reach of `AdminAppState<'_>`.
+impl AppState {
     async fn prevalidate_admin_system_config_import(
         &self,
         request_body: &[u8],
@@ -2731,7 +2734,7 @@ impl<'a> AdminAppState<'a> {
                     let provider_ops_fallback_base_url =
                         imported_provider_ops_fallback_base_url(raw_provider);
                     updated.config = invalid!(prepare_imported_provider_config(
-                        self,
+                        &AdminAppState::new(self),
                         &updated.id,
                         provider_ops_fallback_base_url.as_deref(),
                         existing.config.as_ref(),
@@ -2761,7 +2764,7 @@ impl<'a> AdminAppState<'a> {
                 let provider_ops_fallback_base_url =
                     imported_provider_ops_fallback_base_url(raw_provider);
                 record.config = invalid!(prepare_imported_provider_config(
-                    self,
+                    &AdminAppState::new(self),
                     &record.id,
                     provider_ops_fallback_base_url.as_deref(),
                     None,
@@ -2981,7 +2984,7 @@ impl<'a> AdminAppState<'a> {
                     })
                 } else {
                     invalid!(find_imported_provider_key_index(
-                        self,
+                        &AdminAppState::new(self),
                         &imported_key,
                         &auth_type,
                         normalized_auth_config.as_ref(),
@@ -3005,7 +3008,7 @@ impl<'a> AdminAppState<'a> {
                     let patch = invalid!(patch);
                     let mut record =
                         invalid!(build_admin_update_provider_key_record_with_existing_keys(
-                            self,
+                            &AdminAppState::new(self),
                             &provider,
                             &existing_keys[existing_index],
                             &existing_keys,
@@ -3020,7 +3023,7 @@ impl<'a> AdminAppState<'a> {
                     record
                 } else {
                     invalid!(prevalidate_imported_provider_key_uniqueness(
-                        self,
+                        &AdminAppState::new(self),
                         &imported_key,
                         &auth_type,
                         normalized_auth_config.as_ref(),
@@ -3037,7 +3040,7 @@ impl<'a> AdminAppState<'a> {
                 };
                 if auth_type == "oauth" {
                     invalid!(apply_imported_oauth_key_credentials(
-                        self,
+                        &AdminAppState::new(self),
                         &provider.provider_type,
                         None,
                         &raw_key,
@@ -3327,9 +3330,7 @@ impl<'a> AdminAppState<'a> {
                 }
                 Some(secret) if !secret.is_empty() => EncryptedSecretUpdate::Set(invalid!(
                     crate::handlers::shared::seal_identity_oauth_provider_client_secret(
-                        self.as_ref(),
-                        &record,
-                        secret,
+                        self, &record, secret,
                     )
                     .map_err(str::to_string)
                 )),
@@ -3411,8 +3412,7 @@ impl<'a> AdminAppState<'a> {
         }
 
         if !referral_settings.is_empty() {
-            self.app()
-                .validate_referral_settings_overlay(&referral_settings)
+            self.validate_referral_settings_overlay(&referral_settings)
                 .await?;
         }
         Ok(Ok(()))
@@ -3611,7 +3611,7 @@ impl<'a> AdminAppState<'a> {
             );
         }
         #[cfg(test)]
-        if let Some(store) = self.app().auth_user_store.as_ref() {
+        if let Some(store) = self.auth_user_store.as_ref() {
             for user in store.lock().expect("auth user store should lock").values() {
                 replace_simulated_imported_user(
                     &mut simulated_users_by_id,
@@ -3919,7 +3919,6 @@ impl<'a> AdminAppState<'a> {
                 }
                 if !api_keys_by_hash.contains_key(&key_hash) {
                     if let Some(snapshot) = self
-                        .app()
                         .data
                         .read_auth_api_key_snapshot_by_key_hash_strong(&key_hash, now_unix_secs)
                         .await
@@ -4009,7 +4008,6 @@ impl<'a> AdminAppState<'a> {
                 }
                 if !api_keys_by_hash.contains_key(&key_hash) {
                     if let Some(snapshot) = self
-                        .app()
                         .data
                         .read_auth_api_key_snapshot_by_key_hash_strong(&key_hash, now_unix_secs)
                         .await
@@ -4147,7 +4145,7 @@ impl<'a> AdminAppState<'a> {
             return Ok(());
         }
 
-        if !self.app().data.has_backends() {
+        if !self.data.has_backends() {
             return Ok(());
         }
 
@@ -4502,11 +4500,7 @@ impl<'a> AdminAppState<'a> {
             {
                 failures.push(error);
             }
-            if let Err(error) = self
-                .app()
-                .delete_provider_catalog_provider(provider_id)
-                .await
-            {
+            if let Err(error) = self.delete_provider_catalog_provider(provider_id).await {
                 failures.push(error);
             }
         }
@@ -4636,7 +4630,6 @@ impl<'a> AdminAppState<'a> {
                 continue;
             }
             if let Err(error) = self
-                .app()
                 .rollback_provisional_auth_user_with_wallet(user_id, None)
                 .await
             {
@@ -4730,14 +4723,12 @@ impl<'a> AdminAppState<'a> {
             return Ok(());
         }
         let before_export = self.find_export_user_by_id(&user.id).await?;
-        let before_model_capability_settings = self
-            .app()
-            .read_user_model_capability_settings(&user.id)
-            .await?;
+        let before_model_capability_settings =
+            self.read_user_model_capability_settings(&user.id).await?;
         let before_feature_settings = before_export
             .as_ref()
             .and_then(|record| record.feature_settings.clone())
-            .or(self.app().read_user_feature_settings(&user.id).await?);
+            .or(self.read_user_feature_settings(&user.id).await?);
         #[cfg(test)]
         let before_export = if before_export.is_none() {
             Some(synthetic_rollback_export_row(
@@ -4812,15 +4803,12 @@ impl<'a> AdminAppState<'a> {
         let security_state_changed = journal.existing_users.get(user_id).is_some_and(|mutation| {
             mutation.after_auth.role != auth.role || mutation.after_auth.is_active != auth.is_active
         });
-        let model_capability_settings = self
-            .app()
-            .read_user_model_capability_settings(user_id)
-            .await?;
+        let model_capability_settings = self.read_user_model_capability_settings(user_id).await?;
         let export = self.find_export_user_by_id(user_id).await?;
         let feature_settings = export
             .as_ref()
             .and_then(|record| record.feature_settings.clone())
-            .or(self.app().read_user_feature_settings(user_id).await?);
+            .or(self.read_user_feature_settings(user_id).await?);
         #[cfg(test)]
         let export = if export.is_none() {
             Some(synthetic_rollback_export_row(
@@ -5510,7 +5498,7 @@ impl<'a> AdminAppState<'a> {
                         let provider_ops_fallback_base_url =
                             imported_provider_ops_fallback_base_url(&raw_provider);
                         updated.config = invalid!(prepare_imported_provider_config(
-                            self,
+                            &AdminAppState::new(self),
                             &updated.id,
                             provider_ops_fallback_base_url.as_deref(),
                             existing.config.as_ref(),
@@ -5554,7 +5542,7 @@ impl<'a> AdminAppState<'a> {
                 let provider_ops_fallback_base_url =
                     imported_provider_ops_fallback_base_url(&raw_provider);
                 record.config = invalid!(prepare_imported_provider_config(
-                    self,
+                    &AdminAppState::new(self),
                     &record.id,
                     provider_ops_fallback_base_url.as_deref(),
                     None,
@@ -5855,7 +5843,7 @@ impl<'a> AdminAppState<'a> {
                     })
                 } else {
                     invalid!(find_imported_provider_key_index(
-                        self,
+                        &AdminAppState::new(self),
                         &imported_key,
                         &auth_type,
                         normalized_auth_config.as_ref(),
@@ -5912,7 +5900,7 @@ impl<'a> AdminAppState<'a> {
                             }
                             let oauth_credentials_supplied = if auth_type == "oauth" {
                                 invalid!(apply_imported_oauth_key_credentials(
-                                    self,
+                                    &AdminAppState::new(self),
                                     &provider.provider_type,
                                     previous_codex_credential_generation.as_deref(),
                                     &raw_key,
@@ -5998,12 +5986,10 @@ impl<'a> AdminAppState<'a> {
                                     ))));
                                 };
                                 persisted = reloaded;
-                                let _ = self
-                                    .app()
-                                    .invalidate_local_oauth_refresh_entry(&updated.id)
-                                    .await;
+                                let _ =
+                                    self.invalidate_local_oauth_refresh_entry(&updated.id).await;
                                 seed_imported_oauth_pool_score(
-                                    self,
+                                    &AdminAppState::new(self),
                                     &provider.id,
                                     &persisted,
                                     now_unix_secs,
@@ -6029,7 +6015,7 @@ impl<'a> AdminAppState<'a> {
                 );
                 let oauth_credentials_supplied = if auth_type == "oauth" {
                     invalid!(apply_imported_oauth_key_credentials(
-                        self,
+                        &AdminAppState::new(self),
                         &provider.provider_type,
                         None,
                         &raw_key,
@@ -6072,8 +6058,13 @@ impl<'a> AdminAppState<'a> {
                         .insert((provider.id.clone(), created.id.clone()));
                 }
                 if oauth_credentials_supplied {
-                    seed_imported_oauth_pool_score(self, &provider.id, &created, now_unix_secs)
-                        .await?;
+                    seed_imported_oauth_pool_score(
+                        &AdminAppState::new(self),
+                        &provider.id,
+                        &created,
+                        now_unix_secs,
+                    )
+                    .await?;
                 }
                 existing_keys.push(created);
                 stats.keys.created += 1;
@@ -6448,9 +6439,7 @@ impl<'a> AdminAppState<'a> {
                         }
                         Some(secret) if !secret.is_empty() => EncryptedSecretUpdate::Set(routed!(
                             crate::handlers::shared::seal_identity_oauth_provider_client_secret(
-                                self.as_ref(),
-                                &record,
-                                secret,
+                                self, &record, secret,
                             )
                             .map_err(invalid_request)
                         )),
@@ -6556,7 +6545,8 @@ impl<'a> AdminAppState<'a> {
                 continue;
             }
             let update_result =
-                apply_admin_system_config_update(self, &key, &request_bytes).await?;
+                apply_admin_system_config_update(&AdminAppState::new(self), &key, &request_bytes)
+                    .await?;
             match update_result {
                 Ok(_) => {
                     if exists {
@@ -6576,9 +6566,7 @@ impl<'a> AdminAppState<'a> {
         // A valid imported rule group must not depend on JSON field ordering.
         // The same transaction and dependency check also apply during checkpoint restoration.
         if !referral_settings.is_empty() {
-            self.app()
-                .update_referral_settings(referral_settings)
-                .await?;
+            self.update_referral_settings(referral_settings).await?;
             for (key, exists) in referral_config_changes {
                 if exists {
                     stats.system_configs.updated += 1;
@@ -8343,7 +8331,7 @@ impl<'a> AdminAppState<'a> {
         plaintext
             .map(|plaintext| {
                 seal_auth_api_key_secret(
-                    self.app(),
+                    self,
                     user_id,
                     api_key_id,
                     key_hash,
