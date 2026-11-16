@@ -45,10 +45,14 @@ pub(crate) use aether_provider_transport as provider_transport;
 #[cfg(test)]
 pub(crate) mod provider_oauth;
 mod rate_limit;
-mod request_activity;
+// `RequestActivity` and the request wrapper are the front door's own lifecycle
+// (admission permit, usage producer, disconnect completion, diagnostics scope).
+// The names stay so the call sites and the `impl AppState` block at the bottom
+// keep their `crate::request_activity::…` paths.
 pub(crate) use aether_gateway_data::candidate_queue as request_candidate_queue;
+pub(crate) use aether_gateway_frontdoor::request_activity;
 mod request_candidate_runtime;
-mod request_lifecycle;
+pub(crate) use aether_gateway_frontdoor::request_lifecycle;
 mod roles;
 mod route_dispatch;
 mod router;
@@ -63,7 +67,10 @@ mod task_runtime;
 pub mod testkit;
 mod tls;
 mod tokio_metrics;
-mod upstream_admission;
+// The upstream-target admission gate is pure state plus a `DashMap`; it moved to
+// `aether-gateway-upstream-transport`. The module name stays so the five call
+// sites keep their `crate::upstream_admission::…` paths.
+pub(crate) use aether_gateway_upstream_transport::target_admission as upstream_admission;
 mod usage;
 mod wallet_runtime;
 pub use cli_client_profile::ClientProfileSyncGuard;
@@ -133,3 +140,9 @@ pub(crate) mod test_support;
 
 #[cfg(test)]
 pub(crate) mod tests;
+
+impl AppState {
+    pub(crate) fn today_concurrency(&self, timezone: &str) -> Result<serde_json::Value, String> {
+        self.request_activity.today(timezone)
+    }
+}

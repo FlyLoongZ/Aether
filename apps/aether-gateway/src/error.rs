@@ -134,6 +134,28 @@ impl From<String> for GatewayError {
     }
 }
 
+impl From<aether_gateway_upstream_transport::target_admission::UpstreamTargetAdmissionError>
+    for GatewayError
+{
+    fn from(
+        error: aether_gateway_upstream_transport::target_admission::UpstreamTargetAdmissionError,
+    ) -> Self {
+        use aether_gateway_upstream_transport::target_admission::UpstreamTargetAdmissionError;
+        match error {
+            UpstreamTargetAdmissionError::QueueTimeout {
+                trace_id,
+                gate,
+                queue_budget_ms,
+            } => Self::AdmissionTimeout {
+                trace_id,
+                gate,
+                queue_budget_ms,
+            },
+            UpstreamTargetAdmissionError::Internal(message) => Self::Internal(message),
+        }
+    }
+}
+
 impl From<aether_contracts::ContractError> for GatewayError {
     fn from(error: aether_contracts::ContractError) -> Self {
         match error {

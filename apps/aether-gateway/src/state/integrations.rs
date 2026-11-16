@@ -650,3 +650,74 @@ impl aether_gateway_data::RateLimitRuntimeSource for AppState {
         }
     }
 }
+
+#[async_trait]
+impl aether_gateway_maintenance_core::host::MaintenanceHost for AppState {
+    fn data(&self) -> &crate::data::GatewayDataState {
+        &self.data
+    }
+
+    fn runtime_state(&self) -> &aether_runtime_state::RuntimeState {
+        self.runtime_state.as_ref()
+    }
+
+    async fn read_provider_transport_snapshot(
+        &self,
+        provider_id: &str,
+        endpoint_id: &str,
+        key_id: &str,
+    ) -> Result<
+        Option<aether_provider_transport::GatewayProviderTransportSnapshot>,
+        aether_contracts::ContractError,
+    > {
+        AppState::read_provider_transport_snapshot(self, provider_id, endpoint_id, key_id)
+            .await
+            .map_err(GatewayError::into_contract_error)
+    }
+
+    async fn read_provider_catalog_providers_by_ids(
+        &self,
+        provider_ids: &[String],
+    ) -> Result<
+        Vec<aether_data_contracts::repository::provider_catalog::StoredProviderCatalogProvider>,
+        aether_contracts::ContractError,
+    > {
+        AppState::read_provider_catalog_providers_by_ids(self, provider_ids)
+            .await
+            .map_err(GatewayError::into_contract_error)
+    }
+
+    async fn read_provider_catalog_endpoints_by_ids(
+        &self,
+        endpoint_ids: &[String],
+    ) -> Result<
+        Vec<aether_data_contracts::repository::provider_catalog::StoredProviderCatalogEndpoint>,
+        aether_contracts::ContractError,
+    > {
+        AppState::read_provider_catalog_endpoints_by_ids(self, endpoint_ids)
+            .await
+            .map_err(GatewayError::into_contract_error)
+    }
+
+    async fn force_local_oauth_refresh_entry(
+        &self,
+        transport: &aether_provider_transport::GatewayProviderTransportSnapshot,
+    ) -> Result<
+        Option<aether_provider_transport::CachedOAuthEntry>,
+        aether_provider_transport::LocalOAuthRefreshError,
+    > {
+        AppState::force_local_oauth_refresh_entry(self, transport).await
+    }
+
+    async fn resolve_local_oauth_request_auth(
+        &self,
+        transport: &aether_provider_transport::GatewayProviderTransportSnapshot,
+    ) -> Result<
+        Option<aether_provider_transport::LocalResolvedOAuthRequestAuth>,
+        aether_contracts::ContractError,
+    > {
+        AppState::resolve_local_oauth_request_auth(self, transport)
+            .await
+            .map_err(GatewayError::into_contract_error)
+    }
+}

@@ -9,10 +9,20 @@ publish = false
 
 [dependencies]
 aether-admin-system.workspace = true
+# `provider_oauth_maintenance_endpoint_for_provider` picks the endpoint an OAuth
+# refresh runs against.
+aether-admin-provider.workspace = true
+aether-gateway-handler-support.workspace = true
 aether-contracts.workspace = true
 aether-data.workspace = true
 aether-data-contracts.workspace = true
 aether-gateway-data.workspace = true
+# The pool-score rebuild borrows the planner's scorer rather than carrying a copy.
+aether-ai-planner.workspace = true
+aether-provider-pool.workspace = true
+aether-provider-transport.workspace = true
+async-trait.workspace = true
+aether-runtime-state.workspace = true
 aether-runtime.workspace = true
 chrono.workspace = true
 chrono-tz.workspace = true

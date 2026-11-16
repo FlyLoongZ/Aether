@@ -29,6 +29,7 @@ pub mod kiro_cache;
 pub mod response_header_rules;
 pub mod stream_pump;
 pub mod stream_read_timeout;
+pub mod target_admission;
 pub mod transport;
 
 #[cfg(test)]

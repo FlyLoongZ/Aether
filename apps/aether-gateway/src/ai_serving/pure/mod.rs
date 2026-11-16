@@ -59,8 +59,6 @@ pub(crate) use aether_ai_formats::api::{
 pub(crate) use aether_ai_formats::api::{
     build_codex_model_catalog_metadata, OPENAI_REALTIME_STREAM_PLAN_KIND,
 };
-#[cfg(test)]
-pub(crate) use aether_ai_formats::strip_incompatible_openai_responses_reasoning_items_with_policy;
 pub(crate) use aether_ai_formats::{
     codex_responses_lite_tool_is_client_executed, openai_responses_request_operation, ApiOperation,
     ClientSurface,

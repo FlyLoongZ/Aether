@@ -40,9 +40,7 @@ pub(crate) use self::passthrough::{
 };
 #[cfg(test)]
 pub(crate) use self::pool_scores::provider_key_pool_score_id;
-pub(crate) use self::pool_scores::{
-    build_provider_key_pool_score_upsert, provider_key_pool_score_scope,
-};
+pub(crate) use self::pool_scores::provider_key_pool_score_scope;
 pub(crate) use self::redaction::resolve_provider_chat_pii_redaction;
 pub(crate) use self::request_gzip::resolve_transport_request_encoding_policy;
 #[cfg(test)]

@@ -6036,7 +6036,7 @@ async fn execute_stream_from_frame_stream_honors_client_disconnect_policy() {
     .boxed();
 
         let response = crate::request_lifecycle::run_request(async move {
-            crate::request_lifecycle::configure_client_disconnect(
+            aether_routing_core::configure_client_disconnect(
                 aether_routing_core::RoutingExecutionPolicy {
                     cancel_on_client_disconnect,
                     ..Default::default()

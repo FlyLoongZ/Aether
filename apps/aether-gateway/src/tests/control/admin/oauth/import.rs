@@ -1,5 +1,6 @@
 use super::*;
 use crate::tests::DEV_FERNET_KEY;
+use aether_ai_planner::pool_scores::build_provider_key_pool_score_upsert;
 
 fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
     chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")

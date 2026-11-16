@@ -2328,7 +2328,7 @@ mod tests {
         let (started_tx, started_rx) = tokio::sync::oneshot::channel();
         let (mut release_tx, release_rx) = tokio::sync::oneshot::channel::<()>();
         let response = crate::request_lifecycle::run_request(async move {
-            crate::request_lifecycle::configure_client_disconnect(
+            aether_routing_core::configure_client_disconnect(
                 aether_routing_core::RoutingExecutionPolicy {
                     cancel_on_client_disconnect: true,
                     ..Default::default()

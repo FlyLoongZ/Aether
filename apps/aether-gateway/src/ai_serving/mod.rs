@@ -35,11 +35,10 @@ pub(crate) use self::planner::{
     build_local_openai_responses_stream_attempt_source_for_kind,
     build_local_openai_responses_sync_attempt_source_for_kind,
     build_local_same_format_stream_attempt_source, build_local_same_format_sync_attempt_source,
-    build_openai_responses_stream_plan_from_decision, build_provider_key_pool_score_upsert,
-    build_standard_family_stream_attempt_source, build_standard_family_sync_attempt_source,
-    build_standard_stream_plan_from_decision, build_standard_sync_plan_from_decision,
-    candidate_auth_channel_skip_reason, codex_model_capabilities_for_transport,
-    extract_pool_sticky_session_token,
+    build_openai_responses_stream_plan_from_decision, build_standard_family_stream_attempt_source,
+    build_standard_family_sync_attempt_source, build_standard_stream_plan_from_decision,
+    build_standard_sync_plan_from_decision, candidate_auth_channel_skip_reason,
+    codex_model_capabilities_for_transport, extract_pool_sticky_session_token,
     maybe_build_pinned_stream_local_same_format_provider_decision_payload,
     maybe_build_responses_websocket_decision, maybe_build_stream_decision_payload,
     maybe_build_stream_plan_payload, maybe_build_sync_plan_payload,
@@ -66,9 +65,8 @@ pub(crate) use self::transport::{
 pub(crate) use crate::control::{GatewayControlDecision, GatewayCredentialCarrier};
 pub(crate) use crate::headers::RequestOrigin;
 pub(crate) use aether_ai_serving::{
-    ai_local_execution_contract_for_formats,
-    extract_ai_gemini_model_from_path as extract_gemini_model_from_path, AiExecutionDecision,
-    AiExecutionPlanPayload, AiStreamAttempt, AiSyncAttempt,
+    ai_local_execution_contract_for_formats, AiExecutionDecision, AiExecutionPlanPayload,
+    AiStreamAttempt, AiSyncAttempt,
 };
 pub(crate) use aether_ai_serving::{ConversionMode, ExecutionStrategy};
 

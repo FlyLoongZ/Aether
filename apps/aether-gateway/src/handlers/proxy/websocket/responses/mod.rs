@@ -13,7 +13,10 @@ mod binding;
 mod client;
 mod connection;
 mod control;
-mod frame;
+// The frame parser is wire format only; it lives beside the other three channels
+// in `aether-gateway-ws-protocol`. The name stays so `super::frame::…` keeps
+// resolving inside this tree.
+pub(super) use aether_gateway_ws_protocol::responses_frame as frame;
 mod lifecycle;
 mod ownership;
 mod plan_admission;

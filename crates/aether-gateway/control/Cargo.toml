@@ -10,10 +10,14 @@ description = "Gateway control-plane request context and HTTP-neutral DTO bounda
 aether-ai-formats.workspace = true
 serde_json.workspace = true
 aether-contracts.workspace = true
+# `decoded_request_body_bytes` / `header_value_str`: the credential carriers.
+aether-http.workspace = true
+axum.workspace = true
 aether-cache.workspace = true
 aether-scheduler-core.workspace = true
 hex.workspace = true
 http.workspace = true
 serde.workspace = true
 sha2.workspace = true
+zstd.workspace = true
 url.workspace = true

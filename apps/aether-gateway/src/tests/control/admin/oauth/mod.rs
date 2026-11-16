@@ -32,9 +32,7 @@ use super::super::{
     sample_bound_key, sample_endpoint, sample_key, sample_management_token,
     sample_oauth_provider_config, sample_provider, sample_proxy_node, start_server, AppState,
 };
-use crate::ai_serving::{
-    build_provider_key_pool_score_upsert, provider_key_pool_score_id, provider_key_pool_score_scope,
-};
+use crate::ai_serving::{provider_key_pool_score_id, provider_key_pool_score_scope};
 use crate::audit::AdminAuditEvent;
 use crate::control::resolve_public_request_context;
 use crate::data::GatewayDataState;

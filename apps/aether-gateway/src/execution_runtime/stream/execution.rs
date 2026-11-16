@@ -1341,7 +1341,8 @@ async fn execute_in_process_stream(
     let upstream_target_permit = state
         .upstream_target_admission
         .acquire(plan, trace_id)
-        .await?;
+        .await
+        .map_err(GatewayError::from)?;
     match DirectSyncExecutionRuntime::new().execute_stream(plan).await {
         Ok(execution) => {
             let execution = execution.into_with_upstream_target_permit(upstream_target_permit);

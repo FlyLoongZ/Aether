@@ -1,27 +1,161 @@
+//! Credential extraction off a request: header, query, body and path sources.
+
+pub mod types {
+    pub use crate::GatewayCredentialCarrier;
+
+    #[derive(Clone, Default, PartialEq, Eq)]
+    pub struct GatewayCredentialBundle {
+        pub authorization_bearer: Option<String>,
+        pub x_api_key: Option<String>,
+        pub api_key: Option<String>,
+        pub x_goog_api_key: Option<String>,
+        pub query_key: Option<String>,
+        pub cookie_header: Option<String>,
+    }
+
+    impl std::fmt::Debug for GatewayCredentialBundle {
+        fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            let redacted = |value: &Option<String>| value.as_ref().map(|_| "[REDACTED]");
+            formatter
+                .debug_struct("GatewayCredentialBundle")
+                .field(
+                    "authorization_bearer",
+                    &redacted(&self.authorization_bearer),
+                )
+                .field("x_api_key", &redacted(&self.x_api_key))
+                .field("api_key", &redacted(&self.api_key))
+                .field("x_goog_api_key", &redacted(&self.x_goog_api_key))
+                .field("query_key", &redacted(&self.query_key))
+                .field("cookie_header", &redacted(&self.cookie_header))
+                .finish()
+        }
+    }
+
+    #[derive(Clone, PartialEq, Eq)]
+    pub enum GatewayPrimaryCredential {
+        ProviderApiKey {
+            raw: String,
+            carrier: GatewayCredentialCarrier,
+        },
+        BearerToken {
+            raw: String,
+            carrier: GatewayCredentialCarrier,
+        },
+        CookieHeader {
+            raw: String,
+            carrier: GatewayCredentialCarrier,
+        },
+    }
+
+    impl std::fmt::Debug for GatewayPrimaryCredential {
+        fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            let (variant, carrier) = match self {
+                Self::ProviderApiKey { carrier, .. } => ("ProviderApiKey", carrier),
+                Self::BearerToken { carrier, .. } => ("BearerToken", carrier),
+                Self::CookieHeader { carrier, .. } => ("CookieHeader", carrier),
+            };
+            formatter
+                .debug_struct(variant)
+                .field("raw", &"[REDACTED]")
+                .field("carrier", carrier)
+                .finish()
+        }
+    }
+
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct GatewayExtractedCredentials {
+        pub bundle: GatewayCredentialBundle,
+        pub primary: Option<GatewayPrimaryCredential>,
+    }
+
+    #[derive(Clone, PartialEq)]
+    pub enum GatewayPrincipalCandidate {
+        ApiKeyHash {
+            key_hash: String,
+            carrier: GatewayCredentialCarrier,
+        },
+        DeferredBearerToken {
+            raw: String,
+            carrier: GatewayCredentialCarrier,
+        },
+        DeferredCookieHeader {
+            raw: String,
+            carrier: GatewayCredentialCarrier,
+        },
+    }
+
+    impl std::fmt::Debug for GatewayPrincipalCandidate {
+        fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            match self {
+                Self::ApiKeyHash { carrier, .. } => formatter
+                    .debug_struct("ApiKeyHash")
+                    .field("key_hash", &"[REDACTED]")
+                    .field("carrier", carrier)
+                    .finish(),
+                Self::DeferredBearerToken { carrier, .. } => formatter
+                    .debug_struct("DeferredBearerToken")
+                    .field("raw", &"[REDACTED]")
+                    .field("carrier", carrier)
+                    .finish(),
+                Self::DeferredCookieHeader { carrier, .. } => formatter
+                    .debug_struct("DeferredCookieHeader")
+                    .field("raw", &"[REDACTED]")
+                    .field("carrier", carrier)
+                    .finish(),
+            }
+        }
+    }
+
+    #[cfg(test)]
+    mod debug_redaction_tests {
+        use super::{GatewayCredentialBundle, GatewayCredentialCarrier, GatewayPrimaryCredential};
+
+        #[test]
+        fn gateway_credential_debug_output_redacts_raw_authorization_values() {
+            let bundle = GatewayCredentialBundle {
+                authorization_bearer: Some("bundle-bearer-canary".to_string()),
+                api_key: Some("bundle-api-key-canary".to_string()),
+                cookie_header: Some("bundle-cookie-canary".to_string()),
+                ..GatewayCredentialBundle::default()
+            };
+            let primary = GatewayPrimaryCredential::ProviderApiKey {
+                raw: "primary-api-key-canary".to_string(),
+                carrier: GatewayCredentialCarrier::ApiKey,
+            };
+            let debug = format!("{bundle:?} {primary:?}");
+            assert!(debug.contains("[REDACTED]"));
+            for secret in [
+                "bundle-bearer-canary",
+                "bundle-api-key-canary",
+                "bundle-cookie-canary",
+                "primary-api-key-canary",
+            ] {
+                assert!(!debug.contains(secret), "debug output leaked {secret}");
+            }
+        }
+    }
+}
+
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use axum::body::Bytes;
 use axum::http::Uri;
 use sha2::{Digest, Sha256};
 
-use crate::{
-    ai_serving::extract_gemini_model_from_path,
-    headers::{decoded_request_body_bytes, header_value_str, is_json_request},
-};
+use crate::GatewayControlDecision;
 
-use super::super::GatewayControlDecision;
-use super::types::{
+use crate::auth_credentials::types::{
     GatewayCredentialBundle, GatewayCredentialCarrier, GatewayExtractedCredentials,
     GatewayPrimaryCredential,
 };
+use aether_ai_formats::api::extract_gemini_model_from_path;
+use aether_http::request_headers::{decoded_request_body_bytes, header_value_str, is_json_request};
 
-pub(super) use aether_gateway_control::control_pure::contains_string;
-pub(crate) use aether_gateway_control::control_pure::hash_api_key;
-use aether_gateway_control::control_pure::{
-    extract_bearer_token, extract_query_api_key, unique_header_value_str,
-};
+pub use crate::control_pure::contains_string;
+pub use crate::control_pure::hash_api_key;
+use crate::control_pure::{extract_bearer_token, extract_query_api_key, unique_header_value_str};
 
-pub(crate) fn extract_requested_model(
+pub fn extract_requested_model(
     decision: &GatewayControlDecision,
     uri: &Uri,
     headers: &http::HeaderMap,
@@ -59,7 +193,7 @@ fn extract_gemini_requested_model_from_path(path: &str) -> Option<String> {
     )
 }
 
-pub(super) fn extract_request_credentials(
+pub fn extract_request_credentials(
     headers: &http::HeaderMap,
     uri: &Uri,
     auth_endpoint_signature: &str,
@@ -83,7 +217,7 @@ pub(super) fn extract_request_credentials(
     GatewayExtractedCredentials { bundle, primary }
 }
 
-pub(in crate::control) fn resolve_gateway_credential_carrier(
+pub fn resolve_gateway_credential_carrier(
     headers: &http::HeaderMap,
     uri: &Uri,
     auth_endpoint_signature: &str,
@@ -97,7 +231,7 @@ pub(in crate::control) fn resolve_gateway_credential_carrier(
         })
 }
 
-pub(super) fn build_auth_context_cache_key(
+pub fn build_auth_context_cache_key(
     headers: &http::HeaderMap,
     uri: &Uri,
     auth_endpoint_signature: &str,
@@ -135,7 +269,7 @@ pub(super) fn build_auth_context_cache_key(
     ))
 }
 
-fn select_primary_credential(
+pub fn select_primary_credential(
     auth_endpoint_signature: &str,
     bundle: &GatewayCredentialBundle,
 ) -> Option<GatewayPrimaryCredential> {
@@ -159,7 +293,7 @@ fn select_primary_credential(
     select_generic_credential(bundle)
 }
 
-fn select_antigravity_credential(
+pub fn select_antigravity_credential(
     bundle: &GatewayCredentialBundle,
 ) -> Option<GatewayPrimaryCredential> {
     first_provider_api_key(
@@ -173,7 +307,9 @@ fn select_antigravity_credential(
     .or_else(|| select_cookie_credential(bundle))
 }
 
-fn select_openai_credential(bundle: &GatewayCredentialBundle) -> Option<GatewayPrimaryCredential> {
+pub fn select_openai_credential(
+    bundle: &GatewayCredentialBundle,
+) -> Option<GatewayPrimaryCredential> {
     first_provider_api_key(
         bundle,
         &[
@@ -187,7 +323,7 @@ fn select_openai_credential(bundle: &GatewayCredentialBundle) -> Option<GatewayP
     .or_else(|| select_cookie_credential(bundle))
 }
 
-fn select_claude_messages_credential(
+pub fn select_claude_messages_credential(
     bundle: &GatewayCredentialBundle,
 ) -> Option<GatewayPrimaryCredential> {
     first_provider_api_key(
@@ -202,7 +338,9 @@ fn select_claude_messages_credential(
     .or_else(|| select_cookie_credential(bundle))
 }
 
-fn select_gemini_credential(bundle: &GatewayCredentialBundle) -> Option<GatewayPrimaryCredential> {
+pub fn select_gemini_credential(
+    bundle: &GatewayCredentialBundle,
+) -> Option<GatewayPrimaryCredential> {
     first_provider_api_key(
         bundle,
         &[
@@ -216,7 +354,9 @@ fn select_gemini_credential(bundle: &GatewayCredentialBundle) -> Option<GatewayP
     .or_else(|| select_cookie_credential(bundle))
 }
 
-fn select_generic_credential(bundle: &GatewayCredentialBundle) -> Option<GatewayPrimaryCredential> {
+pub fn select_generic_credential(
+    bundle: &GatewayCredentialBundle,
+) -> Option<GatewayPrimaryCredential> {
     first_bearer_token(bundle)
         .or_else(|| {
             first_provider_api_key(
@@ -232,7 +372,7 @@ fn select_generic_credential(bundle: &GatewayCredentialBundle) -> Option<Gateway
         .or_else(|| select_cookie_credential(bundle))
 }
 
-fn first_provider_api_key(
+pub fn first_provider_api_key(
     bundle: &GatewayCredentialBundle,
     carriers: &[GatewayCredentialCarrier],
 ) -> Option<GatewayPrimaryCredential> {
@@ -247,7 +387,7 @@ fn first_provider_api_key(
     None
 }
 
-fn first_bearer_token(bundle: &GatewayCredentialBundle) -> Option<GatewayPrimaryCredential> {
+pub fn first_bearer_token(bundle: &GatewayCredentialBundle) -> Option<GatewayPrimaryCredential> {
     credential_value(bundle, GatewayCredentialCarrier::AuthorizationBearer).map(|raw| {
         GatewayPrimaryCredential::BearerToken {
             raw,
@@ -256,7 +396,9 @@ fn first_bearer_token(bundle: &GatewayCredentialBundle) -> Option<GatewayPrimary
     })
 }
 
-fn select_cookie_credential(bundle: &GatewayCredentialBundle) -> Option<GatewayPrimaryCredential> {
+pub fn select_cookie_credential(
+    bundle: &GatewayCredentialBundle,
+) -> Option<GatewayPrimaryCredential> {
     credential_value(bundle, GatewayCredentialCarrier::CookieHeader).map(|raw| {
         GatewayPrimaryCredential::CookieHeader {
             raw,
@@ -265,7 +407,7 @@ fn select_cookie_credential(bundle: &GatewayCredentialBundle) -> Option<GatewayP
     })
 }
 
-fn credential_value(
+pub fn credential_value(
     bundle: &GatewayCredentialBundle,
     carrier: GatewayCredentialCarrier,
 ) -> Option<String> {
@@ -279,7 +421,7 @@ fn credential_value(
     }
 }
 
-pub(super) fn current_unix_secs() -> u64 {
+pub fn current_unix_secs() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
@@ -292,7 +434,7 @@ mod tests {
         build_auth_context_cache_key, extract_request_credentials, extract_requested_model,
         GatewayCredentialCarrier, GatewayPrimaryCredential,
     };
-    use crate::control::GatewayControlDecision;
+    use crate::GatewayControlDecision;
     use axum::body::Bytes;
     use axum::http::{self, Uri};
 

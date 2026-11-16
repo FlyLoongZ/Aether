@@ -1,8 +1,13 @@
+//! The 1,141 lines that used to sit in the gateway as `finalize/tests_stream.rs`.
+//!
+//! They exercise this crate's surface rewriter through the gateway's wrapper only
+//! because that is where the call happened; nothing here reads gateway state.
+
 use serde_json::json;
 
-use aether_ai_formats::api::maybe_bridge_standard_sync_json_to_stream;
-
-use super::maybe_build_local_stream_rewriter;
+use crate::api::{
+    maybe_bridge_standard_sync_json_to_stream, maybe_build_ai_surface_stream_rewriter,
+};
 
 fn utf8(bytes: Vec<u8>) -> String {
     String::from_utf8(bytes).expect("utf8 should decode")
@@ -16,8 +21,8 @@ fn same_format_claude_local_stream_rewriter_sanitizes_read_input_json_delta() {
         "anthropic_compatibility_profile": "claude_code_legacy",
         "needs_conversion": false,
     });
-    let mut rewriter =
-        maybe_build_local_stream_rewriter(Some(&report_context)).expect("rewriter should exist");
+    let mut rewriter = maybe_build_ai_surface_stream_rewriter(Some(&report_context))
+        .expect("rewriter should exist");
     let mut output = rewriter
         .push_chunk(
             b"event: content_block_start\n\
@@ -156,8 +161,8 @@ fn antigravity_stream_rewriter_unwraps_and_injects_tool_ids() {
         "needs_conversion": false,
         "mapped_model": "claude-sonnet-4-5",
     });
-    let mut rewriter =
-        maybe_build_local_stream_rewriter(Some(&report_context)).expect("rewriter should exist");
+    let mut rewriter = maybe_build_ai_surface_stream_rewriter(Some(&report_context))
+        .expect("rewriter should exist");
     let output = rewriter
         .push_chunk(
             b"data: {\"response\":{\"candidates\":[{\"content\":{\"parts\":[{\"functionCall\":{\"name\":\"get_weather\",\"args\":{\"city\":\"SF\"}}}],\"role\":\"model\"},\"index\":0}],\"modelVersion\":\"claude-sonnet-4-5\"},\"responseId\":\"resp_123\"}\n\n",
@@ -179,8 +184,8 @@ fn openai_image_stream_rewriter_emits_completed_event_for_generate() {
             "operation": "generate"
         }
     });
-    let mut rewriter =
-        maybe_build_local_stream_rewriter(Some(&report_context)).expect("rewriter should exist");
+    let mut rewriter = maybe_build_ai_surface_stream_rewriter(Some(&report_context))
+        .expect("rewriter should exist");
 
     let first = rewriter
         .push_chunk(
@@ -222,8 +227,8 @@ fn openai_image_stream_rewriter_maps_responses_partial_image_events() {
             "partial_images": 1
         }
     });
-    let mut rewriter =
-        maybe_build_local_stream_rewriter(Some(&report_context)).expect("rewriter should exist");
+    let mut rewriter = maybe_build_ai_surface_stream_rewriter(Some(&report_context))
+        .expect("rewriter should exist");
 
     let partial = rewriter
         .push_chunk(
@@ -278,8 +283,8 @@ fn openai_image_stream_rewriter_reads_final_image_from_completed_response_output
             "operation": "generate"
         }
     });
-    let mut rewriter =
-        maybe_build_local_stream_rewriter(Some(&report_context)).expect("rewriter should exist");
+    let mut rewriter = maybe_build_ai_surface_stream_rewriter(Some(&report_context))
+        .expect("rewriter should exist");
 
     let completed = rewriter
         .push_chunk(
@@ -306,8 +311,8 @@ fn openai_image_stream_rewriter_maps_upstream_error_to_generation_failed() {
             "operation": "generate"
         }
     });
-    let mut rewriter =
-        maybe_build_local_stream_rewriter(Some(&report_context)).expect("rewriter should exist");
+    let mut rewriter = maybe_build_ai_surface_stream_rewriter(Some(&report_context))
+        .expect("rewriter should exist");
 
     let output = rewriter
         .push_chunk(
@@ -346,8 +351,8 @@ fn openai_image_stream_rewriter_maps_response_failed_to_edit_failed() {
             "operation": "edit"
         }
     });
-    let mut rewriter =
-        maybe_build_local_stream_rewriter(Some(&report_context)).expect("rewriter should exist");
+    let mut rewriter = maybe_build_ai_surface_stream_rewriter(Some(&report_context))
+        .expect("rewriter should exist");
 
     let output = rewriter
         .push_chunk(
@@ -378,8 +383,8 @@ fn openai_image_stream_rewriter_emits_partial_and_completed_events_for_edit() {
             "partial_images": 2
         }
     });
-    let mut rewriter =
-        maybe_build_local_stream_rewriter(Some(&report_context)).expect("rewriter should exist");
+    let mut rewriter = maybe_build_ai_surface_stream_rewriter(Some(&report_context))
+        .expect("rewriter should exist");
 
     let partial = rewriter
         .push_chunk(
@@ -421,8 +426,8 @@ fn openai_chat_error_to_openai_responses_stream_rewriter_converts_to_response_fa
         "needs_conversion": true,
         "mapped_model": "gpt-5.4",
     });
-    let mut rewriter =
-        maybe_build_local_stream_rewriter(Some(&report_context)).expect("rewriter should exist");
+    let mut rewriter = maybe_build_ai_surface_stream_rewriter(Some(&report_context))
+        .expect("rewriter should exist");
     let output = rewriter
         .push_chunk(
             b"data: {\"error\":{\"message\":\"bad request\",\"type\":\"invalid_request_error\",\"code\":\"invalid_request\"}}\n\n",
@@ -445,8 +450,8 @@ fn claude_error_to_openai_responses_stream_rewriter_converts_to_response_failed(
         "needs_conversion": true,
         "mapped_model": "claude-sonnet-4-5",
     });
-    let mut rewriter =
-        maybe_build_local_stream_rewriter(Some(&report_context)).expect("rewriter should exist");
+    let mut rewriter = maybe_build_ai_surface_stream_rewriter(Some(&report_context))
+        .expect("rewriter should exist");
     let output = rewriter
         .push_chunk(
             concat!(
@@ -473,8 +478,8 @@ fn gemini_error_to_openai_responses_stream_rewriter_converts_to_response_failed(
         "needs_conversion": true,
         "mapped_model": "gemini-2.5-pro",
     });
-    let mut rewriter =
-        maybe_build_local_stream_rewriter(Some(&report_context)).expect("rewriter should exist");
+    let mut rewriter = maybe_build_ai_surface_stream_rewriter(Some(&report_context))
+        .expect("rewriter should exist");
     let output = rewriter
         .push_chunk(
             b"data: {\"error\":{\"code\":429,\"message\":\"quota exceeded\",\"status\":\"RESOURCE_EXHAUSTED\"}}\n\n",
@@ -497,8 +502,8 @@ fn openai_chat_error_to_claude_chat_stream_rewriter_uses_error_event_line() {
         "needs_conversion": true,
         "mapped_model": "gpt-5.4",
     });
-    let mut rewriter =
-        maybe_build_local_stream_rewriter(Some(&report_context)).expect("rewriter should exist");
+    let mut rewriter = maybe_build_ai_surface_stream_rewriter(Some(&report_context))
+        .expect("rewriter should exist");
     let output = rewriter
         .push_chunk(
             b"data: {\"error\":{\"message\":\"bad request\",\"type\":\"invalid_request_error\",\"code\":\"invalid_request\"}}\n\n",
@@ -521,8 +526,8 @@ fn openai_chat_error_to_gemini_chat_stream_rewriter_keeps_data_only_error() {
         "needs_conversion": true,
         "mapped_model": "gpt-5.4",
     });
-    let mut rewriter =
-        maybe_build_local_stream_rewriter(Some(&report_context)).expect("rewriter should exist");
+    let mut rewriter = maybe_build_ai_surface_stream_rewriter(Some(&report_context))
+        .expect("rewriter should exist");
     let output = rewriter
         .push_chunk(
             b"data: {\"error\":{\"message\":\"rate limited\",\"type\":\"rate_limit_error\",\"code\":\"rate_limit\"}}\n\n",
@@ -545,8 +550,8 @@ fn claude_to_openai_chat_stream_rewriter_converts_text_deltas() {
         "needs_conversion": true,
         "mapped_model": "claude-sonnet-4-5",
     });
-    let mut rewriter =
-        maybe_build_local_stream_rewriter(Some(&report_context)).expect("rewriter should exist");
+    let mut rewriter = maybe_build_ai_surface_stream_rewriter(Some(&report_context))
+        .expect("rewriter should exist");
     let output = rewriter
         .push_chunk(
             concat!(
@@ -578,8 +583,8 @@ fn claude_to_openai_chat_stream_rewriter_converts_tool_use_to_tool_calls() {
         "needs_conversion": true,
         "mapped_model": "claude-sonnet-4-5",
     });
-    let mut rewriter =
-        maybe_build_local_stream_rewriter(Some(&report_context)).expect("rewriter should exist");
+    let mut rewriter = maybe_build_ai_surface_stream_rewriter(Some(&report_context))
+        .expect("rewriter should exist");
     let output = rewriter
         .push_chunk(
             concat!(
@@ -618,8 +623,8 @@ fn gemini_to_openai_chat_stream_rewriter_buffers_and_converts_text() {
         "needs_conversion": true,
         "mapped_model": "gemini-2.5-pro",
     });
-    let mut rewriter =
-        maybe_build_local_stream_rewriter(Some(&report_context)).expect("rewriter should exist");
+    let mut rewriter = maybe_build_ai_surface_stream_rewriter(Some(&report_context))
+        .expect("rewriter should exist");
     let first = rewriter
         .push_chunk(
             b"data: {\"responseId\":\"resp_123\",\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Hello \"}],\"role\":\"model\"},\"index\":0}],\"modelVersion\":\"gemini-2.5-pro\"}\n\n",
@@ -651,8 +656,8 @@ fn gemini_to_openai_chat_stream_rewriter_buffers_and_converts_function_call() {
         "needs_conversion": true,
         "mapped_model": "gemini-2.5-pro",
     });
-    let mut rewriter =
-        maybe_build_local_stream_rewriter(Some(&report_context)).expect("rewriter should exist");
+    let mut rewriter = maybe_build_ai_surface_stream_rewriter(Some(&report_context))
+        .expect("rewriter should exist");
     let output = rewriter
         .push_chunk(
             b"data: {\"responseId\":\"resp_tool_123\",\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Need a tool.\"},{\"functionCall\":{\"name\":\"get_weather\",\"args\":{\"city\":\"SF\"}}}],\"role\":\"model\"},\"finishReason\":\"STOP\",\"index\":0}],\"modelVersion\":\"gemini-2.5-pro\"}\n\n",
@@ -678,8 +683,8 @@ fn openai_responses_to_openai_chat_stream_rewriter_converts_text_deltas_immediat
         "needs_conversion": true,
         "mapped_model": "gpt-5.4",
     });
-    let mut rewriter =
-        maybe_build_local_stream_rewriter(Some(&report_context)).expect("rewriter should exist");
+    let mut rewriter = maybe_build_ai_surface_stream_rewriter(Some(&report_context))
+        .expect("rewriter should exist");
     let created = rewriter
         .push_chunk(
             concat!(
@@ -747,8 +752,8 @@ fn openai_responses_to_openai_chat_stream_rewriter_converts_reasoning_deltas_imm
         "needs_conversion": true,
         "mapped_model": "gpt-5.4",
     });
-    let mut rewriter =
-        maybe_build_local_stream_rewriter(Some(&report_context)).expect("rewriter should exist");
+    let mut rewriter = maybe_build_ai_surface_stream_rewriter(Some(&report_context))
+        .expect("rewriter should exist");
     let output = rewriter
         .push_chunk(
             concat!(
@@ -773,8 +778,8 @@ fn openai_responses_to_openai_chat_stream_rewriter_converts_completed_event_with
         "needs_conversion": true,
         "mapped_model": "gpt-5.4",
     });
-    let mut rewriter =
-        maybe_build_local_stream_rewriter(Some(&report_context)).expect("rewriter should exist");
+    let mut rewriter = maybe_build_ai_surface_stream_rewriter(Some(&report_context))
+        .expect("rewriter should exist");
     let output = rewriter
         .push_chunk(
             concat!(
@@ -810,8 +815,8 @@ fn antigravity_gemini_to_openai_chat_stream_rewriter_unwraps_and_converts_functi
         "envelope_name": "antigravity:v1internal",
         "mapped_model": "claude-sonnet-4-5",
     });
-    let mut rewriter =
-        maybe_build_local_stream_rewriter(Some(&report_context)).expect("rewriter should exist");
+    let mut rewriter = maybe_build_ai_surface_stream_rewriter(Some(&report_context))
+        .expect("rewriter should exist");
     let output = rewriter
         .push_chunk(
             b"data: {\"response\":{\"responseId\":\"resp_antigravity_chat_tool_123\",\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Need a tool.\"},{\"functionCall\":{\"name\":\"get_weather\",\"args\":{\"city\":\"SF\"}}}],\"role\":\"model\"},\"finishReason\":\"STOP\",\"index\":0}],\"modelVersion\":\"claude-sonnet-4-5\"},\"responseId\":\"resp_antigravity_chat_tool_123\"}\n\n",
@@ -836,8 +841,8 @@ fn antigravity_gemini_to_openai_responses_stream_rewriter_unwraps_and_converts_f
         "envelope_name": "antigravity:v1internal",
         "mapped_model": "claude-sonnet-4-5",
     });
-    let mut rewriter =
-        maybe_build_local_stream_rewriter(Some(&report_context)).expect("rewriter should exist");
+    let mut rewriter = maybe_build_ai_surface_stream_rewriter(Some(&report_context))
+        .expect("rewriter should exist");
     let output = rewriter
         .push_chunk(
             b"data: {\"response\":{\"responseId\":\"resp_antigravity_cli_tool_123\",\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Need a tool.\"},{\"functionCall\":{\"name\":\"get_weather\",\"args\":{\"city\":\"SF\"}}}],\"role\":\"model\"},\"finishReason\":\"STOP\",\"index\":0}],\"modelVersion\":\"claude-sonnet-4-5\",\"usageMetadata\":{\"promptTokenCount\":2,\"candidatesTokenCount\":3,\"totalTokenCount\":5}},\"responseId\":\"resp_antigravity_cli_tool_123\"}\n\n",
@@ -862,8 +867,8 @@ fn gemini_to_openai_responses_stream_rewriter_buffers_and_converts_to_completed_
         "needs_conversion": true,
         "mapped_model": "gemini-2.5-pro",
     });
-    let mut rewriter =
-        maybe_build_local_stream_rewriter(Some(&report_context)).expect("rewriter should exist");
+    let mut rewriter = maybe_build_ai_surface_stream_rewriter(Some(&report_context))
+        .expect("rewriter should exist");
     let first = rewriter
         .push_chunk(
             b"data: {\"responseId\":\"resp_123\",\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Hello \"}],\"role\":\"model\"},\"index\":0}],\"modelVersion\":\"gemini-2.5-pro\"}\n\n",
@@ -897,8 +902,8 @@ fn claude_to_openai_responses_stream_rewriter_buffers_and_converts_to_completed_
         "needs_conversion": true,
         "mapped_model": "claude-sonnet-4-5",
     });
-    let mut rewriter =
-        maybe_build_local_stream_rewriter(Some(&report_context)).expect("rewriter should exist");
+    let mut rewriter = maybe_build_ai_surface_stream_rewriter(Some(&report_context))
+        .expect("rewriter should exist");
     let output = rewriter
         .push_chunk(
             concat!(
@@ -935,8 +940,8 @@ fn claude_to_openai_responses_stream_rewriter_converts_tool_use_to_function_call
         "needs_conversion": true,
         "mapped_model": "claude-sonnet-4-5",
     });
-    let mut rewriter =
-        maybe_build_local_stream_rewriter(Some(&report_context)).expect("rewriter should exist");
+    let mut rewriter = maybe_build_ai_surface_stream_rewriter(Some(&report_context))
+        .expect("rewriter should exist");
     let output = rewriter
         .push_chunk(
             concat!(
@@ -981,8 +986,8 @@ fn gemini_to_openai_responses_stream_rewriter_converts_function_call_to_complete
         "needs_conversion": true,
         "mapped_model": "gemini-2.5-pro",
     });
-    let mut rewriter =
-        maybe_build_local_stream_rewriter(Some(&report_context)).expect("rewriter should exist");
+    let mut rewriter = maybe_build_ai_surface_stream_rewriter(Some(&report_context))
+        .expect("rewriter should exist");
     let output = rewriter
         .push_chunk(
             b"data: {\"responseId\":\"resp_tool_123\",\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Need a tool.\"},{\"functionCall\":{\"name\":\"get_weather\",\"args\":{\"location\":\"Tokyo\"}}}],\"role\":\"model\"},\"finishReason\":\"STOP\",\"index\":0}],\"modelVersion\":\"gemini-2.5-pro\",\"usageMetadata\":{\"promptTokenCount\":2,\"candidatesTokenCount\":3,\"totalTokenCount\":5}}\n\n",
@@ -1008,8 +1013,8 @@ fn gemini_to_openai_responses_compact_stream_rewriter_converts_function_call_to_
         "needs_conversion": true,
         "mapped_model": "gemini-2.5-pro",
     });
-    let mut rewriter =
-        maybe_build_local_stream_rewriter(Some(&report_context)).expect("rewriter should exist");
+    let mut rewriter = maybe_build_ai_surface_stream_rewriter(Some(&report_context))
+        .expect("rewriter should exist");
     let output = rewriter
         .push_chunk(
             b"data: {\"responseId\":\"resp_tool_compact_123\",\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Need a tool.\"},{\"functionCall\":{\"name\":\"get_weather\",\"args\":{\"location\":\"Tokyo\"}}}],\"role\":\"model\"},\"finishReason\":\"STOP\",\"index\":0}],\"modelVersion\":\"gemini-2.5-pro\",\"usageMetadata\":{\"promptTokenCount\":2,\"candidatesTokenCount\":3,\"totalTokenCount\":5}}\n\n",
@@ -1035,8 +1040,8 @@ fn openai_chat_to_claude_chat_stream_rewriter_converts_via_standard_matrix() {
         "needs_conversion": true,
         "mapped_model": "gpt-5",
     });
-    let mut rewriter =
-        maybe_build_local_stream_rewriter(Some(&report_context)).expect("rewriter should exist");
+    let mut rewriter = maybe_build_ai_surface_stream_rewriter(Some(&report_context))
+        .expect("rewriter should exist");
     let first = rewriter
         .push_chunk(
             "data: {\"id\":\"chatcmpl_std_claude_123\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"gpt-5\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"Hello Claude\"},\"finish_reason\":null}]}\n\n"
@@ -1075,8 +1080,8 @@ fn openai_chat_to_claude_chat_stream_rewriter_injects_default_usage_when_finish_
         "needs_conversion": true,
         "mapped_model": "gpt-5.4",
     });
-    let mut rewriter =
-        maybe_build_local_stream_rewriter(Some(&report_context)).expect("rewriter should exist");
+    let mut rewriter = maybe_build_ai_surface_stream_rewriter(Some(&report_context))
+        .expect("rewriter should exist");
     let first = rewriter
         .push_chunk(
             "data: {\"id\":\"chatcmpl_usage_missing_123\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"gpt-5.4\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"Hello\"},\"finish_reason\":null}]}\n\n"
@@ -1112,8 +1117,8 @@ fn openai_chat_to_gemini_chat_stream_rewriter_converts_via_standard_matrix() {
         "needs_conversion": true,
         "mapped_model": "gpt-5",
     });
-    let mut rewriter =
-        maybe_build_local_stream_rewriter(Some(&report_context)).expect("rewriter should exist");
+    let mut rewriter = maybe_build_ai_surface_stream_rewriter(Some(&report_context))
+        .expect("rewriter should exist");
     let first = rewriter
         .push_chunk(
             "data: {\"id\":\"chatcmpl_std_gemini_123\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"gpt-5\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"Hello Gemini\"},\"finish_reason\":null}]}\n\n"

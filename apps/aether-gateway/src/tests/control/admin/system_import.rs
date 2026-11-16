@@ -41,9 +41,7 @@ use super::super::helpers::{hash_api_key, sample_endpoint, sample_key, sample_pr
 use super::super::{
     build_router_with_state, build_state_with_execution_runtime_override, start_server, AppState,
 };
-use crate::ai_serving::{
-    build_provider_key_pool_score_upsert, provider_key_pool_score_id, provider_key_pool_score_scope,
-};
+use crate::ai_serving::{provider_key_pool_score_id, provider_key_pool_score_scope};
 use crate::backup::executor::{encrypt_backup_bytes, BackupDecryptionKey, BackupRestoreLimits};
 use crate::backup::{apply_restored_backup, BackupRestoreScope};
 use crate::data::GatewayDataState;
@@ -54,6 +52,7 @@ use crate::handlers::shared::{
 };
 use crate::restore_backup_json;
 use crate::tests::DEV_FERNET_KEY;
+use aether_ai_planner::pool_scores::build_provider_key_pool_score_upsert;
 
 fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
     chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")

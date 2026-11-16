@@ -4,19 +4,25 @@
 //! accounting, retry safety, and connection lifecycle code.  Keeping the raw
 //! text as a borrow avoids copying the websocket payload while the relay is
 //! processing it.
+//!
+//! This is the wire format only: it names `serde_json` and one length limit, so
+//! it lives beside the other three channels instead of in the gateway.
 
 use serde_json::Value;
 
-use super::request::MAX_RESPONSES_WEBSOCKET_RESPONSE_ID_BYTES;
+/// Longest `previous_response_id` a relay accepts. Same contract value the
+/// request validator uses, so frame parsing and validation cannot drift.
+pub const MAX_RESPONSES_WEBSOCKET_RESPONSE_ID_BYTES: usize =
+    aether_ai_formats::MAX_PREVIOUS_RESPONSE_ID_BYTES;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) struct ResponsesWebSocketFrameTerminal {
-    pub(super) status_code: u16,
-    pub(super) cancelled: bool,
+pub struct ResponsesWebSocketFrameTerminal {
+    pub status_code: u16,
+    pub cancelled: bool,
 }
 
 #[derive(Debug)]
-pub(super) struct ParsedResponsesWebSocketFrame<'a> {
+pub struct ParsedResponsesWebSocketFrame<'a> {
     raw_text: &'a str,
     event: Value,
     event_type: Option<String>,
@@ -29,7 +35,7 @@ pub(super) struct ParsedResponsesWebSocketFrame<'a> {
 }
 
 impl<'a> ParsedResponsesWebSocketFrame<'a> {
-    pub(super) fn parse(raw_text: &'a str) -> serde_json::Result<Self> {
+    pub fn parse(raw_text: &'a str) -> serde_json::Result<Self> {
         let event = serde_json::from_str::<Value>(raw_text)?;
         let events = protocol_events_of(&event);
         let started = events.iter().copied().any(event_is_started);
@@ -71,24 +77,24 @@ impl<'a> ParsedResponsesWebSocketFrame<'a> {
     /// may be buried inside the batch.  Every consumer that interprets event
     /// semantics must walk this rather than the envelope, or a batched
     /// `response.completed` goes unnoticed and wedges the turn.
-    pub(super) fn protocol_events(&self) -> Vec<&Value> {
+    pub fn protocol_events(&self) -> Vec<&Value> {
         protocol_events_of(&self.event)
     }
 
     /// The individual event that ended the turn, unwrapped from its batch.
-    pub(super) fn terminal_event(&self) -> Option<&Value> {
+    pub fn terminal_event(&self) -> Option<&Value> {
         self.terminal_event.as_ref()
     }
 
-    pub(super) fn is_chunked(&self) -> bool {
+    pub fn is_chunked(&self) -> bool {
         self.chunked
     }
 
-    pub(super) fn raw_text(&self) -> &'a str {
+    pub fn raw_text(&self) -> &'a str {
         self.raw_text
     }
 
-    pub(super) fn event(&self) -> &Value {
+    pub fn event(&self) -> &Value {
         &self.event
     }
 
@@ -100,7 +106,7 @@ impl<'a> ParsedResponsesWebSocketFrame<'a> {
     /// wire positions without looking through arbitrary response payloads so
     /// a model-produced field named `stream_id` is not mistaken for transport
     /// framing.
-    pub(super) fn carries_stream_id(&self) -> bool {
+    pub fn carries_stream_id(&self) -> bool {
         self.event.get("stream_id").is_some()
             || self
                 .event
@@ -109,32 +115,32 @@ impl<'a> ParsedResponsesWebSocketFrame<'a> {
                 .is_some_and(|chunks| chunks.iter().any(|event| event.get("stream_id").is_some()))
     }
 
-    pub(super) fn event_type(&self) -> Option<&str> {
+    pub fn event_type(&self) -> Option<&str> {
         self.event_type.as_deref()
     }
 
     #[cfg(test)]
-    pub(super) fn status(&self) -> Option<u16> {
+    pub fn status(&self) -> Option<u16> {
         self.status
     }
 
-    pub(super) fn is_started(&self) -> bool {
+    pub fn is_started(&self) -> bool {
         self.started
     }
 
     #[cfg(test)]
-    pub(super) fn is_terminal(&self) -> bool {
+    pub fn is_terminal(&self) -> bool {
         self.terminal.is_some()
     }
 
-    pub(super) fn terminal(&self) -> Option<ResponsesWebSocketFrameTerminal> {
+    pub fn terminal(&self) -> Option<ResponsesWebSocketFrameTerminal> {
         self.terminal
     }
 
     /// Returns the opaque response ID only for a successfully observed,
     /// provider-persistable terminal. Failed, cancelled, malformed and
     /// oversized terminal IDs must never establish continuation ownership.
-    pub(super) fn continuation_response_id(&self) -> Option<&str> {
+    pub fn continuation_response_id(&self) -> Option<&str> {
         let terminal = self.terminal?;
         if terminal.status_code >= 400 || terminal.cancelled {
             return None;
@@ -157,7 +163,7 @@ impl<'a> ParsedResponsesWebSocketFrame<'a> {
 
     /// Return a bounded label suitable for structured logs.  Event payloads
     /// are never inserted directly into a log field.
-    pub(super) fn event_type_for_log(&self) -> String {
+    pub fn event_type_for_log(&self) -> String {
         self.event_type
             .as_deref()
             .map(safe_websocket_event_label)
@@ -172,7 +178,7 @@ impl<'a> ParsedResponsesWebSocketFrame<'a> {
 /// so their bytes remain identical. This helper exists only for batch
 /// envelopes that cannot be relayed as a whole: serializing the complete
 /// [`Value`] preserves every known and future JSON member.
-pub(super) fn encode_opaque_websocket_event(event: &Value) -> serde_json::Result<String> {
+pub fn encode_opaque_websocket_event(event: &Value) -> serde_json::Result<String> {
     serde_json::to_string(event)
 }
 
