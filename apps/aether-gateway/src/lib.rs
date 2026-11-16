@@ -94,15 +94,18 @@ pub use self::secrets_cli::{
 };
 pub use self::state::SecretRotationSummary;
 pub(crate) use self::state::{
-    AdminBillingCollectorRecord, AdminBillingCollectorWriteInput, AdminBillingRuleRecord,
-    AdminBillingRuleWriteInput, AdminWalletMutationOutcome, AdminWalletPaymentOrderRecord,
-    AdminWalletRefundRecord, AdminWalletTransactionRecord, GatewayAdminPaymentCallbackView,
-    GatewayUserPreferenceView, GatewayUserSessionView, LocalExecutionRuntimeMissDiagnostic,
-    LocalMutationOutcome, LocalProviderDeleteTaskState,
+    AdminWalletMutationOutcome, AdminWalletPaymentOrderRecord, AdminWalletRefundRecord,
+    AdminWalletTransactionRecord, GatewayAdminPaymentCallbackView, GatewayUserPreferenceView,
+    GatewayUserSessionView, LocalExecutionRuntimeMissDiagnostic, LocalMutationOutcome,
+    LocalProviderDeleteTaskState,
 };
 pub use self::state::{AppState, FrontdoorCorsConfig};
 pub use self::tls::ensure_rustls_crypto_provider;
 pub use self::usage::UsageRuntimeConfig;
+#[cfg(test)]
+pub(crate) use aether_data_contracts::repository::billing::{
+    AdminBillingCollectorRecord, AdminBillingRuleRecord,
+};
 
 use axum::http::header::{HeaderName, HeaderValue};
 

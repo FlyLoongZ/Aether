@@ -1,6 +1,7 @@
 use super::extractors::admin_default_body_rules_api_format;
+use crate::admin_api::AdminAppState;
+use crate::admin_api::AdminRequestContext;
 use crate::api::ai::admin_default_body_rules_for_signature;
-use crate::handlers::admin::request::{AdminAppState, AdminRequestContext};
 use crate::handlers::admin::shared::query_param_value;
 use crate::GatewayError;
 use axum::{

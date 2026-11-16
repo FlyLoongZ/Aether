@@ -4,7 +4,8 @@ use super::shared::{
     build_admin_api_keys_not_found_response, AdminStandaloneApiKeyCreateRequest,
     AdminStandaloneApiKeyToggleRequest, AdminStandaloneApiKeyUpdatePatch,
 };
-use crate::handlers::admin::request::{AdminAppState, AdminRequestContext};
+use crate::admin_api::AdminAppState;
+use crate::admin_api::AdminRequestContext;
 use crate::handlers::admin::shared::{
     attach_admin_audit_response, mark_sensitive_admin_response_no_store,
     may_adjust_wallet_balances, warn_dropped_wallet_fields,
@@ -672,8 +673,8 @@ pub(super) async fn build_admin_delete_api_key_response(
 #[cfg(test)]
 mod tests {
     use super::compensate_standalone_api_key_creation;
+    use crate::admin_api::AdminAppState;
     use crate::data::GatewayDataState;
-    use crate::handlers::admin::request::AdminAppState;
     use crate::state::AppState;
     use aether_data_contracts::repository::auth::{
         AuthApiKeyReadRepository, AuthApiKeyWriteRepository, CreateStandaloneApiKeyRecord,

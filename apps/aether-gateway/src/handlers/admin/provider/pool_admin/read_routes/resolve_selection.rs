@@ -5,7 +5,8 @@ use super::{
     AdminPoolResolveSelectionRequest, AdminProviderPoolRuntimeState,
     ADMIN_POOL_PROVIDER_CATALOG_READER_UNAVAILABLE_DETAIL,
 };
-use crate::handlers::admin::request::{AdminAppState, AdminRequestContext};
+use crate::admin_api::AdminAppState;
+use crate::admin_api::AdminRequestContext;
 use crate::provider_key_auth::{
     provider_key_auth_config_is_agent_identity, provider_key_auth_config_uses_header_authorization,
     provider_key_auth_semantics, provider_key_can_export_oauth, provider_key_can_refresh_oauth,

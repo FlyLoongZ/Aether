@@ -1,6 +1,6 @@
 use super::reads::read_admin_provider_pool_runtime_state;
+use crate::admin_api::AdminAppState;
 use crate::handlers::admin::provider::pool::config::admin_provider_pool_config;
-use crate::handlers::admin::request::AdminAppState;
 use serde_json::json;
 
 pub(crate) async fn build_admin_provider_pool_status_payload(

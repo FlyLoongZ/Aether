@@ -1,4 +1,5 @@
-use crate::handlers::admin::request::{AdminAppState, AdminRequestContext};
+use crate::admin_api::AdminAppState;
+use crate::admin_api::AdminRequestContext;
 use crate::handlers::admin::shared::{query_param_bool, query_param_optional_bool};
 use crate::GatewayError;
 use axum::{body::Body, response::Response};

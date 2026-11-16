@@ -6,7 +6,7 @@ use super::claude_code::refresh_claude_code_provider_quota_locally;
 use super::codex::refresh_codex_provider_quota_locally;
 use super::kiro::refresh_kiro_provider_quota_locally;
 use super::xai::refresh_xai_provider_quota_locally;
-use crate::handlers::admin::request::AdminAppState;
+use crate::admin_api::AdminAppState;
 use crate::GatewayError;
 use aether_contracts::ProxySnapshot;
 use aether_data_contracts::repository::provider_catalog::{

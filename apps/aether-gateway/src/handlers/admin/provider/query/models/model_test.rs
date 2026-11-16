@@ -10,6 +10,7 @@ use super::super::response::{
     ADMIN_PROVIDER_QUERY_PROVIDER_NOT_FOUND_DETAIL,
 };
 use super::provider_query_provider_payload;
+use crate::admin_api::AdminAppState;
 use crate::ai_serving::{
     maybe_build_sync_finalize_outcome, GatewayControlDecision,
     ANTIGRAVITY_V1INTERNAL_ENVELOPE_NAME, GEMINI_CHAT_SYNC_FINALIZE_REPORT_KIND,
@@ -17,7 +18,7 @@ use crate::ai_serving::{
 };
 use crate::clock::current_unix_ms;
 use crate::handlers::admin::provider::write::provider::reconcile_admin_fixed_provider_template_endpoints;
-use crate::handlers::admin::request::{AdminAppState, AdminGatewayProviderTransportSnapshot};
+use crate::handlers::admin::request::AdminGatewayProviderTransportSnapshot;
 use crate::handlers::shared::provider_pool::{
     admin_provider_pool_config_from_config_value, read_admin_provider_pool_runtime_state,
     AdminProviderPoolConfig, AdminProviderPoolRuntimeState,

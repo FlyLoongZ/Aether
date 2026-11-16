@@ -2,7 +2,7 @@ use super::super::payloads::{
     admin_provider_model_effective_input_price, admin_provider_model_effective_output_price,
     model_tiered_pricing_first_tier_value,
 };
-use crate::handlers::admin::request::AdminAppState;
+use crate::admin_api::AdminAppState;
 use aether_data_contracts::repository::global_models::{
     StoredAdminGlobalModel, StoredAdminProviderModel,
 };

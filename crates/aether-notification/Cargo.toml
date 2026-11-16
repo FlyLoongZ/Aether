@@ -1,0 +1,28 @@
+[package]
+name = "aether-notification"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Outbound notification delivery: SMTP email, Bark push, ServerChan push, and the important-notification dispatcher"
+publish = false
+
+[dependencies]
+aether-contracts.workspace = true
+aether-http.workspace = true
+aether-system-config.workspace = true
+base64.workspace = true
+futures-util.workspace = true
+http.workspace = true
+reqwest.workspace = true
+rustls.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["io-util"] }
+tracing.workspace = true
+url.workspace = true
+uuid.workspace = true
+webpki-roots.workspace = true
+
+[dev-dependencies]
+axum.workspace = true

@@ -1,7 +1,8 @@
 use super::super::errors::{
     build_internal_control_error_response, normalize_provider_oauth_refresh_error_message,
 };
-use crate::handlers::admin::request::{AdminAppState, AdminProviderOAuthTemplate};
+use crate::admin_api::AdminAppState;
+use crate::handlers::admin::request::AdminProviderOAuthTemplate;
 use aether_contracts::ProxySnapshot;
 use aether_oauth::provider::providers::{
     AntigravityProviderOAuthAdapter, ClaudeCodeProviderOAuthAdapter, GenericProviderOAuthAdapter,

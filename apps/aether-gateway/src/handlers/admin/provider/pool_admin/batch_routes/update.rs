@@ -3,8 +3,9 @@ use super::{
     build_admin_pool_error_response, ADMIN_POOL_PROVIDER_CATALOG_READER_UNAVAILABLE_DETAIL,
     ADMIN_POOL_PROVIDER_CATALOG_WRITER_UNAVAILABLE_DETAIL,
 };
+use crate::admin_api::AdminAppState;
+use crate::admin_api::AdminRequestContext;
 use crate::handlers::admin::provider::shared::payloads::AdminProviderKeyBatchUpdateRequest;
-use crate::handlers::admin::request::{AdminAppState, AdminRequestContext};
 use crate::GatewayError;
 use axum::{
     body::{Body, Bytes},

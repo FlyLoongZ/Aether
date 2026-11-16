@@ -1,12 +1,20 @@
-use super::AdminAppState;
-use crate::GatewayError;
+//! The admin system family's export/import payload builders.
+//!
+//! What is left of this module is the half of the family that shapes a *document*
+//! rather than answering a route: `export.rs` builds the config/user/data
+//! documents, `import.rs` restores them, and both are reachable only through
+//! `SystemHost` from `aether-admin-system`.
+//!
+//! The four siblings that used to sit beside them (`adaptive`, `modules`,
+//! `proxy_nodes`, `templates`) each held `AppState` methods whose only caller was
+//! the system family's route dispatcher; they are free functions in the crate now.
+//!
+//! `SystemExportMode` is re-exported rather than defined here: the import side and
+//! the crate's export projection both key their redaction decisions off it, so it
+//! lives where both can name it.
 
-mod adaptive;
 mod export;
 mod import;
-mod modules;
-mod proxy_nodes;
-mod templates;
 
 const ADMIN_SYSTEM_DATA_EXPORT_VERSION: &str = "1.0";
 
@@ -14,109 +22,3 @@ pub(crate) use self::export::{
     is_interactive_export_private_system_config_key, SystemExportMode,
     ADMIN_SYSTEM_EXPORT_CREDENTIALS_NOT_EXPORTED,
 };
-
-impl<'a> AdminAppState<'a> {
-    pub(crate) async fn upsert_system_config_json_value(
-        &self,
-        key: &str,
-        value: &serde_json::Value,
-        description: Option<&str>,
-    ) -> Result<serde_json::Value, GatewayError> {
-        self.app
-            .upsert_system_config_json_value(key, value, description)
-            .await
-    }
-
-    pub(crate) async fn read_system_config_json_value(
-        &self,
-        key: &str,
-    ) -> Result<Option<serde_json::Value>, GatewayError> {
-        self.app.read_system_config_json_value(key).await
-    }
-
-    pub(crate) async fn read_system_config_json_value_strong(
-        &self,
-        key: &str,
-    ) -> Result<Option<serde_json::Value>, GatewayError> {
-        self.app.read_system_config_json_value_strong(key).await
-    }
-
-    pub(crate) async fn list_system_config_entries(
-        &self,
-    ) -> Result<Vec<crate::data::state::StoredSystemConfigEntry>, GatewayError> {
-        self.app.list_system_config_entries().await
-    }
-
-    pub(crate) async fn upsert_system_config_entry(
-        &self,
-        key: &str,
-        value: &serde_json::Value,
-        description: Option<&str>,
-    ) -> Result<crate::data::state::StoredSystemConfigEntry, GatewayError> {
-        self.app
-            .upsert_system_config_entry(key, value, description)
-            .await
-    }
-
-    pub(crate) async fn delete_system_config_value(&self, key: &str) -> Result<bool, GatewayError> {
-        self.app.delete_system_config_value(key).await
-    }
-
-    pub(crate) async fn list_proxy_nodes(
-        &self,
-    ) -> Result<Vec<aether_data_contracts::repository::proxy_nodes::StoredProxyNode>, GatewayError>
-    {
-        self.app.list_proxy_nodes().await
-    }
-
-    pub(crate) async fn read_admin_system_stats(
-        &self,
-    ) -> Result<aether_data_contracts::repository::system::AdminSystemStats, GatewayError> {
-        self.app.read_admin_system_stats().await
-    }
-
-    pub(crate) async fn export_admin_system_usage_aggregates(
-        &self,
-    ) -> Result<
-        aether_data_contracts::repository::system::AdminSystemUsageAggregateSnapshot,
-        GatewayError,
-    > {
-        self.app.export_admin_system_usage_aggregates().await
-    }
-
-    pub(crate) async fn import_admin_system_usage_aggregates(
-        &self,
-        snapshot: &aether_data_contracts::repository::system::AdminSystemUsageAggregateSnapshot,
-        user_id_map: &std::collections::BTreeMap<String, String>,
-        api_key_id_map: &std::collections::BTreeMap<String, String>,
-        mode: aether_data_contracts::repository::system::AdminSystemUsageAggregateImportMode,
-    ) -> Result<
-        aether_data_contracts::repository::system::AdminSystemUsageAggregateImportSummary,
-        GatewayError,
-    > {
-        self.app
-            .import_admin_system_usage_aggregates(snapshot, user_id_map, api_key_id_map, mode)
-            .await
-    }
-
-    pub(crate) async fn run_admin_system_cleanup_once(
-        &self,
-    ) -> Result<crate::maintenance::AdminSystemCleanupSummary, GatewayError> {
-        self.app.run_admin_system_cleanup_once().await
-    }
-
-    pub(crate) async fn find_proxy_node(
-        &self,
-        node_id: &str,
-    ) -> Result<Option<aether_data_contracts::repository::proxy_nodes::StoredProxyNode>, GatewayError>
-    {
-        self.app.find_proxy_node(node_id).await
-    }
-
-    pub(crate) async fn read_admin_email_template_payload(
-        &self,
-        template_type: &str,
-    ) -> Result<Option<serde_json::Value>, GatewayError> {
-        crate::handlers::shared::read_admin_email_template_payload(self.app, template_type).await
-    }
-}

@@ -9,7 +9,8 @@ use super::shared::{
     persist_quota_oauth_refresh_failure_state, provider_auto_remove_quota_exhausted_keys,
     quota_refresh_success_invalid_state, ProviderQuotaExecutionOutcome,
 };
-use crate::handlers::admin::request::{AdminAppState, AdminLocalOAuthRefreshError};
+use crate::admin_api::AdminAppState;
+use crate::handlers::admin::request::AdminLocalOAuthRefreshError;
 use crate::GatewayError;
 use aether_admin::provider::redaction::admin_provider_metadata_bucket_safe_json;
 use aether_contracts::ProxySnapshot;

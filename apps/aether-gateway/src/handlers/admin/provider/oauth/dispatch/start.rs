@@ -4,10 +4,11 @@ use super::super::state::{
     generate_provider_oauth_pkce_verifier, is_fixed_provider_type_for_provider_oauth,
     provider_oauth_pkce_s256,
 };
+use crate::admin_api::AdminAppState;
+use crate::admin_api::AdminRequestContext;
 use crate::handlers::admin::provider::shared::paths::{
     admin_provider_oauth_start_key_id, admin_provider_oauth_start_provider_id,
 };
-use crate::handlers::admin::request::{AdminAppState, AdminRequestContext};
 use crate::handlers::admin::shared::mark_sensitive_admin_response_no_store;
 use crate::provider_key_auth::provider_key_is_oauth_managed;
 use crate::GatewayError;

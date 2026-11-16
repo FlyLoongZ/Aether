@@ -1,9 +1,7 @@
 use aether_data_contracts::repository::wallet::{
-    AdminPaymentOrderListQuery, AdminRedeemCodeBatchListQuery, AdminRedeemCodeListQuery,
-    AdminWalletLedgerQuery, AdminWalletListQuery, AdminWalletRefundRequestListQuery,
-    StoredAdminPaymentCallback, StoredAdminPaymentOrder, StoredAdminRedeemCodeBatch,
-    StoredAdminRedeemCodePage, StoredAdminWalletLedgerItem, StoredAdminWalletListItem,
-    StoredAdminWalletRefund, StoredAdminWalletRefundRequestItem, StoredAdminWalletTransaction,
+    AdminPaymentOrderListQuery, AdminWalletRefundRequestListQuery, StoredAdminPaymentCallback,
+    StoredAdminPaymentOrder, StoredAdminWalletRefund, StoredAdminWalletRefundRequestItem,
+    StoredAdminWalletTransaction,
 };
 
 use crate::{
@@ -12,28 +10,6 @@ use crate::{
 };
 
 impl AppState {
-    pub(crate) async fn list_admin_wallets(
-        &self,
-        user_id: Option<&str>,
-        status: Option<&str>,
-        owner_type: Option<&str>,
-        limit: usize,
-        offset: usize,
-    ) -> Result<(Vec<StoredAdminWalletListItem>, u64), GatewayError> {
-        let page = self
-            .data
-            .list_admin_wallets(&AdminWalletListQuery {
-                user_id: user_id.map(ToOwned::to_owned),
-                status: status.map(ToOwned::to_owned),
-                owner_type: owner_type.map(ToOwned::to_owned),
-                limit,
-                offset,
-            })
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))?;
-        Ok((page.items, page.total))
-    }
-
     pub(crate) async fn find_admin_wallet_transaction(
         &self,
         wallet_id: &str,
@@ -52,28 +28,6 @@ impl AppState {
             .find_admin_wallet_transaction(wallet_id, transaction_id)
             .await
             .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn list_admin_wallet_ledger(
-        &self,
-        category: Option<&str>,
-        reason_code: Option<&str>,
-        owner_type: Option<&str>,
-        limit: usize,
-        offset: usize,
-    ) -> Result<(Vec<StoredAdminWalletLedgerItem>, u64), GatewayError> {
-        let page = self
-            .data
-            .list_admin_wallet_ledger(&AdminWalletLedgerQuery {
-                category: category.map(ToOwned::to_owned),
-                reason_code: reason_code.map(ToOwned::to_owned),
-                owner_type: owner_type.map(ToOwned::to_owned),
-                limit,
-                offset,
-            })
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))?;
-        Ok((page.items, page.total))
     }
 
     pub(crate) async fn list_admin_payment_orders(
@@ -406,61 +360,6 @@ impl AppState {
             )),
             None => Ok(AdminWalletMutationOutcome::NotFound),
         }
-    }
-
-    pub(crate) async fn list_admin_redeem_code_batches(
-        &self,
-        status: Option<&str>,
-        limit: usize,
-        offset: usize,
-    ) -> Result<(Vec<StoredAdminRedeemCodeBatch>, u64), GatewayError> {
-        let page = self
-            .data
-            .list_admin_redeem_code_batches(&AdminRedeemCodeBatchListQuery {
-                status: status.map(ToOwned::to_owned),
-                limit,
-                offset,
-            })
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))?;
-        Ok((page.items, page.total))
-    }
-
-    pub(crate) async fn read_admin_redeem_code_batch(
-        &self,
-        batch_id: &str,
-    ) -> Result<AdminWalletMutationOutcome<StoredAdminRedeemCodeBatch>, GatewayError> {
-        if !self.has_wallet_data_reader() {
-            return Ok(AdminWalletMutationOutcome::Unavailable);
-        }
-
-        match self
-            .data
-            .find_admin_redeem_code_batch(batch_id)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))?
-        {
-            Some(batch) => Ok(AdminWalletMutationOutcome::Applied(batch)),
-            None => Ok(AdminWalletMutationOutcome::NotFound),
-        }
-    }
-
-    pub(crate) async fn list_admin_redeem_codes(
-        &self,
-        batch_id: &str,
-        status: Option<&str>,
-        limit: usize,
-        offset: usize,
-    ) -> Result<StoredAdminRedeemCodePage, GatewayError> {
-        self.data
-            .list_admin_redeem_codes(&AdminRedeemCodeListQuery {
-                batch_id: batch_id.to_string(),
-                status: status.map(ToOwned::to_owned),
-                limit,
-                offset,
-            })
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
     }
 }
 

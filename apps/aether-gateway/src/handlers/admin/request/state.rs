@@ -1,93 +1,108 @@
+//! The admin host handle and the admin route result.
+//!
+//! `AdminAppState` is [`aether_admin_api::AdminAppState`] pinned to this process:
+//!
+//! ```ignore
+//! type AdminAppState<'a> = aether_admin_api::AdminAppState<'a, AppState>;
+//! ```
+//!
+//! The crate `Deref`s the handle to `AppState`, so every `state.<method>(..)` reaches
+//! `AppState`'s own method; an inherent impl through the alias would be `E0116`, a
+//! foreign trait impl on it `E0117`. `AdminHostCore for AppState` is the only place
+//! that says this process is the admin host.
+
+use std::future::Future;
+
+use aether_contracts::ContractError;
+use aether_data_contracts::repository::wallet::{
+    AdjustWalletBalanceInBatchInput, AdminUserWalletBalanceBatchUserOutcome,
+    PrepareAdminUserWalletBalanceBatchInput, PrepareAdminUserWalletBalanceBatchOutcome,
+};
+use aether_gateway_data::GatewayDataState;
+use aether_runtime_state::RuntimeState;
+
 use crate::{AppState, GatewayError};
 
-#[derive(Clone, Copy)]
-pub(crate) struct AdminAppState<'a> {
-    pub(super) app: &'a AppState,
-}
+/// The admin host handle, pinned to this process.
+pub(crate) use crate::admin_api::AdminAppState;
 
-impl<'a> AdminAppState<'a> {
-    pub(crate) fn new(app: &'a AppState) -> Self {
-        Self { app }
+/// `AppState` is the admin host. Every method here is a delegation to the
+/// existing inherent method, with the error narrowed to the cross-crate contract
+/// once at the boundary. `cfg(test)` behaviour stays in the inherent methods:
+/// none of it may cross into `aether-admin-api`.
+impl aether_admin_api::AdminHostCore for AppState {
+    fn data(&self) -> &GatewayDataState {
+        self.data.as_ref()
     }
 
-    pub(crate) fn app(&self) -> &AppState {
-        self.app
+    fn runtime(&self) -> &RuntimeState {
+        self.runtime_state.as_ref()
     }
 
-    pub(crate) fn cloned_app(&self) -> AppState {
-        self.app.clone()
-    }
-
-    pub(crate) async fn get_admin_user_wallet_balance_batch(
-        &self,
-        admin_user_id: &str,
-        idempotency_key: &str,
-        request_fingerprint: &str,
-    ) -> Result<
-        Option<
-            aether_data_contracts::repository::wallet::PrepareAdminUserWalletBalanceBatchOutcome,
-        >,
-        GatewayError,
-    > {
-        self.app
-            .get_admin_user_wallet_balance_batch(
+    fn get_admin_user_wallet_balance_batch<'a>(
+        &'a self,
+        admin_user_id: &'a str,
+        idempotency_key: &'a str,
+        request_fingerprint: &'a str,
+    ) -> impl Future<Output = Result<Option<PrepareAdminUserWalletBalanceBatchOutcome>, ContractError>>
+           + Send
+           + 'a {
+        async move {
+            AppState::get_admin_user_wallet_balance_batch(
+                self,
                 admin_user_id,
                 idempotency_key,
                 request_fingerprint,
             )
             .await
+            .map_err(GatewayError::into_contract_error)
+        }
     }
 
-    pub(crate) async fn prepare_admin_user_wallet_balance_batch(
-        &self,
-        input: aether_data_contracts::repository::wallet::PrepareAdminUserWalletBalanceBatchInput,
-    ) -> Result<
-        aether_data_contracts::repository::wallet::PrepareAdminUserWalletBalanceBatchOutcome,
-        GatewayError,
-    > {
-        self.app
-            .prepare_admin_user_wallet_balance_batch(input)
-            .await
+    fn prepare_admin_user_wallet_balance_batch<'a>(
+        &'a self,
+        input: PrepareAdminUserWalletBalanceBatchInput,
+    ) -> impl Future<Output = Result<PrepareAdminUserWalletBalanceBatchOutcome, ContractError>> + Send + 'a
+    {
+        async move {
+            AppState::prepare_admin_user_wallet_balance_batch(self, input)
+                .await
+                .map_err(GatewayError::into_contract_error)
+        }
     }
 
-    pub(crate) async fn record_admin_user_wallet_balance_batch_failure(
-        &self,
-        admin_user_id: &str,
-        idempotency_key: &str,
-        user_id: &str,
-        reason: &str,
-    ) -> Result<
-        aether_data_contracts::repository::wallet::AdminUserWalletBalanceBatchUserOutcome,
-        GatewayError,
-    > {
-        self.app
-            .record_admin_user_wallet_balance_batch_failure(
+    fn record_admin_user_wallet_balance_batch_failure<'a>(
+        &'a self,
+        admin_user_id: &'a str,
+        idempotency_key: &'a str,
+        user_id: &'a str,
+        reason: &'a str,
+    ) -> impl Future<Output = Result<AdminUserWalletBalanceBatchUserOutcome, ContractError>> + Send + 'a
+    {
+        async move {
+            AppState::record_admin_user_wallet_balance_batch_failure(
+                self,
                 admin_user_id,
                 idempotency_key,
                 user_id,
                 reason,
             )
             .await
+            .map_err(GatewayError::into_contract_error)
+        }
     }
 
-    pub(crate) async fn adjust_admin_user_wallet_balance_batch_user(
-        &self,
-        input: aether_data_contracts::repository::wallet::AdjustWalletBalanceInBatchInput,
-    ) -> Result<
-        aether_data_contracts::repository::wallet::AdminUserWalletBalanceBatchUserOutcome,
-        GatewayError,
-    > {
-        self.app
-            .adjust_admin_user_wallet_balance_batch_user(input)
-            .await
-    }
-}
-
-impl<'a> AsRef<AppState> for AdminAppState<'a> {
-    fn as_ref(&self) -> &AppState {
-        self.app
+    fn adjust_admin_user_wallet_balance_batch_user<'a>(
+        &'a self,
+        input: AdjustWalletBalanceInBatchInput,
+    ) -> impl Future<Output = Result<AdminUserWalletBalanceBatchUserOutcome, ContractError>> + Send + 'a
+    {
+        async move {
+            AppState::adjust_admin_user_wallet_balance_batch_user(self, input)
+                .await
+                .map_err(GatewayError::into_contract_error)
+        }
     }
 }
 
-pub(crate) type AdminRouteResponse = axum::http::Response<axum::body::Body>;
-pub(crate) type AdminRouteResult = Result<Option<AdminRouteResponse>, GatewayError>;
+pub(crate) use crate::admin_api::AdminRouteResult;

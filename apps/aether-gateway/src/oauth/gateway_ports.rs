@@ -33,7 +33,6 @@ use aether_oauth::identity::{IdentityClaims, IdentityOAuthProviderConfig};
 use async_trait::async_trait;
 use serde_json::Value;
 
-use crate::admin_api::AdminAppState;
 use crate::handlers::shared::{
     decrypt_or_migrate_identity_oauth_provider_client_secret, open_runtime_secret_payload,
     seal_runtime_secret_payload,
@@ -106,25 +105,10 @@ impl OAuthProxyResolver for AppState {
     }
 }
 
-/// Admin provider OAuth operations additionally resolve a temporary proxy node
-/// picked for this single operation; that lookup lives on `AdminAppState`.
-#[async_trait]
-impl OAuthProxyResolver for AdminAppState<'_> {
-    async fn resolve_system_proxy_snapshot(&self) -> Option<ProxySnapshot> {
-        self.app().resolve_system_proxy_snapshot().await
-    }
-
-    async fn resolve_configured_proxy_snapshot(
-        &self,
-        raw: Option<&Value>,
-    ) -> Option<ProxySnapshot> {
-        self.app().resolve_configured_proxy_snapshot(raw).await
-    }
-
-    async fn resolve_proxy_node_snapshot(&self, node_id: Option<&str>) -> Option<ProxySnapshot> {
-        self.resolve_admin_proxy_node_snapshot(node_id).await
-    }
-}
+/// Admin provider OAuth operations resolve proxies through the same host: the
+/// temporary-node lookup they add is `AppState::resolve_proxy_node_snapshot`,
+/// which is exactly what this impl already does, so there is no second impl.
+/// An `AdminAppState<'_>` reaches this one through its `Deref<Target = AppState>`.
 
 // ---------------------------------------------------------------------------
 // Identity OAuth account flows (`aether_oauth::gateway::identity_ports`).

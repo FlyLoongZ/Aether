@@ -1,4 +1,5 @@
-use crate::handlers::admin::request::{AdminAppState, AdminRequestContext};
+use crate::admin_api::AdminAppState;
+use crate::admin_api::AdminRequestContext;
 use crate::handlers::admin::shared::{query_param_value, AdminTypedObjectPatch};
 use crate::handlers::admin::users::{format_optional_instant_rfc3339, masked_user_api_key_display};
 use crate::handlers::shared::deserialize_optional_string_list_patch;

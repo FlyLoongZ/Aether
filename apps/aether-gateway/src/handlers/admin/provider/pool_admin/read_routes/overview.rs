@@ -5,8 +5,8 @@ use super::{
     read_admin_provider_pool_cooldown_counts,
     ADMIN_POOL_PROVIDER_CATALOG_READER_UNAVAILABLE_DETAIL,
 };
+use crate::admin_api::AdminAppState;
 use crate::handlers::admin::provider::shared::support::admin_provider_pool_quota_probe_active_members_key;
-use crate::handlers::admin::request::AdminAppState;
 use crate::maintenance::PoolQuotaProbeWorkerConfig;
 use crate::provider_pool_demand::{
     provider_pool_burst_pending, read_provider_pool_demand_snapshot,

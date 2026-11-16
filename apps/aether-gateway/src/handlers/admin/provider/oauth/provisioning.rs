@@ -8,12 +8,12 @@ use super::state::{
     decode_jwt_claims, enrich_admin_provider_oauth_auth_config, json_non_empty_string,
     json_u64_value,
 };
+use crate::admin_api::AdminAppState;
 use crate::ai_serving::{
     build_provider_key_pool_score_upsert, provider_key_pool_score_id, provider_key_pool_score_scope,
 };
 use crate::handlers::admin::admin_provider_pool_config;
 use crate::handlers::admin::provider::write::keys::build_provider_catalog_key_admin_cas_update;
-use crate::handlers::admin::request::AdminAppState;
 use crate::provider_key_auth::provider_active_api_formats;
 use crate::GatewayError;
 use aether_contracts::ProxySnapshot;

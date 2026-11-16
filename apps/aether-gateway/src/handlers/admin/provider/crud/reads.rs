@@ -1,9 +1,10 @@
 use super::responses::build_admin_providers_data_unavailable_response;
+use crate::admin_api::AdminAppState;
+use crate::admin_api::AdminRequestContext;
 use crate::handlers::admin::provider::shared::paths::{
     admin_provider_id_for_health_monitor, admin_provider_id_for_mapping_preview,
     admin_provider_id_for_pool_status, admin_provider_id_for_summary, is_admin_providers_root,
 };
-use crate::handlers::admin::request::{AdminAppState, AdminRequestContext};
 use crate::handlers::admin::shared::{query_param_optional_bool, query_param_value};
 use crate::GatewayError;
 use axum::{

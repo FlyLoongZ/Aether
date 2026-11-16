@@ -1,3 +1,4 @@
+use crate::admin_api::AdminAppState;
 use crate::handlers::admin::provider::oauth::provisioning::rotate_codex_credential_generation;
 use crate::handlers::admin::provider::shared::payloads::AdminProviderKeyCreateRequest;
 use crate::handlers::admin::provider::write::normalize::{
@@ -5,7 +6,6 @@ use crate::handlers::admin::provider::write::normalize::{
     normalize_auth_type_by_format, normalize_max_probe_interval_minutes,
     normalize_rate_multipliers, validate_vertex_api_formats,
 };
-use crate::handlers::admin::request::AdminAppState;
 use crate::handlers::admin::shared::{
     normalize_json_object, normalize_string_list, parse_catalog_auth_config_json,
 };

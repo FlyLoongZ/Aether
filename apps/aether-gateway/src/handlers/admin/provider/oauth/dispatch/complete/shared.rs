@@ -1,7 +1,7 @@
 use super::super::super::errors::build_internal_control_error_response;
 use super::super::super::state::parse_provider_oauth_callback_params;
+use crate::admin_api::AdminRequestContext;
 use crate::control::GatewayAdminPrincipalContext;
-use crate::handlers::admin::request::AdminRequestContext;
 use crate::provider_oauth::StoredAdminProviderOAuthState;
 use axum::{body::Bytes, http};
 

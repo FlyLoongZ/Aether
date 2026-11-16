@@ -1,39 +1,11 @@
 use super::*;
+use crate::AppState;
 use aether_contracts::ProxySnapshot;
 use serde_json::{Map, Value};
 use url::Url;
 
-impl<'a> AdminAppState<'a> {
-    pub(crate) async fn read_provider_transport_snapshot_uncached(
-        &self,
-        provider_id: &str,
-        endpoint_id: &str,
-        key_id: &str,
-    ) -> Result<Option<AdminGatewayProviderTransportSnapshot>, GatewayError> {
-        self.app
-            .read_provider_transport_snapshot_uncached(provider_id, endpoint_id, key_id)
-            .await
-    }
-
-    pub(crate) async fn read_provider_transport_snapshot(
-        &self,
-        provider_id: &str,
-        endpoint_id: &str,
-        key_id: &str,
-    ) -> Result<Option<AdminGatewayProviderTransportSnapshot>, GatewayError> {
-        self.app
-            .read_provider_transport_snapshot(provider_id, endpoint_id, key_id)
-            .await
-    }
-
-    pub(crate) async fn resolve_local_oauth_request_auth(
-        &self,
-        transport: &AdminGatewayProviderTransportSnapshot,
-    ) -> Result<Option<crate::provider_transport::LocalResolvedOAuthRequestAuth>, GatewayError>
-    {
-        self.app.resolve_local_oauth_request_auth(transport).await
-    }
-
+/// Admin-handler methods `Deref` puts within reach of `AdminAppState<'_>`.
+impl AppState {
     pub(crate) async fn resolve_local_oauth_header_auth(
         &self,
         transport: &AdminGatewayProviderTransportSnapshot,
@@ -84,20 +56,6 @@ impl<'a> AdminAppState<'a> {
         }
     }
 
-    pub(crate) async fn resolve_transport_proxy_snapshot(
-        &self,
-        transport: &AdminGatewayProviderTransportSnapshot,
-    ) -> Option<aether_contracts::ProxySnapshot> {
-        self.app.resolve_transport_proxy_snapshot(transport).await
-    }
-
-    pub(crate) async fn resolve_transport_proxy_source(
-        &self,
-        transport: &AdminGatewayProviderTransportSnapshot,
-    ) -> Option<&'static str> {
-        self.app.resolve_transport_proxy_source(transport).await
-    }
-
     pub(crate) fn fixed_provider_template(
         &self,
         provider_type: &str,
@@ -143,14 +101,14 @@ impl<'a> AdminAppState<'a> {
             }
         }
 
-        self.app.resolve_system_proxy_snapshot().await
+        self.resolve_system_proxy_snapshot().await
     }
 
     pub(crate) async fn resolve_admin_proxy_node_snapshot(
         &self,
         node_id: Option<&str>,
     ) -> Option<ProxySnapshot> {
-        self.app.resolve_proxy_node_snapshot(node_id).await
+        self.resolve_proxy_node_snapshot(node_id).await
     }
 
     pub(crate) fn supports_local_gemini_transport_with_network(
@@ -227,52 +185,6 @@ impl<'a> AdminAppState<'a> {
         transport: &AdminGatewayProviderTransportSnapshot,
     ) -> Option<aether_contracts::ExecutionTimeouts> {
         crate::provider_transport::resolve_transport_execution_timeouts(transport)
-    }
-
-    pub(crate) fn build_passthrough_path_url(
-        &self,
-        upstream_base_url: &str,
-        path: &str,
-        query: Option<&str>,
-        blocked_keys: &[&str],
-    ) -> Option<String> {
-        crate::provider_transport::url::build_passthrough_path_url(
-            upstream_base_url,
-            path,
-            query,
-            blocked_keys,
-        )
-    }
-
-    pub(crate) fn build_claude_messages_url(
-        &self,
-        upstream_base_url: &str,
-        query: Option<&str>,
-    ) -> String {
-        crate::provider_transport::url::build_claude_messages_url(upstream_base_url, query)
-    }
-
-    pub(crate) fn build_gemini_content_url(
-        &self,
-        upstream_base_url: &str,
-        model: &str,
-        stream: bool,
-        query: Option<&str>,
-    ) -> Option<String> {
-        crate::provider_transport::url::build_gemini_content_url(
-            upstream_base_url,
-            model,
-            stream,
-            query,
-        )
-    }
-
-    pub(crate) fn build_openai_chat_url(
-        &self,
-        upstream_base_url: &str,
-        query: Option<&str>,
-    ) -> String {
-        crate::provider_transport::url::build_openai_chat_url(upstream_base_url, query)
     }
 }
 

@@ -6,6 +6,8 @@ use super::lease::{AdminProviderOAuthDevicePollLease, AdminProviderOAuthDevicePo
 use super::session::{
     attach_admin_provider_oauth_device_poll_terminal_response, AdminProviderOAuthDevicePollPayload,
 };
+use crate::admin_api::AdminAppState;
+use crate::admin_api::AdminRequestContext;
 use crate::control::GatewayAdminPrincipalContext;
 use crate::handlers::admin::provider::oauth::errors::build_internal_control_error_response;
 use crate::handlers::admin::provider::oauth::provisioning::{
@@ -21,7 +23,7 @@ use crate::handlers::admin::provider::oauth::state::{
     parse_provider_oauth_callback_params,
 };
 use crate::handlers::admin::provider::shared::paths::admin_provider_oauth_device_poll_provider_id;
-use crate::handlers::admin::request::{AdminAppState, AdminKiroAuthConfig, AdminRequestContext};
+use crate::handlers::admin::request::AdminKiroAuthConfig;
 use crate::provider_oauth::StoredAdminProviderOAuthDeviceSession;
 use crate::GatewayError;
 use aether_contracts::ProxySnapshot;

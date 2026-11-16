@@ -328,32 +328,6 @@ impl AppState {
         Ok(deleted)
     }
 
-    pub(crate) async fn list_user_group_members(
-        &self,
-        group_id: &str,
-    ) -> Result<Vec<aether_data_contracts::repository::users::StoredUserGroupMember>, GatewayError>
-    {
-        self.data
-            .list_user_group_members(group_id)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn replace_user_group_members(
-        &self,
-        group_id: &str,
-        user_ids: &[String],
-    ) -> Result<Vec<aether_data_contracts::repository::users::StoredUserGroupMember>, GatewayError>
-    {
-        let members = self
-            .data
-            .replace_user_group_members(group_id, user_ids)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))?;
-        self.invalidate_auth_context_cache();
-        Ok(members)
-    }
-
     pub(crate) async fn list_user_groups_for_user(
         &self,
         user_id: &str,

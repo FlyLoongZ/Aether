@@ -7,6 +7,7 @@ use super::progress::{
     maybe_report_admin_provider_oauth_batch_import_progress,
     AdminProviderOAuthBatchProgressReporter,
 };
+use crate::admin_api::AdminAppState;
 use crate::handlers::admin::provider::oauth::duplicates::find_duplicate_provider_oauth_key;
 use crate::handlers::admin::provider::oauth::provisioning::{
     create_provider_oauth_catalog_key, provider_oauth_active_api_formats,
@@ -17,7 +18,7 @@ use crate::handlers::admin::provider::oauth::runtime::{
     spawn_provider_oauth_account_state_refresh_after_update,
 };
 use crate::handlers::admin::provider::oauth::state::decode_jwt_claims;
-use crate::handlers::admin::request::{AdminAppState, AdminKiroAuthConfig};
+use crate::handlers::admin::request::AdminKiroAuthConfig;
 use crate::GatewayError;
 use aether_admin::provider::oauth::{
     build_kiro_batch_import_key_name, coerce_admin_provider_oauth_import_str,

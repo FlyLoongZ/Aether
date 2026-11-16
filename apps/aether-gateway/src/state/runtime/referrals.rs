@@ -335,17 +335,6 @@ impl AppState {
             .map_err(|err| GatewayError::Internal(err.to_string()))
     }
 
-    pub(crate) async fn reverse_referral_rewards_for_order(
-        &self,
-        order_id: &str,
-        amount_usd: f64,
-    ) -> Result<Vec<ReferralRewardRecord>, GatewayError> {
-        self.data
-            .reverse_referral_rewards_for_order(order_id, amount_usd)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
     pub(crate) async fn reconcile_referral_rewards_once(
         &self,
     ) -> Result<crate::data::state::ReferralReconciliationSummary, GatewayError> {

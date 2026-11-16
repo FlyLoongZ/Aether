@@ -6,8 +6,7 @@ pub(crate) use crate::handlers::admin::{
     provider_type_supports_quota_refresh, reconcile_admin_fixed_provider_template_endpoints,
     refresh_provider_oauth_account_state_after_update, refresh_provider_pool_quota_locally,
     store_admin_provider_ops_balance_cache, update_existing_provider_oauth_catalog_key,
-    AdminAppState, AdminRouteRequest, AdminStatsTimeRange, AdminSystemImportLockError,
-    SystemExportMode,
+    AdminStatsTimeRange, AdminSystemImportLockError, SystemExportMode,
 };
 
 #[cfg(test)]
@@ -19,6 +18,18 @@ use crate::handlers::admin::{
     parse_bounded_u32 as parse_bounded_u32_impl, round_to as round_to_impl,
 };
 use axum::{body::Body, response::Response};
+
+use crate::{AppState, GatewayError};
+
+pub(crate) use aether_admin_api::AdminRequestContext;
+
+/// The admin handler surface's view of the gateway state.
+///
+/// Aliased here rather than in `handlers::admin::request` so that a family
+/// asking for the host handle does not import from a sibling family.
+pub(crate) type AdminAppState<'a> = aether_admin_api::AdminAppState<'a, AppState>;
+pub(crate) type AdminRouteRequest<'a> = aether_admin_api::AdminRouteRequest<'a, AppState>;
+pub(crate) type AdminRouteResult = aether_admin_api::AdminRouteResult<GatewayError>;
 
 pub(crate) async fn build_admin_endpoint_health_status_payload(
     state: &AdminAppState<'_>,

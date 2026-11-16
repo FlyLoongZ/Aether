@@ -1,5 +1,6 @@
 use super::DEFAULT_PROVIDER_QUERY_TEST_MESSAGE;
-use crate::handlers::admin::request::{AdminAppState, AdminGatewayProviderTransportSnapshot};
+use crate::admin_api::AdminAppState;
+use crate::handlers::admin::request::AdminGatewayProviderTransportSnapshot;
 use crate::provider_transport::antigravity::{
     classify_local_antigravity_request_support, AntigravityEnvelopeRequestType,
     AntigravityRequestAuthUnsupportedReason, AntigravityRequestSideSupport,

@@ -1,0 +1,48 @@
+[package]
+name = "aether-gateway-handler-support"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Gateway handler support: provider-key projection, direct payment gateways, admin proxy responses, and request-shape helpers extracted from aether-gateway"
+publish = false
+
+[features]
+# The gateway's test tree drives one development-only behaviour that used to be
+# compiled into its own test build: the refund-failure stub behind the wallet
+# refund retry tests. `cfg(test)` is invisible across a crate boundary, so a
+# dependent crate's test build turns this on explicitly.
+testkit = []
+
+[dependencies]
+aether-admin.workspace = true
+aether-ai-formats.workspace = true
+aether-contracts.workspace = true
+aether-crypto.workspace = true
+aether-data-contracts.workspace = true
+aether-gateway-control.workspace = true
+aether-http.workspace = true
+aether-provider-pool.workspace = true
+aether-provider-transport.workspace = true
+aether-scheduler-core.workspace = true
+aether-system-config.workspace = true
+aes-gcm.workspace = true
+axum.workspace = true
+base64.workspace = true
+chrono.workspace = true
+http.workspace = true
+regex.workspace = true
+reqwest.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tracing.workspace = true
+url.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+# `test_support::TestHost` and `DEV_FERNET_KEY` are behind the `testkit` feature:
+# this crate's unit tests need an in-memory key ring to open the catalog
+# credential fixtures with.
+aether-system-config = { workspace = true, features = ["testkit"] }
+aws-lc-rs.workspace = true
+tokio.workspace = true

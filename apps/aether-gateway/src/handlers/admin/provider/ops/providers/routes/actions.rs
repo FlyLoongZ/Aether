@@ -8,7 +8,7 @@ use super::super::balance_cache::{
 };
 use super::super::config::admin_provider_ops_config_object;
 use super::super::support::AdminProviderOpsExecuteActionRequest;
-use crate::handlers::admin::request::AdminAppState;
+use crate::admin_api::AdminAppState;
 use crate::GatewayError;
 use aether_contracts::handler_values::query_param_bool;
 use axum::{

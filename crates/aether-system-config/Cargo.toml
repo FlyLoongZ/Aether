@@ -1,0 +1,32 @@
+[package]
+name = "aether-system-config"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "System-config value access and the destination-bound secret envelope stack extracted from aether-gateway"
+publish = false
+
+[features]
+# Exposes the in-memory fixture host plus the two development-only behaviours the
+# gateway's test builds relied on when this code lived in the binary: the legacy
+# Fernet fallback key and the `mockldap` transport scheme. Integration tests of a
+# dependent crate have to turn this on explicitly; `cfg(test)` alone is not visible
+# across a crate boundary.
+testkit = []
+
+[dependencies]
+aether-contracts.workspace = true
+aether-crypto.workspace = true
+aether-data-contracts.workspace = true
+aether-http.workspace = true
+hex.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tracing.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+chrono.workspace = true
+futures-util.workspace = true
+tokio.workspace = true

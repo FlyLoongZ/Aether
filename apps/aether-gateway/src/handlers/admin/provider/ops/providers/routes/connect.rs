@@ -5,7 +5,7 @@ use super::super::config::{
 use super::super::support::{
     AdminProviderOpsConnectRequest, ADMIN_PROVIDER_OPS_CONNECT_RUST_ONLY_MESSAGE,
 };
-use crate::handlers::admin::request::AdminAppState;
+use crate::admin_api::AdminAppState;
 use crate::GatewayError;
 use axum::{
     body::{Body, Bytes},

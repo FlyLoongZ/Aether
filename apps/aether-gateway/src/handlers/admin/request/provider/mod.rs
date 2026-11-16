@@ -1,6 +1,6 @@
 use super::{
     AdminAppState, AdminGatewayProviderTransportSnapshot, AdminKiroRequestAuth,
-    AdminLocalOAuthRefreshError, AdminProviderOAuthTemplate,
+    AdminProviderOAuthTemplate,
 };
 use crate::GatewayError;
 use std::collections::BTreeMap;

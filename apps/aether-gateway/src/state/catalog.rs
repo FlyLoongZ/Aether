@@ -121,21 +121,6 @@ impl AppState {
             .map_err(|err| GatewayError::Internal(err.to_string()))
     }
 
-    pub(crate) async fn update_management_token(
-        &self,
-        record: &aether_data_contracts::repository::management_tokens::UpdateManagementTokenRecord,
-    ) -> Result<
-        LocalMutationOutcome<
-            aether_data_contracts::repository::management_tokens::StoredManagementToken,
-        >,
-        GatewayError,
-    > {
-        self.data
-            .update_management_token(record)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
     pub(crate) async fn update_management_token_for_user(
         &self,
         record: &aether_data_contracts::repository::management_tokens::UpdateManagementTokenRecord,
@@ -148,16 +133,6 @@ impl AppState {
     > {
         self.data
             .update_management_token_for_user(record, user_id)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn delete_management_token(
-        &self,
-        token_id: &str,
-    ) -> Result<bool, GatewayError> {
-        self.data
-            .delete_management_token(token_id)
             .await
             .map_err(|err| GatewayError::Internal(err.to_string()))
     }
@@ -187,20 +162,6 @@ impl AppState {
             .map_err(|err| GatewayError::Internal(err.to_string()))
     }
 
-    pub(crate) async fn set_management_token_active(
-        &self,
-        token_id: &str,
-        is_active: bool,
-    ) -> Result<
-        Option<aether_data_contracts::repository::management_tokens::StoredManagementToken>,
-        GatewayError,
-    > {
-        self.data
-            .set_management_token_active(token_id, is_active)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
     pub(crate) async fn set_management_token_active_for_user(
         &self,
         token_id: &str,
@@ -212,21 +173,6 @@ impl AppState {
     > {
         self.data
             .set_management_token_active_for_user(token_id, user_id, is_active)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn regenerate_management_token_secret(
-        &self,
-        mutation: &aether_data_contracts::repository::management_tokens::RegenerateManagementTokenSecret,
-    ) -> Result<
-        LocalMutationOutcome<
-            aether_data_contracts::repository::management_tokens::StoredManagementToken,
-        >,
-        GatewayError,
-    > {
-        self.data
-            .regenerate_management_token_secret(mutation)
             .await
             .map_err(|err| GatewayError::Internal(err.to_string()))
     }

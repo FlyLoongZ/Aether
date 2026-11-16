@@ -1,5 +1,6 @@
+use crate::admin_api::AdminAppState;
 use crate::handlers::admin::request::{
-    AdminAppState, AdminGatewayProviderTransportSnapshot, AdminLocalOAuthRefreshError,
+    AdminGatewayProviderTransportSnapshot, AdminLocalOAuthRefreshError,
 };
 use crate::handlers::shared::{
     sync_provider_key_oauth_status_snapshot, sync_provider_key_quota_status_snapshot,

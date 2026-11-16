@@ -9,8 +9,9 @@ use super::super::state::{
 };
 use super::batch::{build_admin_provider_oauth_batch_task_state, AdminProviderOAuthBatchTaskState};
 use super::cookie::normalize_claude_session_key;
+use crate::admin_api::AdminAppState;
+use crate::admin_api::AdminRequestContext;
 use crate::handlers::admin::provider::shared::paths::admin_provider_oauth_cookie_task_provider_id;
-use crate::handlers::admin::request::{AdminAppState, AdminRequestContext};
 use crate::task_runtime::{
     append_event_with_logging, now_unix_secs, task_definition, task_instant, update_run_status,
     upsert_run_with_logging, TASK_KEY_PROVIDER_OAUTH_BATCH_IMPORT,

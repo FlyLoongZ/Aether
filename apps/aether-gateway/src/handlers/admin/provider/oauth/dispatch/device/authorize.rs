@@ -1,4 +1,6 @@
 use super::session::AdminProviderOAuthDeviceAuthorizePayload;
+use crate::admin_api::AdminAppState;
+use crate::admin_api::AdminRequestContext;
 use crate::handlers::admin::provider::oauth::errors::build_internal_control_error_response;
 use crate::handlers::admin::provider::oauth::runtime::resolve_provider_oauth_runtime_endpoints;
 use crate::handlers::admin::provider::oauth::state::{
@@ -7,7 +9,6 @@ use crate::handlers::admin::provider::oauth::state::{
     json_u64_value, normalize_kiro_device_region, provider_oauth_pkce_s256,
 };
 use crate::handlers::admin::provider::shared::paths::admin_provider_oauth_device_authorize_provider_id;
-use crate::handlers::admin::request::{AdminAppState, AdminRequestContext};
 use crate::provider_oauth::{
     StoredAdminProviderOAuthDeviceSession, KIRO_DEVICE_AUTH_SESSION_TTL_BUFFER_SECS,
 };

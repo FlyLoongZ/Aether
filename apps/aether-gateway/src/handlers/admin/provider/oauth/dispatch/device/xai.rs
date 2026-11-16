@@ -1,4 +1,5 @@
 use super::session::attach_admin_provider_oauth_device_poll_terminal_response;
+use crate::admin_api::AdminAppState;
 use crate::control::GatewayAdminPrincipalContext;
 use crate::handlers::admin::provider::oauth::dispatch::helpers::admin_provider_oauth_key_name_from_auth_config;
 use crate::handlers::admin::provider::oauth::errors::build_internal_control_error_response;
@@ -9,7 +10,6 @@ use crate::handlers::admin::provider::oauth::runtime::spawn_provider_oauth_accou
 use crate::handlers::admin::provider::oauth::state::{
     current_unix_secs, generate_provider_oauth_nonce,
 };
-use crate::handlers::admin::request::AdminAppState;
 use crate::provider_oauth::{
     StoredAdminProviderOAuthDeviceSession, KIRO_DEVICE_AUTH_SESSION_TTL_BUFFER_SECS,
 };

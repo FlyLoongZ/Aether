@@ -1,4 +1,4 @@
-use crate::handlers::admin::request::AdminAppState;
+use crate::admin_api::AdminAppState;
 use crate::handlers::public::{request_candidate_event_at, request_candidate_status_label};
 use aether_contracts::{rfc3339_utc, UnixSecs};
 use aether_data_contracts::repository::candidates::{

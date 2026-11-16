@@ -1,5 +1,5 @@
 use super::actions::admin_provider_ops_local_action_response;
-use crate::handlers::admin::request::AdminAppState;
+use crate::admin_api::AdminAppState;
 use crate::task_runtime::{spawn_fire_and_forget, TASK_KEY_PROVIDER_BALANCE_REFRESH};
 use serde_json::{json, Map, Value};
 use std::collections::HashSet;

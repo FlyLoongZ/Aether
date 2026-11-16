@@ -4,7 +4,8 @@ use super::shared::{
     quota_key_auto_removed, quota_refresh_success_invalid_state,
     resolve_provider_quota_execution_timeouts, ProviderQuotaExecutionOutcome,
 };
-use crate::handlers::admin::request::{AdminAppState, AdminGatewayProviderTransportSnapshot};
+use crate::admin_api::AdminAppState;
+use crate::handlers::admin::request::AdminGatewayProviderTransportSnapshot;
 use crate::GatewayError;
 use aether_admin::provider::quota::{
     parse_antigravity_quota_summary_response, parse_antigravity_usage_response,

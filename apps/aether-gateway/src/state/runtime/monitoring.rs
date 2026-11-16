@@ -1,5 +1,3 @@
-use std::collections::BTreeMap;
-
 use aether_admin::observability::usage::admin_usage_safe_metadata_value;
 use aether_data_contracts::repository::audit::AuditLogListQuery;
 use chrono::{DateTime, Utc};
@@ -78,19 +76,6 @@ impl AppState {
                 })
             })
             .collect())
-    }
-
-    pub(crate) async fn read_admin_user_behavior_event_counts(
-        &self,
-        user_id: &str,
-        cutoff_time: DateTime<Utc>,
-    ) -> Result<BTreeMap<String, u64>, GatewayError> {
-        self.data
-            .read_admin_user_behavior_event_counts(user_id, cutoff_unix_secs(cutoff_time))
-            .await
-            .map_err(|err| {
-                GatewayError::Internal(format!("admin user behavior read failed: {err}"))
-            })
     }
 
     pub(crate) async fn list_user_audit_logs(

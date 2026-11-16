@@ -1,5 +1,5 @@
 use super::support::{AdminProviderOpsQuotaAlertConfigRequest, AdminProviderOpsSaveConfigRequest};
-use crate::handlers::admin::request::AdminAppState;
+use crate::admin_api::AdminAppState;
 use crate::handlers::shared::{
     canonicalize_provider_ops_base_url, masked_secret_display, open_provider_ops_credential,
     provider_ops_credential_binding_from_config, provider_ops_credential_field_is_secret,
@@ -639,8 +639,8 @@ pub(super) async fn build_admin_provider_ops_config_payload(
 #[cfg(test)]
 mod tests {
     use super::{admin_provider_ops_credential_snapshot, open_provider_ops_credential};
+    use crate::admin_api::AdminAppState;
     use crate::data::GatewayDataState;
-    use crate::handlers::admin::request::AdminAppState;
     use crate::tests::DEV_FERNET_KEY;
     use crate::AppState;
     use aether_crypto::{encrypt_python_fernet_plaintext, looks_like_python_fernet_ciphertext};

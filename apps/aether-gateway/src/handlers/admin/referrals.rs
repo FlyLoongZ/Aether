@@ -1,5 +1,6 @@
+use crate::admin_api::AdminRouteRequest;
+use crate::admin_api::AdminRouteResult;
 use crate::data::state::{ReferralRelationshipListQuery, ReferralRewardListQuery};
-use crate::handlers::admin::request::{AdminRouteRequest, AdminRouteResult};
 use crate::handlers::admin::shared::{attach_admin_audit_response, query_param_value};
 use crate::GatewayError;
 use axum::{

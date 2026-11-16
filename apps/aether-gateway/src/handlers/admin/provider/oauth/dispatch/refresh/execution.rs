@@ -1,7 +1,8 @@
 use super::super::super::errors::normalize_provider_oauth_refresh_error_message;
 use super::helpers::{self, RefreshDispatch, RefreshRequestContext, RefreshSuccessContext};
 use super::response;
-use crate::handlers::admin::request::{AdminAppState, AdminLocalOAuthRefreshError};
+use crate::admin_api::AdminAppState;
+use crate::handlers::admin::request::AdminLocalOAuthRefreshError;
 use crate::GatewayError;
 use axum::http;
 

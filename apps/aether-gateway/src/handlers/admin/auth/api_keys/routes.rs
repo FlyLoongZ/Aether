@@ -4,7 +4,8 @@ use super::mutation_routes::{
 };
 use super::read_routes::{build_admin_api_key_detail_response, build_admin_list_api_keys_response};
 use super::shared::build_admin_api_keys_data_unavailable_response;
-use crate::handlers::admin::request::{AdminAppState, AdminRequestContext};
+use crate::admin_api::AdminAppState;
+use crate::admin_api::AdminRequestContext;
 use crate::GatewayError;
 use axum::{body::Body, http, response::Response};
 

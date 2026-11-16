@@ -4,7 +4,8 @@ mod poll;
 mod session;
 mod xai;
 
-use crate::handlers::admin::request::{AdminAppState, AdminRequestContext};
+use crate::admin_api::AdminAppState;
+use crate::admin_api::AdminRequestContext;
 use crate::GatewayError;
 use axum::{
     body::{Body, Bytes},

@@ -4,11 +4,12 @@ use super::super::super::super::{
 };
 use super::super::super::helpers::build_admin_global_models_data_unavailable_response;
 use super::shared::{global_model_missing_response, global_model_not_found_response};
+use crate::admin_api::AdminAppState;
+use crate::admin_api::AdminRequestContext;
 use crate::handlers::admin::model::shared::{
     admin_global_model_id_from_path, admin_global_model_providers_id,
     admin_global_model_routing_id, is_admin_global_models_root,
 };
-use crate::handlers::admin::request::{AdminAppState, AdminRequestContext};
 use crate::handlers::admin::shared::{query_param_optional_bool, query_param_value};
 use crate::GatewayError;
 use axum::{

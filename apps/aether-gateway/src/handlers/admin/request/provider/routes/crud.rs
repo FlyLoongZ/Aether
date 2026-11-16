@@ -1,13 +1,15 @@
+use crate::admin_api::AdminAppState;
 use crate::handlers::admin::provider::crud::{delete_task, pool, reads, writes};
-use crate::handlers::admin::request::AdminAppState;
 use crate::handlers::admin::AdminRequestContext;
+use crate::AppState;
 use crate::GatewayError;
 use axum::{
     body::{Body, Bytes},
     response::Response,
 };
 
-impl<'a> AdminAppState<'a> {
+/// Admin-handler methods `Deref` puts within reach of `AdminAppState<'_>`.
+impl AppState {
     pub(crate) async fn maybe_build_admin_provider_crud_route_response(
         &self,
         request_context: &AdminRequestContext<'_>,
@@ -23,7 +25,7 @@ impl<'a> AdminAppState<'a> {
         let route_kind = decision.route_kind.as_deref();
 
         if let Some(response) = writes::maybe_build_local_admin_provider_writes_response(
-            self,
+            &AdminAppState::new(self),
             request_context,
             request_body,
             route_kind,
@@ -33,7 +35,7 @@ impl<'a> AdminAppState<'a> {
             return Ok(Some(response));
         }
         if let Some(response) = reads::maybe_build_local_admin_provider_reads_response(
-            self,
+            &AdminAppState::new(self),
             request_context,
             route_kind,
         )
@@ -42,7 +44,7 @@ impl<'a> AdminAppState<'a> {
             return Ok(Some(response));
         }
         if let Some(response) = delete_task::maybe_build_local_admin_provider_delete_task_response(
-            self,
+            &AdminAppState::new(self),
             request_context,
             route_kind,
         )
@@ -50,9 +52,12 @@ impl<'a> AdminAppState<'a> {
         {
             return Ok(Some(response));
         }
-        if let Some(response) =
-            pool::maybe_build_local_admin_provider_pool_response(self, request_context, route_kind)
-                .await?
+        if let Some(response) = pool::maybe_build_local_admin_provider_pool_response(
+            &AdminAppState::new(self),
+            request_context,
+            route_kind,
+        )
+        .await?
         {
             return Ok(Some(response));
         }

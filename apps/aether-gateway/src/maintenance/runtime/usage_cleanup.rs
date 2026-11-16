@@ -11,53 +11,12 @@ use super::{
     usage_cleanup_window_with_override,
 };
 
-#[derive(Debug, Clone, Copy, serde::Serialize)]
-pub(crate) struct ManualUsageCleanupPreview {
-    pub body_cutoff: chrono::DateTime<Utc>,
-    pub header_cutoff: chrono::DateTime<Utc>,
-    pub log_cutoff: chrono::DateTime<Utc>,
-    pub mode: ManualUsageCleanupMode,
-    pub targets: UsageCleanupTargets,
-    pub requested_older_than_days: Option<u32>,
-    pub body_count: u64,
-    pub header_count: u64,
-    pub log_count: u64,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
-#[serde(rename_all = "snake_case")]
-pub(crate) enum ManualUsageCleanupMode {
-    Policy,
-    OlderThanDays,
-    BeforeNow,
-}
-
-impl ManualUsageCleanupMode {
-    pub(crate) const fn as_str(self) -> &'static str {
-        match self {
-            Self::Policy => "policy",
-            Self::OlderThanDays => "older_than_days",
-            Self::BeforeNow => "before_now",
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct ManualUsageCleanupOptions {
-    pub(crate) mode: ManualUsageCleanupMode,
-    pub(crate) requested_older_than_days: Option<u32>,
-    pub(crate) targets: UsageCleanupTargets,
-}
-
-impl ManualUsageCleanupOptions {
-    pub(crate) const fn policy() -> Self {
-        Self {
-            mode: ManualUsageCleanupMode::Policy,
-            requested_older_than_days: None,
-            targets: UsageCleanupTargets::all_policy_targets(),
-        }
-    }
-}
+// The request vocabulary moved to `aether-admin-system` with the admin endpoint
+// that validates it. The sweep below only consumes it, so the runner did not
+// move — and the types keep their name and shape.
+pub(crate) use aether_admin_system::{
+    ManualUsageCleanupMode, ManualUsageCleanupOptions, ManualUsageCleanupPreview,
+};
 
 pub(super) async fn perform_usage_cleanup_once(
     data: &GatewayDataState,

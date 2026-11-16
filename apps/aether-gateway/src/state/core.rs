@@ -693,10 +693,6 @@ impl AppState {
         self.data.has_proxy_node_reader()
     }
 
-    pub(crate) fn has_proxy_node_writer(&self) -> bool {
-        self.data.has_proxy_node_writer()
-    }
-
     pub(crate) fn frontdoor_cors(&self) -> Option<Arc<FrontdoorCorsConfig>> {
         self.frontdoor_cors.clone()
     }
@@ -958,15 +954,6 @@ impl AppState {
         }
     }
 
-    pub(crate) async fn read_admin_system_stats(
-        &self,
-    ) -> Result<aether_data_contracts::repository::system::AdminSystemStats, GatewayError> {
-        self.data
-            .read_admin_system_stats()
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
     pub(crate) async fn purge_admin_system_data(
         &self,
         target: aether_data_contracts::repository::system::AdminSystemPurgeTarget,
@@ -1103,16 +1090,6 @@ impl AppState {
     ) -> Result<bool, GatewayError> {
         self.data
             .record_proxy_node_traffic(mutation)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn delete_proxy_node(
-        &self,
-        node_id: &str,
-    ) -> Result<Option<StoredProxyNode>, GatewayError> {
-        self.data
-            .delete_proxy_node(node_id)
             .await
             .map_err(|err| GatewayError::Internal(err.to_string()))
     }

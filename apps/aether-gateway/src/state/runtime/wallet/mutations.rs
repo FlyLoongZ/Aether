@@ -6,7 +6,7 @@ use aether_data_contracts::repository::wallet::{
     CreateWalletRefundRequestOutcome, CreditAdminPaymentOrderInput, FailAdminWalletRefundInput,
     FailWalletRechargeCheckoutInput, ProcessAdminWalletRefundInput, ProcessPaymentCallbackInput,
     ProcessPaymentCallbackOutcome, ReclaimWalletRechargeCheckoutInput,
-    UpdateAdminWalletRefundGatewayInput, UpdateWalletRechargeCheckoutInput, WalletMutationOutcome,
+    UpdateWalletRechargeCheckoutInput, WalletMutationOutcome,
 };
 
 use crate::{AppState, GatewayError};
@@ -197,23 +197,6 @@ impl AppState {
     > {
         self.data
             .complete_admin_wallet_refund(input)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn update_admin_wallet_refund_gateway(
-        &self,
-        input: UpdateAdminWalletRefundGatewayInput,
-    ) -> Result<
-        Option<
-            WalletMutationOutcome<
-                aether_data_contracts::repository::wallet::StoredAdminWalletRefund,
-            >,
-        >,
-        GatewayError,
-    > {
-        self.data
-            .update_admin_wallet_refund_gateway(input)
             .await
             .map_err(|err| GatewayError::Internal(err.to_string()))
     }

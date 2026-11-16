@@ -120,28 +120,12 @@ pub fn get_architecture(architecture_id: &str) -> Option<ProviderOpsArchitecture
         .cloned()
 }
 
-pub fn normalize_architecture_id(architecture_id: &str) -> &'static str {
-    match architecture_id.trim() {
-        "" => "generic_api",
-        "generic_api" => "generic_api",
-        "new_api" => "new_api",
-        "cubence" => "cubence",
-        "done_hub" => "done_hub",
-        "yescode" => "yescode",
-        "nekocode" => "nekocode",
-        "anyrouter" => "anyrouter",
-        "sub2api" => "sub2api",
-        "usage_api" => "usage_api",
-        _ => "generic_api",
-    }
-}
-
-pub fn admin_provider_ops_is_supported_auth_type(auth_type: &str) -> bool {
-    matches!(
-        auth_type,
-        "api_key" | "session_login" | "oauth" | "cookie" | "none"
-    )
-}
+// The architecture-id and auth-type vocabularies are part of the credential
+// binding, so they live in `aether-system-config` next to the binding code and
+// are re-exported here. Only the catalog data itself is admin presentation.
+pub use aether_system_config::{
+    admin_provider_ops_is_supported_auth_type, normalize_architecture_id,
+};
 
 pub fn resolve_action_config(
     architecture_id: &str,

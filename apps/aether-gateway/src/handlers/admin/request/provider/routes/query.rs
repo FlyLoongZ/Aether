@@ -1,3 +1,4 @@
+use crate::admin_api::AdminAppState;
 use crate::handlers::admin::provider::query::{
     models::{
         build_admin_provider_query_models_response,
@@ -16,9 +17,9 @@ use crate::handlers::admin::provider::query::{
         ADMIN_PROVIDER_QUERY_PROVIDER_ID_REQUIRED_DETAIL,
     },
 };
-use crate::handlers::admin::request::AdminAppState;
 use crate::handlers::admin::AdminRequestContext;
 use crate::log_ids::short_request_id;
+use crate::AppState;
 use crate::GatewayError;
 use axum::{
     body::{Body, Bytes},
@@ -27,7 +28,8 @@ use axum::{
 };
 use tracing::warn;
 
-impl<'a> AdminAppState<'a> {
+/// Admin-handler methods `Deref` puts within reach of `AdminAppState<'_>`.
+impl AppState {
     pub(crate) async fn maybe_build_admin_provider_query_route_response(
         &self,
         request_context: &AdminRequestContext<'_>,
@@ -53,7 +55,8 @@ impl<'a> AdminAppState<'a> {
         let route_kind = decision.route_kind.as_deref().unwrap_or("query_models");
         match route_kind {
             "query_models" => Ok(Some(
-                build_admin_provider_query_models_response(self, &payload).await?,
+                build_admin_provider_query_models_response(&AdminAppState::new(self), &payload)
+                    .await?,
             )),
             "test_model" => {
                 let Some(_provider_id) = provider_query_extract_provider_id(&payload) else {
@@ -79,7 +82,11 @@ impl<'a> AdminAppState<'a> {
                     )));
                 };
                 Ok(Some(
-                    build_admin_provider_query_test_model_local_response(self, &payload).await?,
+                    build_admin_provider_query_test_model_local_response(
+                        &AdminAppState::new(self),
+                        &payload,
+                    )
+                    .await?,
                 ))
             }
             "test_model_failover" => {
@@ -107,12 +114,16 @@ impl<'a> AdminAppState<'a> {
                     )));
                 }
                 Ok(Some(
-                    build_admin_provider_query_test_model_failover_local_response(self, &payload)
-                        .await?,
+                    build_admin_provider_query_test_model_failover_local_response(
+                        &AdminAppState::new(self),
+                        &payload,
+                    )
+                    .await?,
                 ))
             }
             _ => Ok(Some(
-                build_admin_provider_query_models_response(self, &payload).await?,
+                build_admin_provider_query_models_response(&AdminAppState::new(self), &payload)
+                    .await?,
             )),
         }
     }

@@ -12,12 +12,13 @@ use super::shared::{
     global_model_not_found_response, not_found_detail_response, parse_required_json_body,
     parse_required_json_value, require_json_object,
 };
+use crate::admin_api::AdminAppState;
+use crate::admin_api::AdminRequestContext;
 use crate::handlers::admin::model::shared::{
     admin_global_model_assign_to_providers_id, admin_global_model_id_from_path,
     is_admin_global_models_root, AdminBatchAssignToProvidersRequest, AdminBatchDeleteIdsRequest,
     AdminGlobalModelCreateRequest, AdminGlobalModelUpdatePatch,
 };
-use crate::handlers::admin::request::{AdminAppState, AdminRequestContext};
 use crate::handlers::admin::shared::attach_admin_audit_response;
 use crate::GatewayError;
 use axum::{

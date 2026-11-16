@@ -1,5 +1,6 @@
 use super::{admin_gemini_files_error_response, ADMIN_GEMINI_FILES_DATA_UNAVAILABLE_DETAIL};
-use crate::handlers::admin::request::{AdminAppState, AdminRequestContext};
+use crate::admin_api::AdminAppState;
+use crate::admin_api::AdminRequestContext;
 use crate::handlers::admin::shared::is_admin_gemini_files_upload_root;
 use crate::GatewayError;
 use axum::body::{Body, Bytes};
