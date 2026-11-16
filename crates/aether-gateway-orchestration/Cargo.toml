@@ -1,0 +1,59 @@
+[package]
+name = "aether-gateway-orchestration"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Provider-failure orchestration: local execution effects, report effects, health and adaptive accounting, Codex quota breaking and the execution policy classifier, extracted from the gateway"
+publish = false
+
+[dependencies]
+aether-admin-provider.workspace = true
+aether-admin-values.workspace = true
+# `api_format_defaults_to_client_error_failover`, the one format fact the
+# failover policy needs.
+aether-ai-formats.workspace = true
+# `extract_ai_pool_sticky_session_token`: which request bodies carry a sticky
+# pool session, asked on the success-effect path.
+aether-ai-serving.workspace = true
+aether-cache.workspace = true
+aether-contracts.workspace = true
+aether-data-contracts.workspace = true
+# The `pure` half: failover classification, the quota parsers, the pool score
+# deltas and the report-context readers.
+aether-dispatch-core.workspace = true
+# `GatewayDataState`, the handle `OrchestrationHost::data` hands out.
+aether-gateway-data.workspace = true
+# `local_effects::*` (the effect vocabulary the execution runtime emits) and
+# `MAX_ERROR_BODY_BYTES` (the trace-body ceiling).
+aether-gateway-execution.workspace = true
+# `default_provider_key_status_snapshot` and
+# `sync_provider_key_quota_status_snapshot`: the persisted provider-key quota
+# projection the quota reports rewrite.
+aether-gateway-handler-support.workspace = true
+# The pool configuration vocabulary and the key-pool writes the success/error
+# effects record. `aether-provider-pool` owns the two config types;
+# `aether-admin-provider` owns the functions that read and write them.
+aether-provider-pool.workspace = true
+aether-provider-transport.workspace = true
+aether-routing-core.workspace = true
+aether-runtime-state.workspace = true
+aether-scheduler-core.workspace = true
+aether-usage-runtime.workspace = true
+base64.workspace = true
+chrono.workspace = true
+# `http::HeaderMap`, for the header map the effects rebuild off a report context.
+http.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+
+[features]
+# The gateway's own effects suite stayed in the app and reaches a handful of
+# helpers that are private to this crate. Those are re-exported from
+# `test_support`, gated the way the data layer gates its fixtures: `test` for
+# this crate's own unit tests, `testkit` when the app compiles it as a
+# dependency with its test kit on.
+testkit = []

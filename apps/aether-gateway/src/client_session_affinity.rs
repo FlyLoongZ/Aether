@@ -14,7 +14,5 @@
 
 pub(crate) use aether_scheduler_core::{
     client_session_affinity_from_api_request, client_session_affinity_from_parts,
-    client_session_affinity_from_report_context_value,
-    client_session_affinity_report_context_value, codex_session_id_from_request, value_at_map_path,
-    value_at_path, CLIENT_SESSION_AFFINITY_REPORT_CONTEXT_FIELD,
+    codex_session_id_from_request, value_at_map_path, value_at_path,
 };

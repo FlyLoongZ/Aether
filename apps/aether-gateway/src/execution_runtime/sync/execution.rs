@@ -43,12 +43,6 @@ use crate::api::response::{
     attach_control_metadata_headers, build_client_response_from_parts,
     build_client_response_from_parts_with_mutator,
 };
-use crate::execution_runtime::kiro_cache::{
-    build_kiro_prompt_cache_profile, compute_kiro_prompt_cache_usage,
-    estimate_kiro_prompt_input_tokens, kiro_simulated_cache_enabled_from_provider_config,
-    kiro_simulated_cache_enabled_from_report_context, KiroPromptCacheUsage,
-    KIRO_SIMULATED_CACHE_ENABLED_CONTEXT_FIELD,
-};
 use crate::execution_runtime::oauth_retry::refresh_oauth_plan_auth_for_retry;
 #[cfg(test)]
 use crate::execution_runtime::remote_compat::post_sync_plan_to_remote_execution_runtime;
@@ -64,11 +58,9 @@ use crate::execution_runtime::transport::{
     ExecutionRuntimeTransportError,
 };
 use crate::execution_runtime::{
-    ai_attempt_retry_scope_from_failure_disposition, analyze_local_candidate_failover_sync,
+    ai_attempt_retry_scope_from_failure_disposition,
     attach_provider_response_headers_to_report_context, build_exhaustion_fallback,
-    local_failover_response_text, resolve_core_sync_error_finalize_report_kind,
-    should_fallback_to_control_sync, should_finalize_sync_response, ExhaustionFallbackInput,
-    LocalFailoverDecision,
+    ExhaustionFallbackInput, LocalFailoverDecision,
 };
 use crate::orchestration::{
     apply_local_execution_effect, spawn_local_oauth_success_effect, trace_upstream_response_body,
@@ -85,11 +77,6 @@ use crate::request_candidate_runtime::{
     record_local_request_candidate_status, record_local_request_candidate_status_snapshot,
     snapshot_local_request_candidate_status,
 };
-use crate::request_diagnostics::{
-    attach_current_request_diagnostics_and_candidate_start_timing_to_report_context,
-    attach_request_diagnostics_to_report_context, calibrate_candidate_first_byte_elapsed_ms,
-    current_request_diagnostics, RequestDiagnostics,
-};
 use crate::{AppState, GatewayError};
 use aether_ai_formats::api::{
     build_core_error_body_for_client_format, extract_provider_private_stream_error_body,
@@ -97,6 +84,22 @@ use aether_ai_formats::api::{
 };
 use aether_gateway_control::GatewayControlDecision;
 use aether_gateway_frontdoor::short_request_id;
+use aether_gateway_orchestration::local_failover::{
+    analyze_local_candidate_failover_sync, local_failover_response_text,
+    resolve_core_sync_error_finalize_report_kind, should_fallback_to_control_sync,
+    should_finalize_sync_response,
+};
+use aether_gateway_upstream_transport::kiro_cache::{
+    build_kiro_prompt_cache_profile, compute_kiro_prompt_cache_usage,
+    estimate_kiro_prompt_input_tokens, kiro_simulated_cache_enabled_from_provider_config,
+    kiro_simulated_cache_enabled_from_report_context, KiroPromptCacheUsage,
+    KIRO_SIMULATED_CACHE_ENABLED_CONTEXT_FIELD,
+};
+use aether_request_diagnostics::{
+    attach_current_request_diagnostics_and_candidate_start_timing_to_report_context,
+    attach_request_diagnostics_to_report_context, calibrate_candidate_first_byte_elapsed_ms,
+    current_request_diagnostics, RequestDiagnostics,
+};
 
 #[path = "execution/policy.rs"]
 mod policy;
@@ -1978,6 +1981,7 @@ pub(crate) async fn execute_execution_runtime_sync_with_retry_scope(
     report_kind: Option<String>,
     report_context: Option<serde_json::Value>,
 ) -> Result<AiAttemptExecutionOutcome<Response<Body>>, GatewayError> {
+    crate::execution_runtime::transport_hooks::ensure_transport_hooks();
     let mut retry_scope = AiAttemptRetryScope::Candidate;
     let mut fallback_response = None;
     let response = execute_execution_runtime_sync_impl(
@@ -3685,8 +3689,8 @@ mod tests {
         )
         .await;
 
-        crate::request_diagnostics::scope_request_diagnostics(async {
-            crate::request_diagnostics::record_request_accepted_at(
+        aether_request_diagnostics::scope_request_diagnostics(async {
+            aether_request_diagnostics::record_request_accepted_at(
                 Instant::now() - Duration::from_millis(25),
             );
             let _guard = SyncAttemptTerminalGuard::new(

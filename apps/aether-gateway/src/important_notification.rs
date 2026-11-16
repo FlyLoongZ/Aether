@@ -9,8 +9,7 @@
 use crate::{AppState, GatewayError};
 
 pub(crate) use aether_notification::dispatch::{
-    ImportantNotification, ImportantNotificationDeliveryReport, IMPORTANT_NOTIFICATION_ENABLED_KEY,
-    LEGACY_NOTIFICATION_EMAIL_ENABLED_KEY, PROVIDER_QUOTA_ALERT_ITEM_KEY,
+    ImportantNotification, ImportantNotificationDeliveryReport, PROVIDER_QUOTA_ALERT_ITEM_KEY,
 };
 
 #[cfg(test)]

@@ -142,28 +142,6 @@ impl AppState {
         self.find_wallet(lookup).await
     }
 
-    pub(crate) async fn list_wallet_snapshots_by_user_ids(
-        &self,
-        user_ids: &[String],
-    ) -> Result<Vec<aether_data_contracts::repository::wallet::StoredWalletSnapshot>, GatewayError>
-    {
-        self.data
-            .list_wallets_by_user_ids(user_ids)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn list_wallet_snapshots_by_api_key_ids(
-        &self,
-        api_key_ids: &[String],
-    ) -> Result<Vec<aether_data_contracts::repository::wallet::StoredWalletSnapshot>, GatewayError>
-    {
-        self.data
-            .list_wallets_by_api_key_ids(api_key_ids)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
     pub(crate) async fn find_payment_order_by_order_no(
         &self,
         order_no: &str,

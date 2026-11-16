@@ -31,11 +31,10 @@ use super::{
     LocalStreamFailureEffect, ProviderKeyEffectLockPool,
 };
 use crate::data::{GatewayDataConfig, GatewayDataState};
-use crate::orchestration::{
-    apply_local_report_effect, LocalFailoverClassification, LocalReportEffect,
-};
-use crate::scheduler::affinity::SCHEDULER_AFFINITY_TTL;
+use crate::orchestration::{apply_local_report_effect, LocalFailoverClassification};
 use crate::AppState;
+use aether_gateway_orchestration::report_effects::LocalReportEffect;
+use aether_scheduler_core::SCHEDULER_AFFINITY_TTL;
 use aether_scheduler_core::{
     build_scheduler_affinity_cache_key_for_api_key_id,
     build_scheduler_affinity_cache_key_for_api_key_id_with_client_session,

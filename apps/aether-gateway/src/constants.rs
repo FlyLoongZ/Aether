@@ -5,10 +5,18 @@ pub(crate) use aether_contracts::headers::REQUEST_ID_HEADER;
 /// re-exported so `crate::constants::TRACE_ID_HEADER` keeps working.
 pub(crate) use aether_contracts::headers::TRACE_ID_HEADER;
 pub(crate) const READYZ_PATH: &str = "/readyz";
-pub(crate) const EXECUTION_PATH_HEADER: &str = "x-aether-execution-path";
-pub(crate) const DEPENDENCY_REASON_HEADER: &str = "x-aether-dependency-reason";
-pub(crate) const LOCAL_EXECUTION_RUNTIME_MISS_REASON_HEADER: &str =
-    "x-aether-local-execution-runtime-miss-reason";
+/// The control-plane and execution-path header names are protocol vocabulary;
+/// they live in `aether-contracts` so the response finalizer (now in a crate)
+/// can name them. Re-exported so `crate::constants::…` keeps working.
+pub(crate) use aether_contracts::headers::{
+    CONTROL_REQUEST_ID_HEADER, CONTROL_ROUTE_CLASS_HEADER, EXECUTION_PATH_HEADER,
+    LOCAL_EXECUTION_RUNTIME_MISS_REASON_HEADER,
+};
+// Named only by the response assertions in the test tree.
+#[cfg(test)]
+pub(crate) use aether_contracts::headers::{
+    CONTROL_ENDPOINT_SIGNATURE_HEADER, DEPENDENCY_REASON_HEADER,
+};
 pub(crate) const EXECUTION_PATH_PUBLIC_PROXY_PASSTHROUGH: &str = "public_proxy_passthrough";
 pub(crate) const EXECUTION_PATH_EXECUTION_RUNTIME_SYNC: &str = "execution_runtime_sync";
 pub(crate) const EXECUTION_PATH_EXECUTION_RUNTIME_STREAM: &str = "execution_runtime_stream";
@@ -26,10 +34,7 @@ pub(crate) const EXECUTION_PATH_LOCAL_ROUTE_NOT_FOUND: &str = "local_route_not_f
 pub(crate) const EXECUTION_PATH_LOCAL_OVERLOADED: &str = "local_overloaded";
 pub(crate) const EXECUTION_PATH_DISTRIBUTED_OVERLOADED: &str = "distributed_overloaded";
 pub(crate) const EXECUTION_PATH_LOCAL_AI_PUBLIC: &str = "local_ai_public";
-pub(crate) const CONTROL_ROUTE_CLASS_HEADER: &str = "x-aether-control-route-class";
-pub(crate) const CONTROL_REQUEST_ID_HEADER: &str = "x-aether-control-request-id";
 pub(crate) const CONTROL_CANDIDATE_ID_HEADER: &str = "x-aether-control-candidate-id";
-pub(crate) const CONTROL_ENDPOINT_SIGNATURE_HEADER: &str = "x-aether-control-endpoint-signature";
 
 /// Response headers a browser client is allowed to read.
 ///

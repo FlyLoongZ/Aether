@@ -159,6 +159,7 @@ pub(crate) fn public_api_format_local_path(api_format: &str) -> &'static str {
         .unwrap_or("/")
 }
 
+#[cfg(test)]
 pub(crate) fn admin_endpoint_signature_parts(
     api_format: &str,
 ) -> Option<(&'static str, &'static str, &'static str)> {

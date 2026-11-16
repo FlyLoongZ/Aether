@@ -1,5 +1,6 @@
 pub mod body;
 mod connection;
+mod connection_metrics;
 mod first_request;
 pub mod middleware;
 
@@ -10,6 +11,7 @@ pub use body::{
 pub use connection::{
     http_connection_limit, AdmittedConnection, HttpConnectionBudget, HttpConnectionBudgetSnapshot,
 };
+pub use connection_metrics::http_connection_metric_samples;
 pub use first_request::{drive_first_request_connection, FirstRequestGate, FirstRequestService};
 
 pub use middleware::access_log::{

@@ -679,6 +679,7 @@ fn gateway_does_not_log_raw_request_queries_or_credential_bearing_urls() {
         gateway_src("maintenance"),
         gateway_src("oauth"),
         gateway_src("state"),
+        workspace_root().join("crates/aether-gateway/maintenance-core/src"),
         workspace_root().join("crates/aether-provider/transport/src"),
     ] {
         assert_no_patterns(

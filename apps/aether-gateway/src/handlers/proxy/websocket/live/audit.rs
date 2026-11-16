@@ -192,7 +192,9 @@ fn validated_model_query_value(query: Option<&str>) -> Option<String> {
         if !name.eq_ignore_ascii_case("model") {
             continue;
         }
-        if model.is_some() || super::protocol::validate_model(value.as_ref()).is_err() {
+        if model.is_some()
+            || aether_gateway_ws_protocol::live::validate_model(value.as_ref()).is_err()
+        {
             return None;
         }
         model = Some(value.into_owned());

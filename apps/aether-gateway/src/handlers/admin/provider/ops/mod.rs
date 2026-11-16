@@ -1,24 +1,13 @@
-//! `/api/admin/provider-ops` — a shim over `aether_admin_provider::ops`.
+//! `/api/admin/provider-ops` — the app-side residue: two tests.
 //!
-//! The whole surface moved in wave 3: the architecture catalogue, the
-//! per-provider route dispatch, the stored `config.provider_ops` read/merge/
-//! migrate/save/delete, the verify and action probes that build an
+//! The whole surface moved to `aether_admin_provider::ops`: the architecture
+//! catalogue, the per-provider route dispatch, the stored `config.provider_ops`
+//! read/merge/migrate/save/delete, the verify and action probes that build an
 //! `ExecutionPlan`, the balance cache and its single-flight refresh, and the
-//! check-in / query-balance parsers.
+//! check-in / query-balance parsers. Every app-side caller now names the crate
+//! directly, so there is no glob re-export left here.
 //!
-//! What is left here is the glob re-export and the two tests that need
-//! `AppState::new()`.
-//!
-//! The glob keeps the three paths other parts of the binary spell unchanged:
-//!
-//! * `handlers/admin/mod.rs` — `admin_provider_ops_local_action_response`,
-//!   `admin_provider_ops_credential_snapshot`, `store_admin_provider_ops_balance_cache`;
-//! * `handlers/admin/system/host.rs` — the credential snapshot, feeding the
-//!   system-transfer credential projection;
-//! * `maintenance/runtime/{provider_checkin,provider_quota_alert}.rs` — the
-//!   action response and the balance cache store, for the two workers.
-
-pub(crate) use aether_admin_provider::ops::*;
+//! What is left is the two tests that need `AppState::new()`.
 
 /// The Provider Ops credential envelope, end to end, against a real `AppState`.
 ///
@@ -35,9 +24,9 @@ mod tests {
 
     use crate::admin_api::AdminAppState;
     use crate::data::GatewayDataState;
-    use crate::handlers::admin::provider::ops::providers::admin_provider_ops_credential_snapshot;
     use crate::tests::DEV_FERNET_KEY;
     use crate::AppState;
+    use aether_admin_provider::ops::providers::admin_provider_ops_credential_snapshot;
     use aether_crypto::{encrypt_python_fernet_plaintext, looks_like_python_fernet_ciphertext};
     use aether_data_contracts::repository::provider_catalog::{
         ProviderCatalogReadRepository, StoredProviderCatalogProvider,

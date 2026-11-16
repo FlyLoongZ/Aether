@@ -1,8 +1,7 @@
 use crate::{AppState, GatewayError};
 use aether_data_contracts::repository::background_tasks::{
-    BackgroundTaskListQuery, StoredBackgroundTaskEvent, StoredBackgroundTaskRun,
-    StoredBackgroundTaskRunPage, UpdateBackgroundTaskRunProgress, UpsertBackgroundTaskEvent,
-    UpsertBackgroundTaskRun,
+    StoredBackgroundTaskEvent, StoredBackgroundTaskRun, UpdateBackgroundTaskRunProgress,
+    UpsertBackgroundTaskEvent, UpsertBackgroundTaskRun,
 };
 
 impl AppState {
@@ -12,16 +11,6 @@ impl AppState {
     ) -> Result<Option<StoredBackgroundTaskRun>, GatewayError> {
         self.data
             .find_background_task_run(run_id)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn list_background_task_runs(
-        &self,
-        query: &BackgroundTaskListQuery,
-    ) -> Result<StoredBackgroundTaskRunPage, GatewayError> {
-        self.data
-            .list_background_task_runs(query)
             .await
             .map_err(|err| GatewayError::Internal(err.to_string()))
     }

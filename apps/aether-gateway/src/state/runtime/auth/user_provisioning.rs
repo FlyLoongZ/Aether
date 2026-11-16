@@ -638,22 +638,6 @@ impl AppState {
             .await
     }
 
-    pub(crate) async fn update_user_feature_settings(
-        &self,
-        user_id: &str,
-        settings: Option<serde_json::Value>,
-    ) -> Result<Option<serde_json::Value>, GatewayError> {
-        let updated = self
-            .data
-            .update_user_feature_settings(user_id, settings)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))?;
-        if updated.is_some() {
-            self.invalidate_auth_context_cache();
-        }
-        Ok(updated)
-    }
-
     #[allow(clippy::too_many_arguments)]
     pub(crate) async fn get_or_create_ldap_auth_user(
         &self,

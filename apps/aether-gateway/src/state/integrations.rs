@@ -31,8 +31,8 @@ use crate::request_candidate_runtime::{
     RequestCandidateRuntimeCapabilityReader, RequestCandidateRuntimeReader,
     RequestCandidateRuntimeWriter,
 };
-use crate::scheduler::state::SchedulerRuntimeState;
 use crate::{execution_runtime, provider_transport};
+use aether_scheduler_core::SchedulerRuntimeState;
 
 const MODEL_FETCH_RESPONSE_BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
 

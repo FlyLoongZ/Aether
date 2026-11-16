@@ -21,8 +21,13 @@ aether-contracts.workspace = true
 aether-crypto.workspace = true
 aether-data-contracts.workspace = true
 aether-gateway-control.workspace = true
+aether-gateway-frontdoor.workspace = true
 aether-http.workspace = true
 aether-provider-pool.workspace = true
+aether-runtime.workspace = true
+# `tokio::runtime::Handle::try_current`: the audit write detaches onto the
+# caller's runtime when one is running.
+tokio.workspace = true
 aether-provider-transport.workspace = true
 aether-scheduler-core.workspace = true
 aether-system-config.workspace = true
@@ -45,4 +50,7 @@ uuid.workspace = true
 # credential fixtures with.
 aether-system-config = { workspace = true, features = ["testkit"] }
 aws-lc-rs.workspace = true
-tokio.workspace = true
+# `tracing_subscriber` captures the access-log lines the finalizer emits.
+tracing-subscriber.workspace = true
+# `zstd` builds the encoded body one finalizer test feeds through.
+zstd.workspace = true

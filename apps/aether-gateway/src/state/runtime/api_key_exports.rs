@@ -56,6 +56,7 @@ impl AppState {
             .await
     }
 
+    #[cfg(test)]
     pub(crate) async fn list_auth_api_key_export_records_by_user_ids(
         &self,
         user_ids: &[String],
@@ -82,6 +83,7 @@ impl AppState {
             .map_err(|err| GatewayError::Internal(err.to_string()))
     }
 
+    #[cfg(test)]
     pub(crate) async fn list_auth_api_key_export_standalone_records(
         &self,
     ) -> Result<
@@ -94,46 +96,12 @@ impl AppState {
             .map_err(|err| GatewayError::Internal(err.to_string()))
     }
 
-    pub(crate) async fn find_auth_api_key_export_standalone_record_by_id(
-        &self,
-        api_key_id: &str,
-    ) -> Result<
-        Option<aether_data_contracts::repository::auth::StoredAuthApiKeyExportRecord>,
-        GatewayError,
-    > {
-        self.data
-            .find_auth_api_key_export_standalone_record_by_id(api_key_id)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
     pub(crate) async fn list_non_admin_export_users(
         &self,
     ) -> Result<Vec<aether_data_contracts::repository::users::StoredUserExportRow>, GatewayError>
     {
         self.data
             .list_non_admin_export_users()
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn list_export_users(
-        &self,
-    ) -> Result<Vec<aether_data_contracts::repository::users::StoredUserExportRow>, GatewayError>
-    {
-        self.data
-            .list_export_users()
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn find_export_user_by_id(
-        &self,
-        user_id: &str,
-    ) -> Result<Option<aether_data_contracts::repository::users::StoredUserExportRow>, GatewayError>
-    {
-        self.data
-            .find_export_user_by_id(user_id)
             .await
             .map_err(|err| GatewayError::Internal(err.to_string()))
     }
@@ -173,42 +141,6 @@ impl AppState {
         Ok(api_key)
     }
 
-    pub(crate) async fn create_standalone_api_key(
-        &self,
-        record: aether_data_contracts::repository::auth::CreateStandaloneApiKeyRecord,
-    ) -> Result<
-        Option<aether_data_contracts::repository::auth::StoredAuthApiKeyExportRecord>,
-        GatewayError,
-    > {
-        let api_key = self
-            .data
-            .create_standalone_api_key(record)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))?;
-        if api_key.is_some() {
-            self.invalidate_auth_context_cache();
-        }
-        Ok(api_key)
-    }
-
-    pub(crate) async fn update_user_api_key_basic(
-        &self,
-        record: aether_data_contracts::repository::auth::UpdateUserApiKeyBasicRecord,
-    ) -> Result<
-        Option<aether_data_contracts::repository::auth::StoredAuthApiKeyExportRecord>,
-        GatewayError,
-    > {
-        let api_key = self
-            .data
-            .update_user_api_key_basic(record)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))?;
-        if api_key.is_some() {
-            self.invalidate_auth_context_cache();
-        }
-        Ok(api_key)
-    }
-
     pub(crate) async fn compare_and_swap_api_key_ciphertext(
         &self,
         mutation: &aether_data_contracts::repository::auth::CompareAndSwapAuthApiKeyCiphertext,
@@ -217,119 +149,6 @@ impl AppState {
             .compare_and_swap_api_key_ciphertext(mutation)
             .await
             .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn update_standalone_api_key_basic(
-        &self,
-        record: aether_data_contracts::repository::auth::UpdateStandaloneApiKeyBasicRecord,
-    ) -> Result<
-        Option<aether_data_contracts::repository::auth::StoredAuthApiKeyExportRecord>,
-        GatewayError,
-    > {
-        let api_key = self
-            .data
-            .update_standalone_api_key_basic(record)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))?;
-        if api_key.is_some() {
-            self.invalidate_auth_context_cache();
-        }
-        Ok(api_key)
-    }
-
-    pub(crate) async fn restore_api_key_if_matches(
-        &self,
-        expected: &aether_data_contracts::repository::auth::StoredAuthApiKeyExportRecord,
-        restored: &aether_data_contracts::repository::auth::StoredAuthApiKeyExportRecord,
-    ) -> Result<bool, GatewayError> {
-        let restored = self
-            .data
-            .restore_api_key_if_matches(expected, restored)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))?;
-        if restored {
-            self.invalidate_auth_context_cache();
-        }
-        Ok(restored)
-    }
-
-    pub(crate) async fn set_user_api_key_active(
-        &self,
-        user_id: &str,
-        api_key_id: &str,
-        is_active: bool,
-    ) -> Result<
-        Option<aether_data_contracts::repository::auth::StoredAuthApiKeyExportRecord>,
-        GatewayError,
-    > {
-        let api_key = self
-            .data
-            .set_user_api_key_active(user_id, api_key_id, is_active)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))?;
-        if api_key.is_some() {
-            self.invalidate_auth_context_cache();
-        }
-        Ok(api_key)
-    }
-
-    pub(crate) async fn set_standalone_api_key_active(
-        &self,
-        api_key_id: &str,
-        is_active: bool,
-    ) -> Result<
-        Option<aether_data_contracts::repository::auth::StoredAuthApiKeyExportRecord>,
-        GatewayError,
-    > {
-        let api_key = self
-            .data
-            .set_standalone_api_key_active(api_key_id, is_active)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))?;
-        if api_key.is_some() {
-            self.invalidate_auth_context_cache();
-        }
-        Ok(api_key)
-    }
-
-    pub(crate) async fn set_user_api_key_allowed_providers(
-        &self,
-        user_id: &str,
-        api_key_id: &str,
-        allowed_providers: Option<Vec<String>>,
-    ) -> Result<
-        Option<aether_data_contracts::repository::auth::StoredAuthApiKeyExportRecord>,
-        GatewayError,
-    > {
-        let api_key = self
-            .data
-            .set_user_api_key_allowed_providers(user_id, api_key_id, allowed_providers)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))?;
-        if api_key.is_some() {
-            self.invalidate_auth_context_cache();
-        }
-        Ok(api_key)
-    }
-
-    pub(crate) async fn set_user_api_key_force_capabilities(
-        &self,
-        user_id: &str,
-        api_key_id: &str,
-        force_capabilities: Option<serde_json::Value>,
-    ) -> Result<
-        Option<aether_data_contracts::repository::auth::StoredAuthApiKeyExportRecord>,
-        GatewayError,
-    > {
-        let api_key = self
-            .data
-            .set_user_api_key_force_capabilities(user_id, api_key_id, force_capabilities)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))?;
-        if api_key.is_some() {
-            self.invalidate_auth_context_cache();
-        }
-        Ok(api_key)
     }
 
     #[cfg(test)]
@@ -351,77 +170,6 @@ impl AppState {
             self.invalidate_auth_context_cache();
         }
         Ok(api_key)
-    }
-
-    pub(crate) async fn set_api_key_usage_totals(
-        &self,
-        api_key_id: &str,
-        total_requests: u64,
-        total_tokens: u64,
-        total_cost_usd: f64,
-    ) -> Result<
-        Option<aether_data_contracts::repository::auth::StoredAuthApiKeyExportRecord>,
-        GatewayError,
-    > {
-        let api_key = self
-            .data
-            .set_api_key_usage_totals(api_key_id, total_requests, total_tokens, total_cost_usd)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))?;
-        if api_key.is_some() {
-            self.invalidate_auth_context_cache();
-        }
-        Ok(api_key)
-    }
-
-    pub(crate) async fn set_standalone_api_key_feature_settings(
-        &self,
-        api_key_id: &str,
-        feature_settings: Option<serde_json::Value>,
-    ) -> Result<
-        Option<aether_data_contracts::repository::auth::StoredAuthApiKeyExportRecord>,
-        GatewayError,
-    > {
-        let api_key = self
-            .data
-            .set_standalone_api_key_feature_settings(api_key_id, feature_settings)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))?;
-        if api_key.is_some() {
-            self.invalidate_auth_context_cache();
-        }
-        Ok(api_key)
-    }
-
-    pub(crate) async fn delete_user_api_key(
-        &self,
-        user_id: &str,
-        api_key_id: &str,
-    ) -> Result<bool, GatewayError> {
-        let deleted = self
-            .data
-            .delete_user_api_key(user_id, api_key_id)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))?;
-        if deleted {
-            self.invalidate_auth_context_cache();
-        }
-        Ok(deleted)
-    }
-
-    pub(crate) async fn delete_standalone_api_key(
-        &self,
-        api_key_id: &str,
-    ) -> Result<bool, GatewayError> {
-        let deleted = self
-            .data
-            .delete_standalone_api_key(api_key_id)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))?;
-        if deleted {
-            self.invalidate_auth_context_cache();
-        }
-        Ok(deleted)
     }
 }
 

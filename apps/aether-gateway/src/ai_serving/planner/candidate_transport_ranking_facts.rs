@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use aether_scheduler_core::SchedulerMinimalCandidateSelectionCandidate;
 
 use crate::ai_serving::{GatewayProviderTransportSnapshot, PlannerAppState};
-use crate::scheduler::config::SchedulerOrderingConfig;
+use aether_scheduler_core::SchedulerOrderingConfig;
 
 use super::candidate_resolution::read_candidate_transport_snapshot;
 

@@ -323,6 +323,36 @@ dependencies = [
 ]
 
 [[package]]
+name = "aether-admin-system-transfer"
+version = "0.1.0"
+dependencies = [
+ "aether-admin-api",
+ "aether-admin-auth",
+ "aether-admin-model",
+ "aether-admin-provider",
+ "aether-admin-system",
+ "aether-admin-users",
+ "aether-admin-values",
+ "aether-ai-formats",
+ "aether-ai-planner",
+ "aether-contracts",
+ "aether-data-contracts",
+ "aether-gateway-handler-support",
+ "aether-notification",
+ "aether-provider-transport",
+ "aether-public-catalog",
+ "aether-system-config",
+ "axum",
+ "chrono",
+ "hex",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
 name = "aether-admin-users"
 version = "0.1.0"
 dependencies = [
@@ -391,6 +421,30 @@ dependencies = [
  "sha2 0.11.1",
  "url",
  "uuid",
+]
+
+[[package]]
+name = "aether-ai-planner"
+version = "0.1.0"
+dependencies = [
+ "aether-ai-formats",
+ "aether-ai-serving",
+ "aether-contracts",
+ "aether-data-contracts",
+ "aether-gateway-control",
+ "aether-gateway-handler-support",
+ "aether-gateway-orchestration",
+ "aether-http",
+ "aether-pool-core",
+ "aether-privacy",
+ "aether-provider-transport",
+ "aether-routing-core",
+ "aether-runtime-state",
+ "aether-scheduler-core",
+ "base64 0.23.1",
+ "http",
+ "serde_json",
+ "tracing",
 ]
 
 [[package]]
@@ -510,6 +564,7 @@ dependencies = [
  "aether-ai-formats",
  "aether-data-contracts",
  "aether-data-postgres",
+ "aether-runtime",
  "async-trait",
  "chrono",
  "chrono-tz",
@@ -618,9 +673,11 @@ dependencies = [
  "aether-admin-provider",
  "aether-admin-routing",
  "aether-admin-system",
+ "aether-admin-system-transfer",
  "aether-admin-users",
  "aether-admin-values",
  "aether-ai-formats",
+ "aether-ai-planner",
  "aether-ai-serving",
  "aether-billing",
  "aether-body-store",
@@ -633,13 +690,18 @@ dependencies = [
  "aether-data-memory",
  "aether-data-postgres",
  "aether-dispatch-core",
+ "aether-gateway-backup",
  "aether-gateway-cache",
  "aether-gateway-control",
  "aether-gateway-data",
  "aether-gateway-execution",
  "aether-gateway-frontdoor",
  "aether-gateway-handler-support",
+ "aether-gateway-maintenance-core",
+ "aether-gateway-orchestration",
+ "aether-gateway-upstream-transport",
  "aether-gateway-workers",
+ "aether-gateway-ws-protocol",
  "aether-http",
  "aether-model-fetch",
  "aether-notification",
@@ -654,6 +716,7 @@ dependencies = [
  "aether-public-support",
  "aether-public-users",
  "aether-public-wallet",
+ "aether-request-diagnostics",
  "aether-routing-core",
  "aether-runtime",
  "aether-runtime-state",
@@ -715,6 +778,40 @@ dependencies = [
  "webpki-roots 1.0.11",
  "wreq",
  "wreq-util",
+ "zstd 0.14.3",
+]
+
+[[package]]
+name = "aether-gateway-backup"
+version = "0.1.0"
+dependencies = [
+ "aes-gcm",
+ "aether-admin-api",
+ "aether-admin-system",
+ "aether-admin-values",
+ "aether-contracts",
+ "aether-crypto",
+ "aether-data-contracts",
+ "aether-runtime-state",
+ "aether-system-config",
+ "aether-task-runtime",
+ "async-trait",
+ "axum",
+ "bytes",
+ "chrono",
+ "chrono-tz",
+ "futures-util",
+ "hex",
+ "hmac",
+ "object_store",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "url",
  "zstd 0.14.3",
 ]
 
@@ -805,6 +902,7 @@ version = "0.1.0"
 dependencies = [
  "aether-ai-formats",
  "aether-contracts",
+ "aether-runtime",
  "axum",
  "bytes",
  "futures-util",
@@ -832,9 +930,11 @@ dependencies = [
  "aether-crypto",
  "aether-data-contracts",
  "aether-gateway-control",
+ "aether-gateway-frontdoor",
  "aether-http",
  "aether-provider-pool",
  "aether-provider-transport",
+ "aether-runtime",
  "aether-scheduler-core",
  "aether-system-config",
  "aws-lc-rs",
@@ -848,8 +948,94 @@ dependencies = [
  "sha2 0.11.1",
  "tokio",
  "tracing",
+ "tracing-subscriber",
  "url",
  "uuid",
+ "zstd 0.14.3",
+]
+
+[[package]]
+name = "aether-gateway-maintenance-core"
+version = "0.1.0"
+dependencies = [
+ "aether-admin-system",
+ "aether-contracts",
+ "aether-data",
+ "aether-data-contracts",
+ "aether-gateway-data",
+ "aether-runtime",
+ "chrono",
+ "chrono-tz",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "aether-gateway-orchestration"
+version = "0.1.0"
+dependencies = [
+ "aether-admin-provider",
+ "aether-admin-values",
+ "aether-ai-formats",
+ "aether-ai-serving",
+ "aether-cache",
+ "aether-contracts",
+ "aether-data-contracts",
+ "aether-dispatch-core",
+ "aether-gateway-data",
+ "aether-gateway-execution",
+ "aether-gateway-handler-support",
+ "aether-provider-pool",
+ "aether-provider-transport",
+ "aether-routing-core",
+ "aether-runtime-state",
+ "aether-scheduler-core",
+ "aether-usage-runtime",
+ "base64 0.23.1",
+ "chrono",
+ "http",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "aether-gateway-upstream-transport"
+version = "0.1.0"
+dependencies = [
+ "aether-ai-formats",
+ "aether-contracts",
+ "aether-http",
+ "aether-provider-transport",
+ "aether-runtime",
+ "aether-runtime-state",
+ "async-stream",
+ "axum",
+ "base64 0.23.1",
+ "brotli 9.1.1",
+ "flate2",
+ "futures-util",
+ "hex",
+ "http",
+ "reqwest",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "url",
+ "uuid",
+ "webpki-roots 1.0.11",
+ "wreq",
+ "wreq-util",
+ "zstd 0.14.3",
 ]
 
 [[package]]
@@ -862,6 +1048,20 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tracing",
+]
+
+[[package]]
+name = "aether-gateway-ws-protocol"
+version = "0.1.0"
+dependencies = [
+ "aether-ai-formats",
+ "aether-contracts",
+ "http",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "url",
+ "uuid",
 ]
 
 [[package]]
@@ -1085,6 +1285,7 @@ dependencies = [
  "aether-gateway-handler-support",
  "aether-http",
  "aether-notification",
+ "aether-oauth",
  "aether-runtime-state",
  "aether-system-config",
  "axum",
@@ -1144,9 +1345,12 @@ dependencies = [
  "aether-gateway-data",
  "aether-gateway-handler-support",
  "aether-model-fetch",
+ "aether-notification",
  "aether-public-auth",
+ "aether-public-users",
  "aether-public-wallet",
  "aether-scheduler-core",
+ "aether-system-config",
  "axum",
  "bytes",
  "chrono",
@@ -1155,6 +1359,7 @@ dependencies = [
  "serde_json",
  "tokio",
  "tracing",
+ "url",
 ]
 
 [[package]]
@@ -1246,6 +1451,15 @@ dependencies = [
  "tracing",
  "url",
  "uuid",
+]
+
+[[package]]
+name = "aether-request-diagnostics"
+version = "0.1.0"
+dependencies = [
+ "aether-data",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]
@@ -1398,6 +1612,7 @@ dependencies = [
  "aether-contracts",
  "aether-data-contracts",
  "aether-data-memory",
+ "aether-runtime",
  "aether-runtime-state",
  "aether-scheduler-core",
  "async-trait",

@@ -150,7 +150,7 @@ where
         return Err(ManagementTokenAuthError::Invalid);
     }
 
-    let permissions = crate::control::management_token_permission_keys_from_value(
+    let permissions = aether_gateway_control::management_token_permissions::management_token_permission_keys_from_value(
         token_with_user.token.permissions.as_ref(),
     )
     .map_err(|_| ManagementTokenAuthError::Invalid)?

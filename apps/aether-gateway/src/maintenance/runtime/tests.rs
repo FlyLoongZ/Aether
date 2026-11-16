@@ -6,28 +6,34 @@ use aether_data_contracts::repository::settlement::{
     UsagePolicyCostWindow, UsagePolicyRequestWindow,
 };
 use aether_data_memory::settlement::InMemorySettlementRepository;
-use chrono::{DateTime, Utc};
-use chrono_tz::Tz;
-use serde_json::json;
-
-use super::{
+use aether_gateway_maintenance_core::{
     cleanup_audit_logs_with, next_daily_run_after, next_db_maintenance_run_after,
     next_stats_aggregation_run_after, next_stats_hourly_aggregation_run_after,
     pending_cleanup_batch_size, pending_cleanup_timeout_minutes,
     perform_automatic_usage_cleanup_once, perform_manual_usage_cleanup_once,
     plan_pending_cleanup_batch, provider_checkin_schedule, run_db_maintenance_with,
+    stats_aggregation_target_day, stats_hourly_aggregation_target_hour, summarize_database_pool,
+    usage_cleanup_settings, usage_cleanup_window, usage_cleanup_window_for_mode,
+    usage_cleanup_window_with_override, wallet_daily_usage_aggregation_target,
+    DbMaintenanceRunSummary, FailedPendingUsageRow, ManualUsageCleanupMode,
+    ManualUsageCleanupOptions, StalePendingUsageRow, UsageCleanupSettings, USAGE_CLEANUP_HOUR,
+    USAGE_CLEANUP_MINUTE, WALLET_DAILY_USAGE_AGGREGATION_HOUR,
+    WALLET_DAILY_USAGE_AGGREGATION_MINUTE,
+};
+use chrono::{DateTime, Utc};
+use chrono_tz::Tz;
+use serde_json::json;
+
+use crate::data::GatewayDataState;
+use crate::AppState;
+
+use super::{
     spawn_audit_cleanup_worker, spawn_db_maintenance_worker,
     spawn_fixed_provider_reconciliation_task, spawn_oauth_token_refresh_worker,
     spawn_pending_cleanup_worker, spawn_pool_monitor_worker, spawn_pool_quota_probe_worker,
     spawn_provider_checkin_worker, spawn_stats_aggregation_worker,
     spawn_stats_hourly_aggregation_worker, spawn_usage_cleanup_worker,
-    spawn_wallet_daily_usage_aggregation_worker, stats_aggregation_target_day,
-    stats_hourly_aggregation_target_hour, summarize_database_pool, usage_cleanup_settings,
-    usage_cleanup_window, usage_cleanup_window_for_mode, usage_cleanup_window_with_override,
-    wallet_daily_usage_aggregation_target, AppState, DbMaintenanceRunSummary,
-    FailedPendingUsageRow, GatewayDataState, ManualUsageCleanupMode, StalePendingUsageRow,
-    UsageCleanupSettings, USAGE_CLEANUP_HOUR, USAGE_CLEANUP_MINUTE,
-    WALLET_DAILY_USAGE_AGGREGATION_HOUR, WALLET_DAILY_USAGE_AGGREGATION_MINUTE,
+    spawn_wallet_daily_usage_aggregation_worker,
 };
 
 #[tokio::test]
@@ -196,10 +202,9 @@ async fn manual_usage_cleanup_does_not_collect_policy_ledgers() {
         .expect("request admission should be seeded");
     let data = GatewayDataState::disabled().with_settlement_writer_for_tests(repository.clone());
 
-    let summary =
-        perform_manual_usage_cleanup_once(&data, super::ManualUsageCleanupOptions::policy())
-            .await
-            .expect("manual usage cleanup should succeed");
+    let summary = perform_manual_usage_cleanup_once(&data, ManualUsageCleanupOptions::policy())
+        .await
+        .expect("manual usage cleanup should succeed");
 
     assert_eq!(summary.request_admissions_deleted, 0);
     assert_eq!(

@@ -1,53 +1,14 @@
 //! Public auth surfaces: login, registration, email verification, sessions,
-//! LDAP, per-identity rate limits and refresh-cookie policy.
+//! LDAP, per-identity rate limits, refresh-cookie policy and OAuth identity.
 //!
-//! `apps/aether-gateway/src/handlers/public/support/{auth,auth_helpers,auth_email,
-//! auth_ldap,auth_rate_limit,auth_registration,auth_session,auth_turnstile,
-//! auth_cookie_policy,base_url}.rs` and `support/auth/dispatch.rs` moved out of
-//! the binary whole — every function body is the app's, byte for byte, with two
-//! kinds of change:
-//!
-//! - the error type is [`aether_contracts::ContractError`] instead of the app's
-//!   `GatewayError`, narrowed once at the app's host impl;
-//! - the host is a generic (`state: &H where H: PublicAuthHost`)
-//!   instead of `&AppState`, so every existing app call site keeps its spelling.
-//!
-//! # What this family is
-//!
-//! The ten `/api/auth/**` route kinds plus the two payload builders the
-//! registration and login forms read, and the vocabulary four other public
-//! families depend on: the error body
-//! ([`build_auth_error_response`]), the cookie helpers, the bearer-token guard
-//! ([`auth_session::resolve_authenticated_local_user`]) and the "unhandled auth
-//! route" 501.
-//!
-//! # What stayed in the app
-//!
-//! * [`PublicAuthHost`]'s implementation: `support/auth/host.rs`, the single
-//!   place that says "this process is the public auth host".
-//! * `local_auth_token.rs`. Not because it carries state — it carries none — but
-//!   because it resolves its own secret with a `#[cfg(test)]` fallback that only
-//!   holds for the crate being compiled. Mirroring the code here (see
-//!   [`crate::token`]) and taking the secret from
-//!   [`PublicAuthHost::jwt_secret`] is what keeps the app's token test suite
-//!   green.
-//! * `support/oauth.rs`, which is 33 reaches into `crate::oauth::*` and eight
-//!   `aether_oauth::gateway::*` port impls named on `&AppState`; it uses
-//!   [`auth_session::build_auth_login_success_response`] and
-//!   [`auth_session::resolve_authenticated_local_user`] from here.
-//! * The two tests that need `AppState::new()`: the unhandled-auth-route 501 and
-//!   the concurrent email-challenge consumption. Both seed the app's in-memory
-//!   stores or a real runtime-state backend.
-//!
-//! # The three files that had to change shape before the move
-//!
-//! Three call sites touched `AppState` fields a generic host does not have, so
-//! the port had to exist first or the crate would not compile at all:
-//! `auth_email.rs` read `_state.auth_email_delivery_store` directly,
-//! `auth_turnstile.rs` read `turnstile_siteverify_url_override` and
-//! `turnstile_siteverify_timeout_override`, and every token/rate-limit/email-key
-//! site reached the JWT secret through `local_auth_token`. They are now
-//! [`PublicAuthHost::record_auth_email_delivery`], the two override accessors and
+//! The `/api/auth/**` route kinds, the payload builders the login and
+//! registration forms read, the vocabulary four other public families use, and
+//! the `/api/oauth/**` kinds, because OAuth login finishes by minting the same
+//! refresh cookie.
+//! Errors are [`aether_contracts::ContractError`], narrowed once at the app's
+//! host impl; the host is a generic, so existing call sites keep their spelling.
+//! [`crate::token`] mirrors `local_auth_token.rs`, whose `#[cfg(test)]` secret
+//! fallback only holds for the compiled crate, and takes the secret from
 //! [`PublicAuthHost::jwt_secret`].
 
 #![recursion_limit = "256"]
@@ -65,6 +26,7 @@ pub mod base_url;
 pub mod dispatch;
 pub mod host;
 mod login;
+pub mod oauth;
 pub mod referrals;
 pub mod token;
 
@@ -85,3 +47,4 @@ pub use self::base_url::base_url_from_request;
 pub use self::dispatch::maybe_build_local_auth_response;
 pub use self::host::PublicAuthHost;
 pub use self::login::handle_auth_login;
+pub use self::oauth::{maybe_build_local_oauth_response, PublicOAuthHost};

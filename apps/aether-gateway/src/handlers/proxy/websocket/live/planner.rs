@@ -28,7 +28,7 @@ use crate::privacy::RedactionSessionSlot;
 use crate::state::LocalExecutionRuntimeMissDiagnostic;
 use crate::{AppState, GatewayError};
 
-use super::protocol::{validate_model, LiveProtocolError, LiveRouteDialect};
+use aether_gateway_ws_protocol::live::{validate_model, LiveProtocolError, LiveRouteDialect};
 
 pub(super) const LEGACY_LIVE_ALPHA_HEADER_VALUE: &str = "quicksilver=v2";
 pub(super) const REALTIME_LIVE_ALPHA_HEADER_VALUE: &str = "quicksilver=v1";
@@ -475,7 +475,7 @@ pub(super) fn live_sideband_url(
     call_id: &str,
     dialect: LiveRouteDialect,
 ) -> Result<String, LiveProtocolError> {
-    super::protocol::validate_call_id(call_id)?;
+    aether_gateway_ws_protocol::live::validate_call_id(call_id)?;
     match candidate.auth_mode {
         LiveAuthMode::ApiKey => match dialect {
             LiveRouteDialect::LegacyLive => replace_live_suffix(
@@ -587,7 +587,7 @@ pub(super) fn build_live_stream_admission_attempt(
     let mut execution = candidate.execution.clone();
     execution.upstream_url = Some(upstream_url);
     execution.upstream_is_stream = true;
-    build_standard_stream_plan_from_decision(&parts, &body, execution, false)
+    build_standard_stream_plan_from_decision(&parts, &body, execution, false).map_err(Into::into)
 }
 
 fn live_auth_mode(provider_type: &str, effective_auth_type: &str) -> Option<LiveAuthMode> {

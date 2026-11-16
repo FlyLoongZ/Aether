@@ -36,7 +36,6 @@ use super::plan_admission::{
     terminate_responses_websocket_for_plan_permit_loss,
 };
 use super::redaction::redact_responses_websocket_client_event_with_reasoning_replay_policy;
-use super::relay_policy::{fatal_relay_policy, FatalRelaySignal};
 use super::request::{
     build_planning_parts, planned_response_create_event,
     validate_response_create_previous_response_id, validate_response_create_stateless_fields,
@@ -49,13 +48,10 @@ use super::turn_state::LogicalTurn;
 use super::upstream::{
     bind_responses_upstream, close_bound_upstream, ResponsesWebSocketUpstreamBindError,
 };
+use aether_gateway_ws_protocol::relay_policy::{fatal_relay_policy, FatalRelaySignal};
 
 use crate::handlers::proxy::websocket::ingress::{
     WebSocketConnectionLog, WebSocketConnectionLogSpec, WebSocketRequestContext,
-};
-use crate::handlers::proxy::websocket::session::{
-    CLOSE_INTERNAL_ERROR, CLOSE_POLICY_VIOLATION, CLOSE_TRY_AGAIN,
-    RESPONSES_WEBSOCKET_SESSION_LIMITS, WEBSOCKET_LOG_TRANSPORT,
 };
 use crate::handlers::proxy::websocket::transport::{
     close_client_socket, send_gateway_error, send_gateway_error_with_status,
@@ -63,6 +59,10 @@ use crate::handlers::proxy::websocket::transport::{
 };
 use crate::privacy::RedactionSession;
 use crate::AppState;
+use aether_gateway_ws_protocol::session::{
+    CLOSE_INTERNAL_ERROR, CLOSE_POLICY_VIOLATION, CLOSE_TRY_AGAIN,
+    RESPONSES_WEBSOCKET_SESSION_LIMITS, WEBSOCKET_LOG_TRANSPORT,
+};
 
 const RESPONSES_WEBSOCKET_LOG_TARGET: &str = "aether_gateway::handlers::proxy::responses_ws";
 const RESPONSES_CONNECTION_LOG_SPEC: WebSocketConnectionLogSpec = WebSocketConnectionLogSpec {

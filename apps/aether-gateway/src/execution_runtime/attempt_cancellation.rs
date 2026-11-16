@@ -1,18 +1,13 @@
-//! Terminal settlement for a local stream attempt whose future is dropped
-//! mid-flight.
+//! Terminal settlement for a local stream attempt whose future is dropped mid-flight.
 //!
-//! A local stream attempt writes its `usage` row and its `request_candidates`
-//! slot as `pending` before it dispatches to the provider, then keeps running
-//! inside the downstream request future. When the client disconnects, axum drops
-//! that future: the remaining `.await`s never resume and nothing settles either
-//! row. They stay `pending` until the maintenance sweeper rewrites them as a 504
-//! timeout roughly ten minutes later, which loses the real outcome and the real
-//! latency.
+//! A local stream attempt writes its `usage` row and its `request_candidates` slot as
+//! `pending` before it dispatches. When the client disconnects, axum drops the request
+//! future: nothing settles either row, and both stay `pending` until the maintenance
+//! sweeper rewrites them as a 504 timeout, losing the real outcome and the real latency.
 //!
-//! The stream transport therefore keeps a guard alive across the window between
-//! the `pending` write and terminal settlement, and settles the attempt from
-//! `Drop` when that window is left by cancellation instead of by a terminal
-//! state.
+//! The stream transport therefore keeps a guard alive across the window between the
+//! `pending` write and terminal settlement, and settles the attempt from `Drop` when that
+//! window is left by cancellation instead of by a terminal state.
 
 use std::sync::Arc;
 use std::time::Instant;
@@ -33,26 +28,20 @@ use crate::execution_runtime::transport_failure::StreamCandidateWatchdogProgress
 use crate::request_candidate_runtime::{
     record_local_request_candidate_status_snapshot, LocalRequestCandidateStatusSnapshot,
 };
-use crate::request_diagnostics::{
-    attach_request_diagnostics_to_report_context, current_request_diagnostics, RequestDiagnostics,
-};
 use crate::AppState;
 use aether_gateway_frontdoor::short_request_id;
+use aether_request_diagnostics::{
+    attach_request_diagnostics_to_report_context, current_request_diagnostics, RequestDiagnostics,
+};
 
 fn elapsed_ms_since(started_at: Instant) -> u64 {
     started_at.elapsed().as_millis().min(u128::from(u64::MAX)) as u64
 }
 
-/// The facts the guard needs to settle the attempt it is watching.
-///
-/// This is held for the whole attempt, so it is deliberately free of request
-/// bodies. A request body can be megabytes, and holding one per in-flight
-/// attempt would cost far more than the row it settles: the usage seed is built
-/// with [`build_usage_event_data_seed_describing_request_bodies`], which derives
-/// every capture state, body reference and derived request fact from the real
-/// plan and report context but keeps neither body. The terminal write it
-/// produces therefore preserves the capture the `pending` write recorded instead
-/// of clearing it.
+/// The facts the guard needs to settle the attempt it is watching. It holds no
+/// request body: the usage seed derives every capture state and body reference
+/// from the real plan and report context but keeps neither body, so the terminal
+/// write preserves the capture the `pending` write recorded.
 struct ArmedAttempt {
     request_id: String,
     candidate_id: Option<String>,
@@ -68,16 +57,10 @@ struct ArmedAttempt {
 /// Settles an attempt as cancelled when its future is dropped before the
 /// transport reaches a terminal state.
 ///
-/// The guard is created disarmed and stays inert until [`Self::arm`] is called,
-/// so an attempt that is dropped before it owns any `pending` row does not grow
-/// a settlement row it never had. The owner disarms it as soon as the attempt
-/// completes, whichever way it completes: from that point terminal settlement
-/// belongs to the transport (for streams, to the stream finalizer that lives in
-/// the response body), and the guard must not write a second terminal state.
-///
-/// A stream candidate also runs under a first-byte watchdog that drops the
-/// attempt future when it gives up. That drop is not a client disconnect and the
-/// watchdog settles the attempt itself, so the guard stands down for it.
+/// It arms only on [`Self::arm`] and the owner disarms it on completion, after
+/// which settlement belongs to the transport and the guard must not write a
+/// second terminal state. A first-byte watchdog drop stands it down too: that is
+/// not a client disconnect, and the watchdog settles the attempt itself.
 pub(crate) struct AttemptCancellationGuard {
     state: AppState,
     error_type: &'static str,

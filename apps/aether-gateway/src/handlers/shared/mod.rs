@@ -16,32 +16,34 @@
 //! Everything the rest of the app addresses as `crate::handlers::shared::…` is
 //! re-exported below, so no call site had to learn a new path.
 //!
-//! The four modules that stay beside this file are the ones that are *not*
+//! The three modules that stay beside this file are the ones that are *not*
 //! handler support:
 //!
 //! - `provider_pool.rs` re-exports `crate::handlers::admin::provider::{pool,shared}`,
 //!   so it cannot move below the app without dragging the admin tree with it.
 //! - `usage_stats.rs` re-exports the stats values (`round_to`,
 //!   `parse_bounded_u32`, …) from `aether-admin-values`, which is where the usage
-//!   routes' arithmetic lives.
+//!   routes' arithmetic lives. It also still holds the only test of
+//!   `aether_contracts::handler_values::sample_interval_timeline`, so it stays
+//!   until that test can move to its owner.
 //! - `proxy_execution_path.rs` reads the `x-aether-execution-path` vocabulary from
 //!   `crate::constants`, which the middleware that writes those headers also
 //!   owns.
-//! - `module_status.rs` names the app's module registry (`backup`,
-//!   `system_features`, `important_notification`) and the notification crate's
-//!   config keys.
+//!
+//! `module_status.rs` (the module-switch key map and `read_module_enabled`) is
+//! gone: both of its readers moved to `aether-public-catalog`, which is where the
+//! pair now lives (`system_modules::module_switch`), next to the second copy
+//! `aether-admin-system/src/modules.rs` holds.
 //!
 //! Two more things stay because they need host state that is not a port: the
 //! admin audit attach (`crate::audit` owns the writer), and the
 //! `GatewayError`-shaped `decrypt_or_migrate_*` wrappers whose call sites match on
 //! the app's error type.
 
-mod module_status;
 pub(crate) mod provider_pool;
 mod proxy_execution_path;
 mod usage_stats;
 
-pub(crate) use self::module_status::read_module_enabled;
 pub(crate) use self::proxy_execution_path::resolve_local_proxy_execution_path;
 
 // ---------------------------------------------------------------------------
@@ -53,20 +55,13 @@ pub(crate) use aether_gateway_handler_support::admin_proxy::{
     build_unhandled_admin_proxy_response,
 };
 pub(crate) use aether_gateway_handler_support::catalog::{
-    decrypt_catalog_secret_with_fallbacks, default_provider_key_status_snapshot,
-    provider_key_health_summary, provider_key_status_snapshot_payload,
-    sync_provider_key_oauth_status_snapshot, sync_provider_key_quota_status_snapshot,
-};
-pub(crate) use aether_gateway_handler_support::internal_metadata::{
-    should_expose_internal_metadata, strip_internal_metadata_headers,
-};
-pub(crate) use aether_gateway_handler_support::multipart::{
-    parse_multipart_boundary, parse_multipart_fields, MultipartField,
+    default_provider_key_status_snapshot, provider_key_health_summary,
+    sync_provider_key_oauth_status_snapshot,
 };
 pub(crate) use aether_gateway_handler_support::normalize::{
-    ip_rule_pattern_matches, ip_rules_allow, json_ip_rules_allow, normalize_feature_settings,
-    normalize_json_array, normalize_json_object, normalize_string_list,
+    ip_rule_pattern_matches, ip_rules_allow, json_ip_rules_allow,
 };
+#[cfg(test)]
 #[cfg(test)]
 pub(crate) use aether_gateway_handler_support::payment_direct::set_refund_failure_stub_for_tests;
 pub(crate) use aether_gateway_handler_support::request_utils::{
@@ -87,21 +82,17 @@ pub(crate) use aether_system_config::decrypt_system_config_secret;
 pub(crate) use aether_system_config::open_auth_api_key_secret;
 #[cfg(test)]
 pub(crate) use aether_system_config::open_provider_ops_credential;
-pub(crate) use aether_system_config::seal_auth_api_key_secret;
 pub(crate) use aether_system_config::{
-    bark_device_key_binding, encrypt_ldap_bind_password, encrypt_system_config_secret,
-    ldap_attribute_description_is_valid, ldap_bind_password_binding_matches,
-    ldap_distinguished_name_is_valid, ldap_module_config_is_valid, ldap_search_filter_is_valid,
-    module_available_from_env, normalize_ldap_transport_server_url, smtp_password_binding,
+    bark_device_key_binding, module_available_from_env, smtp_password_binding,
     stored_secret_uses_known_envelope_family, system_config_bool, system_config_string,
 };
+// The seal/encrypt half is only reached from tests that build an import document
+// by hand; production seals through the host traits of the family that owns the
+// secret.
+#[cfg(test)]
 pub(crate) use aether_system_config::{
-    canonicalize_provider_ops_base_url, provider_ops_credential_binding_from_config,
-    seal_provider_ops_credential, PROVIDER_OPS_PERSISTENT_SECRET_FIELDS,
-    PROVIDER_OPS_TRANSIENT_METADATA_FIELDS, PROVIDER_OPS_TRANSIENT_SECRET_FIELDS,
-};
-pub(crate) use aether_system_config::{
-    identity_oauth_provider_secret_binding_matches, seal_identity_oauth_provider_client_secret,
+    encrypt_system_config_secret, provider_ops_credential_binding_from_config,
+    seal_auth_api_key_secret,
 };
 pub(crate) use aether_system_config::{open_payment_gateway_secret, PaymentGatewaySecretBinding};
 pub(crate) use aether_system_config::{

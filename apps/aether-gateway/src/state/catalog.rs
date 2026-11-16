@@ -1,6 +1,6 @@
 use super::{AppState, GatewayError, LocalProviderDeleteTaskState};
 use crate::handlers::shared::sync_provider_key_oauth_status_snapshot;
-use aether_data_contracts::repository::{candidates, global_models, pool_scores, provider_catalog};
+use aether_data_contracts::repository::{global_models, pool_scores, provider_catalog};
 use chrono::Utc;
 use tracing::warn;
 
@@ -11,14 +11,6 @@ impl AppState {
 
     pub(crate) fn has_provider_catalog_data_writer(&self) -> bool {
         self.data.has_provider_catalog_writer()
-    }
-
-    pub(crate) fn has_global_model_data_reader(&self) -> bool {
-        self.data.has_global_model_reader()
-    }
-
-    pub(crate) fn has_global_model_data_writer(&self) -> bool {
-        self.data.has_global_model_writer()
     }
 
     pub(crate) async fn list_provider_catalog_providers(
@@ -183,54 +175,6 @@ impl AppState {
         Ok(deleted)
     }
 
-    pub(crate) async fn list_finalized_request_candidates_by_endpoint_ids_since(
-        &self,
-        endpoint_ids: &[String],
-        since_unix_secs: u64,
-        limit: usize,
-    ) -> Result<Vec<candidates::StoredRequestCandidate>, GatewayError> {
-        self.data
-            .list_finalized_request_candidates_by_endpoint_ids_since(
-                endpoint_ids,
-                since_unix_secs,
-                limit,
-            )
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn count_finalized_request_candidate_statuses_by_endpoint_ids_since(
-        &self,
-        endpoint_ids: &[String],
-        since_unix_secs: u64,
-    ) -> Result<Vec<candidates::PublicHealthStatusCount>, GatewayError> {
-        self.data
-            .count_finalized_request_candidate_statuses_by_endpoint_ids_since(
-                endpoint_ids,
-                since_unix_secs,
-            )
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn aggregate_finalized_request_candidate_timeline_by_endpoint_ids_since(
-        &self,
-        endpoint_ids: &[String],
-        since_unix_secs: u64,
-        until_unix_secs: u64,
-        segments: u32,
-    ) -> Result<Vec<candidates::PublicHealthTimelineBucket>, GatewayError> {
-        self.data
-            .aggregate_finalized_request_candidate_timeline_by_endpoint_ids_since(
-                endpoint_ids,
-                since_unix_secs,
-                until_unix_secs,
-                segments,
-            )
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
     pub(crate) async fn list_provider_catalog_keys_by_provider_ids(
         &self,
         provider_ids: &[String],
@@ -243,6 +187,12 @@ impl AppState {
         self.open_provider_catalog_keys(keys).await
     }
 
+    /// Redacted key summaries for a set of providers.
+    ///
+    /// Only the credential-observation tests read this shape now: the public
+    /// health payload moved to `aether-public-catalog` and asks the data layer
+    /// through its host instead.
+    #[cfg(test)]
     pub(crate) async fn list_provider_catalog_key_summaries_by_provider_ids(
         &self,
         provider_ids: &[String],

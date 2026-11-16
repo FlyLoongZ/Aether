@@ -1,6 +1,7 @@
 [workspace]
 members = [
     "crates/aether-ai/formats",
+    "crates/aether-ai/planner",
     "crates/aether-public-auth",
     "crates/aether-public-billing",
     "crates/aether-public-catalog",
@@ -19,6 +20,7 @@ members = [
     "crates/aether-admin-provider",
     "crates/aether-admin-users",
     "crates/aether-admin-system",
+    "crates/aether-admin-system-transfer",
     "crates/aether-ai/serving",
     "crates/aether-pool-core",
     "crates/aether-provider/pool",
@@ -47,8 +49,14 @@ members = [
     "crates/aether-task/core",
     "crates/aether-gateway/frontdoor",
     "crates/aether-gateway/control",
+    "crates/aether-gateway/maintenance-core",
+    "crates/aether-gateway/request-diagnostics",
     "crates/aether-gateway/execution",
+    "crates/aether-gateway-upstream-transport",
+    "crates/aether-gateway-ws-protocol",
     "crates/aether-gateway/cache",
+    "crates/aether-gateway-backup",
+    "crates/aether-gateway-orchestration",
     "crates/aether-gateway/workers",
     "crates/aether-gateway-data",
     "crates/aether-gateway-handler-support",
@@ -90,6 +98,8 @@ aether-admin-observability = { path = "crates/aether-admin-observability" }
 aether-admin-provider = { path = "crates/aether-admin-provider" }
 aether-admin-users = { path = "crates/aether-admin-users" }
 aether-admin-system = { path = "crates/aether-admin-system" }
+aether-admin-system-transfer = { path = "crates/aether-admin-system-transfer" }
+aether-ai-planner = { path = "crates/aether-ai/planner" }
 aether-ai-formats = { path = "crates/aether-ai/formats" }
 aether-ai-serving = { path = "crates/aether-ai/serving" }
 aether-pool-core = { path = "crates/aether-pool-core" }
@@ -120,7 +130,13 @@ aether-task-core = { path = "crates/aether-task/core" }
 aether-gateway-frontdoor = { path = "crates/aether-gateway/frontdoor" }
 aether-gateway-control = { path = "crates/aether-gateway/control" }
 aether-gateway-cache = { path = "crates/aether-gateway/cache" }
+aether-gateway-backup = { path = "crates/aether-gateway-backup" }
+aether-gateway-orchestration = { path = "crates/aether-gateway-orchestration" }
 aether-gateway-execution = { path = "crates/aether-gateway/execution" }
+aether-gateway-upstream-transport = { path = "crates/aether-gateway-upstream-transport" }
+aether-gateway-ws-protocol = { path = "crates/aether-gateway-ws-protocol" }
+aether-gateway-maintenance-core = { path = "crates/aether-gateway/maintenance-core" }
+aether-request-diagnostics = { path = "crates/aether-gateway/request-diagnostics" }
 aether-gateway-workers = { path = "crates/aether-gateway/workers" }
 aether-gateway-data = { path = "crates/aether-gateway-data" }
 aether-gateway-handler-support = { path = "crates/aether-gateway-handler-support" }

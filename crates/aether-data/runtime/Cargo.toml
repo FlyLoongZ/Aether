@@ -9,6 +9,8 @@ build = "build.rs"
 
 [dependencies]
 aether-ai-formats.workspace = true
+# `MetricKind` / `MetricSample`: the scrape projection of the pool observations.
+aether-runtime.workspace = true
 aether-data-contracts.workspace = true
 aether-data-postgres.workspace = true
 async-trait.workspace = true

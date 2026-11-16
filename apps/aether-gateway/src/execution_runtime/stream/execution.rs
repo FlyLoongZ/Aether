@@ -75,20 +75,10 @@ use crate::api::response::{attach_control_metadata_headers, build_client_respons
 use crate::constants::{CONTROL_CANDIDATE_ID_HEADER, CONTROL_REQUEST_ID_HEADER};
 use crate::execution_runtime::attempt_cancellation::AttemptCancellationGuard;
 use crate::execution_runtime::build_direct_execution_frame_stream;
-use crate::execution_runtime::kiro_cache::{
-    billed_input_tokens as kiro_billed_input_tokens, build_kiro_prompt_cache_profile,
-    compute_kiro_prompt_cache_usage, estimate_kiro_prompt_input_tokens,
-    kiro_simulated_cache_enabled_from_provider_config,
-    kiro_simulated_cache_enabled_from_report_context, KiroPromptCacheUsage,
-    KIRO_SIMULATED_CACHE_ENABLED_CONTEXT_FIELD,
-};
 use crate::execution_runtime::kiro_web_search::maybe_execute_kiro_web_search_stream;
 use crate::execution_runtime::oauth_retry::refresh_oauth_plan_auth_for_retry;
 #[cfg(test)]
 use crate::execution_runtime::remote_compat::post_stream_plan_to_remote_execution_runtime;
-use crate::execution_runtime::stream_read_timeout::{
-    await_stream_idle_read, resolve_stream_idle_timeout, stream_idle_timeout_message,
-};
 use crate::execution_runtime::submission::{
     resolve_local_sync_error_status_code, strip_utf8_bom_and_ws,
     submit_local_core_error_or_sync_finalize,
@@ -104,11 +94,7 @@ use crate::execution_runtime::transport::{
 use crate::execution_runtime::{
     ai_attempt_retry_scope_from_failure_disposition,
     attach_provider_response_headers_to_report_context, build_exhaustion_fallback,
-    local_failover_response_text, prepare_client_response_headers,
-    resolve_core_stream_direct_finalize_report_kind,
-    resolve_core_stream_error_finalize_report_kind,
-    resolve_local_candidate_failover_analysis_stream, should_fallback_to_control_stream,
-    should_retry_next_local_candidate_stream, ClientResponseBodyMode, ExhaustionFallbackInput,
+    prepare_client_response_headers, ClientResponseBodyMode, ExhaustionFallbackInput,
     LocalFailoverDecision,
 };
 use crate::execution_runtime::{
@@ -129,11 +115,6 @@ use crate::request_candidate_runtime::{
     record_local_request_candidate_status, record_local_request_candidate_status_snapshot,
     snapshot_local_request_candidate_status, try_enqueue_local_request_candidate_status_snapshot,
     LocalRequestCandidateStatusSnapshot,
-};
-use crate::request_diagnostics::{
-    attach_current_request_diagnostics_to_report_context,
-    attach_request_diagnostics_and_candidate_start_timing_to_report_context,
-    current_request_diagnostics, RequestDiagnostics,
 };
 use crate::stage_metrics::{
     attach_stage_trace_to_report_context, observe_gateway_stage_ms, observe_gateway_stage_trace_ms,
@@ -157,6 +138,27 @@ use aether_dispatch_core::pure::{
 };
 use aether_gateway_control::GatewayControlDecision;
 use aether_gateway_frontdoor::short_request_id;
+use aether_gateway_orchestration::local_failover::{
+    local_failover_response_text, resolve_core_stream_direct_finalize_report_kind,
+    resolve_core_stream_error_finalize_report_kind,
+    resolve_local_candidate_failover_analysis_stream, should_fallback_to_control_stream,
+    should_retry_next_local_candidate_stream,
+};
+use aether_gateway_upstream_transport::kiro_cache::{
+    billed_input_tokens as kiro_billed_input_tokens, build_kiro_prompt_cache_profile,
+    compute_kiro_prompt_cache_usage, estimate_kiro_prompt_input_tokens,
+    kiro_simulated_cache_enabled_from_provider_config,
+    kiro_simulated_cache_enabled_from_report_context, KiroPromptCacheUsage,
+    KIRO_SIMULATED_CACHE_ENABLED_CONTEXT_FIELD,
+};
+use aether_gateway_upstream_transport::stream_read_timeout::{
+    await_stream_idle_read, resolve_stream_idle_timeout, stream_idle_timeout_message,
+};
+use aether_request_diagnostics::{
+    attach_current_request_diagnostics_to_report_context,
+    attach_request_diagnostics_and_candidate_start_timing_to_report_context,
+    current_request_diagnostics, RequestDiagnostics,
+};
 use aether_usage_runtime::{
     report_failure::{stream_analytics_context, sync_analytics_context},
     submit_stream_report, GatewayStreamReportRequest, GatewaySyncReportRequest,
@@ -171,7 +173,6 @@ const SSE_KEEPALIVE_INTERVAL: Duration = Duration::from_secs(15);
 const SSE_KEEPALIVE_BYTES: &[u8] = b": aether-keepalive\n\n";
 const SSE_CONTROL_FILTER_MAX_BUFFER_BYTES: usize = 1024 * 1024;
 const SSE_TERMINAL_DETECTOR_MAX_LINE_BYTES: usize = 1024 * 1024;
-const SSE_TERMINAL_DETECTOR_MAX_RECORD_BYTES: usize = SSE_TERMINAL_DETECTOR_MAX_LINE_BYTES;
 const PROVIDER_STREAM_ERROR_INSPECTION_MAX_BYTES: usize = SSE_TERMINAL_DETECTOR_MAX_LINE_BYTES;
 const BASIC_STREAM_BODY_ANALYSIS_LIMIT_BYTES: usize = 5 * 1024 * 1024;
 const MAX_EXECUTION_STREAM_DATA_CHUNK_BYTES: usize = 64 * 1024 * 1024;
@@ -1323,18 +1324,27 @@ fn stream_terminal_summary_represents_failure_with_requirement(
     })
 }
 
+/// A direct stream execution as the gateway app uses it: it carries the
+/// upstream-target admission permit for the whole response body lifetime.
+///
+/// The transport crate keeps that field generic
+/// (`DirectUpstreamStreamExecution<P>`) and never inspects it; the app is the
+/// only side that knows the concrete permit type.
+type AdmittedStreamExecution =
+    DirectUpstreamStreamExecution<crate::upstream_admission::UpstreamTargetAdmissionPermit>;
+
 async fn execute_in_process_stream(
     state: &AppState,
     plan: &ExecutionPlan,
     trace_id: &str,
-) -> Result<DirectUpstreamStreamExecution, InProcessStreamExecutionError> {
+) -> Result<AdmittedStreamExecution, InProcessStreamExecutionError> {
     let upstream_target_permit = state
         .upstream_target_admission
         .acquire(plan, trace_id)
         .await?;
     match DirectSyncExecutionRuntime::new().execute_stream(plan).await {
-        Ok(mut execution) => {
-            execution.upstream_target_permit = upstream_target_permit;
+        Ok(execution) => {
+            let execution = execution.into_with_upstream_target_permit(upstream_target_permit);
             record_manual_proxy_request_success(state, plan).await;
             Ok(execution)
         }
@@ -1350,7 +1360,7 @@ async fn execute_in_process_stream_with_oauth_retry(
     plan: &mut ExecutionPlan,
     trace_id: &str,
     report_context: Option<&Value>,
-) -> Result<DirectUpstreamStreamExecution, InProcessStreamExecutionError> {
+) -> Result<AdmittedStreamExecution, InProcessStreamExecutionError> {
     let mut execution = execute_in_process_stream(state, plan, trace_id).await?;
     apply_stream_summary_report_context(&mut execution, report_context);
     let uses_oauth_credential = stream_plan_uses_oauth_credential(state, plan).await;
@@ -1470,8 +1480,8 @@ async fn stream_plan_uses_oauth_credential(state: &AppState, plan: &ExecutionPla
         })
 }
 
-async fn prefetch_direct_anthropic_stream_failure(
-    execution: &mut DirectUpstreamStreamExecution,
+async fn prefetch_direct_anthropic_stream_failure<P: Send>(
+    execution: &mut DirectUpstreamStreamExecution<P>,
     plan: &ExecutionPlan,
     report_context: Option<&Value>,
 ) -> Option<PrefetchedStreamFailure> {
@@ -1639,8 +1649,8 @@ async fn next_direct_upstream_response_chunk(
     }
 }
 
-async fn prefetch_direct_stream_error_body(
-    execution: &mut DirectUpstreamStreamExecution,
+async fn prefetch_direct_stream_error_body<P: Send>(
+    execution: &mut DirectUpstreamStreamExecution<P>,
 ) -> Option<String> {
     let prefetch_started_at = Instant::now();
     let mut inspected = Vec::with_capacity(MAX_ERROR_BODY_BYTES);
@@ -1717,11 +1727,11 @@ async fn prefetch_direct_stream_error_body(
     Some(String::from_utf8_lossy(&inspected).into_owned())
 }
 
-fn should_use_direct_sse_passthrough(
+fn should_use_direct_sse_passthrough<P>(
     plan: &ExecutionPlan,
     plan_kind: &str,
     report_context: Option<&Value>,
-    execution: &DirectUpstreamStreamExecution,
+    execution: &DirectUpstreamStreamExecution<P>,
 ) -> bool {
     if !(200..300).contains(&execution.status_code) {
         return false;
@@ -2889,7 +2899,7 @@ async fn execute_stream_from_direct_passthrough(
     candidate_started_unix_secs: u64,
     stream_started_at: Instant,
     mut stage_trace: RequestStageTrace,
-    execution: DirectUpstreamStreamExecution,
+    execution: AdmittedStreamExecution,
     in_flight_guard: Option<ProviderPoolInFlightGuard>,
     pending_recorded: bool,
 ) -> Result<Option<Response<Body>>, GatewayError> {
@@ -3121,6 +3131,7 @@ pub(crate) fn execute_execution_runtime_stream_with_retry_scope<'a>(
     report_context: Option<serde_json::Value>,
 ) -> StreamWithRetryScopeFuture<'a> {
     Box::pin(async move {
+        crate::execution_runtime::transport_hooks::ensure_transport_hooks();
         let mut retry_scope = AiAttemptRetryScope::Candidate;
         let mut fallback_response = None;
         let mut cancellation_guard = AttemptCancellationGuard::disarmed(
@@ -4126,7 +4137,7 @@ fn build_sse_body_stream(
             }
             if !anthropic_completion_tracker
                 .as_ref()
-                .is_some_and(|tracker| tracker.completed)
+                .is_some_and(|tracker| tracker.observed_terminal())
             {
                 if let Some(chunk) =
                     flush_upstream_sse_control_filter(&mut upstream_control_filter)
@@ -4154,7 +4165,7 @@ fn build_sse_body_stream(
             }
             if !anthropic_completion_tracker
                 .as_ref()
-                .is_some_and(|tracker| tracker.completed)
+                .is_some_and(|tracker| tracker.observed_terminal())
             {
                 if let Some(chunk) =
                     flush_upstream_sse_control_filter(&mut upstream_control_filter)
@@ -4294,249 +4305,7 @@ fn sse_buffer_has_data_line(buffer: &[u8]) -> bool {
         .any(|line| line.trim_start().starts_with("data:"))
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum SseTerminalPolicy {
-    AnyKnown,
-    AnthropicMessageStop,
-}
-
-#[derive(Default)]
-pub(crate) struct ClientVisibleStreamCompletionTracker {
-    line_buffer: Vec<u8>,
-    event_type: Option<String>,
-    data_payload: String,
-    has_data_payload: bool,
-    record_bytes: usize,
-    dropping_oversized_record: bool,
-    discarded_line_nonempty: bool,
-    skip_next_lf: bool,
-    completed: bool,
-    successfully_completed: bool,
-}
-
-impl ClientVisibleStreamCompletionTracker {
-    pub(crate) fn observe_chunk(&mut self, chunk: &[u8]) -> bool {
-        self.observe_chunk_terminal_end(chunk);
-        self.completed
-    }
-
-    pub(crate) fn successful_completion(&self) -> bool {
-        self.successfully_completed
-    }
-
-    pub(crate) fn observed_terminal(&self) -> bool {
-        self.completed
-    }
-
-    fn observe_chunk_terminal_end(&mut self, chunk: &[u8]) -> Option<usize> {
-        self.observe_chunk_terminal_end_with_policy(chunk, SseTerminalPolicy::AnyKnown)
-    }
-
-    fn observe_anthropic_message_stop(&mut self, chunk: &[u8]) -> bool {
-        self.observe_anthropic_message_stop_terminal_end(chunk);
-        self.completed
-    }
-
-    fn observe_anthropic_message_stop_terminal_end(&mut self, chunk: &[u8]) -> Option<usize> {
-        self.observe_chunk_terminal_end_with_policy(chunk, SseTerminalPolicy::AnthropicMessageStop)
-    }
-
-    fn observe_chunk_terminal_end_with_policy(
-        &mut self,
-        chunk: &[u8],
-        policy: SseTerminalPolicy,
-    ) -> Option<usize> {
-        if self.completed {
-            return None;
-        }
-        if chunk.is_empty() {
-            return None;
-        }
-
-        for (index, byte) in chunk.iter().enumerate() {
-            self.record_bytes = self.record_bytes.saturating_add(1);
-            if self.record_bytes > SSE_TERMINAL_DETECTOR_MAX_RECORD_BYTES
-                && !self.dropping_oversized_record
-            {
-                self.dropping_oversized_record = true;
-                self.discarded_line_nonempty = !self.line_buffer.is_empty();
-                self.line_buffer.clear();
-                self.reset_current_event();
-            }
-
-            if self.skip_next_lf {
-                self.skip_next_lf = false;
-                if *byte == b'\n' {
-                    continue;
-                }
-            }
-
-            if self.dropping_oversized_record {
-                match *byte {
-                    b'\n' => self.finish_discarded_line(),
-                    b'\r' => {
-                        self.finish_discarded_line();
-                        self.skip_next_lf = true;
-                    }
-                    _ => self.discarded_line_nonempty = true,
-                }
-                continue;
-            }
-
-            match *byte {
-                b'\n' => self.finish_line(policy),
-                b'\r' => {
-                    self.finish_line(policy);
-                    self.skip_next_lf = true;
-                }
-                _ => self.line_buffer.push(*byte),
-            }
-
-            if self.completed {
-                let terminal_end = if *byte == b'\r' && chunk.get(index + 1) == Some(&b'\n') {
-                    index + 2
-                } else {
-                    index + 1
-                };
-                return Some(terminal_end);
-            }
-        }
-
-        None
-    }
-
-    fn finish_line(&mut self, policy: SseTerminalPolicy) {
-        let line = std::mem::take(&mut self.line_buffer);
-        let Ok(line) = std::str::from_utf8(&line) else {
-            self.reset_current_event();
-            return;
-        };
-        let line = line.trim();
-
-        if line.is_empty() {
-            self.completed = self.current_event_is_terminal(policy);
-            if self.completed {
-                self.successfully_completed = self.current_event_is_successful();
-            }
-            self.reset_current_event();
-            self.record_bytes = 0;
-            return;
-        }
-
-        if let Some(event_type) = line.strip_prefix("event:").map(str::trim) {
-            self.event_type = Some(event_type.to_string());
-            return;
-        }
-
-        if let Some(data) = line.strip_prefix("data:").map(str::trim) {
-            if data.is_empty() {
-                return;
-            }
-            if self.has_data_payload {
-                self.data_payload.push('\n');
-            }
-            self.data_payload.push_str(data);
-            self.has_data_payload = true;
-        }
-    }
-
-    fn finish_discarded_line(&mut self) {
-        if !self.discarded_line_nonempty {
-            self.dropping_oversized_record = false;
-            self.record_bytes = 0;
-            self.reset_current_event();
-        }
-        self.discarded_line_nonempty = false;
-    }
-
-    fn current_event_is_terminal(&self, policy: SseTerminalPolicy) -> bool {
-        match policy {
-            SseTerminalPolicy::AnyKnown => {
-                self.event_type
-                    .as_deref()
-                    .is_some_and(is_terminal_sse_event_type)
-                    || (self.has_data_payload && sse_data_payload_is_terminal(&self.data_payload))
-            }
-            SseTerminalPolicy::AnthropicMessageStop => {
-                let payload_type = self
-                    .has_data_payload
-                    .then(|| serde_json::from_str::<serde_json::Value>(&self.data_payload).ok())
-                    .flatten()
-                    .and_then(|value| {
-                        value
-                            .get("type")
-                            .and_then(serde_json::Value::as_str)
-                            .map(ToOwned::to_owned)
-                    });
-                payload_type.as_deref() == Some("message_stop")
-                    && self
-                        .event_type
-                        .as_deref()
-                        .is_none_or(|event_type| event_type == "message_stop")
-            }
-        }
-    }
-
-    fn reset_current_event(&mut self) {
-        self.event_type = None;
-        self.data_payload.clear();
-        self.has_data_payload = false;
-    }
-
-    fn current_event_is_successful(&self) -> bool {
-        let payload = self
-            .has_data_payload
-            .then(|| serde_json::from_str::<Value>(&self.data_payload).ok())
-            .flatten();
-        let payload_type = payload
-            .as_ref()
-            .and_then(|value| value.get("type"))
-            .and_then(Value::as_str);
-        if [self.event_type.as_deref(), payload_type]
-            .into_iter()
-            .flatten()
-            .any(|kind| matches!(kind, "response.failed" | "response.incomplete" | "error"))
-        {
-            return false;
-        }
-        if payload
-            .as_ref()
-            .and_then(|value| value.pointer("/response/status"))
-            .and_then(Value::as_str)
-            .is_some_and(|status| status != "completed")
-        {
-            return false;
-        }
-        self.data_payload == "[DONE]"
-            || matches!(
-                payload_type.or(self.event_type.as_deref()),
-                Some("message_stop" | "response.completed")
-            )
-    }
-}
-
-fn is_terminal_sse_event_type(event_type: &str) -> bool {
-    matches!(
-        event_type,
-        "message_stop" | "response.completed" | "response.failed" | "response.incomplete" | "error"
-    )
-}
-
-fn sse_data_payload_is_terminal(data: &str) -> bool {
-    data == "[DONE]"
-        || serde_json::from_str::<serde_json::Value>(data).is_ok_and(|value| {
-            value
-                .get("type")
-                .and_then(serde_json::Value::as_str)
-                .is_some_and(is_terminal_sse_event_type)
-        })
-}
-
-#[cfg(test)]
-fn stream_chunk_contains_sse_done(chunk: &[u8]) -> bool {
-    let mut tracker = ClientVisibleStreamCompletionTracker::default();
-    tracker.observe_chunk(chunk)
-}
+pub(crate) use aether_gateway_execution::stream::ClientVisibleStreamCompletionTracker;
 
 struct ObservedStreamFrame {
     frame: StreamFrame,
@@ -5541,7 +5310,7 @@ async fn execute_stream_from_frame_stream_with_retry_scope(
                 .map(|rule| (&rule.pattern, &rule.status_codes)),
         )
         .filter(|_| {
-            !crate::execution_runtime::fallback::openai_image_success_disables_local_success_failover(
+            !aether_gateway_orchestration::local_failover::openai_image_success_disables_local_success_failover(
                 &plan,
                 status_code,
             )
@@ -7479,8 +7248,8 @@ async fn execute_stream_from_frame_stream_with_retry_scope(
     )?))
 }
 
-fn apply_stream_summary_report_context(
-    execution: &mut DirectUpstreamStreamExecution,
+fn apply_stream_summary_report_context<P>(
+    execution: &mut DirectUpstreamStreamExecution<P>,
     report_context: Option<&Value>,
 ) {
     if let Some(report_context) = report_context.cloned() {

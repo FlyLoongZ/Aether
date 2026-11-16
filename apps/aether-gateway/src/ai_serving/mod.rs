@@ -66,11 +66,9 @@ pub(crate) use self::transport::{
 pub(crate) use crate::control::{GatewayControlDecision, GatewayCredentialCarrier};
 pub(crate) use crate::headers::RequestOrigin;
 pub(crate) use aether_ai_serving::{
-    ai_local_execution_contract_for_formats, augment_sync_report_context,
-    build_ai_report_context_original_request_echo as build_report_context_original_request_echo,
-    extract_ai_gemini_model_from_path as extract_gemini_model_from_path,
-    generic_decision_missing_exact_provider_request as generic_decision_missing_exact_provider_request_impl,
-    AiExecutionDecision, AiExecutionPlanPayload, AiStreamAttempt, AiSyncAttempt,
+    ai_local_execution_contract_for_formats,
+    extract_ai_gemini_model_from_path as extract_gemini_model_from_path, AiExecutionDecision,
+    AiExecutionPlanPayload, AiStreamAttempt, AiSyncAttempt,
 };
 pub(crate) use aether_ai_serving::{ConversionMode, ExecutionStrategy};
 
@@ -96,16 +94,6 @@ pub(crate) fn build_provider_transport_request_url_for_request_body(
         },
         provider_request_body,
     )
-}
-
-pub(crate) fn collect_control_headers(
-    headers: &http::HeaderMap,
-) -> std::collections::BTreeMap<String, String> {
-    crate::headers::collect_control_headers(headers)
-}
-
-pub(crate) fn request_origin_from_headers(headers: &http::HeaderMap) -> RequestOrigin {
-    crate::headers::request_origin_from_headers(headers)
 }
 
 pub(crate) fn request_origin_from_parts(parts: &http::request::Parts) -> RequestOrigin {
@@ -154,20 +142,4 @@ pub(crate) fn resolve_local_decision_execution_runtime_auth_context(
             && !auth_context.user_id.trim().is_empty()
             && !auth_context.api_key_id.trim().is_empty()
     })
-}
-
-pub(crate) fn generic_decision_missing_exact_provider_request(
-    payload: &AiExecutionDecision,
-) -> bool {
-    if !generic_decision_missing_exact_provider_request_impl(payload) {
-        return false;
-    }
-
-    tracing::warn!(
-        decision_kind = payload.decision_kind.as_deref().unwrap_or_default(),
-        provider_api_format = payload.provider_api_format.as_deref().unwrap_or_default(),
-        client_api_format = payload.client_api_format.as_deref().unwrap_or_default(),
-        "gateway generic decision missing exact provider request; falling back to plan"
-    );
-    true
 }

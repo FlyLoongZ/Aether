@@ -7,12 +7,15 @@ use crate::ai_serving::GatewayControlDecision;
 use crate::{AiExecutionDecision, AppState, GatewayError};
 
 mod claude;
-mod codex;
 mod deepseek;
 mod family;
 mod gemini;
 mod normalize;
 mod openai;
+
+// Moved to `aether-ai-planner`; re-exported under the old module name so
+// `planner::standard::codex::…` call sites keep working.
+pub(crate) use aether_ai_planner::standard::codex;
 
 pub(crate) use self::codex::{
     apply_codex_openai_special_headers, codex_model_capabilities_for_transport,
@@ -45,10 +48,6 @@ pub(crate) use self::openai::{
     ResponsesWebSocketDecision, ResponsesWebSocketPinnedCandidate,
 };
 
-#[cfg(test)]
-pub(crate) use self::normalize::{
-    build_cross_format_openai_responses_request_body, build_local_openai_responses_request_body,
-};
 pub(crate) use crate::ai_serving::build_standard_request_body_with_model_directives_and_request_headers_and_reasoning_replay_policy;
 pub(crate) use aether_ai_serving::{
     openai_provider_request_contract_failure_extra_data, request_body_build_failure_extra_data,

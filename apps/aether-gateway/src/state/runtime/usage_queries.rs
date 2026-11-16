@@ -47,47 +47,6 @@ impl AppState {
             .map_err(|err| GatewayError::Internal(err.to_string()))
     }
 
-    pub(crate) async fn list_usage_audits(
-        &self,
-        query: &usage::UsageAuditListQuery,
-    ) -> Result<Vec<usage::StoredRequestUsageAudit>, GatewayError> {
-        self.data
-            .list_usage_audits(query)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn summarize_usage_breakdown(
-        &self,
-        query: &usage::UsageBreakdownSummaryQuery,
-    ) -> Result<Vec<usage::StoredUsageBreakdownSummaryRow>, GatewayError> {
-        self.data
-            .summarize_usage_breakdown(query)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    /// 健康监控时间线条：必须走数据库侧全窗口分桶聚合，不能用被 LIMIT 截断的事件样本。
-    pub(crate) async fn aggregate_usage_health_timeline(
-        &self,
-        query: &usage::UsageHealthTimelineQuery,
-    ) -> Result<Vec<usage::StoredUsageHealthTimelineRow>, GatewayError> {
-        self.data
-            .aggregate_usage_health_timeline(query)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn summarize_usage_totals_by_user_ids(
-        &self,
-        user_ids: &[String],
-    ) -> Result<Vec<usage::StoredUsageUserTotals>, GatewayError> {
-        self.data
-            .summarize_usage_totals_by_user_ids(user_ids)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
     pub(crate) async fn list_users_by_ids(
         &self,
         user_ids: &[String],

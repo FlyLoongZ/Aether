@@ -11,12 +11,10 @@
 //! * `impl ProviderHost for AppState` — the single place that says "this process
 //!   is the provider host", with [`GatewayError::into_contract_error`] at every
 //!   method so a `Client { status }` survives the boundary;
-//! * the re-exports in `shared/`, `crud/`, `models/`, `query/`, `summary/`,
-//!   `pool/`, `pool_admin/`, `ops/`, `write/` and `strategy/`, so every import
-//!   site above kept its spelling;
-//! * the two shims wave 5 left behind — `endpoint_keys.rs` and
-//!   `endpoints_admin/` — which exist only so `handlers/admin/endpoint/routes.rs`
-//!   and `handlers/admin/request/system/import.rs` kept their spelling;
+//! * the re-exports in `shared/`, `crud/`, `pool/`, `pool_admin/` and `ops/`, so
+//!   every import site above kept its spelling. The `models/`, `query/`,
+//!   `strategy/`, `write/` and `endpoints_admin/` shells are gone: their last
+//!   callers now name `aether_admin_provider` directly;
 //! * `delete_task.rs`, now a two-function shim plus the one test that needs
 //!   `AppState::new()`;
 //! * the family's one dispatcher, re-exported from
@@ -30,9 +28,8 @@
 //!
 //! The one temporary method wave 4a left — `rotate_codex_credential_generation`,
 //! whose body is `oauth_quota::provisioning::rotate_codex_credential_generation` —
-//! can no longer be deleted: its two callers are `write/keys/{create,update}.rs`,
-//! which wave 6 may not edit. It is a forwarder into the crate, like the four
-//! wave-5 ones below.
+//! calls the crate function directly; it stays on the trait because the crate's
+//! `write/keys/{create,update}.rs` name it as a host capability.
 //!
 //! Wave 3 left two things behind on purpose, and both are visible below:
 //!
@@ -76,21 +73,15 @@
 //! side owns, the plural model fetch, and the test echo. See the crate's `host`
 //! module for why each of them cannot be a `data()` call.
 
-pub(crate) mod endpoints_admin;
 pub(crate) mod oauth;
 pub(crate) mod ops;
 pub(crate) mod pool;
 pub(crate) mod pool_admin;
 pub(crate) mod shared;
-pub(crate) mod write;
 
 pub(crate) mod crud;
 // One `impl ProviderHost for AppState` per provider wave; see the files.
 pub(crate) mod delete_task;
-mod models;
-
-pub(crate) mod query;
-pub(crate) mod strategy;
 
 pub(super) use aether_admin_provider::request::routes::maybe_build_local_admin_provider_response;
 
@@ -147,11 +138,11 @@ use aether_contracts::EXECUTION_REQUEST_FOLLOW_REDIRECTS_HEADER;
 
 use crate::admin_api::AdminAppState;
 use crate::ai_serving::{maybe_build_sync_finalize_outcome, GatewayControlDecision};
-use crate::handlers::admin::provider::write::provider::{
+use crate::{AppState, GatewayError, LocalProviderDeleteTaskState};
+use aether_admin_provider::write::provider::{
     reconcile_admin_fixed_provider_template_endpoints,
     reconcile_admin_fixed_provider_template_endpoints_after_update,
 };
-use crate::{AppState, GatewayError, LocalProviderDeleteTaskState};
 
 /// `AppState` is the provider host.
 ///

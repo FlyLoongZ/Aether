@@ -50,9 +50,6 @@ use crate::ai_serving::ResponsesWebSocketPinnedCandidate;
 use crate::clock::current_unix_secs;
 use crate::control::GatewayControlDecision;
 use crate::handlers::proxy::websocket::ingress::WebSocketRequestContext;
-use crate::handlers::proxy::websocket::session::{
-    CLOSE_INTERNAL_ERROR, CLOSE_POLICY_VIOLATION, WEBSOCKET_LOG_TRANSPORT,
-};
 use crate::handlers::proxy::websocket::transport::{
     close_client_socket, close_upstream_socket, send_client_message, send_gateway_error,
     send_gateway_error_with_status, send_gateway_error_with_stream_id,
@@ -62,6 +59,9 @@ use crate::plan_usage_policy::PlanUsagePolicySnapshot;
 use crate::privacy::RedactionSession;
 use crate::rate_limit::FrontdoorUserRpmOutcome;
 use crate::AppState;
+use aether_gateway_ws_protocol::session::{
+    CLOSE_INTERNAL_ERROR, CLOSE_POLICY_VIOLATION, WEBSOCKET_LOG_TRANSPORT,
+};
 
 const LOG_TARGET: &str = "aether_gateway::handlers::proxy::responses_ws";
 const CLOSE_UNSUPPORTED_DATA: u16 = 1003;

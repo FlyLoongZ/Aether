@@ -2,12 +2,12 @@ use aether_scheduler_core::{ClientSessionAffinity, SchedulerMinimalCandidateSele
 use std::time::Duration;
 
 use super::{GatewayAuthApiKeySnapshot, PlannerAppState};
+use crate::candidate_selection::SchedulerSkippedCandidate;
 use crate::constants::{
     API_KEY_CONCURRENCY_WAIT_POLL_INTERVAL_MS, API_KEY_CONCURRENCY_WAIT_TIMEOUT_MS,
 };
-use crate::scheduler::candidate::SchedulerSkippedCandidate;
-use crate::scheduler::config::SchedulerOrderingConfig;
 use crate::GatewayError;
+use aether_scheduler_core::SchedulerOrderingConfig;
 
 impl<'a> PlannerAppState<'a> {
     #[allow(clippy::too_many_arguments)]
@@ -64,14 +64,14 @@ impl<'a> PlannerAppState<'a> {
         ),
         GatewayError,
     > {
-        crate::scheduler::candidate::select_with_auth_concurrency_wait(
+        crate::candidate_selection::select_with_auth_concurrency_wait(
             self.app(),
             auth_snapshot,
             now_unix_secs,
             Duration::from_millis(API_KEY_CONCURRENCY_WAIT_TIMEOUT_MS),
             Duration::from_millis(API_KEY_CONCURRENCY_WAIT_POLL_INTERVAL_MS),
             |attempt_now_unix_secs| async move {
-            let result = crate::scheduler::candidate::list_selectable_candidates_with_skip_reasons_for_request_operation(
+            let result = crate::candidate_selection::list_selectable_candidates_with_skip_reasons_for_request_operation(
                 self.app().data.as_ref(),
                 self.app(),
                 api_format,
@@ -87,7 +87,7 @@ impl<'a> PlannerAppState<'a> {
             )
             .await?;
 
-            let auth_limit_blocked = crate::scheduler::candidate::is_exact_all_skipped_by_auth_limit(
+            let auth_limit_blocked = crate::candidate_selection::is_exact_all_skipped_by_auth_limit(
                 &result.0, &result.1,
             );
             Ok((result, auth_limit_blocked))
@@ -114,7 +114,7 @@ impl<'a> PlannerAppState<'a> {
         ),
         GatewayError,
     > {
-        crate::scheduler::candidate::list_selectable_enumerated_candidates_with_skip_reasons(
+        crate::candidate_selection::list_selectable_enumerated_candidates_with_skip_reasons(
             self.app(),
             api_format,
             global_model_name,
@@ -139,14 +139,14 @@ impl<'a> PlannerAppState<'a> {
         now_unix_secs: u64,
         ordering_config: SchedulerOrderingConfig,
     ) -> Result<Vec<SchedulerMinimalCandidateSelectionCandidate>, GatewayError> {
-        crate::scheduler::candidate::select_with_auth_concurrency_wait(
+        crate::candidate_selection::select_with_auth_concurrency_wait(
             self.app(),
             auth_snapshot,
             now_unix_secs,
             Duration::from_millis(API_KEY_CONCURRENCY_WAIT_TIMEOUT_MS),
             Duration::from_millis(API_KEY_CONCURRENCY_WAIT_POLL_INTERVAL_MS),
             |attempt_now_unix_secs| {
-                crate::scheduler::candidate::list_selectable_candidates_for_required_capability_without_requested_model_with_auth_limit_signal(
+                crate::candidate_selection::list_selectable_candidates_for_required_capability_without_requested_model_with_auth_limit_signal(
                 self.app().data.as_ref(),
                 self.app(),
                 candidate_api_format,

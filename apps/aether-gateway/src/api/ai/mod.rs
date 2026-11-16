@@ -6,6 +6,4 @@ mod jina;
 mod openai;
 mod registry;
 
-pub(crate) use registry::{
-    admin_endpoint_signature_parts, mount_ai_routes, public_api_format_local_path,
-};
+pub(crate) use registry::{mount_ai_routes, public_api_format_local_path};

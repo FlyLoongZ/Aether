@@ -2,6 +2,7 @@ mod error;
 mod memory;
 pub mod redis;
 mod score_window;
+pub mod stage_metrics;
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
@@ -9,16 +10,21 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 pub use crate::redis::{
-    RedisClientConfig, RedisConsumerGroup, RedisConsumerName, RedisKeyspace, RedisKvRunner,
-    RedisKvRunnerConfig, RedisLaneDiagnostics, RedisLockLease, RedisLockRunner,
-    RedisLockRunnerConfig, RedisRuntimeDiagnostics, RedisStreamEntry, RedisStreamName,
-    RedisStreamReclaimConfig, RedisStreamRunner, RedisStreamRunnerConfig,
+    redis_runtime_metric_samples, redis_runtime_zero_metric_samples, RedisClientConfig,
+    RedisConsumerGroup, RedisConsumerName, RedisKeyspace, RedisKvRunner, RedisKvRunnerConfig,
+    RedisLaneDiagnostics, RedisLockLease, RedisLockRunner, RedisLockRunnerConfig,
+    RedisRuntimeDiagnostics, RedisStreamEntry, RedisStreamName, RedisStreamReclaimConfig,
+    RedisStreamRunner, RedisStreamRunnerConfig,
 };
 use async_trait::async_trait;
 pub use error::DataLayerError;
 use memory::MemoryRuntimeBackend;
 pub use memory::MemoryRuntimeStateConfig;
 pub use score_window::{ScoreWindowU64Stats, SCORE_WINDOW_AGGREGATION_MEMBER_LIMIT};
+pub use stage_metrics::{
+    attach_stage_trace_to_report_context, gateway_stage_metric_samples, observe_gateway_stage_ms,
+    observe_gateway_stage_trace_ms, RequestStageTrace,
+};
 use tokio::task::JoinHandle;
 use tracing::warn;
 use uuid::Uuid;

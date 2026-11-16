@@ -43,14 +43,14 @@ use crate::cache::{
     candidate_page_cache_max_stale_age, candidate_page_cache_ttl_from_env,
     CandidateResolvedPageCacheKey, CandidateResolvedPageSnapshot,
 };
+use crate::candidate_selection::is_auth_api_key_concurrency_limit_skip_reason;
 use crate::clock::current_unix_ms;
 use crate::dispatch::refs::dispatch_ref_for_local_candidate;
 use crate::handlers::shared::provider_pool::admin_provider_pool_config_from_config_value;
 use crate::orchestration::{ExecutionAttemptIdentity, POOL_KEY_RETRY_INDEX_STRIDE};
-use crate::scheduler::candidate::is_auth_api_key_concurrency_limit_skip_reason;
-use crate::scheduler::config::SchedulerSchedulingMode;
 use crate::stage_metrics::observe_gateway_stage_ms;
 use crate::{AppState, GatewayError};
+use aether_scheduler_core::SchedulerSchedulingMode;
 
 const AUTH_API_KEY_CONCURRENCY_WAIT_BUDGET: Duration = Duration::from_millis(100);
 const AUTH_API_KEY_CONCURRENCY_RETRY_DELAY: Duration = Duration::from_millis(10);
@@ -1100,7 +1100,7 @@ impl<'a> RequestedModelAttemptPageCursor<'a> {
         let deadline = *self
             .auth_api_key_concurrency_wait_deadline
             .get_or_insert(now + AUTH_API_KEY_CONCURRENCY_WAIT_BUDGET);
-        if !crate::scheduler::candidate::wait_for_auth_api_key_concurrency_retry(
+        if !crate::candidate_selection::wait_for_auth_api_key_concurrency_retry(
             self.state.app(),
             Some(&self.auth_snapshot),
             deadline,
@@ -2131,7 +2131,7 @@ mod tests {
     use crate::data::GatewayDataState;
 
     use crate::orchestration::LocalExecutionCandidateMetadata;
-    use crate::scheduler::affinity::SCHEDULER_AFFINITY_TTL;
+    use aether_scheduler_core::SCHEDULER_AFFINITY_TTL;
 
     fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
         chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")

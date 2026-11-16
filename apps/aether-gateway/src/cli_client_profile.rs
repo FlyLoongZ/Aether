@@ -15,10 +15,7 @@ use std::sync::Arc;
 use crate::AppState;
 
 pub use aether_client_profile::ClientProfileSyncGuard;
-pub(crate) use aether_client_profile::{
-    prewarm, CliClientProfileSpec, CLAUDE_CODE_CLI_PROFILE, CLI_PROFILES, CODEX_CLI_PROFILE,
-    XAI_CLI_PROFILE,
-};
+pub(crate) use aether_client_profile::{prewarm, CliClientProfileSpec, CLI_PROFILES};
 
 /// 每日刷新：进程内单例（含仅 frontdoor 的节点），与集群单例的发布检查任务无关。
 pub(crate) fn spawn_worker(

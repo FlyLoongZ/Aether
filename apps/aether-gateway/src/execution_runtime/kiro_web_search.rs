@@ -15,17 +15,17 @@ use serde_json::{json, Value};
 use tracing::{debug, warn};
 use uuid::Uuid;
 
-use crate::execution_runtime::kiro_cache::{
-    billed_input_tokens, build_kiro_prompt_cache_profile, compute_kiro_prompt_cache_usage,
-    estimate_kiro_prompt_input_tokens, kiro_simulated_cache_enabled_from_provider_config,
-    KiroPromptCacheProfile, KiroPromptCacheUsage,
-};
 use crate::execution_runtime::ndjson::encode_stream_frame_ndjson;
 use crate::execution_runtime::transport::{
     apply_upstream_response_body_limit, decode_base64_body_with_limit,
     json_value_fits_serialized_limit, DirectSyncExecutionRuntime, ExecutionRuntimeTransportError,
 };
 use crate::AppState;
+use aether_gateway_upstream_transport::kiro_cache::{
+    billed_input_tokens, build_kiro_prompt_cache_profile, compute_kiro_prompt_cache_usage,
+    estimate_kiro_prompt_input_tokens, kiro_simulated_cache_enabled_from_provider_config,
+    KiroPromptCacheProfile, KiroPromptCacheUsage,
+};
 
 const WEB_SEARCH_TOOL_NAME: &str = "web_search";
 const MAX_KIRO_MCP_JSON_BYTES: usize = 8 * 1024 * 1024;

@@ -14,12 +14,12 @@ use super::state::BoundResponsesConnection;
 use super::turn::{
     begin_unowned_responses_websocket_turn, ResponsesProviderAttempt, ResponsesWebSocketTurnOutcome,
 };
-use crate::handlers::proxy::websocket::session::{
-    CLOSE_INTERNAL_ERROR, CLOSE_POLICY_VIOLATION, CLOSE_TRY_AGAIN, WEBSOCKET_LOG_TRANSPORT,
-};
 use crate::handlers::proxy::websocket::transport::send_responses_websocket_error;
 use crate::plan_usage_policy::PlanUsagePolicySnapshot;
 use crate::{AppState, GatewayError};
+use aether_gateway_ws_protocol::session::{
+    CLOSE_INTERNAL_ERROR, CLOSE_POLICY_VIOLATION, CLOSE_TRY_AGAIN, WEBSOCKET_LOG_TRANSPORT,
+};
 
 const RESPONSES_WEBSOCKET_ADAPTER_OBSERVATION_TIMEOUT: Duration = Duration::from_secs(5);
 const LOG_TARGET: &str = "aether_gateway::handlers::proxy::responses_ws";

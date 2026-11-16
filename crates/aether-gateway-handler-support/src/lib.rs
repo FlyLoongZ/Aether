@@ -16,7 +16,9 @@
 //! - **Response shape.** [`admin_proxy`], [`public_support`] and
 //!   [`internal_metadata`] decide what an operator-facing error body, a public
 //!   support "no handler here" body and an internal-metadata header may
-//!   contain.
+//!   contain. [`response_finalize`] is the one place a response actually leaves
+//!   through: it writes the control headers, the access log line and, via
+//!   [`admin_audit`], the admin audit event from the same decision.
 //! - **Request shape.** [`request_utils`] answers which requests must be
 //!   buffered before a handler runs, and [`stateless_policy`] owns the wording of
 //!   the two lanes that reject server-side state.
@@ -37,6 +39,7 @@
 //!   depend on the gateway or are the gateway itself, and this crate sits below
 //!   it.
 
+pub mod admin_audit;
 pub mod admin_proxy;
 pub mod api_keys;
 pub mod catalog;
@@ -53,6 +56,7 @@ pub mod ports;
 pub mod provider_key_auth;
 pub mod public_support;
 pub mod request_utils;
+pub mod response_finalize;
 pub mod stateless_policy;
 
 /// The request context the control plane hands a handler.

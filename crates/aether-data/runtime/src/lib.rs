@@ -14,6 +14,7 @@ mod config;
 mod error;
 pub mod lifecycle;
 pub mod maintenance;
+pub mod maintenance_metrics;
 
 pub use aether_data_contracts::PostgresPoolConfig;
 pub use backend::PostgresBackend;
@@ -28,4 +29,8 @@ pub use maintenance::{
     DatabasePostgresObservabilitySnapshot, StatsDailyAggregationInput,
     StatsDailyAggregationSummary, StatsHourlyAggregationInput, StatsHourlyAggregationSummary,
     WalletDailyUsageAggregationInput, WalletDailyUsageAggregationResult,
+};
+pub use maintenance_metrics::{
+    postgres_activity_group_metric_samples, postgres_activity_group_unavailable_metric_samples,
+    postgres_observability_metric_samples, postgres_observability_unavailable_metric_samples,
 };

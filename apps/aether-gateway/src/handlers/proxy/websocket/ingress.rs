@@ -21,11 +21,11 @@ use crate::control::{
     trusted_auth_local_rejection, GatewayControlDecision, GatewayCredentialCarrier,
     GatewayLocalAuthRejection,
 };
-use crate::handlers::proxy::websocket::session::{WebSocketSessionLimits, WEBSOCKET_LOG_TRANSPORT};
 use crate::handlers::shared::ip_rules_allow;
 use crate::headers::{effective_client_ip, extract_or_generate_trace_id};
 use crate::router::RequestAdmissionError;
 use crate::{AppState, GatewayError};
+use aether_gateway_ws_protocol::session::{WebSocketSessionLimits, WEBSOCKET_LOG_TRANSPORT};
 
 /// Request facts that survive the HTTP Upgrade and are needed by a protocol
 /// adapter for planning, rate limiting, and connection-scoped audit logs.

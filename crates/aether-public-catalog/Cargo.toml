@@ -53,6 +53,19 @@ aether-gateway-control.workspace = true
 aether-gateway-data.workspace = true
 # `query_param_value` and `build_unhandled_public_support_response`.
 aether-gateway-handler-support.workspace = true
+# The three leaves the module status payloads read: `module_available_from_env`,
+# `system_config_bool`, `ldap_module_config_is_valid`. The config *reads* do not go
+# through this crate directly — they are `UsersHost::read_system_config_json_value`
+# — and the envelope stack is reached through `PublicAuthHost: SecretKeyRing`, so
+# this is a leaf dependency, not a port.
+aether-system-config.workspace = true
+# The `important_notification` switch and its `notification_email` predecessor are
+# config keys the notification crate owns; the module switch names them rather
+# than copying the two literals, exactly as `aether-admin-system`'s registry does.
+aether-notification.workspace = true
+# `normalize_admin_base_url` validates the admin endpoint base URLs the console
+# enters (`url::Url`, scheme/host/credential/query rules).
+url.workspace = true
 axum.workspace = true
 # The cached dashboard payloads are handed to the response body as `Bytes`.
 bytes.workspace = true
@@ -62,3 +75,10 @@ serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
 tracing.workspace = true
+
+[dev-dependencies]
+# The health-view tests sanitize a model card with the three helpers that moved to
+# `aether-public-users`' `model_sanitize` beside the payload they shape. Named
+# directly, because a `#[cfg(test)]` re-export in this crate would only be visible
+# in this crate's own test build.
+aether-public-users.workspace = true

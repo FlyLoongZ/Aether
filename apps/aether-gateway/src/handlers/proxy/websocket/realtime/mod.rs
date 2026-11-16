@@ -6,7 +6,6 @@
 
 mod audit;
 mod planner;
-mod protocol;
 mod session;
 
 use std::net::SocketAddr;
@@ -20,8 +19,8 @@ use crate::handlers::proxy::websocket::ingress::{
     prepare_authenticated_ai_websocket, AuthenticatedAiWebSocketUpgradePreparation,
     WebSocketIngressSpec,
 };
-use crate::handlers::proxy::websocket::session::REALTIME_WEBSOCKET_SESSION_LIMITS;
 use crate::{AppState, GatewayError};
+use aether_gateway_ws_protocol::session::REALTIME_WEBSOCKET_SESSION_LIMITS;
 
 pub(crate) async fn realtime_websocket(
     State(state): State<AppState>,

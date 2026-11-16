@@ -31,6 +31,13 @@ pub(crate) fn frontdoor_self_loop_public_ai_path(path: &str) -> bool {
 
 pub fn set_gateway_frontdoor_app_port(app_port: u16) {
     let _ = GATEWAY_FRONTDOOR_APP_PORT.set(app_port);
+    // The upstream transport crate writes the request but cannot read this
+    // port: it is set here, after start-up parsed the config. Installing the
+    // detector as a function pointer rather than copying the module is what
+    // keeps the two pointing at the same value.
+    aether_gateway_upstream_transport::install_frontdoor_self_loop_detector(
+        gateway_frontdoor_self_loop_guard_error,
+    );
 }
 
 #[cfg(test)]

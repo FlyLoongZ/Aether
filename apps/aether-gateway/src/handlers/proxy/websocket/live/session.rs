@@ -16,10 +16,6 @@ use crate::handlers::proxy::websocket::ingress::{
     WebSocketConnectionLog, WebSocketConnectionLogSpec, WebSocketRequestContext,
 };
 use crate::handlers::proxy::websocket::responses::ResponsesWebSocketTurnAdmission;
-use crate::handlers::proxy::websocket::session::{
-    wait_for_optional_deadline, CLOSE_POLICY_VIOLATION, CLOSE_TRY_AGAIN,
-    LIVE_WEBSOCKET_SESSION_LIMITS, WEBSOCKET_LOG_TRANSPORT,
-};
 use crate::handlers::proxy::websocket::transport::{
     client_message_to_upstream, close_client_socket, close_upstream_socket,
     connect_upstream_websocket, send_client_message, send_upstream_message,
@@ -27,6 +23,10 @@ use crate::handlers::proxy::websocket::transport::{
     WebSocketRelayPumpControl, WebSocketRelayQueueError, WebSocketWriteError,
 };
 use crate::{AppState, GatewayError, LocalExecutionRuntimeMissDiagnostic};
+use aether_gateway_ws_protocol::session::{
+    wait_for_optional_deadline, CLOSE_POLICY_VIOLATION, CLOSE_TRY_AGAIN,
+    LIVE_WEBSOCKET_SESSION_LIMITS, WEBSOCKET_LOG_TRANSPORT,
+};
 
 use super::audit::{
     LiveAuditTransport, LiveSessionAudit, LiveSessionDisposition, LiveSessionTerminal,
@@ -36,15 +36,15 @@ use super::planner::{
     build_live_stream_admission_attempt, direct_live_websocket_url_for_dialect, live_sideband_url,
     plan_live_candidate, LiveCandidatePlanningOutcome, LivePoolLeaseGuard, PlannedLiveCandidate,
 };
-use super::protocol::{
+use super::registry::{
+    LiveCallLookup, LiveCallRecord, LiveCallRegistry, LiveCallRegistryError, LiveSidebandLease,
+    LiveSidebandLeaseLoss,
+};
+use aether_gateway_ws_protocol::live::{
     direct_model_from_query, direct_realtime_model_from_query, direct_realtime_v2_model_from_query,
     event_type, realtime_sideband_query_has_call_id, realtime_v2_request_is_codex,
     sideband_call_from_request, validate_initial_session_update, LiveRouteDialect,
     LEGACY_LIVE_CALL_PATH, REALTIME_SIDEBAND_PATH,
-};
-use super::registry::{
-    LiveCallLookup, LiveCallRecord, LiveCallRegistry, LiveCallRegistryError, LiveSidebandLease,
-    LiveSidebandLeaseLoss,
 };
 
 const LIVE_LOG_TARGET: &str = "aether_gateway::handlers::proxy::codex_live";
@@ -1325,7 +1325,7 @@ async fn reject_lost_pool_lease(
 
 async fn read_initial_session_update(
     client_socket: &mut WebSocket,
-) -> Result<Option<String>, super::protocol::LiveProtocolError> {
+) -> Result<Option<String>, aether_gateway_ws_protocol::live::LiveProtocolError> {
     tokio::time::timeout(
         LIVE_WEBSOCKET_SESSION_LIMITS.initial_message_timeout,
         async {
@@ -1334,7 +1334,7 @@ async fn read_initial_session_update(
                     return Ok(None);
                 };
                 let message = message
-                    .map_err(|_| super::protocol::LiveProtocolError::InitialClientReadFailed)?;
+                    .map_err(|_| aether_gateway_ws_protocol::live::LiveProtocolError::InitialClientReadFailed)?;
                 match message {
                     AxumWsMessage::Text(text) => {
                         validate_initial_session_update(text.as_str())?;
@@ -1344,20 +1344,20 @@ async fn read_initial_session_update(
                         send_client_message(client_socket, AxumWsMessage::Pong(payload))
                             .await
                             .map_err(|_| {
-                                super::protocol::LiveProtocolError::InitialClientReadFailed
+                                aether_gateway_ws_protocol::live::LiveProtocolError::InitialClientReadFailed
                             })?;
                     }
                     AxumWsMessage::Pong(_) => {}
                     AxumWsMessage::Close(_) => return Ok(None),
                     AxumWsMessage::Binary(_) => {
-                        return Err(super::protocol::LiveProtocolError::InitialEventMustBeText)
+                        return Err(aether_gateway_ws_protocol::live::LiveProtocolError::InitialEventMustBeText)
                     }
                 }
             }
         },
     )
     .await
-    .map_err(|_| super::protocol::LiveProtocolError::InitialSessionUpdateTimeout)?
+    .map_err(|_| aether_gateway_ws_protocol::live::LiveProtocolError::InitialSessionUpdateTimeout)?
 }
 
 #[derive(Clone, Copy, Default)]

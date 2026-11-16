@@ -1,25 +1,14 @@
-//! The payment family's home in the app: two re-exports and the `AppState` tests.
+//! The payment family's `AppState` tests, and nothing else.
 //!
 //! `aether-public-wallet::payment` owns the code — the five provider callbacks,
-//! the generic HMAC callback and the credit path. What is left here is boundary:
+//! the generic HMAC callback and the credit path — and `support.rs` imports its
+//! entry point from there. The three re-export lines this file used to hold (the
+//! dispatcher, plus an empty `payment_epay` module that nothing had read since
+//! `billing.rs` stopped composing EPay checkout through it) are gone.
 //!
-//! * the entry point `handlers/public/support.rs` calls
-//!   (`maybe_build_local_payment_callback_response`);
-//! * a `payment_epay` module, because `billing.rs` reaches
-//!   `super::support_payment::payment_epay::{build_epay_checkout_url,
-//!   epay_callback_base_url, load_epay_config, resolve_epay_channel,
-//!   EpayCheckoutInput}` for EPay plan purchases;
-//! * the three `payment/repository.rs` tests that build an `AppState`.
-//!
-//! Nothing here decides anything.
-
-/// The EPay config and checkout vocabulary `billing` shares with wallet recharge.
-///
-/// A module rather than five re-exports because `billing.rs` spells the path, and
-/// the path is what this shim exists to keep. Every name is the crate's.
-pub(super) mod payment_epay {}
-
-pub(super) use aether_public_wallet::payment::maybe_build_local_payment_callback_response;
+//! The tests stay because they construct an `AppState` and drive the wallet host
+//! impl: `handle_payment_callback_with_wallet_repository` takes the host, and the
+//! only host in the tree is this binary's.
 
 #[cfg(test)]
 mod tests {

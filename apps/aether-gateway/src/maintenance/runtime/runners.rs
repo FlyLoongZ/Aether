@@ -1,4 +1,14 @@
 use aether_data_contracts::DataLayerError;
+use aether_gateway_maintenance_core::{
+    cleanup_audit_logs_once, cleanup_data_layer_error_category,
+    cleanup_expired_gemini_file_mappings_once, cleanup_stale_pending_requests_once, now_unix_secs,
+    perform_automatic_usage_cleanup_once, perform_db_maintenance_once,
+    perform_manual_usage_cleanup_once, perform_overview_rebuild_once,
+    perform_stats_aggregation_once, perform_stats_hourly_aggregation_once,
+    perform_wallet_daily_usage_aggregation_once, record_admin_cleanup_run,
+    record_completed_cleanup_run, record_failed_cleanup_run, summarize_database_pool,
+    AdminCleanupRunRecord, ManualUsageCleanupMode, ManualUsageCleanupOptions,
+};
 use serde_json::json;
 use std::sync::Arc;
 use std::time::Instant;
@@ -7,16 +17,7 @@ use tracing::{info, warn};
 use crate::data::GatewayDataState;
 use crate::{AppState, GatewayError};
 
-use super::cleanup_runs::cleanup_data_layer_error_category;
-use super::{
-    cleanup_audit_logs_once, cleanup_expired_gemini_file_mappings_once,
-    cleanup_stale_pending_requests_once, now_unix_secs, perform_automatic_usage_cleanup_once,
-    perform_db_maintenance_once, perform_manual_usage_cleanup_once, perform_provider_checkin_once,
-    perform_stats_aggregation_once, perform_stats_hourly_aggregation_once,
-    perform_wallet_daily_usage_aggregation_once, record_admin_cleanup_run,
-    record_completed_cleanup_run, record_failed_cleanup_run, summarize_database_pool,
-    AdminCleanupRunRecord, ManualUsageCleanupOptions,
-};
+use super::perform_provider_checkin_once;
 
 pub(super) async fn run_audit_cleanup_once(data: &GatewayDataState) -> Result<(), DataLayerError> {
     let started_at_unix_secs = now_unix_secs();
@@ -202,7 +203,7 @@ pub(crate) async fn start_manual_usage_cleanup_task(
     options: ManualUsageCleanupOptions,
     actor_user_id: Option<String>,
 ) -> Result<AdminCleanupRunRecord, ManualUsageCleanupError> {
-    use super::{list_admin_cleanup_run_records, USAGE_CLEANUP_KIND};
+    use aether_gateway_maintenance_core::{list_admin_cleanup_run_records, USAGE_CLEANUP_KIND};
 
     let existing = list_admin_cleanup_run_records(&data)
         .await
@@ -334,14 +335,14 @@ fn usage_cleanup_total(
 
 fn manual_usage_cleanup_start_message(options: ManualUsageCleanupOptions) -> String {
     match options.mode {
-        super::ManualUsageCleanupMode::BeforeNow => {
+        ManualUsageCleanupMode::BeforeNow => {
             "请求记录手动清理已开始，清理当前时刻之前的已选请求体".to_string()
         }
-        super::ManualUsageCleanupMode::OlderThanDays => format!(
+        ManualUsageCleanupMode::OlderThanDays => format!(
             "请求记录手动清理已开始，清理 {} 天前的已选内容",
             options.requested_older_than_days.unwrap_or_default()
         ),
-        super::ManualUsageCleanupMode::Policy => {
+        ManualUsageCleanupMode::Policy => {
             "请求记录手动清理已开始，按当前策略清理已选内容".to_string()
         }
     }
@@ -352,14 +353,14 @@ fn manual_usage_cleanup_completed_message(
     total: usize,
 ) -> String {
     match options.mode {
-        super::ManualUsageCleanupMode::BeforeNow => {
+        ManualUsageCleanupMode::BeforeNow => {
             format!("请求记录手动清理完成，已清理当前时刻之前的已选请求体，影响 {total} 项")
         }
-        super::ManualUsageCleanupMode::OlderThanDays => format!(
+        ManualUsageCleanupMode::OlderThanDays => format!(
             "请求记录手动清理完成，清理 {} 天前的已选内容，影响 {total} 项",
             options.requested_older_than_days.unwrap_or_default()
         ),
-        super::ManualUsageCleanupMode::Policy => {
+        ManualUsageCleanupMode::Policy => {
             format!("请求记录手动清理完成（按当前策略），影响 {total} 项")
         }
     }
@@ -431,11 +432,12 @@ pub(super) fn run_pool_monitor_once(data: &GatewayDataState) {
     );
 }
 
-pub(super) async fn run_pending_cleanup_once(app: &AppState) -> Result<(), DataLayerError> {
-    let data = &app.data;
+pub(super) async fn run_pending_cleanup_once(
+    data: &GatewayDataState,
+) -> Result<(), DataLayerError> {
     let cleanup_result = cleanup_stale_pending_requests_once(data).await;
     let referral_result = if data.has_referral_data_backend() {
-        Some(app.reconcile_referral_rewards_once().await)
+        Some(data.reconcile_referral_rewards_once(None).await)
     } else {
         None
     };
@@ -470,7 +472,7 @@ pub(super) async fn run_pending_cleanup_once(app: &AppState) -> Result<(), DataL
     }
     cleanup_result?;
     if let Some(Err(error)) = referral_result {
-        return Err(DataLayerError::UnexpectedValue(error.into_message()));
+        return Err(error);
     }
     Ok(())
 }
@@ -479,7 +481,7 @@ pub(super) async fn run_stats_hourly_aggregation_once(
     data: &GatewayDataState,
 ) -> Result<bool, DataLayerError> {
     let legacy = perform_stats_hourly_aggregation_once(data).await;
-    let overview_progress = match super::stats_hourly::perform_overview_rebuild_once(data).await {
+    let overview_progress = match perform_overview_rebuild_once(data).await {
         Ok(progress) => progress,
         Err(error) => {
             warn!(event_name = "overview_rebuild_failed", error = ?error,

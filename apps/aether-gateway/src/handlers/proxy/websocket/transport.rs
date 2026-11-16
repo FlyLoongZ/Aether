@@ -27,7 +27,7 @@ use crate::execution_runtime::transport::{
     validate_execution_upstream_url, ExecutionSafeWreqDnsResolver, ExecutionTransportControls,
 };
 use crate::frontdoor_loop_guard::gateway_frontdoor_self_loop_guard_error;
-use crate::handlers::proxy::websocket::session::{
+use aether_gateway_ws_protocol::session::{
     WebSocketSessionLimits, RELAY_WRITE_TIMEOUT, TEARDOWN_WRITE_TIMEOUT,
 };
 
@@ -1026,7 +1026,7 @@ mod tests {
                     Duration::from_secs(5),
                     super::connect_upstream_websocket(
                         &decision,
-                        crate::handlers::proxy::websocket::session::RESPONSES_WEBSOCKET_SESSION_LIMITS,
+                        aether_gateway_ws_protocol::session::RESPONSES_WEBSOCKET_SESSION_LIMITS,
                         errors,
                     ),
                 )

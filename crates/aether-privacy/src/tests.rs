@@ -391,8 +391,7 @@ fn pii_redaction_no_mapping_leak() {
     assert!(!privacy_source.contains(&session_serialize_impl));
     assert!(!privacy_source.contains(&mapping_serialize_impl));
 
-    let report_context_source =
-        include_str!("../../../apps/aether-gateway/src/ai_serving/planner/report_context.rs");
+    let report_context_source = include_str!("../../aether-ai/planner/src/report_context.rs");
     for forbidden in [
         "RedactionSession",
         "RedactionMapping",

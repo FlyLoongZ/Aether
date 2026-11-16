@@ -10,23 +10,24 @@ mod candidate_ranking;
 mod candidate_resolution;
 mod candidate_source;
 mod candidate_transport_ranking_facts;
-mod common;
 mod decision;
 mod decision_input;
 mod materialization_policy;
 mod passthrough;
-mod plan_builders;
 mod pool_scheduler;
-pub(crate) mod pool_scores;
 mod redaction;
-mod report_context;
-mod request_gzip;
-mod route;
 mod runtime_miss;
-mod spec_metadata;
 mod specialized;
 mod standard;
 mod state;
+
+// The pure half of the planner now lives in `aether-ai-planner`. Re-exporting
+// the modules themselves keeps every `crate::ai_serving::planner::common::…` /
+// `…::report_context::…` / `…::request_gzip::…` / `…::pool_scores::…` path in
+// the app working unchanged.
+pub(crate) use aether_ai_planner::{
+    common, plan_builders, pool_scores, report_context, request_gzip, route, spec_metadata,
+};
 
 pub(crate) use self::candidate_materialization::LocalExecutionAttemptSource;
 pub(crate) use self::candidate_resolution::{
@@ -38,22 +39,12 @@ pub(crate) use self::passthrough::{
     maybe_build_pinned_stream_local_same_format_provider_decision_payload,
 };
 #[cfg(test)]
-pub(crate) use self::plan_builders::{
-    build_gemini_stream_plan_from_decision, build_gemini_sync_plan_from_decision,
-    build_openai_responses_sync_plan_from_decision, build_passthrough_sync_plan_from_decision,
-};
-pub(crate) use self::plan_builders::{
-    build_openai_responses_stream_plan_from_decision, build_standard_stream_plan_from_decision,
-    build_standard_sync_plan_from_decision,
-};
-#[cfg(test)]
 pub(crate) use self::pool_scores::provider_key_pool_score_id;
 pub(crate) use self::pool_scores::{
     build_provider_key_pool_score_upsert, provider_key_pool_score_scope,
 };
 pub(crate) use self::redaction::resolve_provider_chat_pii_redaction;
 pub(crate) use self::request_gzip::resolve_transport_request_encoding_policy;
-pub(crate) use self::route::is_matching_stream_request as planner_is_matching_stream_request;
 #[cfg(test)]
 pub(crate) use self::runtime_miss::apply_local_runtime_candidate_terminal_reason;
 pub(crate) use self::runtime_miss::record_local_runtime_candidate_skip_reason;
@@ -80,6 +71,16 @@ pub(crate) use self::state::{
     GatewayAuthApiKeySnapshot, GatewayProviderTransportSnapshot, LocalResolvedOAuthRequestAuth,
     PlannerAppState,
 };
+#[cfg(test)]
+pub(crate) use aether_ai_planner::plan_builders::{
+    build_gemini_stream_plan_from_decision, build_gemini_sync_plan_from_decision,
+    build_openai_responses_sync_plan_from_decision, build_passthrough_sync_plan_from_decision,
+};
+pub(crate) use aether_ai_planner::plan_builders::{
+    build_openai_responses_stream_plan_from_decision, build_standard_stream_plan_from_decision,
+    build_standard_sync_plan_from_decision,
+};
+pub(crate) use aether_ai_planner::route::is_matching_stream_request as planner_is_matching_stream_request;
 pub(crate) use aether_ai_serving::extract_ai_pool_sticky_session_token as extract_pool_sticky_session_token;
 pub(crate) use aether_ai_serving::{
     build_ai_execution_decision_response, AiExecutionDecisionResponseParts,

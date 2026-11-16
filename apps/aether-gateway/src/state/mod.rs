@@ -14,7 +14,7 @@ mod integrations;
 mod oauth;
 mod proxy;
 mod response_header_rules_port;
-mod routing_profiles;
+pub(crate) mod routing_profiles;
 mod runtime;
 mod scheduler_affinity_writer;
 mod secrets_rotation;

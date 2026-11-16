@@ -13,18 +13,21 @@ use axum::response::IntoResponse;
 use axum::Json;
 use serde_json::json;
 
+// Two of these are now `#[cfg(test)]`-only in everything but their `mod` line:
+// `support/payment.rs` (the `AppState` payment-callback tests) and
+// `support/dashboard.rs` (the unhandled-route envelope test). `support/wallet.rs`
+// keeps the `PublicWalletHost` impl. The other seven here still own app-side
+// code; the five that were pure re-export shims are gone
+// (`auth_cookie_policy`, `base_url`, `ccswitch`, `test_connection`,
+// `wallet/dispatch`), and their entry points are imported from the crates that
+// own them, below.
+
 #[path = "support/announcements.rs"]
 mod support_announcements;
 #[path = "support/auth.rs"]
 mod support_auth;
-#[path = "support/auth_cookie_policy.rs"]
-mod support_auth_cookie_policy;
-#[path = "support/base_url.rs"]
-mod support_base_url;
 #[path = "support/billing.rs"]
 mod support_billing;
-#[path = "support/ccswitch.rs"]
-mod support_ccswitch;
 #[path = "support/dashboard.rs"]
 mod support_dashboard;
 #[path = "support/models.rs"]
@@ -35,8 +38,6 @@ mod support_monitoring;
 mod support_oauth;
 #[path = "support/payment.rs"]
 mod support_payment;
-#[path = "support/test_connection.rs"]
-mod support_test_connection;
 #[path = "support/user_me.rs"]
 mod support_user_me;
 #[path = "support/wallet.rs"]
@@ -54,19 +55,25 @@ use self::support_auth::dispatch::maybe_build_local_auth_response;
 pub(crate) use self::support_auth::enforce_admin_auth_ip_rate_limit;
 use self::support_auth::{build_auth_registration_settings_payload, build_auth_settings_payload};
 use self::support_billing::maybe_build_local_billing_response;
-use self::support_ccswitch::maybe_build_local_ccswitch_response;
-use self::support_dashboard::maybe_build_local_dashboard_response;
 use self::support_models::{
     build_models_auth_error_response, maybe_build_local_models_response, models_api_format,
 };
 use self::support_monitoring::maybe_build_local_user_monitoring_response;
 use self::support_oauth::maybe_build_local_oauth_response;
-use self::support_payment::maybe_build_local_payment_callback_response;
-use self::support_test_connection::maybe_build_local_test_connection_response;
 use self::support_user_me::maybe_build_local_users_me_response;
-use self::support_wallet::dispatch::maybe_build_local_wallet_response;
+use aether_public_catalog::dashboard::maybe_build_local_dashboard_response;
 
-use crate::control::build_unhandled_public_support_response;
+// The families whose shim files held nothing but a re-export are imported from
+// the crates that own them. Each is a `pub` entry point generic over the host, so
+// `&AppState` resolves and no wrapper is needed. `finalize_refresh_cookie` keeps
+// its `support_auth_cookie_policy::` prefix through the module alias below.
+use aether_public_auth::auth_cookie_policy as support_auth_cookie_policy;
+use aether_public_billing::ccswitch::maybe_build_local_ccswitch_response;
+use aether_public_support::test_connection::maybe_build_local_test_connection_response;
+use aether_public_wallet::payment::maybe_build_local_payment_callback_response;
+use aether_public_wallet::wallet::dispatch::maybe_build_local_wallet_response;
+
+use aether_gateway_handler_support::public_support::build_unhandled_public_support_response;
 
 pub(crate) async fn maybe_build_local_public_support_response(
     state: &AppState,

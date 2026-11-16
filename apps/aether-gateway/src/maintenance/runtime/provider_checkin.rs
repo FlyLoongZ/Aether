@@ -9,7 +9,7 @@ use tracing::{debug, warn};
 use crate::admin_api::{admin_provider_ops_local_action_response, AdminAppState};
 use crate::{AppState, GatewayError};
 
-use super::{system_config_bool, PROVIDER_CHECKIN_CONCURRENCY};
+use aether_gateway_maintenance_core::{system_config_bool, PROVIDER_CHECKIN_CONCURRENCY};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct ProviderCheckinRunSummary {

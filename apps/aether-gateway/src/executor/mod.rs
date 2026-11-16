@@ -1,4 +1,5 @@
 pub(crate) mod candidate_loop;
+mod entry;
 mod orchestration;
 mod outcome;
 mod plan_fallback;
@@ -11,6 +12,7 @@ pub(crate) use candidate_loop::{
     execute_sync_plan_and_reports_with_transfer_tracker, ProviderTransferTracker,
 };
 
+pub(crate) use entry::{maybe_execute_stream_request, maybe_execute_sync_request};
 pub(crate) use orchestration::*;
 pub(crate) use outcome::{
     attach_deferred_usage_context, beautify_local_execution_client_error_message,
@@ -29,5 +31,3 @@ pub(crate) use plan_fallback::{
 pub(crate) use policy::{
     should_bypass_execution_runtime_decision, should_bypass_execution_runtime_plan,
 };
-pub(crate) use stream_path::maybe_execute_via_stream_decision_path;
-pub(crate) use sync_path::maybe_execute_via_sync_decision_path;

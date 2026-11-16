@@ -1,30 +1,49 @@
 use serde_json::{Map, Value};
 
-pub(crate) mod admission;
 pub(crate) mod attempt_cancellation;
 pub(crate) mod attempt_lifecycle;
 mod client_response_headers;
 mod constants;
+pub(crate) mod direct_sync_glue;
 mod exhaustion_fallback;
-mod fallback;
-mod kiro_cache;
+#[cfg(test)]
+#[path = "fallback_tests.rs"]
+mod fallback_tests;
 mod kiro_web_search;
 pub(crate) mod ndjson;
 mod oauth_retry;
 #[cfg(test)]
 pub(crate) mod remote_compat;
-mod response_header_rules;
+#[cfg(test)]
+#[path = "response_header_rules_tests.rs"]
+mod response_header_rules_tests;
 pub(crate) mod stream;
 mod stream_pump;
-mod stream_read_timeout;
 pub(crate) mod submission;
 pub(crate) mod sync;
-pub(crate) mod transport;
 mod transport_failure;
+mod transport_hooks;
+pub(crate) mod upstream_execution_gate;
 
-pub(crate) use self::admission::{
-    acquire_upstream_execution_gate, UpstreamExecutionGateProvider, UPSTREAM_EXECUTION_GATE_NAME,
-};
+/// Compatibility surface for the direct upstream transport.
+///
+/// The transport itself moved to `aether-gateway-upstream-transport`.  This
+/// module keeps the historical `crate::execution_runtime::transport::X` path
+/// alive (a handful of call sites in `handlers`, `state`, and `executor` are
+/// outside this module tree), forwarding both the moved transport items and the
+/// app-side direct-sync glue that stayed behind.
+pub(crate) mod transport {
+    pub(crate) use super::direct_sync_glue::*;
+    pub(crate) use aether_gateway_upstream_transport::transport::*;
+
+    // The transport test tree stayed in the app: it builds `AppState`, uses the
+    // app's frontdoor loop guard, and exercises the manual-proxy glue.  It is a
+    // submodule of this inline module, so its `use super::{..}` keeps resolving
+    // against the forwarded names above.
+    #[cfg(test)]
+    mod tests;
+}
+
 pub(crate) use self::client_response_headers::{
     prepare_client_response_headers, prepare_final_client_headers, ClientResponseBodyMode,
     ResponseHeaderContext,
@@ -33,24 +52,27 @@ pub(crate) use self::constants::{
     MAX_ERROR_BODY_BYTES, MAX_EXECUTION_STREAM_FRAME_LINE_BYTES, MAX_STREAM_BODY_CAPTURE_BYTES,
     MAX_STREAM_PREFETCH_BYTES, MAX_STREAM_PREFETCH_FRAMES,
 };
+pub(crate) use self::direct_sync_glue::{
+    execute_sync_plan as execute_execution_runtime_sync_plan,
+    execute_sync_plan_with_report_context as execute_execution_runtime_sync_plan_with_report_context,
+};
 pub(crate) use self::exhaustion_fallback::{
     build_exhaustion_fallback, ExhaustionFallbackCapture, ExhaustionFallbackInput,
 };
-pub(crate) use self::fallback::{
-    analyze_local_candidate_failover_sync, local_failover_response_text,
-    resolve_core_stream_direct_finalize_report_kind,
-    resolve_core_stream_error_finalize_report_kind, resolve_core_sync_error_finalize_report_kind,
-    resolve_local_candidate_failover_analysis_stream, should_fallback_to_control_stream,
-    should_fallback_to_control_sync, should_finalize_sync_response,
-    should_retry_next_local_candidate_stream,
-};
-pub(crate) use self::response_header_rules::{
-    attach_provider_response_headers_to_report_context, endpoint_response_header_rules_from_config,
-};
+pub(crate) use self::upstream_execution_gate::acquire_upstream_execution_gate;
 pub(crate) use crate::orchestration::append_local_failover_policy_to_value;
 pub(crate) use aether_ai_serving::AdaptationMode;
 pub(crate) use aether_ai_serving::{ConversionMode, ExecutionStrategy};
 pub(crate) use aether_dispatch_core::pure::LocalFailoverDecision;
+pub(crate) use aether_gateway_upstream_transport::admission::{
+    UpstreamExecutionGateProvider, UPSTREAM_EXECUTION_GATE_NAME,
+};
+pub(crate) use aether_gateway_upstream_transport::response_header_rules::{
+    attach_provider_response_headers_to_report_context, endpoint_response_header_rules_from_config,
+};
+#[cfg(test)]
+pub(crate) use aether_gateway_upstream_transport::DirectSyncExecutionRuntime;
+pub(crate) use aether_gateway_upstream_transport::DirectUpstreamStreamExecution;
 
 pub(crate) fn ai_attempt_retry_scope_from_failure_disposition(
     disposition: aether_dispatch_core::pure::FailureDisposition,
@@ -127,12 +149,6 @@ mod retry_scope_tests {
 pub(crate) use stream::execute_execution_runtime_stream_with_retry_scope;
 pub(crate) use stream_pump::build_direct_execution_frame_stream;
 pub(crate) use sync::execute_execution_runtime_sync_with_retry_scope;
-pub(crate) use transport::execute_sync_plan_with_report_context as execute_execution_runtime_sync_plan_with_report_context;
-#[cfg(test)]
-pub(crate) use transport::DirectSyncExecutionRuntime;
-pub(crate) use transport::{
-    execute_sync_plan as execute_execution_runtime_sync_plan, DirectUpstreamStreamExecution,
-};
 pub(crate) use transport_failure::{
     build_transport_error_stop_response, client_message_for_error_type,
     client_message_for_execution_error_kind, mark_stream_candidate_watchdog_terminal_started,

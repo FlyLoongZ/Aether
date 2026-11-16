@@ -326,7 +326,7 @@ async fn admin_monitoring_cache_stats_count_runtime_scheduler_affinities() {
             endpoint_id: "endpoint-1".to_string(),
             key_id: "provider-key-1".to_string(),
         },
-        crate::scheduler::affinity::SCHEDULER_AFFINITY_TTL,
+        aether_scheduler_core::SCHEDULER_AFFINITY_TTL,
     );
 
     let response = local_monitoring_response(

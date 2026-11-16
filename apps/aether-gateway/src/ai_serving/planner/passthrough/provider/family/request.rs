@@ -25,8 +25,11 @@ use crate::ai_serving::{
 };
 use crate::{AppState, GatewayError};
 
-mod policy;
 mod prepare;
+
+// Moved to `aether-ai-planner`; bound under the old module name so
+// `prepare.rs`'s `super::policy::…` imports keep working.
+use aether_ai_planner::passthrough::provider::family::request::policy;
 
 use self::prepare::prepare_local_same_format_provider_candidate;
 use super::payload::{

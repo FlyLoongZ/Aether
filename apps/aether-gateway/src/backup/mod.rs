@@ -1,172 +1,50 @@
-pub(crate) mod config;
-pub(crate) mod executor;
-pub(crate) mod schedule;
-pub(crate) mod scopes;
-pub(crate) mod store;
-pub(crate) mod task;
-pub(crate) mod worker;
+//! S3 backup and restore: the app half of the module.
+//!
+//! Everything that materializes, encrypts, uploads or restores a backup object
+//! lives in `aether-gateway-backup`. This module is the re-export shim, so every
+//! `crate::backup::…` path still names the item it named before the move.
+//!
+//! Two items are the app's and stay here:
+//!
+//! * [`host`]: `impl BackupHost for AppState` and `apply_restored_backup`.
+//! * [`worker`]: the singleton-lease wiring of the backup schedule worker. All
+//!   gateway workers are spawned through `crate::task_runtime::spawn_singleton_worker`,
+//!   which binds the process `RuntimeState`, supervisor metrics and instance id;
+//!   the loop body is `aether_gateway_backup::worker::s3_backup_schedule_loop`.
 
-pub use executor::{
+mod host;
+
+pub(crate) use aether_gateway_backup::S3_BACKUP_ENABLED_KEY;
+pub(crate) use aether_gateway_backup::{config, executor, task};
+pub use aether_gateway_backup::{
     restore_backup_json, BackupDecryptionKey, BackupRestoreError, BackupRestoreLimits,
-    RestoredBackupJson, DEFAULT_BACKUP_MAX_ENCRYPTED_BYTES, DEFAULT_BACKUP_MAX_JSON_BYTES,
+    BackupRestoreScope, RestoredBackupJson, DEFAULT_BACKUP_MAX_ENCRYPTED_BYTES,
+    DEFAULT_BACKUP_MAX_JSON_BYTES,
 };
-
-use axum::body::Bytes;
-use serde_json::Value;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BackupRestoreScope {
-    Config,
-    Users,
-    Data,
-}
-
-impl BackupRestoreScope {
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Config => "config",
-            Self::Users => "users",
-            Self::Data => "data",
-        }
-    }
-}
-
-#[derive(Debug, thiserror::Error)]
-#[error("backup database apply failed: {0}")]
-pub struct BackupApplyError(String);
-
-pub async fn apply_restored_backup(
-    app: &crate::AppState,
-    restored: RestoredBackupJson,
-    scope: BackupRestoreScope,
-    operator_id: Option<&str>,
-) -> Result<Result<Value, (http::StatusCode, Value)>, BackupApplyError> {
-    let (json_bytes, authority) = restored.into_authenticated_parts();
-    if authority.scope() != scope {
-        return Err(BackupApplyError(format!(
-            "authenticated {} backup cannot be applied to {} scope",
-            authority.scope().as_str(),
-            scope.as_str(),
-        )));
-    }
-    let request_body = Bytes::from(json_bytes);
-    let state = crate::admin_api::AdminAppState::new(app);
-    let result = crate::admin_api::execute_admin_system_import_exclusively(app, async {
-        match scope {
-            BackupRestoreScope::Config => {
-                state
-                    .restore_admin_system_config_backup(&request_body, authority)
-                    .await
-            }
-            BackupRestoreScope::Users => {
-                state
-                    .restore_admin_system_users_backup(&request_body, operator_id, authority)
-                    .await
-            }
-            BackupRestoreScope::Data => {
-                state
-                    .restore_admin_system_data_backup(&request_body, operator_id, authority)
-                    .await
-            }
-        }
-    })
-    .await
-    .map_err(|error| {
-        let message = match error {
-            crate::admin_api::AdminSystemImportLockError::Conflict => {
-                "another system import or restore is already running"
-            }
-            crate::admin_api::AdminSystemImportLockError::Unavailable => {
-                "system import coordination is unavailable"
-            }
-            crate::admin_api::AdminSystemImportLockError::Lost => {
-                "system import coordination lease was lost; restore was cancelled and may have partially applied changes"
-            }
-        };
-        BackupApplyError(message.to_string())
-    })?;
-    result.map_err(|error| BackupApplyError(error.into_message()))
-}
-
-pub(crate) const S3_BACKUP_ENABLED_KEY: &str = "backup_s3_enabled";
-pub(crate) const S3_BACKUP_LAST_SLOT_KEY: &str = "backup_s3_last_slot";
+pub use host::{apply_restored_backup, BackupApplyError};
 
 #[cfg(test)]
-mod tests {
-    use super::{
-        apply_restored_backup, BackupDecryptionKey, BackupRestoreLimits, BackupRestoreScope,
-        RestoredBackupJson,
-    };
-    use crate::backup::executor::encrypt_backup_bytes;
-    use aether_crypto::DEVELOPMENT_ENCRYPTION_KEY;
-    use serde_json::json;
+mod tests;
 
-    fn authenticated_users_backup() -> RestoredBackupJson {
-        let object_key = "prod/aether-users-backup-20260830-120000.json.zst.aes256gcm";
-        let compressed = zstd::stream::encode_all(
-            serde_json::to_vec(&json!({
-                "version": "1.5",
-                "exported_at": "2026-08-30T12:00:00Z",
-                "users": [],
-                "standalone_keys": [],
-            }))
-            .expect("test backup should serialize")
-            .as_slice(),
-            0,
-        )
-        .expect("test backup should compress");
-        let (envelope, _) =
-            encrypt_backup_bytes(DEVELOPMENT_ENCRYPTION_KEY, object_key, &compressed)
-                .expect("test backup should encrypt");
-        super::restore_backup_json(
-            object_key,
-            &envelope,
-            &[BackupDecryptionKey::current(DEVELOPMENT_ENCRYPTION_KEY)
-                .expect("test restore key should build")],
-            BackupRestoreLimits::default(),
-        )
-        .expect("test backup should authenticate")
-    }
+/// The scheduled-backup worker, in the two halves the extraction split it into.
+pub(crate) mod worker {
+    use tokio::task::JoinHandle;
 
-    #[tokio::test]
-    async fn authenticated_backup_cannot_be_applied_to_a_different_scope() {
-        let restored = authenticated_users_backup();
+    pub(crate) use aether_gateway_backup::worker::S3_BACKUP_WORKER_TASK_KEY;
 
-        let error = apply_restored_backup(
-            &crate::AppState::new().expect("test state should build"),
-            restored,
-            BackupRestoreScope::Config,
-            None,
-        )
-        .await
-        .expect_err("scope mismatch must fail before database access");
+    use crate::AppState;
 
-        assert_eq!(
-            error.to_string(),
-            "backup database apply failed: authenticated users backup cannot be applied to config scope"
-        );
-    }
+    /// Spawn the schedule loop under this process's singleton lease, or `None`
+    /// when the node has no system-config store to read the S3 settings from.
+    pub(crate) fn spawn_s3_backup_worker(app: AppState) -> Option<JoinHandle<()>> {
+        if !app.data.has_system_config_store() {
+            return None;
+        }
 
-    #[tokio::test]
-    async fn authenticated_backup_apply_uses_the_shared_system_import_lock() {
-        let app = crate::AppState::new().expect("test state should build");
-        let lock = crate::admin_api::try_acquire_admin_system_import_lease(&app)
-            .await
-            .expect("test should acquire the shared import lease");
-
-        let error = apply_restored_backup(
-            &app,
-            authenticated_users_backup(),
-            BackupRestoreScope::Users,
-            None,
-        )
-        .await
-        .expect_err("restore must not interleave with another system import");
-
-        assert_eq!(
-            error.to_string(),
-            "backup database apply failed: another system import or restore is already running"
-        );
-        crate::admin_api::release_admin_system_import_lease(&app, &lock).await;
+        Some(crate::task_runtime::spawn_singleton_worker(
+            app,
+            S3_BACKUP_WORKER_TASK_KEY,
+            |app| aether_gateway_backup::worker::s3_backup_schedule_loop(app),
+        ))
     }
 }

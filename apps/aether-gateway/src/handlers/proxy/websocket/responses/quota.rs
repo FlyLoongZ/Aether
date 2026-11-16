@@ -22,9 +22,9 @@ use super::upstream::{
 };
 use crate::clock::current_unix_secs;
 use crate::handlers::proxy::websocket::ingress::WebSocketRequestContext;
-use crate::handlers::proxy::websocket::session::WEBSOCKET_LOG_TRANSPORT;
 use crate::handlers::proxy::websocket::transport::close_upstream_socket;
 use crate::AppState;
+use aether_gateway_ws_protocol::session::WEBSOCKET_LOG_TRANSPORT;
 
 const LOG_TARGET: &str = "aether_gateway::handlers::proxy::responses_ws";
 

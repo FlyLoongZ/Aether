@@ -210,9 +210,12 @@ impl SystemHost for AppState {
     ) -> impl Future<Output = Result<Vec<StoredAdminProviderModel>, ContractError>> + Send + 'a
     {
         async move {
-            AppState::list_all_admin_provider_models_for_system_transfer(self, provider_id)
+            aether_admin_system_transfer::export::
+                list_all_admin_provider_models_for_system_transfer(
+                    self,
+                    provider_id,
+                )
                 .await
-                .map_err(GatewayError::into_contract_error)
         }
     }
 
@@ -373,9 +376,7 @@ impl SystemHost for AppState {
         mode: SystemExportMode,
     ) -> impl Future<Output = Result<Value, ContractError>> + Send {
         async move {
-            AppState::build_admin_system_config_export_payload(self, mode)
-                .await
-                .map_err(GatewayError::into_contract_error)
+            aether_admin_system_transfer::build_admin_system_config_export_payload(self, mode).await
         }
     }
 
@@ -384,9 +385,7 @@ impl SystemHost for AppState {
         mode: SystemExportMode,
     ) -> impl Future<Output = Result<Value, ContractError>> + Send {
         async move {
-            AppState::build_admin_system_users_export_payload(self, mode)
-                .await
-                .map_err(GatewayError::into_contract_error)
+            aether_admin_system_transfer::build_admin_system_users_export_payload(self, mode).await
         }
     }
 
@@ -395,9 +394,7 @@ impl SystemHost for AppState {
         mode: SystemExportMode,
     ) -> impl Future<Output = Result<Value, ContractError>> + Send {
         async move {
-            AppState::build_admin_system_data_export_payload(self, mode)
-                .await
-                .map_err(GatewayError::into_contract_error)
+            aether_admin_system_transfer::build_admin_system_data_export_payload(self, mode).await
         }
     }
 
@@ -406,11 +403,7 @@ impl SystemHost for AppState {
         request_body: &axum::body::Bytes,
     ) -> impl Future<Output = Result<Result<Value, (StatusCode, Value)>, ContractError>> + Send
     {
-        async move {
-            AppState::import_admin_system_config(self, request_body)
-                .await
-                .map_err(GatewayError::into_contract_error)
-        }
+        async move { aether_admin_system_transfer::import_admin_system_config(self, request_body).await }
     }
 
     fn import_admin_system_users<'a>(
@@ -420,9 +413,12 @@ impl SystemHost for AppState {
     ) -> impl Future<Output = Result<Result<Value, (StatusCode, Value)>, ContractError>> + Send + 'a
     {
         async move {
-            AppState::import_admin_system_users(self, request_body, actor_user_id)
-                .await
-                .map_err(GatewayError::into_contract_error)
+            aether_admin_system_transfer::import_admin_system_users(
+                self,
+                request_body,
+                actor_user_id,
+            )
+            .await
         }
     }
 
@@ -433,9 +429,12 @@ impl SystemHost for AppState {
     ) -> impl Future<Output = Result<Result<Value, (StatusCode, Value)>, ContractError>> + Send + 'a
     {
         async move {
-            AppState::import_admin_system_data(self, request_body, actor_user_id)
-                .await
-                .map_err(GatewayError::into_contract_error)
+            aether_admin_system_transfer::import_admin_system_data(
+                self,
+                request_body,
+                actor_user_id,
+            )
+            .await
         }
     }
 

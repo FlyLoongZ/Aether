@@ -1,30 +1,16 @@
 //! App-side shim and host port implementation for the OAuth HTTP executor.
 //!
-//! The executor itself now lives in `aether-oauth` as
-//! `aether_oauth::gateway::http_executor`. It cannot name `AppState`, so its
-//! only host coupling — running a provider account operation through the
-//! gateway's execution pipeline — is expressed as the
-//! [`ExecutionRuntimeHost`] port. This file is the one place where that port
-//! meets the gateway:
+//! The executor lives in `aether_oauth::gateway::http_executor`, which cannot name
+//! `AppState`. Its only host coupling, running a provider account operation through the
+//! execution pipeline, is the [`ExecutionRuntimeHost`] port that this file implements on
+//! top of `AppState::execute_execution_runtime_sync_plan`.
 //!
-//! * [`ExecutionRuntimeHost`] is implemented for `AppState` on top of
-//!   `AppState::execute_execution_runtime_sync_plan`, which is the same entry
-//!   point every other admin-side synchronous upstream call uses.
-//!
-//! Every fallible port method maps `GatewayError` onto
-//! `aether_contracts::ContractError` with `GatewayError::into_contract_error()`,
-//! which is a lossless match. The reverse conversion lives in `crate::error` as
-//! `impl From<ContractError> for GatewayError`. The crate maps back with a
-//! variant match rather than `to_string()`, because `ContractError`'s `Display`
-//! collapses `Internal(_)` to `"internal error"`.
-//!
-//! [`GatewayOAuthHttpExecutor`] stays a thin wrapper. `aether-oauth` owns the
-//! generic `GatewayOAuthHttpExecutor<H>`; the app still needs the two
-//! constructors its callers use — `new(AdminAppState<'_>)` (admin provider OAuth
-//! flows, eight call sites) and `from_app(&AppState)` (the public identity
-//! callback, one call site). Keeping them here leaves every existing
-//! `crate::oauth::GatewayOAuthHttpExecutor::…` call site untouched, and keeps
-//! `AdminAppState` (an app-only borrow of `AppState`) out of the crate.
+//! Port methods map `GatewayError` onto `aether_contracts::ContractError` with
+//! `into_contract_error()`, which is lossless; the reverse lives in `crate::error` as
+//! `impl From<ContractError> for GatewayError`. The crate maps back by variant match rather
+//! than `to_string()`, because `ContractError`'s `Display` collapses `Internal(_)` to
+//! `"internal error"`. [`GatewayOAuthHttpExecutor`] stays a thin wrapper whose
+//! `new(AdminAppState<'_>)` keeps that borrow out of the crate.
 
 use aether_contracts::{ContractError, ExecutionPlan, ExecutionResult};
 use aether_oauth::core::OAuthError;
@@ -36,13 +22,11 @@ use async_trait::async_trait;
 use crate::admin_api::AdminAppState;
 use crate::{AppState, GatewayError};
 
-/// Provider account OAuth operations run through the gateway execution
-/// pipeline, exactly like any other upstream call.
-///
-/// That is deliberate: an OAuth token refresh must honour the resolved proxy
-/// node, the transport profile, the scoped body limits, the retry/failover
-/// rules, and the execution telemetry. None of that is reachable from
-/// `aether-oauth`, and a bespoke `reqwest` call cannot reproduce it.
+/// Provider account OAuth operations run through the gateway execution pipeline,
+/// exactly like any other upstream call. A token refresh must honour the resolved
+/// proxy node, the transport profile, the scoped body limits, the retry and
+/// failover rules, and the execution telemetry; `aether-oauth` reaches none of
+/// those, and a bespoke `reqwest` call cannot reproduce them.
 #[async_trait]
 impl ExecutionRuntimeHost for AppState {
     async fn execute_sync_plan(
@@ -55,14 +39,11 @@ impl ExecutionRuntimeHost for AppState {
     }
 
     /// Whether a provider token URL was registered by this test process as a
-    /// loopback endpoint.
-    ///
-    /// Only the test build can answer yes, and only for a URL that (a) matches
-    /// a registered override on the same loopback origin and path prefix and
-    /// (b) is not shadowed by a configured remote execution runtime, which
-    /// would otherwise have to reach the in-process test server. Production
-    /// hosts never bypass the pipeline, which is why the trait default is
-    /// `false`.
+    /// loopback endpoint. Only the test build can answer yes, and only for a URL
+    /// that matches a registered override on the same loopback origin and path
+    /// prefix and is not shadowed by a configured remote execution runtime, which
+    /// would otherwise have to reach the in-process test server. Production hosts
+    /// never bypass the pipeline, hence the `false` default.
     fn is_trusted_local_endpoint(&self, url: &str) -> bool {
         #[cfg(test)]
         {
@@ -105,13 +86,6 @@ impl GatewayOAuthHttpExecutor {
     pub(crate) fn new(state: AdminAppState<'_>) -> Self {
         Self {
             inner: CrateGatewayOAuthHttpExecutor::new(state.cloned_app()),
-        }
-    }
-
-    /// Public identity OAuth flows, which already hold an `AppState`.
-    pub(crate) fn from_app(app: &AppState) -> Self {
-        Self {
-            inner: CrateGatewayOAuthHttpExecutor::new(app.clone()),
         }
     }
 }
