@@ -20,6 +20,7 @@ use aether_contracts::ContractError;
 use aether_data_contracts::repository::usage::{
     BodyEncoding, CapturedBody, StoredRequestUsageAudit, UsageBodyField, MAX_USAGE_BODY_BYTES,
 };
+use aether_gateway_handler_support::admin_audit::attach_admin_audit_response;
 use axum::{
     body::Body,
     http,
@@ -125,7 +126,7 @@ fn read_admin_usage_raw_body(
 }
 
 fn build_admin_usage_raw_body_response<H: ObservabilityHost + ?Sized>(
-    host: &H,
+    _host: &H,
     item: &StoredRequestUsageAudit,
     field: UsageBodyField,
 ) -> Response<Body> {
@@ -167,7 +168,7 @@ fn build_admin_usage_raw_body_response<H: ObservabilityHost + ?Sized>(
             http::HeaderValue::from_static("true"),
         );
     }
-    host.attach_admin_audit_response(
+    attach_admin_audit_response(
         response,
         "admin_usage_detail_viewed",
         "view_usage_detail",
@@ -286,7 +287,7 @@ pub async fn maybe_build_local_admin_usage_detail_response<H: ObservabilityHost 
             let body = provider_request_body
                 .or(request_body)
                 .or_else(|| admin_usage_resolve_request_capture_body(&item, None));
-            return Ok(Some(state.attach_admin_audit_response(
+            return Ok(Some(attach_admin_audit_response(
                 build_admin_usage_curl_response(&item, url, headers_json, &headers, body.as_ref()),
                 "admin_usage_curl_viewed",
                 "view_usage_curl_replay",
@@ -301,7 +302,7 @@ pub async fn maybe_build_local_admin_usage_detail_response<H: ObservabilityHost 
                 if let Some(usage_id) =
                     admin_usage_id_from_action_path(&request_context.request_path, "/replay")
                 {
-                    response = state.attach_admin_audit_response(
+                    response = attach_admin_audit_response(
                         response,
                         "admin_usage_replay_plan_generated",
                         "generate_usage_replay_plan",
@@ -501,7 +502,7 @@ pub async fn maybe_build_local_admin_usage_detail_response<H: ObservabilityHost 
                 Value::Object(body_load_error_codes)
             };
 
-            return Ok(Some(state.attach_admin_audit_response(
+            return Ok(Some(attach_admin_audit_response(
                 Json(payload).into_response(),
                 "admin_usage_detail_viewed",
                 "view_usage_detail",

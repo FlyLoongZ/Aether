@@ -35,6 +35,7 @@ use super::trace::{
     build_admin_monitoring_trace_request_response,
 };
 use aether_admin_api::{AdminAppState, AdminRequestContext};
+use aether_gateway_handler_support::admin_audit::attach_admin_audit_response;
 
 use aether_admin_values::observability::monitoring::{
     match_admin_monitoring_route, AdminMonitoringRoute,
@@ -54,7 +55,7 @@ pub async fn maybe_build_local_admin_monitoring_response<H: ObservabilityHost + 
     };
 
     match route {
-        AdminMonitoringRoute::AuditLogs => Ok(Some(state.attach_admin_audit_response(
+        AdminMonitoringRoute::AuditLogs => Ok(Some(attach_admin_audit_response(
             build_admin_monitoring_audit_logs_response(state, request_context).await?,
             "admin_monitoring_audit_logs_viewed",
             "view_admin_audit_logs",
@@ -74,14 +75,14 @@ pub async fn maybe_build_local_admin_monitoring_response<H: ObservabilityHost + 
         AdminMonitoringRoute::CacheStats => Ok(Some(
             build_admin_monitoring_cache_stats_response(state).await?,
         )),
-        AdminMonitoringRoute::CacheAffinities => Ok(Some(state.attach_admin_audit_response(
+        AdminMonitoringRoute::CacheAffinities => Ok(Some(attach_admin_audit_response(
             build_admin_monitoring_cache_affinities_response(state, request_context).await?,
             "admin_monitoring_cache_affinities_viewed",
             "view_cache_affinities",
             "cache_affinity",
             &admin_monitoring_audit_target_id(request_context),
         ))),
-        AdminMonitoringRoute::CacheAffinity => Ok(Some(state.attach_admin_audit_response(
+        AdminMonitoringRoute::CacheAffinity => Ok(Some(attach_admin_audit_response(
             build_admin_monitoring_cache_affinity_response(state, request_context).await?,
             "admin_monitoring_cache_affinity_viewed",
             "view_cache_affinity",
@@ -129,28 +130,28 @@ pub async fn maybe_build_local_admin_monitoring_response<H: ObservabilityHost + 
         AdminMonitoringRoute::SystemStatus => Ok(Some(
             build_admin_monitoring_system_status_response(state).await?,
         )),
-        AdminMonitoringRoute::SuspiciousActivities => Ok(Some(state.attach_admin_audit_response(
+        AdminMonitoringRoute::SuspiciousActivities => Ok(Some(attach_admin_audit_response(
             build_admin_monitoring_suspicious_activities_response(state, request_context).await?,
             "admin_monitoring_suspicious_activities_viewed",
             "view_suspicious_activities",
             "suspicious_activity",
             &admin_monitoring_audit_target_id(request_context),
         ))),
-        AdminMonitoringRoute::UserBehavior => Ok(Some(state.attach_admin_audit_response(
+        AdminMonitoringRoute::UserBehavior => Ok(Some(attach_admin_audit_response(
             build_admin_monitoring_user_behavior_response(state, request_context).await?,
             "admin_monitoring_user_behavior_viewed",
             "view_user_behavior",
             "user",
             &admin_monitoring_audit_target_id(request_context),
         ))),
-        AdminMonitoringRoute::TraceRequest => Ok(Some(state.attach_admin_audit_response(
+        AdminMonitoringRoute::TraceRequest => Ok(Some(attach_admin_audit_response(
             build_admin_monitoring_trace_request_response(state, request_context).await?,
             "admin_monitoring_request_trace_viewed",
             "view_request_trace",
             "request_trace",
             &admin_monitoring_audit_target_id(request_context),
         ))),
-        AdminMonitoringRoute::TraceProviderStats => Ok(Some(state.attach_admin_audit_response(
+        AdminMonitoringRoute::TraceProviderStats => Ok(Some(attach_admin_audit_response(
             build_admin_monitoring_trace_provider_stats_response(state, request_context).await?,
             "admin_monitoring_provider_trace_stats_viewed",
             "view_provider_trace_stats",

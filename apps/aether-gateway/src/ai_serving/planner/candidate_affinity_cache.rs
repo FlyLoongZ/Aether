@@ -8,11 +8,9 @@ use aether_scheduler_core::{
 use crate::ai_serving::{GatewayAuthApiKeySnapshot, PlannerAppState};
 use aether_scheduler_core::SCHEDULER_AFFINITY_TTL;
 
-pub(crate) fn has_explicit_session_affinity(
-    client_session_affinity: Option<&ClientSessionAffinity>,
-) -> bool {
-    client_session_affinity.is_some_and(ClientSessionAffinity::has_session_key)
-}
+pub(crate) use aether_ai_serving::candidate_eligibility::{
+    has_explicit_session_affinity, scheduler_affinity_scope_for_routing_policy,
+};
 
 pub(crate) fn read_cached_scheduler_affinity_target(
     state: PlannerAppState<'_>,
@@ -157,16 +155,4 @@ fn remember_scheduler_affinity_for_candidate_with_scope_at_epoch(
         SCHEDULER_AFFINITY_TTL,
         expected_epoch,
     );
-}
-
-fn scheduler_affinity_scope_for_routing_policy(
-    routing_policy: Option<&ResolvedRoutingPolicy>,
-) -> Option<SchedulerAffinityScope> {
-    let policy = routing_policy?;
-    let group_id = policy
-        .group_id
-        .as_deref()
-        .map(str::trim)
-        .filter(|group_id| !group_id.is_empty())?;
-    Some(SchedulerAffinityScope::new(group_id, policy.group_version))
 }

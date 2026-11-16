@@ -13,6 +13,7 @@ use crate::shared::paths::{
 use aether_admin_api::AdminAppState;
 use aether_admin_api::AdminRequestContext;
 use aether_contracts::ContractError;
+use aether_gateway_handler_support::admin_audit::attach_admin_audit_response;
 use axum::{
     body::Body,
     http,
@@ -95,18 +96,16 @@ pub async fn maybe_build_local_admin_provider_pool_response<H: ProviderHost + ?S
                     &key_id,
                 )
                 .await;
-                return Ok(Some(
-                    state.attach_admin_audit_response(
-                        Json(json!({
-                            "message": format!("已清除 Key {} 的冷却状态", key_name),
-                        }))
-                        .into_response(),
-                        "admin_provider_pool_cooldown_cleared",
-                        "clear_provider_pool_cooldown",
-                        "provider_key",
-                        &key_id,
-                    ),
-                ));
+                return Ok(Some(attach_admin_audit_response(
+                    Json(json!({
+                        "message": format!("已清除 Key {} 的冷却状态", key_name),
+                    }))
+                    .into_response(),
+                    "admin_provider_pool_cooldown_cleared",
+                    "clear_provider_pool_cooldown",
+                    "provider_key",
+                    &key_id,
+                )));
             }
         }
     }
@@ -135,18 +134,16 @@ pub async fn maybe_build_local_admin_provider_pool_response<H: ProviderHost + ?S
                     &key_id,
                 )
                 .await;
-                return Ok(Some(
-                    state.attach_admin_audit_response(
-                        Json(json!({
-                            "message": format!("已重置 Key {} 的成本窗口", key_name),
-                        }))
-                        .into_response(),
-                        "admin_provider_pool_cost_reset",
-                        "reset_provider_pool_cost",
-                        "provider_key",
-                        &key_id,
-                    ),
-                ));
+                return Ok(Some(attach_admin_audit_response(
+                    Json(json!({
+                        "message": format!("已重置 Key {} 的成本窗口", key_name),
+                    }))
+                    .into_response(),
+                    "admin_provider_pool_cost_reset",
+                    "reset_provider_pool_cost",
+                    "provider_key",
+                    &key_id,
+                )));
             }
         }
     }

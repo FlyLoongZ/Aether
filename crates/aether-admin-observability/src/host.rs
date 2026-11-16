@@ -1,53 +1,14 @@
 //! What the observability handler family needs from the process it runs in.
 //!
-//! # Why this file is longer than `AdminHostCore`
-//!
-//! The rule for this crate is "anything a handler can reach through
-//! [`AdminHostCore::data`] or [`AdminHostCore::runtime`] does **not** go on
-//! this trait". Applied to the 12,598 lines of `handlers/admin/observability`,
-//! that rule deletes ~45 of the ~76 `state.*` methods the family used to call:
-//! every `has_*_data_reader`, every `list_*`/`summarize_*`/`count_*` whose app
-//! body was one `self.data.<same name>(..).await.map_err(..)` line. Those are
-//! now `host.data().<x>()` and the trait never learns their names.
-//!
-//! What remains here is what `data()` cannot express, in six groups:
-//!
-//! 1. **Host-local caches.** The scheduler-affinity cache, its epoch counter and
-//!    the "invalidate everything" primitive live on `AppState`, not on
-//!    `GatewayDataState`. `start`/`testkit`-only seams also live here because
-//!    they are process memory, not a repository.
-//! 2. **Process counters and snapshots.** The error-stats reset watermark, the
-//!    request-activity concurrency history, the metric snapshot handle, the
-//!    execution-activity ring buffer, the overview-total single-flight cache and
-//!    the cached usage-counter health reading are all in-process state.
-//! 3. **Audit attach.** `attach_admin_audit_response` inserts the app's own
-//!    `AdminAuditEvent` into the response extensions; the type never leaves the
-//!    binary, so the operation has to.
-//! 4. **Secrets.** Opening an API-key secret, decrypting a catalog credential and
-//!    parsing a catalog auth config all need the host's key ring.
-//! 5. **Catalog reads that project credentials or proxy config.** Six accessors
-//!    read from the data layer and then *rewrite* the row when the stored
-//!    envelope is stale — `open_provider_catalog_key_credentials_once` does a
-//!    compare-and-swap. That is a host transaction, not a read; `data()` alone
-//!    would silently return ciphertext where the caller expects plaintext.
-//! 6. **Reads the host answers with `cfg(test)` behaviour.** `AppState`
-//!    short-circuits `auth_user_store` in test builds — `has_auth_user_data_reader`
-//!    is `true` for a fresh `AppState::new()` because the store exists, while
-//!    `data().has_user_reader()` is `false`. Routing that through `data()` would
-//!    flip ten handler decisions in the app's own test suite, so it stays here
-//!    (same for the user/auth lookups that consult the store).
-//!
-//! Two members exist only so the *shape* stays honest rather than to hide
-//! behaviour: `data_state()` hands out an `Arc<GatewayDataState>` because the
-//! dashboard-total refresh spawns a task that outlives the request, and
-//! `query_usage_analytics` stays because its app body maps `DataLayerError::InvalidInput`
-//! to a `Client { status }` contract error instead of flattening it.
-//!
-//! # Cost
-//!
-//! 36 methods: 32 host capabilities and 4 testkit seams. Each one is another
-//! method every host — including a crate-side test host — has to answer. That is
-//! the measured price of moving this family below the app; see the pilot report.
+//! The rule: anything reachable through [`AdminHostCore::data`] or `runtime` does not go on
+//! this trait, so the `has_*` flags and the one-line forwards are `host.data().<x>()`. What
+//! remains is what `data()` cannot express: host-local caches and the affinity epoch, in-process
+//! counters and ring buffers, the audit attach (its type never leaves the binary), the key ring,
+//! the six catalogue accessors that rewrite a stale envelope (a host transaction, not a read),
+//! and `cfg(test)` short-circuits such as `auth_user_store`, invisible across a crate boundary.
+//! `data_state()` hands out an `Arc<GatewayDataState>` because a refresh task outlives
+//! the request; `query_usage_analytics` stays because it maps
+//! `DataLayerError::InvalidInput` to a `Client { status }` instead of flattening it.
 
 use std::collections::BTreeMap;
 use std::future::Future;
@@ -68,20 +29,12 @@ use aether_gateway_cache::scheduler_affinity::SchedulerAffinitySnapshotEntry;
 use aether_gateway_data::GatewayDataState;
 use aether_scheduler_core::SchedulerOrderingConfig;
 use aether_system_config::ports::SecretKeyRing;
-use axum::body::Body;
-use axum::response::Response;
 use chrono::{DateTime, Utc};
 
 /// What an observability handler may ask of the process it runs in.
 ///
-/// `AdminHostCore` is a supertrait: the family holds
-/// `AdminAppState<'a, H>` everywhere, and that type is only well-formed for
-/// `H: AdminHostCore`. Making the relationship explicit means one bound
-/// (`H: ObservabilityHost`) implies both, instead of two bounds that can drift.
-///
-/// Errors are [`ContractError`]. The app converts once, at its `impl`, with
-/// `ContractError::into_contract_error` — the variant is preserved, so a
-/// `Client { status }` the app produced never comes back as a 500.
+/// `AdminHostCore` is a supertrait, so one bound (`H: ObservabilityHost`) implies both.
+/// Errors are [`ContractError`], converted once at the app's `impl`.
 pub trait ObservabilityHost: AdminHostCore {
     // ---------------------------------------------------------------------
     // 1. Host-local caches
@@ -116,9 +69,8 @@ pub trait ObservabilityHost: AdminHostCore {
 
     /// The captured process-metric snapshot, refreshing it on the way out.
     ///
-    /// One method rather than "trigger a refresh" + "read the handle": the pair
-    /// is always used together, and the handle's type spells out two locks that
-    /// no caller outside the host should name.
+    /// One method rather than "trigger a refresh" plus "read the handle": the pair is
+    /// always used together, and the handle's type names two locks no caller should see.
     fn node_metric_snapshot<'a>(
         &'a self,
     ) -> impl Future<Output = Option<(Instant, Vec<aether_runtime::MetricSample>)>> + Send + 'a;
@@ -141,29 +93,13 @@ pub trait ObservabilityHost: AdminHostCore {
     // 3. Audit attach
     // ---------------------------------------------------------------------
 
-    /// Tag `response` with an admin audit event the middleware drains later.
-    ///
-    /// The event type is the app's, so this cannot be a value the crate builds.
-    fn attach_admin_audit_response(
-        &self,
-        response: Response<Body>,
-        event_name: &'static str,
-        action: &'static str,
-        target_type: &'static str,
-        target_id: &str,
-    ) -> Response<Body>;
-
     // ---------------------------------------------------------------------
     // 4. Secrets
     // ---------------------------------------------------------------------
 
-    /// The host's encryption-key ring.
-    ///
-    /// One method rather than three "open this" methods: the crate already
-    /// depends on the leaf helpers that take a `&dyn SecretKeyRing`
-    /// (`parse_catalog_auth_config_json`, `open_auth_api_key_secret`,
-    /// `masked_secret_display`), so exposing the ring keeps the decryption
-    /// policy in one crate instead of forwarding it through the host.
+    /// The host's encryption-key ring. One method rather than three "open this" methods:
+    /// the crate already depends on the leaf helpers taking a `&dyn SecretKeyRing`, so the
+    /// decryption policy stays in one crate.
     fn secret_key_ring(&self) -> &dyn SecretKeyRing;
 
     /// Decrypt one catalog key's API-key credential, migrating it if needed.
@@ -285,14 +221,8 @@ pub trait ObservabilityHost: AdminHostCore {
     ) -> impl Future<Output = Result<Option<SchedulerOrderingConfig>, ContractError>> + Send + 'a;
 
     // ---------------------------------------------------------------------
-    // testkit seams
-    //
-    // Declared unconditionally on purpose. The *call sites* are what is gated
-    // (`#[cfg(any(test, feature = "testkit"))]` in `monitoring/cache_store.rs`
-    // and `monitoring/cache_affinity.rs`), because that is where the feature has
-    // to be consistent with the host's own test kit. Gating the declaration too
-    // would make the trait's method set depend on which of the two crates was
-    // compiled with the feature, and the app's `impl` would then have to guess.
+    // testkit seams: declared unconditionally; the call sites are gated, so the method
+    // set stays fixed. See `#[cfg(any(test, feature = "testkit"))]`.
     // ---------------------------------------------------------------------
 
     /// The test-only in-memory affinity store, as `(raw_key, raw_value)` pairs.
@@ -311,16 +241,9 @@ pub trait ObservabilityHost: AdminHostCore {
     fn remove_admin_monitoring_redis_keys_for_tests(&self, raw_keys: &[String]) -> usize;
 }
 
-/// A data-layer failure, in the contract's vocabulary.
-///
-/// The app used to write `ContractError::Internal(err.to_string())` at each of
-/// these call sites, and `ContractError::into_contract_error` renders that as
-/// `ContractError::Internal` with the same text. Reproducing the text here —
-/// rather than inventing a `From<DataLayerError>` that re-classifies
-/// `InvalidInput` as a `400` — keeps this move behaviour-preserving; changing
-/// the status an invalid data query returns is a product decision, not a
-/// refactor. The one place where the app *did* classify a data error is
-/// [`ObservabilityHost::query_usage_analytics`], so that one stays on the trait.
+/// A data-layer failure, in the contract's vocabulary: `ContractError::Internal` with the data
+/// layer's own text. Inventing a `From<DataLayerError>` that re-classifies `InvalidInput` as a
+/// `400` would change the status an invalid data query returns, a product decision.
 
 pub fn data_layer_error(err: aether_data_contracts::DataLayerError) -> ContractError {
     ContractError::Internal(err.to_string())

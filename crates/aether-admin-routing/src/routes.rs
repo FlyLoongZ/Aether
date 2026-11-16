@@ -15,6 +15,7 @@ use aether_data_contracts::repository::routing_profiles::{
     CreateRoutingGroupBindingRecord, CreateRoutingGroupRecord, CreateRoutingGroupVersionRecord,
     RoutingGroupLookupKey, UpdateRoutingGroupRecord,
 };
+use aether_gateway_handler_support::admin_audit::attach_admin_audit_response;
 use aether_routing_core::{
     apply_routing_mutation_plan_to_request, build_routing_trace_seed,
     resolve_gateway_routing_policy, GatewayRoutingPolicyInput, RoutingRulePhase,
@@ -118,7 +119,7 @@ async fn maybe_build_routing_groups_response<H: RoutingHost + ?Sized>(
                 return Ok(Some(data_unavailable_response()));
             };
             state.invalidate_provider_routing_caches();
-            Ok(Some(state.attach_admin_audit_response(
+            Ok(Some(attach_admin_audit_response(
                 Json(routing_group_payload(&created)).into_response(),
                 "admin_routing_group_created",
                 "create_routing_group",
@@ -156,7 +157,7 @@ async fn maybe_build_routing_groups_response<H: RoutingHost + ?Sized>(
                             "routing group {group_id} not found"
                         ))));
                     };
-                    Ok(Some(state.attach_admin_audit_response(
+                    Ok(Some(attach_admin_audit_response(
                         Json(routing_group_payload(&updated)).into_response(),
                         "admin_routing_group_updated",
                         "update_routing_group",
@@ -179,7 +180,7 @@ async fn maybe_build_routing_groups_response<H: RoutingHost + ?Sized>(
                         ))));
                     }
                     state.invalidate_provider_routing_caches();
-                    Ok(Some(state.attach_admin_audit_response(
+                    Ok(Some(attach_admin_audit_response(
                         http::StatusCode::NO_CONTENT.into_response(),
                         "admin_routing_group_deleted",
                         "delete_routing_group",
@@ -260,7 +261,7 @@ async fn maybe_build_routing_bindings_response<H: RoutingHost + ?Sized>(
                 return Ok(Some(data_unavailable_response()));
             };
             state.invalidate_provider_routing_caches();
-            Ok(Some(state.attach_admin_audit_response(
+            Ok(Some(attach_admin_audit_response(
                 Json(routing_group_binding_payload(&created)).into_response(),
                 "admin_routing_group_binding_created",
                 "create_routing_group_binding",
@@ -289,7 +290,7 @@ async fn maybe_build_routing_bindings_response<H: RoutingHost + ?Sized>(
                         ))));
                     };
                     state.invalidate_provider_routing_caches();
-                    Ok(Some(state.attach_admin_audit_response(
+                    Ok(Some(attach_admin_audit_response(
                         Json(routing_group_binding_payload(&updated)).into_response(),
                         "admin_routing_group_binding_updated",
                         "update_routing_group_binding",
@@ -312,7 +313,7 @@ async fn maybe_build_routing_bindings_response<H: RoutingHost + ?Sized>(
                         ))));
                     }
                     state.invalidate_provider_routing_caches();
-                    Ok(Some(state.attach_admin_audit_response(
+                    Ok(Some(attach_admin_audit_response(
                         http::StatusCode::NO_CONTENT.into_response(),
                         "admin_routing_group_binding_deleted",
                         "delete_routing_group_binding",
@@ -390,7 +391,7 @@ async fn publish_routing_group<H: RoutingHost + ?Sized>(
         .await
         .map_err(data_layer_error)?;
 
-    Ok(Some(state.attach_admin_audit_response(
+    Ok(Some(attach_admin_audit_response(
         Json(routing_group_payload(&updated)).into_response(),
         "admin_routing_group_published",
         "publish_routing_group",

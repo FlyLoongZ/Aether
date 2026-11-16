@@ -2,26 +2,26 @@ use std::collections::BTreeMap;
 
 use aether_contracts::{StreamFrame, StreamFramePayload};
 use aether_provider_transport::client_response_headers::remove_header_case_insensitive;
-use axum::http::StatusCode;
 use base64::Engine as _;
 use futures_util::StreamExt;
+use http::StatusCode;
 use serde_json::{Map, Value};
 use tokio_util::codec::{FramedRead, LinesCodec};
 use tracing::warn;
 
-use crate::execution_runtime::ndjson::decode_stream_frame_ndjson;
-use crate::execution_runtime::submission::{has_nested_error, strip_utf8_bom_and_ws};
-use crate::GatewayError;
+use super::ndjson::decode_stream_frame_ndjson;
+use super::submission::{has_nested_error, strip_utf8_bom_and_ws};
 use crate::{MAX_ERROR_BODY_BYTES, MAX_STREAM_PREFETCH_FRAMES};
+use aether_contracts::ContractError;
 
 #[derive(Debug)]
-pub(super) enum StreamPrefetchInspection {
+pub enum StreamPrefetchInspection {
     NeedMore,
     NonError,
     EmbeddedError(serde_json::Value),
 }
 
-pub(super) fn decode_stream_error_body(
+pub fn decode_stream_error_body(
     headers: &BTreeMap<String, String>,
     error_body: &[u8],
 ) -> (Option<serde_json::Value>, Option<String>) {
@@ -58,7 +58,7 @@ fn header_value_case_insensitive<'a>(
         .filter(|value| !value.is_empty())
 }
 
-pub(super) fn should_synthesize_non_success_stream_error_body(
+pub fn should_synthesize_non_success_stream_error_body(
     status_code: u16,
     error_body: &[u8],
 ) -> bool {
@@ -66,7 +66,7 @@ pub(super) fn should_synthesize_non_success_stream_error_body(
         && ((300..400).contains(&status_code) || error_body.is_empty())
 }
 
-pub(super) fn build_synthetic_non_success_stream_error_body(
+pub fn build_synthetic_non_success_stream_error_body(
     status_code: u16,
     headers: &BTreeMap<String, String>,
 ) -> Value {
@@ -94,7 +94,7 @@ pub(super) fn build_synthetic_non_success_stream_error_body(
     )]))
 }
 
-pub(super) fn synthetic_error_response_headers(
+pub fn synthetic_error_response_headers(
     mut headers: BTreeMap<String, String>,
 ) -> BTreeMap<String, String> {
     remove_header_case_insensitive(&mut headers, "content-encoding");
@@ -113,11 +113,11 @@ fn client_error_status_code_for_upstream_status(status_code: u16) -> u16 {
     }
 }
 
-pub(super) fn stream_client_error_status_code_for_upstream_status(status_code: u16) -> u16 {
+pub fn stream_client_error_status_code_for_upstream_status(status_code: u16) -> u16 {
     client_error_status_code_for_upstream_status(status_code)
 }
 
-pub(super) fn inspect_prefetched_stream_body(
+pub fn inspect_prefetched_stream_body(
     headers: &BTreeMap<String, String>,
     body: &[u8],
 ) -> StreamPrefetchInspection {
@@ -181,11 +181,11 @@ pub(super) fn inspect_prefetched_stream_body(
     }
 }
 
-fn append_error_frame_payload(
+pub fn append_error_frame_payload(
     body: &mut Vec<u8>,
     chunk_b64: Option<&str>,
     text: Option<&str>,
-) -> Result<bool, GatewayError> {
+) -> Result<bool, ContractError> {
     let remaining = MAX_ERROR_BODY_BYTES.saturating_sub(body.len());
     if remaining == 0 {
         return Ok(false);
@@ -211,7 +211,7 @@ fn append_error_frame_payload(
         }
         let chunk = base64::engine::general_purpose::STANDARD
             .decode(chunk_b64)
-            .map_err(|err| GatewayError::Internal(err.to_string()))?;
+            .map_err(|err| ContractError::Internal(err.to_string()))?;
         body.extend_from_slice(&chunk[..chunk.len().min(remaining)]);
     } else if let Some(text) = text {
         let text_bytes = text.as_bytes();
@@ -221,9 +221,9 @@ fn append_error_frame_payload(
     Ok(body.len() < MAX_ERROR_BODY_BYTES)
 }
 
-pub(super) async fn collect_error_body<R>(
+pub async fn collect_error_body<R>(
     lines: &mut FramedRead<R, LinesCodec>,
-) -> Result<Vec<u8>, GatewayError>
+) -> Result<Vec<u8>, ContractError>
 where
     R: tokio::io::AsyncRead + Unpin,
 {
@@ -252,18 +252,19 @@ where
     Ok(body)
 }
 
-pub(super) async fn read_next_frame<R>(
+pub async fn read_next_frame<R>(
     lines: &mut FramedRead<R, LinesCodec>,
-) -> Result<Option<StreamFrame>, GatewayError>
+) -> Result<Option<StreamFrame>, ContractError>
 where
     R: tokio::io::AsyncRead + Unpin,
 {
     while let Some(line) = lines.next().await {
-        let line = line.map_err(|err| GatewayError::Internal(err.to_string()))?;
+        let line = line.map_err(|err| ContractError::Internal(err.to_string()))?;
         if line.trim().is_empty() {
             continue;
         }
-        let frame = decode_stream_frame_ndjson(line.as_bytes())?;
+        let frame = decode_stream_frame_ndjson(line.as_bytes())
+            .map_err(|err| ContractError::Internal(err.to_string()))?;
         return Ok(Some(frame));
     }
     Ok(None)

@@ -8,6 +8,7 @@
 //! the referral calls go through [`crate::referrals`] because the app's wrappers
 //! were `data()` forwards.
 
+use aether_contracts::error_redaction::redact_error_debug;
 use aether_contracts::ContractError;
 use aether_system_config::{system_config_bool, system_config_string};
 use axum::body::Body;
@@ -412,7 +413,7 @@ where
     if let Err(err) = send_auth_email(state, smtp_config, email_message).await {
         tracing::warn!(
             event_name = "auth_verification_email_send_failed",
-            error = %state.redact_error_debug(&err),
+            error = %redact_error_debug(&err),
             "failed to send authentication verification email"
         );
         let _ = clear_auth_email_pending_code(state, &email).await;
@@ -770,7 +771,7 @@ where
             Err(err) => {
                 tracing::warn!(
                     event_name = "auth_email_registration_proof_consume_failed",
-                    error = %state.redact_error_debug(&err),
+                    error = %redact_error_debug(&err),
                     "failed to consume email registration proof"
                 );
                 return build_auth_error_response(
@@ -891,7 +892,7 @@ where
     if atomic_registration && invite_code.is_some() {
         if let Err(error) = settle_registration_referral_reward(state, &user.id).await {
             tracing::warn!(event_name = "registration_referral_settlement_deferred", user_id = %user.id,
-                error = %state.redact_error_debug(&error), "registration referral reward will be recovered by maintenance");
+                error = %redact_error_debug(&error), "registration referral reward will be recovered by maintenance");
         }
     }
 
@@ -1044,7 +1045,7 @@ where
         Err(err) => {
             tracing::warn!(
                 event_name = "auth_email_verification_consume_failed",
-                error = %state.redact_error_debug(&err),
+                error = %redact_error_debug(&err),
                 "failed to consume email verification challenge"
             );
             false
@@ -1057,7 +1058,7 @@ where
             Err(err) => {
                 tracing::warn!(
                     event_name = "auth_registration_proof_store_failed",
-                    error = %state.redact_error_debug(&err),
+                    error = %redact_error_debug(&err),
                     "failed to store email registration proof"
                 );
                 true

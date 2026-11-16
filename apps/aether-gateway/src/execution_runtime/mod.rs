@@ -18,7 +18,6 @@ pub(crate) mod remote_compat;
 #[path = "response_header_rules_tests.rs"]
 mod response_header_rules_tests;
 pub(crate) mod stream;
-mod stream_pump;
 pub(crate) mod submission;
 pub(crate) mod sync;
 mod transport_failure;
@@ -72,7 +71,6 @@ pub(crate) use aether_gateway_upstream_transport::response_header_rules::{
 };
 #[cfg(test)]
 pub(crate) use aether_gateway_upstream_transport::DirectSyncExecutionRuntime;
-pub(crate) use aether_gateway_upstream_transport::DirectUpstreamStreamExecution;
 
 pub(crate) fn ai_attempt_retry_scope_from_failure_disposition(
     disposition: aether_dispatch_core::pure::FailureDisposition,
@@ -146,8 +144,10 @@ mod retry_scope_tests {
         assert!(!without_exhaustion_passthrough.preserve_upstream_error);
     }
 }
+pub(crate) use aether_gateway_upstream_transport::stream_pump::build_direct_execution_frame_stream;
+#[cfg(test)]
+pub(crate) use aether_gateway_upstream_transport::DirectUpstreamStreamExecution;
 pub(crate) use stream::execute_execution_runtime_stream_with_retry_scope;
-pub(crate) use stream_pump::build_direct_execution_frame_stream;
 pub(crate) use sync::execute_execution_runtime_sync_with_retry_scope;
 pub(crate) use transport_failure::{
     build_transport_error_stop_response, client_message_for_error_type,

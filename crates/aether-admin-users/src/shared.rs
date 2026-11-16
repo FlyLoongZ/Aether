@@ -4,6 +4,7 @@ use aether_contracts::handler_values::{
 };
 use aether_contracts::rfc3339_utc_opt;
 use aether_gateway_control::management_token_permissions::management_token_principal_has_permission;
+use aether_gateway_handler_support::admin_audit::attach_admin_audit_response;
 use axum::{
     body::Body,
     http,
@@ -182,7 +183,7 @@ pub(crate) fn management_token_may_adjust_admin_wallet_balance(
 }
 
 pub fn build_admin_users_permission_denied_response<H: UsersHost + ?Sized>(
-    state: &AdminAppState<'_, H>,
+    _state: &AdminAppState<'_, H>,
     request_context: &AdminRequestContext<'_>,
 ) -> Response<Body> {
     let actor_id = request_context
@@ -190,7 +191,7 @@ pub fn build_admin_users_permission_denied_response<H: UsersHost + ?Sized>(
         .and_then(|decision| decision.admin_principal.as_ref())
         .and_then(|principal| principal.management_token_id.as_deref())
         .unwrap_or("unknown");
-    state.attach_admin_audit_response(
+    attach_admin_audit_response(
         (
             http::StatusCode::FORBIDDEN,
             Json(json!({
@@ -208,7 +209,7 @@ pub fn build_admin_users_permission_denied_response<H: UsersHost + ?Sized>(
 }
 
 pub fn build_admin_users_wallet_permission_denied_response<H: UsersHost + ?Sized>(
-    state: &AdminAppState<'_, H>,
+    _state: &AdminAppState<'_, H>,
     request_context: &AdminRequestContext<'_>,
 ) -> Response<Body> {
     let actor_id = request_context
@@ -216,7 +217,7 @@ pub fn build_admin_users_wallet_permission_denied_response<H: UsersHost + ?Sized
         .and_then(|decision| decision.admin_principal.as_ref())
         .and_then(|principal| principal.management_token_id.as_deref())
         .unwrap_or("unknown");
-    state.attach_admin_audit_response(
+    attach_admin_audit_response(
         (
             http::StatusCode::FORBIDDEN,
             Json(json!({

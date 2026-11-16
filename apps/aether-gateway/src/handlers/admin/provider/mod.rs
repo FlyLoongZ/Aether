@@ -1,77 +1,15 @@
 //! The provider admin family: a thin shim over `aether-admin-provider`.
 //!
-//! Wave 1 moved `shared/`, `crud/` and `models/` (~2,377 lines) into
-//! [`aether_admin_provider`]; wave 2 added `query/`, `summary/` and `pool/`
-//! (~6,800 lines); wave 3 added `pool_admin/` and `ops/` (~8,400 lines); wave 4a
-//! added `write/` and `strategy/` (~3,900 lines); wave 4b/4c added `oauth/` and
-//! `oauth_quota/` (~19.8k); wave 5 added `endpoint_keys/`, `endpoints_admin/` and
-//! `delete_task.rs` (2,892 lines). What is left here is the part that has to know
-//! about this process:
+//! `impl ProviderHost for AppState` is the single place that says this process is the
+//! provider host, with [`GatewayError::into_contract_error`] at every method so a
+//! `Client { status }` survives the boundary. The re-exports in the sibling shims keep
+//! every import site above its spelling.
 //!
-//! * `impl ProviderHost for AppState` — the single place that says "this process
-//!   is the provider host", with [`GatewayError::into_contract_error`] at every
-//!   method so a `Client { status }` survives the boundary;
-//! * the re-exports in `shared/`, `crud/`, `pool/`, `pool_admin/` and `ops/`, so
-//!   every import site above kept its spelling. The `models/`, `query/`,
-//!   `strategy/`, `write/` and `endpoints_admin/` shells are gone: their last
-//!   callers now name `aether_admin_provider` directly;
-//! * `delete_task.rs`, now a two-function shim plus the one test that needs
-//!   `AppState::new()`;
-//! * the family's one dispatcher, re-exported from
-//!   `aether_admin_provider::request::routes` since wave 6 moved it there.
-//!
-//! Wave 6 moved the last piece — `handlers/admin/request/provider/**` and
-//! `provider/routes.rs` — into [`aether_admin_provider::request`]. Four groups of
-//! `AppState` methods stayed in the app anyway, because nine modules wave 6 may
-//! not edit name them; `request/provider/mod.rs` lists them by caller and
-//! `request/provider/transport.rs` is one of the two files left standing.
-//!
-//! The one temporary method wave 4a left — `rotate_codex_credential_generation`,
-//! whose body is `oauth_quota::provisioning::rotate_codex_credential_generation` —
-//! calls the crate function directly; it stays on the trait because the crate's
-//! `write/keys/{create,update}.rs` name it as a host capability.
-//!
-//! Wave 3 left two things behind on purpose, and both are visible below:
-//!
-//! * the four pool batch *bodies* (`build_admin_pool_batch_{import,action,update}_response`
-//!   and `build_admin_pool_cleanup_banned_keys_response`), whose bodies are now
-//!   `aether_admin_provider::request::tasks` and whose callers are
-//!   `pool_admin::batch_routes` (wave 3 code, not editable by wave 6);
-//! * the two Provider Ops credential-migration tests in
-//!   [`ops`](self::ops), which need `AppState::new()` and the testkit's in-memory
-//!   provider-catalog repository.
-//!
-//! # The shape of the boundary
-//!
-//! The crate's handlers take `&AdminAppState<'_, H>` with `H: ProviderHost`, and
-//! `AdminAppState` derefs to `H`, so `state.<trait method>()` resolves through
-//! the deref. The app pins `H = AppState` through `admin_api::AdminAppState`, so
-//! the non-editable call sites in `handlers/admin/routes.rs` keep compiling
-//! unchanged: the crate returns [`ContractError`] and the app has
-//! `impl From<ContractError> for GatewayError`, so their `?` converts once.
-//!
-//! Most methods below are a delegation to an existing inherent `AppState` method.
-//! The exceptions are the ones whose body lives in this file because it is
-//! process-specific: `execute_provider_oauth_http_request` (the app's
-//! `GatewayOAuthHttpExecutor`), `provider_oauth_token_url` (the `#[cfg(test)]`
-//! override table), `record_provider_oauth_ephemeral_for_tests` (the same gate),
-//! `attach_admin_audit_response`, `get/put/submit_provider_delete_task`,
-//! `provider_ops_secret_key_ring`, `local_instance_id`, `redact_error_debug` and
-//! the two `reconcile_*` pass-throughs.
-//!
-//! The fully-qualified `AppState::x(self, …)` form is deliberate: `AppState` has
-//! inherent methods with several of these names, and the fully-qualified form
-//! cannot be mistaken for the trait's.
-//!
-//! Wave 4b appended 15 more methods at the end of the block: the provider-OAuth
-//! dispatch surface (`oauth/`), which needs the `#[cfg(test)]` token-URL override
-//! table, the process's OAuth executor, the two ephemeral OAuth stores, the batch
-//! workers' task payloads, the three Kiro IDC device calls, the operation proxy,
-//! and the process name plus the log redactor.
-//!
-//! Wave 6 appended six: the four key-state writes and the batch write the request
-//! side owns, the plural model fetch, and the test echo. See the crate's `host`
-//! module for why each of them cannot be a `data()` call.
+//! The crate's handlers take `&AdminAppState<'_, H>` with `H: ProviderHost`, and the
+//! app pins `H = AppState` through `admin_api::AdminAppState`, so the call sites in
+//! `handlers/admin/routes.rs` keep compiling: the crate returns [`ContractError`] and
+//! `impl From<ContractError> for GatewayError` converts their `?` once. One holdover
+//! remains: the four pool batch bodies, because `pool_admin::batch_routes` calls them.
 
 pub(crate) mod oauth;
 pub(crate) mod ops;
@@ -80,7 +18,8 @@ pub(crate) mod pool_admin;
 pub(crate) mod shared;
 
 pub(crate) mod crud;
-// One `impl ProviderHost for AppState` per provider wave; see the files.
+// One `impl ProviderHost for AppState` block here; further blocks live in the
+// submodules.
 pub(crate) mod delete_task;
 
 pub(super) use aether_admin_provider::request::routes::maybe_build_local_admin_provider_response;
@@ -144,28 +83,10 @@ use aether_admin_provider::write::provider::{
     reconcile_admin_fixed_provider_template_endpoints_after_update,
 };
 
-/// `AppState` is the provider host.
-///
-/// Errors are narrowed once, here, with [`GatewayError::into_contract_error`], so
-/// a `Client { status }` the app produced never comes back as a `500`. The four
-/// methods that reach a *free* function rather than an inherent method do so
-/// because that is where the body lives:
-///
-/// * the two `reconcile_*` (wave 4a) call the crate's `write::provider`, so there
-///   is nothing left to narrow — their `impl` bodies are bare `.await`s;
-/// * `submit_provider_delete_task` (wave 1) and
-///   `rotate_codex_credential_generation` (wave 4a, temporary) call into
-///   `task_runtime` and `oauth::provisioning` respectively.
-///
-/// Since wave 6 several methods with a `crate::`-rooted body are *forwarders into
-/// this crate* rather than into an inherent `AppState` method:
-/// `aether_admin_provider::request::{catalog,builders,tasks,oauth}` owns the body,
-/// and the method is still on the trait only because a directory wave 6 may not
-/// edit names it. Those bodies deliberately do **not** go through the app's
-/// `impl`, so a host method here is the only copy.
-///
-/// Every one of them takes this process's `AdminAppState<'_>`, which is what the
-/// crate's generic `H` parameter collapses to.
+/// `AppState` is the provider host. Errors are narrowed once, here, with
+/// [`GatewayError::into_contract_error`], so a `Client { status }` the app produced never
+/// comes back as a `500`. Several methods instead forward into
+/// `aether_admin_provider::request::{catalog,builders,tasks,oauth}`, where the body lives.
 impl ProviderHost for AppState {
     // --- catalog reads and writes that are not data-lane calls -------------
 
@@ -352,14 +273,12 @@ impl ProviderHost for AppState {
         }
     }
 
-    // --- provider views and writes owned by later waves --------------------
+    // --- provider views and writes with bodies in the crate ----------------
 
     fn build_admin_provider_mapping_preview_payload<'a>(
         &'a self,
         provider_id: &'a str,
     ) -> impl Future<Output = Option<Value>> + Send + 'a {
-        // Wave 5 moved the body; wave 6 deleted the one-line `AppState` forward
-        // that used to sit in `request/provider/builders.rs`.
         async move {
             aether_admin_provider::delete_task::build_admin_provider_mapping_preview_payload(
                 &AdminAppState::new(self),
@@ -402,8 +321,7 @@ impl ProviderHost for AppState {
         &'a self,
         provider: &'a StoredProviderCatalogProvider,
     ) -> impl Future<Output = Result<(), ContractError>> + Send + 'a {
-        // Wave 4a moved the body into the crate, so there is nothing left to
-        // narrow here: the call already returns `ContractError`.
+        // Nothing to narrow: the call already returns `ContractError`.
         async move {
             reconcile_admin_fixed_provider_template_endpoints(&AdminAppState::new(self), provider)
                 .await
@@ -425,7 +343,7 @@ impl ProviderHost for AppState {
         }
     }
 
-    // --- wave 4a: the two endpoint writes, and one temporary capability ----
+    // --- the two endpoint writes, and one temporary capability ------------
 
     fn create_provider_catalog_endpoint<'a>(
         &'a self,
@@ -718,26 +636,7 @@ impl ProviderHost for AppState {
         }
     }
 
-    // --- audit attach ------------------------------------------------------
-
-    fn attach_admin_audit_response(
-        &self,
-        response: Response<Body>,
-        event_name: &'static str,
-        action: &'static str,
-        target_type: &'static str,
-        target_id: &str,
-    ) -> Response<Body> {
-        crate::handlers::shared::attach_admin_audit_response(
-            response,
-            event_name,
-            action,
-            target_type,
-            target_id,
-        )
-    }
-
-    // --- wave 3: catalogue rows whose reads decrypt, and one write ---------
+    // --- catalogue rows whose reads decrypt, and one write -----------------
 
     fn list_provider_catalog_key_page<'a>(
         &'a self,
@@ -789,15 +688,15 @@ impl ProviderHost for AppState {
         self
     }
 
-    // --- wave 3: the pool batch mutations whose bodies are wave 5's --------
+    // --- the pool batch mutations, whose bodies live in the crate ---------
 
     fn build_admin_pool_batch_import_response<'a>(
         &'a self,
         provider_id: &'a str,
         payload: AdminPoolBatchImportRequest,
     ) -> impl Future<Output = Result<Response<Body>, ContractError>> + Send + 'a {
-        // The body is `aether_admin_provider::request::tasks` since wave 6; the
-        // method stays because `pool_admin::batch_routes` names it.
+        // The method stays because `pool_admin::batch_routes` names it; the body
+        // is `aether_admin_provider::request::tasks`.
         async move {
             aether_admin_provider::request::tasks::build_admin_pool_batch_import_response(
                 &AdminAppState::new(self),
@@ -852,23 +751,14 @@ impl ProviderHost for AppState {
     }
 
     // ---------------------------------------------------------------------
-    // Wave 4b: the provider-OAuth dispatch surface
+    // The provider-OAuth dispatch surface
     //
-    // The OAuth flows themselves — the `#[cfg(test)]` URL override table, the
-    // process's OAuth executor, the two ephemeral stores, the batch workers' task
-    // payloads, the three Kiro IDC device calls, the operation proxy, the
-    // post-write account refresh, and the two process-wide one-liners. The 20
-    // catalogue/refresh-cache capabilities `oauth_quota` also needs live in
-    // `oauth_quota_host.rs`'s staging file and merge into this same block; the
-    // two sets are disjoint.
+    // The `#[cfg(test)]` URL override table, the process's OAuth executor, the two
+    // ephemeral stores, the batch workers' task payloads and the operation proxy.
     //
-    // Four methods answer `Err(Response<Body>)` rather than a `ContractError`
-    // (the device-session store and the three Kiro OIDC calls): the status was
-    // already decided between `400`, `503` and `409` and the `{"detail": …}` body
-    // already built, and re-deriving it here would be a second opinion about what
-    // the console shows. Since wave 6 the *body* of those four is
-    // `aether_admin_provider::request::oauth` and it returns the rendered response
-    // directly, so there is no `ApiError` conversion left anywhere in this file.
+    // Four methods answer `Err(Response<Body>)` rather than a `ContractError`: the
+    // status and the `{"detail": …}` body are already decided, and re-deriving them
+    // here would be a second opinion about what the console shows.
     // ---------------------------------------------------------------------
 
     fn provider_oauth_token_url(&self, provider_type: &str, default_token_url: &str) -> String {
@@ -889,9 +779,8 @@ impl ProviderHost for AppState {
         body_bytes: Option<Vec<u8>>,
         proxy: Option<ProxySnapshot>,
     ) -> impl Future<Output = Result<ProviderOAuthHttpResponse, String>> + Send + 'a {
-        // The body moved here from `handlers/admin/request/provider/oauth.rs` in
-        // wave 6: it builds this process's `GatewayOAuthHttpExecutor`, which a
-        // crate cannot name. Everything else about it is the transport's.
+        // The body builds this process's `GatewayOAuthHttpExecutor`, which a
+        // crate cannot name; everything else about it is the transport's.
         async move {
             let network = aether_oauth::network::OAuthNetworkContext::provider_operation(proxy);
             let request = aether_oauth::network::OAuthHttpRequest {
@@ -937,9 +826,8 @@ impl ProviderHost for AppState {
         initiated_by_session_id: Option<&'a str>,
         initiated_by_management_token_id: Option<&'a str>,
     ) -> impl Future<Output = Result<String, ContractError>> + Send + 'a {
-        // The body (nonce generation, validation, the sealed envelope and the TTL
-        // write) is `aether_admin_provider::request::oauth` since wave 6. The
-        // method stays because `oauth::dispatch` names it as a host capability.
+        // The method stays because `oauth::dispatch` names it as a host
+        // capability; the body is `aether_admin_provider::request::oauth`.
         async move {
             aether_admin_provider::request::oauth::save_provider_oauth_state(
                 &AdminAppState::new(self),
@@ -1127,14 +1015,7 @@ impl ProviderHost for AppState {
     fn local_instance_id(&self) -> &str {
         AppState::local_instance_id(self)
     }
-
-    fn redact_error_debug(&self, error: &dyn std::fmt::Debug) -> String {
-        // The app's redactor takes `Display`, so the `Debug` rendering is
-        // formatted first — the same shape `AdminSystemHost` uses.
-        crate::error::redact_error_detail(&format!("{error:?}"))
-    }
-
-    // --- wave 4c: OAuth quota and provisioning -----------------------------
+    // --- OAuth quota and provisioning --------------------------------------
     // ---------------------------------------------------------------------
     // 1. The transport snapshot a credential fence is read from
     // ---------------------------------------------------------------------
@@ -1191,10 +1072,9 @@ impl ProviderHost for AppState {
             AppState::capture_provider_transport_credential_fence(self, transport)
                 .await
                 .map(|fence| {
-                    // The two types are the same two fields; the app's is
-                    // `pub(crate)` in a module this wave may not edit, so the
-                    // crate names its own mirror and this is the only place both
-                    // are visible.
+                    // The two types are the same two fields. The app's is
+                    // `pub(crate)`, so the crate names its own mirror and converts
+                    // here, the only place both are visible.
                     fence.map(|fence| ProviderOAuthCredentialFence {
                         encrypted_auth_config: fence.encrypted_auth_config,
                         credential: fence.credential,
@@ -1364,10 +1244,9 @@ impl ProviderHost for AppState {
         expected_encrypted_auth_config: &'a str,
     ) -> impl Future<Output = Result<Option<StoredProviderCatalogKey>, ContractError>> + Send + 'a
     {
-        // The body — the four-attempt health CAS with the credential fence — is
-        // `aether_admin_provider::request::catalog` since wave 6. The method stays
-        // because `oauth_quota::provisioning` and `oauth::dispatch::complete` name
-        // it.
+        // The method stays because `oauth_quota::provisioning` and
+        // `oauth::dispatch::complete` name it; the body is
+        // `aether_admin_provider::request::catalog`.
         async move {
             aether_admin_provider::request::catalog::reset_provider_catalog_key_recovery_state_fenced(
                 &AdminAppState::new(self),
@@ -1402,16 +1281,13 @@ impl ProviderHost for AppState {
         >,
     > + Send
            + 'a {
-        // Which provider families serialize their account writes, and how the
-        // lock key is derived from the credential identity, is
-        // `oauth::duplicates`'s — two copies of that derivation would let two
-        // processes take two different locks for the same account, which is the
-        // one failure the lock exists to prevent.
+        // Which provider families serialize their account writes, and how the lock
+        // key is derived from the credential identity, is `oauth::duplicates`'s: two
+        // copies of that derivation would let two processes take two different locks
+        // for the same account, which is the one failure the lock exists to prevent.
         //
-        // The error type crosses as-is rather than as a `ContractError`: it
-        // carries the `detail` sentence and status the OAuth routes render, and
-        // re-classifying it here would be a second opinion about a lock
-        // contention.
+        // The error type crosses as-is rather than as a `ContractError`: it carries
+        // the `detail` sentence and status the OAuth routes render.
         async move {
             aether_admin_provider::oauth::duplicates::acquire_provider_oauth_account_locks(
                 &AdminAppState::new(self),
@@ -1431,10 +1307,8 @@ impl ProviderHost for AppState {
         exclude_key_id: Option<&'a str>,
     ) -> impl Future<Output = Result<Option<StoredProviderCatalogKey>, String>> + Send + 'a {
         // `Err` is the user-facing detail the OAuth routes render, so it crosses
-        // verbatim. The call goes to the crate's own copy rather than to the
-        // app's inherent forwarder: `oauth/duplicates.rs` moved in this wave, and
-        // the inherent forwarder's `crate::admin_api` re-export is the parallel
-        // half's to re-point.
+        // verbatim. The call goes to the crate's own copy rather than to the app's
+        // inherent forwarder.
         async move {
             aether_admin_provider::oauth::duplicates::find_duplicate_provider_oauth_key(
                 &AdminAppState::new(self),
@@ -1469,13 +1343,10 @@ impl ProviderHost for AppState {
     }
 
     // ---------------------------------------------------------------------
-    // 5. Wave 5: the endpoint keys, the endpoints, and the delete task
+    // The endpoint keys, the endpoints, and the delete task
     //
-    // Seven permanent capabilities and four temporary ones. The permanent ones are
-    // every method whose body is "read and open an envelope" or "write and then
-    // drop a cache"; the temporary ones have their bodies in
-    // `handlers/admin/request/provider/{catalog,builders}.rs` and
-    // `model_fetch/runtime.rs`, which wave 6 moves.
+    // The permanent capabilities are every method whose body is "read and open an
+    // envelope" or "write and then drop a cache".
     // ---------------------------------------------------------------------
 
     fn read_provider_catalog_endpoints_by_ids<'a>(
@@ -1567,8 +1438,7 @@ impl ProviderHost for AppState {
         &'a self,
     ) -> impl Future<Output = Option<Value>> + Send + 'a {
         // The body is `handlers/public/system_modules_helpers/keys_grouped.rs`, which
-        // the public catalogue renders too. Wave 6 deleted the one-line `AppState`
-        // forward that used to sit in `request/provider/builders.rs`.
+        // the public catalogue renders too.
         async move {
             crate::handlers::public::system_modules_helpers::build_admin_keys_grouped_by_format_payload(
                 self,
@@ -1584,9 +1454,8 @@ impl ProviderHost for AppState {
         updated_at: Option<DateTime<Utc>>,
     ) -> impl Future<Output = Result<Option<StoredProviderCatalogKey>, ContractError>> + Send + 'a
     {
-        // The body is `aether_admin_provider::request::catalog` since wave 6 (the
-        // CAS retry loop over the key's adaptive state). The method stays because
-        // `endpoint_keys::mutations::update` and the app's import path name it.
+        // The body is `aether_admin_provider::request::catalog`. The method stays
+        // because `endpoint_keys::mutations::update` and the app's import path name it.
         async move {
             aether_admin_provider::request::catalog::set_provider_catalog_key_learned_rpm_limit(
                 &AdminAppState::new(self),
@@ -1617,9 +1486,8 @@ impl ProviderHost for AppState {
         provider: &'a StoredProviderCatalogProvider,
         payload: AdminProviderEndpointCreateRequest,
     ) -> impl Future<Output = Result<StoredProviderCatalogEndpoint, String>> + Send + 'a {
-        // The body is `aether_admin_provider::request::builders` since wave 6. `Err`
-        // is the user-facing `400` detail, so it crosses verbatim. The method stays
-        // because `endpoints_admin::create` names it.
+        // `Err` is the user-facing `400` detail, so it crosses verbatim. The method
+        // stays because `endpoints_admin::create` names it.
         async move {
             aether_admin_provider::request::builders::build_admin_create_provider_endpoint_record(
                 &AdminAppState::new(self),
@@ -1649,12 +1517,10 @@ impl ProviderHost for AppState {
     }
 
     // ---------------------------------------------------------------------
-    // Wave 6: the request side's key-state writes
+    // The request side's key-state writes
     //
-    // Four capabilities, the plural model fetch and one `cfg(test)` echo. Every
-    // one is a data write the caller cannot finish on its own — a cache drop, a
-    // pool-score prune, or a per-record snapshot comparison — which is why they
-    // are here rather than `state.data()`. See the crate's `host` module.
+    // Each is a data write the caller cannot finish on its own: a cache drop, a
+    // pool-score prune, or a per-record snapshot comparison.
     // ---------------------------------------------------------------------
 
     fn compare_and_update_provider_catalog_key_adaptive_state<'a>(
@@ -1745,9 +1611,8 @@ impl ProviderHost for AppState {
 
 /// The request headers one OAuth operation runs with.
 ///
-/// `EXECUTION_REQUEST_FOLLOW_REDIRECTS_HEADER` is set unconditionally: a token
-/// endpoint may answer `302` to a regional host, and the executor must follow it
-/// rather than report the redirect as the token.
+/// `EXECUTION_REQUEST_FOLLOW_REDIRECTS_HEADER` is set unconditionally, because a token
+/// endpoint may answer `302` to a regional host and the executor must follow it.
 fn admin_provider_oauth_execution_headers(
     headers: &axum::http::HeaderMap,
 ) -> BTreeMap<String, String> {

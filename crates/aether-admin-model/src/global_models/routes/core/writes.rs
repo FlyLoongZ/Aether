@@ -1,15 +1,14 @@
 //! The five global-model writes: create, update, delete, batch-delete, assign.
 //!
-//! Ported from `handlers/admin/model/global_models/routes/core/writes.rs`. Each
-//! route follows the same three steps — refuse with `503` when the data layer is
-//! absent, refuse with `404` when the path/id does not resolve, then write — and
-//! every successful write is audit-tagged through
+//! Each route refuses with `503` when the data layer is absent, refuses with `404`
+//! when the path or id does not resolve, then writes, and every successful write is
+//! audit-tagged through
 //! [`ModelHost::attach_admin_audit_response`](crate::host::ModelHost::attach_admin_audit_response)
 //! so the middleware can record it after the response is built.
 //!
-//! The batch routes are deliberately per-item: a batch of 100 ids where one is
-//! missing answers `200` with `{"success_count": 99, "failed": [{"id": …, "error": "not found"}]}`,
-//! which is what the console renders as a partial success.
+//! The batch routes are deliberately per-item: one missing id does not fail the
+//! batch, which answers `200` with a `success_count` and a `failed` list that the
+//! console renders as a partial success.
 
 use super::shared::{
     bad_request_response, current_datetime, global_model_missing_response,
@@ -33,6 +32,7 @@ use crate::write::{
 };
 use aether_admin_api::{AdminAppState, AdminRequestContext};
 use aether_contracts::ContractError;
+use aether_gateway_handler_support::admin_audit::attach_admin_audit_response;
 use axum::{
     body::{Body, Bytes},
     http,
@@ -155,7 +155,7 @@ where
     };
 
     Ok(match state.create_admin_global_model(&record).await? {
-        Some(created) => state.attach_admin_audit_response(
+        Some(created) => attach_admin_audit_response(
             (
                 http::StatusCode::CREATED,
                 Json(build_admin_global_model_response(
@@ -215,7 +215,7 @@ where
     };
 
     Ok(match state.update_admin_global_model(&record).await? {
-        Some(updated) => state.attach_admin_audit_response(
+        Some(updated) => attach_admin_audit_response(
             Json(build_admin_global_model_response(
                 &updated,
                 current_datetime(),
@@ -251,7 +251,7 @@ where
     if !state.delete_admin_global_model(&existing.id).await? {
         return Ok(global_model_not_found_response(&existing.id));
     }
-    Ok(state.attach_admin_audit_response(
+    Ok(attach_admin_audit_response(
         http::StatusCode::NO_CONTENT.into_response(),
         "admin_global_model_deleted",
         "delete_global_model",
@@ -302,7 +302,7 @@ where
         }
     }
 
-    Ok(state.attach_admin_audit_response(
+    Ok(attach_admin_audit_response(
         Json(json!({
             "success_count": success_count,
             "failed": failed,
@@ -349,7 +349,7 @@ where
         Err(detail) => return Ok(bad_request_response(detail)),
     };
 
-    Ok(state.attach_admin_audit_response(
+    Ok(attach_admin_audit_response(
         Json(payload).into_response(),
         "admin_global_model_assigned_to_providers",
         "assign_global_model_to_providers",

@@ -10,6 +10,7 @@ use aether_admin_api::{AdminAppState, AdminRequestContext};
 use aether_admin_observability::host::data_layer_error;
 use aether_contracts::ContractError;
 use aether_data_contracts::repository::auth_modules::CompareAndSwapLdapConfigResult;
+use aether_gateway_handler_support::admin_audit::attach_admin_audit_response;
 use axum::{
     body::{Body, Bytes},
     http,
@@ -40,7 +41,7 @@ pub(super) async fn maybe_build_local_admin_ldap_response<H: AuthHost + ?Sized>(
                 .get_ldap_module_config()
                 .await
                 .map_err(data_layer_error)?;
-            return Ok(Some(state.attach_admin_audit_response(
+            return Ok(Some(attach_admin_audit_response(
                 Json(build_admin_ldap_config_payload(config.as_ref())).into_response(),
                 "admin_ldap_config_viewed",
                 "view_ldap_config",
@@ -116,7 +117,7 @@ pub(super) async fn maybe_build_local_admin_ldap_response<H: AuthHost + ?Sized>(
                     "message": "缺少必要字段: server_url, bind_dn, base_dn, bind_password",
                 }),
             };
-            return Ok(Some(state.attach_admin_audit_response(
+            return Ok(Some(attach_admin_audit_response(
                 Json(response).into_response(),
                 "admin_ldap_connection_tested",
                 "test_ldap_connection",

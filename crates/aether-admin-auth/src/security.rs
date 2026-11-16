@@ -7,6 +7,7 @@
 
 use aether_admin_api::{AdminAppState, AdminRequestContext};
 use aether_contracts::ContractError;
+use aether_gateway_handler_support::admin_audit::attach_admin_audit_response;
 use axum::{
     body::{Body, Bytes},
     http,
@@ -177,7 +178,7 @@ async fn build_admin_security_blacklist_add_response<H: AuthHost + ?Sized>(
             .into_response());
     }
 
-    Ok(state.attach_admin_audit_response(
+    Ok(attach_admin_audit_response(
         Json(json!({
             "success": true,
             "message": format!("IP {} 已加入黑名单", payload.ip_address.trim()),
@@ -206,7 +207,7 @@ async fn build_admin_security_blacklist_remove_response<H: AuthHost + ?Sized>(
         )));
     }
 
-    Ok(state.attach_admin_audit_response(
+    Ok(attach_admin_audit_response(
         Json(json!({
             "success": true,
             "message": format!("IP {ip_address} 已从黑名单移除"),
@@ -230,7 +231,7 @@ async fn build_admin_security_blacklist_stats_response<H: AuthHost + ?Sized>(
     if let Some(error) = error {
         payload["error"] = json!(error);
     }
-    Ok(state.attach_admin_audit_response(
+    Ok(attach_admin_audit_response(
         Json(payload).into_response(),
         "admin_security_blacklist_stats_viewed",
         "view_security_blacklist_stats",
@@ -244,7 +245,7 @@ async fn build_admin_security_blacklist_list_response<H: AuthHost + ?Sized>(
 ) -> Result<Response<Body>, ContractError> {
     let entries = state.list_admin_security_blacklist().await?;
     let total = entries.len();
-    Ok(state.attach_admin_audit_response(
+    Ok(attach_admin_audit_response(
         Json(json!({ "items": entries, "total": total })).into_response(),
         "admin_security_blacklist_viewed",
         "view_security_blacklist",
@@ -279,7 +280,7 @@ async fn build_admin_security_whitelist_add_response<H: AuthHost + ?Sized>(
         ));
     }
 
-    Ok(state.attach_admin_audit_response(
+    Ok(attach_admin_audit_response(
         Json(json!({
             "success": true,
             "message": format!("IP {ip_address} 已加入白名单"),
@@ -306,7 +307,7 @@ async fn build_admin_security_whitelist_remove_response<H: AuthHost + ?Sized>(
         )));
     }
 
-    Ok(state.attach_admin_audit_response(
+    Ok(attach_admin_audit_response(
         Json(json!({
             "success": true,
             "message": format!("IP {ip_address} 已从白名单移除"),
@@ -324,7 +325,7 @@ async fn build_admin_security_whitelist_list_response<H: AuthHost + ?Sized>(
 ) -> Result<Response<Body>, ContractError> {
     let whitelist = state.list_admin_security_whitelist().await?;
     let total = whitelist.len();
-    Ok(state.attach_admin_audit_response(
+    Ok(attach_admin_audit_response(
         Json(json!({
             "whitelist": whitelist,
             "total": total,

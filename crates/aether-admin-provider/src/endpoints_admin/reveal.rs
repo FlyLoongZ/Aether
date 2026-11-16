@@ -13,6 +13,7 @@ use super::support::build_admin_endpoints_data_unavailable_response;
 use crate::host::ProviderHost;
 use aether_admin_api::{AdminAppState, AdminRequestContext};
 use aether_contracts::ContractError;
+use aether_gateway_handler_support::admin_audit::attach_admin_audit_response;
 use aether_gateway_handler_support::admin_proxy::mark_sensitive_admin_response_no_store;
 use axum::{
     body::Body,
@@ -70,7 +71,7 @@ pub(super) async fn maybe_handle<H: ProviderHost + ?Sized>(
         "response_header_rules": endpoint.config.as_ref().and_then(|config| config.get("response_header_rules")).and_then(|value| value.as_array()).cloned().unwrap_or_default(),
     });
     Ok(Some(mark_sensitive_admin_response_no_store(
-        state.attach_admin_audit_response(
+        attach_admin_audit_response(
             Json(payload).into_response(),
             "admin_endpoint_rules_revealed",
             "reveal_endpoint_rules",

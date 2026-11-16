@@ -1,3 +1,4 @@
+use aether_gateway_execution::stream::error_status::first_non_empty_error_text;
 use std::collections::BTreeMap;
 use std::io::Error as IoError;
 use std::sync::Arc;
@@ -1008,28 +1009,6 @@ fn provider_private_error_details(body_json: &Value) -> (Option<String>, Option<
         &["message", "detail", "reason", "status", "type", "code"],
     );
     (error_type, error_message)
-}
-
-fn first_non_empty_error_text(
-    error_object: Option<&serde_json::Map<String, Value>>,
-    body_object: Option<&serde_json::Map<String, Value>>,
-    keys: &[&str],
-) -> Option<String> {
-    for object in [error_object, body_object].into_iter().flatten() {
-        for key in keys {
-            let Some(value) = object.get(*key) else {
-                continue;
-            };
-            match value {
-                Value::String(text) if !text.trim().is_empty() => {
-                    return Some(text.trim().to_string());
-                }
-                Value::Number(number) => return Some(number.to_string()),
-                _ => {}
-            }
-        }
-    }
-    None
 }
 
 #[derive(Debug, Clone)]

@@ -12,6 +12,7 @@ use aether_admin_api::AdminAppState;
 use aether_admin_api::AdminRequestContext;
 use aether_contracts::rfc3339_utc;
 use aether_contracts::ContractError;
+use aether_gateway_handler_support::admin_audit::attach_admin_audit_response;
 use axum::{
     body::Body,
     response::{IntoResponse, Response},
@@ -108,7 +109,7 @@ pub(in super::super) async fn build_admin_wallet_adjust_response<H: BillingHost>
         "transaction": transaction_payload,
     }))
     .into_response();
-    Ok(state.attach_admin_audit_response(
+    Ok(attach_admin_audit_response(
         response,
         "admin_wallet_balance_adjusted",
         "adjust_wallet_balance",

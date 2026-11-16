@@ -1,26 +1,25 @@
 use aether_ai_serving::{
     ai_ranking_context, build_ai_rankable_candidate, run_ai_candidate_ranking,
-    AiCandidateRankingPort, AiRankableCandidateParts, AiRankingContextConfig,
-    AiRankingSchedulingMode,
+    AiCandidateRankingPort, AiRankableCandidateParts,
 };
 use aether_routing_core::ResolvedRoutingPolicy;
 use async_trait::async_trait;
 use tokio::sync::Mutex;
 
-use crate::ai_serving::{GatewayAuthApiKeySnapshot, PlannerAppState};
-use crate::clock::current_unix_ms;
-use crate::handlers::shared::provider_pool::admin_provider_pool_config_from_config_value;
-use aether_scheduler_core::{
-    matches_affinity_target, ClientSessionAffinity, SchedulerAffinityTarget,
-    SchedulerMinimalCandidateSelectionCandidate, SchedulerRankableCandidate,
-    SchedulerRankingContext, SchedulerRankingOutcome,
-};
-use aether_scheduler_core::{SchedulerOrderingConfig, SchedulerSchedulingMode};
-
 use super::candidate_affinity_cache::read_cached_scheduler_affinity_target;
-use super::candidate_resolution::{EligibleLocalExecutionCandidate, LocalExecutionCandidateKind};
+use super::candidate_resolution::EligibleLocalExecutionCandidate;
 use super::candidate_transport_ranking_facts::{
     resolve_cached_transport_ranking_facts, CandidateTransportRankingFactsCache,
+};
+use crate::ai_serving::{GatewayAuthApiKeySnapshot, PlannerAppState};
+use crate::handlers::shared::provider_pool::admin_provider_pool_config_from_config_value;
+pub(crate) use aether_ai_serving::candidate_eligibility::{
+    ai_ranking_context_config, routing_overlaid_candidate,
+};
+use aether_scheduler_core::SchedulerOrderingConfig;
+use aether_scheduler_core::{
+    matches_affinity_target, ClientSessionAffinity, SchedulerAffinityTarget,
+    SchedulerRankableCandidate, SchedulerRankingContext, SchedulerRankingOutcome,
 };
 
 struct GatewayLocalCandidateRankingPort<'a> {
@@ -164,22 +163,6 @@ fn local_execution_candidate_uses_pool(eligible: &EligibleLocalExecutionCandidat
         .is_some()
 }
 
-fn ai_ranking_context_config(ordering_config: SchedulerOrderingConfig) -> AiRankingContextConfig {
-    AiRankingContextConfig {
-        priority_mode: ordering_config.priority_mode,
-        scheduling_mode: ai_ranking_scheduling_mode(ordering_config.scheduling_mode),
-        load_balance_seed: current_unix_ms(),
-    }
-}
-
-fn ai_ranking_scheduling_mode(mode: SchedulerSchedulingMode) -> AiRankingSchedulingMode {
-    match mode {
-        SchedulerSchedulingMode::FixedOrder => AiRankingSchedulingMode::FixedOrder,
-        SchedulerSchedulingMode::CacheAffinity => AiRankingSchedulingMode::CacheAffinity,
-        SchedulerSchedulingMode::LoadBalance => AiRankingSchedulingMode::LoadBalance,
-    }
-}
-
 /// Return the immutable scheduler snapshot carried by a resolved routing
 /// policy. A missing policy is a programming error in production request
 /// paths; unit tests may use the scheduler default for isolated ranking tests.
@@ -199,47 +182,6 @@ pub(crate) fn scheduler_ordering_config_for_routing_policy(
             }
         }
     }
-}
-
-fn routing_overlaid_candidate(
-    routing_policy: Option<&ResolvedRoutingPolicy>,
-    kind: LocalExecutionCandidateKind,
-    candidate: &SchedulerMinimalCandidateSelectionCandidate,
-) -> SchedulerMinimalCandidateSelectionCandidate {
-    let Some(policy) = routing_policy else {
-        return candidate.clone();
-    };
-    let mut overlaid = candidate.clone();
-    overlaid.provider_priority = policy
-        .ranking_overlay
-        .provider_priority(candidate.provider_id.as_str(), candidate.provider_priority);
-    let overlaid_key_priority = match kind {
-        LocalExecutionCandidateKind::SingleKey => policy
-            .ranking_overlay
-            .key_priority_override_matching_format(candidate.key_id.as_str(), |format| {
-                crate::ai_serving::api_format_alias_matches(
-                    format,
-                    candidate.endpoint_api_format.as_str(),
-                )
-            })
-            .or_else(|| {
-                policy
-                    .ranking_overlay
-                    .key_priority_overrides
-                    .get(candidate.key_id.as_str())
-                    .copied()
-            }),
-        LocalExecutionCandidateKind::PoolGroup => policy
-            .ranking_overlay
-            .pool_priority_overrides
-            .get(candidate.provider_id.as_str())
-            .copied(),
-    };
-    if let Some(overlaid_key_priority) = overlaid_key_priority {
-        overlaid.key_internal_priority = overlaid_key_priority;
-        overlaid.key_global_priority_for_format = Some(overlaid_key_priority);
-    }
-    overlaid
 }
 
 #[cfg(test)]

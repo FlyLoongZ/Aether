@@ -7,6 +7,7 @@
 
 use aether_admin_api::AdminAppState;
 use aether_contracts::ContractError;
+use aether_gateway_handler_support::admin_audit::attach_admin_audit_response;
 use axum::{
     body::Body,
     response::{IntoResponse, Response},
@@ -44,7 +45,7 @@ pub(super) async fn handle_admin_provider_ops_read<H: ProviderHost + ?Sized>(
 
     let response = Json(payload).into_response();
     let response = if route_kind == "get_provider_config" {
-        state.attach_admin_audit_response(
+        attach_admin_audit_response(
             response,
             "admin_provider_ops_config_viewed",
             "view_provider_ops_config",
@@ -52,7 +53,7 @@ pub(super) async fn handle_admin_provider_ops_read<H: ProviderHost + ?Sized>(
             provider_id,
         )
     } else if route_kind == "get_provider_status" {
-        state.attach_admin_audit_response(
+        attach_admin_audit_response(
             response,
             "admin_provider_ops_status_viewed",
             "view_provider_ops_status",

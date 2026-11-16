@@ -24,6 +24,7 @@ use aether_contracts::ContractError;
 use aether_data_contracts::repository::oauth_providers::{
     UpsertOAuthProviderConfigOutcome, UpsertOAuthProviderConfigRecord,
 };
+use aether_gateway_handler_support::admin_audit::attach_admin_audit_response;
 use aether_gateway_handler_support::admin_proxy::build_proxy_error_response;
 use axum::{
     body::{Body, Bytes},
@@ -279,7 +280,7 @@ fn management_token_may_configure_frontend_callback(
 }
 
 fn oauth_frontend_callback_permission_denied_response<H: AuthHost + ?Sized>(
-    state: &AdminAppState<'_, H>,
+    _state: &AdminAppState<'_, H>,
     request_context: &AdminRequestContext<'_>,
 ) -> Response<Body> {
     let actor_id = request_context
@@ -287,7 +288,7 @@ fn oauth_frontend_callback_permission_denied_response<H: AuthHost + ?Sized>(
         .and_then(|decision| decision.admin_principal.as_ref())
         .and_then(|principal| principal.management_token_id.as_deref())
         .unwrap_or("unknown");
-    state.attach_admin_audit_response(
+    attach_admin_audit_response(
         (
             http::StatusCode::FORBIDDEN,
             Json(json!({
@@ -441,21 +442,19 @@ pub async fn maybe_build_local_admin_oauth_response<H: AuthHost + ?Sized>(
             .list_oauth_provider_configs()
             .await
             .map_err(data_layer_error)?;
-        return Ok(Some(
-            state.attach_admin_audit_response(
-                Json(
-                    providers
-                        .iter()
-                        .map(build_admin_oauth_provider_payload)
-                        .collect::<Vec<_>>(),
-                )
-                .into_response(),
-                "admin_oauth_provider_configs_viewed",
-                "list_oauth_provider_configs",
-                "oauth_provider",
-                "all",
-            ),
-        ));
+        return Ok(Some(attach_admin_audit_response(
+            Json(
+                providers
+                    .iter()
+                    .map(build_admin_oauth_provider_payload)
+                    .collect::<Vec<_>>(),
+            )
+            .into_response(),
+            "admin_oauth_provider_configs_viewed",
+            "list_oauth_provider_configs",
+            "oauth_provider",
+            "all",
+        )));
     }
 
     if decision.route_kind.as_deref() == Some("get_provider")
@@ -477,7 +476,7 @@ pub async fn maybe_build_local_admin_oauth_response<H: AuthHost + ?Sized>(
             .await
             .map_err(data_layer_error)?;
         return Ok(Some(match config {
-            Some(provider) => state.attach_admin_audit_response(
+            Some(provider) => attach_admin_audit_response(
                 Json(build_admin_oauth_provider_payload(&provider)).into_response(),
                 "admin_oauth_provider_config_viewed",
                 "view_oauth_provider_config",
@@ -726,7 +725,7 @@ pub async fn maybe_build_local_admin_oauth_response<H: AuthHost + ?Sized>(
             ));
         }
         let test_payload = build_admin_oauth_test_payload(state, &provider_type, &payload).await?;
-        return Ok(Some(state.attach_admin_audit_response(
+        return Ok(Some(attach_admin_audit_response(
             Json(test_payload).into_response(),
             "admin_oauth_provider_tested",
             "test_oauth_provider_config",

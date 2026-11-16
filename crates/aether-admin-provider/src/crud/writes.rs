@@ -13,6 +13,7 @@ use crate::shared::payloads::{AdminProviderCreateRequest, AdminProviderUpdatePat
 use aether_admin_api::AdminAppState;
 use aether_admin_api::AdminRequestContext;
 use aether_contracts::ContractError;
+use aether_gateway_handler_support::admin_audit::attach_admin_audit_response;
 use aether_provider_transport::provider_types::fixed_provider_template;
 use axum::{
     body::{Body, Bytes},
@@ -110,20 +111,18 @@ pub async fn maybe_build_local_admin_provider_writes_response<H: ProviderHost + 
                 .reconcile_admin_fixed_provider_template_endpoints(&created_provider)
                 .await?;
         }
-        return Ok(Some(
-            state.attach_admin_audit_response(
-                Json(json!({
-                    "id": created_provider.id,
-                    "name": created_provider.name,
-                    "message": "提供商创建成功",
-                }))
-                .into_response(),
-                "admin_provider_created",
-                "create_provider",
-                "provider",
-                &created_provider.id,
-            ),
-        ));
+        return Ok(Some(attach_admin_audit_response(
+            Json(json!({
+                "id": created_provider.id,
+                "name": created_provider.name,
+                "message": "提供商创建成功",
+            }))
+            .into_response(),
+            "admin_provider_created",
+            "create_provider",
+            "provider",
+            &created_provider.id,
+        )));
     }
 
     if route_kind == Some("update_provider")
@@ -204,7 +203,7 @@ pub async fn maybe_build_local_admin_provider_writes_response<H: ProviderHost + 
             )
             .await
             {
-                Ok(Some(payload)) => state.attach_admin_audit_response(
+                Ok(Some(payload)) => attach_admin_audit_response(
                     Json(payload).into_response(),
                     "admin_provider_updated",
                     "update_provider",

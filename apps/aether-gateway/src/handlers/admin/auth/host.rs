@@ -1,23 +1,14 @@
-//! `impl AuthHost for AppState`: the single place that says "this process is the
-//! auth host".
+//! `impl AuthHost for AppState`: the single place that says this process is the auth host.
 //!
-//! Every method delegates to an inherent `AppState` method — or to a leaf-crate
-//! function that takes `self` as one of its ports — and narrows the error to the
-//! cross-crate contract exactly once, with `GatewayError::into_contract_error`,
-//! which preserves `Client { status }`. Reach for `AppState::x(self, …)` rather
-//! than `self.x(…)` on purpose: the fully-qualified form keeps each delegation one
-//! readable line and stops a future inherent method from being mistaken for the
-//! trait's.
+//! Each method delegates to an inherent `AppState` method, or to a leaf-crate function
+//! that takes `self` as one of its ports, and narrows the error with
+//! `GatewayError::into_contract_error`, which preserves `Client { status }`. The
+//! fully-qualified form stops a future inherent method from being mistaken for the trait's.
 //!
-//! Two methods are not forwards at all:
-//!
-//! * `decrypt_or_migrate_ldap_bind_password` calls the `aether-system-config`
-//!   function whose bounds (`SystemConfigSource + SecretKeyRing +
-//!   LdapBindPasswordStore`) `AppState` already satisfies; it needs no adapter
-//!   because it already returns `ContractError`.
-//! * `mock_ldap_connection_test` is the answer to a `cfg(test)` fact about the
-//!   process — whether an in-process `mockldap://` endpoint exists — which is
-//!   invisible across the crate boundary, so it lives here.
+//! `decrypt_or_migrate_ldap_bind_password` calls the `aether-system-config` function whose
+//! bounds (`SystemConfigSource + SecretKeyRing + LdapBindPasswordStore`) `AppState` already
+//! satisfies. `mock_ldap_connection_test` answers a test fact about the process,
+//! whether an in-process `mockldap://` endpoint exists.
 
 use std::future::Future;
 
@@ -95,8 +86,9 @@ impl AuthHost for AppState {
     ) -> Option<(bool, String)> {
         // Unit and integration fixtures stand the endpoint up in-process, so the
         // probe must not dial. Kept here rather than in the crate because
-        // `cfg(test)` does not cross a crate boundary.
-        #[cfg(test)]
+        // `cfg(test)` does not cross a crate boundary; the `testkit` feature is
+        // the boundary-crossing equivalent and stays off in production builds.
+        #[cfg(any(test, feature = "testkit"))]
         if server_url.starts_with("mockldap://") {
             let succeeded = bind_password == "secret123";
             return Some((
@@ -194,16 +186,5 @@ impl AuthHost for AppState {
                 .await
                 .map_err(GatewayError::into_contract_error)
         }
-    }
-
-    // --- logging ---------------------------------------------------------
-
-    fn redact_error_debug(&self, error: &dyn std::fmt::Debug) -> String {
-        // `redact_error_str` is the redactor without the re-formatting step, which
-        // is what the app used to call: it was handed the error *value*, not the
-        // rendered text. Formatting here and redacting there reproduces that byte
-        // for byte — passing the rendered `String` to `redact_error_debug` instead
-        // would quote it a second time.
-        crate::error::redact_error_str(&format!("{error:?}"))
     }
 }

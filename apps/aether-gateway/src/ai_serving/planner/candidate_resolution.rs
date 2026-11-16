@@ -10,15 +10,11 @@ use std::convert::Infallible;
 use std::time::Instant;
 use tracing::warn;
 
-use aether_scheduler_core::{
-    ClientSessionAffinity, SchedulerMinimalCandidateSelectionCandidate, SchedulerRankingOutcome,
-};
+use aether_scheduler_core::{ClientSessionAffinity, SchedulerMinimalCandidateSelectionCandidate};
 
-use crate::ai_serving::transport::provider_types::provider_runtime_policy;
 use crate::ai_serving::{
     candidate_common_transport_skip_reason, candidate_transport_pair_skip_reason,
-    CandidateTransportPolicyFacts, GatewayAuthApiKeySnapshot, GatewayProviderTransportSnapshot,
-    PlannerAppState,
+    GatewayAuthApiKeySnapshot, GatewayProviderTransportSnapshot, PlannerAppState,
 };
 use crate::orchestration::LocalExecutionCandidateMetadata;
 use crate::stage_metrics::observe_gateway_stage_ms;
@@ -27,71 +23,14 @@ use super::candidate_ranking::{
     rank_eligible_local_execution_candidates, scheduler_ordering_config_for_routing_policy,
 };
 
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct EligibleLocalExecutionCandidate {
-    pub(crate) kind: LocalExecutionCandidateKind,
-    pub(crate) candidate: SchedulerMinimalCandidateSelectionCandidate,
-    pub(crate) transport: Arc<GatewayProviderTransportSnapshot>,
-    pub(crate) provider_api_format: String,
-    pub(crate) orchestration: LocalExecutionCandidateMetadata,
-    pub(crate) ranking: Option<SchedulerRankingOutcome>,
-}
+pub(crate) use aether_ai_serving::candidate_eligibility::{
+    candidate_auth_channel_skip_reason, candidate_transport_policy_facts,
+    pool_group_common_transport_skip_reason,
+};
 
-// Both candidate records only *borrow* their transport snapshot through an Arc
-// that ProviderTransportSnapshotCache owns and accounts for. Weighing it here
-// would charge the same snapshot once per candidate and per cached page, so the
-// weight below covers only what the record itself owns.
-impl aether_cache::CacheWeight for EligibleLocalExecutionCandidate {
-    fn cache_weight(&self) -> usize {
-        aether_cache::value_weight::<Self>(
-            self.candidate.cache_weight()
-                + self.provider_api_format.capacity()
-                + self.orchestration.cache_weight()
-                + self
-                    .ranking
-                    .as_ref()
-                    .map_or(0, |ranking| ranking.cache_weight()),
-        )
-    }
-}
-
-impl aether_cache::CacheWeight for SkippedLocalExecutionCandidate {
-    fn cache_weight(&self) -> usize {
-        aether_cache::value_weight::<Self>(
-            self.candidate.cache_weight()
-                + self
-                    .ranking
-                    .as_ref()
-                    .map_or(0, |ranking| ranking.cache_weight())
-                + self
-                    .extra_data
-                    .as_ref()
-                    .map_or(0, aether_cache::CacheWeight::cache_weight),
-        )
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub(crate) enum LocalExecutionCandidateKind {
-    #[default]
-    SingleKey,
-    PoolGroup,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct SkippedLocalExecutionCandidate {
-    pub(crate) candidate: SchedulerMinimalCandidateSelectionCandidate,
-    pub(crate) skip_reason: &'static str,
-    pub(crate) transport: Option<Arc<GatewayProviderTransportSnapshot>>,
-    pub(crate) ranking: Option<SchedulerRankingOutcome>,
-    pub(crate) extra_data: Option<serde_json::Value>,
-}
-
-impl SkippedLocalExecutionCandidate {
-    pub(crate) fn transport_ref(&self) -> Option<&GatewayProviderTransportSnapshot> {
-        self.transport.as_deref()
-    }
-}
+pub(crate) use aether_ai_serving::candidate_vocabulary::{
+    EligibleLocalExecutionCandidate, LocalExecutionCandidateKind, SkippedLocalExecutionCandidate,
+};
 
 struct GatewayLocalCandidateResolutionPort<'a> {
     state: PlannerAppState<'a>,
@@ -424,17 +363,6 @@ async fn resolve_and_rank_local_execution_candidates_with_pool_expansion(
     }
 }
 
-fn candidate_transport_policy_facts(
-    candidate: &SchedulerMinimalCandidateSelectionCandidate,
-) -> CandidateTransportPolicyFacts<'_> {
-    CandidateTransportPolicyFacts {
-        endpoint_api_format: candidate.endpoint_api_format.as_str(),
-        global_model_name: candidate.global_model_name.as_str(),
-        selected_provider_model_name: candidate.selected_provider_model_name.as_str(),
-        mapping_matched_model: candidate.mapping_matched_model.as_deref(),
-    }
-}
-
 fn provider_transport_uses_pool(transport: &GatewayProviderTransportSnapshot) -> bool {
     crate::handlers::shared::provider_pool::admin_provider_pool_config_from_config_value(
         transport.provider.config.as_ref(),
@@ -462,93 +390,6 @@ fn routing_policy_candidate_skip_reason(
         return Some("routing_profile_disallowed_key");
     }
     None
-}
-
-fn pool_group_common_transport_skip_reason(
-    candidate: &SchedulerMinimalCandidateSelectionCandidate,
-    transport: &GatewayProviderTransportSnapshot,
-) -> Option<&'static str> {
-    if !transport.provider.is_active {
-        return Some("provider_inactive");
-    }
-    if !transport.endpoint.is_active {
-        return Some("endpoint_inactive");
-    }
-    if !crate::ai_serving::api_format_alias_matches(
-        candidate.endpoint_api_format.as_str(),
-        transport.endpoint.api_format.trim(),
-    ) {
-        return Some("endpoint_api_format_changed");
-    }
-    None
-}
-
-pub(crate) fn candidate_auth_channel_skip_reason(
-    transport: &GatewayProviderTransportSnapshot,
-    request_auth_channel: Option<&str>,
-) -> Option<&'static str> {
-    let request_auth_channel = normalize_request_auth_channel(request_auth_channel?)?;
-    let upstream_auth_channel = resolve_transport_request_auth_channel(transport)?;
-    if request_auth_channel == upstream_auth_channel {
-        return None;
-    }
-    auth_channel_mismatch_is_explicitly_disabled_for_format(transport)
-        .then_some("auth_channel_mismatch")
-}
-
-pub(crate) use aether_ai_formats::planner_pure::normalize_request_auth_channel;
-
-fn resolve_transport_request_auth_channel(
-    transport: &GatewayProviderTransportSnapshot,
-) -> Option<&'static str> {
-    let auth_type = resolve_transport_auth_type_for_endpoint_format(transport);
-    let provider_policy = provider_runtime_policy(&transport.provider.provider_type);
-    match auth_type.as_str() {
-        "api_key" => Some("api_key"),
-        "bearer" => Some("bearer_like"),
-        "oauth" if provider_policy.oauth_is_bearer_like => Some("bearer_like"),
-        _ => None,
-    }
-}
-
-fn resolve_transport_auth_type_for_endpoint_format(
-    transport: &GatewayProviderTransportSnapshot,
-) -> String {
-    let default_auth_type = transport.key.auth_type.trim().to_ascii_lowercase();
-    let api_format = crate::ai_serving::normalize_api_format_alias(&transport.endpoint.api_format);
-    transport
-        .key
-        .auth_type_by_format
-        .as_ref()
-        .and_then(serde_json::Value::as_object)
-        .and_then(|overrides| {
-            overrides
-                .get(&api_format)
-                .or_else(|| overrides.get(transport.endpoint.api_format.trim()))
-        })
-        .and_then(serde_json::Value::as_str)
-        .map(str::trim)
-        .map(str::to_ascii_lowercase)
-        .filter(|value| matches!(value.as_str(), "api_key" | "bearer"))
-        .unwrap_or(default_auth_type)
-}
-
-fn auth_channel_mismatch_is_explicitly_disabled_for_format(
-    transport: &GatewayProviderTransportSnapshot,
-) -> bool {
-    let api_format = crate::ai_serving::normalize_api_format_alias(&transport.endpoint.api_format);
-    let Some(items) = transport
-        .key
-        .allow_auth_channel_mismatch_formats
-        .as_ref()
-        .and_then(serde_json::Value::as_array)
-    else {
-        return false;
-    };
-    !items
-        .iter()
-        .filter_map(serde_json::Value::as_str)
-        .any(|item| crate::ai_serving::normalize_api_format_alias(item) == api_format)
 }
 
 pub(crate) async fn read_candidate_transport_snapshot(

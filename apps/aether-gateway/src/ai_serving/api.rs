@@ -25,9 +25,8 @@ pub(crate) use crate::ai_serving::{
     AiExecutionDecision,
 };
 pub(crate) use crate::ai_serving::{
-    maybe_bridge_standard_sync_json_to_stream, maybe_build_stream_response_rewriter,
-    maybe_build_sync_finalize_outcome, maybe_compile_sync_finalize_response,
-    LocalCoreSyncFinalizeOutcome,
+    maybe_build_stream_response_rewriter, maybe_build_sync_finalize_outcome,
+    maybe_compile_sync_finalize_response, LocalCoreSyncFinalizeOutcome,
 };
 pub(crate) use crate::ai_serving::{AiStreamAttempt, AiSyncAttempt};
 pub(crate) use aether_ai_formats::api::{

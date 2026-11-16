@@ -1,30 +1,15 @@
-//! `impl PublicAuthHost for AppState`: the single place that says "this process
-//! is the public auth host".
-//!
-//! Every method delegates to an inherent `AppState` method — or to a leaf-crate
-//! function that takes `self` as one of its ports — and narrows the error to the
-//! cross-crate contract exactly once, with `GatewayError::into_contract_error`,
+//! `impl PublicAuthHost for AppState`: the public auth host. Each method delegates to
+//! an inherent `AppState` method, or to a leaf-crate function that takes `self` as
+//! one of its ports, and narrows the error with `GatewayError::into_contract_error`,
 //! which preserves `Client { status }`. The fully-qualified `AppState::x(self, …)`
-//! form keeps each delegation one readable line and stops a future inherent
-//! method from being mistaken for the trait's.
+//! form stops a future inherent method from being mistaken for the trait's.
 //!
-//! Five methods are not plain forwards:
-//!
-//! * `find_user_session` / `create_user_session` /
-//!   `create_user_session_if_password_matches` translate between
-//!   `GatewayUserSessionView` (the app's 16-field session view) and
-//!   `StoredUserSessionRecord` (the `aether-data-contracts` row). Both `From`
-//!   directions already exist in `state/types.rs`; nothing new is decided here.
-//! * `turnstile_siteverify_*_override` and `mock_ldap_auth_user` and
-//!   `record_auth_email_delivery` answer `cfg(test)` facts about the process —
-//!   the local siteverify endpoint, the `mockldap://` fixtures and the in-memory
-//!   delivery sink — which are invisible across the crate boundary.
-//! * `jwt_secret` is `local_auth_token`'s resolver, whose `#[cfg(test)]` fallback
-//!   is exactly why that file stayed in the app.
-//! * `redact_error_debug` is the app's credential scrubber; see
-//!   `impl AuthHost for AppState` for the same one-liner and the same reason
-//!   (`redact_error_str` rather than `redact_error_debug`, because the caller
-//!   hands over the value, not the rendered text).
+//! `find_user_session` and the two session creators convert `GatewayUserSessionView`
+//! into `StoredUserSessionRecord`; both `From` directions already exist in
+//! `state/types.rs`. `turnstile_siteverify_*_override`, `mock_ldap_auth_user` and
+//! `record_auth_email_delivery` answer `cfg(test)` facts about the process, and
+//! `jwt_secret` is `local_auth_token`'s resolver, whose `#[cfg(test)]` fallback is
+//! why that file stayed in the app.
 
 use std::future::Future;
 
@@ -313,11 +298,5 @@ impl PublicAuthHost for AppState {
         // resolver: its `#[cfg(test)]` fallback is a fact about the binary being
         // compiled, and the crate cannot see it.
         crate::local_auth_token::local_auth_jwt_secret()
-    }
-
-    // --- logging ----------------------------------------------------------
-
-    fn redact_error_debug(&self, error: &dyn std::fmt::Debug) -> String {
-        crate::error::redact_error_str(&format!("{error:?}"))
     }
 }

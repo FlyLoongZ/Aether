@@ -9,6 +9,7 @@ use super::support::{admin_user_password_policy, build_admin_user_payload_with_g
 use aether_admin_api::AdminAppState;
 use aether_admin_api::AdminRequestContext;
 use aether_contracts::ContractError;
+use aether_gateway_handler_support::admin_audit::attach_admin_audit_response;
 
 use crate::host::{data_layer_error, UsersHost};
 use crate::shared::wallet_authorization::{may_adjust_wallet_balances, warn_dropped_wallet_fields};
@@ -398,7 +399,7 @@ pub(crate) async fn build_admin_create_user_response<H: UsersHost + ?Sized>(
     let mut payload = build_admin_user_payload_with_groups(&user, payload.unlimited, &groups);
     payload["feature_settings"] = feature_settings.unwrap_or(Value::Null);
 
-    Ok(state.attach_admin_audit_response(
+    Ok(attach_admin_audit_response(
         Json(payload).into_response(),
         "admin_user_created",
         "create_user",

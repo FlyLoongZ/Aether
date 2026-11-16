@@ -1,5 +1,3 @@
-mod candidate_page;
-
 use crate::GatewayError;
 
 pub(crate) use aether_gateway_cache::dashboard_response::DashboardResponseCache;
@@ -22,13 +20,19 @@ pub(crate) use aether_gateway_cache::{
     AuthSnapshotCacheKey, AUTH_CONTEXT_CACHE_TTL,
 };
 
-pub(crate) use candidate_page::{
+pub(crate) use aether_gateway_cache::candidate_page::{
     candidate_page_cache_max_stale_age, candidate_page_cache_metric_samples,
     candidate_page_cache_ttl_from_env, record_candidate_page_cache_follower_wait,
     record_candidate_page_cache_hit, record_candidate_page_cache_load,
     record_candidate_page_cache_miss, record_candidate_page_cache_none,
     record_candidate_page_resolve_cache_follower_wait, record_candidate_page_resolve_cache_hit,
     record_candidate_page_resolve_cache_load, record_candidate_page_resolve_cache_miss,
-    CandidatePageCache, CandidatePageCacheKey, CandidatePageSnapshot, CandidateResolvedPageCache,
-    CandidateResolvedPageCacheKey, CandidateResolvedPageSnapshot,
+    CandidatePageCacheKey, CandidatePageSnapshot, CandidateResolvedPageCacheKey,
+    CandidateResolvedPageSnapshot,
 };
+// `ValueCache` carries the failure type as a parameter so the crate stays free of
+// the binary's error; these two aliases pin it, like the ones above.
+pub(crate) type CandidatePageCache =
+    ValueCache<CandidatePageCacheKey, std::sync::Arc<CandidatePageSnapshot>>;
+pub(crate) type CandidateResolvedPageCache =
+    ValueCache<CandidateResolvedPageCacheKey, std::sync::Arc<CandidateResolvedPageSnapshot>>;

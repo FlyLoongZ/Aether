@@ -1,4 +1,5 @@
 use aether_admin_api::AdminAppState;
+use aether_contracts::error_redaction::redact_error_debug;
 use aether_runtime_state::{RuntimeLockLease, RuntimeState};
 use sha2::{Digest, Sha256};
 use std::future::Future;
@@ -15,29 +16,28 @@ pub(super) enum AdminProviderOAuthDevicePollLeaseFailure {
     Unavailable,
 }
 
-pub(super) enum AdminProviderOAuthDevicePollLeaseAcquire<'a, H: ProviderOAuthHost> {
-    Acquired(AdminProviderOAuthDevicePollLease<'a, H>),
+pub(super) enum AdminProviderOAuthDevicePollLeaseAcquire {
+    Acquired(AdminProviderOAuthDevicePollLease),
     Contended,
     Unavailable,
 }
 
 /// The "one poller per device session" guard.
 ///
-/// It holds two things beyond the lease: the runtime it must renew against and a
-/// borrow of the host, because three of its four log lines redact an error with
-/// the gateway's own redactor (`ProviderHost::redact_error_debug`) and two of them
-/// run in `Drop`.
-pub(super) struct AdminProviderOAuthDevicePollLease<'a, H: ProviderOAuthHost> {
+/// It held a borrow of the host only so that its `Drop`-time log line could call
+/// `ProviderHost::redact_error_debug`, which meant the release task had to own a
+/// `Clone` of the host. The redactor is a free function now, so the borrow, the
+/// lifetime and the clone are gone.
+pub(super) struct AdminProviderOAuthDevicePollLease {
     runtime: RuntimeState,
-    host: &'a H,
     lease: Option<RuntimeLockLease>,
 }
 
-impl<'a, H: ProviderOAuthHost> AdminProviderOAuthDevicePollLease<'a, H> {
-    pub(super) async fn try_acquire(
-        state: &'a AdminAppState<'_, H>,
+impl AdminProviderOAuthDevicePollLease {
+    pub(super) async fn try_acquire<H: ProviderOAuthHost>(
+        state: &AdminAppState<'_, H>,
         session_id: &str,
-    ) -> AdminProviderOAuthDevicePollLeaseAcquire<'a, H> {
+    ) -> AdminProviderOAuthDevicePollLeaseAcquire {
         let runtime = state.runtime().clone();
         let lock_key = admin_provider_oauth_device_poll_lock_key(session_id);
         let owner = format!(
@@ -50,14 +50,13 @@ impl<'a, H: ProviderOAuthHost> AdminProviderOAuthDevicePollLease<'a, H> {
         {
             Ok(Some(lease)) => AdminProviderOAuthDevicePollLeaseAcquire::Acquired(Self {
                 runtime,
-                host: state.app(),
                 lease: Some(lease),
             }),
             Ok(None) => AdminProviderOAuthDevicePollLeaseAcquire::Contended,
             Err(error) => {
                 tracing::warn!(
                     lock_key = %lock_key,
-                    error = %state.redact_error_debug(&error),
+                    error = %redact_error_debug(&error),
                     "gateway provider OAuth device poll lease acquisition failed"
                 );
                 AdminProviderOAuthDevicePollLeaseAcquire::Unavailable
@@ -97,7 +96,7 @@ impl<'a, H: ProviderOAuthHost> AdminProviderOAuthDevicePollLease<'a, H> {
             Err(error) => {
                 tracing::error!(
                     lock_key = %lease.key,
-                    error = %self.host.redact_error_debug(&error),
+                    error = %redact_error_debug(&error),
                     "gateway provider OAuth device poll final lease renewal failed"
                 );
                 Err(AdminProviderOAuthDevicePollLeaseFailure::Unavailable)
@@ -116,7 +115,7 @@ impl<'a, H: ProviderOAuthHost> AdminProviderOAuthDevicePollLease<'a, H> {
             Err(error) => {
                 tracing::warn!(
                     lock_key = %lease.key,
-                    error = %self.host.redact_error_debug(&error),
+                    error = %redact_error_debug(&error),
                     "gateway provider OAuth device poll lease release failed"
                 );
                 // Keep the lease in the guard so Drop can make one best-effort retry.
@@ -125,16 +124,12 @@ impl<'a, H: ProviderOAuthHost> AdminProviderOAuthDevicePollLease<'a, H> {
     }
 }
 
-impl<'a, H: ProviderOAuthHost> Drop for AdminProviderOAuthDevicePollLease<'a, H> {
+impl Drop for AdminProviderOAuthDevicePollLease {
     fn drop(&mut self) {
         let Some(lease) = self.lease.take() else {
             return;
         };
         let runtime = self.runtime.clone();
-        // The release task outlives this borrow, so it owns a clone of the host
-        // rather than a reference: that is what keeps the redactor available
-        // (`ProviderOAuthHost: Clone`).
-        let host = (*self.host).clone();
         let Ok(handle) = tokio::runtime::Handle::try_current() else {
             return;
         };
@@ -142,7 +137,7 @@ impl<'a, H: ProviderOAuthHost> Drop for AdminProviderOAuthDevicePollLease<'a, H>
             if let Err(error) = runtime.lock_release(&lease).await {
                 tracing::warn!(
                     lock_key = %lease.key,
-                    error = %host.redact_error_debug(&error),
+                    error = %redact_error_debug(&error),
                     "gateway provider OAuth device poll lease Drop release failed"
                 );
             }

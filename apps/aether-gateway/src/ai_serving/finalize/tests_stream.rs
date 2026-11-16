@@ -1,6 +1,6 @@
 use serde_json::json;
 
-use crate::ai_serving::maybe_bridge_standard_sync_json_to_stream;
+use aether_ai_formats::api::maybe_bridge_standard_sync_json_to_stream;
 
 use super::maybe_build_local_stream_rewriter;
 

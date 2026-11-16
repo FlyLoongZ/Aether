@@ -14,6 +14,7 @@ use crate::shared::AdminUpdateUserRequest;
 use aether_admin_api::AdminAppState;
 use aether_admin_api::AdminRequestContext;
 use aether_contracts::ContractError;
+use aether_gateway_handler_support::admin_audit::attach_admin_audit_response;
 
 use crate::host::{data_layer_error, UsersHost};
 use crate::shared::wallet_authorization::{may_adjust_wallet_balances, warn_dropped_wallet_fields};
@@ -418,7 +419,7 @@ pub(crate) async fn build_admin_update_user_response<H: UsersHost + ?Sized>(
         .and_then(|row| row.feature_settings.clone())
         .unwrap_or(Value::Null);
 
-    Ok(state.attach_admin_audit_response(
+    Ok(attach_admin_audit_response(
         Json(payload).into_response(),
         "admin_user_updated",
         "update_user",

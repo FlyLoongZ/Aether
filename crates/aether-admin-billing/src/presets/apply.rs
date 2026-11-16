@@ -9,6 +9,7 @@ use crate::host::BillingHost;
 use aether_admin_api::AdminAppState;
 use aether_admin_api::AdminRequestContext;
 use aether_contracts::ContractError;
+use aether_gateway_handler_support::admin_audit::attach_admin_audit_response;
 use axum::{
     body::{Body, Bytes},
     response::{IntoResponse, Response},
@@ -54,7 +55,7 @@ pub(super) async fn build_admin_apply_billing_preset_response<H: BillingHost>(
                 "errors": result.errors,
             }))
             .into_response();
-            Ok(state.attach_admin_audit_response(
+            Ok(attach_admin_audit_response(
                 response,
                 "admin_billing_preset_applied",
                 "apply_billing_preset",

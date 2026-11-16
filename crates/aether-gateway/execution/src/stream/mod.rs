@@ -1,7 +1,14 @@
 //! Execution stream protocol codecs.
 
+pub mod capture_budget;
 mod client_visible_completion;
+pub mod commit_policy;
+pub mod error;
+pub mod error_status;
 mod ndjson;
+pub mod sse_boundary;
+pub mod submission;
+pub mod usage_fallback;
 
 pub use client_visible_completion::{
     is_terminal_sse_event_type, sse_data_payload_is_terminal, ClientVisibleStreamCompletionTracker,

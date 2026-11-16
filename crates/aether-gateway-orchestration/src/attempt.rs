@@ -12,24 +12,7 @@ pub use aether_dispatch_core::pure::{
     SCHEDULER_AFFINITY_EPOCH_REPORT_FIELD,
 };
 
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct LocalExecutionCandidateMetadata {
-    pub candidate_group_id: Option<String>,
-    pub pool_key_index: Option<u32>,
-    pub pool_key_lease: Option<RuntimeLockLease>,
-    pub scheduler_affinity_epoch: Option<u64>,
-    /// Routing-policy `sticky_key_attempts` in effect for this request. `None`
-    /// means the policy default applies.
-    pub sticky_key_attempts: Option<u32>,
-}
-
-impl aether_cache::CacheWeight for LocalExecutionCandidateMetadata {
-    fn cache_weight(&self) -> usize {
-        aether_cache::value_weight::<Self>(
-            self.candidate_group_id.as_ref().map_or(0, String::capacity),
-        )
-    }
-}
+pub use aether_ai_serving::candidate_vocabulary::LocalExecutionCandidateMetadata;
 
 pub fn attempt_identity_from_report_context(
     report_context: Option<&Value>,

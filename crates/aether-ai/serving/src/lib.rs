@@ -1,5 +1,6 @@
 pub mod attempt_loop;
 pub mod attempt_plan;
+pub mod candidate_eligibility;
 pub mod candidate_materialization;
 pub mod candidate_metadata;
 pub mod candidate_persistence;
@@ -8,6 +9,7 @@ pub mod candidate_preparation;
 pub mod candidate_preselection;
 pub mod candidate_ranking;
 pub mod candidate_resolution;
+pub mod candidate_vocabulary;
 pub mod decision_input;
 pub mod decision_path;
 pub mod decision_payload;

@@ -24,7 +24,7 @@ use super::super::candidate_affinity_cache::remember_scheduler_affinity_for_cand
 use super::super::candidate_transport_ranking_facts::{
     resolve_cached_candidate_transport_ranking_facts, CandidateTransportRankingFactsCache,
 };
-use super::{PlannerAppState, SchedulerMinimalCandidateSelectionCandidate};
+use super::PlannerAppState;
 use crate::ai_serving::planner::candidate_resolution::{
     resolve_and_rank_local_execution_candidates,
     resolve_and_rank_logical_local_execution_candidates, LocalExecutionCandidateKind,
@@ -33,6 +33,7 @@ use crate::data::auth::GatewayAuthApiKeySnapshot;
 use crate::data::GatewayDataState;
 use crate::AppState;
 use aether_data_contracts::repository::auth::StoredAuthApiKeySnapshot;
+use aether_scheduler_core::SchedulerMinimalCandidateSelectionCandidate;
 use aether_scheduler_core::SCHEDULER_AFFINITY_TTL;
 
 async fn rank_local_execution_candidates(

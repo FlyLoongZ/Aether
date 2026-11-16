@@ -6,6 +6,7 @@ use super::{
 use aether_admin_api::AdminAppState;
 use aether_admin_api::AdminRequestContext;
 use aether_contracts::ContractError;
+use aether_gateway_handler_support::admin_audit::attach_admin_audit_response;
 
 use crate::host::{data_layer_error, UsersHost};
 use axum::{
@@ -104,7 +105,7 @@ pub(crate) async fn build_admin_create_user_group_response<H: UsersHost + ?Sized
         Err(err) => return Err(err),
     };
     let default_group_id = read_default_user_group_id(state).await?;
-    Ok(state.attach_admin_audit_response(
+    Ok(attach_admin_audit_response(
         Json(user_group_payload(group, default_group_id.as_deref())).into_response(),
         "admin_user_group_created",
         "create_user_group",
@@ -147,7 +148,7 @@ pub(crate) async fn build_admin_update_user_group_response<H: UsersHost + ?Sized
         Err(err) => return Err(err),
     };
     let default_group_id = read_default_user_group_id(state).await?;
-    Ok(state.attach_admin_audit_response(
+    Ok(attach_admin_audit_response(
         Json(user_group_payload(group, default_group_id.as_deref())).into_response(),
         "admin_user_group_updated",
         "update_user_group",
@@ -182,7 +183,7 @@ pub(crate) async fn build_admin_delete_user_group_response<H: UsersHost + ?Sized
     if !deleted {
         return Ok(not_found("用户分组不存在"));
     }
-    Ok(state.attach_admin_audit_response(
+    Ok(attach_admin_audit_response(
         Json(json!({ "deleted": true })).into_response(),
         "admin_user_group_deleted",
         "delete_user_group",
@@ -273,7 +274,7 @@ pub(crate) async fn build_admin_replace_user_group_members_response<H: UsersHost
         .await
         .map_err(data_layer_error)?;
     state.invalidate_auth_context_cache();
-    Ok(state.attach_admin_audit_response(
+    Ok(attach_admin_audit_response(
         Json(json!({
             "items": items.into_iter().map(|member| json!({
                 "group_id": member.group_id,
@@ -386,7 +387,7 @@ pub(crate) async fn build_admin_set_default_user_group_response<H: UsersHost + ?
     if let Some(group_id) = effective_group_id.as_deref() {
         state.add_all_users_to_group(group_id).await?;
     }
-    Ok(state.attach_admin_audit_response(
+    Ok(attach_admin_audit_response(
         Json(json!({ "default_group_id": effective_group_id })).into_response(),
         "admin_default_user_group_set",
         "set_default_user_group",

@@ -9,6 +9,7 @@ use aether_data_contracts::repository::billing::{
 };
 use aether_data_contracts::repository::wallet::AdminWalletPaymentOrderRecord;
 use aether_gateway_data::LocalMutationOutcome;
+use aether_gateway_handler_support::admin_audit::attach_admin_audit_response;
 
 use crate::host::{data_layer_error, AdminCreditPaymentOrderOutcome, UsersHost};
 use aether_admin_billing::admin_payment_gateway_response_projection;
@@ -297,7 +298,7 @@ pub(crate) async fn build_admin_revoke_user_billing_entitlement_response<H: User
         Some(value) => value,
         None => return Ok(build_admin_users_data_unavailable_response()),
     };
-    Ok(state.attach_admin_audit_response(
+    Ok(attach_admin_audit_response(
         Json(json!({
             "items": entitlements["items"].clone(),
             "entitlements": entitlements["items"].clone(),
@@ -447,7 +448,7 @@ pub(crate) async fn build_admin_grant_user_billing_plan_response<H: UsersHost + 
         Some(value) => value,
         None => return Ok(build_admin_users_data_unavailable_response()),
     };
-    Ok(state.attach_admin_audit_response(
+    Ok(attach_admin_audit_response(
         Json(json!({
             "order": admin_payment_order_payload(&credited_order),
             "credited": credited,

@@ -6,6 +6,7 @@ use aether_admin_api::AdminAppState;
 use aether_admin_api::AdminRequestContext;
 use aether_contracts::rfc3339_utc;
 use aether_contracts::ContractError;
+use aether_gateway_handler_support::admin_audit::attach_admin_audit_response;
 
 use crate::host::{AdminUserSessionView, UsersHost};
 use axum::{
@@ -138,7 +139,7 @@ pub(crate) async fn build_admin_delete_user_session_response<H: UsersHost + ?Siz
         )
         .await?;
 
-    Ok(state.attach_admin_audit_response(
+    Ok(attach_admin_audit_response(
         Json(json!({ "message": "用户设备已强制下线" })).into_response(),
         "admin_user_session_deleted",
         "delete_user_session",
@@ -175,7 +176,7 @@ pub(crate) async fn build_admin_delete_user_sessions_response<H: UsersHost + ?Si
         .revoke_all_user_sessions(&user_id, chrono::Utc::now(), "admin_revoke_all_sessions")
         .await?;
 
-    Ok(state.attach_admin_audit_response(
+    Ok(attach_admin_audit_response(
         Json(json!({
             "message": "已强制下线该用户所有设备",
             "revoked_count": revoked_count,

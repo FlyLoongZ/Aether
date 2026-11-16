@@ -456,6 +456,9 @@ dependencies = [
  "aether-contracts",
  "aether-data-contracts",
  "aether-pool-core",
+ "aether-provider-transport",
+ "aether-routing-core",
+ "aether-runtime-state",
  "aether-scheduler-core",
  "async-trait",
  "base64 0.23.1",
@@ -536,6 +539,7 @@ dependencies = [
  "bytes",
  "chrono",
  "http",
+ "regex",
  "serde",
  "serde_json",
  "url",
@@ -885,14 +889,20 @@ dependencies = [
 name = "aether-gateway-execution"
 version = "0.1.0"
 dependencies = [
+ "aether-ai-formats",
  "aether-contracts",
  "aether-data-contracts",
  "aether-dispatch-core",
+ "aether-provider-transport",
  "aether-usage-runtime",
  "base64 0.23.1",
  "bytes",
+ "futures-util",
+ "http",
+ "serde",
  "serde_json",
  "tokio",
+ "tokio-util",
  "tracing",
 ]
 
@@ -1010,6 +1020,7 @@ version = "0.1.0"
 dependencies = [
  "aether-ai-formats",
  "aether-contracts",
+ "aether-gateway-execution",
  "aether-http",
  "aether-provider-transport",
  "aether-runtime",

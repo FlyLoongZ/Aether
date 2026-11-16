@@ -15,23 +15,20 @@ use futures_util::{Stream, StreamExt};
 use serde_json::Value;
 use tracing::warn;
 
-use crate::ai_serving::api::maybe_bridge_standard_sync_json_to_stream;
-use crate::execution_runtime::ndjson::encode_stream_frame_ndjson;
-use crate::execution_runtime::transport::{
+use crate::stream_read_timeout::{await_stream_idle_read, stream_idle_timeout_message};
+use crate::transport::{
     append_upstream_response_body_chunk, decode_response_body_bytes,
     direct_upstream_response_byte_stream, stream_first_byte_timeout_message,
     DirectUpstreamResponse,
 };
-use crate::execution_runtime::DirectUpstreamStreamExecution;
-use crate::GatewayError;
+use crate::DirectUpstreamStreamExecution;
 use aether_ai_formats::api::{
-    maybe_build_provider_private_stream_normalizer, normalize_provider_private_report_context,
-    StreamingStandardTerminalObserver,
+    maybe_bridge_standard_sync_json_to_stream, maybe_build_provider_private_stream_normalizer,
+    normalize_provider_private_report_context, StreamingStandardTerminalObserver,
 };
+use aether_contracts::ContractError;
+use aether_gateway_execution::stream::encode_stream_frame_ndjson;
 use aether_gateway_execution::stream::ClientVisibleStreamCompletionTracker;
-use aether_gateway_upstream_transport::stream_read_timeout::{
-    await_stream_idle_read, stream_idle_timeout_message,
-};
 
 pub(crate) use aether_provider_transport::execution_pure::{
     response_body_is_json, response_headers_indicate_sse, rewrite_headers_for_bridged_sse_response,
@@ -52,7 +49,7 @@ fn upstream_stream_error_category(response: &DirectUpstreamResponse) -> &'static
 /// `P` is whatever the gateway parked in `upstream_target_permit` (for the app
 /// that is the upstream-target admission permit, for transport-only tests it is
 /// `()`); the framing code only keeps it alive for the body's lifetime.
-pub(crate) fn build_direct_execution_frame_stream<P: Send + 'static>(
+pub fn build_direct_execution_frame_stream<P: Send + 'static>(
     execution: DirectUpstreamStreamExecution<P>,
 ) -> impl Stream<Item = Result<Bytes, IoError>> + Send + 'static {
     stream! {
@@ -722,20 +719,20 @@ fn maybe_bridge_non_sse_sync_json_to_stream(
     body_bytes: &[u8],
     provider_api_format: &str,
     report_context: &Value,
-) -> Result<Option<aether_ai_formats::api::SyncToStreamBridgeOutcome>, GatewayError> {
+) -> Result<Option<aether_ai_formats::api::SyncToStreamBridgeOutcome>, ContractError> {
     if !(200..300).contains(&status_code) || body_bytes.is_empty() {
         return Ok(None);
     }
 
     let decoded_body_bytes = decode_response_body_bytes(headers, body_bytes).map_err(|_error| {
-        GatewayError::Internal("execution runtime response decode failed".to_string())
+        ContractError::Internal("execution runtime response decode failed".to_string())
     })?;
     if !response_body_is_json(headers, decoded_body_bytes.as_ref()) {
         return Ok(None);
     }
 
     let body_json: Value = serde_json::from_slice(decoded_body_bytes.as_ref()).map_err(|_err| {
-        GatewayError::Internal("execution runtime response JSON decode failed".to_string())
+        ContractError::Internal("execution runtime response JSON decode failed".to_string())
     })?;
     let client_api_format = report_context
         .get("client_api_format")
@@ -747,6 +744,7 @@ fn maybe_bridge_non_sse_sync_json_to_stream(
         client_api_format,
         Some(report_context),
     )
+    .map_err(|err| ContractError::Internal(err.to_string()))
 }
 
 fn observe_stream_chunk(
@@ -873,7 +871,7 @@ mod tests {
         should_buffer_non_stream_response, should_treat_upstream_response_as_stream,
         STREAM_USAGE_OBSERVER_MAX_LINE_BYTES, UPSTREAM_STREAM_READ_ERROR_MESSAGE,
     };
-    use crate::execution_runtime::transport::DirectSyncExecutionRuntime;
+    use crate::transport::DirectSyncExecutionRuntime;
     use aether_ai_formats::api::StreamingStandardTerminalObserver;
 
     #[test]

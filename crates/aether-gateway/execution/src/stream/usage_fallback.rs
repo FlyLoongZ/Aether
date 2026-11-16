@@ -5,11 +5,11 @@ use serde::de::{IgnoredAny, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 
-use super::commit_policy::find_sse_record_boundary;
+use super::sse_boundary::find_sse_record_boundary;
 
 /// Retain only the current protocol record and the latest usage signal. This
 /// preserves the old captured-body billing fallback when audit capture stops.
-pub(super) struct StreamUsageFallback {
+pub struct StreamUsageFallback {
     record: Vec<u8>,
     limit: usize,
     dropping_record: bool,
@@ -23,7 +23,7 @@ pub(super) struct StreamUsageFallback {
 }
 
 impl StreamUsageFallback {
-    pub(super) fn new(limit: usize) -> Self {
+    pub fn new(limit: usize) -> Self {
         Self {
             record: Vec::new(),
             limit,
@@ -38,7 +38,7 @@ impl StreamUsageFallback {
         }
     }
 
-    pub(super) fn observe(&mut self, context: &Value, chunk: &[u8]) {
+    pub fn observe(&mut self, context: &Value, chunk: &[u8]) {
         self.observe_inner::<true>(context, chunk);
     }
 
@@ -116,7 +116,7 @@ impl StreamUsageFallback {
         }
     }
 
-    pub(super) fn finish(&mut self, context: &Value) -> Option<StandardizedUsage> {
+    pub fn finish(&mut self, context: &Value) -> Option<StandardizedUsage> {
         let record = std::mem::take(&mut self.record);
         if !self.dropping_record && !record.is_empty() {
             self.observe_record(context, &record);
@@ -124,7 +124,7 @@ impl StreamUsageFallback {
         self.latest_usage.take()
     }
 
-    pub(super) fn take_service_tier(&mut self) -> Option<String> {
+    pub fn take_service_tier(&mut self) -> Option<String> {
         self.latest_service_tier.take()
     }
 

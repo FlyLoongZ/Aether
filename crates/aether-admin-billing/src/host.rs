@@ -1,58 +1,14 @@
 //! What the billing handler family needs from the process it runs in.
 //!
-//! # The rule, applied
-//!
-//! "Anything a handler can reach through [`AdminHostCore::data`] or
-//! [`AdminHostCore::runtime`] does not go on this trait." The family called 27
-//! distinct `state.*` methods plus 16 distinct `state.app().<x>()` ones. The rule
-//! sends 13 of them to `data()` and one (`runtime_state()`) to `runtime()`;
-//! `find_payment_gateway_config` was already on [`PaymentDirectHost`], which is
-//! this trait's second supertrait. They are listed in the crate docs rather than
-//! here, because a trait method that forwards to `data()` is a method every host
-//! has to answer for nothing.
-//!
-//! # What is left, and why
-//!
-//! 34 methods, in three groups:
-//!
-//! 1. **Reads and writes the host answers with `cfg(test)` behaviour (28).**
-//!    `AppState` keeps in-memory wallet / payment-order / refund / callback /
-//!    billing-rule / billing-collector stores for its own test builds and
-//!    short-circuits 28 operations to them. `cfg(test)` is invisible across a
-//!    crate boundary, so routing any of those through `data()` would point them
-//!    at an empty data layer and flip the app's own wallet, payment and billing
-//!    test suites — the same boundary `ObservabilityHost` and `UsersHost` drew,
-//!    for the same reason.
-//! 2. **Host transactions and process caches (4).**
-//!    `list_provider_catalog_providers` and `read_provider_catalog_providers_by_ids`
-//!    read the catalog and then *rewrite* every row whose credential envelope is
-//!    stale, so they are writes wearing a read's name. `find_user_daily_quota_availability`
-//!    joins the data layer's quota row with the user-preference store.
-//!    `update_billing_plan` drops the auth-context cache when the plan actually
-//!    changed, which is what makes a new plan visible to a live session.
-//! 3. **Two synchronous capabilities (2).** [`BillingHost::attach_admin_audit_response`]
-//!    inserts the app's own `AdminAuditEvent` into the response extensions — the
-//!    type never leaves the binary — and
-//!    [`BillingHost::has_referral_risk_data_backend`] is the referral-risk 503
-//!    gate, which has to stay a host answer because its `cfg(test)` escape is
-//!    the *app's* test build, not this crate's.
-//!
-//! # Two shapes that had to change
-//!
-//! * `find_wallet_refund` and friends used to be reached as
-//!   `state.app().find_wallet_refund(..)`. `AdminAppState` derefs to the host, so
-//!   they are now plain `state.<method>(..)`.
-//! * `seal_runtime_secret_payload` / `open_runtime_secret_payload` /
-//!   `{open,seal}_payment_gateway_secret` take `&dyn SecretKeyRing`. They are
-//!   leaf functions in `aether-system-config` and the ring arrives through
-//!   [`PaymentDirectHost`]'s own `SecretKeyRing` supertrait, so `state.app()`
-//!   coerces to `&dyn SecretKeyRing` with no extra method here.
-//!
-//! # Cost
-//!
-//! 34 methods: none of them testkit-only seams, because every `cfg(test)`
-//! behaviour stays on the app side of the boundary. Each method is one more thing
-//! a host — including a crate-side test host — must answer.
+//! The rule: anything reachable through [`AdminHostCore::data`] or
+//! [`AdminHostCore::runtime`] does not go on this trait; those calls become
+//! `state.data()`. What remains are operations the host must answer itself: reads
+//! and writes it short-circuits to in-memory stores under `cfg(test)`, which does
+//! not cross a crate boundary; transactions that also touch process caches (the
+//! provider catalog re-seals stale credentials, a plan update drops the
+//! auth-context cache, quota availability joins the overage preference); and the
+//! referral-risk gate, whose `cfg(test)` escape belongs to the app's build.
+//! [`PaymentDirectHost`] is `Sized`, so this trait cannot be `?Sized`.
 
 use std::future::Future;
 
@@ -72,37 +28,19 @@ use aether_data_contracts::repository::wallet::{
 };
 use aether_gateway_data::LocalMutationOutcome;
 use aether_gateway_handler_support::ports::PaymentDirectHost;
-use axum::body::Body;
-use axum::response::Response;
 
 use crate::values::{AdminWalletMutationOutcome, GatewayAdminPaymentCallbackView};
 
 /// A data-layer failure, in the contract's vocabulary.
 ///
-/// Re-exported from `aether-admin-observability` rather than restated: two copies
-/// of "a data error is a 500 with the same text" is two opinions waiting to
-/// disagree. Every `state.data().<x>()` call in this family maps through it,
-/// which reproduces the `ContractError::Internal(err.to_string())` the app wrote
-/// at each of those call sites.
+/// Re-exported from `aether-admin-observability` rather than restated, so the rule
+/// lives once: `ContractError::Internal(err.to_string())`, which is a 500.
 pub use aether_admin_observability::host::data_layer_error;
 
 /// What a billing handler may ask of the process it runs in.
 ///
-/// Two supertraits, both already answered by the gateway:
-///
-/// * [`AdminHostCore`] gives `state.data()` and `state.runtime()`;
-/// * [`PaymentDirectHost`] gives `find_payment_gateway_config`, the stored-order
-///   read the direct gateways need, and — through its own `SecretKeyRing`
-///   supertrait — the key ring every seal/open in this family takes.
-///
-/// `PaymentDirectHost` is `Sized` (its two methods return `impl Future` without
-/// a lifetime parameter, and `close_direct_gateway_order<H: PaymentDirectHost>`
-/// is an implicitly-`Sized` free function), so this trait cannot be `?Sized`.
-/// Every entry point here therefore spells `H: BillingHost`.
-///
-/// Errors are [`ContractError`]. The app converts once, at its `impl`, with
-/// `GatewayError::into_contract_error` — the variant is preserved, so a
-/// `Client { status }` the app produced never comes back as a 500.
+/// [`AdminHostCore`] gives `data()` and `runtime()`; [`PaymentDirectHost`] gives
+/// `find_payment_gateway_config`, the stored-order read and the key ring.
 pub trait BillingHost: AdminHostCore + PaymentDirectHost {
     // ---------------------------------------------------------------------
     // 1. Reads and writes the host answers with `cfg(test)` behaviour
@@ -227,9 +165,8 @@ pub trait BillingHost: AdminHostCore + PaymentDirectHost {
 
     /// Adjust one wallet's balance and record the transaction.
     ///
-    /// `None` (rather than an outcome variant) is the app's "no writer or no
-    /// wallet" answer; the handler turns it into a `404` when the wallet writer
-    /// exists and a `503` when it does not.
+    /// `None` is the app's "no writer or no wallet" answer; the handler turns it
+    /// into a `404` when a wallet writer exists and a `503` when it does not.
     #[allow(clippy::too_many_arguments)]
     fn admin_adjust_wallet_balance<'a>(
         &'a self,
@@ -399,12 +336,9 @@ pub trait BillingHost: AdminHostCore + PaymentDirectHost {
     // 2. Host transactions and process caches
     // ---------------------------------------------------------------------
 
-    /// The provider catalog, with every stale credential envelope migrated.
-    ///
-    /// Not `data().list_provider_catalog_providers(..)`: the rows come back with
-    /// their credential still sealed, and this family renders provider names and
-    /// quota, so a second copy of the decrypt-and-migrate pass would be a second
-    /// opinion about when a row is current.
+    /// The provider catalog, with every stale credential envelope migrated. Not
+    /// `data().list_provider_catalog_providers(..)`, whose rows come back still sealed: a
+    /// second decrypt-and-migrate pass would be a second opinion about a stale row.
     fn list_provider_catalog_providers<'a>(
         &'a self,
         active_only: bool,
@@ -416,23 +350,17 @@ pub trait BillingHost: AdminHostCore + PaymentDirectHost {
         provider_ids: &'a [String],
     ) -> impl Future<Output = Result<Vec<StoredProviderCatalogProvider>, ContractError>> + Send + 'a;
 
-    /// A user's current daily-quota availability, joined with their
-    /// `allow_wallet_overage` preference.
-    ///
-    /// The join is the point: the quota row alone cannot say whether the wallet
-    /// may be charged past the package, and that flag is what the wallet summary
-    /// renders as `deduction_order`.
+    /// A user's daily-quota availability, joined with their `allow_wallet_overage`
+    /// preference. The join is the point: the quota row alone cannot say whether the wallet
+    /// may be charged past the package.
     fn find_user_daily_quota_availability<'a>(
         &'a self,
         user_id: &'a str,
     ) -> impl Future<Output = Result<Option<UserDailyQuotaAvailabilityRecord>, ContractError>> + Send + 'a;
 
-    /// Replace a plan and drop the auth-context cache when it changed.
-    ///
-    /// Not `data().update_billing_plan(..)`: a plan's entitlements are baked into
-    /// a live session's cached auth context, so the app clears that cache on
-    /// `Applied`. Losing that step would keep a disabled plan's rights alive for
-    /// the cache's lifetime.
+    /// Replace a plan and drop the auth-context cache when it changed. Not
+    /// `data().update_billing_plan(..)`: entitlements are baked into a live session's cached
+    /// auth context, so a missed drop keeps a disabled plan's rights alive.
     fn update_billing_plan<'a>(
         &'a self,
         plan_id: &'a str,
@@ -443,39 +371,16 @@ pub trait BillingHost: AdminHostCore + PaymentDirectHost {
     // 3. Synchronous capabilities
     // ---------------------------------------------------------------------
 
-    /// Tag `response` with an admin audit event the middleware drains later.
-    ///
-    /// The event type is the app's, so this cannot be a value the crate builds.
-    /// Same name and shape as `ObservabilityHost::attach_admin_audit_response`,
-    /// deliberately: both families reach the same app function.
-    fn attach_admin_audit_response(
-        &self,
-        response: Response<Body>,
-        event_name: &'static str,
-        action: &'static str,
-        target_type: &'static str,
-        target_id: &str,
-    ) -> Response<Body>;
-
     /// Whether the referral-reward data backend is present, for the refund-risk
     /// preview's fail-closed gate.
-    ///
-    /// # Why this is not `state.data().has_referral_data_backend()`
-    ///
-    /// The original gate was
-    ///
     /// ```ignore
     /// if !state.app().has_referral_data_backend() {
     ///     #[cfg(not(test))]
     ///     return Err(GatewayError::Client { status: 503, .. });
     /// }
     /// ```
-    ///
-    /// and that `#[cfg(not(test))]` was compiled against the *app's* test
-    /// build. Moving the code here changes what `test` means: the app's tests
-    /// compile this crate as an ordinary dependency, so `cfg(test)` is false and
-    /// the gate would fire, turning six app refund tests from "walks the data
-    /// layer" into a `503`. The gate therefore has to be the host's answer; the
-    /// app's `impl` restores the escape with `if cfg!(test) { return true; }`.
+    /// Not `data().has_referral_data_backend()`, because this gate's `cfg(test)` is the app's:
+    /// here the crate is an ordinary dependency, so `test` is false and the gate would fire. The
+    /// escape stays in the app's `impl` as `if cfg!(test) { return true; }`.
     fn has_referral_risk_data_backend(&self) -> bool;
 }

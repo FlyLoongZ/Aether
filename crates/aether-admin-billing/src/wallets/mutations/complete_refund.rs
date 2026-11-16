@@ -9,6 +9,7 @@ use crate::host::{data_layer_error, BillingHost};
 use aether_admin_api::AdminAppState;
 use aether_admin_api::AdminRequestContext;
 use aether_contracts::ContractError;
+use aether_gateway_handler_support::admin_audit::attach_admin_audit_response;
 use aether_gateway_handler_support::payment_gateway_config::{
     payment_gateway_provider_for_payment_method, payment_gateway_refund_enabled,
 };
@@ -183,7 +184,7 @@ pub(in super::super) async fn build_admin_wallet_complete_refund_response<H: Bil
             "referral_reversal": referral_reversal,
         }))
         .into_response();
-        return Ok(state.attach_admin_audit_response(
+        return Ok(attach_admin_audit_response(
             response,
             "admin_wallet_refund_completed",
             "complete_wallet_refund",
@@ -301,7 +302,7 @@ pub(in super::super) async fn build_admin_wallet_complete_refund_response<H: Bil
                         })),
                     )
                         .into_response();
-                    return Ok(state.attach_admin_audit_response(
+                    return Ok(attach_admin_audit_response(
                         response,
                         "admin_wallet_refund_pending",
                         "complete_wallet_refund",
@@ -395,7 +396,7 @@ pub(in super::super) async fn build_admin_wallet_complete_refund_response<H: Bil
                 "referral_reversal": referral_reversal,
             }))
             .into_response();
-            Ok(state.attach_admin_audit_response(
+            Ok(attach_admin_audit_response(
                 response,
                 "admin_wallet_refund_completed",
                 "complete_wallet_refund",
