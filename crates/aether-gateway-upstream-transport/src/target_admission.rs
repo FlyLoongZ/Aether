@@ -11,25 +11,40 @@ use sha2::{Digest as _, Sha256};
 use tokio::time::timeout;
 use url::Url;
 
-use crate::stage_metrics::observe_gateway_stage_ms;
-use crate::GatewayError;
+use aether_runtime_state::observe_gateway_stage_ms;
 
-const GATE_NAME: &str = "gateway_upstream_target";
+pub const GATE_NAME: &str = "gateway_upstream_target";
 const DEFAULT_METRIC_TARGET_LIMIT: usize = 32;
 const METRIC_TARGET_LIMIT_ENV: &str = "AETHER_GATEWAY_UPSTREAM_TARGET_GATE_METRIC_LIMIT";
 const TARGET_QUEUE_BUDGET_MS_ENV: &str = "AETHER_GATEWAY_UPSTREAM_TARGET_GATE_QUEUE_BUDGET_MS";
 const DEFAULT_TARGET_QUEUE_BUDGET_MS: u64 = 1;
 const MAX_TARGET_QUEUE_BUDGET_MS: u64 = 5_000;
 
+/// Why an upstream target admission attempt failed.
+///
+/// Deliberately not the gateway's error type: this crate knows the gate, the
+/// queue budget and the trace id, and nothing about HTTP. The app maps
+/// `QueueTimeout` onto its own `AdmissionTimeout` so the 503 shape stays at the
+/// boundary.
 #[derive(Debug)]
-pub(crate) struct UpstreamTargetAdmission {
+pub enum UpstreamTargetAdmissionError {
+    QueueTimeout {
+        trace_id: String,
+        gate: &'static str,
+        queue_budget_ms: u64,
+    },
+    Internal(String),
+}
+
+#[derive(Debug)]
+pub struct UpstreamTargetAdmission {
     limit: Option<usize>,
     queue_budget: Duration,
     gates: DashMap<String, Arc<UpstreamTargetGate>>,
 }
 
 #[derive(Debug)]
-pub(crate) struct UpstreamTargetAdmissionPermit {
+pub struct UpstreamTargetAdmissionPermit {
     _permit: ConcurrencyPermit,
 }
 
@@ -71,21 +86,21 @@ impl UpstreamTargetGate {
 }
 
 #[derive(Debug, Clone)]
-pub(crate) struct UpstreamTargetAdmissionSnapshot {
-    pub(crate) target: String,
-    pub(crate) in_flight: usize,
-    pub(crate) available_permits: usize,
-    pub(crate) high_watermark: usize,
-    pub(crate) rejected: u64,
-    pub(crate) raw_seen_total: u64,
-    pub(crate) preselect_total: u64,
-    pub(crate) selected_total: u64,
-    pub(crate) selection_pressure_total: u64,
-    pub(crate) saturated_total: u64,
+pub struct UpstreamTargetAdmissionSnapshot {
+    pub target: String,
+    pub in_flight: usize,
+    pub available_permits: usize,
+    pub high_watermark: usize,
+    pub rejected: u64,
+    pub raw_seen_total: u64,
+    pub preselect_total: u64,
+    pub selected_total: u64,
+    pub selection_pressure_total: u64,
+    pub saturated_total: u64,
 }
 
 impl UpstreamTargetAdmission {
-    pub(crate) fn new(limit: Option<usize>, queue_budget: Duration) -> Self {
+    pub fn new(limit: Option<usize>, queue_budget: Duration) -> Self {
         Self {
             limit,
             queue_budget: target_queue_budget(queue_budget),
@@ -93,11 +108,11 @@ impl UpstreamTargetAdmission {
         }
     }
 
-    pub(crate) async fn acquire(
+    pub async fn acquire(
         &self,
         plan: &ExecutionPlan,
         trace_id: &str,
-    ) -> Result<Option<UpstreamTargetAdmissionPermit>, GatewayError> {
+    ) -> Result<Option<UpstreamTargetAdmissionPermit>, UpstreamTargetAdmissionError> {
         let Some(limit) = self.limit else {
             return Ok(None);
         };
@@ -111,7 +126,7 @@ impl UpstreamTargetAdmission {
         let started_at = Instant::now();
         let permit = match timeout(self.queue_budget, gate.gate.acquire()).await {
             Ok(Ok(permit)) => permit,
-            Ok(Err(err)) => return Err(GatewayError::Internal(err.to_string())),
+            Ok(Err(err)) => return Err(UpstreamTargetAdmissionError::Internal(err.to_string())),
             Err(_) => {
                 gate.saturated();
                 tracing::debug!(
@@ -123,7 +138,7 @@ impl UpstreamTargetAdmission {
                     queue_budget_ms = self.queue_budget.as_millis() as u64,
                     "gateway upstream target admission gate timed out"
                 );
-                return Err(GatewayError::AdmissionTimeout {
+                return Err(UpstreamTargetAdmissionError::QueueTimeout {
                     trace_id: trace_id.to_string(),
                     gate: GATE_NAME,
                     queue_budget_ms: self.queue_budget.as_millis() as u64,
@@ -138,10 +153,10 @@ impl UpstreamTargetAdmission {
     }
 
     #[cfg(test)]
-    pub(crate) fn try_acquire_for_plan(
+    pub fn try_acquire_for_plan(
         &self,
         plan: &ExecutionPlan,
-    ) -> Result<Option<UpstreamTargetAdmissionPermit>, GatewayError> {
+    ) -> Result<Option<UpstreamTargetAdmissionPermit>, UpstreamTargetAdmissionError> {
         let Some(limit) = self.limit else {
             return Ok(None);
         };
@@ -158,12 +173,12 @@ impl UpstreamTargetAdmission {
                 gate.saturated();
                 Ok(None)
             }
-            Err(err) => Err(GatewayError::Internal(err.to_string())),
+            Err(err) => Err(UpstreamTargetAdmissionError::Internal(err.to_string())),
         }
     }
 
     #[cfg(test)]
-    pub(crate) fn snapshot_for_plan(
+    pub fn snapshot_for_plan(
         &self,
         plan: &ExecutionPlan,
     ) -> Option<UpstreamTargetAdmissionSnapshot> {
@@ -171,15 +186,12 @@ impl UpstreamTargetAdmission {
         self.snapshot_for_target_key(&key)
     }
 
-    pub(crate) fn snapshot_for_target_key(
-        &self,
-        target: &str,
-    ) -> Option<UpstreamTargetAdmissionSnapshot> {
+    pub fn snapshot_for_target_key(&self, target: &str) -> Option<UpstreamTargetAdmissionSnapshot> {
         let entry = self.gates.get(target)?;
         Some(snapshot_for_gate(target.to_string(), entry.value()))
     }
 
-    pub(crate) fn record_preselect_for_target_key(&self, target: &str) {
+    pub fn record_preselect_for_target_key(&self, target: &str) {
         let Some(limit) = self.limit else {
             return;
         };
@@ -190,7 +202,7 @@ impl UpstreamTargetAdmission {
         gate.preselected();
     }
 
-    pub(crate) fn record_raw_seen_for_target_key(&self, target: &str) {
+    pub fn record_raw_seen_for_target_key(&self, target: &str) {
         let Some(limit) = self.limit else {
             return;
         };
@@ -201,7 +213,7 @@ impl UpstreamTargetAdmission {
         gate.raw_seen();
     }
 
-    pub(crate) fn metric_samples(&self) -> Vec<MetricSample> {
+    pub fn metric_samples(&self) -> Vec<MetricSample> {
         let mut samples = vec![MetricSample::new(
             "upstream_target_gate_active_targets",
             "Number of upstream targets currently tracked by the gateway upstream target admission gates.",
@@ -351,7 +363,7 @@ fn snapshot_for_gate(target: String, gate: &UpstreamTargetGate) -> UpstreamTarge
     }
 }
 
-pub(crate) fn upstream_target_key(plan: &ExecutionPlan) -> String {
+pub fn upstream_target_key(plan: &ExecutionPlan) -> String {
     let proxy = plan
         .proxy
         .as_ref()
@@ -362,10 +374,7 @@ pub(crate) fn upstream_target_key(plan: &ExecutionPlan) -> String {
         .unwrap_or_else(|| fallback_target_key(plan))
 }
 
-pub(crate) fn upstream_target_key_from_url(
-    upstream_url: &str,
-    proxy: Option<&str>,
-) -> Option<String> {
+pub fn upstream_target_key_from_url(upstream_url: &str, proxy: Option<&str>) -> Option<String> {
     let url = Url::parse(upstream_url).ok()?;
     let scheme = url.scheme().to_ascii_lowercase();
     let host = url.host_str().map(|host| host.to_ascii_lowercase())?;
@@ -581,7 +590,7 @@ mod tests {
 
         assert!(matches!(
             err,
-            GatewayError::AdmissionTimeout {
+            UpstreamTargetAdmissionError::QueueTimeout {
                 gate: "gateway_upstream_target",
                 ..
             }

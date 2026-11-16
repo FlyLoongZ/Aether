@@ -12,14 +12,14 @@ use super::candidate_transport_ranking_facts::{
     resolve_cached_transport_ranking_facts, CandidateTransportRankingFactsCache,
 };
 use crate::ai_serving::{GatewayAuthApiKeySnapshot, PlannerAppState};
-use crate::handlers::shared::provider_pool::admin_provider_pool_config_from_config_value;
 pub(crate) use aether_ai_serving::candidate_eligibility::{
-    ai_ranking_context_config, routing_overlaid_candidate,
+    ai_ranking_context_config, cached_affinity_matches_local_execution_scope,
+    routing_overlaid_candidate,
 };
 use aether_scheduler_core::SchedulerOrderingConfig;
 use aether_scheduler_core::{
-    matches_affinity_target, ClientSessionAffinity, SchedulerAffinityTarget,
-    SchedulerRankableCandidate, SchedulerRankingContext, SchedulerRankingOutcome,
+    ClientSessionAffinity, SchedulerAffinityTarget, SchedulerRankableCandidate,
+    SchedulerRankingContext, SchedulerRankingOutcome,
 };
 
 struct GatewayLocalCandidateRankingPort<'a> {
@@ -144,23 +144,6 @@ pub(crate) async fn rank_eligible_local_execution_candidates(
         Ok(candidates) => candidates,
         Err(error) => match error {},
     }
-}
-
-fn cached_affinity_matches_local_execution_scope(
-    eligible: &EligibleLocalExecutionCandidate,
-    target: &SchedulerAffinityTarget,
-) -> bool {
-    if local_execution_candidate_uses_pool(eligible) {
-        return eligible.candidate.provider_id == target.provider_id
-            && eligible.candidate.endpoint_id == target.endpoint_id;
-    }
-
-    matches_affinity_target(&eligible.candidate, target)
-}
-
-fn local_execution_candidate_uses_pool(eligible: &EligibleLocalExecutionCandidate) -> bool {
-    admin_provider_pool_config_from_config_value(eligible.transport.provider.config.as_ref())
-        .is_some()
 }
 
 /// Return the immutable scheduler snapshot carried by a resolved routing

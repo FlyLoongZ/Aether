@@ -18,7 +18,6 @@ pub(super) mod routes;
 pub(crate) use self::model::{
     set_admin_external_models_source_url_for_tests, ADMIN_EXTERNAL_MODELS_CONFIG_MUTATION_LOCK_KEY,
 };
-pub(crate) use self::provider::oauth::runtime::provider_oauth_maintenance_endpoint_for_provider;
 pub(crate) use self::provider::pool::config::admin_provider_pool_config;
 #[cfg(test)]
 pub(crate) use self::request::AdminAppState;

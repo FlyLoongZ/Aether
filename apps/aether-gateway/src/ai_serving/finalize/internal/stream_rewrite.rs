@@ -35,7 +35,3 @@ impl LocalStreamRewriter<'_> {
 fn map_surface_error(error: AiSurfaceFinalizeError) -> GatewayError {
     error.into()
 }
-
-#[cfg(test)]
-#[path = "../tests_stream.rs"]
-mod tests;

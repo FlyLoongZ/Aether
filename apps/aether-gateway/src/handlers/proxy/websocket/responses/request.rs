@@ -18,20 +18,11 @@ use crate::privacy::RedactionSessionSlot;
 /// any planning/logging so a single 16 MiB WebSocket frame cannot amplify into
 /// repeated multi-megabyte log records.
 pub(super) const MAX_RESPONSES_WEBSOCKET_MODEL_BYTES: usize = 256;
-/// Response IDs are opaque, but bounding their wire size prevents an
-/// untrusted first frame from creating unbounded registry/hash work.
-/// Kept as a local alias of the shared contract limit so WebSocket frame parsing
-/// and request validation cannot drift apart.
-pub(super) const MAX_RESPONSES_WEBSOCKET_RESPONSE_ID_BYTES: usize =
-    aether_ai_formats::MAX_PREVIOUS_RESPONSE_ID_BYTES;
 
-/// The static Responses Lite prefix already stored in a response chain.
-///
-/// Codex normally sends only the incremental input on a WebSocket
-/// continuation. Some compatible clients repeat the current top-level tools
-/// and instructions, while others repeat the Lite synthetic input prefix. We
-/// retain the first turn's effective configuration so repeated copies can be
-/// removed without silently discarding an actual configuration change.
+/// The static Responses Lite prefix already stored in a response chain. Codex sends
+/// only the incremental input on a continuation, but some clients repeat the top-level
+/// tools and instructions or the Lite synthetic prefix; retaining the first turn's
+/// configuration removes those copies without discarding a real configuration change.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(super) struct ResponsesLiteStaticConfig {
     tools_sha256: [u8; 32],
@@ -237,11 +228,8 @@ fn observe_responses_lite_static_config(
 
 /// Removes a repeated Responses Lite static prefix from a continuation.
 ///
-/// A changed prefix cannot safely be appended to the stored history: doing so
-/// is the context-growth bug this path prevents, and the Lite backend has no
-/// request primitive that erases the previous synthetic item. Match Codex's
-/// own transport behavior by requiring a new response chain when request
-/// properties change instead of silently retaining stale tools/instructions.
+/// A changed prefix cannot be appended to the stored history, and the Lite backend has no
+/// primitive that erases the synthetic item, so a changed request needs a new chain.
 pub(super) fn prepare_responses_lite_continuation(
     event: &Value,
     stored: &ResponsesLiteStaticConfig,
@@ -292,10 +280,8 @@ pub(super) fn validated_response_create_model(value: &Value) -> Result<&str, &'s
 
 /// 把一条 WebSocket turn 还原成 planner 需要的 HTTP 形状请求头部。
 ///
-/// 这里必须和 HTTP 前门（`handlers/proxy/mod.rs`）保持同一份 extension 契约：
-/// planner 只在 `parts.extensions` 里拿到 `RedactionSessionSlot` 时才做请求脱敏
-/// （`ai_serving/planner/redaction.rs`），少插这一项等于整条 WS 链路静默绕过
-/// 已启用的 PII 脱敏。
+/// 必须和 `handlers/proxy/mod.rs` 的 HTTP 前门保持同一份 extension 契约：planner 只在
+/// `parts.extensions` 拿到 `RedactionSessionSlot` 时才脱敏，少插这一项就是静默绕过 PII 脱敏。
 pub(super) fn build_planning_parts(context: &WebSocketRequestContext) -> http::request::Parts {
     let mut request = http::Request::builder()
         .method(Method::POST)
@@ -325,7 +311,7 @@ pub(super) fn build_planning_parts(context: &WebSocketRequestContext) -> http::r
             &context.remote_addr,
         ));
     // slot 必须每个 turn 新建，不能按连接复用：planner 侧的请求脱敏缓存键是
-    // `{format:?}:{body_json 指针地址}`（`ai_serving/planner/redaction.rs:169`），
+    // `{format:?}:{body_json 指针地址}`，见 `ai_serving/planner/redaction.rs:169`，
     // 连接级复用同一个 slot 时，上一轮 client_event 释放后这一轮的 `Value` 很可能
     // 落在同一地址，会命中上一轮缓存，把上一轮的脱敏 body 当成这一轮的发出去。
     // 每个 `response.create` 本身就是独立计费/审计请求，per-turn 也正好对应
@@ -348,20 +334,10 @@ pub(super) fn planned_response_create_event(
     finish_response_create_event(event, fallback, normalization)
 }
 
-/// Restores the WebSocket protocol framing that provider-body normalization is
-/// not aware of.
-///
-/// `previous_response_id` is on the Codex unsupported-field list, Codex HTTP
-/// normalization may force `store`, and `generate` is not an HTTP body option
-/// at all. Those fields are WebSocket protocol state. `store` and `generate`
-/// may still be owned by an endpoint body rule, but lineage is security state:
-/// the final `previous_response_id` must be exactly the client value whose
-/// ownership the session validated. A body rule may neither replace nor inject
-/// an opaque response ID after that check.
-/// `stream`/`background` go the other way: the normalizer inserts `stream`, and
-/// the WebSocket protocol has no use for it. Named `stream_id` lanes are not
-/// yet exposed by Aether, so provider rules cannot inject one behind the
-/// default-lane validator.
+/// Restores the WebSocket protocol framing that body normalization does not know about:
+/// `previous_response_id`, `store` and `generate`. Lineage is security state, so the
+/// final `previous_response_id` must be the client value the session validated and no
+/// body rule may replace or inject an opaque response ID. `stream` has no use here.
 fn finish_response_create_event(
     mut event: Value,
     client_event: &Value,
@@ -414,9 +390,8 @@ pub(super) fn validate_response_create_previous_response_id(
 
 /// Rejects Responses-only server-side state that this gateway does not own.
 ///
-/// HTTP carries the same policy in `maybe_build_stateless_policy_rejection`;
-/// WebSocket events are validated here before normalization removes
-/// `background` or forwards `store`.
+/// HTTP carries the same policy in `maybe_build_stateless_policy_rejection`; WebSocket
+/// events are validated here before normalization removes `background` or forwards `store`.
 pub(super) fn validate_response_create_stateless_fields(event: &Value) -> Result<(), &'static str> {
     if event.get("store").and_then(Value::as_bool) == Some(true) {
         return Err("response_create_store_not_supported");
@@ -445,10 +420,8 @@ pub(super) fn validated_named_stream_id(event: &Value) -> Option<&str> {
 
 /// Aether currently owns one logical turn for each physical Responses socket.
 ///
-/// OpenAI's named `stream_id` lanes require per-lane turn state, FIFO queues,
-/// usage settlement, timeouts, and gateway-generated error routing. Silently
-/// dropping the field would merge independent conversations into the default
-/// lane, so fail closed until that complete multiplexing contract is present.
+/// OpenAI's named `stream_id` lanes need per-lane turn state, FIFO queues, settlement and
+/// error routing. Dropping the field would merge conversations, so this fails closed.
 pub(super) fn validate_response_create_stream_id_support(
     event: &Value,
 ) -> Result<(), &'static str> {
@@ -511,13 +484,10 @@ pub(super) fn provider_model_from_decision(decision: &AiExecutionDecision) -> Op
         .map(str::to_string)
 }
 
-/// Returns the effective Codex contract after body rules, routing mutations,
-/// model directives, and terminal header convergence have all run.
-///
-/// Model capability alone is insufficient: a non-null `context_management`
-/// request deliberately disables Responses Lite for that turn. The protected
-/// Lite header is emitted from the final provider body, so it is the stable
-/// contract marker retained by a WebSocket binding.
+/// Returns the effective Codex contract after body rules, routing mutations, model
+/// directives and terminal header convergence have run. Model capability alone is
+/// insufficient: a non-null `context_management` request disables Responses Lite for that
+/// turn. The protected Lite header comes from the final provider body.
 pub(super) fn planned_request_uses_codex_responses_lite(
     decision: &AiExecutionDecision,
     normalization: &ResponsesWebSocketBodyNormalization,
@@ -548,10 +518,8 @@ pub(super) fn planned_request_uses_codex_responses_lite(
 
 /// Prepares a continuation `response.create` for the already-bound upstream.
 ///
-/// The turn cannot be re-planned without risking a different provider key, so
-/// the binding's retained normalizer is replayed instead. That keeps model
-/// directives, endpoint body rules and the Codex body contract applied on every
-/// turn rather than only on the one that bound the socket.
+/// The turn cannot be re-planned without risking a different provider key, so the binding's
+/// retained normalizer is replayed, keeping endpoint body rules applied on every turn.
 #[cfg(test)]
 pub(super) fn normalize_followup_response_create(
     event: &Value,
@@ -598,12 +566,12 @@ mod tests {
         prepare_responses_lite_continuation, response_create_has_previous_response_id,
         validate_response_create_previous_response_id, validate_response_create_stream_id_support,
         validated_named_stream_id, ResponsesLiteStaticConfig,
-        MAX_RESPONSES_WEBSOCKET_RESPONSE_ID_BYTES,
     };
     use crate::ai_serving::ResponsesWebSocketBodyNormalization;
     use crate::control::GatewayControlDecision;
     use crate::handlers::proxy::websocket::ingress::WebSocketRequestContext;
     use crate::privacy::RedactionSessionSlot;
+    use aether_gateway_ws_protocol::responses_frame::MAX_RESPONSES_WEBSOCKET_RESPONSE_ID_BYTES;
 
     fn websocket_context() -> WebSocketRequestContext {
         WebSocketRequestContext {
@@ -627,8 +595,8 @@ mod tests {
 
     #[test]
     fn planning_parts_carry_a_fresh_redaction_session_slot_per_turn() {
-        // 没有这个 extension，planner 会静默跳过已启用的 PII 脱敏
-        // （ai_serving/planner/redaction.rs），整条 WS 链路都按原文发上游。
+        // 没有这个 extension，planner 会静默跳过已启用的 PII 脱敏，
+        // 见 ai_serving/planner/redaction.rs，整条 WS 链路都按原文发上游。
         let context = websocket_context();
         let first = build_planning_parts(&context);
         let second = build_planning_parts(&context);

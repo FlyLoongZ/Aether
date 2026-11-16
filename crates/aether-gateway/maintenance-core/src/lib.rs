@@ -9,6 +9,10 @@
 //! the code is recognisable, and the constants plus the free functions below
 //! mirror what used to sit in `maintenance/runtime.rs`.
 
+pub mod host;
+pub mod oauth_token_refresh;
+pub mod pool_score_rebuild;
+
 mod audit_cleanup;
 mod cleanup_runs;
 mod config;

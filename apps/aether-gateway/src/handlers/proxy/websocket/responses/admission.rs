@@ -40,7 +40,7 @@ impl ResponsesWebSocketTurnAdmission {
             Ok(permit) => permit,
             Err(error) => {
                 drop(upstream_execution);
-                return Err(error);
+                return Err(error.into());
             }
         };
         let provider_admission = match observation_context {

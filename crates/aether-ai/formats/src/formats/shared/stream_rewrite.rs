@@ -1570,3 +1570,7 @@ data: {"type":"response.completed","response":{"id":"resp_123","model":"gpt-imag
         assert!(!final_text.contains("image_generation.completed"));
     }
 }
+
+#[cfg(test)]
+#[path = "stream_rewrite_tests.rs"]
+mod stream_rewrite_tests;

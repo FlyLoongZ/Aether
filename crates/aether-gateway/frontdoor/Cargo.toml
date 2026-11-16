@@ -11,8 +11,19 @@ aether-ai-formats.workspace = true
 # `MetricKind` / `MetricSample`: the scrape projection of the connection budget.
 aether-runtime.workspace = true
 aether-contracts.workspace = true
+# `RequestActivity` and the request wrapper: usage producer accounting, the
+# disconnect-completion body, and the diagnostics scope.
+aether-data-contracts.workspace = true
+aether-request-diagnostics.workspace = true
+aether-routing-core.workspace = true
+aether-usage-runtime.workspace = true
+http-body.workspace = true
+serde_json.workspace = true
 axum.workspace = true
 bytes.workspace = true
+# `RequestActivity` keeps a minute-aligned history (`DateTime<Utc>`).
+chrono.workspace = true
+http-body-util.workspace = true
 futures-util.workspace = true
 http.workspace = true
 tokio = { workspace = true, features = ["io-util"] }

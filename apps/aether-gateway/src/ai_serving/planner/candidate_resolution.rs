@@ -25,7 +25,8 @@ use super::candidate_ranking::{
 
 pub(crate) use aether_ai_serving::candidate_eligibility::{
     candidate_auth_channel_skip_reason, candidate_transport_policy_facts,
-    pool_group_common_transport_skip_reason,
+    pool_group_common_transport_skip_reason, provider_transport_uses_pool,
+    routing_policy_candidate_skip_reason,
 };
 
 pub(crate) use aether_ai_serving::candidate_vocabulary::{
@@ -191,13 +192,6 @@ impl AiCandidateResolutionPort for GatewayLocalCandidateResolutionPort<'_> {
         );
         Ok(ranked)
     }
-
-    async fn apply_pool_scheduler(
-        &self,
-        candidates: Vec<Self::Eligible>,
-    ) -> Result<(Vec<Self::Eligible>, Vec<Self::Skipped>), Self::Error> {
-        Ok((candidates, Vec::new()))
-    }
 }
 
 #[cfg(test)]
@@ -217,7 +211,7 @@ pub(crate) async fn resolve_and_rank_local_execution_candidates(
     Vec<SkippedLocalExecutionCandidate>,
 ) {
     let requested_model = requested_model.trim();
-    resolve_and_rank_local_execution_candidates_with_mode(
+    resolve_and_rank_logical_local_execution_candidates(
         state,
         candidates,
         client_api_format,
@@ -250,76 +244,6 @@ pub(crate) async fn resolve_and_rank_logical_local_execution_candidates(
     Vec<EligibleLocalExecutionCandidate>,
     Vec<SkippedLocalExecutionCandidate>,
 ) {
-    resolve_and_rank_local_execution_candidates_with_pool_expansion(
-        state,
-        candidates,
-        client_api_format,
-        requested_model,
-        auth_snapshot,
-        client_session_affinity,
-        required_capabilities,
-        routing_policy,
-        None,
-        request_auth_channel,
-        mode,
-        false,
-    )
-    .await
-}
-
-#[cfg(test)]
-#[allow(clippy::too_many_arguments)]
-async fn resolve_and_rank_local_execution_candidates_with_mode(
-    state: PlannerAppState<'_>,
-    candidates: Vec<SchedulerMinimalCandidateSelectionCandidate>,
-    client_api_format: &str,
-    requested_model: Option<&str>,
-    auth_snapshot: Option<&GatewayAuthApiKeySnapshot>,
-    client_session_affinity: Option<&ClientSessionAffinity>,
-    required_capabilities: Option<&serde_json::Value>,
-    routing_policy: Option<&ResolvedRoutingPolicy>,
-    _sticky_session_token: Option<&str>,
-    request_auth_channel: Option<&str>,
-    mode: AiCandidateResolutionMode,
-) -> (
-    Vec<EligibleLocalExecutionCandidate>,
-    Vec<SkippedLocalExecutionCandidate>,
-) {
-    resolve_and_rank_local_execution_candidates_with_pool_expansion(
-        state,
-        candidates,
-        client_api_format,
-        requested_model,
-        auth_snapshot,
-        client_session_affinity,
-        required_capabilities,
-        routing_policy,
-        None,
-        request_auth_channel,
-        mode,
-        false,
-    )
-    .await
-}
-
-#[allow(clippy::too_many_arguments)]
-async fn resolve_and_rank_local_execution_candidates_with_pool_expansion(
-    state: PlannerAppState<'_>,
-    candidates: Vec<SchedulerMinimalCandidateSelectionCandidate>,
-    client_api_format: &str,
-    requested_model: Option<&str>,
-    auth_snapshot: Option<&GatewayAuthApiKeySnapshot>,
-    client_session_affinity: Option<&ClientSessionAffinity>,
-    required_capabilities: Option<&serde_json::Value>,
-    routing_policy: Option<&ResolvedRoutingPolicy>,
-    _sticky_session_token: Option<&str>,
-    request_auth_channel: Option<&str>,
-    mode: AiCandidateResolutionMode,
-    expand_pool_groups: bool,
-) -> (
-    Vec<EligibleLocalExecutionCandidate>,
-    Vec<SkippedLocalExecutionCandidate>,
-) {
     let scheduler_affinity_epoch = state.app().scheduler_affinity_epoch();
     let port = GatewayLocalCandidateResolutionPort {
         state,
@@ -335,7 +259,6 @@ async fn resolve_and_rank_local_execution_candidates_with_pool_expansion(
         client_api_format,
         requested_model,
         mode,
-        expand_pool_groups,
     };
 
     let started_at = Instant::now();
@@ -361,35 +284,6 @@ async fn resolve_and_rank_local_execution_candidates_with_pool_expansion(
         }
         Err(error) => match error {},
     }
-}
-
-fn provider_transport_uses_pool(transport: &GatewayProviderTransportSnapshot) -> bool {
-    crate::handlers::shared::provider_pool::admin_provider_pool_config_from_config_value(
-        transport.provider.config.as_ref(),
-    )
-    .is_some()
-}
-
-fn routing_policy_candidate_skip_reason(
-    routing_policy: Option<&ResolvedRoutingPolicy>,
-    candidate: &SchedulerMinimalCandidateSelectionCandidate,
-    transport: &GatewayProviderTransportSnapshot,
-) -> Option<&'static str> {
-    let policy = routing_policy?;
-    if !policy
-        .ranking_overlay
-        .provider_allowed(candidate.provider_id.as_str())
-    {
-        return Some("routing_profile_disallowed_provider");
-    }
-    if !provider_transport_uses_pool(transport)
-        && !policy
-            .ranking_overlay
-            .key_allowed(candidate.key_id.as_str())
-    {
-        return Some("routing_profile_disallowed_key");
-    }
-    None
 }
 
 pub(crate) async fn read_candidate_transport_snapshot(

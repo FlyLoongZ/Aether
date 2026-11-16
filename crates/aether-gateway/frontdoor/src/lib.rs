@@ -3,6 +3,8 @@ mod connection;
 mod connection_metrics;
 mod first_request;
 pub mod middleware;
+pub mod request_activity;
+pub mod request_lifecycle;
 
 pub use body::{
     BodyBufferBudget, BodyBufferError, BodyBufferPolicy, BodyBufferReservation, BufferedBody,

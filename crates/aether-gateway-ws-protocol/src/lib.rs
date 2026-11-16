@@ -16,4 +16,5 @@ pub mod live;
 pub mod observation;
 pub mod realtime;
 pub mod relay_policy;
+pub mod responses_frame;
 pub mod session;

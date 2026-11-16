@@ -1,29 +1,16 @@
 //! OAuth runtime endpoint selection and post-write account refresh: a shim over
-//! `aether_admin_provider::oauth_quota::runtime`.
+//! `aether_admin_provider::oauth_quota::runtime`, all glob re-export but
+//! [`spawn_provider_oauth_account_state_refresh_after_update`].
 //!
-//! Wave 4c moved the module — which endpoint a provider's OAuth/quota work runs
-//! against, and the one-key account refresh a credential write kicks off — into
-//! the crate. Everything but [`spawn_provider_oauth_account_state_refresh_after_update`]
-//! is a glob re-export.
-//!
-//! # Why the spawn helper stays here
-//!
-//! Its body is `spawn_fire_and_forget(task_key, async move { … })`, and the
-//! future owns an `AppState` so it can outlive the request that started it. A
-//! crate that cannot name `AppState` therefore cannot write that future, and the
-//! alternative — a `Clone`-bounded `ProviderHost` — would have pushed a bound onto
-//! every caller of `provision_provider_oauth_token_payload_for_provider`, which
-//! would break the `H: ProviderHost + ?Sized` dispatch code. So the spawn stays
-//! here, taking the owned handle, and the *crate* reaches it through
-//! `ProviderHost::spawn_provider_oauth_account_state_refresh_after_update`.
-//!
-//! Keeping the free function as well is deliberate: `oauth/dispatch/device/xai.rs`
-//! already calls it with `state.cloned_app()`, and this wave may not edit that
-//! file.
+//! Its body is `spawn_fire_and_forget(task_key, async move { … })` and the future owns an
+//! `AppState`, so it must outlive the request that started it. A crate that cannot name
+//! `AppState` cannot write that future; the alternative, a `Clone`-bounded `ProviderHost`,
+//! would push a bound onto every caller of
+//! `provision_provider_oauth_token_payload_for_provider`. The crate reaches the spawn
+//! through `ProviderHost::spawn_provider_oauth_account_state_refresh_after_update`, and
+//! `oauth/dispatch/device/xai.rs` still calls the free function.
 
 use aether_admin_api::AdminAppState;
-
-pub(crate) use aether_admin_provider::oauth_quota::runtime::*;
 
 use aether_contracts::ProxySnapshot;
 use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogProvider;
