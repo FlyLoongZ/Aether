@@ -7,6 +7,7 @@ use crate::shared::paths::{
 use aether_admin_api::AdminAppState;
 use aether_admin_api::AdminRequestContext;
 use aether_contracts::ContractError;
+use aether_gateway_handler_support::admin_audit::attach_admin_audit_response;
 use axum::{
     body::Body,
     http,
@@ -169,14 +170,14 @@ async fn handle_admin_provider_oauth_import_task_status<H: ProviderOAuthHost>(
         ),
     };
     Ok(match status.as_str() {
-        "completed" => state.attach_admin_audit_response(
+        "completed" => attach_admin_audit_response(
             response,
             completed_event,
             action,
             target_type,
             &format!("{provider_id}:{task_id}"),
         ),
-        "failed" => state.attach_admin_audit_response(
+        "failed" => attach_admin_audit_response(
             response,
             failed_event,
             action,

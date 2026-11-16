@@ -12,6 +12,7 @@ use aether_contracts::ContractError;
 use aether_data_contracts::repository::wallet::{
     AdminUserWalletBalanceBatchUserOutcome, PrepareAdminUserWalletBalanceBatchOutcome,
 };
+use aether_gateway_handler_support::admin_audit::attach_admin_audit_response;
 use axum::{
     body::{Body, Bytes},
     http,
@@ -416,7 +417,7 @@ pub(crate) async fn build_admin_user_batch_action_response<H: UsersHost + ?Sized
     }
     let response = Json(response_payload).into_response();
 
-    Ok(state.attach_admin_audit_response(
+    Ok(attach_admin_audit_response(
         response,
         "admin_users_batch_action_executed",
         "batch_update_users",
@@ -791,7 +792,7 @@ async fn build_admin_user_wallet_balance_batch_response<H: UsersHost + ?Sized>(
         response_payload["unprocessed_user_ids"] = json!(unprocessed_user_ids);
     }
     let response = Json(response_payload).into_response();
-    Ok(state.attach_admin_audit_response(
+    Ok(attach_admin_audit_response(
         response,
         "admin_users_batch_action_executed",
         "batch_update_users",

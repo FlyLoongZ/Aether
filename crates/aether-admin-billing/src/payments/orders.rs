@@ -13,6 +13,7 @@ use aether_admin_api::AdminAppState;
 use aether_admin_api::AdminRequestContext;
 use aether_contracts::handler_values::query_param_value;
 use aether_contracts::ContractError;
+use aether_gateway_handler_support::admin_audit::attach_admin_audit_response;
 use axum::{
     body::Body,
     response::{IntoResponse, Response},
@@ -161,8 +162,8 @@ async fn build_admin_payment_expire_order_response<H: BillingHost>(
             Err(response) => return Ok(response.into()),
         };
     match state.admin_expire_payment_order(&order_id).await? {
-        crate::AdminWalletMutationOutcome::Applied((order, expired)) => Ok(state
-            .attach_admin_audit_response(
+        crate::AdminWalletMutationOutcome::Applied((order, expired)) => {
+            Ok(attach_admin_audit_response(
                 Json(json!({
                     "order": build_admin_payment_order_payload(&order),
                     "expired": expired,
@@ -173,7 +174,8 @@ async fn build_admin_payment_expire_order_response<H: BillingHost>(
                 "expire_payment_order",
                 "payment_order",
                 &order_id,
-            )),
+            ))
+        }
         crate::AdminWalletMutationOutcome::NotFound => {
             Ok(build_admin_payment_order_not_found_response())
         }
@@ -270,7 +272,7 @@ async fn build_admin_payment_credit_order_response<H: BillingHost>(
                     "failed to apply referral rewards for admin-credited payment order"
                 );
             }
-            Ok(state.attach_admin_audit_response(
+            Ok(attach_admin_audit_response(
                 Json(json!({
                     "order": build_admin_payment_order_payload(&order),
                     "credited": credited,
@@ -310,7 +312,7 @@ async fn build_admin_payment_fail_order_response<H: BillingHost>(
             Err(response) => return Ok(response.into()),
         };
     match state.admin_fail_payment_order(&order_id).await? {
-        crate::AdminWalletMutationOutcome::Applied(order) => Ok(state.attach_admin_audit_response(
+        crate::AdminWalletMutationOutcome::Applied(order) => Ok(attach_admin_audit_response(
             Json(json!({
                 "order": build_admin_payment_order_payload(&order),
                 "gateway_close": gateway_close,

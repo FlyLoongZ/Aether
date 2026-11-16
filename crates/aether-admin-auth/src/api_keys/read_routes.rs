@@ -4,6 +4,7 @@ use aether_admin_api::{AdminAppState, AdminRequestContext};
 use aether_admin_observability::host::data_layer_error;
 use aether_contracts::handler_values::{query_param_bool, query_param_optional_bool};
 use aether_contracts::ContractError;
+use aether_gateway_handler_support::admin_audit::attach_admin_audit_response;
 use aether_gateway_handler_support::admin_proxy::mark_sensitive_admin_response_no_store;
 use axum::{
     body::Body,
@@ -166,7 +167,7 @@ pub(super) async fn build_admin_api_key_detail_response<H: AuthHost + ?Sized>(
             }
         };
         return Ok(mark_sensitive_admin_response_no_store(
-            state.attach_admin_audit_response(
+            attach_admin_audit_response(
                 Json(json!({ "key": key })).into_response(),
                 "admin_standalone_api_key_revealed",
                 "reveal_standalone_api_key",

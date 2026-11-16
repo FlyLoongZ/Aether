@@ -1,14 +1,15 @@
+pub use super::sse_boundary::find_sse_record_boundary;
 use std::time::Duration;
 
 use serde_json::Value;
 
-use crate::execution_runtime::MAX_STREAM_PREFETCH_BYTES;
+pub(super) use crate::MAX_STREAM_PREFETCH_BYTES;
 
 const ANTHROPIC_PRECOMMIT_MAX_WAIT: Duration = Duration::from_millis(750);
 const GEMINI_PRECOMMIT_MAX_WAIT: Duration = Duration::from_millis(750);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum StreamCommitPolicy {
+pub enum StreamCommitPolicy {
     ResponseHeaders,
     FirstClassifiedBody,
     FirstSseSemanticEvent {
@@ -27,7 +28,7 @@ pub(super) enum StreamCommitPolicy {
 
 impl StreamCommitPolicy {
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn for_response(
+    pub fn for_response(
         has_direct_finalize: bool,
         content_type: Option<&str>,
         provider_api_format: &str,
@@ -100,11 +101,11 @@ impl StreamCommitPolicy {
         }
     }
 
-    pub(super) const fn commits_on_response_headers(self) -> bool {
+    pub const fn commits_on_response_headers(self) -> bool {
         matches!(self, Self::ResponseHeaders)
     }
 
-    pub(super) const fn requires_bounded_frame_wait(self) -> bool {
+    pub const fn requires_bounded_frame_wait(self) -> bool {
         matches!(
             self,
             Self::FirstAnthropicSemanticEvent { .. }
@@ -113,7 +114,7 @@ impl StreamCommitPolicy {
         )
     }
 
-    pub(super) const fn max_precommit_wait(self) -> Option<Duration> {
+    pub const fn max_precommit_wait(self) -> Option<Duration> {
         match self {
             Self::FirstAnthropicSemanticEvent { max_wait, .. }
             | Self::FirstGeminiSemanticEvent { max_wait, .. }
@@ -122,16 +123,16 @@ impl StreamCommitPolicy {
         }
     }
 
-    pub(super) const fn is_native_anthropic(self) -> bool {
+    pub const fn is_native_anthropic(self) -> bool {
         matches!(self, Self::FirstAnthropicSemanticEvent { .. })
     }
 
     #[cfg(test)]
-    pub(super) const fn is_gemini(self) -> bool {
+    pub const fn is_gemini(self) -> bool {
         matches!(self, Self::FirstGeminiSemanticEvent { .. })
     }
 
-    pub(super) fn with_precommit_wait(mut self, wait: Duration) -> Self {
+    pub fn with_precommit_wait(mut self, wait: Duration) -> Self {
         match &mut self {
             Self::FirstAnthropicSemanticEvent { max_wait, .. }
             | Self::FirstGeminiSemanticEvent { max_wait, .. }
@@ -143,21 +144,21 @@ impl StreamCommitPolicy {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum StreamCommitState {
+pub enum StreamCommitState {
     Uncommitted,
     Committed,
     Terminal,
 }
 
 #[derive(Debug, PartialEq)]
-pub(super) enum StreamPrecommitObservation {
+pub enum StreamPrecommitObservation {
     Pending,
     Commit,
     UpstreamError { status_code: u16, body_json: Value },
 }
 
 #[derive(Debug)]
-pub(super) struct StreamCommitGate {
+pub struct StreamCommitGate {
     policy: StreamCommitPolicy,
     state: StreamCommitState,
     observed_bytes: usize,
@@ -167,7 +168,7 @@ pub(super) struct StreamCommitGate {
 }
 
 impl StreamCommitGate {
-    pub(super) fn new(policy: StreamCommitPolicy) -> Self {
+    pub fn new(policy: StreamCommitPolicy) -> Self {
         let state = if policy.commits_on_response_headers() {
             StreamCommitState::Committed
         } else {
@@ -184,15 +185,15 @@ impl StreamCommitGate {
     }
 
     #[cfg(test)]
-    pub(super) const fn state(&self) -> StreamCommitState {
+    pub const fn state(&self) -> StreamCommitState {
         self.state
     }
 
-    pub(super) const fn is_uncommitted(&self) -> bool {
+    pub const fn is_uncommitted(&self) -> bool {
         matches!(self.state, StreamCommitState::Uncommitted)
     }
 
-    pub(super) fn observe_provider_bytes(&mut self, chunk: &[u8]) -> StreamPrecommitObservation {
+    pub fn observe_provider_bytes(&mut self, chunk: &[u8]) -> StreamPrecommitObservation {
         if self.state != StreamCommitState::Uncommitted {
             return StreamPrecommitObservation::Commit;
         }
@@ -239,7 +240,7 @@ impl StreamCommitGate {
         }
     }
 
-    pub(super) fn commit(&mut self) {
+    pub fn commit(&mut self) {
         if self.state == StreamCommitState::Uncommitted {
             self.state = StreamCommitState::Committed;
         }
@@ -321,7 +322,7 @@ fn classify_generic_sse_record(record: &[u8]) -> SemanticSseObservation {
             .map(|error| serde_json::json!({ "error": error }))
             .unwrap_or_else(|| body_json.clone());
         return SemanticSseObservation::Error {
-            status_code: crate::execution_runtime::submission::resolve_local_sync_error_status_code(
+            status_code: crate::stream::error_status::resolve_local_sync_error_status_code(
                 200, &failure,
             ),
             body_json: failure,
@@ -455,37 +456,6 @@ impl GeminiSsePrecommitInspector {
             SemanticSseObservation::Pending
         }
     }
-}
-
-pub(super) fn find_sse_record_boundary(buffer: &[u8]) -> Option<(usize, usize)> {
-    let mut cursor = 0;
-    while cursor < buffer.len() {
-        let (line_end, line_ending_len) = next_sse_line_ending(buffer, cursor)?;
-        let next_line_start = line_end + line_ending_len;
-        let (next_line_end, next_line_ending_len) = next_sse_line_ending(buffer, next_line_start)?;
-        if next_line_end == next_line_start {
-            return Some((
-                line_end,
-                line_ending_len.saturating_add(next_line_ending_len),
-            ));
-        }
-        cursor = next_line_start;
-    }
-    None
-}
-
-fn next_sse_line_ending(buffer: &[u8], start: usize) -> Option<(usize, usize)> {
-    let relative = buffer
-        .get(start..)?
-        .iter()
-        .position(|byte| matches!(byte, b'\r' | b'\n'))?;
-    let index = start + relative;
-    let ending_len = if buffer[index] == b'\r' && buffer.get(index + 1) == Some(&b'\n') {
-        2
-    } else {
-        1
-    };
-    Some((index, ending_len))
 }
 
 fn classify_anthropic_sse_record(record: &[u8]) -> SemanticSseObservation {
@@ -686,7 +656,7 @@ fn is_anthropic_semantic_event_type(event_type: &str) -> bool {
     )
 }
 
-pub(super) fn anthropic_error_status_code(body_json: &Value) -> u16 {
+pub fn anthropic_error_status_code(body_json: &Value) -> u16 {
     let error_type = body_json
         .get("error")
         .and_then(|error| error.get("type"))

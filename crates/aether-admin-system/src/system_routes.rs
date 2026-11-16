@@ -1,6 +1,7 @@
 //! `/api/admin/system/**`: settings, configs, export/import, self-update, SMTP,
 //! email templates and the maintenance task surface.
 
+use aether_gateway_handler_support::admin_audit::attach_admin_audit_response;
 use std::future::Future;
 use std::time::Instant;
 
@@ -173,7 +174,7 @@ pub async fn maybe_build_local_admin_core_system_response<H: SystemHost>(
             match prepare_admin_system_update_task(state, version, tarball_url, sha256sums_url)
                 .await?
             {
-                Ok(payload) => state.attach_admin_audit_response(
+                Ok(payload) => attach_admin_audit_response(
                     Json(payload).into_response(),
                     "admin_system_update_prepared",
                     "prepare_system_update",
@@ -196,7 +197,7 @@ pub async fn maybe_build_local_admin_core_system_response<H: SystemHost>(
 
         return Ok(Some(
             match start_admin_system_update_task(state, version).await? {
-                Ok(payload) => state.attach_admin_audit_response(
+                Ok(payload) => attach_admin_audit_response(
                     Json(payload).into_response(),
                     "admin_system_update_started",
                     "apply_system_update",
@@ -214,7 +215,7 @@ pub async fn maybe_build_local_admin_core_system_response<H: SystemHost>(
     {
         return Ok(Some(
             match start_admin_system_rollback_task(state).await? {
-                Ok(payload) => state.attach_admin_audit_response(
+                Ok(payload) => attach_admin_audit_response(
                     Json(payload).into_response(),
                     "admin_system_rollback_started",
                     "rollback_system_update",
@@ -285,7 +286,7 @@ pub async fn maybe_build_local_admin_core_system_response<H: SystemHost>(
         && request_path == "/api/admin/system/config/export"
     {
         return Ok(Some(sensitive_system_export_response(
-            state.attach_admin_audit_response(
+            attach_admin_audit_response(
                 Json(
                     state
                         .build_admin_system_config_export_payload(
@@ -325,7 +326,7 @@ pub async fn maybe_build_local_admin_core_system_response<H: SystemHost>(
             Err(response) => return Ok(Some(response)),
         };
         return Ok(Some(match import_result? {
-            Ok(payload) => state.attach_admin_audit_response(
+            Ok(payload) => attach_admin_audit_response(
                 Json(payload).into_response(),
                 "admin_system_config_imported",
                 "import_system_config",
@@ -341,7 +342,7 @@ pub async fn maybe_build_local_admin_core_system_response<H: SystemHost>(
         && request_path == "/api/admin/system/users/export"
     {
         return Ok(Some(sensitive_system_export_response(
-            state.attach_admin_audit_response(
+            attach_admin_audit_response(
                 Json(
                     state
                         .build_admin_system_users_export_payload(
@@ -385,7 +386,7 @@ pub async fn maybe_build_local_admin_core_system_response<H: SystemHost>(
             Err(response) => return Ok(Some(response)),
         };
         return Ok(Some(match import_result? {
-            Ok(payload) => state.attach_admin_audit_response(
+            Ok(payload) => attach_admin_audit_response(
                 Json(payload).into_response(),
                 "admin_system_users_imported",
                 "import_system_users",
@@ -401,7 +402,7 @@ pub async fn maybe_build_local_admin_core_system_response<H: SystemHost>(
         && request_path == "/api/admin/system/data/export"
     {
         return Ok(Some(sensitive_system_export_response(
-            state.attach_admin_audit_response(
+            attach_admin_audit_response(
                 Json(
                     state
                         .build_admin_system_data_export_payload(
@@ -445,7 +446,7 @@ pub async fn maybe_build_local_admin_core_system_response<H: SystemHost>(
             Err(response) => return Ok(Some(response)),
         };
         return Ok(Some(match import_result? {
-            Ok(payload) => state.attach_admin_audit_response(
+            Ok(payload) => attach_admin_audit_response(
                 Json(payload).into_response(),
                 "admin_system_data_imported",
                 "import_system_data",
@@ -470,7 +471,7 @@ pub async fn maybe_build_local_admin_core_system_response<H: SystemHost>(
                 )
                 .await
             {
-                Ok(task) => state.attach_admin_audit_response(
+                Ok(task) => attach_admin_audit_response(
                     Json(json!({
                         "message": "S3 备份任务已提交",
                         "task": task,
@@ -512,7 +513,7 @@ pub async fn maybe_build_local_admin_core_system_response<H: SystemHost>(
     }
 
     if decision.route_kind.as_deref() == Some("cleanup") && request_method == http::Method::POST {
-        return Ok(Some(state.attach_admin_audit_response(
+        return Ok(Some(attach_admin_audit_response(
             Json(build_admin_system_cleanup_payload(state).await?).into_response(),
             "admin_system_cleanup_completed",
             "cleanup_system_data",
@@ -554,19 +555,17 @@ pub async fn maybe_build_local_admin_core_system_response<H: SystemHost>(
             return Ok(None);
         }
         let started = state.start_admin_system_purge_task(task_kind).await?;
-        return Ok(Some(
-            state.attach_admin_audit_response(
-                Json(json!({
-                    "message": started.message.clone(),
-                    "task": started.task,
-                }))
-                .into_response(),
-                "admin_system_purge_task_started",
-                action,
-                object_type,
-                object_id,
-            ),
-        ));
+        return Ok(Some(attach_admin_audit_response(
+            Json(json!({
+                "message": started.message.clone(),
+                "task": started.task,
+            }))
+            .into_response(),
+            "admin_system_purge_task_started",
+            action,
+            object_type,
+            object_id,
+        )));
     }
 
     if decision.route_kind.as_deref() == Some("referral_settings_set")
@@ -583,7 +582,7 @@ pub async fn maybe_build_local_admin_core_system_response<H: SystemHost>(
         };
         return Ok(Some(
             match apply_admin_referral_settings_update(state, body).await? {
-                Ok(payload) => state.attach_admin_audit_response(
+                Ok(payload) => attach_admin_audit_response(
                     Json(payload).into_response(),
                     "admin_referral_settings_updated",
                     "update_referral_settings",
@@ -610,7 +609,7 @@ pub async fn maybe_build_local_admin_core_system_response<H: SystemHost>(
         };
         return Ok(Some(
             match apply_admin_system_settings_update(state, request_body).await? {
-                Ok(payload) => state.attach_admin_audit_response(
+                Ok(payload) => attach_admin_audit_response(
                     Json(payload).into_response(),
                     "admin_system_settings_updated",
                     "update_system_settings",
@@ -672,7 +671,7 @@ pub async fn maybe_build_local_admin_core_system_response<H: SystemHost>(
         };
         return Ok(Some(
             match apply_admin_system_config_update(state, &config_key, request_body).await? {
-                Ok(payload) => state.attach_admin_audit_response(
+                Ok(payload) => attach_admin_audit_response(
                     Json(payload).into_response(),
                     "admin_system_config_updated",
                     "update_system_config",
@@ -697,7 +696,7 @@ pub async fn maybe_build_local_admin_core_system_response<H: SystemHost>(
         };
         return Ok(Some(
             match delete_admin_system_config(state, &config_key).await? {
-                Ok(payload) => state.attach_admin_audit_response(
+                Ok(payload) => attach_admin_audit_response(
                     Json(payload).into_response(),
                     "admin_system_config_deleted",
                     "delete_system_config",
@@ -916,7 +915,7 @@ async fn build_manual_usage_cleanup_response<H: SystemHost>(
                 "targets": options.targets,
                 "task": started.task,
             });
-            Ok(state.attach_admin_audit_response(
+            Ok(attach_admin_audit_response(
                 Json(payload).into_response(),
                 "admin_system_usage_cleanup_started",
                 "manual_usage_cleanup",

@@ -15,12 +15,12 @@ static STREAM_CAPTURE_BUDGET: LazyLock<Arc<StreamCaptureBudget>> = LazyLock::new
 });
 
 #[derive(Debug)]
-pub(super) struct StreamCaptureBudget {
+pub struct StreamCaptureBudget {
     available: AtomicUsize,
 }
 
 impl StreamCaptureBudget {
-    pub(super) fn new(bytes: usize) -> Arc<Self> {
+    pub fn new(bytes: usize) -> Arc<Self> {
         Arc::new(Self {
             available: AtomicUsize::new(bytes),
         })
@@ -53,7 +53,7 @@ impl StreamCaptureBudget {
 /// Only retained diagnostic bytes belong here. Protocol and billing observers
 /// must consume the original chunks independently of capture admission.
 #[derive(Debug)]
-pub(super) struct StreamBodyCapture {
+pub struct StreamBodyCapture {
     bytes: Vec<u8>,
     budget: Arc<StreamCaptureBudget>,
 }
@@ -65,14 +65,14 @@ impl Default for StreamBodyCapture {
 }
 
 impl StreamBodyCapture {
-    pub(super) fn with_budget(budget: Arc<StreamCaptureBudget>) -> Self {
+    pub fn with_budget(budget: Arc<StreamCaptureBudget>) -> Self {
         Self {
             bytes: Vec::new(),
             budget,
         }
     }
 
-    pub(super) fn append(&mut self, chunk: &[u8], limit: usize, truncated: &mut bool) {
+    pub fn append(&mut self, chunk: &[u8], limit: usize, truncated: &mut bool) {
         if chunk.is_empty() || *truncated {
             return;
         }

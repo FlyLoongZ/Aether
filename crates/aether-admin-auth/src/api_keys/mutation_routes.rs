@@ -19,8 +19,10 @@ use aether_admin_users::{
     normalize_admin_user_string_list, warn_dropped_wallet_fields,
 };
 use aether_admin_values::system::serialize_admin_system_users_export_wallet;
+use aether_contracts::error_redaction::redact_error_debug;
 use aether_contracts::handler_values::normalize_feature_settings as normalize_admin_feature_settings;
 use aether_contracts::ContractError;
+use aether_gateway_handler_support::admin_audit::attach_admin_audit_response;
 use aether_gateway_handler_support::admin_proxy::mark_sensitive_admin_response_no_store;
 use aether_gateway_handler_support::api_keys::normalize_optional_api_key_concurrent_limit;
 use aether_system_config::seal_auth_api_key_secret;
@@ -299,7 +301,7 @@ pub(super) async fn build_admin_create_api_key_response<H: AuthHost + ?Sized>(
             {
                 tracing::error!(
                     api_key_id = %created.api_key_id,
-                    error = %state.redact_error_debug(&error),
+                    error = %redact_error_debug(&error),
                     "standalone API key wallet provisioning cleanup failed"
                 );
                 return Err(error);
@@ -312,7 +314,7 @@ pub(super) async fn build_admin_create_api_key_response<H: AuthHost + ?Sized>(
             {
                 tracing::error!(
                     api_key_id = %created.api_key_id,
-                    error = %state.redact_error_debug(&cleanup_error),
+                    error = %redact_error_debug(&cleanup_error),
                     "standalone API key wallet provisioning cleanup failed"
                 );
             }
@@ -334,7 +336,7 @@ pub(super) async fn build_admin_create_api_key_response<H: AuthHost + ?Sized>(
     };
 
     Ok(mark_sensitive_admin_response_no_store(
-        state.attach_admin_audit_response(
+        attach_admin_audit_response(
             Json(json!({
                 "id": created.api_key_id,
                 "key": plaintext_key,
@@ -623,7 +625,7 @@ pub(super) async fn build_admin_update_api_key_response<H: AuthHost + ?Sized>(
     }
     let mut payload = build_admin_api_key_detail_payload(state, &updated, wallet.as_ref());
     payload["message"] = json!("API密钥已更新");
-    Ok(state.attach_admin_audit_response(
+    Ok(attach_admin_audit_response(
         Json(payload).into_response(),
         "admin_standalone_api_key_updated",
         "update_standalone_api_key",
@@ -685,7 +687,7 @@ pub(super) async fn build_admin_toggle_api_key_response<H: AuthHost + ?Sized>(
     };
     state.invalidate_auth_context_cache();
 
-    Ok(state.attach_admin_audit_response(
+    Ok(attach_admin_audit_response(
         Json(json!({
             "id": updated.api_key_id,
             "is_active": updated.is_active,
@@ -721,7 +723,7 @@ pub(super) async fn build_admin_delete_api_key_response<H: AuthHost + ?Sized>(
     }
     state.invalidate_auth_context_cache();
 
-    Ok(state.attach_admin_audit_response(
+    Ok(attach_admin_audit_response(
         Json(json!({ "message": "API密钥已删除" })).into_response(),
         "admin_standalone_api_key_deleted",
         "delete_standalone_api_key",

@@ -8,6 +8,9 @@ description = "Direct upstream HTTP transport for the Aether gateway: one upstre
 
 [dependencies]
 aether-ai-formats.workspace = true
+# `ClientVisibleStreamCompletionTracker`: the pump watches the same client-visible
+# terminal the execution layer does, so these two crates point this way, not back.
+aether-gateway-execution.workspace = true
 aether-contracts.workspace = true
 aether-http.workspace = true
 aether-provider-transport.workspace = true

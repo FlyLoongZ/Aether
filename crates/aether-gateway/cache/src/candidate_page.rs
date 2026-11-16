@@ -4,10 +4,16 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::LazyLock;
 use std::time::Duration;
 
+use aether_ai_serving::candidate_preselection::AiCandidatePreselectionOutcome;
+use aether_ai_serving::candidate_vocabulary::{
+    EligibleLocalExecutionCandidate, SkippedLocalExecutionCandidate,
+};
 use aether_ai_serving::AiCandidateResolutionMode;
 use aether_routing_core::ResolvedRoutingPolicy;
 use aether_runtime::{MetricKind, MetricSample};
-use aether_scheduler_core::{normalize_api_format, ClientSessionAffinity};
+use aether_scheduler_core::{
+    normalize_api_format, ClientSessionAffinity, SchedulerMinimalCandidateSelectionCandidate,
+};
 use serde_json::Value;
 use sha2::Digest as _;
 
@@ -222,23 +228,9 @@ fn resolve_candidate_page_cache_ttl() -> Duration {
 }
 
 /// The oldest a candidate page may ever be served, whatever its entry says.
-///
-/// Two different mechanisms end up here, and they are not the same thing:
-///
-/// - a **resync**: the entry is still fresh enough to answer with, and one
-///   task re-derives it in the background (`get_or_load_revalidating`); the
-///   page a request sees is at most one refresh cadence old;
-/// - a **relist-on-miss**: nobody re-derives anything, the entry is simply kept
-///   until this age because every node that could have invalidated it might
-///   have missed the signal. Serving it is cheaper than a relist and strictly
-///   more expensive than a resync — it is the case where the answer is wrong
-///   for up to this long.
-///
-/// The name is deliberate: this bounds staleness, it does not promise
-/// freshness. A plain `get_or_load` that is handed this value is choosing the
-/// second mechanism.
-///
-/// The environment knob keeps its historical `..._STALE_TTL_MS` name.
+/// This bounds staleness, not freshness. A **resync** re-derives a still-fresh
+/// entry in the background; a **relist-on-miss** keeps the entry until this age,
+/// since every node that could have invalidated it may have missed the signal.
 pub fn candidate_page_cache_max_stale_age(ttl: Duration) -> Duration {
     #[cfg(test)]
     {
@@ -698,5 +690,30 @@ mod tests {
         );
         assert_eq!(resolved_base, resolved_same_policy);
         assert_ne!(resolved_base, resolved_different_policy);
+    }
+}
+
+/// The cached page shape, owned by the cache that stores it: both candidate
+/// records are `aether_ai_serving` data, not app types.
+pub type CandidatePageSnapshot = AiCandidatePreselectionOutcome<
+    SchedulerMinimalCandidateSelectionCandidate,
+    SkippedLocalExecutionCandidate,
+>;
+
+#[derive(Debug, Clone)]
+pub struct CandidateResolvedPageSnapshot {
+    pub candidates: Vec<EligibleLocalExecutionCandidate>,
+    pub resolved_skipped: Vec<SkippedLocalExecutionCandidate>,
+}
+
+impl aether_cache::CacheWeight for CandidateResolvedPageSnapshot {
+    fn cache_weight(&self) -> usize {
+        // Each record owns its strings and its orchestration metadata; the
+        // transport snapshot behind its Arc belongs to another cache.
+        aether_cache::vec_weight(&self.candidates, aether_cache::CacheWeight::cache_weight)
+            + aether_cache::vec_weight(
+                &self.resolved_skipped,
+                aether_cache::CacheWeight::cache_weight,
+            )
     }
 }

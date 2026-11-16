@@ -330,3 +330,22 @@ mod tests {
         );
     }
 }
+
+/// Tag `response` with an admin audit event the middleware drains later.
+///
+/// The seven admin families that build responses each declared this on their own
+/// host trait (`ProviderHost`, `SystemHost`, `ObservabilityHost`, `UsersHost`,
+/// `BillingHost`, `FeaturesHost`, `RoutingHost`), with an identical one-line
+/// implementation in the app. It reads nothing from the host — it writes into the
+/// response extensions and the process-global sink above — so the trait method was
+/// a signature with no capability behind it. Fourteen sites served one function.
+pub fn attach_admin_audit_response(
+    mut response: Response<Body>,
+    event_name: &'static str,
+    action: &'static str,
+    target_type: &'static str,
+    target_id: &str,
+) -> Response<Body> {
+    attach_admin_audit_event(&mut response, event_name, action, target_type, target_id);
+    response
+}

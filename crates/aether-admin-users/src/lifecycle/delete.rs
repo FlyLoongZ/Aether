@@ -7,6 +7,7 @@ use crate::host::UsersHost;
 use aether_admin_api::AdminAppState;
 use aether_admin_api::AdminRequestContext;
 use aether_contracts::ContractError;
+use aether_gateway_handler_support::admin_audit::attach_admin_audit_response;
 use axum::{
     body::Body,
     http,
@@ -73,7 +74,7 @@ pub(crate) async fn build_admin_delete_user_response<H: UsersHost + ?Sized>(
             .into_response());
     }
 
-    Ok(state.attach_admin_audit_response(
+    Ok(attach_admin_audit_response(
         Json(json!({ "message": "用户删除成功" })).into_response(),
         "admin_user_deleted",
         "delete_user",

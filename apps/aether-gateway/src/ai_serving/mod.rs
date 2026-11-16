@@ -14,8 +14,8 @@ pub(crate) use self::api::{
 };
 pub(crate) use self::finalize::common::LocalCoreSyncFinalizeOutcome;
 pub(crate) use self::finalize::internal::{
-    maybe_bridge_standard_sync_json_to_stream, maybe_build_stream_response_rewriter,
-    maybe_build_sync_finalize_outcome, maybe_compile_sync_finalize_response,
+    maybe_build_stream_response_rewriter, maybe_build_sync_finalize_outcome,
+    maybe_compile_sync_finalize_response,
 };
 pub(crate) use self::planner::openai_responses_reasoning_replay_policy;
 #[cfg(test)]

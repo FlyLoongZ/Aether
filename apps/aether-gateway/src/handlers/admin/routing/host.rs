@@ -1,22 +1,15 @@
-//! `impl RoutingHost for AppState`: the single place that says "this process is
-//! the routing-profile host".
+//! `impl RoutingHost for AppState`: the single place that says this process is the
+//! routing-profile host.
 //!
-//! Three delegations, each one line plus one `map_err`:
+//! `update_routing_group` is the write, the routing-cache invalidation and the
+//! `409` version-conflict classification. [`GatewayError::into_contract_error`] is
+//! the only conversion that keeps `Client { status }`, so the `409` survives the
+//! boundary. `invalidate_provider_routing_caches` is [`AppState`]'s ten-cache clear,
+//! the step the crate's `state.data()` writes cannot express.
+//! `attach_admin_audit_response` exists because the audit event type never leaves the
+//! binary: the crate names the operation, the app inserts its own `AdminAuditEvent`.
 //!
-//! * `update_routing_group` — [`AppState::update_routing_group`] is the write,
-//!   the routing-cache invalidation and the `409` version-conflict
-//!   classification. [`GatewayError::into_contract_error`] is the only
-//!   conversion that keeps `Client { status }`, so the `409` survives the
-//!   boundary and the app's `From<ContractError>` turns it back into the same
-//!   `GatewayError` on the way out.
-//! * `invalidate_provider_routing_caches` — [`AppState`]'s ten-cache clear; it
-//!   is the step the crate's `state.data()` writes cannot express.
-//! * `attach_admin_audit_response` — the audit event type never leaves the
-//!   binary, so the crate names the operation and the app inserts its own
-//!   `AdminAuditEvent`.
-//!
-//! The other twelve `state.*` methods this family used to call are reached
-//! through `data()` now; see `aether_admin_routing::host` for the table.
+//! The other `state.*` methods this family calls go through `data()`; see `aether_admin_routing::host`.
 
 use std::future::Future;
 
@@ -25,8 +18,6 @@ use aether_contracts::ContractError;
 use aether_data_contracts::repository::routing_profiles::{
     StoredRoutingGroup, UpdateRoutingGroupRecord,
 };
-use axum::body::Body;
-use axum::response::Response;
 
 use crate::{AppState, GatewayError};
 
@@ -45,22 +36,5 @@ impl RoutingHost for AppState {
 
     fn invalidate_provider_routing_caches(&self) {
         AppState::invalidate_provider_routing_caches(self)
-    }
-
-    fn attach_admin_audit_response(
-        &self,
-        response: Response<Body>,
-        event_name: &'static str,
-        action: &'static str,
-        target_type: &'static str,
-        target_id: &str,
-    ) -> Response<Body> {
-        crate::handlers::shared::attach_admin_audit_response(
-            response,
-            event_name,
-            action,
-            target_type,
-            target_id,
-        )
     }
 }

@@ -443,23 +443,6 @@ pub(crate) fn encrypt_catalog_secret_with_fallbacks(
     )
 }
 
-pub(crate) fn attach_admin_audit_response(
-    mut response: axum::response::Response<axum::body::Body>,
-    event_name: &'static str,
-    action: &'static str,
-    target_type: &'static str,
-    target_id: &str,
-) -> axum::response::Response<axum::body::Body> {
-    crate::audit::attach_admin_audit_event(
-        &mut response,
-        event_name,
-        action,
-        target_type,
-        target_id,
-    );
-    response
-}
-
 #[cfg(test)]
 mod host_adapter_tests {
     use crate::data::GatewayDataState;

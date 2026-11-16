@@ -1,16 +1,9 @@
 //! The observability family: a thin shim over `aether-admin-observability`.
 //!
-//! Everything this module used to own — 9,462 lines of route dispatch, payload
-//! shaping and cache introspection — now lives in
-//! [`aether_admin_observability`]. What is left here is the only part that has
-//! to know about this process:
-//!
-//! * the re-exports, so `crate::handlers::admin::observability::…` call sites
-//!   did not move;
-//! * `impl ObservabilityHost for AppState`, the single place that says "this
-//!   process is the observability host";
-//! * the family's integration tests, which construct `AppState` and drive it
-//!   through the process's in-memory test stores.
+//! The re-exports keep the `crate::handlers::admin::observability::…` call sites.
+//! `impl ObservabilityHost for AppState` is the single place that says this process
+//! is the observability host, and the family's integration tests construct an
+//! `AppState` and drive the process's in-memory test stores.
 
 use std::future::Future;
 use std::sync::Arc;
@@ -29,14 +22,12 @@ use aether_gateway_cache::scheduler_affinity::SchedulerAffinitySnapshotEntry;
 use aether_gateway_data::GatewayDataState;
 use aether_scheduler_core::SchedulerOrderingConfig;
 use aether_system_config::ports::SecretKeyRing;
-use axum::body::Body;
-use axum::response::Response;
 use chrono::{DateTime, Utc};
 
 use crate::{AppState, GatewayError};
 
-// The values the rest of the app reaches through this path. Everything else the
-// family used to export was internal and stayed internal.
+// The values the rest of the app reaches through this path; the rest of the family's
+// exports are internal.
 pub(crate) use aether_admin_observability::maybe_build_local_admin_observability_response;
 
 /// The usage route entry point, kept at its old path for the control tests.
@@ -48,14 +39,10 @@ pub(crate) mod usage {
 #[cfg(test)]
 mod tests;
 
-/// `AppState` is the observability host.
-///
-/// Every method delegates to an inherent `AppState` method and narrows the error
-/// to the cross-crate contract exactly once, with
-/// [`GatewayError::into_contract_error`] — which preserves `Client { status }`.
-/// Reach for `AppState::x(self, …)` rather than `self.x(…)` on purpose: the
-/// fully-qualified form keeps each delegation a single readable line and stops a
-/// future inherent method from being mistaken for the trait's.
+/// `AppState` is the observability host. Each method delegates to an inherent
+/// `AppState` method and narrows the error once, with
+/// [`GatewayError::into_contract_error`], which preserves `Client { status }`; the
+/// fully-qualified form stops a future inherent method from being mistaken for it.
 impl aether_admin_observability::ObservabilityHost for AppState {
     // --- host-local caches ------------------------------------------------
 
@@ -126,25 +113,6 @@ impl aether_admin_observability::ObservabilityHost for AppState {
                 .await
                 .map_err(aether_admin_observability::host::data_layer_error)
         }
-    }
-
-    // --- audit attach -----------------------------------------------------
-
-    fn attach_admin_audit_response(
-        &self,
-        response: Response<Body>,
-        event_name: &'static str,
-        action: &'static str,
-        target_type: &'static str,
-        target_id: &str,
-    ) -> Response<Body> {
-        crate::handlers::shared::attach_admin_audit_response(
-            response,
-            event_name,
-            action,
-            target_type,
-            target_id,
-        )
     }
 
     // --- secrets ----------------------------------------------------------

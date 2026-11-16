@@ -39,8 +39,6 @@ use aether_data_contracts::repository::wallet::{
     WalletLookupKey,
 };
 use aether_system_config::ports::SecretKeyRing;
-use axum::body::Body;
-use axum::response::Response;
 use chrono::{DateTime, Utc};
 use std::collections::BTreeMap;
 
@@ -560,25 +558,6 @@ impl UsersHost for AppState {
                 .await
                 .map_err(GatewayError::into_contract_error)
         }
-    }
-
-    // --- audit -----------------------------------------------------------
-
-    fn attach_admin_audit_response(
-        &self,
-        response: Response<Body>,
-        event_name: &'static str,
-        action: &'static str,
-        target_type: &'static str,
-        target_id: &str,
-    ) -> Response<Body> {
-        crate::handlers::shared::attach_admin_audit_response(
-            response,
-            event_name,
-            action,
-            target_type,
-            target_id,
-        )
     }
 }
 

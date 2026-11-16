@@ -27,8 +27,12 @@ pub mod admission;
 pub mod hooks;
 pub mod kiro_cache;
 pub mod response_header_rules;
+pub mod stream_pump;
 pub mod stream_read_timeout;
 pub mod transport;
+
+#[cfg(test)]
+mod test_support;
 
 /// Process-global rustls provider setup used while building upstream TLS
 /// configs. Only `ensure_rustls_crypto_provider` is public.

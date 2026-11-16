@@ -10,6 +10,7 @@ use aether_contracts::handler_values::{normalize_payment_currency, query_param_v
 use aether_contracts::ContractError;
 use aether_contracts::{rfc3339_utc, rfc3339_utc_opt};
 use aether_data_contracts::repository::billing::*;
+use aether_gateway_handler_support::admin_audit::attach_admin_audit_response;
 use axum::{
     body::{Body, Bytes},
     http::{self, StatusCode},
@@ -314,13 +315,13 @@ pub(super) async fn response<H: BillingHost>(
     Ok(None)
 }
 fn mutation_response<H: BillingHost>(
-    state: &AdminAppState<'_, H>,
+    _state: &AdminAppState<'_, H>,
     outcome: AdminBillingMutationOutcome<ProviderExpenseRecord>,
     event: &'static str,
     action: &'static str,
 ) -> Response<Body> {
     match outcome {
-        AdminBillingMutationOutcome::Applied(record) => state.attach_admin_audit_response(
+        AdminBillingMutationOutcome::Applied(record) => attach_admin_audit_response(
             Json(json!({"item":expense_json(&record)})).into_response(),
             event,
             action,

@@ -6,6 +6,7 @@ use aether_contracts::{rfc3339_utc, rfc3339_utc_opt, ContractError};
 use aether_data_contracts::repository::background_tasks::{
     BackgroundTaskKind, BackgroundTaskListQuery, BackgroundTaskStatus, StoredBackgroundTaskRun,
 };
+use aether_gateway_handler_support::admin_audit::attach_admin_audit_response;
 use aether_gateway_handler_support::admin_proxy::mark_sensitive_admin_response_no_store;
 use aether_task_runtime::{
     append_event_with_logging, now_unix_secs, task_cancel_kv_key, task_definitions,
@@ -179,7 +180,7 @@ pub(crate) async fn maybe_build_local_admin_background_tasks_response<H: Feature
                 ));
             };
             return Ok(Some(mark_sensitive_admin_response_no_store(
-                state.attach_admin_audit_response(
+                attach_admin_audit_response(
                     Json(json!({
                     "id": run.id,
                     "task_key": run.task_key,
@@ -296,20 +297,18 @@ pub(crate) async fn maybe_build_local_admin_background_tasks_response<H: Feature
                 None,
             )
             .await;
-            return Ok(Some(
-                state.attach_admin_audit_response(
-                    Json(json!({
-                        "id": run_id,
-                        "status": "cancel_requested",
-                        "message": "Task cancellation requested",
-                    }))
-                    .into_response(),
-                    "admin_task_cancel_requested",
-                    "cancel_task",
-                    "background_task",
-                    run_id,
-                ),
-            ));
+            return Ok(Some(attach_admin_audit_response(
+                Json(json!({
+                    "id": run_id,
+                    "status": "cancel_requested",
+                    "message": "Task cancellation requested",
+                }))
+                .into_response(),
+                "admin_task_cancel_requested",
+                "cancel_task",
+                "background_task",
+                run_id,
+            )));
         }
         Some("trigger") if request_context.method() == http::Method::POST => {
             let Some(task_key) = nested_task_id_from_path(request_context.path(), "/trigger")
@@ -346,20 +345,18 @@ pub(crate) async fn maybe_build_local_admin_background_tasks_response<H: Feature
                             .into_response(),
                     ));
                 };
-                return Ok(Some(
-                    state.attach_admin_audit_response(
-                        Json(json!({
-                            "task_key": task_key,
-                            "run_id": run_id,
-                            "status": "queued",
-                        }))
-                        .into_response(),
-                        "admin_task_triggered",
-                        "trigger_task",
-                        "background_task",
-                        task_key,
-                    ),
-                ));
+                return Ok(Some(attach_admin_audit_response(
+                    Json(json!({
+                        "task_key": task_key,
+                        "run_id": run_id,
+                        "status": "queued",
+                    }))
+                    .into_response(),
+                    "admin_task_triggered",
+                    "trigger_task",
+                    "background_task",
+                    task_key,
+                )));
             }
             if task_key == TASK_KEY_PROVIDER_OAUTH_BATCH_IMPORT {
                 return Ok(Some(

@@ -1,25 +1,17 @@
 //! The two dispatch-wide helpers: the audit taxonomy and the default key name.
 //!
-//! [`admin_provider_oauth_single_import_audit_taxonomy`] picks between "imported a
-//! refresh token" and "created an agent identity" from the request body *before*
-//! the handler runs, so the audit event says what the operator asked for even when
-//! the import then fails. It reads one boolean and never echoes the body: the body
-//! carries the credential.
+//! [`admin_provider_oauth_single_import_audit_taxonomy`] picks between "imported a refresh
+//! token" and "created an agent identity" from the request body before the handler runs, so
+//! the audit event names what the operator asked for even when the import fails. It reads one
+//! boolean and never echoes the body, which carries the credential.
 //!
-//! [`admin_provider_oauth_key_name_from_auth_config`] is the name a new key gets
-//! when the operator did not type one: the account's email when the provider's
-//! token payload carries it, otherwise `账号_<unix>` (with `_<index>` in a batch, so
-//! a batch of mailless accounts still gets distinct names). The `_provider_type`
-//! argument is deliberately unused — it is `cfg(test)`-pinned by four tests that
-//! assert no provider prefix is applied — and kept so the call sites did not move.
+//! [`admin_provider_oauth_key_name_from_auth_config`] names a new key when the operator did
+//! not type one: the account's email, otherwise `账号_<unix>` (with `_<index>` in a batch).
 //!
-//! [`attach_admin_provider_oauth_audit_response`] is the envelope every audit-carrying
-//! route wraps its response in. It only tags a *successful* response: a `400` from
-//! `start` is not "authorization started", and the console's audit view would
-//! otherwise claim it was. It takes the host because `AdminAuditEvent` never leaves
-//! the binary — `ProviderHost::attach_admin_audit_response` is the one place this
-//! crate can tag a response.
+//! [`attach_admin_provider_oauth_audit_response`] tags a successful response only (a `400`
+//! from `start` is not "authorization started"), and takes the host to build the event.
 
+use aether_gateway_handler_support::admin_audit::attach_admin_audit_response;
 use axum::{body::Body, response::Response};
 use serde_json::{Map, Value};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -53,7 +45,7 @@ pub(crate) fn admin_provider_oauth_single_import_audit_taxonomy(
 }
 
 pub(crate) fn attach_admin_provider_oauth_audit_response<H: ProviderHost + ?Sized>(
-    state: &AdminAppState<'_, H>,
+    _state: &AdminAppState<'_, H>,
     response: Response<Body>,
     event_name: &'static str,
     action: &'static str,
@@ -66,7 +58,7 @@ pub(crate) fn attach_admin_provider_oauth_audit_response<H: ProviderHost + ?Size
     let Some(target_id) = target_id else {
         return response;
     };
-    state.attach_admin_audit_response(response, event_name, action, target_type, &target_id)
+    attach_admin_audit_response(response, event_name, action, target_type, &target_id)
 }
 
 pub(crate) fn admin_provider_oauth_key_name_from_auth_config(

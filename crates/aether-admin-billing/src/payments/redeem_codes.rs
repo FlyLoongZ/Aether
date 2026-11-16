@@ -10,6 +10,7 @@ use aether_admin_api::AdminRequestContext;
 use aether_contracts::handler_values::query_param_value;
 use aether_contracts::ContractError;
 use aether_contracts::{rfc3339_utc, rfc3339_utc_opt};
+use aether_gateway_handler_support::admin_audit::attach_admin_audit_response;
 use axum::{
     body::Body,
     http,
@@ -314,7 +315,7 @@ async fn build_admin_create_redeem_code_batch_response<H: BillingHost>(
         ));
     };
 
-    Ok(state.attach_admin_audit_response(
+    Ok(attach_admin_audit_response(
         Json(json!({
             "batch": build_batch_payload(&result.batch),
             "codes": result
@@ -433,7 +434,7 @@ async fn build_admin_disable_redeem_code_batch_response<H: BillingHost>(
         .map_err(data_layer_error)
         .map(wallet_mutation_outcome)?
     {
-        crate::AdminWalletMutationOutcome::Applied(batch) => Ok(state.attach_admin_audit_response(
+        crate::AdminWalletMutationOutcome::Applied(batch) => Ok(attach_admin_audit_response(
             Json(json!({ "batch": build_batch_payload(&batch) })).into_response(),
             "admin_redeem_code_batch_disabled",
             "disable_redeem_code_batch",
@@ -473,7 +474,7 @@ async fn build_admin_delete_redeem_code_batch_response<H: BillingHost>(
         .map_err(data_layer_error)
         .map(wallet_mutation_outcome)?
     {
-        crate::AdminWalletMutationOutcome::Applied(batch) => Ok(state.attach_admin_audit_response(
+        crate::AdminWalletMutationOutcome::Applied(batch) => Ok(attach_admin_audit_response(
             Json(json!({ "batch": build_batch_payload(&batch) })).into_response(),
             "admin_redeem_code_batch_deleted",
             "delete_redeem_code_batch",
@@ -513,7 +514,7 @@ async fn build_admin_disable_redeem_code_response<H: BillingHost>(
         .map_err(data_layer_error)
         .map(wallet_mutation_outcome)?
     {
-        crate::AdminWalletMutationOutcome::Applied(code) => Ok(state.attach_admin_audit_response(
+        crate::AdminWalletMutationOutcome::Applied(code) => Ok(attach_admin_audit_response(
             Json(json!({ "code": build_code_payload(&code) })).into_response(),
             "admin_redeem_code_disabled",
             "disable_redeem_code",

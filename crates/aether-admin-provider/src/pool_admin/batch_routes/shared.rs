@@ -9,6 +9,7 @@
 
 use aether_admin_api::AdminAppState;
 use aether_admin_values::provider::pool as admin_provider_pool_pure;
+use aether_gateway_handler_support::admin_audit::attach_admin_audit_response;
 use axum::{body::Body, response::Response};
 
 pub(crate) use aether_admin_values::provider::pool::{
@@ -39,21 +40,21 @@ pub(crate) fn build_admin_pool_batch_delete_task_payload(
 /// `task_status` is the task's own string vocabulary (`completed` / `failed`);
 /// every other value means "not terminal yet" and leaves the response alone.
 pub(crate) fn attach_admin_pool_batch_delete_task_terminal_audit<H: ProviderHost + ?Sized>(
-    state: &AdminAppState<'_, H>,
+    _state: &AdminAppState<'_, H>,
     provider_id: &str,
     task_id: &str,
     task_status: &str,
     response: Response<Body>,
 ) -> Response<Body> {
     match task_status {
-        "completed" => state.attach_admin_audit_response(
+        "completed" => attach_admin_audit_response(
             response,
             "admin_pool_batch_delete_task_completed_viewed",
             "view_pool_batch_delete_task_terminal_state",
             "provider_key_batch_delete_task",
             &format!("{provider_id}:{task_id}"),
         ),
-        "failed" => state.attach_admin_audit_response(
+        "failed" => attach_admin_audit_response(
             response,
             "admin_pool_batch_delete_task_failed_viewed",
             "view_pool_batch_delete_task_terminal_state",

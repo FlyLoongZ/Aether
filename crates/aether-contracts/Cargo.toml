@@ -10,6 +10,8 @@ description = "Shared execution, streaming, and usage contracts for Aether servi
 bytes.workspace = true
 chrono.workspace = true
 http.workspace = true
+# The credential scrubbing rules are two regexes.
+regex.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 url.workspace = true

@@ -1,18 +1,14 @@
 //! The `/api/admin/models/catalog` and `/api/admin/models/external*` routes.
 //!
-//! Ported from `handlers/admin/model/catalog_routes.rs`. Six decision arms, one per
-//! `(route_family, route_kind, method, path)` tuple the control plane can hand
-//! here; everything else answers `Ok(None)` and the dispatcher moves on.
+//! Six decision arms, one per `(route_family, route_kind, method, path)` tuple the
+//! control plane can hand here; everything else answers `Ok(None)` and the
+//! dispatcher moves on.
 //!
-//! Two shapes are worth reading twice:
-//!
-//! * the catalogue and the cached external payload answer `503` — with two
-//!   different details — when the process has no data layer or no cache entry
-//!   *and* the upstream fetch failed. The console distinguishes them by sentence,
-//!   so they are two constants, not one;
-//! * the config `PUT` returns a nested result: the outer error is a transport
-//!   failure, the inner `Err((status, body))` is a validation refusal the route
-//!   renders verbatim (404 unknown node, 409 node unavailable, 400 bad body).
+//! The catalogue and the cached external payload answer `503` with two different
+//! details: the console tells them apart by sentence, so they are two constants.
+//! The config `PUT` returns a nested result, where the outer error is a transport
+//! failure and the inner `Err((status, body))` is a validation refusal rendered
+//! verbatim (404 unknown node, 409 node unavailable, 400 bad body).
 
 use crate::external_cache::{
     apply_admin_external_models_config_update, build_admin_external_models_config_payload,
@@ -21,6 +17,7 @@ use crate::external_cache::{
 use crate::global::build_admin_model_catalog_payload;
 use crate::host::ModelHost;
 use aether_admin_api::{AdminAppState, AdminRequestContext, AdminRouteResult};
+use aether_gateway_handler_support::admin_audit::attach_admin_audit_response;
 use axum::{
     body::{Body, Bytes},
     http,
@@ -110,7 +107,7 @@ where
         };
         return Ok(Some(
             match apply_admin_external_models_config_update(state, request_body).await? {
-                Ok(payload) => state.attach_admin_audit_response(
+                Ok(payload) => attach_admin_audit_response(
                     Json(payload).into_response(),
                     "admin_external_models_config_updated",
                     "update_external_models_config",

@@ -1,20 +1,18 @@
 //! `POST .../verify` — does this connector configuration actually authenticate?
 //!
-//! Verification is a *probe*, not a save: the request's connector credentials are
-//! merged over the saved ones (so the console can test an edit before committing),
-//! the base url falls back through the saved binding and then the endpoints, and
-//! nothing is written. The one exception is a runtime credential the probe itself
-//! refreshed — that belongs to the saved config, and
-//! `persist_admin_provider_ops_runtime_credentials` writes it back through the same
-//! CAS the save path uses.
+//! Verification is a probe, not a save: the request's connector credentials are merged over
+//! the saved ones, so the console can test an edit before committing, and nothing is written.
+//! The one exception is a runtime credential the probe itself refreshed, which belongs to the
+//! saved config and is written back through the same CAS the save path uses.
 //!
-//! Reusing a saved secret at a *different* architecture, auth type or destination
-//! is refused: the secret is sealed against that binding, and moving it would mean
-//! sending it somewhere it was never meant to go.
+//! A saved secret is refused at a different architecture, auth type or destination: it is
+//! sealed against that binding, and moving it would send it somewhere it was never meant to
+//! go.
 
 use aether_admin_api::AdminAppState;
 use aether_admin_values::provider::ops::admin_provider_ops_verify_failure;
 use aether_contracts::ContractError;
+use aether_gateway_handler_support::admin_audit::attach_admin_audit_response;
 use axum::{
     body::{Body, Bytes},
     response::{IntoResponse, Response},
@@ -164,7 +162,7 @@ pub(super) async fn handle_admin_provider_ops_verify<H: ProviderHost + ?Sized>(
         &credentials,
     )
     .await;
-    Ok(state.attach_admin_audit_response(
+    Ok(attach_admin_audit_response(
         Json(payload).into_response(),
         "admin_provider_ops_config_verified",
         "verify_provider_ops_config",

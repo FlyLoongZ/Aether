@@ -1,6 +1,7 @@
 pub mod cache_weight;
 mod contract_error;
 mod error;
+pub mod error_redaction;
 mod frame;
 pub mod handler_values;
 pub mod headers;

@@ -104,8 +104,6 @@ use aether_data_contracts::repository::wallet::{
     StoredWalletSnapshot, WalletLookupKey,
 };
 use aether_system_config::ports::SecretKeyRing;
-use axum::body::Body;
-use axum::response::Response;
 use chrono::{DateTime, Utc};
 use std::collections::BTreeMap;
 
@@ -474,16 +472,4 @@ pub trait UsersHost: AdminHostCore {
     // ---------------------------------------------------------------------
     // 9. Audit
     // ---------------------------------------------------------------------
-
-    /// Tag `response` with an admin audit event the middleware drains later.
-    ///
-    /// The event type is the app's, so this cannot be a value the crate builds.
-    fn attach_admin_audit_response(
-        &self,
-        response: Response<Body>,
-        event_name: &'static str,
-        action: &'static str,
-        target_type: &'static str,
-        target_id: &str,
-    ) -> Response<Body>;
 }

@@ -43,9 +43,7 @@ use aether_data_contracts::repository::system::StoredSystemConfigEntry;
 use aether_data_contracts::repository::usage::UsageCounterHealthSnapshot;
 use aether_data_contracts::repository::users::StoredUserAuthRecord;
 use aether_runtime_state::{RuntimeLockLease, RuntimeState};
-use axum::body::Body;
 use axum::http::StatusCode;
-use axum::response::Response;
 use serde_json::Value;
 
 use crate::admin_api::AdminAppState;
@@ -290,25 +288,6 @@ impl SystemHost for AppState {
                 .await
                 .map_err(GatewayError::into_contract_error)
         }
-    }
-
-    // --- shaping owned by another subsystem ------------------------------
-
-    fn attach_admin_audit_response(
-        &self,
-        response: Response<Body>,
-        event_name: &'static str,
-        action: &'static str,
-        target_type: &'static str,
-        target_id: &str,
-    ) -> Response<Body> {
-        crate::handlers::shared::attach_admin_audit_response(
-            response,
-            event_name,
-            action,
-            target_type,
-            target_id,
-        )
     }
 
     fn clear_admin_external_models_cache(
@@ -646,10 +625,6 @@ impl SystemHost for AppState {
 
     fn local_instance_id(&self) -> &str {
         AppState::local_instance_id(self)
-    }
-
-    fn redact_error_debug(&self, error: &dyn std::fmt::Debug) -> String {
-        crate::error::redact_error_debug(&format!("{error:?}"))
     }
 }
 

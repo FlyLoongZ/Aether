@@ -1,6 +1,7 @@
 //! `/api/admin/management-tokens/**`.
 
 use aether_admin_api::{AdminAppState, AdminRequestContext};
+use aether_contracts::error_redaction::redact_error_debug;
 use aether_contracts::ContractError;
 use aether_data_contracts::repository::management_tokens::{
     CreateManagementTokenRecord, ManagementTokenListQuery, RegenerateManagementTokenSecret,
@@ -76,8 +77,7 @@ fn admin_management_token_secret_response(mut response: Response<Body>) -> Respo
     response
 }
 
-fn admin_management_token_internal_error_response<H: SystemHost>(
-    state: &AdminAppState<'_, H>,
+fn admin_management_token_internal_error_response(
     trace_id: &str,
     event_name: &'static str,
     error: impl std::fmt::Debug,
@@ -85,7 +85,7 @@ fn admin_management_token_internal_error_response<H: SystemHost>(
     tracing::error!(
         event_name,
         trace_id,
-        error = %state.redact_error_debug(&format!("{error:?}")),
+        error = %redact_error_debug(&error),
         "management token operation failed"
     );
     (
@@ -273,7 +273,6 @@ async fn admin_management_token_user_summary<H: SystemHost>(
 ) -> Result<StoredManagementTokenUserSummary, ResponseError> {
     let Some(user) = state.find_user_auth_by_id(user_id).await.map_err(|err| {
         admin_management_token_internal_error_response(
-            state,
             trace_id,
             "admin_management_token_user_lookup_failed",
             err,
@@ -290,7 +289,6 @@ async fn admin_management_token_user_summary<H: SystemHost>(
         StoredManagementTokenUserSummary::new(user.id, user.email, user.username, user.role)
             .map_err(|err| {
                 admin_management_token_internal_error_response(
-                    state,
                     trace_id,
                     "admin_management_token_user_summary_build_failed",
                     err,

@@ -8,6 +8,7 @@ use aether_dispatch_core::pure::{
     classify_failure_disposition, with_upstream_response_report_context, LocalFailoverAnalysis,
     LocalFailoverDecision,
 };
+use aether_gateway_execution::stream::error_status::first_non_empty_error_text;
 use aether_scheduler_core::{request_candidate_instant, SchedulerRequestCandidateStatusUpdate};
 use aether_usage_runtime::{
     build_sync_terminal_usage_payload_seed, build_terminal_usage_context_seed,
@@ -337,28 +338,6 @@ fn execution_error_is_transport(error: &ExecutionError) -> bool {
                 | ExecutionPhase::StreamRead
         );
     explicit_transport_kind || retryable_internal_transport_phase
-}
-
-fn first_non_empty_error_text(
-    error_object: Option<&Map<String, Value>>,
-    body_object: Option<&Map<String, Value>>,
-    keys: &[&str],
-) -> Option<String> {
-    for object in [error_object, body_object].into_iter().flatten() {
-        for key in keys {
-            let Some(value) = object.get(*key) else {
-                continue;
-            };
-            match value {
-                Value::String(text) if !text.trim().is_empty() => {
-                    return Some(text.trim().to_string());
-                }
-                Value::Number(number) => return Some(number.to_string()),
-                _ => {}
-            }
-        }
-    }
-    None
 }
 
 fn build_stream_failure_sync_payload(

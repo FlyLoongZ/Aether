@@ -80,7 +80,6 @@ pub use self::data::GatewayDataConfig;
 pub(crate) use self::error::{ApiError, GatewayError};
 pub(crate) use self::execution_runtime::{
     append_execution_contract_fields_to_value, append_local_failover_policy_to_value,
-    MAX_ERROR_BODY_BYTES, MAX_STREAM_PREFETCH_FRAMES,
 };
 pub(crate) use self::fallback_metrics::{GatewayFallbackMetricKind, GatewayFallbackReason};
 pub use self::frontdoor_loop_guard::set_gateway_frontdoor_app_port;

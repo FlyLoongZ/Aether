@@ -1,4 +1,5 @@
 use aether_admin_api::AdminAppState;
+use aether_gateway_handler_support::admin_audit::attach_admin_audit_response;
 use aether_gateway_handler_support::api_keys::{
     api_key_placeholder_display, generate_gateway_api_key_plaintext, masked_gateway_api_key_display,
 };
@@ -105,12 +106,12 @@ pub fn default_admin_user_api_key_name() -> String {
 /// argument order. The event itself is the host's ([`UsersHost`]); this only
 /// forwards.
 pub(crate) fn attach_audit_response<H: UsersHost + ?Sized>(
-    state: &AdminAppState<'_, H>,
+    _state: &AdminAppState<'_, H>,
     response: Response<Body>,
     action: &'static str,
     event_type: &'static str,
     object_type: &'static str,
     object_id: &str,
 ) -> Response<Body> {
-    state.attach_admin_audit_response(response, action, event_type, object_type, object_id)
+    attach_admin_audit_response(response, action, event_type, object_type, object_id)
 }

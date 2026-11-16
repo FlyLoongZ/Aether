@@ -18,10 +18,6 @@ pub(crate) mod oauth_refresh {}
 
 pub(crate) mod policy {}
 
-pub(crate) mod provider_types {
-    pub(crate) use aether_provider_transport::provider_types::*;
-}
-
 pub(crate) mod rules {
     pub(crate) use aether_provider_transport::rules::*;
 }

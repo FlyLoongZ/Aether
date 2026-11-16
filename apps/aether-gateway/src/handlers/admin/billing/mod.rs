@@ -1,28 +1,15 @@
 //! The billing family: a thin shim over `aether-admin-billing`.
 //!
-//! Everything this module used to own — 7,709 lines of route dispatch, payload
-//! shaping, gateway-secret rotation, refund orchestration and report generation —
-//! now lives in [`aether_admin_billing`]. What is left here is the only part that
-//! has to know about this process:
-//!
-//! * the re-exports, so `crate::handlers::admin::billing::…` call sites did not
-//!   move;
-//! * `impl BillingHost for AppState`, the single place that says "this process is
-//!   the billing host";
-//! * the one family test that needs both an `AppState` host and the app's own
-//!   `aether_crypto::DEVELOPMENT_ENCRYPTION_KEY` fixture. The rest of the family's
-//!   tests live where they always did — `src/tests/control/admin/{wallets,
-//!   payments,billing}.rs` — and drive `AppState` through its in-memory stores;
-//!   they never named this module.
-//!
-//! # Why every method's body is one `map_err`
+//! The re-exports keep the `crate::handlers::admin::billing::…` call sites.
+//! `impl BillingHost for AppState` is the single place that says this process is the
+//! billing host, and the one family test needs both that host and the app's own
+//! `aether_crypto::DEVELOPMENT_ENCRYPTION_KEY` fixture.
 //!
 //! The crate returns [`aether_contracts::ContractError`]; the app returns its own
-//! `GatewayError`. [`GatewayError::into_contract_error`] is the only conversion
-//! that preserves `Client { status }`, so each delegation narrows the error there
-//! and nowhere else. Reach for `AppState::x(self, …)` rather than `self.x(…)` on
-//! purpose: the fully-qualified form keeps each delegation one readable line and
-//! stops a future inherent method from being mistaken for the trait's.
+//! `GatewayError`. [`GatewayError::into_contract_error`] is the only conversion that
+//! preserves `Client { status }`, so each delegation narrows the error there and
+//! nowhere else. The fully-qualified `AppState::x(self, …)` form stops a future
+//! inherent method from being mistaken for the trait's.
 
 use std::future::Future;
 
@@ -41,13 +28,11 @@ use aether_data_contracts::repository::wallet::{
     StoredWalletSnapshot, WalletLookupKey,
 };
 use aether_gateway_data::LocalMutationOutcome;
-use axum::body::Body;
-use axum::response::Response;
 
 use crate::{AdminWalletMutationOutcome, AppState, GatewayError};
 
-// The values the rest of the app reaches through this path. Everything else the
-// family exports was internal to it and stayed internal.
+// The values the rest of the app reaches through this path; the rest of the family's
+// exports are internal.
 pub(crate) use aether_admin_billing::maybe_build_local_admin_billing_routes_response;
 
 #[cfg(test)]
@@ -596,32 +581,10 @@ impl BillingHost for AppState {
         }
     }
 
-    // --- synchronous capabilities -----------------------------------------
-
-    fn attach_admin_audit_response(
-        &self,
-        response: Response<Body>,
-        event_name: &'static str,
-        action: &'static str,
-        target_type: &'static str,
-        target_id: &str,
-    ) -> Response<Body> {
-        crate::handlers::shared::attach_admin_audit_response(
-            response,
-            event_name,
-            action,
-            target_type,
-            target_id,
-        )
-    }
-
     fn has_referral_risk_data_backend(&self) -> bool {
-        // The crate used to gate on `#[cfg(not(test))] has_referral_data_backend()`.
-        // That `cfg(test)` meant *this* binary's test build; inside the crate it
-        // would mean the crate's own, which the app's tests never enable — so the
-        // `503` would fire in the app's refund tests and turn six of them from
-        // "walks the data layer" into "data unavailable". Keeping the escape here
-        // is what makes the move behaviour-preserving.
+        // The `cfg(test)` escape has to stay here: inside the crate it would mean the
+        // crate's own test build, which the app's tests never enable, so the `503` would
+        // fire in the app's refund tests.
         if cfg!(test) {
             return true;
         }
