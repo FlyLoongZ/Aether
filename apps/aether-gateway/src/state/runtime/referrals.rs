@@ -2,8 +2,10 @@ use crate::data::state::{
     ReferralRelationshipListQuery, ReferralRelationshipRecord, ReferralRewardListQuery,
     ReferralRewardRecord,
 };
-use crate::handlers::shared::system_config_bool;
 use crate::{AppState, GatewayError};
+// Named only by the `#[cfg(test)]` referral-settings overlay below.
+#[cfg(test)]
+use crate::handlers::shared::system_config_bool;
 use axum::http::StatusCode;
 use tracing::warn;
 
@@ -51,6 +53,7 @@ fn referral_data_error(err: aether_data::DataLayerError) -> GatewayError {
     }
 }
 
+#[cfg(test)]
 fn config_string(value: Option<&serde_json::Value>) -> Option<String> {
     match value {
         Some(serde_json::Value::String(value)) => {
@@ -63,18 +66,7 @@ fn config_string(value: Option<&serde_json::Value>) -> Option<String> {
 }
 
 impl AppState {
-    pub(crate) fn is_referral_settings_key(key: &str) -> bool {
-        matches!(
-            key,
-            "referral_enabled"
-                | "referral_reward_mode"
-                | "referral_recharge_percent"
-                | "referral_headcount_amount_usd"
-                | "referral_headcount_trigger"
-                | "require_email_verification"
-        )
-    }
-
+    #[cfg(test)]
     pub(crate) async fn validate_referral_settings_overlay(
         &self,
         values: &serde_json::Map<String, serde_json::Value>,
@@ -234,15 +226,6 @@ impl AppState {
             .void_referral_reward(reward_id, operator_id, note)
             .await
             .map_err(referral_data_error)
-    }
-
-    pub(crate) async fn reconcile_referral_rewards_once(
-        &self,
-    ) -> Result<crate::data::state::ReferralReconciliationSummary, GatewayError> {
-        self.data
-            .reconcile_referral_rewards_once(None)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
     }
 }
 

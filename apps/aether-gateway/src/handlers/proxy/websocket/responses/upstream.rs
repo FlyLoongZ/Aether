@@ -16,11 +16,11 @@ use super::state::{
 use super::turn::UpstreamRequestState;
 use super::turn_state::ResponsesTurnState;
 use crate::ai_serving::{AiExecutionDecision, ResponsesWebSocketBodyNormalization};
-use crate::handlers::proxy::websocket::session::RESPONSES_WEBSOCKET_SESSION_LIMITS;
 use crate::handlers::proxy::websocket::transport::{
     close_upstream_socket, connect_upstream_websocket, feed_upstream_message,
     flush_upstream_messages, WebSocketWriteError,
 };
+use aether_gateway_ws_protocol::session::RESPONSES_WEBSOCKET_SESSION_LIMITS;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum ResponsesWebSocketUpstreamSendError {

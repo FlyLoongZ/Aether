@@ -48,14 +48,7 @@ use crate::{AppState, GatewayError};
 
 // The values the rest of the app reaches through this path. Everything else the
 // family exports was internal to it and stayed internal.
-pub(crate) use aether_admin_users::{
-    hash_admin_user_api_key, maybe_build_local_admin_users_response,
-    normalize_admin_list_policy_mode, normalize_admin_rate_limit_policy_mode,
-    normalize_admin_user_api_formats, normalize_admin_user_ip_rules,
-    normalize_admin_user_string_list,
-};
-
-pub(crate) use crate::handlers::shared::normalize_feature_settings as normalize_admin_feature_settings;
+pub(crate) use aether_admin_users::maybe_build_local_admin_users_response;
 
 #[cfg(test)]
 mod tests;

@@ -673,3 +673,7 @@ pub fn is_assignable_management_token_permission(key: &str) -> bool {
         .iter()
         .any(|item| item.key == key)
 }
+
+#[cfg(test)]
+#[path = "management_token_permissions_tests.rs"]
+mod tests;

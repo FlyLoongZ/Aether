@@ -17,6 +17,7 @@ pub mod report_flow;
 pub mod report_ports;
 mod request_metadata;
 pub mod runtime;
+pub mod runtime_metrics;
 pub mod settlement;
 mod shutdown;
 pub mod standardized_usage;
@@ -65,6 +66,10 @@ pub use runtime::{
     UsageRequestRecordLevel, UsageRuntime, UsageRuntimeAccess, UsageRuntimeMetricsSnapshot,
     DEFAULT_USAGE_REQUEST_BODY_CAPTURE_LIMIT_BYTES,
     DEFAULT_USAGE_RESPONSE_BODY_CAPTURE_LIMIT_BYTES,
+};
+pub use runtime_metrics::{
+    usage_queue_health_metric_samples, usage_queue_health_metric_samples_with_timeout,
+    usage_runtime_metric_samples,
 };
 pub use settlement::{
     reconcile_usage_policy_cost_for_event, settle_usage_if_needed, UsageSettlementWriter,

@@ -35,3 +35,15 @@ impl DataLayerError {
         Self::Sql(error.to_string())
     }
 }
+
+/// Narrow a data-layer failure to the contract error crates return.
+///
+/// Deliberately not classifying: `InvalidInput` does not become
+/// `ContractError::Client { status: 400 }`. The app never answered 400 for these, and
+/// `InvalidInput` also covers data the operator cannot see. The message survives
+/// verbatim.
+impl From<DataLayerError> for aether_contracts::ContractError {
+    fn from(err: DataLayerError) -> Self {
+        Self::Internal(err.to_string())
+    }
+}

@@ -381,11 +381,12 @@ pub struct AppState {
     /// handoff": the proxy pipeline falls through to its own handling, which is
     /// what direct-handler tests want.
     pub(crate) admin_routes:
-        crate::control::DispatcherSlot<dyn crate::control::AdminRouteDispatcher>,
-    pub(crate) public_support_routes:
-        crate::control::DispatcherSlot<dyn crate::control::PublicSupportRouteDispatcher>,
+        crate::route_dispatch::DispatcherSlot<dyn crate::route_dispatch::AdminRouteDispatcher>,
+    pub(crate) public_support_routes: crate::route_dispatch::DispatcherSlot<
+        dyn crate::route_dispatch::PublicSupportRouteDispatcher,
+    >,
     pub(crate) ai_public_routes:
-        crate::control::DispatcherSlot<dyn crate::control::AiPublicRouteDispatcher>,
+        crate::route_dispatch::DispatcherSlot<dyn crate::route_dispatch::AiPublicRouteDispatcher>,
     pub(crate) data: Arc<GatewayDataState>,
     pub(crate) instance_id: Arc<str>,
     pub(crate) runtime_state: Arc<RuntimeState>,

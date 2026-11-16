@@ -10,8 +10,8 @@ use http::Response;
 use http_body::{Frame, SizeHint};
 use http_body_util::BodyExt;
 
-use crate::request_diagnostics::{scope_request_diagnostics_with, RequestDiagnostics};
 use crate::GatewayError;
+use aether_request_diagnostics::{scope_request_diagnostics_with, RequestDiagnostics};
 
 tokio::task_local! {
     static REQUEST_ACTIVITY: Arc<Mutex<Option<aether_runtime::AdmissionPermit>>>;
@@ -252,7 +252,7 @@ mod tests {
             configure_client_disconnect(RoutingExecutionPolicy::default());
             started_tx.send(()).unwrap();
             release_rx.await.unwrap();
-            assert!(crate::request_diagnostics::current_request_diagnostics().is_some());
+            assert!(aether_request_diagnostics::current_request_diagnostics().is_some());
             finished_tx.send(()).unwrap();
             Ok(Response::new(Body::empty()))
         }));
@@ -308,7 +308,7 @@ mod tests {
                                 Some((Ok::<_, io::Error>(bytes), (receiver, finished_tx, permit)))
                             }
                             None => {
-                                assert!(crate::request_diagnostics::current_request_diagnostics()
+                                assert!(aether_request_diagnostics::current_request_diagnostics()
                                     .is_some());
                                 finished_tx.send(()).unwrap();
                                 None

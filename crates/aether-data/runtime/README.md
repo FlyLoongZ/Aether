@@ -16,6 +16,7 @@ Test-only in-memory repositories live in the sibling `../memory` crate
 |---|---|
 | `src/config.rs` | Data-layer config for the PostgreSQL backend and repository wiring. |
 | `src/maintenance.rs` | Maintenance DTOs and aggregation summaries used by backend dispatch and runtime maintenance entrypoints. |
+| `src/maintenance_metrics.rs` | Prometheus projections of the maintenance and postgres-diagnostics snapshots defined in `src/maintenance.rs`. |
 | `src/backend` | Composition root. Builds the PostgreSQL backend and exposes app-facing read/write/worker/lock/lease handles. |
 | `src/backend/{maintenance,stats,wallet,system}.rs` | Backend-owned maintenance, aggregation, wallet ledger, and system config workflows that are not normal request-path repositories. |
 | `src/lifecycle/migrate.rs` and `src/lifecycle/migrate/*` | Migration entry points and the Postgres snapshot bootstrap adapter. |

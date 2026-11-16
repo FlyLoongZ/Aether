@@ -19,23 +19,23 @@ use super::quota::{
     detach_exhausted_upstream, is_usage_limit_error_event, mark_active_response_retry_unsafe,
     observe_active_response_rebind_safety, retry_active_turn_after_quota_exhaustion,
 };
-use super::relay_policy::{
-    classify_quota_relay, fatal_relay_policy, FatalRelaySignal, QuotaRelayAction, QuotaRelayFacts,
-};
 use super::settlement::settle_signal_for_client_delivery_failure;
 use super::state::BoundResponsesConnection;
 use super::turn::{ResponsesWebSocketTurnObservation, ResponsesWebSocketTurnOutcome};
 use super::turn_state::LogicalTurn;
 use super::upstream::{close_bound_upstream, receive_optional_upstream};
 use crate::handlers::proxy::websocket::ingress::WebSocketRequestContext;
-use crate::handlers::proxy::websocket::session::{
-    wait_for_optional_deadline, CLOSE_INTERNAL_ERROR, CLOSE_TRY_AGAIN, WEBSOCKET_LOG_TRANSPORT,
-};
 use crate::handlers::proxy::websocket::transport::{
     close_client_socket, send_client_message, send_gateway_error_with_status,
     send_responses_websocket_error, upstream_message_to_client,
 };
 use crate::AppState;
+use aether_gateway_ws_protocol::relay_policy::{
+    classify_quota_relay, fatal_relay_policy, FatalRelaySignal, QuotaRelayAction, QuotaRelayFacts,
+};
+use aether_gateway_ws_protocol::session::{
+    wait_for_optional_deadline, CLOSE_INTERNAL_ERROR, CLOSE_TRY_AGAIN, WEBSOCKET_LOG_TRANSPORT,
+};
 
 const LOG_TARGET: &str = "aether_gateway::handlers::proxy::responses_ws";
 

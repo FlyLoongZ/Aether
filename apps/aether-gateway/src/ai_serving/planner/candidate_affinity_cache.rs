@@ -6,7 +6,7 @@ use aether_scheduler_core::{
 };
 
 use crate::ai_serving::{GatewayAuthApiKeySnapshot, PlannerAppState};
-use crate::scheduler::affinity::SCHEDULER_AFFINITY_TTL;
+use aether_scheduler_core::SCHEDULER_AFFINITY_TTL;
 
 pub(crate) fn has_explicit_session_affinity(
     client_session_affinity: Option<&ClientSessionAffinity>,

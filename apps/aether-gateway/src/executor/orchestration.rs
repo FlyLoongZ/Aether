@@ -1,7 +1,5 @@
 use std::collections::BTreeMap;
-use std::future::Future;
 use std::io::Error as IoError;
-use std::pin::Pin;
 use std::time::Instant;
 
 use axum::body::{to_bytes, Body, Bytes};
@@ -50,9 +48,9 @@ use crate::executor::{
     record_failed_usage_for_exhausted_request, take_deferred_usage_context,
     LocalExecutionExhaustion, LocalExecutionRequestOutcome,
 };
-use crate::request_diagnostics::{current_request_diagnostics, scope_request_diagnostics_with};
 use crate::stage_metrics::observe_gateway_stage_ms;
 use crate::{AppState, GatewayError};
+use aether_request_diagnostics::{current_request_diagnostics, scope_request_diagnostics_with};
 #[cfg(test)]
 pub(crate) use std::collections::VecDeque;
 
@@ -62,27 +60,6 @@ const OPENAI_IMAGE_SYNC_HEARTBEAT_ERROR_MESSAGE_LIMIT: usize = 4096;
 const STANDARD_TEXT_SYNC_HEARTBEAT_INTERNAL_ERROR_STATUS: u16 = 502;
 const STANDARD_TEXT_SYNC_HEARTBEAT_EXHAUSTED_STATUS: u16 = 503;
 const STANDARD_TEXT_SYNC_HEARTBEAT_ERROR_MESSAGE_LIMIT: usize = 4096;
-
-pub(crate) async fn maybe_execute_sync_local_path(
-    state: &AppState,
-    parts: &http::request::Parts,
-    body_bytes: &axum::body::Bytes,
-    trace_id: &str,
-    decision: &GatewayControlDecision,
-) -> Result<LocalExecutionRequestOutcome, GatewayError> {
-    super::maybe_execute_via_sync_decision_path(state, parts, body_bytes, trace_id, decision).await
-}
-
-pub(crate) async fn maybe_execute_stream_local_path(
-    state: &AppState,
-    parts: &http::request::Parts,
-    body_bytes: &axum::body::Bytes,
-    trace_id: &str,
-    decision: &GatewayControlDecision,
-) -> Result<LocalExecutionRequestOutcome, GatewayError> {
-    super::maybe_execute_via_stream_decision_path(state, parts, body_bytes, trace_id, decision)
-        .await
-}
 
 pub(crate) async fn maybe_execute_sync_via_local_decision(
     state: &AppState,
@@ -1457,74 +1434,6 @@ pub(crate) async fn maybe_execute_stream_via_local_image_decision(
     Ok(outcome)
 }
 
-pub(crate) fn maybe_execute_sync_request<'a>(
-    state: &'a AppState,
-    parts: &'a http::request::Parts,
-    body_bytes: &'a axum::body::Bytes,
-    trace_id: &'a str,
-    decision: Option<&'a GatewayControlDecision>,
-) -> Pin<Box<dyn Future<Output = Result<LocalExecutionRequestOutcome, GatewayError>> + Send + 'a>> {
-    Box::pin(async move {
-        let Some(decision) = decision else {
-            return Ok(LocalExecutionRequestOutcome::NoPath);
-        };
-        #[cfg(not(test))]
-        {
-            if parts.method != http::Method::POST {
-                return Ok(LocalExecutionRequestOutcome::NoPath);
-            }
-            return maybe_execute_sync_local_path(state, parts, body_bytes, trace_id, decision)
-                .await;
-        }
-        #[cfg(test)]
-        {
-            if state
-                .execution_runtime_override_base_url()
-                .unwrap_or_default()
-                .is_empty()
-                && parts.method != http::Method::POST
-            {
-                return Ok(LocalExecutionRequestOutcome::NoPath);
-            }
-            maybe_execute_sync_local_path(state, parts, body_bytes, trace_id, decision).await
-        }
-    })
-}
-
-pub(crate) fn maybe_execute_stream_request<'a>(
-    state: &'a AppState,
-    parts: &'a http::request::Parts,
-    body_bytes: &'a axum::body::Bytes,
-    trace_id: &'a str,
-    decision: Option<&'a GatewayControlDecision>,
-) -> Pin<Box<dyn Future<Output = Result<LocalExecutionRequestOutcome, GatewayError>> + Send + 'a>> {
-    Box::pin(async move {
-        let Some(decision) = decision else {
-            return Ok(LocalExecutionRequestOutcome::NoPath);
-        };
-        #[cfg(not(test))]
-        {
-            if parts.method != http::Method::POST {
-                return Ok(LocalExecutionRequestOutcome::NoPath);
-            }
-            return maybe_execute_stream_local_path(state, parts, body_bytes, trace_id, decision)
-                .await;
-        }
-        #[cfg(test)]
-        {
-            if state
-                .execution_runtime_override_base_url()
-                .unwrap_or_default()
-                .is_empty()
-                && parts.method != http::Method::POST
-            {
-                return Ok(LocalExecutionRequestOutcome::NoPath);
-            }
-            maybe_execute_stream_local_path(state, parts, body_bytes, trace_id, decision).await
-        }
-    })
-}
-
 pub(crate) fn parse_local_request_body(
     parts: &http::request::Parts,
     body_bytes: &axum::body::Bytes,
@@ -1892,8 +1801,8 @@ mod tests {
         let (state, usage_repository) = heartbeat_usage_test_state(json!({
             "data": [{"b64_json": "heartbeat-image"}]
         }));
-        let response = crate::request_diagnostics::scope_request_diagnostics(async move {
-            crate::request_diagnostics::record_request_accepted_at(
+        let response = aether_request_diagnostics::scope_request_diagnostics(async move {
+            aether_request_diagnostics::record_request_accepted_at(
                 Instant::now() - Duration::from_millis(25),
             );
             build_openai_image_sync_heartbeat_shell_response(
@@ -2465,8 +2374,8 @@ mod tests {
             .body(())
             .expect("request should build")
             .into_parts();
-        let response = crate::request_diagnostics::scope_request_diagnostics(async move {
-            crate::request_diagnostics::record_request_accepted_at(
+        let response = aether_request_diagnostics::scope_request_diagnostics(async move {
+            aether_request_diagnostics::record_request_accepted_at(
                 Instant::now() - Duration::from_millis(25),
             );
             build_standard_text_sync_heartbeat_shell_response(

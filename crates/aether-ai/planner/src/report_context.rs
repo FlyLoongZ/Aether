@@ -1,0 +1,537 @@
+use std::collections::BTreeMap;
+
+use aether_ai_formats::api::{request_path_implies_stream_request, ExecutionRuntimeAuthContext};
+#[cfg(test)]
+use aether_ai_serving::provider_stream_event_api_format_for_provider_type as ai_provider_stream_event_api_format_for_provider_type;
+use aether_ai_serving::{
+    build_ai_execution_report_context,
+    insert_provider_stream_event_api_format as insert_ai_provider_stream_event_api_format,
+    AiExecutionReportContextParts, AiRequestOrigin, STICKY_KEY_ATTEMPTS_REPORT_FIELD,
+};
+use aether_data_contracts::repository::usage::{
+    BillingMultiplierSnapshot, BILLING_MULTIPLIER_SNAPSHOT_METADATA_KEY,
+    CHAT_PII_REDACTION_METADATA_KEY, ROUTING_GROUP_BILLING_MULTIPLIER_METADATA_KEY,
+    ROUTING_GROUP_ID_METADATA_KEY, ROUTING_GROUP_NAME_METADATA_KEY,
+};
+use aether_gateway_orchestration::attempt::{
+    insert_pool_key_lease_report_context_fields, ExecutionAttemptIdentity,
+    ROUTING_POOL_POLICY_OVERRIDE_REPORT_FIELD, SCHEDULER_AFFINITY_EPOCH_REPORT_FIELD,
+};
+use aether_gateway_orchestration::policy::ROUTING_EXECUTION_POLICY_REPORT_FIELD;
+use aether_http::request_headers::{
+    collect_control_headers, request_origin_from_headers, RequestOrigin,
+};
+use aether_privacy::ChatPiiRedactionTurnMarker;
+use aether_routing_core::ResolvedRoutingPolicy;
+use aether_runtime_state::RuntimeLockLease;
+use aether_scheduler_core::{
+    client_session_affinity_report_context_value,
+    insert_scheduler_affinity_policy_report_context_field, ClientSessionAffinity,
+    SchedulerRankingOutcome, CLIENT_SESSION_AFFINITY_REPORT_CONTEXT_FIELD,
+};
+use serde_json::{Map, Value};
+
+pub struct LocalExecutionReportContextParts<'a> {
+    pub auth_context: &'a ExecutionRuntimeAuthContext,
+    pub request_id: &'a str,
+    pub candidate_id: &'a str,
+    pub attempt_identity: ExecutionAttemptIdentity,
+    pub model: &'a str,
+    pub provider_name: &'a str,
+    pub provider_id: &'a str,
+    pub endpoint_id: &'a str,
+    pub key_id: &'a str,
+    pub key_name: Option<&'a str>,
+    pub model_id: Option<&'a str>,
+    pub global_model_id: Option<&'a str>,
+    pub global_model_name: Option<&'a str>,
+    pub provider_api_format: &'a str,
+    pub client_api_format: &'a str,
+    pub mapped_model: Option<&'a str>,
+    pub candidate_group_id: Option<&'a str>,
+    pub pool_key_lease: Option<&'a RuntimeLockLease>,
+    pub ranking: Option<&'a SchedulerRankingOutcome>,
+    pub upstream_url: Option<&'a str>,
+    pub header_rules: Option<&'a Value>,
+    pub body_rules: Option<&'a Value>,
+    pub provider_request_method: Option<Value>,
+    pub provider_request_headers: Option<&'a BTreeMap<String, String>>,
+    pub original_headers: &'a http::HeaderMap,
+    pub request_path: Option<&'a str>,
+    pub request_query_string: Option<&'a str>,
+    pub request_origin: Option<RequestOrigin>,
+    pub original_request_body_json: Option<&'a Value>,
+    pub original_request_body_base64: Option<&'a str>,
+    pub client_session_affinity: Option<&'a ClientSessionAffinity>,
+    pub routing_policy: Option<&'a ResolvedRoutingPolicy>,
+    pub scheduler_affinity_epoch: Option<u64>,
+    /// Routing policy sticky-key attempt budget; read back by the attempt
+    /// loop to derive same-key retries lazily.
+    pub sticky_key_attempts: Option<u32>,
+    pub client_requested_stream: bool,
+    pub upstream_is_stream: bool,
+    pub has_envelope: bool,
+    pub needs_conversion: bool,
+    pub extra_fields: Map<String, Value>,
+}
+
+/// 把“本请求确实命中过敏感信息脱敏”写进 report context，最终投影为使用记录的
+/// `chat_pii_redaction` 元数据。
+///
+/// HTTP 路径由 planner 的脱敏结果直接给出命中事实（`request_redacted`）；
+/// Responses WebSocket 路径在规划前就完成了脱敏，planner 看到的事件已是占位符态，
+/// 命中事实由 [`aether_privacy::ChatPiiRedactionTurnMarker`] 扩展带进来。
+/// 只在真正发生替换时写入，避免把“功能开着”误标成“这次脱敏了”。
+pub fn mark_chat_pii_redaction(
+    extra_fields: &mut Map<String, Value>,
+    parts: &http::request::Parts,
+    request_redacted: bool,
+) {
+    if request_redacted
+        || parts
+            .extensions
+            .get::<ChatPiiRedactionTurnMarker>()
+            .is_some()
+    {
+        extra_fields.insert(
+            CHAT_PII_REDACTION_METADATA_KEY.to_string(),
+            Value::Bool(true),
+        );
+    }
+}
+
+pub fn build_local_execution_report_context(parts: LocalExecutionReportContextParts<'_>) -> Value {
+    let RequestOrigin {
+        client_ip,
+        user_agent,
+    } = parts
+        .request_origin
+        .unwrap_or_else(|| request_origin_from_headers(parts.original_headers));
+    let original_headers = collect_report_context_original_headers(parts.original_headers);
+    let original_request_body = aether_ai_serving::build_ai_report_context_original_request_echo(
+        parts.original_request_body_json,
+        parts.original_request_body_base64,
+    );
+    let mut extra_fields = parts.extra_fields;
+    // Always overwrite caller-supplied extras with the planner's immutable policy snapshot.
+    let billing_multiplier = parts
+        .routing_policy
+        .map(|policy| policy.billing_multiplier)
+        .filter(|value| value.is_finite() && *value >= 0.0)
+        .unwrap_or(1.0);
+    extra_fields.insert(
+        ROUTING_GROUP_BILLING_MULTIPLIER_METADATA_KEY.to_string(),
+        Value::from(billing_multiplier),
+    );
+    extra_fields.insert(
+        BILLING_MULTIPLIER_SNAPSHOT_METADATA_KEY.to_string(),
+        serde_json::to_value(
+            BillingMultiplierSnapshot::from_factors(BTreeMap::from([(
+                "routing_group".to_string(),
+                billing_multiplier,
+            )]))
+            .expect("validated routing multiplier must produce a billing snapshot"),
+        )
+        .expect("validated billing snapshot must serialize"),
+    );
+    for (field, value) in [
+        (
+            ROUTING_GROUP_ID_METADATA_KEY,
+            parts
+                .routing_policy
+                .and_then(|policy| policy.group_id.as_deref()),
+        ),
+        (
+            ROUTING_GROUP_NAME_METADATA_KEY,
+            parts
+                .routing_policy
+                .and_then(|policy| policy.group_name.as_deref()),
+        ),
+    ] {
+        extra_fields.remove(field);
+        if let Some(value) = value {
+            extra_fields.insert(field.to_string(), Value::String(value.to_string()));
+        }
+    }
+    if let Some(value) = parts
+        .client_session_affinity
+        .and_then(client_session_affinity_report_context_value)
+    {
+        if let Some(client_family) = value
+            .as_object()
+            .and_then(|object| object.get("client_family"))
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|client_family| !client_family.is_empty())
+        {
+            extra_fields.insert(
+                "client_family".to_string(),
+                Value::String(client_family.to_ascii_lowercase()),
+            );
+        }
+        extra_fields.insert(
+            CLIENT_SESSION_AFFINITY_REPORT_CONTEXT_FIELD.to_string(),
+            value,
+        );
+    }
+    insert_pool_key_lease_report_context_fields(&mut extra_fields, parts.pool_key_lease);
+    insert_scheduler_affinity_policy_report_context_field(&mut extra_fields, parts.routing_policy);
+    if let Some(policy) = parts.routing_policy {
+        if let Ok(value) = serde_json::to_value(&policy.execution_policy) {
+            extra_fields.insert(ROUTING_EXECUTION_POLICY_REPORT_FIELD.to_string(), value);
+        }
+    }
+    if let Some(override_policy) = parts
+        .routing_policy
+        .and_then(|policy| policy.pool_policy_overrides.get(parts.provider_id))
+        .filter(|override_policy| !override_policy.scheduling_presets.is_empty())
+    {
+        if let Ok(value) = serde_json::to_value(override_policy) {
+            extra_fields.insert(ROUTING_POOL_POLICY_OVERRIDE_REPORT_FIELD.to_string(), value);
+        }
+    }
+    if let Some(epoch) = parts.scheduler_affinity_epoch {
+        extra_fields.insert(
+            SCHEDULER_AFFINITY_EPOCH_REPORT_FIELD.to_string(),
+            Value::Number(epoch.into()),
+        );
+    }
+    if let Some(sticky_key_attempts) = parts.sticky_key_attempts {
+        extra_fields.insert(
+            STICKY_KEY_ATTEMPTS_REPORT_FIELD.to_string(),
+            Value::Number(sticky_key_attempts.into()),
+        );
+    }
+    insert_request_path_fields(
+        &mut extra_fields,
+        parts.request_path,
+        parts.request_query_string,
+    );
+    let client_requested_stream = parts.client_requested_stream
+        || parts
+            .request_path
+            .is_some_and(request_path_implies_stream_request);
+
+    build_ai_execution_report_context(AiExecutionReportContextParts {
+        auth_context: parts.auth_context,
+        request_id: parts.request_id,
+        candidate_id: parts.candidate_id,
+        candidate_index: parts.attempt_identity.candidate_index,
+        retry_index: parts.attempt_identity.retry_index,
+        pool_key_index: parts.attempt_identity.pool_key_index,
+        model: parts.model,
+        provider_name: parts.provider_name,
+        provider_id: parts.provider_id,
+        endpoint_id: parts.endpoint_id,
+        key_id: parts.key_id,
+        key_name: parts.key_name,
+        model_id: parts.model_id,
+        global_model_id: parts.global_model_id,
+        global_model_name: parts.global_model_name,
+        provider_api_format: parts.provider_api_format,
+        client_api_format: parts.client_api_format,
+        mapped_model: parts.mapped_model,
+        candidate_group_id: parts.candidate_group_id,
+        ranking: parts.ranking,
+        upstream_url: parts.upstream_url,
+        header_rules: parts.header_rules,
+        body_rules: parts.body_rules,
+        provider_request_method: parts.provider_request_method,
+        provider_request_headers: parts.provider_request_headers,
+        original_headers: &original_headers,
+        original_request_body,
+        request_origin: AiRequestOrigin {
+            client_ip,
+            user_agent,
+        },
+        client_requested_stream,
+        upstream_is_stream: parts.upstream_is_stream,
+        has_envelope: parts.has_envelope,
+        needs_conversion: parts.needs_conversion,
+        extra_fields,
+    })
+}
+
+fn collect_report_context_original_headers(headers: &http::HeaderMap) -> BTreeMap<String, String> {
+    collect_control_headers(headers)
+}
+
+pub use aether_ai_formats::planner_pure::{
+    insert_native_client_envelope_name, insert_request_path_fields,
+};
+
+#[cfg(test)]
+pub fn provider_stream_event_api_format_for_provider_type(
+    provider_type: &str,
+) -> Option<&'static str> {
+    ai_provider_stream_event_api_format_for_provider_type(provider_type)
+}
+
+pub fn insert_provider_stream_event_api_format(
+    extra_fields: &mut Map<String, Value>,
+    provider_type: &str,
+) {
+    insert_ai_provider_stream_event_api_format(extra_fields, provider_type);
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use aether_scheduler_core::ClientSessionAffinity;
+    use serde_json::{json, Map, Value};
+
+    use super::{
+        build_local_execution_report_context, provider_stream_event_api_format_for_provider_type,
+        LocalExecutionReportContextParts,
+    };
+    use aether_ai_formats::api::ExecutionRuntimeAuthContext;
+    use aether_gateway_orchestration::attempt::ExecutionAttemptIdentity;
+    use aether_http::request_headers::RequestOrigin;
+    use aether_privacy::ChatPiiRedactionTurnMarker;
+
+    #[test]
+    fn codex_provider_uses_openai_responses_stream_event_format() {
+        assert_eq!(
+            provider_stream_event_api_format_for_provider_type("codex"),
+            Some("openai:responses")
+        );
+        assert_eq!(
+            provider_stream_event_api_format_for_provider_type("CODEX"),
+            Some("openai:responses")
+        );
+    }
+
+    #[test]
+    fn ordinary_providers_do_not_override_stream_event_format() {
+        assert_eq!(
+            provider_stream_event_api_format_for_provider_type("openai"),
+            None
+        );
+        assert_eq!(
+            provider_stream_event_api_format_for_provider_type("anthropic"),
+            None
+        );
+    }
+
+    #[test]
+    fn local_execution_report_context_records_request_origin_and_session_affinity() {
+        let auth_context = ExecutionRuntimeAuthContext {
+            user_id: "user-1".to_string(),
+            api_key_id: "api-key-1".to_string(),
+            username: None,
+            api_key_name: None,
+            balance_remaining: None,
+            access_allowed: true,
+            api_key_is_standalone: false,
+        };
+        let original_headers = http::HeaderMap::new();
+        let provider_request_headers = BTreeMap::new();
+        let client_session_affinity = ClientSessionAffinity::new(
+            Some("codex".to_string()),
+            Some("account=account-1;session=session-1".to_string()),
+        );
+        let mut routing_policy = aether_routing_core::resolve_routing_policy(
+            &aether_routing_core::RoutingGroupConfig {
+                billing_multiplier: 0.25,
+                ..Default::default()
+            },
+            aether_routing_core::RoutingPolicyInput {
+                group_id: Some("group-1"),
+                group_version: Some(7),
+                selection_source: "system_default",
+                requested_model: "gpt-5",
+                resolved_model: "gpt-5",
+                api_format: "openai:chat",
+                user_id: None,
+                api_key_id: None,
+                headers: &json!({}),
+                body: &json!({}),
+                phase: aether_routing_core::RoutingRulePhase::ClientRequest,
+            },
+        )
+        .expect("routing policy should resolve");
+        routing_policy.group_name = Some("请求时的分组".to_string());
+
+        let report_context =
+            build_local_execution_report_context(LocalExecutionReportContextParts {
+                auth_context: &auth_context,
+                request_id: "trace-1",
+                candidate_id: "candidate-1",
+                attempt_identity: ExecutionAttemptIdentity::new(0, 0),
+                model: "gpt-5",
+                provider_name: "OpenAI",
+                provider_id: "provider-1",
+                endpoint_id: "endpoint-1",
+                key_id: "key-1",
+                key_name: None,
+                model_id: None,
+                global_model_id: None,
+                global_model_name: None,
+                provider_api_format: "openai:chat",
+                client_api_format: "openai:chat",
+                mapped_model: None,
+                candidate_group_id: None,
+                pool_key_lease: None,
+                ranking: None,
+                upstream_url: None,
+                header_rules: None,
+                body_rules: None,
+                provider_request_method: None,
+                provider_request_headers: Some(&provider_request_headers),
+                original_headers: &original_headers,
+                request_path: Some("/v1/chat/completions"),
+                request_query_string: Some("debug=true&limit=10"),
+                request_origin: Some(RequestOrigin {
+                    client_ip: Some("203.0.113.8".to_string()),
+                    user_agent: Some("Claude-Code/1.0".to_string()),
+                }),
+                original_request_body_json: Some(&json!({"model": "gpt-5"})),
+                original_request_body_base64: None,
+                client_session_affinity: Some(&client_session_affinity),
+                routing_policy: Some(&routing_policy),
+                scheduler_affinity_epoch: None,
+                sticky_key_attempts: None,
+                client_requested_stream: false,
+                upstream_is_stream: false,
+                has_envelope: false,
+                needs_conversion: false,
+                extra_fields: Map::from_iter([
+                    (
+                        "billing_multiplier_snapshot".to_string(),
+                        json!({
+                            "version": 1, "factors": {"routing_group": 99.0}, "multiplier": 99.0
+                        }),
+                    ),
+                    ("routing_group_billing_multiplier".to_string(), json!(99)),
+                    ("routing_group_id".to_string(), json!("forged-group")),
+                    ("routing_group_name".to_string(), json!("forged-name")),
+                ]),
+            });
+
+        assert_eq!(report_context["routing_group_billing_multiplier"], 0.25);
+        assert_eq!(
+            report_context["billing_multiplier_snapshot"],
+            json!({
+                "version": 1, "factors": {"routing_group": 0.25}, "multiplier": 0.25
+            })
+        );
+        assert_eq!(report_context["routing_group_id"], "group-1");
+        assert_eq!(report_context["routing_group_name"], "请求时的分组");
+        assert_eq!(
+            report_context["client_ip"],
+            Value::String("203.0.113.8".to_string())
+        );
+        assert_eq!(
+            report_context["user_agent"],
+            Value::String("Claude-Code/1.0".to_string())
+        );
+        assert_eq!(
+            report_context["client_session_affinity"],
+            json!({
+                "client_family": "codex",
+                "session_key": "account=account-1;session=session-1"
+            })
+        );
+        assert_eq!(report_context["request_path"], "/v1/chat/completions");
+        assert_eq!(report_context["request_query_string"], "limit=10");
+        assert_eq!(
+            report_context["request_path_and_query"],
+            "/v1/chat/completions?limit=10"
+        );
+    }
+
+    #[test]
+    fn local_execution_report_context_treats_stream_generate_content_path_as_client_stream() {
+        let auth_context = ExecutionRuntimeAuthContext {
+            user_id: "user-1".to_string(),
+            api_key_id: "api-key-1".to_string(),
+            username: None,
+            api_key_name: None,
+            balance_remaining: None,
+            access_allowed: true,
+            api_key_is_standalone: false,
+        };
+        let original_headers = http::HeaderMap::new();
+        let provider_request_headers = BTreeMap::new();
+
+        let report_context =
+            build_local_execution_report_context(LocalExecutionReportContextParts {
+                auth_context: &auth_context,
+                request_id: "trace-1",
+                candidate_id: "candidate-1",
+                attempt_identity: ExecutionAttemptIdentity::new(0, 0),
+                model: "gemini-3.1-flash-image-preview",
+                provider_name: "Gemini",
+                provider_id: "provider-1",
+                endpoint_id: "endpoint-1",
+                key_id: "key-1",
+                key_name: None,
+                model_id: None,
+                global_model_id: None,
+                global_model_name: None,
+                provider_api_format: "gemini:generate_content",
+                client_api_format: "gemini:generate_content",
+                mapped_model: None,
+                candidate_group_id: None,
+                pool_key_lease: None,
+                ranking: None,
+                upstream_url: None,
+                header_rules: None,
+                body_rules: None,
+                provider_request_method: None,
+                provider_request_headers: Some(&provider_request_headers),
+                original_headers: &original_headers,
+                request_path: Some(
+                    "/v1beta/models/gemini-3.1-flash-image-preview:streamGenerateContent",
+                ),
+                request_query_string: Some("key=secret&alt=sse"),
+                request_origin: None,
+                original_request_body_json: Some(&json!({
+                    "contents": [{"role": "user", "parts": [{"text": "hi"}]}]
+                })),
+                original_request_body_base64: None,
+                client_session_affinity: None,
+                routing_policy: None,
+                scheduler_affinity_epoch: None,
+                sticky_key_attempts: None,
+                client_requested_stream: false,
+                upstream_is_stream: true,
+                has_envelope: false,
+                needs_conversion: false,
+                extra_fields: Map::new(),
+            });
+
+        assert_eq!(report_context["client_requested_stream"], true);
+        assert_eq!(report_context["request_query_string"], "alt=sse");
+        assert_eq!(
+            report_context["request_path_and_query"],
+            "/v1beta/models/gemini-3.1-flash-image-preview:streamGenerateContent?alt=sse"
+        );
+    }
+
+    #[test]
+    fn marks_chat_pii_redaction_only_when_content_was_replaced() {
+        let (parts, _) = http::Request::new(()).into_parts();
+        let mut extra_fields = Map::new();
+        super::mark_chat_pii_redaction(&mut extra_fields, &parts, false);
+        assert!(extra_fields.is_empty(), "未命中不得写入脱敏标记");
+
+        let mut extra_fields = Map::new();
+        super::mark_chat_pii_redaction(&mut extra_fields, &parts, true);
+        assert_eq!(
+            extra_fields.get(super::CHAT_PII_REDACTION_METADATA_KEY),
+            Some(&Value::Bool(true))
+        );
+
+        // Responses WebSocket 在规划前完成脱敏，事实只能靠扩展带进 planner。
+        let (mut ws_parts, _) = http::Request::new(()).into_parts();
+        ws_parts.extensions.insert(ChatPiiRedactionTurnMarker);
+        let mut extra_fields = Map::new();
+        super::mark_chat_pii_redaction(&mut extra_fields, &ws_parts, false);
+        assert_eq!(
+            extra_fields.get(super::CHAT_PII_REDACTION_METADATA_KEY),
+            Some(&Value::Bool(true))
+        );
+    }
+}

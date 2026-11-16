@@ -28,8 +28,10 @@ const S3_BACKUP_ENABLED_KEY: &str = "backup_s3_enabled";
 
 /// The referral module's enable switch, shared with the referral reward settings.
 ///
-/// Duplicated from `apps/aether-gateway/src/handlers/shared/module_status.rs`, for
-/// the same reason.
+/// Duplicated from `apps/aether-gateway/src/handlers/shared/module_status.rs`,
+/// which is gone: the public surface's copy of this map now lives in
+/// `aether-public-catalog`'s `system_modules::module_switch`, for the same
+/// reason. A rename has to reach all three.
 const REFERRAL_ENABLED_CONFIG_KEY: &str = "referral_enabled";
 
 pub struct AdminModuleDefinition {
@@ -241,8 +243,11 @@ pub fn admin_module_name_from_enabled_path(request_path: &str) -> Option<String>
 
 /// The config key a module's enable switch lives under.
 ///
-/// Two of the five keys are duplicated from the app (see the constants above);
-/// the model-directives and notification keys come from their owning crates.
+/// Two of the five keys are literal copies (see the constants above) — the
+/// backup subsystem and the referral settings are app-owned, so neither side can
+/// name the other's constant; `aether-public-catalog`'s `module_switch` carries
+/// the same two. The model-directives and notification keys come from their
+/// owning crates.
 pub fn admin_module_enabled_config_key(module: &AdminModuleDefinition) -> String {
     match module.name {
         "model_directives" => {

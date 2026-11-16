@@ -1,6 +1,7 @@
 mod client;
 mod kv;
 mod lock;
+pub mod metrics;
 mod namespace;
 mod runtime;
 mod stream;
@@ -9,6 +10,7 @@ mod usage_cleanup;
 pub use client::{RedisClientConfig, RedisLaneDiagnostics};
 pub use kv::{RedisKvRunner, RedisKvRunnerConfig};
 pub use lock::{RedisLockKey, RedisLockLease, RedisLockRunner, RedisLockRunnerConfig};
+pub use metrics::{redis_runtime_metric_samples, redis_runtime_zero_metric_samples};
 pub use namespace::RedisKeyspace;
 pub use runtime::RedisRuntimeDiagnostics;
 pub use stream::{

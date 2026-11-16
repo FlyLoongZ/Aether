@@ -250,7 +250,7 @@ async fn admin_monitoring_cache_affinities_and_delete_use_runtime_scheduler_affi
             endpoint_id: "endpoint-1".to_string(),
             key_id: "provider-key-1".to_string(),
         },
-        crate::scheduler::affinity::SCHEDULER_AFFINITY_TTL,
+        aether_scheduler_core::SCHEDULER_AFFINITY_TTL,
     );
 
     let list_context = request_context(
@@ -336,7 +336,7 @@ async fn admin_monitoring_cache_affinities_and_delete_use_runtime_scheduler_affi
     assert_eq!(
         state.read_scheduler_affinity_target(
             &affinity_cache_key,
-            crate::scheduler::affinity::SCHEDULER_AFFINITY_TTL,
+            aether_scheduler_core::SCHEDULER_AFFINITY_TTL,
         ),
         None
     );
@@ -406,7 +406,7 @@ async fn admin_monitoring_cache_affinities_parse_session_scoped_scheduler_affini
             endpoint_id: "endpoint-1".to_string(),
             key_id: "provider-key-1".to_string(),
         },
-        crate::scheduler::affinity::SCHEDULER_AFFINITY_TTL,
+        aether_scheduler_core::SCHEDULER_AFFINITY_TTL,
     );
     state.remember_scheduler_affinity_target(
         &other_affinity_cache_key,
@@ -415,7 +415,7 @@ async fn admin_monitoring_cache_affinities_parse_session_scoped_scheduler_affini
             endpoint_id: "endpoint-1".to_string(),
             key_id: "provider-key-1".to_string(),
         },
-        crate::scheduler::affinity::SCHEDULER_AFFINITY_TTL,
+        aether_scheduler_core::SCHEDULER_AFFINITY_TTL,
     );
 
     let list_response = local_monitoring_response(
@@ -468,7 +468,7 @@ async fn admin_monitoring_cache_affinities_parse_session_scoped_scheduler_affini
     assert_eq!(
         state.read_scheduler_affinity_target(
             &affinity_cache_key,
-            crate::scheduler::affinity::SCHEDULER_AFFINITY_TTL,
+            aether_scheduler_core::SCHEDULER_AFFINITY_TTL,
         ),
         None
     );
@@ -476,7 +476,7 @@ async fn admin_monitoring_cache_affinities_parse_session_scoped_scheduler_affini
         state
             .read_scheduler_affinity_target(
                 &other_affinity_cache_key,
-                crate::scheduler::affinity::SCHEDULER_AFFINITY_TTL,
+                aether_scheduler_core::SCHEDULER_AFFINITY_TTL,
             )
             .is_some(),
         "deleting one session-scoped row should keep sibling sessions"

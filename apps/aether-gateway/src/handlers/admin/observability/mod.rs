@@ -363,7 +363,7 @@ impl aether_admin_observability::ObservabilityHost for AppState {
     ) -> impl Future<Output = Result<Option<SchedulerOrderingConfig>, ContractError>> + Send + 'a
     {
         async move {
-            crate::scheduler::config::read_system_default_routing_ordering_config(self)
+            crate::state::routing_profiles::read_system_default_routing_ordering_config(self)
                 .await
                 .map_err(GatewayError::into_contract_error)
         }

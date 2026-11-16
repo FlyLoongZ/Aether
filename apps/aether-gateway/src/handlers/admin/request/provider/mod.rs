@@ -67,104 +67,11 @@
 mod transport;
 
 use aether_admin_api::AdminAppState;
-use aether_admin_provider::shared::payloads::{
-    AdminProviderCreateRequest, AdminProviderKeyCreateRequest, AdminProviderKeyUpdatePatch,
-    AdminProviderUpdatePatch,
-};
-use aether_data_contracts::repository::provider_catalog::{
-    StoredProviderCatalogKey, StoredProviderCatalogProvider,
-};
-use chrono::{DateTime, Utc};
+use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogProvider;
 
 use crate::{AppState, GatewayError, LocalProviderDeleteTaskState};
 
 impl AppState {
-    pub(crate) async fn build_admin_create_provider_record(
-        &self,
-        payload: AdminProviderCreateRequest,
-    ) -> Result<(StoredProviderCatalogProvider, Option<i32>), String> {
-        aether_admin_provider::write::provider::build_admin_create_provider_record(
-            &AdminAppState::new(self),
-            payload,
-        )
-        .await
-    }
-
-    pub(crate) async fn build_admin_update_provider_record(
-        &self,
-        existing: &StoredProviderCatalogProvider,
-        patch: AdminProviderUpdatePatch,
-    ) -> Result<StoredProviderCatalogProvider, String> {
-        aether_admin_provider::write::provider::build_admin_update_provider_record(
-            &AdminAppState::new(self),
-            existing,
-            patch,
-        )
-        .await
-    }
-
-    pub(crate) async fn build_admin_create_provider_key_record(
-        &self,
-        provider: &StoredProviderCatalogProvider,
-        payload: AdminProviderKeyCreateRequest,
-    ) -> Result<StoredProviderCatalogKey, String> {
-        aether_admin_provider::write::keys::build_admin_create_provider_key_record(
-            &AdminAppState::new(self),
-            provider,
-            payload,
-        )
-        .await
-    }
-
-    pub(crate) async fn build_admin_update_provider_key_record(
-        &self,
-        provider: &StoredProviderCatalogProvider,
-        existing: &StoredProviderCatalogKey,
-        patch: AdminProviderKeyUpdatePatch,
-    ) -> Result<StoredProviderCatalogKey, String> {
-        aether_admin_provider::write::keys::build_admin_update_provider_key_record(
-            &AdminAppState::new(self),
-            provider,
-            existing,
-            patch,
-        )
-        .await
-    }
-
-    /// The import path patches `learned_rpm_limit` on keys it just wrote, through
-    /// the same adaptive-state CAS the console's key patch uses.
-    pub(crate) async fn set_provider_catalog_key_learned_rpm_limit(
-        &self,
-        key_id: &str,
-        learned_rpm_limit: Option<u32>,
-        updated_at: Option<DateTime<Utc>>,
-    ) -> Result<Option<StoredProviderCatalogKey>, GatewayError> {
-        aether_admin_provider::request::catalog::set_provider_catalog_key_learned_rpm_limit(
-            &AdminAppState::new(self),
-            key_id,
-            learned_rpm_limit,
-            updated_at,
-        )
-        .await
-        .map_err(GatewayError::from)
-    }
-
-    /// The import path clears a key's OAuth recovery state after replacing its
-    /// credential; the fence is what keeps it from clearing a newer one.
-    pub(crate) async fn reset_provider_catalog_key_recovery_state_fenced(
-        &self,
-        key_id: &str,
-        expected_encrypted_auth_config: &str,
-    ) -> Result<Option<StoredProviderCatalogKey>, GatewayError> {
-        aether_admin_provider::request::catalog::reset_provider_catalog_key_recovery_state_fenced(
-            &AdminAppState::new(self),
-            key_id,
-            expected_encrypted_auth_config,
-        )
-        .await
-        .map_err(GatewayError::from)
-    }
-
     pub(crate) async fn cleanup_known_banned_provider_catalog_keys(
         &self,
         provider: &StoredProviderCatalogProvider,

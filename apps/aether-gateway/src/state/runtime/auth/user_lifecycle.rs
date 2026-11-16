@@ -57,14 +57,6 @@ impl AppState {
         Ok(None)
     }
 
-    pub(crate) async fn include_default_user_group_ids(
-        &self,
-        group_ids: &[String],
-    ) -> Result<Vec<String>, GatewayError> {
-        self.include_default_user_group_ids_for_role(group_ids, "user")
-            .await
-    }
-
     pub(crate) async fn include_default_user_group_ids_for_role(
         &self,
         group_ids: &[String],
@@ -237,15 +229,6 @@ impl AppState {
             .map_err(|err| GatewayError::Internal(err.to_string()))
     }
 
-    pub(crate) async fn list_user_groups(
-        &self,
-    ) -> Result<Vec<aether_data_contracts::repository::users::StoredUserGroup>, GatewayError> {
-        self.data
-            .list_user_groups()
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
     pub(crate) async fn find_user_group_by_id(
         &self,
         group_id: &str,
@@ -257,16 +240,7 @@ impl AppState {
             .map_err(|err| GatewayError::Internal(err.to_string()))
     }
 
-    pub(crate) async fn list_user_groups_by_ids(
-        &self,
-        group_ids: &[String],
-    ) -> Result<Vec<aether_data_contracts::repository::users::StoredUserGroup>, GatewayError> {
-        self.data
-            .list_user_groups_by_ids(group_ids)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
+    #[cfg(test)]
     pub(crate) async fn create_user_group(
         &self,
         record: aether_data_contracts::repository::users::UpsertUserGroupRecord,
@@ -283,6 +257,7 @@ impl AppState {
         Ok(group)
     }
 
+    #[cfg(test)]
     pub(crate) async fn update_user_group(
         &self,
         group_id: &str,
@@ -298,34 +273,6 @@ impl AppState {
             self.invalidate_auth_context_cache();
         }
         Ok(group)
-    }
-
-    pub(crate) async fn restore_user_group_if_matches(
-        &self,
-        expected: &aether_data_contracts::repository::users::StoredUserGroup,
-        restored: &aether_data_contracts::repository::users::StoredUserGroup,
-    ) -> Result<bool, GatewayError> {
-        let restored = self
-            .data
-            .restore_user_group_if_matches(expected, restored)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))?;
-        if restored {
-            self.invalidate_auth_context_cache();
-        }
-        Ok(restored)
-    }
-
-    pub(crate) async fn delete_user_group(&self, group_id: &str) -> Result<bool, GatewayError> {
-        let deleted = self
-            .data
-            .delete_user_group(group_id)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))?;
-        if deleted {
-            self.invalidate_auth_context_cache();
-        }
-        Ok(deleted)
     }
 
     pub(crate) async fn list_user_groups_for_user(
@@ -349,19 +296,7 @@ impl AppState {
             .map(|value| value.unwrap_or_default())
     }
 
-    pub(crate) async fn list_user_group_memberships_by_user_ids(
-        &self,
-        user_ids: &[String],
-    ) -> Result<
-        Vec<aether_data_contracts::repository::users::StoredUserGroupMembership>,
-        GatewayError,
-    > {
-        self.data
-            .list_user_group_memberships_by_user_ids(user_ids)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
+    #[cfg(test)]
     pub(crate) async fn replace_user_groups_for_user(
         &self,
         user_id: &str,
@@ -374,23 +309,6 @@ impl AppState {
             .map_err(|err| GatewayError::Internal(err.to_string()))?;
         self.invalidate_auth_context_cache();
         Ok(groups)
-    }
-
-    pub(crate) async fn restore_user_groups_if_matches(
-        &self,
-        user_id: &str,
-        expected_group_ids: &[String],
-        restored_group_ids: &[String],
-    ) -> Result<bool, GatewayError> {
-        let restored = self
-            .data
-            .restore_user_groups_if_matches(user_id, expected_group_ids, restored_group_ids)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))?;
-        if restored {
-            self.invalidate_auth_context_cache();
-        }
-        Ok(restored)
     }
 
     pub(crate) async fn add_user_to_group(

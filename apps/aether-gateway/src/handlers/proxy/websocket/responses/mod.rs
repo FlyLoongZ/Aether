@@ -15,12 +15,10 @@ mod connection;
 mod control;
 mod frame;
 mod lifecycle;
-mod observation;
 mod ownership;
 mod plan_admission;
 mod quota;
 mod redaction;
-mod relay_policy;
 mod request;
 mod session;
 mod settlement;
@@ -41,8 +39,8 @@ use axum::http::{HeaderMap, Response, Uri};
 use crate::handlers::proxy::websocket::ingress::{
     upgrade_authenticated_ai_websocket, WebSocketIngressSpec,
 };
-use crate::handlers::proxy::websocket::session::RESPONSES_WEBSOCKET_SESSION_LIMITS;
 use crate::{AppState, GatewayError};
+use aether_gateway_ws_protocol::session::RESPONSES_WEBSOCKET_SESSION_LIMITS;
 
 pub(crate) async fn responses_websocket(
     State(state): State<AppState>,

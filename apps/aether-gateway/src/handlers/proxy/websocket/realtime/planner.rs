@@ -235,7 +235,7 @@ mod tests {
         };
 
         assert_eq!(
-            crate::ai_serving::resolve_execution_runtime_stream_plan_kind_with_client_surface(
+            aether_ai_formats::api::resolve_execution_runtime_stream_plan_kind_with_client_surface(
                 decision.route_class.as_deref(),
                 decision.route_family.as_deref(),
                 decision.route_kind.as_deref(),

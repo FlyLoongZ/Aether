@@ -1,15 +1,8 @@
 //! The manual-usage-cleanup request vocabulary.
 //!
-//! These three types used to live in
-//! `apps/aether-gateway/src/maintenance/runtime/usage_cleanup.rs`, next to the
-//! sweep that consumes them. They moved here because they are the *request*
-//! shape: the admin endpoint parses and validates them, and the maintenance
-//! runner only reads the result. Keeping them in the app would have put the
-//! definition of "what a valid cleanup request is" above the endpoint that
-//! validates it.
-//!
-//! The app re-exports them from `crate::maintenance`, so its runner and its
-//! scheduling code did not move.
+//! The admin endpoint parses and validates these three types and the maintenance runner
+//! reads the result, so the definition of "what a valid cleanup request is" lives with
+//! the endpoint that validates it. The app re-exports them from `crate::maintenance`.
 
 use aether_data_contracts::repository::usage::UsageCleanupTargets;
 use chrono::Utc;

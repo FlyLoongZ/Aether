@@ -1,9 +1,10 @@
 use crate::audit::attach_admin_audit_event;
-use crate::control::{
-    audit_admin_read_only_management_token_permissions,
-    validate_management_token_admin_route_permission, GatewayPublicRequestContext,
-};
+use crate::control::GatewayPublicRequestContext;
 use crate::{AppState, GatewayError};
+use aether_gateway_control::management_token_permissions::{
+    audit_admin_read_only_management_token_permissions,
+    validate_management_token_admin_route_permission,
+};
 use axum::body::{Body, Bytes};
 use axum::http::{self, Response};
 use axum::response::IntoResponse;
@@ -34,7 +35,7 @@ pub(super) async fn maybe_build_local_admin_proxy_response(
 
     // The admin table is reached through the dispatcher installed by the
     // composition root. Naming it directly here is what made this tree's state
-    // unbounded; see `control::dispatchers`.
+    // unbounded; see `route_dispatch`.
     let Some(dispatcher) = state.admin_routes.get() else {
         return Ok(None);
     };

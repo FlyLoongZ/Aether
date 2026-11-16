@@ -1,0 +1,26 @@
+[package]
+name = "aether-gateway-ws-protocol"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "The proxy's WebSocket wire contracts: Codex Live, OpenAI Realtime, the Responses frame relay and the session limits every lane shares"
+
+[dependencies]
+# `ExecutionStreamTerminalSummary`: the terminal shape a lane folds its frames
+# into.
+aether-contracts.workspace = true
+# `StreamingStandardTerminalObserver`: the matrix that decides which provider
+# events are terminal.
+aether-ai-formats.workspace = true
+# `HeaderMap` / `StatusCode` for the upgrade validation, and nothing else.
+http.workspace = true
+# `form_urlencoded::parse` for the query the Live upgrade carries.
+url.workspace = true
+# The multipart boundary the Live lane mints per session.
+uuid.workspace = true
+serde_json.workspace = true
+# `#[derive(Error)]` on the two dialect error enums.
+thiserror.workspace = true
+# `wait_for_optional_deadline` sleeps on the caller's timer.
+tokio.workspace = true

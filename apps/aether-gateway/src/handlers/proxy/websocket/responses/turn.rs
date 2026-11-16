@@ -27,7 +27,6 @@ use tracing::warn;
 use super::adapter::ResponsesWebSocketProtocolAdapter;
 use super::admission::ResponsesWebSocketTurnAdmission;
 use super::frame::ParsedResponsesWebSocketFrame;
-use super::observation::ResponsesStructuredTerminalObserver;
 use super::settlement::attempt_facts_for_outcome;
 use crate::ai_serving::{build_openai_responses_stream_plan_from_decision, AiExecutionDecision};
 use crate::clock::current_unix_ms;
@@ -49,6 +48,7 @@ use crate::request_candidate_runtime::{
     ensure_execution_request_candidate_slot, record_local_request_candidate_status,
 };
 use crate::{AppState, GatewayError};
+use aether_gateway_ws_protocol::observation::ResponsesStructuredTerminalObserver;
 
 const WEBSOCKET_CONNECTION_TRACE_REPORT_CONTEXT_FIELD: &str = "websocket_connection_trace_id";
 const WEBSOCKET_TURN_INDEX_REPORT_CONTEXT_FIELD: &str = "websocket_turn_index";
@@ -536,7 +536,7 @@ pub(super) async fn begin_unowned_responses_websocket_turn(
         Err(error) => {
             release_pool_key_lease_from_report_context(state, planned_report_context.as_ref())
                 .await;
-            return Err(error);
+            return Err(error.into());
         }
     };
     let mut plan = attempt.plan;
@@ -1414,7 +1414,7 @@ mod tests {
     use aether_scheduler_core::request_candidate_instant;
     use serde_json::json;
 
-    use super::super::observation::ResponsesStructuredTerminalObserver;
+    use aether_gateway_ws_protocol::observation::ResponsesStructuredTerminalObserver;
 
     use super::super::frame::ParsedResponsesWebSocketFrame;
     use super::super::settlement::{

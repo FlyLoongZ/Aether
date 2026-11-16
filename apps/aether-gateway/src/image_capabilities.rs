@@ -1,8 +1,16 @@
 use crate::ai_serving::OpenAiImageNormalizeOptions;
 
 const DEFAULT_IMAGE_MAX_GENERATION_COUNT: u64 = 1;
-const OPENAI_IMAGE_MAX_GENERATION_COUNT: u64 = 10;
 
+// The gateway's own ceiling for one OpenAI image request. The value is the
+// crate's: `aether-public-catalog::ai_public` reads it when it validates an
+// incoming request, so a local copy would let validation and normalisation drift
+// apart.
+use aether_public_catalog::ai_public::OPENAI_IMAGE_MAX_GENERATION_COUNT;
+
+/// Only the frontdoor image tests ask for the ceiling directly; production code
+/// reads [`OPENAI_IMAGE_MAX_GENERATION_COUNT`].
+#[cfg(test)]
 pub(crate) fn openai_image_gateway_max_generation_count() -> u64 {
     OPENAI_IMAGE_MAX_GENERATION_COUNT
 }

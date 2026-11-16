@@ -1,7 +1,8 @@
 use http::Uri;
 
-use crate::control::{management_token_required_permission, GatewayPublicRequestContext};
+use crate::control::GatewayPublicRequestContext;
 use crate::handlers::shared::local_proxy_route_requires_buffered_body;
+use aether_gateway_control::management_token_permissions::management_token_required_permission;
 
 use super::{classify_control_route, headers};
 

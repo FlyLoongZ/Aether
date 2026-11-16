@@ -1,0 +1,436 @@
+use aether_contracts::UnixSecs;
+use serde_json::{json, Value};
+
+pub use aether_dispatch_core::pure::{
+    append_request_result_window, current_bool, local_candidate_failure_should_project_health,
+    next_circuit_probe_interval_minutes, next_probe_at_unix_secs,
+    normalize_max_probe_interval_minutes, projected_failure_health_score,
+    LOCAL_KEY_CIRCUIT_FAILURE_THRESHOLD,
+};
+
+use crate::classifier::LocalFailoverClassification;
+
+pub fn project_local_failure_health(
+    current_health_by_format: Option<&Value>,
+    api_format: &str,
+    classification: LocalFailoverClassification,
+    status_code: u16,
+    observed_at_unix_secs: u64,
+) -> Option<Value> {
+    if !local_candidate_failure_should_project_health(classification, status_code) {
+        return None;
+    }
+
+    let api_format = api_format.trim();
+    if api_format.is_empty() {
+        return None;
+    }
+
+    let mut health_by_format = current_health_by_format
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    let current = health_by_format
+        .get(api_format)
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    let previous_failures = current
+        .get("consecutive_failures")
+        .and_then(Value::as_i64)
+        .unwrap_or(0)
+        .max(0) as u64;
+    let consecutive_failures = previous_failures.saturating_add(1);
+
+    health_by_format.insert(
+        api_format.to_string(),
+        json!({
+            "health_score": projected_failure_health_score(classification, status_code, consecutive_failures),
+            "consecutive_failures": consecutive_failures,
+            "last_failure_at": UnixSecs::new(observed_at_unix_secs).to_rfc3339(),
+        }),
+    );
+
+    Some(Value::Object(health_by_format))
+}
+
+pub fn project_local_success_health(
+    current_health_by_format: Option<&Value>,
+    api_format: &str,
+) -> Option<Value> {
+    let api_format = api_format.trim();
+    if api_format.is_empty() {
+        return None;
+    }
+
+    let mut health_by_format = current_health_by_format
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    health_by_format.insert(
+        api_format.to_string(),
+        json!({
+            "health_score": 1.0,
+            "consecutive_failures": 0,
+            "last_failure_at": Value::Null,
+        }),
+    );
+    Some(Value::Object(health_by_format))
+}
+
+#[cfg(test)]
+pub fn project_local_key_circuit_open(
+    current_circuit_by_format: Option<&Value>,
+    api_format: &str,
+    reason: &str,
+    observed_at_unix_secs: u64,
+    max_probe_interval_minutes: i32,
+) -> Option<Value> {
+    let api_format = api_format.trim();
+    let reason = reason.trim();
+    if api_format.is_empty() || reason.is_empty() {
+        return None;
+    }
+
+    let mut circuit_by_format = current_circuit_by_format
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    let current = circuit_by_format
+        .get(api_format)
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    let max_probe_interval_minutes =
+        normalize_max_probe_interval_minutes(max_probe_interval_minutes);
+    let probe_interval_minutes =
+        next_circuit_probe_interval_minutes(&current, max_probe_interval_minutes);
+    let next_probe_at_unix_secs =
+        next_probe_at_unix_secs(observed_at_unix_secs, probe_interval_minutes);
+    let open_at = current
+        .get("open_at")
+        .filter(|_| current_bool(&current, "open"))
+        .cloned()
+        .unwrap_or_else(|| json!(UnixSecs::new(observed_at_unix_secs).to_rfc3339()));
+    let half_open_failures = current
+        .get("half_open_failures")
+        .and_then(Value::as_u64)
+        .unwrap_or(0)
+        .saturating_add(u64::from(current_bool(&current, "open")));
+    let request_results_window =
+        append_request_result_window(&current, observed_at_unix_secs, false);
+    circuit_by_format.insert(
+        api_format.to_string(),
+        json!({
+            "open": true,
+            "open_at": open_at,
+            "reason": reason,
+            "next_probe_at": UnixSecs::new(next_probe_at_unix_secs).to_rfc3339(),
+            "next_probe_at_unix_secs": next_probe_at_unix_secs,
+            "probe_interval_minutes": probe_interval_minutes,
+            "max_probe_interval_minutes": max_probe_interval_minutes,
+            "last_failure_at": UnixSecs::new(observed_at_unix_secs).to_rfc3339(),
+            "last_probe_failure_at": if half_open_failures > 0 {
+                json!(UnixSecs::new(observed_at_unix_secs).to_rfc3339())
+            } else {
+                Value::Null
+            },
+            "half_open_until": Value::Null,
+            "half_open_successes": 0,
+            "half_open_failures": half_open_failures,
+            "request_results_window": request_results_window,
+        }),
+    );
+    Some(Value::Object(circuit_by_format))
+}
+
+pub fn project_local_key_circuit_failure(
+    current_circuit_by_format: Option<&Value>,
+    api_format: &str,
+    observed_at_unix_secs: u64,
+    consecutive_failures: u64,
+    max_probe_interval_minutes: i32,
+) -> Option<Value> {
+    let api_format = api_format.trim();
+    if api_format.is_empty() {
+        return None;
+    }
+
+    let mut circuit_by_format = current_circuit_by_format
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    let current = circuit_by_format
+        .get(api_format)
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    let request_results_window =
+        append_request_result_window(&current, observed_at_unix_secs, false);
+    let already_open = current_bool(&current, "open");
+    if !already_open && consecutive_failures < LOCAL_KEY_CIRCUIT_FAILURE_THRESHOLD {
+        circuit_by_format.insert(
+            api_format.to_string(),
+            json!({
+                "open": false,
+                "open_at": Value::Null,
+                "reason": Value::Null,
+                "next_probe_at": Value::Null,
+                "next_probe_at_unix_secs": Value::Null,
+                "probe_interval_minutes": 0,
+                "max_probe_interval_minutes": normalize_max_probe_interval_minutes(max_probe_interval_minutes),
+                "failure_count": consecutive_failures,
+                "last_failure_at": UnixSecs::new(observed_at_unix_secs).to_rfc3339(),
+                "last_probe_failure_at": Value::Null,
+                "half_open_until": Value::Null,
+                "half_open_successes": 0,
+                "half_open_failures": 0,
+                "request_results_window": request_results_window,
+            }),
+        );
+        return Some(Value::Object(circuit_by_format));
+    }
+
+    let max_probe_interval_minutes =
+        normalize_max_probe_interval_minutes(max_probe_interval_minutes);
+    let probe_interval_minutes =
+        next_circuit_probe_interval_minutes(&current, max_probe_interval_minutes);
+    let next_probe_at_unix_secs =
+        next_probe_at_unix_secs(observed_at_unix_secs, probe_interval_minutes);
+    let open_at = current
+        .get("open_at")
+        .filter(|_| already_open)
+        .cloned()
+        .unwrap_or_else(|| json!(UnixSecs::new(observed_at_unix_secs).to_rfc3339()));
+    let half_open_failures = current
+        .get("half_open_failures")
+        .and_then(Value::as_u64)
+        .unwrap_or(0)
+        .saturating_add(u64::from(already_open));
+
+    circuit_by_format.insert(
+        api_format.to_string(),
+        json!({
+            "open": true,
+            "open_at": open_at,
+            "reason": format!("consecutive_failures_{LOCAL_KEY_CIRCUIT_FAILURE_THRESHOLD}"),
+            "next_probe_at": UnixSecs::new(next_probe_at_unix_secs).to_rfc3339(),
+            "next_probe_at_unix_secs": next_probe_at_unix_secs,
+            "probe_interval_minutes": probe_interval_minutes,
+            "max_probe_interval_minutes": max_probe_interval_minutes,
+            "failure_count": consecutive_failures,
+            "last_failure_at": UnixSecs::new(observed_at_unix_secs).to_rfc3339(),
+            "last_probe_failure_at": if already_open {
+                json!(UnixSecs::new(observed_at_unix_secs).to_rfc3339())
+            } else {
+                Value::Null
+            },
+            "half_open_until": Value::Null,
+            "half_open_successes": 0,
+            "half_open_failures": half_open_failures,
+            "request_results_window": request_results_window,
+        }),
+    );
+    Some(Value::Object(circuit_by_format))
+}
+
+pub fn project_local_key_circuit_closed(
+    current_circuit_by_format: Option<&Value>,
+    api_format: &str,
+) -> Option<Value> {
+    let api_format = api_format.trim();
+    if api_format.is_empty() {
+        return None;
+    }
+
+    let mut circuit_by_format = current_circuit_by_format
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    circuit_by_format.insert(
+        api_format.to_string(),
+        json!({
+            "open": false,
+            "open_at": Value::Null,
+            "reason": Value::Null,
+            "next_probe_at": Value::Null,
+            "next_probe_at_unix_secs": Value::Null,
+            "half_open_until": Value::Null,
+            "half_open_successes": 0,
+            "half_open_failures": 0,
+        }),
+    );
+    Some(Value::Object(circuit_by_format))
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{json, Value};
+
+    use super::{
+        project_local_failure_health, project_local_key_circuit_closed,
+        project_local_key_circuit_failure, project_local_key_circuit_open,
+        project_local_success_health,
+    };
+    use crate::classifier::LocalFailoverClassification;
+
+    #[test]
+    fn failure_projection_tracks_consecutive_failures_and_degrades_score() {
+        let projected = project_local_failure_health(
+            Some(&json!({
+                "openai:chat": {
+                    "health_score": 0.7,
+                    "consecutive_failures": 1,
+                    "last_failure_at": "2026-01-01T00:00:00+00:00"
+                }
+            })),
+            "openai:chat",
+            LocalFailoverClassification::RetryUpstreamFailure,
+            503,
+            1_760_000_000,
+        )
+        .expect("projection should exist");
+
+        assert_eq!(projected["openai:chat"]["consecutive_failures"], json!(2));
+        assert_eq!(projected["openai:chat"]["health_score"], json!(0.45));
+        assert!(projected["openai:chat"]["last_failure_at"].is_string());
+    }
+
+    #[test]
+    fn failure_projection_ignores_configured_stop_pattern() {
+        assert!(project_local_failure_health(
+            None,
+            "openai:chat",
+            LocalFailoverClassification::StopErrorPattern,
+            400,
+            1_760_000_000,
+        )
+        .is_none());
+    }
+
+    #[test]
+    fn failure_projection_ignores_client_bad_request() {
+        assert!(project_local_failure_health(
+            None,
+            "openai:chat",
+            LocalFailoverClassification::RetryUpstreamFailure,
+            400,
+            1_760_000_000,
+        )
+        .is_none());
+    }
+
+    #[test]
+    fn success_projection_resets_only_target_format() {
+        let projected = project_local_success_health(
+            Some(&json!({
+                "openai:chat": {
+                    "health_score": 0.4,
+                    "consecutive_failures": 3,
+                    "last_failure_at": "2026-01-01T00:00:00+00:00"
+                },
+                "openai:responses": {
+                    "health_score": 0.8,
+                    "consecutive_failures": 1,
+                    "last_failure_at": "2026-01-02T00:00:00+00:00"
+                }
+            })),
+            "openai:chat",
+        )
+        .expect("projection should exist");
+
+        assert_eq!(
+            projected["openai:chat"],
+            json!({
+                "health_score": 1.0,
+                "consecutive_failures": 0,
+                "last_failure_at": Value::Null,
+            })
+        );
+        assert_eq!(projected["openai:responses"]["health_score"], json!(0.8));
+    }
+
+    #[test]
+    fn circuit_open_projection_sets_probe_deadline() {
+        let projected = project_local_key_circuit_open(
+            None,
+            "openai:chat",
+            "account_deactivated_401",
+            1_760_000_000,
+            32,
+        )
+        .expect("projection should exist");
+
+        assert_eq!(projected["openai:chat"]["open"], json!(true));
+        assert_eq!(
+            projected["openai:chat"]["reason"],
+            json!("account_deactivated_401")
+        );
+        assert_eq!(
+            projected["openai:chat"]["next_probe_at_unix_secs"],
+            json!(1_760_000_060u64)
+        );
+        assert_eq!(projected["openai:chat"]["probe_interval_minutes"], json!(1));
+    }
+
+    #[test]
+    fn consecutive_failure_circuit_opens_after_threshold_and_backs_off() {
+        let before_threshold =
+            project_local_key_circuit_failure(None, "openai:chat", 1_760_000_000, 7, 32)
+                .expect("projection should exist");
+        assert_eq!(before_threshold["openai:chat"]["open"], json!(false));
+
+        let opened = project_local_key_circuit_failure(
+            Some(&before_threshold),
+            "openai:chat",
+            1_760_000_060,
+            8,
+            32,
+        )
+        .expect("projection should exist");
+        assert_eq!(opened["openai:chat"]["open"], json!(true));
+        assert_eq!(
+            opened["openai:chat"]["reason"],
+            json!("consecutive_failures_8")
+        );
+        assert_eq!(opened["openai:chat"]["probe_interval_minutes"], json!(1));
+        assert_eq!(
+            opened["openai:chat"]["next_probe_at_unix_secs"],
+            json!(1_760_000_120u64)
+        );
+
+        let backed_off =
+            project_local_key_circuit_failure(Some(&opened), "openai:chat", 1_760_000_120, 9, 32)
+                .expect("projection should exist");
+        assert_eq!(
+            backed_off["openai:chat"]["probe_interval_minutes"],
+            json!(2)
+        );
+        assert_eq!(
+            backed_off["openai:chat"]["next_probe_at_unix_secs"],
+            json!(1_760_000_240u64)
+        );
+    }
+
+    #[test]
+    fn circuit_closed_projection_resets_format_circuit() {
+        let projected = project_local_key_circuit_closed(
+            Some(&json!({
+                "openai:chat": {
+                    "open": true,
+                    "reason": "account_deactivated_401",
+                    "next_probe_at_unix_secs": 1_760_001_920u64
+                }
+            })),
+            "openai:chat",
+        )
+        .expect("projection should exist");
+
+        assert_eq!(projected["openai:chat"]["open"], json!(false));
+        assert_eq!(projected["openai:chat"]["reason"], Value::Null);
+        assert_eq!(
+            projected["openai:chat"]["next_probe_at_unix_secs"],
+            Value::Null
+        );
+    }
+}

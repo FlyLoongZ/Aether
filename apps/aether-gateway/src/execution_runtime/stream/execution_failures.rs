@@ -35,10 +35,10 @@ use crate::orchestration::{
     LocalHealthFailureEffect, LocalOAuthInvalidationEffect, LocalPoolErrorEffect,
 };
 use crate::request_candidate_runtime::record_report_request_candidate_status;
-use crate::request_diagnostics::attach_current_request_diagnostics_and_candidate_timing_to_report_context;
 use crate::{AppState, GatewayError};
 use aether_gateway_control::GatewayControlDecision;
 use aether_gateway_frontdoor::short_request_id;
+use aether_request_diagnostics::attach_current_request_diagnostics_and_candidate_timing_to_report_context;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum StreamFailureKind {

@@ -15,9 +15,9 @@ use crate::control::{
     GatewayControlDecision, GatewayLocalAuthRejection,
 };
 use crate::handlers::proxy::websocket::ingress::WebSocketRequestContext;
-use crate::handlers::proxy::websocket::session::WEBSOCKET_LOG_TRANSPORT;
 use crate::handlers::shared::ip_rules_allow;
 use crate::{AppState, GatewayError};
+use aether_gateway_ws_protocol::session::WEBSOCKET_LOG_TRANSPORT;
 
 const LOG_TARGET: &str = "aether_gateway::handlers::proxy::responses_ws";
 

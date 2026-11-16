@@ -4,8 +4,8 @@ mod tests;
 
 pub(crate) use runtime::{
     list_admin_cleanup_run_records, maintenance_timezone, preview_manual_usage_cleanup,
-    rebuild_admin_stats_once, record_completed_cleanup_run, run_admin_system_cleanup_once,
-    spawn_account_self_check_worker, spawn_audit_cleanup_worker, spawn_db_maintenance_worker,
+    record_completed_cleanup_run, run_admin_system_cleanup_once, spawn_account_self_check_worker,
+    spawn_audit_cleanup_worker, spawn_db_maintenance_worker,
     spawn_fixed_provider_reconciliation_task, spawn_gemini_file_mapping_cleanup_worker,
     spawn_oauth_token_refresh_worker, spawn_pending_cleanup_worker, spawn_pool_monitor_worker,
     spawn_pool_quota_probe_replenish_for_request, spawn_pool_quota_probe_worker,
@@ -14,9 +14,8 @@ pub(crate) use runtime::{
     spawn_stats_aggregation_worker, spawn_stats_hourly_aggregation_worker,
     spawn_usage_cleanup_worker, spawn_usage_counter_flush_worker,
     spawn_wallet_daily_usage_aggregation_worker, start_admin_system_purge_task,
-    start_manual_usage_cleanup_task, AdminCleanupTaskKind, AdminStatsRebuildSummary,
-    AdminSystemCleanupSummary, ManualUsageCleanupError, PoolQuotaProbeReplenishCoordinator,
-    UsageCounterFlushRuntimeMetrics,
+    start_manual_usage_cleanup_task, AdminCleanupTaskKind, AdminSystemCleanupSummary,
+    ManualUsageCleanupError, PoolQuotaProbeReplenishCoordinator, UsageCounterFlushRuntimeMetrics,
 };
 #[cfg(test)]
 pub(crate) use runtime::{

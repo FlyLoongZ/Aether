@@ -31,11 +31,11 @@ use super::audit::{
 };
 use super::live_usage_accounting_is_safe;
 use super::planner::{live_call_url, plan_live_candidate, LiveAuthMode, LivePoolLeaseGuard};
-use super::protocol::{
+use super::registry::{LiveCallBinding, LiveCallRegistry};
+use aether_gateway_ws_protocol::live::{
     build_live_multipart, extract_call_id_from_location, parse_live_multipart, validate_model,
     validate_realtime_call_create_query, LiveRouteDialect,
 };
-use super::registry::{LiveCallBinding, LiveCallRegistry};
 
 const MAX_LIVE_HTTP_BODY_BYTES: usize = 1024 * 1024;
 
@@ -326,6 +326,7 @@ async fn handle_live_http(
         }
         Err(error) => {
             lease.release().await;
+            let error = GatewayError::from(error);
             call_audit.fail(gateway_error_status(&error), "provider_plan_build_failed");
             return Err(error);
         }

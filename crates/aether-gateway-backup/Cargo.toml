@@ -1,0 +1,47 @@
+[package]
+name = "aether-gateway-backup"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "S3 backup and restore: the scoped snapshot/restore task, its executor, store, schedule and scope vocabulary, extracted from the gateway"
+publish = false
+
+[dependencies]
+aether-admin-api.workspace = true
+# `SystemHost` is where the backup task reaches the process: the cache-coherent
+# system-config write, the three export documents, the instance id, and the
+# system-import lease (`import_lock` is already generic over `H: SystemHost`).
+aether-admin-system.workspace = true
+# The config document's defaults (`admin_system_config_default_value`).
+aether-admin-values.workspace = true
+aether-contracts.workspace = true
+# The backup envelope: root/subkey derivation over the operator's secret.
+aether-crypto.workspace = true
+aether-data-contracts.workspace = true
+# Task/lock leases. `BackgroundTaskJournal`, the trait the run-journal helpers
+# are generic over, lives in `aether-task-runtime`.
+aether-runtime-state.workspace = true
+# `SystemConfigSource` reads and the `decrypt_or_migrate_system_config_secret`
+# leaf the S3 secret-access-key load goes through.
+aether-system-config.workspace = true
+aether-task-runtime.workspace = true
+aes-gcm.workspace = true
+async-trait.workspace = true
+axum.workspace = true
+bytes.workspace = true
+chrono.workspace = true
+chrono-tz.workspace = true
+futures-util.workspace = true
+hex.workspace = true
+hmac.workspace = true
+object_store.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+url.workspace = true
+zstd.workspace = true

@@ -20,16 +20,16 @@ use crate::cache::{
     candidate_page_cache_max_stale_age, candidate_page_cache_ttl_from_env,
     record_candidate_page_cache_none, CandidatePageCacheKey, CandidatePageSnapshot,
 };
+use crate::candidate_selection::SchedulerSkippedCandidate;
 use crate::clock::request_distribution_seed;
 use crate::data::candidate_selection::{
     requested_model_candidate_names, requested_model_page_from_rows, CandidateScanBudget,
     RequestedModelCandidateRowsPage, REQUESTED_MODEL_CANDIDATE_PAGE_SIZE,
     REQUESTED_MODEL_MAX_COLLECTED_ROWS,
 };
-use crate::scheduler::candidate::SchedulerSkippedCandidate;
-use crate::scheduler::config::{SchedulerOrderingConfig, SchedulerSchedulingMode};
 use crate::stage_metrics::observe_gateway_stage_ms;
 use crate::GatewayError;
+use aether_scheduler_core::{SchedulerOrderingConfig, SchedulerSchedulingMode};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum LocalCandidatePreselectionKeyMode {

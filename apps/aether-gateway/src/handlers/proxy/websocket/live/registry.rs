@@ -19,7 +19,7 @@ use crate::ai_serving::transport::{
 use crate::ai_serving::ResponsesWebSocketPinnedCandidate;
 
 use super::planner::{LiveAuthMode, PlannedLiveCandidate};
-use super::protocol::validate_call_id;
+use aether_gateway_ws_protocol::live::validate_call_id;
 
 const SCHEMA_VERSION: u16 = 2;
 const RECORD_PREFIX: &str = "codex_live:call:v2:";

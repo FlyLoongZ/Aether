@@ -64,8 +64,8 @@ use super::{
     record_sync_terminal_usage_with_handoff_after_spawn, resolve_provider_stream_error_status_code,
     select_direct_anthropic_prefetch_wait, should_limit_direct_finalize_prefetch,
     should_normalize_declared_stream_response_headers, should_probe_success_failover_before_stream,
-    should_skip_direct_finalize_prefetch, stream_chunk_contains_sse_done,
-    stream_requires_observed_terminal_event, stream_terminal_summary_missing_observed_finish,
+    should_skip_direct_finalize_prefetch, stream_requires_observed_terminal_event,
+    stream_terminal_summary_missing_observed_finish,
     stream_terminal_summary_missing_observed_finish_with_requirement,
     stream_terminal_summary_represents_failure_with_requirement,
     wrap_non_json_binary_stream_error_for_client, ClientVisibleStreamCompletionTracker,
@@ -423,8 +423,8 @@ fn generic_oauth_test_auth_config(provider_type: &str) -> Value {
     })
 }
 
-async fn collect_direct_execution_body(
-    mut execution: crate::execution_runtime::DirectUpstreamStreamExecution,
+async fn collect_direct_execution_body<P>(
+    mut execution: crate::execution_runtime::DirectUpstreamStreamExecution<P>,
 ) -> Result<Vec<u8>, String> {
     let prefetched_body = std::mem::take(&mut execution.prefetched_body);
     let mut stream = direct_upstream_response_byte_stream(prefetched_body, execution.response);
@@ -3170,85 +3170,6 @@ async fn sync_terminal_handoff_survives_cancellation_during_admission_backpressu
     .expect("detached terminal handoff should persist the target row");
     assert_eq!(record.status, "failed");
     assert_eq!(record.billing_status, "void");
-}
-
-#[test]
-fn detects_client_visible_sse_terminal_events() {
-    assert!(stream_chunk_contains_sse_done(b"data: [DONE]\n\n"));
-    assert!(stream_chunk_contains_sse_done(
-        b"event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n"
-    ));
-    assert!(stream_chunk_contains_sse_done(
-        b"event: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{}}\n\n"
-    ));
-    assert!(stream_chunk_contains_sse_done(
-        b"event: response.failed\ndata: {\"type\":\"response.failed\",\"response\":{\"status\":\"failed\"}}\n\n"
-    ));
-    assert!(!stream_chunk_contains_sse_done(
-        b"event: content_block_delta\ndata: {\"type\":\"content_block_delta\"}\n\n"
-    ));
-}
-
-#[test]
-fn detects_client_visible_sse_terminal_events_across_chunks() {
-    let mut tracker = ClientVisibleStreamCompletionTracker::default();
-    assert!(!tracker.observe_chunk(b"data: [DO"));
-    assert!(!tracker.observe_chunk(b"NE]\n"));
-    assert!(tracker.observe_chunk(b"\n"));
-
-    let mut tracker = ClientVisibleStreamCompletionTracker::default();
-    assert!(!tracker.observe_chunk(b"event: response.comp"));
-    assert!(!tracker.observe_chunk(b"leted\r\n"));
-    assert!(
-        tracker.observe_chunk(b"data: {\"type\":\"response.completed\",\"response\":{}}\r\n\r\n")
-    );
-}
-
-#[test]
-fn client_visible_terminal_tracker_reports_the_exact_record_boundary() {
-    let message_stop = b"event: message_stop\r\ndata: {\"type\":\"message_stop\"}\r\n\r\n";
-    let trailing_error =
-        b"event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"api_error\"}}\n\n";
-    let chunk = [message_stop.as_slice(), trailing_error.as_slice()].concat();
-    let mut tracker = ClientVisibleStreamCompletionTracker::default();
-
-    assert_eq!(
-        tracker.observe_chunk_terminal_end(&chunk),
-        Some(message_stop.len())
-    );
-    assert!(tracker.completed);
-}
-
-#[test]
-fn anthropic_terminal_tracker_ignores_non_message_stop_terminals() {
-    let mut tracker = ClientVisibleStreamCompletionTracker::default();
-
-    assert!(!tracker.observe_anthropic_message_stop(b"data: [DONE]\n\n"));
-    assert!(!tracker.observe_anthropic_message_stop(
-        b"event: response.completed\ndata: {\"type\":\"response.completed\"}\n\n"
-    ));
-    assert!(tracker.observe_anthropic_message_stop(
-        b"event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n"
-    ));
-}
-
-#[test]
-fn terminal_tracker_caps_multiline_record_and_resumes_after_boundary() {
-    let line = b"data: short-payload\r\n";
-    let repeated = super::SSE_TERMINAL_DETECTOR_MAX_RECORD_BYTES / line.len() + 2;
-    let oversized_record = line.repeat(repeated);
-    let mut tracker = ClientVisibleStreamCompletionTracker::default();
-
-    assert!(!tracker.observe_anthropic_message_stop(&oversized_record));
-    assert!(tracker.dropping_oversized_record);
-    assert!(tracker.line_buffer.is_empty());
-    assert!(tracker.data_payload.is_empty());
-
-    assert!(!tracker.observe_anthropic_message_stop(b"\r\n"));
-    assert!(!tracker.dropping_oversized_record);
-    assert!(tracker.observe_anthropic_message_stop(
-        b"event: message_stop\r\ndata: {\"type\":\"message_stop\"}\r\n\r\n"
-    ));
 }
 
 #[test]

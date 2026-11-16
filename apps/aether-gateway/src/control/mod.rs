@@ -1,8 +1,5 @@
 mod auth;
-mod dispatchers;
-mod management_token_permissions;
 mod public;
-mod public_support_policy;
 mod route;
 
 pub(crate) use auth::{
@@ -12,22 +9,7 @@ pub(crate) use auth::{
     trusted_auth_local_rejection, GatewayAdminPrincipalContext, GatewayControlAuthContext,
     GatewayCredentialCarrier, GatewayLocalAuthRejection,
 };
-pub(crate) use dispatchers::{
-    AdminRouteDispatcher, AiPublicRouteDispatcher, DispatcherSlot, GatewayAdminRoutes,
-    GatewayAiPublicRoutes, GatewayPublicSupportRoutes, PublicSupportRouteDispatcher,
-};
-#[cfg(test)]
-pub(crate) use management_token_permissions::{
-    all_assignable_management_token_permissions, management_token_required_permission,
-};
-pub(crate) use management_token_permissions::{
-    audit_admin_read_only_management_token_permissions,
-    management_token_permission_keys_from_value, validate_management_token_admin_route_permission,
-};
 pub(crate) use public::{resolve_public_request_context, GatewayPublicRequestContext};
-pub(crate) use public_support_policy::{
-    ai_public_local_requires_buffered_body, build_unhandled_public_support_response,
-};
 #[cfg(test)]
 pub(crate) use route::classify_control_route;
 pub(crate) use route::{resolve_control_route, GatewayControlDecision};

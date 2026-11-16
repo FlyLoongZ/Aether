@@ -15,6 +15,14 @@
 //! NOTE: `aether_oauth::gateway::state_store` accepts `impl OAuthStateKv +
 //! OAuthStateSecretSealer` and `aether_oauth::gateway::proxy` accepts
 //! `impl OAuthProxyResolver`, so no blanket impls or `Box<dyn _>` are needed.
+//!
+//! The one thing this file no longer holds is the app-side facade over the
+//! identity account flows (`list_enabled_identity_oauth_providers`,
+//! `identity_oauth_host` and five siblings). Their only caller was
+//! `handlers/public/support/oauth.rs`, which is now `aether_public_auth`'s `oauth`
+//! module and calls `aether_oauth::gateway::*` with the host it was handed
+//! directly. The port impls stay because `tests/frontdoor/oauth.rs`,
+//! `state/oauth.rs` and `handlers/admin/provider/mod.rs` still need them.
 
 use aether_contracts::{ContractError, ProxySnapshot};
 use aether_data_contracts::repository::oauth_providers::StoredOAuthProviderConfig;
@@ -24,12 +32,9 @@ use aether_data_contracts::repository::users::{
 };
 use aether_data_contracts::repository::wallet::InitializeAuthWalletOutcome;
 use aether_oauth::gateway::{
-    IdentityOAuthAccountError, IdentityOAuthHost, IdentityOAuthLinkSummary,
-    IdentityOAuthProviderSource, IdentityOAuthProviderSummary, IdentityOAuthUserRepository,
-    IdentityOAuthWalletProvisioner, OAuthProxyResolver, OAuthStateKv, OAuthStateSecretSealer,
-    SystemConfigJsonSource,
+    IdentityOAuthProviderSource, IdentityOAuthUserRepository, IdentityOAuthWalletProvisioner,
+    OAuthProxyResolver, OAuthStateKv, OAuthStateSecretSealer, SystemConfigJsonSource,
 };
-use aether_oauth::identity::{IdentityClaims, IdentityOAuthProviderConfig};
 use async_trait::async_trait;
 use serde_json::Value;
 
@@ -334,101 +339,4 @@ impl IdentityOAuthUserRepository for AppState {
             .await
             .map_err(GatewayError::into_contract_error)
     }
-}
-
-/// Bundles this state as the four host capabilities the identity flows need.
-pub(crate) fn identity_oauth_host(state: &AppState) -> IdentityOAuthHost<'_> {
-    IdentityOAuthHost {
-        providers: state,
-        users: state,
-        wallets: state,
-        system_config: state,
-    }
-}
-
-// ---------------------------------------------------------------------------
-// App-side facade for the identity OAuth account flows.
-//
-// The flows are generic over the ports now, so the app needs one place that
-// supplies `&AppState` as the host. Keeping the wrappers here (rather than
-// threading `identity_oauth_host(&state)` through every handler call site)
-// leaves every existing caller unchanged.
-// ---------------------------------------------------------------------------
-
-pub(crate) async fn list_enabled_identity_oauth_providers(
-    state: &AppState,
-) -> Result<Vec<IdentityOAuthProviderSummary>, GatewayError> {
-    aether_oauth::gateway::list_enabled_identity_oauth_providers(&identity_oauth_host(state))
-        .await
-        .map_err(GatewayError::from)
-}
-
-pub(crate) async fn list_bindable_identity_oauth_providers(
-    state: &AppState,
-    user_id: &str,
-) -> Result<Vec<IdentityOAuthProviderSummary>, GatewayError> {
-    aether_oauth::gateway::list_bindable_identity_oauth_providers(
-        &identity_oauth_host(state),
-        user_id,
-    )
-    .await
-    .map_err(GatewayError::from)
-}
-
-pub(crate) async fn list_identity_oauth_links(
-    state: &AppState,
-    user_id: &str,
-) -> Result<Vec<IdentityOAuthLinkSummary>, GatewayError> {
-    aether_oauth::gateway::list_identity_oauth_links(&identity_oauth_host(state), user_id)
-        .await
-        .map_err(GatewayError::from)
-}
-
-pub(crate) async fn get_enabled_identity_oauth_provider_config(
-    state: &AppState,
-    provider_type: &str,
-) -> Result<Option<IdentityOAuthProviderConfig>, IdentityOAuthAccountError> {
-    aether_oauth::gateway::get_enabled_identity_oauth_provider_config(
-        &identity_oauth_host(state),
-        provider_type,
-    )
-    .await
-}
-
-pub(crate) async fn resolve_identity_oauth_login_user(
-    state: &AppState,
-    claims: &IdentityClaims,
-) -> Result<StoredUserAuthRecord, IdentityOAuthAccountError> {
-    aether_oauth::gateway::resolve_identity_oauth_login_user(&identity_oauth_host(state), claims)
-        .await
-}
-
-pub(crate) async fn bind_identity_oauth_to_user(
-    state: &AppState,
-    user: &StoredUserAuthRecord,
-    claims: &IdentityClaims,
-    session_expectation: &BindUserOAuthLinkSessionExpectation,
-) -> Result<(), IdentityOAuthAccountError> {
-    aether_oauth::gateway::bind_identity_oauth_to_user(
-        &identity_oauth_host(state),
-        user,
-        claims,
-        session_expectation,
-    )
-    .await
-}
-
-pub(crate) async fn unbind_identity_oauth(
-    state: &AppState,
-    user: &StoredUserAuthRecord,
-    provider_type: &str,
-    local_password_login_allowed: bool,
-) -> Result<bool, IdentityOAuthAccountError> {
-    aether_oauth::gateway::unbind_identity_oauth(
-        &identity_oauth_host(state),
-        user,
-        provider_type,
-        local_password_login_allowed,
-    )
-    .await
 }

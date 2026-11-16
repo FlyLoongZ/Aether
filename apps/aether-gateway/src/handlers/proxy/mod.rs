@@ -43,13 +43,13 @@ use crate::handlers::shared::{
     resolve_local_proxy_execution_path,
 };
 
+use crate::candidate_selection::{
+    is_auth_api_key_concurrency_limit_skip_reason, AUTH_API_KEY_CONCURRENCY_LIMIT_SKIP_REASON,
+};
 use crate::headers::{
     effective_client_ip, extract_or_generate_trace_id, request_origin_from_headers_and_remote_addr,
 };
 use crate::router::RequestAdmissionError;
-use crate::scheduler::candidate::{
-    is_auth_api_key_concurrency_limit_skip_reason, AUTH_API_KEY_CONCURRENCY_LIMIT_SKIP_REASON,
-};
 use crate::stage_metrics::observe_gateway_stage_ms;
 use crate::{
     AppState, FrontdoorUserRpmOutcome, GatewayError, GatewayFallbackMetricKind,
@@ -422,18 +422,8 @@ fn validate_request_path_encoding(path: &str) -> Result<(), &'static str> {
 
 /// Returns whether the request path addresses the admin namespace.
 ///
-/// The check is a single percent-decode followed by an exact prefix match, so
-/// it intentionally does not fold `.` segments or repeated slashes. Those
-/// variants are not classified as admin routes either, and unclassified paths
-/// are never forwarded upstream (they end in a local 404), so they cannot
-/// reach an admin handler without authentication.
-///
-/// This only holds while the gateway is the component that normalizes paths:
-/// if a reverse proxy in front of the gateway folds `.` segments, the gateway
-/// already sees the canonical `/api/admin/...` path and the gate matches it.
-/// If the gateway ever normalizes paths itself, this function and the route
-/// classifier must be updated together, otherwise the gate would miss paths
-/// the classifier accepts.
+/// One percent-decode plus an exact prefix match, so `.` segments and repeated slashes
+/// stay unclassified. This gate and the route classifier must change together.
 fn request_path_targets_admin_namespace(path: &str) -> bool {
     decode_percent_encoded_path(path)
         .map(|decoded| decoded == b"/api/admin" || decoded.starts_with(b"/api/admin/"))
@@ -631,7 +621,7 @@ async fn proxy_request_inner(
         .get::<crate::middleware::GatewayRequestAcceptedAt>()
         .map(|accepted_at| accepted_at.0)
         .unwrap_or(started_at);
-    crate::request_diagnostics::record_request_accepted_at(accepted_at);
+    aether_request_diagnostics::record_request_accepted_at(accepted_at);
     if request
         .extensions()
         .get::<crate::middleware::GatewayRequestAcceptedAt>()
@@ -987,7 +977,10 @@ async fn proxy_request_inner(
         .and_then(|decision| decision.route_class.as_deref())
         == Some("public_support")
     {
-        let response = crate::control::build_unhandled_public_support_response(&request_context);
+        let response =
+            aether_gateway_handler_support::public_support::build_unhandled_public_support_response(
+                &request_context,
+            );
         return Ok(finalize_gateway_response_with_context(
             response,
             &remote_addr,
@@ -1007,7 +1000,9 @@ async fn proxy_request_inner(
         })
         .unwrap_or(false);
     let should_buffer_for_local_ai_public =
-        crate::control::ai_public_local_requires_buffered_body(&request_context);
+        aether_gateway_control::control_pure::ai_public_local_requires_buffered_body(
+            &request_context,
+        );
     let should_buffer_for_local_auth =
         should_buffer_request_for_local_auth(control_decision, &parts.headers);
     let should_buffer_body = should_try_control_execute
@@ -2437,8 +2432,8 @@ mod tests {
             .body(Body::from(body.clone()))
             .expect("response should build");
 
-        // A compressed upstream response used to become a 500; it must be forwarded
-        // untouched instead, with the redaction sentinel still in place.
+        // A compressed upstream response must be forwarded untouched, with the
+        // redaction sentinel still in place.
         let restored = restore_redacted_sync_execution_response(response, &slot)
             .await
             .expect("encoded response must pass through");
@@ -2879,7 +2874,6 @@ mod tests {
     }
 }
 
-#[path = "finalize.rs"]
-mod finalize;
-
-use self::finalize::{finalize_gateway_response, finalize_gateway_response_with_context};
+use aether_gateway_handler_support::response_finalize::{
+    finalize_gateway_response, finalize_gateway_response_with_context,
+};

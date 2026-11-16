@@ -4,11 +4,13 @@ use std::time::Duration;
 use aether_data_contracts::repository::usage::{
     UsageCounterHealthSnapshot, UsageCounterPendingHealthSnapshot,
 };
+use aether_gateway_frontdoor::{http_connection_metric_samples, HttpConnectionBudgetSnapshot};
+use aether_gateway_maintenance_core::merge_usage_counter_health_snapshots;
+use aether_usage_runtime::usage_runtime_metric_samples;
 use serde_json::json;
 
 use super::{
-    admin_usage_aggregate_import_error, database_bounded_auth_load_limit,
-    merge_usage_counter_health_snapshots, usage_runtime_metric_samples, AppState, MetricKind,
+    admin_usage_aggregate_import_error, database_bounded_auth_load_limit, AppState, MetricKind,
     MetricSample, METRIC_SNAPSHOT_TTL, USAGE_COUNTER_EXACT_HEALTH_METRICS_MAX_STALENESS,
     USAGE_COUNTER_EXACT_HEALTH_METRICS_TTL,
 };
@@ -90,7 +92,7 @@ async fn http_connection_budget_is_optional_and_shared_by_app_state_clones() {
 
 #[test]
 fn http_connection_metrics_export_all_budget_counters() {
-    let samples = super::http_connection_metric_samples(&super::HttpConnectionBudgetSnapshot {
+    let samples = http_connection_metric_samples(&HttpConnectionBudgetSnapshot {
         limit: 4096,
         in_flight: 11,
         high_watermark: 30,

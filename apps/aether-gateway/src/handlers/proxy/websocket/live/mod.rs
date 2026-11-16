@@ -8,7 +8,6 @@
 mod audit;
 mod http;
 mod planner;
-mod protocol;
 mod registry;
 mod session;
 
@@ -24,8 +23,8 @@ use crate::handlers::proxy::websocket::ingress::{
     prepare_authenticated_ai_websocket, AuthenticatedAiWebSocketUpgradePreparation,
     WebSocketIngressSpec,
 };
-use crate::handlers::proxy::websocket::session::LIVE_WEBSOCKET_SESSION_LIMITS;
 use crate::{AppState, GatewayError};
+use aether_gateway_ws_protocol::session::LIVE_WEBSOCKET_SESSION_LIMITS;
 
 pub(crate) use http::maybe_handle_live_http;
 

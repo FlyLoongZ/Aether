@@ -31,8 +31,9 @@ use crate::ai_serving::planner::candidate_resolution::{
 };
 use crate::data::auth::GatewayAuthApiKeySnapshot;
 use crate::data::GatewayDataState;
-use crate::{scheduler::affinity::SCHEDULER_AFFINITY_TTL, AppState};
+use crate::AppState;
 use aether_data_contracts::repository::auth::StoredAuthApiKeySnapshot;
+use aether_scheduler_core::SCHEDULER_AFFINITY_TTL;
 
 async fn rank_local_execution_candidates(
     state: PlannerAppState<'_>,
@@ -42,7 +43,7 @@ async fn rank_local_execution_candidates(
 ) -> Vec<SchedulerMinimalCandidateSelectionCandidate> {
     let normalized_client_api_format = client_api_format.trim().to_ascii_lowercase();
     let ordering_config =
-        crate::scheduler::config::read_system_default_routing_ordering_config(state.app())
+        crate::state::routing_profiles::read_system_default_routing_ordering_config(state.app())
             .await
             .expect("routing strategy should load")
             .unwrap_or_default();
@@ -172,7 +173,7 @@ async fn routing_policy_ignores_legacy_global_conversion_priority_override() {
 
     assert_eq!(
         ordering.scheduling_mode,
-        crate::scheduler::config::SchedulerSchedulingMode::FixedOrder
+        aether_scheduler_core::SchedulerSchedulingMode::FixedOrder
     );
     assert!(
         !ordering.keep_priority_on_conversion,

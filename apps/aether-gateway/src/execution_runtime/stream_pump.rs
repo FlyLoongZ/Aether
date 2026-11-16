@@ -17,10 +17,6 @@ use tracing::warn;
 
 use crate::ai_serving::api::maybe_bridge_standard_sync_json_to_stream;
 use crate::execution_runtime::ndjson::encode_stream_frame_ndjson;
-use crate::execution_runtime::stream::ClientVisibleStreamCompletionTracker;
-use crate::execution_runtime::stream_read_timeout::{
-    await_stream_idle_read, stream_idle_timeout_message,
-};
 use crate::execution_runtime::transport::{
     append_upstream_response_body_chunk, decode_response_body_bytes,
     direct_upstream_response_byte_stream, stream_first_byte_timeout_message,
@@ -31,6 +27,10 @@ use crate::GatewayError;
 use aether_ai_formats::api::{
     maybe_build_provider_private_stream_normalizer, normalize_provider_private_report_context,
     StreamingStandardTerminalObserver,
+};
+use aether_gateway_execution::stream::ClientVisibleStreamCompletionTracker;
+use aether_gateway_upstream_transport::stream_read_timeout::{
+    await_stream_idle_read, stream_idle_timeout_message,
 };
 
 pub(crate) use aether_provider_transport::execution_pure::{
@@ -47,8 +47,13 @@ fn upstream_stream_error_category(response: &DirectUpstreamResponse) -> &'static
     }
 }
 
-pub(crate) fn build_direct_execution_frame_stream(
-    execution: DirectUpstreamStreamExecution,
+/// Frames one direct upstream stream execution for the client.
+///
+/// `P` is whatever the gateway parked in `upstream_target_permit` (for the app
+/// that is the upstream-target admission permit, for transport-only tests it is
+/// `()`); the framing code only keeps it alive for the body's lifetime.
+pub(crate) fn build_direct_execution_frame_stream<P: Send + 'static>(
+    execution: DirectUpstreamStreamExecution<P>,
 ) -> impl Stream<Item = Result<Bytes, IoError>> + Send + 'static {
     stream! {
         let DirectUpstreamStreamExecution {

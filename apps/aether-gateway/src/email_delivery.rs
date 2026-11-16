@@ -12,7 +12,6 @@
 #[cfg(test)]
 use crate::{AppState, GatewayError};
 
-pub(crate) use aether_notification::smtp::system_config_u16;
 #[cfg(test)]
 pub(crate) use aether_notification::smtp::SmtpDeliveryConfig;
 

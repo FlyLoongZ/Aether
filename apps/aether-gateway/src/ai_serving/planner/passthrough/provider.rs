@@ -11,7 +11,7 @@ pub(crate) use self::family::{
     maybe_build_local_same_format_provider_decision_payload_for_candidate,
     resolve_local_same_format_provider_decision_input, LocalSameFormatProviderCandidateAttempt,
     LocalSameFormatProviderCandidateAttemptSource, LocalSameFormatProviderDecisionInput,
-    LocalSameFormatProviderFamily, LocalSameFormatProviderSpec,
+    LocalSameFormatProviderSpec,
 };
 
 pub(crate) use self::family::{

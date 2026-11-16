@@ -17,7 +17,7 @@ use crate::important_notification::{
 };
 use crate::{AppState, GatewayError};
 
-use super::PROVIDER_QUOTA_ALERT_CONCURRENCY;
+use aether_gateway_maintenance_core::PROVIDER_QUOTA_ALERT_CONCURRENCY;
 
 const PROVIDER_QUOTA_ALERT_STATE_PREFIX: &str = "provider_ops:quota_alert:";
 const PROVIDER_QUOTA_ALERT_DEFAULT_FETCH_INTERVAL_SECS: u64 = 30;

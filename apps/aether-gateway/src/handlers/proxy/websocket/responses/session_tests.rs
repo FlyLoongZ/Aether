@@ -26,11 +26,11 @@ use super::super::upstream::bind_responses_upstream;
 use crate::ai_serving::{
     AiExecutionDecision, OpenAiResponsesReasoningReplayPolicy, ResponsesWebSocketBodyNormalization,
 };
-use crate::handlers::proxy::websocket::session::wait_for_optional_deadline;
 use crate::handlers::proxy::websocket::transport::{
     websocket_handshake_headers, websocket_timeouts, websocket_upstream_url,
 };
 use crate::privacy::{RedactionSession, RedactionSessionConfig};
+use aether_gateway_ws_protocol::session::wait_for_optional_deadline;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::State;
 use axum::http::header::{AUTHORIZATION, CONTENT_TYPE};

@@ -16,18 +16,6 @@ mod user_preferences;
 mod wallet;
 
 impl AppState {
-    pub fn has_announcement_data_reader(&self) -> bool {
-        self.data.has_announcement_reader()
-    }
-
-    pub fn has_announcement_data_writer(&self) -> bool {
-        self.data.has_announcement_writer()
-    }
-
-    pub fn has_background_task_data_reader(&self) -> bool {
-        self.data.has_background_task_reader()
-    }
-
     pub fn has_background_task_data_writer(&self) -> bool {
         self.data.has_background_task_writer()
     }
@@ -69,10 +57,6 @@ impl AppState {
         self.data.has_wallet_reader()
     }
 
-    pub fn has_wallet_data_writer(&self) -> bool {
-        self.data.has_wallet_writer()
-    }
-
     pub fn has_database_wallet_data_writer(&self) -> bool {
         self.data.has_wallet_writer() && self.data.has_backends()
     }
@@ -97,10 +81,6 @@ impl AppState {
         }
 
         self.data.has_wallet_writer()
-    }
-
-    pub fn has_provider_quota_data_writer(&self) -> bool {
-        self.data.has_provider_quota_writer()
     }
 
     pub(crate) async fn count_active_admin_users(&self) -> Result<u64, GatewayError> {

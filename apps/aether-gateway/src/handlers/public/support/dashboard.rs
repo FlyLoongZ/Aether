@@ -1,18 +1,14 @@
-//! The dashboard family's home in the app: the route-family shim and its test.
+//! The dashboard family's `AppState` test, and nothing else.
 //!
-//! `aether-public-catalog` owns the code (`dashboard` + `dashboard_filters`).
-//! What is left here is boundary: the one re-export that keeps `support.rs` on
-//! `support_dashboard::maybe_build_local_dashboard_response`, and the unhandled
-//! route test, which constructs an `AppState` and so cannot leave the binary.
-//!
-//! Nothing here decides anything: the re-export is a `use`, and the entry point
-//! is generic over the host, so `&AppState` still resolves.
-
-pub(super) use aether_public_catalog::dashboard::maybe_build_local_dashboard_response;
+//! `aether-public-catalog` owns the code (`dashboard` + `dashboard_filters`) and
+//! `support.rs` imports the route switch from there. What stays is the unhandled
+//! route test: it constructs an `AppState` and asserts the *not-implemented*
+//! envelope, so it cannot leave the binary.
 
 #[cfg(test)]
 mod tests {
-    use super::maybe_build_local_dashboard_response;
+    use aether_public_catalog::dashboard::maybe_build_local_dashboard_response;
+
     use crate::control::{GatewayControlDecision, GatewayPublicRequestContext};
     use crate::AppState;
     use axum::body::to_bytes;

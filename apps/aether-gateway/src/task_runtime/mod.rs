@@ -1,21 +1,18 @@
-//! Task registry, run journal, and worker spawning — the gateway half.
+//! Task registry, run journal, and worker spawning: the gateway half.
 //!
-//! Everything that is host-neutral lives in `aether-task-runtime`: the task keys
-//! and their retry policies (`registry`), the run-journal policy (`journal`),
-//! and the supervisor. This module re-exports those under
-//! `crate::task_runtime::…` so call sites did not have to move, and keeps the
-//! three things that are genuinely about *this* host:
+//! Host-neutral parts live in `aether-task-runtime`: the task keys and their retry policies
+//! (`registry`), the run-journal policy (`journal`), and the supervisor. This module
+//! re-exports them under `crate::task_runtime::…` so call sites did not move, and keeps
+//! three things that are about this host:
 //!
-//! * [`spawn_singleton_worker`] — binds a worker to the gateway's
-//!   `RuntimeState` and instance id, through `aether-gateway-workers`.
-//! * [`set_cancel_signal`] — writes the cancel flag into the gateway's
-//!   runtime KV.
-//! * [`submit_provider_delete_task`] — admin-API specific: it reads the provider
-//!   catalog, reserves a local task entry, and spawns the delete worker.
+//! * [`spawn_singleton_worker`]: binds a worker to the gateway's `RuntimeState` and instance
+//!   id, through `aether-gateway-workers`.
+//! * [`set_cancel_signal`]: writes the cancel flag into the gateway's runtime KV.
+//! * [`submit_provider_delete_task`]: reads the provider catalog, reserves a local task
+//!   entry, and spawns the delete worker.
 //!
-//! `AppState` implements the crate's `BackgroundTaskJournal` in [`journal`], so
-//! the crate's run-recording helpers take `&AppState` without knowing what it
-//! is.
+//! `AppState` implements the crate's `BackgroundTaskJournal` in [`journal`], so the crate's
+//! run-recording helpers take `&AppState` without knowing what it is.
 
 use std::future::Future;
 
@@ -33,8 +30,8 @@ mod journal;
 
 pub(crate) use aether_task_runtime::registry::*;
 pub(crate) use aether_task_runtime::{
-    append_event_with_logging, build_task_run_id, spawn_fire_and_forget, spawn_record_worker_boot,
-    update_run_status, upsert_run_with_logging, TaskSupervisor, TaskSupervisorMetrics,
+    append_event_with_logging, spawn_fire_and_forget, spawn_record_worker_boot, update_run_status,
+    upsert_run_with_logging, TaskSupervisor, TaskSupervisorMetrics,
 };
 
 const PROVIDER_DELETE_LOCK_TTL_SECS: u64 = 60 * 60 * 6;

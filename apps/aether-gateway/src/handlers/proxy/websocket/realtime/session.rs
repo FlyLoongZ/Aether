@@ -14,9 +14,6 @@ use crate::handlers::proxy::websocket::ingress::{
     WebSocketConnectionLog, WebSocketConnectionLogSpec, WebSocketRequestContext,
 };
 use crate::handlers::proxy::websocket::responses::ResponsesWebSocketTurnAdmission;
-use crate::handlers::proxy::websocket::session::{
-    CLOSE_TRY_AGAIN, REALTIME_WEBSOCKET_SESSION_LIMITS, WEBSOCKET_LOG_TRANSPORT,
-};
 use crate::handlers::proxy::websocket::transport::{
     client_message_to_upstream, close_client_socket, close_upstream_socket,
     connect_upstream_websocket, send_client_message, upstream_message_to_client,
@@ -24,10 +21,13 @@ use crate::handlers::proxy::websocket::transport::{
     WebSocketRelayQueueError, WebSocketWriteError,
 };
 use crate::{AppState, GatewayError};
+use aether_gateway_ws_protocol::session::{
+    CLOSE_TRY_AGAIN, REALTIME_WEBSOCKET_SESSION_LIMITS, WEBSOCKET_LOG_TRANSPORT,
+};
 
 use super::audit::{RealtimeSessionAudit, RealtimeSessionDisposition, RealtimeSessionTerminal};
 use super::planner::{plan_realtime_candidate, PlannedRealtimeCandidate};
-use super::protocol::{error_event, model_from_query, RealtimeUsageObserver};
+use aether_gateway_ws_protocol::realtime::{error_event, model_from_query, RealtimeUsageObserver};
 
 const REALTIME_LOG_TARGET: &str = "aether_gateway::handlers::proxy::realtime_ws";
 const REALTIME_CONNECTION_LOG_SPEC: WebSocketConnectionLogSpec = WebSocketConnectionLogSpec {
@@ -494,7 +494,7 @@ fn realtime_terminal_from_relay(
     termination: &'static str,
     elapsed_ms: u64,
     stats: RelayStats,
-    usage: super::protocol::RealtimeUsageTotals,
+    usage: aether_gateway_ws_protocol::realtime::RealtimeUsageTotals,
 ) -> RealtimeSessionTerminal {
     let (disposition, status_code) = match termination {
         "client_close_frame" | "upstream_close_frame" => {

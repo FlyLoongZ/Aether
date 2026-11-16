@@ -11,12 +11,14 @@ use uuid::Uuid;
 
 pub mod journal;
 pub mod registry;
+mod supervisor_metrics;
 
 pub use journal::{
     append_event_with_logging, spawn_record_worker_boot, update_run_status,
     upsert_run_with_logging, BackgroundTaskJournal,
 };
 pub use registry::*;
+pub use supervisor_metrics::task_supervisor_metric_samples;
 
 /// The task runtime counts time in epoch seconds while the repository contracts
 /// carry instants, so this is the one place a task timestamp crosses over.

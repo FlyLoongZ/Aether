@@ -4,7 +4,7 @@ version = "0.1.0"
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Public auth surfaces: login, registration, email verification, sessions, LDAP, rate limits and cookie policy, extracted from the gateway"
+description = "Public auth surfaces: login, registration, email verification, sessions, LDAP, rate limits, cookie policy and the identity OAuth flows, extracted from the gateway"
 publish = false
 
 [dependencies]
@@ -24,6 +24,12 @@ aether-gateway-handler-support.workspace = true
 aether-http.workspace = true
 # `read_smtp_delivery_config` / `send_smtp_email` and the two email shapes.
 aether-notification.workspace = true
+# The identity OAuth flows behind `/api/oauth/**` and `/api/user/oauth/**`: the
+# account logic (`gateway::identity_repo`), the single-use state store
+# (`gateway::state_store`), the proxy resolution and the executor. Its eight host
+# ports are the reason `crate::oauth::PublicOAuthHost` is a composition instead
+# of a new set of methods.
+aether-oauth.workspace = true
 # `UsageLimitRule` / `UsageLimitInput` / `UsageLimitCheck`: the per-identity
 # rate limiter is a usage-limit rule, not a counter of its own.
 aether-runtime-state.workspace = true

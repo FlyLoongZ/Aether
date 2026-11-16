@@ -20,7 +20,7 @@ use tracing::warn;
 use crate::usage::{UsageEvent, UsageEventType};
 use crate::AppState;
 
-use super::protocol::RealtimeUsageTotals;
+use aether_gateway_ws_protocol::realtime::RealtimeUsageTotals;
 
 const REALTIME_AUDIT_WRITE_WAIT: Duration = Duration::from_secs(5);
 const REALTIME_AUDIT_SCHEMA_VERSION: &str = "1";
