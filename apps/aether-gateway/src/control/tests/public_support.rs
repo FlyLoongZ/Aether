@@ -442,6 +442,11 @@ fn classifies_users_me_routes_as_public_support_route() {
             "api_key_delete",
         ),
         (
+            http::Method::POST,
+            "/api/users/me/api-keys/key-1/refresh",
+            "api_key_refresh",
+        ),
+        (
             http::Method::PUT,
             "/api/users/me/api-keys/key-1/providers",
             "api_key_providers_update",

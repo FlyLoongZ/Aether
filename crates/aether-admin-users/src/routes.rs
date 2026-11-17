@@ -7,8 +7,9 @@ use super::{
     build_admin_list_user_api_keys_response, build_admin_list_user_billing_entitlements_response,
     build_admin_list_user_group_members_response, build_admin_list_user_groups_response,
     build_admin_list_user_sessions_response, build_admin_list_users_response,
-    build_admin_replace_user_group_members_response, build_admin_resolve_user_selection_response,
-    build_admin_reveal_user_api_key_response, build_admin_revoke_user_billing_entitlement_response,
+    build_admin_refresh_user_api_key_response, build_admin_replace_user_group_members_response,
+    build_admin_resolve_user_selection_response, build_admin_reveal_user_api_key_response,
+    build_admin_revoke_user_billing_entitlement_response,
     build_admin_set_default_user_group_response, build_admin_toggle_user_api_key_lock_response,
     build_admin_update_user_api_key_response, build_admin_update_user_group_response,
     build_admin_update_user_response, build_admin_user_batch_action_response,
@@ -98,6 +99,11 @@ fn is_admin_users_route(request_context: &AdminRequestContext<'_>) -> bool {
             && !path.ends_with("/lock")
             && !path.ends_with("/full-key")
             && path.matches('/').count() == 6)
+        || (request_context.method() == http::Method::POST
+            && path.starts_with("/api/admin/users/")
+            && path.contains("/api-keys/")
+            && path.ends_with("/refresh")
+            && path.matches('/').count() == 7)
         || (request_context.method() == http::Method::PATCH
             && path.starts_with("/api/admin/users/")
             && path.ends_with("/lock")
@@ -188,6 +194,9 @@ pub(crate) async fn maybe_build_local_admin_users_routes_response<H: UsersHost +
         )),
         Some("delete_user_api_key") => Ok(Some(
             build_admin_delete_user_api_key_response(state, request_context).await?,
+        )),
+        Some("refresh_user_api_key") => Ok(Some(
+            build_admin_refresh_user_api_key_response(state, request_context).await?,
         )),
         Some("lock_user_api_key") => Ok(Some(
             build_admin_toggle_user_api_key_lock_response(state, request_context, request_body)

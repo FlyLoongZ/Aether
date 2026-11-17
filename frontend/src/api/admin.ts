@@ -874,6 +874,14 @@ export const adminApi = {
     return response.data
   },
 
+  // 刷新密钥本体：旧密钥立即失效，返回一次性明文
+  async refreshApiKey(keyId: string): Promise<{ id: string; name?: string | null; key: string; key_display: string; message: string }> {
+    const response = await apiClient.post<{ id: string; name?: string | null; key: string; key_display: string; message: string }>(
+      `/api/admin/api-keys/${keyId}/refresh`
+    )
+    return response.data
+  },
+
   // 更新独立余额Key
   async updateApiKey(
     keyId: string,

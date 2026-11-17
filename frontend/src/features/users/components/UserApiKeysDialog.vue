@@ -105,6 +105,16 @@
                 <SquarePen class="h-4 w-4" />
               </Button>
               <Button
+                :data-testid="`refresh-user-key-${apiKey.id}`"
+                variant="ghost"
+                size="icon"
+                class="h-8 w-8"
+                :title="t('ui.refreshApiKey')"
+                @click="$emit('refresh-key', apiKey)"
+              >
+                <RefreshCw class="h-4 w-4" />
+              </Button>
+              <Button
                 variant="ghost"
                 size="icon"
                 class="h-8 w-8"
@@ -173,7 +183,7 @@
 </template>
 
 <script setup lang="ts">
-import { Copy, Key, Lock, LockOpen, SquarePen, Trash2 } from '@lucide/vue'
+import { Copy, Key, Lock, LockOpen, SquarePen, Trash2, RefreshCw } from '@lucide/vue'
 import { Badge, Button, Dialog } from '@/components/ui'
 import { useI18n } from '@/i18n'
 import type { ApiKey } from '@/api/users'
@@ -194,6 +204,7 @@ defineEmits<{
   'toggle-lock': [apiKey: ApiKey]
   'delete-key': [apiKey: ApiKey]
   'copy-full-key': [apiKey: ApiKey]
+  'refresh-key': [apiKey: ApiKey]
 }>()
 
 const { t } = useI18n()

@@ -144,6 +144,7 @@
       @create-key="openCreateUserApiKeyDialog"
       @edit-key="openEditUserApiKeyDialog"
       @toggle-lock="toggleLockApiKey"
+      @refresh-key="refreshUserApiKey"
       @delete-key="deleteApiKey"
       @copy-full-key="copyFullKey"
     />
@@ -270,7 +271,7 @@ import { useI18n } from '@/i18n'
 import { parseIpRulesInput } from '@/utils/form'
 
 const { success, error } = useToast()
-const { confirmDanger } = useConfirm()
+const { confirm, confirmDanger } = useConfirm()
 const { copyToClipboard } = useClipboard()
 const { t, locale } = useI18n()
 const usersStore = useUsersStore()
@@ -1108,6 +1109,28 @@ async function toggleLockApiKey(apiKey: ApiKey) {
   } catch (err: unknown) {
     log.error('切换密钥锁定状态失败:', err)
     error(localizedApiError(err, t('ui.operationFailed')), t('ui.failedToLockUnlock'))
+  }
+}
+
+async function refreshUserApiKey(apiKey: ApiKey) {
+  if (!selectedUser.value) return
+  const confirmed = await confirm({
+    message: `${t('ui.refreshApiKeyWarning')}\n\n${apiKey.name || apiKey.key_display || '****'}`,
+    title: t('ui.refreshApiKey'),
+    confirmText: t('ui.refreshApiKey'),
+    variant: 'warning',
+  })
+  if (!confirmed) return
+
+  try {
+    const response = await usersApi.refreshApiKey(selectedUser.value.id, apiKey.id)
+    newApiKey.value = response.key
+    showNewApiKeyDialog.value = true
+    success(t('ui.apiKeyRefreshed'))
+    await loadUserApiKeys(selectedUser.value.id)
+  } catch (err: unknown) {
+    log.error('刷新用户密钥失败:', err)
+    error(localizedApiError(err, t('ui.failedToSave')), t('ui.failedToSave'))
   }
 }
 

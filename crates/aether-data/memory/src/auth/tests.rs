@@ -1,9 +1,9 @@
 use super::InMemoryAuthApiKeySnapshotRepository;
 use aether_data_contracts::repository::auth::{
-    AuthApiKeyLookupKey, AuthApiKeyReadRepository, AuthApiKeyWriteRepository,
-    CompareAndSwapAuthApiKeyCiphertext, CreateUserApiKeyRecord, StandaloneApiKeyExportListQuery,
-    StoredAuthApiKeyExportRecord, StoredAuthApiKeySnapshot, UpdateStandaloneApiKeyBasicRecord,
-    UpdateUserApiKeyBasicRecord,
+    ApiKeyRotationScope, AuthApiKeyLookupKey, AuthApiKeyReadRepository, AuthApiKeyWriteRepository,
+    CompareAndSwapAuthApiKeyCiphertext, CreateUserApiKeyRecord, RotateAuthApiKeySecretRecord,
+    StandaloneApiKeyExportListQuery, StoredAuthApiKeyExportRecord, StoredAuthApiKeySnapshot,
+    UpdateStandaloneApiKeyBasicRecord, UpdateUserApiKeyBasicRecord,
 };
 use aether_data_contracts::repository::users::StoredUserAuthRecord;
 
@@ -1119,4 +1119,174 @@ async fn restores_standalone_nullable_fields_and_force_capabilities_atomically()
             .name,
         concurrent.name
     );
+}
+
+fn rotate_record(
+    api_key_id: &str,
+    user_id: Option<&str>,
+    expected_key_hash: &str,
+    next_key_hash: &str,
+    scope: ApiKeyRotationScope,
+) -> RotateAuthApiKeySecretRecord {
+    RotateAuthApiKeySecretRecord {
+        api_key_id: api_key_id.to_string(),
+        user_id: user_id.map(ToOwned::to_owned),
+        expected_key_hash: expected_key_hash.to_string(),
+        next_key_hash: next_key_hash.to_string(),
+        next_key_encrypted: format!("sealed-{next_key_hash}"),
+        scope,
+    }
+}
+
+#[tokio::test]
+async fn rotation_swaps_the_hash_and_ciphertext_for_the_owner() {
+    let repository = InMemoryAuthApiKeySnapshotRepository::seed(vec![(
+        Some("hash-old".to_string()),
+        sample_snapshot("key-1", "user-1"),
+    )]);
+
+    let rotated = repository
+        .rotate_auth_api_key_secret(rotate_record(
+            "key-1",
+            Some("user-1"),
+            "hash-old",
+            "hash-new",
+            ApiKeyRotationScope::UserOwned,
+        ))
+        .await
+        .expect("rotation should succeed")
+        .expect("row should be returned");
+
+    assert_eq!(rotated.key_hash, "hash-new");
+    assert_eq!(rotated.key_encrypted.as_deref(), Some("sealed-hash-new"));
+    assert!(repository
+        .find_api_key_snapshot(AuthApiKeyLookupKey::KeyHash("hash-old"))
+        .await
+        .expect("old hash lookup should succeed")
+        .is_none());
+    assert!(repository
+        .find_api_key_snapshot(AuthApiKeyLookupKey::KeyHash("hash-new"))
+        .await
+        .expect("new hash lookup should succeed")
+        .is_some());
+}
+
+#[tokio::test]
+async fn rotation_rejects_a_stale_expected_hash() {
+    let repository = InMemoryAuthApiKeySnapshotRepository::seed(vec![(
+        Some("hash-old".to_string()),
+        sample_snapshot("key-1", "user-1"),
+    )]);
+
+    assert!(repository
+        .rotate_auth_api_key_secret(rotate_record(
+            "key-1",
+            Some("user-1"),
+            "hash-stale",
+            "hash-new",
+            ApiKeyRotationScope::UserOwned,
+        ))
+        .await
+        .expect("stale rotation should answer")
+        .is_none());
+    assert!(repository
+        .find_api_key_snapshot(AuthApiKeyLookupKey::KeyHash("hash-old"))
+        .await
+        .expect("old hash lookup should succeed")
+        .is_some());
+}
+
+#[tokio::test]
+async fn rotation_rejects_a_locked_key_and_a_foreign_owner() {
+    let mut locked = sample_snapshot("locked-key", "user-1");
+    locked.api_key_is_locked = true;
+    let repository = InMemoryAuthApiKeySnapshotRepository::seed(vec![
+        (Some("hash-locked".to_string()), locked),
+        (
+            Some("hash-owner".to_string()),
+            sample_snapshot("owner-key", "user-1"),
+        ),
+    ]);
+
+    assert!(repository
+        .rotate_auth_api_key_secret(rotate_record(
+            "locked-key",
+            Some("user-1"),
+            "hash-locked",
+            "hash-next",
+            ApiKeyRotationScope::UserOwned,
+        ))
+        .await
+        .expect("locked rotation should answer")
+        .is_none());
+    assert!(repository
+        .rotate_auth_api_key_secret(rotate_record(
+            "owner-key",
+            Some("user-2"),
+            "hash-owner",
+            "hash-next",
+            ApiKeyRotationScope::UserOwned,
+        ))
+        .await
+        .expect("foreign rotation should answer")
+        .is_none());
+}
+
+#[tokio::test]
+async fn admin_rotation_reaches_a_standalone_key_but_user_scope_does_not() {
+    let mut standalone = sample_snapshot("standalone-key", "user-1");
+    standalone.api_key_is_standalone = true;
+    let repository = InMemoryAuthApiKeySnapshotRepository::seed(vec![(
+        Some("hash-standalone".to_string()),
+        standalone,
+    )]);
+
+    assert!(repository
+        .rotate_auth_api_key_secret(rotate_record(
+            "standalone-key",
+            Some("user-1"),
+            "hash-standalone",
+            "hash-next",
+            ApiKeyRotationScope::UserOwned,
+        ))
+        .await
+        .expect("user scope should answer")
+        .is_none());
+    assert!(repository
+        .rotate_auth_api_key_secret(rotate_record(
+            "standalone-key",
+            None,
+            "hash-standalone",
+            "hash-next",
+            ApiKeyRotationScope::Admin,
+        ))
+        .await
+        .expect("admin rotation should succeed")
+        .is_some());
+}
+
+#[tokio::test]
+async fn rotation_refuses_a_hash_another_key_already_uses() {
+    let repository = InMemoryAuthApiKeySnapshotRepository::seed(vec![
+        (
+            Some("hash-a".to_string()),
+            sample_snapshot("key-a", "user-1"),
+        ),
+        (
+            Some("hash-b".to_string()),
+            sample_snapshot("key-b", "user-1"),
+        ),
+    ]);
+
+    assert!(repository
+        .rotate_auth_api_key_secret(rotate_record(
+            "key-a",
+            Some("user-1"),
+            "hash-a",
+            "hash-b",
+            ApiKeyRotationScope::UserOwned,
+        ))
+        .await
+        .expect("collision should answer")
+        .is_none());
 }

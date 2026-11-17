@@ -7,10 +7,11 @@ use chrono::{DateTime, Utc};
 
 use aether_contracts::unix_time::{current_unix_secs, instant_from_unix_secs};
 use aether_data_contracts::repository::auth::{
-    AuthApiKeyExportSummary, AuthApiKeyLookupKey, AuthApiKeyReadRepository,
+    ApiKeyRotationScope, AuthApiKeyExportSummary, AuthApiKeyLookupKey, AuthApiKeyReadRepository,
     AuthApiKeyWriteRepository, CompareAndSwapAuthApiKeyCiphertext, CreateStandaloneApiKeyRecord,
-    CreateUserApiKeyRecord, StandaloneApiKeyExportListQuery, StoredAuthApiKeyExportRecord,
-    StoredAuthApiKeySnapshot, UpdateStandaloneApiKeyBasicRecord, UpdateUserApiKeyBasicRecord,
+    CreateUserApiKeyRecord, RotateAuthApiKeySecretRecord, StandaloneApiKeyExportListQuery,
+    StoredAuthApiKeyExportRecord, StoredAuthApiKeySnapshot, UpdateStandaloneApiKeyBasicRecord,
+    UpdateUserApiKeyBasicRecord,
 };
 use aether_data_contracts::repository::usage::{ApiKeyUsageContribution, ApiKeyUsageDelta};
 use aether_data_contracts::repository::users::StoredUserAuthRecord;
@@ -1117,6 +1118,46 @@ impl AuthApiKeyWriteRepository for InMemoryAuthApiKeySnapshotRepository {
                     Some(value) => Some(value),
                 };
             }
+        }
+        Ok(index.export_by_api_key_id.get(&record.api_key_id).cloned())
+    }
+
+    async fn rotate_auth_api_key_secret(
+        &self,
+        record: RotateAuthApiKeySecretRecord,
+    ) -> Result<Option<StoredAuthApiKeyExportRecord>, DataLayerError> {
+        let mut index = self
+            .index
+            .write()
+            .expect("auth api key snapshot repository lock");
+        let admin = matches!(record.scope, ApiKeyRotationScope::Admin);
+        let Some(snapshot) = index.by_api_key_id.get(&record.api_key_id) else {
+            return Ok(None);
+        };
+        if !admin {
+            if snapshot.api_key_is_standalone
+                || snapshot.api_key_is_locked
+                || record.user_id.as_deref() != Some(snapshot.user_id.as_str())
+            {
+                return Ok(None);
+            }
+        }
+        let Some(export) = index.export_by_api_key_id.get(&record.api_key_id) else {
+            return Ok(None);
+        };
+        if export.key_hash != record.expected_key_hash
+            || index.by_key_hash.contains_key(&record.next_key_hash)
+        {
+            return Ok(None);
+        }
+        index.by_key_hash.remove(&record.expected_key_hash);
+        index
+            .by_key_hash
+            .insert(record.next_key_hash.clone(), record.api_key_id.clone());
+        if let Some(export) = index.export_by_api_key_id.get_mut(&record.api_key_id) {
+            export.key_hash = record.next_key_hash;
+            export.key_encrypted = Some(record.next_key_encrypted);
+            export.updated_at = Some(chrono::Utc::now());
         }
         Ok(index.export_by_api_key_id.get(&record.api_key_id).cloned())
     }

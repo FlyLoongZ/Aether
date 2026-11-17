@@ -24,8 +24,10 @@ use aether_contracts::handler_values::normalize_feature_settings as normalize_ad
 use aether_contracts::ContractError;
 use aether_gateway_handler_support::admin_audit::attach_admin_audit_response;
 use aether_gateway_handler_support::admin_proxy::mark_sensitive_admin_response_no_store;
-use aether_gateway_handler_support::api_keys::normalize_optional_api_key_concurrent_limit;
-use aether_system_config::seal_auth_api_key_secret;
+use aether_gateway_handler_support::api_keys::{
+    masked_gateway_api_key_display, normalize_optional_api_key_concurrent_limit,
+};
+use aether_system_config::{open_auth_api_key_secret, seal_auth_api_key_secret};
 use axum::{
     body::Body,
     http,
@@ -35,10 +37,11 @@ use axum::{
 use serde_json::json;
 
 use super::shared::{
-    admin_api_keys_id_from_path, admin_api_keys_operator_id, build_admin_api_key_detail_payload,
-    build_admin_api_keys_bad_request_response, build_admin_api_keys_data_unavailable_response,
-    build_admin_api_keys_not_found_response, AdminStandaloneApiKeyCreateRequest,
-    AdminStandaloneApiKeyToggleRequest, AdminStandaloneApiKeyUpdatePatch,
+    admin_api_keys_id_from_path, admin_api_keys_operator_id, admin_api_keys_refresh_id_from_path,
+    build_admin_api_key_detail_payload, build_admin_api_keys_bad_request_response,
+    build_admin_api_keys_data_unavailable_response, build_admin_api_keys_not_found_response,
+    AdminStandaloneApiKeyCreateRequest, AdminStandaloneApiKeyToggleRequest,
+    AdminStandaloneApiKeyUpdatePatch,
 };
 use crate::host::AuthHost;
 
@@ -755,4 +758,86 @@ mod tests {
         assert!(normalize_standalone_initial_balance(Some(0.0), None).is_err());
         assert!(normalize_standalone_initial_balance(Some(f64::INFINITY), None).is_err());
     }
+}
+
+/// Rotate a key's secret in place, keeping its id, limits, wallet and usage.
+///
+/// Works for standalone keys and for a user's own keys; the caller is an
+/// administrator, so the ownership predicate is not part of the update.
+pub(super) async fn build_admin_refresh_api_key_response<H: AuthHost + ?Sized>(
+    state: &AdminAppState<'_, H>,
+    request_context: &AdminRequestContext<'_>,
+) -> Result<Response<Body>, ContractError> {
+    if !state.data().has_auth_api_key_writer() {
+        return Ok(build_admin_api_keys_data_unavailable_response());
+    }
+    let Some(api_key_id) = admin_api_keys_refresh_id_from_path(request_context.path()) else {
+        return Ok(build_admin_api_keys_not_found_response());
+    };
+    let Some(existing) = state
+        .data()
+        .list_auth_api_key_export_records_by_ids(std::slice::from_ref(&api_key_id))
+        .await
+        .map_err(data_layer_error)?
+        .into_iter()
+        .find(|record| record.api_key_id == api_key_id)
+    else {
+        return Ok(build_admin_api_keys_not_found_response());
+    };
+
+    let plaintext_key = aether_admin_users::generate_admin_user_api_key_plaintext();
+    let next_key_hash = aether_admin_users::hash_admin_user_api_key(&plaintext_key);
+    let Ok(next_key_encrypted) = seal_auth_api_key_secret(
+        state.secret_key_ring(),
+        &existing.user_id,
+        &api_key_id,
+        &next_key_hash,
+        existing.is_standalone,
+        &plaintext_key,
+    ) else {
+        return Ok(build_admin_api_keys_bad_request_response("API密钥加密失败"));
+    };
+
+    let rotated = state
+        .data()
+        .rotate_auth_api_key_secret(
+            aether_data_contracts::repository::auth::RotateAuthApiKeySecretRecord {
+                api_key_id: api_key_id.clone(),
+                user_id: None,
+                expected_key_hash: existing.key_hash.clone(),
+                next_key_hash,
+                next_key_encrypted,
+                scope: aether_data_contracts::repository::auth::ApiKeyRotationScope::Admin,
+            },
+        )
+        .await
+        .map_err(data_layer_error)?;
+    let Some(rotated) = rotated else {
+        return Ok((
+            http::StatusCode::CONFLICT,
+            Json(json!({ "detail": "该密钥刚被其他请求刷新，请重试" })),
+        )
+            .into_response());
+    };
+    state.invalidate_auth_context_cache();
+
+    let display = open_auth_api_key_secret(state.secret_key_ring(), &rotated)
+        .map(|projection| masked_gateway_api_key_display(Some(projection.plaintext.as_str())))
+        .unwrap_or_else(|_| "****".to_string());
+    Ok(mark_sensitive_admin_response_no_store(
+        attach_admin_audit_response(
+            Json(json!({
+                "id": rotated.api_key_id,
+                "name": rotated.name,
+                "key": plaintext_key,
+                "key_display": display,
+                "message": "API密钥已刷新",
+            }))
+            .into_response(),
+            "admin_api_key_refreshed",
+            "refresh_api_key",
+            "api_key",
+            &api_key_id,
+        ),
+    ))
 }

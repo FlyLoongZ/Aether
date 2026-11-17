@@ -308,6 +308,13 @@ export const meApi = {
     return response.data
   },
 
+  async refreshApiKey(keyId: string): Promise<{ id: string; name?: string | null; key: string; key_display: string; message: string }> {
+    const response = await apiClient.post<{ id: string; name?: string | null; key: string; key_display: string; message: string }>(
+      `/api/users/me/api-keys/${keyId}/refresh`
+    )
+    return response.data
+  },
+
   async deleteApiKey(keyId: string): Promise<{ message: string }> {
     const response = await apiClient.delete<{ message: string }>(`/api/users/me/api-keys/${keyId}`)
     return response.data

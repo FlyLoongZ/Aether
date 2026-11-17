@@ -834,6 +834,31 @@ pub trait AuthApiKeyReadRepository: Send + Sync {
     ) -> Result<Vec<StoredAuthApiKeyExportRecord>, crate::DataLayerError>;
 }
 
+/// Which keys a rotation may touch, and the predicates that come with it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ApiKeyRotationScope {
+    /// The owner's own key: ownership, `is_standalone = false` and `is_locked = false`
+    /// are all part of the atomic predicate.
+    UserOwned,
+    /// An administrator rotating a key by id, standalone or not.
+    Admin,
+}
+
+/// Replace a key's material while it still carries `expected_key_hash`.
+///
+/// `next_key_hash` must be the sha256 of the plaintext the caller sealed into
+/// `next_key_encrypted`; the repository stores both verbatim.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RotateAuthApiKeySecretRecord {
+    pub api_key_id: String,
+    /// Required for [`ApiKeyRotationScope::UserOwned`]; ignored for `Admin`.
+    pub user_id: Option<String>,
+    pub expected_key_hash: String,
+    pub next_key_hash: String,
+    pub next_key_encrypted: String,
+    pub scope: ApiKeyRotationScope,
+}
+
 #[async_trait]
 pub trait AuthApiKeyWriteRepository: Send + Sync {
     async fn touch_last_used_at(&self, api_key_id: &str) -> Result<bool, crate::DataLayerError>;
@@ -887,6 +912,21 @@ pub trait AuthApiKeyWriteRepository: Send + Sync {
         let _ = record;
         Err(crate::DataLayerError::InvalidInput(
             "atomic unlocked user API key update is not available".to_string(),
+        ))
+    }
+
+    /// Swap a key's hash and ciphertext in one statement.
+    ///
+    /// The compare on `expected_key_hash` is what makes two concurrent rotations
+    /// safe: the loser sees no row and must not hand its plaintext to the caller,
+    /// because that plaintext would already be dead.
+    async fn rotate_auth_api_key_secret(
+        &self,
+        record: RotateAuthApiKeySecretRecord,
+    ) -> Result<Option<StoredAuthApiKeyExportRecord>, crate::DataLayerError> {
+        let _ = record;
+        Err(crate::DataLayerError::InvalidInput(
+            "atomic API-key secret rotation is not available".to_string(),
         ))
     }
 

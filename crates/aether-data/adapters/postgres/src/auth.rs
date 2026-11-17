@@ -3,10 +3,11 @@ use futures_util::{stream::TryStream, TryStreamExt};
 use sqlx::{postgres::PgRow, PgPool, Row};
 
 use aether_data_contracts::repository::auth::{
-    AuthApiKeyExportSummary, AuthApiKeyLookupKey, AuthApiKeyReadRepository,
+    ApiKeyRotationScope, AuthApiKeyExportSummary, AuthApiKeyLookupKey, AuthApiKeyReadRepository,
     AuthApiKeyWriteRepository, CompareAndSwapAuthApiKeyCiphertext, CreateStandaloneApiKeyRecord,
-    CreateUserApiKeyRecord, StandaloneApiKeyExportListQuery, StoredAuthApiKeyExportRecord,
-    StoredAuthApiKeySnapshot, UpdateStandaloneApiKeyBasicRecord, UpdateUserApiKeyBasicRecord,
+    CreateUserApiKeyRecord, RotateAuthApiKeySecretRecord, StandaloneApiKeyExportListQuery,
+    StoredAuthApiKeyExportRecord, StoredAuthApiKeySnapshot, UpdateStandaloneApiKeyBasicRecord,
+    UpdateUserApiKeyBasicRecord,
 };
 use aether_data_contracts::DataLayerError;
 
@@ -562,6 +563,42 @@ WHERE user_id = $1
   AND id = $2
   AND is_standalone = FALSE
   AND ($15 = FALSE OR is_locked = FALSE)
+RETURNING
+  user_id,
+  id AS api_key_id,
+  key_hash,
+  key_encrypted,
+  name,
+  allowed_providers,
+  allowed_api_formats,
+  allowed_models,
+  ip_rules,
+  rate_limit,
+  concurrent_limit,
+  force_capabilities,
+  feature_settings,
+  is_active,
+  expires_at,
+  auto_delete_on_expiry,
+  total_requests,
+  COALESCE(total_tokens, 0)::BIGINT AS total_tokens,
+  COALESCE(CAST(total_cost_usd AS DOUBLE PRECISION), 0) AS total_cost_usd,
+  last_used_at,
+  created_at,
+  updated_at,
+  is_standalone
+"#;
+
+const ROTATE_AUTH_API_KEY_SECRET_SQL: &str = r#"
+UPDATE api_keys
+SET
+  key_hash = $1,
+  key_encrypted = $2,
+  updated_at = NOW()
+WHERE id = $3
+  AND key_hash = $4
+  AND ($5::text IS NULL OR user_id = $5)
+  AND ($6::boolean OR (is_standalone = FALSE AND is_locked = FALSE))
 RETURNING
   user_id,
   id AS api_key_id,
@@ -1436,6 +1473,25 @@ WHERE id = $2
                     .routing_group_selection
                     .and_then(|patch| patch.group_id.flatten()),
             )
+            .fetch_optional(&self.pool)
+            .await
+            .map_postgres_err()?;
+        row.as_ref().map(map_auth_api_key_export_row).transpose()
+    }
+
+    async fn rotate_auth_api_key_secret(
+        &self,
+        record: RotateAuthApiKeySecretRecord,
+    ) -> Result<Option<StoredAuthApiKeyExportRecord>, DataLayerError> {
+        let admin = matches!(record.scope, ApiKeyRotationScope::Admin);
+        let user_id = record.user_id.filter(|_| !admin);
+        let row = sqlx::query(ROTATE_AUTH_API_KEY_SECRET_SQL)
+            .bind(record.next_key_hash)
+            .bind(record.next_key_encrypted)
+            .bind(record.api_key_id)
+            .bind(record.expected_key_hash)
+            .bind(user_id)
+            .bind(admin)
             .fetch_optional(&self.pool)
             .await
             .map_postgres_err()?;

@@ -1,12 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { patchMock } = vi.hoisted(() => ({
+const { patchMock, postMock } = vi.hoisted(() => ({
   patchMock: vi.fn(),
+  postMock: vi.fn(),
 }))
 
 vi.mock('@/api/client', () => ({
   default: {
     patch: patchMock,
+    post: postMock,
   },
 }))
 
@@ -30,5 +32,21 @@ describe('meApi API key status', () => {
       '/api/users/me/api-keys/user-key-1',
       { is_active: false },
     )
+  })
+})
+
+describe('meApi API key refresh', () => {
+  beforeEach(() => {
+    postMock.mockReset()
+    postMock.mockResolvedValue({
+      data: { id: 'user-key-1', key: 'sk-new', key_display: 'sk-n...', message: 'ok' },
+    })
+  })
+
+  it('posts to the refresh endpoint and returns the new plaintext once', async () => {
+    const result = await meApi.refreshApiKey('user-key-1')
+
+    expect(postMock).toHaveBeenCalledWith('/api/users/me/api-keys/user-key-1/refresh')
+    expect(result.key).toBe('sk-new')
   })
 })

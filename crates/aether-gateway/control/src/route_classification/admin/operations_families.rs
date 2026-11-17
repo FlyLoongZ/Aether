@@ -583,6 +583,19 @@ pub(super) fn classify_admin_operations_family_route(
             "admin:users",
             false,
         ))
+    } else if method == http::Method::POST
+        && normalized_path.starts_with("/api/admin/users/")
+        && normalized_path.contains("/api-keys/")
+        && normalized_path.ends_with("/refresh")
+        && normalized_path.matches('/').count() == 7
+    {
+        Some(classified(
+            "admin_proxy",
+            "users_manage",
+            "refresh_user_api_key",
+            "admin:users",
+            false,
+        ))
     } else if method == http::Method::DELETE
         && normalized_path.starts_with("/api/admin/users/")
         && normalized_path.contains("/api-keys/")
