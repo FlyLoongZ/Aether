@@ -1,17 +1,15 @@
 //! The orchestration tests that need a real `AppState`.
 //!
-//! Two groups stayed behind when the module moved to
-//! [`aether_gateway_orchestration`], because both need the process's in-memory
-//! catalog store (and, for the report path, the host's runtime KV) to answer:
+//! Two groups need the process's in-memory catalog store, and for the report path
+//! the host's runtime KV, so they stay here:
 //!
 //! * the Codex quota breaker's account-scoped exclusion, which writes to the
 //!   host's runtime state through `OrchestrationHost`;
 //! * the Codex/Claude quota report effects, which read and CAS a catalog row
 //!   through `OrchestrationHost` and log through the app's `short_request_id`.
 //!
-//! The pure projections and classifiers kept their tests in the crate, next to
-//! the code. `effects/tests.rs` stayed in the app for the same reason as these
-//! and lives beside this file.
+//! The pure projections and classifiers keep their tests in the crate, next to
+//! the code.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -28,9 +26,9 @@ use aether_usage_runtime::{GatewayStreamReportRequest, GatewaySyncReportRequest}
 use serde_json::{json, Value};
 
 use crate::data::GatewayDataState;
-use aether_gateway_orchestration::report_effects::LocalReportEffect;
 use crate::orchestration::{apply_local_report_effect, clear_local_report_effect_caches_for_tests};
 use crate::AppState;
+use aether_gateway_orchestration::report_effects::LocalReportEffect;
 
 // ---------------------------------------------------------------------------
 // Codex quota breaker (moved from `codex_quota_breaker.rs`)

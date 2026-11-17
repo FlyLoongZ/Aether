@@ -1,28 +1,16 @@
 //! App-side implementations of the `aether-oauth` gateway ports.
 //!
-//! `aether_oauth::gateway` cannot name `AppState` or `AdminAppState` (the app
-//! depends on the crate, never the other way round), so the identity OAuth state
-//! store and the proxy resolver are parameterised by the narrow traits declared
-//! in `aether_oauth::gateway::ports`. This file is the single place where those
-//! traits meet the gateway.
+//! `aether_oauth::gateway` cannot name `AppState` or `AdminAppState`, because the app
+//! depends on the crate and never the reverse. The identity OAuth state store and the proxy
+//! resolver are therefore parameterised by the narrow traits in
+//! `aether_oauth::gateway::ports`, and this file is where those traits meet the gateway. Both
+//! take `impl Trait` bounds, so no blanket impls or `Box<dyn _>` are needed.
 //!
-//! Every fallible method maps `GatewayError` onto `aether_contracts::ContractError`
-//! with `GatewayError::into_contract_error()`. The reverse conversion lives in
-//! `crate::error` as `impl From<ContractError> for GatewayError`; the orphan rule
-//! forbids the `From<GatewayError> for ContractError` direction, and adding it
-//! would drag the crate back into depending on the app.
-//!
-//! NOTE: `aether_oauth::gateway::state_store` accepts `impl OAuthStateKv +
-//! OAuthStateSecretSealer` and `aether_oauth::gateway::proxy` accepts
-//! `impl OAuthProxyResolver`, so no blanket impls or `Box<dyn _>` are needed.
-//!
-//! The one thing this file no longer holds is the app-side facade over the
-//! identity account flows (`list_enabled_identity_oauth_providers`,
-//! `identity_oauth_host` and five siblings). Their only caller was
-//! `handlers/public/support/oauth.rs`, which is now `aether_public_auth`'s `oauth`
-//! module and calls `aether_oauth::gateway::*` with the host it was handed
-//! directly. The port impls stay because `tests/frontdoor/oauth.rs`,
-//! `state/oauth.rs` and `handlers/admin/provider/mod.rs` still need them.
+//! Every fallible method maps `GatewayError` onto `aether_contracts::ContractError` with
+//! `GatewayError::into_contract_error()`; the reverse conversion lives in `crate::error` as
+//! `impl From<ContractError> for GatewayError`. The orphan rule forbids the
+//! `From<GatewayError> for ContractError` direction, and adding it would drag the crate back
+//! into depending on the app.
 
 use aether_contracts::{ContractError, ProxySnapshot};
 use aether_data_contracts::repository::oauth_providers::StoredOAuthProviderConfig;
@@ -110,17 +98,16 @@ impl OAuthProxyResolver for AppState {
 
 /// Admin provider OAuth operations resolve proxies through the same host: the
 /// temporary-node lookup they add is `AppState::resolve_proxy_node_snapshot`,
-/// which is exactly what this impl already does, so there is no second impl.
-/// An `AdminAppState<'_>` reaches this one through its `Deref<Target = AppState>`.
+/// which this impl already does. An `AdminAppState<'_>` reaches it through its
+/// `Deref<Target = AppState>`.
 
 // ---------------------------------------------------------------------------
 // Identity OAuth account flows (`aether_oauth::gateway::identity_ports`).
 //
-// `identity_repo.rs` used to live in this directory and reach 19 host
-// operations straight off `AppState`. It now lives in the crate, so the same
-// operations arrive through four capability traits. The split follows the
-// traits, not the call sites: listing providers must not require a user
-// repository, and provisioning a wallet must not require the provider source.
+// The same host operations arrive through four capability traits, and the split
+// follows the traits rather than the call sites: listing providers must not
+// require a user repository, and provisioning a wallet must not require the
+// provider source.
 // ---------------------------------------------------------------------------
 
 /// `aether-data` failures carry no HTTP status; they are all internal.
@@ -159,17 +146,7 @@ impl IdentityOAuthProviderSource for AppState {
     }
 }
 
-#[async_trait]
-impl SystemConfigJsonSource for AppState {
-    async fn read_system_config_json_value(
-        &self,
-        key: &str,
-    ) -> Result<Option<Value>, ContractError> {
-        AppState::read_system_config_json_value(self, key)
-            .await
-            .map_err(GatewayError::into_contract_error)
-    }
-}
+impl SystemConfigJsonSource for AppState {}
 
 #[async_trait]
 impl IdentityOAuthWalletProvisioner for AppState {

@@ -1,28 +1,15 @@
 //! The user-management family: a thin shim over `aether-admin-users`.
 //!
-//! Everything this module used to own — 5,560 lines of route dispatch, payload
-//! shaping, batch orchestration and user/group/session/API-key/billing-entitlement
-//! handling — now lives in [`aether_admin_users`]. What is left here is the only
-//! part that has to know about this process:
-//!
-//! * the re-exports, so `crate::handlers::admin::users::…` call sites did not
-//!   move;
-//! * `impl UsersHost for AppState`, the single place that says "this process is
-//!   the user-management host";
-//! * the one family test that needs both an `AppState` host and the app's own
-//!   `AdminAuditEvent` type. The rest of the family's tests live where they
-//!   always did, in `crate::tests::control::admin::{users,users_batch}` and
-//!   `crate::control::tests::admin_users` — they drive `AppState` through the
-//!   in-memory user/wallet/session stores and never named this module.
-//!
-//! # Why every method's body is one `map_err`
+//! The re-exports keep the `crate::handlers::admin::users::…` call sites.
+//! `impl UsersHost for AppState` is the single place that says this process is the
+//! user-management host, and the one family test needs both that host and the app's
+//! own `AdminAuditEvent` type.
 //!
 //! The crate returns [`aether_contracts::ContractError`]; the app returns its own
-//! `GatewayError`. [`GatewayError::into_contract_error`] is the only conversion
-//! that preserves `Client { status }`, so each delegation narrows the error there
-//! and nowhere else. Reach for `AppState::x(self, …)` rather than `self.x(…)` on
-//! purpose: the fully-qualified form keeps each delegation one readable line and
-//! stops a future inherent method from being mistaken for the trait's.
+//! `GatewayError`. [`GatewayError::into_contract_error`] is the only conversion that
+//! preserves `Client { status }`, so each delegation narrows the error there and
+//! nowhere else. The fully-qualified `AppState::x(self, …)` form stops a future
+//! inherent method from being mistaken for the trait's.
 
 use std::future::Future;
 
@@ -44,8 +31,8 @@ use std::collections::BTreeMap;
 
 use crate::{AppState, GatewayError};
 
-// The values the rest of the app reaches through this path. Everything else the
-// family exports was internal to it and stayed internal.
+// The values the rest of the app reaches through this path; the rest of the family's
+// exports are internal.
 pub(crate) use aether_admin_users::maybe_build_local_admin_users_response;
 
 #[cfg(test)]
@@ -531,17 +518,6 @@ impl UsersHost for AppState {
     }
 
     // --- system config ---------------------------------------------------
-
-    fn read_system_config_json_value<'a>(
-        &'a self,
-        key: &'a str,
-    ) -> impl Future<Output = Result<Option<serde_json::Value>, ContractError>> + Send + 'a {
-        async move {
-            AppState::read_system_config_json_value(self, key)
-                .await
-                .map_err(GatewayError::into_contract_error)
-        }
-    }
 
     // --- secrets ---------------------------------------------------------
 

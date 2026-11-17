@@ -90,68 +90,24 @@ fn value_has_non_empty_text(value: Option<&serde_json::Value>) -> bool {
 // "Which pool-score row does this provider key own?"
 // ---------------------------------------------------------------------------
 //
-// Copied verbatim from `apps/aether-gateway/src/ai_serving/planner/pool_scores.rs`,
-// which keeps its own copy for the request path (`build_provider_key_pool_score_upsert`).
-// Both halves are pure: the scope is three constants, and the id is a formatted
-// pair of `aether_ai_formats::planner_pure::stable_hash` calls — the same hash
-// the app's copy imports, so the two cannot drift in the one thing that matters.
-// They belong next to the upsert that writes the row; until that moves down here,
-// both copies carry this note.
-//
-// A second opinion about the id is what would hurt: `read_admin_pool_scores_by_key_id`
-// looks rows up by this string, and an off-by-one-format copy would silently
-// return no scores instead of failing.
+// Copies `apps/aether-gateway/src/ai_serving/planner/pool_scores.rs`, which keeps its own
+// copy for the request path. Both halves are pure, and the id is the same
+// `stable_hash` pair the app's copy imports, so the two cannot drift. A second opinion
+// would hurt: `read_admin_pool_scores_by_key_id` looks rows up by this string, so an
+// off-by-one-format copy would silently return no scores instead of failing.
 
-pub(crate) fn provider_key_pool_score_scope(
-) -> aether_data_contracts::repository::pool_scores::PoolScoreScope {
-    use aether_data_contracts::repository::pool_scores::{
-        PoolScoreScope, POOL_SCORE_CAPABILITY_ACCOUNT, POOL_SCORE_SCOPE_KIND_ACCOUNT,
-    };
-
-    PoolScoreScope {
-        capability: POOL_SCORE_CAPABILITY_ACCOUNT.to_string(),
-        scope_kind: POOL_SCORE_SCOPE_KIND_ACCOUNT.to_string(),
-        scope_id: None,
-    }
-}
-
-pub(crate) fn provider_key_pool_score_id(
-    identity: &aether_data_contracts::repository::pool_scores::PoolMemberIdentity,
-    scope: &aether_data_contracts::repository::pool_scores::PoolScoreScope,
-) -> String {
-    let raw = format!(
-        "{}:{}:{}:{}:{}:{}:{}",
-        identity.pool_kind,
-        identity.pool_id,
-        identity.member_kind,
-        identity.member_id,
-        scope.capability,
-        scope.scope_kind,
-        scope.scope_id.as_deref().unwrap_or("*")
-    );
-    format!(
-        "pms-{:016x}-{:016x}",
-        aether_ai_formats::planner_pure::stable_hash(raw.as_bytes()),
-        aether_ai_formats::planner_pure::stable_hash(identity.member_id.as_bytes())
-    )
-}
+pub(crate) use aether_pool_core::{provider_key_pool_score_id, provider_key_pool_score_scope};
 
 // ---------------------------------------------------------------------------
 // "Is this a base URL an admin endpoint may store?"
 // ---------------------------------------------------------------------------
 //
-// Copied verbatim from `apps/aether-gateway/src/handlers/public/catalog_helpers.rs`,
-// which keeps its own copy for the public catalogue and the system importer. It is
-// pure — `url::Url` parsing plus six rejections — so the fixed-provider endpoint
-// builder can answer without borrowing the host.
+// Copies `apps/aether-gateway/src/handlers/public/catalog_helpers.rs`, which keeps its own
+// copy for the public catalogue and the system importer. It is pure, so the
+// fixed-provider endpoint builder can answer without borrowing the host.
 //
-// The messages are user-facing (`400` details under the `base_url` field), which
-// is why the copy must stay character-for-character: the console shows this text
-// next to the input it came from, and two spellings of "base_url 不允许包含查询
-// 参数或片段" would be two different answers to the same edit.
-//
-// It belongs in `aether-provider-transport` next to the request-URL builders that
-// consume the result; until it moves, both copies carry this note.
+// The messages are user-facing `400` details under the `base_url` field, so the copy must
+// stay character-for-character: the console shows this text next to the input it came from.
 
 /// Normalize an admin-entered base URL into the stored form.
 pub(crate) fn normalize_admin_base_url(base_url: &str) -> Result<String, String> {

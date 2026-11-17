@@ -1,19 +1,16 @@
 //! Ports the identity OAuth account flows need from the host.
 //!
-//! Extracted from `apps/aether-gateway/src/oauth/identity_repo.rs`. That file
-//! took `&AppState` and reached 15 host operations across four unrelated
-//! capabilities: provider configuration, user/identity persistence, wallet
-//! provisioning, and system configuration. A single 15-method trait would force
-//! every test stub to implement all of it, so the seam is cut where the host
-//! capabilities are actually orthogonal — listing providers needs nothing from
-//! the user repository, and listing a user's links needs nothing from the
-//! provider source. [`IdentityOAuthHost`] bundles the four behind one parameter
-//! object so the moved functions do not thread four references each; a caller
-//! (or a test) may still supply narrow stubs because the traits themselves are
-//! separate.
+//! The flows reach four unrelated host capabilities: provider configuration, user and
+//! identity persistence, wallet provisioning, and system configuration. A single
+//! 15-method trait would force every test stub to implement all of it, so the seam is cut
+//! where the capabilities are actually orthogonal: listing providers needs nothing from
+//! the user repository, and listing a user's links needs nothing from the provider
+//! source. [`IdentityOAuthHost`] bundles the four behind one parameter object so the
+//! moved functions do not thread four references each, while callers and tests may still
+//! supply narrow stubs.
 //!
-//! Every method is non-generic, so `&dyn` use stays possible
-//! (Rust API Guidelines C-OBJECT).
+//! Every method is non-generic, so `&dyn` use stays possible (Rust API Guidelines
+//! C-OBJECT).
 
 use aether_contracts::ContractError;
 use aether_data_contracts::repository::oauth_providers::StoredOAuthProviderConfig;
@@ -60,13 +57,7 @@ pub trait IdentityOAuthProviderSource: Send + Sync {
 /// site decides how to coerce. A typed accessor per key would put knowledge of
 /// these keys in the port, which is exactly the coupling this extraction
 /// removes.
-#[async_trait]
-pub trait SystemConfigJsonSource: Send + Sync {
-    async fn read_system_config_json_value(
-        &self,
-        key: &str,
-    ) -> Result<Option<serde_json::Value>, ContractError>;
-}
+pub trait SystemConfigJsonSource: aether_contracts::SystemConfigJsonReader + Send + Sync {}
 
 /// Wallet provisioning for a user created by an OAuth registration.
 ///

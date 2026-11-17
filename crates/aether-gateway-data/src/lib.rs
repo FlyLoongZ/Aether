@@ -1,35 +1,15 @@
 //! Gateway data layer.
 //!
-//! Owns `GatewayDataState` — the repository wiring every gateway surface talks
-//! to — plus the caches layered on top of it, and the row-selection helpers the
-//! scheduler and candidate planner read through.
+//! Owns `GatewayDataState`, the repository wiring every gateway surface talks
+//! to, plus the caches layered on it and the row-selection helpers the
+//! scheduler and candidate planner read through. Handler crates (public, proxy,
+//! admin) depend on this crate instead of on the gateway binary, and the
+//! dependency arrow never points the other way.
 //!
-//! This crate exists so handler crates (public, proxy, admin) can depend on the
-//! data layer without depending on the gateway binary. The dependency arrow must
-//! never point the other way: `apps/aether-gateway` depends on this crate.
-//!
-//! Seven things live here that were app-local only because the data code needed
-//! them:
-//!
-//! - [`LocalMutationOutcome`] — the "applied / not found / invalid /
-//!   unavailable" shape shared by every local mutation path.
-//! - [`DbOperationObserver`] — the sink for per-request database timings. The
-//!   crate measures, the gateway decides where the numbers go.
-//! - [`GatewayDataConfig`] / [`GatewayDataState`] — the facade itself.
-//! - [`request_candidate_runtime`] — the request-candidate write path: seeding a
-//!   candidate slot, moving it through `available`/`skipped`/`streaming`/
-//!   terminal, and the log lines that go with each write. It is generic over the
-//!   reader/writer traits its host implements, so nothing here names the
-//!   gateway's `AppState`.
-//! - [`routing_selection`] — turning a routing-group header, an API key's saved
-//!   group and the binding table into the group that serves one request.
-//! - [`health_options`] — the three option values the health-monitor payload
-//!   builders take (two "which columns" structs and the `?dimension=` enum).
-//!   They are shared by the public catalogue in the binary and by
-//!   `aether-admin-endpoint`, so they cannot live in either.
-//! - [`health_timeline`] — the 60-segment health timeline every health surface
-//!   draws, as pure functions over the rows. Once a copy in one handler crate,
-//!   now one implementation both callers read.
+//! It also holds pieces the data code needed that no single app could own:
+//! [`LocalMutationOutcome`], [`DbOperationObserver`], [`routing_selection`],
+//! [`health_options`] (shared with `aether-admin-endpoint`), [`health_timeline`]
+//! and [`request_candidate_runtime`], generic over its host's ports.
 
 pub mod admin_views;
 pub use admin_views::GatewayAdminPaymentCallbackView;
@@ -50,7 +30,6 @@ pub mod state;
 pub use config::GatewayDataConfig;
 pub use db_observation::{
     install_db_operation_observer, observe_db_operation, DbOperationObserver,
-    NoopDbOperationObserver,
 };
 pub use health_options::{
     ApiFormatHealthMonitorOptions, HealthMonitorRelationDimension, ModelHealthMonitorOptions,
@@ -72,22 +51,13 @@ pub use routing_selection::{
     GatewayRoutingSelectionError, GatewayRoutingSelectionInput, ROUTING_GROUP_HEADER,
 };
 
-use aether_contracts::ContractError;
 pub use state::GatewayDataState;
 
 /// Reads the front-door rate limiter needs from the host.
 ///
-/// Defined here rather than in the gateway so the limiter can take
-/// `&(impl RateLimitRuntimeSource + ?Sized)` instead of `&AppState` — that is the
-/// shape required for the proxy tree to leave the binary.
-pub trait RateLimitRuntimeSource {
+/// Defined here so the limiter takes `&(impl RateLimitRuntimeSource + ?Sized)`
+/// instead of `&AppState`, as the proxy tree needs to leave the binary.
+pub trait RateLimitRuntimeSource: aether_contracts::SystemConfigJsonReader {
     /// Runtime key/value state used for the distributed rate-limit counter.
     fn rate_limit_runtime_state(&self) -> &aether_runtime_state::RuntimeState;
-
-    /// Reads one system-config value, using the same cache windows as the rest of
-    /// the gateway.
-    fn read_system_config_json_value(
-        &self,
-        key: &str,
-    ) -> impl std::future::Future<Output = Result<Option<serde_json::Value>, ContractError>>;
 }

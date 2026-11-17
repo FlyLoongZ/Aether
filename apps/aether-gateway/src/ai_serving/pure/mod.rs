@@ -62,5 +62,3 @@ pub(crate) use aether_ai_formats::{
     codex_responses_lite_tool_is_client_executed, openai_responses_request_operation, ApiOperation,
     ClientSurface,
 };
-
-pub(crate) use aether_ai_planner::route::plan_kind_matches_api_operation;

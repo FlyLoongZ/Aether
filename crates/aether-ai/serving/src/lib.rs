@@ -10,6 +10,7 @@ pub mod candidate_preselection;
 pub mod candidate_ranking;
 pub mod candidate_resolution;
 pub mod candidate_vocabulary;
+pub mod codex_context;
 pub mod decision_input;
 pub mod decision_path;
 pub mod decision_payload;

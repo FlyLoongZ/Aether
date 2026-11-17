@@ -10,8 +10,7 @@ mod exhaustion_fallback;
 #[path = "fallback_tests.rs"]
 mod fallback_tests;
 mod kiro_web_search;
-pub(crate) mod ndjson;
-mod oauth_retry;
+pub(crate) mod oauth_retry;
 #[cfg(test)]
 pub(crate) mod remote_compat;
 #[cfg(test)]
@@ -150,8 +149,7 @@ pub(crate) use aether_gateway_upstream_transport::DirectUpstreamStreamExecution;
 pub(crate) use stream::execute_execution_runtime_stream_with_retry_scope;
 pub(crate) use sync::execute_execution_runtime_sync_with_retry_scope;
 pub(crate) use transport_failure::{
-    build_transport_error_stop_response, client_message_for_error_type,
-    client_message_for_execution_error_kind, mark_stream_candidate_watchdog_terminal_started,
+    build_transport_error_stop_response, mark_stream_candidate_watchdog_terminal_started,
     StreamCandidateWatchdogProgress,
 };
 

@@ -1,4 +1,4 @@
-use crate::ai_serving::{is_json_request, GatewayControlDecision};
+use crate::ai_serving::is_json_request;
 
 pub(crate) use crate::ai_serving::{
     build_local_gemini_files_stream_attempt_source_for_kind,
@@ -57,41 +57,9 @@ pub(crate) fn parse_direct_request_body(
     aether_ai_formats::api::parse_direct_request_body(is_json_request, body_bytes.as_ref())
 }
 
-pub(crate) fn resolve_execution_runtime_stream_plan_kind(
-    parts: &http::request::Parts,
-    decision: &GatewayControlDecision,
-) -> Option<&'static str> {
-    let plan_kind =
-        aether_ai_formats::api::resolve_execution_runtime_stream_plan_kind_with_client_surface(
-            decision.route_class.as_deref(),
-            decision.route_family.as_deref(),
-            decision.route_kind.as_deref(),
-            decision.client_surface,
-            decision.request_auth_channel.as_deref(),
-            &parts.method,
-            parts.uri.path(),
-        )?;
-    crate::ai_serving::plan_kind_matches_api_operation(plan_kind, true, decision.api_operation)
-        .then_some(plan_kind)
-}
-
-pub(crate) fn resolve_execution_runtime_sync_plan_kind(
-    parts: &http::request::Parts,
-    decision: &GatewayControlDecision,
-) -> Option<&'static str> {
-    let plan_kind =
-        aether_ai_formats::api::resolve_execution_runtime_sync_plan_kind_with_client_surface(
-            decision.route_class.as_deref(),
-            decision.route_family.as_deref(),
-            decision.route_kind.as_deref(),
-            decision.client_surface,
-            decision.request_auth_channel.as_deref(),
-            &parts.method,
-            parts.uri.path(),
-        )?;
-    crate::ai_serving::plan_kind_matches_api_operation(plan_kind, false, decision.api_operation)
-        .then_some(plan_kind)
-}
+pub(crate) use aether_ai_planner::route::{
+    resolve_execution_runtime_stream_plan_kind, resolve_execution_runtime_sync_plan_kind,
+};
 
 pub(crate) fn is_matching_stream_request(
     plan_kind: &str,

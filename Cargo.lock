@@ -463,10 +463,12 @@ dependencies = [
  "aether-scheduler-core",
  "async-trait",
  "base64 0.23.1",
+ "http",
  "serde",
  "serde_json",
  "tokio",
  "url",
+ "uuid",
 ]
 
 [[package]]
@@ -1060,16 +1062,20 @@ name = "aether-gateway-upstream-transport"
 version = "0.1.0"
 dependencies = [
  "aether-ai-formats",
+ "aether-ai-serving",
  "aether-contracts",
  "aether-gateway-execution",
+ "aether-gateway-ws-protocol",
  "aether-http",
  "aether-provider-transport",
  "aether-runtime",
  "aether-runtime-state",
  "async-stream",
+ "async-trait",
  "axum",
  "base64 0.23.1",
  "brotli 9.1.1",
+ "chrono",
  "dashmap",
  "flate2",
  "futures-util",
@@ -1082,6 +1088,8 @@ dependencies = [
  "sha2 0.11.1",
  "thiserror 2.0.21",
  "tokio",
+ "tokio-tungstenite 0.30.0",
+ "tokio-util",
  "tracing",
  "url",
  "uuid",
@@ -1258,6 +1266,7 @@ dependencies = [
 name = "aether-pool-core"
 version = "0.1.0"
 dependencies = [
+ "aether-ai-formats",
  "aether-data-contracts",
  "serde_json",
 ]
