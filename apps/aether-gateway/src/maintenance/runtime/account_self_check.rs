@@ -3,11 +3,12 @@
 //! before each tick. Everything it calls lives in
 //! `aether_gateway_maintenance_core::account_self_check`.
 
-use tracing::{debug, warn};
+use tracing::warn;
 
 use aether_gateway_maintenance_core::account_self_check::{
     perform_account_self_check_once_with_config, AccountSelfCheckWorkerConfig,
 };
+use aether_gateway_maintenance_core::worker_policy::should_defer_for_database_pressure;
 
 use crate::AppState;
 
@@ -29,16 +30,11 @@ pub(crate) fn spawn_account_self_check_worker(
             let mut deferred_since = None;
             loop {
                 interval.tick().await;
-                if state
-                    .data
-                    .should_defer_maintenance_for_database_pool_pressure(&mut deferred_since)
-                {
-                    debug!(
-                        event_name = "maintenance_worker_deferred",
-                        log_type = "ops",
-                        worker = "account_self_check",
-                        "gateway account self-check deferred because database pool has no idle reserve"
-                    );
+                if should_defer_for_database_pressure(
+                    &state.data,
+                    "account_self_check",
+                    &mut deferred_since,
+                ) {
                     continue;
                 }
                 if let Err(err) = perform_account_self_check_once_with_config(&state, config).await

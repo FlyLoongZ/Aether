@@ -52,7 +52,8 @@ fn oauth_refresh_diagnostic_preserves_failure_reason_and_redacts_credentials() {
             provider_type: "codex",
             message: message.to_string(),
         };
-        let diagnostic = local_oauth_refresh_gateway_error(&error).into_message();
+        let diagnostic =
+            crate::GatewayError::from(local_oauth_refresh_gateway_error(&error)).into_message();
         assert!(diagnostic.contains("codex oauth refresh transport failed"));
         assert!(diagnostic.contains("connection refused"));
         assert!(!diagnostic.contains(secret), "diagnostic: {diagnostic}");
@@ -66,7 +67,8 @@ fn oauth_refresh_diagnostic_keeps_http_status_without_provider_body() {
         status_code: 503,
         body_excerpt: "unstructured-provider-secret".to_string(),
     };
-    let diagnostic = local_oauth_refresh_gateway_error(&error).into_message();
+    let diagnostic =
+        crate::GatewayError::from(local_oauth_refresh_gateway_error(&error)).into_message();
 
     assert!(diagnostic.contains("codex oauth refresh returned HTTP 503"));
     assert!(!diagnostic.contains("unstructured-provider-secret"));
@@ -84,7 +86,8 @@ async fn oauth_refresh_diagnostic_is_hidden_from_client_response() {
         provider_type: "codex",
         message: "connection refused".to_string(),
     };
-    let response = local_oauth_refresh_gateway_error(&error).into_response();
+    let response =
+        crate::GatewayError::from(local_oauth_refresh_gateway_error(&error)).into_response();
 
     assert_eq!(
         response.status(),

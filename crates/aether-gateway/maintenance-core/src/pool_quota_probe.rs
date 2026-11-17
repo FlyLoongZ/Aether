@@ -8,6 +8,7 @@
 //! they spawn outlives the request and owns an `AppState`.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::future::Future;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use aether_admin_api::AdminAppState;
@@ -39,6 +40,7 @@ use futures_util::{stream, StreamExt};
 use serde_json::Value;
 use tracing::{debug, info, warn};
 
+use crate::env::{env_u64, env_usize};
 use crate::host::MaintenanceHost;
 use crate::pool_score_rebuild::ensure_provider_key_pool_scores_for_keys;
 
@@ -72,7 +74,7 @@ impl PoolQuotaProbeMode {
 }
 
 pub struct PoolQuotaProbeRunSummary {
-    // Counted on every run, but only the worker's own summary log reads it.
+    // Counted on every run; retained for summary consumers.
     #[allow(dead_code)]
     pub providers_checked: usize,
     pub providers_probed: usize,
@@ -128,20 +130,6 @@ impl PoolQuotaProbeWorkerConfig {
             global_concurrency,
         }
     }
-}
-
-fn env_u64(name: &str, default_value: u64) -> u64 {
-    std::env::var(name)
-        .ok()
-        .and_then(|value| value.trim().parse::<u64>().ok())
-        .unwrap_or(default_value)
-}
-
-fn env_usize(name: &str, default_value: usize) -> usize {
-    std::env::var(name)
-        .ok()
-        .and_then(|value| value.trim().parse::<usize>().ok())
-        .unwrap_or(default_value)
 }
 
 fn now_unix_secs() -> u64 {
@@ -1632,4 +1620,76 @@ pub async fn perform_pool_quota_probe_once_for_provider_with_mode<
         failed: provider_summary.failed,
         auto_removed: provider_summary.auto_removed,
     })
+}
+
+/// The request-triggered burst loop: keep probing while another instance keeps
+/// publishing the pending signal, then re-check after releasing the lock so a
+/// publish that raced with the release is not lost.
+pub async fn run_pool_quota_probe_replenish_with<Probe, ProbeFuture, Release, ReleaseFuture>(
+    runtime: &RuntimeState,
+    provider_id: &str,
+    mut probe: Probe,
+    mut release: Release,
+) where
+    Probe: FnMut() -> ProbeFuture,
+    ProbeFuture: Future<Output = Result<PoolQuotaProbeRunSummary, ContractError>>,
+    Release: FnMut(RuntimeLockLease) -> ReleaseFuture,
+    ReleaseFuture: Future<Output = ()>,
+{
+    mark_probe_burst_pending(runtime, provider_id).await;
+    loop {
+        let Some(lease) = acquire_pool_quota_probe_burst_trigger_lock(runtime, provider_id).await
+        else {
+            return;
+        };
+        let recheck_after_release = loop {
+            let pending = match runtime.kv_take(&probe_burst_pending_key(provider_id)).await {
+                Ok(pending) => pending.is_some(),
+                Err(_) => break false,
+            };
+            if !pending {
+                break true;
+            }
+
+            match probe().await {
+                Ok(summary) => {
+                    if summary.providers_busy > 0 {
+                        mark_probe_burst_pending(runtime, provider_id).await;
+                        tokio::time::sleep(Duration::from_millis(250)).await;
+                        continue;
+                    }
+                }
+                Err(err) => {
+                    warn!(
+                        provider_id,
+                        error = ?err,
+                        "gateway pool quota probe request-triggered replenish failed"
+                    );
+                }
+            }
+
+            match runtime
+                .kv_exists(&probe_burst_pending_key(provider_id))
+                .await
+            {
+                Ok(true) => {}
+                Ok(false) => break true,
+                Err(_) => break false,
+            }
+        };
+
+        release(lease).await;
+        // A different instance may publish after the final pending check and fail
+        // to acquire our old lease. Recheck after release, then acquire a fresh token
+        // before consuming that signal. Read failures terminate instead of spinning.
+        if !recheck_after_release
+            || !runtime
+                .kv_exists(&probe_burst_pending_key(provider_id))
+                .await
+                .unwrap_or(false)
+        {
+            return;
+        }
+        tokio::task::yield_now().await;
+    }
 }

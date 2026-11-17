@@ -1,0 +1,19 @@
+[package]
+name = "aether-catalog-proxy"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Provider-catalog proxy credential encoding: parse, merge, scrub and seal the proxy fields stored on providers, endpoints and keys"
+publish = false
+
+[dependencies]
+aether-admin-values.workspace = true
+aether-contracts.workspace = true
+aether-crypto.workspace = true
+aether-system-config.workspace = true
+http.workspace = true
+percent-encoding.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+url.workspace = true

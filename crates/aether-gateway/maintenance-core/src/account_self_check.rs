@@ -10,6 +10,7 @@
 use std::collections::BTreeMap;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use crate::env::{env_u64, env_usize};
 use crate::host::MaintenanceHost;
 use aether_admin_api::AdminAppState;
 use aether_admin_provider::host::ProviderHost;
@@ -144,20 +145,6 @@ impl AccountSelfCheckOutcome {
             Self::Failed { category, .. } => category,
         }
     }
-}
-
-fn env_u64(name: &str, default_value: u64) -> u64 {
-    std::env::var(name)
-        .ok()
-        .and_then(|value| value.trim().parse::<u64>().ok())
-        .unwrap_or(default_value)
-}
-
-fn env_usize(name: &str, default_value: usize) -> usize {
-    std::env::var(name)
-        .ok()
-        .and_then(|value| value.trim().parse::<usize>().ok())
-        .unwrap_or(default_value)
 }
 
 fn now_unix_secs() -> u64 {

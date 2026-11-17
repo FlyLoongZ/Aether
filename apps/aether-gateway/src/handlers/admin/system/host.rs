@@ -1,23 +1,15 @@
-//! `impl SystemHost for AppState`: the single place that says "this process is the
-//! system host", plus the two family tests that need a real `AppState`.
+//! `impl SystemHost for AppState`: the single place that says this process is the
+//! system host, plus the two family tests that need a real `AppState`.
 //!
-//! # Why every method's body is one `map_err`
-//!
-//! The crate returns [`ContractError`]; the app returns its own `GatewayError`.
 //! [`GatewayError::into_contract_error`] is the only conversion that preserves
-//! `Client { status }`, so each delegation narrows the error there and nowhere
-//! else. Reach for `AppState::x(self, …)` rather than `self.x(…)` on purpose: the
-//! fully-qualified form keeps each delegation one readable line and stops a future
-//! inherent method from being mistaken for the trait's.
+//! `Client { status }`, so each delegation narrows the error there and nowhere else. The
+//! fully-qualified `AppState::x(self, …)` form stops a future inherent method from being
+//! mistaken for the trait's.
 //!
-//! # The three places `cfg!(test)` appears
-//!
-//! `self_update_supported`, `current_self_update_blocker` and the two GitHub
-//! fetchers answered a *test* build differently inside the family (release build:
-//! true; no network). Inside `aether-admin-system` that `cfg` means the *crate's*
-//! test build, which the app's tests never enable, so the answers moved here where
-//! `cfg!(test)` still means what it used to. Two app tests assert on the network
-//! answer verbatim (`"测试环境未请求 GitHub Releases"`).
+//! `self_update_supported`, `current_self_update_blocker` and the two GitHub fetchers
+//! answered a *test* build differently inside the family. Inside `aether-admin-system`
+//! that `cfg` means the crate's test build, which the app's tests never enable, so the
+//! answers moved here. Two app tests assert that answer verbatim.
 
 use std::future::Future;
 use std::sync::Arc;
@@ -625,20 +617,6 @@ impl SystemHost for AppState {
 
     fn local_instance_id(&self) -> &str {
         AppState::local_instance_id(self)
-    }
-}
-
-/// The purge names, mapped to the maintenance subsystem's own kinds.
-impl From<SystemPurgeTaskKind> for crate::maintenance::AdminCleanupTaskKind {
-    fn from(kind: SystemPurgeTaskKind) -> Self {
-        match kind {
-            SystemPurgeTaskKind::Config => Self::Config,
-            SystemPurgeTaskKind::Users => Self::Users,
-            SystemPurgeTaskKind::RequestBodies => Self::RequestBodies,
-            SystemPurgeTaskKind::Usage => Self::Usage,
-            SystemPurgeTaskKind::AuditLogs => Self::AuditLogs,
-            SystemPurgeTaskKind::Stats => Self::Stats,
-        }
     }
 }
 

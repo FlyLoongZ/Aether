@@ -18,6 +18,7 @@ use aether_contracts::ContractError;
 use aether_provider_pool::config::admin_provider_pool_config;
 use aether_provider_pool::config::AdminProviderPoolConfig;
 
+use crate::env::{env_u64, env_usize};
 use crate::host::MaintenanceHost;
 
 const POOL_SCORE_REBUILD_PROVIDER_CURSOR_KEY: &str = "ap:pool_score_rebuild:provider_cursor";
@@ -46,6 +47,32 @@ impl PoolScoreRebuildRunSummary {
 pub struct PoolScoreRebuildWorkerConfig {
     pub interval: Duration,
     pub max_upserts_per_tick: usize,
+}
+
+const DEFAULT_INTERVAL_SECONDS: u64 = 300;
+const MIN_INTERVAL_SECONDS: u64 = 30;
+const DEFAULT_MAX_UPSERTS_PER_TICK: usize = 20_000;
+
+impl PoolScoreRebuildWorkerConfig {
+    /// Read the knobs from the environment, clamping them the way the worker
+    /// assumes: a zero interval would spin and a zero batch would never make
+    /// progress.
+    pub fn from_env() -> Self {
+        let interval_seconds = env_u64(
+            "POOL_SCORE_REBUILD_INTERVAL_SECONDS",
+            DEFAULT_INTERVAL_SECONDS,
+        )
+        .max(MIN_INTERVAL_SECONDS);
+        let max_upserts_per_tick = env_usize(
+            "POOL_SCORE_REBUILD_MAX_UPSERTS_PER_TICK",
+            DEFAULT_MAX_UPSERTS_PER_TICK,
+        )
+        .max(1);
+        Self {
+            interval: Duration::from_secs(interval_seconds),
+            max_upserts_per_tick,
+        }
+    }
 }
 
 fn now_unix_secs() -> u64 {
