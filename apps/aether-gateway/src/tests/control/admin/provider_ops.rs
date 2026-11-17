@@ -24,11 +24,11 @@ use super::super::{
     issue_test_admin_access_token, sample_endpoint, sample_provider, sample_proxy_node,
     start_server, wait_until, AppState,
 };
-use crate::data::{GatewayDataConfig, GatewayDataState};
 use crate::handlers::shared::{
     open_provider_ops_credential, provider_ops_credential_binding_from_config,
 };
 use crate::tests::DEV_FERNET_KEY;
+use aether_gateway_data::{GatewayDataConfig, GatewayDataState};
 
 fn open_stored_provider_ops_credential(
     provider: &aether_data_contracts::repository::provider_catalog::StoredProviderCatalogProvider,

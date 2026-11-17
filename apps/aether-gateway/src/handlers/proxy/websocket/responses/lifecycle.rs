@@ -14,9 +14,9 @@ use super::state::BoundResponsesConnection;
 use super::turn::{
     begin_unowned_responses_websocket_turn, ResponsesProviderAttempt, ResponsesWebSocketTurnOutcome,
 };
-use crate::handlers::proxy::websocket::transport::send_responses_websocket_error;
 use crate::plan_usage_policy::PlanUsagePolicySnapshot;
 use crate::{AppState, GatewayError};
+use aether_gateway_upstream_transport::websocket_transport::send_responses_websocket_error;
 use aether_gateway_ws_protocol::session::{
     CLOSE_INTERNAL_ERROR, CLOSE_POLICY_VIOLATION, CLOSE_TRY_AGAIN, WEBSOCKET_LOG_TRANSPORT,
 };

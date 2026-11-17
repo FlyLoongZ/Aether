@@ -337,8 +337,8 @@ pub(crate) fn encrypt_catalog_secret_with_fallbacks(
 
 #[cfg(test)]
 mod host_adapter_tests {
-    use crate::data::GatewayDataState;
     use crate::AppState;
+    use aether_gateway_data::GatewayDataState;
     use serde_json::json;
     use std::sync::Arc;
 

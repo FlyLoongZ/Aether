@@ -1,15 +1,15 @@
 //! The lookup every global-model write path starts with, and the price range the
 //! list/detail/catalogue payloads all render.
 //!
-//! Ported from `handlers/admin/model/global/helpers.rs`. The lookup returns
-//! `Err(String)` because its message ("GlobalModel x 不存在") is the route's `404`
-//! detail, not a transport failure — the crate's `Err(String)` convention.
+//! The lookup returns `Err(String)` because its message ("GlobalModel x 不存在")
+//! is the route's `404` detail, not a transport failure — the crate's `Err(String)`
+//! convention.
 
-use crate::payloads::{
+use aether_admin_observability::host::data_layer_error;
+use aether_admin_values::provider::models::{
     admin_provider_model_effective_input_price, admin_provider_model_effective_output_price,
     model_tiered_pricing_first_tier_value,
 };
-use aether_admin_observability::host::data_layer_error;
 use aether_data_contracts::repository::global_models::{
     StoredAdminGlobalModel, StoredAdminProviderModel,
 };

@@ -638,8 +638,8 @@ mod tests {
         catalog_proxy_secret_is_v2, open_catalog_proxy_secret_v2, seal_catalog_proxy_secret_v2,
         CatalogProxyScope, ENDPOINT_PROXY_PASSWORD_PURPOSE, PROVIDER_PROXY_PASSWORD_PURPOSE,
     };
-    use crate::data::GatewayDataState;
     use crate::{AppState, GatewayError};
+    use aether_gateway_data::GatewayDataState;
     use aether_system_config::seal_runtime_secret_payload;
 
     fn sample_provider(id: &str, proxy: Option<Value>) -> StoredProviderCatalogProvider {

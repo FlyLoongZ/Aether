@@ -32,8 +32,8 @@ use super::super::{
     build_router_with_state, hash_api_key, hash_management_token, issue_test_admin_access_token,
     sample_management_token, start_server, AppState,
 };
-use crate::data::GatewayDataState;
 use crate::tests::DEV_FERNET_KEY;
+use aether_gateway_data::GatewayDataState;
 
 fn sample_admin_user(user_id: &str) -> StoredUserAuthRecord {
     sample_admin_user_with_role(user_id, "user", "alice@example.com", "alice")
@@ -99,9 +99,9 @@ fn sample_admin_export_user_with(
 fn sample_admin_session(
     user_id: &str,
     session_id: &str,
-) -> crate::data::state::StoredUserSessionRecord {
+) -> aether_gateway_data::state::StoredUserSessionRecord {
     let now = Utc::now();
-    crate::data::state::StoredUserSessionRecord::new(
+    aether_gateway_data::state::StoredUserSessionRecord::new(
         session_id.to_string(),
         user_id.to_string(),
         format!("device-{session_id}"),
@@ -1701,9 +1701,9 @@ async fn gateway_handles_admin_user_session_routes_locally_with_trusted_admin_pr
     let gateway = build_router_with_state(
         AppState::new()
             .expect("gateway should build")
-            .with_data_state_for_tests(crate::data::GatewayDataState::with_user_reader_for_tests(
-                user_repository,
-            ))
+            .with_data_state_for_tests(
+                aether_gateway_data::GatewayDataState::with_user_reader_for_tests(user_repository),
+            )
             .with_auth_sessions_for_tests([older.clone(), newer.clone(), revoked, expired]),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
@@ -1791,7 +1791,7 @@ async fn gateway_handles_admin_user_api_key_routes_locally_with_trusted_admin_pr
         AppState::new()
             .expect("gateway should build")
             .with_data_state_for_tests(
-                crate::data::GatewayDataState::with_auth_api_key_repository_for_tests(
+                aether_gateway_data::GatewayDataState::with_auth_api_key_repository_for_tests(
                     auth_repository,
                 )
                 .with_user_reader(user_repository),
@@ -2181,8 +2181,10 @@ async fn gateway_returns_conflict_for_admin_create_user_api_key_when_writer_unav
         AppState::new()
             .expect("gateway should build")
             .with_data_state_for_tests(
-                crate::data::GatewayDataState::with_auth_api_key_reader_for_tests(auth_repository)
-                    .with_user_reader(user_repository),
+                aether_gateway_data::GatewayDataState::with_auth_api_key_reader_for_tests(
+                    auth_repository,
+                )
+                .with_user_reader(user_repository),
             ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
@@ -2223,10 +2225,11 @@ async fn gateway_returns_conflict_for_admin_create_user_when_writer_unavailable(
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let mut state = AppState::new().expect("gateway should build");
-    state =
-        state.with_data_state_for_tests(crate::data::GatewayDataState::with_user_reader_for_tests(
-            Arc::new(InMemoryUserReadRepository::seed_auth_users(Vec::new()).read_only()),
-        ));
+    state = state.with_data_state_for_tests(
+        aether_gateway_data::GatewayDataState::with_user_reader_for_tests(Arc::new(
+            InMemoryUserReadRepository::seed_auth_users(Vec::new()).read_only(),
+        )),
+    );
     state.auth_user_store = None;
     state.auth_wallet_store = None;
     let gateway = build_router_with_state(state);
@@ -2303,7 +2306,9 @@ async fn gateway_returns_conflict_for_admin_lock_user_api_key_when_writer_unavai
         AppState::new()
             .expect("gateway should build")
             .with_data_state_for_tests(
-                crate::data::GatewayDataState::with_auth_api_key_reader_for_tests(auth_repository),
+                aether_gateway_data::GatewayDataState::with_auth_api_key_reader_for_tests(
+                    auth_repository,
+                ),
             ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
@@ -2426,9 +2431,9 @@ async fn gateway_returns_conflict_for_admin_update_user_when_writer_unavailable(
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let mut state = AppState::new()
         .expect("gateway should build")
-        .with_data_state_for_tests(crate::data::GatewayDataState::with_user_reader_for_tests(
-            user_repository,
-        ));
+        .with_data_state_for_tests(
+            aether_gateway_data::GatewayDataState::with_user_reader_for_tests(user_repository),
+        );
     state.auth_user_store = None;
     state.auth_wallet_store = None;
     let gateway = build_router_with_state(state);
@@ -2500,7 +2505,9 @@ async fn gateway_returns_conflict_for_admin_update_user_api_key_when_writer_unav
         AppState::new()
             .expect("gateway should build")
             .with_data_state_for_tests(
-                crate::data::GatewayDataState::with_auth_api_key_reader_for_tests(auth_repository),
+                aether_gateway_data::GatewayDataState::with_auth_api_key_reader_for_tests(
+                    auth_repository,
+                ),
             ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
@@ -2573,7 +2580,9 @@ async fn gateway_returns_conflict_for_admin_delete_user_api_key_when_writer_unav
         AppState::new()
             .expect("gateway should build")
             .with_data_state_for_tests(
-                crate::data::GatewayDataState::with_auth_api_key_reader_for_tests(auth_repository),
+                aether_gateway_data::GatewayDataState::with_auth_api_key_reader_for_tests(
+                    auth_repository,
+                ),
             ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
@@ -2658,7 +2667,7 @@ async fn gateway_lists_admin_user_api_keys_locally_with_trusted_admin_principal(
         AppState::new()
             .expect("gateway should build")
             .with_data_state_for_tests(
-                crate::data::GatewayDataState::with_user_reader_for_tests(user_repository)
+                aether_gateway_data::GatewayDataState::with_user_reader_for_tests(user_repository)
                     .with_auth_api_key_reader(auth_repository),
             ),
     );
@@ -2722,9 +2731,9 @@ async fn gateway_revokes_admin_user_session_locally_with_trusted_admin_principal
     let gateway = build_router_with_state(
         AppState::new()
             .expect("gateway should build")
-            .with_data_state_for_tests(crate::data::GatewayDataState::with_user_reader_for_tests(
-                user_repository,
-            ))
+            .with_data_state_for_tests(
+                aether_gateway_data::GatewayDataState::with_user_reader_for_tests(user_repository),
+            )
             .with_auth_session_for_tests(sample_admin_session("user-1", "session-1")),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
@@ -2774,9 +2783,9 @@ async fn gateway_revokes_all_admin_user_sessions_locally_with_trusted_admin_prin
     let gateway = build_router_with_state(
         AppState::new()
             .expect("gateway should build")
-            .with_data_state_for_tests(crate::data::GatewayDataState::with_user_reader_for_tests(
-                user_repository,
-            ))
+            .with_data_state_for_tests(
+                aether_gateway_data::GatewayDataState::with_user_reader_for_tests(user_repository),
+            )
             .with_auth_sessions_for_tests(sessions),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
@@ -2848,7 +2857,9 @@ async fn gateway_reveals_admin_user_full_key_locally_with_trusted_admin_principa
         AppState::new()
             .expect("gateway should build")
             .with_data_state_for_tests(
-                crate::data::GatewayDataState::with_auth_api_key_reader_for_tests(auth_repository),
+                aether_gateway_data::GatewayDataState::with_auth_api_key_reader_for_tests(
+                    auth_repository,
+                ),
             ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;

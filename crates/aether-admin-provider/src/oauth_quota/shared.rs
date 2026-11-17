@@ -26,10 +26,9 @@ use tracing::warn;
 // The two pure OAuth-context readings
 // ---------------------------------------------------------------------------
 //
-// Both were `AppState` methods in `handlers/admin/request/provider/transport.rs`
-// and `state/oauth.rs`. Neither touches the host: one matches an enum the host
-// already hands over, the other walks the transport's decrypted `auth_config`.
-// So they are functions here, and the app's copies keep their call sites.
+// Both read a transport the host already handed over: one matches an enum it
+// carries, the other walks its decrypted `auth_config`. Neither touches the host,
+// so they are functions here rather than host methods.
 
 /// The bearer header this transport would send, if it has one.
 ///
@@ -91,13 +90,12 @@ pub fn antigravity_identity_headers(
 
 /// Whether `current` is still the same credential context `initial` was.
 ///
-/// Copied from `apps/aether-gateway/src/state/oauth.rs`, which keeps its own copy
-/// for the request path's reload loop. It is pure — five field comparisons and
-/// the Agent Identity task-rotation rule — so the quota probe's credential
-/// stabilization can decide "the credential moved under me, start over" without
-/// borrowing the host. Same argument as the other copies in this family: it
-/// belongs next to `GatewayProviderTransportSnapshot`, and until it moves both
-/// copies carry this note.
+/// It is pure — five field comparisons plus the Agent Identity task-rotation rule — so the quota
+/// probe's credential stabilization can decide "the credential moved under me, start over" without
+/// borrowing the host. The Agent Identity half is
+/// [`aether_gateway_handler_support::oauth_local_refresh::local_oauth_transport_context_allows_reload`],
+/// which the app's own OAuth reload loop calls as well; this function is the wrapper that adds the
+/// five identity comparisons.
 pub fn provider_transport_context_allows_credential_rotation(
     initial: &AdminGatewayProviderTransportSnapshot,
     current: &AdminGatewayProviderTransportSnapshot,
@@ -107,28 +105,9 @@ pub fn provider_transport_context_allows_credential_rotation(
         && initial.key.id == current.key.id
         && initial.key.auth_type == current.key.auth_type
         && initial.provider.provider_type == current.provider.provider_type
-        && local_oauth_transport_context_allows_reload(initial, current)
-}
-
-/// The Agent Identity half of the rule above.
-///
-/// An Agent Identity transport may rotate its task, but only into another Agent
-/// Identity transport; a plain OAuth transport may not become one mid-request
-/// (and vice versa), because the two carry different credentials.
-fn local_oauth_transport_context_allows_reload(
-    initial: &AdminGatewayProviderTransportSnapshot,
-    current: &AdminGatewayProviderTransportSnapshot,
-) -> bool {
-    let initial_is_agent = aether_provider_transport::is_codex_agent_identity_transport(initial);
-    let current_is_agent = aether_provider_transport::is_codex_agent_identity_transport(current);
-    if initial_is_agent || current_is_agent {
-        return initial_is_agent
-            && current_is_agent
-            && aether_provider_transport::codex_agent_identity_transport_allows_task_rotation_from(
-                initial, current,
-            );
-    }
-    true
+        && aether_gateway_handler_support::oauth_local_refresh::local_oauth_transport_context_allows_reload(
+            initial, current,
+        )
 }
 
 /// The instant form of the caller's injected `now`.

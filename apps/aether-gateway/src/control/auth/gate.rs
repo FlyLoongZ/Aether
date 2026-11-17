@@ -5,8 +5,8 @@ use std::collections::BTreeMap;
 use super::super::GatewayControlDecision;
 use super::credentials::{contains_string, extract_requested_model};
 use super::GatewayControlAuthContext;
-use crate::stage_metrics::observe_gateway_stage_ms;
 use crate::{AppState, GatewayError};
+use aether_runtime_state::stage_metrics::observe_gateway_stage_ms;
 
 const DAILY_QUOTA_EPSILON_USD: f64 = 0.000_000_01;
 const AUTH_PRICING_VALIDATION_CACHE_TTL: std::time::Duration = std::time::Duration::from_secs(5);
@@ -92,7 +92,7 @@ async fn request_model_resolves_to_allowed_model(
             Some(cached) => cached.clone(),
             None => {
                 let reserved_global_model_name =
-                    crate::data::candidate_selection::resolve_reserved_global_model_name(
+                    aether_gateway_data::candidate_selection::resolve_reserved_global_model_name(
                         state.data.as_ref(),
                         &rows,
                         routing_model,

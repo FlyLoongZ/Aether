@@ -41,5 +41,5 @@ pub mod summary;
 pub mod write;
 
 pub use self::crud::routes::maybe_build_local_admin_providers_response;
-pub use self::host::{AdminProviderDeleteTask, ProviderHost};
+pub use self::host::ProviderHost;
 pub use self::models::maybe_build_local_admin_provider_models_response;

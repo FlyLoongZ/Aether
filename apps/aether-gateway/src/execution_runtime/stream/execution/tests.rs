@@ -75,10 +75,10 @@ use super::{
     OPENAI_CHAT_STREAM_PLAN_KIND, OPENAI_RESPONSES_STREAM_PLAN_KIND,
     POST_STOP_MAX_EMPTY_CHUNKS_PER_POLL, PROVIDER_STREAM_ERROR_INSPECTION_MAX_BYTES,
 };
-use crate::stage_metrics::RequestStageTrace;
 use crate::AppState;
 use aether_crypto::encrypt_python_fernet_plaintext;
 use aether_gateway_control::GatewayControlDecision;
+use aether_runtime_state::stage_metrics::RequestStageTrace;
 
 fn provider_catalog_for_plan(
     plan: &ExecutionPlan,
@@ -2721,7 +2721,7 @@ impl RequestCandidateWriteRepository for BlockingStreamingRequestCandidateReposi
 }
 
 fn stage_metric_count(stage: &str) -> u64 {
-    crate::stage_metrics::gateway_stage_metric_samples()
+    aether_runtime_state::stage_metrics::gateway_stage_metric_samples()
         .into_iter()
         .find(|sample| {
             sample.name == "gateway_stage_latency_count"

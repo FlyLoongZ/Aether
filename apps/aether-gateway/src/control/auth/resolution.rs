@@ -28,10 +28,10 @@ use super::credentials::{
 use super::gate::GatewayLocalAuthRejection;
 use super::principal::derive_principal_candidate;
 use super::types::{GatewayCredentialCarrier, GatewayPrincipalCandidate};
-use crate::cache::{is_negative_auth_context, AUTH_CONTEXT_CACHE_TTL};
 use crate::local_auth_token::{
     decode_local_auth_token, local_auth_token_identity_matches_user, LocalAuthTokenType,
 };
+use aether_gateway_cache::{is_negative_auth_context, AUTH_CONTEXT_CACHE_TTL};
 
 const AUTH_CONTEXT_CACHE_REFRESH_INTERVAL: Duration = Duration::from_secs(10);
 const AUTH_CONTEXT_NEGATIVE_CACHE_TTL: Duration = Duration::from_secs(10);
@@ -858,7 +858,7 @@ async fn resolve_antigravity_bearer_bridge_auth_context(
 
 async fn build_data_backed_auth_context(
     state: &AppState,
-    snapshot: crate::data::auth::GatewayAuthApiKeySnapshot,
+    snapshot: aether_gateway_data::auth::GatewayAuthApiKeySnapshot,
     auth_endpoint_signature: &str,
     header_access_allowed: Option<bool>,
     balance_remaining: Option<f64>,
@@ -948,7 +948,7 @@ async fn build_data_backed_auth_context(
 
 async fn auth_snapshot_allows_requested_provider(
     state: &AppState,
-    snapshot: &crate::data::auth::GatewayAuthApiKeySnapshot,
+    snapshot: &aether_gateway_data::auth::GatewayAuthApiKeySnapshot,
     auth_endpoint_signature: &str,
 ) -> bool {
     let Some(allowed_providers) = snapshot.effective_allowed_providers() else {

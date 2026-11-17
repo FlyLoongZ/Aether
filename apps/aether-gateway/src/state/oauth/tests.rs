@@ -21,8 +21,8 @@ use super::{
     local_oauth_refresh_gateway_error, AgentIdentityAuthConfigFence, AppState,
     CodexRuntimeOAuthObservation,
 };
-use crate::data::GatewayDataState;
 use crate::state::PROVIDER_TRANSPORT_SNAPSHOT_CACHE_TTL;
+use aether_gateway_data::GatewayDataState;
 
 #[test]
 fn oauth_refresh_diagnostic_preserves_failure_reason_and_redacts_credentials() {
@@ -48,7 +48,7 @@ fn oauth_refresh_diagnostic_preserves_failure_reason_and_redacts_credentials() {
             "proxy-secret",
         ),
     ] {
-        let error = crate::provider_transport::LocalOAuthRefreshError::TransportMessage {
+        let error = aether_provider_transport::LocalOAuthRefreshError::TransportMessage {
             provider_type: "codex",
             message: message.to_string(),
         };
@@ -62,7 +62,7 @@ fn oauth_refresh_diagnostic_preserves_failure_reason_and_redacts_credentials() {
 
 #[test]
 fn oauth_refresh_diagnostic_keeps_http_status_without_provider_body() {
-    let error = crate::provider_transport::LocalOAuthRefreshError::HttpStatus {
+    let error = aether_provider_transport::LocalOAuthRefreshError::HttpStatus {
         provider_type: "codex",
         status_code: 503,
         body_excerpt: "unstructured-provider-secret".to_string(),
@@ -82,7 +82,7 @@ async fn oauth_refresh_diagnostic_is_hidden_from_client_response() {
     use axum::body::to_bytes;
     use axum::response::IntoResponse;
 
-    let error = crate::provider_transport::LocalOAuthRefreshError::TransportMessage {
+    let error = aether_provider_transport::LocalOAuthRefreshError::TransportMessage {
         provider_type: "codex",
         message: "connection refused".to_string(),
     };
@@ -837,8 +837,8 @@ fn local_refresh_failure_is_appended_to_access_token_expired_marker() {
 
 #[test]
 fn vertex_service_account_refresh_entry_stays_memory_only() {
-    let transport = crate::provider_transport::GatewayProviderTransportSnapshot {
-        provider: crate::provider_transport::snapshot::GatewayProviderTransportProvider {
+    let transport = aether_provider_transport::GatewayProviderTransportSnapshot {
+        provider: aether_provider_transport::snapshot::GatewayProviderTransportProvider {
             id: "provider-1".to_string(),
             name: "Vertex".to_string(),
             provider_type: "vertex_ai".to_string(),
@@ -853,7 +853,7 @@ fn vertex_service_account_refresh_entry_stays_memory_only() {
             stream_first_byte_timeout_secs: None,
             config: None,
         },
-        endpoint: crate::provider_transport::snapshot::GatewayProviderTransportEndpoint {
+        endpoint: aether_provider_transport::snapshot::GatewayProviderTransportEndpoint {
             id: "endpoint-1".to_string(),
             provider_id: "provider-1".to_string(),
             api_format: "gemini:generate_content".to_string(),
@@ -869,7 +869,7 @@ fn vertex_service_account_refresh_entry_stays_memory_only() {
             format_acceptance_config: None,
             proxy: None,
         },
-        key: crate::provider_transport::snapshot::GatewayProviderTransportKey {
+        key: aether_provider_transport::snapshot::GatewayProviderTransportKey {
             id: "key-1".to_string(),
             provider_id: "provider-1".to_string(),
             name: "Gemini".to_string(),
@@ -890,7 +890,7 @@ fn vertex_service_account_refresh_entry_stays_memory_only() {
             decrypted_auth_config: Some("{\"project_id\":\"demo\"}".to_string()),
         },
     };
-    let entry = crate::provider_transport::CachedOAuthEntry {
+    let entry = aether_provider_transport::CachedOAuthEntry {
         provider_type: "vertex_ai".to_string(),
         auth_header_name: "authorization".to_string(),
         auth_header_value: "Bearer access-token".to_string(),
@@ -917,7 +917,7 @@ async fn memory_only_vertex_refresh_rejects_replaced_credential_generation() {
         .await
         .expect("Vertex fence should load")
         .expect("Vertex fence should match");
-    let entry = crate::provider_transport::CachedOAuthEntry {
+    let entry = aether_provider_transport::CachedOAuthEntry {
         provider_type: "vertex_ai".to_string(),
         auth_header_name: "authorization".to_string(),
         auth_header_value: "Bearer memory-only-token".to_string(),
@@ -956,14 +956,14 @@ async fn memory_only_vertex_refresh_rejects_replaced_credential_generation() {
 
 #[test]
 fn failed_refresh_persistence_discards_provisional_auth_and_cache_entry() {
-    let mut resolution = Some(crate::provider_transport::LocalOAuthResolution {
+    let mut resolution = Some(aether_provider_transport::LocalOAuthResolution {
         auth: Some(
-            crate::provider_transport::LocalResolvedOAuthRequestAuth::Header {
+            aether_provider_transport::LocalResolvedOAuthRequestAuth::Header {
                 name: "authorization".to_string(),
                 value: "AgentAssertion provisional".to_string(),
             },
         ),
-        refreshed_entry: Some(crate::provider_transport::CachedOAuthEntry {
+        refreshed_entry: Some(aether_provider_transport::CachedOAuthEntry {
             provider_type: "codex_agent_identity".to_string(),
             auth_header_name: "authorization".to_string(),
             auth_header_value: "AgentAssertion provisional".to_string(),
@@ -1012,7 +1012,7 @@ async fn antigravity_refresh_entry_persists_tokens_and_expiry() {
         .expect("credential fence should load")
         .expect("credential fence should match");
     let expires_at = 4_102_555_900;
-    let refreshed_entry = crate::provider_transport::CachedOAuthEntry {
+    let refreshed_entry = aether_provider_transport::CachedOAuthEntry {
         provider_type: "antigravity".to_string(),
         auth_header_name: "authorization".to_string(),
         auth_header_value: "Bearer fresh-access-token".to_string(),
@@ -1143,7 +1143,7 @@ async fn stale_bearer_refresh_cannot_overwrite_agent_replacement() {
     replaced.expires_at = None;
     replace_key_credential_for_test(repository.as_ref(), replaced, "codex").await;
 
-    let refreshed_entry = crate::provider_transport::CachedOAuthEntry {
+    let refreshed_entry = aether_provider_transport::CachedOAuthEntry {
         provider_type: "codex".to_string(),
         auth_header_name: "authorization".to_string(),
         auth_header_value: "Bearer access-refreshed-old".to_string(),

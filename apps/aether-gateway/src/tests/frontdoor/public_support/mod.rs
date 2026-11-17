@@ -7,7 +7,6 @@ use super::{
     InMemoryRequestCandidateRepository, RequestCandidateStatus, StoredAnnouncement,
     StoredPublicGlobalModel,
 };
-use crate::data::GatewayDataState;
 use crate::tests::support::build_test_auth_token;
 use crate::tests::{
     any, build_router, build_router_with_state, json, start_server, to_bytes, AppState, Arc, Body,
@@ -45,6 +44,7 @@ use aether_data_memory::management_tokens::InMemoryManagementTokenRepository;
 use aether_data_memory::usage::InMemoryUsageReadRepository;
 use aether_data_memory::users::InMemoryUserReadRepository;
 use aether_data_memory::wallet::InMemoryWalletRepository;
+use aether_gateway_data::GatewayDataState;
 use axum::response::IntoResponse;
 use chrono::{TimeZone, Utc};
 
@@ -249,13 +249,13 @@ fn sample_auth_session(
     client_device_id: &str,
     refresh_token: &str,
     now: chrono::DateTime<chrono::Utc>,
-) -> crate::data::state::StoredUserSessionRecord {
-    crate::data::state::StoredUserSessionRecord::new(
+) -> aether_gateway_data::state::StoredUserSessionRecord {
+    aether_gateway_data::state::StoredUserSessionRecord::new(
         session_id.to_string(),
         user_id.to_string(),
         client_device_id.to_string(),
         None,
-        crate::data::state::StoredUserSessionRecord::hash_refresh_token(refresh_token),
+        aether_gateway_data::state::StoredUserSessionRecord::hash_refresh_token(refresh_token),
         None,
         None,
         Some(now),
@@ -304,7 +304,7 @@ fn sample_usage_auth_snapshot(
 async fn start_auth_gateway_with_state(
     user: StoredUserAuthRecord,
     wallet: StoredWalletSnapshot,
-    sessions: impl IntoIterator<Item = crate::data::state::StoredUserSessionRecord>,
+    sessions: impl IntoIterator<Item = aether_gateway_data::state::StoredUserSessionRecord>,
 ) -> (
     String,
     Arc<Mutex<usize>>,
@@ -330,7 +330,7 @@ async fn start_auth_gateway_with_state(
     let state = AppState::new()
         .expect("gateway should build")
         .with_data_state_for_tests(
-            crate::data::GatewayDataState::with_user_and_wallet_for_tests(
+            aether_gateway_data::GatewayDataState::with_user_and_wallet_for_tests(
                 user_repository,
                 wallet_repository,
             ),
@@ -344,7 +344,7 @@ async fn start_auth_gateway_with_state(
 async fn start_auth_gateway_with_usage_state<T>(
     user: StoredUserAuthRecord,
     wallet: StoredWalletSnapshot,
-    sessions: impl IntoIterator<Item = crate::data::state::StoredUserSessionRecord>,
+    sessions: impl IntoIterator<Item = aether_gateway_data::state::StoredUserSessionRecord>,
     usage_repository: Arc<T>,
 ) -> (
     String,
@@ -374,7 +374,7 @@ where
     let state = AppState::new()
         .expect("gateway should build")
         .with_data_state_for_tests(
-            crate::data::GatewayDataState::with_user_wallet_and_usage_for_tests(
+            aether_gateway_data::GatewayDataState::with_user_wallet_and_usage_for_tests(
                 user_repository,
                 wallet_repository,
                 usage_repository,
@@ -389,7 +389,7 @@ where
 async fn start_auth_dashboard_gateway_with_state<TUsage, TCatalog>(
     user: StoredUserAuthRecord,
     wallet: StoredWalletSnapshot,
-    sessions: impl IntoIterator<Item = crate::data::state::StoredUserSessionRecord>,
+    sessions: impl IntoIterator<Item = aether_gateway_data::state::StoredUserSessionRecord>,
     usage_repository: Arc<TUsage>,
     provider_catalog_repository: Arc<TCatalog>,
 ) -> (
@@ -418,7 +418,7 @@ where
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let user_repository = Arc::new(InMemoryUserReadRepository::seed_auth_users(vec![user]));
     let wallet_repository = Arc::new(InMemoryWalletRepository::seed(vec![wallet]));
-    let data_state = crate::data::GatewayDataState::with_user_wallet_and_usage_for_tests(
+    let data_state = aether_gateway_data::GatewayDataState::with_user_wallet_and_usage_for_tests(
         user_repository,
         wallet_repository,
         usage_repository,
@@ -436,8 +436,8 @@ where
 async fn start_auth_gateway_with_preferences_state(
     user: StoredUserAuthRecord,
     wallet: StoredWalletSnapshot,
-    sessions: impl IntoIterator<Item = crate::data::state::StoredUserSessionRecord>,
-    preferences: impl IntoIterator<Item = crate::data::state::StoredUserPreferenceRecord>,
+    sessions: impl IntoIterator<Item = aether_gateway_data::state::StoredUserSessionRecord>,
+    preferences: impl IntoIterator<Item = aether_gateway_data::state::StoredUserPreferenceRecord>,
 ) -> (
     String,
     Arc<Mutex<usize>>,
@@ -463,7 +463,7 @@ async fn start_auth_gateway_with_preferences_state(
     let state = AppState::new()
         .expect("gateway should build")
         .with_data_state_for_tests(
-            crate::data::GatewayDataState::with_user_and_wallet_for_tests(
+            aether_gateway_data::GatewayDataState::with_user_and_wallet_for_tests(
                 user_repository,
                 wallet_repository,
             )
@@ -543,7 +543,7 @@ fn sample_user_usage_audit(
 async fn start_auth_announcement_gateway_with_state<T>(
     user: StoredUserAuthRecord,
     wallet: StoredWalletSnapshot,
-    sessions: impl IntoIterator<Item = crate::data::state::StoredUserSessionRecord>,
+    sessions: impl IntoIterator<Item = aether_gateway_data::state::StoredUserSessionRecord>,
     announcement_repository: Arc<T>,
 ) -> (
     String,
@@ -575,7 +575,7 @@ where
     let state = AppState::new()
         .expect("gateway should build")
         .with_data_state_for_tests(
-            crate::data::GatewayDataState::with_announcement_user_and_wallet_for_tests(
+            aether_gateway_data::GatewayDataState::with_announcement_user_and_wallet_for_tests(
                 announcement_repository,
                 user_repository,
                 wallet_repository,
@@ -663,8 +663,8 @@ async fn start_turnstile_siteverify_server_with_delay(
     (format!("{url}/turnstile/siteverify"), requests, handle)
 }
 
-fn turnstile_enabled_data_state() -> crate::data::GatewayDataState {
-    crate::data::GatewayDataState::disabled().with_system_config_values_for_tests(vec![
+fn turnstile_enabled_data_state() -> aether_gateway_data::GatewayDataState {
+    aether_gateway_data::GatewayDataState::disabled().with_system_config_values_for_tests(vec![
         ("enable_registration".to_string(), json!(true)),
         ("require_email_verification".to_string(), json!(true)),
         ("smtp_host".to_string(), json!("smtp.example.com")),

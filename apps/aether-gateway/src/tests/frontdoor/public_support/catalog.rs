@@ -21,12 +21,11 @@ async fn gateway_handles_public_catalog_site_info_without_proxying_upstream() {
         AppState::new()
             .expect("gateway should build")
             .with_data_state_for_tests(
-                crate::data::GatewayDataState::disabled().with_system_config_values_for_tests(
-                    vec![
+                aether_gateway_data::GatewayDataState::disabled()
+                    .with_system_config_values_for_tests(vec![
                         ("site_name".to_string(), json!("Aether Local")),
                         ("site_subtitle".to_string(), json!("Rust Only")),
-                    ],
-                ),
+                    ]),
             ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
@@ -253,17 +252,18 @@ async fn gateway_handles_users_me_usage_search_with_model_and_api_key_keywords()
     )]));
     let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
         start_auth_gateway_with_builder(|| {
-            let data_state = crate::data::GatewayDataState::with_user_wallet_and_usage_for_tests(
-                Arc::new(InMemoryUserReadRepository::seed_auth_users(vec![
-                    user.clone()
-                ])),
-                Arc::new(InMemoryWalletRepository::seed(vec![sample_auth_wallet(
-                    "user-auth-1",
-                    now,
-                )])),
-                Arc::clone(&usage_repository),
-            )
-            .with_auth_api_key_reader(auth_repository);
+            let data_state =
+                aether_gateway_data::GatewayDataState::with_user_wallet_and_usage_for_tests(
+                    Arc::new(InMemoryUserReadRepository::seed_auth_users(vec![
+                        user.clone()
+                    ])),
+                    Arc::new(InMemoryWalletRepository::seed(vec![sample_auth_wallet(
+                        "user-auth-1",
+                        now,
+                    )])),
+                    Arc::clone(&usage_repository),
+                )
+                .with_auth_api_key_reader(auth_repository);
             AppState::new()
                 .expect("gateway should build")
                 .with_data_state_for_tests(data_state)
@@ -393,11 +393,12 @@ async fn gateway_handles_users_me_providers_locally_without_proxying_upstream() 
 
     let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
         start_auth_gateway_with_builder(|| {
-            let data_state = crate::data::GatewayDataState::with_global_model_reader_for_tests(
-                global_model_repository,
-            )
-            .with_provider_catalog_reader(provider_catalog_repository)
-            .with_user_reader(user_repository);
+            let data_state =
+                aether_gateway_data::GatewayDataState::with_global_model_reader_for_tests(
+                    global_model_repository,
+                )
+                .with_provider_catalog_reader(provider_catalog_repository)
+                .with_user_reader(user_repository);
             AppState::new()
                 .expect("gateway should build")
                 .with_data_state_for_tests(data_state)
@@ -480,11 +481,12 @@ async fn gateway_handles_users_me_available_models_locally_without_proxying_upst
     let user_repository = Arc::new(InMemoryUserReadRepository::seed_auth_users(vec![user]));
     let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
         start_auth_gateway_with_builder(|| {
-            let data_state = crate::data::GatewayDataState::with_global_model_reader_for_tests(
-                global_model_repository,
-            )
-            .with_provider_catalog_reader(provider_catalog_repository)
-            .with_user_reader(user_repository);
+            let data_state =
+                aether_gateway_data::GatewayDataState::with_global_model_reader_for_tests(
+                    global_model_repository,
+                )
+                .with_provider_catalog_reader(provider_catalog_repository)
+                .with_user_reader(user_repository);
             AppState::new()
                 .expect("gateway should build")
                 .with_data_state_for_tests(data_state)
@@ -581,9 +583,10 @@ async fn gateway_refreshes_users_me_available_models_after_group_assignment() {
         .await
         .expect("group should create")
         .expect("group should exist");
-    let data_state =
-        crate::data::GatewayDataState::with_global_model_reader_for_tests(global_model_repository)
-            .with_user_reader(Arc::clone(&user_repository));
+    let data_state = aether_gateway_data::GatewayDataState::with_global_model_reader_for_tests(
+        global_model_repository,
+    )
+    .with_user_reader(Arc::clone(&user_repository));
     let state = AppState::new()
         .expect("gateway should build")
         .with_data_state_for_tests(data_state)
@@ -692,10 +695,11 @@ async fn gateway_returns_no_users_me_available_models_when_group_denies_all_mode
 
     let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
         start_auth_gateway_with_builder(|| {
-            let data_state = crate::data::GatewayDataState::with_global_model_reader_for_tests(
-                global_model_repository,
-            )
-            .with_user_reader(Arc::clone(&user_repository));
+            let data_state =
+                aether_gateway_data::GatewayDataState::with_global_model_reader_for_tests(
+                    global_model_repository,
+                )
+                .with_user_reader(Arc::clone(&user_repository));
             AppState::new()
                 .expect("gateway should build")
                 .with_data_state_for_tests(data_state)
@@ -784,10 +788,11 @@ async fn gateway_returns_service_unavailable_for_users_me_available_models_witho
         .expect("group membership should create");
     let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
         start_auth_gateway_with_builder(|| {
-            let data_state = crate::data::GatewayDataState::with_global_model_reader_for_tests(
-                global_model_repository,
-            )
-            .with_user_reader(user_repository);
+            let data_state =
+                aether_gateway_data::GatewayDataState::with_global_model_reader_for_tests(
+                    global_model_repository,
+                )
+                .with_user_reader(user_repository);
             AppState::new()
                 .expect("gateway should build")
                 .with_data_state_for_tests(data_state)
@@ -846,7 +851,7 @@ async fn gateway_handles_users_me_model_capabilities_get_locally_without_proxyin
     let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
         start_auth_gateway_with_builder(|| {
             let data_state =
-                crate::data::GatewayDataState::with_user_reader_for_tests(user_repository);
+                aether_gateway_data::GatewayDataState::with_user_reader_for_tests(user_repository);
             AppState::new()
                 .expect("gateway should build")
                 .with_data_state_for_tests(data_state)
@@ -909,7 +914,7 @@ async fn gateway_updates_users_me_model_capabilities_locally_without_proxying_up
     let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
         start_auth_gateway_with_builder(|| {
             let data_state =
-                crate::data::GatewayDataState::with_user_reader_for_tests(user_repository);
+                aether_gateway_data::GatewayDataState::with_user_reader_for_tests(user_repository);
             AppState::new()
                 .expect("gateway should build")
                 .with_data_state_for_tests(data_state)
@@ -989,7 +994,7 @@ async fn gateway_returns_service_unavailable_for_users_me_model_capabilities_upd
     let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
         start_auth_gateway_with_builder(|| {
             let data_state =
-                crate::data::GatewayDataState::with_user_reader_for_tests(user_repository);
+                aether_gateway_data::GatewayDataState::with_user_reader_for_tests(user_repository);
             AppState::new()
                 .expect("gateway should build")
                 .with_data_state_for_tests(data_state)

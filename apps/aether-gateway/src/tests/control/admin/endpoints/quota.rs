@@ -22,8 +22,8 @@ use super::super::super::{
     sample_admin_global_model, sample_bound_auth_config, sample_bound_key, sample_endpoint,
     sample_key, sample_proxy_node, start_server,
 };
-use crate::data::GatewayDataState;
 use crate::tests::DEV_FERNET_KEY;
+use aether_gateway_data::GatewayDataState;
 
 fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
     chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
@@ -439,9 +439,9 @@ async fn gateway_codex_quota_refresh_persists_after_automatic_oauth_token_refres
     let (token_url, token_handle) = start_server(token_server).await;
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let oauth_refresh =
-        crate::provider_transport::LocalOAuthRefreshCoordinator::with_adapters_for_tests(vec![
+        aether_provider_transport::LocalOAuthRefreshCoordinator::with_adapters_for_tests(vec![
             Arc::new(
-                crate::provider_transport::oauth_refresh::GenericOAuthRefreshAdapter::default()
+                aether_provider_transport::oauth_refresh::GenericOAuthRefreshAdapter::default()
                     .with_token_url_for_tests("codex", format!("{token_url}/oauth/token")),
             ),
         ]);
@@ -1639,12 +1639,12 @@ async fn gateway_auto_removes_kiro_quota_refresh_after_terminal_oauth_refresh_fa
     let (token_url, token_handle) = start_server(token_server).await;
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let oauth_refresh =
-        crate::provider_transport::LocalOAuthRefreshCoordinator::with_adapters_for_tests(vec![
+        aether_provider_transport::LocalOAuthRefreshCoordinator::with_adapters_for_tests(vec![
             Arc::new(
-                crate::provider_transport::kiro::KiroOAuthRefreshAdapter::default()
+                aether_provider_transport::kiro::KiroOAuthRefreshAdapter::default()
                     .with_refresh_base_urls(Some(token_url), None),
             )
-                as Arc<dyn crate::provider_transport::oauth_refresh::LocalOAuthRefreshAdapter>,
+                as Arc<dyn aether_provider_transport::oauth_refresh::LocalOAuthRefreshAdapter>,
         ]);
     let gateway = build_router_with_state(
         build_state_with_execution_runtime_override(execution_runtime_url.clone())

@@ -39,6 +39,7 @@ use crate::formats::shared::stream_core::common::{
     unsupported_stream_event_message, CanonicalContentPart, CanonicalStreamEvent,
     CanonicalStreamFrame, CanonicalUsage,
 };
+use crate::formats::shared::visible_output::gemini_generate_content_body_has_visible_output;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct StandardCrossFormatSyncProduct {
@@ -1129,7 +1130,10 @@ fn is_stream_event_object(value: &Value) -> bool {
         })
 }
 
-fn is_error_like_sync_body(value: &Value) -> bool {
+/// 错误响应的判定，兼看顶层错误与流式捕获信封里逐帧到来的错误事件。
+///
+/// 聚合前后的判定必须一致，故对外公开而不让调用方各自实现。
+pub fn is_error_like_sync_body(value: &Value) -> bool {
     let Some(object) = value.as_object() else {
         return false;
     };
@@ -1156,10 +1160,6 @@ fn is_error_like_sync_body(value: &Value) -> bool {
                     })
                 })
             })
-}
-
-fn gemini_generate_content_body_has_visible_output(value: &Value) -> bool {
-    crate::formats::gemini::generate_content::response::from_raw(value).is_some()
 }
 
 fn api_format_is_gemini_generate_content(api_format: &str) -> bool {

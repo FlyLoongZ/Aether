@@ -32,7 +32,6 @@ pub mod url;
 pub mod vertex;
 pub mod xai;
 
-pub use aether_oauth as oauth;
 pub use agent_identity::{
     codex_agent_identity_auth_config_has_task_id,
     codex_agent_identity_authorization_matches_transport,

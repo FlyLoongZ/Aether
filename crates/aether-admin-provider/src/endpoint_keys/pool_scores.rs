@@ -1,14 +1,14 @@
 //! Seed the pool-score rows for the keys a route just wrote.
 //!
-//! The body is a local copy of the app's `ensure_provider_key_pool_scores_for_keys`.
-//! It loops over `state.data()`, checks the two pool-score ports, skips keys that
-//! already have a row and upserts the rest, so it is a crate function, not a host
-//! method. Unlike the app's copy, the endpoint list is not a parameter, and failures
-//! are [`ContractError`] rather than `GatewayError`.
+//! The crate's one copy of this loop: the endpoint-key create and update routes call it, and so
+//! does `request::tasks`'s batch update. It loops over `state.data()`, checks the two pool-score
+//! ports, skips keys that already have a row and upserts the rest, so it is a crate function, not a
+//! host method. The endpoint list is not a parameter, and failures are [`ContractError`] rather
+//! than the app's `GatewayError`.
 //!
 //! A key with no score row cannot be scheduled until the next maintenance pass, so a
 //! freshly created or re-credentialed key would sit idle for up to a full interval.
-//! Both call sites log a failure at debug level and still answer, because the key
+//! Every call site logs a failure at debug level and still answers, because the key
 //! exists and works and the rebuild worker will catch up.
 
 use crate::host::ProviderHost;

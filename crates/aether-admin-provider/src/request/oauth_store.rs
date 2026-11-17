@@ -1,13 +1,19 @@
-//! The three ephemeral OAuth stores' keys, purposes and TTLs, copied from the app.
+//! The three ephemeral OAuth stores' keys, purposes and TTLs.
 //!
-//! A body that seals a payload has to derive the same key and the same secret purpose the reader
-//! derives, so the crate needs its own copy of the two storage keys, the batch-task key, the two
-//! `_secret_purpose` functions, the two TTL constants and the batch task status payload.
+//! This file is the only production owner of them: the admin provider OAuth routes live here, and
+//! the app derives no key and no secret purpose outside `#[cfg(test)]` code. A body that seals a
+//! payload has to derive the same key and the same secret purpose the reader derives, so the two
+//! storage keys, the batch-task key, the two `_secret_purpose` functions, the two TTL constants
+//! and the batch task status payload all live here.
 //!
 //! The three prefixes and the two `sha256:` derivations are wire format: a divergence would not
-//! fail to compile, it would silently miss every record the other copy wrote. The app's own unit
-//! tests are the tripwire, since they write through its copy and these routes read through this
-//! one.
+//! fail to compile, it would silently miss every record the writer put in KV.
+//!
+//! `apps/aether-gateway/src/provider_oauth.rs` is a `#[cfg(test)]` differential oracle, not a
+//! second production copy: it keeps its own derivations and record structs so the gateway's tests
+//! can write a KV record — or seal a payload — the way the app side spells it, and then read it
+//! back through this crate's decoders. Those tests are the tripwire for the wire format above,
+//! because they are the only place the two derivations are compared.
 //!
 //! The status payload clamps `progress_percent` to `0..=100` and drops non-object `error_samples`.
 

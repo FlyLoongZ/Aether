@@ -26,8 +26,9 @@ use serde_json::json;
 use super::super::balance_cache::clear_admin_provider_ops_balance_cache;
 use super::super::config::build_admin_provider_ops_saved_config_value;
 use super::super::support::AdminProviderOpsSaveConfigRequest;
-use super::{bad_request_detail_response, parse_json_object_payload};
+use super::parse_json_object_payload;
 use crate::host::ProviderHost;
+use crate::shared::support::build_admin_provider_bad_request_response;
 
 const ADMIN_PROVIDER_OPS_CONFIG_SAVE_RETRIES: usize = 8;
 
@@ -61,7 +62,7 @@ pub(super) async fn handle_admin_provider_ops_save_config<H: ProviderHost + ?Siz
         .await
         {
             Ok(snapshot) => snapshot,
-            Err(detail) => return Ok(Some(bad_request_detail_response(&detail))),
+            Err(detail) => return Ok(Some(build_admin_provider_bad_request_response(detail))),
         };
         let mut provider_config = snapshot
             .provider

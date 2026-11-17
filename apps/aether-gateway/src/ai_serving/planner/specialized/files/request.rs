@@ -2,17 +2,17 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use crate::ai_serving::planner::spec_metadata::local_gemini_files_spec_metadata;
-use crate::ai_serving::transport::{
-    build_gemini_files_headers, build_gemini_files_request_body, build_gemini_files_upstream_url,
-    gemini_files_transport_unsupported_reason, resolve_gemini_files_auth, GeminiFilesHeadersInput,
-    GeminiFilesRequestBodyError,
-};
 use crate::ai_serving::GEMINI_FILES_UPLOAD_PLAN_KIND;
 use crate::ai_serving::{
     CandidateFailureDiagnostic, GatewayProviderTransportSnapshot, GEMINI_FILES_DELETE_PLAN_KIND,
     GEMINI_FILES_DOWNLOAD_PLAN_KIND, GEMINI_FILES_GET_PLAN_KIND,
 };
 use crate::AppState;
+use aether_provider_transport::{
+    build_gemini_files_headers, build_gemini_files_request_body, build_gemini_files_upstream_url,
+    gemini_files_transport_unsupported_reason, resolve_gemini_files_auth, GeminiFilesHeadersInput,
+    GeminiFilesRequestBodyError,
+};
 
 use super::support::{
     mark_skipped_local_gemini_files_candidate,

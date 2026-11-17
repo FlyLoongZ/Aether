@@ -16,7 +16,7 @@ use super::super::super::{
     build_router_with_state, sample_admin_global_model, sample_admin_provider_model,
     sample_provider, start_server, AppState,
 };
-use crate::data::GatewayDataState;
+use aether_gateway_data::GatewayDataState;
 
 #[tokio::test]
 async fn gateway_handles_admin_provider_models_locally_with_trusted_admin_principal() {

@@ -41,12 +41,12 @@ use crate::orchestration::{
     resolve_local_transport_failover_analysis_for_attempt, LocalFailoverDecision,
     LocalFailoverPolicy,
 };
-use crate::privacy::RedactionExecutionCandidateId;
 use crate::request_candidate_runtime::{
     record_local_request_candidate_status, RequestCandidateRuntimeWriter,
 };
-use crate::stage_metrics::observe_gateway_stage_ms;
 use crate::{AppState, GatewayError};
+use aether_privacy::RedactionExecutionCandidateId;
+use aether_runtime_state::stage_metrics::observe_gateway_stage_ms;
 
 const DEFAULT_STREAM_FIRST_BYTE_WATCHDOG_TIMEOUT_MS: u64 = 30_000;
 const UPSTREAM_TARGET_GATE_NAME: &str = "gateway_upstream_target";
@@ -1427,7 +1427,9 @@ where
 
 fn prewarm_direct_reqwest_candidate_client(plan: &aether_contracts::ExecutionPlan) {
     let started_at = std::time::Instant::now();
-    crate::execution_runtime::transport::prewarm_direct_reqwest_client_cache_for_plan(plan);
+    aether_gateway_upstream_transport::transport::prewarm_direct_reqwest_client_cache_for_plan(
+        plan,
+    );
     observe_gateway_stage_ms(
         "direct_reqwest_client_prewarm",
         started_at.elapsed().as_millis() as u64,

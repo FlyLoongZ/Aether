@@ -22,7 +22,7 @@ use super::super::{
     sample_admin_provider_model, sample_bound_auth_config, sample_bound_key, sample_endpoint,
     sample_provider, start_server, AppState,
 };
-use crate::data::GatewayDataState;
+use aether_gateway_data::GatewayDataState;
 
 // Child modules reach these through `use super::*`.
 pub(super) use crate::tests::support::{encode_kiro_event_frame, encode_kiro_exception_frame};

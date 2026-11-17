@@ -173,7 +173,7 @@ async fn write_deferred_usage_event(
         .or(response_status_code)
         .unwrap_or(http::StatusCode::INTERNAL_SERVER_ERROR.as_u16());
     let mut data = build_usage_event_data_seed(&context.plan, context.report_context.as_ref());
-    data.request_metadata = crate::usage::reporting::failure::with_analytics_failure(
+    data.request_metadata = aether_usage_runtime::report_failure::with_analytics_failure(
         data.request_metadata.as_ref(),
         "upstream",
         "response",
@@ -825,8 +825,10 @@ fn runtime_miss_client_error_body(api_format: Option<&str>, message: &str) -> Va
 }
 
 fn runtime_miss_original_headers_json(headers: &HeaderMap) -> Value {
-    serde_json::to_value(crate::headers::collect_control_headers(headers))
-        .unwrap_or_else(|_| json!({}))
+    serde_json::to_value(aether_http::request_headers::collect_control_headers(
+        headers,
+    ))
+    .unwrap_or_else(|_| json!({}))
 }
 
 fn runtime_miss_original_request_body_json(
@@ -834,7 +836,7 @@ fn runtime_miss_original_request_body_json(
     body: Option<&Bytes>,
 ) -> Option<Value> {
     let body = body?;
-    if crate::headers::is_json_request(headers) {
+    if aether_http::request_headers::is_json_request(headers) {
         if body.is_empty() {
             return Some(json!({}));
         }
@@ -1083,7 +1085,7 @@ fn build_runtime_miss_candidate_endpoint_url(
         .filter(|value| !value.is_empty());
 
     path.and_then(|value| {
-        crate::provider_transport::url::build_passthrough_path_url(
+        aether_provider_transport::url::build_passthrough_path_url(
             &endpoint.base_url,
             value,
             query,
@@ -1097,10 +1099,7 @@ fn format_runtime_miss_candidate_summary(candidate: &RuntimeMissCandidateContext
     let mut parts = Vec::new();
     parts.push(format!("idx={}", candidate.candidate.candidate_index));
     parts.push(format!("retry={}", candidate.candidate.retry_index));
-    parts.push(format!(
-        "status={}",
-        request_candidate_status_label(candidate.candidate.status)
-    ));
+    parts.push(format!("status={}", candidate.candidate.status.label()));
     if let Some(provider_label) = format_name_with_id(
         candidate.provider_name.as_deref(),
         candidate.candidate.provider_id.as_deref(),
@@ -1167,19 +1166,6 @@ fn format_name_with_id(name: Option<&str>, id: Option<&str>) -> Option<String> {
         (Some(name), None) => Some(name.to_string()),
         (None, Some(id)) => Some(id.to_string()),
         (None, None) => None,
-    }
-}
-
-fn request_candidate_status_label(status: RequestCandidateStatus) -> &'static str {
-    match status {
-        RequestCandidateStatus::Available => "available",
-        RequestCandidateStatus::Unused => "unused",
-        RequestCandidateStatus::Pending => "pending",
-        RequestCandidateStatus::Streaming => "streaming",
-        RequestCandidateStatus::Success => "success",
-        RequestCandidateStatus::Failed => "failed",
-        RequestCandidateStatus::Cancelled => "cancelled",
-        RequestCandidateStatus::Skipped => "skipped",
     }
 }
 

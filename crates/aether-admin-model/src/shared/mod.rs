@@ -1,9 +1,9 @@
-//! The three pure vocabularies this family shares with the rest of the admin tree.
+//! The two pure vocabularies this family shares with the rest of the admin tree.
 //!
-//! `paths` and `payloads` came over verbatim from
-//! `handlers/admin/model/shared/`; `patch` is a copy, and its module doc says why.
+//! `paths` and `payloads` came over verbatim from `handlers/admin/model/shared/`. The
+//! PATCH-presence vocabulary they are written against is not defined here: it is
+//! [`aether_admin_provider::shared`]'s, imported rather than copied.
 
-pub(crate) mod patch;
 pub(crate) mod paths;
 pub(crate) mod payloads;
 

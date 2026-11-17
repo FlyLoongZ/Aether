@@ -319,7 +319,7 @@ async fn gateway_handles_admin_wallets_refund_requests_locally_with_trusted_admi
         AppState::new()
             .expect("gateway should build")
             .with_data_state_for_tests(
-                crate::data::GatewayDataState::with_user_and_wallet_for_tests(
+                aether_gateway_data::GatewayDataState::with_user_and_wallet_for_tests(
                     user_repository,
                     wallet_repository,
                 ),
@@ -499,7 +499,7 @@ async fn gateway_handles_admin_wallets_detail_locally_with_trusted_admin_princip
         AppState::new()
             .expect("gateway should build")
             .with_data_state_for_tests(
-                crate::data::GatewayDataState::with_user_and_wallet_for_tests(
+                aether_gateway_data::GatewayDataState::with_user_and_wallet_for_tests(
                     user_repository,
                     wallet_repository,
                 ),
@@ -598,7 +598,7 @@ async fn gateway_handles_admin_api_key_wallet_detail_locally_with_trusted_admin_
         AppState::new()
             .expect("gateway should build")
             .with_data_state_for_tests(
-                crate::data::GatewayDataState::with_auth_and_wallet_for_tests(
+                aether_gateway_data::GatewayDataState::with_auth_and_wallet_for_tests(
                     auth_repository,
                     wallet_repository,
                 ),
@@ -680,7 +680,7 @@ async fn gateway_handles_admin_wallets_transactions_locally_with_trusted_admin_p
         AppState::new()
             .expect("gateway should build")
             .with_data_state_for_tests(
-                crate::data::GatewayDataState::with_user_and_wallet_for_tests(
+                aether_gateway_data::GatewayDataState::with_user_and_wallet_for_tests(
                     user_repository,
                     wallet_repository,
                 ),
@@ -823,7 +823,7 @@ async fn gateway_handles_admin_wallets_refunds_locally_with_trusted_admin_princi
         AppState::new()
             .expect("gateway should build")
             .with_data_state_for_tests(
-                crate::data::GatewayDataState::with_user_and_wallet_for_tests(
+                aether_gateway_data::GatewayDataState::with_user_and_wallet_for_tests(
                     user_repository,
                     wallet_repository,
                 ),
@@ -955,7 +955,7 @@ async fn gateway_rejects_admin_api_key_wallet_refunds_locally_with_trusted_admin
         AppState::new()
             .expect("gateway should build")
             .with_data_state_for_tests(
-                crate::data::GatewayDataState::with_auth_and_wallet_for_tests(
+                aether_gateway_data::GatewayDataState::with_auth_and_wallet_for_tests(
                     auth_repository,
                     wallet_repository,
                 ),
@@ -1539,7 +1539,7 @@ async fn gateway_rejects_admin_api_key_wallet_process_refund_locally_with_truste
         AppState::new()
             .expect("gateway should build")
             .with_data_state_for_tests(
-                crate::data::GatewayDataState::with_auth_and_wallet_for_tests(
+                aether_gateway_data::GatewayDataState::with_auth_and_wallet_for_tests(
                     auth_repository,
                     Arc::new(InMemoryWalletRepository::seed(vec![
                         sample_wallet_snapshot(

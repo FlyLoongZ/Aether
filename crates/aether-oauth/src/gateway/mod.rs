@@ -24,6 +24,7 @@ pub mod ports;
 pub mod proxy;
 pub mod state_store;
 
+pub use aether_contracts::unavailable_proxy_snapshot;
 pub use endpoint::{
     build_pinned_identity_oauth_client, collect_identity_oauth_response_body,
     parse_identity_oauth_endpoint, resolve_identity_oauth_endpoint,
@@ -52,7 +53,6 @@ pub use identity_repo::{
 pub use ports::{ExecutionRuntimeHost, OAuthProxyResolver, OAuthStateKv, OAuthStateSecretSealer};
 pub use proxy::{
     resolve_identity_oauth_network_context, resolve_provider_oauth_operation_proxy_snapshot,
-    unavailable_proxy_snapshot,
 };
 pub use state_store::{
     consume_identity_oauth_state, decode_identity_oauth_state, identity_oauth_state_secret_purpose,

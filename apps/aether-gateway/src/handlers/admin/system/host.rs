@@ -321,7 +321,7 @@ impl SystemHost for AppState {
         created_by: Option<String>,
     ) -> impl Future<Output = Result<Value, (StatusCode, Value)>> + Send {
         async move {
-            match crate::backup::task::start_s3_backup_task(
+            match aether_gateway_backup::task::start_s3_backup_task(
                 self.clone(),
                 "manual",
                 created_by.as_deref(),
@@ -559,15 +559,16 @@ impl SystemHost for AppState {
 
     fn s3_backup_configured(&self) -> impl Future<Output = Result<bool, ContractError>> + Send {
         async move {
-            let Ok(mut values) = crate::backup::task::load_s3_backup_config_values(self).await
+            let Ok(mut values) =
+                aether_gateway_backup::task::load_s3_backup_config_values(self).await
             else {
                 return Ok(false);
             };
             values.insert(
-                crate::backup::S3_BACKUP_ENABLED_KEY.to_string(),
+                aether_gateway_backup::S3_BACKUP_ENABLED_KEY.to_string(),
                 serde_json::json!(true),
             );
-            Ok(crate::backup::config::S3BackupConfig::from_json_map(&values).is_ok())
+            Ok(aether_gateway_backup::config::S3BackupConfig::from_json_map(&values).is_ok())
         }
     }
 

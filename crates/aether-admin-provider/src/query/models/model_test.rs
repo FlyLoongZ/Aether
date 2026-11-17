@@ -45,9 +45,10 @@ use aether_ai_formats::api::{
     finalize_openai_provider_request_with_codex_model_capabilities_and_reasoning_replay_policy,
     is_openai_responses_family_format, model_directive_base_model, normalize_api_format_alias,
     normalize_openai_image_request_with_options, normalize_provider_private_response_value,
-    resolve_upstream_is_stream_for_provider, stream_body_contains_error_event,
-    OpenAiProviderRequestFinalization, ANTIGRAVITY_V1INTERNAL_ENVELOPE_NAME,
-    GEMINI_CHAT_SYNC_FINALIZE_REPORT_KIND, OPENAI_IMAGE_SYNC_FINALIZE_REPORT_KIND,
+    resolve_upstream_is_stream_for_provider, response_body_has_visible_output,
+    stream_body_contains_error_event, OpenAiProviderRequestFinalization,
+    ANTIGRAVITY_V1INTERNAL_ENVELOPE_NAME, GEMINI_CHAT_SYNC_FINALIZE_REPORT_KIND,
+    OPENAI_IMAGE_SYNC_FINALIZE_REPORT_KIND,
 };
 use aether_ai_formats::planner_pure::{
     codex_model_capabilities, openai_responses_reasoning_replay_policy,
@@ -1719,32 +1720,9 @@ fn provider_query_decode_execution_body(
         })
 }
 
-/// Decode a `body_base64` field, refusing anything over `decoded_limit`.
-///
-/// Copied from `execution_runtime::transport`, whose error type carries a classification this
-/// crate would have to name `aether-execution-runtime` to keep. Only the `Ok` arm is ever read.
+/// Decode a `body_base64` field, refusing anything over `decoded_limit`; only `Ok` is read.
 fn decode_base64_body_with_limit(body_base64: &str, decoded_limit: usize) -> Option<Vec<u8>> {
-    use base64::Engine as _;
-
-    if body_base64.len() > maximum_base64_len_for_decoded_limit(decoded_limit) {
-        return None;
-    }
-    let bytes = base64::engine::general_purpose::STANDARD
-        .decode(body_base64)
-        .ok()?;
-    (bytes.len() <= decoded_limit).then_some(bytes)
-}
-
-/// The encoded length that decodes to at most `decoded_limit` bytes.
-///
-/// Same expression as the execution runtime's: the encoded-length check keeps an attacker-controlled
-/// `body_base64` from allocating before the decoded length is known.
-fn maximum_base64_len_for_decoded_limit(decoded_limit: usize) -> usize {
-    decoded_limit
-        .checked_add(2)
-        .and_then(|value| value.checked_div(3))
-        .and_then(|value| value.checked_mul(4))
-        .unwrap_or(usize::MAX)
+    aether_http::scoped_body_limit::decode_base64_body_with_limit(body_base64, decoded_limit).ok()
 }
 
 fn provider_query_execution_json_body(result: &aether_contracts::ExecutionResult) -> Option<Value> {
@@ -1814,7 +1792,7 @@ fn provider_query_standard_execution_response_body(
     if result.status_code < 400
         && provider_query_normalize_api_format_alias(provider_api_format)
             == "gemini:generate_content"
-        && !crate::pure::gemini_generate_content_response_has_visible_output(&body)
+        && !response_body_has_visible_output(&body)
     {
         return None;
     }

@@ -1,4 +1,3 @@
-use crate::ai_serving::build_request_trace_proxy_value;
 use crate::ai_serving::planner::common::OPENAI_CHAT_STREAM_PLAN_KIND;
 use crate::ai_serving::planner::decision_input::apply_provider_request_routing_policy_to_decision;
 use crate::ai_serving::planner::report_context::{
@@ -10,14 +9,13 @@ use crate::ai_serving::planner::{
     build_ai_execution_decision_response, resolve_transport_request_encoding_policy,
     AiExecutionDecisionResponseParts,
 };
-use crate::ai_serving::transport::{
-    resolve_transport_execution_timeouts, resolve_transport_profile,
-};
-use crate::stage_metrics::observe_gateway_stage_ms;
 use crate::{
     append_execution_contract_fields_to_value, append_local_failover_policy_to_value,
     AiExecutionDecision, AppState, GatewayError,
 };
+use aether_provider_transport::build_request_trace_proxy_value;
+use aether_provider_transport::{resolve_transport_execution_timeouts, resolve_transport_profile};
+use aether_runtime_state::stage_metrics::observe_gateway_stage_ms;
 
 use super::request::{
     resolve_local_openai_chat_candidate_payload_parts, LocalOpenAiChatRequestPreparation,

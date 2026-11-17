@@ -841,14 +841,14 @@ async fn dynamic_sync_planning_error_releases_reserved_http_plan_cost() {
             updated_at: unix_secs_ts(now_unix_secs.saturating_sub(60)),
         },
     });
-    let data = crate::data::GatewayDataState::with_billing_reader_for_tests(billing)
+    let data = aether_gateway_data::GatewayDataState::with_billing_reader_for_tests(billing)
         .with_settlement_writer_for_tests(settlement.clone());
     let state = AppState::new()
         .expect("state should build")
         .with_data_state_for_tests(data)
-        .with_usage_runtime_for_tests(crate::usage::UsageRuntimeConfig {
+        .with_usage_runtime_for_tests(aether_usage_runtime::UsageRuntimeConfig {
             enabled: true,
-            ..crate::usage::UsageRuntimeConfig::default()
+            ..aether_usage_runtime::UsageRuntimeConfig::default()
         })
         .with_execution_runtime_sync_override_for_tests(|plan| {
             Ok(ExecutionResult {

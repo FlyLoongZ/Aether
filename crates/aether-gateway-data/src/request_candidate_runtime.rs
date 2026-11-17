@@ -268,19 +268,6 @@ fn find_model_capabilities<'a>(
     })
 }
 
-fn request_candidate_status_label(status: RequestCandidateStatus) -> &'static str {
-    match status {
-        RequestCandidateStatus::Available => "available",
-        RequestCandidateStatus::Unused => "unused",
-        RequestCandidateStatus::Pending => "pending",
-        RequestCandidateStatus::Streaming => "streaming",
-        RequestCandidateStatus::Success => "success",
-        RequestCandidateStatus::Failed => "failed",
-        RequestCandidateStatus::Cancelled => "cancelled",
-        RequestCandidateStatus::Skipped => "skipped",
-    }
-}
-
 pub fn snapshot_local_request_candidate_status(
     plan: &ExecutionPlan,
     report_context: Option<&Value>,
@@ -334,7 +321,7 @@ pub async fn persist_local_request_candidate_status_record(
             candidate_id = %candidate_id,
             candidate_index,
             retry_index,
-            status = request_candidate_status_label(status),
+            status = status.label(),
             source = "local_status",
             "gateway skipped request candidate status update due to persistence mode"
         );
@@ -350,7 +337,7 @@ pub async fn persist_local_request_candidate_status_record(
                 candidate_id = %candidate_id,
                 candidate_index,
                 retry_index,
-                status = request_candidate_status_label(status),
+                status = status.label(),
                 source = "local_status",
                 "gateway persisted request candidate status update"
             );
@@ -363,7 +350,7 @@ pub async fn persist_local_request_candidate_status_record(
                 candidate_id = %candidate_id,
                 candidate_index,
                 retry_index,
-                status = request_candidate_status_label(status),
+                status = status.label(),
                 source = "local_status",
                 "gateway skipped request candidate persistence because writer is unavailable"
             );
@@ -551,7 +538,7 @@ pub async fn record_report_request_candidate_status(
             candidate_id = %candidate_id,
             candidate_index,
             retry_index,
-            status = request_candidate_status_label(status),
+            status = status.label(),
             source = "report_status",
             "gateway skipped report-driven request candidate status update due to persistence mode"
         );
@@ -567,7 +554,7 @@ pub async fn record_report_request_candidate_status(
                 candidate_id = %candidate_id,
                 candidate_index,
                 retry_index,
-                status = request_candidate_status_label(status),
+                status = status.label(),
                 source = "report_status",
                 "gateway persisted report-driven request candidate status update"
             );
@@ -580,7 +567,7 @@ pub async fn record_report_request_candidate_status(
                 candidate_id = %candidate_id,
                 candidate_index,
                 retry_index,
-                status = request_candidate_status_label(status),
+                status = status.label(),
                 source = "report_status",
                 "gateway skipped request candidate persistence because writer is unavailable"
             );

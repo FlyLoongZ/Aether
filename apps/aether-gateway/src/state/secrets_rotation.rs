@@ -9,6 +9,7 @@
 use std::collections::BTreeMap;
 
 use aether_data_contracts::repository::auth::StoredAuthApiKeyExportRecord;
+use aether_notification::bark::BARK_PUSH_DEVICE_KEY_KEY as BARK_DEVICE_KEY_CONFIG_KEY;
 
 use super::AppState;
 use crate::secrets_gateway::{
@@ -65,7 +66,6 @@ impl SecretErrorText for aether_data::DataLayerError {
 }
 
 pub(crate) const SMTP_PASSWORD_CONFIG_KEY: &str = "smtp_password";
-pub(crate) const BARK_DEVICE_KEY_CONFIG_KEY: &str = "module.bark_push.device_key";
 
 /// What one rotation pass did, per storage target.
 #[derive(Debug, Default, Clone, serde::Serialize)]

@@ -1,8 +1,8 @@
 use super::PlannerAppState;
-pub(crate) use crate::ai_serving::transport::{
+use crate::GatewayError;
+pub(crate) use aether_provider_transport::{
     GatewayProviderTransportSnapshot, LocalResolvedOAuthRequestAuth,
 };
-use crate::GatewayError;
 use std::sync::Arc;
 
 impl<'a> PlannerAppState<'a> {

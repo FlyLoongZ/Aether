@@ -1,8 +1,6 @@
 use super::{provider_transport_snapshot_looks_refreshed, AppState, GatewayError};
-use crate::provider_transport::LocalOAuthHttpExecutor;
+use aether_provider_transport::LocalOAuthHttpExecutor;
 
-use super::super::provider_transport;
-use crate::provider_key_auth::provider_key_is_oauth_managed;
 use aether_admin_values::provider::quota as admin_provider_quota_pure;
 use aether_contracts::{
     ExecutionPlan, ExecutionTimeouts, RequestBody, EXECUTION_REQUEST_FOLLOW_REDIRECTS_HEADER,
@@ -25,6 +23,7 @@ use aether_gateway_handler_support::oauth_local_refresh::{
     sync_provider_key_oauth_status_snapshot, LOCAL_OAUTH_RESPONSE_BODY_LIMIT_BYTES,
     OAUTH_REFRESH_FAILED_PREFIX,
 };
+use aether_gateway_handler_support::provider_key_auth::provider_key_is_oauth_managed;
 use aether_runtime_state::RuntimeLockLease;
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use chrono::Utc;
@@ -37,21 +36,11 @@ const REMOTE_OAUTH_REFRESH_WAIT_TIMEOUT: Duration = Duration::from_secs(35);
 const REMOTE_OAUTH_REFRESH_POLL_INTERVAL: Duration = Duration::from_millis(100);
 const CODEX_OAUTH_INVALIDATION_CAS_MAX_ATTEMPTS: usize = 16;
 
-#[derive(Clone, PartialEq)]
-pub(crate) struct ProviderTransportCredentialFence {
-    pub(crate) encrypted_auth_config: String,
-    pub(crate) credential: ProviderCatalogKeyOAuthCredentialFence,
-}
-
-impl std::fmt::Debug for ProviderTransportCredentialFence {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("ProviderTransportCredentialFence")
-            .field("encrypted_auth_config", &"[REDACTED]")
-            .field("credential", &self.credential)
-            .finish()
-    }
-}
+/// 计划请求时的凭证身份：加密后的 auth_config 加上写入时必须仍然匹配的身份。
+///
+/// 类型本身在 `aether-admin-provider` 的 OAuth 配额侧，`Debug` 把密文换成 `[REDACTED]`；
+/// app 侧沿用旧名，因为调用点都在 transport 语境里。
+pub(crate) use aether_admin_provider::oauth_quota::ProviderOAuthCredentialFence as ProviderTransportCredentialFence;
 
 pub(crate) use aether_oauth::agent_identity_fence::{
     AgentIdentityAuthConfigFence, CodexRuntimeOAuthObservation,
@@ -62,15 +51,15 @@ struct GatewayLocalOAuthHttpExecutor<'a> {
 }
 
 #[async_trait::async_trait]
-impl<'a> provider_transport::LocalOAuthHttpExecutor for GatewayLocalOAuthHttpExecutor<'a> {
+impl<'a> aether_provider_transport::LocalOAuthHttpExecutor for GatewayLocalOAuthHttpExecutor<'a> {
     async fn execute(
         &self,
         provider_type: &'static str,
-        transport: &provider_transport::GatewayProviderTransportSnapshot,
-        request: &provider_transport::LocalOAuthHttpRequest,
+        transport: &aether_provider_transport::GatewayProviderTransportSnapshot,
+        request: &aether_provider_transport::LocalOAuthHttpRequest,
     ) -> Result<
-        provider_transport::LocalOAuthHttpResponse,
-        provider_transport::LocalOAuthRefreshError,
+        aether_provider_transport::LocalOAuthHttpResponse,
+        aether_provider_transport::LocalOAuthRefreshError,
     > {
         self.state
             .execute_local_oauth_http_request(provider_type, transport, request)
@@ -90,8 +79,10 @@ impl AppState {
         provider_id: &str,
         endpoint_id: &str,
         key_id: &str,
-    ) -> Result<Option<Arc<provider_transport::GatewayProviderTransportSnapshot>>, GatewayError>
-    {
+    ) -> Result<
+        Option<Arc<aether_provider_transport::GatewayProviderTransportSnapshot>>,
+        GatewayError,
+    > {
         let loaded = self
             .read_provider_transport_snapshot_uncached(provider_id, endpoint_id, key_id)
             .await?;
@@ -108,9 +99,9 @@ impl AppState {
         provider_id: &str,
         endpoint_id: &str,
         key_id: &str,
-    ) -> Result<Option<crate::provider_transport::GatewayProviderTransportSnapshot>, GatewayError>
+    ) -> Result<Option<aether_provider_transport::GatewayProviderTransportSnapshot>, GatewayError>
     {
-        crate::provider_transport::read_provider_transport_snapshot(
+        aether_provider_transport::read_provider_transport_snapshot(
             self,
             provider_id,
             endpoint_id,
@@ -122,8 +113,8 @@ impl AppState {
 
     async fn apply_global_format_conversion_override(
         &self,
-        mut snapshot: crate::provider_transport::GatewayProviderTransportSnapshot,
-    ) -> crate::provider_transport::GatewayProviderTransportSnapshot {
+        mut snapshot: aether_provider_transport::GatewayProviderTransportSnapshot,
+    ) -> aether_provider_transport::GatewayProviderTransportSnapshot {
         let global_config =
             Box::pin(self.read_system_config_json_value("enable_format_conversion"))
                 .await
@@ -216,7 +207,7 @@ impl AppState {
         Option<aether_data_contracts::repository::oauth_providers::StoredOAuthProviderConfig>,
         GatewayError,
     > {
-        let _mutation_guard = crate::oauth::lock_identity_oauth_mutation().await;
+        let _mutation_guard = aether_oauth::gateway::lock_identity_oauth_mutation().await;
         let ldap_exclusive = self.get_ldap_module_config().await?.is_some_and(|config| {
             config.is_enabled
                 && config.is_exclusive
@@ -385,7 +376,7 @@ impl AppState {
         endpoint_id: &str,
         key_id: &str,
     ) -> Result<
-        Option<Arc<crate::provider_transport::GatewayProviderTransportSnapshot>>,
+        Option<Arc<aether_provider_transport::GatewayProviderTransportSnapshot>>,
         GatewayError,
     > {
         let background_state = self.clone();
@@ -416,7 +407,7 @@ impl AppState {
         provider_id: &str,
         endpoint_id: &str,
         key_id: &str,
-    ) -> Result<Option<crate::provider_transport::GatewayProviderTransportSnapshot>, GatewayError>
+    ) -> Result<Option<aether_provider_transport::GatewayProviderTransportSnapshot>, GatewayError>
     {
         Ok(self
             .read_provider_transport_snapshot_arc(provider_id, endpoint_id, key_id)
@@ -485,8 +476,9 @@ impl AppState {
 
     pub(crate) async fn resolve_local_oauth_request_auth(
         &self,
-        transport: &provider_transport::GatewayProviderTransportSnapshot,
-    ) -> Result<Option<provider_transport::LocalResolvedOAuthRequestAuth>, GatewayError> {
+        transport: &aether_provider_transport::GatewayProviderTransportSnapshot,
+    ) -> Result<Option<aether_provider_transport::LocalResolvedOAuthRequestAuth>, GatewayError>
+    {
         let distributed_lock = self.runtime_state.as_ref();
         let lock_owner = format!("aether-gateway-{}", std::process::id());
         let initial_transport = transport.clone();
@@ -539,7 +531,7 @@ impl AppState {
                 .await
             {
                 Ok(resolution) => resolution,
-                Err(provider_transport::LocalOAuthRefreshError::HttpStatus {
+                Err(aether_provider_transport::LocalOAuthRefreshError::HttpStatus {
                     status_code,
                     body_excerpt,
                     ..
@@ -586,8 +578,8 @@ impl AppState {
                 .and_then(|resolution| resolution.refreshed_entry.as_ref())
                 .cloned()
             {
-                if provider_transport::is_codex_agent_identity_transport(&initial_transport)
-                    && !provider_transport::codex_agent_identity_entry_allows_task_rotation_from(
+                if aether_provider_transport::is_codex_agent_identity_transport(&initial_transport)
+                    && !aether_provider_transport::codex_agent_identity_entry_allows_task_rotation_from(
                         &initial_transport,
                         &refreshed_entry,
                     )
@@ -644,10 +636,10 @@ impl AppState {
 
     pub(crate) async fn force_local_oauth_refresh_entry(
         &self,
-        transport: &provider_transport::GatewayProviderTransportSnapshot,
+        transport: &aether_provider_transport::GatewayProviderTransportSnapshot,
     ) -> Result<
-        Option<provider_transport::CachedOAuthEntry>,
-        provider_transport::LocalOAuthRefreshError,
+        Option<aether_provider_transport::CachedOAuthEntry>,
+        aether_provider_transport::LocalOAuthRefreshError,
     > {
         let distributed_lock = self.runtime_state.as_ref();
         let lock_owner = format!("aether-gateway-admin-{}", std::process::id());
@@ -683,12 +675,12 @@ impl AppState {
             let expected_credential_fence = match self
                 .capture_provider_transport_credential_fence(&current_transport)
                 .await
-                .map_err(
-                    |err| provider_transport::LocalOAuthRefreshError::InvalidResponse {
+                .map_err(|err| {
+                    aether_provider_transport::LocalOAuthRefreshError::InvalidResponse {
                         provider_type: "gateway",
                         message: format!("{err:?}"),
-                    },
-                )? {
+                    }
+                })? {
                 Some(fence) => Some(fence),
                 None if current_transport.key.decrypted_auth_config.is_some() => {
                     let Some(reloaded) = self
@@ -699,7 +691,7 @@ impl AppState {
                         )
                         .await
                         .map_err(|err| {
-                            provider_transport::LocalOAuthRefreshError::InvalidResponse {
+                            aether_provider_transport::LocalOAuthRefreshError::InvalidResponse {
                                 provider_type: "gateway",
                                 message: format!("{err:?}"),
                             }
@@ -730,12 +722,12 @@ impl AppState {
                 let Some(reloaded_transport) = self
                     .wait_for_remote_oauth_refresh(&current_transport)
                     .await
-                    .map_err(
-                        |err| provider_transport::LocalOAuthRefreshError::InvalidResponse {
+                    .map_err(|err| {
+                        aether_provider_transport::LocalOAuthRefreshError::InvalidResponse {
                             provider_type: "gateway",
                             message: format!("{err:?}"),
-                        },
-                    )?
+                        }
+                    })?
                 else {
                     continue;
                 };
@@ -751,8 +743,8 @@ impl AppState {
                     .as_ref()
                     .and_then(|resolution| resolution.refreshed_entry.clone());
                 if reused_entry.as_ref().is_some_and(|entry| {
-                    provider_transport::is_codex_agent_identity_transport(&initial_transport)
-                        && !provider_transport::codex_agent_identity_entry_allows_task_rotation_from(
+                    aether_provider_transport::is_codex_agent_identity_transport(&initial_transport)
+                        && !aether_provider_transport::codex_agent_identity_entry_allows_task_rotation_from(
                             &initial_transport,
                             entry,
                         )
@@ -784,8 +776,8 @@ impl AppState {
                 .and_then(|resolution| resolution.refreshed_entry.as_ref())
                 .cloned()
             {
-                if provider_transport::is_codex_agent_identity_transport(&initial_transport)
-                    && !provider_transport::codex_agent_identity_entry_allows_task_rotation_from(
+                if aether_provider_transport::is_codex_agent_identity_transport(&initial_transport)
+                    && !aether_provider_transport::codex_agent_identity_entry_allows_task_rotation_from(
                         &initial_transport,
                         &refreshed_entry,
                     )
@@ -822,7 +814,7 @@ impl AppState {
                     )
                     .await;
                     return Err(
-                        provider_transport::LocalOAuthRefreshError::InvalidResponse {
+                        aether_provider_transport::LocalOAuthRefreshError::InvalidResponse {
                             provider_type: "gateway",
                             message: "local oauth refresh persistence failed".to_string(),
                         },
@@ -871,9 +863,9 @@ impl AppState {
 
     pub(crate) async fn capture_agent_identity_auth_config_fence(
         &self,
-        transport: &provider_transport::GatewayProviderTransportSnapshot,
+        transport: &aether_provider_transport::GatewayProviderTransportSnapshot,
     ) -> Result<AgentIdentityAuthConfigFence, GatewayError> {
-        if !provider_transport::is_codex_agent_identity_transport(transport) {
+        if !aether_provider_transport::is_codex_agent_identity_transport(transport) {
             return Ok(AgentIdentityAuthConfigFence::NotAgentIdentity);
         }
         match self
@@ -887,7 +879,7 @@ impl AppState {
 
     pub(crate) async fn capture_provider_transport_auth_config_fence(
         &self,
-        transport: &provider_transport::GatewayProviderTransportSnapshot,
+        transport: &aether_provider_transport::GatewayProviderTransportSnapshot,
     ) -> Result<Option<String>, GatewayError> {
         Ok(self
             .capture_provider_transport_credential_fence(transport)
@@ -897,7 +889,7 @@ impl AppState {
 
     pub(crate) async fn capture_provider_transport_credential_fence(
         &self,
-        transport: &provider_transport::GatewayProviderTransportSnapshot,
+        transport: &aether_provider_transport::GatewayProviderTransportSnapshot,
     ) -> Result<Option<ProviderTransportCredentialFence>, GatewayError> {
         let key_id = transport.key.id.trim();
         let stored = self
@@ -989,7 +981,7 @@ impl AppState {
 
     pub(crate) async fn mark_provider_transport_oauth_invalid_fenced(
         &self,
-        transport: &provider_transport::GatewayProviderTransportSnapshot,
+        transport: &aether_provider_transport::GatewayProviderTransportSnapshot,
         invalid_reason: &str,
         request_started_at_unix_ms: Option<u64>,
         request_order_id: Option<&str>,
@@ -1189,7 +1181,7 @@ impl AppState {
 
     pub(crate) async fn mark_provider_transport_oauth_success_fenced(
         &self,
-        transport: &provider_transport::GatewayProviderTransportSnapshot,
+        transport: &aether_provider_transport::GatewayProviderTransportSnapshot,
         request_started_at_unix_ms: Option<u64>,
         request_order_id: Option<&str>,
         observed_credential_generation: Option<&str>,
@@ -1202,7 +1194,7 @@ impl AppState {
                 .trim()
                 .eq_ignore_ascii_case("codex")
             || !transport.key.auth_type.trim().eq_ignore_ascii_case("oauth")
-            || provider_transport::is_codex_agent_identity_transport(transport)
+            || aether_provider_transport::is_codex_agent_identity_transport(transport)
         {
             return Ok(false);
         }
@@ -1374,8 +1366,8 @@ impl AppState {
 
     async fn persist_local_oauth_refresh_entry(
         &self,
-        transport: &provider_transport::GatewayProviderTransportSnapshot,
-        entry: &provider_transport::CachedOAuthEntry,
+        transport: &aether_provider_transport::GatewayProviderTransportSnapshot,
+        entry: &aether_provider_transport::CachedOAuthEntry,
         expected_credential_fence: Option<&ProviderTransportCredentialFence>,
     ) -> Result<(), GatewayError> {
         let key_id = transport.key.id.trim();
@@ -1411,13 +1403,13 @@ impl AppState {
             return Ok(());
         }
 
-        if provider_transport::is_codex_agent_identity_cached_entry(entry) {
+        if aether_provider_transport::is_codex_agent_identity_cached_entry(entry) {
             let metadata = entry.metadata.as_ref().ok_or_else(|| {
                 GatewayError::Internal(
                     "Agent Identity task registration produced no auth_config".to_string(),
                 )
             })?;
-            provider_transport::validate_codex_agent_identity_auth_config(metadata)
+            aether_provider_transport::validate_codex_agent_identity_auth_config(metadata)
                 .map_err(GatewayError::Internal)?;
             let auth_config = serde_json::to_string(metadata)
                 .map_err(|err| GatewayError::Internal(err.to_string()))?;
@@ -1434,7 +1426,7 @@ impl AppState {
                 )
             })?;
             let transport_fingerprint =
-                provider_transport::codex_agent_identity_transport_credential_fingerprint(
+                aether_provider_transport::codex_agent_identity_transport_credential_fingerprint(
                     transport,
                 )
                 .ok_or_else(|| {
@@ -1488,7 +1480,7 @@ impl AppState {
                     )
                 })?;
             let latest_fingerprint =
-                provider_transport::codex_agent_identity_credential_fingerprint(
+                aether_provider_transport::codex_agent_identity_credential_fingerprint(
                     &latest_auth_config,
                 )
                 .ok_or_else(|| {
@@ -1675,7 +1667,7 @@ impl AppState {
 
     pub(crate) async fn persist_local_oauth_refresh_failure_state_observed(
         &self,
-        transport: &provider_transport::GatewayProviderTransportSnapshot,
+        transport: &aether_provider_transport::GatewayProviderTransportSnapshot,
         status_code: u16,
         body_excerpt: &str,
         access_token_invalid_proven: bool,
@@ -1691,7 +1683,7 @@ impl AppState {
                 .trim()
                 .eq_ignore_ascii_case("codex")
             || !transport.key.auth_type.trim().eq_ignore_ascii_case("oauth")
-            || provider_transport::is_codex_agent_identity_transport(transport)
+            || aether_provider_transport::is_codex_agent_identity_transport(transport)
         {
             return Ok(false);
         }
@@ -1872,7 +1864,7 @@ impl AppState {
 
     pub(crate) async fn persist_local_oauth_refresh_failure_state(
         &self,
-        transport: &provider_transport::GatewayProviderTransportSnapshot,
+        transport: &aether_provider_transport::GatewayProviderTransportSnapshot,
         status_code: u16,
         body_excerpt: &str,
         access_token_invalid_proven: bool,
@@ -2064,15 +2056,15 @@ impl AppState {
     async fn execute_local_oauth_http_request(
         &self,
         provider_type: &'static str,
-        transport: &provider_transport::GatewayProviderTransportSnapshot,
-        request: &provider_transport::LocalOAuthHttpRequest,
+        transport: &aether_provider_transport::GatewayProviderTransportSnapshot,
+        request: &aether_provider_transport::LocalOAuthHttpRequest,
     ) -> Result<
-        provider_transport::LocalOAuthHttpResponse,
-        provider_transport::LocalOAuthRefreshError,
+        aether_provider_transport::LocalOAuthHttpResponse,
+        aether_provider_transport::LocalOAuthRefreshError,
     > {
         if local_oauth_request_uses_direct_client(request.url.as_str()) {
             let executor =
-                provider_transport::ReqwestLocalOAuthHttpExecutor::new(self.client.clone());
+                aether_provider_transport::ReqwestLocalOAuthHttpExecutor::new(self.client.clone());
             return executor.execute(provider_type, transport, request).await;
         }
 
@@ -2161,22 +2153,23 @@ impl AppState {
                 .unwrap_or("-"),
             "gateway local oauth execution request prepared"
         );
-        let bounded_plan = crate::execution_runtime::transport::with_upstream_response_body_limit(
-            &plan,
-            LOCAL_OAUTH_RESPONSE_BODY_LIMIT_BYTES,
-        );
+        let bounded_plan =
+            aether_gateway_upstream_transport::transport::with_upstream_response_body_limit(
+                &plan,
+                LOCAL_OAUTH_RESPONSE_BODY_LIMIT_BYTES,
+            );
         let result = crate::execution_runtime::execute_execution_runtime_sync_plan(
             self,
             None,
             &bounded_plan,
         )
         .await
-        .map_err(
-            |err| provider_transport::LocalOAuthRefreshError::InvalidResponse {
+        .map_err(|err| {
+            aether_provider_transport::LocalOAuthRefreshError::InvalidResponse {
                 provider_type,
                 message: err.into_message(),
-            },
-        )?;
+            }
+        })?;
         let response_body_text = local_oauth_execution_body_text(&result);
         if (200..300).contains(&result.status_code) {
             tracing::info!(
@@ -2203,7 +2196,7 @@ impl AppState {
                     .as_deref()
                     .unwrap_or("-"),
                 body_excerpt = %if request.request_id
-                    == provider_transport::CODEX_AGENT_IDENTITY_TASK_REGISTRATION_REQUEST_ID
+                    == aether_provider_transport::CODEX_AGENT_IDENTITY_TASK_REGISTRATION_REQUEST_ID
                 {
                     "[redacted]".to_string()
                 } else {
@@ -2212,7 +2205,7 @@ impl AppState {
                 "gateway local oauth execution response returned error"
             );
         }
-        Ok(provider_transport::LocalOAuthHttpResponse {
+        Ok(aether_provider_transport::LocalOAuthHttpResponse {
             status_code: result.status_code,
             body_text: response_body_text,
         })
@@ -2220,8 +2213,9 @@ impl AppState {
 
     async fn wait_for_remote_oauth_refresh(
         &self,
-        transport: &provider_transport::GatewayProviderTransportSnapshot,
-    ) -> Result<Option<provider_transport::GatewayProviderTransportSnapshot>, GatewayError> {
+        transport: &aether_provider_transport::GatewayProviderTransportSnapshot,
+    ) -> Result<Option<aether_provider_transport::GatewayProviderTransportSnapshot>, GatewayError>
+    {
         if !self.data.has_provider_catalog_reader() {
             return Ok(None);
         }

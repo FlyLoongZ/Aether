@@ -1,4 +1,3 @@
-use crate::ai_serving::build_request_trace_proxy_value;
 use crate::ai_serving::planner::candidate_materialization::{
     mark_skipped_local_execution_candidate, mark_skipped_local_execution_candidate_with_extra_data,
     mark_skipped_local_execution_candidate_with_failure_diagnostic,
@@ -18,9 +17,6 @@ use crate::ai_serving::planner::{
     build_ai_execution_decision_response, resolve_transport_request_encoding_policy,
     AiExecutionDecisionResponseParts,
 };
-use crate::ai_serving::transport::{
-    resolve_transport_execution_timeouts, resolve_transport_profile,
-};
 use crate::ai_serving::{
     ai_local_execution_contract_for_formats, api_format_alias_matches,
     resolve_local_same_format_stream_spec, resolve_local_same_format_sync_spec,
@@ -29,6 +25,8 @@ use crate::{
     append_execution_contract_fields_to_value, append_local_failover_policy_to_value,
     AiExecutionDecision, AppState, GatewayError,
 };
+use aether_provider_transport::build_request_trace_proxy_value;
+use aether_provider_transport::{resolve_transport_execution_timeouts, resolve_transport_profile};
 
 use super::request::resolve_local_standard_candidate_payload_parts;
 use super::{LocalStandardCandidateAttempt, LocalStandardDecisionInput, LocalStandardSpec};

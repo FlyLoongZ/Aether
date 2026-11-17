@@ -32,15 +32,16 @@ pub const MAX_UPSTREAM_ERROR_DETAIL_BYTES: usize = 2_048;
 /// Default first-byte timeout for streamed upstream responses.
 pub const DEFAULT_STREAM_FIRST_BYTE_TIMEOUT_MS: u64 = 30_000;
 
-/// Execution header carrying a scoped upstream response-body limit.
-pub const EXECUTION_RESPONSE_BODY_LIMIT_HEADER: &str =
-    "x-aether-execution-response-body-limit-bytes";
-/// Default scoped upstream response-body limit.
-pub const DEFAULT_SCOPED_RESPONSE_BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
-/// Smallest scoped upstream response-body limit we accept.
-pub const MIN_SCOPED_RESPONSE_BODY_LIMIT_BYTES: usize = 64 * 1024;
-/// Largest scoped upstream response-body limit we accept.
-pub const MAX_SCOPED_RESPONSE_BODY_LIMIT_BYTES: usize = 64 * 1024 * 1024;
+/// The scoped response-body limit protocol lives in `aether-http`, next to the global
+/// buffered-body limit it is clamped against, so that the writer and the reader of the
+/// header cannot drift apart.
+pub use aether_http::scoped_body_limit::{
+    apply_upstream_response_body_limit, effective_response_body_limit_bytes,
+    maximum_base64_len_for_decoded_limit, normalize_scoped_response_body_limit,
+    parse_scoped_response_body_limit, with_upstream_response_body_limit,
+    DEFAULT_SCOPED_RESPONSE_BODY_LIMIT_BYTES, EXECUTION_RESPONSE_BODY_LIMIT_HEADER,
+    MAX_SCOPED_RESPONSE_BODY_LIMIT_BYTES, MIN_SCOPED_RESPONSE_BODY_LIMIT_BYTES,
+};
 
 // ---------------------------------------------------------------------------
 // Bounded diagnostic sanitizers
@@ -189,69 +190,8 @@ pub fn stream_first_byte_timeout_message(timeout: Duration) -> String {
 }
 
 // ---------------------------------------------------------------------------
-// Scoped upstream response-body limits
-// ---------------------------------------------------------------------------
-
-pub fn with_upstream_response_body_limit(
-    plan: &ExecutionPlan,
-    limit_bytes: usize,
-) -> ExecutionPlan {
-    let mut bounded_plan = plan.clone();
-    apply_upstream_response_body_limit(&mut bounded_plan, limit_bytes);
-    bounded_plan
-}
-
-pub fn apply_upstream_response_body_limit(plan: &mut ExecutionPlan, limit_bytes: usize) {
-    plan.headers
-        .retain(|name, _| !name.eq_ignore_ascii_case(EXECUTION_RESPONSE_BODY_LIMIT_HEADER));
-    plan.headers.insert(
-        EXECUTION_RESPONSE_BODY_LIMIT_HEADER.to_string(),
-        normalize_scoped_response_body_limit(limit_bytes)
-            .unwrap_or(DEFAULT_SCOPED_RESPONSE_BODY_LIMIT_BYTES)
-            .to_string(),
-    );
-}
-
-pub fn effective_response_body_limit_bytes(
-    raw_scoped_limit: Option<&str>,
-    global_limit: usize,
-) -> usize {
-    let Some(raw_scoped_limit) = raw_scoped_limit else {
-        return global_limit;
-    };
-    parse_scoped_response_body_limit(raw_scoped_limit)
-        .unwrap_or(DEFAULT_SCOPED_RESPONSE_BODY_LIMIT_BYTES)
-        .min(global_limit)
-}
-
-pub fn parse_scoped_response_body_limit(value: &str) -> Option<usize> {
-    let raw_limit = value.trim().parse::<u64>().ok()?;
-    usize::try_from(raw_limit)
-        .ok()
-        .and_then(normalize_scoped_response_body_limit)
-}
-
-pub fn normalize_scoped_response_body_limit(limit_bytes: usize) -> Option<usize> {
-    (limit_bytes > 0).then_some(limit_bytes.clamp(
-        MIN_SCOPED_RESPONSE_BODY_LIMIT_BYTES,
-        MAX_SCOPED_RESPONSE_BODY_LIMIT_BYTES,
-    ))
-}
-
-// ---------------------------------------------------------------------------
 // Bounded base64/JSON size arithmetic
 // ---------------------------------------------------------------------------
-
-/// Return the maximum base64 text length that can decode to at most
-/// `decoded_limit` bytes.  This is intentionally checked before invoking the
-/// base64 decoder, whose allocation is based on the input text length.
-pub fn maximum_base64_len_for_decoded_limit(decoded_limit: usize) -> usize {
-    decoded_limit
-        .checked_add(2)
-        .and_then(|value| value.checked_div(3))
-        .and_then(|value| value.checked_mul(4))
-        .unwrap_or(usize::MAX)
-}
 
 struct JsonSerializedSizeLimiter {
     remaining: usize,

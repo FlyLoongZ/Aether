@@ -13,7 +13,11 @@
 
 #![recursion_limit = "256"]
 
-mod api_error;
+/// 旧的 crate 内路径 `crate::api_error::ApiError`；类型已统一到 [`aether_admin_api::ApiError`]。
+mod api_error {
+    pub use aether_admin_api::ApiError;
+}
+
 pub mod auth_cookie_policy;
 pub mod auth_email;
 pub mod auth_helpers;
@@ -30,7 +34,6 @@ pub mod oauth;
 pub mod referrals;
 pub mod token;
 
-pub use self::api_error::ApiError;
 pub use self::auth_email::{auth_email_is_verified, consume_auth_email_registration_proof};
 pub use self::auth_helpers::{
     auth_refresh_cookie_name, auth_refresh_cookie_secure, build_auth_error_response,
@@ -48,3 +51,4 @@ pub use self::dispatch::maybe_build_local_auth_response;
 pub use self::host::PublicAuthHost;
 pub use self::login::handle_auth_login;
 pub use self::oauth::{maybe_build_local_oauth_response, PublicOAuthHost};
+pub use aether_admin_api::ApiError;

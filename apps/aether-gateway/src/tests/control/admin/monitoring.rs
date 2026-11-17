@@ -200,11 +200,11 @@ async fn gateway_handles_admin_monitoring_system_status_locally_with_trusted_adm
         AppState::new()
             .expect("gateway should build")
             .with_data_state_for_tests(
-                crate::data::GatewayDataState::with_provider_catalog_and_usage_reader_for_tests(
-                    provider_catalog,
-                    usage_repository,
-                ),
+            aether_gateway_data::GatewayDataState::with_provider_catalog_and_usage_reader_for_tests(
+                provider_catalog,
+                usage_repository,
             ),
+        ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
@@ -673,11 +673,13 @@ async fn gateway_handles_admin_monitoring_cache_stats_locally_with_trusted_admin
         AppState::new()
             .expect("gateway should build")
             .with_data_state_for_tests(
-                crate::data::GatewayDataState::with_usage_reader_for_tests(usage_repository)
-                    .with_system_config_values_for_tests([
-                        ("scheduling_mode".to_string(), json!("cache_affinity")),
-                        ("provider_priority_mode".to_string(), json!("provider")),
-                    ]),
+                aether_gateway_data::GatewayDataState::with_usage_reader_for_tests(
+                    usage_repository,
+                )
+                .with_system_config_values_for_tests([
+                    ("scheduling_mode".to_string(), json!("cache_affinity")),
+                    ("provider_priority_mode".to_string(), json!("provider")),
+                ]),
             ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
@@ -742,7 +744,7 @@ async fn gateway_handles_admin_monitoring_cache_affinities_locally_with_trusted_
         AppState::new()
             .expect("gateway should build")
             .with_data_state_for_tests(
-                crate::data::GatewayDataState::with_provider_catalog_repository_for_tests(
+                aether_gateway_data::GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog,
                 )
                 .with_user_reader(user_repository)
@@ -828,7 +830,7 @@ async fn gateway_handles_admin_monitoring_cache_affinity_locally_with_trusted_ad
         AppState::new()
             .expect("gateway should build")
             .with_data_state_for_tests(
-                crate::data::GatewayDataState::with_provider_catalog_reader_for_tests(
+                aether_gateway_data::GatewayDataState::with_provider_catalog_reader_for_tests(
                     provider_catalog,
                 )
                 .with_user_reader(user_repository)
@@ -942,7 +944,7 @@ async fn gateway_handles_admin_monitoring_cache_affinity_locally_without_redis_o
         AppState::new()
             .expect("gateway should build")
             .with_data_state_for_tests(
-                crate::data::GatewayDataState::with_user_reader_for_tests(user_repository)
+                aether_gateway_data::GatewayDataState::with_user_reader_for_tests(user_repository)
                     .with_auth_api_key_reader(auth_repository),
             ),
     );
@@ -1003,7 +1005,7 @@ async fn gateway_handles_admin_monitoring_cache_users_delete_locally_with_truste
     let state = AppState::new()
         .expect("gateway should build")
         .with_data_state_for_tests(
-            crate::data::GatewayDataState::with_user_reader_for_tests(user_repository)
+            aether_gateway_data::GatewayDataState::with_user_reader_for_tests(user_repository)
                 .with_auth_api_key_reader(auth_repository),
         )
         .with_admin_monitoring_cache_affinity_entry_for_tests(
@@ -1076,7 +1078,7 @@ async fn gateway_handles_admin_monitoring_cache_affinity_delete_locally_with_tru
     let state = AppState::new()
         .expect("gateway should build")
         .with_data_state_for_tests(
-            crate::data::GatewayDataState::with_user_reader_for_tests(user_repository)
+            aether_gateway_data::GatewayDataState::with_user_reader_for_tests(user_repository)
                 .with_auth_api_key_reader(auth_repository),
         )
         .with_admin_monitoring_cache_affinity_entry_for_tests(
@@ -1329,11 +1331,13 @@ async fn gateway_handles_admin_monitoring_cache_metrics_locally_with_trusted_adm
         AppState::new()
             .expect("gateway should build")
             .with_data_state_for_tests(
-                crate::data::GatewayDataState::with_usage_reader_for_tests(usage_repository)
-                    .with_system_config_values_for_tests([
-                        ("scheduling_mode".to_string(), json!("cache_affinity")),
-                        ("provider_priority_mode".to_string(), json!("provider")),
-                    ]),
+                aether_gateway_data::GatewayDataState::with_usage_reader_for_tests(
+                    usage_repository,
+                )
+                .with_system_config_values_for_tests([
+                    ("scheduling_mode".to_string(), json!("cache_affinity")),
+                    ("provider_priority_mode".to_string(), json!("provider")),
+                ]),
             ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
@@ -1808,11 +1812,11 @@ async fn gateway_handles_admin_monitoring_resilience_status_locally_with_trusted
         AppState::new()
             .expect("gateway should build")
             .with_data_state_for_tests(
-                crate::data::GatewayDataState::with_provider_catalog_and_usage_reader_for_tests(
-                    provider_catalog,
-                    usage_repository,
-                ),
+            aether_gateway_data::GatewayDataState::with_provider_catalog_and_usage_reader_for_tests(
+                provider_catalog,
+                usage_repository,
             ),
+        ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
@@ -1899,11 +1903,11 @@ async fn gateway_resets_admin_monitoring_error_stats_locally_with_trusted_admin_
         AppState::new()
             .expect("gateway should build")
             .with_data_state_for_tests(
-                crate::data::GatewayDataState::with_provider_catalog_and_usage_reader_for_tests(
-                    provider_catalog,
-                    usage_repository,
-                ),
+            aether_gateway_data::GatewayDataState::with_provider_catalog_and_usage_reader_for_tests(
+                provider_catalog,
+                usage_repository,
             ),
+        ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
@@ -1993,7 +1997,7 @@ async fn gateway_handles_admin_monitoring_resilience_circuit_history_locally_wit
         AppState::new()
             .expect("gateway should build")
             .with_data_state_for_tests(
-                crate::data::GatewayDataState::with_provider_catalog_reader_for_tests(
+                aether_gateway_data::GatewayDataState::with_provider_catalog_reader_for_tests(
                     provider_catalog,
                 ),
             ),

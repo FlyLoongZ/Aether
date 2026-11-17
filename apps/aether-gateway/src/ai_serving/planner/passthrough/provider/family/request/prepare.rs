@@ -5,15 +5,15 @@ use crate::ai_serving::planner::candidate_preparation::{
 };
 use crate::ai_serving::planner::candidate_resolution::EligibleLocalExecutionCandidate;
 use crate::ai_serving::planner::spec_metadata::local_same_format_provider_spec_metadata;
-use crate::ai_serving::transport::kiro::KiroRequestAuth;
-use crate::ai_serving::transport::vertex::{
-    is_vertex_api_key_transport_context, resolve_local_vertex_api_key_query_auth,
-};
-use crate::ai_serving::transport::SameFormatProviderRequestBehavior;
 use crate::ai_serving::{
     GatewayProviderTransportSnapshot, LocalResolvedOAuthRequestAuth, PlannerAppState,
 };
 use crate::AppState;
+use aether_provider_transport::kiro::KiroRequestAuth;
+use aether_provider_transport::vertex::{
+    is_vertex_api_key_transport_context, resolve_local_vertex_api_key_query_auth,
+};
+use aether_provider_transport::SameFormatProviderRequestBehavior;
 
 use super::super::LocalSameFormatProviderDecisionInput;
 use super::super::LocalSameFormatProviderSpec;

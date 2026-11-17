@@ -26,7 +26,7 @@ mod tests {
     use aether_crypto::DEVELOPMENT_ENCRYPTION_KEY;
     use serde_json::json;
 
-    use crate::data::GatewayDataState;
+    use aether_gateway_data::GatewayDataState;
 
     #[tokio::test]
     async fn unused_email_channel_does_not_load_or_migrate_smtp_password() {

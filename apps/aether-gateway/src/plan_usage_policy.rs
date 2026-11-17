@@ -833,7 +833,7 @@ mod tests {
         .unwrap();
         let mut preferences = crate::GatewayUserPreferenceView::default_for_user("user-1");
         preferences.allow_wallet_overage = enabled;
-        let data = crate::data::GatewayDataState::with_usage_billing_and_wallet_for_tests(
+        let data = aether_gateway_data::GatewayDataState::with_usage_billing_and_wallet_for_tests(
             Arc::new(InMemoryUsageReadRepository::default()),
             Arc::new(InMemoryBillingReadRepository::seed([
                 StoredBillingModelContext::new(
@@ -862,7 +862,7 @@ mod tests {
         AppState::new()
             .unwrap()
             .with_data_state_for_tests(data)
-            .with_usage_runtime_for_tests(crate::usage::UsageRuntimeConfig {
+            .with_usage_runtime_for_tests(aether_usage_runtime::UsageRuntimeConfig {
                 enabled: true,
                 ..Default::default()
             })

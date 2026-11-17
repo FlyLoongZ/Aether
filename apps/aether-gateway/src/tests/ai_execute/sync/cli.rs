@@ -373,7 +373,7 @@ async fn gateway_executes_openai_responses_sync_via_local_decision_gate_with_loc
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let gateway_state = build_state_with_execution_runtime_override(execution_runtime_url.clone())
     .with_data_state_for_tests(
-        crate::data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
+        aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
             auth_repository,
             candidate_selection_repository,
             provider_catalog_repository,
@@ -732,7 +732,7 @@ async fn gateway_waits_for_api_key_concurrency_slot_then_executes_openai_respons
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let gateway_state = build_state_with_execution_runtime_override(execution_runtime_url)
         .with_data_state_for_tests(
-            crate::data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
+            aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
                 auth_repository,
                 candidate_selection_repository,
                 provider_catalog_repository,
@@ -1033,7 +1033,7 @@ async fn gateway_executes_openai_responses_sync_after_api_key_concurrency_wait_b
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let gateway_state = build_state_with_execution_runtime_override(execution_runtime_url)
         .with_data_state_for_tests(
-            crate::data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
+            aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
                 auth_repository,
                 candidate_selection_repository,
                 provider_catalog_repository,
@@ -1370,7 +1370,7 @@ async fn gateway_returns_openai_responses_error_for_local_cross_format_claude_sy
     let gateway_state =
         build_state_with_execution_runtime_override(execution_runtime_url.clone())
     .with_data_state_for_tests(
-        crate::data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
+        aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
             auth_repository,
             candidate_selection_repository,
             provider_catalog_repository,
@@ -1680,7 +1680,7 @@ async fn gateway_returns_openai_responses_to_claude_code_applies_body_mimicry_im
     let gateway_state =
         build_state_with_execution_runtime_override(execution_runtime_url.clone())
     .with_data_state_for_tests(
-        crate::data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
+        aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
             auth_repository,
             candidate_selection_repository,
             provider_catalog_repository,
@@ -2021,7 +2021,7 @@ async fn gateway_returns_openai_responses_error_for_local_cross_format_claude_ch
     let gateway_state =
         build_state_with_execution_runtime_override(execution_runtime_url.clone())
     .with_data_state_for_tests(
-        crate::data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
+        aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
             auth_repository,
             candidate_selection_repository,
             provider_catalog_repository,
@@ -2341,7 +2341,7 @@ async fn gateway_returns_openai_responses_error_for_local_cross_format_gemini_ch
     let gateway_state =
         build_state_with_execution_runtime_override(execution_runtime_url.clone())
     .with_data_state_for_tests(
-        crate::data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
+        aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
             auth_repository,
             candidate_selection_repository,
             provider_catalog_repository,
@@ -2741,15 +2741,15 @@ async fn gateway_executes_codex_cli_sync_via_local_decision_gate_after_oauth_ref
     let (refresh_url, refresh_handle) = start_server(refresh).await;
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let oauth_refresh =
-        crate::provider_transport::LocalOAuthRefreshCoordinator::with_adapters_for_tests(vec![
+        aether_provider_transport::LocalOAuthRefreshCoordinator::with_adapters_for_tests(vec![
             Arc::new(
-                crate::provider_transport::oauth_refresh::GenericOAuthRefreshAdapter::default()
+                aether_provider_transport::oauth_refresh::GenericOAuthRefreshAdapter::default()
                     .with_token_url_for_tests("codex", format!("{refresh_url}/oauth/token")),
             ),
         ]);
     let gateway_state = build_state_with_execution_runtime_override(execution_runtime_url.clone())
     .with_data_state_for_tests(
-        crate::data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
+        aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
             auth_repository.clone(),
             candidate_selection_repository.clone(),
             provider_catalog_repository.clone(),
@@ -2847,7 +2847,7 @@ async fn gateway_executes_codex_cli_sync_via_local_decision_gate_after_oauth_ref
     assert_eq!(*public_hits.lock().expect("mutex should lock"), 0);
 
     let persisted_transport_state =
-        crate::data::GatewayDataState::with_provider_transport_reader_for_tests(
+        aether_gateway_data::GatewayDataState::with_provider_transport_reader_for_tests(
             provider_catalog_repository.clone(),
             DEV_FERNET_KEY,
         );
@@ -2888,15 +2888,15 @@ async fn gateway_executes_codex_cli_sync_via_local_decision_gate_after_oauth_ref
     gateway_handle.abort();
 
     let oauth_refresh =
-        crate::provider_transport::LocalOAuthRefreshCoordinator::with_adapters_for_tests(vec![
+        aether_provider_transport::LocalOAuthRefreshCoordinator::with_adapters_for_tests(vec![
             Arc::new(
-                crate::provider_transport::oauth_refresh::GenericOAuthRefreshAdapter::default()
+                aether_provider_transport::oauth_refresh::GenericOAuthRefreshAdapter::default()
                     .with_token_url_for_tests("codex", format!("{refresh_url}/oauth/token")),
             ),
         ]);
     let gateway_state = build_state_with_execution_runtime_override(execution_runtime_url.clone())
     .with_data_state_for_tests(
-        crate::data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
+        aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
             auth_repository,
             candidate_selection_repository,
             provider_catalog_repository,

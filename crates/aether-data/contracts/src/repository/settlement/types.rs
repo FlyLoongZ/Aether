@@ -1,25 +1,11 @@
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 
+use aether_contracts::unix_time::instant_from_unix_secs;
+
 use crate::repository::billing::MAX_USAGE_POLICY_TOTAL_RULES;
 
 const MAX_USAGE_POLICY_LEDGER_ID_BYTES: usize = 128;
-
-/// Converts an injected epoch-second window boundary into the instant it names.
-///
-/// Window bounds stay `u64` because they are computed boundaries, not stored instants: a
-/// caller does `admitted_at + window_secs`, or resolves a calendar edge to seconds.
-/// Everything stored is a `DateTime<Utc>`, so a comparison converts the boundary once
-/// instead of narrowing the instant back to whole seconds.
-///
-/// `i64::try_from` rather than `as i64`, so an out-of-range bound saturates to the end of
-/// the representable range instead of wrapping `u64::MAX` into 1969. Bounds are whole
-/// seconds and admissions are written from a whole-second clock reading, so the
-/// conversion is exact.
-fn instant_from_unix_secs(unix_secs: u64) -> DateTime<Utc> {
-    DateTime::<Utc>::from_timestamp(i64::try_from(unix_secs).unwrap_or(i64::MAX), 0)
-        .unwrap_or(DateTime::<Utc>::MAX_UTC)
-}
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct UsagePolicyRequestWindow {
@@ -567,6 +553,21 @@ pub fn settlement_billable_cost_usd(input: &UsageSettlementInput) -> f64 {
         .billing_cost_usd
         .unwrap_or(input.actual_total_cost_usd)
         .max(0.0)
+}
+
+/// Whether a retry reuses the admission second of the stored row.
+///
+/// The idempotency contract is "one `event_token` keeps the `admitted_at` it was admitted
+/// with", and callers derive that value from a whole-second clock reading. The contract is
+/// therefore stated in whole seconds, and the comparison is written the same way: comparing
+/// the instants exactly would implement a stricter rule than the one callers can satisfy.
+///
+/// Both adapters ask here, so the in-memory and Postgres rules cannot drift apart.
+pub fn usage_policy_admission_second_eq(
+    admitted_at: DateTime<Utc>,
+    expected: DateTime<Utc>,
+) -> bool {
+    admitted_at.timestamp() == expected.timestamp()
 }
 
 #[cfg(test)]

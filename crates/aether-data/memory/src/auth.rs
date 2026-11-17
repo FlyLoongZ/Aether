@@ -1,10 +1,11 @@
 use std::collections::BTreeMap;
 use std::sync::RwLock;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 
+use aether_contracts::unix_time::{current_unix_secs, instant_from_unix_secs};
 use aether_data_contracts::repository::auth::{
     AuthApiKeyExportSummary, AuthApiKeyLookupKey, AuthApiKeyReadRepository,
     AuthApiKeyWriteRepository, CompareAndSwapAuthApiKeyCiphertext, CreateStandaloneApiKeyRecord,
@@ -14,13 +15,6 @@ use aether_data_contracts::repository::auth::{
 use aether_data_contracts::repository::usage::{ApiKeyUsageContribution, ApiKeyUsageDelta};
 use aether_data_contracts::repository::users::StoredUserAuthRecord;
 use aether_data_contracts::DataLayerError;
-
-/// The export summaries take "now" as epoch seconds because that is what the
-/// repository API receives; the comparison itself is between instants.
-fn instant_from_unix_secs(unix_secs: u64) -> DateTime<Utc> {
-    DateTime::<Utc>::from_timestamp(i64::try_from(unix_secs).unwrap_or(i64::MAX), 0)
-        .unwrap_or(DateTime::<Utc>::MAX_UTC)
-}
 
 /// Create records still carry the caller-supplied expiry as epoch seconds; the
 /// stored snapshot holds an instant, so the conversion happens here and keeps
@@ -32,13 +26,6 @@ fn expiry_instant_from_unix_secs(unix_secs: u64) -> Result<DateTime<Utc>, DataLa
             "api_keys.expires_at is outside the supported timestamp range: {unix_secs}"
         ))
     })
-}
-
-fn current_unix_secs() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|duration| duration.as_secs())
-        .unwrap_or(0)
 }
 
 #[derive(Debug, Default)]

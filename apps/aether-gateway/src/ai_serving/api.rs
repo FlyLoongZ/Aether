@@ -40,10 +40,6 @@ pub(crate) use aether_ai_formats::api::{
     OPENAI_RESPONSES_COMPACT_STREAM_PLAN_KIND, OPENAI_RESPONSES_STREAM_PLAN_KIND,
 };
 pub(crate) use aether_ai_formats::CODEX_RESPONSES_LITE_HEADER;
-/// Codex client identity accessors re-exported for out-of-crate probe binaries,
-/// which must reach the runtime profile through this seam.
-pub use aether_ai_formats::{codex_client_originator, codex_client_user_agent};
-
 pub(crate) fn parse_direct_request_body(
     parts: &http::request::Parts,
     body_bytes: &axum::body::Bytes,
@@ -78,82 +74,9 @@ pub(crate) fn supports_stream_execution_decision_kind(plan_kind: &str) -> bool {
     aether_ai_formats::api::supports_stream_execution_decision_kind(plan_kind)
 }
 
-pub(crate) fn gemini_generate_content_response_has_visible_output(
-    body: &serde_json::Value,
-) -> bool {
-    if aether_ai_formats::formats::gemini::generate_content::response::from_raw(body).is_some() {
-        return true;
-    }
-
-    openai_chat_response_has_visible_output(body) || openai_responses_body_has_visible_output(body)
-}
-
-fn openai_chat_response_has_visible_output(body: &serde_json::Value) -> bool {
-    body.get("choices")
-        .and_then(serde_json::Value::as_array)
-        .is_some_and(|choices| {
-            choices.iter().any(|choice| {
-                choice
-                    .get("message")
-                    .or_else(|| choice.get("delta"))
-                    .is_some_and(message_like_value_has_visible_output)
-                    || value_has_non_empty_text(choice.get("text"))
-                    || choice
-                        .get("finish_reason")
-                        .and_then(serde_json::Value::as_str)
-                        .is_some_and(|value| !value.trim().is_empty() && value != "length")
-            })
-        })
-}
-
-fn openai_responses_body_has_visible_output(body: &serde_json::Value) -> bool {
-    body.get("output")
-        .and_then(serde_json::Value::as_array)
-        .is_some_and(|items| {
-            items.iter().any(|item| {
-                item.get("type")
-                    .and_then(serde_json::Value::as_str)
-                    .is_some_and(|kind| matches!(kind, "function_call" | "image_generation_call"))
-                    || item
-                        .get("content")
-                        .and_then(serde_json::Value::as_array)
-                        .is_some_and(|content| {
-                            content.iter().any(response_content_has_visible_output)
-                        })
-            })
-        })
-}
-
-fn message_like_value_has_visible_output(value: &serde_json::Value) -> bool {
-    value_has_non_empty_text(value.get("content"))
-        || value
-            .get("tool_calls")
-            .and_then(serde_json::Value::as_array)
-            .is_some_and(|items| !items.is_empty())
-}
-
-fn response_content_has_visible_output(value: &serde_json::Value) -> bool {
-    value_has_non_empty_text(value.get("text"))
-        || value
-            .get("type")
-            .and_then(serde_json::Value::as_str)
-            .is_some_and(|kind| matches!(kind, "function_call" | "output_image"))
-}
-
-fn value_has_non_empty_text(value: Option<&serde_json::Value>) -> bool {
-    match value {
-        Some(serde_json::Value::String(text)) => !text.trim().is_empty(),
-        Some(serde_json::Value::Array(items)) => items.iter().any(|item| {
-            value_has_non_empty_text(item.get("text"))
-                || value_has_non_empty_text(item.get("content"))
-                || item
-                    .get("type")
-                    .and_then(serde_json::Value::as_str)
-                    .is_some_and(|kind| matches!(kind, "image_url" | "input_image"))
-        }),
-        _ => false,
-    }
-}
+// 名字保留 `gemini_generate_content_` 前缀：三个调用点问的都是「上游回 2xx 但没有任何
+// 可见输出」，判定本身覆盖 Gemini、OpenAI chat 与 OpenAI responses 三种响应形状。
+pub(crate) use aether_ai_formats::formats::shared::visible_output::response_body_has_visible_output as gemini_generate_content_response_has_visible_output;
 
 #[cfg(test)]
 mod tests {

@@ -145,12 +145,15 @@ pub trait OrchestrationHost: Send + Sync {
     fn remove_scheduler_affinity_cache_entry(&self, cache_key: &str) -> bool;
 }
 
-/// `DataLayerError` → `ContractError` with the payload preserved.
-/// Both the data layer and the runtime state flatten every failure into
-/// `DataLayerError`, so this is the crate's one copy of the `to_string()`
-/// conversion the app used to repeat in each wrapper.
+/// `DataLayerError` → `ContractError`.
+///
+/// Thin alias over the `From<DataLayerError> for ContractError` impl that
+/// `aether-data-contracts` already provides (every variant becomes `Internal`,
+/// payload preserved). Kept under this name because the crate's call sites spell
+/// it `.map_err(data_layer_error)`, and both the data layer and the runtime state
+/// flatten every failure into `DataLayerError`.
 pub fn data_layer_error(err: aether_data_contracts::DataLayerError) -> ContractError {
-    ContractError::Internal(err.to_string())
+    err.into()
 }
 
 // -------------------------------------------------------------------------

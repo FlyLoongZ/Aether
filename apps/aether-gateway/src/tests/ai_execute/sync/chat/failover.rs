@@ -268,7 +268,7 @@ async fn gateway_skips_unsupported_local_openai_chat_sync_candidate_before_tryin
     let gateway_state =
         build_state_with_execution_runtime_override(execution_runtime_url.clone())
     .with_data_state_for_tests(
-        crate::data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
+        aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
             auth_repository,
             candidate_selection_repository,
             provider_catalog_repository,
@@ -502,7 +502,7 @@ async fn gateway_surfaces_local_execution_runtime_miss_reason_when_all_openai_ch
     let gateway_state =
         build_state_with_execution_runtime_override(execution_runtime_url)
         .with_data_state_for_tests(
-            crate::data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
+            aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
                 auth_repository,
                 candidate_selection_repository,
                 provider_catalog_repository,
@@ -918,7 +918,7 @@ async fn gateway_retries_next_local_openai_chat_sync_candidate_after_auth_failur
     let gateway_state =
         build_state_with_execution_runtime_override(execution_runtime_url.clone())
     .with_data_state_for_tests(
-        crate::data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
+        aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
             auth_repository,
             candidate_selection_repository,
             provider_catalog_repository,

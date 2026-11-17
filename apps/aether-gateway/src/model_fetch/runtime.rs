@@ -36,7 +36,7 @@ pub(crate) fn spawn_model_fetch_worker(state: AppState) -> Option<tokio::task::J
 
     Some(crate::task_runtime::spawn_singleton_worker(
         state,
-        crate::task_runtime::TASK_KEY_MODEL_FETCH_WORKER,
+        aether_task_runtime::registry::TASK_KEY_MODEL_FETCH_WORKER,
         |state| async move {
             if model_fetch_startup_enabled() {
                 let startup_delay = model_fetch_startup_delay_seconds();
@@ -715,8 +715,8 @@ mod tests {
     use std::collections::{HashMap, VecDeque};
     use std::sync::{Arc, Mutex};
 
-    use crate::provider_transport::LocalResolvedOAuthRequestAuth;
     use crate::GatewayError;
+    use aether_provider_transport::LocalResolvedOAuthRequestAuth;
     /// Widens an epoch-seconds test fixture value into the stored instant form.
     fn test_instant(unix_secs: u64) -> Option<chrono::DateTime<chrono::Utc>> {
         i64::try_from(unix_secs)

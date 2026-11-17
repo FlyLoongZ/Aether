@@ -12,7 +12,7 @@ const EMBEDDING_API_FORMATS: &[&str] = &[
     "aliyun:multimodal_embedding",
 ];
 
-fn model_tiered_pricing_first_tier_value(
+pub fn model_tiered_pricing_first_tier_value(
     tiered_pricing: Option<&Value>,
     field_name: &str,
 ) -> Option<f64> {
@@ -37,7 +37,7 @@ fn model_effective_capability(
     })
 }
 
-fn value_contains_string(value: &Value, expected: &str) -> bool {
+pub fn value_contains_string(value: &Value, expected: &str) -> bool {
     match value {
         Value::String(value) => value.trim().eq_ignore_ascii_case(expected),
         Value::Array(values) => values
@@ -58,7 +58,7 @@ fn value_has_true_key(value: &Value, key: &str) -> bool {
         .unwrap_or(false)
 }
 
-fn value_contains_embedding_metadata(value: &Value) -> bool {
+pub fn value_contains_embedding_metadata(value: &Value) -> bool {
     value_has_true_key(value, "embedding")
         || value_contains_string(value, "embedding")
         || EMBEDDING_API_FORMATS
@@ -66,7 +66,7 @@ fn value_contains_embedding_metadata(value: &Value) -> bool {
             .any(|api_format| value_contains_string(value, api_format))
 }
 
-fn model_effective_embedding_capability(model: &StoredAdminProviderModel) -> bool {
+pub fn model_effective_embedding_capability(model: &StoredAdminProviderModel) -> bool {
     model
         .config
         .as_ref()

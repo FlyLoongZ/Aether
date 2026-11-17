@@ -4,7 +4,6 @@ use super::{
     InMemoryMinimalCandidateSelectionReadRepository, InMemoryRequestCandidateRepository,
     StoredAuthApiKeySnapshot,
 };
-use crate::data::GatewayDataState;
 use crate::image_capabilities::openai_image_gateway_max_generation_count;
 use crate::tests::DEV_FERNET_KEY;
 use crate::tests::{
@@ -32,6 +31,7 @@ use aether_data_contracts::repository::usage::{UsageAuditListQuery, UsageReadRep
 use aether_data_memory::global_models::InMemoryGlobalModelReadRepository;
 use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
 use aether_data_memory::usage::InMemoryUsageReadRepository;
+use aether_gateway_data::GatewayDataState;
 use async_trait::async_trait;
 use axum::extract::ws::{Message as AxumWsMessage, WebSocket, WebSocketUpgrade};
 use axum::extract::State;
@@ -492,7 +492,7 @@ async fn gateway_handles_public_openai_models_without_hitting_fallback_probe() {
         AppState::new()
             .expect("gateway should build")
             .with_data_state_for_tests(
-                crate::data::GatewayDataState::with_minimal_candidate_selection_and_auth_for_tests(
+                aether_gateway_data::GatewayDataState::with_minimal_candidate_selection_and_auth_for_tests(
                     candidate_repository,
                     auth_repository,
                 ),
@@ -550,7 +550,7 @@ async fn run_versioned_models_auth_race_scenario() {
         AppState::new()
             .expect("gateway should build")
             .with_data_state_for_tests(
-                crate::data::GatewayDataState::with_minimal_candidate_selection_and_auth_for_tests(
+                aether_gateway_data::GatewayDataState::with_minimal_candidate_selection_and_auth_for_tests(
                     candidate_repository,
                     auth_repository.clone(),
                 ),
@@ -798,13 +798,13 @@ async fn run_versioned_codex_model_cards_frontdoor_scenario() {
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let state = build_state_with_execution_runtime_override(execution_runtime_url)
         .with_data_state_for_tests(
-            crate::data::GatewayDataState::with_minimal_candidate_selection_and_auth_for_tests(
-                candidate_repository.clone(),
-                auth_repository,
-            )
-            .attach_provider_catalog_repository_for_tests(provider_catalog_repository.clone())
-            .with_encryption_key_for_tests(DEV_FERNET_KEY),
-        );
+        aether_gateway_data::GatewayDataState::with_minimal_candidate_selection_and_auth_for_tests(
+            candidate_repository.clone(),
+            auth_repository,
+        )
+        .attach_provider_catalog_repository_for_tests(provider_catalog_repository.clone())
+        .with_encryption_key_for_tests(DEV_FERNET_KEY),
+    );
 
     let configured_rows = state
         .list_minimal_candidate_selection_rows_for_api_format("openai:responses")
@@ -1276,7 +1276,7 @@ async fn run_openai_realtime_websocket_frontdoor_scenario() {
     let state = AppState::new()
         .expect("gateway should build")
         .with_data_state_for_tests(
-            crate::data::GatewayDataState::with_auth_candidate_selection_provider_catalog_request_candidates_and_usage_for_tests(
+            aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_request_candidates_and_usage_for_tests(
                 auth_repository,
                 candidate_repository,
                 provider_catalog_repository,
@@ -1285,9 +1285,9 @@ async fn run_openai_realtime_websocket_frontdoor_scenario() {
                 DEV_FERNET_KEY,
             ),
         )
-        .with_usage_runtime_for_tests(crate::usage::UsageRuntimeConfig {
+        .with_usage_runtime_for_tests(aether_usage_runtime::UsageRuntimeConfig {
             enabled: true,
-            ..crate::usage::UsageRuntimeConfig::default()
+            ..aether_usage_runtime::UsageRuntimeConfig::default()
         });
     let gateway = build_router_with_state(state);
     let (gateway_url, gateway_handle) = start_server(gateway).await;
@@ -1692,7 +1692,7 @@ async fn run_codex_live_oauth_frontdoor_scenario(dialect: CodexLiveWebRtcTestDia
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let state = build_state_with_execution_runtime_override(execution_runtime_url)
         .with_data_state_for_tests(
-            crate::data::GatewayDataState::with_auth_candidate_selection_provider_catalog_request_candidates_and_usage_for_tests(
+            aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_request_candidates_and_usage_for_tests(
                 auth_repository,
                 candidate_repository,
                 provider_catalog_repository,
@@ -1701,9 +1701,9 @@ async fn run_codex_live_oauth_frontdoor_scenario(dialect: CodexLiveWebRtcTestDia
                 DEV_FERNET_KEY,
             ),
         )
-        .with_usage_runtime_for_tests(crate::usage::UsageRuntimeConfig {
+        .with_usage_runtime_for_tests(aether_usage_runtime::UsageRuntimeConfig {
             enabled: true,
-            ..crate::usage::UsageRuntimeConfig::default()
+            ..aether_usage_runtime::UsageRuntimeConfig::default()
         });
     let gateway = build_router_with_state(state);
     let (gateway_url, gateway_handle) = start_server(gateway).await;
@@ -1996,13 +1996,13 @@ async fn run_codex_live_api_key_websocket_frontdoor_scenario(dialect: CodexLiveD
     let state = AppState::new()
         .expect("gateway should build")
         .with_data_state_for_tests(
-            crate::data::GatewayDataState::with_minimal_candidate_selection_and_auth_for_tests(
-                candidate_repository,
-                auth_repository,
-            )
-            .attach_provider_catalog_repository_for_tests(provider_catalog_repository)
-            .with_encryption_key_for_tests(DEV_FERNET_KEY),
-        );
+        aether_gateway_data::GatewayDataState::with_minimal_candidate_selection_and_auth_for_tests(
+            candidate_repository,
+            auth_repository,
+        )
+        .attach_provider_catalog_repository_for_tests(provider_catalog_repository)
+        .with_encryption_key_for_tests(DEV_FERNET_KEY),
+    );
     let gateway = build_router_with_state(state);
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
@@ -2295,13 +2295,13 @@ async fn run_codex_live_api_key_sideband_frontdoor_scenario(dialect: CodexLiveWe
     ));
     let state = build_state_with_execution_runtime_override(execution_runtime_url)
         .with_data_state_for_tests(
-            crate::data::GatewayDataState::with_minimal_candidate_selection_and_auth_for_tests(
-                candidate_repository,
-                auth_repository,
-            )
-            .attach_provider_catalog_repository_for_tests(provider_catalog_repository)
-            .with_encryption_key_for_tests(DEV_FERNET_KEY),
-        );
+        aether_gateway_data::GatewayDataState::with_minimal_candidate_selection_and_auth_for_tests(
+            candidate_repository,
+            auth_repository,
+        )
+        .attach_provider_catalog_repository_for_tests(provider_catalog_repository)
+        .with_encryption_key_for_tests(DEV_FERNET_KEY),
+    );
     let gateway = build_router_with_state(state);
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
@@ -2704,12 +2704,12 @@ async fn gateway_openai_models_list_drops_disabled_global_model_after_cache_inva
     let state = AppState::new()
         .expect("gateway should build")
         .with_data_state_for_tests(
-            crate::data::GatewayDataState::with_minimal_candidate_selection_and_auth_for_tests(
-                candidate_repository.clone(),
-                auth_repository,
-            )
-            .with_global_model_repository_for_tests(global_model_repository),
-        );
+        aether_gateway_data::GatewayDataState::with_minimal_candidate_selection_and_auth_for_tests(
+            candidate_repository.clone(),
+            auth_repository,
+        )
+        .with_global_model_repository_for_tests(global_model_repository),
+    );
     let gateway = build_router_with_state(state.clone());
     let (gateway_url, gateway_handle) = start_server(gateway).await;
     let client = reqwest::Client::new();
@@ -2786,7 +2786,7 @@ async fn gateway_returns_empty_openai_models_when_candidate_rows_stall() {
         AppState::new()
             .expect("gateway should build")
             .with_data_state_for_tests(
-                crate::data::GatewayDataState::with_minimal_candidate_selection_and_auth_for_tests(
+                aether_gateway_data::GatewayDataState::with_minimal_candidate_selection_and_auth_for_tests(
                     candidate_repository,
                     auth_repository,
                 ),
@@ -2846,7 +2846,7 @@ async fn gateway_returns_not_found_for_openai_model_detail_when_candidate_rows_s
         AppState::new()
             .expect("gateway should build")
             .with_data_state_for_tests(
-                crate::data::GatewayDataState::with_minimal_candidate_selection_and_auth_for_tests(
+                aether_gateway_data::GatewayDataState::with_minimal_candidate_selection_and_auth_for_tests(
                     candidate_repository,
                     auth_repository,
                 ),
@@ -2909,7 +2909,7 @@ async fn gateway_handles_public_openai_models_with_cross_format_candidates_witho
         AppState::new()
             .expect("gateway should build")
             .with_data_state_for_tests(
-                crate::data::GatewayDataState::with_minimal_candidate_selection_and_auth_for_tests(
+                aether_gateway_data::GatewayDataState::with_minimal_candidate_selection_and_auth_for_tests(
                     candidate_repository,
                     auth_repository,
                 ),
@@ -2994,7 +2994,7 @@ async fn gateway_handles_public_claude_models_without_hitting_fallback_probe() {
         AppState::new()
             .expect("gateway should build")
             .with_data_state_for_tests(
-                crate::data::GatewayDataState::with_minimal_candidate_selection_and_auth_for_tests(
+                aether_gateway_data::GatewayDataState::with_minimal_candidate_selection_and_auth_for_tests(
                     candidate_repository,
                     auth_repository,
                 ),
@@ -3064,7 +3064,7 @@ async fn gateway_handles_public_gemini_models_without_hitting_fallback_probe() {
         AppState::new()
             .expect("gateway should build")
             .with_data_state_for_tests(
-                crate::data::GatewayDataState::with_minimal_candidate_selection_and_auth_for_tests(
+                aether_gateway_data::GatewayDataState::with_minimal_candidate_selection_and_auth_for_tests(
                     candidate_repository,
                     auth_repository,
                 ),

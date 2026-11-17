@@ -83,7 +83,7 @@ impl ResponsesWebSocketTurnAdmission {
 
 impl Drop for ResponsesWebSocketTurnAdmission {
     fn drop(&mut self) {
-        crate::stage_metrics::observe_gateway_stage_ms(
+        aether_runtime_state::stage_metrics::observe_gateway_stage_ms(
             "websocket_turn_admission_held",
             self.acquired_at.elapsed().as_millis() as u64,
         );

@@ -4,8 +4,7 @@
 //! `StoredAdminProviderOAuthState` and `StoredAdminProviderOAuthDeviceSession` are
 //! field-for-field mirrors of the app's own ephemeral-store types. The crate cannot name the
 //! app's types and the app cannot stop storing them, so the app's `impl ProviderHost`
-//! converts on the way in and on the way out, as it does for
-//! [`AdminProviderDeleteTask`](crate::host::AdminProviderDeleteTask).
+//! converts on the way in and on the way out.
 //!
 //! The `serde` attributes are carried verbatim: `#[serde(alias = …)]` on `created_at` keeps a
 //! session written by the previous release readable for one deploy, and `serde(default)`

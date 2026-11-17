@@ -5,9 +5,9 @@
 //! answers from its in-memory stores under `cfg(test)`; host-local caches and the 30-second
 //! read-through; multi-step orchestration such as `effective_default_user_group_id`; the key
 //! ring, and a migration that also compare-and-swaps the row; and the wallet mutations with
-//! test seams. The crate cannot name two app-local types, so `list_user_sessions` returns
-//! [`AdminUserSessionView`] and `admin_credit_payment_order` returns
-//! [`AdminCreditPaymentOrderOutcome`], which the app maps variant-for-variant.
+//! test seams. The crate cannot name the app's session view, so `list_user_sessions` returns
+//! [`AdminUserSessionView`]. The wallet mutation outcome needs no local shape at all: it is the
+//! data layer's `LocalMutationOutcome`.
 
 use std::future::Future;
 
@@ -23,6 +23,7 @@ use aether_data_contracts::repository::wallet::{
     AdminWalletPaymentOrderRecord, AdminWalletTransactionRecord, InitializeAuthWalletOutcome,
     StoredWalletSnapshot, WalletLookupKey,
 };
+use aether_gateway_data::LocalMutationOutcome;
 use aether_system_config::ports::SecretKeyRing;
 use chrono::{DateTime, Utc};
 use std::collections::BTreeMap;
@@ -30,7 +31,7 @@ use std::collections::BTreeMap;
 /// A data-layer failure, in the contract's vocabulary.
 ///
 /// Re-exported from `aether-admin-observability` rather than restated, so the rule lives
-/// once: `ContractError::Internal(err.to_string())`, which is a 500.
+/// once: every `DataLayerError` becomes `ContractError::Internal`, which is a 500.
 pub use aether_admin_observability::host::data_layer_error;
 
 /// One admin-visible session row.
@@ -49,17 +50,14 @@ pub struct AdminUserSessionView {
     pub updated_at: Option<DateTime<Utc>>,
 }
 
-/// The result of crediting one payment order. Mirrors the app's `AdminWalletMutationOutcome`
-/// for the one operation used here; the mapping happens once, in the app's `impl`, because
-/// the variants drive four different HTTP answers and that classification belongs to the
-/// wallet subsystem.
-#[derive(Debug, Clone, PartialEq)]
-pub enum AdminCreditPaymentOrderOutcome {
-    Applied(AdminWalletPaymentOrderRecord, bool),
-    NotFound,
-    Invalid(String),
-    Unavailable,
-}
+/// The result of crediting one payment order.
+///
+/// The data layer's [`LocalMutationOutcome`] with the payload the wallet path produces: the
+/// credited order row, plus whether the credit actually moved anything. The four cases stay
+/// distinct because they drive four different HTTP answers, and that classification belongs to
+/// the wallet subsystem, not to this crate.
+pub type AdminCreditPaymentOrderOutcome =
+    LocalMutationOutcome<(AdminWalletPaymentOrderRecord, bool)>;
 
 /// What a user-management handler may ask of the process it runs in.
 ///

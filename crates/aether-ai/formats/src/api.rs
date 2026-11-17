@@ -146,7 +146,7 @@ pub use crate::formats::shared::sync_products::{
     aggregate_claude_stream_sync_response, aggregate_gemini_stream_sync_response,
     aggregate_openai_chat_stream_sync_response, aggregate_openai_responses_stream_sync_response,
     aggregate_standard_chat_stream_sync_response, aggregate_standard_cli_stream_sync_response,
-    convert_standard_chat_response, convert_standard_cli_response,
+    convert_standard_chat_response, convert_standard_cli_response, is_error_like_sync_body,
     maybe_build_openai_chat_cross_format_sync_product_from_normalized_payload,
     maybe_build_openai_responses_cross_format_sync_product_from_normalized_payload,
     maybe_build_openai_responses_same_family_sync_body_from_normalized_payload,
@@ -158,6 +158,9 @@ pub use crate::formats::shared::sync_products::{
 };
 pub use crate::formats::shared::sync_to_stream::{
     maybe_bridge_standard_sync_json_to_stream, SyncToStreamBridgeOutcome,
+};
+pub use crate::formats::shared::visible_output::{
+    gemini_generate_content_body_has_visible_output, response_body_has_visible_output,
 };
 pub use crate::formats::shared::{
     maybe_build_ai_surface_stream_rewriter, resolve_finalize_stream_rewrite_mode,
@@ -232,6 +235,12 @@ pub use crate::formats::{
         resolve_sync_spec as resolve_gemini_files_sync_spec, LocalGeminiFilesSpec,
     },
     openai::image::{
+        capabilities::{
+            openai_image_gateway_max_generation_count, openai_image_normalize_options_for_provider,
+            openai_image_provider_max_generation_count,
+            openai_image_provider_max_generation_count_for_model,
+            OPENAI_IMAGE_MAX_GENERATION_COUNT,
+        },
         request::{
             build_codex_openai_image_api_provider_request_body,
             build_openai_image_api_provider_request_body, build_openai_image_provider_request_body,

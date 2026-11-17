@@ -26,8 +26,8 @@ use super::{
     output_choice_count_upper_bound, request_model_local_rejection, GatewayLocalAuthRejection,
 };
 use crate::control::{GatewayControlAuthContext, GatewayControlDecision};
-use crate::data::GatewayDataState;
 use crate::AppState;
+use aether_gateway_data::GatewayDataState;
 
 /// Fixtures spell instants as epoch seconds because that is how they read as
 /// data; the fields they build hold real instants.

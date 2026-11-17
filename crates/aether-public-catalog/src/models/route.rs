@@ -24,10 +24,35 @@ use super::models_shared::{
 
 use crate::{CatalogHost, GatewayPublicRequestContext};
 
-#[cfg(not(test))]
-const MODELS_ROUTE_READ_TIMEOUT: Duration = Duration::from_secs(5);
-#[cfg(test)]
-const MODELS_ROUTE_READ_TIMEOUT: Duration = Duration::from_secs(1);
+/// Deadlines for the reads behind the local `/v1/models` route.
+///
+/// Injected, not `cfg`-gated: the gateway is a *consumer* of this crate, so when it
+/// compiles its own tests this crate is built without `cfg(test)` and a
+/// `#[cfg(test)]` constant would silently keep the production deadline. A host that
+/// needs the compressed deadline opts in with [`ModelsRouteTimings::for_tests`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ModelsRouteTimings {
+    /// Hard deadline for one candidate or auth read behind the route.
+    pub read_timeout: Duration,
+}
+
+impl Default for ModelsRouteTimings {
+    fn default() -> Self {
+        Self {
+            read_timeout: Duration::from_secs(5),
+        }
+    }
+}
+
+impl ModelsRouteTimings {
+    /// Compressed deadlines for tests that stall a repository and expect the route to
+    /// give up instead of waiting.
+    pub fn for_tests() -> Self {
+        Self {
+            read_timeout: Duration::from_secs(1),
+        }
+    }
+}
 const CODEX_MODELS_QUERY_API_FORMATS: &[&str] = &["openai:responses"];
 const CODEX_MODELS_MAX_RESPONSE_MODELS: usize = 512;
 const CODEX_MODELS_MAX_RESPONSE_JSON_BYTES: usize = 8 * 1024 * 1024;
@@ -40,12 +65,16 @@ fn codex_projected_catalog_fits_response_limits(cards: &[Value]) -> bool {
         .is_ok_and(|body| body.len() <= CODEX_MODELS_MAX_RESPONSE_JSON_BYTES)
 }
 
-async fn await_models_route_read<T, E, Fut>(operation: &'static str, future: Fut) -> Option<T>
+async fn await_models_route_read<T, E, Fut>(
+    timings: ModelsRouteTimings,
+    operation: &'static str,
+    future: Fut,
+) -> Option<T>
 where
     E: Debug,
     Fut: Future<Output = Result<T, E>>,
 {
-    match timeout(MODELS_ROUTE_READ_TIMEOUT, future).await {
+    match timeout(timings.read_timeout, future).await {
         Ok(Ok(value)) => Some(value),
         Ok(Err(error)) => {
             warn!(
@@ -62,7 +91,7 @@ where
                 event_name = "models_route_read_timeout",
                 log_type = "ops",
                 operation,
-                timeout_ms = MODELS_ROUTE_READ_TIMEOUT.as_millis() as u64,
+                timeout_ms = timings.read_timeout.as_millis() as u64,
                 "gateway local models route read timed out"
             );
             None
@@ -257,6 +286,7 @@ where
     };
     for query_format in query_api_formats {
         let rows = await_models_route_read(
+            state.models_route_timings(),
             "candidate_selection_by_api_format",
             state
                 .data()
@@ -297,6 +327,7 @@ where
     let mut collected = Vec::new();
     for query_format in models_query_api_formats(api_format) {
         let rows = await_models_route_read(
+            state.models_route_timings(),
             "candidate_selection_by_global_model",
             state
                 .data()
@@ -334,6 +365,7 @@ where
         .unwrap_or_default()
         .as_secs();
     let auth_snapshot = match await_models_route_read(
+        state.models_route_timings(),
         "auth_api_key_snapshot",
         state.data().read_auth_api_key_snapshot(
             &auth_context.user_id,

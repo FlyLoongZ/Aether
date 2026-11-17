@@ -1,8 +1,8 @@
-use crate::data::state::{
+use crate::{AppState, GatewayError};
+use aether_gateway_data::state::{
     ReferralRelationshipListQuery, ReferralRelationshipRecord, ReferralRewardListQuery,
     ReferralRewardRecord,
 };
-use crate::{AppState, GatewayError};
 // Named only by the `#[cfg(test)]` referral-settings overlay below.
 #[cfg(test)]
 use aether_system_config::system_config_bool;
@@ -132,7 +132,7 @@ impl AppState {
         Option<(
             Vec<ReferralRelationshipRecord>,
             u64,
-            crate::data::state::ReferralAdminStats,
+            aether_gateway_data::state::ReferralAdminStats,
         )>,
         GatewayError,
     > {
@@ -149,7 +149,7 @@ impl AppState {
         Option<(
             Vec<ReferralRewardRecord>,
             u64,
-            crate::data::state::ReferralAdminStats,
+            aether_gateway_data::state::ReferralAdminStats,
         )>,
         GatewayError,
     > {
@@ -197,7 +197,7 @@ impl AppState {
     pub(crate) async fn referral_reward_detail(
         &self,
         reward_id: &str,
-    ) -> Result<Option<crate::data::state::ReferralRewardDetail>, GatewayError> {
+    ) -> Result<Option<aether_gateway_data::state::ReferralRewardDetail>, GatewayError> {
         self.data
             .referral_reward_detail(reward_id)
             .await

@@ -1,7 +1,7 @@
 //! The two shape conversions this family owns.
 //!
-//! The handlers are their only consumer, so a second copy elsewhere would be a second opinion
-//! about what `NotFound` means.
+//! Both are the only place a second opinion about what `NotFound` means could appear: the
+//! handlers and the app's wallet runtime both classify their writes through them.
 //!
 //! `stored_admin_payment_order_to_gateway` is not here: it is the projection
 //! `list_admin_payment_orders` applies, and that is a [`crate::BillingHost`] method, so a copy
@@ -17,7 +17,7 @@ use crate::values::AdminWalletMutationOutcome;
 ///
 /// The two enums are structurally identical; the data contracts cannot name
 /// `aether-gateway-data`, so the mapping is the seam.
-pub(crate) fn local_mutation_outcome<T>(
+pub fn local_mutation_outcome<T>(
     outcome: AdminBillingMutationOutcome<T>,
 ) -> LocalMutationOutcome<T> {
     match outcome {
@@ -32,7 +32,7 @@ pub(crate) fn local_mutation_outcome<T>(
 ///
 /// `None` is the repository's "no writer configured" answer, which is
 /// [`AdminWalletMutationOutcome::Unavailable`] and not an error.
-pub(crate) fn wallet_mutation_outcome<T>(
+pub fn wallet_mutation_outcome<T>(
     outcome: Option<WalletMutationOutcome<T>>,
 ) -> AdminWalletMutationOutcome<T> {
     match outcome {

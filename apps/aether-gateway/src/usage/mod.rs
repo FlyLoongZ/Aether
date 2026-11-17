@@ -1,13 +1,6 @@
 pub(crate) mod http;
 pub(crate) mod reporting;
 
-pub(crate) use aether_usage_runtime::UsageRuntime;
-pub use aether_usage_runtime::UsageRuntimeConfig;
-pub(crate) use aether_usage_runtime::{UsageEvent, UsageEventData, UsageEventType};
-// Only the app tests name this snapshot now: the sample projection that used
-// to live in `state/core.rs` moved next to the snapshot type.
-#[cfg(test)]
-pub(crate) use aether_usage_runtime::UsageRuntimeMetricsSnapshot;
 pub(crate) use reporting::attach_plan_wallet_fallback_context;
 
 #[cfg(test)]
@@ -18,8 +11,8 @@ mod worker_tests {
     use aether_data_memory::usage::InMemoryUsageReadRepository;
     use aether_usage_runtime::write_event_record;
 
-    use crate::data::GatewayDataState;
-    use crate::usage::{UsageEvent, UsageEventData, UsageEventType};
+    use aether_gateway_data::GatewayDataState;
+    use aether_usage_runtime::{UsageEvent, UsageEventData, UsageEventType};
 
     #[tokio::test]
     async fn worker_writes_usage_record_from_terminal_event() {

@@ -3,8 +3,9 @@
 //! The handler-facing vocabulary several handlers must agree on, with no access
 //! to the gateway's state: provider-key presentation ([`catalog`]), direct
 //! payment calls ([`payment_direct`]), response shape ([`admin_proxy`],
-//! [`public_support`], [`internal_metadata`]) and request shape
-//! ([`request_utils`], [`stateless_policy`]).
+//! [`public_support`], [`internal_metadata`]), request shape
+//! ([`request_utils`], [`stateless_policy`]) and the pool-score row a key is
+//! ranked by ([`pool_scores`]).
 //!
 //! Two rules keep the boundary honest. No `AppState`: the host implements
 //! [`ports::PaymentDirectHost`], `SecretKeyRing` and `SystemConfigSource`, errors
@@ -25,6 +26,7 @@ pub mod oauth_local_refresh;
 pub mod payment_currency;
 pub mod payment_direct;
 pub mod payment_gateway_config;
+pub mod pool_scores;
 pub mod ports;
 pub mod provider_key_auth;
 pub mod public_support;

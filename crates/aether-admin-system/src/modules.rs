@@ -20,10 +20,10 @@ use crate::host::SystemHost;
 
 /// The S3 backup module's enable switch.
 ///
-/// Duplicated from `apps/aether-gateway/src/backup/mod.rs`. The registry below is
-/// the one place that maps a module name to its config key, so the key has to be
-/// nameable here; the backup subsystem is the owner and a rename has to reach both
-/// copies.
+/// Duplicated from `aether-gateway-backup` (`S3_BACKUP_ENABLED_KEY`, read by its config
+/// parser), rather than reached through the host: the registry below is the one place that
+/// maps a module name to its config key, so the key has to be nameable here. The backup
+/// subsystem is the owner and a rename has to reach both copies.
 const S3_BACKUP_ENABLED_KEY: &str = "backup_s3_enabled";
 
 /// The referral module's enable switch, shared with the referral reward settings.

@@ -427,7 +427,7 @@ async fn gateway_returns_service_unavailable_for_users_me_detail_update_without_
     let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
         start_auth_gateway_with_builder(|| {
             let data_state =
-                crate::data::GatewayDataState::with_user_reader_for_tests(user_repository);
+                aether_gateway_data::GatewayDataState::with_user_reader_for_tests(user_repository);
             AppState::new()
                 .expect("gateway should build")
                 .with_data_state_for_tests(data_state)
@@ -568,7 +568,7 @@ async fn gateway_handles_users_me_endpoint_status_locally_without_proxying_upstr
         AppState::new()
             .expect("gateway should build")
             .with_data_state_for_tests(
-                crate::data::GatewayDataState::with_user_and_wallet_for_tests(
+                aether_gateway_data::GatewayDataState::with_user_and_wallet_for_tests(
                     user_repository,
                     wallet_repository,
                 )
@@ -644,7 +644,9 @@ async fn gateway_handles_users_me_preferences_locally_without_proxying_upstream(
             )],
             {
                 let mut preference =
-                    crate::data::state::StoredUserPreferenceRecord::default_for_user("user-auth-1");
+                    aether_gateway_data::state::StoredUserPreferenceRecord::default_for_user(
+                        "user-auth-1",
+                    );
                 preference.default_provider_id = Some("provider-openai".to_string());
                 preference.default_provider_name = Some("openai".to_string());
                 vec![preference]
@@ -782,7 +784,7 @@ async fn gateway_returns_service_unavailable_for_users_me_preferences_update_wit
     let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
         start_auth_gateway_with_builder(|| {
             let data_state =
-                crate::data::GatewayDataState::with_user_reader_for_tests(user_repository);
+                aether_gateway_data::GatewayDataState::with_user_reader_for_tests(user_repository);
             AppState::new()
                 .expect("gateway should build")
                 .with_data_state_for_tests(data_state)
@@ -879,17 +881,18 @@ async fn gateway_handles_users_me_usage_locally_without_proxying_upstream() {
     )]));
     let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
         start_auth_gateway_with_builder(|| {
-            let data_state = crate::data::GatewayDataState::with_user_wallet_and_usage_for_tests(
-                Arc::new(InMemoryUserReadRepository::seed_auth_users(vec![
-                    user.clone()
-                ])),
-                Arc::new(InMemoryWalletRepository::seed(vec![sample_auth_wallet(
-                    "user-auth-1",
-                    now,
-                )])),
-                Arc::clone(&usage_repository),
-            )
-            .with_auth_api_key_reader(auth_repository);
+            let data_state =
+                aether_gateway_data::GatewayDataState::with_user_wallet_and_usage_for_tests(
+                    Arc::new(InMemoryUserReadRepository::seed_auth_users(vec![
+                        user.clone()
+                    ])),
+                    Arc::new(InMemoryWalletRepository::seed(vec![sample_auth_wallet(
+                        "user-auth-1",
+                        now,
+                    )])),
+                    Arc::clone(&usage_repository),
+                )
+                .with_auth_api_key_reader(auth_repository);
             AppState::new()
                 .expect("gateway should build")
                 .with_data_state_for_tests(data_state)
@@ -1414,7 +1417,7 @@ async fn gateway_handles_users_me_api_keys_locally_without_proxying_upstream() {
     let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
         start_auth_gateway_with_builder(|| {
             let data_state =
-                crate::data::GatewayDataState::with_user_reader_for_tests(user_repository)
+                aether_gateway_data::GatewayDataState::with_user_reader_for_tests(user_repository)
                     .attach_auth_api_key_repository_for_tests(auth_repository)
                     .with_encryption_key_for_tests(DEV_FERNET_KEY);
             AppState::new()
@@ -1510,7 +1513,7 @@ async fn gateway_handles_users_me_client_config_locally_without_proxying_upstrea
     let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
         start_auth_gateway_with_builder(|| {
             let data_state =
-                crate::data::GatewayDataState::with_user_reader_for_tests(user_repository)
+                aether_gateway_data::GatewayDataState::with_user_reader_for_tests(user_repository)
                     .with_system_config_values_for_tests(vec![(
                         "site_name".to_string(),
                         json!("Aether Local"),
@@ -1618,12 +1621,13 @@ async fn gateway_rejects_invalid_users_me_api_key_patch_path_as_local_not_found_
     );
     let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
         start_auth_gateway_with_builder(|| {
-            let data_state = crate::data::GatewayDataState::with_auth_api_key_repository_for_tests(
-                Arc::new(InMemoryAuthApiKeySnapshotRepository::seed(vec![])),
-            )
-            .with_user_reader(Arc::new(InMemoryUserReadRepository::seed_auth_users(vec![
-                user,
-            ])));
+            let data_state =
+                aether_gateway_data::GatewayDataState::with_auth_api_key_repository_for_tests(
+                    Arc::new(InMemoryAuthApiKeySnapshotRepository::seed(vec![])),
+                )
+                .with_user_reader(Arc::new(
+                    InMemoryUserReadRepository::seed_auth_users(vec![user]),
+                ));
             AppState::new()
                 .expect("gateway should build")
                 .with_data_state_for_tests(data_state)
@@ -1793,12 +1797,13 @@ async fn gateway_handles_users_me_api_key_writes_locally_without_proxying_upstre
 
     let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
         start_auth_gateway_with_builder(|| {
-            let data_state = crate::data::GatewayDataState::with_auth_api_key_repository_for_tests(
-                auth_repository,
-            )
-            .with_user_reader(user_repository)
-            .with_provider_catalog_reader(provider_catalog_repository)
-            .with_encryption_key_for_tests(DEV_FERNET_KEY);
+            let data_state =
+                aether_gateway_data::GatewayDataState::with_auth_api_key_repository_for_tests(
+                    auth_repository,
+                )
+                .with_user_reader(user_repository)
+                .with_provider_catalog_reader(provider_catalog_repository)
+                .with_encryption_key_for_tests(DEV_FERNET_KEY);
             AppState::new()
                 .expect("gateway should build")
                 .with_data_state_for_tests(data_state)
@@ -2099,9 +2104,11 @@ async fn gateway_returns_service_unavailable_for_users_me_api_key_writes_without
     let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
         start_auth_gateway_with_builder(|| {
             let data_state =
-                crate::data::GatewayDataState::with_auth_api_key_reader_for_tests(auth_repository)
-                    .with_user_reader(user_repository)
-                    .with_provider_catalog_reader(provider_catalog_repository);
+                aether_gateway_data::GatewayDataState::with_auth_api_key_reader_for_tests(
+                    auth_repository,
+                )
+                .with_user_reader(user_repository)
+                .with_provider_catalog_reader(provider_catalog_repository);
             AppState::new()
                 .expect("gateway should build")
                 .with_data_state_for_tests(data_state)

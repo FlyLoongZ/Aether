@@ -48,9 +48,9 @@ use crate::executor::{
     record_failed_usage_for_exhausted_request, take_deferred_usage_context,
     LocalExecutionExhaustion, LocalExecutionRequestOutcome,
 };
-use crate::stage_metrics::observe_gateway_stage_ms;
 use crate::{AppState, GatewayError};
 use aether_request_diagnostics::{current_request_diagnostics, scope_request_diagnostics_with};
+use aether_runtime_state::stage_metrics::observe_gateway_stage_ms;
 #[cfg(test)]
 pub(crate) use std::collections::VecDeque;
 
@@ -789,7 +789,7 @@ where
             .to_string();
     let redaction_slot = parts
         .extensions
-        .get::<crate::privacy::RedactionSessionSlot>()
+        .get::<aether_privacy::RedactionSessionSlot>()
         .cloned();
     let trace_id_for_response = trace_id.clone();
     let decision_for_response = decision.clone();
@@ -863,7 +863,7 @@ async fn record_standard_text_sync_heartbeat_exhaustion(
 async fn standard_text_sync_heartbeat_final_bytes(
     state: &AppState,
     client_api_format: &str,
-    redaction_slot: Option<&crate::privacy::RedactionSessionSlot>,
+    redaction_slot: Option<&aether_privacy::RedactionSessionSlot>,
     result: Result<LocalExecutionRequestOutcome, GatewayError>,
 ) -> Vec<u8> {
     match result {
@@ -893,7 +893,7 @@ async fn standard_text_sync_heartbeat_final_bytes(
 async fn standard_text_sync_heartbeat_response_body_bytes(
     state: &AppState,
     client_api_format: &str,
-    redaction_slot: Option<&crate::privacy::RedactionSessionSlot>,
+    redaction_slot: Option<&aether_privacy::RedactionSessionSlot>,
     response: Response<Body>,
 ) -> Vec<u8> {
     let status_code = response.status().as_u16();
@@ -904,7 +904,7 @@ async fn standard_text_sync_heartbeat_response_body_bytes(
     if let Some(context) = take_deferred_usage_context(&mut parts.extensions) {
         crate::executor::record_failed_usage_for_deferred_context(state, context).await;
     }
-    match to_bytes(body, crate::headers::max_internal_buffered_body_bytes()).await {
+    match to_bytes(body, aether_http::max_internal_buffered_body_bytes()).await {
         Ok(bytes) => {
             let body = match standard_text_sync_heartbeat_restore_response_body(
                 redaction_slot,
@@ -945,7 +945,7 @@ async fn standard_text_sync_heartbeat_response_body_bytes(
 }
 
 fn standard_text_sync_heartbeat_restore_response_body(
-    redaction_slot: Option<&crate::privacy::RedactionSessionSlot>,
+    redaction_slot: Option<&aether_privacy::RedactionSessionSlot>,
     headers: &http::HeaderMap,
     body: &[u8],
 ) -> Result<Vec<u8>, GatewayError> {
@@ -971,11 +971,11 @@ fn standard_text_sync_heartbeat_restore_response_body(
         .collect::<BTreeMap<_, _>>();
     // The host's configured sync-response-body limit is what privacy clamps into
     // its own expansion budget; privacy no longer reads the setting itself.
-    crate::privacy::restore_sync_response_body(
+    aether_privacy::restore_sync_response_body(
         &mut header_values,
         body,
         &session,
-        crate::headers::max_redacted_sync_response_body_bytes(),
+        aether_http::max_redacted_sync_response_body_bytes(),
     )
     .map(|restored| restored.body)
     .map_err(GatewayError::from)
@@ -1221,7 +1221,7 @@ async fn openai_image_sync_heartbeat_response_body_bytes(
     if let Some(context) = take_deferred_usage_context(&mut parts.extensions) {
         crate::executor::record_failed_usage_for_deferred_context(state, context).await;
     }
-    match to_bytes(body, crate::headers::max_internal_buffered_body_bytes()).await {
+    match to_bytes(body, aether_http::max_internal_buffered_body_bytes()).await {
         Ok(bytes) if status_code < 400 && !bytes.is_empty() => bytes.to_vec(),
         Ok(bytes) if status_code >= 400 => {
             openai_image_sync_heartbeat_error_body_from_response(status_code, bytes.as_ref())
@@ -1605,7 +1605,7 @@ mod tests {
         let state = AppState::new()
             .expect("state should build")
             .with_data_state_for_tests(
-                crate::data::GatewayDataState::with_request_candidate_and_usage_repository_for_tests(
+                aether_gateway_data::GatewayDataState::with_request_candidate_and_usage_repository_for_tests(
                     request_candidate_repository,
                     Arc::clone(&usage_repository),
                 ),
@@ -1824,7 +1824,7 @@ mod tests {
 
         let body = to_bytes(
             response.into_body(),
-            crate::headers::max_internal_buffered_body_bytes(),
+            aether_http::max_internal_buffered_body_bytes(),
         )
         .await
         .expect("heartbeat response body should complete");
@@ -2064,7 +2064,7 @@ mod tests {
         let state = AppState::new()
             .expect("state should build")
             .with_data_state_for_tests(
-                crate::data::GatewayDataState::with_request_candidate_and_usage_repository_for_tests(
+                aether_gateway_data::GatewayDataState::with_request_candidate_and_usage_repository_for_tests(
                     Arc::new(InMemoryRequestCandidateRepository::default()),
                     Arc::clone(&usage_repository),
                 )
@@ -2407,7 +2407,7 @@ mod tests {
 
         let body = to_bytes(
             response.into_body(),
-            crate::headers::max_internal_buffered_body_bytes(),
+            aether_http::max_internal_buffered_body_bytes(),
         )
         .await
         .expect("heartbeat response body should complete");

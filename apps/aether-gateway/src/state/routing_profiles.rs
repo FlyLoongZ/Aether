@@ -192,7 +192,7 @@ mod ordering_config_tests {
     use serde_json::json;
 
     use super::*;
-    use crate::data::GatewayDataState;
+    use aether_gateway_data::GatewayDataState;
     use aether_routing_core::{ResolvedRoutingPolicy, DEFAULT_STICKY_KEY_ATTEMPTS};
     use aether_scheduler_core::{SchedulerPriorityMode, SchedulerSchedulingMode};
 

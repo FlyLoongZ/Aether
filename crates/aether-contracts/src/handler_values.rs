@@ -484,6 +484,35 @@ pub fn security_log_url_origin(value: &str) -> String {
     }
 }
 
+/// Normalize an admin-entered base URL into the stored form.
+///
+/// The rule is shared by the admin provider endpoints, the public catalogue and
+/// the system importer: the console shows these messages next to the input they
+/// came from, so there must be exactly one implementation of the text.
+pub fn normalize_admin_base_url(base_url: &str) -> Result<String, String> {
+    let trimmed = base_url.trim();
+    if trimmed.is_empty() {
+        return Err("base_url 不能为空".to_string());
+    }
+    let mut parsed = url::Url::parse(trimmed).map_err(|_| "base_url 不是有效 URL".to_string())?;
+    if !matches!(parsed.scheme(), "http" | "https") {
+        return Err("URL 必须以 http:// 或 https:// 开头".to_string());
+    }
+    if parsed.host_str().is_none() {
+        return Err("base_url 必须包含有效主机".to_string());
+    }
+    if !parsed.username().is_empty() || parsed.password().is_some() {
+        return Err("base_url 不允许包含用户名或密码".to_string());
+    }
+    if parsed.query().is_some() || parsed.fragment().is_some() {
+        return Err("base_url 不允许包含查询参数或片段".to_string());
+    }
+    parsed.set_query(None);
+    parsed.set_fragment(None);
+    let normalized = parsed.to_string();
+    Ok(normalized.trim_end_matches('/').to_string())
+}
+
 pub fn query_param_bool(query: Option<&str>, key: &str, default: bool) -> bool {
     let Some(query) = query else {
         return default;
@@ -792,4 +821,69 @@ pub const PROVIDER_OPS_TRANSIENT_METADATA_FIELDS: &[&str] = &["_cached_token_exp
 pub fn provider_ops_credential_field_is_secret(field: &str) -> bool {
     PROVIDER_OPS_PERSISTENT_SECRET_FIELDS.contains(&field)
         || PROVIDER_OPS_TRANSIENT_SECRET_FIELDS.contains(&field)
+}
+
+#[cfg(test)]
+mod normalize_admin_base_url_tests {
+    use super::normalize_admin_base_url;
+
+    #[test]
+    fn rejects_embedded_credentials_and_hidden_suffixes() {
+        for value in [
+            "https://user:password@api.example.test/v1",
+            "https://api.example.test/v1?key=secret",
+            "https://api.example.test/v1#secret",
+            "http://user:password@api.example.test/v1",
+            "http://api.example.test/v1?key=secret",
+            "http://api.example.test/v1#secret",
+            "ftp://api.example.test/v1",
+            "file:///v1",
+            "api.example.test/v1",
+            "",
+            "https://",
+            "http://",
+            "https://api.example.test:invalid/v1",
+        ] {
+            assert!(normalize_admin_base_url(value).is_err(), "accepted {value}");
+        }
+    }
+
+    #[test]
+    fn accepts_remote_http_hosts() {
+        for (raw_url, expected) in [
+            (
+                " HTTP://API.EXAMPLE.TEST:8080/v1/ ",
+                "http://api.example.test:8080/v1",
+            ),
+            ("http://8.8.8.8:8080/v1/", "http://8.8.8.8:8080/v1"),
+            ("http://10.0.0.1:8080/v1/", "http://10.0.0.1:8080/v1"),
+            (
+                "http://[2606:4700:4700::1111]:8080/v1/",
+                "http://[2606:4700:4700::1111]:8080/v1",
+            ),
+        ] {
+            assert_eq!(
+                normalize_admin_base_url(raw_url).expect("HTTP base URL should be accepted"),
+                expected,
+            );
+        }
+    }
+
+    #[test]
+    fn is_parsed_and_normalized() {
+        assert_eq!(
+            normalize_admin_base_url(" HTTPS://API.EXAMPLE.TEST/v1/ ").expect("valid base URL"),
+            "https://api.example.test/v1"
+        );
+        assert_eq!(
+            normalize_admin_base_url("http://127.0.0.1:18181/v1/")
+                .expect("literal loopback HTTP should remain available"),
+            "http://127.0.0.1:18181/v1"
+        );
+        assert_eq!(
+            normalize_admin_base_url("http://[::1]:18181/v1/")
+                .expect("IPv6 loopback HTTP should remain available"),
+            "http://[::1]:18181/v1"
+        );
+    }
 }

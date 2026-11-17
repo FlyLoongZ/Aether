@@ -386,8 +386,10 @@ pub trait SystemHost: AdminHostCore + SystemConfigSource + SecretOpener + Secret
 
     /// Whether the S3 backup module has a usable configuration.
     ///
-    /// Needs the app's `S3BackupConfig` parser, which owns the required-field policy;
-    /// answering here would put a second copy of that policy in this crate.
+    /// Needs `S3BackupConfig`'s parser (`aether_gateway_backup::config`), which owns the
+    /// required-field policy; answering here would put a second copy of that policy in this
+    /// crate. That crate depends on this one (`SystemHost`), so the call cannot go the other
+    /// way: the answer stays a port method the host satisfies from the backup module.
     fn s3_backup_configured(&self) -> impl Future<Output = Result<bool, ContractError>> + Send;
 
     // ---------------------------------------------------------------------

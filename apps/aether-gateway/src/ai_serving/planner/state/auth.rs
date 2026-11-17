@@ -1,6 +1,6 @@
 use super::PlannerAppState;
-pub(crate) use crate::data::auth::GatewayAuthApiKeySnapshot;
 use crate::GatewayError;
+pub(crate) use aether_gateway_data::auth::GatewayAuthApiKeySnapshot;
 
 impl<'a> PlannerAppState<'a> {
     pub(crate) async fn read_auth_api_key_snapshot(

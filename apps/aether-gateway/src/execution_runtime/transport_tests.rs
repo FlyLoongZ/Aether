@@ -1,3 +1,8 @@
+//! Transport tests: they stayed in the app because they build `AppState`, use the
+//! frontdoor loop guard and exercise the manual-proxy glue.
+
+use aether_gateway_upstream_transport::transport::*;
+
 use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::sync::{Arc, Mutex};
@@ -21,15 +26,23 @@ use base64::Engine as _;
 use serde_json::json;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-use super::{
+use crate::execution_runtime::direct_sync_glue::{
+    manual_proxy_node_binding, record_manual_proxy_request_failure,
+    record_manual_proxy_request_outcome, record_manual_proxy_request_success,
+    record_manual_proxy_stream_error,
+};
+use crate::frontdoor_loop_guard::{
+    frontdoor_self_loop_public_ai_path, gateway_frontdoor_self_loop_guard_error_with_port,
+    gateway_frontdoor_self_loop_guard_matches_with_port,
+};
+use crate::AppState;
+use aether_gateway_upstream_transport::transport::{
     append_upstream_response_body_chunk_with_limit, build_browser_wreq_client, build_client,
     build_execution_response_body, build_request_headers, decode_base64_body_with_limit,
     decode_response_body_bytes_with_limit, effective_response_body_limit_bytes,
     execution_plan_response_body_limit_bytes, execution_response_body_mode,
     execution_result_envelope_limit_bytes, http_uris_have_same_origin,
     json_value_fits_serialized_limit, maximum_base64_len_for_decoded_limit,
-    record_manual_proxy_request_failure, record_manual_proxy_request_outcome,
-    record_manual_proxy_request_success, record_manual_proxy_stream_error,
     reqwest_urls_have_same_origin, resolve_non_stream_total_timeout, resolve_proxy_url,
     safe_redirect_decision, validate_execution_upstream_url, with_upstream_response_body_limit,
     DirectSyncExecutionRuntime, ExecutionRuntimeTransportError, ExecutionTransportControls,
@@ -37,11 +50,6 @@ use super::{
     EXECUTION_RESPONSE_BODY_LIMIT_HEADER, MAX_SAFE_REDIRECTS, MAX_SCOPED_RESPONSE_BODY_LIMIT_BYTES,
     MIN_SCOPED_RESPONSE_BODY_LIMIT_BYTES,
 };
-use crate::frontdoor_loop_guard::{
-    frontdoor_self_loop_public_ai_path, gateway_frontdoor_self_loop_guard_error_with_port,
-    gateway_frontdoor_self_loop_guard_matches_with_port,
-};
-use crate::AppState;
 
 const LOCAL_HTTP_SUCCESS_TIMEOUT_MS: u64 = 15_000;
 
@@ -119,7 +127,7 @@ async fn execution_wreq_dns_resolver_preserves_provider_fake_ip_answers() {
     for host in ["198.18.78.41", "198.19.1.2"] {
         let expected = vec![format!("{host}:0").parse::<std::net::SocketAddr>().unwrap()];
         let wreq_addresses =
-            wreq::dns::Resolve::resolve(&super::ExecutionSafeWreqDnsResolver, host.into())
+            wreq::dns::Resolve::resolve(&ExecutionSafeWreqDnsResolver, host.into())
                 .await
                 .expect("WebSocket provider DNS must accept Fake-IP answers")
                 .collect::<Vec<_>>();
@@ -137,30 +145,27 @@ fn execution_proxy_url_policy_rejects_non_origin_components() {
         "http://proxy.example.test#fragment",
     ] {
         assert!(
-            super::validate_execution_proxy_url(rejected).is_err(),
+            validate_execution_proxy_url(rejected).is_err(),
             "proxy URL should be rejected: {rejected}"
         );
     }
-    assert!(
-        super::validate_execution_proxy_url("http://alice:password@proxy.example.test:8080")
-            .is_ok()
-    );
+    assert!(validate_execution_proxy_url("http://alice:password@proxy.example.test:8080").is_ok());
 }
 
 #[test]
 fn execution_proxy_url_normalizes_local_socks_dns_to_remote_dns() {
     assert_eq!(
-        super::normalize_execution_proxy_url("socks5://alice:password@proxy.example.test:1080")
+        normalize_execution_proxy_url("socks5://alice:password@proxy.example.test:1080")
             .expect("socks5 URL should normalize"),
         "socks5h://alice:password@proxy.example.test:1080"
     );
     assert_eq!(
-        super::normalize_execution_proxy_url("socks5h://proxy.example.test:1080")
+        normalize_execution_proxy_url("socks5h://proxy.example.test:1080")
             .expect("socks5h URL should remain valid"),
         "socks5h://proxy.example.test:1080"
     );
     assert_eq!(
-        super::normalize_execution_proxy_url("https://proxy.example.test:8443")
+        normalize_execution_proxy_url("https://proxy.example.test:8443")
             .expect("https URL should remain valid"),
         "https://proxy.example.test:8443/"
     );
@@ -249,7 +254,7 @@ fn upstream_error_url_sanitization_removes_secrets_everywhere() {
         format!("error sending request for url ({upstream_url}); source repeated {upstream_url}");
 
     let (sanitized_detail, sanitized_url) =
-        super::sanitize_upstream_request_error_detail(&detail, upstream_url);
+        sanitize_upstream_request_error_detail(&detail, upstream_url);
 
     assert_eq!(sanitized_url, "https://api.example.test/v1/messages");
     assert_eq!(
@@ -268,12 +273,12 @@ fn upstream_error_detail_redacts_embedded_proxy_urls_and_is_bounded() {
         "proxy=https://proxy-user:proxy-password@10.0.0.8:8443/connect?token=secret#fragment {}",
         "diagnostic ".repeat(400)
     );
-    let sanitized = super::sanitize_error_detail(&detail);
+    let sanitized = sanitize_error_detail(&detail);
 
     assert!(!sanitized.contains("proxy-password"));
     assert!(!sanitized.contains("token=secret"));
     assert!(!sanitized.contains("10.0.0.8"));
-    assert!(sanitized.len() <= super::MAX_UPSTREAM_ERROR_DETAIL_BYTES + 3);
+    assert!(sanitized.len() <= MAX_UPSTREAM_ERROR_DETAIL_BYTES + 3);
 }
 
 #[test]
@@ -289,7 +294,7 @@ fn transport_error_debug_sanitizes_dynamic_url_details() {
     assert!(!upstream_debug.contains("fragment-secret"));
     assert!(!upstream_debug.contains("127.0.0.1"));
     assert!(upstream_debug.contains("redacted.invalid"));
-    let upstream_message = super::safe_transport_error_message(&upstream);
+    let upstream_message = safe_transport_error_message(&upstream);
     assert!(!upstream_message.contains("upstream-user"));
     assert!(!upstream_message.contains("upstream-password"));
     assert!(!upstream_message.contains("query-secret"));
@@ -522,7 +527,7 @@ fn request_body_rejects_ambiguous_json_and_base64_representations() {
     };
 
     assert!(matches!(
-        super::build_request_body(&plan),
+        build_request_body(&plan),
         Err(ExecutionRuntimeTransportError::RequestBodyAmbiguous)
     ));
 }
@@ -801,7 +806,7 @@ fn direct_reqwest_client_cache_key_includes_transport_profile() {
         ..h2c_profile.clone()
     };
 
-    let left = super::direct_reqwest_client_cache_key(
+    let left = direct_reqwest_client_cache_key(
         "http://127.0.0.1:18184/v1/chat/completions",
         "key-1",
         Some(&timeouts),
@@ -809,7 +814,7 @@ fn direct_reqwest_client_cache_key_includes_transport_profile() {
         Some(&h2c_profile),
         ExecutionTransportControls::default(),
     );
-    let right = super::direct_reqwest_client_cache_key(
+    let right = direct_reqwest_client_cache_key(
         "http://127.0.0.1:18184/v1/responses",
         "key-1",
         Some(&timeouts),
@@ -817,7 +822,7 @@ fn direct_reqwest_client_cache_key_includes_transport_profile() {
         Some(&same_h2c_profile),
         ExecutionTransportControls::default(),
     );
-    let different_mode = super::direct_reqwest_client_cache_key(
+    let different_mode = direct_reqwest_client_cache_key(
         "http://127.0.0.1:18184/v1/chat/completions",
         "key-1",
         Some(&timeouts),
@@ -825,7 +830,7 @@ fn direct_reqwest_client_cache_key_includes_transport_profile() {
         Some(&http1_profile),
         ExecutionTransportControls::default(),
     );
-    let different_proxy = super::direct_reqwest_client_cache_key(
+    let different_proxy = direct_reqwest_client_cache_key(
         "http://127.0.0.1:18184/v1/chat/completions",
         "key-1",
         Some(&timeouts),
@@ -836,17 +841,15 @@ fn direct_reqwest_client_cache_key_includes_transport_profile() {
     assert_eq!(left, right);
     assert_ne!(left, different_mode);
     assert_ne!(left, different_proxy);
-    assert!(super::direct_reqwest_client_cache_key_uses_http2(&left));
-    assert!(!super::direct_reqwest_client_cache_key_uses_http2(
-        &different_mode
-    ));
+    assert!(direct_reqwest_client_cache_key_uses_http2(&left));
+    assert!(!direct_reqwest_client_cache_key_uses_http2(&different_mode));
 }
 
 #[test]
 fn direct_reqwest_proxy_cache_identity_is_digest_only() {
     let proxy_url = "http://alice:proxy-password@proxy.example.test:8080";
     let rotated_proxy_url = "http://alice:rotated-password@proxy.example.test:8080";
-    let cache_key = super::direct_reqwest_client_cache_key(
+    let cache_key = direct_reqwest_client_cache_key(
         "https://api.example.test/v1/messages",
         "key-1",
         None,
@@ -854,7 +857,7 @@ fn direct_reqwest_proxy_cache_identity_is_digest_only() {
         None,
         ExecutionTransportControls::default(),
     );
-    let rotated = super::direct_reqwest_client_cache_key(
+    let rotated = direct_reqwest_client_cache_key(
         "https://api.example.test/v1/messages",
         "key-1",
         None,
@@ -869,14 +872,14 @@ fn direct_reqwest_proxy_cache_identity_is_digest_only() {
     assert!(!debug.contains("alice"));
     assert!(!debug.contains("proxy-password"));
     assert!(!debug.contains("proxy.example.test"));
-    super::build_direct_reqwest_client_from_cache_key(&cache_key, Some(proxy_url))
+    build_direct_reqwest_client_from_cache_key(&cache_key, Some(proxy_url))
         .expect("authenticated proxy client should build from transient URL material");
 }
 
 #[test]
 fn direct_upstream_origin_brackets_ipv6_literals() {
     assert_eq!(
-        super::direct_reqwest_upstream_origin("https://[::1]:8443/v1/messages").as_deref(),
+        direct_reqwest_upstream_origin("https://[::1]:8443/v1/messages").as_deref(),
         Some("https://[::1]:8443")
     );
 }
@@ -884,7 +887,7 @@ fn direct_upstream_origin_brackets_ipv6_literals() {
 #[test]
 fn direct_reqwest_client_cache_evicts_least_recently_used_entry_at_capacity() {
     let cache_key = |suffix| {
-        super::direct_reqwest_client_cache_key(
+        direct_reqwest_client_cache_key(
             "https://api.example.test/v1/messages",
             "key-1",
             None,
@@ -897,14 +900,14 @@ fn direct_reqwest_client_cache_evicts_least_recently_used_entry_at_capacity() {
     let recent = cache_key("recent");
     let incoming = cache_key("incoming");
     let mut cache = std::collections::HashMap::new();
-    let mut oldest_entry = super::DirectReqwestClientCacheEntry::new(Vec::new(), 1, false);
+    let mut oldest_entry = DirectReqwestClientCacheEntry::new(Vec::new(), 1, false);
     oldest_entry.last_used = 1;
-    let mut recent_entry = super::DirectReqwestClientCacheEntry::new(Vec::new(), 1, false);
+    let mut recent_entry = DirectReqwestClientCacheEntry::new(Vec::new(), 1, false);
     recent_entry.last_used = 2;
     cache.insert(oldest.clone(), oldest_entry);
     cache.insert(recent.clone(), recent_entry);
 
-    super::evict_direct_reqwest_client_cache_for_insert(&mut cache, &incoming, 2);
+    evict_direct_reqwest_client_cache_for_insert(&mut cache, &incoming, 2);
 
     assert_eq!(cache.len(), 1);
     assert!(!cache.contains_key(&oldest));
@@ -924,7 +927,7 @@ fn direct_reqwest_client_cache_key_partitions_key_scoped_pools_by_hashed_key_id(
     let first_key_id = "plain-key-identity-alpha";
     let second_key_id = "plain-key-identity-beta";
     let cache_key = |key_id| {
-        super::direct_reqwest_client_cache_key(
+        direct_reqwest_client_cache_key(
             "https://api.example.test/v1/messages",
             key_id,
             None,
@@ -960,7 +963,7 @@ fn direct_reqwest_client_cache_key_shares_non_key_scoped_pools() {
         extra: None,
     };
     let cache_key = |key_id| {
-        super::direct_reqwest_client_cache_key(
+        direct_reqwest_client_cache_key(
             "https://api.example.test/v1/messages",
             key_id,
             None,
@@ -989,7 +992,7 @@ fn direct_reqwest_client_cache_key_splits_origin_only_when_enabled() {
         extra: None,
     };
 
-    let shared_left = super::direct_reqwest_client_cache_key(
+    let shared_left = direct_reqwest_client_cache_key(
         "http://127.0.0.1:18184/v1/chat/completions",
         "key-1",
         None,
@@ -997,7 +1000,7 @@ fn direct_reqwest_client_cache_key_splits_origin_only_when_enabled() {
         Some(&profile),
         ExecutionTransportControls::default(),
     );
-    let shared_right = super::direct_reqwest_client_cache_key(
+    let shared_right = direct_reqwest_client_cache_key(
         "http://127.0.0.1:18185/v1/chat/completions",
         "key-1",
         None,
@@ -1007,8 +1010,8 @@ fn direct_reqwest_client_cache_key_splits_origin_only_when_enabled() {
     );
     assert_eq!(shared_left, shared_right);
 
-    let _per_origin = set_test_env_var(super::DIRECT_REQWEST_CACHE_PER_ORIGIN_ENV, "true");
-    let split_left = super::direct_reqwest_client_cache_key(
+    let _per_origin = set_test_env_var(DIRECT_REQWEST_CACHE_PER_ORIGIN_ENV, "true");
+    let split_left = direct_reqwest_client_cache_key(
         "http://127.0.0.1:18184/v1/chat/completions",
         "key-1",
         None,
@@ -1016,7 +1019,7 @@ fn direct_reqwest_client_cache_key_splits_origin_only_when_enabled() {
         Some(&profile),
         ExecutionTransportControls::default(),
     );
-    let split_right = super::direct_reqwest_client_cache_key(
+    let split_right = direct_reqwest_client_cache_key(
         "http://127.0.0.1:18185/v1/chat/completions",
         "key-1",
         None,
@@ -1042,7 +1045,7 @@ fn direct_reqwest_auto_profile_is_not_classified_as_h2() {
         ..auto_profile.clone()
     };
 
-    let auto_key = super::direct_reqwest_client_cache_key(
+    let auto_key = direct_reqwest_client_cache_key(
         "http://127.0.0.1:18184/v1/chat/completions",
         "key-1",
         None,
@@ -1050,7 +1053,7 @@ fn direct_reqwest_auto_profile_is_not_classified_as_h2() {
         Some(&auto_profile),
         ExecutionTransportControls::default(),
     );
-    let h2c_key = super::direct_reqwest_client_cache_key(
+    let h2c_key = direct_reqwest_client_cache_key(
         "http://127.0.0.1:18184/v1/chat/completions",
         "key-1",
         None,
@@ -1059,25 +1062,23 @@ fn direct_reqwest_auto_profile_is_not_classified_as_h2() {
         ExecutionTransportControls::default(),
     );
 
-    assert!(!super::direct_reqwest_client_cache_key_uses_http2(
-        &auto_key
-    ));
-    assert!(super::direct_reqwest_client_cache_key_uses_http2(&h2c_key));
+    assert!(!direct_reqwest_client_cache_key_uses_http2(&auto_key));
+    assert!(direct_reqwest_client_cache_key_uses_http2(&h2c_key));
 }
 
 #[test]
 fn direct_reqwest_stream_http_mode_parser_defaults_to_http1() {
     assert_eq!(
-        super::parse_direct_reqwest_stream_http_mode(""),
-        super::DirectReqwestStreamHttpMode::Http1
+        parse_direct_reqwest_stream_http_mode(""),
+        DirectReqwestStreamHttpMode::Http1
     );
     assert_eq!(
-        super::parse_direct_reqwest_stream_http_mode("http1_only"),
-        super::DirectReqwestStreamHttpMode::Http1
+        parse_direct_reqwest_stream_http_mode("http1_only"),
+        DirectReqwestStreamHttpMode::Http1
     );
     assert_eq!(
-        super::parse_direct_reqwest_stream_http_mode("auto"),
-        super::DirectReqwestStreamHttpMode::Auto
+        parse_direct_reqwest_stream_http_mode("auto"),
+        DirectReqwestStreamHttpMode::Auto
     );
 }
 
@@ -1112,15 +1113,13 @@ fn direct_reqwest_stream_http1_default_preserves_explicit_h2c_profile() {
         timeouts: None,
     };
 
-    let controls = super::direct_reqwest_effective_transport_controls(
-        &plan,
-        ExecutionTransportControls::default(),
-    );
+    let controls =
+        direct_reqwest_effective_transport_controls(&plan, ExecutionTransportControls::default());
     assert!(!controls.http1_only);
 
     plan.transport_profile = None;
-    if super::direct_reqwest_stream_http_mode() == super::DirectReqwestStreamHttpMode::Http1 {
-        let controls = super::direct_reqwest_effective_transport_controls(
+    if direct_reqwest_stream_http_mode() == DirectReqwestStreamHttpMode::Http1 {
+        let controls = direct_reqwest_effective_transport_controls(
             &plan,
             ExecutionTransportControls::default(),
         );
@@ -1131,19 +1130,19 @@ fn direct_reqwest_stream_http1_default_preserves_explicit_h2c_profile() {
 #[test]
 fn direct_reqwest_h2_client_shards_scale_from_target_gate() {
     assert_eq!(
-        super::direct_reqwest_h2_client_shards_from_config(None, 12_000, 64),
+        direct_reqwest_h2_client_shards_from_config(None, 12_000, 64),
         188
     );
     assert_eq!(
-        super::direct_reqwest_h2_client_shards_from_config(None, 2_000, 64),
+        direct_reqwest_h2_client_shards_from_config(None, 2_000, 64),
         32
     );
     assert_eq!(
-        super::direct_reqwest_h2_client_shards_from_config(Some(4), 12_000, 64),
+        direct_reqwest_h2_client_shards_from_config(Some(4), 12_000, 64),
         4
     );
     assert_eq!(
-        super::direct_reqwest_h2_client_shards_from_config(None, 200_000, 100),
+        direct_reqwest_h2_client_shards_from_config(None, 200_000, 100),
         2_000
     );
 }
@@ -1151,15 +1150,15 @@ fn direct_reqwest_h2_client_shards_scale_from_target_gate() {
 #[test]
 fn direct_reqwest_http1_client_shards_scale_from_target_gate() {
     assert_eq!(
-        super::direct_reqwest_client_shards_from_config(None, 10_000, 512),
+        direct_reqwest_client_shards_from_config(None, 10_000, 512),
         20
     );
     assert_eq!(
-        super::direct_reqwest_client_shards_from_config(None, 2_000, 512),
+        direct_reqwest_client_shards_from_config(None, 2_000, 512),
         4
     );
     assert_eq!(
-        super::direct_reqwest_client_shards_from_config(Some(8), 10_000, 512),
+        direct_reqwest_client_shards_from_config(Some(8), 10_000, 512),
         8
     );
 }
@@ -1167,47 +1166,47 @@ fn direct_reqwest_http1_client_shards_scale_from_target_gate() {
 #[test]
 fn direct_reqwest_initial_client_shards_are_bounded_by_target() {
     let _guard = direct_reqwest_env_lock().blocking_lock();
-    assert_eq!(super::direct_reqwest_initial_client_shard_count(1), 1);
-    assert_eq!(super::direct_reqwest_initial_client_shard_count(2), 2);
+    assert_eq!(direct_reqwest_initial_client_shard_count(1), 1);
+    assert_eq!(direct_reqwest_initial_client_shard_count(2), 2);
     assert_eq!(
-        super::direct_reqwest_initial_client_shard_count(21),
-        super::DEFAULT_DIRECT_REQWEST_SYNC_WARM_CLIENTS
+        direct_reqwest_initial_client_shard_count(21),
+        DEFAULT_DIRECT_REQWEST_SYNC_WARM_CLIENTS
     );
 }
 
 #[test]
 fn direct_reqwest_initial_client_shards_cap_large_sync_env() {
     let _guard = direct_reqwest_env_lock().blocking_lock();
-    let _sync = set_test_env_var(super::DIRECT_REQWEST_SYNC_WARM_CLIENTS_ENV, "128");
+    let _sync = set_test_env_var(DIRECT_REQWEST_SYNC_WARM_CLIENTS_ENV, "128");
     assert_eq!(
-        super::direct_reqwest_initial_client_shard_count(128),
-        super::MAX_DIRECT_REQWEST_SYNC_WARM_CLIENTS
+        direct_reqwest_initial_client_shard_count(128),
+        MAX_DIRECT_REQWEST_SYNC_WARM_CLIENTS
     );
 }
 
 #[test]
 fn direct_reqwest_prewarm_client_shards_default_to_initial() {
     let _guard = direct_reqwest_env_lock().blocking_lock();
-    assert_eq!(super::direct_reqwest_prewarm_client_shard_count(1), 1);
+    assert_eq!(direct_reqwest_prewarm_client_shard_count(1), 1);
     assert_eq!(
-        super::direct_reqwest_prewarm_client_shard_count(96),
-        super::direct_reqwest_initial_client_shard_count(96)
+        direct_reqwest_prewarm_client_shard_count(96),
+        direct_reqwest_initial_client_shard_count(96)
     );
 }
 
 #[test]
 fn direct_reqwest_prewarm_client_shards_do_not_exceed_request_path_cap() {
     let _guard = direct_reqwest_env_lock().blocking_lock();
-    let _sync = set_test_env_var(super::DIRECT_REQWEST_SYNC_WARM_CLIENTS_ENV, "4");
-    let _prewarm = set_test_env_var(super::DIRECT_REQWEST_PREWARM_SYNC_CLIENTS_ENV, "128");
+    let _sync = set_test_env_var(DIRECT_REQWEST_SYNC_WARM_CLIENTS_ENV, "4");
+    let _prewarm = set_test_env_var(DIRECT_REQWEST_PREWARM_SYNC_CLIENTS_ENV, "128");
 
-    assert_eq!(super::direct_reqwest_prewarm_client_shard_count(128), 4);
+    assert_eq!(direct_reqwest_prewarm_client_shard_count(128), 4);
 }
 
 #[test]
 fn direct_reqwest_prewarm_populates_cache_for_plan() {
     let _guard = direct_reqwest_env_lock().blocking_lock();
-    let _shards = set_test_env_var(super::DIRECT_REQWEST_H2_CLIENT_SHARDS_ENV, "4");
+    let _shards = set_test_env_var(DIRECT_REQWEST_H2_CLIENT_SHARDS_ENV, "4");
     let profile = ResolvedTransportProfile {
         profile_id: "mock-h2c-prewarm".into(),
         backend: TRANSPORT_BACKEND_REQWEST_RUSTLS.into(),
@@ -1242,26 +1241,23 @@ fn direct_reqwest_prewarm_populates_cache_for_plan() {
     };
 
     assert!(
-        super::try_prewarm_direct_reqwest_client_cache_for_plan(&plan)
-            .expect("prewarm should succeed")
+        try_prewarm_direct_reqwest_client_cache_for_plan(&plan).expect("prewarm should succeed")
     );
 
-    let cache_key = super::direct_reqwest_client_cache_key(
+    let cache_key = direct_reqwest_client_cache_key(
         &plan.url,
         &plan.key_id,
         plan.timeouts.as_ref(),
         None,
         Some(&profile),
-        super::ExecutionTransportControls::default(),
+        ExecutionTransportControls::default(),
     );
-    let target_len = super::direct_reqwest_client_shard_count(&cache_key);
-    let cache = super::DIRECT_REQWEST_CLIENT_CACHE
-        .lock()
-        .expect("cache lock");
+    let target_len = direct_reqwest_client_shard_count(&cache_key);
+    let cache = DIRECT_REQWEST_CLIENT_CACHE.lock().expect("cache lock");
     let entry = cache.get(&cache_key).expect("cache entry");
     assert_eq!(
         entry.len(),
-        super::direct_reqwest_prewarm_client_shard_count(target_len)
+        direct_reqwest_prewarm_client_shard_count(target_len)
     );
     assert_eq!(entry.target_len, target_len);
 }
@@ -1269,9 +1265,9 @@ fn direct_reqwest_prewarm_populates_cache_for_plan() {
 #[test]
 fn direct_reqwest_prewarm_plan_keeps_large_sync_env_off_request_path() {
     let _guard = direct_reqwest_env_lock().blocking_lock();
-    let _shards = set_test_env_var(super::DIRECT_REQWEST_H2_CLIENT_SHARDS_ENV, "128");
-    let _sync = set_test_env_var(super::DIRECT_REQWEST_SYNC_WARM_CLIENTS_ENV, "4");
-    let _prewarm = set_test_env_var(super::DIRECT_REQWEST_PREWARM_SYNC_CLIENTS_ENV, "128");
+    let _shards = set_test_env_var(DIRECT_REQWEST_H2_CLIENT_SHARDS_ENV, "128");
+    let _sync = set_test_env_var(DIRECT_REQWEST_SYNC_WARM_CLIENTS_ENV, "4");
+    let _prewarm = set_test_env_var(DIRECT_REQWEST_PREWARM_SYNC_CLIENTS_ENV, "128");
     let profile = ResolvedTransportProfile {
         profile_id: "mock-h2c-large-prewarm".into(),
         backend: TRANSPORT_BACKEND_REQWEST_RUSTLS.into(),
@@ -1306,21 +1302,18 @@ fn direct_reqwest_prewarm_plan_keeps_large_sync_env_off_request_path() {
     };
 
     assert!(
-        super::try_prewarm_direct_reqwest_client_cache_for_plan(&plan)
-            .expect("prewarm should succeed")
+        try_prewarm_direct_reqwest_client_cache_for_plan(&plan).expect("prewarm should succeed")
     );
 
-    let cache_key = super::direct_reqwest_client_cache_key(
+    let cache_key = direct_reqwest_client_cache_key(
         &plan.url,
         &plan.key_id,
         plan.timeouts.as_ref(),
         None,
         Some(&profile),
-        super::ExecutionTransportControls::default(),
+        ExecutionTransportControls::default(),
     );
-    let cache = super::DIRECT_REQWEST_CLIENT_CACHE
-        .lock()
-        .expect("cache lock");
+    let cache = DIRECT_REQWEST_CLIENT_CACHE.lock().expect("cache lock");
     let entry = cache.get(&cache_key).expect("cache entry");
     assert_eq!(entry.len(), 4);
     assert_eq!(entry.target_len, 128);
@@ -1329,7 +1322,7 @@ fn direct_reqwest_prewarm_plan_keeps_large_sync_env_off_request_path() {
 #[test]
 fn direct_reqwest_cache_metrics_expose_ready_state() {
     let _guard = direct_reqwest_env_lock().blocking_lock();
-    let _shards = set_test_env_var(super::DIRECT_REQWEST_H2_CLIENT_SHARDS_ENV, "1");
+    let _shards = set_test_env_var(DIRECT_REQWEST_H2_CLIENT_SHARDS_ENV, "1");
     let profile = ResolvedTransportProfile {
         profile_id: "mock-h2c-ready-metrics".into(),
         backend: TRANSPORT_BACKEND_REQWEST_RUSTLS.into(),
@@ -1360,9 +1353,9 @@ fn direct_reqwest_cache_metrics_expose_ready_state() {
         timeouts: None,
     };
 
-    super::try_prewarm_direct_reqwest_client_cache_for_plan(&plan).expect("prewarm should succeed");
+    try_prewarm_direct_reqwest_client_cache_for_plan(&plan).expect("prewarm should succeed");
 
-    let samples = super::direct_reqwest_client_cache_metric_samples();
+    let samples = direct_reqwest_client_cache_metric_samples();
     assert!(samples
         .iter()
         .any(|sample| sample.name == "direct_reqwest_client_cache_ready_entries"));
@@ -1405,10 +1398,8 @@ fn direct_reqwest_prewarm_skips_browser_transport() {
         timeouts: None,
     };
 
-    assert!(
-        !super::try_prewarm_direct_reqwest_client_cache_for_plan(&plan)
-            .expect("browser transport should skip prewarm")
-    );
+    assert!(!try_prewarm_direct_reqwest_client_cache_for_plan(&plan)
+        .expect("browser transport should skip prewarm"));
 }
 
 #[test]
@@ -1529,10 +1520,10 @@ fn direct_timeout_plan(url: String, stream: bool, timeouts: ExecutionTimeouts) -
 fn limited_json_body_serialization_rejects_before_growing_to_full_body() {
     let body = json!({"payload": "x".repeat(1024)});
     assert!(matches!(
-        super::serialize_json_body_with_limit(&body, 32),
+        serialize_json_body_with_limit(&body, 32),
         Err(ExecutionRuntimeTransportError::BodyTooLarge { limit_bytes: 32 })
     ));
-    let encoded = super::serialize_json_body_with_limit(&json!({"ok": true}), 32)
+    let encoded = serialize_json_body_with_limit(&json!({"ok": true}), 32)
         .expect("small JSON body should pass");
     assert_eq!(encoded, br#"{"ok":true}"#);
 }
@@ -1573,7 +1564,7 @@ fn manual_proxy_binding_requires_incarnation_generation() {
         url: Some("http://127.0.0.1:1".into()),
         extra: None,
     };
-    assert!(super::manual_proxy_node_binding(Some(&proxy)).is_none());
+    assert!(manual_proxy_node_binding(Some(&proxy)).is_none());
 }
 
 #[cfg(test)]
@@ -2655,7 +2646,7 @@ async fn direct_sync_execution_runtime_allows_transport_profile_best_effort() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn direct_sync_execution_runtime_uses_h2c_prior_knowledge_on_wire() {
     let _guard = direct_reqwest_env_lock().lock().await;
-    let _shards = set_test_env_var(super::DIRECT_REQWEST_H2_CLIENT_SHARDS_ENV, "1");
+    let _shards = set_test_env_var(DIRECT_REQWEST_H2_CLIENT_SHARDS_ENV, "1");
     let listener = crate::test_support::bind_loopback_listener()
         .await
         .expect("listener should bind");

@@ -10,6 +10,7 @@ use crate::host::{data_layer_error, FeaturesHost};
 use crate::paths::{
     admin_gemini_file_mapping_id_from_path, is_admin_gemini_files_capable_keys_root,
     is_admin_gemini_files_mappings_root, is_admin_gemini_files_stats_root,
+    ADMIN_GEMINI_FILES_MAPPING_ITEM_PATH_PREFIX,
 };
 use aether_admin_api::{AdminAppState, AdminRequestContext};
 use aether_contracts::handler_values::{query_param_optional_bool, query_param_value};
@@ -276,7 +277,7 @@ pub(crate) async fn maybe_build_local_admin_gemini_files_read_response<H: Featur
             if request_context.method() == http::Method::DELETE
                 && request_context
                     .path()
-                    .starts_with("/api/admin/gemini-files/mappings/") =>
+                    .starts_with(ADMIN_GEMINI_FILES_MAPPING_ITEM_PATH_PREFIX) =>
         {
             if !state.data().has_gemini_file_mapping_writer() {
                 return Ok(Some(admin_gemini_files_error_response(

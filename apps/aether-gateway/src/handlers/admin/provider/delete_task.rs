@@ -1,48 +1,23 @@
-//! The background provider delete and its mapping preview: a shim over
-//! `aether_admin_provider::delete_task`.
+//! 后台 provider 删除与它的映射预览：`aether_admin_provider::delete_task` 的垫片。
 //!
-//! Two forwarders stay here because their app-side callers name them, and the one test
-//! needs `AppState::new()` and the process's real key ring to build a key with a genuine
-//! envelope. It asserts the crate's `mapping_preview_masked_catalog_api_key`, which is
-//! `pub` for that reason.
+//! 两个转发器留在这里，是因为 app 侧调用点直接叫它们；那个测试还要 `AppState::new()` 和进程
+//! 真实的 key ring 才能造出带真实信封的 key，它断言的 `mapping_preview_masked_catalog_api_key`
+//! 正是为此 `pub`。
 //!
-//! The crate's runner answers its own
-//! [`AdminProviderDeleteTask`](aether_admin_provider::host::AdminProviderDeleteTask);
-//! `to_local_delete_task` converts it to the app's `LocalProviderDeleteTaskState`, field
-//! for field; the `status` string crosses verbatim for the polling route's audit decision.
+//! crate 的运行器回来的任务状态就是 [`LocalProviderDeleteTaskState`]——后台运行器自己的类型——
+//! 所以 `status` 字符串原样透到轮询路由的审计判定，中间没有可拷的东西。
 
 use crate::admin_api::AdminAppState;
 use crate::{GatewayError, LocalProviderDeleteTaskState};
-
-/// Convert the crate's task mirror into the app's task type.
-fn to_local_delete_task(
-    task: aether_admin_provider::host::AdminProviderDeleteTask,
-) -> LocalProviderDeleteTaskState {
-    LocalProviderDeleteTaskState {
-        task_id: task.task_id,
-        provider_id: task.provider_id,
-        status: task.status,
-        stage: task.stage,
-        total_keys: task.total_keys,
-        deleted_keys: task.deleted_keys,
-        total_endpoints: task.total_endpoints,
-        deleted_endpoints: task.deleted_endpoints,
-        message: task.message,
-    }
-}
 
 pub(crate) async fn run_admin_provider_delete_task(
     state: &AdminAppState<'_>,
     provider_id: &str,
     task_id: &str,
 ) -> Result<LocalProviderDeleteTaskState, GatewayError> {
-    let task = aether_admin_provider::delete_task::run_admin_provider_delete_task(
-        state,
-        provider_id,
-        task_id,
-    )
-    .await?;
-    Ok(to_local_delete_task(task))
+    aether_admin_provider::delete_task::run_admin_provider_delete_task(state, provider_id, task_id)
+        .await
+        .map_err(GatewayError::from)
 }
 
 #[cfg(test)]

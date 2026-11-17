@@ -40,12 +40,14 @@ use super::{
     AppState, FrontdoorCorsConfig, FrontdoorRuntimeGuardConfig, LocalExecutionRuntimeMissDiagnostic,
 };
 
-use super::super::cache::{
-    AuthApiKeyLastUsedCache, AuthContextCache, AuthSnapshotCache, DashboardResponseCache,
-    JsonValueCache, OverviewTotalCache, SchedulerAffinityCache, SchedulerAffinitySnapshotEntry,
-    SchedulerAffinityTarget, SystemConfigCache, ValueCache,
+use aether_gateway_cache::{
+    AuthApiKeyLastUsedCache, DashboardResponseCache, OverviewTotalCache, SchedulerAffinityCache,
+    SchedulerAffinitySnapshotEntry, SchedulerAffinityTarget,
 };
-use super::super::data::{GatewayDataConfig, GatewayDataState};
+
+use super::super::cache::{
+    AuthContextCache, AuthSnapshotCache, JsonValueCache, SystemConfigCache, ValueCache,
+};
 use super::super::fallback_metrics;
 use super::super::fallback_metrics::{GatewayFallbackMetricKind, GatewayFallbackReason};
 use super::super::rate_limit::{FrontdoorUserRpmConfig, FrontdoorUserRpmLimiter};
@@ -54,8 +56,8 @@ use super::super::request_candidate_queue::{
 };
 use super::super::router::RequestAdmissionError;
 use super::super::{control::GatewayControlDecision, error::GatewayError};
-use super::super::{provider_transport, usage};
-use crate::cli_client_profile::CLI_PROFILES;
+use aether_client_profile::CLI_PROFILES;
+use aether_gateway_data::{GatewayDataConfig, GatewayDataState};
 
 const SYSTEM_CONFIG_CACHE_TTL: Duration = Duration::from_secs(30);
 // Requests may use a stale value after the fresh window until the entry reaches
@@ -152,7 +154,7 @@ impl AppState {
         futures_util::future::join_all(CLI_PROFILES.iter().map(|spec| async move {
             (
                 spec.client_name(),
-                crate::cli_client_profile::prewarm(spec, self.runtime_state()).await,
+                aether_client_profile::prewarm(spec, self.runtime_state()).await,
             )
         }))
         .await
@@ -281,7 +283,7 @@ impl AppState {
             ai_public_routes: Default::default(),
             instance_id: Arc::from(crate::state::resolve_gateway_instance_id()),
             runtime_state: runtime_state.clone(),
-            usage_runtime: Arc::new(usage::UsageRuntime::disabled()),
+            usage_runtime: Arc::new(aether_usage_runtime::UsageRuntime::disabled()),
             body_file_store: None,
             request_activity: Arc::new(crate::request_activity::RequestActivity::default()),
             execution_activity: Arc::new(crate::execution_activity::ExecutionActivity::default()),
@@ -324,7 +326,7 @@ impl AppState {
             user_groups_for_user_cache: Arc::new(ValueCache::default()),
             routing_group_selection_cache: Arc::new(ValueCache::default()),
             auth_api_key_last_used_cache: Arc::new(AuthApiKeyLastUsedCache::default()),
-            oauth_refresh: Arc::new(provider_transport::LocalOAuthRefreshCoordinator::new()),
+            oauth_refresh: Arc::new(aether_provider_transport::LocalOAuthRefreshCoordinator::new()),
             scheduler_affinity_cache: Arc::new(SchedulerAffinityCache::default()),
             scheduler_affinity_epoch: Arc::new(AtomicU64::new(0)),
             dashboard_response_cache: Arc::new(DashboardResponseCache::default()),
@@ -333,27 +335,29 @@ impl AppState {
             endpoint_response_header_rules_cache: Arc::new(JsonValueCache::default()),
             candidate_page_cache: Arc::new(crate::cache::ValueCache::with_observer(
                 aether_cache::CacheObserver::new()
-                    .on_hit(crate::cache::record_candidate_page_cache_hit)
-                    .on_miss(crate::cache::record_candidate_page_cache_miss)
-                    .on_load(crate::cache::record_candidate_page_cache_load)
-                    .on_follower_wait(crate::cache::record_candidate_page_cache_follower_wait),
+                    .on_hit(aether_gateway_cache::record_candidate_page_cache_hit)
+                    .on_miss(aether_gateway_cache::record_candidate_page_cache_miss)
+                    .on_load(aether_gateway_cache::record_candidate_page_cache_load)
+                    .on_follower_wait(
+                        aether_gateway_cache::record_candidate_page_cache_follower_wait,
+                    ),
             )),
             candidate_resolved_page_cache: Arc::new(crate::cache::ValueCache::with_observer(
                 aether_cache::CacheObserver::new()
-                    .on_hit(crate::cache::record_candidate_page_resolve_cache_hit)
-                    .on_miss(crate::cache::record_candidate_page_resolve_cache_miss)
-                    .on_load(crate::cache::record_candidate_page_resolve_cache_load)
+                    .on_hit(aether_gateway_cache::record_candidate_page_resolve_cache_hit)
+                    .on_miss(aether_gateway_cache::record_candidate_page_resolve_cache_miss)
+                    .on_load(aether_gateway_cache::record_candidate_page_resolve_cache_load)
                     .on_follower_wait(
-                        crate::cache::record_candidate_page_resolve_cache_follower_wait,
+                        aether_gateway_cache::record_candidate_page_resolve_cache_follower_wait,
                     ),
             )),
             chat_pii_redaction_runtime_config_cache:
-                crate::privacy::new_chat_pii_redaction_runtime_config_cache(),
+                aether_privacy::new_chat_pii_redaction_runtime_config_cache(),
             fallback_metrics: Arc::new(fallback_metrics::GatewayFallbackMetrics::default()),
             usage_counter_flush_metrics: Arc::new(
                 aether_gateway_maintenance_core::UsageCounterFlushRuntimeMetrics::default(),
             ),
-            task_supervisor_metrics: crate::task_runtime::TaskSupervisorMetrics::default(),
+            task_supervisor_metrics: aether_task_runtime::TaskSupervisorMetrics::default(),
             process_resource_monitor: Arc::new(
                 crate::process_metrics::GatewayProcessResourceMonitor::new(),
             ),
@@ -520,9 +524,9 @@ impl AppState {
 
     pub fn with_usage_runtime_config(
         mut self,
-        config: usage::UsageRuntimeConfig,
+        config: aether_usage_runtime::UsageRuntimeConfig,
     ) -> Result<Self, aether_data::DataLayerError> {
-        let mut runtime = usage::UsageRuntime::new(config)?;
+        let mut runtime = aether_usage_runtime::UsageRuntime::new(config)?;
         if let Some(store) = self.body_file_store.clone() {
             runtime = runtime.with_body_file_store(store);
         }
@@ -809,7 +813,7 @@ impl AppState {
 
     pub(crate) async fn list_system_config_entries(
         &self,
-    ) -> Result<Vec<crate::data::state::StoredSystemConfigEntry>, GatewayError> {
+    ) -> Result<Vec<aether_gateway_data::state::StoredSystemConfigEntry>, GatewayError> {
         self.data
             .list_system_config_entries()
             .await
@@ -821,7 +825,7 @@ impl AppState {
         key: &str,
         value: &serde_json::Value,
         description: Option<&str>,
-    ) -> Result<crate::data::state::StoredSystemConfigEntry, GatewayError> {
+    ) -> Result<aether_gateway_data::state::StoredSystemConfigEntry, GatewayError> {
         let entry = self
             .data
             .upsert_system_config_entry(key, value, description)
@@ -849,7 +853,7 @@ impl AppState {
             self.frontdoor_user_rpm.clear_system_default_cache();
         }
         if deleted && system_config_key_affects_chat_pii_redaction(key) {
-            crate::privacy::clear_chat_pii_redaction_runtime_config_cache(
+            aether_privacy::clear_chat_pii_redaction_runtime_config_cache(
                 &self.chat_pii_redaction_runtime_config_cache,
             );
         }
@@ -928,7 +932,7 @@ impl AppState {
             self.frontdoor_user_rpm.clear_system_default_cache();
         }
         if system_config_key_affects_chat_pii_redaction(key) {
-            crate::privacy::clear_chat_pii_redaction_runtime_config_cache(
+            aether_privacy::clear_chat_pii_redaction_runtime_config_cache(
                 &self.chat_pii_redaction_runtime_config_cache,
             );
         }
@@ -1466,7 +1470,7 @@ impl AppState {
         samples.extend(crate::tokio_metrics::gateway_tokio_runtime_metric_samples());
         samples.extend(aether_runtime::logging_metric_samples());
         samples.extend(
-            crate::execution_runtime::transport::direct_reqwest_client_cache_metric_samples(),
+            aether_gateway_upstream_transport::transport::direct_reqwest_client_cache_metric_samples(),
         );
         samples.extend(self.upstream_target_admission.metric_samples());
         let probe_replenish = self.pool_quota_probe_replenish.snapshot();
@@ -1502,8 +1506,8 @@ impl AppState {
                 probe_replenish.capacity_rejected_total,
             ),
         ]);
-        samples.extend(crate::cache::candidate_page_cache_metric_samples());
-        samples.extend(crate::stage_metrics::gateway_stage_metric_samples());
+        samples.extend(aether_gateway_cache::candidate_page_cache_metric_samples());
+        samples.extend(aether_runtime_state::stage_metrics::gateway_stage_metric_samples());
         samples.extend(self.fallback_metrics.metric_samples());
         samples.extend(self.process_resource_monitor.metric_samples());
         samples.extend(crate::allocator_metrics::gateway_allocator_metric_samples());

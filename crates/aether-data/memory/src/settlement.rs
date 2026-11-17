@@ -2,44 +2,21 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, RwLock};
 
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
 
 use crate::wallet::InMemoryWalletRepository;
+use aether_contracts::unix_time::instant_from_unix_secs;
 use aether_data_contracts::repository::settlement::{
     plan_finite_wallet_debit, settlement_billable_cost_usd,
-    settlement_billing_status_for_usage_status, validate_wallet_settlement_values,
-    ReconcileUsagePolicyCostInput, ReleaseUsagePolicyRequestAdmissionInput,
-    ReserveUsagePolicyCostInput, ReserveUsagePolicyCostOutcome, ReserveUsagePolicyRequestInput,
+    settlement_billing_status_for_usage_status, usage_policy_admission_second_eq,
+    validate_wallet_settlement_values, ReconcileUsagePolicyCostInput,
+    ReleaseUsagePolicyRequestAdmissionInput, ReserveUsagePolicyCostInput,
+    ReserveUsagePolicyCostOutcome, ReserveUsagePolicyRequestInput,
     ReserveUsagePolicyRequestOutcome, SettlementWriteRepository, StoredUsagePolicyCostReservation,
     StoredUsagePolicyRequestAdmission, StoredUsageSettlement, UsagePolicyCostReservationState,
     UsagePolicyRequestAdmissionState, UsageSettlementInput,
 };
 use aether_data_contracts::repository::wallet::StoredWalletSnapshot;
 use aether_data_contracts::DataLayerError;
-
-/// Converts an injected epoch-second window boundary into the instant it names.
-///
-/// Window bounds stay `u64` on purpose: they are *computed* boundaries (a caller does
-/// `admitted_at + window_secs`, or lands on a calendar edge and resolves it to seconds), not
-/// stored instants. Everything that is stored is a `DateTime<Utc>`, so a comparison converts
-/// the boundary once instead of narrowing the instant back to whole seconds.
-///
-/// `i64::try_from` rather than `as i64`: an out-of-range bound saturates to the end of the
-/// representable range instead of wrapping `u64::MAX` into 1969.
-fn instant_from_unix_secs(unix_secs: u64) -> DateTime<Utc> {
-    DateTime::<Utc>::from_timestamp(i64::try_from(unix_secs).unwrap_or(i64::MAX), 0)
-        .unwrap_or(DateTime::<Utc>::MAX_UTC)
-}
-
-/// Whether a retry reuses the admission second of the stored row.
-///
-/// Mirrors the Postgres adapter: the idempotency contract is "one token keeps the `admitted_at`
-/// it was admitted with", and callers derive that value from a whole-second clock reading.
-/// Comparing whole seconds keeps the rule the integers always stated without narrowing either
-/// stored instant to an epoch count.
-fn usage_policy_admission_second_eq(admitted_at: DateTime<Utc>, expected: DateTime<Utc>) -> bool {
-    admitted_at.timestamp() == expected.timestamp()
-}
 
 #[derive(Debug)]
 enum InMemorySettlementWalletStore {

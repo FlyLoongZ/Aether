@@ -4,22 +4,23 @@
 //! the `(provider_id, task_id)` pair parsed out of the status path, the payload
 //! one task renders as, and the terminal-state audit tag.
 //!
-//! The task type is the crate's [`AdminProviderDeleteTask`], not the app's
-//! `LocalProviderDeleteTaskState`; the app converts at its `impl`.
+//! The task type is [`ProviderDeleteTaskState`](aether_task_runtime::ProviderDeleteTaskState),
+//! the one the app's background runtime also writes.
 
 use aether_admin_api::AdminAppState;
 use aether_admin_values::provider::pool as admin_provider_pool_pure;
 use aether_gateway_handler_support::admin_audit::attach_admin_audit_response;
+use aether_task_runtime::ProviderDeleteTaskState;
 use axum::{body::Body, response::Response};
 
 pub(crate) use aether_admin_values::provider::pool::{
     admin_pool_batch_delete_task_parts, AdminPoolBatchActionRequest, AdminPoolBatchImportRequest,
 };
 
-use crate::host::{AdminProviderDeleteTask, ProviderHost};
+use crate::host::ProviderHost;
 
 pub(crate) fn build_admin_pool_batch_delete_task_payload(
-    task: &AdminProviderDeleteTask,
+    task: &ProviderDeleteTaskState,
 ) -> serde_json::Value {
     admin_provider_pool_pure::build_admin_pool_batch_delete_task_payload(
         &task.task_id,

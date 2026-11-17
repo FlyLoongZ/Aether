@@ -5,14 +5,14 @@ use serde_json::Value;
 use tracing::warn;
 
 use crate::ai_serving::ExecutionRuntimeAuthContext;
-use crate::privacy::{
-    build_redaction_session_config, read_chat_pii_redaction_runtime_config,
-    try_mask_chat_pii_request_value_with_cache_options, CachedRequestRedaction,
-    ChatPiiRedactionRequestFormat, MaskChatRequestOptions, RedactionMaskError,
-    RedactionSessionSlot, RedisRedactionMappingCache,
-};
-use crate::stage_metrics::observe_gateway_stage_ms;
+use crate::privacy::read_chat_pii_redaction_runtime_config;
 use crate::{AppState, GatewayError};
+use aether_privacy::{
+    build_redaction_session_config, try_mask_chat_pii_request_value_with_cache_options,
+    CachedRequestRedaction, ChatPiiRedactionRequestFormat, MaskChatRequestOptions,
+    RedactionMaskError, RedactionSessionSlot, RedisRedactionMappingCache,
+};
+use aether_runtime_state::stage_metrics::observe_gateway_stage_ms;
 
 pub(crate) struct ProviderRequestRedaction<'a> {
     pub(crate) body_json: Cow<'a, Value>,
@@ -100,7 +100,7 @@ pub(crate) async fn resolve_provider_chat_pii_redaction<'a>(
     };
     let request_cache_key = request_redaction_cache_key(format, reasoning_replay_policy, body_json);
     if let Some(cached) = slot.cached_request_redaction(&request_cache_key) {
-        crate::stage_metrics::record_chat_pii_redaction_request_cache_hit();
+        aether_runtime_state::stage_metrics::record_chat_pii_redaction_request_cache_hit();
         observe_gateway_stage_ms("chat_pii_redaction_request_cache_hit", 0);
         return Ok(provider_redaction_from_cached(
             slot,
@@ -109,7 +109,7 @@ pub(crate) async fn resolve_provider_chat_pii_redaction<'a>(
             cached,
         ));
     }
-    crate::stage_metrics::record_chat_pii_redaction_request_cache_miss();
+    aether_runtime_state::stage_metrics::record_chat_pii_redaction_request_cache_miss();
 
     let runtime_config_started_at = Instant::now();
     let runtime_config = read_chat_pii_redaction_runtime_config(state)

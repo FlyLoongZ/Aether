@@ -31,8 +31,8 @@ use super::super::balance_cache::{
 };
 use super::super::config::admin_provider_ops_config_object;
 use super::super::support::AdminProviderOpsExecuteActionRequest;
-use super::bad_request_detail_response;
 use crate::host::ProviderHost;
+use crate::shared::support::build_admin_provider_bad_request_response;
 
 pub(super) async fn handle_admin_provider_ops_action<H>(
     state: &AdminAppState<'_, H>,
@@ -74,7 +74,7 @@ where
                 let raw_value = match serde_json::from_slice::<serde_json::Value>(body) {
                     Ok(raw_value) => raw_value,
                     Err(_) => {
-                        return Ok(Some(bad_request_detail_response(
+                        return Ok(Some(build_admin_provider_bad_request_response(
                             "请求体必须是合法的 JSON 对象",
                         )));
                     }
@@ -84,7 +84,7 @@ where
                     {
                         Ok(payload) => payload,
                         Err(_) => {
-                            return Ok(Some(bad_request_detail_response(
+                            return Ok(Some(build_admin_provider_bad_request_response(
                                 "请求体必须是合法的 JSON 对象",
                             )));
                         }

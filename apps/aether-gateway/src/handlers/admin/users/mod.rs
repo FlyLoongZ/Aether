@@ -487,8 +487,8 @@ impl UsersHost for AppState {
             .await
             .map_err(GatewayError::into_contract_error)?;
             Ok(match outcome {
-                crate::AdminWalletMutationOutcome::Applied((order, credited)) => {
-                    AdminCreditPaymentOrderOutcome::Applied(order, credited)
+                crate::AdminWalletMutationOutcome::Applied(value) => {
+                    AdminCreditPaymentOrderOutcome::Applied(value)
                 }
                 crate::AdminWalletMutationOutcome::NotFound => {
                     AdminCreditPaymentOrderOutcome::NotFound

@@ -3,19 +3,12 @@ use std::sync::RwLock;
 
 use async_trait::async_trait;
 
+use aether_contracts::unix_time::instant_from_unix_secs;
 use aether_data_contracts::repository::quota::{
     ProviderQuotaReadRepository, ProviderQuotaWriteRepository, StoredProviderQuotaSnapshot,
 };
 use aether_data_contracts::DataLayerError;
 use aether_wallet::{ProviderBillingType, ProviderQuotaSnapshot};
-use chrono::{DateTime, Utc};
-
-/// `reset_due` still receives "now" as epoch seconds because that is the
-/// repository contract; the column it writes is an instant.
-fn instant_from_unix_secs(unix_secs: u64) -> DateTime<Utc> {
-    DateTime::<Utc>::from_timestamp(i64::try_from(unix_secs).unwrap_or(i64::MAX), 0)
-        .unwrap_or(DateTime::<Utc>::MAX_UTC)
-}
 
 #[derive(Debug, Default)]
 pub struct InMemoryProviderQuotaRepository {

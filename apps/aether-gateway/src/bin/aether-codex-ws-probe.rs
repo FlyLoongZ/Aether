@@ -7,7 +7,7 @@
 #[path = "support/responses_ws_probe.rs"]
 mod responses_ws_probe;
 
-use aether_gateway::{codex_client_originator, codex_client_user_agent};
+use aether_ai_formats::{codex_client_originator, codex_client_user_agent};
 use clap::Parser;
 use http::header::{AUTHORIZATION, USER_AGENT};
 use http::{HeaderMap, HeaderName, HeaderValue};
@@ -99,6 +99,8 @@ async fn main() {
 mod tests {
     use http::header::{AUTHORIZATION, USER_AGENT};
 
+    use aether_ai_formats::{codex_client_originator, codex_client_user_agent};
+
     use super::{handshake_headers, CodexResponsesProbeProfile, ResponsesWebSocketProbeProfile};
 
     #[test]
@@ -113,13 +115,13 @@ mod tests {
             headers
                 .get(USER_AGENT)
                 .and_then(|value| value.to_str().ok()),
-            Some(aether_gateway::codex_client_user_agent().as_str())
+            Some(codex_client_user_agent().as_str())
         );
         assert_eq!(
             headers
                 .get("originator")
                 .and_then(|value| value.to_str().ok()),
-            Some(aether_gateway::codex_client_originator().as_str())
+            Some(codex_client_originator().as_str())
         );
         assert_eq!(
             CodexResponsesProbeProfile::sent_header_names(),

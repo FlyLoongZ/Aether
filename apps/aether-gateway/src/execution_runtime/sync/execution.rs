@@ -50,14 +50,6 @@ use crate::execution_runtime::remote_compat::post_sync_plan_to_remote_execution_
 use crate::execution_runtime::submission::{
     resolve_local_sync_error_status_code, submit_local_core_error_or_sync_finalize,
 };
-use crate::execution_runtime::transport::{
-    append_upstream_response_body_chunk_with_limit, build_execution_response_body,
-    build_request_body, decode_response_body_bytes_with_limit,
-    execution_plan_response_body_limit_bytes, execution_response_body_mode,
-    format_upstream_request_error, format_wreq_upstream_request_error,
-    safe_transport_error_message, send_request, DirectHttpResponse, DirectSyncExecutionRuntime,
-    ExecutionRuntimeTransportError,
-};
 use crate::execution_runtime::{
     ai_attempt_retry_scope_from_failure_disposition,
     attach_provider_response_headers_to_report_context, build_exhaustion_fallback,
@@ -98,6 +90,14 @@ use aether_gateway_upstream_transport::kiro_cache::{
     estimate_kiro_prompt_input_tokens, kiro_simulated_cache_enabled_from_provider_config,
     kiro_simulated_cache_enabled_from_report_context, KiroPromptCacheUsage,
     KIRO_SIMULATED_CACHE_ENABLED_CONTEXT_FIELD,
+};
+use aether_gateway_upstream_transport::transport::{
+    append_upstream_response_body_chunk_with_limit, build_execution_response_body,
+    build_request_body, decode_response_body_bytes_with_limit,
+    execution_plan_response_body_limit_bytes, execution_response_body_mode,
+    format_upstream_request_error, format_wreq_upstream_request_error,
+    safe_transport_error_message, send_request, DirectHttpResponse, DirectSyncExecutionRuntime,
+    ExecutionRuntimeTransportError,
 };
 use aether_request_diagnostics::{
     attach_current_request_diagnostics_and_candidate_start_timing_to_report_context,
@@ -3028,7 +3028,7 @@ async fn execute_sync_via_remote_execution_runtime(
     let remote_response_observed_at_unix_ms = current_request_candidate_unix_ms();
     let response_body = aether_http::read_response_bytes_with_limit(
         response,
-        crate::execution_runtime::transport::execution_result_envelope_limit_bytes(
+        aether_gateway_upstream_transport::transport::execution_result_envelope_limit_bytes(
             aether_http::max_internal_buffered_body_bytes(),
         ),
     )
@@ -3255,7 +3255,8 @@ mod tests {
         .with_execution_runtime_candidate(true);
         let failure = SyncExecutionFailure::from_transport(
             ExecutionRuntimeTransportError::UpstreamResponseTooLarge {
-                phase: crate::execution_runtime::transport::UpstreamResponseBodyPhase::Wire,
+                phase:
+                    aether_gateway_upstream_transport::transport::UpstreamResponseBodyPhase::Wire,
                 limit_bytes: 8,
             },
         );

@@ -7,7 +7,7 @@ use aether_data_contracts::repository::users::StoredUserAuthRecord;
 use axum::http::{self, HeaderMap};
 use sha2::{Digest, Sha256};
 
-use crate::data::GatewayDataState;
+use aether_gateway_data::GatewayDataState;
 
 const MANAGEMENT_TOKEN_MAX_LEN: usize = 512;
 

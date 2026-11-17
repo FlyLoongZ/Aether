@@ -14,7 +14,6 @@
 use crate::host::ProviderHost;
 use crate::pool::runtime::{clear_admin_provider_pool_cooldown, reset_admin_provider_pool_cost};
 use crate::shared::payloads::{AdminProviderKeyBatchUpdateRequest, AdminProviderKeyUpdatePatch};
-use crate::shared::support::AdminProviderPoolConfig;
 use crate::write::credentials::{open_key_api_key, seal_key_api_key};
 use crate::write::keys::{
     admin_provider_key_update_requires_immediate_model_fetch,
@@ -26,8 +25,7 @@ use aether_admin_observability::host::data_layer_error;
 use aether_admin_values::provider::pool as admin_provider_pool_pure;
 use aether_contracts::ContractError;
 use aether_data_contracts::repository::pool_scores::{
-    GetPoolMemberScoresByIdsQuery, ListPoolMemberScoresQuery, PoolMemberHardState,
-    POOL_KIND_PROVIDER_KEY_POOL,
+    ListPoolMemberScoresQuery, PoolMemberHardState, POOL_KIND_PROVIDER_KEY_POOL,
 };
 use aether_data_contracts::repository::provider_catalog::{
     ProviderCatalogKeyOAuthCredentialCasDelete, ProviderCatalogKeyOAuthCredentialFence,
@@ -764,7 +762,7 @@ pub async fn build_admin_pool_batch_update_response<H: ProviderHost + ?Sized>(
             .map(|duration| duration.as_secs())
             .unwrap_or(0);
         let score_ensure_budget = (pool_config.score_fallback_scan_limit as usize).clamp(1, 50_000);
-        if ensure_key_pool_scores_for_keys(
+        if crate::endpoint_keys::pool_scores::ensure_key_pool_scores_for_keys(
             state,
             &provider,
             &pool_config,
@@ -810,98 +808,6 @@ pub async fn build_admin_pool_batch_update_response<H: ProviderHost + ?Sized>(
         "model_sync": model_sync,
     }))
     .into_response())
-}
-
-/// Upsert the pool-score rows `keys` are missing, up to `max_upserts` of them. The same loop as
-/// `endpoint_keys::pool_scores::ensure_key_pool_scores_for_keys`. A failure is a debug log rather
-/// than a request error: the key works, and the pool's fallback scan creates the row on demand.
-async fn ensure_key_pool_scores_for_keys<H: ProviderHost + ?Sized>(
-    state: &AdminAppState<'_, H>,
-    provider: &StoredProviderCatalogProvider,
-    pool_config: &AdminProviderPoolConfig,
-    keys: &[StoredProviderCatalogKey],
-    now_unix_secs: u64,
-    max_upserts: usize,
-) -> Result<usize, ContractError> {
-    if max_upserts == 0
-        || keys.is_empty()
-        || !state.data().has_pool_score_reader()
-        || !state.data().has_pool_score_writer()
-    {
-        return Ok(0);
-    }
-
-    let keys = keys
-        .iter()
-        .filter(|key| key.is_active && key.provider_id == provider.id)
-        .collect::<Vec<_>>();
-    if keys.is_empty() {
-        return Ok(0);
-    }
-
-    let build_items = keys
-        .into_iter()
-        .take(max_upserts)
-        .map(|key| {
-            let draft = crate::oauth_quota::build_provider_key_pool_score_upsert(
-                key,
-                provider.provider_type.as_str(),
-                None,
-                now_unix_secs,
-                pool_config.score_rules,
-            );
-            (key, draft.id)
-        })
-        .collect::<Vec<_>>();
-    if build_items.is_empty() {
-        return Ok(0);
-    }
-
-    let existing_score_ids = state
-        .data()
-        .get_pool_member_scores_by_ids(&GetPoolMemberScoresByIdsQuery {
-            ids: build_items
-                .iter()
-                .map(|(_, score_id)| score_id.clone())
-                .collect(),
-        })
-        .await
-        .unwrap_or_else(|err| {
-            tracing::debug!(
-                provider_id = %provider.id,
-                error = ?err,
-                "gateway admin provider key batch update: failed to read existing pool scores by id"
-            );
-            Vec::new()
-        })
-        .into_iter()
-        .map(|score| score.id)
-        .collect::<BTreeSet<_>>();
-
-    let mut upserted = 0usize;
-    for (key, score_id) in &build_items {
-        if existing_score_ids.contains(score_id) {
-            continue;
-        }
-        let upsert = crate::oauth_quota::build_provider_key_pool_score_upsert(
-            key,
-            provider.provider_type.as_str(),
-            None,
-            now_unix_secs,
-            pool_config.score_rules,
-        );
-        if state
-            .data()
-            .upsert_pool_member_score(upsert)
-            .await
-            .map_err(data_layer_error)?
-            .is_some()
-        {
-            upserted = upserted.saturating_add(1);
-        }
-    }
-
-    Ok(upserted)
 }
 
 #[cfg(test)]

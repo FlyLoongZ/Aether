@@ -11,6 +11,10 @@ use super::{
     StoredWalletSnapshot, UpdateManagementTokenRecord, UpsertOAuthProviderConfigRecord,
 };
 use crate::LocalMutationOutcome;
+use aether_data_contracts::policy::{
+    intersect_list_policies, intersect_rate_limit_policies, rate_limit_policy_value,
+    rate_limit_restriction_from_mode, union_rate_limit_policies,
+};
 use aether_data_contracts::repository::auth::ResolvedAuthApiKeySnapshotReader;
 
 /// Result of synchronizing an LDAP identity and, when applicable, creating its
@@ -2565,50 +2569,6 @@ fn resolve_effective_rate_limit_policy(
     rate_limit_policy_value(intersect_rate_limit_policies(group_policy, user_policy))
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum RateLimitRestriction {
-    Unlimited,
-    Limited(i32),
-}
-
-fn rate_limit_restriction_from_mode(
-    mode: &str,
-    rate_limit: Option<i32>,
-) -> Option<RateLimitRestriction> {
-    match mode {
-        "custom" => {
-            let rate_limit = rate_limit.unwrap_or(0).max(0);
-            if rate_limit == 0 {
-                Some(RateLimitRestriction::Unlimited)
-            } else {
-                Some(RateLimitRestriction::Limited(rate_limit))
-            }
-        }
-        _ => None,
-    }
-}
-
-fn intersect_list_policies(
-    left: Option<Vec<String>>,
-    right: Option<Vec<String>>,
-) -> Option<Vec<String>> {
-    match (left, right) {
-        (None, None) => None,
-        (Some(values), None) | (None, Some(values)) => Some(values),
-        (Some(left_values), Some(right_values)) => {
-            let right_values = right_values
-                .into_iter()
-                .collect::<std::collections::BTreeSet<_>>();
-            Some(
-                left_values
-                    .into_iter()
-                    .filter(|value| right_values.contains(value))
-                    .collect(),
-            )
-        }
-    }
-}
-
 fn intersect_api_format_list_policies(
     left: Option<Vec<String>>,
     right: Option<Vec<String>>,
@@ -2619,50 +2579,6 @@ fn intersect_api_format_list_policies(
         (Some(left_values), Some(right_values)) => Some(
             aether_ai_formats::intersect_api_format_allowed_lists(&left_values, &right_values),
         ),
-    }
-}
-
-fn intersect_rate_limit_policies(
-    left: Option<RateLimitRestriction>,
-    right: Option<RateLimitRestriction>,
-) -> Option<RateLimitRestriction> {
-    match (left, right) {
-        (None, None) => None,
-        (Some(value), None) | (None, Some(value)) => Some(value),
-        (Some(RateLimitRestriction::Unlimited), Some(RateLimitRestriction::Unlimited)) => {
-            Some(RateLimitRestriction::Unlimited)
-        }
-        (Some(RateLimitRestriction::Limited(value)), Some(RateLimitRestriction::Unlimited))
-        | (Some(RateLimitRestriction::Unlimited), Some(RateLimitRestriction::Limited(value))) => {
-            Some(RateLimitRestriction::Limited(value))
-        }
-        (Some(RateLimitRestriction::Limited(left)), Some(RateLimitRestriction::Limited(right))) => {
-            Some(RateLimitRestriction::Limited(left.min(right)))
-        }
-    }
-}
-
-fn union_rate_limit_policies(
-    left: Option<RateLimitRestriction>,
-    right: Option<RateLimitRestriction>,
-) -> Option<RateLimitRestriction> {
-    match (left, right) {
-        (None, None) => None,
-        (Some(value), None) | (None, Some(value)) => Some(value),
-        (Some(RateLimitRestriction::Unlimited), _) | (_, Some(RateLimitRestriction::Unlimited)) => {
-            Some(RateLimitRestriction::Unlimited)
-        }
-        (Some(RateLimitRestriction::Limited(left)), Some(RateLimitRestriction::Limited(right))) => {
-            Some(RateLimitRestriction::Limited(left.max(right)))
-        }
-    }
-}
-
-fn rate_limit_policy_value(policy: Option<RateLimitRestriction>) -> Option<i32> {
-    match policy {
-        None => None,
-        Some(RateLimitRestriction::Unlimited) => Some(0),
-        Some(RateLimitRestriction::Limited(value)) => Some(value),
     }
 }
 

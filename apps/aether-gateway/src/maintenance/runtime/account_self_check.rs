@@ -22,7 +22,7 @@ pub(crate) fn spawn_account_self_check_worker(
     let config = AccountSelfCheckWorkerConfig::from_env();
     Some(crate::task_runtime::spawn_singleton_worker(
         state,
-        crate::task_runtime::TASK_KEY_ACCOUNT_SELF_CHECK,
+        aether_task_runtime::registry::TASK_KEY_ACCOUNT_SELF_CHECK,
         move |state| async move {
             let mut interval = tokio::time::interval(config.scan_interval);
             interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);

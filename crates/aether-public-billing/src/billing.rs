@@ -1,4 +1,7 @@
 use aether_admin_billing::host::data_layer_error;
+use aether_admin_billing::plans::{
+    billing_plan_payload, billing_plan_snapshot, plan_has_package_rights,
+};
 use aether_contracts::{rfc3339_utc, rfc3339_utc_opt};
 use aether_gateway_handler_support::payment_currency::normalize_payment_currency;
 use aether_gateway_handler_support::payment_direct::{
@@ -455,57 +458,6 @@ async fn close_abandoned_direct_plan_checkout<H>(
             "failed to close direct gateway checkout after local plan checkout failure"
         ),
     }
-}
-
-fn billing_plan_payload(
-    record: &aether_data_contracts::repository::billing::BillingPlanRecord,
-) -> serde_json::Value {
-    json!({
-        "id": record.id,
-        "title": record.title,
-        "description": record.description,
-        "price_amount": record.price_amount,
-        "price_currency": record.price_currency,
-        "duration_unit": record.duration_unit,
-        "duration_value": record.duration_value,
-        "enabled": record.enabled,
-        "sort_order": record.sort_order,
-        "max_active_per_user": record.max_active_per_user,
-        "purchase_limit_scope": record.purchase_limit_scope,
-        "entitlements": record.entitlements_json,
-        "created_at": rfc3339_utc(record.created_at),
-        "updated_at": rfc3339_utc(record.updated_at),
-    })
-}
-
-fn billing_plan_snapshot(
-    record: &aether_data_contracts::repository::billing::BillingPlanRecord,
-) -> serde_json::Value {
-    json!({
-        "id": record.id,
-        "title": record.title,
-        "description": record.description,
-        "price_amount": record.price_amount,
-        "price_currency": record.price_currency,
-        "duration_unit": record.duration_unit,
-        "duration_value": record.duration_value,
-        "max_active_per_user": record.max_active_per_user,
-        "purchase_limit_scope": record.purchase_limit_scope,
-        "entitlements": record.entitlements_json,
-    })
-}
-
-fn plan_has_package_rights(
-    record: &aether_data_contracts::repository::billing::BillingPlanRecord,
-) -> bool {
-    record.entitlements_json.as_array().is_some_and(|items| {
-        items.iter().any(|item| {
-            matches!(
-                item.get("type").and_then(|value| value.as_str()),
-                Some("daily_quota" | "membership_group" | "usage_policy")
-            )
-        })
-    })
 }
 
 fn payment_order_payload(

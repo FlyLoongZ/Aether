@@ -2,7 +2,6 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::error::Error as _;
 use std::future::Future;
-use std::io::Read;
 use std::io::Write;
 use std::net::IpAddr;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -20,8 +19,6 @@ use aether_http::{apply_http_client_config, is_private_or_reserved_ip, HttpClien
 use aether_runtime::{MetricKind, MetricSample};
 use axum::body::Bytes;
 use base64::Engine as _;
-use brotli::Decompressor as BrotliDecoder;
-use flate2::read::{DeflateDecoder, GzDecoder};
 use flate2::write::GzEncoder;
 use flate2::Compression;
 use futures_util::StreamExt;
@@ -53,9 +50,9 @@ pub use aether_provider_transport::execution_pure::{
     transport_profile_uses_browser_wreq, with_upstream_response_body_limit,
     EXECUTION_RESPONSE_BODY_LIMIT_HEADER,
 };
-// Unconditional re-exports: the app's `execution_runtime::transport::tests`
-// (which stayed in the gateway app) imports these through the shim module, and
-// `cfg(test)` in a dependency crate is never active for the app's test build.
+// Unconditional re-exports: the gateway app's transport test tree imports these
+// directly, and `cfg(test)` in a dependency crate is never active for the app's
+// test build.
 pub use aether_provider_transport::execution_pure::{
     resolve_stream_first_byte_timeout_for_request, DEFAULT_SCOPED_RESPONSE_BODY_LIMIT_BYTES,
     MAX_SCOPED_RESPONSE_BODY_LIMIT_BYTES, MAX_UPSTREAM_ERROR_DETAIL_BYTES,
@@ -68,8 +65,8 @@ const DEFAULT_CODEX_COMPACT_TOTAL_TIMEOUT_MS: u64 = 1_200_000;
 // A remote execution result is JSON and may carry both the parsed JSON body
 // and the original bytes.  Keep room for base64 expansion, the second body
 // representation, and bounded response metadata while retaining a hard cap.
-// Not `cfg(test)`: the gateway app's `remote_compat` (test-only) and
-// `execution_runtime::transport::tests` both reach these through the shim.
+// Not `cfg(test)`: the gateway app's `remote_compat` and its transport test tree
+// both read these.
 pub const MAX_EXECUTION_RESULT_ENVELOPE_BYTES: usize = 256 * 1024 * 1024;
 pub const EXECUTION_RESULT_ENVELOPE_METADATA_BYTES: usize = 8 * 1024 * 1024;
 pub const DIRECT_REQWEST_H2_CLIENT_SHARDS_ENV: &str =
@@ -519,21 +516,15 @@ pub fn decode_base64_body_with_limit(
     body_base64: &str,
     decoded_limit: usize,
 ) -> Result<Vec<u8>, ExecutionRuntimeTransportError> {
-    if body_base64.len() > maximum_base64_len_for_decoded_limit(decoded_limit) {
-        return Err(ExecutionRuntimeTransportError::BodyTooLarge {
-            limit_bytes: decoded_limit,
-        });
-    }
-
-    let bytes = base64::engine::general_purpose::STANDARD
-        .decode(body_base64)
-        .map_err(ExecutionRuntimeTransportError::BodyDecode)?;
-    if bytes.len() > decoded_limit {
-        return Err(ExecutionRuntimeTransportError::BodyTooLarge {
-            limit_bytes: decoded_limit,
-        });
-    }
-    Ok(bytes)
+    aether_http::scoped_body_limit::decode_base64_body_with_limit(body_base64, decoded_limit)
+        .map_err(|error| match error {
+            aether_http::scoped_body_limit::ScopedBodyLimitError::TooLarge { limit_bytes } => {
+                ExecutionRuntimeTransportError::BodyTooLarge { limit_bytes }
+            }
+            aether_http::scoped_body_limit::ScopedBodyLimitError::NotBase64(error) => {
+                ExecutionRuntimeTransportError::BodyDecode(error)
+            }
+        })
 }
 
 /// Bound the JSON envelope used by the test/compatibility remote execution
@@ -2373,30 +2364,21 @@ pub fn validate_execution_proxy_url(raw_url: &str) -> Result<(), ExecutionRuntim
 /// into a private address).  Keep accepting the established `socks5` config
 /// syntax for compatibility, but make its runtime semantics the safe remote
 /// DNS variant.  HTTP/HTTPS and already-remote `socks5h` URLs are unchanged.
+///
+/// The rewrite and its four origin checks are `aether_http::normalize_proxy_url`, the shared
+/// implementation the admin-side proxy probe also calls. This wrapper only re-spells the failure
+/// as `ProxyUnsupported`.
 pub fn normalize_execution_proxy_url(
     raw_url: &str,
 ) -> Result<String, ExecutionRuntimeTransportError> {
-    let mut parsed = parse_execution_proxy_url(raw_url)?;
-    if parsed.scheme().eq_ignore_ascii_case("socks5") {
-        parsed
-            .set_scheme("socks5h")
-            .map_err(|_| ExecutionRuntimeTransportError::ProxyUnsupported)?;
-    }
-    Ok(parsed.to_string())
+    aether_http::normalize_proxy_url(raw_url)
+        .map_err(|_| ExecutionRuntimeTransportError::ProxyUnsupported)
 }
 
 fn parse_execution_proxy_url(raw_url: &str) -> Result<url::Url, ExecutionRuntimeTransportError> {
-    let parsed =
-        url::Url::parse(raw_url).map_err(|_| ExecutionRuntimeTransportError::ProxyUnsupported)?;
-    if !matches!(parsed.scheme(), "http" | "https" | "socks5" | "socks5h")
-        || parsed.host_str().is_none()
-        || !matches!(parsed.path(), "" | "/")
-        || parsed.query().is_some()
-        || parsed.fragment().is_some()
-    {
-        return Err(ExecutionRuntimeTransportError::ProxyUnsupported);
-    }
-    Ok(parsed)
+    aether_http::parse_proxy_url(raw_url)
+        .map(aether_http::ProxyUrl::into_url)
+        .map_err(|_| ExecutionRuntimeTransportError::ProxyUnsupported)
 }
 
 pub fn build_request_headers(
@@ -2528,60 +2510,30 @@ pub fn decode_response_body_bytes<'a>(
     )
 }
 
+/// [`aether_http::decode_response_body_bytes_with_limit`] with this crate's error vocabulary.
+///
+/// The one-layer gzip/deflate/br undo and its read limit live in `aether-http`; only the two
+/// failure shapes are re-spelled here, because the transport's callers classify on
+/// `UpstreamResponseDecode` versus `UpstreamResponseTooLarge` (decoded phase) and both carry the
+/// phase/limit the app's fallback map keys on.
 pub fn decode_response_body_bytes_with_limit<'a>(
     headers: &BTreeMap<String, String>,
     body_bytes: &'a [u8],
     limit_bytes: usize,
 ) -> Result<Cow<'a, [u8]>, ExecutionRuntimeTransportError> {
-    let encoding = headers
-        .get("content-encoding")
-        .map(String::as_str)
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .map(|value| value.to_ascii_lowercase());
-    match encoding.as_deref() {
-        Some("gzip") => {
-            let mut decoder = GzDecoder::new(body_bytes);
-            read_upstream_response_decoder_with_limit("gzip", &mut decoder, limit_bytes)
-                .map(Cow::Owned)
-        }
-        Some("deflate") => {
-            let mut decoder = DeflateDecoder::new(body_bytes);
-            read_upstream_response_decoder_with_limit("deflate", &mut decoder, limit_bytes)
-                .map(Cow::Owned)
-        }
-        Some("br") => {
-            let mut decoder = BrotliDecoder::new(body_bytes, 4_096);
-            read_upstream_response_decoder_with_limit("br", &mut decoder, limit_bytes)
-                .map(Cow::Owned)
-        }
-        _ => Ok(Cow::Borrowed(body_bytes)),
-    }
-}
-
-fn read_upstream_response_decoder_with_limit(
-    encoding: &str,
-    decoder: &mut impl Read,
-    limit_bytes: usize,
-) -> Result<Vec<u8>, ExecutionRuntimeTransportError> {
-    let read_limit = u64::try_from(limit_bytes)
-        .unwrap_or(u64::MAX)
-        .saturating_add(1);
-    let mut limited = decoder.take(read_limit);
-    let mut out = Vec::new();
-    limited.read_to_end(&mut out).map_err(|error| {
-        ExecutionRuntimeTransportError::UpstreamResponseDecode {
-            encoding: encoding.to_string(),
-            message: error.to_string(),
-        }
-    })?;
-    if out.len() > limit_bytes {
-        return Err(ExecutionRuntimeTransportError::UpstreamResponseTooLarge {
-            phase: UpstreamResponseBodyPhase::Decoded,
-            limit_bytes,
-        });
-    }
-    Ok(out)
+    aether_http::decode_response_body_bytes_with_limit(headers, body_bytes, limit_bytes).map_err(
+        |error| match error {
+            aether_http::ResponseContentDecodeError::Decode { encoding, message } => {
+                ExecutionRuntimeTransportError::UpstreamResponseDecode { encoding, message }
+            }
+            aether_http::ResponseContentDecodeError::TooLarge { limit_bytes } => {
+                ExecutionRuntimeTransportError::UpstreamResponseTooLarge {
+                    phase: UpstreamResponseBodyPhase::Decoded,
+                    limit_bytes,
+                }
+            }
+        },
+    )
 }
 
 pub fn build_execution_response_body(

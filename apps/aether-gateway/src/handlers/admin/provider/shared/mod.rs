@@ -6,5 +6,3 @@
 //! `paths` moved whole even though this tree only needs its `crud` third: it is
 //! pure string slicing with no dependency, and splitting it would put two parsers
 //! for the same URL shape in two crates.
-
-pub(crate) mod support;

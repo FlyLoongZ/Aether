@@ -71,7 +71,7 @@ async fn admin_monitoring_cache_affinity_returns_not_found_without_runtime_or_te
     let state = AppState::new()
         .expect("state should build")
         .with_data_state_for_tests(
-            crate::data::GatewayDataState::with_user_reader_for_tests(user_repository)
+            aether_gateway_data::GatewayDataState::with_user_reader_for_tests(user_repository)
                 .with_auth_api_key_reader(auth_repository),
         );
     let context = request_context(
@@ -117,7 +117,7 @@ async fn admin_monitoring_cache_affinities_and_affinity_return_local_payload_fro
     let state = AppState::new()
         .expect("state should build")
         .with_data_state_for_tests(
-            crate::data::GatewayDataState::with_provider_catalog_repository_for_tests(
+            aether_gateway_data::GatewayDataState::with_provider_catalog_repository_for_tests(
                 provider_catalog,
             )
             .with_encryption_key_for_tests(DEVELOPMENT_ENCRYPTION_KEY)
@@ -229,7 +229,7 @@ async fn admin_monitoring_cache_affinities_and_delete_use_runtime_scheduler_affi
     let state = AppState::new()
         .expect("state should build")
         .with_data_state_for_tests(
-            crate::data::GatewayDataState::with_provider_catalog_repository_for_tests(
+            aether_gateway_data::GatewayDataState::with_provider_catalog_repository_for_tests(
                 provider_catalog,
             )
             .with_encryption_key_for_tests(DEVELOPMENT_ENCRYPTION_KEY)
@@ -245,7 +245,7 @@ async fn admin_monitoring_cache_affinities_and_delete_use_runtime_scheduler_affi
         .expect("scheduler affinity cache key should build");
     state.remember_scheduler_affinity_target(
         &affinity_cache_key,
-        crate::cache::SchedulerAffinityTarget {
+        aether_gateway_cache::SchedulerAffinityTarget {
             provider_id: "provider-1".to_string(),
             endpoint_id: "endpoint-1".to_string(),
             key_id: "provider-key-1".to_string(),
@@ -361,7 +361,7 @@ async fn admin_monitoring_cache_affinities_parse_session_scoped_scheduler_affini
     let state = AppState::new()
         .expect("state should build")
         .with_data_state_for_tests(
-            crate::data::GatewayDataState::with_provider_catalog_repository_for_tests(
+            aether_gateway_data::GatewayDataState::with_provider_catalog_repository_for_tests(
                 provider_catalog,
             )
             .with_encryption_key_for_tests(DEVELOPMENT_ENCRYPTION_KEY)
@@ -401,7 +401,7 @@ async fn admin_monitoring_cache_affinities_parse_session_scoped_scheduler_affini
         .to_string();
     state.remember_scheduler_affinity_target(
         &affinity_cache_key,
-        crate::cache::SchedulerAffinityTarget {
+        aether_gateway_cache::SchedulerAffinityTarget {
             provider_id: "provider-1".to_string(),
             endpoint_id: "endpoint-1".to_string(),
             key_id: "provider-key-1".to_string(),
@@ -410,7 +410,7 @@ async fn admin_monitoring_cache_affinities_parse_session_scoped_scheduler_affini
     );
     state.remember_scheduler_affinity_target(
         &other_affinity_cache_key,
-        crate::cache::SchedulerAffinityTarget {
+        aether_gateway_cache::SchedulerAffinityTarget {
             provider_id: "provider-1".to_string(),
             endpoint_id: "endpoint-1".to_string(),
             key_id: "provider-key-1".to_string(),
@@ -497,7 +497,7 @@ async fn admin_monitoring_cache_users_delete_returns_local_payload_from_test_sto
     let state = AppState::new()
         .expect("state should build")
         .with_data_state_for_tests(
-            crate::data::GatewayDataState::with_user_reader_for_tests(user_repository)
+            aether_gateway_data::GatewayDataState::with_user_reader_for_tests(user_repository)
                 .with_auth_api_key_reader(auth_repository),
         )
         .with_admin_monitoring_cache_affinity_entry_for_tests(
@@ -883,7 +883,7 @@ async fn admin_monitoring_cache_affinity_delete_returns_local_payload_from_test_
     let state = AppState::new()
         .expect("state should build")
         .with_data_state_for_tests(
-            crate::data::GatewayDataState::with_user_reader_for_tests(user_repository)
+            aether_gateway_data::GatewayDataState::with_user_reader_for_tests(user_repository)
                 .with_auth_api_key_reader(auth_repository),
         )
         .with_admin_monitoring_cache_affinity_entry_for_tests(
@@ -1001,7 +1001,7 @@ async fn admin_monitoring_cache_metrics_returns_local_payload() {
     let state = AppState::new()
         .expect("state should build")
         .with_data_state_for_tests(
-            crate::data::GatewayDataState::with_usage_reader_for_tests(usage_repository)
+            aether_gateway_data::GatewayDataState::with_usage_reader_for_tests(usage_repository)
                 .with_system_config_values_for_tests([
                     ("scheduling_mode".to_string(), json!("cache_affinity")),
                     ("provider_priority_mode".to_string(), json!("provider")),
@@ -1129,7 +1129,7 @@ async fn admin_monitoring_reset_error_stats_returns_local_payload_and_clears_fut
     let state = AppState::new()
         .expect("state should build")
         .with_data_state_for_tests(
-            crate::data::GatewayDataState::with_provider_catalog_and_usage_reader_for_tests(
+            aether_gateway_data::GatewayDataState::with_provider_catalog_and_usage_reader_for_tests(
                 provider_catalog,
                 usage_repository,
             ),
@@ -1251,7 +1251,9 @@ async fn admin_monitoring_circuit_history_returns_local_payload() {
     let state = AppState::new()
         .expect("state should build")
         .with_data_state_for_tests(
-            crate::data::GatewayDataState::with_provider_catalog_reader_for_tests(provider_catalog),
+            aether_gateway_data::GatewayDataState::with_provider_catalog_reader_for_tests(
+                provider_catalog,
+            ),
         );
     let context = request_context(
         http::Method::GET,

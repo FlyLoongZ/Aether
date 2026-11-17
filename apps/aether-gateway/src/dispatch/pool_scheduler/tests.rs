@@ -14,7 +14,6 @@ use crate::ai_serving::{
     provider_key_pool_score_scope, EligibleLocalExecutionCandidate, LocalExecutionCandidateKind,
     PlannerAppState,
 };
-use crate::data::GatewayDataState;
 use crate::handlers::shared::provider_pool::{
     admin_provider_pool_cache_affinity_enabled, admin_provider_pool_config_from_config_value,
     read_admin_provider_pool_runtime_state, read_provider_pool_scheduling_runtime_state,
@@ -35,6 +34,7 @@ use aether_data_contracts::repository::provider_catalog::{
 use aether_data_memory::candidate_selection::InMemoryMinimalCandidateSelectionReadRepository;
 use aether_data_memory::pool_scores::InMemoryPoolMemberScoreRepository;
 use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
+use aether_gateway_data::GatewayDataState;
 use aether_pool_core::POOL_ACCOUNT_EXHAUSTED_SKIP_REASON;
 use aether_provider_pool::ProviderPoolService;
 use aether_provider_transport::snapshot::{

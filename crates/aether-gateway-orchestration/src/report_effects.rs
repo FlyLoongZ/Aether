@@ -16,19 +16,16 @@ use aether_gateway_handler_support::catalog::sync_provider_key_quota_status_snap
 use aether_usage_runtime::{
     decode_internal_report_body_base64, extract_gemini_file_mapping_entries,
     gemini_file_mapping_cache_key, normalize_gemini_file_name, report_request_id,
-    GatewayStreamReportRequest, GatewaySyncReportRequest, GEMINI_FILE_MAPPING_TTL_SECONDS,
+    GatewayStreamReportRequest, GatewaySyncReportRequest,
 };
 use chrono::{DateTime, Utc};
 use serde_json::Value;
 use tracing::warn;
-use uuid::Uuid;
 
 use crate::codex_quota_breaker::{
     install_codex_quota_exhaustion_breaker, log_codex_quota_breaker_install_failure,
 };
-use crate::host::{
-    cache_delete_key, cache_set_string_with_ttl, data_layer_error, OrchestrationHost,
-};
+use crate::host::{cache_delete_key, data_layer_error, OrchestrationHost};
 
 /// The instant form of the caller's injected `now`.
 fn now_instant(now_unix_secs: u64) -> DateTime<Utc> {
@@ -296,6 +293,12 @@ async fn apply_local_gemini_file_mapping_report_effect<H: OrchestrationHost>(
     }
 }
 
+/// Record that `file_name` on `key_id` belongs to a Gemini file mapping, then cache the key id
+/// under the file name for the request path.
+///
+/// The sequence is `aether_gateway_data::gemini_file_mapping`'s, which the admin upload
+/// (`aether-admin-features::mapping`) calls too; this wrapper is the host generic plus this
+/// crate's error type.
 pub async fn store_local_gemini_file_mapping<H: OrchestrationHost>(
     state: &H,
     file_name: &str,
@@ -304,51 +307,17 @@ pub async fn store_local_gemini_file_mapping<H: OrchestrationHost>(
     display_name: Option<&str>,
     mime_type: Option<&str>,
 ) -> Result<(), ContractError> {
-    let Some(file_name) = normalize_gemini_file_name(file_name) else {
-        return Ok(());
-    };
-    // The stored expiry is an instant, so the TTL is added with chrono instead of
-    // by scaling a raw epoch count.
-    let ttl = chrono::Duration::seconds(
-        i64::try_from(GEMINI_FILE_MAPPING_TTL_SECONDS).unwrap_or(i64::MAX),
-    );
-    let expires_at = chrono::Utc::now() + ttl;
-
-    let stored = state
-        .data()
-        .upsert_gemini_file_mapping_if_owner_matches(
-            aether_data_contracts::repository::gemini_file_mappings::UpsertGeminiFileMappingRecord {
-                id: Uuid::new_v4().to_string(),
-                file_name: file_name.clone(),
-                key_id: key_id.to_string(),
-                user_id: user_id.map(ToOwned::to_owned),
-                display_name: display_name.map(ToOwned::to_owned),
-                mime_type: mime_type.map(ToOwned::to_owned),
-                source_hash: None,
-                expires_at,
-            },
-        )
-        .await
-        .map_err(data_layer_error)?;
-    if stored.is_none() {
-        warn!(
-            event_name = "gemini_file_mapping_atomic_owner_mismatch",
-            log_type = "security",
-            file_name = %file_name,
-            requested_key_id = %key_id,
-            requested_user_id = user_id.unwrap_or_default(),
-            "gateway refused to reassign a Gemini file mapping during the atomic write"
-        );
-        return Ok(());
-    }
-    cache_set_string_with_ttl(
-        state,
-        gemini_file_mapping_cache_key(file_name.as_str()).as_str(),
+    aether_gateway_data::gemini_file_mapping::upsert_gemini_file_mapping_and_cache(
+        state.data(),
+        state.runtime(),
+        file_name,
         key_id,
-        GEMINI_FILE_MAPPING_TTL_SECONDS,
+        user_id,
+        display_name,
+        mime_type,
     )
-    .await?;
-    Ok(())
+    .await
+    .map_err(data_layer_error)
 }
 
 async fn delete_local_gemini_file_mapping<H: OrchestrationHost>(

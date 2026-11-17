@@ -21,14 +21,17 @@ use crate::CatalogHost;
 
 /// The referral module's enable switch, shared with the referral reward settings.
 ///
-/// Duplicated from `apps/aether-gateway/src/handlers/shared/module_status.rs`
-/// (deleted) and `aether-admin-system/src/modules.rs`.
+/// The literal is spelled here rather than imported: its other holders are
+/// `aether_admin_system::modules`' registry (which answers an
+/// `AdminAppState<'_, H>`) and the reward settings reader, neither of which a
+/// public read surface can reach.
 const REFERRAL_ENABLED_CONFIG_KEY: &str = "referral_enabled";
 
 /// The S3 backup module's enable switch.
 ///
-/// Duplicated from `aether-gateway-backup::S3_BACKUP_ENABLED_KEY`, whose owner is
-/// the backup subsystem; see the module header.
+/// The backup subsystem owns this key (`aether_gateway_backup::S3_BACKUP_ENABLED_KEY`),
+/// but this crate cannot name it: the backup crate is the app's, not a public read
+/// surface's. A rename has to reach both, as the module header says.
 const S3_BACKUP_ENABLED_KEY: &str = "backup_s3_enabled";
 
 /// The config key a module's enable switch lives under.

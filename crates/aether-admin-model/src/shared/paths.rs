@@ -1,7 +1,6 @@
 //! `/api/admin/models/global…` path shapes.
 //!
-//! Ported verbatim from `handlers/admin/model/shared/paths.rs`: the four
-//! "is this the root / which id is this" readers, which are the only path
+//! The four "is this the root / which id is this" readers are the only path
 //! arithmetic the family does. They stay `&str`-based rather than parsed because
 //! the control plane already matched the route; these only extract the id.
 

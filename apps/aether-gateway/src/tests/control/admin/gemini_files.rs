@@ -19,8 +19,8 @@ use super::super::{
     start_server,
 };
 use crate::constants::TRACE_ID_HEADER;
-use crate::data::GatewayDataState;
 use crate::tests::DEV_FERNET_KEY;
+use aether_gateway_data::GatewayDataState;
 
 #[derive(Debug, Clone)]
 struct SeenAdminGeminiUploadExecution {

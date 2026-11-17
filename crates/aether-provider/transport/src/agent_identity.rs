@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use aether_http::scoped_body_limit::maximum_base64_len_for_decoded_limit;
 use aether_oauth::network::{OAuthHttpExecutor, OAuthHttpRequest, OAuthNetworkContext};
 use async_trait::async_trait;
 use base64::{
@@ -95,14 +96,6 @@ const MAX_AGENT_IDENTITY_PRIVATE_KEY_DER_BYTES: usize = 4 * 1024;
 const MAX_AGENT_IDENTITY_ASSERTION_ENVELOPE_BYTES: usize = 64 * 1024;
 const MAX_AGENT_IDENTITY_SIGNATURE_BYTES: usize = 128;
 const MAX_AGENT_IDENTITY_ENCRYPTED_TASK_ID_BYTES: usize = 64 * 1024;
-
-fn maximum_base64_len_for_decoded_limit(limit: usize) -> usize {
-    limit
-        .saturating_add(2)
-        .checked_div(3)
-        .unwrap_or(usize::MAX)
-        .saturating_mul(4)
-}
 
 fn decode_standard_base64_with_limit(value: &str, limit: usize) -> Option<Vec<u8>> {
     if value.len() > maximum_base64_len_for_decoded_limit(limit) {

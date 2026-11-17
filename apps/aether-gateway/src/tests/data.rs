@@ -27,8 +27,8 @@ use aether_scheduler_core::{
 };
 use chrono::{DateTime, Utc};
 
-use super::{GatewayDataConfig, GatewayDataState};
 use crate::AppState;
+use aether_gateway_data::{GatewayDataConfig, GatewayDataState};
 
 /// These fixtures still spell their request-candidate instants as milliseconds.
 fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
@@ -868,7 +868,7 @@ async fn data_state_reads_request_candidate_trace_from_reader() {
     assert_eq!(trace.total_candidates, 1);
     assert_eq!(
         trace.final_status,
-        super::candidates::RequestCandidateFinalStatus::Success
+        aether_data_contracts::repository::candidates::RequestCandidateFinalStatus::Success
     );
     assert_eq!(trace.total_latency_ms, 42);
     assert_eq!(trace.candidates[0].id, "cand-2");

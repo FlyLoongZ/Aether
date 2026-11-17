@@ -25,19 +25,19 @@ use tracing::{debug, warn};
 
 use super::{AppState, GatewayError};
 use crate::clock::current_unix_secs;
+use crate::execution_runtime;
 use crate::model_fetch::{CodexCatalogRuntime, ModelFetchRuntimeState};
-use crate::provider_transport::{GatewayProviderTransportSnapshot, LocalResolvedOAuthRequestAuth};
 use crate::request_candidate_runtime::{
     RequestCandidateRuntimeCapabilityReader, RequestCandidateRuntimeReader,
     RequestCandidateRuntimeWriter,
 };
-use crate::{execution_runtime, provider_transport};
+use aether_provider_transport::{GatewayProviderTransportSnapshot, LocalResolvedOAuthRequestAuth};
 use aether_scheduler_core::SchedulerRuntimeState;
 
 const MODEL_FETCH_RESPONSE_BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
 
 #[async_trait]
-impl provider_transport::ProviderTransportSnapshotSource for AppState {
+impl aether_provider_transport::ProviderTransportSnapshotSource for AppState {
     fn encryption_key(&self) -> Option<&str> {
         AppState::encryption_key(self)
     }
@@ -79,12 +79,14 @@ impl AppState {
         &self,
         transport: &GatewayProviderTransportSnapshot,
     ) -> Option<GatewayProviderTransportSnapshot> {
-        if !provider_transport::antigravity::is_antigravity_provider_transport(transport) {
+        if !aether_provider_transport::antigravity::is_antigravity_provider_transport(transport) {
             return None;
         }
         if matches!(
-            provider_transport::antigravity::resolve_local_antigravity_request_auth(transport),
-            provider_transport::antigravity::AntigravityRequestAuthSupport::Supported(_)
+            aether_provider_transport::antigravity::resolve_local_antigravity_request_auth(
+                transport
+            ),
+            aether_provider_transport::antigravity::AntigravityRequestAuthSupport::Supported(_)
         ) {
             return Some(transport.clone());
         }
@@ -152,8 +154,10 @@ impl AppState {
         let mut hydrated = transport.clone();
         hydrated.key.upstream_metadata = Some(merged_metadata.clone());
         if !matches!(
-            provider_transport::antigravity::resolve_local_antigravity_request_auth(&hydrated),
-            provider_transport::antigravity::AntigravityRequestAuthSupport::Supported(_)
+            aether_provider_transport::antigravity::resolve_local_antigravity_request_auth(
+                &hydrated
+            ),
+            aether_provider_transport::antigravity::AntigravityRequestAuthSupport::Supported(_)
         ) {
             return None;
         }
@@ -225,10 +229,11 @@ impl ModelFetchTransportRuntime for AppState {
         &self,
         plan: &ExecutionPlan,
     ) -> Result<ExecutionResult, String> {
-        let bounded_plan = execution_runtime::transport::with_upstream_response_body_limit(
-            plan,
-            MODEL_FETCH_RESPONSE_BODY_LIMIT_BYTES,
-        );
+        let bounded_plan =
+            aether_gateway_upstream_transport::transport::with_upstream_response_body_limit(
+                plan,
+                MODEL_FETCH_RESPONSE_BODY_LIMIT_BYTES,
+            );
         execution_runtime::execute_execution_runtime_sync_plan(self, None, &bounded_plan)
             .await
             .map_err(GatewayError::into_message)

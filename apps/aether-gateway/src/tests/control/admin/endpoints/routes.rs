@@ -12,7 +12,7 @@ use super::super::super::{
     build_router_with_state, sample_bound_key as sample_key, sample_endpoint, sample_provider,
     start_server, AppState,
 };
-use crate::data::GatewayDataState;
+use aether_gateway_data::GatewayDataState;
 
 const ADMIN_ENDPOINTS_DATA_UNAVAILABLE_DETAIL: &str = "Admin endpoint data unavailable";
 

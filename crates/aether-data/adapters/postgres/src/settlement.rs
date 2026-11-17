@@ -1,12 +1,13 @@
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
+use chrono::Utc;
 use sqlx::{PgPool, Postgres, QueryBuilder, Row};
 
 use aether_data_contracts::repository::settlement::{
     finite_wallet_available_usd, plan_finite_wallet_debit, settlement_billable_cost_usd,
-    settlement_billing_status_for_usage_status, validate_wallet_settlement_values,
-    ReconcileUsagePolicyCostInput, ReleaseUsagePolicyRequestAdmissionInput,
-    ReserveUsagePolicyCostInput, ReserveUsagePolicyCostOutcome, ReserveUsagePolicyRequestInput,
+    settlement_billing_status_for_usage_status, usage_policy_admission_second_eq,
+    validate_wallet_settlement_values, ReconcileUsagePolicyCostInput,
+    ReleaseUsagePolicyRequestAdmissionInput, ReserveUsagePolicyCostInput,
+    ReserveUsagePolicyCostOutcome, ReserveUsagePolicyRequestInput,
     ReserveUsagePolicyRequestOutcome, SettlementWriteRepository, StoredUsagePolicyCostReservation,
     StoredUsagePolicyRequestAdmission, StoredUsageSettlement, UsagePolicyCostReservationState,
     UsagePolicyRequestAdmissionState, UsageSettlementInput, SETTLEMENT_EPSILON_USD,
@@ -143,16 +144,6 @@ fn usage_policy_cost_i64(value: u64, field: &str) -> Result<i64, DataLayerError>
 fn usage_policy_cost_u64(value: i64, field: &str) -> Result<u64, DataLayerError> {
     u64::try_from(value)
         .map_err(|_| DataLayerError::UnexpectedValue(format!("{field} must not be negative")))
-}
-
-/// Whether a retry reuses the admission second of the stored row.
-///
-/// The idempotency contract is "one `event_token` keeps the `admitted_at` it was admitted
-/// with", and callers derive that value from a whole-second clock reading. The contract is
-/// therefore stated in whole seconds, and the comparison is written the same way: comparing the
-/// instants exactly would implement a stricter rule than the one callers can satisfy.
-fn usage_policy_admission_second_eq(admitted_at: DateTime<Utc>, expected: DateTime<Utc>) -> bool {
-    admitted_at.timestamp() == expected.timestamp()
 }
 
 fn usage_policy_request_admission_from_postgres_row(

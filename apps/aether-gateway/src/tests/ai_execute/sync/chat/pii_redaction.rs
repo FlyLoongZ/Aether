@@ -371,7 +371,7 @@ async fn run_sync_redaction_case_with_system_config(
         vec![endpoint(test_id, provider_url)],
         vec![key(test_id)],
     ));
-    let data_state = crate::data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
+    let data_state = aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
         auth_repository,
         candidate_selection_repository,
         provider_catalog_repository,
@@ -711,7 +711,7 @@ async fn ai_execute_pii_redaction_restores_executed_candidate_session_after_late
         ],
         vec![key("redaction-candidate-session"), later_key],
     ));
-    let data_state = crate::data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
+    let data_state = aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
         auth_repository,
         candidate_selection_repository,
         provider_catalog_repository,
@@ -824,7 +824,7 @@ async fn ai_execute_pii_redaction_missing_encryption_key_fails_closed_before_pro
         vec![endpoint(test_id, "https://example.com".to_string())],
         vec![key(test_id)],
     ));
-    let data_state = crate::data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
+    let data_state = aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
         auth_repository,
         candidate_selection_repository,
         provider_catalog_repository,

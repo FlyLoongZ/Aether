@@ -63,7 +63,7 @@ mod tests {
             [],
         ));
         AppState::new().unwrap().with_data_state_for_tests(
-            crate::data::GatewayDataState::disabled()
+            aether_gateway_data::GatewayDataState::disabled()
                 .with_routing_group_repository_for_tests(repository),
         )
     }
@@ -97,7 +97,7 @@ mod tests {
         );
         let unavailable = AppState::new()
             .unwrap()
-            .with_data_state_for_tests(crate::data::GatewayDataState::disabled());
+            .with_data_state_for_tests(aether_gateway_data::GatewayDataState::disabled());
         assert_eq!(
             validate_routing_group_patch(&unavailable, None, Some(Some("public".into())))
                 .await
@@ -111,7 +111,7 @@ mod tests {
     async fn unchanged_or_cleared_choices_do_not_require_current_visibility_or_catalog_access() {
         let state = AppState::new()
             .unwrap()
-            .with_data_state_for_tests(crate::data::GatewayDataState::disabled());
+            .with_data_state_for_tests(aether_gateway_data::GatewayDataState::disabled());
         let current = json!({"routing_group_id": "hidden"});
         for patch in [None, Some(None), Some(Some("hidden".to_string()))] {
             assert_eq!(

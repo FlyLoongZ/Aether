@@ -11,8 +11,8 @@ use aether_scheduler_core::{
     resolve_requested_global_model_name, SchedulerMinimalCandidateSelectionCandidate,
 };
 
-use crate::data::candidate_selection::enumerate_minimal_candidate_selection_with_required_capabilities;
-use crate::data::GatewayDataState;
+use aether_gateway_data::candidate_selection::enumerate_minimal_candidate_selection_with_required_capabilities;
+use aether_gateway_data::GatewayDataState;
 
 use super::super::{
     candidate_model_names, matches_model_mapping, resolve_provider_model_name,

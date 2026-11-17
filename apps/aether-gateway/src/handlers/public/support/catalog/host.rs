@@ -27,6 +27,20 @@ use axum::http::Response;
 use crate::{AppState, GatewayError};
 
 impl CatalogHost for AppState {
+    /// `cfg(test)` is correct **here**: this crate is the one under test. The catalogue
+    /// crate cannot do it itself — it is a dependency, always compiled without
+    /// `cfg(test)` — which is why the deadline is injected rather than gated.
+    fn models_route_timings(&self) -> aether_public_catalog::models::ModelsRouteTimings {
+        #[cfg(test)]
+        {
+            aether_public_catalog::models::ModelsRouteTimings::for_tests()
+        }
+        #[cfg(not(test))]
+        {
+            aether_public_catalog::models::ModelsRouteTimings::default()
+        }
+    }
+
     fn has_auth_user_data_reader(&self) -> bool {
         AppState::has_auth_user_data_reader(self)
     }

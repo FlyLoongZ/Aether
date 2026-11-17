@@ -982,10 +982,10 @@ mod tests {
     use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
     use async_trait::async_trait;
 
-    use crate::cache::{CandidatePageCacheKey, SchedulerAffinityTarget};
-    use crate::data::auth::GatewayAuthApiKeySnapshot;
-    use crate::data::GatewayDataState;
     use crate::AppState;
+    use aether_gateway_cache::{CandidatePageCacheKey, SchedulerAffinityTarget};
+    use aether_gateway_data::auth::GatewayAuthApiKeySnapshot;
+    use aether_gateway_data::GatewayDataState;
 
     fn sample_provider() -> StoredProviderCatalogProvider {
         StoredProviderCatalogProvider::new(
@@ -1487,10 +1487,12 @@ mod tests {
         );
         state.candidate_page_cache.insert(
             cache_key.clone(),
-            Some(Arc::new(crate::cache::CandidatePageSnapshot {
-                candidates: Vec::new(),
-                skipped_candidates: Vec::new(),
-            })),
+            Some(Arc::new(
+                aether_gateway_cache::candidate_page::CandidatePageSnapshot {
+                    candidates: Vec::new(),
+                    skipped_candidates: Vec::new(),
+                },
+            )),
             ttl,
         );
         assert!(state.candidate_page_cache.get(&cache_key, ttl).is_some());

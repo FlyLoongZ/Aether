@@ -18,8 +18,8 @@ use tower_http::services::{ServeDir, ServeFile};
 use tracing::warn;
 
 use aether_gateway_frontdoor::{
-    drive_first_request_connection, http_connection_limit, FirstRequestService,
-    HttpConnectionBudget,
+    apply_cf_header_stripping, drive_first_request_connection, http_connection_limit,
+    FirstRequestService, HttpConnectionBudget,
 };
 use aether_runtime::{prometheus_response, ConcurrencyError};
 
@@ -64,13 +64,13 @@ pub fn build_router_with_state(state: AppState) -> Router {
             middleware::frontdoor_cors_middleware,
         ));
     }
-    middleware::apply_cf_header_stripping(router)
+    apply_cf_header_stripping(router)
 }
 
 pub fn attach_static_frontend(router: Router, static_dir: impl Into<PathBuf>) -> Router {
     let static_dir = static_dir.into();
     let index_html = static_dir.join("index.html");
-    middleware::apply_cf_header_stripping(router.layer(axum::middleware::from_fn_with_state(
+    apply_cf_header_stripping(router.layer(axum::middleware::from_fn_with_state(
         FrontendStaticState {
             static_dir,
             index_html,

@@ -223,7 +223,8 @@ mod tests {
     };
     use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
 
-    use crate::{data::GatewayDataState, AppState};
+    use crate::AppState;
+    use aether_gateway_data::GatewayDataState;
 
     fn sample_provider(id: &str) -> StoredProviderCatalogProvider {
         StoredProviderCatalogProvider::new(

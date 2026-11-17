@@ -1,4 +1,6 @@
-use aether_contracts::{ProxySnapshot, PROXY_NODE_GENERATION_EXTRA_KEY};
+use aether_contracts::{
+    unavailable_proxy_snapshot, ProxySnapshot, PROXY_NODE_GENERATION_EXTRA_KEY,
+};
 use aether_crypto::{looks_like_python_fernet_ciphertext, SecretKey};
 use serde_json::{Map, Value};
 use std::future::Future;
@@ -9,8 +11,8 @@ use aether_provider_transport::proxy_config::{
 };
 
 use super::AppState;
-use crate::provider_transport::GatewayProviderTransportSnapshot;
 use crate::GatewayError;
+use aether_provider_transport::GatewayProviderTransportSnapshot;
 use aether_system_config::{
     open_runtime_secret_payload_with_encryption_key, runtime_secret_payload_is_sealed,
     runtime_secret_uses_previous_key, seal_runtime_secret_payload_with_encryption_key,
@@ -24,22 +26,6 @@ const PROXY_NODE_BOUND_PURPOSE_VERSION: &str = "proxy-node-secret-bound-v2";
 const PROXY_NODE_PASSWORD_SCOPE: &str = "manual-proxy";
 const PROXY_NODE_PASSWORD_FIELD: &str = "password";
 const PROXY_NODE_SECRET_MIGRATION_RETRIES: usize = 8;
-const PROXY_UNAVAILABLE_REASON_EXTRA_KEY: &str = "aether_proxy_unavailable_reason";
-
-pub(crate) fn unavailable_proxy_snapshot(reason: &str) -> ProxySnapshot {
-    let extra = Map::from_iter([(
-        PROXY_UNAVAILABLE_REASON_EXTRA_KEY.to_string(),
-        Value::String(reason.to_string()),
-    )]);
-    ProxySnapshot {
-        enabled: Some(true),
-        mode: Some("unavailable".to_string()),
-        node_id: None,
-        label: None,
-        url: None,
-        extra: Some(Value::Object(extra)),
-    }
-}
 
 fn proxy_node_password_error() -> GatewayError {
     GatewayError::Internal("stored proxy node password cannot be decrypted".to_string())

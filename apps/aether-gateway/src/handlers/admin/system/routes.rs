@@ -75,7 +75,7 @@ pub(crate) async fn maybe_build_local_admin_system_response(
 
     // pool
     if let Some(response) =
-        crate::handlers::admin::provider::pool_admin::maybe_build_local_admin_pool_response(
+        aether_admin_provider::pool_admin::maybe_build_local_admin_pool_response(
             &state,
             &request_context,
             request_body,

@@ -24,9 +24,9 @@ use super::super::{
 };
 use crate::audit::AdminAuditEvent;
 use crate::control::resolve_public_request_context;
-use crate::data::GatewayDataState;
 use crate::handlers::admin::observability::usage::maybe_build_local_admin_usage_response;
 use crate::handlers::admin::{AdminAppState, AdminRequestContext};
+use aether_gateway_data::GatewayDataState;
 
 fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
     chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")

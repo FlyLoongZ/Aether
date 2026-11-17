@@ -1,8 +1,8 @@
 use crate::api::response::build_local_http_error_response;
 use crate::control::GatewayPublicRequestContext;
-use crate::headers::RequestBodyNormalizationError;
 use crate::{AppState, GatewayError};
 use aether_gateway_frontdoor::{BodyBufferError, BodyBufferPolicy as FrontdoorBodyBufferPolicy};
+use aether_http::request_headers::RequestBodyNormalizationError;
 use axum::body::{Body, Bytes};
 use axum::http::{self, Response};
 use std::sync::Arc;
@@ -21,7 +21,7 @@ pub(super) struct RequestBodyBufferPolicy {
 
 impl RequestBodyBufferPolicy {
     pub(super) fn from_state(state: &AppState) -> Self {
-        Self::from_state_with_max_bytes(state, crate::headers::max_request_body_bytes())
+        Self::from_state_with_max_bytes(state, aether_http::max_request_body_bytes())
     }
 
     fn from_state_with_max_bytes(state: &AppState, max_bytes: u64) -> Self {
@@ -263,7 +263,7 @@ pub(super) async fn buffer_and_normalize_request_body(
         .saturating_sub(buffered.bytes().len());
     let normalized = buffered
         .try_map_with_budget(|body, memory| {
-            crate::headers::normalize_request_body_headers_and_bytes_with_budget(
+            aether_http::request_headers::normalize_request_body_headers_and_bytes_with_budget(
                 headers,
                 body,
                 policy.effective_max_bytes(),

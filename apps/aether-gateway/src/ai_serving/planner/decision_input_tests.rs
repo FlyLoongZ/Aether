@@ -203,8 +203,10 @@ async fn api_key_routing_selection_applies_at_planner_and_invalidates_after_chan
             .unwrap();
     }
     let state = AppState::new().unwrap().with_data_state_for_tests(
-        crate::data::GatewayDataState::with_auth_api_key_repository_for_tests(auth_repository)
-            .with_routing_group_repository_for_tests(groups.clone()),
+        aether_gateway_data::GatewayDataState::with_auth_api_key_repository_for_tests(
+            auth_repository,
+        )
+        .with_routing_group_repository_for_tests(groups.clone()),
     );
     for (key_id, group_id) in [("api-key-1", "discount"), ("api-key-2", "premium")] {
         assert!(state
@@ -279,13 +281,17 @@ async fn api_key_routing_selection_applies_at_planner_and_invalidates_after_chan
         .await
         .unwrap();
     state.invalidate_provider_routing_caches();
-    assert!(matches!(
-        attach(&state, &parts, "api-key-1").await,
-        Err(GatewayError::Client {
-            status: StatusCode::FORBIDDEN,
-            ..
-        })
-    ));
+    let denied = attach(&state, &parts, "api-key-1").await;
+    assert!(
+        matches!(
+            &denied,
+            Err(GatewayError::Client {
+                status: StatusCode::FORBIDDEN,
+                ..
+            })
+        ),
+        "expected a forbidden selection, got {denied:?}"
+    );
     let header = attach(&state, &header_parts, "api-key-1").await.unwrap();
     assert_eq!(
         header.routing_policy.unwrap().group_id.as_deref(),
@@ -342,7 +348,7 @@ async fn explicit_routing_attachment_authorizes_and_caches_per_principal() {
         .await
         .unwrap();
     let state = AppState::new().unwrap().with_data_state_for_tests(
-        crate::data::GatewayDataState::disabled()
+        aether_gateway_data::GatewayDataState::disabled()
             .with_routing_group_repository_for_tests(repository),
     );
     let (parts, _) = http::Request::builder()

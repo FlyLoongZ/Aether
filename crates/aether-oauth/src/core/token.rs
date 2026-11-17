@@ -1,5 +1,4 @@
 use serde_json::Value;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 #[derive(Clone, PartialEq)]
 pub struct OAuthTokenSet {
@@ -86,13 +85,12 @@ impl OAuthTokenSet {
     }
 }
 
-pub fn current_unix_secs() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .ok()
-        .map(|value| value.as_secs())
-        .unwrap_or_default()
-}
+/// Wall-clock seconds since the epoch.
+///
+/// Re-exported from `aether_contracts::unix_time`: the token set, the provider
+/// flows and the gateway's OAuth state store all stamp their timestamps from
+/// here, so the reading itself has to be the workspace's one implementation.
+pub use aether_contracts::unix_time::current_unix_secs;
 
 fn non_empty_string(value: Option<&Value>) -> Option<String> {
     value

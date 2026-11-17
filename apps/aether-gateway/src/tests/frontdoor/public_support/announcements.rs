@@ -74,7 +74,7 @@ async fn gateway_handles_public_announcements_list_without_proxying_upstream() {
         AppState::new()
             .expect("gateway should build")
             .with_data_state_for_tests(
-                crate::data::GatewayDataState::with_announcement_reader_for_tests(
+                aether_gateway_data::GatewayDataState::with_announcement_reader_for_tests(
                     announcement_repository,
                 ),
             ),
@@ -161,7 +161,7 @@ async fn gateway_handles_public_active_announcements_without_proxying_upstream()
         AppState::new()
             .expect("gateway should build")
             .with_data_state_for_tests(
-                crate::data::GatewayDataState::with_announcement_reader_for_tests(
+                aether_gateway_data::GatewayDataState::with_announcement_reader_for_tests(
                     announcement_repository,
                 ),
             ),
@@ -228,7 +228,7 @@ async fn gateway_handles_public_announcement_detail_without_proxying_upstream() 
         AppState::new()
             .expect("gateway should build")
             .with_data_state_for_tests(
-                crate::data::GatewayDataState::with_announcement_reader_for_tests(
+                aether_gateway_data::GatewayDataState::with_announcement_reader_for_tests(
                     announcement_repository,
                 ),
             ),
@@ -289,7 +289,7 @@ async fn gateway_hides_non_public_announcement_details() {
         AppState::new()
             .expect("gateway should build")
             .with_data_state_for_tests(
-                crate::data::GatewayDataState::with_announcement_reader_for_tests(
+                aether_gateway_data::GatewayDataState::with_announcement_reader_for_tests(
                     announcement_repository,
                 ),
             ),
@@ -333,9 +333,9 @@ async fn gateway_creates_announcement_locally_with_trusted_admin_principal() {
         AppState::new()
             .expect("gateway should build")
             .with_data_state_for_tests(
-                crate::data::GatewayDataState::with_announcement_repository_for_tests(Arc::clone(
-                    &announcement_repository,
-                )),
+                aether_gateway_data::GatewayDataState::with_announcement_repository_for_tests(
+                    Arc::clone(&announcement_repository),
+                ),
             ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
@@ -425,9 +425,9 @@ async fn gateway_updates_announcement_locally_with_trusted_admin_principal() {
         AppState::new()
             .expect("gateway should build")
             .with_data_state_for_tests(
-                crate::data::GatewayDataState::with_announcement_repository_for_tests(Arc::clone(
-                    &announcement_repository,
-                )),
+                aether_gateway_data::GatewayDataState::with_announcement_repository_for_tests(
+                    Arc::clone(&announcement_repository),
+                ),
             ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
@@ -513,9 +513,9 @@ async fn gateway_deletes_announcement_locally_with_trusted_admin_principal() {
         AppState::new()
             .expect("gateway should build")
             .with_data_state_for_tests(
-                crate::data::GatewayDataState::with_announcement_repository_for_tests(Arc::clone(
-                    &announcement_repository,
-                )),
+                aether_gateway_data::GatewayDataState::with_announcement_repository_for_tests(
+                    Arc::clone(&announcement_repository),
+                ),
             ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
@@ -594,7 +594,7 @@ async fn gateway_returns_service_unavailable_for_admin_announcement_writes_witho
         AppState::new()
             .expect("gateway should build")
             .with_data_state_for_tests(
-                crate::data::GatewayDataState::with_announcement_reader_for_tests(
+                aether_gateway_data::GatewayDataState::with_announcement_reader_for_tests(
                     announcement_repository,
                 ),
             ),

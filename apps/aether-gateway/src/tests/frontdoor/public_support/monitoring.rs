@@ -98,7 +98,7 @@ async fn gateway_handles_public_health_api_formats_without_proxying_upstream() {
         ]),
         now + chrono::Duration::hours(1),
     );
-    let data = crate::data::GatewayDataState::with_provider_catalog_and_request_candidate_reader_for_tests(
+    let data = aether_gateway_data::GatewayDataState::with_provider_catalog_and_request_candidate_reader_for_tests(
         provider_catalog_repository,
         request_candidate_repository,
     )
@@ -292,10 +292,11 @@ async fn gateway_handles_user_monitoring_rate_limit_status_locally_without_proxy
 
     let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
         start_auth_gateway_with_builder(|| {
-            let data_state = crate::data::GatewayDataState::with_auth_api_key_repository_for_tests(
-                auth_repository,
-            )
-            .with_user_reader(Arc::clone(&user_repository));
+            let data_state =
+                aether_gateway_data::GatewayDataState::with_auth_api_key_repository_for_tests(
+                    auth_repository,
+                )
+                .with_user_reader(Arc::clone(&user_repository));
             AppState::new()
                 .expect("gateway should build")
                 .with_data_state_for_tests(data_state)
@@ -363,7 +364,7 @@ async fn gateway_returns_service_unavailable_for_users_me_endpoint_status_withou
     let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
         start_auth_gateway_with_builder(|| {
             let data_state =
-                crate::data::GatewayDataState::with_user_reader_for_tests(user_repository);
+                aether_gateway_data::GatewayDataState::with_user_reader_for_tests(user_repository);
             AppState::new()
                 .expect("gateway should build")
                 .with_data_state_for_tests(data_state)

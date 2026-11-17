@@ -34,7 +34,7 @@ pub use config::UsageRuntimeConfig;
 pub use event::{now_ms, UsageEvent, UsageEventData, UsageEventType, USAGE_EVENT_VERSION};
 pub use executor::shutdown_usage_background_runtime;
 pub use queue::UsageQueue;
-pub use record::build_upsert_usage_record_from_event;
+pub use record::{build_upsert_usage_record_from_event, clear_unavailable_usage_fields};
 pub use report::{
     decode_internal_report_body_base64, extract_gemini_file_mapping_entries,
     gemini_file_mapping_cache_key, infer_internal_finalize_signature,

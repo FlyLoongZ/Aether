@@ -24,8 +24,8 @@ use chrono::{DateTime, Utc};
 use chrono_tz::Tz;
 use serde_json::json;
 
-use crate::data::GatewayDataState;
 use crate::AppState;
+use aether_gateway_data::GatewayDataState;
 
 use super::{
     spawn_audit_cleanup_worker, spawn_db_maintenance_worker,
@@ -498,18 +498,20 @@ fn usage_cleanup_before_now_window_uses_current_timestamp_only() {
 
 #[tokio::test]
 async fn summarize_database_pool_uses_busy_connections_for_usage_rate() {
-    let data = GatewayDataState::from_config(crate::data::GatewayDataConfig::from_postgres_config(
-        aether_data::PostgresPoolConfig {
-            database_url: "postgres://localhost/aether".to_string(),
-            min_connections: 1,
-            max_connections: 8,
-            acquire_timeout_ms: 1_000,
-            idle_timeout_ms: 5_000,
-            max_lifetime_ms: 30_000,
-            statement_cache_capacity: 64,
-            require_ssl: false,
-        },
-    ))
+    let data = GatewayDataState::from_config(
+        aether_gateway_data::GatewayDataConfig::from_postgres_config(
+            aether_data::PostgresPoolConfig {
+                database_url: "postgres://localhost/aether".to_string(),
+                min_connections: 1,
+                max_connections: 8,
+                acquire_timeout_ms: 1_000,
+                idle_timeout_ms: 5_000,
+                max_lifetime_ms: 30_000,
+                statement_cache_capacity: 64,
+                require_ssl: false,
+            },
+        ),
+    )
     .expect("gateway data state should build");
 
     let summary = summarize_database_pool(&data).expect("pool summary should exist");

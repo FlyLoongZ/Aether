@@ -8,7 +8,11 @@
 //! `aether_privacy::RedactionError` converts once here, so every caller keeps
 //! writing `Result<_, GatewayError>`.
 
-pub(crate) use aether_privacy::*;
+use aether_privacy::{
+    compile_chat_pii_redaction_runtime_config, ChatPiiRedactionRuntimeConfig,
+    ChatPiiRedactionRuntimeConfigCacheHandle, ChatPiiRedactionRuntimeConfigLoadGuard,
+    ChatPiiRedactionRuntimeConfigLoadRegistration,
+};
 
 use std::sync::Arc;
 

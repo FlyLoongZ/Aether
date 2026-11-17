@@ -330,7 +330,7 @@ impl ResponsesWebSocketBodyNormalization {
             // framing pass fail closed if this method is ever called alone.
             return true;
         };
-        crate::ai_serving::transport::rules::apply_local_body_rules_with_request_headers_and_track_path(
+        aether_provider_transport::rules::apply_local_body_rules_with_request_headers_and_track_path(
             &mut body_before_rules,
             self.body_rules.as_ref(),
             Some(client_event),

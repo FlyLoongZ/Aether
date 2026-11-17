@@ -54,9 +54,9 @@ pub(crate) fn test_admin_user_record(
 pub(crate) fn test_admin_session_record(
     session_id: &str,
     device_id: &str,
-) -> crate::data::state::StoredUserSessionRecord {
+) -> aether_gateway_data::state::StoredUserSessionRecord {
     let now = chrono::Utc::now();
-    crate::data::state::StoredUserSessionRecord::new(
+    aether_gateway_data::state::StoredUserSessionRecord::new(
         session_id.to_string(),
         TEST_ADMIN_USER_ID.to_string(),
         device_id.to_string(),
@@ -126,7 +126,7 @@ pub(crate) async fn issue_access_token_for_user(
 ) -> String {
     let session_id = format!("session-{}", user.id);
     let now = chrono::Utc::now();
-    let session = crate::data::state::StoredUserSessionRecord::new(
+    let session = aether_gateway_data::state::StoredUserSessionRecord::new(
         session_id.clone(),
         user.id.clone(),
         device_id.to_string(),
@@ -172,7 +172,7 @@ pub(crate) fn development_credential_fixture_state() -> crate::AppState {
     crate::AppState::new()
         .expect("credential fixture state should build")
         .with_data_state_for_tests(
-            crate::data::GatewayDataState::disabled()
+            aether_gateway_data::GatewayDataState::disabled()
                 .with_encryption_key_for_tests(aether_crypto::DEVELOPMENT_ENCRYPTION_KEY),
         )
 }
@@ -181,7 +181,8 @@ pub(crate) fn credential_fixture_state() -> crate::AppState {
     crate::AppState::new()
         .expect("credential fixture state should build")
         .with_data_state_for_tests(
-            crate::data::GatewayDataState::disabled().with_encryption_key_for_tests(DEV_FERNET_KEY),
+            aether_gateway_data::GatewayDataState::disabled()
+                .with_encryption_key_for_tests(DEV_FERNET_KEY),
         )
 }
 

@@ -1,5 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use aether_admin_values::observability::usage::{
+    admin_usage_api_format_defaults_to_non_stream, admin_usage_api_key_name,
+    admin_usage_cache_creation_tokens, admin_usage_safe_error_message,
+    admin_usage_token_cache_hit_rate,
+};
 use aether_ai_formats::UPSTREAM_IS_STREAM_KEY;
 use aether_billing::normalize_input_tokens_for_billing;
 use aether_contracts::rfc3339_utc;
@@ -47,29 +52,6 @@ const USERS_ME_USAGE_DATA_UNAVAILABLE_DETAIL: &str = "用户用量数据暂不�
 const MAX_USERS_ME_USAGE_IDS: usize = 256;
 const MAX_USERS_ME_USAGE_ID_BYTES: usize = 256;
 const MAX_USERS_ME_USAGE_IDS_QUERY_BYTES: usize = 64 * 1024;
-
-fn users_me_usage_public_error_message(item: &StoredRequestUsageAudit) -> Option<String> {
-    if item
-        .error_message
-        .as_deref()
-        .is_none_or(|value| value.trim().is_empty())
-        && item.status_code.is_none_or(|status| status < 400)
-    {
-        return None;
-    }
-
-    item.error_category
-        .as_deref()
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .map(ToOwned::to_owned)
-        .or_else(|| {
-            item.status_code
-                .filter(|status| *status >= 400)
-                .map(|status| format!("http_{status}"))
-        })
-        .or_else(|| Some("request_failed".to_string()))
-}
 
 fn build_users_me_usage_reader_unavailable_response() -> Response<Body> {
     build_auth_error_response(
@@ -205,17 +187,6 @@ fn parse_users_me_usage_ids(query: Option<&str>) -> Result<Option<BTreeSet<Strin
     Ok((!values.is_empty()).then_some(values))
 }
 
-fn users_me_usage_cache_creation_tokens(item: &StoredRequestUsageAudit) -> u64 {
-    let classified = item
-        .cache_creation_ephemeral_5m_input_tokens
-        .saturating_add(item.cache_creation_ephemeral_1h_input_tokens);
-    if item.cache_creation_input_tokens == 0 && classified > 0 {
-        classified
-    } else {
-        item.cache_creation_input_tokens
-    }
-}
-
 fn users_me_usage_effective_input_tokens(item: &StoredRequestUsageAudit) -> u64 {
     let api_format = item
         .endpoint_api_format
@@ -223,7 +194,7 @@ fn users_me_usage_effective_input_tokens(item: &StoredRequestUsageAudit) -> u64 
         .or(item.api_format.as_deref());
     let input_tokens = i64::try_from(item.input_tokens).unwrap_or(i64::MAX);
     let cache_creation_tokens =
-        i64::try_from(users_me_usage_cache_creation_tokens(item)).unwrap_or(i64::MAX);
+        i64::try_from(admin_usage_cache_creation_tokens(item)).unwrap_or(i64::MAX);
     let cache_read_tokens = i64::try_from(item.cache_read_input_tokens).unwrap_or(i64::MAX);
     normalize_input_tokens_for_billing(
         api_format,
@@ -231,33 +202,6 @@ fn users_me_usage_effective_input_tokens(item: &StoredRequestUsageAudit) -> u64 
         cache_creation_tokens,
         cache_read_tokens,
     ) as u64
-}
-
-fn users_me_usage_cache_hit_rate(total_input_context: u64, cache_read_tokens: u64) -> f64 {
-    if total_input_context == 0 {
-        0.0
-    } else {
-        round_to(
-            cache_read_tokens as f64 / total_input_context as f64 * 100.0,
-            2,
-        )
-    }
-}
-
-fn users_me_usage_api_key_name(
-    item: &StoredRequestUsageAudit,
-    api_key_names: &BTreeMap<String, String>,
-    auth_api_key_reader_available: bool,
-) -> Option<String> {
-    item.api_key_id
-        .as_ref()
-        .and_then(|api_key_id| api_key_names.get(api_key_id))
-        .cloned()
-        .or_else(|| {
-            (!auth_api_key_reader_available)
-                .then(|| item.api_key_name.clone())
-                .flatten()
-        })
 }
 
 fn parse_users_me_usage_search_keywords(search: &str) -> Vec<String> {
@@ -274,8 +218,7 @@ fn build_users_me_usage_api_key_payload(
     api_key_names: &BTreeMap<String, String>,
     auth_api_key_reader_available: bool,
 ) -> serde_json::Value {
-    let api_key_name =
-        users_me_usage_api_key_name(item, api_key_names, auth_api_key_reader_available);
+    let api_key_name = admin_usage_api_key_name(item, api_key_names, auth_api_key_reader_available);
     match item.api_key_id.as_deref() {
         Some(api_key_id) => json!({
             "id": api_key_id,
@@ -291,19 +234,6 @@ fn users_me_usage_request_body_stream_flag(item: &StoredRequestUsageAudit) -> Op
         .and_then(|body| body.get("stream").and_then(serde_json::Value::as_bool))
 }
 
-fn users_me_usage_api_format_defaults_to_non_stream(item: &StoredRequestUsageAudit) -> bool {
-    let api_format = item
-        .api_format
-        .as_deref()
-        .or(item.endpoint_api_format.as_deref())
-        .map(str::trim)
-        .filter(|value| !value.is_empty());
-    let Some(value) = api_format else {
-        return false;
-    };
-    aether_ai_formats::api_format_defaults_to_non_stream(value)
-}
-
 fn users_me_usage_request_body_implies_default_non_stream(item: &StoredRequestUsageAudit) -> bool {
     let Some(body) = item.body_value(UsageBodyField::RequestBody) else {
         return false;
@@ -311,7 +241,7 @@ fn users_me_usage_request_body_implies_default_non_stream(item: &StoredRequestUs
     !body
         .as_object()
         .is_some_and(|body| body.contains_key("stream"))
-        && users_me_usage_api_format_defaults_to_non_stream(item)
+        && admin_usage_api_format_defaults_to_non_stream(item)
 }
 
 fn users_me_usage_headers_stream_flag(headers: Option<&serde_json::Value>) -> Option<bool> {
@@ -469,7 +399,7 @@ fn build_users_me_usage_record_payload(
     let output_price_per_1m = item.settlement_output_price_per_1m();
     let cache_creation_price_per_1m = item.settlement_cache_creation_price_per_1m();
     let cache_read_price_per_1m = item.settlement_cache_read_price_per_1m();
-    let cache_creation_input_tokens = users_me_usage_cache_creation_tokens(item);
+    let cache_creation_input_tokens = admin_usage_cache_creation_tokens(item);
     let rate_multiplier = item.settlement_rate_multiplier();
     let billing_multiplier = item.billing_multiplier();
     let billing_cost = item.billing_cost().map(|cost| round_to(cost, 6));
@@ -516,7 +446,7 @@ fn build_users_me_usage_record_payload(
         "cache_creation_ephemeral_1h_input_tokens": item.cache_creation_ephemeral_1h_input_tokens,
         "cache_read_input_tokens": item.cache_read_input_tokens,
         "status_code": item.status_code,
-        "error_message": users_me_usage_public_error_message(item),
+        "error_message": admin_usage_safe_error_message(item),
         "request_type": item.request_type,
         "input_price_per_1m": input_price_per_1m,
         "output_price_per_1m": output_price_per_1m,
@@ -559,7 +489,7 @@ fn build_users_me_usage_record_payload(
 }
 
 fn build_users_me_usage_active_payload(item: &StoredRequestUsageAudit) -> serde_json::Value {
-    let cache_creation_input_tokens = users_me_usage_cache_creation_tokens(item);
+    let cache_creation_input_tokens = admin_usage_cache_creation_tokens(item);
     let billing_multiplier = item.billing_multiplier();
     let billing_cost = item.billing_cost().map(|cost| round_to(cost, 6));
     let client_is_stream = users_me_usage_client_is_stream(item);
@@ -585,7 +515,7 @@ fn build_users_me_usage_active_payload(item: &StoredRequestUsageAudit) -> serde_
         "updated_at": rfc3339_utc(item.updated_at),
         "response_time_updated_at": users_me_usage_response_time_updated_at(item),
         "status_code": item.status_code,
-        "error_message": users_me_usage_public_error_message(item),
+        "error_message": admin_usage_safe_error_message(item),
         "api_format": item.api_format,
         "endpoint_api_format": item.endpoint_api_format,
         "is_stream": item.is_stream,
@@ -790,7 +720,7 @@ fn build_users_me_usage_summary_by_model(
                 "cache_creation_ephemeral_5m_tokens": row.cache_creation_ephemeral_5m_tokens,
                 "cache_creation_ephemeral_1h_tokens": row.cache_creation_ephemeral_1h_tokens,
                 "total_input_context": row.total_input_context,
-                "cache_hit_rate": users_me_usage_cache_hit_rate(
+                "cache_hit_rate": admin_usage_token_cache_hit_rate(
                     row.total_input_context,
                     row.cache_read_tokens,
                 ),
@@ -820,7 +750,7 @@ fn build_users_me_usage_summary_by_provider(
                 "cache_creation_tokens": row.cache_creation_tokens,
                 "cache_creation_ephemeral_5m_tokens": row.cache_creation_ephemeral_5m_tokens,
                 "cache_creation_ephemeral_1h_tokens": row.cache_creation_ephemeral_1h_tokens,
-                "cache_hit_rate": users_me_usage_cache_hit_rate(
+                "cache_hit_rate": admin_usage_token_cache_hit_rate(
                     row.total_input_context,
                     row.cache_read_tokens,
                 ),
@@ -856,7 +786,7 @@ fn build_users_me_usage_summary_by_api_format(
                 "cache_creation_tokens": row.cache_creation_tokens,
                 "cache_creation_ephemeral_5m_tokens": row.cache_creation_ephemeral_5m_tokens,
                 "cache_creation_ephemeral_1h_tokens": row.cache_creation_ephemeral_1h_tokens,
-                "cache_hit_rate": users_me_usage_cache_hit_rate(
+                "cache_hit_rate": admin_usage_token_cache_hit_rate(
                     row.total_input_context,
                     row.cache_read_tokens,
                 ),

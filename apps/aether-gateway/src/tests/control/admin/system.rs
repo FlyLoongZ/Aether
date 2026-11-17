@@ -32,10 +32,10 @@ use super::super::{
     sample_ldap_module_config, sample_oauth_provider_config, sample_provider, sample_proxy_node,
     sample_recent_key_rpm_candidate, start_server, AppState,
 };
-use crate::data::GatewayDataState;
 use crate::handlers::admin::AdminAppState;
 use crate::handlers::admin::SystemExportMode;
 use crate::tests::DEV_FERNET_KEY;
+use aether_gateway_data::GatewayDataState;
 
 static SYSTEM_UPDATE_TEST_MUTEX: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 

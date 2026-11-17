@@ -28,7 +28,6 @@ aether-gateway-handler-support.workspace = true
 # `smtp::system_config_u16`, the port coercion the SMTP binding uses.
 aether-notification.workspace = true
 # `normalize_admin_base_url`, the one base-URL validator.
-aether-public-catalog.workspace = true
 # `validate_anthropic_compatibility_profile_config` and the fixed-provider endpoint
 # tables the import validates a document against.
 aether-provider-transport.workspace = true

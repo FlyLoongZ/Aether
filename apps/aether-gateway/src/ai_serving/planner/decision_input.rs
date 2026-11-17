@@ -14,7 +14,6 @@ use http::{HeaderMap, HeaderName, HeaderValue};
 use serde_json::Value;
 
 use crate::ai_serving::planner::common::extract_standard_requested_model;
-use crate::ai_serving::transport::ProviderOutboundRequestContext;
 use crate::ai_serving::{
     ClientSurface, ExecutionRuntimeAuthContext, GatewayAuthApiKeySnapshot,
     GatewayCredentialCarrier, GatewayProviderTransportSnapshot, PlannerAppState,
@@ -28,8 +27,9 @@ use crate::routing::{
     GatewayRoutingPolicyInput, GatewayRoutingSelectionError, GatewayRoutingSelectionInput,
     GatewayStaticRoutingPolicyInput, ROUTING_GROUP_HEADER,
 };
-use crate::stage_metrics::observe_gateway_stage_ms;
 use crate::{AiExecutionDecision, AppState, GatewayError};
+use aether_provider_transport::ProviderOutboundRequestContext;
+use aether_runtime_state::stage_metrics::observe_gateway_stage_ms;
 
 // Keep normal freshness bounded for cross-node routing changes. Stale values
 // are served while a single background refresh updates the cache.
@@ -318,7 +318,7 @@ pub(crate) fn apply_provider_request_routing_policy_to_decision_with_websocket_m
         .map_err(|_| invalid_routing_provider_contract())?;
     }
     if native_memories {
-        crate::ai_serving::transport::enforce_same_format_provider_api_operation_body_policy(
+        aether_provider_transport::enforce_same_format_provider_api_operation_body_policy(
             &mut provider_request_body,
             Some(crate::ai_serving::ApiOperation::OpenAiMemoriesSummarize),
         );
@@ -401,7 +401,7 @@ fn apply_provider_outbound_request_policies_to_decision(
     } else {
         context
     };
-    let results = crate::ai_serving::transport::apply_provider_outbound_request_policies(
+    let results = aether_provider_transport::apply_provider_outbound_request_policies(
         transport,
         provider_api_format,
         context,
@@ -545,7 +545,7 @@ pub(crate) async fn attach_routing_policy_to_local_requested_model_input(
     client_api_format: &str,
 ) -> Result<(), GatewayError> {
     input.provider_outbound_context =
-        Some(crate::ai_serving::codex_context::resolve_codex_fingerprint_context(parts, body_json));
+        Some(aether_ai_serving::codex_context::resolve_codex_fingerprint_context(parts, body_json));
     let explicit_group = routing_header_value_str(&parts.headers, ROUTING_GROUP_HEADER);
     let preferred_group = if explicit_group.is_none() && !input.auth_context.api_key_is_standalone {
         state
@@ -611,7 +611,7 @@ pub(crate) async fn attach_routing_policy_to_local_requested_model_input(
                 &user_group_ids,
             );
             let group_selection_started_at = std::time::Instant::now();
-            let selection = state
+            let selected = state
                 .routing_group_selection_cache
                 .get_or_load_revalidating(
                     selection_cache_key,
@@ -666,8 +666,27 @@ pub(crate) async fn attach_routing_policy_to_local_requested_model_input(
                         }
                     },
                 )
-                .await?
-                .unwrap_or_default();
+                .await;
+            let selection = match selected {
+                Ok(selection) => selection.unwrap_or_default(),
+                Err(_) => {
+                    // The shared value cache keeps loader failures as text, so a
+                    // refused selection (403) would surface as an internal error.
+                    // Re-run the rare failing selection to keep its type.
+                    select_gateway_routing_group(
+                        repository.as_ref(),
+                        GatewayRoutingSelectionInput {
+                            explicit_group: explicit_group.as_deref(),
+                            preferred_group: preferred_group.as_deref(),
+                            user_id: selection_user_id.as_deref(),
+                            api_key_id: selection_api_key_id.as_deref(),
+                            user_group_ids: &user_group_ids,
+                        },
+                    )
+                    .await
+                    .map_err(routing_selection_error)?
+                }
+            };
             observe_gateway_stage_ms(
                 "routing_group_selection",
                 group_selection_started_at.elapsed().as_millis() as u64,

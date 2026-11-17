@@ -30,9 +30,9 @@ use super::{
     LocalOAuthInvalidationEffect, LocalOAuthSuccessEffect, LocalPoolErrorEffect,
     LocalStreamFailureEffect, ProviderKeyEffectLockPool,
 };
-use crate::data::{GatewayDataConfig, GatewayDataState};
 use crate::orchestration::{apply_local_report_effect, LocalFailoverClassification};
 use crate::AppState;
+use aether_gateway_data::{GatewayDataConfig, GatewayDataState};
 use aether_gateway_orchestration::report_effects::LocalReportEffect;
 use aether_scheduler_core::SCHEDULER_AFFINITY_TTL;
 use aether_scheduler_core::{

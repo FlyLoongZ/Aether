@@ -16,8 +16,8 @@ use aether_data_contracts::repository::wallet::{StoredWalletSnapshot, WalletLook
 use aether_data_memory::auth::InMemoryAuthApiKeySnapshotRepository;
 
 use crate::admin_api::AdminAppState;
-use crate::data::GatewayDataState;
 use crate::state::AppState;
+use aether_gateway_data::GatewayDataState;
 
 async fn seed_standalone_key(repository: &InMemoryAuthApiKeySnapshotRepository, api_key_id: &str) {
     repository

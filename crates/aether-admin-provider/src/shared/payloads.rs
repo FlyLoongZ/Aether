@@ -318,15 +318,10 @@ pub struct AdminProviderUpdateRequest {
 
 pub type AdminProviderUpdatePatch = AdminTypedObjectPatch<AdminProviderUpdateRequest>;
 
-pub const KIRO_USAGE_LIMITS_PATH: &str = "/getUsageLimits";
-pub const KIRO_USAGE_SDK_VERSION: &str = "1.0.0";
-pub const OAUTH_ACCOUNT_BLOCK_PREFIX: &str = "[ACCOUNT_BLOCK] ";
 /// Unconditional, unlike in the app.
 ///
 /// `cfg(test)` does not cross a crate boundary, so the app's own test-mode imports could not
 /// name them. A constant string has no behaviour to gate.
-pub const OAUTH_REFRESH_FAILED_PREFIX: &str = "[REFRESH_FAILED] ";
-pub const OAUTH_EXPIRED_PREFIX: &str = "[OAUTH_EXPIRED] ";
 
 #[derive(Debug, Deserialize)]
 pub struct AdminProviderModelCreateRequest {

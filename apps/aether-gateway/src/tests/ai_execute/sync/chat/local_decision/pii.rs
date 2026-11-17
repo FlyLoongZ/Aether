@@ -273,7 +273,7 @@ async fn proxy_pii_redaction_local_openai_chat_runtime_masks_headers_and_restore
         vec![endpoint(provider_url)],
         vec![key()],
     ));
-    let data_state = crate::data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
+    let data_state = aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
         auth_repository,
         candidate_selection_repository,
         provider_catalog_repository,

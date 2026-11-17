@@ -3,7 +3,6 @@ use super::{
     to_bytes, Arc, Body, HeaderValue, Json, Mutex, Request, Response, Router, StatusCode,
     EXECUTION_PATH_HEADER, LOCAL_EXECUTION_RUNTIME_MISS_REASON_HEADER, TRACE_ID_HEADER,
 };
-use crate::data::GatewayDataState;
 use crate::tests::hash_api_key;
 use crate::tests::support::sample_auth_snapshot;
 use crate::tests::DEV_FERNET_KEY;
@@ -21,6 +20,7 @@ use aether_data_memory::candidate_selection::InMemoryMinimalCandidateSelectionRe
 use aether_data_memory::candidates::InMemoryRequestCandidateRepository;
 use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
 use aether_data_memory::usage::InMemoryUsageReadRepository;
+use aether_gateway_data::GatewayDataState;
 
 fn run_openai_chat_finalize_test<F, Fut>(test_name: &'static str, make_future: F)
 where

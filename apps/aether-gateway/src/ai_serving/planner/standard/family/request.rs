@@ -6,7 +6,7 @@ use serde_json::Value;
 
 use crate::ai_serving::planner::antigravity::{
     build_antigravity_v1internal_provider_request, AntigravityV1InternalRequestError,
-    AntigravityV1InternalRequestInput, ANTIGRAVITY_V1INTERNAL_ENVELOPE_NAME,
+    AntigravityV1InternalRequestInput,
 };
 use crate::ai_serving::planner::candidate_preparation::{
     prepare_header_authenticated_candidate, prepare_header_authenticated_candidate_from_auth,
@@ -26,18 +26,6 @@ use crate::ai_serving::planner::standard::{
     openai_provider_request_contract_failure_extra_data, openai_responses_reasoning_replay_policy,
     request_body_build_failure_extra_data, request_conversion_failure_extra_data,
 };
-use crate::ai_serving::transport::antigravity::is_antigravity_provider_transport;
-use crate::ai_serving::transport::kiro::{
-    build_kiro_provider_headers, build_kiro_provider_request_body,
-    is_kiro_claude_messages_transport, KiroProviderHeadersInput, KiroRequestAuth,
-    KIRO_ENVELOPE_NAME,
-};
-use crate::ai_serving::transport::{
-    build_kiro_cross_format_upstream_url, build_openai_image_headers,
-    build_openai_image_upstream_url, build_standard_provider_request_headers,
-    openai_image_transport_unsupported_reason, resolve_openai_image_auth,
-    ProviderOpenAiImageHeadersInput, StandardProviderRequestHeadersInput,
-};
 use crate::ai_serving::{
     build_openai_image_request_body_from_gemini_image_request, gemini_request_is_image_generation,
     project_codex_openai_image_api_request_body, project_openai_image_api_request_body,
@@ -45,6 +33,19 @@ use crate::ai_serving::{
     OpenAiImageOperation,
 };
 use crate::{AppState, GatewayError};
+use aether_ai_formats::provider_compat::surfaces::ANTIGRAVITY_V1INTERNAL_ENVELOPE_NAME;
+use aether_provider_transport::antigravity::is_antigravity_provider_transport;
+use aether_provider_transport::kiro::{
+    build_kiro_provider_headers, build_kiro_provider_request_body,
+    is_kiro_claude_messages_transport, KiroProviderHeadersInput, KiroRequestAuth,
+    KIRO_ENVELOPE_NAME,
+};
+use aether_provider_transport::{
+    build_kiro_cross_format_upstream_url, build_openai_image_headers,
+    build_openai_image_upstream_url, build_standard_provider_request_headers,
+    openai_image_transport_unsupported_reason, resolve_openai_image_auth,
+    ProviderOpenAiImageHeadersInput, StandardProviderRequestHeadersInput,
+};
 
 use super::payload::{
     mark_skipped_local_standard_candidate, mark_skipped_local_standard_candidate_with_extra_data,
@@ -131,7 +132,7 @@ pub(crate) async fn resolve_local_standard_candidate_payload_parts(
         );
     }
     let is_kiro_claude_cli = is_kiro_claude_messages_transport(transport, provider_api_format);
-    if !crate::ai_serving::request_pair_allowed_for_transport(
+    if !aether_provider_transport::request_pair_allowed_for_transport(
         transport,
         spec_metadata.api_format,
         provider_api_format,
@@ -139,11 +140,12 @@ pub(crate) async fn resolve_local_standard_candidate_payload_parts(
         return Ok(None);
     }
 
-    let transport_unsupported_reason = crate::ai_serving::request_pair_transport_unsupported_reason(
-        transport,
-        spec_metadata.api_format,
-        provider_api_format,
-    );
+    let transport_unsupported_reason =
+        aether_provider_transport::request_pair_transport_unsupported_reason(
+            transport,
+            spec_metadata.api_format,
+            provider_api_format,
+        );
     if let Some(skip_reason) = transport_unsupported_reason {
         mark_skipped_local_standard_candidate(
             state,
@@ -216,7 +218,7 @@ pub(crate) async fn resolve_local_standard_candidate_payload_parts(
             planner_state,
             transport,
             candidate,
-            crate::ai_serving::request_pair_direct_auth(transport, provider_api_format),
+            aether_provider_transport::request_pair_direct_auth(transport, provider_api_format),
             oauth_context,
         )
         .await
@@ -609,8 +611,8 @@ fn apply_transport_request_body_semantics(
     provider_request_body: &mut Value,
     transport: &GatewayProviderTransportSnapshot,
     provider_api_format: &str,
-) -> Result<(), crate::ai_serving::transport::TransportRequestBodySemanticsError> {
-    crate::ai_serving::transport::apply_transport_request_body_semantics(
+) -> Result<(), aether_provider_transport::TransportRequestBodySemanticsError> {
+    aether_provider_transport::apply_transport_request_body_semantics(
         provider_request_body,
         transport,
         provider_api_format,

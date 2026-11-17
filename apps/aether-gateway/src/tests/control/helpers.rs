@@ -56,12 +56,12 @@ pub(in crate::tests) async fn issue_test_admin_access_token(
     let now = chrono::Utc::now();
     let session_id = "session-admin-token".to_string();
     let refresh_token = "refresh-session-admin-token".to_string();
-    let session = crate::data::state::StoredUserSessionRecord::new(
+    let session = aether_gateway_data::state::StoredUserSessionRecord::new(
         session_id.clone(),
         user.id.clone(),
         client_device_id.to_string(),
         None,
-        crate::data::state::StoredUserSessionRecord::hash_refresh_token(&refresh_token),
+        aether_gateway_data::state::StoredUserSessionRecord::hash_refresh_token(&refresh_token),
         None,
         None,
         Some(now),

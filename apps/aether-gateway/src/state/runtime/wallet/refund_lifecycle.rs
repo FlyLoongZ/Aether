@@ -7,6 +7,9 @@ pub(crate) use aether_data_contracts::repository::wallet::{
     payment_order_refund_amounts_are_consistent, wallet_refund_proof_is_success,
 };
 
+#[cfg(test)]
+use aether_data_contracts::repository::wallet::wallet_refund_release_guard;
+
 impl AppState {
     pub(crate) async fn admin_process_wallet_refund(
         &self,
@@ -377,26 +380,14 @@ impl AppState {
                     None,
                 )));
             }
-            if refund.status != "processing" {
-                return Ok(AdminWalletMutationOutcome::Invalid(format!(
-                    "cannot fail refund in status: {}",
-                    refund.status
-                )));
-            }
-
-            // The in-memory implementation mirrors the database contract:
-            // only an explicitly offline payout without external evidence may
-            // release its reservation.
-            if refund.gateway_refund_id.is_some()
-                || refund.payout_proof.is_some()
-                || !refund
-                    .refund_mode
-                    .trim()
-                    .eq_ignore_ascii_case("offline_payout")
-            {
-                return Ok(AdminWalletMutationOutcome::Invalid(
-                    "cannot fail refund while gateway settlement is processing".to_string(),
-                ));
+            // 两条错误文案由 data contract 逐字给出，管理端原样透出，所以判定只能在那一边。
+            if let Err(detail) = wallet_refund_release_guard(
+                refund.status.as_str(),
+                refund.gateway_refund_id.as_deref(),
+                refund.payout_proof.as_ref(),
+                refund.refund_mode.as_str(),
+            ) {
+                return Ok(AdminWalletMutationOutcome::Invalid(detail));
             }
 
             let amount_usd = refund.amount_usd;

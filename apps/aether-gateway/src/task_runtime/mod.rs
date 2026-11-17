@@ -28,11 +28,8 @@ use crate::{AppState, GatewayError};
 
 mod journal;
 
-pub(crate) use aether_task_runtime::registry::*;
-pub(crate) use aether_task_runtime::{
-    append_event_with_logging, spawn_fire_and_forget, spawn_record_worker_boot, update_run_status,
-    upsert_run_with_logging, TaskSupervisor, TaskSupervisorMetrics,
-};
+use aether_task_runtime::registry::{task_definition, TASK_KEY_PROVIDER_DELETE};
+use aether_task_runtime::{append_event_with_logging, update_run_status, upsert_run_with_logging};
 
 const PROVIDER_DELETE_LOCK_TTL_SECS: u64 = 60 * 60 * 6;
 
@@ -304,9 +301,9 @@ mod worker_boot_registration_tests {
     };
     use aether_data_memory::background_tasks::InMemoryBackgroundTaskRepository;
 
-    use super::spawn_record_worker_boot;
-    use crate::data::GatewayDataState;
     use crate::AppState;
+    use aether_gateway_data::GatewayDataState;
+    use aether_task_runtime::spawn_record_worker_boot;
 
     #[tokio::test]
     async fn worker_boot_registration_is_shared_without_instance_identifiers() {

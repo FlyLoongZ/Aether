@@ -15,6 +15,9 @@ aether-admin-observability.workspace = true
 # and the two query-param readers the routes parse with.
 aether-contracts.workspace = true
 aether-data-contracts.workspace = true
+# The five `/api/admin/gemini-files/**` path predicates. The control plane classifies
+# with the same functions before the handler runs, so the two sides cannot drift.
+aether-gateway-control.workspace = true
 # `MAX_ERROR_BODY_BYTES`: the ceiling `stage` clamps an upstream error message to.
 aether-gateway-execution.workspace = true
 # The read models behind `AdminHostCore::data()`. Declared rather than reached
@@ -31,18 +34,17 @@ aether-http.workspace = true
 # transport policy, Gemini auth, header rules, URL building, profile/timeout
 # resolution and the bounded-body arithmetic.
 aether-provider-transport.workspace = true
-# The `RuntimeState` behind `AdminHostCore::runtime()`: the two cache writes (the
-# cancel flag and the Gemini mapping) go through `kv_set`.
+# The `RuntimeState` behind `AdminHostCore::runtime()`: the cancel flag's cache write
+# goes through `kv_set`, and the Gemini mapping's write takes it as one of its two
+# handles.
 aether-runtime-state.workspace = true
 # `BackgroundTaskJournal` (the journal seam `AppState` already implements),
 # `registry::*` for the task keys and definitions, and the journal helpers.
 aether-task-runtime.workspace = true
-# `normalize_gemini_file_name`, `gemini_file_mapping_cache_key` and
-# `GEMINI_FILE_MAPPING_TTL_SECONDS` — the mapping write's three inputs.
+# `normalize_gemini_file_name`: the upload's "is this a Gemini file" filter. The
+# mapping write itself normalises in the data layer, where the sequence lives.
 aether-usage-runtime.workspace = true
 axum.workspace = true
 base64.workspace = true
 chrono.workspace = true
 serde_json.workspace = true
-tracing.workspace = true
-uuid.workspace = true

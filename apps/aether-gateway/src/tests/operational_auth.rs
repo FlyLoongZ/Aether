@@ -12,7 +12,7 @@ use super::{
     build_router_with_state, send_request, start_server, AppState, Body, Request, StatusCode,
     OPERATIONAL_ADMIN_DEVICE_ID,
 };
-use crate::data::GatewayDataState;
+use aether_gateway_data::GatewayDataState;
 
 /// Unix seconds to a `DateTime<Utc>` for fixtures that seed stored timestamps.
 fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
@@ -58,12 +58,12 @@ async fn issue_operational_session_access_token_and_user(
     let now = chrono::Utc::now();
     let session_id = format!("session-operational-{role}");
     let refresh_token = format!("refresh-{session_id}");
-    let session = crate::data::state::StoredUserSessionRecord::new(
+    let session = aether_gateway_data::state::StoredUserSessionRecord::new(
         session_id.clone(),
         user.id.clone(),
         client_device_id.to_string(),
         None,
-        crate::data::state::StoredUserSessionRecord::hash_refresh_token(&refresh_token),
+        aether_gateway_data::state::StoredUserSessionRecord::hash_refresh_token(&refresh_token),
         None,
         None,
         Some(now),

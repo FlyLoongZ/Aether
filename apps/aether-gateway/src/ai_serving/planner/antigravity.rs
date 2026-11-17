@@ -3,20 +3,18 @@ use std::sync::Arc;
 
 use serde_json::Value;
 
-use crate::ai_serving::transport::antigravity::{
+use crate::AppState;
+use aether_provider_transport::antigravity::{
     build_antigravity_safe_v1internal_request, build_antigravity_static_identity_headers,
     classify_local_antigravity_request_support, AntigravityEnvelopeRequestType,
     AntigravityRequestAuth, AntigravityRequestAuthUnsupportedReason,
     AntigravityRequestEnvelopeSupport, AntigravityRequestSideSupport,
     AntigravityRequestSideUnsupportedReason,
 };
-use crate::ai_serving::transport::{
+use aether_provider_transport::{
     build_standard_provider_request_headers, GatewayProviderTransportSnapshot,
     StandardProviderRequestHeaders, StandardProviderRequestHeadersInput,
 };
-use crate::AppState;
-
-pub(crate) const ANTIGRAVITY_V1INTERNAL_ENVELOPE_NAME: &str = "antigravity:v1internal";
 
 pub(crate) enum AntigravityV1InternalRequestError {
     TransportUnsupported,

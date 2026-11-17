@@ -51,9 +51,9 @@ mod tests {
         ensure_execution_request_candidate_slot, persist_available_local_candidate,
         record_report_request_candidate_status, resolve_request_candidate_required_capabilities,
     };
-    use crate::data::GatewayDataState;
     use crate::AppState;
     use aether_data_contracts::repository::candidates::RequestCandidateReadRepository;
+    use aether_gateway_data::GatewayDataState;
 
     fn build_test_state(repository: Arc<InMemoryRequestCandidateRepository>) -> AppState {
         AppState::new()

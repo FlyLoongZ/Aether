@@ -19,12 +19,12 @@ use crate::ai_serving::{
     resolve_local_decision_execution_runtime_auth_context, resolve_provider_chat_pii_redaction,
 };
 use crate::control::GatewayControlDecision;
-use crate::privacy::{
+use crate::{AppState, GatewayError};
+use aether_privacy::{
     restore_json_strings_with_budget, serialize_json_value_with_limit, RedactionSession,
     RedactionSessionSlot, RestoreExpansionBudget, MAX_STREAM_RESTORE_EXPANSION_BYTES,
     MAX_STREAM_RESTORE_OUTPUT_BYTES,
 };
-use crate::{AppState, GatewayError};
 
 /// Responses WebSocket 只承载 `openai:responses`，脱敏规则按这个客户端格式选取。
 const RESPONSES_WEBSOCKET_CLIENT_API_FORMAT: &str = "openai:responses";
@@ -264,27 +264,28 @@ mod tests {
             InMemoryAuthApiKeySnapshotRepository::seed(vec![])
                 .with_export_records(vec![auth_export_record()]),
         );
-        let data_state =
-            crate::data::GatewayDataState::with_auth_api_key_reader_for_tests(auth_repository)
-                .with_encryption_key_for_tests(DEVELOPMENT_ENCRYPTION_KEY)
-                .with_system_config_values_for_tests(vec![
-                    ("module.chat_pii_redaction.enabled".to_string(), json!(true)),
-                    (
-                        "module.chat_pii_redaction.rules".to_string(),
-                        json!([{
-                            "id": "email",
-                            "name": "邮箱",
-                            "pattern": r"(?i)[A-Z0-9._%+-]{1,64}@[A-Z0-9.-]{1,253}\.[A-Z]{2,63}",
-                            "enabled": true,
-                            "features": {"validator": "email"},
-                            "system": true
-                        }]),
-                    ),
-                    (
-                        "module.chat_pii_redaction.cache_ttl_seconds".to_string(),
-                        json!(300),
-                    ),
-                ]);
+        let data_state = aether_gateway_data::GatewayDataState::with_auth_api_key_reader_for_tests(
+            auth_repository,
+        )
+        .with_encryption_key_for_tests(DEVELOPMENT_ENCRYPTION_KEY)
+        .with_system_config_values_for_tests(vec![
+            ("module.chat_pii_redaction.enabled".to_string(), json!(true)),
+            (
+                "module.chat_pii_redaction.rules".to_string(),
+                json!([{
+                    "id": "email",
+                    "name": "邮箱",
+                    "pattern": r"(?i)[A-Z0-9._%+-]{1,64}@[A-Z0-9.-]{1,253}\.[A-Z]{2,63}",
+                    "enabled": true,
+                    "features": {"validator": "email"},
+                    "system": true
+                }]),
+            ),
+            (
+                "module.chat_pii_redaction.cache_ttl_seconds".to_string(),
+                json!(300),
+            ),
+        ]);
         AppState::new()
             .expect("gateway state should build")
             .with_data_state_for_tests(data_state)
@@ -802,9 +803,9 @@ mod tests {
             .as_bytes()
             .to_vec();
         let empty_session =
-            crate::privacy::RedactionSession::new(crate::privacy::RedactionSessionConfig::new(
+            aether_privacy::RedactionSession::new(aether_privacy::RedactionSessionConfig::new(
                 hmac_key,
-                crate::privacy::DEFAULT_REDACTION_TTL_SECONDS,
+                aether_privacy::DEFAULT_REDACTION_TTL_SECONDS,
                 0,
             ));
         let mut restorer = ResponsesWebSocketRedactionRestorer::default();

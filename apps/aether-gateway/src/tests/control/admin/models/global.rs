@@ -16,7 +16,7 @@ use super::super::super::{
     sample_admin_provider_model, sample_bound_key, sample_endpoint, sample_provider, start_server,
     AppState,
 };
-use crate::data::GatewayDataState;
+use aether_gateway_data::GatewayDataState;
 
 const ADMIN_GLOBAL_MODELS_DATA_UNAVAILABLE_DETAIL: &str = "Admin global model data unavailable";
 const ADMIN_MODEL_CATALOG_DATA_UNAVAILABLE_DETAIL: &str = "Admin model catalog data unavailable";

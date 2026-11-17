@@ -11,7 +11,6 @@
 //! over the crate, and a crate `use` of `AdminAppState` is private to the crate.
 
 use crate::admin_api::AdminAppState;
-use crate::data::GatewayDataState;
 use crate::AppState;
 use aether_admin_provider::oauth_quota::shared::{
     complete_codex_account_reset, persist_codex_account_reset_fence,
@@ -29,6 +28,7 @@ use aether_data_contracts::repository::provider_catalog::{
     StoredProviderCatalogProvider,
 };
 use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
+use aether_gateway_data::GatewayDataState;
 use serde_json::json;
 use std::sync::Arc;
 

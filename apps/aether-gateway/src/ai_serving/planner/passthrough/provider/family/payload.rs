@@ -4,7 +4,6 @@ use aether_ai_serving::{AdaptationMode, AiRequestGzipPolicy, OriginalRequestPayl
 use aether_contracts::{ExecutionResponseBodyMode, EXECUTION_RESPONSE_BODY_MODE_HEADER};
 
 use crate::ai_serving::ai_local_execution_contract_for_formats;
-use crate::ai_serving::build_request_trace_proxy_value;
 use crate::ai_serving::planner::candidate_materialization::{
     mark_skipped_local_execution_candidate, mark_skipped_local_execution_candidate_with_extra_data,
     mark_skipped_local_execution_candidate_with_failure_diagnostic,
@@ -23,13 +22,12 @@ use crate::ai_serving::planner::{
     build_ai_execution_decision_response, resolve_transport_request_encoding_policy,
     AiExecutionDecisionResponseParts,
 };
-use crate::ai_serving::transport::{
-    resolve_transport_execution_timeouts, resolve_transport_profile,
-};
 use crate::{
     append_execution_contract_fields_to_value, append_local_failover_policy_to_value,
     AiExecutionDecision, AppState, GatewayError,
 };
+use aether_provider_transport::build_request_trace_proxy_value;
+use aether_provider_transport::{resolve_transport_execution_timeouts, resolve_transport_profile};
 use aether_scheduler_core::SchedulerMinimalCandidateSelectionCandidate;
 
 use super::request::resolve_local_same_format_provider_candidate_payload_parts;
@@ -114,7 +112,7 @@ pub(crate) async fn maybe_build_local_same_format_provider_decision_payload_for_
         == "claude:messages"
     {
         let compatibility_profile =
-            crate::ai_serving::transport::resolve_anthropic_compatibility_profile(
+            aether_provider_transport::resolve_anthropic_compatibility_profile(
                 &resolved.transport,
                 &resolved.provider_api_format,
             );
@@ -138,7 +136,7 @@ pub(crate) async fn maybe_build_local_same_format_provider_decision_payload_for_
     if resolved.is_kiro {
         extra_fields.insert(
             "envelope_name".to_string(),
-            json!(crate::ai_serving::transport::kiro::KIRO_ENVELOPE_NAME),
+            json!(aether_provider_transport::kiro::KIRO_ENVELOPE_NAME),
         );
     } else if resolved.is_antigravity {
         extra_fields.insert(
@@ -317,7 +315,7 @@ fn enforce_provider_api_operation_invariants(
     }
 
     if let Some(provider_request_body) = provider_request_body {
-        crate::ai_serving::transport::enforce_same_format_provider_api_operation_body_policy(
+        aether_provider_transport::enforce_same_format_provider_api_operation_body_policy(
             provider_request_body,
             operation,
         );

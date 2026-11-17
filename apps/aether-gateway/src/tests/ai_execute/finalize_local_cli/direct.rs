@@ -2,7 +2,6 @@ use super::{
     any, build_router_with_state, build_state_with_execution_runtime_override, json, start_server,
     to_bytes, Arc, Body, Json, Mutex, Request, Router, StatusCode, TRACE_ID_HEADER,
 };
-use crate::data::GatewayDataState;
 use crate::tests::hash_api_key;
 use crate::tests::support::encode_event_frame;
 use crate::tests::support::sample_auth_snapshot_kiro as sample_auth_snapshot;
@@ -22,6 +21,7 @@ use aether_data_memory::candidate_selection::InMemoryMinimalCandidateSelectionRe
 use aether_data_memory::candidates::InMemoryRequestCandidateRepository;
 use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
 use aether_data_memory::usage::InMemoryUsageReadRepository;
+use aether_gateway_data::GatewayDataState;
 
 fn run_kiro_claude_cli_finalize_test<F, Fut>(test_name: &'static str, make_future: F)
 where

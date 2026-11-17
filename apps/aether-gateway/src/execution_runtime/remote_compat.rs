@@ -26,16 +26,17 @@ fn build_remote_execution_runtime_request(
     trace_id: Option<&str>,
     plan: &ExecutionPlan,
 ) -> Result<reqwest::RequestBuilder, GatewayError> {
-    let envelope_limit = crate::execution_runtime::transport::execution_result_envelope_limit_bytes(
-        aether_http::max_internal_buffered_body_bytes(),
-    );
-    let body = crate::execution_runtime::transport::serialize_serializable_with_limit(
+    let envelope_limit =
+        aether_gateway_upstream_transport::transport::execution_result_envelope_limit_bytes(
+            aether_http::max_internal_buffered_body_bytes(),
+        );
+    let body = aether_gateway_upstream_transport::transport::serialize_serializable_with_limit(
         plan,
         envelope_limit,
     )
     .map_err(|error| {
         let kind = match error {
-            crate::execution_runtime::transport::ExecutionRuntimeTransportError::BodyTooLarge {
+            aether_gateway_upstream_transport::transport::ExecutionRuntimeTransportError::BodyTooLarge {
                 ..
             } => "too_large",
             _ => "encode",
@@ -123,7 +124,7 @@ pub(crate) async fn execute_sync_plan_via_remote_execution_runtime(
 
     let body = aether_http::read_response_bytes_with_limit(
         response,
-        crate::execution_runtime::transport::execution_result_envelope_limit_bytes(
+        aether_gateway_upstream_transport::transport::execution_result_envelope_limit_bytes(
             aether_http::max_internal_buffered_body_bytes(),
         ),
     )

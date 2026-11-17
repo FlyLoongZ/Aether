@@ -7,9 +7,10 @@
 //! `data()` call would hand the caller ciphertext and leave the caches stale.
 //!
 //! Types that never leave the binary keep their operation here: `Response<Body>` for
-//! the batch bodies, `AdminAuditEvent` for audit attach, the app's task state for the
-//! delete-task map ([`AdminProviderDeleteTask`] is the mirror). Methods marked
-//! TEMPORARY are forwarders whose bodies still live in the app.
+//! the batch bodies, `AdminAuditEvent` for audit attach. The delete-task map carries
+//! [`ProviderDeleteTaskState`], the same type the background runtime writes, so the two
+//! sides cannot drift on a field name. Methods marked TEMPORARY are forwarders whose
+//! bodies still live in the app.
 use std::future::Future;
 
 use aether_admin_api::AdminHostCore;
@@ -39,6 +40,7 @@ use aether_provider_transport::{
 };
 use aether_runtime_state::RuntimeLockLease;
 use aether_system_config::SecretKeyRing;
+use aether_task_runtime::ProviderDeleteTaskState;
 use aether_usage_runtime::GatewaySyncReportRequest;
 use axum::body::Body;
 use axum::response::Response;
@@ -398,7 +400,7 @@ pub trait ProviderHost: AdminHostCore {
     // ---------------------------------------------------------------------
 
     /// One queued/running provider-delete task, by id.
-    fn get_provider_delete_task(&self, task_id: &str) -> Option<AdminProviderDeleteTask>;
+    fn get_provider_delete_task(&self, task_id: &str) -> Option<ProviderDeleteTaskState>;
 
     /// Queue a background provider delete; `None` when the provider is gone.
     ///
@@ -842,17 +844,6 @@ pub trait ProviderHost: AdminHostCore {
     > + Send
            + 'a;
 
-    /// The OAuth account this provider already holds, if one matches.
-    ///
-    /// `Ok(None)` means insert, `Ok(Some(key))` a replaceable row (update it), and
-    /// `Err(detail)` a live row whose `detail` the handler renders as a conflict.
-    fn find_duplicate_provider_oauth_key<'a>(
-        &'a self,
-        provider_id: &'a str,
-        auth_config: &'a Map<String, Value>,
-        exclude_key_id: Option<&'a str>,
-    ) -> impl Future<Output = Result<Option<StoredProviderCatalogKey>, String>> + Send + 'a;
-
     // ---------------------------------------------------------------------
     // 13. The one temporary capability of `oauth_quota`
     // ---------------------------------------------------------------------
@@ -935,7 +926,7 @@ pub trait ProviderHost: AdminHostCore {
     ///
     /// The write half of [`get_provider_delete_task`](Self::get_provider_delete_task); the
     /// runner calls it after every stage so the polling route can render a percentage.
-    fn put_provider_delete_task(&self, task: &AdminProviderDeleteTask);
+    fn put_provider_delete_task(&self, task: &ProviderDeleteTaskState);
 
     /// The console's "keys grouped by api format" matrix.
     ///
@@ -1062,21 +1053,4 @@ pub enum ProviderOAuthEphemeralStore {
     DeviceSession,
     /// `provider_oauth_batch_task:*` — one batch/cookie/agent-identity task.
     BatchTask,
-}
-
-/// One provider-delete task, as this crate sees it.
-///
-/// The field-for-field mirror the family renders `crud::delete_task`'s payloads from.
-/// `status` is carried verbatim (`pending` / `running` / `completed` / `failed`).
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct AdminProviderDeleteTask {
-    pub task_id: String,
-    pub provider_id: String,
-    pub status: String,
-    pub stage: String,
-    pub total_keys: usize,
-    pub deleted_keys: usize,
-    pub total_endpoints: usize,
-    pub deleted_endpoints: usize,
-    pub message: String,
 }

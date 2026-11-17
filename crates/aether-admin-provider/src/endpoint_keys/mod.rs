@@ -7,9 +7,9 @@
 //! when the template's endpoint is missing).
 //!
 //! The family needs two host shapes only, and neither is a `data()` call: reads that open an
-//! envelope, and writes that invalidate caches. `pool_scores` carries its own copy of the
-//! pool-score seed because that seed is written entirely in terms of `state.data()` and a pure
-//! builder, so it does not go on the trait.
+//! envelope, and writes that invalidate caches. `pool_scores` carries the crate's one pool-score
+//! seed, because that seed is written entirely in terms of `state.data()` and a pure builder, so it
+//! does not go on the trait; `request::tasks`'s batch update reaches it through this module.
 
 use aether_admin_api::{AdminAppState, AdminRequestContext};
 use aether_contracts::ContractError;
@@ -21,7 +21,7 @@ use axum::{
 use crate::host::ProviderHost;
 
 mod mutations;
-mod pool_scores;
+pub(crate) mod pool_scores;
 mod quota;
 mod reads;
 mod responses;

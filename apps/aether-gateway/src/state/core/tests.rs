@@ -14,8 +14,8 @@ use super::{
     MetricSample, METRIC_SNAPSHOT_TTL, USAGE_COUNTER_EXACT_HEALTH_METRICS_MAX_STALENESS,
     USAGE_COUNTER_EXACT_HEALTH_METRICS_TTL,
 };
-use crate::cache::SchedulerAffinityTarget;
-use crate::data::GatewayDataState;
+use aether_gateway_cache::SchedulerAffinityTarget;
+use aether_gateway_data::GatewayDataState;
 
 fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
     chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
@@ -129,7 +129,7 @@ fn http_connection_metrics_export_all_budget_counters() {
 
 #[test]
 fn usage_runtime_metrics_export_queue_payload_limit_and_attempt_counters() {
-    let snapshot = crate::usage::UsageRuntimeMetricsSnapshot {
+    let snapshot = aether_usage_runtime::UsageRuntimeMetricsSnapshot {
         queue_payload_max_bytes: 1024 * 1024,
         queue_payload_downgraded_total: 11,
         queue_payload_rejected_total: 3,
@@ -174,7 +174,7 @@ fn usage_runtime_metrics_export_queue_payload_limit_and_attempt_counters() {
 
 #[test]
 fn usage_runtime_metrics_export_first_byte_batch_counters() {
-    let snapshot = crate::usage::UsageRuntimeMetricsSnapshot {
+    let snapshot = aether_usage_runtime::UsageRuntimeMetricsSnapshot {
         first_byte_persistence_batch_flush_total: 7,
         first_byte_persistence_batch_records_total: 896,
         first_byte_persistence_max_batch_size: 128,
@@ -211,7 +211,7 @@ fn usage_runtime_metrics_export_first_byte_batch_counters() {
 
 #[test]
 fn usage_runtime_metrics_export_lifecycle_submission_health() {
-    let snapshot = crate::usage::UsageRuntimeMetricsSnapshot {
+    let snapshot = aether_usage_runtime::UsageRuntimeMetricsSnapshot {
         lifecycle_submission_capacity: 32_768,
         lifecycle_submission_workers: 64,
         lifecycle_submission_pending: 123,
@@ -873,12 +873,12 @@ fn scheduler_affinity_epoch_blocks_stale_rewarm_after_invalidation() {
     let state = AppState::new().expect("app state should build");
     let cache_key = "scheduler_affinity:api-key-1:openai:chat:gpt-5";
     let ttl = std::time::Duration::from_secs(300);
-    let first_target = crate::cache::SchedulerAffinityTarget {
+    let first_target = aether_gateway_cache::SchedulerAffinityTarget {
         provider_id: "provider-old".to_string(),
         endpoint_id: "endpoint-old".to_string(),
         key_id: "key-old".to_string(),
     };
-    let next_target = crate::cache::SchedulerAffinityTarget {
+    let next_target = aether_gateway_cache::SchedulerAffinityTarget {
         provider_id: "provider-new".to_string(),
         endpoint_id: "endpoint-new".to_string(),
         key_id: "key-new".to_string(),

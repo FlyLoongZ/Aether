@@ -1,10 +1,9 @@
 //! The two global-model record builders: request body in, data-layer record out.
 //!
-//! Ported from `handlers/admin/model/write.rs`. Both normalize and validate; the
-//! create path also refuses a duplicate `name`, which it reads through
-//! [`GatewayDataState`] directly — the read is one `data()` call, so it does not
-//! go through the host. The update path is pure (it needs the existing row, which
-//! the caller already has), so it takes no state at all.
+//! Both normalize and validate; the create path also refuses a duplicate `name`,
+//! which it reads through [`GatewayDataState`] directly — the read is one `data()`
+//! call, so it does not go through the host. The update path is pure (it needs the
+//! existing row, which the caller already has), so it takes no state at all.
 
 use crate::payloads::{normalize_optional_price, normalize_required_trimmed_string};
 use crate::shared::{AdminGlobalModelCreateRequest, AdminGlobalModelUpdatePatch};

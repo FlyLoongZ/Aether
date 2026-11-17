@@ -64,3 +64,8 @@ tracing.workspace = true
 # `url::form_urlencoded` in the user announcement list, `url::Url`/`url::Host` in
 # the probe's target check.
 url.workspace = true
+
+[dev-dependencies]
+# `bind_loopback_listener`: the retrying loopback bind the connection-probe redirect test stands
+# its two in-process servers up on.
+aether-test-support.workspace = true

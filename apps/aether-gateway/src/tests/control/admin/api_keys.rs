@@ -195,7 +195,7 @@ async fn gateway_handles_admin_api_keys_list_locally_with_trusted_admin_principa
         AppState::new()
             .expect("gateway should build")
             .with_data_state_for_tests(
-                crate::data::GatewayDataState::with_auth_wallet_and_usage_for_tests(
+                aether_gateway_data::GatewayDataState::with_auth_wallet_and_usage_for_tests(
                     auth_repository,
                     Arc::new(InMemoryWalletRepository::seed(vec![
                         sample_standalone_wallet("key-1"),
@@ -271,7 +271,7 @@ async fn gateway_handles_admin_api_keys_detail_locally_with_trusted_admin_princi
         AppState::new()
             .expect("gateway should build")
             .with_data_state_for_tests(
-                crate::data::GatewayDataState::with_auth_wallet_and_usage_for_tests(
+                aether_gateway_data::GatewayDataState::with_auth_wallet_and_usage_for_tests(
                     auth_repository,
                     wallet_repository,
                     usage_repository,
@@ -330,7 +330,7 @@ async fn gateway_includes_usage_summary_when_admin_api_keys_list_requests_it() {
         AppState::new()
             .expect("gateway should build")
             .with_data_state_for_tests(
-                crate::data::GatewayDataState::with_auth_wallet_and_usage_for_tests(
+                aether_gateway_data::GatewayDataState::with_auth_wallet_and_usage_for_tests(
                     auth_repository,
                     Arc::new(InMemoryWalletRepository::seed(
                         Vec::<StoredWalletSnapshot>::new(),
@@ -380,7 +380,7 @@ async fn gateway_handles_admin_api_keys_full_key_locally_with_trusted_admin_prin
         AppState::new()
             .expect("gateway should build")
             .with_data_state_for_tests(
-                crate::data::GatewayDataState::with_auth_and_wallet_for_tests(
+                aether_gateway_data::GatewayDataState::with_auth_and_wallet_for_tests(
                     auth_repository,
                     wallet_repository,
                 )
@@ -417,9 +417,9 @@ async fn gateway_handles_admin_api_keys_create_locally_with_trusted_admin_princi
         AppState::new()
             .expect("gateway should build")
             .with_data_state_for_tests(
-                crate::data::GatewayDataState::with_auth_api_key_repository_for_tests(Arc::clone(
-                    &repository,
-                ))
+                aether_gateway_data::GatewayDataState::with_auth_api_key_repository_for_tests(
+                    Arc::clone(&repository),
+                )
                 .with_encryption_key_for_tests(DEV_FERNET_KEY),
             ),
     );
@@ -503,9 +503,9 @@ async fn gateway_handles_admin_api_keys_update_locally_with_trusted_admin_princi
             .expect("gateway should build")
             .with_auth_wallets_for_tests([sample_standalone_wallet("key-123")])
             .with_data_state_for_tests(
-                crate::data::GatewayDataState::with_auth_api_key_repository_for_tests(Arc::clone(
-                    &repository,
-                ))
+                aether_gateway_data::GatewayDataState::with_auth_api_key_repository_for_tests(
+                    Arc::clone(&repository),
+                )
                 .with_encryption_key_for_tests(DEV_FERNET_KEY),
             ),
     );
@@ -575,9 +575,9 @@ async fn gateway_handles_admin_api_keys_toggle_locally_with_trusted_admin_princi
         AppState::new()
             .expect("gateway should build")
             .with_data_state_for_tests(
-                crate::data::GatewayDataState::with_auth_api_key_repository_for_tests(Arc::clone(
-                    &repository,
-                ))
+                aether_gateway_data::GatewayDataState::with_auth_api_key_repository_for_tests(
+                    Arc::clone(&repository),
+                )
                 .with_encryption_key_for_tests(DEV_FERNET_KEY),
             ),
     );
@@ -621,9 +621,9 @@ async fn gateway_handles_admin_api_keys_delete_locally_with_trusted_admin_princi
         AppState::new()
             .expect("gateway should build")
             .with_data_state_for_tests(
-                crate::data::GatewayDataState::with_auth_api_key_repository_for_tests(Arc::clone(
-                    &repository,
-                ))
+                aether_gateway_data::GatewayDataState::with_auth_api_key_repository_for_tests(
+                    Arc::clone(&repository),
+                )
                 .with_encryption_key_for_tests(DEV_FERNET_KEY),
             ),
     );
@@ -705,7 +705,7 @@ async fn gateway_ignores_unlimited_balance_for_api_keys_write_management_token()
         .expect("gateway should build")
         .with_auth_wallets_for_tests([sample_standalone_wallet("key-unlimited")])
         .with_data_state_for_tests(
-            crate::data::GatewayDataState::with_management_token_repository_for_tests(
+            aether_gateway_data::GatewayDataState::with_management_token_repository_for_tests(
                 token_repository,
             )
             .attach_auth_api_key_repository_for_tests(Arc::clone(&repository))

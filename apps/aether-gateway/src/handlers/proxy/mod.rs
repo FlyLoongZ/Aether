@@ -46,15 +46,15 @@ use crate::handlers::shared::{
 use crate::candidate_selection::{
     is_auth_api_key_concurrency_limit_skip_reason, AUTH_API_KEY_CONCURRENCY_LIMIT_SKIP_REASON,
 };
-use crate::headers::{
-    effective_client_ip, extract_or_generate_trace_id, request_origin_from_headers_and_remote_addr,
-};
 use crate::router::RequestAdmissionError;
-use crate::stage_metrics::observe_gateway_stage_ms;
 use crate::{
     AppState, FrontdoorUserRpmOutcome, GatewayError, GatewayFallbackMetricKind,
     GatewayFallbackReason, LocalExecutionRuntimeMissDiagnostic,
 };
+use aether_http::request_headers::{
+    effective_client_ip, extract_or_generate_trace_id, request_origin_from_headers_and_remote_addr,
+};
+use aether_runtime_state::stage_metrics::observe_gateway_stage_ms;
 use axum::body::{to_bytes, Body, Bytes};
 use axum::extract::{ConnectInfo, Request, State};
 use axum::http::{self, header::HeaderName, header::HeaderValue, Response};
@@ -473,7 +473,7 @@ fn collect_response_headers(headers: &http::HeaderMap) -> BTreeMap<String, Strin
         .iter()
         .filter_map(|(name, value)| {
             let normalized = name.as_str().to_ascii_lowercase();
-            if crate::headers::should_skip_response_header(&normalized)
+            if aether_http::should_skip_response_header(&normalized)
                 || connection_declared.contains(&normalized)
             {
                 return None;
@@ -503,8 +503,8 @@ fn replace_response_headers(
 
 fn take_redaction_session_for_response(
     headers: &http::HeaderMap,
-    redaction_slot: &crate::privacy::RedactionSessionSlot,
-) -> Option<crate::privacy::RedactionSession> {
+    redaction_slot: &aether_privacy::RedactionSessionSlot,
+) -> Option<aether_privacy::RedactionSession> {
     let candidate_id = headers
         .get(CONTROL_CANDIDATE_ID_HEADER)
         .and_then(|value| value.to_str().ok())
@@ -515,7 +515,7 @@ fn take_redaction_session_for_response(
 
 async fn restore_redacted_sync_execution_response(
     response: Response<Body>,
-    redaction_slot: &crate::privacy::RedactionSessionSlot,
+    redaction_slot: &aether_privacy::RedactionSessionSlot,
 ) -> Result<Response<Body>, GatewayError> {
     let (mut parts, body) = response.into_parts();
     let Some(session) = take_redaction_session_for_response(&parts.headers, redaction_slot) else {
@@ -524,7 +524,7 @@ async fn restore_redacted_sync_execution_response(
     let mut headers = collect_response_headers(&parts.headers);
     // The configured limit caps the buffered copy *and* the expansion budget
     // privacy derives from it; reading it once keeps both on the same value.
-    let response_body_limit = crate::headers::max_redacted_sync_response_body_bytes();
+    let response_body_limit = aether_http::max_redacted_sync_response_body_bytes();
     let body_bytes = to_bytes(
         body,
         usize::try_from(response_body_limit).unwrap_or(usize::MAX),
@@ -535,7 +535,7 @@ async fn restore_redacted_sync_execution_response(
             "failed to buffer redacted sync response within {response_body_limit} bytes: {err}"
         ))
     })?;
-    let restored = crate::privacy::restore_sync_response_body(
+    let restored = aether_privacy::restore_sync_response_body(
         &mut headers,
         body_bytes.as_ref(),
         &session,
@@ -547,14 +547,14 @@ async fn restore_redacted_sync_execution_response(
 
 fn restore_redacted_stream_execution_response(
     response: Response<Body>,
-    redaction_slot: &crate::privacy::RedactionSessionSlot,
+    redaction_slot: &aether_privacy::RedactionSessionSlot,
 ) -> Result<Response<Body>, GatewayError> {
     let (mut parts, body) = response.into_parts();
     let Some(session) = take_redaction_session_for_response(&parts.headers, redaction_slot) else {
         return Ok(Response::from_parts(parts, body));
     };
     let headers = collect_response_headers(&parts.headers);
-    if !crate::privacy::response_encoding_is_restorable(&headers) {
+    if !aether_privacy::response_encoding_is_restorable(&headers) {
         // An upstream that ignored `accept-encoding: identity` returns compressed
         // bytes; running the text restorer over them would corrupt the body and used
         // to turn the response into a 500. Forward it untouched and say so.
@@ -569,7 +569,7 @@ fn restore_redacted_stream_execution_response(
     parts.headers.remove(http::header::CONTENT_LENGTH);
     let stream_headers = headers;
     let stream = async_stream::stream! {
-        let mut restorer = crate::privacy::StreamingResponseRestorer::new(&stream_headers, &session);
+        let mut restorer = aether_privacy::StreamingResponseRestorer::new(&stream_headers, &session);
         let mut body_stream = body.into_data_stream();
         while let Some(chunk) = body_stream.next().await {
             match chunk {
@@ -777,8 +777,8 @@ async fn proxy_request_inner(
             request_permit.take(),
         ));
     }
-    crate::ai_serving::codex_context::install_codex_fingerprint_context_slot(&mut parts);
-    let redaction_slot = crate::privacy::RedactionSessionSlot::default();
+    aether_ai_serving::codex_context::install_codex_fingerprint_context_slot(&mut parts);
+    let redaction_slot = aether_privacy::RedactionSessionSlot::default();
     parts.extensions.insert(redaction_slot.clone());
     let mut request_origin =
         request_origin_from_headers_and_remote_addr(&parts.headers, &remote_addr);
@@ -2173,7 +2173,7 @@ mod tests {
 
         assert!(!is_stream);
         assert_eq!(
-            crate::execution_runtime::transport::resolve_non_stream_total_timeout_for_request(
+            aether_gateway_upstream_transport::transport::resolve_non_stream_total_timeout_for_request(
                 is_stream,
                 "openai:search",
                 Some(&timeouts),
@@ -2183,7 +2183,7 @@ mod tests {
             ))
         );
         assert_eq!(
-            crate::execution_runtime::transport::resolve_stream_first_byte_timeout_for_request(
+            aether_gateway_upstream_transport::transport::resolve_stream_first_byte_timeout_for_request(
                 is_stream,
                 Some(&timeouts),
             ),
@@ -2288,20 +2288,20 @@ mod tests {
         ));
     }
 
-    async fn redaction_slot_for_email() -> (crate::privacy::RedactionSessionSlot, String) {
+    async fn redaction_slot_for_email() -> (aether_privacy::RedactionSessionSlot, String) {
         let body: serde_json::Value = serde_json::from_str(
             r#"{"messages":[{"role":"user","content":"Email alice@example.com"}]}"#,
         )
         .expect("fixture body should parse");
-        let masked = crate::privacy::try_mask_chat_pii_request_value_with_cache_options(
+        let masked = aether_privacy::try_mask_chat_pii_request_value_with_cache_options(
             &body,
-            crate::privacy::ChatPiiRedactionRequestFormat::OpenAiChat,
-            crate::privacy::RedactionSessionConfig::new(
+            aether_privacy::ChatPiiRedactionRequestFormat::OpenAiChat,
+            aether_privacy::RedactionSessionConfig::new(
                 b"proxy-wrapper-test-key".to_vec(),
                 300,
                 600,
             ),
-            crate::privacy::MaskChatRequestOptions::runtime(),
+            aether_privacy::MaskChatRequestOptions::runtime(),
             None,
         )
         .await
@@ -2311,7 +2311,7 @@ mod tests {
             .sentinel_for_original("alice@example.com")
             .expect("email sentinel should exist")
             .to_string();
-        let slot = crate::privacy::RedactionSessionSlot::default();
+        let slot = aether_privacy::RedactionSessionSlot::default();
         slot.put(masked.session);
         (slot, sentinel)
     }
@@ -2511,7 +2511,7 @@ mod tests {
         assert!(matches!(
             err,
             RequestBodyBufferError::Normalization(
-                crate::headers::RequestBodyNormalizationError::DecompressedBodyTooLarge {
+                aether_http::request_headers::RequestBodyNormalizationError::DecompressedBodyTooLarge {
                     limit_bytes: 64,
                     ..
                 }

@@ -14,8 +14,8 @@ use crate::ai_serving::api::{
     OPENAI_RESPONSES_COMPACT_STREAM_PLAN_KIND, OPENAI_RESPONSES_STREAM_PLAN_KIND,
 };
 use crate::control::GatewayControlDecision;
-use crate::stage_metrics::observe_gateway_stage_ms;
 use crate::{AppState, GatewayError, GatewayFallbackReason};
+use aether_runtime_state::stage_metrics::observe_gateway_stage_ms;
 
 use super::{
     maybe_execute_stream_via_local_decision, maybe_execute_stream_via_local_gemini_files_decision,

@@ -14,17 +14,21 @@ pub mod host;
 
 use aether_admin_api::{AdminRouteRequest, AdminRouteResult};
 
-mod api_error;
+/// 旧的 crate 内路径 `crate::api_error::ApiError`；类型已统一到 [`aether_admin_api::ApiError`]。
+mod api_error {
+    pub use aether_admin_api::ApiError;
+}
+
 mod collectors;
 mod payments;
-mod plans;
+pub mod plans;
 mod presets;
 mod provider_accounts;
 mod provider_expenses;
 mod responses;
 mod routes;
 mod rules;
-mod state_mapping;
+pub mod state_mapping;
 mod values;
 mod wallets;
 

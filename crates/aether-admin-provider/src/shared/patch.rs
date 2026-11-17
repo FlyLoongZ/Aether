@@ -6,10 +6,11 @@
 //! if fields.contains("name") { … }
 //! ```
 //!
-//! A verbatim copy of the app's `handlers/admin/shared/payloads.rs`, which three other admin
-//! families still use: same field classification, same `from_object`, same `into_parts`. Nothing
-//! here reads the host or the data layer, so the two cannot drift behaviourally, only in
-//! visibility, because the crate's items must be `pub` for the app to keep spelling them.
+//! The admin tree's one definition of that vocabulary: `aether-admin-auth`'s standalone API keys
+//! and `aether-admin-model`'s global models build their patches on these types instead of carrying
+//! their own. Same field classification, same `from_object`, same `into_parts` for every caller.
+//! Nothing here reads the host or the data layer; the items are `pub` and re-exported from
+//! [`super`] so a leaf crate can name them.
 
 use serde::{de, de::DeserializeOwned, Deserialize};
 use serde_json::{Map, Value};

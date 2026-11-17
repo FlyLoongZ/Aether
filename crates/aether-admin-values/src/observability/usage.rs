@@ -24,7 +24,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub const ADMIN_USAGE_DATA_UNAVAILABLE_DETAIL: &str = "Admin usage data unavailable";
 
-fn admin_usage_safe_error_message(item: &StoredRequestUsageAudit) -> Option<String> {
+pub fn admin_usage_safe_error_message(item: &StoredRequestUsageAudit) -> Option<String> {
     if item
         .error_message
         .as_deref()
@@ -1019,7 +1019,7 @@ fn admin_usage_request_body_stream_flag(item: &StoredRequestUsageAudit) -> Optio
         .and_then(|body| body.get("stream").and_then(Value::as_bool))
 }
 
-fn admin_usage_api_format_defaults_to_non_stream(item: &StoredRequestUsageAudit) -> bool {
+pub fn admin_usage_api_format_defaults_to_non_stream(item: &StoredRequestUsageAudit) -> bool {
     let api_format = item
         .api_format
         .as_deref()

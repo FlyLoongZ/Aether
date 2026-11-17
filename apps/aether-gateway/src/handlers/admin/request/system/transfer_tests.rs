@@ -20,9 +20,9 @@ use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
 use aether_data_postgres::PostgresPoolMemberScoreRepository;
 use serde_json::json;
 
-use crate::data::GatewayDataState;
 use crate::AppState;
 use aether_contracts::ContractError;
+use aether_gateway_data::GatewayDataState;
 
 fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
     chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0)

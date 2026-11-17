@@ -515,7 +515,7 @@ fn ratio_to_basis_points(value: u64, total: u64) -> u64 {
     value.saturating_mul(10_000).checked_div(total).unwrap_or(0)
 }
 
-fn open_file_descriptors() -> Option<u64> {
+pub fn open_file_descriptors() -> Option<u64> {
     #[cfg(unix)]
     {
         for dir in ["/proc/self/fd", "/dev/fd"] {
@@ -527,7 +527,7 @@ fn open_file_descriptors() -> Option<u64> {
     None
 }
 
-fn file_descriptor_limit() -> u64 {
+pub fn file_descriptor_limit() -> u64 {
     #[cfg(unix)]
     {
         let mut limit = libc::rlimit {

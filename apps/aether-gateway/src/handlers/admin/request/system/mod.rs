@@ -7,7 +7,7 @@
 //! stops a future inherent method from being mistaken for the trait's.
 //!
 //! The three `restore_*_backup` entry points stay because `apply_restored_backup`
-//! passes a `crate::backup::executor::BackupRestoreAuthority`, a backup-subsystem
+//! passes a `aether_gateway_backup::executor::BackupRestoreAuthority`, a backup-subsystem
 //! type the crate cannot name. The two export builders stay for a test that calls
 //! `build_admin_system_config_export_payload(..)` without importing `SystemHost`.
 
@@ -256,7 +256,7 @@ impl AppState {
     pub(crate) async fn restore_admin_system_config_backup(
         &self,
         request_body: &Bytes,
-        _authority: crate::backup::executor::BackupRestoreAuthority,
+        _authority: aether_gateway_backup::executor::BackupRestoreAuthority,
     ) -> Result<Result<Value, (StatusCode, Value)>, GatewayError> {
         aether_admin_system_transfer::import_admin_system_config_in_mode(
             self,
@@ -272,7 +272,7 @@ impl AppState {
         &self,
         request_body: &Bytes,
         operator_id: Option<&str>,
-        _authority: crate::backup::executor::BackupRestoreAuthority,
+        _authority: aether_gateway_backup::executor::BackupRestoreAuthority,
     ) -> Result<Result<Value, (StatusCode, Value)>, GatewayError> {
         aether_admin_system_transfer::import_admin_system_users_in_mode(
             self,
@@ -289,7 +289,7 @@ impl AppState {
         &self,
         request_body: &Bytes,
         operator_id: Option<&str>,
-        _authority: crate::backup::executor::BackupRestoreAuthority,
+        _authority: aether_gateway_backup::executor::BackupRestoreAuthority,
     ) -> Result<Result<Value, (StatusCode, Value)>, GatewayError> {
         aether_admin_system_transfer::import_admin_system_data_in_mode(
             self,

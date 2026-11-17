@@ -6,7 +6,7 @@
 //! endpoint, which has not moved yet). That is why these are `pub` and
 //! re-exported through the app's `shared` module rather than kept internal.
 
-use super::image_capabilities::{
+use aether_ai_formats::api::{
     openai_image_normalize_options_for_provider,
     openai_image_provider_max_generation_count_for_model,
 };

@@ -3,7 +3,6 @@ use super::{
     to_bytes, Arc, Json, Mutex, Request, Router, StatusCode, EXECUTION_PATH_EXECUTION_RUNTIME_SYNC,
     EXECUTION_PATH_HEADER, TRACE_ID_HEADER,
 };
-use crate::data::GatewayDataState;
 use crate::tests::DEV_FERNET_KEY;
 use aether_crypto::encrypt_python_fernet_plaintext;
 use aether_data_contracts::repository::auth::{
@@ -22,6 +21,7 @@ use aether_data_memory::auth::InMemoryAuthApiKeySnapshotRepository;
 use aether_data_memory::candidate_selection::InMemoryMinimalCandidateSelectionReadRepository;
 use aether_data_memory::candidates::InMemoryRequestCandidateRepository;
 use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
+use aether_gateway_data::GatewayDataState;
 
 const ORIGINAL_EMAIL: &str = "alice@example.com";
 

@@ -11,7 +11,6 @@ use serde_json::json;
 use sha2::{Digest, Sha256};
 
 use super::{AppState, FrontdoorRuntimeGuardConfig, GatewayDataState};
-use crate::{provider_transport, usage};
 
 fn auth_email_storage_key_digest_for_tests(domain: &str, parts: &[&str]) -> String {
     let secret = std::env::var("JWT_SECRET_KEY")
@@ -154,10 +153,12 @@ impl AppState {
 
     pub(crate) fn with_usage_runtime_for_tests(
         mut self,
-        config: usage::UsageRuntimeConfig,
+        config: aether_usage_runtime::UsageRuntimeConfig,
     ) -> Self {
-        self.usage_runtime =
-            Arc::new(usage::UsageRuntime::new(config).expect("usage runtime config should build"));
+        self.usage_runtime = Arc::new(
+            aether_usage_runtime::UsageRuntime::new(config)
+                .expect("usage runtime config should build"),
+        );
         self
     }
 
@@ -179,7 +180,7 @@ impl AppState {
 
     pub(crate) fn with_oauth_refresh_coordinator_for_tests(
         mut self,
-        coordinator: provider_transport::LocalOAuthRefreshCoordinator,
+        coordinator: aether_provider_transport::LocalOAuthRefreshCoordinator,
     ) -> Self {
         self.oauth_refresh = Arc::new(coordinator);
         self
@@ -278,14 +279,14 @@ impl AppState {
 
     pub(crate) fn with_auth_session_for_tests(
         self,
-        session: crate::data::state::StoredUserSessionRecord,
+        session: aether_gateway_data::state::StoredUserSessionRecord,
     ) -> Self {
         self.with_auth_sessions_for_tests([session])
     }
 
     pub(crate) fn with_auth_sessions_for_tests<I>(mut self, sessions: I) -> Self
     where
-        I: IntoIterator<Item = crate::data::state::StoredUserSessionRecord>,
+        I: IntoIterator<Item = aether_gateway_data::state::StoredUserSessionRecord>,
     {
         let store = self
             .auth_session_store

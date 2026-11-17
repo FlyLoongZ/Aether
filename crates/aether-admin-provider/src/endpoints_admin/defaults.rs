@@ -5,14 +5,12 @@
 //! parameter), and the `?provider_type=` it accepts is passed to the defaults lookup
 //! rather than consulted here.
 //!
-//! `admin_default_body_rules_for_signature` is a second copy of the app's function:
-//! importing the private one in `write::provider::endpoint` would widen that module
-//! for a single call site. It normalizes the signature through
-//! `aether_ai_formats::admin_endpoint`, then ignores `provider_type` and answers no
-//! rules.
+//! The rule itself is [`crate::write::provider::endpoint::admin_default_body_rules_for_signature`],
+//! which the fixed-type template path calls as well: one normalization, one answer.
 
 use super::extractors::admin_default_body_rules_api_format;
 use crate::host::ProviderHost;
+use crate::write::provider::endpoint::admin_default_body_rules_for_signature;
 use aether_admin_api::{AdminAppState, AdminRequestContext};
 use aether_contracts::handler_values::query_param_value;
 use aether_contracts::ContractError;
@@ -23,18 +21,6 @@ use axum::{
     Json,
 };
 use serde_json::json;
-
-/// The default body rules a new endpoint of this format starts with.
-fn admin_default_body_rules_for_signature(
-    api_format: &str,
-    provider_type: Option<&str>,
-) -> Option<(String, Vec<serde_json::Value>)> {
-    let normalized_api_format =
-        aether_ai_formats::admin_endpoint::normalize_admin_endpoint_signature(api_format)?
-            .to_string();
-    let _ = provider_type;
-    Some((normalized_api_format, Vec::new()))
-}
 
 pub(super) async fn maybe_handle<H: ProviderHost + ?Sized>(
     _state: &AdminAppState<'_, H>,

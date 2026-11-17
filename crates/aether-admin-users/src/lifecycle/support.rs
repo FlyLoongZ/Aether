@@ -2,6 +2,10 @@ use super::super::format_optional_datetime_iso8601;
 use crate::host::{data_layer_error, UsersHost};
 use aether_admin_api::AdminAppState;
 use aether_contracts::ContractError;
+use aether_data_contracts::policy::{
+    intersect_list_policies, intersect_rate_limit_policies, rate_limit_policy_value,
+    rate_limit_restriction_from_mode,
+};
 use serde_json::json;
 
 pub(crate) async fn admin_user_password_policy<H: UsersHost + ?Sized>(
@@ -189,78 +193,6 @@ fn list_restriction_from_mode(mode: &str, values: Option<Vec<String>>) -> Option
         "specific" => Some(values.unwrap_or_default()),
         "deny_all" => Some(Vec::new()),
         _ => None,
-    }
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum RateLimitRestriction {
-    Unlimited,
-    Limited(i32),
-}
-
-fn rate_limit_restriction_from_mode(
-    mode: &str,
-    rate_limit: Option<i32>,
-) -> Option<RateLimitRestriction> {
-    match mode {
-        "custom" => {
-            let rate_limit = rate_limit.unwrap_or(0).max(0);
-            if rate_limit == 0 {
-                Some(RateLimitRestriction::Unlimited)
-            } else {
-                Some(RateLimitRestriction::Limited(rate_limit))
-            }
-        }
-        _ => None,
-    }
-}
-
-fn intersect_list_policies(
-    left: Option<Vec<String>>,
-    right: Option<Vec<String>>,
-) -> Option<Vec<String>> {
-    match (left, right) {
-        (None, None) => None,
-        (Some(values), None) | (None, Some(values)) => Some(values),
-        (Some(left_values), Some(right_values)) => {
-            let right_values = right_values
-                .into_iter()
-                .collect::<std::collections::BTreeSet<_>>();
-            Some(
-                left_values
-                    .into_iter()
-                    .filter(|value| right_values.contains(value))
-                    .collect(),
-            )
-        }
-    }
-}
-
-fn intersect_rate_limit_policies(
-    left: Option<RateLimitRestriction>,
-    right: Option<RateLimitRestriction>,
-) -> Option<RateLimitRestriction> {
-    match (left, right) {
-        (None, None) => None,
-        (Some(value), None) | (None, Some(value)) => Some(value),
-        (Some(RateLimitRestriction::Unlimited), Some(RateLimitRestriction::Unlimited)) => {
-            Some(RateLimitRestriction::Unlimited)
-        }
-        (Some(RateLimitRestriction::Limited(value)), Some(RateLimitRestriction::Unlimited))
-        | (Some(RateLimitRestriction::Unlimited), Some(RateLimitRestriction::Limited(value))) => {
-            Some(RateLimitRestriction::Limited(value))
-        }
-        (Some(RateLimitRestriction::Limited(left)), Some(RateLimitRestriction::Limited(right))) => {
-            Some(RateLimitRestriction::Limited(left.min(right)))
-        }
-    }
-}
-
-fn rate_limit_policy_value(policy: Option<RateLimitRestriction>) -> Option<i32> {
-    match policy {
-        None => None,
-        Some(RateLimitRestriction::Unlimited) => Some(0),
-        Some(RateLimitRestriction::Limited(value)) => Some(value),
     }
 }
 

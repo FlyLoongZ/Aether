@@ -11,8 +11,8 @@ use sha2::Digest as _;
 
 use crate::ai_serving::{AiExecutionDecision, ResponsesWebSocketBodyNormalization};
 use crate::handlers::proxy::websocket::ingress::WebSocketRequestContext;
-use crate::headers::request_origin_from_headers_and_remote_addr;
-use crate::privacy::RedactionSessionSlot;
+use aether_http::request_headers::request_origin_from_headers_and_remote_addr;
+use aether_privacy::RedactionSessionSlot;
 
 /// Model identifiers are copied into planner diagnostics. Bound them before
 /// any planning/logging so a single 16 MiB WebSocket frame cannot amplify into
@@ -570,8 +570,8 @@ mod tests {
     use crate::ai_serving::ResponsesWebSocketBodyNormalization;
     use crate::control::GatewayControlDecision;
     use crate::handlers::proxy::websocket::ingress::WebSocketRequestContext;
-    use crate::privacy::RedactionSessionSlot;
     use aether_gateway_ws_protocol::responses_frame::MAX_RESPONSES_WEBSOCKET_RESPONSE_ID_BYTES;
+    use aether_privacy::RedactionSessionSlot;
 
     fn websocket_context() -> WebSocketRequestContext {
         WebSocketRequestContext {
@@ -614,7 +614,7 @@ mod tests {
         // 命中上一轮缓存。用缓存条目相互不可见来证明两者不是同一个 slot。
         first_slot.put_cached_request_redaction(
             "turn-1",
-            crate::privacy::CachedRequestRedaction::unredacted(),
+            aether_privacy::CachedRequestRedaction::unredacted(),
         );
         assert!(first_slot.cached_request_redaction("turn-1").is_some());
         assert!(second_slot.cached_request_redaction("turn-1").is_none());

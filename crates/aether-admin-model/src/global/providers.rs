@@ -1,9 +1,9 @@
 //! The global-model providers page and the routing catalogue.
 //!
-//! Ported from `handlers/admin/model/global/providers.rs`. These two are the only
-//! payload builders in `global` that need the host: both join provider-model rows
-//! against the provider catalogue, and that catalogue's reads open each provider's
-//! stored proxy envelope (`ProviderHost::list_provider_catalog_providers` /
+//! These two are the only payload builders in `global` that need the host: both
+//! join provider-model rows against the provider catalogue, and that catalogue's
+//! reads open each provider's stored proxy envelope
+//! (`ProviderHost::list_provider_catalog_providers` /
 //! `::read_provider_catalog_providers_by_ids`). `data()` alone would hand back
 //! ciphertext where the payload renders `provider_name` out of an opened row.
 //!
@@ -12,11 +12,11 @@
 
 use crate::global::helpers::build_admin_global_model_price_range;
 use crate::host::ModelHost;
-use crate::payloads::{
+use aether_admin_api::AdminAppState;
+use aether_admin_values::provider::models::{
     admin_provider_model_effective_capability, admin_provider_model_effective_input_price,
     admin_provider_model_effective_output_price, value_contains_embedding_metadata,
 };
-use aether_admin_api::AdminAppState;
 use aether_data_contracts::repository::global_models::AdminGlobalModelListQuery;
 use serde_json::json;
 use std::collections::BTreeMap;

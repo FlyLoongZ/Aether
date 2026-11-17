@@ -20,9 +20,7 @@ use aether_admin_api::{AdminAppState, AdminRequestContext};
 use aether_contracts::ContractError;
 use axum::{
     body::{Body, Bytes},
-    http,
-    response::{IntoResponse, Response},
-    Json,
+    response::Response,
 };
 
 use crate::host::ProviderHost;
@@ -32,21 +30,7 @@ use crate::shared::paths::{
     admin_provider_id_for_provider_ops_disconnect, admin_provider_id_for_provider_ops_status,
     admin_provider_id_for_provider_ops_verify, admin_provider_ops_action_route_parts,
 };
-
-/// One `{"detail": …}` `400` body.
-///
-/// The Provider Ops routes answer bad request bodies with a detail string, not
-/// with an error type: the console renders `detail` verbatim. Three of the six
-/// route modules used to carry their own copy of this pair while the app's
-/// `ApiError` carried the rendered response through `?`; with `ApiError` gone the
-/// pair has one home and `Err(Response<Body>)` is the short-circuit.
-pub(super) fn bad_request_detail_response(detail: &str) -> Response<Body> {
-    (
-        http::StatusCode::BAD_REQUEST,
-        Json(serde_json::json!({ "detail": detail })),
-    )
-        .into_response()
-}
+use crate::shared::support::build_admin_provider_bad_request_response;
 
 /// Deserialize a JSON *object* body, or answer the `400` the console expects.
 pub(super) fn parse_json_object_payload<T>(
@@ -56,15 +40,17 @@ where
     T: serde::de::DeserializeOwned,
 {
     let Some(request_body) = request_body else {
-        return Err(bad_request_detail_response("请求体不能为空"));
+        return Err(build_admin_provider_bad_request_response("请求体不能为空"));
     };
     let raw_value = serde_json::from_slice::<serde_json::Value>(request_body)
-        .map_err(|_| bad_request_detail_response("请求体必须是合法的 JSON 对象"))?;
+        .map_err(|_| build_admin_provider_bad_request_response("请求体必须是合法的 JSON 对象"))?;
     if !raw_value.is_object() {
-        return Err(bad_request_detail_response("请求体必须是合法的 JSON 对象"));
+        return Err(build_admin_provider_bad_request_response(
+            "请求体必须是合法的 JSON 对象",
+        ));
     }
     serde_json::from_value::<T>(raw_value)
-        .map_err(|_| bad_request_detail_response("请求体必须是合法的 JSON 对象"))
+        .map_err(|_| build_admin_provider_bad_request_response("请求体必须是合法的 JSON 对象"))
 }
 
 pub(crate) async fn maybe_build_local_admin_provider_ops_providers_response<

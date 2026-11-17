@@ -17,8 +17,8 @@ use aether_usage_runtime::build_usage_event_data_seed;
 use serde_json::{json, Map, Value};
 use tracing::warn;
 
-use crate::usage::{UsageEvent, UsageEventType};
 use crate::AppState;
+use aether_usage_runtime::{UsageEvent, UsageEventType};
 
 use aether_gateway_ws_protocol::realtime::RealtimeUsageTotals;
 
@@ -94,7 +94,7 @@ impl RealtimeSessionAudit {
             data.cache_creation_ephemeral_1h_input_tokens = None;
             data.cache_read_input_tokens = Some(terminal.usage.cached_input_tokens);
         } else {
-            clear_usage_and_cost(&mut data);
+            aether_usage_runtime::clear_unavailable_usage_fields(&mut data);
         }
         data.cache_creation_cost_usd = None;
         data.cache_read_cost_usd = None;
@@ -116,20 +116,6 @@ impl RealtimeSessionAudit {
             data,
         )
     }
-}
-
-fn clear_usage_and_cost(data: &mut crate::usage::UsageEventData) {
-    data.input_tokens = None;
-    data.output_tokens = None;
-    data.total_tokens = None;
-    data.cache_creation_input_tokens = None;
-    data.cache_creation_ephemeral_5m_input_tokens = None;
-    data.cache_creation_ephemeral_1h_input_tokens = None;
-    data.cache_read_input_tokens = None;
-    data.cache_creation_cost_usd = None;
-    data.cache_read_cost_usd = None;
-    data.total_cost_usd = None;
-    data.actual_total_cost_usd = None;
 }
 
 fn attach_terminal_metadata(

@@ -15,7 +15,7 @@ use aether_data_memory::usage::InMemoryUsageReadRepository;
 use axum::Json;
 
 use crate::constants::TRACE_ID_HEADER;
-use crate::data::GatewayDataState;
+use aether_gateway_data::GatewayDataState;
 
 #[tokio::test]
 async fn gateway_handles_cors_preflight_without_proxying_upstream() {

@@ -35,10 +35,10 @@ use super::super::{
 use crate::ai_serving::{provider_key_pool_score_id, provider_key_pool_score_scope};
 use crate::audit::AdminAuditEvent;
 use crate::control::resolve_public_request_context;
-use crate::data::GatewayDataState;
 use crate::handlers::admin::provider::oauth::dispatch::maybe_build_local_admin_provider_oauth_response;
 use crate::handlers::admin::{AdminAppState, AdminRequestContext};
 use crate::tests::DEV_FERNET_KEY;
+use aether_gateway_data::GatewayDataState;
 
 mod device;
 mod import;
@@ -513,12 +513,12 @@ async fn run_gateway_manual_kiro_oauth_refresh_maintenance_endpoint_test(
     let (token_url, token_handle) = start_server(token_server).await;
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let oauth_refresh =
-        crate::provider_transport::LocalOAuthRefreshCoordinator::with_adapters_for_tests(vec![
+        aether_provider_transport::LocalOAuthRefreshCoordinator::with_adapters_for_tests(vec![
             Arc::new(
-                crate::provider_transport::kiro::KiroOAuthRefreshAdapter::default()
+                aether_provider_transport::kiro::KiroOAuthRefreshAdapter::default()
                     .with_refresh_base_urls(Some(token_url), None),
             )
-                as Arc<dyn crate::provider_transport::oauth_refresh::LocalOAuthRefreshAdapter>,
+                as Arc<dyn aether_provider_transport::oauth_refresh::LocalOAuthRefreshAdapter>,
         ]);
     let gateway = build_router_with_state(
         build_state_with_execution_runtime_override(execution_runtime_url)

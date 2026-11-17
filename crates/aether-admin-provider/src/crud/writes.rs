@@ -10,6 +10,9 @@ use super::responses::build_admin_providers_data_unavailable_response;
 use crate::host::ProviderHost;
 use crate::shared::paths::{admin_provider_id_for_manage_path, is_admin_providers_root};
 use crate::shared::payloads::{AdminProviderCreateRequest, AdminProviderUpdatePatch};
+use crate::shared::support::{
+    build_admin_provider_bad_request_response, build_admin_provider_not_found_response,
+};
 use aether_admin_api::AdminAppState;
 use aether_admin_api::AdminRequestContext;
 use aether_contracts::ContractError;
@@ -22,22 +25,6 @@ use axum::{
     Json,
 };
 use serde_json::json;
-
-fn build_admin_provider_bad_request_response(detail: impl Into<String>) -> Response<Body> {
-    (
-        http::StatusCode::BAD_REQUEST,
-        Json(json!({ "detail": detail.into() })),
-    )
-        .into_response()
-}
-
-fn build_admin_provider_not_found_response(detail: impl Into<String>) -> Response<Body> {
-    (
-        http::StatusCode::NOT_FOUND,
-        Json(json!({ "detail": detail.into() })),
-    )
-        .into_response()
-}
 
 pub async fn maybe_build_local_admin_provider_writes_response<H: ProviderHost + ?Sized>(
     state: &AdminAppState<'_, H>,

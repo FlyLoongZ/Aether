@@ -12,18 +12,14 @@ pub struct ReferralRewardConfig {
     pub headcount_trigger: String,
 }
 
-/// Keep legacy JSON config coercions identical to the gateway's public switch.
+/// Coerce a raw referral config value into a boolean.
+///
+/// The rule is the gateway's public system-config switch, so it is delegated
+/// rather than restated: `referral_enabled` and its siblings must read exactly
+/// like the flags they sit next to. The name stays because the referral readers
+/// (`aether-data-runtime`, the gateway's runtime referrals) spell it this way.
 pub fn referral_config_bool(value: Option<&serde_json::Value>, default: bool) -> bool {
-    match value {
-        Some(serde_json::Value::Bool(v)) => *v,
-        Some(serde_json::Value::Number(v)) => v.as_i64().map(|v| v != 0).unwrap_or(default),
-        Some(serde_json::Value::String(v)) => match v.trim().to_ascii_lowercase().as_str() {
-            "true" | "1" | "yes" | "on" => true,
-            "false" | "0" | "no" | "off" => false,
-            _ => default,
-        },
-        _ => default,
-    }
+    aether_contracts::handler_values::system_config_bool(value, default)
 }
 pub fn referral_config_string(value: Option<&serde_json::Value>) -> Option<String> {
     match value {

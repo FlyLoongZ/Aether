@@ -43,9 +43,9 @@ mod tests {
     use chrono::Utc;
     use serde_json::json;
 
-    use crate::data::GatewayDataState;
     use crate::handlers::shared::encrypt_catalog_secret_with_fallbacks;
     use crate::AppState;
+    use aether_gateway_data::GatewayDataState;
 
     /// Fixtures spell instants as epoch seconds because that is how they read as
     /// data; the fields they build hold real instants.

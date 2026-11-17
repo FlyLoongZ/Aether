@@ -75,6 +75,10 @@ use crate::api::response::{attach_control_metadata_headers, build_client_respons
 use crate::constants::{CONTROL_CANDIDATE_ID_HEADER, CONTROL_REQUEST_ID_HEADER};
 use crate::execution_runtime::attempt_cancellation::AttemptCancellationGuard;
 use crate::execution_runtime::build_direct_execution_frame_stream;
+use crate::execution_runtime::direct_sync_glue::{
+    record_manual_proxy_request_failure, record_manual_proxy_request_success,
+    record_manual_proxy_stream_error,
+};
 use crate::execution_runtime::kiro_web_search::maybe_execute_kiro_web_search_stream;
 use crate::execution_runtime::oauth_retry::refresh_oauth_plan_auth_for_retry;
 #[cfg(test)]
@@ -82,14 +86,6 @@ use crate::execution_runtime::remote_compat::post_stream_plan_to_remote_executio
 use crate::execution_runtime::submission::{
     resolve_local_sync_error_status_code, strip_utf8_bom_and_ws,
     submit_local_core_error_or_sync_finalize,
-};
-use crate::execution_runtime::transport::{
-    decode_base64_body_with_limit, direct_upstream_response_byte_stream,
-    format_upstream_request_error, format_wreq_upstream_request_error,
-    record_manual_proxy_request_failure, record_manual_proxy_request_success,
-    record_manual_proxy_stream_error, stream_first_byte_timeout_message,
-    DirectSyncExecutionRuntime, DirectUpstreamResponse, DirectUpstreamStreamExecution,
-    ExecutionRuntimeTransportError,
 };
 use crate::execution_runtime::{
     ai_attempt_retry_scope_from_failure_disposition,
@@ -115,10 +111,6 @@ use crate::request_candidate_runtime::{
     record_local_request_candidate_status, record_local_request_candidate_status_snapshot,
     snapshot_local_request_candidate_status, try_enqueue_local_request_candidate_status_snapshot,
     LocalRequestCandidateStatusSnapshot,
-};
-use crate::stage_metrics::{
-    attach_stage_trace_to_report_context, observe_gateway_stage_ms, observe_gateway_stage_trace_ms,
-    RequestStageTrace,
 };
 use crate::{AppState, GatewayError, GEMINI_FILES_DOWNLOAD_PLAN_KIND};
 use aether_ai_formats::api::is_openai_responses_family_format;
@@ -154,10 +146,20 @@ use aether_gateway_upstream_transport::kiro_cache::{
 use aether_gateway_upstream_transport::stream_read_timeout::{
     await_stream_idle_read, resolve_stream_idle_timeout, stream_idle_timeout_message,
 };
+use aether_gateway_upstream_transport::transport::{
+    decode_base64_body_with_limit, direct_upstream_response_byte_stream,
+    format_upstream_request_error, format_wreq_upstream_request_error,
+    stream_first_byte_timeout_message, DirectSyncExecutionRuntime, DirectUpstreamResponse,
+    DirectUpstreamStreamExecution, ExecutionRuntimeTransportError,
+};
 use aether_request_diagnostics::{
     attach_current_request_diagnostics_to_report_context,
     attach_request_diagnostics_and_candidate_start_timing_to_report_context,
     current_request_diagnostics, RequestDiagnostics,
+};
+use aether_runtime_state::stage_metrics::{
+    attach_stage_trace_to_report_context, observe_gateway_stage_ms, observe_gateway_stage_trace_ms,
+    RequestStageTrace,
 };
 use aether_usage_runtime::{
     report_failure::{stream_analytics_context, sync_analytics_context},
