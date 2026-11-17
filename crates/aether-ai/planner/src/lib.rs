@@ -5,7 +5,7 @@
 //! `GatewayError`, because it does not own the gateway's error vocabulary; and it must reach
 //! other modules only through the standalone crates (`aether_ai_formats`, `aether_ai_serving`,
 //! `aether_provider_transport`, `aether_scheduler_core`, `aether_gateway_orchestration`,
-//! `aether_http`) or through its siblings in this crate.
+//! `aether_gateway_handler_support`, `aether_http`) or through its siblings in this crate.
 //!
 //! The gateway keeps a `pub(crate) use` shim for every symbol it used to reach through
 //! `crate::ai_serving::planner::…`. This crate does not depend on the gateway and must never

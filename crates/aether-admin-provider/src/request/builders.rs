@@ -9,7 +9,10 @@
 //! question. A template-driven provider's endpoints are reconciled, so a hand-written create is
 //! refused and a patch keeps the template's overrides in step. The upstream stream policy is
 //! enforced on the effective config: OpenAI Search is non-streaming upstream, a Codex Responses
-//! endpoint is pinned to forced streaming. `admin_requested_force_stream` is a local copy.
+//! endpoint is pinned to forced streaming. `admin_requested_force_stream` recognizes the same
+//! spellings as `aether_ai_formats`'s upstream stream policy, but asks a narrower question and
+//! answers `bool`: a numeric policy is not `auto` here — the integer `1` asks for streaming and is
+//! refused on Search, every other number does not ask.
 
 use crate::endpoints_admin::payloads::{
     AdminProviderEndpointCreateRequest, AdminProviderEndpointUpdatePatch,
@@ -49,7 +52,7 @@ pub async fn build_admin_create_provider_endpoint_record<H: ProviderHost + ?Size
         payload.config.as_ref(),
     )
     .map_err(|_| "无效的 Anthropic compatibility profile".to_string())?;
-    let base_url = crate::pure::normalize_admin_base_url(&payload.base_url)?;
+    let base_url = aether_contracts::handler_values::normalize_admin_base_url(&payload.base_url)?;
 
     // `ContractError`'s `Debug` is what the app's `GatewayError` `Debug` was here:
     // a data-layer failure while checking for an existing format is rendered as the
@@ -123,7 +126,9 @@ pub async fn build_admin_update_provider_endpoint_record<H: ProviderHost + ?Size
         format_acceptance_config: payload.format_acceptance_config,
     };
     if let Some(base_url) = update_fields.base_url.as_deref() {
-        update_fields.base_url = Some(crate::pure::normalize_admin_base_url(base_url)?);
+        update_fields.base_url = Some(aether_contracts::handler_values::normalize_admin_base_url(
+            base_url,
+        )?);
     }
     let mut updated = admin_provider_endpoints_pure::apply_admin_provider_endpoint_update_fields(
         existing_endpoint,
@@ -218,8 +223,14 @@ fn validate_admin_endpoint_stream_policy(
     Ok(())
 }
 
-/// "Did the client ask for streaming?" — verbatim from
-/// `handlers/public/catalog_helpers.rs`, which keeps its own copy.
+/// "Did the client ask for streaming?" — `true` only for the force-stream spellings.
+///
+/// `force_stream` / `stream` / `sse` / `true` / `1` / `yes` ask for streaming, every other string
+/// or bool does not, and of the numbers only the integer `1` does;
+/// `validate_admin_endpoint_stream_policy` refuses OpenAI Search on that `true`. The shared
+/// `aether_ai_formats` parser covers the same spellings but answers
+/// `ForceStream` / `ForceNonStream` / `Auto` and leaves numbers at `Auto` — a different question,
+/// so this predicate stays separate on purpose.
 fn admin_requested_force_stream(value: &serde_json::Value) -> bool {
     match value {
         serde_json::Value::Bool(value) => *value,

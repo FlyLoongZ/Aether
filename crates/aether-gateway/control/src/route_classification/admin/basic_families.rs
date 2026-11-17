@@ -1,4 +1,9 @@
 use super::{classified, ClassifiedRoute};
+use crate::admin_gemini_files_paths::{
+    is_admin_gemini_files_capable_keys_root, is_admin_gemini_files_mappings_root,
+    is_admin_gemini_files_stats_root, is_admin_gemini_files_upload_root,
+    ADMIN_GEMINI_FILES_MAPPING_ITEM_PATH_PREFIX,
+};
 use crate::control_pure::has_single_segment_after_prefix;
 
 pub(super) fn classify_admin_basic_family_route(
@@ -166,12 +171,7 @@ pub(super) fn classify_admin_basic_family_route(
             "admin:ldap",
             false,
         ))
-    } else if method == http::Method::GET
-        && matches!(
-            normalized_path,
-            "/api/admin/gemini-files/mappings" | "/api/admin/gemini-files/mappings/"
-        )
-    {
+    } else if method == http::Method::GET && is_admin_gemini_files_mappings_root(normalized_path) {
         Some(classified(
             "admin_proxy",
             "gemini_files_manage",
@@ -179,12 +179,7 @@ pub(super) fn classify_admin_basic_family_route(
             "admin:gemini_files",
             false,
         ))
-    } else if method == http::Method::GET
-        && matches!(
-            normalized_path,
-            "/api/admin/gemini-files/stats" | "/api/admin/gemini-files/stats/"
-        )
-    {
+    } else if method == http::Method::GET && is_admin_gemini_files_stats_root(normalized_path) {
         Some(classified(
             "admin_proxy",
             "gemini_files_manage",
@@ -192,11 +187,7 @@ pub(super) fn classify_admin_basic_family_route(
             "admin:gemini_files",
             false,
         ))
-    } else if method == http::Method::DELETE
-        && matches!(
-            normalized_path,
-            "/api/admin/gemini-files/mappings" | "/api/admin/gemini-files/mappings/"
-        )
+    } else if method == http::Method::DELETE && is_admin_gemini_files_mappings_root(normalized_path)
     {
         Some(classified(
             "admin_proxy",
@@ -206,7 +197,7 @@ pub(super) fn classify_admin_basic_family_route(
             false,
         ))
     } else if method == http::Method::DELETE
-        && normalized_path.starts_with("/api/admin/gemini-files/mappings/")
+        && normalized_path.starts_with(ADMIN_GEMINI_FILES_MAPPING_ITEM_PATH_PREFIX)
     {
         Some(classified(
             "admin_proxy",
@@ -216,10 +207,7 @@ pub(super) fn classify_admin_basic_family_route(
             false,
         ))
     } else if method == http::Method::GET
-        && matches!(
-            normalized_path,
-            "/api/admin/gemini-files/capable-keys" | "/api/admin/gemini-files/capable-keys/"
-        )
+        && is_admin_gemini_files_capable_keys_root(normalized_path)
     {
         Some(classified(
             "admin_proxy",
@@ -228,12 +216,7 @@ pub(super) fn classify_admin_basic_family_route(
             "admin:gemini_files",
             false,
         ))
-    } else if method == http::Method::POST
-        && matches!(
-            normalized_path,
-            "/api/admin/gemini-files/upload" | "/api/admin/gemini-files/upload/"
-        )
-    {
+    } else if method == http::Method::POST && is_admin_gemini_files_upload_root(normalized_path) {
         Some(classified(
             "admin_proxy",
             "gemini_files_manage",

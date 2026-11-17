@@ -93,18 +93,19 @@ async fn gateway_background_request_candidate_cleanup_deletes_expired_entries_in
     seed_candidate(&repository, "cand-expired-2", 2_000).await;
     seed_candidate(&repository, "cand-active", now_unix_ms()).await;
 
-    let data_state = crate::data::GatewayDataState::with_request_candidate_repository_for_tests(
-        Arc::clone(&repository),
-    )
-    .with_system_config_values_for_tests([
-        ("enable_auto_cleanup".to_string(), json!(true)),
-        ("cleanup_batch_size".to_string(), json!(1)),
-        (
-            "request_candidates_cleanup_batch_size".to_string(),
-            json!(1),
-        ),
-        ("request_candidates_retention_days".to_string(), json!(30)),
-    ]);
+    let data_state =
+        aether_gateway_data::GatewayDataState::with_request_candidate_repository_for_tests(
+            Arc::clone(&repository),
+        )
+        .with_system_config_values_for_tests([
+            ("enable_auto_cleanup".to_string(), json!(true)),
+            ("cleanup_batch_size".to_string(), json!(1)),
+            (
+                "request_candidates_cleanup_batch_size".to_string(),
+                json!(1),
+            ),
+            ("request_candidates_retention_days".to_string(), json!(30)),
+        ]);
 
     let gateway_state = AppState::new()
         .expect("gateway state should build")
@@ -235,12 +236,14 @@ async fn gateway_provider_checkin_runs_local_query_balance_for_configured_provid
     let gateway_state = AppState::new()
         .expect("gateway state should build")
         .with_data_state_for_tests(
-            crate::data::GatewayDataState::with_provider_catalog_repository_for_tests(repository)
-                .with_system_config_values_for_tests([
-                    ("enable_provider_checkin".to_string(), json!(true)),
-                    ("provider_checkin_time".to_string(), json!("01:05")),
-                ])
-                .with_encryption_key_for_tests(DEV_FERNET_KEY),
+            aether_gateway_data::GatewayDataState::with_provider_catalog_repository_for_tests(
+                repository,
+            )
+            .with_system_config_values_for_tests([
+                ("enable_provider_checkin".to_string(), json!(true)),
+                ("provider_checkin_time".to_string(), json!("01:05")),
+            ])
+            .with_encryption_key_for_tests(DEV_FERNET_KEY),
         );
 
     let summary = crate::maintenance::perform_provider_checkin_once(&gateway_state)
@@ -387,12 +390,14 @@ async fn gateway_provider_checkin_counts_anyrouter_auto_signin_as_success() {
     let gateway_state = AppState::new()
         .expect("gateway state should build")
         .with_data_state_for_tests(
-            crate::data::GatewayDataState::with_provider_catalog_repository_for_tests(repository)
-                .with_system_config_values_for_tests([
-                    ("enable_provider_checkin".to_string(), json!(true)),
-                    ("provider_checkin_time".to_string(), json!("01:05")),
-                ])
-                .with_encryption_key_for_tests(DEV_FERNET_KEY),
+            aether_gateway_data::GatewayDataState::with_provider_catalog_repository_for_tests(
+                repository,
+            )
+            .with_system_config_values_for_tests([
+                ("enable_provider_checkin".to_string(), json!(true)),
+                ("provider_checkin_time".to_string(), json!("01:05")),
+            ])
+            .with_encryption_key_for_tests(DEV_FERNET_KEY),
         );
 
     let summary = crate::maintenance::perform_provider_checkin_once(&gateway_state)
@@ -424,11 +429,13 @@ async fn gateway_provider_checkin_skips_when_disabled_via_system_config() {
     let gateway_state = AppState::new()
         .expect("gateway state should build")
         .with_data_state_for_tests(
-            crate::data::GatewayDataState::with_provider_catalog_repository_for_tests(repository)
-                .with_system_config_values_for_tests([(
-                    "enable_provider_checkin".to_string(),
-                    json!(false),
-                )]),
+            aether_gateway_data::GatewayDataState::with_provider_catalog_repository_for_tests(
+                repository,
+            )
+            .with_system_config_values_for_tests([(
+                "enable_provider_checkin".to_string(),
+                json!(false),
+            )]),
         );
 
     let summary = crate::maintenance::perform_provider_checkin_once(&gateway_state)

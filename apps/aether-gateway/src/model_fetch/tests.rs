@@ -251,7 +251,7 @@ async fn gateway_model_fetch_updates_key_and_syncs_provider_model_whitelist_asso
                 &["gpt-4\\.1"],
             )]),
     );
-    let data_state = crate::data::GatewayDataState::disabled()
+    let data_state = aether_gateway_data::GatewayDataState::disabled()
         .attach_provider_catalog_repository_for_tests(Arc::clone(&provider_catalog_repository))
         .with_global_model_repository_for_tests(Arc::clone(&global_model_repository))
         .with_encryption_key_for_tests(DEV_FERNET_KEY);
@@ -344,7 +344,7 @@ async fn codex_preset_model_fetch_associates_the_api_supported_review_model() {
             ),
         ]),
     );
-    let data_state = crate::data::GatewayDataState::disabled()
+    let data_state = aether_gateway_data::GatewayDataState::disabled()
         .attach_provider_catalog_repository_for_tests(Arc::clone(&provider_catalog_repository))
         .with_global_model_repository_for_tests(Arc::clone(&global_model_repository))
         .with_encryption_key_for_tests(DEV_FERNET_KEY);
@@ -462,7 +462,7 @@ async fn gateway_model_fetch_updates_key_and_syncs_provider_model_whitelist_asso
                 &["gpt-4\\.1"],
             )]),
     );
-    let data_state = crate::data::GatewayDataState::disabled()
+    let data_state = aether_gateway_data::GatewayDataState::disabled()
         .attach_provider_catalog_repository_for_tests(Arc::clone(&provider_catalog_repository))
         .with_global_model_repository_for_tests(Arc::clone(&global_model_repository))
         .with_encryption_key_for_tests(DEV_FERNET_KEY);
@@ -569,7 +569,7 @@ async fn gateway_background_model_fetch_updates_key_and_syncs_provider_model_whi
                 &["gpt-4\\.1"],
             )]),
     );
-    let data_state = crate::data::GatewayDataState::disabled()
+    let data_state = aether_gateway_data::GatewayDataState::disabled()
         .attach_provider_catalog_repository_for_tests(Arc::clone(&provider_catalog_repository))
         .with_global_model_repository_for_tests(Arc::clone(&global_model_repository))
         .with_encryption_key_for_tests(DEV_FERNET_KEY);

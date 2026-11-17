@@ -30,7 +30,7 @@ use super::{
     start_server, strip_sse_keepalive_comments, Body, HeaderValue, Json, Mutex, Request, Response,
     Router, StatusCode, UsageRuntimeConfig, TRACE_ID_HEADER,
 };
-use crate::data::GatewayDataState;
+use aether_gateway_data::GatewayDataState;
 
 pub(super) use crate::tests::hash_api_key;
 

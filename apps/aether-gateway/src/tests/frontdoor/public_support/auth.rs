@@ -46,7 +46,7 @@ async fn gateway_handles_public_auth_modules_status_without_proxying_upstream() 
         AppState::new()
             .expect("gateway should build")
             .with_data_state_for_tests(
-                crate::data::GatewayDataState::with_auth_module_reader_for_tests(
+                aether_gateway_data::GatewayDataState::with_auth_module_reader_for_tests(
                     auth_module_repository,
                 ),
             ),
@@ -97,9 +97,9 @@ async fn gateway_handles_auth_registration_settings_without_proxying_upstream() 
         }),
     );
 
-    let data_state = crate::data::GatewayDataState::with_auth_module_reader_for_tests(Arc::new(
-        InMemoryAuthModuleReadRepository::seed(Vec::new(), None),
-    ))
+    let data_state = aether_gateway_data::GatewayDataState::with_auth_module_reader_for_tests(
+        Arc::new(InMemoryAuthModuleReadRepository::seed(Vec::new(), None)),
+    )
     .with_system_config_values_for_tests(vec![
         ("enable_registration".to_string(), json!(true)),
         ("require_email_verification".to_string(), json!(true)),
@@ -202,12 +202,10 @@ async fn gateway_handles_auth_settings_without_proxying_upstream() {
             connect_timeout: Some(10),
         }),
     ));
-    let data_state =
-        crate::data::GatewayDataState::with_auth_module_reader_for_tests(auth_module_repository)
-            .with_system_config_values_for_tests(vec![(
-                "module.ldap.enabled".to_string(),
-                json!(true),
-            )]);
+    let data_state = aether_gateway_data::GatewayDataState::with_auth_module_reader_for_tests(
+        auth_module_repository,
+    )
+    .with_system_config_values_for_tests(vec![("module.ldap.enabled".to_string(), json!(true))]);
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let gateway = build_router_with_state(
@@ -327,7 +325,7 @@ async fn gateway_handles_authenticated_test_connection_without_hitting_fallback_
         AppState::new()
             .expect("gateway should build")
             .with_data_state_for_tests(
-                crate::data::GatewayDataState::with_provider_catalog_repository_for_tests(
+                aether_gateway_data::GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository,
                 )
                 .with_encryption_key_for_tests(DEV_FERNET_KEY)
@@ -487,7 +485,7 @@ async fn gateway_returns_service_unavailable_for_users_me_password_change_withou
     let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
         start_auth_gateway_with_builder(|| {
             let data_state =
-                crate::data::GatewayDataState::with_user_reader_for_tests(user_repository);
+                aether_gateway_data::GatewayDataState::with_user_reader_for_tests(user_repository);
             AppState::new()
                 .expect("gateway should build")
                 .with_data_state_for_tests(data_state)
@@ -558,17 +556,20 @@ async fn gateway_handles_users_me_usage_without_legacy_api_key_name_fallback_whe
     ]));
     let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
         start_auth_gateway_with_builder(|| {
-            let data_state = crate::data::GatewayDataState::with_user_wallet_and_usage_for_tests(
-                Arc::new(InMemoryUserReadRepository::seed_auth_users(vec![
-                    user.clone()
-                ])),
-                Arc::new(InMemoryWalletRepository::seed(vec![sample_auth_wallet(
-                    "user-auth-1",
-                    now,
-                )])),
-                Arc::clone(&usage_repository),
-            )
-            .with_auth_api_key_reader(Arc::new(InMemoryAuthApiKeySnapshotRepository::seed(vec![])));
+            let data_state =
+                aether_gateway_data::GatewayDataState::with_user_wallet_and_usage_for_tests(
+                    Arc::new(InMemoryUserReadRepository::seed_auth_users(vec![
+                        user.clone()
+                    ])),
+                    Arc::new(InMemoryWalletRepository::seed(vec![sample_auth_wallet(
+                        "user-auth-1",
+                        now,
+                    )])),
+                    Arc::clone(&usage_repository),
+                )
+                .with_auth_api_key_reader(Arc::new(
+                    InMemoryAuthApiKeySnapshotRepository::seed(vec![]),
+                ));
             AppState::new()
                 .expect("gateway should build")
                 .with_data_state_for_tests(data_state)
@@ -1296,7 +1297,7 @@ async fn gateway_handles_auth_ldap_login_locally_without_proxying_upstream() {
                     connect_timeout: Some(5),
                 }),
             ));
-            let data_state = crate::data::GatewayDataState::disabled()
+            let data_state = aether_gateway_data::GatewayDataState::disabled()
                 .with_encryption_key_for_tests(DEV_FERNET_KEY)
                 .attach_auth_module_repository_for_tests(auth_module_repository)
                 .with_system_config_values_for_tests(vec![
@@ -1369,7 +1370,7 @@ async fn gateway_handles_auth_ldap_login_locally_without_proxying_upstream() {
 async fn gateway_handles_auth_register_locally_without_proxying_upstream() {
     let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
         start_auth_gateway_with_builder(|| {
-            let data_state = crate::data::GatewayDataState::disabled()
+            let data_state = aether_gateway_data::GatewayDataState::disabled()
                 .with_system_config_values_for_tests(vec![
                     ("enable_registration".to_string(), json!(true)),
                     ("require_email_verification".to_string(), json!(true)),
@@ -1455,7 +1456,7 @@ async fn gateway_handles_auth_register_locally_without_proxying_upstream() {
 async fn gateway_rejects_auth_register_without_current_privacy_policy_acceptance() {
     let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
         start_auth_gateway_with_builder(|| {
-            let data_state = crate::data::GatewayDataState::disabled()
+            let data_state = aether_gateway_data::GatewayDataState::disabled()
                 .with_system_config_values_for_tests(vec![
                     ("enable_registration".to_string(), json!(true)),
                     ("require_email_verification".to_string(), json!(true)),
@@ -2016,7 +2017,7 @@ async fn gateway_returns_service_unavailable_when_turnstile_siteverify_times_out
 async fn gateway_returns_service_unavailable_for_auth_register_without_storage() {
     let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
         start_auth_gateway_with_builder(|| {
-            let data_state = crate::data::GatewayDataState::disabled()
+            let data_state = aether_gateway_data::GatewayDataState::disabled()
                 .with_system_config_values_for_tests(vec![
                     ("enable_registration".to_string(), json!(true)),
                     ("require_email_verification".to_string(), json!(true)),
@@ -2062,7 +2063,7 @@ async fn gateway_reports_service_unavailable_when_email_verification_has_no_smtp
         start_auth_gateway_with_builder(|| {
             AppState::new()
                 .expect("gateway should build")
-                .with_data_state_for_tests(crate::data::GatewayDataState::disabled())
+                .with_data_state_for_tests(aether_gateway_data::GatewayDataState::disabled())
         })
         .await;
 
@@ -2093,13 +2094,12 @@ async fn gateway_handles_auth_send_verification_code_locally_without_proxying_up
             AppState::new()
                 .expect("gateway should build")
                 .with_data_state_for_tests(
-                    crate::data::GatewayDataState::disabled().with_system_config_values_for_tests(
-                        vec![
+                    aether_gateway_data::GatewayDataState::disabled()
+                        .with_system_config_values_for_tests(vec![
                             ("smtp_host".to_string(), json!("smtp.example.com")),
                             ("smtp_from_email".to_string(), json!("noreply@example.com")),
                             ("smtp_from_name".to_string(), json!("Aether Mail")),
-                        ],
-                    ),
+                        ]),
                 )
         })
         .await;
@@ -2182,15 +2182,14 @@ async fn gateway_requires_turnstile_token_before_auth_send_verification_code() {
             AppState::new()
                 .expect("gateway should build")
                 .with_data_state_for_tests(
-                    crate::data::GatewayDataState::disabled().with_system_config_values_for_tests(
-                        vec![
+                    aether_gateway_data::GatewayDataState::disabled()
+                        .with_system_config_values_for_tests(vec![
                             ("smtp_host".to_string(), json!("smtp.example.com")),
                             ("smtp_from_email".to_string(), json!("noreply@example.com")),
                             ("turnstile_enabled".to_string(), json!(true)),
                             ("turnstile_site_key".to_string(), json!("site-key-123")),
                             ("turnstile_secret_key".to_string(), json!("secret-key-123")),
-                        ],
-                    ),
+                        ]),
                 )
         })
         .await;
@@ -2231,7 +2230,7 @@ async fn gateway_verifies_turnstile_token_before_auth_send_verification_code() {
                 AppState::new()
                     .expect("gateway should build")
                     .with_data_state_for_tests(
-                        crate::data::GatewayDataState::disabled()
+                        aether_gateway_data::GatewayDataState::disabled()
                             .with_system_config_values_for_tests(vec![
                                 ("smtp_host".to_string(), json!("smtp.example.com")),
                                 ("smtp_from_email".to_string(), json!("noreply@example.com")),

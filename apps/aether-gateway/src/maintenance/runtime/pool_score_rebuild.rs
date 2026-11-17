@@ -20,7 +20,7 @@ pub(crate) fn spawn_pool_score_rebuild_worker(
     let config = PoolScoreRebuildWorkerConfig::from_env();
     Some(crate::task_runtime::spawn_singleton_worker(
         state,
-        crate::task_runtime::TASK_KEY_POOL_SCORE_REBUILD,
+        aether_task_runtime::registry::TASK_KEY_POOL_SCORE_REBUILD,
         move |state| async move {
             if let Err(err) = perform_pool_score_rebuild_once_with_config(&state, config).await {
                 warn!(
@@ -84,7 +84,7 @@ mod tests {
     use aether_gateway_maintenance_core::pool_score_rebuild::PoolScoreRebuildRunSummary;
     use serde_json::json;
 
-    use crate::data::GatewayDataState;
+    use aether_gateway_data::GatewayDataState;
 
     struct NoWideKeyProviderCatalogReadRepository {
         inner: InMemoryProviderCatalogReadRepository,

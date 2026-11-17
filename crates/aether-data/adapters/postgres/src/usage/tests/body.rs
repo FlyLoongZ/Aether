@@ -1052,7 +1052,7 @@ fn file_backed_body_detection_uses_the_ledger_storage_marker() {
 /// the same storage order as `decode_usage_http_body_row`.
 #[test]
 fn body_side_columns_and_indexes_match_the_storage_order() {
-    use super::super::{usage_body_index, usage_body_side_column};
+    use super::super::usage_body_index;
 
     for (index, field, column) in [
         (0, UsageBodyField::RequestBody, "client_request"),
@@ -1061,6 +1061,8 @@ fn body_side_columns_and_indexes_match_the_storage_order() {
         (3, UsageBodyField::ResponseBody, "provider_response"),
     ] {
         assert_eq!(usage_body_index(field), index);
-        assert_eq!(usage_body_side_column(field), column);
+        // The query column is `UsageBodyField::file_stem` itself, not a second map
+        // of the four stems that could drift from the contracts.
+        assert_eq!(field.file_stem(), column);
     }
 }

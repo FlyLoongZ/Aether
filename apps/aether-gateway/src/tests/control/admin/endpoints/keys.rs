@@ -18,8 +18,8 @@ use super::super::super::{
     build_router_with_state, build_state_with_execution_runtime_override, sample_bound_auth_config,
     sample_bound_key, sample_endpoint, sample_provider, start_server, AppState,
 };
-use crate::data::GatewayDataState;
 use crate::tests::DEV_FERNET_KEY;
+use aether_gateway_data::GatewayDataState;
 
 fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
     chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")

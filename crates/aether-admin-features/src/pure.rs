@@ -1,34 +1,15 @@
 //! Pure helpers this family needs that have no host dependency.
 //!
-//! `decode_base64_body_with_limit` is copied from
-//! `apps/aether-gateway/src/execution_runtime/transport.rs`, which keeps its copy
-//! for the stream path. The length arithmetic is not copied:
-//! `aether_provider_transport::execution_pure::maximum_base64_len_for_decoded_limit`
-//! is its single source, so the copies cannot disagree about how much text fits a
-//! limit. Both copies should move next to that arithmetic in
-//! `aether-provider-transport`.
+//! `decode_base64_body_with_limit` keeps only the `Option` shape its callers match on; the
+//! bounds themselves come from [`aether_http::scoped_body_limit`], which owns the protocol.
 
-use base64::Engine as _;
-
-/// Decode a body carried in an execution result only after enforcing a decoded-size bound.
-/// Both representations are checked: the encoded check prevents an attacker-controlled
-/// allocation (a base64 decoder sizes its allocation from the *text* length), the decoded one
-/// covers padding; `None` is both failures, since the caller only asks "can this be read".
+/// Decode a bounded base64 body; the caller only asks "can this be read", so both failures are
+/// `None`.
 pub(crate) fn decode_base64_body_with_limit(
     body_base64: &str,
     decoded_limit: usize,
 ) -> Option<Vec<u8>> {
-    if body_base64.len()
-        > aether_provider_transport::execution_pure::maximum_base64_len_for_decoded_limit(
-            decoded_limit,
-        )
-    {
-        return None;
-    }
-    let bytes = base64::engine::general_purpose::STANDARD
-        .decode(body_base64)
-        .ok()?;
-    (bytes.len() <= decoded_limit).then_some(bytes)
+    aether_http::scoped_body_limit::decode_base64_body_with_limit(body_base64, decoded_limit).ok()
 }
 
 #[cfg(test)]

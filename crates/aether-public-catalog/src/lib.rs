@@ -22,9 +22,9 @@ pub mod system_modules;
 
 pub use self::host::CatalogHost;
 /// The "the handler already built the response" error.
-/// Re-exported rather than copied: the two crates sit on both sides of every
-/// `resolve_authenticated_local_user` call, and two `ApiError` types would not convert
-/// into each other.
+/// A re-export, not a second type: the whole tree has one `ApiError`,
+/// `aether_admin_api::ApiError`, and `aether_public_auth` re-exports that same type,
+/// so handlers on either side of a `resolve_authenticated_local_user` call share it.
 pub use aether_public_auth::ApiError;
 
 /// The request context the control plane hands a handler.

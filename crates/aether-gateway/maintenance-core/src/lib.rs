@@ -2,12 +2,10 @@
 //!
 //! Everything here only needs a [`GatewayDataState`]: retention sweeps, the
 //! aggregation targets every worker schedules against, the system-config knobs
-//! they read, and the cleanup-run history they write. The worker/lock/`AppState`
-//! half stayed in `apps/aether-gateway/src/maintenance`.
-//!
-//! The module split mirrors the previous in-app `maintenance/runtime/` layout so
-//! the code is recognisable, and the constants plus the free functions below
-//! mirror what used to sit in `maintenance/runtime.rs`.
+//! they read, and the cleanup-run history they write. The modules follow that need rather than
+//! the app's file layout: `apps/aether-gateway/src/maintenance/` still owns the workers, the
+//! task leases and everything else that needs `AppState`, and its `runtime.rs` is now module
+//! declarations plus re-exports that point back here.
 
 pub mod account_self_check;
 pub mod env;

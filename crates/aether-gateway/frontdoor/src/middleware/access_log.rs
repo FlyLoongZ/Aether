@@ -16,9 +16,12 @@ use aether_contracts::request_id::short_request_id;
 /// stamps and reads it keeps exposing it from a single path.
 pub use aether_contracts::headers::TRACE_ID_HEADER;
 
-pub const EXECUTION_PATH_HEADER: &str = "x-aether-execution-path";
-pub const CONTROL_ROUTE_CLASS_HEADER: &str = "x-aether-control-route-class";
-pub const CONTROL_REQUEST_ID_HEADER: &str = "x-aether-control-request-id";
+/// The three control-plane header names this middleware stamps and reads. They are
+/// protocol vocabulary owned by `aether-contracts`; re-exported so the middleware keeps
+/// exposing them from one path.
+pub use aether_contracts::headers::{
+    CONTROL_REQUEST_ID_HEADER, CONTROL_ROUTE_CLASS_HEADER, EXECUTION_PATH_HEADER,
+};
 
 #[derive(Debug, Clone, Copy)]
 pub struct RequestLogEmitted;

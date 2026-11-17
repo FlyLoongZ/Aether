@@ -23,8 +23,8 @@ use serde_json::json;
 use super::{
     submit_stream_report, submit_sync_report, GatewayStreamReportRequest, GatewaySyncReportRequest,
 };
-use crate::data::GatewayDataState;
 use crate::AppState;
+use aether_gateway_data::GatewayDataState;
 
 fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
     chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0)

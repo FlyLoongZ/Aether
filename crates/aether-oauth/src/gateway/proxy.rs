@@ -5,36 +5,13 @@
 //! `AdminAppState`); the two entry points now take [`OAuthProxyResolver`] so the
 //! decision logic lives in the crate while the lookup stays in the gateway.
 
+use aether_contracts::unavailable_proxy_snapshot;
 use aether_contracts::ProxySnapshot;
-use serde_json::{Map, Value};
+use serde_json::Value;
 
 use crate::network::{NetworkRequirement, OAuthNetworkContext, OAuthNetworkPolicy, OAuthTimeouts};
 
 use super::ports::OAuthProxyResolver;
-
-const PROXY_UNAVAILABLE_REASON_EXTRA_KEY: &str = "aether_proxy_unavailable_reason";
-
-/// A snapshot that reports why no usable proxy could be resolved.
-///
-/// The `reason` string is part of the diagnostic contract downstream (admin UI,
-/// logs), so the extra key is repeated here verbatim from the gateway's
-/// `state::proxy::unavailable_proxy_snapshot`. Keeping one copy would mean the
-/// gateway depending on the crate for a pure constructor — that dedup belongs in
-/// the caller, not here.
-pub fn unavailable_proxy_snapshot(reason: &str) -> ProxySnapshot {
-    let extra = Map::from_iter([(
-        PROXY_UNAVAILABLE_REASON_EXTRA_KEY.to_string(),
-        Value::String(reason.to_string()),
-    )]);
-    ProxySnapshot {
-        enabled: Some(true),
-        mode: Some("unavailable".to_string()),
-        node_id: None,
-        label: None,
-        url: None,
-        extra: Some(Value::Object(extra)),
-    }
-}
 
 /// Network context for an identity OAuth login/bind request.
 ///

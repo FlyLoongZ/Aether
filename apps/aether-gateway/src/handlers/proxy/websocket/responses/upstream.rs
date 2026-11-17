@@ -16,7 +16,7 @@ use super::state::{
 use super::turn::UpstreamRequestState;
 use super::turn_state::ResponsesTurnState;
 use crate::ai_serving::{AiExecutionDecision, ResponsesWebSocketBodyNormalization};
-use crate::handlers::proxy::websocket::transport::{
+use aether_gateway_upstream_transport::websocket_transport::{
     close_upstream_socket, connect_upstream_websocket, feed_upstream_message,
     flush_upstream_messages, WebSocketWriteError,
 };
@@ -313,7 +313,7 @@ mod tests {
         ResponsesWebSocketUpstreamBindError, DEFAULT_UPSTREAM_HANDSHAKE_DEADLINE_MS,
     };
     use crate::handlers::proxy::websocket::responses::turn::UpstreamRequestState;
-    use crate::handlers::proxy::websocket::transport::WebSocketWriteError;
+    use aether_gateway_upstream_transport::websocket_transport::WebSocketWriteError;
 
     struct ReadySendThatRequestsSupervisorCancellation {
         cancellation_requested: Arc<AtomicBool>,

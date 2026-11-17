@@ -12,13 +12,13 @@ use super::super::adapter::{
 };
 use crate::ai_serving::AiExecutionDecision;
 use crate::clock::current_unix_secs;
-use crate::handlers::proxy::websocket::transport::UpstreamWebSocketErrorCodes;
 use crate::orchestration::{
     codex_account_id_from_headers, codex_model_quota_exhaustion_reset_at,
     codex_quota_exhaustion_reset_at, sync_codex_websocket_quota_metadata,
     ResponsesWebSocketAdapter,
 };
 use crate::AppState;
+use aether_gateway_upstream_transport::websocket_transport::UpstreamWebSocketErrorCodes;
 
 const CODEX_WEBSOCKET_LOG_TARGET: &str = "aether_gateway::handlers::proxy::codex_ws";
 const CODEX_WEBSOCKET_RATE_LIMITS_REPORT_CONTEXT_FIELD: &str = "codex_websocket_rate_limits";

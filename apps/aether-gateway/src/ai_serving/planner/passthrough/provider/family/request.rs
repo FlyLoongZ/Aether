@@ -10,20 +10,20 @@ use crate::ai_serving::planner::common::{
 use crate::ai_serving::planner::redaction::{
     request_identity_response_encoding_when_redacted, resolve_provider_chat_pii_redaction,
 };
-use crate::ai_serving::transport::antigravity::{
+use crate::ai_serving::{
+    CandidateFailureDiagnostic, GatewayProviderTransportSnapshot, CODEX_RESPONSES_LITE_HEADER,
+};
+use crate::{AppState, GatewayError};
+use aether_provider_transport::antigravity::{
     build_antigravity_safe_v1internal_request, build_antigravity_static_identity_headers,
     classify_local_antigravity_request_support, AntigravityEnvelopeRequestType,
     AntigravityRequestAuthUnsupportedReason, AntigravityRequestEnvelopeSupport,
     AntigravityRequestSideSupport, AntigravityRequestSideUnsupportedReason,
 };
-use crate::ai_serving::transport::{
+use aether_provider_transport::{
     build_same_format_provider_headers, SameFormatProviderCompatibilityEdit,
     SameFormatProviderCompatibilityEditAction, SameFormatProviderHeadersInput,
 };
-use crate::ai_serving::{
-    CandidateFailureDiagnostic, GatewayProviderTransportSnapshot, CODEX_RESPONSES_LITE_HEADER,
-};
-use crate::{AppState, GatewayError};
 
 mod prepare;
 
@@ -268,7 +268,7 @@ pub(crate) async fn resolve_local_same_format_provider_candidate_payload_parts(
 
     // Same-format requests skip `apply_transport_request_body_semantics`, so the opt-in
     // Claude Code body mimicry has to be applied here as well.
-    if crate::ai_serving::transport::claude_code::apply_claude_code_body_mimicry_for_transport(
+    if aether_provider_transport::claude_code::apply_claude_code_body_mimicry_for_transport(
         &mut base_provider_request_body,
         &transport,
         prepared.provider_api_format.as_str(),
@@ -357,7 +357,7 @@ pub(crate) async fn resolve_local_same_format_provider_candidate_payload_parts(
     } else {
         base_provider_request_body
     };
-    if crate::ai_serving::transport::enforce_same_format_provider_api_operation_body_policy(
+    if aether_provider_transport::enforce_same_format_provider_api_operation_body_policy(
         &mut provider_request_body,
         spec.operation,
     ) {
@@ -368,7 +368,7 @@ pub(crate) async fn resolve_local_same_format_provider_candidate_payload_parts(
         });
     }
 
-    let transport_profile = crate::ai_serving::transport::resolve_transport_profile(&transport);
+    let transport_profile = aether_provider_transport::resolve_transport_profile(&transport);
     let upstream_url = super::super::request::build_same_format_upstream_url(
         parts,
         &transport,
@@ -464,7 +464,7 @@ pub(crate) async fn resolve_local_same_format_provider_candidate_payload_parts(
             .retain(|name, _| !name.eq_ignore_ascii_case(CODEX_RESPONSES_LITE_HEADER));
         provider_request_headers.insert("accept".to_string(), "application/json".to_string());
     }
-    crate::ai_serving::transport::xai::insert_cli_identity_headers_if_needed(
+    aether_provider_transport::xai::insert_cli_identity_headers_if_needed(
         transport.as_ref(),
         prepared.provider_api_format.as_str(),
         &mut provider_request_headers,
@@ -498,7 +498,7 @@ fn same_format_provider_operation_skip_reason(
     provider_api_format: &str,
     operation: Option<crate::ai_serving::ApiOperation>,
 ) -> Option<&'static str> {
-    (!crate::ai_serving::transport::transport_supports_api_operation(
+    (!aether_provider_transport::transport_supports_api_operation(
         transport,
         provider_api_format,
         operation,
@@ -510,7 +510,7 @@ fn same_format_provider_operation_skip_reason(
 mod tests {
     use super::same_format_provider_operation_skip_reason;
     use crate::ai_serving::{ApiOperation, GatewayProviderTransportSnapshot};
-    use crate::provider_transport::snapshot::{
+    use aether_provider_transport::snapshot::{
         GatewayProviderTransportEndpoint, GatewayProviderTransportKey,
         GatewayProviderTransportProvider,
     };

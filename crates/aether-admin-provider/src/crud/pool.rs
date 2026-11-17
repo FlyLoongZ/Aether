@@ -10,6 +10,7 @@ use crate::host::ProviderHost;
 use crate::shared::paths::{
     admin_provider_clear_pool_cooldown_parts, admin_provider_reset_pool_cost_parts,
 };
+use crate::shared::support::build_admin_provider_not_found_response;
 use aether_admin_api::AdminAppState;
 use aether_admin_api::AdminRequestContext;
 use aether_contracts::ContractError;
@@ -26,14 +27,6 @@ enum AdminProviderPoolKeyLookup {
     ProviderMissing,
     KeyMissing,
     KeyName(String),
-}
-
-fn build_admin_provider_not_found_response(detail: impl Into<String>) -> Response<Body> {
-    (
-        http::StatusCode::NOT_FOUND,
-        Json(json!({ "detail": detail.into() })),
-    )
-        .into_response()
 }
 
 /// Resolve a key id to its display name, distinguishing "no such provider" from

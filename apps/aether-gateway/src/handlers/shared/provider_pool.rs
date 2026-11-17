@@ -1,17 +1,17 @@
-pub(crate) use super::super::admin::provider::pool::config::{
+pub(crate) use aether_admin_provider::pool::config::{
     admin_provider_pool_cache_affinity_enabled, admin_provider_pool_config_from_config_value,
 };
 #[cfg(test)]
-pub(crate) use super::super::admin::provider::pool::runtime::read_admin_provider_pool_runtime_state;
-pub(crate) use super::super::admin::provider::pool::runtime::{
+pub(crate) use aether_admin_provider::pool::runtime::read_admin_provider_pool_runtime_state;
+pub(crate) use aether_admin_provider::pool::runtime::{
     read_admin_provider_pool_key_cooldown_reason, read_provider_pool_scheduling_runtime_state,
     read_provider_pool_sticky_bound_key_id, release_admin_provider_pool_key_lease,
 };
 #[cfg(test)]
-pub(crate) use super::super::admin::provider::pool::runtime::{
+pub(crate) use aether_admin_provider::pool::runtime::{
     record_admin_provider_pool_error, record_admin_provider_pool_success,
 };
-pub(crate) use super::super::admin::provider::shared::support::{
+pub(crate) use aether_admin_provider::shared::support::{
     admin_provider_pool_quota_probe_active_members_key, AdminProviderPoolConfig,
     AdminProviderPoolRuntimeState, AdminProviderPoolSchedulingPreset,
 };

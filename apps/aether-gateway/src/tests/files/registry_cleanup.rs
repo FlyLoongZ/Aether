@@ -43,7 +43,7 @@ async fn gateway_background_gemini_file_mapping_cleanup_deletes_expired_entries_
     let gateway_state = AppState::new()
     .expect("gateway state should build")
     .with_data_state_for_tests(
-        crate::data::GatewayDataState::with_request_candidate_and_gemini_file_mapping_repository_for_tests(
+        aether_gateway_data::GatewayDataState::with_request_candidate_and_gemini_file_mapping_repository_for_tests(
             request_candidate_repository,
             Arc::clone(&gemini_file_mapping_repository),
         ),

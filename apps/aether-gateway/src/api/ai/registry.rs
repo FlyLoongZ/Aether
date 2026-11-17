@@ -9,12 +9,12 @@ use axum::Router;
 
 use super::{aliyun, claude, doubao, gemini, jina, openai};
 use crate::api::response::build_local_http_error_response_with_request_path;
-use crate::headers::extract_or_generate_trace_id;
 use crate::{
     handlers::proxy::{live_websocket, proxy_request, realtime_websocket, responses_websocket},
     state::AppState,
     GatewayError,
 };
+use aether_http::request_headers::extract_or_generate_trace_id;
 
 // Router registration patterns live here so AI public ingress has a single mount registry.
 // They intentionally stay separate from manifest-facing route inventories in constants.rs,
@@ -120,7 +120,8 @@ fn realtime_query_is_codex_live(query: Option<&str>, headers: &HeaderMap) -> boo
     // present.
     let has_model = url::form_urlencoded::parse(query.unwrap_or_default().as_bytes())
         .any(|(key, value)| key.eq_ignore_ascii_case("model") && !value.trim().is_empty());
-    let Some(originator) = crate::headers::header_value_str(headers, "originator") else {
+    let Some(originator) = aether_http::request_headers::header_value_str(headers, "originator")
+    else {
         return false;
     };
     has_model

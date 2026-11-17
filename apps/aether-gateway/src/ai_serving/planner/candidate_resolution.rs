@@ -13,11 +13,13 @@ use tracing::warn;
 use aether_scheduler_core::{ClientSessionAffinity, SchedulerMinimalCandidateSelectionCandidate};
 
 use crate::ai_serving::{
-    candidate_common_transport_skip_reason, candidate_transport_pair_skip_reason,
     GatewayAuthApiKeySnapshot, GatewayProviderTransportSnapshot, PlannerAppState,
 };
 use crate::orchestration::LocalExecutionCandidateMetadata;
-use crate::stage_metrics::observe_gateway_stage_ms;
+use aether_provider_transport::{
+    candidate_common_transport_skip_reason, candidate_transport_pair_skip_reason,
+};
+use aether_runtime_state::stage_metrics::observe_gateway_stage_ms;
 
 use super::candidate_ranking::{
     rank_eligible_local_execution_candidates, scheduler_ordering_config_for_routing_policy,

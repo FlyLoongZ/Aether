@@ -10,6 +10,7 @@
 
 use aether_admin_billing::host::data_layer_error;
 use aether_contracts::ContractError;
+use aether_data_contracts::repository::auth_modules::oauth_module_config_is_valid;
 use aether_public_auth::{build_auth_error_response, ApiError};
 use aether_system_config::{
     ldap_module_config_is_valid, module_available_from_env, system_config_bool,
@@ -81,22 +82,6 @@ where
         );
     }
     Ok(serde_json::Value::Object(payload))
-}
-
-pub fn oauth_module_config_is_valid(
-    providers: &[aether_data_contracts::repository::auth_modules::StoredOAuthProviderModuleConfig],
-) -> bool {
-    !providers.is_empty()
-        && providers.iter().all(|provider| {
-            !provider.client_id.trim().is_empty()
-                && provider
-                    .client_secret_encrypted
-                    .as_deref()
-                    .map(str::trim)
-                    .filter(|value| !value.is_empty())
-                    .is_some()
-                && !provider.redirect_uri.trim().is_empty()
-        })
 }
 
 pub async fn build_public_auth_modules_status_payload<H>(

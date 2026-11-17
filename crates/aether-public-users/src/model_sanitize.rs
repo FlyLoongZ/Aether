@@ -3,9 +3,9 @@
 //! A model's `config` is narrowed to the fields a user may see, its tiered pricing
 //! to non-negative finite numbers, and its capabilities to the string array.
 //!
-//! The app's copy in `handlers/public/catalog_helpers.rs` stays: its other builders
-//! still read it and a handler crate cannot depend on the binary. This is the copy
-//! `users_me_catalog`'s `?hide_mapping_config=` branch calls.
+//! The only other reader is `aether-public-catalog`'s `catalog_helpers` test module, which
+//! imports these three projections from here; the app has no copy left. This is what
+//! `build_users_me_available_model_payload`'s `hide_mapping_config` branch calls.
 
 pub fn sanitize_public_model_config_for_user(
     config: Option<serde_json::Value>,

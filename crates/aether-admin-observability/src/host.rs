@@ -241,10 +241,13 @@ pub trait ObservabilityHost: AdminHostCore {
     fn remove_admin_monitoring_redis_keys_for_tests(&self, raw_keys: &[String]) -> usize;
 }
 
-/// A data-layer failure, in the contract's vocabulary: `ContractError::Internal` with the data
-/// layer's own text. Inventing a `From<DataLayerError>` that re-classifies `InvalidInput` as a
-/// `400` would change the status an invalid data query returns, a product decision.
-
+/// A data-layer failure, in the contract's vocabulary.
+///
+/// This is the named alias over the blanket `From<DataLayerError> for ContractError` that
+/// `aether-data-contracts` already provides (`crates/aether-data/contracts/src/error.rs`). That
+/// conversion is deliberately non-classifying — every variant becomes `ContractError::Internal`
+/// with the layer's own text — so an `InvalidInput` stays a `500`, which is what the app always
+/// answered. Kept under this name because the call sites spell it `.map_err(data_layer_error)`.
 pub fn data_layer_error(err: aether_data_contracts::DataLayerError) -> ContractError {
-    ContractError::Internal(err.to_string())
+    err.into()
 }

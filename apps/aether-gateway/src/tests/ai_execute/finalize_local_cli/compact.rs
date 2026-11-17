@@ -3,7 +3,6 @@ use super::{
     run_finalize_local_cli_test, start_server, to_bytes, Arc, Body, Json, Mutex, Request, Router,
     StatusCode, TRACE_ID_HEADER,
 };
-use crate::data::GatewayDataState;
 use crate::tests::hash_api_key;
 use crate::tests::DEV_FERNET_KEY;
 use aether_ai_formats::openai_responses_message_item_id;
@@ -20,6 +19,7 @@ use aether_data_memory::candidate_selection::InMemoryMinimalCandidateSelectionRe
 use aether_data_memory::candidates::InMemoryRequestCandidateRepository;
 use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
 use aether_data_memory::usage::InMemoryUsageReadRepository;
+use aether_gateway_data::GatewayDataState;
 
 #[test]
 fn gateway_executes_openai_responses_compact_openai_family_upstream_stream_via_local_finalize_response(

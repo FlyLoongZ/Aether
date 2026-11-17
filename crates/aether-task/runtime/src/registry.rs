@@ -1,4 +1,5 @@
-//! Every task this service registers: its key, its kind, and its retry policy.
+//! Every task this service registers: its key, its kind, its retry policy, and the
+//! state snapshot one of them mirrors.
 //!
 //! The keys are the contract between an admin API, a worker, and the run rows
 //! in storage — they are stored as text in `background_tasks`, so renaming one
@@ -315,6 +316,91 @@ pub const fn background_task_kind(kind: TaskKind) -> BackgroundTaskKind {
         TaskKind::Daemon => BackgroundTaskKind::Daemon,
         TaskKind::OnDemand => BackgroundTaskKind::OnDemand,
         TaskKind::FireAndForget => BackgroundTaskKind::FireAndForget,
+    }
+}
+
+/// 一个 provider 删除任务（`TASK_KEY_PROVIDER_DELETE`）的状态镜像：后台运行器、
+/// 管理端读取路径与宿主进程读写的是同一份字段。
+///
+/// 字段名同时是 `background_tasks` 运行记录 `result_json` 的键名，且管理端按 `status`
+/// 的字面值决定是否写终态审计；两处都不经过枚举解析，所以字段与 `status` 的字符串
+/// 值都必须逐字保留，改名即等于让已存任务读不出来。
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct ProviderDeleteTaskState {
+    pub task_id: String,
+    pub provider_id: String,
+    pub status: String,
+    pub stage: String,
+    pub total_keys: usize,
+    pub deleted_keys: usize,
+    pub total_endpoints: usize,
+    pub deleted_endpoints: usize,
+    pub message: String,
+}
+
+impl ProviderDeleteTaskState {
+    /// 只有已排队与执行中属于进行中，其余状态一律按终态处理。
+    pub fn is_active(&self) -> bool {
+        matches!(self.status.as_str(), "pending" | "running")
+    }
+}
+
+#[cfg(test)]
+mod provider_delete_task_state_tests {
+    use super::ProviderDeleteTaskState;
+
+    fn task_with_status(status: &str) -> ProviderDeleteTaskState {
+        ProviderDeleteTaskState {
+            task_id: "task-1".to_string(),
+            provider_id: "provider-1".to_string(),
+            status: status.to_string(),
+            stage: "deleting".to_string(),
+            total_keys: 3,
+            deleted_keys: 1,
+            total_endpoints: 2,
+            deleted_endpoints: 1,
+            message: "deleting keys".to_string(),
+        }
+    }
+
+    #[test]
+    fn only_queued_and_running_statuses_are_active() {
+        for status in ["pending", "running"] {
+            assert!(
+                task_with_status(status).is_active(),
+                "{status} must be active"
+            );
+        }
+        for status in ["completed", "failed"] {
+            assert!(
+                !task_with_status(status).is_active(),
+                "{status} must be terminal"
+            );
+        }
+    }
+
+    #[test]
+    fn serde_round_trip_keeps_every_field() {
+        let original = task_with_status("running");
+        let value = serde_json::to_value(&original).expect("task state should serialize");
+        assert_eq!(
+            value,
+            serde_json::json!({
+                "task_id": "task-1",
+                "provider_id": "provider-1",
+                "status": "running",
+                "stage": "deleting",
+                "total_keys": 3,
+                "deleted_keys": 1,
+                "total_endpoints": 2,
+                "deleted_endpoints": 1,
+                "message": "deleting keys",
+            }),
+            "every field must keep its name on the wire"
+        );
+        let decoded: ProviderDeleteTaskState =
+            serde_json::from_value(value).expect("task state should deserialize");
+        assert_eq!(decoded, original);
     }
 }
 

@@ -215,7 +215,7 @@ async fn admin_monitoring_resilience_status_returns_local_payload() {
     let state = AppState::new()
         .expect("state should build")
         .with_data_state_for_tests(
-            crate::data::GatewayDataState::with_provider_catalog_and_usage_reader_for_tests(
+            aether_gateway_data::GatewayDataState::with_provider_catalog_and_usage_reader_for_tests(
                 provider_catalog,
                 usage_repository,
             ),
@@ -284,7 +284,7 @@ async fn admin_monitoring_resilience_status_limits_recent_error_rows() {
     let state = AppState::new()
         .expect("state should build")
         .with_data_state_for_tests(
-            crate::data::GatewayDataState::with_provider_catalog_and_usage_reader_for_tests(
+            aether_gateway_data::GatewayDataState::with_provider_catalog_and_usage_reader_for_tests(
                 provider_catalog,
                 usage_repository,
             ),
@@ -321,7 +321,7 @@ async fn admin_monitoring_cache_stats_count_runtime_scheduler_affinities() {
         .expect("scheduler affinity cache key should build");
     state.remember_scheduler_affinity_target(
         &affinity_cache_key,
-        crate::cache::SchedulerAffinityTarget {
+        aether_gateway_cache::SchedulerAffinityTarget {
             provider_id: "provider-1".to_string(),
             endpoint_id: "endpoint-1".to_string(),
             key_id: "provider-key-1".to_string(),
@@ -387,7 +387,7 @@ async fn admin_monitoring_cache_stats_returns_local_payload() {
     let state = AppState::new()
         .expect("state should build")
         .with_data_state_for_tests(
-            crate::data::GatewayDataState::with_usage_reader_for_tests(usage_repository)
+            aether_gateway_data::GatewayDataState::with_usage_reader_for_tests(usage_repository)
                 .with_system_config_values_for_tests([
                     ("scheduling_mode".to_string(), json!("cache_affinity")),
                     ("provider_priority_mode".to_string(), json!("provider")),

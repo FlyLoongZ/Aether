@@ -13,9 +13,9 @@ use crate::ai_serving::{
 };
 #[cfg(test)]
 pub(crate) use crate::control::GatewayControlDecision;
-use crate::headers::request_origin_from_headers_and_remote_addr;
-use crate::privacy::RedactionSessionSlot;
 use crate::{AppState, GatewayError};
+use aether_http::request_headers::request_origin_from_headers_and_remote_addr;
+use aether_privacy::RedactionSessionSlot;
 
 pub(super) struct PlannedRealtimeCandidate {
     pub(super) execution: AiExecutionDecision,

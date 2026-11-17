@@ -6,13 +6,13 @@
 //! as text.
 //!
 //! `with_upstream_response_body_limit` comes from `aether_provider_transport::execution_pure`,
-//! the leaf crate that owns the plan arithmetic. The two decoders below are copies: the gateway
-//! owns the originals plus their error classification type, and only the `Ok` arm is ever read
-//! here, so they belong back in `aether-provider-transport` next to the limit arithmetic.
+//! the leaf crate that owns the plan arithmetic. The two decoders are not defined here either:
+//! `aether_http::decode_response_body_bytes_with_limit` and
+//! `aether_http::scoped_body_limit::decode_base64_body_with_limit` own them, and both are read
+//! for their `Ok` arm only.
 
 use std::borrow::Cow;
 use std::collections::BTreeMap;
-use std::io::Read;
 
 use aether_admin_api::AdminAppState;
 use aether_contracts::{
@@ -260,7 +260,7 @@ fn admin_provider_ops_execution_body_bytes(
     let bytes = body.body_bytes_b64.as_deref().and_then(|value| {
         decode_base64_body_with_limit(value, ADMIN_PROVIDER_OPS_RESPONSE_BODY_LIMIT_BYTES)
     })?;
-    decode_response_body_bytes_with_limit(
+    aether_http::decode_response_body_bytes_with_limit(
         headers,
         &bytes,
         ADMIN_PROVIDER_OPS_RESPONSE_BODY_LIMIT_BYTES,
@@ -295,69 +295,9 @@ pub(super) fn admin_provider_ops_verify_execution_error_message(error: &str) -> 
     "验证失败".to_string()
 }
 
-/// Decode a `body_base64` field, refusing anything over `decoded_limit`.
-///
-/// Copied from `execution_runtime::transport`, whose error type names a classification this
-/// crate would have to depend on the execution runtime to spell; only `Ok` is ever read.
+/// Decode a `body_base64` field, refusing anything over `decoded_limit`; only `Ok` is read.
 fn decode_base64_body_with_limit(body_base64: &str, decoded_limit: usize) -> Option<Vec<u8>> {
-    use base64::Engine as _;
-
-    if body_base64.len()
-        > aether_provider_transport::execution_pure::maximum_base64_len_for_decoded_limit(
-            decoded_limit,
-        )
-    {
-        return None;
-    }
-    let bytes = base64::engine::general_purpose::STANDARD
-        .decode(body_base64)
-        .ok()?;
-    (bytes.len() <= decoded_limit).then_some(bytes)
-}
-
-/// Undo one `content-encoding` layer, refusing a body that expands past `limit_bytes`.
-///
-/// Copied from `execution_runtime::transport`; the size guard is the point, because the decoder
-/// is fed from an upstream-chosen stream. A body that will not inflate is no body.
-fn decode_response_body_bytes_with_limit<'a>(
-    headers: &BTreeMap<String, String>,
-    body_bytes: &'a [u8],
-    limit_bytes: usize,
-) -> Result<Cow<'a, [u8]>, ()> {
-    let encoding = headers
-        .get("content-encoding")
-        .map(String::as_str)
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .map(|value| value.to_ascii_lowercase());
-    match encoding.as_deref() {
-        Some("gzip") => {
-            let mut decoder = flate2::read::GzDecoder::new(body_bytes);
-            read_decoder_with_limit(&mut decoder, limit_bytes).map(Cow::Owned)
-        }
-        Some("deflate") => {
-            let mut decoder = flate2::read::DeflateDecoder::new(body_bytes);
-            read_decoder_with_limit(&mut decoder, limit_bytes).map(Cow::Owned)
-        }
-        Some("br") => {
-            let mut decoder = brotli::Decompressor::new(body_bytes, 4_096);
-            read_decoder_with_limit(&mut decoder, limit_bytes).map(Cow::Owned)
-        }
-        _ => Ok(Cow::Borrowed(body_bytes)),
-    }
-}
-
-fn read_decoder_with_limit(decoder: &mut impl Read, limit_bytes: usize) -> Result<Vec<u8>, ()> {
-    let read_limit = u64::try_from(limit_bytes)
-        .unwrap_or(u64::MAX)
-        .saturating_add(1);
-    let mut limited = decoder.take(read_limit);
-    let mut out = Vec::new();
-    limited.read_to_end(&mut out).map_err(|_| ())?;
-    if out.len() > limit_bytes {
-        return Err(());
-    }
-    Ok(out)
+    aether_http::scoped_body_limit::decode_base64_body_with_limit(body_base64, decoded_limit).ok()
 }
 
 #[cfg(test)]

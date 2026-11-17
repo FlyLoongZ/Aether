@@ -114,7 +114,7 @@ async fn gateway_exposes_request_id_header_for_local_execution_response_impl() {
     let gateway_state = AppState::new()
         .expect("gateway state should build")
         .with_data_state_for_tests(
-            crate::data::GatewayDataState::with_auth_candidate_selection_provider_catalog_request_candidates_and_usage_for_tests(
+            aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_request_candidates_and_usage_for_tests(
                 auth_repository,
                 candidate_selection_repository,
                 provider_catalog,

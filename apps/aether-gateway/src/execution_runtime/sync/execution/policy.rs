@@ -2,11 +2,11 @@ use aether_contracts::ResponseBody;
 use serde_json::Value;
 use std::collections::BTreeMap;
 
-use crate::execution_runtime::transport::{
+use crate::GatewayError;
+use aether_gateway_upstream_transport::transport::{
     decode_base64_body_with_limit,
     serialize_json_body_with_limit as serialize_transport_json_body_with_limit,
 };
-use crate::GatewayError;
 
 type DecodedBody = (Vec<u8>, Option<serde_json::Value>, Option<String>);
 

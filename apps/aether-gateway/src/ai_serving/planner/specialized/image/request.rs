@@ -9,23 +9,24 @@ use crate::ai_serving::planner::candidate_preparation::{
 };
 use crate::ai_serving::planner::spec_metadata::local_openai_image_spec_metadata;
 use crate::ai_serving::pure::normalize_openai_image_request_with_options;
-use crate::ai_serving::transport::antigravity::is_antigravity_provider_transport;
-use crate::ai_serving::transport::{
-    build_openai_image_headers, build_openai_image_upstream_url,
-    build_standard_provider_request_headers, openai_image_transport_unsupported_reason,
-    resolve_openai_image_auth, ProviderOpenAiImageHeadersInput,
-    StandardProviderRequestHeadersInput,
-};
 use crate::ai_serving::{
     apply_codex_openai_special_headers, apply_xai_upstream_payload_edits,
     build_codex_openai_image_api_provider_request_body,
     build_gemini_image_request_body_from_openai_image_request,
     build_openai_image_api_provider_request_body, default_model_for_openai_image_operation,
-    normalize_openai_image_request, request_conversion_direct_auth, CandidateFailureDiagnostic,
-    GatewayProviderTransportSnapshot, PlannerAppState, RequestConversionKind,
+    normalize_openai_image_request, CandidateFailureDiagnostic, GatewayProviderTransportSnapshot,
+    PlannerAppState, RequestConversionKind,
 };
 use crate::image_capabilities::openai_image_normalize_options_for_provider;
 use crate::AppState;
+use aether_provider_transport::antigravity::is_antigravity_provider_transport;
+use aether_provider_transport::request_conversion_direct_auth;
+use aether_provider_transport::{
+    build_openai_image_headers, build_openai_image_upstream_url,
+    build_standard_provider_request_headers, openai_image_transport_unsupported_reason,
+    resolve_openai_image_auth, ProviderOpenAiImageHeadersInput,
+    StandardProviderRequestHeadersInput,
+};
 
 use super::support::{
     mark_skipped_local_openai_image_candidate,
@@ -160,7 +161,7 @@ pub(super) async fn resolve_local_openai_image_candidate_payload_parts(
         .provider_type
         .trim()
         .eq_ignore_ascii_case("codex");
-    let transport_profile = crate::ai_serving::transport::resolve_transport_profile(transport);
+    let transport_profile = aether_provider_transport::resolve_transport_profile(transport);
     let upstream_url =
         build_openai_image_upstream_url(transport, Some(parts.uri.path()), parts.uri.query());
     let upstream_is_stream =
@@ -389,7 +390,7 @@ async fn resolve_local_openai_image_to_gemini_candidate_payload_parts(
         return None;
     };
     converted.body_json =
-        match crate::ai_serving::transport::apply_standard_provider_request_body_rules_with_request_headers(
+        match aether_provider_transport::apply_standard_provider_request_body_rules_with_request_headers(
             converted.body_json,
             transport.endpoint.body_rules.as_ref(),
             body_json,

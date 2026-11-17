@@ -3,7 +3,6 @@ use super::{
     run_finalize_local_cli_test, start_server, to_bytes, Arc, Body, Json, Mutex, Request, Router,
     StatusCode, TRACE_ID_HEADER,
 };
-use crate::data::GatewayDataState;
 use crate::tests::hash_api_key;
 use crate::tests::DEV_FERNET_KEY;
 use aether_ai_formats::openai_responses_message_item_id;
@@ -21,6 +20,7 @@ use aether_data_memory::candidate_selection::InMemoryMinimalCandidateSelectionRe
 use aether_data_memory::candidates::InMemoryRequestCandidateRepository;
 use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
 use aether_data_memory::usage::InMemoryUsageReadRepository;
+use aether_gateway_data::GatewayDataState;
 
 #[test]
 fn gateway_executes_openai_responses_cross_format_upstream_stream_via_local_finalize_response() {
@@ -1142,9 +1142,9 @@ async fn gateway_executes_openai_responses_antigravity_cross_format_upstream_str
     let (refresh_url, refresh_handle) = start_server(refresh).await;
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let oauth_refresh =
-        crate::provider_transport::LocalOAuthRefreshCoordinator::with_adapters_for_tests(vec![
+        aether_provider_transport::LocalOAuthRefreshCoordinator::with_adapters_for_tests(vec![
             Arc::new(
-                crate::provider_transport::oauth_refresh::GenericOAuthRefreshAdapter::default()
+                aether_provider_transport::oauth_refresh::GenericOAuthRefreshAdapter::default()
                     .with_token_url_for_tests("antigravity", format!("{refresh_url}/oauth/token"))
                     .with_oauth_credentials_for_tests(
                         "antigravity",

@@ -42,9 +42,7 @@ use super::super::{
     build_router_with_state, build_state_with_execution_runtime_override, start_server, AppState,
 };
 use crate::ai_serving::{provider_key_pool_score_id, provider_key_pool_score_scope};
-use crate::backup::executor::{encrypt_backup_bytes, BackupDecryptionKey, BackupRestoreLimits};
-use crate::backup::{apply_restored_backup, BackupRestoreScope};
-use crate::data::GatewayDataState;
+use crate::backup::apply_restored_backup;
 use crate::handlers::shared::{
     decrypt_or_migrate_identity_oauth_provider_client_secret,
     decrypt_or_migrate_ldap_bind_password, open_auth_api_key_secret,
@@ -53,6 +51,11 @@ use crate::handlers::shared::{
 use crate::restore_backup_json;
 use crate::tests::DEV_FERNET_KEY;
 use aether_ai_planner::pool_scores::build_provider_key_pool_score_upsert;
+use aether_gateway_backup::executor::{
+    encrypt_backup_bytes, BackupDecryptionKey, BackupRestoreLimits,
+};
+use aether_gateway_backup::BackupRestoreScope;
+use aether_gateway_data::GatewayDataState;
 
 fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
     chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
@@ -373,9 +376,9 @@ fn sample_import_admin_user(user_id: &str) -> StoredUserAuthRecord {
 fn sample_import_user_session(
     user_id: &str,
     session_id: &str,
-) -> crate::data::state::StoredUserSessionRecord {
+) -> aether_gateway_data::state::StoredUserSessionRecord {
     let now = chrono::Utc::now();
-    crate::data::state::StoredUserSessionRecord::new(
+    aether_gateway_data::state::StoredUserSessionRecord::new(
         session_id.to_string(),
         user_id.to_string(),
         format!("device-{session_id}"),
@@ -3454,9 +3457,9 @@ async fn gateway_overwrites_oauth_provider_key_credentials_from_admin_system_imp
 
     let (refresh_url, refresh_handle) = start_server(refresh_server).await;
     let oauth_refresh =
-        crate::provider_transport::LocalOAuthRefreshCoordinator::with_adapters_for_tests(vec![
+        aether_provider_transport::LocalOAuthRefreshCoordinator::with_adapters_for_tests(vec![
             Arc::new(
-                crate::provider_transport::oauth_refresh::GenericOAuthRefreshAdapter::default()
+                aether_provider_transport::oauth_refresh::GenericOAuthRefreshAdapter::default()
                     .with_token_url_for_tests("codex", format!("{refresh_url}/oauth/token")),
             ),
         ]);

@@ -46,12 +46,11 @@ pub(crate) use aether_ai_formats::api::{
     sanitize_request_path_and_query, stream_body_contains_error_event, AiSurfaceFinalizeError,
     AiSurfaceStreamRewriter, CodexResponsesModelCapabilities, ExecutionRuntimeAuthContext,
     LocalCoreSyncErrorKind, LocalGeminiFilesSpec, LocalOpenAiImageSpec, LocalOpenAiResponsesSpec,
-    LocalSameFormatProviderSpec, LocalStandardSpec, LocalSyncReportParts,
-    OpenAiImageNormalizeOptions, OpenAiImageOperation, OpenAiProviderRequestFinalization,
-    OpenAiResponsesReasoningReplayPolicy, ProviderPrivateStreamNormalizer, RequestConversionKind,
-    StandardSyncFinalizeNormalizedProduct, CODEX_LIVE_STREAM_PLAN_KIND,
-    GEMINI_FILES_DELETE_PLAN_KIND, GEMINI_FILES_DOWNLOAD_PLAN_KIND, GEMINI_FILES_GET_PLAN_KIND,
-    GEMINI_FILES_UPLOAD_PLAN_KIND, OPENAI_MEMORIES_SYNC_PLAN_KIND,
+    LocalSameFormatProviderSpec, LocalStandardSpec, LocalSyncReportParts, OpenAiImageOperation,
+    OpenAiProviderRequestFinalization, OpenAiResponsesReasoningReplayPolicy,
+    ProviderPrivateStreamNormalizer, RequestConversionKind, StandardSyncFinalizeNormalizedProduct,
+    CODEX_LIVE_STREAM_PLAN_KIND, GEMINI_FILES_DELETE_PLAN_KIND, GEMINI_FILES_DOWNLOAD_PLAN_KIND,
+    GEMINI_FILES_GET_PLAN_KIND, GEMINI_FILES_UPLOAD_PLAN_KIND, OPENAI_MEMORIES_SYNC_PLAN_KIND,
     OPENAI_RESPONSES_STREAM_PLAN_KIND,
 };
 #[cfg(test)]

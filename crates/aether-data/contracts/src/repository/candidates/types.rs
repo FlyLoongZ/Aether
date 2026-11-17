@@ -183,6 +183,23 @@ impl RequestCandidateStatus {
         }
     }
 
+    /// `request_candidates.status` 列的 wire 标签。
+    ///
+    /// 管理端与健康监控按这组字符串渲染状态，所以它必须与 `from_database`
+    /// 互为反向，而不是另一套显示名。
+    pub fn label(&self) -> &'static str {
+        match self {
+            Self::Available => "available",
+            Self::Unused => "unused",
+            Self::Pending => "pending",
+            Self::Streaming => "streaming",
+            Self::Success => "success",
+            Self::Failed => "failed",
+            Self::Cancelled => "cancelled",
+            Self::Skipped => "skipped",
+        }
+    }
+
     pub fn is_attempted(self, started_at: Option<DateTime<Utc>>) -> bool {
         match self {
             Self::Available | Self::Unused | Self::Skipped => false,
@@ -1953,6 +1970,54 @@ mod tests {
             Some(ts_ms(1_700_000_000_100)),
         )
         .expect("candidate should build")
+    }
+
+    #[test]
+    fn candidate_status_labels_parse_back_to_the_same_status() {
+        for status in [
+            RequestCandidateStatus::Available,
+            RequestCandidateStatus::Unused,
+            RequestCandidateStatus::Pending,
+            RequestCandidateStatus::Streaming,
+            RequestCandidateStatus::Success,
+            RequestCandidateStatus::Failed,
+            RequestCandidateStatus::Cancelled,
+            RequestCandidateStatus::Skipped,
+        ] {
+            assert_eq!(
+                RequestCandidateStatus::from_database(status.label()).ok(),
+                Some(status),
+                "label {} should parse back",
+                status.label()
+            );
+        }
+    }
+
+    #[test]
+    fn candidate_status_labels_are_the_stored_column_vocabulary() {
+        assert_eq!(
+            [
+                RequestCandidateStatus::Available,
+                RequestCandidateStatus::Unused,
+                RequestCandidateStatus::Pending,
+                RequestCandidateStatus::Streaming,
+                RequestCandidateStatus::Success,
+                RequestCandidateStatus::Failed,
+                RequestCandidateStatus::Cancelled,
+                RequestCandidateStatus::Skipped,
+            ]
+            .map(|status| status.label()),
+            [
+                "available",
+                "unused",
+                "pending",
+                "streaming",
+                "success",
+                "failed",
+                "cancelled",
+                "skipped",
+            ]
+        );
     }
 
     #[test]

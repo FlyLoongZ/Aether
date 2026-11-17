@@ -1,11 +1,9 @@
 //! The four envelopes and the two body parsers the global-model writes answer with.
 //!
-//! Ported from `handlers/admin/model/global_models/routes/core/shared.rs`, with one
-//! change: the parsers return `Result<T, Response<Body>>` instead of the app's
-//! `ApiError`. `ApiError` is a one-field box around `Response<Body>` whose only
-//! job was to be converted back into one, so the crate skips the round trip; every
-//! call site that read `Err(response) => return Ok(response.into())` now returns
-//! the response it was handed.
+//! The parsers return `Result<T, Response<Body>>` rather than an error type that
+//! boxes a response: such a type is a one-field box around `Response<Body>` whose
+//! only job is to be converted back into one, so the crate skips the round trip and
+//! a failing parser hands the caller the response itself.
 
 use axum::{
     body::{Body, Bytes},

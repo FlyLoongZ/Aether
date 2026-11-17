@@ -5,8 +5,7 @@ use std::time::Duration;
 use aether_cache::OnceMap;
 
 use super::super::error::GatewayError;
-use super::super::provider_transport;
-use super::super::provider_transport::ProviderTransportSnapshotCacheKey;
+use aether_provider_transport::ProviderTransportSnapshotCacheKey;
 
 pub(crate) const AUTH_API_KEY_LAST_USED_TTL: Duration = Duration::from_secs(60);
 // Keep normal freshness short for cross-node configuration propagation. A
@@ -29,7 +28,7 @@ const PROVIDER_TRANSPORT_SNAPSHOT_CACHE_LOAD_TIMEOUT: Duration = Duration::from_
 pub(crate) struct ProviderTransportSnapshotCache {
     entries: OnceMap<
         ProviderTransportSnapshotCacheKey,
-        Option<Arc<provider_transport::GatewayProviderTransportSnapshot>>,
+        Option<Arc<aether_provider_transport::GatewayProviderTransportSnapshot>>,
         GatewayError,
     >,
 }
@@ -61,19 +60,22 @@ impl ProviderTransportSnapshotCache {
         key_id: &str,
         cold_load: C,
         background_refresh: B,
-    ) -> Result<Option<Arc<provider_transport::GatewayProviderTransportSnapshot>>, GatewayError>
+    ) -> Result<
+        Option<Arc<aether_provider_transport::GatewayProviderTransportSnapshot>>,
+        GatewayError,
+    >
     where
         C: FnOnce() -> CF,
         CF: Future<
             Output = Result<
-                Option<Arc<provider_transport::GatewayProviderTransportSnapshot>>,
+                Option<Arc<aether_provider_transport::GatewayProviderTransportSnapshot>>,
                 GatewayError,
             >,
         >,
         B: FnOnce() -> BF,
         BF: Future<
                 Output = Result<
-                    Option<Arc<provider_transport::GatewayProviderTransportSnapshot>>,
+                    Option<Arc<aether_provider_transport::GatewayProviderTransportSnapshot>>,
                     GatewayError,
                 >,
             > + Send

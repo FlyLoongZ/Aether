@@ -23,7 +23,6 @@ base64.workspace = true
 chrono.workspace = true
 # The per-target gate registry.
 dashmap.workspace = true
-brotli.workspace = true
 flate2.workspace = true
 futures-util.workspace = true
 hex.workspace = true
@@ -47,4 +46,7 @@ wreq-util.workspace = true
 zstd.workspace = true
 
 [dev-dependencies]
+# `bind_loopback_listener`: the retrying loopback bind the stream-pump and websocket tests stand
+# local upstream servers up on.
+aether-test-support.workspace = true
 tokio-tungstenite.workspace = true

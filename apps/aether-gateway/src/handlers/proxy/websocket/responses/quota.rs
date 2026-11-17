@@ -22,8 +22,8 @@ use super::upstream::{
 };
 use crate::clock::current_unix_secs;
 use crate::handlers::proxy::websocket::ingress::WebSocketRequestContext;
-use crate::handlers::proxy::websocket::transport::close_upstream_socket;
 use crate::AppState;
+use aether_gateway_upstream_transport::websocket_transport::close_upstream_socket;
 use aether_gateway_ws_protocol::session::WEBSOCKET_LOG_TRANSPORT;
 
 const LOG_TARGET: &str = "aether_gateway::handlers::proxy::responses_ws";
@@ -166,10 +166,10 @@ pub(super) async fn retry_active_turn_after_quota_exhaustion(
         // 保证重试产生的使用记录同样标记 chat_pii_redaction。
         planning_parts
             .extensions
-            .insert(crate::privacy::ChatPiiRedactionTurnMarker);
+            .insert(aether_privacy::ChatPiiRedactionTurnMarker);
     }
     if let Some(codex_fingerprint_context) = codex_fingerprint_context.as_ref() {
-        crate::ai_serving::codex_context::restore_codex_logical_turn_context(
+        aether_ai_serving::codex_context::restore_codex_logical_turn_context(
             &mut planning_parts,
             codex_fingerprint_context,
         );

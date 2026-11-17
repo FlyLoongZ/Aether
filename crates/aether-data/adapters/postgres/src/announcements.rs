@@ -2,6 +2,7 @@ use async_trait::async_trait;
 use sqlx::{postgres::PgRow, PgPool, Postgres, QueryBuilder, Row};
 
 use crate::query::{push_eq, push_limit, push_limit_offset, WhereClause};
+use aether_contracts::unix_time::current_unix_secs;
 use aether_data_contracts::repository::announcements::*;
 use aether_data_contracts::DataLayerError;
 
@@ -455,13 +456,6 @@ impl AnnouncementWriteRepository for SqlxAnnouncementReadRepository {
             .map_postgres_err()?;
         Ok(result.rows_affected() > 0)
     }
-}
-
-fn current_unix_secs() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs()
 }
 
 fn map_announcement_row(row: &PgRow) -> Result<StoredAnnouncement, DataLayerError> {

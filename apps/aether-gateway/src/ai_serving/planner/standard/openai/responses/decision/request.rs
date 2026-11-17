@@ -7,7 +7,7 @@ use tracing::debug;
 
 use crate::ai_serving::planner::antigravity::{
     build_antigravity_v1internal_provider_request, AntigravityV1InternalRequestError,
-    AntigravityV1InternalRequestInput, ANTIGRAVITY_V1INTERNAL_ENVELOPE_NAME,
+    AntigravityV1InternalRequestInput,
 };
 use crate::ai_serving::planner::candidate_preparation::{
     prepare_header_authenticated_candidate, prepare_header_authenticated_candidate_from_auth,
@@ -32,17 +32,29 @@ use crate::ai_serving::planner::standard::{
     openai_provider_request_contract_failure_extra_data, openai_responses_reasoning_replay_policy,
     request_body_build_failure_extra_data, request_conversion_failure_extra_data,
 };
-use crate::ai_serving::transport::antigravity::is_antigravity_provider_transport;
-use crate::ai_serving::transport::auth::{
+use crate::ai_serving::{
+    ai_local_execution_contract_for_formats, request_conversion_kind, CandidateFailureDiagnostic,
+    GatewayProviderTransportSnapshot, LocalResolvedOAuthRequestAuth, OpenAiImageOperation,
+    PlannerAppState,
+};
+use crate::ai_serving::{
+    project_codex_openai_image_api_request_body, project_openai_image_api_request_body,
+};
+use crate::ai_serving::{ConversionMode, ExecutionStrategy};
+use crate::{AppState, GatewayError};
+use aether_ai_formats::provider_compat::surfaces::ANTIGRAVITY_V1INTERNAL_ENVELOPE_NAME;
+use aether_provider_transport::antigravity::is_antigravity_provider_transport;
+use aether_provider_transport::auth::{
     resolve_local_gemini_auth, resolve_local_openai_bearer_auth, resolve_local_standard_auth,
 };
-use crate::ai_serving::transport::kiro::{
+use aether_provider_transport::kiro::{
     build_kiro_provider_headers, build_kiro_provider_request_body,
     is_kiro_claude_messages_transport,
     local_kiro_request_transport_unsupported_reason_with_network, KiroProviderHeadersInput,
     KiroRequestAuth, KIRO_ENVELOPE_NAME,
 };
-use crate::ai_serving::transport::{
+use aether_provider_transport::request_conversion_direct_auth;
+use aether_provider_transport::{
     apply_local_auth_config_header_overrides, build_kiro_cross_format_upstream_url,
     build_openai_image_headers, build_openai_image_upstream_url,
     build_standard_provider_request_headers,
@@ -50,16 +62,6 @@ use crate::ai_serving::transport::{
     openai_image_transport_unsupported_reason, resolve_openai_image_auth,
     ProviderOpenAiImageHeadersInput, StandardProviderRequestHeadersInput,
 };
-use crate::ai_serving::{
-    ai_local_execution_contract_for_formats, request_conversion_direct_auth,
-    request_conversion_kind, CandidateFailureDiagnostic, GatewayProviderTransportSnapshot,
-    LocalResolvedOAuthRequestAuth, OpenAiImageOperation, PlannerAppState,
-};
-use crate::ai_serving::{
-    project_codex_openai_image_api_request_body, project_openai_image_api_request_body,
-};
-use crate::ai_serving::{ConversionMode, ExecutionStrategy};
-use crate::{AppState, GatewayError};
 
 use super::support::{
     mark_skipped_local_openai_responses_candidate,
@@ -165,7 +167,7 @@ pub(crate) async fn resolve_local_openai_responses_candidate_payload_parts_with_
     let normalized_provider_api_format =
         crate::ai_serving::normalize_api_format_alias(provider_api_format);
     let transport = Arc::clone(&eligible.transport);
-    let transport_profile = crate::ai_serving::transport::resolve_transport_profile(&transport);
+    let transport_profile = aether_provider_transport::resolve_transport_profile(&transport);
     let is_antigravity = is_antigravity_provider_transport(&transport);
     let is_kiro_claude_cli = is_kiro_claude_messages_transport(&transport, provider_api_format);
     if provider_api_format.eq_ignore_ascii_case("openai:image") {
@@ -197,7 +199,9 @@ pub(crate) async fn resolve_local_openai_responses_candidate_payload_parts_with_
                 None
             }
             Some(kind) => {
-                crate::ai_serving::request_conversion_transport_unsupported_reason(&transport, kind)
+                aether_provider_transport::request_conversion_transport_unsupported_reason(
+                    &transport, kind,
+                )
             }
             None => Some("transport_api_format_unsupported"),
         }
@@ -522,7 +526,7 @@ pub(crate) async fn resolve_local_openai_responses_candidate_payload_parts_with_
     }
     // This builder does not go through `apply_transport_request_body_semantics`, so the
     // Claude Code body mimicry must be applied here for Responses -> claude_code requests.
-    crate::ai_serving::transport::claude_code::apply_claude_code_body_mimicry_for_transport(
+    aether_provider_transport::claude_code::apply_claude_code_body_mimicry_for_transport(
         &mut base_provider_request_body,
         &transport,
         provider_api_format,
@@ -867,7 +871,7 @@ async fn build_antigravity_openai_responses_payload_parts(
         envelope_name: Some(ANTIGRAVITY_V1INTERNAL_ENVELOPE_NAME),
         upstream_is_stream,
         transport: Arc::clone(&resolved.transport),
-        transport_profile: crate::ai_serving::transport::resolve_transport_profile(
+        transport_profile: aether_provider_transport::resolve_transport_profile(
             &resolved.transport,
         ),
         image_request_summary: None,

@@ -10,11 +10,13 @@
 //! operations, family capabilities on their own traits. The handle derefs to the host;
 //! an inherent impl across the app's type alias is `E0116`, so extensions live on `AppState`.
 
+mod api_error;
 mod context;
 mod host;
 mod route_request;
 mod state;
 
+pub use api_error::ApiError;
 pub use context::AdminRequestContext;
 pub use host::AdminHostCore;
 pub use route_request::AdminRouteRequest;

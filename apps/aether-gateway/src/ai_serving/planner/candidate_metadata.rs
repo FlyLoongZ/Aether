@@ -5,9 +5,9 @@ use aether_scheduler_core::SchedulerMinimalCandidateSelectionCandidate;
 use serde_json::{Map, Value};
 
 use crate::ai_serving::planner::candidate_resolution::EligibleLocalExecutionCandidate;
-use crate::ai_serving::transport::append_transport_diagnostics_to_value;
 use crate::ai_serving::GatewayProviderTransportSnapshot;
 use crate::ai_serving::{ConversionMode, ExecutionStrategy};
+use aether_provider_transport::append_transport_diagnostics_to_value;
 
 pub(crate) struct LocalExecutionCandidateMetadataParts<'a> {
     pub(crate) eligible: &'a EligibleLocalExecutionCandidate,
@@ -101,7 +101,7 @@ mod tests {
         build_local_execution_candidate_metadata_for_candidate,
     };
     use crate::ai_serving::{ConversionMode, ExecutionStrategy, GatewayProviderTransportSnapshot};
-    use crate::provider_transport::snapshot::{
+    use aether_provider_transport::snapshot::{
         GatewayProviderTransportEndpoint, GatewayProviderTransportKey,
         GatewayProviderTransportProvider,
     };

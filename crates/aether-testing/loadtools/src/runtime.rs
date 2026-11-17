@@ -4,6 +4,8 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use serde::Serialize;
 use sysinfo::{get_current_pid, Pid, ProcessesToUpdate, System};
 
+use aether_runtime::process_metrics::{file_descriptor_limit, open_file_descriptors};
+
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
 pub struct BenchmarkRuntimeSnapshot {
     pub sampled_at_unix_secs: u64,
@@ -115,33 +117,6 @@ fn percent_to_basis_points(value: f64) -> u64 {
 
 fn ratio_to_basis_points(value: u64, total: u64) -> u64 {
     value.saturating_mul(10_000).checked_div(total).unwrap_or(0)
-}
-
-fn open_file_descriptors() -> Option<u64> {
-    #[cfg(unix)]
-    {
-        for dir in ["/proc/self/fd", "/dev/fd"] {
-            if let Ok(entries) = std::fs::read_dir(dir) {
-                return Some(entries.count() as u64);
-            }
-        }
-    }
-    None
-}
-
-fn file_descriptor_limit() -> u64 {
-    #[cfg(unix)]
-    {
-        let mut limit = libc::rlimit {
-            rlim_cur: 0,
-            rlim_max: 0,
-        };
-        let result = unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut limit) };
-        if result == 0 {
-            return limit.rlim_cur;
-        }
-    }
-    0
 }
 
 #[cfg(test)]

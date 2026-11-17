@@ -1,13 +1,13 @@
 use crate::host::ProviderHost;
 use crate::oauth::host::ProviderOAuthHost;
 use crate::oauth::state::{current_unix_secs, json_non_empty_string};
-use crate::shared::payloads::{KIRO_USAGE_LIMITS_PATH, KIRO_USAGE_SDK_VERSION};
 use aether_admin_api::AdminAppState;
 use aether_contracts::ProxySnapshot;
 use aether_oauth::core::OAuthError;
 use aether_oauth::gateway::GatewayOAuthHttpExecutor;
 use aether_oauth::provider::providers::KiroProviderOAuthAdapter;
 use aether_oauth::provider::ProviderOAuthTransportContext;
+use aether_provider_pool::providers::kiro::{KIRO_USAGE_LIMITS_PATH, KIRO_USAGE_SDK_VERSION};
 use aether_provider_transport::kiro::KiroAuthConfig as AdminKiroAuthConfig;
 use aether_provider_transport::kiro::{build_kiro_request_auth_from_config, KiroRequestAuth};
 use serde_json::Value;

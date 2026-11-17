@@ -1,21 +1,8 @@
-#[derive(Debug, Clone, Default)]
-pub(crate) struct LocalProviderDeleteTaskState {
-    pub task_id: String,
-    pub provider_id: String,
-    pub status: String,
-    pub stage: String,
-    pub total_keys: usize,
-    pub deleted_keys: usize,
-    pub total_endpoints: usize,
-    pub deleted_endpoints: usize,
-    pub message: String,
-}
-
-impl LocalProviderDeleteTaskState {
-    pub(crate) fn is_active(&self) -> bool {
-        matches!(self.status.as_str(), "pending" | "running")
-    }
-}
+/// 由 `aether-task-runtime` 再导出：后台运行器、管理端读取路径与宿主进程读写同一份。
+///
+/// 字段名同时是 `background_tasks` 运行记录 `result_json` 的键名，`status` 的字面值决定管理端
+/// 是否写终态审计；两处都不经过枚举解析，所以字段与字符串取值必须逐字保留。
+pub(crate) use aether_task_runtime::ProviderDeleteTaskState as LocalProviderDeleteTaskState;
 
 /// Re-exported from `aether-gateway-data`: every local mutation path needs this
 /// shape, including data-layer code that must not depend on the gateway binary.
@@ -203,8 +190,8 @@ impl GatewayUserSessionView {
     }
 }
 
-impl From<crate::data::state::StoredUserSessionRecord> for GatewayUserSessionView {
-    fn from(value: crate::data::state::StoredUserSessionRecord) -> Self {
+impl From<aether_gateway_data::state::StoredUserSessionRecord> for GatewayUserSessionView {
+    fn from(value: aether_gateway_data::state::StoredUserSessionRecord) -> Self {
         Self {
             id: value.id,
             user_id: value.user_id,
@@ -232,7 +219,7 @@ impl From<&GatewayUserSessionView> for GatewayUserSessionView {
     }
 }
 
-impl From<GatewayUserSessionView> for crate::data::state::StoredUserSessionRecord {
+impl From<GatewayUserSessionView> for aether_gateway_data::state::StoredUserSessionRecord {
     fn from(value: GatewayUserSessionView) -> Self {
         Self {
             id: value.id,
@@ -293,8 +280,8 @@ impl GatewayUserPreferenceView {
     }
 }
 
-impl From<crate::data::state::StoredUserPreferenceRecord> for GatewayUserPreferenceView {
-    fn from(value: crate::data::state::StoredUserPreferenceRecord) -> Self {
+impl From<aether_gateway_data::state::StoredUserPreferenceRecord> for GatewayUserPreferenceView {
+    fn from(value: aether_gateway_data::state::StoredUserPreferenceRecord) -> Self {
         Self {
             user_id: value.user_id,
             avatar_url: value.avatar_url,
@@ -318,7 +305,7 @@ impl From<&GatewayUserPreferenceView> for GatewayUserPreferenceView {
     }
 }
 
-impl From<GatewayUserPreferenceView> for crate::data::state::StoredUserPreferenceRecord {
+impl From<GatewayUserPreferenceView> for aether_gateway_data::state::StoredUserPreferenceRecord {
     fn from(value: GatewayUserPreferenceView) -> Self {
         Self {
             user_id: value.user_id,

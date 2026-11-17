@@ -2392,6 +2392,33 @@ pub fn wallet_refund_proof_is_success(value: &serde_json::Value) -> bool {
     status_is_success(object.get("status"))
 }
 
+/// 判定一笔退款现在能否被释放回钱包：只有处理中、且没有任何网关结算证据的线下打款退款可以。
+///
+/// `payout_proof` 只要不是数据库 NULL 就算已有证据，JSON null 也算，所以入参是
+/// `Option` 而不是布尔。状态文案要带上状态值，故返回 `String`，`&'static str`
+/// 装不下两条文案。
+///
+/// 两条错误文案由管理端原样透出给调用方，不能改写。
+pub fn wallet_refund_release_guard(
+    status: &str,
+    gateway_refund_id: Option<&str>,
+    payout_proof: Option<&serde_json::Value>,
+    refund_mode: &str,
+) -> Result<(), String> {
+    if status != "processing" {
+        return Err(format!("cannot fail refund in status: {status}"));
+    }
+
+    if gateway_refund_id.is_some()
+        || payout_proof.is_some()
+        || !refund_mode.trim().eq_ignore_ascii_case("offline_payout")
+    {
+        return Err("cannot fail refund while gateway settlement is processing".to_string());
+    }
+
+    Ok(())
+}
+
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum CreateWalletRefundRequestOutcome {
     Created(StoredAdminWalletRefund),
@@ -3113,9 +3140,9 @@ mod tests {
         validate_payment_provider_channel_binding, validate_plan_purchase_order_input,
         validate_plan_wallet_credit_entitlements, validate_wallet_recharge_order_input,
         wallet_recharge_order_created_at, wallet_refund_proof_is_success,
-        CompareAndSwapPaymentOrderStripeClientSecretInput, CreatePlanPurchaseOrderInput,
-        CreateWalletRechargeOrderInput, ProcessPaymentCallbackInput, StoredAdminPaymentOrder,
-        StoredWalletSnapshot,
+        wallet_refund_release_guard, CompareAndSwapPaymentOrderStripeClientSecretInput,
+        CreatePlanPurchaseOrderInput, CreateWalletRechargeOrderInput, ProcessPaymentCallbackInput,
+        StoredAdminPaymentOrder, StoredWalletSnapshot,
     };
     use chrono::{DateTime, Utc};
 
@@ -4151,5 +4178,47 @@ mod tests {
             "status": "success",
             "gateway_refund": { "status": "processing" }
         })));
+    }
+
+    #[test]
+    fn refund_release_requires_offline_payout_without_gateway_evidence() {
+        assert_eq!(
+            wallet_refund_release_guard("processing", None, None, "offline_payout"),
+            Ok(())
+        );
+        assert_eq!(
+            wallet_refund_release_guard("processing", None, None, " Offline_Payout "),
+            Ok(())
+        );
+
+        let evidence = serde_json::json!({ "channel": "manual" });
+        for (gateway_refund_id, payout_proof, refund_mode) in [
+            (Some("gw-refund-1"), None, "offline_payout"),
+            (None, Some(&evidence), "offline_payout"),
+            (None, None, "original_channel"),
+        ] {
+            assert_eq!(
+                wallet_refund_release_guard(
+                    "processing",
+                    gateway_refund_id,
+                    payout_proof,
+                    refund_mode,
+                ),
+                Err("cannot fail refund while gateway settlement is processing".to_string()),
+                "release should be blocked for {gateway_refund_id:?} {refund_mode}"
+            );
+        }
+    }
+
+    #[test]
+    fn refund_release_reports_a_non_processing_status_before_the_evidence_check() {
+        assert_eq!(
+            wallet_refund_release_guard("succeeded", None, None, "offline_payout"),
+            Err("cannot fail refund in status: succeeded".to_string())
+        );
+        assert_eq!(
+            wallet_refund_release_guard("approved", Some("gw-refund-1"), None, "original_channel"),
+            Err("cannot fail refund in status: approved".to_string())
+        );
     }
 }

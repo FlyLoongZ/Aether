@@ -3,6 +3,8 @@ use std::collections::BTreeMap;
 use base64::Engine as _;
 use serde_json::{json, Map, Number, Value};
 
+use super::capabilities::OPENAI_IMAGE_MAX_GENERATION_COUNT;
+
 use crate::formats::openai::responses::codex::CODEX_OPENAI_IMAGE_DEFAULT_MODEL;
 use crate::multipart::{parse_multipart_boundary, parse_multipart_fields, MultipartField};
 
@@ -70,7 +72,6 @@ impl OpenAiImageNormalizeOptions {
     }
 }
 
-pub const OPENAI_IMAGE_MAX_GENERATION_COUNT: u64 = 10;
 const MAX_MULTIPART_BODY_BYTES: usize = 256 * 1024 * 1024;
 
 pub fn is_openai_image_stream_request(
@@ -564,7 +565,7 @@ pub fn project_openai_image_api_request_body(
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum OpenAiImageModelFamily {
+pub(crate) enum OpenAiImageModelFamily {
     GptImage,
     GptImageMini,
     GptImage2,
@@ -573,7 +574,7 @@ enum OpenAiImageModelFamily {
     Other,
 }
 
-fn openai_image_model_family(model: &str) -> OpenAiImageModelFamily {
+pub(crate) fn openai_image_model_family(model: &str) -> OpenAiImageModelFamily {
     let normalized = model.trim().to_ascii_lowercase();
     let model = normalized.rsplit('/').next().unwrap_or_default();
     if model == "gpt-image-2" || model.starts_with("gpt-image-2-") {

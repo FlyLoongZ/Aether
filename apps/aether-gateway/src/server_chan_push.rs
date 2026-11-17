@@ -15,7 +15,7 @@ mod tests {
         read_server_chan_push_config, LEGACY_SERVER_CHAN_SEND_KEY_KEY,
     };
 
-    use crate::data::GatewayDataState;
+    use aether_gateway_data::GatewayDataState;
     use std::sync::Arc;
 
     #[tokio::test]

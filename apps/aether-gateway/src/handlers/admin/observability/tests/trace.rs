@@ -4,11 +4,11 @@ use super::support::{
 };
 use crate::constants::REQUEST_ID_HEADER;
 use crate::constants::TRACE_ID_HEADER;
-use crate::data::GatewayDataState;
 use crate::tests::DEV_FERNET_KEY;
 use crate::AppState;
 use aether_crypto::encrypt_python_fernet_plaintext;
 use aether_data_contracts::repository::{candidates::RequestCandidateStatus, usage::CapturedBody};
+use aether_gateway_data::GatewayDataState;
 use axum::body::to_bytes;
 use base64::{engine::general_purpose::STANDARD as BASE64_STANDARD, Engine as _};
 use serde_json::json;
@@ -128,7 +128,7 @@ async fn admin_monitoring_trace_request_resolves_usage_id_to_header_trace_id() {
     usage.response_body = Some(CapturedBody::json(json!({"id": "resp-trace-1"})));
     let usage_repository = Arc::new(InMemoryUsageReadRepository::seed(vec![usage]));
     let data_state =
-        crate::data::GatewayDataState::with_request_candidate_and_usage_repository_for_tests(
+        aether_gateway_data::GatewayDataState::with_request_candidate_and_usage_repository_for_tests(
             request_candidates,
             usage_repository,
         )
@@ -204,7 +204,7 @@ async fn admin_monitoring_trace_request_resolves_usage_request_id_to_metadata_tr
     }));
     let usage_repository = Arc::new(InMemoryUsageReadRepository::seed(vec![usage]));
     let data_state =
-        crate::data::GatewayDataState::with_request_candidate_and_usage_repository_for_tests(
+        aether_gateway_data::GatewayDataState::with_request_candidate_and_usage_repository_for_tests(
             request_candidates,
             usage_repository,
         )
@@ -271,7 +271,7 @@ async fn admin_monitoring_trace_request_falls_back_to_usage_routing_snapshot() {
 
     let usage_repository = Arc::new(InMemoryUsageReadRepository::seed(vec![usage]));
     let data_state =
-        crate::data::GatewayDataState::with_request_candidate_and_usage_repository_for_tests(
+        aether_gateway_data::GatewayDataState::with_request_candidate_and_usage_repository_for_tests(
             request_candidates,
             usage_repository,
         )
@@ -558,7 +558,7 @@ async fn admin_monitoring_trace_request_enriches_proxy_timing_from_usage_audit()
     }));
     let usage_repository = Arc::new(InMemoryUsageReadRepository::seed(vec![usage]));
     let data_state =
-        crate::data::GatewayDataState::with_request_candidate_and_usage_repository_for_tests(
+        aether_gateway_data::GatewayDataState::with_request_candidate_and_usage_repository_for_tests(
             request_candidates,
             usage_repository,
         )
@@ -640,7 +640,7 @@ async fn admin_monitoring_trace_request_exposes_request_path_from_usage_audit() 
     }));
     let usage_repository = Arc::new(InMemoryUsageReadRepository::seed(vec![usage]));
     let data_state =
-        crate::data::GatewayDataState::with_request_candidate_and_usage_repository_for_tests(
+        aether_gateway_data::GatewayDataState::with_request_candidate_and_usage_repository_for_tests(
             request_candidates,
             usage_repository,
         )
@@ -741,7 +741,7 @@ async fn admin_monitoring_trace_request_exposes_failed_candidate_response_payloa
     }));
     let usage_repository = Arc::new(InMemoryUsageReadRepository::seed(vec![usage]));
     let data_state =
-        crate::data::GatewayDataState::with_request_candidate_and_usage_repository_for_tests(
+        aether_gateway_data::GatewayDataState::with_request_candidate_and_usage_repository_for_tests(
             request_candidates,
             usage_repository,
         )
@@ -817,7 +817,7 @@ async fn admin_monitoring_trace_request_does_not_replace_attempt_status_with_usa
         usage.candidate_id = Some("cand-used".to_string());
         let usage_repository = Arc::new(InMemoryUsageReadRepository::seed(vec![usage]));
         let data_state =
-            crate::data::GatewayDataState::with_request_candidate_and_usage_repository_for_tests(
+            aether_gateway_data::GatewayDataState::with_request_candidate_and_usage_repository_for_tests(
                 request_candidates,
                 usage_repository,
             );
@@ -909,7 +909,7 @@ async fn admin_monitoring_trace_request_keeps_candidate_errors_without_hydrating
     })));
     let usage_repository = Arc::new(InMemoryUsageReadRepository::seed(vec![usage]));
     let data_state =
-        crate::data::GatewayDataState::with_request_candidate_and_usage_repository_for_tests(
+        aether_gateway_data::GatewayDataState::with_request_candidate_and_usage_repository_for_tests(
             request_candidates,
             usage_repository,
         )
@@ -988,7 +988,7 @@ async fn admin_monitoring_trace_request_does_not_expose_inline_connect_json_resp
     usage.response_body = Some(CapturedBody::json(json!(BASE64_STANDARD.encode(framed))));
     let usage_repository = Arc::new(InMemoryUsageReadRepository::seed(vec![usage]));
     let data_state =
-        crate::data::GatewayDataState::with_request_candidate_and_usage_repository_for_tests(
+        aether_gateway_data::GatewayDataState::with_request_candidate_and_usage_repository_for_tests(
             request_candidates,
             usage_repository,
         )

@@ -27,7 +27,7 @@ use super::super::{
     build_router_with_state, sample_currently_usable_auth_snapshot, sample_provider, start_server,
     AppState,
 };
-use crate::data::GatewayDataState;
+use aether_gateway_data::GatewayDataState;
 
 mod overview;
 

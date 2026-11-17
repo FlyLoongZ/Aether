@@ -1,7 +1,7 @@
 use std::time::Duration;
 
-use crate::cache::{AuthApiKeyFeatureCacheKey, AuthApiKeyIdentityCacheKey};
 use crate::{AppState, GatewayError};
+use aether_gateway_cache::{AuthApiKeyFeatureCacheKey, AuthApiKeyIdentityCacheKey};
 
 const AUTH_API_KEY_RUNTIME_JSON_CACHE_TTL: Duration = Duration::from_secs(30);
 
@@ -184,8 +184,8 @@ mod tests {
     use aether_data_contracts::repository::users::StoredUserAuthRecord;
     use aether_data_memory::auth::InMemoryAuthApiKeySnapshotRepository;
 
-    use crate::data::GatewayDataState;
     use crate::AppState;
+    use aether_gateway_data::GatewayDataState;
 
     fn authoritative_user(
         user_id: &str,

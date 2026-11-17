@@ -24,8 +24,8 @@ pub(crate) fn spawn_provider_oauth_account_state_refresh_after_update(
     key_id: String,
     proxy_override: Option<ProxySnapshot>,
 ) {
-    crate::task_runtime::spawn_fire_and_forget(
-        crate::task_runtime::TASK_KEY_PROVIDER_OAUTH_ACCOUNT_REFRESH,
+    aether_task_runtime::spawn_fire_and_forget(
+        aether_task_runtime::registry::TASK_KEY_PROVIDER_OAUTH_ACCOUNT_REFRESH,
         async move {
             let _ = aether_admin_provider::oauth_quota::runtime::refresh_provider_oauth_account_state_after_update(
                 &AdminAppState::new(&app),

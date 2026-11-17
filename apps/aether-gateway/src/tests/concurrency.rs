@@ -17,8 +17,8 @@ use aether_data_memory::candidates::InMemoryRequestCandidateRepository;
 use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
 use aether_data_memory::usage::InMemoryUsageReadRepository;
 
-use crate::data::GatewayDataState;
 use crate::tests::DEV_FERNET_KEY;
+use aether_gateway_data::GatewayDataState;
 
 fn run_concurrency_test<F, Fut>(test_name: &'static str, make_future: F)
 where

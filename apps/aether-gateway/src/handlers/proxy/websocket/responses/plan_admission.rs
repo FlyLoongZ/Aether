@@ -6,11 +6,11 @@
 
 use axum::extract::ws::WebSocket;
 
-use crate::handlers::proxy::websocket::transport::{
-    close_client_socket, send_responses_websocket_error,
-};
 use crate::plan_usage_policy::PlanUsageAdmissionError;
 use crate::{AppState, GatewayError};
+use aether_gateway_upstream_transport::websocket_transport::{
+    close_client_socket, send_responses_websocket_error,
+};
 use aether_gateway_ws_protocol::session::{CLOSE_INTERNAL_ERROR, CLOSE_TRY_AGAIN};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

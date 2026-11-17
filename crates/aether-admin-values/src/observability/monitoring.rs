@@ -1188,7 +1188,7 @@ fn normalize_admin_monitoring_path(path: &str) -> &str {
     }
 }
 
-fn path_identifier_from_path(request_path: &str, prefix: &str) -> Option<String> {
+pub(crate) fn path_identifier_from_path(request_path: &str, prefix: &str) -> Option<String> {
     let value = request_path
         .strip_prefix(prefix)?
         .trim()

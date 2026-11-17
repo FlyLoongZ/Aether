@@ -53,16 +53,16 @@ use aether_gateway_ws_protocol::relay_policy::{fatal_relay_policy, FatalRelaySig
 use crate::handlers::proxy::websocket::ingress::{
     WebSocketConnectionLog, WebSocketConnectionLogSpec, WebSocketRequestContext,
 };
-use crate::handlers::proxy::websocket::transport::{
+use crate::AppState;
+use aether_gateway_upstream_transport::websocket_transport::{
     close_client_socket, send_gateway_error, send_gateway_error_with_status,
     send_gateway_error_with_stream_id, send_responses_websocket_error_with_param,
 };
-use crate::privacy::RedactionSession;
-use crate::AppState;
 use aether_gateway_ws_protocol::session::{
     CLOSE_INTERNAL_ERROR, CLOSE_POLICY_VIOLATION, CLOSE_TRY_AGAIN,
     RESPONSES_WEBSOCKET_SESSION_LIMITS, WEBSOCKET_LOG_TRANSPORT,
 };
+use aether_privacy::RedactionSession;
 
 const RESPONSES_WEBSOCKET_LOG_TARGET: &str = "aether_gateway::handlers::proxy::responses_ws";
 const RESPONSES_CONNECTION_LOG_SPEC: WebSocketConnectionLogSpec = WebSocketConnectionLogSpec {
@@ -484,7 +484,7 @@ async fn bootstrap_responses_websocket(
     let first_logical_turn_id = Uuid::now_v7().to_string();
     let mut planning_parts = build_planning_parts(context);
     let first_codex_fingerprint_context =
-        crate::ai_serving::codex_context::attach_codex_logical_turn_context(
+        aether_ai_serving::codex_context::attach_codex_logical_turn_context(
             &mut planning_parts,
             &first_event,
             &first_logical_turn_id,
@@ -609,7 +609,7 @@ async fn bootstrap_responses_websocket(
             // planner 会把它写进使用记录（chat_pii_redaction）。
             planning_parts
                 .extensions
-                .insert(crate::privacy::ChatPiiRedactionTurnMarker);
+                .insert(aether_privacy::ChatPiiRedactionTurnMarker);
             (redaction.client_event, Some(redaction.session))
         }
         Ok(None) => (first_event, None),

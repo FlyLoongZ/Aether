@@ -155,11 +155,37 @@ fn assert_no_sqlx_queries(root: &Path) {
     );
 }
 
+/// True when `manifest` declares `dependency` as a dependency key.
+///
+/// Matching the raw manifest text is not enough: `contains("aether-data")` also hits
+/// `aether-data-contracts`, which is a different, allowed crate. Match the key itself —
+/// the name followed by `=` (inline table) or `.` (`name.workspace = true`) — plus the
+/// `[dependencies.name]` table form.
+fn manifest_declares_dependency(manifest: &str, dependency: &str) -> bool {
+    manifest.lines().any(|line| {
+        let line = line.split('#').next().unwrap_or_default().trim();
+        if let Some(rest) = line.strip_prefix(dependency) {
+            return rest.starts_with('=')
+                || rest.starts_with(".workspace")
+                || rest.starts_with(".path")
+                || rest.starts_with(".git")
+                || rest.starts_with(".version")
+                || rest.starts_with(".features")
+                || rest.starts_with(".optional")
+                || rest.starts_with(".default-features");
+        }
+        line.starts_with("[dependencies.")
+            && line
+                .strip_prefix("[dependencies.")
+                .is_some_and(|rest| rest == format!("{dependency}]"))
+    })
+}
+
 fn assert_manifest_excludes(path: &str, forbidden: &[&str]) {
     let manifest = read_workspace_file(path);
     let violations = forbidden
         .iter()
-        .filter(|dependency| manifest.contains(**dependency))
+        .filter(|dependency| manifest_declares_dependency(&manifest, dependency))
         .copied()
         .collect::<Vec<_>>();
     assert!(
@@ -673,17 +699,84 @@ fn identity_oauth_does_not_persist_raw_userinfo_claims() {
     );
 }
 
+/// The three stored shapes a handler must not mint, and the associated items that
+/// would build one. `From` conversions are deliberately absent: turning a
+/// handler-facing view into the row a port signature demands is the adapter's job.
+const RAW_STATE_RECORD_MINTS: &[&str] = &[
+    "StoredUserSessionRecord::new(",
+    "StoredUserSessionRecord::hash_refresh_token(",
+    "StoredUserPreferenceRecord::new(",
+    "AdminPaymentCallbackRecord::new(",
+];
+
+const RAW_STATE_RECORDS: &[&str] = &[
+    "StoredUserSessionRecord",
+    "StoredUserPreferenceRecord",
+    "AdminPaymentCallbackRecord",
+];
+
+/// A port adapter: it implements a leaf crate's `…Host` for `AppState`, converts a
+/// handler-facing view into the row a port signature demands, and delegates to an
+/// inherent `AppState` method — it never reads storage itself.
+fn is_app_port_adapter(path: &str, source: &str) -> bool {
+    let file_name = path.rsplit('/').next().unwrap_or(path);
+    file_name == "host.rs" && source.contains(" for AppState")
+}
+
 #[test]
 fn handlers_do_not_depend_on_raw_state_records() {
-    assert_no_patterns(
-        &gateway_src("handlers"),
-        &[
-            "StoredUserSessionRecord",
-            "StoredUserPreferenceRecord",
-            "AdminPaymentCallbackRecord",
-        ],
-        "handlers must use handler-facing state views instead of raw stored records",
+    let violations: Vec<String> = source_files(&gateway_src("handlers"))
+        .into_iter()
+        .filter_map(|(path, source)| {
+            let names_record = RAW_STATE_RECORDS
+                .iter()
+                .any(|record| source.contains(record));
+            if !names_record {
+                return None;
+            }
+            let minted = RAW_STATE_RECORD_MINTS
+                .iter()
+                .filter(|mint| source.contains(**mint))
+                .copied()
+                .collect::<Vec<_>>();
+            if !minted.is_empty() {
+                return Some(format!(
+                    "{path} mints a stored record: {}",
+                    minted.join(", ")
+                ));
+            }
+            if is_app_port_adapter(&path, &source) {
+                return None;
+            }
+            Some(format!(
+                "{path} names a raw stored record outside an `AppState` port adapter"
+            ))
+        })
+        .collect();
+    assert!(
+        violations.is_empty(),
+        "handlers must use handler-facing state views instead of raw stored records:\n{}",
+        violations.join("\n")
     );
+}
+
+#[test]
+fn the_raw_record_guard_still_rejects_a_handler_that_reads_storage() {
+    // The rule above passes the two `host.rs` adapters; make sure it is not vacuous by
+    // pinning what it must reject. A file that names a record without implementing a
+    // port for `AppState` is the shape the guard exists for.
+    assert!(!is_app_port_adapter(
+        "apps/aether-gateway/src/handlers/public/support/auth/mod.rs",
+        "use aether_data_contracts::repository::users::StoredUserSessionRecord;"
+    ));
+    assert!(!is_app_port_adapter(
+        "apps/aether-gateway/src/handlers/public/support/auth/host.rs",
+        "use aether_data_contracts::repository::users::StoredUserSessionRecord;"
+    ));
+    assert!(is_app_port_adapter(
+        "apps/aether-gateway/src/handlers/public/support/auth/host.rs",
+        "impl PublicAuthHost for AppState {"
+    ));
 }
 
 #[test]
@@ -697,7 +790,7 @@ fn pure_policy_crates_do_not_depend_on_runtime_adapters() {
             "reqwest",
             "wreq",
             "tokio",
-            "aether-data =",
+            "aether-data",
             "aether-gateway",
         ],
     );

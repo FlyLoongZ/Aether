@@ -22,7 +22,8 @@ impl AppState {
         T: Into<GatewayUserPreferenceView>,
     {
         let preferences = preferences.into();
-        let raw_preferences: crate::data::state::StoredUserPreferenceRecord = preferences.into();
+        let raw_preferences: aether_gateway_data::state::StoredUserPreferenceRecord =
+            preferences.into();
         let persisted = self
             .data
             .write_user_preferences(&raw_preferences)
@@ -42,7 +43,7 @@ mod tests {
     use aether_data_memory::users::InMemoryUserReadRepository;
 
     use super::*;
-    use crate::data::GatewayDataState;
+    use aether_gateway_data::GatewayDataState;
 
     #[tokio::test]
     async fn wallet_overage_preference_changes_clear_cached_billing_access() {

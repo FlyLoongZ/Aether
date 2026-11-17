@@ -2,8 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::RwLock;
 
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
 
+use aether_contracts::unix_time::instant_from_unix_secs;
 use aether_data_contracts::repository::background_tasks::{
     BackgroundTaskListQuery, BackgroundTaskReadRepository, BackgroundTaskStatus,
     BackgroundTaskSummary, BackgroundTaskWriteRepository, StoredBackgroundTaskEvent,
@@ -11,13 +11,6 @@ use aether_data_contracts::repository::background_tasks::{
     UpsertBackgroundTaskEvent, UpsertBackgroundTaskRun,
 };
 use aether_data_contracts::DataLayerError;
-
-/// `request_cancel` still takes "now" as epoch seconds because that is the
-/// repository contract; the column it writes is an instant.
-fn instant_from_unix_secs(unix_secs: u64) -> DateTime<Utc> {
-    DateTime::<Utc>::from_timestamp(i64::try_from(unix_secs).unwrap_or(i64::MAX), 0)
-        .unwrap_or(DateTime::<Utc>::MAX_UTC)
-}
 
 #[derive(Debug, Default)]
 struct InMemoryBackgroundTaskIndex {

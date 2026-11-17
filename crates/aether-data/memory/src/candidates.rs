@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::RwLock;
 
+use aether_contracts::unix_time::instant_from_unix_secs;
 use aether_data_contracts::repository::candidates::{
     request_candidate_lifecycle_would_regress, PublicHealthStatusCount, PublicHealthTimelineBucket,
     RequestCandidateReadRepository, RequestCandidateStatus, RequestCandidateWriteRepository,
@@ -9,18 +10,6 @@ use aether_data_contracts::repository::candidates::{
 use aether_data_contracts::DataLayerError;
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
-
-/// `*_since` arguments stay epoch seconds because they are caller-supplied
-/// windows, not stored instants; convert once here instead of at every filter.
-///
-/// An unrepresentable window bound used to saturate the millisecond arithmetic,
-/// i.e. behave like "no bound"; `MAX_UTC` keeps that meaning.
-fn instant_from_unix_secs(unix_secs: u64) -> DateTime<Utc> {
-    i64::try_from(unix_secs)
-        .ok()
-        .and_then(|secs| DateTime::<Utc>::from_timestamp(secs, 0))
-        .unwrap_or(DateTime::<Utc>::MAX_UTC)
-}
 
 fn sanitize_stored_candidate(mut candidate: StoredRequestCandidate) -> StoredRequestCandidate {
     candidate.sanitize_for_persistence();
@@ -270,10 +259,12 @@ impl RequestCandidateReadRepository for InMemoryRequestCandidateRepository {
             ) {
                 continue;
             }
+            // Only the three terminal statuses this aggregate counts; the label
+            // itself is the contracts' vocabulary, not a local spelling of it.
             let status_key = match row.status {
-                RequestCandidateStatus::Success => "success",
-                RequestCandidateStatus::Failed => "failed",
-                RequestCandidateStatus::Skipped => "skipped",
+                RequestCandidateStatus::Success
+                | RequestCandidateStatus::Failed
+                | RequestCandidateStatus::Skipped => row.status.label(),
                 _ => continue,
             };
             *counts.entry((endpoint_id.clone(), status_key)).or_insert(0) += 1;

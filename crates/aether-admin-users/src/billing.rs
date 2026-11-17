@@ -13,6 +13,9 @@ use aether_gateway_handler_support::admin_audit::attach_admin_audit_response;
 
 use crate::host::{data_layer_error, AdminCreditPaymentOrderOutcome, UsersHost};
 use aether_admin_billing::admin_payment_gateway_response_projection;
+use aether_admin_billing::plans::{
+    billing_plan_payload, billing_plan_snapshot, plan_has_package_rights,
+};
 use axum::{
     body::{Body, Bytes},
     http,
@@ -86,51 +89,6 @@ fn admin_plan_grant_order_no(now: chrono::DateTime<Utc>) -> String {
         now.format("%Y%m%d%H%M%S%6f"),
         &Uuid::new_v4().simple().to_string()[..12]
     )
-}
-
-fn billing_plan_payload(record: &BillingPlanRecord) -> serde_json::Value {
-    json!({
-        "id": record.id,
-        "title": record.title,
-        "description": record.description,
-        "price_amount": record.price_amount,
-        "price_currency": record.price_currency,
-        "duration_unit": record.duration_unit,
-        "duration_value": record.duration_value,
-        "enabled": record.enabled,
-        "sort_order": record.sort_order,
-        "max_active_per_user": record.max_active_per_user,
-        "purchase_limit_scope": record.purchase_limit_scope,
-        "entitlements": record.entitlements_json,
-        "created_at": rfc3339_utc(record.created_at),
-        "updated_at": rfc3339_utc(record.updated_at),
-    })
-}
-
-fn billing_plan_snapshot(record: &BillingPlanRecord) -> serde_json::Value {
-    json!({
-        "id": record.id,
-        "title": record.title,
-        "description": record.description,
-        "price_amount": record.price_amount,
-        "price_currency": record.price_currency,
-        "duration_unit": record.duration_unit,
-        "duration_value": record.duration_value,
-        "max_active_per_user": record.max_active_per_user,
-        "purchase_limit_scope": record.purchase_limit_scope,
-        "entitlements": record.entitlements_json,
-    })
-}
-
-fn plan_has_package_rights(record: &BillingPlanRecord) -> bool {
-    record.entitlements_json.as_array().is_some_and(|items| {
-        items.iter().any(|item| {
-            matches!(
-                item.get("type").and_then(|value| value.as_str()),
-                Some("daily_quota" | "membership_group" | "usage_policy")
-            )
-        })
-    })
 }
 
 fn admin_payment_order_payload(record: &AdminWalletPaymentOrderRecord) -> serde_json::Value {
@@ -429,7 +387,7 @@ pub(crate) async fn build_admin_grant_user_billing_plan_response<H: UsersHost + 
         )
         .await?;
     let (credited_order, credited) = match credit_result {
-        AdminCreditPaymentOrderOutcome::Applied(order, credited) => (order, credited),
+        AdminCreditPaymentOrderOutcome::Applied((order, credited)) => (order, credited),
         AdminCreditPaymentOrderOutcome::NotFound => {
             return Ok(build_admin_users_data_unavailable_response());
         }

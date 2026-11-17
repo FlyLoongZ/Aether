@@ -12,9 +12,9 @@
 //! line may follow `[OAUTH_EXPIRED]` but never replace an account-level block.
 
 #[cfg(test)]
-use crate::shared::payloads::OAUTH_ACCOUNT_BLOCK_PREFIX;
-#[cfg(test)]
-use crate::shared::payloads::{OAUTH_EXPIRED_PREFIX, OAUTH_REFRESH_FAILED_PREFIX};
+use aether_gateway_handler_support::oauth_local_refresh::{
+    OAUTH_ACCOUNT_BLOCK_PREFIX, OAUTH_EXPIRED_PREFIX, OAUTH_REFRESH_FAILED_PREFIX,
+};
 use axum::{
     body::Body,
     http,

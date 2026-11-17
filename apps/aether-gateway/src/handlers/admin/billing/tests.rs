@@ -19,7 +19,7 @@ fn referral_refund_confirmation_rejects_forged_expired_reused_and_changed_risk()
     let state = crate::AppState::new()
         .expect("state")
         .with_data_state_for_tests(
-            crate::data::GatewayDataState::disabled()
+            aether_gateway_data::GatewayDataState::disabled()
                 .with_encryption_key_for_tests(aether_crypto::DEVELOPMENT_ENCRYPTION_KEY),
         );
     let purpose = confirmation_purpose("wallet", "refund", "complete", "admin");

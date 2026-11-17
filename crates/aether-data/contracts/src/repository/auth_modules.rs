@@ -219,3 +219,23 @@ mod tests {
         }
     }
 }
+
+/// Whether an OAuth module counts as configured.
+///
+/// Both surfaces read the same row: the admin validation counts a module as ready
+/// when every provider has a client id, an encrypted secret and a redirect URI, and
+/// the public status payload reports the module as active on exactly that condition.
+/// A second copy would let the console offer a login the public endpoint calls inactive.
+pub fn oauth_module_config_is_valid(providers: &[StoredOAuthProviderModuleConfig]) -> bool {
+    !providers.is_empty()
+        && providers.iter().all(|provider| {
+            !provider.client_id.trim().is_empty()
+                && provider
+                    .client_secret_encrypted
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|value| !value.is_empty())
+                    .is_some()
+                && !provider.redirect_uri.trim().is_empty()
+        })
+}

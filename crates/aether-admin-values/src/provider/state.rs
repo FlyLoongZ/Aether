@@ -2,7 +2,6 @@ use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
-use std::time::{SystemTime, UNIX_EPOCH};
 use url::{form_urlencoded, Url};
 use uuid::Uuid;
 
@@ -10,13 +9,12 @@ const KIRO_DEVICE_DEFAULT_START_URL: &str = "https://view.awsapps.com/start";
 const KIRO_DEVICE_DEFAULT_REGION: &str = "us-east-1";
 const MAX_UNVERIFIED_JWT_CLAIMS_BYTES: usize = 64 * 1024;
 
-pub fn current_unix_secs() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .ok()
-        .map(|duration| duration.as_secs())
-        .unwrap_or(0)
-}
+/// Wall-clock seconds since the epoch.
+///
+/// Re-exported from `aether_contracts::unix_time` rather than restated: the OAuth
+/// state helpers and their callers patch (`aether-admin-provider`, the gateway's
+/// admin request routes) all read the clock through this one spelling.
+pub use aether_contracts::unix_time::current_unix_secs;
 
 pub fn generate_provider_oauth_nonce() -> String {
     format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple())

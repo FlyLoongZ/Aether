@@ -17,9 +17,9 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use tokio::sync::Notify;
 
-use crate::data::auth::GatewayAuthApiKeySnapshot;
-use crate::data::candidate_selection::MinimalCandidateSelectionRowSource;
 use crate::GatewayError;
+use aether_gateway_data::auth::GatewayAuthApiKeySnapshot;
+use aether_gateway_data::candidate_selection::MinimalCandidateSelectionRowSource;
 use aether_scheduler_core::SchedulerOrderingConfig;
 use aether_scheduler_core::SchedulerRuntimeState;
 

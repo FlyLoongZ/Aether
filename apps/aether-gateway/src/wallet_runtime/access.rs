@@ -4,8 +4,8 @@ use aether_wallet::{
 };
 
 use crate::control::GatewayLocalAuthRejection;
-use crate::data::auth::GatewayAuthApiKeySnapshot;
 use crate::{AppState, GatewayError};
+use aether_gateway_data::auth::GatewayAuthApiKeySnapshot;
 
 const DAILY_QUOTA_EPSILON_USD: f64 = 0.000_000_01;
 
@@ -136,9 +136,9 @@ mod tests {
         local_rejection_from_wallet_access, map_wallet_snapshot, resolve_wallet_auth_gate,
     };
     use crate::control::GatewayLocalAuthRejection;
-    use crate::data::auth::GatewayAuthApiKeySnapshot;
-    use crate::data::GatewayDataState;
     use crate::AppState;
+    use aether_gateway_data::auth::GatewayAuthApiKeySnapshot;
+    use aether_gateway_data::GatewayDataState;
 
     #[derive(Debug)]
     struct FixedQuotaBillingReadRepository {

@@ -50,18 +50,18 @@ use crate::ai_serving::ResponsesWebSocketPinnedCandidate;
 use crate::clock::current_unix_secs;
 use crate::control::GatewayControlDecision;
 use crate::handlers::proxy::websocket::ingress::WebSocketRequestContext;
-use crate::handlers::proxy::websocket::transport::{
+use crate::plan_usage_policy::PlanUsagePolicySnapshot;
+use crate::rate_limit::FrontdoorUserRpmOutcome;
+use crate::AppState;
+use aether_gateway_upstream_transport::websocket_transport::{
     close_client_socket, close_upstream_socket, send_client_message, send_gateway_error,
     send_gateway_error_with_status, send_gateway_error_with_stream_id,
     send_responses_websocket_error_with_param,
 };
-use crate::plan_usage_policy::PlanUsagePolicySnapshot;
-use crate::privacy::RedactionSession;
-use crate::rate_limit::FrontdoorUserRpmOutcome;
-use crate::AppState;
 use aether_gateway_ws_protocol::session::{
     CLOSE_INTERNAL_ERROR, CLOSE_POLICY_VIOLATION, WEBSOCKET_LOG_TRANSPORT,
 };
+use aether_privacy::RedactionSession;
 
 const LOG_TARGET: &str = "aether_gateway::handlers::proxy::responses_ws";
 const CLOSE_UNSUPPORTED_DATA: u16 = 1003;
@@ -289,7 +289,7 @@ pub(super) async fn forward_client_message(
             let logical_turn_id = Uuid::now_v7().to_string();
             let mut planning_parts = build_planning_parts(context);
             let codex_fingerprint_context =
-                crate::ai_serving::codex_context::attach_codex_logical_turn_context(
+                aether_ai_serving::codex_context::attach_codex_logical_turn_context(
                     &mut planning_parts,
                     &client_event,
                     &logical_turn_id,
@@ -498,7 +498,7 @@ pub(super) async fn forward_client_message(
                     // planner 会把它写进使用记录（chat_pii_redaction）。
                     planning_parts
                         .extensions
-                        .insert(crate::privacy::ChatPiiRedactionTurnMarker);
+                        .insert(aether_privacy::ChatPiiRedactionTurnMarker);
                     (redaction.client_event, Some(redaction.session))
                 }
                 Ok(None) => (client_event, None),

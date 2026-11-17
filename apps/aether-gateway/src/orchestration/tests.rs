@@ -25,9 +25,9 @@ use aether_gateway_orchestration::report_effects::sync_codex_quota_from_response
 use aether_usage_runtime::{GatewayStreamReportRequest, GatewaySyncReportRequest};
 use serde_json::{json, Value};
 
-use crate::data::GatewayDataState;
 use crate::orchestration::{apply_local_report_effect, clear_local_report_effect_caches_for_tests};
 use crate::AppState;
+use aether_gateway_data::GatewayDataState;
 use aether_gateway_orchestration::report_effects::LocalReportEffect;
 
 // ---------------------------------------------------------------------------

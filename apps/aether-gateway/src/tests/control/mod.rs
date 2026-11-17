@@ -30,5 +30,5 @@ use super::{
     build_router_with_state, build_state_with_execution_runtime_override, start_server, wait_until,
     AppState,
 };
-use crate::data::GatewayDataState;
+use aether_gateway_data::GatewayDataState;
 use helpers::*;

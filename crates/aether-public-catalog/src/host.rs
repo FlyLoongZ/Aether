@@ -30,6 +30,8 @@ use aether_gateway_cache::DashboardResponseCache;
 use aether_gateway_control::GatewayControlDecision;
 use aether_model_fetch::{CodexCatalogRuntime, CodexCatalogTarget, NormalizedCodexClientVersion};
 use aether_public_wallet::PublicWalletHost;
+
+use crate::models::ModelsRouteTimings;
 use axum::body::Body;
 use axum::http::Response;
 
@@ -37,6 +39,15 @@ use axum::http::Response;
 /// [`PublicWalletHost`] brings the dashboard's wallet balance payload and
 /// [`CodexCatalogRuntime`] the Codex model listing; handlers take `&H`.
 pub trait CatalogHost: PublicWalletHost + CodexCatalogRuntime {
+    /// Deadlines for the reads behind the local `/v1/models` route.
+    ///
+    /// `Default` is the production value. Test hosts return
+    /// [`ModelsRouteTimings::for_tests`] — the deadline must be injected because this
+    /// crate is compiled without `cfg(test)` when its consumers run their tests.
+    fn models_route_timings(&self) -> ModelsRouteTimings {
+        ModelsRouteTimings::default()
+    }
+
     /// Whether an auth-user read backend is present. The recent-requests handler
     /// falls back to the audit row's stale `username` when this is `false`.
     /// `AppState` answers `cfg(test)`-aware, so `data().has_user_reader()` would

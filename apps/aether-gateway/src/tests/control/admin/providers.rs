@@ -26,9 +26,9 @@ use super::super::{
 };
 use crate::audit::AdminAuditEvent;
 use crate::control::resolve_public_request_context;
-use crate::data::GatewayDataState;
 use crate::handlers::admin::provider::crud::routes::maybe_build_local_admin_providers_response;
 use crate::handlers::admin::{AdminAppState, AdminRequestContext};
+use aether_gateway_data::GatewayDataState;
 
 const ADMIN_PROVIDERS_DATA_UNAVAILABLE_DETAIL: &str = "Admin provider catalog data unavailable";
 

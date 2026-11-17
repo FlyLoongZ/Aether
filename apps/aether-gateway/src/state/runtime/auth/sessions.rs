@@ -192,7 +192,7 @@ impl AppState {
             return Ok(Some(session));
         }
 
-        let raw_session: crate::data::state::StoredUserSessionRecord = session.into();
+        let raw_session: aether_gateway_data::state::StoredUserSessionRecord = session.into();
         self.data
             .create_user_session(&raw_session)
             .await
@@ -269,7 +269,7 @@ impl AppState {
             return Ok(Some(session));
         }
 
-        let raw_session: crate::data::state::StoredUserSessionRecord = session.into();
+        let raw_session: aether_gateway_data::state::StoredUserSessionRecord = session.into();
         self.data
             .create_user_session_if_password_matches(&raw_session, expected_password_hash)
             .await

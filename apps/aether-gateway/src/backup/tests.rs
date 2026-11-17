@@ -24,20 +24,21 @@ use aether_gateway_backup::S3_BACKUP_LAST_SLOT_KEY;
 use chrono::Utc;
 use serde_json::json;
 
-use crate::backup::executor::encrypt_backup_bytes;
-use crate::backup::task::{
+use crate::backup::apply_restored_backup;
+use crate::handlers::shared::decrypt_system_config_secret;
+use crate::state::AppState;
+use crate::tests::DEV_FERNET_KEY;
+use aether_gateway_backup::executor::encrypt_backup_bytes;
+use aether_gateway_backup::task::{
     build_s3_backup_payload_exclusively, has_active_s3_backup_task, load_s3_backup_config_values,
     record_scheduled_backup_slot, start_s3_backup_task,
 };
-use crate::backup::{
-    apply_restored_backup, restore_backup_json, BackupDecryptionKey, BackupRestoreLimits,
-    BackupRestoreScope, RestoredBackupJson,
+use aether_gateway_backup::{
+    restore_backup_json, BackupDecryptionKey, BackupRestoreLimits, BackupRestoreScope,
+    RestoredBackupJson,
 };
-use crate::data::GatewayDataState;
-use crate::handlers::shared::decrypt_system_config_secret;
-use crate::state::AppState;
-use crate::task_runtime::TASK_KEY_SYSTEM_S3_BACKUP;
-use crate::tests::DEV_FERNET_KEY;
+use aether_gateway_data::GatewayDataState;
+use aether_task_runtime::registry::TASK_KEY_SYSTEM_S3_BACKUP;
 
 fn valid_s3_backup_config_values() -> Vec<(String, serde_json::Value)> {
     vec![

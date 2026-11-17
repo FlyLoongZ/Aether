@@ -6,7 +6,8 @@ use aether_dispatch_core::pure::{
 use tracing::warn;
 
 use crate::state::{AgentIdentityAuthConfigFence, CodexRuntimeOAuthObservation};
-use crate::{provider_transport::LocalOAuthRefreshError, AppState};
+use crate::AppState;
+use aether_provider_transport::LocalOAuthRefreshError;
 
 pub(crate) async fn refresh_oauth_plan_auth_for_retry(
     state: &AppState,

@@ -23,7 +23,6 @@ mod tests {
     use aether_system_config::open_provider_ops_credential;
 
     use crate::admin_api::AdminAppState;
-    use crate::data::GatewayDataState;
     use crate::tests::DEV_FERNET_KEY;
     use crate::AppState;
     use aether_admin_provider::ops::providers::admin_provider_ops_credential_snapshot;
@@ -32,6 +31,7 @@ mod tests {
         ProviderCatalogReadRepository, StoredProviderCatalogProvider,
     };
     use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
+    use aether_gateway_data::GatewayDataState;
     use serde_json::json;
     use std::sync::Arc;
 

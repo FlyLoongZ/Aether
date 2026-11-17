@@ -11,7 +11,7 @@ use http::{Method, StatusCode};
 use serde_json::json;
 
 use super::super::{build_router_with_state, sample_provider, start_server, AppState};
-use crate::data::GatewayDataState;
+use aether_gateway_data::GatewayDataState;
 
 async fn assert_provider_strategy_route_returns_local_503(
     data_state: GatewayDataState,
@@ -111,7 +111,7 @@ async fn gateway_handles_admin_provider_strategy_list_locally_with_trusted_admin
 async fn gateway_handles_admin_provider_strategy_billing_locally_returns_service_unavailable_when_disabled(
 ) {
     assert_provider_strategy_route_returns_local_503(
-        crate::data::GatewayDataState::disabled(),
+        aether_gateway_data::GatewayDataState::disabled(),
         Method::PUT,
         "/api/admin/provider-strategy/providers/provider-openai/billing",
         Some(json!({
@@ -139,7 +139,9 @@ async fn gateway_handles_admin_provider_strategy_stats_locally_returns_service_u
     let catalog_reader: Arc<dyn ProviderCatalogReadRepository> =
         provider_catalog_repository.clone();
     assert_provider_strategy_route_returns_local_503(
-        crate::data::GatewayDataState::with_provider_catalog_reader_for_tests(catalog_reader),
+        aether_gateway_data::GatewayDataState::with_provider_catalog_reader_for_tests(
+            catalog_reader,
+        ),
         Method::GET,
         "/api/admin/provider-strategy/providers/provider-openai/stats?hours=1",
         None,
@@ -159,7 +161,9 @@ async fn gateway_handles_admin_provider_strategy_quota_locally_returns_service_u
     let catalog_reader: Arc<dyn ProviderCatalogReadRepository> =
         provider_catalog_repository.clone();
     assert_provider_strategy_route_returns_local_503(
-        crate::data::GatewayDataState::with_provider_catalog_reader_for_tests(catalog_reader),
+        aether_gateway_data::GatewayDataState::with_provider_catalog_reader_for_tests(
+            catalog_reader,
+        ),
         Method::DELETE,
         "/api/admin/provider-strategy/providers/provider-openai/quota",
         None,

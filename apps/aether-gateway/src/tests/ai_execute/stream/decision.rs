@@ -288,7 +288,7 @@ async fn gateway_executes_openai_chat_stream_via_local_decision_gate_without_exe
     let gateway_state = AppState::new()
         .expect("gateway state should build")
         .with_data_state_for_tests(
-            crate::data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
+            aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
                 auth_repository,
                 candidate_selection_repository,
                 provider_catalog_repository,
@@ -680,7 +680,7 @@ async fn gateway_executes_openai_chat_stream_via_local_openai_responses_cross_fo
     let gateway_state =
         build_state_with_execution_runtime_override(execution_runtime_url.clone())
     .with_data_state_for_tests(
-        crate::data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
+        aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
             auth_repository,
             candidate_selection_repository,
             provider_catalog_repository,
@@ -1037,7 +1037,7 @@ async fn gateway_executes_openai_chat_stream_via_local_cross_format_gemini_candi
     let gateway_state =
         build_state_with_execution_runtime_override(execution_runtime_url.clone())
     .with_data_state_for_tests(
-        crate::data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
+        aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
             auth_repository,
             candidate_selection_repository,
             provider_catalog_repository,
@@ -1434,7 +1434,7 @@ async fn gateway_executes_openai_chat_stream_with_custom_path_via_local_decision
     let gateway_state =
         build_state_with_execution_runtime_override(execution_runtime_url.clone())
     .with_data_state_for_tests(
-        crate::data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
+        aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
             auth_repository,
             candidate_selection_repository,
             provider_catalog_repository,
@@ -1911,7 +1911,7 @@ async fn gateway_retries_next_local_openai_chat_stream_candidate_after_retryable
     let gateway_state =
         build_state_with_execution_runtime_override(execution_runtime_url.clone())
     .with_data_state_for_tests(
-        crate::data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
+        aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
             auth_repository,
             candidate_selection_repository,
             provider_catalog_repository,

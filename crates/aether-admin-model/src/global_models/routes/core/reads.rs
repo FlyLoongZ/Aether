@@ -1,8 +1,7 @@
 //! The four global-model `GET`s: routing preview, list, detail, providers.
 //!
-//! Ported from `handlers/admin/model/global_models/routes/core/reads.rs`. Each
-//! handler first asks whether the process has the data layer at all (`503`), then
-//! whether the path names an id (`404`), and only then whether the id exists
+//! Each handler first asks whether the process has the data layer at all (`503`),
+//! then whether the path names an id (`404`), and only then whether the id exists
 //! (`404`, with the id in the detail). The three answers are distinct on purpose:
 //! the console shows "unavailable" differently from "gone".
 

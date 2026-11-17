@@ -7,9 +7,9 @@ use aether_data_contracts::repository::auth::{
 
 use std::time::Duration;
 
-use crate::cache::AuthSnapshotCacheKey;
-use crate::data::auth::GatewayAuthApiKeySnapshot;
 use crate::{AppState, GatewayError};
+use aether_gateway_cache::AuthSnapshotCacheKey;
+use aether_gateway_data::auth::GatewayAuthApiKeySnapshot;
 
 const AUTH_API_KEY_SNAPSHOT_RUNTIME_CACHE_TTL: Duration = Duration::from_secs(30);
 

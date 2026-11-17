@@ -341,7 +341,7 @@ async fn gateway_executes_codex_search_with_responses_permission_and_search_cont
     let request_candidates = Arc::new(InMemoryRequestCandidateRepository::default());
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let data_state =
-        crate::data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
+        aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
             auth_repository,
             candidate_repository,
             catalog_repository,
@@ -624,7 +624,7 @@ fn gateway_executes_codex_memories_with_responses_permission_and_native_json() {
                 vec![key()],
             ));
             let request_candidates = Arc::new(InMemoryRequestCandidateRepository::default());
-            let data = crate::data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(auth,candidates,catalog,Arc::clone(&request_candidates),DEV_FERNET_KEY)
+            let data = aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(auth,candidates,catalog,Arc::clone(&request_candidates),DEV_FERNET_KEY)
             .with_system_config_values_for_tests([(crate::system_features::ENABLE_MODEL_DIRECTIVES_CONFIG_KEY.to_string(),json!(true))]);
             let (runtime_url, runtime_handle) = start_server(runtime).await;
             let state = build_state_with_execution_runtime_override(runtime_url)

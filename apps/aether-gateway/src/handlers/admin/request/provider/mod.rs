@@ -117,7 +117,7 @@ mod tests {
         let state = crate::AppState::new()
             .expect("state should build")
             .with_data_state_for_tests(
-                crate::data::GatewayDataState::with_provider_catalog_repository_for_tests(
+                aether_gateway_data::GatewayDataState::with_provider_catalog_repository_for_tests(
                     repository.clone(),
                 )
                 .with_encryption_key_for_tests(DEVELOPMENT_ENCRYPTION_KEY),

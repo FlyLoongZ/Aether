@@ -1,9 +1,8 @@
 //! The global-model list page and detail page.
 //!
-//! Ported from `handlers/admin/model/global/payloads.rs`. Both functions take
-//! [`GatewayDataState`] rather than the host: everything they need is a read model,
-//! and `None` keeps meaning "this process has no global-model data layer" so the
-//! route can render its `503` instead of an empty list.
+//! Both functions take [`GatewayDataState`] rather than the host: everything they
+//! need is a read model, and `None` keeps meaning "this process has no global-model
+//! data layer" so the route can render its `503` instead of an empty list.
 
 use super::helpers::{admin_global_models_now, build_admin_global_model_price_range};
 use crate::payloads::timestamp_or_now;

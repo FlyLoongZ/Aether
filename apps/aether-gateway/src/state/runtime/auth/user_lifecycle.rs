@@ -1055,8 +1055,8 @@ mod tests {
     use aether_data_memory::users::InMemoryUserReadRepository;
 
     use crate::control::GatewayControlAuthContext;
-    use crate::data::GatewayDataState;
     use crate::AppState;
+    use aether_gateway_data::GatewayDataState;
 
     fn user_group_record(
         allowed_models: Option<Vec<&str>>,

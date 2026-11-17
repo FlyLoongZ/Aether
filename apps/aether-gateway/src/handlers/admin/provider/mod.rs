@@ -14,7 +14,6 @@
 pub(crate) mod oauth;
 pub(crate) mod ops;
 pub(crate) mod pool;
-pub(crate) mod pool_admin;
 pub(crate) mod shared;
 
 pub(crate) mod crud;
@@ -29,7 +28,7 @@ use std::future::Future;
 use aether_admin_provider::endpoints_admin::payloads::{
     AdminProviderEndpointCreateRequest, AdminProviderEndpointUpdatePatch,
 };
-use aether_admin_provider::host::{AdminProviderDeleteTask, ProviderHost};
+use aether_admin_provider::host::ProviderHost;
 use aether_admin_provider::oauth::session::{
     ProviderOAuthHttpResponse, StoredAdminProviderOAuthDeviceSession, StoredAdminProviderOAuthState,
 };
@@ -588,7 +587,7 @@ impl ProviderHost for AppState {
             };
             let bytes = axum::body::to_bytes(
                 outcome.response.into_body(),
-                crate::headers::max_internal_buffered_body_bytes(),
+                aether_http::max_internal_buffered_body_bytes(),
             )
             .await
             .map_err(|err| GatewayError::Internal(err.to_string()).into_contract_error())?;
@@ -600,21 +599,10 @@ impl ProviderHost for AppState {
 
     // --- process memory ----------------------------------------------------
 
-    fn get_provider_delete_task(&self, task_id: &str) -> Option<AdminProviderDeleteTask> {
-        // Field-for-field: the crate renders the payload and reads `status` for
-        // the terminal-state audit decision, so `status` crosses as the app's
-        // string vocabulary rather than as a parsed enum.
-        AppState::get_provider_delete_task(self, task_id).map(|task| AdminProviderDeleteTask {
-            task_id: task.task_id,
-            provider_id: task.provider_id,
-            status: task.status,
-            stage: task.stage,
-            total_keys: task.total_keys,
-            deleted_keys: task.deleted_keys,
-            total_endpoints: task.total_endpoints,
-            deleted_endpoints: task.deleted_endpoints,
-            message: task.message,
-        })
+    fn get_provider_delete_task(&self, task_id: &str) -> Option<LocalProviderDeleteTaskState> {
+        // 任务表与 trait 用的是同一个类型（`aether_task_runtime` 那一份），`status` 以字符串
+        // 原样过界：crate 侧按它的字面值决定终态审计。
+        AppState::get_provider_delete_task(self, task_id)
     }
 
     fn submit_provider_delete_task<'a>(
@@ -1003,7 +991,7 @@ impl ProviderHost for AppState {
         // No `map_err`: "no proxy" and "the node is configured but unreachable"
         // are both answers here, and the resolver already encoded them.
         async move {
-            crate::oauth::resolve_provider_oauth_operation_proxy_snapshot(
+            aether_oauth::gateway::resolve_provider_oauth_operation_proxy_snapshot(
                 self,
                 temporary_proxy_node_id,
                 configured_proxies,
@@ -1068,18 +1056,10 @@ impl ProviderHost for AppState {
         transport: &'a GatewayProviderTransportSnapshot,
     ) -> impl Future<Output = Result<Option<ProviderOAuthCredentialFence>, ContractError>> + Send + 'a
     {
+        // 两端是同一个类型：凭证围栏只在 `aether-admin-provider` 里定义一份。
         async move {
             AppState::capture_provider_transport_credential_fence(self, transport)
                 .await
-                .map(|fence| {
-                    // The two types are the same two fields. The app's is
-                    // `pub(crate)`, so the crate names its own mirror and converts
-                    // here, the only place both are visible.
-                    fence.map(|fence| ProviderOAuthCredentialFence {
-                        encrypted_auth_config: fence.encrypted_auth_config,
-                        credential: fence.credential,
-                    })
-                })
                 .map_err(GatewayError::into_contract_error)
         }
     }
@@ -1300,26 +1280,6 @@ impl ProviderHost for AppState {
         }
     }
 
-    fn find_duplicate_provider_oauth_key<'a>(
-        &'a self,
-        provider_id: &'a str,
-        auth_config: &'a Map<String, Value>,
-        exclude_key_id: Option<&'a str>,
-    ) -> impl Future<Output = Result<Option<StoredProviderCatalogKey>, String>> + Send + 'a {
-        // `Err` is the user-facing detail the OAuth routes render, so it crosses
-        // verbatim. The call goes to the crate's own copy rather than to the app's
-        // inherent forwarder.
-        async move {
-            aether_admin_provider::oauth::duplicates::find_duplicate_provider_oauth_key(
-                &AdminAppState::new(self),
-                provider_id,
-                auth_config,
-                exclude_key_id,
-            )
-            .await
-        }
-    }
-
     // ---------------------------------------------------------------------
     // 4. Fire-and-forget: one account refresh after a credential write
     // ---------------------------------------------------------------------
@@ -1413,25 +1373,9 @@ impl ProviderHost for AppState {
         }
     }
 
-    fn put_provider_delete_task(&self, task: &AdminProviderDeleteTask) {
-        // The crate's task mirror is field-for-field with the app's task state, and
-        // the task map is what the polling route reads. Converting here rather than
-        // in the runner keeps `LocalProviderDeleteTaskState` — which three app
-        // modules outside this family also write — out of the crate.
-        AppState::put_provider_delete_task(
-            self,
-            LocalProviderDeleteTaskState {
-                task_id: task.task_id.clone(),
-                provider_id: task.provider_id.clone(),
-                status: task.status.clone(),
-                stage: task.stage.clone(),
-                total_keys: task.total_keys,
-                deleted_keys: task.deleted_keys,
-                total_endpoints: task.total_endpoints,
-                deleted_endpoints: task.deleted_endpoints,
-                message: task.message.clone(),
-            },
-        );
+    fn put_provider_delete_task(&self, task: &LocalProviderDeleteTaskState) {
+        // 同一个类型，逐个字段搬运已无意义；`put` 本身就是「插入或覆盖」。
+        AppState::put_provider_delete_task(self, task.clone());
     }
 
     fn build_admin_keys_grouped_by_format_payload<'a>(

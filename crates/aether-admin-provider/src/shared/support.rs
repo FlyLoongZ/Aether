@@ -1,16 +1,25 @@
 //! Constants and pure helpers shared by every provider admin route.
 //!
-//! Everything here is either a `const` or a pure function over `&str` /
-//! `serde_json::Value`; nothing reads the host. `build_admin_provider_delete_task_payload`
-//! is the one function over a struct, and it takes the crate's own
-//! [`AdminProviderDeleteTask`](crate::host::AdminProviderDeleteTask) mirror
-//! rather than the app's `LocalProviderDeleteTaskState`.
+//! Everything here is either a `const` or a function over `&str` / `serde_json::Value`;
+//! nothing reads the host. `build_admin_provider_delete_task_payload`
+//! is the one function over a struct, and it takes
+//! [`ProviderDeleteTaskState`](aether_task_runtime::ProviderDeleteTaskState), the type the
+//! background runtime writes.
+//! `build_admin_provider_bad_request_response` and
+//! `build_admin_provider_not_found_response` are the functions that shape a response, and they
+//! are here because every route family renders the `400` and `404` bodies identically.
 //!
 //! `put_admin_provider_delete_task` deliberately stayed behind: it writes the
 //! app's task map and is called from `provider/delete_task.rs`, which is not part
 //! of this move.
 
-use crate::host::AdminProviderDeleteTask;
+use aether_task_runtime::ProviderDeleteTaskState;
+use axum::{
+    body::Body,
+    http,
+    response::{IntoResponse, Response},
+    Json,
+};
 use serde_json::json;
 
 pub const ADMIN_PROVIDER_MAPPING_PREVIEW_MAX_KEYS: usize = 200;
@@ -21,6 +30,34 @@ pub const ADMIN_PROVIDER_OAUTH_DATA_UNAVAILABLE_DETAIL: &str =
     "Admin provider OAuth data unavailable";
 pub const PROVIDER_MAX_TRANSFER_COUNT_CONFIG_KEY: &str = "max_transfer_count";
 pub const PROVIDER_MAX_TRANSFER_TIMEOUT_SECONDS_CONFIG_KEY: &str = "max_transfer_timeout_seconds";
+
+/// The `{"detail": …}` `400` every provider admin route refuses a body with.
+///
+/// The console renders `detail` verbatim, so one builder keeps the routes byte-identical; the
+/// Provider Ops routes short-circuit with `Err(Response<Body>)` and the CRUD routes with
+/// `Ok(Some(..))`, and both take the response from here.
+pub(crate) fn build_admin_provider_bad_request_response(
+    detail: impl Into<String>,
+) -> Response<Body> {
+    (
+        http::StatusCode::BAD_REQUEST,
+        Json(json!({ "detail": detail.into() })),
+    )
+        .into_response()
+}
+
+/// The `{"detail": …}` `404` every provider admin route answers a missing resource with.
+///
+/// Same reasoning as the `400` builder above: the console renders `detail` verbatim, so the
+/// reads, pool, writes and delete-task families all take the response from here instead of
+/// each keeping a byte-identical copy.
+pub(crate) fn build_admin_provider_not_found_response(detail: impl Into<String>) -> Response<Body> {
+    (
+        http::StatusCode::NOT_FOUND,
+        Json(json!({ "detail": detail.into() })),
+    )
+        .into_response()
+}
 
 /// Turn a signed transfer limit into the stored non-negative form.
 ///
@@ -72,7 +109,7 @@ pub use aether_provider_pool::config::{
 /// the terminal-state audit decision in `crud::delete_task`, and both are
 /// rendered here so the two cannot disagree about what "completed" looks like.
 pub fn build_admin_provider_delete_task_payload(
-    task: &AdminProviderDeleteTask,
+    task: &ProviderDeleteTaskState,
 ) -> serde_json::Value {
     json!({
         "task_id": task.task_id,
@@ -156,7 +193,7 @@ mod tests {
 
     #[test]
     fn delete_task_payload_carries_every_counter() {
-        let task = AdminProviderDeleteTask {
+        let task = ProviderDeleteTaskState {
             task_id: "task-1".to_string(),
             provider_id: "provider-1".to_string(),
             status: "running".to_string(),

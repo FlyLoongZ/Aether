@@ -12,6 +12,7 @@ use crate::shared::paths::{
     admin_provider_id_for_health_monitor, admin_provider_id_for_mapping_preview,
     admin_provider_id_for_pool_status, admin_provider_id_for_summary, is_admin_providers_root,
 };
+use crate::shared::support::build_admin_provider_not_found_response;
 use aether_admin_api::AdminAppState;
 use aether_admin_api::AdminRequestContext;
 use aether_contracts::handler_values::{query_param_optional_bool, query_param_value};
@@ -22,15 +23,6 @@ use axum::{
     response::{IntoResponse, Response},
     Json,
 };
-use serde_json::json;
-
-fn build_admin_provider_not_found_response(detail: impl Into<String>) -> Response<Body> {
-    (
-        http::StatusCode::NOT_FOUND,
-        Json(json!({ "detail": detail.into() })),
-    )
-        .into_response()
-}
 
 pub async fn maybe_build_local_admin_provider_reads_response<H: ProviderHost + ?Sized>(
     state: &AdminAppState<'_, H>,

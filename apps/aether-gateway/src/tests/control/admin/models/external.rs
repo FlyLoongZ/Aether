@@ -11,10 +11,10 @@ use http::StatusCode;
 use serde_json::json;
 
 use super::super::super::{build_router_with_state, sample_proxy_node, start_server, AppState};
-use crate::data::GatewayDataState;
 use crate::handlers::admin::{
     set_admin_external_models_source_url_for_tests, ADMIN_EXTERNAL_MODELS_CONFIG_MUTATION_LOCK_KEY,
 };
+use aether_gateway_data::GatewayDataState;
 
 fn trusted_admin(request: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
     request

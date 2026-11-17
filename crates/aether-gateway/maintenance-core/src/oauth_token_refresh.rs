@@ -397,6 +397,13 @@ fn now_unix_secs() -> u64 {
 /// Credential decoding errors are expected for rows written by older
 /// versions of the service. They are non-fatal for a best-effort maintenance
 /// scan, but normal request/admin paths still fail closed on the same error.
+///
+/// The predicate reads the messages the credential projection writes, so it is coupled to that
+/// wording: the envelope diagnostics come from `aether-system-config`'s
+/// `open_provider_catalog_credential`, and "stored provider catalog credential is empty" is the
+/// corrupt-row verdict the projection adds for a stored-but-empty field (same sentence in
+/// `aether-admin-provider`'s `project` and in the app's catalog credentials). Rewording either
+/// side silently turns these skips into a whole-scan failure.
 fn is_nonfatal_legacy_catalog_credential_error(error: &ContractError) -> bool {
     is_nonfatal_legacy_provider_key_credential_error(error) || is_nonfatal_stored_proxy_error(error)
 }

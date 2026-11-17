@@ -39,17 +39,18 @@ use crate::ai_serving::planner::pool_scheduler::PoolKeyCursor;
 use crate::ai_serving::planner::runtime_miss::record_local_runtime_candidate_skip_reason;
 use crate::ai_serving::planner::CandidateFailureDiagnostic;
 use crate::ai_serving::{GatewayAuthApiKeySnapshot, PlannerAppState};
-use crate::cache::{
-    candidate_page_cache_max_stale_age, candidate_page_cache_ttl_from_env,
-    CandidateResolvedPageCacheKey, CandidateResolvedPageSnapshot,
-};
 use crate::candidate_selection::is_auth_api_key_concurrency_limit_skip_reason;
 use crate::clock::current_unix_ms;
 use crate::dispatch::refs::dispatch_ref_for_local_candidate;
 use crate::handlers::shared::provider_pool::admin_provider_pool_config_from_config_value;
 use crate::orchestration::{ExecutionAttemptIdentity, POOL_KEY_RETRY_INDEX_STRIDE};
-use crate::stage_metrics::observe_gateway_stage_ms;
 use crate::{AppState, GatewayError};
+use aether_gateway_cache::candidate_page::CandidateResolvedPageSnapshot;
+use aether_gateway_cache::{
+    candidate_page_cache_max_stale_age, candidate_page_cache_ttl_from_env,
+    CandidateResolvedPageCacheKey,
+};
+use aether_runtime_state::stage_metrics::observe_gateway_stage_ms;
 use aether_scheduler_core::SchedulerSchedulingMode;
 
 const AUTH_API_KEY_CONCURRENCY_WAIT_BUDGET: Duration = Duration::from_millis(100);
@@ -2128,7 +2129,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::data::GatewayDataState;
+    use aether_gateway_data::GatewayDataState;
 
     use crate::orchestration::LocalExecutionCandidateMetadata;
     use aether_scheduler_core::SCHEDULER_AFFINITY_TTL;

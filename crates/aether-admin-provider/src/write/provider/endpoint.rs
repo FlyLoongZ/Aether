@@ -18,7 +18,6 @@ fn now_instant(now_unix_secs: u64) -> chrono::DateTime<chrono::Utc> {
         .unwrap_or_else(chrono::Utc::now)
 }
 
-use crate::pure::normalize_admin_base_url;
 use aether_ai_formats::admin_endpoint::admin_endpoint_signature_parts;
 use aether_data_contracts::repository::provider_catalog::{
     StoredProviderCatalogEndpoint, StoredProviderCatalogProvider,
@@ -64,7 +63,7 @@ pub(crate) fn build_admin_fixed_provider_endpoint_defaults(
         api_family: api_family.to_string(),
         endpoint_kind: endpoint_kind.to_string(),
         is_active: true,
-        base_url: normalize_admin_base_url(template.base_url)?,
+        base_url: aether_contracts::handler_values::normalize_admin_base_url(template.base_url)?,
         header_rules: None,
         body_rules,
         max_retries: Some(provider.max_retries.unwrap_or(2)),
@@ -77,15 +76,11 @@ pub(crate) fn build_admin_fixed_provider_endpoint_defaults(
 
 /// The default body rules a generated endpoint starts with.
 ///
-/// Copied verbatim from `apps/aether-gateway/src/api/ai/registry.rs`, which keeps
-/// its own copy for the endpoint-CRUD path. It normalizes the signature (so an
-/// unknown `api_format` yields no rules) and then ignores `provider_type`:
-/// today there are no per-provider default body rules, so the caller's
-/// `(!rules.is_empty()).then_some(..)` collapses to `None` for every template.
-/// The helper is kept rather than deleted so that when the app grows real
-/// defaults the two copies stay visibly the same shape and the admin write path
-/// picks them up with no further plumbing.
-fn admin_default_body_rules_for_signature(
+/// It normalizes the signature (so an unknown `api_format` yields no rules) and then ignores
+/// `provider_type`: there are no per-provider default body rules, so the caller's
+/// `(!rules.is_empty()).then_some(..)` collapses to `None` for every template. The
+/// `endpoints_admin::defaults` route calls it too, so the two answers cannot diverge.
+pub(crate) fn admin_default_body_rules_for_signature(
     api_format: &str,
     provider_type: Option<&str>,
 ) -> Option<(String, Vec<serde_json::Value>)> {

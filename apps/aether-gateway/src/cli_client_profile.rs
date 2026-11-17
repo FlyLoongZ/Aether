@@ -8,14 +8,13 @@
 //! * [`spawn_cache_sync`] — 保持以 `AppState` 为入口，并继续在 `lib.rs` 处再导出
 //!   [`ClientProfileSyncGuard`]。
 //!
-//! 其余名字按原路径再导出，调用点因此不需要改动。
+//! 其余名字直接由调用点命名 `aether_client_profile::…`。
 
 use std::sync::Arc;
 
 use crate::AppState;
 
-pub use aether_client_profile::ClientProfileSyncGuard;
-pub(crate) use aether_client_profile::{prewarm, CliClientProfileSpec, CLI_PROFILES};
+use aether_client_profile::{CliClientProfileSpec, ClientProfileSyncGuard};
 
 /// 每日刷新：进程内单例（含仅 frontdoor 的节点），与集群单例的发布检查任务无关。
 pub(crate) fn spawn_worker(

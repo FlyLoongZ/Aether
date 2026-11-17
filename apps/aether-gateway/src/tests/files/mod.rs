@@ -590,7 +590,7 @@ async fn gateway_rejects_gemini_files_get_key_mismatch_without_fallback_and_allo
     let gateway_state =
         build_state_with_execution_runtime_override(execution_runtime_url.clone())
         .with_data_state_for_tests(
-            crate::data::GatewayDataState::with_auth_candidate_selection_provider_catalog_request_candidate_and_gemini_file_mapping_repositories_for_tests(
+            aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_request_candidate_and_gemini_file_mapping_repositories_for_tests(
                 auth_repository,
                 candidate_selection_repository,
                 provider_catalog_repository,

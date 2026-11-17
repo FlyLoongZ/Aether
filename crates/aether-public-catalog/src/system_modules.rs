@@ -23,5 +23,4 @@ pub use self::keys_grouped::build_admin_keys_grouped_by_format_payload;
 pub use self::module_switch::{module_enabled_config_key, read_module_enabled};
 pub use self::modules::{
     build_public_auth_modules_status_payload, build_public_user_modules_status_payload,
-    oauth_module_config_is_valid,
 };

@@ -5,9 +5,12 @@ mod config;
 mod dns;
 mod dns_resolver;
 mod header_security;
+mod proxy_url;
 pub mod request_headers;
 mod response_body;
 mod retry;
+pub mod scoped_body_limit;
+mod tls;
 pub mod upstream_errors;
 
 pub use body_limits::{
@@ -31,5 +34,10 @@ pub use header_security::{
     connection_declared_header_names, is_https_or_loopback_http_url, is_ipv4_benchmarking_fake_ip,
     is_private_or_reserved_ip, url_has_literal_loopback_host,
 };
-pub use response_body::{read_response_bytes_with_limit, ResponseBodyReadError};
+pub use proxy_url::{normalize_proxy_url, parse_proxy_url, ProxyUrl, ProxyUrlError};
+pub use response_body::{
+    decode_response_body_bytes_with_limit, read_response_bytes_with_limit, ResponseBodyReadError,
+    ResponseContentDecodeError,
+};
 pub use retry::jittered_delay_for_retry;
+pub use tls::ensure_rustls_crypto_provider;

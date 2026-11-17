@@ -9,7 +9,7 @@ use http::StatusCode;
 use serde_json::json;
 
 use super::super::{build_router_with_state, sample_ldap_module_config, start_server, AppState};
-use crate::data::GatewayDataState;
+use aether_gateway_data::GatewayDataState;
 
 #[tokio::test]
 async fn gateway_handles_admin_ldap_config_locally_with_trusted_admin_principal() {

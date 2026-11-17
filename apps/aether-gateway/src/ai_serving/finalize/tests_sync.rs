@@ -161,9 +161,13 @@ fn state_and_plan_with_response_header_rules() -> (crate::AppState, aether_contr
     let state = crate::AppState::new()
         .expect("state should build")
         .with_data_state_for_tests(
-            crate::data::GatewayDataState::with_provider_catalog_repository_for_tests(Arc::new(
-                InMemoryProviderCatalogReadRepository::seed(vec![], vec![endpoint], vec![]),
-            )),
+            aether_gateway_data::GatewayDataState::with_provider_catalog_repository_for_tests(
+                Arc::new(InMemoryProviderCatalogReadRepository::seed(
+                    vec![],
+                    vec![endpoint],
+                    vec![],
+                )),
+            ),
         );
     (state, plan)
 }

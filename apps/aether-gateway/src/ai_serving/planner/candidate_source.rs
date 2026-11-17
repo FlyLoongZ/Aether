@@ -16,19 +16,20 @@ use std::sync::Arc;
 use crate::ai_serving::planner::candidate_affinity_cache::has_explicit_session_affinity;
 use crate::ai_serving::planner::candidate_resolution::SkippedLocalExecutionCandidate;
 use crate::ai_serving::{GatewayAuthApiKeySnapshot, PlannerAppState};
-use crate::cache::{
-    candidate_page_cache_max_stale_age, candidate_page_cache_ttl_from_env,
-    record_candidate_page_cache_none, CandidatePageCacheKey, CandidatePageSnapshot,
-};
 use crate::candidate_selection::SchedulerSkippedCandidate;
 use crate::clock::request_distribution_seed;
-use crate::data::candidate_selection::{
+use crate::GatewayError;
+use aether_gateway_cache::candidate_page::CandidatePageSnapshot;
+use aether_gateway_cache::{
+    candidate_page_cache_max_stale_age, candidate_page_cache_ttl_from_env,
+    record_candidate_page_cache_none, CandidatePageCacheKey,
+};
+use aether_gateway_data::candidate_selection::{
     requested_model_candidate_names, requested_model_page_from_rows, CandidateScanBudget,
     RequestedModelCandidateRowsPage, REQUESTED_MODEL_CANDIDATE_PAGE_SIZE,
     REQUESTED_MODEL_MAX_COLLECTED_ROWS,
 };
-use crate::stage_metrics::observe_gateway_stage_ms;
-use crate::GatewayError;
+use aether_runtime_state::stage_metrics::observe_gateway_stage_ms;
 use aether_scheduler_core::{SchedulerOrderingConfig, SchedulerSchedulingMode};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1041,7 +1042,7 @@ impl<'a> LocalCandidatePreselectionPageCursor<'a> {
         }
         let state = self.state;
         let reserved_global_model_name =
-            crate::data::candidate_selection::resolve_reserved_global_model_name(
+            aether_gateway_data::candidate_selection::resolve_reserved_global_model_name(
                 state.app().data.as_ref(),
                 rows,
                 routing_model,
@@ -1105,7 +1106,7 @@ impl<'a> LocalCandidatePreselectionPageCursor<'a> {
             &self.client_api_format,
         )
         .then_some(&self.auth_snapshot)
-        .map(crate::data::candidate_selection::auth_snapshot_constraints);
+        .map(aether_gateway_data::candidate_selection::auth_snapshot_constraints);
         let enumerated_candidates = enumerate_minimal_candidate_selection_with_model_directives(
             EnumerateMinimalCandidateSelectionInput {
                 rows,

@@ -26,8 +26,9 @@ use super::super::config::{
 use super::super::support::{
     AdminProviderOpsConnectRequest, ADMIN_PROVIDER_OPS_CONNECT_RUST_ONLY_MESSAGE,
 };
-use super::{bad_request_detail_response, parse_json_object_payload};
+use super::parse_json_object_payload;
 use crate::host::ProviderHost;
+use crate::shared::support::build_admin_provider_bad_request_response;
 
 pub(super) async fn handle_admin_provider_ops_connect<H: ProviderHost + ?Sized>(
     state: &AdminAppState<'_, H>,
@@ -45,13 +46,13 @@ pub(super) async fn handle_admin_provider_ops_connect<H: ProviderHost + ?Sized>(
         .into_iter()
         .next()
     else {
-        return Ok(bad_request_detail_response("Provider 不存在"));
+        return Ok(build_admin_provider_bad_request_response("Provider 不存在"));
     };
     let credential_snapshot =
         admin_provider_ops_credential_snapshot(state, &existing_provider).await?;
     let existing_provider = credential_snapshot.provider;
     let Some(provider_ops_config) = admin_provider_ops_config_object(&existing_provider) else {
-        return Ok(bad_request_detail_response("未配置操作设置"));
+        return Ok(build_admin_provider_bad_request_response("未配置操作设置"));
     };
     let endpoints = state
         .list_provider_catalog_endpoints_by_provider_ids(&provider_ids)
@@ -63,7 +64,9 @@ pub(super) async fn handle_admin_provider_ops_connect<H: ProviderHost + ?Sized>(
     )
     .is_none()
     {
-        return Ok(bad_request_detail_response("Provider 未配置 base_url"));
+        return Ok(build_admin_provider_bad_request_response(
+            "Provider 未配置 base_url",
+        ));
     }
 
     let actual_credentials = payload
@@ -71,7 +74,7 @@ pub(super) async fn handle_admin_provider_ops_connect<H: ProviderHost + ?Sized>(
         .filter(|value| !value.is_empty())
         .unwrap_or(credential_snapshot.credentials);
     if actual_credentials.is_empty() {
-        return Ok(bad_request_detail_response("未提供凭据"));
+        return Ok(build_admin_provider_bad_request_response("未提供凭据"));
     }
 
     Ok((

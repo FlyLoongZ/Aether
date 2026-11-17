@@ -12,48 +12,13 @@ use crate::ai_serving::AiSurfaceFinalizeError;
 use crate::constants::*;
 use crate::insert_header_if_missing;
 
-/// Error type for HTTP handler helpers that already built a response.
-///
-/// `http::Response<Body>` is about 128 bytes, so keeping it directly in a
-/// `Result` makes every return slot that large. Boxing only the error path
-/// keeps handler helpers cheap while still implementing axum's
-/// `IntoResponse` contract.
-#[derive(Debug)]
-pub(crate) struct ApiError(Box<Response<Body>>);
-
-impl ApiError {
-    pub(crate) fn into_inner(self) -> Response<Body> {
-        *self.0
-    }
-
-    /// Test-only: production reads the status off `into_inner()`.
-    #[cfg(test)]
-    pub(crate) fn status(&self) -> StatusCode {
-        self.0.status()
-    }
-}
-
-impl From<Response<Body>> for ApiError {
-    fn from(response: Response<Body>) -> Self {
-        Self(Box::new(response))
-    }
-}
+/// 已构造好应答的错误路径。定义在 `aether_admin_api`；`From<GatewayError>`
+/// 留在本文件实现，因为 admin-api 不认识网关错误。
+pub(crate) use aether_admin_api::ApiError;
 
 impl From<GatewayError> for ApiError {
     fn from(error: GatewayError) -> Self {
         Self::from(error.into_response())
-    }
-}
-
-impl From<ApiError> for Response<Body> {
-    fn from(error: ApiError) -> Self {
-        error.into_inner()
-    }
-}
-
-impl IntoResponse for ApiError {
-    fn into_response(self) -> Response<Body> {
-        self.into_inner()
     }
 }
 

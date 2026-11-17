@@ -1334,9 +1334,9 @@ async fn gateway_import_invalidate_cached_oauth_entry_before_followup_resolution
 
     let (token_url, token_handle) = start_server(token_server).await;
     let oauth_refresh =
-        crate::provider_transport::LocalOAuthRefreshCoordinator::with_adapters_for_tests(vec![
+        aether_provider_transport::LocalOAuthRefreshCoordinator::with_adapters_for_tests(vec![
             Arc::new(
-                crate::provider_transport::oauth_refresh::GenericOAuthRefreshAdapter::default()
+                aether_provider_transport::oauth_refresh::GenericOAuthRefreshAdapter::default()
                     .with_token_url_for_tests("codex", format!("{token_url}/oauth/token")),
             ),
         ]);
@@ -1417,10 +1417,10 @@ async fn gateway_import_invalidate_cached_oauth_entry_before_followup_resolution
         .expect("oauth auth should resolve")
         .expect("oauth auth should exist");
     match resolved {
-        crate::provider_transport::LocalResolvedOAuthRequestAuth::Header { value, .. } => {
+        aether_provider_transport::LocalResolvedOAuthRequestAuth::Header { value, .. } => {
             assert_eq!(value, "Bearer imported-fresh-codex-access-token");
         }
-        crate::provider_transport::LocalResolvedOAuthRequestAuth::Kiro(_) => {
+        aether_provider_transport::LocalResolvedOAuthRequestAuth::Kiro(_) => {
             panic!("codex should resolve to header auth")
         }
     }

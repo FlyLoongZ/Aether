@@ -23,9 +23,9 @@ use super::super::{
     sample_oauth_module_provider, sample_provider, sample_request_candidate, start_server,
     AppState,
 };
-use crate::data::GatewayDataState;
 use crate::tests::DEV_FERNET_KEY;
 use aether_gateway_control::management_token_permissions::all_assignable_management_token_permissions;
+use aether_gateway_data::GatewayDataState;
 
 const ADMIN_ENDPOINT_HEALTH_DATA_UNAVAILABLE_DETAIL: &str =
     "Admin endpoint health data unavailable";

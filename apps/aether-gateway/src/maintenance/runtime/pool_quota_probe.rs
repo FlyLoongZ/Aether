@@ -82,7 +82,7 @@ pub(crate) fn spawn_pool_quota_probe_worker(
     let config = PoolQuotaProbeWorkerConfig::from_env();
     Some(crate::task_runtime::spawn_singleton_worker(
         state,
-        crate::task_runtime::TASK_KEY_POOL_QUOTA_PROBE,
+        aether_task_runtime::registry::TASK_KEY_POOL_QUOTA_PROBE,
         move |state| async move {
             let mut interval = tokio::time::interval(config.scan_interval);
             interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -512,7 +512,9 @@ mod tests {
             ),
         );
         let state = AppState::new().expect("state").with_data_state_for_tests(
-            crate::data::GatewayDataState::with_provider_catalog_repository_for_tests(repository),
+            aether_gateway_data::GatewayDataState::with_provider_catalog_repository_for_tests(
+                repository,
+            ),
         );
         let leader =
             spawn_pool_quota_probe_replenish_for_request(state.clone(), "provider".to_string())

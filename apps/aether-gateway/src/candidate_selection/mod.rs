@@ -20,9 +20,9 @@ use aether_scheduler_core::{
 };
 use tokio::time::Instant;
 
-use crate::data::auth::GatewayAuthApiKeySnapshot;
-use crate::data::candidate_selection::MinimalCandidateSelectionRowSource;
 use crate::GatewayError;
+use aether_gateway_data::auth::GatewayAuthApiKeySnapshot;
+use aether_gateway_data::candidate_selection::MinimalCandidateSelectionRowSource;
 
 pub(crate) use aether_scheduler_core::SchedulerSkippedCandidate;
 pub(crate) use aether_scheduler_core::{

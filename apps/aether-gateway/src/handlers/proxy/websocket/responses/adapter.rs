@@ -6,9 +6,9 @@ use std::borrow::Cow;
 
 use super::adapters::CODEX_RESPONSES_WEBSOCKET_ADAPTER;
 use crate::ai_serving::AiExecutionDecision;
-use crate::handlers::proxy::websocket::transport::UpstreamWebSocketErrorCodes;
 use crate::orchestration::ResponsesWebSocketAdapter;
 use crate::AppState;
+use aether_gateway_upstream_transport::websocket_transport::UpstreamWebSocketErrorCodes;
 
 #[derive(Debug, Clone, Copy)]
 pub(super) struct ResponsesWebSocketDrainDirective {

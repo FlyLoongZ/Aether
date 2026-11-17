@@ -17,6 +17,7 @@ mod models_route;
 mod models_shared;
 
 pub use self::models_responses::build_models_auth_error_response;
+pub use self::models_route::ModelsRouteTimings;
 // `pub`, not `#[cfg(test)]`: the app's own front-door test reads this through
 // `handlers::public::support::filter_eligible_model_rows`, and it compiles this
 // crate as an ordinary dependency, where `cfg(test)` is false.

@@ -8,8 +8,8 @@ use tokio::sync::Mutex;
 use tracing::warn;
 
 use crate::control::GatewayControlDecision;
-use crate::stage_metrics::observe_gateway_stage_ms;
 use crate::{AppState, GatewayError};
+use aether_runtime_state::stage_metrics::observe_gateway_stage_ms;
 #[cfg(test)]
 use std::sync::Mutex as StdMutex;
 

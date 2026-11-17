@@ -19,8 +19,8 @@ use tracing::warn;
 
 use crate::control::GatewayControlDecision;
 use crate::state::LocalExecutionRuntimeMissDiagnostic;
-use crate::usage::{UsageEvent, UsageEventData, UsageEventType};
 use crate::AppState;
+use aether_usage_runtime::{UsageEvent, UsageEventData, UsageEventType};
 
 const LIVE_AUDIT_WRITE_WAIT: Duration = Duration::from_secs(5);
 const LIVE_AUDIT_WRITE_HARD_TIMEOUT: Duration = Duration::from_secs(30);
@@ -1068,9 +1068,9 @@ mod tests {
         let state = AppState::new()
             .expect("gateway state should build")
             .with_usage_data_repository_for_tests(Arc::clone(&usage_repository))
-            .with_usage_runtime_for_tests(crate::usage::UsageRuntimeConfig {
+            .with_usage_runtime_for_tests(aether_usage_runtime::UsageRuntimeConfig {
                 enabled: true,
-                ..crate::usage::UsageRuntimeConfig::default()
+                ..aether_usage_runtime::UsageRuntimeConfig::default()
             });
         let decision = GatewayControlDecision::synthetic(
             "/v1/live",
@@ -1165,9 +1165,9 @@ mod tests {
         let state = AppState::new()
             .expect("gateway state should build")
             .with_usage_data_repository_for_tests(Arc::clone(&usage_repository))
-            .with_usage_runtime_for_tests(crate::usage::UsageRuntimeConfig {
+            .with_usage_runtime_for_tests(aether_usage_runtime::UsageRuntimeConfig {
                 enabled: true,
-                ..crate::usage::UsageRuntimeConfig::default()
+                ..aether_usage_runtime::UsageRuntimeConfig::default()
             });
         let mut decision = GatewayControlDecision::synthetic(
             "/v1/realtime",
@@ -1253,9 +1253,9 @@ mod tests {
     fn call_create_guard_drop_without_tokio_runtime_does_not_panic() {
         let state = AppState::new()
             .expect("gateway state should build")
-            .with_usage_runtime_for_tests(crate::usage::UsageRuntimeConfig {
+            .with_usage_runtime_for_tests(aether_usage_runtime::UsageRuntimeConfig {
                 enabled: true,
-                ..crate::usage::UsageRuntimeConfig::default()
+                ..aether_usage_runtime::UsageRuntimeConfig::default()
             });
         let guard = LiveCallCreateAuditGuard::new(
             &state,

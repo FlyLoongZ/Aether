@@ -29,10 +29,10 @@ use crate::ai_serving::planner::candidate_resolution::{
     resolve_and_rank_local_execution_candidates,
     resolve_and_rank_logical_local_execution_candidates, LocalExecutionCandidateKind,
 };
-use crate::data::auth::GatewayAuthApiKeySnapshot;
-use crate::data::GatewayDataState;
 use crate::AppState;
 use aether_data_contracts::repository::auth::StoredAuthApiKeySnapshot;
+use aether_gateway_data::auth::GatewayAuthApiKeySnapshot;
+use aether_gateway_data::GatewayDataState;
 use aether_scheduler_core::SchedulerMinimalCandidateSelectionCandidate;
 use aether_scheduler_core::SCHEDULER_AFFINITY_TTL;
 

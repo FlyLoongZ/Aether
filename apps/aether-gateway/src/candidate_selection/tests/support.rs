@@ -5,7 +5,7 @@ use aether_data_contracts::repository::provider_catalog::{
     StoredProviderCatalogKey, StoredProviderCatalogProvider,
 };
 
-use crate::data::auth::GatewayAuthApiKeySnapshot;
+use aether_gateway_data::auth::GatewayAuthApiKeySnapshot;
 
 pub(super) fn sample_row() -> StoredMinimalCandidateSelectionRow {
     StoredMinimalCandidateSelectionRow {

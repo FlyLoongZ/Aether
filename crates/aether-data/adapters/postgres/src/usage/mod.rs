@@ -193,6 +193,22 @@ fn push_postgres_usage_excluded_status_codes(
     separated.push_unseparated("))");
 }
 
+/// 卡片头部与时间线条共用的两条排除条件。
+///
+/// 两边必须用同一份文本，请求数与可用率才逐字对账：`status` 排除仍在进行中的行，
+/// `provider_name` 排除尚未定名的行。
+const USAGE_NOT_IN_FLIGHT_STATUS_SQL: &str = "\"usage\".status NOT IN ('pending', 'streaming')";
+const USAGE_NAMED_PROVIDER_SQL: &str = "\"usage\".provider_name NOT IN ('unknown', 'pending')";
+
+/// 把上面两条排除条件接进 `WHERE`，前缀按 `has_where` 决定。
+fn push_postgres_usage_excluded_rows(builder: &mut QueryBuilder<Postgres>, has_where: &mut bool) {
+    for predicate in [USAGE_NOT_IN_FLIGHT_STATUS_SQL, USAGE_NAMED_PROVIDER_SQL] {
+        builder.push(if *has_where { " AND " } else { " WHERE " });
+        *has_where = true;
+        builder.push(predicate);
+    }
+}
+
 /// 构建健康监控时间线条（History 状态条）的分段聚合 SQL。
 ///
 /// 与 `summarize_usage_breakdown_raw` 使用同一张 `usage_billing_facts` 视图，并复用
@@ -265,9 +281,9 @@ fn build_usage_health_timeline_query(
         .push(" AND \"usage\".created_at < TO_TIMESTAMP(")
         .push_bind(query.created_until_unix_secs as f64)
         .push("::double precision)");
-    // 与 summarize_usage_breakdown_raw 保持逐字一致的排除条件。
-    builder.push(" AND \"usage\".status NOT IN ('pending', 'streaming')");
-    builder.push(" AND \"usage\".provider_name NOT IN ('unknown', 'pending')");
+    // 排除条件与 summarize_usage_breakdown_raw 共用同一份谓词文本。
+    let mut has_where = true;
+    push_postgres_usage_excluded_rows(&mut builder, &mut has_where);
     // ApiFormat 维度需要排除空格式，与 breakdown 的 filtered_extra_where 一致。
     if matches!(query.group_by, UsageHealthTimelineGroupBy::ApiFormat) {
         builder.push(" AND \"usage\".api_format IS NOT NULL");
@@ -5425,10 +5441,7 @@ WITH filtered_usage AS (
             .push("\"usage\".created_at < TO_TIMESTAMP(")
             .push_bind(query.created_until_unix_secs as f64)
             .push("::double precision)");
-        builder.push(if has_where { " AND " } else { " WHERE " });
-        builder.push("\"usage\".status NOT IN ('pending', 'streaming')");
-        builder.push(if has_where { " AND " } else { " WHERE " });
-        builder.push("\"usage\".provider_name NOT IN ('unknown', 'pending')");
+        push_postgres_usage_excluded_rows(&mut builder, &mut has_where);
         if let Some(user_id) = query.user_id.as_deref() {
             builder.push(if has_where { " AND " } else { " WHERE " });
             builder
@@ -10660,10 +10673,10 @@ async fn read_usage_http_headers_in_tx(
         return Ok((None, None, None, None));
     };
     Ok((
-        row_try_get_optional::<Value>(&row, "client_request")?,
-        row_try_get_optional::<Value>(&row, "provider_request")?,
-        row_try_get_optional::<Value>(&row, "provider_response")?,
-        row_try_get_optional::<Value>(&row, "client_response")?,
+        row_try_get_optional::<Value>(&row, UsageBodyField::RequestBody.file_stem())?,
+        row_try_get_optional::<Value>(&row, UsageBodyField::ProviderRequestBody.file_stem())?,
+        row_try_get_optional::<Value>(&row, UsageBodyField::ResponseBody.file_stem())?,
+        row_try_get_optional::<Value>(&row, UsageBodyField::ClientResponseBody.file_stem())?,
     ))
 }
 
@@ -10684,16 +10697,6 @@ fn usage_body_index(field: UsageBodyField) -> usize {
         UsageBodyField::ClientResponseBody => 1,
         UsageBodyField::ProviderRequestBody => 2,
         UsageBodyField::ResponseBody => 3,
-    }
-}
-
-/// The `usage_http_bodies` base column for one side.
-fn usage_body_side_column(field: UsageBodyField) -> &'static str {
-    match field {
-        UsageBodyField::RequestBody => "client_request",
-        UsageBodyField::ClientResponseBody => "client_response",
-        UsageBodyField::ProviderRequestBody => "provider_request",
-        UsageBodyField::ResponseBody => "provider_response",
     }
 }
 
@@ -10794,8 +10797,9 @@ async fn load_usage_http_body_side(
     request_id: &str,
     field: UsageBodyField,
 ) -> Result<Option<CapturedBody>, DataLayerError> {
-    let column = usage_body_side_column(field);
-    // The column name comes from a static match, never from user input.
+    // The `usage_http_bodies` column for a side is the body file stem.
+    let column = field.file_stem();
+    // The column name is `UsageBodyField`'s own static match, never user input.
     let sql = format!(
         "SELECT {column}, {column}_encoding, {column}_truncated \
          FROM usage_http_bodies WHERE request_id = $1"
@@ -10904,27 +10908,19 @@ fn decode_usage_http_body_row(row: &PgRow) -> Result<[Option<CapturedBody>; 4], 
             .map_postgres_err()?;
         Ok(Some(CapturedBody::from_bytes(bytes, encoding, truncated)))
     };
+    // Each side's three columns are the body file stem plus a fixed suffix, so
+    // they come from the field rather than being re-typed here.
+    let side_of = |field: UsageBodyField| {
+        let column = field.file_stem();
+        let encoding_column = format!("{column}_encoding");
+        let truncated_column = format!("{column}_truncated");
+        side(column, &encoding_column, &truncated_column)
+    };
     Ok([
-        side(
-            "client_request",
-            "client_request_encoding",
-            "client_request_truncated",
-        )?,
-        side(
-            "client_response",
-            "client_response_encoding",
-            "client_response_truncated",
-        )?,
-        side(
-            "provider_request",
-            "provider_request_encoding",
-            "provider_request_truncated",
-        )?,
-        side(
-            "provider_response",
-            "provider_response_encoding",
-            "provider_response_truncated",
-        )?,
+        side_of(UsageBodyField::RequestBody)?,
+        side_of(UsageBodyField::ClientResponseBody)?,
+        side_of(UsageBodyField::ProviderRequestBody)?,
+        side_of(UsageBodyField::ResponseBody)?,
     ])
 }
 

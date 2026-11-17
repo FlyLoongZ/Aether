@@ -96,7 +96,8 @@ async fn authorize_operational_request(
             }
         }
         Ok(None) => {
-            let client_ip = crate::headers::effective_client_ip(&headers, &remote_addr);
+            let client_ip =
+                aether_http::request_headers::effective_client_ip(&headers, &remote_addr);
             let authenticated = match crate::management_token_auth::authenticate_management_token(
                 &state, &headers, client_ip,
             )

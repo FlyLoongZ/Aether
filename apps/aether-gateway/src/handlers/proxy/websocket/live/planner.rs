@@ -16,17 +16,17 @@ use serde_json::json;
 use sha2::{Digest, Sha256};
 use url::{form_urlencoded, Url};
 
-use crate::ai_serving::transport::ProviderOutboundRequestContext;
 use crate::ai_serving::{
     build_standard_stream_plan_from_decision,
     maybe_build_pinned_stream_local_same_format_provider_decision_payload, AiExecutionDecision,
     AiStreamAttempt, ResponsesWebSocketPinnedCandidate,
 };
 use crate::control::GatewayControlDecision;
-use crate::headers::request_origin_from_headers_and_remote_addr;
-use crate::privacy::RedactionSessionSlot;
 use crate::state::LocalExecutionRuntimeMissDiagnostic;
 use crate::{AppState, GatewayError};
+use aether_http::request_headers::request_origin_from_headers_and_remote_addr;
+use aether_privacy::RedactionSessionSlot;
+use aether_provider_transport::ProviderOutboundRequestContext;
 
 use aether_gateway_ws_protocol::live::{validate_model, LiveProtocolError, LiveRouteDialect};
 
@@ -217,9 +217,9 @@ async fn plan_live_candidate_inner(
     let mut parts = build_live_planning_parts(headers, remote_addr);
     let body = json!({"model": client_model, "input": []});
     if let Some(context) = provider_outbound_context {
-        crate::ai_serving::codex_context::restore_codex_logical_turn_context(&mut parts, context);
+        aether_ai_serving::codex_context::restore_codex_logical_turn_context(&mut parts, context);
     } else {
-        crate::ai_serving::codex_context::install_codex_fingerprint_context_slot(&mut parts);
+        aether_ai_serving::codex_context::install_codex_fingerprint_context_slot(&mut parts);
     }
     let execution = maybe_build_pinned_stream_local_same_format_provider_decision_payload(
         state,
@@ -249,11 +249,8 @@ async fn plan_live_candidate_inner(
         .await;
         return Ok(None);
     }
-    // Single source of truth for the upstream credential mode: the planner writes
-    // `upstream_credential_mode` into the report context from the resolved transport
-    // key, and every consumer (this one included) reads it back. The decision struct
-    // used to carry a second copy that nothing consumed, which invited the two to
-    // drift.
+    // 上游凭据模式只有一处来源：规划器把它从已解析的传输凭据写进上报上下文，所有
+    // 消费者（包括这里）都读回来。不要把它再挂一份到决策结构上，两份必然漂移。
     let Some(effective_auth_type) = execution
         .report_context
         .as_ref()
@@ -335,7 +332,7 @@ async fn plan_live_candidate_inner(
         execution,
         pinned_candidate,
         provider_outbound_context:
-            crate::ai_serving::codex_context::resolve_codex_fingerprint_context(&parts, &body),
+            aether_ai_serving::codex_context::resolve_codex_fingerprint_context(&parts, &body),
         client_model: client_model.to_string(),
         provider_model,
         auth_mode,
@@ -560,7 +557,7 @@ pub(super) fn build_live_stream_admission_attempt(
     upstream_url: String,
 ) -> Result<Option<AiStreamAttempt>, GatewayError> {
     let mut parts = build_live_planning_parts(headers, remote_addr);
-    crate::ai_serving::codex_context::restore_codex_logical_turn_context(
+    aether_ai_serving::codex_context::restore_codex_logical_turn_context(
         &mut parts,
         &candidate.provider_outbound_context,
     );

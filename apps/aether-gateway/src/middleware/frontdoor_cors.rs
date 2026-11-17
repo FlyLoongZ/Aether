@@ -5,8 +5,8 @@ use axum::middleware::Next;
 use std::sync::OnceLock;
 
 use crate::constants::CLIENT_READABLE_RESPONSE_HEADERS;
-use crate::headers::header_value_str;
 use crate::state::{AppState, FrontdoorCorsConfig};
+use aether_http::request_headers::header_value_str;
 
 fn client_readable_response_headers() -> &'static HeaderValue {
     static HEADERS: OnceLock<HeaderValue> = OnceLock::new();

@@ -19,11 +19,11 @@ use crate::api::response::{
 };
 use crate::control::{execution_plan_balance_capacity_rejection, GatewayPublicRequestContext};
 use crate::execution_runtime::execute_execution_runtime_sync_plan_with_report_context;
-use crate::execution_runtime::transport::{
-    decode_base64_body_with_limit, serialize_json_body_with_limit,
-};
 use crate::handlers::proxy::websocket::responses::ResponsesWebSocketTurnAdmission;
 use crate::{AppState, GatewayError};
+use aether_gateway_upstream_transport::transport::{
+    decode_base64_body_with_limit, serialize_json_body_with_limit,
+};
 
 use super::audit::{
     mark_live_call_create_report_context, LiveCallCreateAuditGuard,
@@ -766,8 +766,7 @@ fn execution_result_body(result: &ExecutionResult) -> Result<LiveResponseBody, G
     // arbitrary model payload.  Bound both representations before decoding or
     // serializing so a forged execution-runtime result cannot force an
     // attacker-sized allocation at this public boundary.
-    let body_limit =
-        crate::headers::max_internal_buffered_body_bytes().min(MAX_LIVE_HTTP_BODY_BYTES);
+    let body_limit = aether_http::max_internal_buffered_body_bytes().min(MAX_LIVE_HTTP_BODY_BYTES);
     if let Some(encoded) = body.body_bytes_b64.as_deref() {
         let bytes = decode_base64_body_with_limit(encoded, body_limit).map_err(|_| {
             GatewayError::Internal(
@@ -1268,9 +1267,9 @@ mod tests {
         let state = AppState::new()
             .expect("gateway state should build")
             .with_usage_data_repository_for_tests(Arc::clone(&usage_repository))
-            .with_usage_runtime_for_tests(crate::usage::UsageRuntimeConfig {
+            .with_usage_runtime_for_tests(aether_usage_runtime::UsageRuntimeConfig {
                 enabled: true,
-                ..crate::usage::UsageRuntimeConfig::default()
+                ..aether_usage_runtime::UsageRuntimeConfig::default()
             });
         state.set_local_execution_runtime_miss_diagnostic(
             request_context.trace_id.as_str(),

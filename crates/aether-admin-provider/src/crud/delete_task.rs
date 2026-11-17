@@ -4,16 +4,18 @@
 //! with the task id. `GET` returns the task's terminal state and tags completed and
 //! failed reads with their own audit events.
 //!
-//! The task type stays in the app because its background runtime writes it too;
-//! [`AdminProviderDeleteTask`](crate::host::AdminProviderDeleteTask) is the
-//! field-for-field mirror the host hands over, and
+//! The task type is [`ProviderDeleteTaskState`](aether_task_runtime::ProviderDeleteTaskState):
+//! the queue lives in the app, but the background runtime writes the same value, so both
+//! sides share one type instead of a copy.
 //! [`build_admin_provider_delete_task_payload`](crate::shared::support::build_admin_provider_delete_task_payload)
 //! renders it. `status` is carried verbatim: both the payload and the audit
 //! decision key off it.
 
 use crate::host::ProviderHost;
 use crate::shared::paths::{admin_provider_delete_task_parts, admin_provider_id_for_manage_path};
-use crate::shared::support::build_admin_provider_delete_task_payload;
+use crate::shared::support::{
+    build_admin_provider_delete_task_payload, build_admin_provider_not_found_response,
+};
 use aether_admin_api::AdminAppState;
 use aether_admin_api::AdminRequestContext;
 use aether_contracts::ContractError;
@@ -25,14 +27,6 @@ use axum::{
     Json,
 };
 use serde_json::json;
-
-fn build_admin_provider_not_found_response(detail: impl Into<String>) -> Response<Body> {
-    (
-        http::StatusCode::NOT_FOUND,
-        Json(json!({ "detail": detail.into() })),
-    )
-        .into_response()
-}
 
 /// Tag a terminal-state read with its audit event.
 ///

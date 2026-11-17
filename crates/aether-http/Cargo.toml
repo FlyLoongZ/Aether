@@ -8,10 +8,13 @@ description = "Shared HTTP client config, request header interpretation, and ret
 
 [dependencies]
 aether-contracts.workspace = true
+base64.workspace = true
+brotli.workspace = true
 bytes.workspace = true
 flate2.workspace = true
 http.workspace = true
 reqwest.workspace = true
+rustls.workspace = true
 serde.workspace = true
 tokio.workspace = true
 url.workspace = true

@@ -8,6 +8,10 @@ use base64::Engine;
 
 use aether_contracts::handler_values::system_config_bool;
 use aether_contracts::ContractError;
+// The rustls provider installer: one implementation, in `aether-http`, called by this SMTP
+// path and by the direct transport. `install_default` is process-global and idempotent, so a
+// second local `Once` here would only repeat what that function already does.
+use aether_http::ensure_rustls_crypto_provider;
 
 use aether_system_config::{SecretOpener, SystemConfigSource};
 
@@ -326,18 +330,6 @@ fn wrap_base64(value: &str) -> String {
         wrapped.push_str("\r\n");
     }
     wrapped
-}
-
-/// Installs the aws-lc-rs rustls crypto provider once per process.
-///
-/// The provider is process-global and `install_default` fails once one is
-/// installed, so the error is deliberately dropped: the gateway's own copy in
-/// `apps/aether-gateway/src/tls.rs` may have run first (it does, at startup).
-fn ensure_rustls_crypto_provider() {
-    static ONCE: std::sync::Once = std::sync::Once::new();
-    ONCE.call_once(|| {
-        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
-    });
 }
 
 fn build_tls_config() -> std::sync::Arc<rustls::ClientConfig> {

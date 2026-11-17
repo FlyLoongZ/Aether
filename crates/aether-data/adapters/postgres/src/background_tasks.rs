@@ -1,22 +1,14 @@
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
 use sqlx::{postgres::PgRow, PgPool, Postgres, QueryBuilder, Row};
 
 use crate::query::{
     push_ci_contains, push_eq, push_limit, push_limit_offset, quote_ident, WhereClause,
 };
+use aether_contracts::unix_time::instant_from_unix_secs;
 use aether_data_contracts::repository::background_tasks::*;
 use aether_data_contracts::DataLayerError;
 
 use crate::error::SqlxResultExt;
-
-/// The background-task write traits still take a caller-supplied `now` as epoch
-/// seconds (an injected clock value, not a stored instant), so this is the single
-/// place that materialises it for the columns that are instants.
-fn instant_from_unix_secs(secs: u64) -> DateTime<Utc> {
-    DateTime::<Utc>::from_timestamp(i64::try_from(secs).unwrap_or(i64::MAX), 0)
-        .unwrap_or(DateTime::<Utc>::MAX_UTC)
-}
 
 const RUN_COLUMNS: &str = r#"
 SELECT

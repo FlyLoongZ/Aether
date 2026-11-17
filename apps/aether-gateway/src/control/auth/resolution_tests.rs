@@ -24,8 +24,8 @@ use super::{
 };
 use crate::control::auth::credentials::{build_auth_context_cache_key, hash_api_key};
 use crate::control::GatewayControlDecision;
-use crate::data::{GatewayDataConfig, GatewayDataState};
 use crate::AppState;
+use aether_gateway_data::{GatewayDataConfig, GatewayDataState};
 
 /// Fixtures spell instants as epoch seconds because that is how they read as
 /// data; the fields they build hold real instants.

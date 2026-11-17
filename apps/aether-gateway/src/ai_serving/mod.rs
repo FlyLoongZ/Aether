@@ -1,10 +1,8 @@
 mod adaptation;
 pub(crate) mod api;
-pub(crate) mod codex_context;
 mod finalize;
 mod planner;
 mod pure;
-pub(crate) mod transport;
 
 pub(crate) use self::adaptation::{
     maybe_build_provider_private_stream_normalizer, ProviderPrivateStreamNormalizer,
@@ -55,20 +53,13 @@ pub(crate) use self::planner::{
 #[cfg(test)]
 pub(crate) use self::planner::apply_local_runtime_candidate_terminal_reason;
 pub(crate) use self::pure::*;
-pub(crate) use self::transport::{
-    build_request_trace_proxy_value, candidate_common_transport_skip_reason,
-    candidate_transport_pair_skip_reason, request_conversion_direct_auth,
-    request_conversion_transport_unsupported_reason, request_pair_allowed_for_transport,
-    request_pair_direct_auth, request_pair_transport_unsupported_reason,
-    CandidateTransportPolicyFacts,
-};
 pub(crate) use crate::control::{GatewayControlDecision, GatewayCredentialCarrier};
-pub(crate) use crate::headers::RequestOrigin;
 pub(crate) use aether_ai_serving::{
     ai_local_execution_contract_for_formats, AiExecutionDecision, AiExecutionPlanPayload,
     AiStreamAttempt, AiSyncAttempt,
 };
 pub(crate) use aether_ai_serving::{ConversionMode, ExecutionStrategy};
+pub(crate) use aether_http::request_headers::RequestOrigin;
 
 pub(crate) fn build_provider_transport_request_url_for_request_body(
     transport: &GatewayProviderTransportSnapshot,
@@ -80,9 +71,9 @@ pub(crate) fn build_provider_transport_request_url_for_request_body(
     api_operation: Option<ApiOperation>,
     provider_request_body: Option<&serde_json::Value>,
 ) -> Option<String> {
-    self::transport::build_transport_request_url_for_request_body(
+    aether_provider_transport::build_transport_request_url_for_request_body(
         transport,
-        self::transport::TransportRequestUrlParams {
+        aether_provider_transport::TransportRequestUrlParams {
             provider_api_format,
             mapped_model,
             upstream_is_stream,
@@ -95,18 +86,19 @@ pub(crate) fn build_provider_transport_request_url_for_request_body(
 }
 
 pub(crate) fn request_origin_from_parts(parts: &http::request::Parts) -> RequestOrigin {
-    crate::headers::request_origin_from_parts(parts)
+    aether_http::request_headers::request_origin_from_parts(parts)
 }
 
 pub(crate) fn is_json_request(headers: &http::HeaderMap) -> bool {
-    crate::headers::is_json_request(headers)
+    aether_http::request_headers::is_json_request(headers)
 }
 
 pub(crate) fn decoded_request_body_bytes<'a>(
     headers: &http::HeaderMap,
     body_bytes: &'a [u8],
-) -> Result<std::borrow::Cow<'a, [u8]>, crate::headers::RequestBodyNormalizationError> {
-    crate::headers::decoded_request_body_bytes(headers, body_bytes)
+) -> Result<std::borrow::Cow<'a, [u8]>, aether_http::request_headers::RequestBodyNormalizationError>
+{
+    aether_http::request_headers::decoded_request_body_bytes(headers, body_bytes)
 }
 
 pub(crate) fn build_execution_runtime_auth_context(

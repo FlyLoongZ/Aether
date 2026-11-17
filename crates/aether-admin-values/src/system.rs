@@ -1,3 +1,5 @@
+use crate::observability::monitoring::path_identifier_from_path;
+
 use aether_data_contracts::repository::provider_catalog::{
     StoredProviderCatalogEndpoint, StoredProviderCatalogKey,
 };
@@ -1523,20 +1525,6 @@ pub fn admin_module_name_from_enabled_path(request_path: &str) -> Option<String>
         .map(str::trim)
         .filter(|value| !value.is_empty() && !value.contains('/'))
         .map(ToOwned::to_owned)
-}
-
-pub fn oauth_module_config_is_valid(providers: &[StoredOAuthProviderModuleConfig]) -> bool {
-    !providers.is_empty()
-        && providers.iter().all(|provider| {
-            !provider.client_id.trim().is_empty()
-                && provider
-                    .client_secret_encrypted
-                    .as_deref()
-                    .map(str::trim)
-                    .filter(|value| !value.is_empty())
-                    .is_some()
-                && !provider.redirect_uri.trim().is_empty()
-        })
 }
 
 pub struct AdminModuleValidationInput<'a> {
@@ -3088,19 +3076,6 @@ fn build_admin_system_config_list_item(
         payload["is_set"] = json!(is_set);
     }
     payload
-}
-
-fn path_identifier_from_path(request_path: &str, prefix: &str) -> Option<String> {
-    let value = request_path
-        .strip_prefix(prefix)?
-        .trim()
-        .trim_matches('/')
-        .to_string();
-    if value.is_empty() || value.contains('/') {
-        None
-    } else {
-        Some(value)
-    }
 }
 
 fn suffixed_path_identifier_from_path(

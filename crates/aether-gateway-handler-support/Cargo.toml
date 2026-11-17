@@ -25,6 +25,9 @@ aether-gateway-frontdoor.workspace = true
 # The local OAuth response reader decodes bodies with the shared transport helpers.
 aether-gateway-upstream-transport.workspace = true
 aether-http.workspace = true
+# The pool-score row is ranked by the shared scorer, and its id must keep coming
+# from the one hash the pool readers look rows up by.
+aether-pool-core.workspace = true
 aether-provider-pool.workspace = true
 aether-runtime.workspace = true
 # `tokio::runtime::Handle::try_current`: the audit write detaches onto the

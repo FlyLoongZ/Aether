@@ -1,24 +1,15 @@
 use super::{
-    AdminBillingCollectorRecord, AdminBillingCollectorWriteInput, AdminBillingMutationOutcome,
-    AdminBillingPresetApplyResult, AdminBillingRuleRecord, AdminBillingRuleWriteInput, AppState,
-    BillingPlanRecord, BillingPlanWriteInput, GatewayError, LocalMutationOutcome,
-    PaymentGatewayConfigRecord, PaymentGatewaySecretCasUpdate, UserDailyQuotaAvailabilityRecord,
-    UserPlanEntitlementRecord,
+    AdminBillingCollectorRecord, AdminBillingCollectorWriteInput, AdminBillingPresetApplyResult,
+    AdminBillingRuleRecord, AdminBillingRuleWriteInput, AppState, BillingPlanRecord,
+    BillingPlanWriteInput, GatewayError, LocalMutationOutcome, PaymentGatewayConfigRecord,
+    PaymentGatewaySecretCasUpdate, UserDailyQuotaAvailabilityRecord, UserPlanEntitlementRecord,
 };
+use aether_admin_billing::state_mapping::local_mutation_outcome;
 
 const PAYMENT_GATEWAY_SECRET_MIGRATION_MAX_ATTEMPTS: usize = 8;
 
 fn data_error(err: impl ToString) -> GatewayError {
     GatewayError::Internal(err.to_string())
-}
-
-fn local_mutation_outcome<T>(outcome: AdminBillingMutationOutcome<T>) -> LocalMutationOutcome<T> {
-    match outcome {
-        AdminBillingMutationOutcome::Applied(value) => LocalMutationOutcome::Applied(value),
-        AdminBillingMutationOutcome::NotFound => LocalMutationOutcome::NotFound,
-        AdminBillingMutationOutcome::Invalid(detail) => LocalMutationOutcome::Invalid(detail),
-        AdminBillingMutationOutcome::Unavailable => LocalMutationOutcome::Unavailable,
-    }
 }
 
 impl AppState {
@@ -604,7 +595,7 @@ mod tests {
     use super::{
         AdminBillingCollectorWriteInput, AdminBillingRuleWriteInput, AppState, LocalMutationOutcome,
     };
-    use crate::data::GatewayDataState;
+    use aether_gateway_data::GatewayDataState;
 
     const CACHE_KEY: &str = "billing-mutation-test";
 

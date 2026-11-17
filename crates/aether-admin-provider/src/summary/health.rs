@@ -21,25 +21,6 @@ use serde_json::json;
 use std::collections::BTreeMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-/// The wire label of one candidate status.
-///
-/// Copied from `handlers/public::catalog_helpers` rather than reached: the
-/// public catalog surface is the gateway's, and this view is the only admin
-/// caller of the mapping. The two must stay identical — both render the same
-/// `request_candidates.status` vocabulary.
-fn request_candidate_status_label(status: RequestCandidateStatus) -> &'static str {
-    match status {
-        RequestCandidateStatus::Available => "available",
-        RequestCandidateStatus::Unused => "unused",
-        RequestCandidateStatus::Pending => "pending",
-        RequestCandidateStatus::Streaming => "streaming",
-        RequestCandidateStatus::Success => "success",
-        RequestCandidateStatus::Failed => "failed",
-        RequestCandidateStatus::Cancelled => "cancelled",
-        RequestCandidateStatus::Skipped => "skipped",
-    }
-}
-
 /// The newest instant a candidate can be attributed to: it finished, else it
 /// started, else it was created. Always present because `created_at` is.
 fn request_candidate_event_at(candidate: &StoredRequestCandidate) -> DateTime<Utc> {
@@ -167,7 +148,7 @@ pub async fn build_admin_provider_health_monitor_payload<H: ProviderHost + ?Size
                 .filter_map(|candidate| {
                     Some(json!({
                         "timestamp": rfc3339_utc(request_candidate_event_at(&candidate)),
-                        "status": request_candidate_status_label(candidate.status),
+                        "status": candidate.status.label(),
                         "status_code": candidate.status_code,
                         "latency_ms": candidate.latency_ms,
                         "error_type": sanitize_request_candidate_error_type(candidate.error_type),

@@ -16,13 +16,13 @@ use crate::handlers::proxy::websocket::ingress::{
     WebSocketConnectionLog, WebSocketConnectionLogSpec, WebSocketRequestContext,
 };
 use crate::handlers::proxy::websocket::responses::ResponsesWebSocketTurnAdmission;
-use crate::handlers::proxy::websocket::transport::{
+use crate::{AppState, GatewayError, LocalExecutionRuntimeMissDiagnostic};
+use aether_gateway_upstream_transport::websocket_transport::{
     client_message_to_upstream, close_client_socket, close_upstream_socket,
     connect_upstream_websocket, send_client_message, send_upstream_message,
     upstream_message_to_client, websocket_relay_frame_queue, UpstreamWebSocketErrorCodes,
     WebSocketRelayPumpControl, WebSocketRelayQueueError, WebSocketWriteError,
 };
-use crate::{AppState, GatewayError, LocalExecutionRuntimeMissDiagnostic};
 use aether_gateway_ws_protocol::session::{
     wait_for_optional_deadline, CLOSE_POLICY_VIOLATION, CLOSE_TRY_AGAIN,
     LIVE_WEBSOCKET_SESSION_LIMITS, WEBSOCKET_LOG_TRANSPORT,

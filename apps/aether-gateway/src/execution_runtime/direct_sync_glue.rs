@@ -135,8 +135,7 @@ async fn record_manual_proxy_traffic(
     }
 }
 
-// Public so the app's transport test tree can reach it through the
-// `execution_runtime::transport` forwarding module.
+// Public so the app's transport test tree can reach it.
 pub(crate) fn manual_proxy_node_binding(proxy: Option<&ProxySnapshot>) -> Option<(String, String)> {
     let proxy = proxy?;
     if proxy.enabled == Some(false) {

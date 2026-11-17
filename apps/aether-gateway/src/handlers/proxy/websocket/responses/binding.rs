@@ -15,10 +15,10 @@ use sha2::{Digest, Sha256};
 
 use super::adapter::ResponsesWebSocketProtocolAdapter;
 use crate::ai_serving::AiExecutionDecision;
-use crate::handlers::proxy::websocket::transport::{
+use crate::orchestration::ResponsesWebSocketAdapter;
+use aether_gateway_upstream_transport::websocket_transport::{
     websocket_handshake_headers, websocket_upstream_url,
 };
-use crate::orchestration::ResponsesWebSocketAdapter;
 
 /// Stable, comparable identity for the actual WebSocket connection target.
 ///

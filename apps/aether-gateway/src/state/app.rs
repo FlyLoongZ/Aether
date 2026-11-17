@@ -9,23 +9,24 @@ use aether_data_contracts::repository::quota::StoredProviderQuotaSnapshot;
 use aether_data_contracts::repository::usage::UsageCounterHealthSnapshot;
 use aether_data_contracts::repository::users::StoredUserGroup;
 use aether_gateway_frontdoor::HttpConnectionBudget;
+use aether_gateway_upstream_transport::hooks::DEFAULT_UPSTREAM_TARGET_GATE_LIMIT;
 use aether_runtime::ConcurrencyGate;
 use aether_runtime_state::RuntimeState;
 use dashmap::DashMap;
 use tokio::sync::{Mutex as TokioMutex, RwLock as TokioRwLock, Semaphore};
 
-use super::super::cache::{
+use aether_gateway_cache::{
     AuthApiKeyFeatureCacheKey, AuthApiKeyIdentityCacheKey, AuthApiKeyLastUsedCache,
-    AuthContextCache, AuthSnapshotCache, DashboardResponseCache, JsonValueCache,
-    OverviewTotalCache, SchedulerAffinityCache, SystemConfigCache, ValueCache,
+    DashboardResponseCache, OverviewTotalCache, SchedulerAffinityCache,
 };
-use super::super::data::GatewayDataState;
+
+use super::super::cache::{
+    AuthContextCache, AuthSnapshotCache, JsonValueCache, SystemConfigCache, ValueCache,
+};
 use super::super::fallback_metrics;
 use super::super::maintenance::UsageCounterFlushRuntimeMetrics;
 use super::super::rate_limit::FrontdoorUserRpmLimiter;
 use super::super::request_candidate_queue::RequestCandidateQueueRuntime;
-use super::super::task_runtime::TaskSupervisorMetrics;
-use super::super::{provider_transport, usage};
 #[cfg(test)]
 pub(crate) use super::{
     AdminBillingCollectorRecord, AdminBillingRuleRecord, AdminPaymentCallbackRecord,
@@ -35,6 +36,8 @@ use super::{
     FrontdoorCorsConfig, LocalExecutionRuntimeMissDiagnostic, LocalProviderDeleteTaskState,
     ProviderTransportSnapshotCache,
 };
+use aether_gateway_data::GatewayDataState;
+use aether_task_runtime::TaskSupervisorMetrics;
 
 const MIN_REQUEST_BODY_READ_TIMEOUT_MS: u64 = 1_000;
 const DEFAULT_REQUEST_BODY_READ_TIMEOUT_MS: u64 = 120_000;
@@ -54,7 +57,6 @@ const LOCAL_EXECUTION_PLANNING_TIMEOUT_MS_ENV: &str =
 const DEFAULT_AUTH_SNAPSHOT_LOAD_GATE_LIMIT: usize = 64;
 const DEFAULT_CANDIDATE_PLANNING_GATE_LIMIT: usize = 1024;
 const DEFAULT_UPSTREAM_EXECUTION_GATE_LIMIT: usize = 10_000;
-const DEFAULT_UPSTREAM_TARGET_GATE_LIMIT: usize = 10_000;
 const MAX_AUTH_SNAPSHOT_LOAD_GATE_LIMIT: usize = 1024;
 const MAX_CANDIDATE_PLANNING_GATE_LIMIT: usize = 8192;
 const MAX_UPSTREAM_EXECUTION_GATE_LIMIT: usize = 32_768;
@@ -390,7 +392,7 @@ pub struct AppState {
     pub(crate) data: Arc<GatewayDataState>,
     pub(crate) instance_id: Arc<str>,
     pub(crate) runtime_state: Arc<RuntimeState>,
-    pub(crate) usage_runtime: Arc<usage::UsageRuntime>,
+    pub(crate) usage_runtime: Arc<aether_usage_runtime::UsageRuntime>,
     pub(crate) body_file_store: Option<Arc<aether_body_store::BodyFileStore>>,
     pub(crate) request_activity: Arc<crate::request_activity::RequestActivity>,
     pub(crate) execution_activity: Arc<crate::execution_activity::ExecutionActivity>,
@@ -425,7 +427,7 @@ pub struct AppState {
     pub(crate) routing_group_selection_cache:
         Arc<ValueCache<String, crate::routing::GatewayRoutingGroupSelection>>,
     pub(crate) auth_api_key_last_used_cache: Arc<AuthApiKeyLastUsedCache>,
-    pub(crate) oauth_refresh: Arc<provider_transport::LocalOAuthRefreshCoordinator>,
+    pub(crate) oauth_refresh: Arc<aether_provider_transport::LocalOAuthRefreshCoordinator>,
     pub(crate) scheduler_affinity_cache: Arc<SchedulerAffinityCache>,
     pub(crate) scheduler_affinity_epoch: Arc<AtomicU64>,
     pub(crate) dashboard_response_cache: Arc<DashboardResponseCache>,
@@ -435,7 +437,7 @@ pub struct AppState {
     pub(crate) candidate_page_cache: Arc<super::super::cache::CandidatePageCache>,
     pub(crate) candidate_resolved_page_cache: Arc<super::super::cache::CandidateResolvedPageCache>,
     pub(crate) chat_pii_redaction_runtime_config_cache:
-        crate::privacy::ChatPiiRedactionRuntimeConfigCacheHandle,
+        aether_privacy::ChatPiiRedactionRuntimeConfigCacheHandle,
     pub(crate) fallback_metrics: Arc<fallback_metrics::GatewayFallbackMetrics>,
     pub(crate) usage_counter_flush_metrics: Arc<UsageCounterFlushRuntimeMetrics>,
     pub(crate) task_supervisor_metrics: TaskSupervisorMetrics,
@@ -469,7 +471,7 @@ pub struct AppState {
     pub(crate) provider_oauth_batch_task_store: Option<Arc<StdMutex<HashMap<String, String>>>>,
     #[cfg(test)]
     pub(crate) auth_session_store:
-        Option<Arc<StdMutex<HashMap<String, crate::data::state::StoredUserSessionRecord>>>>,
+        Option<Arc<StdMutex<HashMap<String, aether_gateway_data::state::StoredUserSessionRecord>>>>,
     #[cfg(test)]
     pub(crate) auth_email_verification_store: Option<Arc<StdMutex<HashMap<String, String>>>>,
     #[cfg(test)]

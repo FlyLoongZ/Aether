@@ -3,9 +3,12 @@
 //! This module keeps the `support_auth::…` paths its siblings already spell.
 //! [`host`] is `impl PublicAuthHost for AppState`.
 //!
-//! `auth_session::resolve_authenticated_local_user` is the one adapter: the crate
-//! answers with its own `ApiError`, and the app's wallet helpers propagate that
-//! answer with `?` into `crate::ApiError`, so the unwrapping happens here.
+//! `auth_session::resolve_authenticated_local_user` is the one adapter. Both sides answer
+//! with the same `aether_admin_api::ApiError` — `aether_public_auth` re-exports it, and so
+//! does `crate::error` — so the app's wallet helpers take the crate's answer with a plain
+//! `?`. What the wrapper adds is the `support_auth::auth_session::…` path its siblings spell;
+//! the `into_inner()`/`into()` round trip in its body is the identity that used to be a
+//! conversion between two distinct types.
 //!
 //! The two tests need an `AppState`: the unhandled-auth-route 501 builds one, and
 //! the concurrent email-challenge test needs its runtime-state KV backend.
@@ -27,8 +30,9 @@ pub(super) mod auth_session {
 
     /// Resolve a bearer access token into its user and session.
     ///
-    /// A wrapper, not a re-export: the crate answers with its own `ApiError` and
-    /// the app's wallet helpers propagate that with `?` into `crate::ApiError`.
+    /// The crate and the app answer with the same `ApiError` (`aether_admin_api::ApiError`),
+    /// so the response round trip below is identity; the wrapper stays so every sibling keeps
+    /// spelling `support_auth::auth_session::…`.
     pub(crate) async fn resolve_authenticated_local_user(
         state: &AppState,
         request_context: &GatewayPublicRequestContext,

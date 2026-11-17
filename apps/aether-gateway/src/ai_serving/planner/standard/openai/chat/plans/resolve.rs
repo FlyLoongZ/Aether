@@ -9,8 +9,8 @@ use crate::ai_serving::planner::decision_input::{
 };
 use crate::ai_serving::resolve_local_decision_execution_runtime_auth_context;
 use crate::client_session_affinity::client_session_affinity_from_parts;
-use crate::stage_metrics::observe_gateway_stage_ms;
 use crate::{AppState, GatewayError};
+use aether_runtime_state::stage_metrics::observe_gateway_stage_ms;
 
 pub(crate) async fn resolve_local_openai_chat_decision_input(
     state: &AppState,

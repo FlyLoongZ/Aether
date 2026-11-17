@@ -244,7 +244,7 @@ fn normalize_plan_input(payload: BillingPlanRequest) -> Result<BillingPlanWriteI
     })
 }
 
-pub(crate) fn billing_plan_payload(record: &BillingPlanRecord) -> serde_json::Value {
+pub fn billing_plan_payload(record: &BillingPlanRecord) -> serde_json::Value {
     json!({
         "id": record.id,
         "title": record.title,
@@ -422,4 +422,35 @@ pub(super) async fn maybe_build_local_admin_billing_plans_response<H: BillingHos
         }
         _ => Ok(None),
     }
+}
+
+/// The subset of a plan the purchase snapshot freezes at order time.
+pub fn billing_plan_snapshot(record: &BillingPlanRecord) -> serde_json::Value {
+    json!({
+        "id": record.id,
+        "title": record.title,
+        "description": record.description,
+        "price_amount": record.price_amount,
+        "price_currency": record.price_currency,
+        "duration_unit": record.duration_unit,
+        "duration_value": record.duration_value,
+        "max_active_per_user": record.max_active_per_user,
+        "purchase_limit_scope": record.purchase_limit_scope,
+        "entitlements": record.entitlements_json,
+    })
+}
+
+/// Whether a plan grants anything a user can actually use.
+///
+/// A plan whose entitlements are empty — or only carry display metadata — must not be
+/// offered for purchase, because buying it would hand over nothing.
+pub fn plan_has_package_rights(record: &BillingPlanRecord) -> bool {
+    record.entitlements_json.as_array().is_some_and(|items| {
+        items.iter().any(|item| {
+            matches!(
+                item.get("type").and_then(|value| value.as_str()),
+                Some("daily_quota" | "membership_group" | "usage_policy")
+            )
+        })
+    })
 }

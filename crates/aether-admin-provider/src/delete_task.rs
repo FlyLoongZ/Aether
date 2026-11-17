@@ -6,12 +6,14 @@
 //!
 //! Three steps are host capabilities, not `data()` calls: catalogue writes seal and open
 //! envelopes and drop routing caches; cleanup also drops the per-key pool-score members; the
-//! task write goes to the app's task map, whose mirror is the type the host reads back.
+//! task write goes to the process's task map, which speaks
+//! [`ProviderDeleteTaskState`] — the background runtime's own type, so a stage written here
+//! reads back unchanged.
 //!
 //! The mapping preview reads at most 200 keys and 500 models, and reuses the request path's own
 //! matcher so the two cannot disagree.
 
-use crate::host::{AdminProviderDeleteTask, ProviderHost};
+use crate::host::ProviderHost;
 use crate::shared::support::{
     ADMIN_PROVIDER_MAPPING_PREVIEW_FETCH_LIMIT, ADMIN_PROVIDER_MAPPING_PREVIEW_MAX_KEYS,
     ADMIN_PROVIDER_MAPPING_PREVIEW_MAX_MODELS,
@@ -25,6 +27,7 @@ use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogKe
 use aether_gateway_handler_support::api_keys::masked_secret_display;
 use aether_gateway_handler_support::provider_key_auth::provider_key_auth_config_is_agent_identity;
 use aether_model_fetch::json_string_list;
+use aether_task_runtime::ProviderDeleteTaskState;
 use serde_json::json;
 
 #[derive(Debug, Clone)]
@@ -40,7 +43,7 @@ pub async fn run_admin_provider_delete_task<H: ProviderHost + ?Sized>(
     state: &AdminAppState<'_, H>,
     provider_id: &str,
     task_id: &str,
-) -> Result<AdminProviderDeleteTask, ContractError> {
+) -> Result<ProviderDeleteTaskState, ContractError> {
     let Some(mut provider) = state
         .read_provider_catalog_providers_by_ids(&[provider_id.to_string()])
         .await?
@@ -69,7 +72,7 @@ pub async fn run_admin_provider_delete_task<H: ProviderHost + ?Sized>(
         .await
         .unwrap_or_default();
 
-    let mut task = AdminProviderDeleteTask {
+    let mut task = ProviderDeleteTaskState {
         task_id: task_id.to_string(),
         provider_id: provider.id.clone(),
         status: "running".to_string(),

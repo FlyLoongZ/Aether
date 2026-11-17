@@ -25,11 +25,11 @@ use crate::host::SystemHost;
 
 /// The config key the model catalog owns.
 ///
-/// Duplicated from `apps/aether-gateway/src/handlers/admin/model/external_cache.rs`
-/// rather than reached through the host: it is one string, and the *ownership*
-/// statement ("this key belongs to the model catalog, edit it there") is the point
-/// of the guard below. If the model family renames the key, both copies have to
-/// learn it — the same trade `aether-admin-users` made for its endpoint table.
+/// Duplicated from `aether-admin-model`'s `external_cache.rs`, which defines the same const,
+/// rather than reached through the host: it is one string, and the *ownership* statement
+/// ("this key belongs to the model catalog, edit it there") is the point of the guard below.
+/// If the model family renames the key, both copies have to learn it — the same trade
+/// `aether-admin-users` made for its endpoint table.
 const ADMIN_EXTERNAL_MODELS_PROXY_NODE_CONFIG_KEY: &str = "external_models_proxy_node_id";
 
 const ADMIN_EXTERNAL_MODELS_CONFIG_ROUTE: &str = "/api/admin/models/external/config";

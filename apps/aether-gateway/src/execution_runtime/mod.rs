@@ -21,26 +21,9 @@ pub(crate) mod submission;
 pub(crate) mod sync;
 mod transport_failure;
 mod transport_hooks;
+#[cfg(test)]
+mod transport_tests;
 pub(crate) mod upstream_execution_gate;
-
-/// Compatibility surface for the direct upstream transport.
-///
-/// The transport itself moved to `aether-gateway-upstream-transport`.  This
-/// module keeps the historical `crate::execution_runtime::transport::X` path
-/// alive (a handful of call sites in `handlers`, `state`, and `executor` are
-/// outside this module tree), forwarding both the moved transport items and the
-/// app-side direct-sync glue that stayed behind.
-pub(crate) mod transport {
-    pub(crate) use super::direct_sync_glue::*;
-    pub(crate) use aether_gateway_upstream_transport::transport::*;
-
-    // The transport test tree stayed in the app: it builds `AppState`, uses the
-    // app's frontdoor loop guard, and exercises the manual-proxy glue.  It is a
-    // submodule of this inline module, so its `use super::{..}` keeps resolving
-    // against the forwarded names above.
-    #[cfg(test)]
-    mod tests;
-}
 
 pub(crate) use self::client_response_headers::{
     prepare_client_response_headers, prepare_final_client_headers, ClientResponseBodyMode,

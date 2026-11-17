@@ -1,7 +1,11 @@
+mod loopback;
+
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+pub use loopback::bind_loopback_listener;
 
 #[derive(Debug)]
 pub struct ManagedRedisServer {

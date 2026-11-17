@@ -136,8 +136,6 @@ pub mod types {
     }
 }
 
-use std::time::{SystemTime, UNIX_EPOCH};
-
 use axum::body::Bytes;
 use axum::http::Uri;
 use sha2::{Digest, Sha256};
@@ -421,12 +419,12 @@ pub fn credential_value(
     }
 }
 
-pub fn current_unix_secs() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs()
-}
+/// Wall-clock seconds since the epoch.
+///
+/// Re-exported from `aether_contracts::unix_time` so the control plane, the OAuth
+/// crates and the admin value layer cannot each keep a slightly different clock
+/// reader for the same credential timestamps.
+pub use aether_contracts::unix_time::current_unix_secs;
 
 #[cfg(test)]
 mod tests {

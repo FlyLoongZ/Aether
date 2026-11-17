@@ -26,3 +26,6 @@ webpki-roots.workspace = true
 
 [dev-dependencies]
 axum.workspace = true
+# `bind_loopback_listener`: the retrying loopback bind the SMTP and push tests stand servers up
+# on. Only the loopback helper is used; nothing else here needs the crate.
+aether-test-support.workspace = true

@@ -14,7 +14,8 @@ aether-ai-formats.workspace = true
 # The report-context builder, the decision/plan payload DTOs and
 # `AiRequestGzipPolicy`: the AI-serving contracts the planner produces.
 aether-ai-serving.workspace = true
-# `unix_time::instant_from_unix_secs` for the pool-score timestamps.
+# `ContractError` on the plan builders and `handler_values` for the request
+# contract checks.
 aether-contracts.workspace = true
 # `repository::usage` / `repository::pool_scores` / `repository::provider_catalog`
 # value types the report context and the pool score carry.
@@ -24,12 +25,15 @@ aether-gateway-control.workspace = true
 # `attempt::ExecutionAttemptIdentity` and the routing-policy report-context field
 # names the report context writes.
 aether-gateway-orchestration.workspace = true
-# `catalog::provider_key_health_summary` / `provider_key_status_snapshot_payload`:
-# the persisted provider-key projection the pool score is derived from.
+# `pool_scores::build_provider_key_pool_score_upsert`: the shared provider-key
+# score builder this crate's `pool_scores` module re-exports. The planner already
+# depended on handler-support for the provider-key projection; the score row is
+# only ever built in one place, and it is not this one.
 aether-gateway-handler-support.workspace = true
 # `request_headers::{RequestOrigin, request_origin_from_headers, collect_control_headers}`.
 aether-http.workspace = true
-# `score_pool_member_with_rules` and the pool-score input/rules vocabulary.
+# `provider_key_pool_score_id` / `provider_key_pool_score_scope`: the score id
+# hash and scope, re-exported from `pool_scores`.
 aether-pool-core.workspace = true
 # `ChatPiiRedactionTurnMarker`: the extension a pre-redacted request carries.
 aether-privacy.workspace = true

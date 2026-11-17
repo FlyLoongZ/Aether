@@ -25,11 +25,11 @@ use super::turn::{ResponsesWebSocketTurnObservation, ResponsesWebSocketTurnOutco
 use super::turn_state::LogicalTurn;
 use super::upstream::{close_bound_upstream, receive_optional_upstream};
 use crate::handlers::proxy::websocket::ingress::WebSocketRequestContext;
-use crate::handlers::proxy::websocket::transport::{
+use crate::AppState;
+use aether_gateway_upstream_transport::websocket_transport::{
     close_client_socket, send_client_message, send_gateway_error_with_status,
     send_responses_websocket_error, upstream_message_to_client,
 };
-use crate::AppState;
 use aether_gateway_ws_protocol::relay_policy::{
     classify_quota_relay, fatal_relay_policy, FatalRelaySignal, QuotaRelayAction, QuotaRelayFacts,
 };

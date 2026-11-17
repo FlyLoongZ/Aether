@@ -29,7 +29,7 @@ async fn gateway_handles_users_me_management_token_reads_locally_without_proxyin
     let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
         start_auth_gateway_with_builder(|| {
             let data_state =
-                crate::data::GatewayDataState::with_management_token_repository_for_tests(
+                aether_gateway_data::GatewayDataState::with_management_token_repository_for_tests(
                     Arc::clone(&repository),
                 )
                 .with_user_reader(user_repository);
@@ -209,7 +209,7 @@ async fn gateway_rejects_users_me_management_token_nested_get_path_as_local_not_
     let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
         start_auth_gateway_with_builder(|| {
             let data_state =
-                crate::data::GatewayDataState::with_management_token_repository_for_tests(
+                aether_gateway_data::GatewayDataState::with_management_token_repository_for_tests(
                     repository,
                 )
                 .with_user_reader(user_repository);
@@ -276,7 +276,7 @@ async fn gateway_handles_users_me_management_token_writes_locally_without_proxyi
     let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
         start_auth_gateway_with_builder(|| {
             let data_state =
-                crate::data::GatewayDataState::with_management_token_repository_for_tests(
+                aether_gateway_data::GatewayDataState::with_management_token_repository_for_tests(
                     repository,
                 )
                 .with_user_reader(user_repository);
@@ -485,7 +485,7 @@ async fn gateway_rejects_users_me_management_token_writes_for_non_admin_user_wit
     let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
         start_auth_gateway_with_builder(|| {
             let data_state =
-                crate::data::GatewayDataState::with_management_token_repository_for_tests(
+                aether_gateway_data::GatewayDataState::with_management_token_repository_for_tests(
                     repository,
                 )
                 .with_user_reader(user_repository);
@@ -593,7 +593,7 @@ async fn gateway_returns_service_unavailable_for_users_me_management_token_reads
     let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
         start_auth_gateway_with_builder(|| {
             let data_state =
-                crate::data::GatewayDataState::with_user_reader_for_tests(user_repository);
+                aether_gateway_data::GatewayDataState::with_user_reader_for_tests(user_repository);
             AppState::new()
                 .expect("gateway should build")
                 .with_data_state_for_tests(data_state)
@@ -675,8 +675,10 @@ async fn gateway_returns_service_unavailable_for_users_me_management_token_write
     let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
         start_auth_gateway_with_builder(|| {
             let data_state =
-                crate::data::GatewayDataState::with_management_token_reader_for_tests(repository)
-                    .with_user_reader(user_repository);
+                aether_gateway_data::GatewayDataState::with_management_token_reader_for_tests(
+                    repository,
+                )
+                .with_user_reader(user_repository);
             AppState::new()
                 .expect("gateway should build")
                 .with_data_state_for_tests(data_state)

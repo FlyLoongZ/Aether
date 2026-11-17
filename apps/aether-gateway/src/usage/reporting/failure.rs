@@ -1,11 +1,9 @@
 //! Analytics context for failed usage reports.
 //!
-//! Most of the shaping lives in `aether_usage_runtime::report_failure` and is
-//! re-exported here so existing `crate::usage::reporting::failure::…` paths keep
-//! working. Only the `GatewayError` classifier belongs to this crate.
+//! The shaping lives in `aether_usage_runtime::report_failure`; what belongs to this
+//! crate is the `GatewayError` classifier below.
 
-pub(crate) use aether_usage_runtime::report_failure::*;
-
+use aether_usage_runtime::report_failure::with_analytics_failure;
 use serde_json::Value;
 
 pub(crate) fn gateway_error_analytics_context(

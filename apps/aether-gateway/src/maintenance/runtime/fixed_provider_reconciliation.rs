@@ -6,10 +6,9 @@ use std::time::Duration;
 
 use tracing::warn;
 
-use crate::task_runtime::{
-    spawn_fire_and_forget, task_definition, TASK_KEY_FIXED_PROVIDER_RECONCILIATION,
-};
 use aether_gateway_maintenance_core::fixed_provider_reconciliation::perform_fixed_provider_reconciliation_once;
+use aether_task_runtime::registry::{task_definition, TASK_KEY_FIXED_PROVIDER_RECONCILIATION};
+use aether_task_runtime::spawn_fire_and_forget;
 
 use crate::AppState;
 
@@ -79,8 +78,8 @@ mod tests {
     use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
     use serde_json::json;
 
-    use crate::data::GatewayDataState;
     use crate::AppState;
+    use aether_gateway_data::GatewayDataState;
 
     use aether_gateway_maintenance_core::fixed_provider_reconciliation::{
         perform_fixed_provider_reconciliation_once, FIXED_PROVIDER_RECONCILIATION_LOCK_KEY,

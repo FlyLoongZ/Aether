@@ -178,7 +178,7 @@ async fn gateway_blocks_configured_oauth_provider_when_oauth_module_disabled() {
         sample_identity_oauth_provider("linuxdo"),
     ]));
     let data_state =
-        crate::data::GatewayDataState::with_oauth_provider_repository_for_tests(repository)
+        aether_gateway_data::GatewayDataState::with_oauth_provider_repository_for_tests(repository)
             .with_system_config_values_for_tests(vec![(
                 "module.oauth.enabled".to_string(),
                 serde_json::json!(false),
@@ -246,7 +246,7 @@ async fn gateway_serves_configured_oauth_provider_when_oauth_module_enabled() {
         sample_identity_oauth_provider("linuxdo"),
     ]));
     let data_state =
-        crate::data::GatewayDataState::with_oauth_provider_repository_for_tests(repository)
+        aether_gateway_data::GatewayDataState::with_oauth_provider_repository_for_tests(repository)
             .with_system_config_values_for_tests(vec![(
                 "module.oauth.enabled".to_string(),
                 serde_json::json!(true),
@@ -324,7 +324,7 @@ async fn gateway_rejects_oauth_callback_without_browser_binding_without_consumin
         sample_identity_oauth_provider("linuxdo"),
     ]));
     let data_state =
-        crate::data::GatewayDataState::with_oauth_provider_repository_for_tests(repository)
+        aether_gateway_data::GatewayDataState::with_oauth_provider_repository_for_tests(repository)
             .with_system_config_values_for_tests(vec![(
                 "module.oauth.enabled".to_string(),
                 serde_json::json!(true),
@@ -336,22 +336,22 @@ async fn gateway_rejects_oauth_callback_without_browser_binding_without_consumin
         .with_runtime_state(runtime_state);
 
     let binding_hash = hex::encode(Sha256::digest(b"correct-cookie"));
-    let missing_cookie_state = crate::oauth::StoredIdentityOAuthState::login(
+    let missing_cookie_state = aether_oauth::gateway::state_store::StoredIdentityOAuthState::login(
         "linuxdo",
         "device-csrf-test",
         Some("pkce-verifier".to_string()),
         Some(binding_hash.clone()),
     );
-    let wrong_cookie_state = crate::oauth::StoredIdentityOAuthState::login(
+    let wrong_cookie_state = aether_oauth::gateway::state_store::StoredIdentityOAuthState::login(
         "linuxdo",
         "device-csrf-test",
         Some("pkce-verifier".to_string()),
         Some(binding_hash),
     );
-    crate::oauth::save_identity_oauth_state(&state, &missing_cookie_state)
+    aether_oauth::gateway::state_store::save_identity_oauth_state(&state, &missing_cookie_state)
         .await
         .expect("missing-cookie state should save");
-    crate::oauth::save_identity_oauth_state(&state, &wrong_cookie_state)
+    aether_oauth::gateway::state_store::save_identity_oauth_state(&state, &wrong_cookie_state)
         .await
         .expect("wrong-cookie state should save");
 
@@ -407,7 +407,9 @@ async fn gateway_rejects_oauth_callback_without_browser_binding_without_consumin
 
     for state_nonce in [&missing_cookie_state.nonce, &wrong_cookie_state.nonce] {
         assert!(state
-            .runtime_kv_get(&crate::oauth::identity_oauth_state_storage_key(state_nonce))
+            .runtime_kv_get(
+                &aether_oauth::gateway::state_store::identity_oauth_state_storage_key(state_nonce)
+            )
             .await
             .expect("OAuth state lookup should succeed")
             .is_some());
@@ -429,7 +431,9 @@ async fn gateway_rejects_oauth_callback_without_browser_binding_without_consumin
             .expect("denied callback should redirect");
         assert!(location.contains("authorization_denied"));
         assert!(state
-            .runtime_kv_get(&crate::oauth::identity_oauth_state_storage_key(state_nonce))
+            .runtime_kv_get(
+                &aether_oauth::gateway::state_store::identity_oauth_state_storage_key(state_nonce)
+            )
             .await
             .expect("OAuth state lookup should succeed")
             .is_none());
@@ -473,7 +477,7 @@ async fn gateway_keeps_parallel_oauth_login_cookies_independent_and_clears_only_
         sample_identity_oauth_provider("linuxdo"),
     ]));
     let data_state =
-        crate::data::GatewayDataState::with_oauth_provider_repository_for_tests(repository)
+        aether_gateway_data::GatewayDataState::with_oauth_provider_repository_for_tests(repository)
             .with_system_config_values_for_tests(vec![(
                 "module.oauth.enabled".to_string(),
                 serde_json::json!(true),
@@ -668,14 +672,15 @@ async fn gateway_oauth_account_lists_are_never_cacheable() {
     )
     .expect("test session should build");
     let user_repository = Arc::new(InMemoryUserReadRepository::seed_auth_users([user.clone()]));
-    let data_state = crate::data::GatewayDataState::with_oauth_provider_repository_for_tests(
-        provider_repository,
-    )
-    .with_system_config_values_for_tests(vec![(
-        "module.oauth.enabled".to_string(),
-        serde_json::json!(true),
-    )])
-    .with_user_reader(user_repository);
+    let data_state =
+        aether_gateway_data::GatewayDataState::with_oauth_provider_repository_for_tests(
+            provider_repository,
+        )
+        .with_system_config_values_for_tests(vec![(
+            "module.oauth.enabled".to_string(),
+            serde_json::json!(true),
+        )])
+        .with_user_reader(user_repository);
     let access_token =
         build_oauth_test_access_token(&user, session_id, now + chrono::Duration::hours(1));
     let state = AppState::new()
@@ -760,7 +765,7 @@ async fn gateway_oauth_bind_token_returns_authorize_url_and_stores_bound_browser
         sample_identity_oauth_provider("linuxdo"),
     ]));
     let data_state =
-        crate::data::GatewayDataState::with_oauth_provider_repository_for_tests(repository)
+        aether_gateway_data::GatewayDataState::with_oauth_provider_repository_for_tests(repository)
             .with_system_config_values_for_tests(vec![(
                 "module.oauth.enabled".to_string(),
                 serde_json::json!(true),
@@ -843,9 +848,9 @@ async fn gateway_oauth_bind_token_returns_authorize_url_and_stores_bound_browser
     assert_eq!(cookie_name, oauth_login_cookie_name(&state_nonce));
 
     let raw_state = state
-        .runtime_kv_get(&crate::oauth::identity_oauth_state_storage_key(
-            &state_nonce,
-        ))
+        .runtime_kv_get(
+            &aether_oauth::gateway::state_store::identity_oauth_state_storage_key(&state_nonce),
+        )
         .await
         .expect("OAuth state lookup should succeed")
         .expect("OAuth bind state should be stored");
@@ -853,11 +858,15 @@ async fn gateway_oauth_bind_token_returns_authorize_url_and_stores_bound_browser
         &raw_state
     ));
     assert!(!raw_state.contains("pkce_verifier"));
-    let stored = crate::oauth::load_identity_oauth_state(&state, &state_nonce)
-        .await
-        .expect("OAuth state lookup should succeed")
-        .expect("OAuth state should decrypt");
-    assert_eq!(stored.mode, crate::oauth::IdentityOAuthStateMode::Bind);
+    let stored =
+        aether_oauth::gateway::state_store::load_identity_oauth_state(&state, &state_nonce)
+            .await
+            .expect("OAuth state lookup should succeed")
+            .expect("OAuth state should decrypt");
+    assert_eq!(
+        stored.mode,
+        aether_oauth::gateway::state_store::IdentityOAuthStateMode::Bind
+    );
     assert_eq!(stored.provider_type, "linuxdo");
     assert_eq!(stored.client_device_id, device_id);
     assert_eq!(stored.bind_user_id.as_deref(), Some(user.id.as_str()));

@@ -13,7 +13,6 @@
 
 #![recursion_limit = "256"]
 
-mod api_error;
 pub mod api_key_routing;
 mod api_keys;
 mod capabilities;
@@ -30,6 +29,6 @@ mod sessions;
 mod shared;
 mod usage;
 
-pub use self::api_error::ApiError;
 pub use self::host::PublicUsersHost;
 pub use self::routes::maybe_build_local_users_me_response;
+pub use aether_admin_api::ApiError;

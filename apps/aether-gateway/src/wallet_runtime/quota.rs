@@ -2,8 +2,8 @@ use std::time::Duration;
 
 use tracing::warn;
 
-use crate::data::GatewayDataState;
 use crate::AppState;
+use aether_gateway_data::GatewayDataState;
 
 const QUOTA_RESET_INTERVAL: Duration = Duration::from_secs(60 * 60);
 
@@ -26,7 +26,7 @@ pub(crate) fn spawn_provider_quota_reset_worker(
 
     Some(crate::task_runtime::spawn_singleton_worker(
         app,
-        crate::task_runtime::TASK_KEY_PROVIDER_QUOTA_RESET,
+        aether_task_runtime::registry::TASK_KEY_PROVIDER_QUOTA_RESET,
         |app| async move {
             let data = app.data;
             if let Err(err) = reset_due_provider_quotas_once(&data).await {
@@ -60,8 +60,8 @@ mod tests {
     use aether_data_memory::quota::InMemoryProviderQuotaRepository;
 
     use super::{reset_due_provider_quotas_once, spawn_provider_quota_reset_worker};
-    use crate::data::GatewayDataState;
     use crate::AppState;
+    use aether_gateway_data::GatewayDataState;
 
     #[tokio::test]
     async fn resets_due_provider_quotas_from_runtime() {

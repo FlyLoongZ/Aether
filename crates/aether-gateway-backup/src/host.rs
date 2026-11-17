@@ -19,7 +19,11 @@ use aether_task_runtime::BackgroundTaskJournal;
 /// What `backup` cannot resolve from `&dyn` data/runtime handles alone.
 pub trait BackupHost: SystemHost + BackgroundTaskJournal {}
 
-/// `DataLayerError` → `ContractError` with the payload preserved.
+/// `DataLayerError` → `ContractError`.
+///
+/// Defers to the `From<DataLayerError> for ContractError` conversion in
+/// `aether-data-contracts`: every variant becomes `Internal` with the payload
+/// preserved. The wrapper stays so `task.rs` keeps its `.map_err(...)` spelling.
 pub fn data_layer_error(err: DataLayerError) -> ContractError {
-    ContractError::Internal(err.to_string())
+    err.into()
 }

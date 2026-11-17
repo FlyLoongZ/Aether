@@ -38,9 +38,8 @@ use tokio::sync::Semaphore;
 use tracing::{debug, warn};
 
 use crate::ai_serving::{
-    candidate_auth_channel_skip_reason, candidate_common_transport_skip_reason,
-    provider_key_pool_score_scope, read_candidate_transport_snapshot,
-    record_local_runtime_candidate_skip_reason, CandidateTransportPolicyFacts,
+    candidate_auth_channel_skip_reason, provider_key_pool_score_scope,
+    read_candidate_transport_snapshot, record_local_runtime_candidate_skip_reason,
     EligibleLocalExecutionCandidate, LocalExecutionCandidateKind, PlannerAppState,
     SkippedLocalExecutionCandidate,
 };
@@ -59,7 +58,10 @@ use crate::handlers::shared::provider_pool::{
 use crate::handlers::shared::{parse_catalog_auth_config_json, provider_key_health_summary};
 use crate::maintenance::spawn_pool_quota_probe_replenish_for_request;
 use crate::orchestration::LocalExecutionCandidateMetadata;
-use crate::stage_metrics::observe_gateway_stage_ms;
+use aether_provider_transport::{
+    candidate_common_transport_skip_reason, CandidateTransportPolicyFacts,
+};
+use aether_runtime_state::stage_metrics::observe_gateway_stage_ms;
 
 static LOAD_BALANCE_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 static POOL_SCORE_SCHEDULE_INTEREST_SEMAPHORE: LazyLock<Arc<Semaphore>> =

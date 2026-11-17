@@ -2,8 +2,9 @@ use std::collections::BTreeMap;
 use std::sync::{Mutex, RwLock};
 
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
+use chrono::Utc;
 
+use aether_contracts::unix_time::{current_unix_secs, instant_from_unix_secs};
 #[cfg(test)]
 use aether_data_contracts::repository::wallet::WalletReadSeed;
 use aether_data_contracts::repository::wallet::{
@@ -351,22 +352,6 @@ impl InMemoryWalletRepository {
         let mut wallets = self.wallets_by_id.write().expect("wallet repo lock");
         f(&mut wallets)
     }
-}
-
-/// Epoch seconds for the few places that still speak them.
-///
-/// Stored instants are `DateTime<Utc>` now, so this helper is used only where a
-/// value is *not* a stored instant: the checkout-claim JSON projection keeps a
-/// seconds count, and the repository API takes "now" as seconds.
-fn current_unix_secs() -> u64 {
-    Utc::now().timestamp().max(0) as u64
-}
-
-/// The snapshot-update API takes an explicit `updated_at` as epoch seconds
-/// because the importer still speaks them; the wallet row stores an instant.
-fn instant_from_unix_secs(unix_secs: u64) -> DateTime<Utc> {
-    let seconds = i64::try_from(unix_secs).unwrap_or(i64::MAX);
-    DateTime::<Utc>::from_timestamp(seconds, 0).unwrap_or(DateTime::<Utc>::MAX_UTC)
 }
 
 struct WalletSnapshotUpdate<'a> {

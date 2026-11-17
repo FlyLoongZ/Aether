@@ -22,13 +22,13 @@ fn ts_ms(ms: i64) -> DateTime<Utc> {
     DateTime::<Utc>::from_timestamp_millis(ms).expect("test instant should be representable")
 }
 
-use crate::cache::SchedulerAffinityTarget;
-use crate::data::auth::GatewayAuthApiKeySnapshot;
-use crate::data::candidate_selection::{
+use crate::{AppState, GatewayError};
+use aether_gateway_cache::SchedulerAffinityTarget;
+use aether_gateway_data::auth::GatewayAuthApiKeySnapshot;
+use aether_gateway_data::candidate_selection::{
     read_requested_model_rows, MinimalCandidateSelectionRowSource,
 };
-use crate::data::GatewayDataState;
-use crate::{AppState, GatewayError};
+use aether_gateway_data::GatewayDataState;
 use aether_scheduler_core::SchedulerOrderingConfig;
 
 use super::super::{

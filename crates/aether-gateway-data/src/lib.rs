@@ -10,6 +10,8 @@
 //! [`LocalMutationOutcome`], [`DbOperationObserver`], [`routing_selection`],
 //! [`health_options`] (shared with `aether-admin-endpoint`), [`health_timeline`]
 //! and [`request_candidate_runtime`], generic over its host's ports.
+//! [`gemini_file_mapping`] is the same shape without a port: the request path's
+//! report effects and the admin upload both write the mapping through it.
 
 pub mod admin_views;
 pub use admin_views::GatewayAdminPaymentCallbackView;
@@ -20,6 +22,7 @@ pub mod candidates;
 pub mod config;
 pub mod db_observation;
 pub mod decision_trace;
+pub mod gemini_file_mapping;
 pub mod health_options;
 pub mod health_timeline;
 pub mod local_mutation;

@@ -9,6 +9,7 @@
 //! versus a status code plus text) and answer for different plan kinds, so a
 //! shared failure shape would have to express what neither path produces.
 
+use aether_ai_formats::formats::shared::sync_products::is_error_like_sync_body;
 use aether_contracts::{ExecutionPlan, ExecutionResult};
 use aether_dispatch_core::pure::{
     LocalFailoverAnalysis, LocalFailoverClassification, LocalFailoverDecision,
@@ -143,22 +144,13 @@ pub fn should_fallback_to_control_sync(
         return true;
     };
 
-    sync_body_has_embedded_error(Some(body_json))
-}
-
-/// Mirrors the error-like body markers used by the formats layer. Successful OpenAI Responses
-/// bodies contain `"error": null`, which must not route them through error finalization.
-fn sync_body_has_embedded_error(body_json: Option<&serde_json::Value>) -> bool {
-    let Some(object) = body_json.and_then(serde_json::Value::as_object) else {
-        return false;
-    };
-
-    object.get("error").is_some_and(|error| !error.is_null())
-        || object.get("status").and_then(serde_json::Value::as_str) == Some("failed")
-        || object
-            .get("type")
-            .and_then(serde_json::Value::as_str)
-            .is_some_and(|value| value == "error")
+    // The formats layer's own rule, not a local restatement of it: a 200 body that
+    // carries an `error`, says `status: "failed"`, is `type: "error"` — or wraps an
+    // error event inside the aggregated `chunks` envelope — is an error response.
+    // Asking the same predicate the finalizers ask keeps "is this an error body"
+    // answered in one place; successful OpenAI Responses bodies carry `"error": null`
+    // and stay on the success path.
+    is_error_like_sync_body(body_json)
 }
 
 pub fn should_finalize_sync_response(report_kind: Option<&str>) -> bool {
@@ -170,7 +162,7 @@ pub fn resolve_core_sync_error_finalize_report_kind(
     result: &ExecutionResult,
     body_json: Option<&serde_json::Value>,
 ) -> Option<String> {
-    let has_embedded_error = sync_body_has_embedded_error(body_json);
+    let has_embedded_error = body_json.is_some_and(|body| is_error_like_sync_body(body));
     if result.status_code < 400 && !has_embedded_error {
         return None;
     }

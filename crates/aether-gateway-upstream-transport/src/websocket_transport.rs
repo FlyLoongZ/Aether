@@ -257,17 +257,11 @@ fn resolve_websocket_proxy_url(
         .map(str::trim)
         .filter(|url| !url.is_empty())
     {
-        let parsed = Url::parse(proxy_url).map_err(|_| errors.proxy_invalid)?;
-        if !matches!(
-            parsed.scheme().to_ascii_lowercase().as_str(),
-            "http" | "https" | "socks5" | "socks5h"
-        ) || parsed.host_str().is_none()
-            || !matches!(parsed.path(), "" | "/")
-            || parsed.query().is_some()
-            || parsed.fragment().is_some()
-        {
-            return Err(errors.proxy_invalid);
-        }
+        // The origin shape (scheme, host, path, query/fragment) is
+        // `aether_http::parse_proxy_url`, the same four checks the direct transport applies.
+        let parsed = aether_http::parse_proxy_url(proxy_url)
+            .map(aether_http::ProxyUrl::into_url)
+            .map_err(|_| errors.proxy_invalid)?;
         // Manual proxy nodes bind credentials to the node identity before a
         // snapshot reaches this path. Reject userinfo on an otherwise
         // unbound snapshot so an arbitrary decision cannot smuggle proxy
@@ -1043,10 +1037,6 @@ mod tests {
         }
     }
 
-    /// Stands in for the binary, which installs its own detector at start-up.
-    ///
-    /// The rule itself is the app's (`frontdoor_loop_guard`); this test only
-    /// holds the plumbing: `Some` from the detector becomes this error code.
     /// Stands in for the binary, which installs its own detector at start-up.
     ///
     /// The rule itself is the app's (`frontdoor_loop_guard`); these two tests

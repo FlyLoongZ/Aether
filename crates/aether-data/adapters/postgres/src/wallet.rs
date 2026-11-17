@@ -26,16 +26,16 @@ use aether_data_contracts::repository::wallet::{
     wallet_recharge_checkout_failed_response, wallet_recharge_checkout_uncertain_response,
     wallet_recharge_order_is_reclaimable_placeholder, wallet_recharge_replay_matches,
     wallet_recharge_response_is_checkout_placeholder, wallet_refund_proof_is_success,
-    AdjustWalletBalanceInBatchInput, AdjustWalletBalanceInput, AdminPaymentOrderListQuery,
-    AdminRedeemCodeBatchListQuery, AdminRedeemCodeListQuery, AdminUserWalletBalanceBatchContext,
-    AdminUserWalletBalanceBatchUserOutcome, AdminWalletLedgerQuery, AdminWalletListQuery,
-    AdminWalletRefundRequestListQuery, CompareAndSwapPaymentOrderStripeClientSecretInput,
-    CompleteAdminWalletRefundInput, CreateAdminRedeemCodeBatchInput,
-    CreateAdminRedeemCodeBatchResult, CreateManualWalletRechargeInput,
-    CreatePlanPurchaseOrderInput, CreatePlanPurchaseOrderOutcome, CreateWalletRechargeOrderInput,
-    CreateWalletRechargeOrderOutcome, CreateWalletRefundRequestInput,
-    CreateWalletRefundRequestOutcome, CreatedAdminRedeemCodePlaintext,
-    CreditAdminPaymentOrderInput, DeleteAdminRedeemCodeBatchInput,
+    wallet_refund_release_guard, AdjustWalletBalanceInBatchInput, AdjustWalletBalanceInput,
+    AdminPaymentOrderListQuery, AdminRedeemCodeBatchListQuery, AdminRedeemCodeListQuery,
+    AdminUserWalletBalanceBatchContext, AdminUserWalletBalanceBatchUserOutcome,
+    AdminWalletLedgerQuery, AdminWalletListQuery, AdminWalletRefundRequestListQuery,
+    CompareAndSwapPaymentOrderStripeClientSecretInput, CompleteAdminWalletRefundInput,
+    CreateAdminRedeemCodeBatchInput, CreateAdminRedeemCodeBatchResult,
+    CreateManualWalletRechargeInput, CreatePlanPurchaseOrderInput, CreatePlanPurchaseOrderOutcome,
+    CreateWalletRechargeOrderInput, CreateWalletRechargeOrderOutcome,
+    CreateWalletRefundRequestInput, CreateWalletRefundRequestOutcome,
+    CreatedAdminRedeemCodePlaintext, CreditAdminPaymentOrderInput, DeleteAdminRedeemCodeBatchInput,
     DisableAdminRedeemCodeBatchInput, DisableAdminRedeemCodeInput, FailAdminWalletRefundInput,
     FailWalletRechargeCheckoutInput, InitializeAuthWalletOutcome,
     PrepareAdminUserWalletBalanceBatchInput, PrepareAdminUserWalletBalanceBatchOutcome,
@@ -5841,27 +5841,16 @@ WHERE id = $1
                         )));
                     }
 
-                    if refund.status != "processing" {
-                        return Ok(WalletMutationOutcome::Invalid(format!(
-                            "cannot fail refund in status: {}",
-                            refund.status
-                        )));
-                    }
-
-                    // Only an explicitly offline payout can be released without
-                    // external settlement evidence.  An original-channel refund
-                    // may still be in flight between the provider request and
-                    // the evidence update.
-                    if refund.gateway_refund_id.is_some()
-                        || refund.payout_proof.is_some()
-                        || !refund
-                            .refund_mode
-                            .trim()
-                            .eq_ignore_ascii_case("offline_payout")
-                    {
-                        return Ok(WalletMutationOutcome::Invalid(
-                            "cannot fail refund while gateway settlement is processing".to_string(),
-                        ));
+                    // Only an explicitly offline payout with no gateway settlement
+                    // evidence can be released back to the wallet; the guard owns
+                    // both messages and its wording is the admin-visible contract.
+                    if let Err(message) = wallet_refund_release_guard(
+                        &refund.status,
+                        refund.gateway_refund_id.as_deref(),
+                        refund.payout_proof.as_ref(),
+                        &refund.refund_mode,
+                    ) {
+                        return Ok(WalletMutationOutcome::Invalid(message));
                     }
 
                     let Some(wallet_row) = sqlx::query(

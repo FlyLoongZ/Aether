@@ -55,8 +55,8 @@ pub async fn resolve_execution_target_addresses(
 
 /// Resolver installed on upstream `reqwest` clients.
 ///
-/// The gateway re-exports this as
-/// `crate::execution_runtime::transport::ExecutionSafeDnsResolver`; the
+/// The upstream transport re-exports this as
+/// `aether_gateway_upstream_transport::transport::ExecutionSafeDnsResolver`; the
 /// `wreq` resolver is a separate gateway-local type because of the dependency
 /// constraint described in the module docs.
 #[derive(Debug, Clone, Copy, Default)]

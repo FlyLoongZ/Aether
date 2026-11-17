@@ -14,7 +14,7 @@ use super::super::helpers::ts;
 use super::super::{
     build_router_with_state, hash_management_token, sample_management_token, start_server, AppState,
 };
-use crate::data::GatewayDataState;
+use aether_gateway_data::GatewayDataState;
 
 fn admin_headers(request: RequestBuilder) -> RequestBuilder {
     request

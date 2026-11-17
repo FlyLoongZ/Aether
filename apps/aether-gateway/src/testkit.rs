@@ -15,8 +15,8 @@ use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
 use aether_data_memory::usage::InMemoryUsageReadRepository;
 use sha2::{Digest, Sha256};
 
-use crate::data::GatewayDataState;
 use crate::AppState;
+use aether_gateway_data::GatewayDataState;
 
 pub async fn gateway_metric_samples(
     state: &AppState,

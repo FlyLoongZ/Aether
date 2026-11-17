@@ -4,7 +4,7 @@
 //! here forwards to the app-side implementation that already owned the body and
 //! converts its error once, at the boundary.
 //!
-//! `LocalReportEffect` is the runtime's own enum — `orchestration::report_effects`
+//! `LocalReportEffect` is the runtime's own enum — `aether_gateway_orchestration::report_effects`
 //! re-exports it instead of defining a second one with the same two variants, so
 //! the effect a port hands back is passed straight to the app-side applier.
 
@@ -58,6 +58,6 @@ impl LocalReportEffectSink for AppState {
 
 impl ReportTaskSpawner for AppState {
     fn spawn_report_task(&self, task_name: &'static str, task: ReportTask) {
-        crate::task_runtime::spawn_fire_and_forget(task_name, task);
+        aether_task_runtime::spawn_fire_and_forget(task_name, task);
     }
 }

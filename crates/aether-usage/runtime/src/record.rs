@@ -189,7 +189,12 @@ pub fn build_upsert_usage_record_from_event(
     })
 }
 
-fn clear_unavailable_usage_fields(data: &mut crate::UsageEventData) {
+/// Drop every token and cost figure a usage event could not obtain.
+///
+/// Shared with the realtime websocket audit: when the terminal state says usage or pricing
+/// was unavailable, the same eleven fields must be blanked on both paths, and a second copy
+/// drifts silently because nothing compares them.
+pub fn clear_unavailable_usage_fields(data: &mut crate::UsageEventData) {
     data.input_tokens = None;
     data.output_tokens = None;
     data.total_tokens = None;

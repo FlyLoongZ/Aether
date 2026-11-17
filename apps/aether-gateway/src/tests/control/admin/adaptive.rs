@@ -11,7 +11,7 @@ use http::StatusCode;
 use serde_json::json;
 
 use super::super::{build_router_with_state, sample_key, sample_provider, start_server, AppState};
-use crate::data::GatewayDataState;
+use aether_gateway_data::GatewayDataState;
 
 fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
     chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
@@ -28,7 +28,7 @@ fn adaptive_repository_with_keys(
 }
 
 async fn assert_adaptive_route_returns_local_503(
-    data_state: crate::data::GatewayDataState,
+    data_state: aether_gateway_data::GatewayDataState,
     method: http::Method,
     path: &str,
     body: Option<serde_json::Value>,
@@ -201,7 +201,7 @@ async fn gateway_handles_admin_adaptive_summary_locally_with_trusted_admin_princ
 #[tokio::test]
 async fn gateway_handles_admin_adaptive_keys_returns_service_unavailable_when_disabled() {
     assert_adaptive_route_returns_local_503(
-        crate::data::GatewayDataState::disabled(),
+        aether_gateway_data::GatewayDataState::disabled(),
         http::Method::GET,
         "/api/admin/adaptive/keys",
         None,
@@ -217,7 +217,7 @@ async fn gateway_handles_admin_adaptive_mode_returns_service_unavailable_without
     let repository = adaptive_repository_with_keys(vec![adaptive_key]);
 
     assert_adaptive_route_returns_local_503(
-        crate::data::GatewayDataState::with_provider_catalog_reader_for_tests(repository),
+        aether_gateway_data::GatewayDataState::with_provider_catalog_reader_for_tests(repository),
         http::Method::PATCH,
         "/api/admin/adaptive/keys/key-adaptive/mode",
         Some(json!({ "enabled": false, "fixed_limit": 20 })),
