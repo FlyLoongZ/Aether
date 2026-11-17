@@ -5,8 +5,11 @@ mod client_visible_completion;
 pub mod commit_policy;
 pub mod error;
 pub mod error_status;
+pub mod image_sync_progress;
 mod ndjson;
+pub mod post_stop_reader;
 pub mod sse_boundary;
+pub mod sse_control_filter;
 pub mod submission;
 pub mod usage_fallback;
 

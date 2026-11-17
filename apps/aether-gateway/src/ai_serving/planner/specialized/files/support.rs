@@ -109,6 +109,7 @@ pub(super) async fn build_local_gemini_files_candidate_attempt_source<'a>(
             current_unix_secs(),
             crate::ai_serving::planner::candidate_ranking::scheduler_ordering_config_for_routing_policy(
                 input.routing_policy.as_ref(),
+                cfg!(test),
             ),
         )
         .await?;

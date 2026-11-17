@@ -128,7 +128,7 @@ pub(crate) async fn rank_eligible_local_execution_candidates(
     required_capabilities: Option<&serde_json::Value>,
     routing_policy: Option<&ResolvedRoutingPolicy>,
 ) -> Vec<EligibleLocalExecutionCandidate> {
-    let ordering_config = scheduler_ordering_config_for_routing_policy(routing_policy);
+    let ordering_config = scheduler_ordering_config_for_routing_policy(routing_policy, cfg!(test));
     let port = GatewayLocalCandidateRankingPort {
         state,
         requested_model,
@@ -147,23 +147,23 @@ pub(crate) async fn rank_eligible_local_execution_candidates(
 }
 
 /// Return the immutable scheduler snapshot carried by a resolved routing
-/// policy. A missing policy is a programming error in production request
-/// paths; unit tests may use the scheduler default for isolated ranking tests.
+/// policy. A missing policy is a programming error in production request paths;
+/// isolated ranking tests may proceed with the scheduler default.
+///
+/// `allow_missing_policy_default` is a parameter rather than a `#[cfg(test)]`
+/// branch inside this body. `cfg(test)` is per compilation unit: this file is
+/// compiled for the binary's tests with `cfg(test) == false`, so an in-body gate
+/// would always take the production arm — the compiler would be happy and the
+/// tests that rely on the default would panic. Call sites pass `cfg!(test)`,
+/// which is evaluated where the caller is compiled.
 pub(crate) fn scheduler_ordering_config_for_routing_policy(
     routing_policy: Option<&ResolvedRoutingPolicy>,
+    allow_missing_policy_default: bool,
 ) -> SchedulerOrderingConfig {
     match routing_policy {
         Some(policy) => SchedulerOrderingConfig::from_routing_policy(policy),
-        None => {
-            #[cfg(test)]
-            {
-                SchedulerOrderingConfig::default()
-            }
-            #[cfg(not(test))]
-            {
-                panic!("resolved routing policy is required before candidate scheduling")
-            }
-        }
+        None if allow_missing_policy_default => SchedulerOrderingConfig::default(),
+        None => panic!("resolved routing policy is required before candidate scheduling"),
     }
 }
 

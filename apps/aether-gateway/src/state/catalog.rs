@@ -1,6 +1,6 @@
 use super::{AppState, GatewayError, LocalProviderDeleteTaskState};
-use crate::handlers::shared::sync_provider_key_oauth_status_snapshot;
 use aether_data_contracts::repository::{global_models, pool_scores, provider_catalog};
+use aether_gateway_handler_support::catalog::sync_provider_key_oauth_status_snapshot;
 use chrono::Utc;
 use tracing::warn;
 
@@ -199,17 +199,6 @@ impl AppState {
     ) -> Result<Vec<provider_catalog::StoredProviderCatalogKey>, GatewayError> {
         self.data
             .list_provider_catalog_key_summaries_by_provider_ids(provider_ids)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn list_provider_catalog_key_maintenance_summaries_by_provider_ids(
-        &self,
-        provider_ids: &[String],
-    ) -> Result<Vec<provider_catalog::StoredProviderCatalogKeyMaintenanceSummary>, GatewayError>
-    {
-        self.data
-            .list_provider_catalog_key_maintenance_summaries_by_provider_ids(provider_ids)
             .await
             .map_err(|err| GatewayError::Internal(err.to_string()))
     }

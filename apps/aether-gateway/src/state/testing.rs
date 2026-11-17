@@ -193,9 +193,8 @@ impl AppState {
         let key = crate::provider_oauth::provider_oauth_state_storage_key(nonce);
         let plaintext = payload.to_string();
         let purpose = format!("provider-oauth-state:{key}");
-        let sealed =
-            crate::handlers::shared::seal_runtime_secret_payload(&self, &purpose, &plaintext)
-                .expect("test provider OAuth state should seal");
+        let sealed = aether_system_config::seal_runtime_secret_payload(&self, &purpose, &plaintext)
+            .expect("test provider OAuth state should seal");
         let store = self
             .provider_oauth_state_store
             .get_or_insert_with(|| Arc::new(StdMutex::new(HashMap::new())));
@@ -236,9 +235,8 @@ impl AppState {
         let plaintext = payload.to_string();
         let purpose =
             crate::provider_oauth::provider_oauth_device_session_secret_purpose(session_id);
-        let sealed =
-            crate::handlers::shared::seal_runtime_secret_payload(&self, &purpose, &plaintext)
-                .expect("test provider OAuth device session should seal");
+        let sealed = aether_system_config::seal_runtime_secret_payload(&self, &purpose, &plaintext)
+            .expect("test provider OAuth device session should seal");
         let store = self
             .provider_oauth_device_session_store
             .get_or_insert_with(|| Arc::new(StdMutex::new(HashMap::new())));
@@ -259,9 +257,8 @@ impl AppState {
         let key = crate::provider_oauth::provider_oauth_batch_task_storage_key(task_id);
         let plaintext = payload.to_string();
         let purpose = crate::provider_oauth::provider_oauth_batch_task_secret_purpose(task_id);
-        let sealed =
-            crate::handlers::shared::seal_runtime_secret_payload(&self, &purpose, &plaintext)
-                .expect("test provider OAuth batch task should seal");
+        let sealed = aether_system_config::seal_runtime_secret_payload(&self, &purpose, &plaintext)
+            .expect("test provider OAuth batch task should seal");
         let store = self
             .provider_oauth_batch_task_store
             .get_or_insert_with(|| Arc::new(StdMutex::new(HashMap::new())));

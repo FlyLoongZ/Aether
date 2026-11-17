@@ -1255,7 +1255,7 @@ async fn scheduler_cache_affinity_enabled(
     _statee: PlannerAppState<'_>,
     routing_policy: Option<&ResolvedRoutingPolicy>,
 ) -> bool {
-    scheduler_ordering_config_for_routing_policy(routing_policy).scheduling_mode
+    scheduler_ordering_config_for_routing_policy(routing_policy, cfg!(test)).scheduling_mode
         == SchedulerSchedulingMode::CacheAffinity
 }
 

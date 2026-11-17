@@ -61,5 +61,4 @@ pub(crate) use aether_provider_transport::{
     SameFormatProviderHeadersInput, SameFormatProviderRequestBehavior,
     StandardProviderRequestHeaders, StandardProviderRequestHeadersInput,
     TransportRequestBodySemanticsError, TransportRequestUrlParams,
-    PROVIDER_OUTBOUND_CONTEXT_MAX_VALUE_BYTES,
 };

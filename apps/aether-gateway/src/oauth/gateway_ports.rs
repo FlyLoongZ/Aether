@@ -38,11 +38,9 @@ use aether_oauth::gateway::{
 use async_trait::async_trait;
 use serde_json::Value;
 
-use crate::handlers::shared::{
-    decrypt_or_migrate_identity_oauth_provider_client_secret, open_runtime_secret_payload,
-    seal_runtime_secret_payload,
-};
+use crate::secrets_gateway::decrypt_or_migrate_identity_oauth_provider_client_secret;
 use crate::{AppState, GatewayError};
+use aether_system_config::{open_runtime_secret_payload, seal_runtime_secret_payload};
 
 /// Runtime KV used to hold the pending identity OAuth state.
 ///

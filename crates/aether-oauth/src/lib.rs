@@ -1,3 +1,4 @@
+pub mod agent_identity_fence;
 pub mod core;
 pub mod gateway;
 pub mod identity;

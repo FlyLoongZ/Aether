@@ -20,16 +20,8 @@ impl AppState {
         self.data.has_background_task_writer()
     }
 
-    pub fn has_request_candidate_data_reader(&self) -> bool {
-        self.data.has_request_candidate_reader()
-    }
-
     pub fn has_request_candidate_data_writer(&self) -> bool {
         self.data.has_request_candidate_writer()
-    }
-
-    pub fn has_usage_data_reader(&self) -> bool {
-        self.data.has_usage_reader()
     }
 
     pub fn has_user_data_reader(&self) -> bool {
@@ -57,11 +49,11 @@ impl AppState {
         self.data.has_wallet_reader()
     }
 
-    pub fn has_database_wallet_data_writer(&self) -> bool {
-        self.data.has_wallet_writer() && self.data.has_backends()
-    }
-
     pub fn has_auth_user_write_capability(&self) -> bool {
+        #[cfg(any(test, feature = "testkit"))]
+        if let Some(capability) = self.auth_user_write_capability_override {
+            return capability;
+        }
         #[cfg(test)]
         if self.auth_user_store.is_some() {
             return true;
@@ -84,7 +76,7 @@ impl AppState {
     }
 
     pub(crate) async fn count_active_admin_users(&self) -> Result<u64, GatewayError> {
-        #[cfg(test)]
+        #[cfg(any(test, feature = "testkit"))]
         if let Some(store) = self.auth_user_store.as_ref() {
             let total = store
                 .lock()

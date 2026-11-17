@@ -9,11 +9,21 @@ description = "The proxy's WebSocket wire contracts: Codex Live, OpenAI Realtime
 [dependencies]
 # `ExecutionStreamTerminalSummary`: the terminal shape a lane folds its frames
 # into.
+# The Live registry and the planned-candidate records: the decision that produced
+# them, the transport context they carry, and the runtime store the registry keeps
+# its call records in.
+aether-ai-serving.workspace = true
 aether-contracts.workspace = true
+aether-provider-transport.workspace = true
+aether-runtime-state.workspace = true
+aether-scheduler-core.workspace = true
+serde.workspace = true
+sha2.workspace = true
 # `StreamingStandardTerminalObserver`: the matrix that decides which provider
 # events are terminal.
 aether-ai-formats.workspace = true
 # `HeaderMap` / `StatusCode` for the upgrade validation, and nothing else.
+hex.workspace = true
 http.workspace = true
 # `form_urlencoded::parse` for the query the Live upgrade carries.
 url.workspace = true
@@ -22,5 +32,6 @@ uuid.workspace = true
 serde_json.workspace = true
 # `#[derive(Error)]` on the two dialect error enums.
 thiserror.workspace = true
+tracing.workspace = true
 # `wait_for_optional_deadline` sleeps on the caller's timer.
 tokio.workspace = true

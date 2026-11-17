@@ -17,12 +17,6 @@ mod oauth_token_refresh;
 mod pool_quota_probe;
 #[path = "runtime/pool_score_rebuild.rs"]
 mod pool_score_rebuild;
-#[path = "runtime/provider_checkin.rs"]
-mod provider_checkin;
-#[path = "runtime/provider_quota_alert.rs"]
-mod provider_quota_alert;
-#[path = "runtime/runners.rs"]
-mod runners;
 #[cfg(test)]
 #[path = "runtime/tests.rs"]
 mod tests;
@@ -35,20 +29,19 @@ pub(crate) use fixed_provider_reconciliation::spawn_fixed_provider_reconciliatio
 pub(crate) use oauth_token_refresh::perform_oauth_token_refresh_once;
 pub(crate) use pool_quota_probe::{
     spawn_pool_quota_probe_replenish_for_request, spawn_pool_quota_probe_worker,
-    PoolQuotaProbeReplenishCoordinator,
 };
 pub(crate) use pool_score_rebuild::spawn_pool_score_rebuild_worker;
-pub(crate) use provider_checkin::perform_provider_checkin_once;
-#[cfg(test)]
-pub(crate) use provider_checkin::ProviderCheckinRunSummary;
-pub(crate) use provider_quota_alert::perform_provider_quota_alert_once;
-pub(crate) use runners::{start_manual_usage_cleanup_task, ManualUsageCleanupError};
 pub(crate) use workers::*;
 
+pub(crate) use aether_gateway_maintenance_core::perform_provider_quota_alert_once;
 /// Names the app still reaches through `crate::maintenance::…` but that only
 /// ever needed the data state, so they now live in the crate.
 pub(crate) use aether_gateway_maintenance_core::{
     list_admin_cleanup_run_records, maintenance_timezone, preview_manual_usage_cleanup,
-    record_completed_cleanup_run, run_admin_system_cleanup_once, AdminSystemCleanupSummary,
+    record_completed_cleanup_run, start_manual_usage_cleanup_task, ManualUsageCleanupError,
     UsageCounterFlushRuntimeMetrics,
+};
+#[cfg(test)]
+pub(crate) use aether_gateway_maintenance_core::{
+    perform_provider_checkin_once, ProviderCheckinRunSummary,
 };

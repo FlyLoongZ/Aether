@@ -653,26 +653,99 @@ impl aether_gateway_data::RateLimitRuntimeSource for AppState {
 
 #[async_trait]
 impl aether_gateway_maintenance_core::host::MaintenanceHost for AppState {
-    fn data(&self) -> &crate::data::GatewayDataState {
-        &self.data
-    }
-
     fn runtime_state(&self) -> &aether_runtime_state::RuntimeState {
         self.runtime_state.as_ref()
     }
 
-    async fn read_provider_transport_snapshot(
+    fn catalog_readable(&self) -> bool {
+        self.data.has_provider_catalog_reader()
+    }
+
+    fn catalog_writable(&self) -> bool {
+        self.data.has_provider_catalog_writer()
+    }
+
+    fn pool_scores_readable(&self) -> bool {
+        self.data.has_pool_score_reader()
+    }
+
+    fn pool_scores_writable(&self) -> bool {
+        self.data.has_pool_score_writer()
+    }
+
+    async fn system_config_bool(
         &self,
-        provider_id: &str,
-        endpoint_id: &str,
-        key_id: &str,
+        key: &str,
+        default: bool,
+    ) -> Result<bool, aether_contracts::ContractError> {
+        aether_gateway_maintenance_core::system_config_bool(&self.data, key, default)
+            .await
+            .map_err(|err| aether_contracts::ContractError::Internal(err.to_string()))
+    }
+
+    async fn catalog_providers(
+        &self,
+        active_only: bool,
     ) -> Result<
-        Option<aether_provider_transport::GatewayProviderTransportSnapshot>,
+        Vec<aether_data_contracts::repository::provider_catalog::StoredProviderCatalogProvider>,
         aether_contracts::ContractError,
     > {
-        AppState::read_provider_transport_snapshot(self, provider_id, endpoint_id, key_id)
+        self.data
+            .list_provider_catalog_providers(active_only)
             .await
-            .map_err(GatewayError::into_contract_error)
+            .map_err(|err| aether_contracts::ContractError::Internal(err.to_string()))
+    }
+
+    async fn catalog_key_summaries(
+        &self,
+        provider_ids: &[String],
+    ) -> Result<
+        Vec<aether_data_contracts::repository::provider_catalog::StoredProviderCatalogKeyMaintenanceSummary>,
+        aether_contracts::ContractError,
+    >{
+        self.data
+            .list_provider_catalog_key_maintenance_summaries_by_provider_ids(provider_ids)
+            .await
+            .map_err(|err| aether_contracts::ContractError::Internal(err.to_string()))
+    }
+
+    async fn catalog_keys_by_ids(
+        &self,
+        key_ids: &[String],
+    ) -> Result<
+        Vec<aether_data_contracts::repository::provider_catalog::StoredProviderCatalogKey>,
+        aether_contracts::ContractError,
+    > {
+        self.data
+            .list_provider_catalog_keys_by_ids(key_ids)
+            .await
+            .map_err(|err| aether_contracts::ContractError::Internal(err.to_string()))
+    }
+
+    async fn catalog_keys_by_provider_ids(
+        &self,
+        provider_ids: &[String],
+    ) -> Result<
+        Vec<aether_data_contracts::repository::provider_catalog::StoredProviderCatalogKey>,
+        aether_contracts::ContractError,
+    > {
+        self.data
+            .list_provider_catalog_keys_by_provider_ids(provider_ids)
+            .await
+            .map_err(|err| aether_contracts::ContractError::Internal(err.to_string()))
+    }
+
+    async fn catalog_endpoints_by_provider_ids(
+        &self,
+        provider_ids: &[String],
+    ) -> Result<
+        Vec<aether_data_contracts::repository::provider_catalog::StoredProviderCatalogEndpoint>,
+        aether_contracts::ContractError,
+    > {
+        self.data
+            .list_provider_catalog_endpoints_by_provider_ids(provider_ids)
+            .await
+            .map_err(|err| aether_contracts::ContractError::Internal(err.to_string()))
     }
 
     async fn read_provider_catalog_providers_by_ids(
@@ -697,6 +770,79 @@ impl aether_gateway_maintenance_core::host::MaintenanceHost for AppState {
         AppState::read_provider_catalog_endpoints_by_ids(self, endpoint_ids)
             .await
             .map_err(GatewayError::into_contract_error)
+    }
+
+    async fn read_provider_transport_snapshot(
+        &self,
+        provider_id: &str,
+        endpoint_id: &str,
+        key_id: &str,
+    ) -> Result<
+        Option<aether_provider_transport::GatewayProviderTransportSnapshot>,
+        aether_contracts::ContractError,
+    > {
+        AppState::read_provider_transport_snapshot(self, provider_id, endpoint_id, key_id)
+            .await
+            .map_err(GatewayError::into_contract_error)
+    }
+
+    async fn pool_member_scores(
+        &self,
+        query: &aether_data_contracts::repository::pool_scores::GetPoolMemberScoresByIdsQuery,
+    ) -> Result<
+        Vec<aether_data_contracts::repository::pool_scores::StoredPoolMemberScore>,
+        aether_contracts::ContractError,
+    > {
+        self.data
+            .get_pool_member_scores_by_ids(query)
+            .await
+            .map_err(|err| aether_contracts::ContractError::Internal(err.to_string()))
+    }
+
+    async fn upsert_pool_member_score(
+        &self,
+        row: aether_data_contracts::repository::pool_scores::UpsertPoolMemberScore,
+    ) -> Result<
+        Option<aether_data_contracts::repository::pool_scores::StoredPoolMemberScore>,
+        aether_contracts::ContractError,
+    > {
+        self.data
+            .upsert_pool_member_score(row)
+            .await
+            .map_err(|err| aether_contracts::ContractError::Internal(err.to_string()))
+    }
+
+    async fn pool_member_scores_page(
+        &self,
+        query: &aether_data_contracts::repository::pool_scores::ListPoolMemberScoresQuery,
+    ) -> Result<
+        Vec<aether_data_contracts::repository::pool_scores::StoredPoolMemberScore>,
+        aether_contracts::ContractError,
+    > {
+        self.data
+            .list_pool_member_scores(query)
+            .await
+            .map_err(|err| aether_contracts::ContractError::Internal(err.to_string()))
+    }
+
+    async fn mark_pool_member_probe_in_progress(
+        &self,
+        attempt: aether_data_contracts::repository::pool_scores::PoolMemberProbeAttempt,
+    ) -> Result<usize, aether_contracts::ContractError> {
+        self.data
+            .mark_pool_member_probe_in_progress(attempt)
+            .await
+            .map_err(|err| aether_contracts::ContractError::Internal(err.to_string()))
+    }
+
+    async fn record_pool_member_probe_result(
+        &self,
+        result: aether_data_contracts::repository::pool_scores::PoolMemberProbeResult,
+    ) -> Result<usize, aether_contracts::ContractError> {
+        self.data
+            .record_pool_member_probe_result(result)
+            .await
+            .map_err(|err| aether_contracts::ContractError::Internal(err.to_string()))
     }
 
     async fn force_local_oauth_refresh_entry(

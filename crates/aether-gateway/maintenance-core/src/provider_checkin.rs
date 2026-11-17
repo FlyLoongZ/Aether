@@ -1,22 +1,29 @@
+//! The provider check-in sweep: for every provider that carries an ops config,
+//! ask its ops endpoint to check in and read the answer.
+//!
+//! Generic over the host; the worker registration stays in the binary.
+
 use std::collections::HashMap;
 
+use aether_admin_api::AdminAppState;
+use aether_admin_provider::host::ProviderHost;
+use aether_admin_provider::ops::providers::actions::admin_provider_ops_local_action_response;
+use aether_contracts::ContractError;
 use aether_data_contracts::repository::provider_catalog::{
     StoredProviderCatalogEndpoint, StoredProviderCatalogProvider,
 };
 use futures_util::stream::{self, StreamExt};
 use tracing::{debug, warn};
 
-use crate::admin_api::{admin_provider_ops_local_action_response, AdminAppState};
-use crate::{AppState, GatewayError};
-
-use aether_gateway_maintenance_core::{system_config_bool, PROVIDER_CHECKIN_CONCURRENCY};
+use crate::host::MaintenanceHost;
+use crate::PROVIDER_CHECKIN_CONCURRENCY;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct ProviderCheckinRunSummary {
-    pub(crate) attempted: usize,
-    pub(crate) succeeded: usize,
-    pub(crate) failed: usize,
-    pub(crate) skipped: usize,
+pub struct ProviderCheckinRunSummary {
+    pub attempted: usize,
+    pub succeeded: usize,
+    pub failed: usize,
+    pub skipped: usize,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -33,12 +40,12 @@ struct ProviderCheckinOutcome {
     message: String,
 }
 
-pub(crate) async fn perform_provider_checkin_once(
-    state: &AppState,
-) -> Result<ProviderCheckinRunSummary, GatewayError> {
-    if !system_config_bool(&state.data, "enable_provider_checkin", true)
-        .await
-        .map_err(|err| GatewayError::Internal(err.to_string()))?
+pub async fn perform_provider_checkin_once<H: ProviderHost + MaintenanceHost + Sync + ?Sized>(
+    state: &H,
+) -> Result<ProviderCheckinRunSummary, ContractError> {
+    if !state
+        .system_config_bool("enable_provider_checkin", true)
+        .await?
     {
         return Ok(ProviderCheckinRunSummary {
             attempted: 0,
@@ -49,7 +56,7 @@ pub(crate) async fn perform_provider_checkin_once(
     }
 
     let providers = state
-        .list_provider_catalog_providers(true)
+        .catalog_providers(true)
         .await?
         .into_iter()
         .filter(provider_has_ops_config)
@@ -69,7 +76,7 @@ pub(crate) async fn perform_provider_checkin_once(
         .collect::<Vec<_>>();
     let mut endpoints_by_provider = HashMap::<String, Vec<StoredProviderCatalogEndpoint>>::new();
     for endpoint in state
-        .list_provider_catalog_endpoints_by_provider_ids(&provider_ids)
+        .catalog_endpoints_by_provider_ids(&provider_ids)
         .await?
     {
         endpoints_by_provider
@@ -79,12 +86,11 @@ pub(crate) async fn perform_provider_checkin_once(
     }
 
     let mut results = stream::iter(providers.into_iter().map(|provider| {
-        let state = state.clone();
         let provider_id = provider.id.clone();
         let endpoints = endpoints_by_provider
             .remove(&provider_id)
             .unwrap_or_default();
-        async move { run_provider_checkin_for_provider(&state, provider, endpoints).await }
+        async move { run_provider_checkin_for_provider(state, provider, endpoints).await }
     }))
     .buffer_unordered(PROVIDER_CHECKIN_CONCURRENCY);
 
@@ -129,8 +135,8 @@ fn provider_has_ops_config(provider: &StoredProviderCatalogProvider) -> bool {
         .is_some_and(|config| !config.is_empty())
 }
 
-async fn run_provider_checkin_for_provider(
-    state: &AppState,
+async fn run_provider_checkin_for_provider<H: ProviderHost + ?Sized>(
+    state: &H,
     provider: StoredProviderCatalogProvider,
     endpoints: Vec<StoredProviderCatalogEndpoint>,
 ) -> ProviderCheckinOutcome {

@@ -1,16 +1,9 @@
-//! Important-notification dispatch — the implementation now lives in
-//! `aether-notification::dispatch`.
+//! Important-notification dispatch — the implementation lives in
+//! `aether-notification::dispatch`, and the dispatcher now takes the host
+//! directly, so callers pass `&AppState` themselves.
 //!
-//! What stays here is the boundary: the `AdminAppState` entry point (the
-//! dispatcher cannot name that app type), the `GatewayError` conversion, and
-//! the one test that asserts on the host's envelope stack — an unused channel
-//! must not read, let alone migrate, the stored SMTP password.
-
-use crate::{AppState, GatewayError};
-
-pub(crate) use aether_notification::dispatch::{
-    ImportantNotification, ImportantNotificationDeliveryReport, PROVIDER_QUOTA_ALERT_ITEM_KEY,
-};
+//! What stays here is one test that asserts on the host's envelope stack — an
+//! unused channel must not read, let alone migrate, the stored SMTP password.
 
 #[cfg(test)]
 pub(crate) use aether_notification::dispatch::{
@@ -18,35 +11,12 @@ pub(crate) use aether_notification::dispatch::{
 };
 
 #[cfg(test)]
-async fn important_notification_configured(state: &AppState) -> Result<bool, GatewayError> {
+async fn important_notification_configured(
+    state: &crate::AppState,
+) -> Result<bool, crate::GatewayError> {
     aether_notification::dispatch::important_notification_configured(state)
         .await
-        .map_err(GatewayError::from)
-}
-
-pub(crate) async fn important_notification_dispatch_ready_for_item(
-    state: &AppState,
-    item_key: &str,
-) -> Result<bool, GatewayError> {
-    aether_notification::dispatch::important_notification_dispatch_ready_for_item(state, item_key)
-        .await
-        .map_err(GatewayError::from)
-}
-
-pub(crate) async fn send_important_notification_for_item(
-    state: &AppState,
-    item_key: &str,
-    notification: ImportantNotification,
-    variables: &[(&str, String)],
-) -> Result<ImportantNotificationDeliveryReport, GatewayError> {
-    aether_notification::dispatch::send_important_notification_for_item(
-        state,
-        item_key,
-        notification,
-        variables,
-    )
-    .await
-    .map_err(GatewayError::from)
+        .map_err(crate::GatewayError::from)
 }
 
 #[cfg(test)]
@@ -77,7 +47,7 @@ mod tests {
                     ("smtp_password".to_string(), json!("unused-smtp-password")),
                     ("smtp_from_email".to_string(), json!("ops@example.com")),
                 ]);
-            let state = AppState::new()
+            let state = crate::AppState::new()
                 .expect("gateway state should build")
                 .with_data_state_for_tests(data);
             assert!(!important_notification_configured(&state).await.unwrap());

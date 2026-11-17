@@ -11,6 +11,7 @@ pub mod candidate_page;
 pub mod dashboard_response;
 pub mod overview_total;
 pub mod scheduler_affinity;
+pub mod scheduler_affinity_writer;
 pub mod system_config;
 
 pub use auth_api_key_last_used::AuthApiKeyLastUsedCache;

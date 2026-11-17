@@ -5,7 +5,7 @@ use crate::data::state::{
 use crate::{AppState, GatewayError};
 // Named only by the `#[cfg(test)]` referral-settings overlay below.
 #[cfg(test)]
-use crate::handlers::shared::system_config_bool;
+use aether_system_config::system_config_bool;
 use axum::http::StatusCode;
 use tracing::warn;
 
@@ -186,7 +186,7 @@ impl AppState {
             referral_config_bool, referral_config_number, referral_config_string,
         };
         Ok(Some(serde_json::json!({"stats": stats,"rules":{
-            "available":crate::handlers::shared::module_available_from_env("REFERRAL_AVAILABLE",true),
+            "available":aether_system_config::module_available_from_env("REFERRAL_AVAILABLE",true),
             "enabled":referral_config_bool(values.get("referral_enabled"),false),
             "reward_mode":referral_config_string(values.get("referral_reward_mode")).unwrap_or_else(||"percent".into()),
             "recharge_percent":referral_config_number(values.get("referral_recharge_percent")),

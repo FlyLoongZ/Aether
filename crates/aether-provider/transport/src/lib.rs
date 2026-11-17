@@ -21,6 +21,7 @@ mod openai_image;
 mod outbound_request_policy;
 pub mod policy;
 pub mod provider_types;
+pub mod proxy_config;
 mod request_body;
 mod request_url;
 pub mod rules;

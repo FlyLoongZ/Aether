@@ -9,8 +9,33 @@
 //! the code is recognisable, and the constants plus the free functions below
 //! mirror what used to sit in `maintenance/runtime.rs`.
 
+pub mod account_self_check;
+pub mod fixed_provider_reconciliation;
 pub mod host;
+
+pub use fixed_provider_reconciliation::perform_fixed_provider_reconciliation_once;
 pub mod oauth_token_refresh;
+pub mod pool_quota_probe;
+pub mod pool_quota_probe_coordinator;
+pub mod provider_checkin;
+pub mod provider_quota_alert;
+pub mod runners;
+
+pub use runners::{
+    run_audit_cleanup_once, run_db_maintenance_once, run_gemini_file_mapping_cleanup_once,
+    run_pending_cleanup_once, run_pool_monitor_once, run_provider_checkin_once,
+    run_stats_aggregation_once, run_stats_hourly_aggregation_once, run_usage_cleanup_once,
+    run_wallet_daily_usage_aggregation_once, start_manual_usage_cleanup_task,
+    ManualUsageCleanupError,
+};
+
+pub use provider_quota_alert::{perform_provider_quota_alert_once, ProviderQuotaAlertRunSummary};
+
+pub use pool_quota_probe_coordinator::{
+    PoolQuotaProbeReplenishCoordinator, PoolQuotaProbeReplenishGuard,
+    PoolQuotaProbeReplenishSnapshot,
+};
+pub use provider_checkin::{perform_provider_checkin_once, ProviderCheckinRunSummary};
 pub mod pool_score_rebuild;
 
 mod audit_cleanup;

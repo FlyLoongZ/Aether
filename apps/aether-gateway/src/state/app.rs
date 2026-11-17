@@ -456,7 +456,7 @@ pub struct AppState {
     pub(crate) admin_monitoring_error_stats_reset_at: Arc<StdMutex<Option<u64>>>,
     pub(crate) provider_delete_tasks: Arc<StdMutex<HashMap<String, LocalProviderDeleteTaskState>>>,
     pub(crate) pool_quota_probe_replenish:
-        Arc<crate::maintenance::PoolQuotaProbeReplenishCoordinator>,
+        Arc<aether_gateway_maintenance_core::PoolQuotaProbeReplenishCoordinator>,
     #[cfg(test)]
     pub(crate) turnstile_siteverify_url_override: Option<String>,
     #[cfg(test)]

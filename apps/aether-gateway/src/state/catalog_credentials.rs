@@ -3,11 +3,11 @@ use aether_data_contracts::repository::provider_catalog::{
 };
 
 use super::AppState;
-use crate::handlers::shared::{
+use crate::GatewayError;
+use aether_system_config::{
     open_provider_catalog_credential, seal_provider_catalog_credential,
     ProviderCatalogCredentialField, ProviderCatalogCredentialProjection,
 };
-use crate::GatewayError;
 
 impl AppState {
     pub(super) fn protect_provider_catalog_key_credentials(

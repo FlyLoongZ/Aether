@@ -29,8 +29,6 @@ fn now_instant(now_unix_secs: u64) -> chrono::DateTime<chrono::Utc> {
         .unwrap_or_else(chrono::Utc::now)
 }
 
-use crate::config::system_config_bool;
-
 const OAUTH_TOKEN_REFRESH_LOOKAHEAD_SECS: u64 = 120;
 const OAUTH_REFRESH_FAILED_PREFIX: &str = "[REFRESH_FAILED] ";
 
@@ -47,12 +45,12 @@ pub struct OAuthTokenRefreshRunSummary {
 pub async fn perform_oauth_token_refresh_once<H: MaintenanceHost + ?Sized>(
     state: &H,
 ) -> Result<OAuthTokenRefreshRunSummary, ContractError> {
-    if !state.data().has_provider_catalog_reader() || !state.data().has_provider_catalog_writer() {
+    if !state.catalog_readable() || !state.catalog_writable() {
         return Ok(OAuthTokenRefreshRunSummary::default());
     }
-    if !system_config_bool(state.data(), "enable_oauth_token_refresh", true)
-        .await
-        .map_err(|err| ContractError::Internal(err.to_string()))?
+    if !state
+        .system_config_bool("enable_oauth_token_refresh", true)
+        .await?
     {
         return Ok(OAuthTokenRefreshRunSummary::default());
     }
@@ -76,8 +74,7 @@ pub async fn perform_oauth_token_refresh_once<H: MaintenanceHost + ?Sized>(
     // key, and this maintenance scan must not trigger the normal lazy v2
     // credential rewrite path. Each candidate is opened in isolation below.
     let keys = state
-        .data()
-        .list_provider_catalog_keys_by_provider_ids(&provider_ids)
+        .catalog_keys_by_provider_ids(&provider_ids)
         .await
         .map_err(|err| ContractError::Internal(err.to_string()))?;
     let endpoints_by_provider = group_endpoints_by_provider(endpoints);
@@ -213,8 +210,7 @@ async fn read_oauth_maintenance_providers<H: MaintenanceHost + ?Sized>(
     state: &H,
 ) -> Result<Vec<StoredProviderCatalogProvider>, ContractError> {
     let stored = state
-        .data()
-        .list_provider_catalog_providers(true)
+        .catalog_providers(true)
         .await
         .map_err(|err| ContractError::Internal(err.to_string()))?;
     let mut opened = Vec::with_capacity(stored.len());
@@ -250,8 +246,7 @@ async fn read_oauth_maintenance_endpoints<H: MaintenanceHost + ?Sized>(
     provider_ids: &[String],
 ) -> Result<Vec<StoredProviderCatalogEndpoint>, ContractError> {
     let stored = state
-        .data()
-        .list_provider_catalog_endpoints_by_provider_ids(provider_ids)
+        .catalog_endpoints_by_provider_ids(provider_ids)
         .await
         .map_err(|err| ContractError::Internal(err.to_string()))?;
     let mut opened = Vec::with_capacity(stored.len());
@@ -360,8 +355,7 @@ async fn provider_key_credentials_changed<H: MaintenanceHost + ?Sized>(
     before: &StoredProviderCatalogKey,
 ) -> Result<bool, ContractError> {
     let Some(after) = state
-        .data()
-        .list_provider_catalog_keys_by_ids(std::slice::from_ref(&before.id))
+        .catalog_keys_by_ids(std::slice::from_ref(&before.id))
         .await
         .map_err(|err| ContractError::Internal(err.to_string()))?
         .into_iter()

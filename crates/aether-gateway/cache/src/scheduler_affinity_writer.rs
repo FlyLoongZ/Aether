@@ -1,16 +1,15 @@
 //! Coalescing writer for the scheduler-affinity runtime copies.
 //!
-//! The runtime KV copy of an affinity entry is a read-modify-write: read the
-//! stored JSON, bump `request_count`, write it back. Doing that in a detached task
-//! per request loses updates (two requests read the same count, both write `n+1`)
-//! and puts an unbounded number of in-flight KV round trips on the runtime store
-//! under load.
+//! The runtime KV copy of an affinity entry is a read-modify-write: read the stored
+//! JSON, bump `request_count`, write it back. A detached task per request loses
+//! updates (two requests read the same count, both write `n+1`) and puts an
+//! unbounded number of in-flight KV round trips on the runtime store.
 //!
-//! This module funnels those updates through one writer task: requests enqueue a
-//! counter increment, the task drains the queue in bounded batches and performs one
-//! read-modify-write per key. The count stays best-effort metadata (it is only used
-//! for observability), but it no longer loses most of its increments and the
-//! number of concurrent KV writers is capped at one.
+//! This module funnels those updates through one writer task: requests enqueue an
+//! increment, the task drains the queue in bounded batches and does one
+//! read-modify-write per key. The count stays best-effort metadata used for
+//! observability, but it no longer loses most increments and concurrent KV writers
+//! are capped at one.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -43,7 +42,7 @@ static WRITER_RUNNING: AtomicBool = AtomicBool::new(false);
 ///
 /// Coalesces with anything already queued for the same key, so N requests in the
 /// same window cost one read-modify-write instead of N.
-pub(crate) fn enqueue(
+pub fn enqueue(
     runtime_state: Arc<RuntimeState>,
     scheduler_affinity_epoch: Arc<AtomicU64>,
     cache_key: &str,
@@ -139,7 +138,7 @@ fn take_batch() -> Vec<(String, PendingWrite)> {
         .collect()
 }
 
-fn has_pending() -> bool {
+pub(crate) fn has_pending() -> bool {
     PENDING
         .lock()
         .map(|pending| !pending.is_empty())

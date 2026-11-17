@@ -16,7 +16,7 @@ mod proxy;
 mod response_header_rules_port;
 pub(crate) mod routing_profiles;
 mod runtime;
-mod scheduler_affinity_writer;
+
 mod secrets_rotation;
 #[cfg(test)]
 mod testing;

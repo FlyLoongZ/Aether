@@ -127,6 +127,7 @@ impl AiCandidatePreselectionPort for GatewayLocalCandidatePreselectionPort<'_> {
                 self.request_operation,
                 super::candidate_ranking::scheduler_ordering_config_for_routing_policy(
                     self.routing_policy,
+                    cfg!(test),
                 ),
             )
             .await?;
@@ -385,7 +386,10 @@ impl<'a> LocalCandidatePreselectionPageCursor<'a> {
         );
 
         let ordering_config =
-            super::candidate_ranking::scheduler_ordering_config_for_routing_policy(routing_policy);
+            super::candidate_ranking::scheduler_ordering_config_for_routing_policy(
+                routing_policy,
+                cfg!(test),
+            );
 
         Self {
             state,
