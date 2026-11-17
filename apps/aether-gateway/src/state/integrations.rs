@@ -812,6 +812,12 @@ impl aether_gateway_maintenance_core::host::MaintenanceHost for AppState {
             .map_err(|err| aether_contracts::ContractError::Internal(err.to_string()))
     }
 
+    fn foreground_requests_in_flight(&self) -> usize {
+        self.request_concurrency_snapshot()
+            .map(|snapshot| snapshot.in_flight)
+            .unwrap_or(0)
+    }
+
     async fn pool_member_scores_page(
         &self,
         query: &aether_data_contracts::repository::pool_scores::ListPoolMemberScoresQuery,

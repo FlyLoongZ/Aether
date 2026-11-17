@@ -1,11 +1,15 @@
 //! Cleanup-run history: the durable record of what maintenance ran, when, and
 //! how it ended.
 //!
-//! Only the data-layer half lives here. Starting a purge task (the lease, the
-//! `tokio::spawn`, the `AppState` calls) stayed in the app.
+//! Both the history and the vocabulary of an admin purge task live here: the six
+//! task kinds, the record shapes they write, and the rule that tells a live
+//! `processing` record from the leftover of a dead process. Starting the task —
+//! the lease on `AppState`, the `tokio::spawn`, the body store's process global —
+//! stayed in the app.
 
 use std::time::Instant;
 
+use aether_data_contracts::repository::system::{AdminSystemPurgeSummary, AdminSystemPurgeTarget};
 use aether_data_contracts::DataLayerError;
 use aether_gateway_data::GatewayDataState;
 use serde::{Deserialize, Serialize};
@@ -197,4 +201,200 @@ pub fn parse_cleanup_run_records(value: Value) -> Vec<AdminCleanupRunRecord> {
         .filter_map(|item| serde_json::from_value::<AdminCleanupRunRecord>(item.clone()).ok())
         .map(normalize_cleanup_run_record)
         .collect()
+}
+
+// ---- Task vocabulary ----------------------------------------------------
+//
+// The record shapes an admin purge writes, and the rule that decides whether a
+// `processing` record is a live run or the leftover of a dead process. The
+// orchestration that acquires the lease and spawns the purge needs the app (the
+// lock is on `AppState`, the body store is a process global) and stayed in the
+// binary.
+
+/// Leases cover the run; a purge may take a while but never longer than this, and
+/// an expired lease is exactly what makes a crashed run restartable.
+pub const CLEANUP_TASK_LOCK_TTL: std::time::Duration = std::time::Duration::from_secs(60 * 60 * 6);
+pub const CLEANUP_TASK_LOCK_KEY_PREFIX: &str = "task_runtime:lock:admin.cleanup:";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AdminCleanupTaskKind {
+    Config,
+    Users,
+    RequestBodies,
+    Usage,
+    AuditLogs,
+    Stats,
+}
+
+impl AdminCleanupTaskKind {
+    pub fn record_kind(self) -> &'static str {
+        match self {
+            Self::Config => "config_purge",
+            Self::Users => "users_purge",
+            Self::RequestBodies => "request_bodies",
+            Self::Usage => "usage_purge",
+            Self::AuditLogs => "audit_logs_purge",
+            Self::Stats => "stats_purge",
+        }
+    }
+
+    pub fn target(self) -> Option<AdminSystemPurgeTarget> {
+        match self {
+            Self::RequestBodies => None,
+            Self::Config => Some(AdminSystemPurgeTarget::Config),
+            Self::Users => Some(AdminSystemPurgeTarget::Users),
+            Self::Usage => Some(AdminSystemPurgeTarget::Usage),
+            Self::AuditLogs => Some(AdminSystemPurgeTarget::AuditLogs),
+            Self::Stats => Some(AdminSystemPurgeTarget::Stats),
+        }
+    }
+
+    pub fn start_message(self) -> String {
+        match self {
+            Self::Config => "系统配置后台清空已开始".to_string(),
+            Self::Users => "非管理员用户后台清空已开始".to_string(),
+            Self::RequestBodies => "请求/响应体后台清理已开始".to_string(),
+            Self::Usage => "使用记录后台清空已开始".to_string(),
+            Self::AuditLogs => "审计日志后台清空已开始".to_string(),
+            Self::Stats => "统计聚合后台清空和重建已开始".to_string(),
+        }
+    }
+
+    pub fn failure_message(self) -> &'static str {
+        match self {
+            Self::Config => "系统配置后台清空失败",
+            Self::Users => "非管理员用户后台清空失败",
+            Self::RequestBodies => "请求/响应体后台清理失败",
+            Self::Usage => "使用记录后台清空失败",
+            Self::AuditLogs => "审计日志后台清空失败",
+            Self::Stats => "统计聚合后台清空或重建失败",
+        }
+    }
+}
+
+/// The purge names as the admin system surface spells them, mapped to the kinds
+/// a cleanup-run record uses. The impl lives here rather than in the binary
+/// because both enums are defined outside it.
+impl From<aether_admin_system::host::SystemPurgeTaskKind> for AdminCleanupTaskKind {
+    fn from(kind: aether_admin_system::host::SystemPurgeTaskKind) -> Self {
+        match kind {
+            aether_admin_system::host::SystemPurgeTaskKind::Config => Self::Config,
+            aether_admin_system::host::SystemPurgeTaskKind::Users => Self::Users,
+            aether_admin_system::host::SystemPurgeTaskKind::RequestBodies => Self::RequestBodies,
+            aether_admin_system::host::SystemPurgeTaskKind::Usage => Self::Usage,
+            aether_admin_system::host::SystemPurgeTaskKind::AuditLogs => Self::AuditLogs,
+            aether_admin_system::host::SystemPurgeTaskKind::Stats => Self::Stats,
+        }
+    }
+}
+
+pub fn cleanup_task_lock_key(kind: AdminCleanupTaskKind) -> String {
+    format!("{CLEANUP_TASK_LOCK_KEY_PREFIX}{}", kind.record_kind())
+}
+
+pub fn initial_task_summary(kind: AdminCleanupTaskKind) -> Value {
+    match kind {
+        AdminCleanupTaskKind::RequestBodies => json!({
+            "cleaned": {},
+            "total": 0,
+        }),
+        AdminCleanupTaskKind::Stats => json!({
+            "deleted": {},
+            "rebuilt": {},
+        }),
+        AdminCleanupTaskKind::Config
+        | AdminCleanupTaskKind::Users
+        | AdminCleanupTaskKind::Usage
+        | AdminCleanupTaskKind::AuditLogs => json!({
+            "deleted": {},
+        }),
+    }
+}
+
+pub fn cleanup_task_record(
+    initial: &AdminCleanupRunRecord,
+    status: &str,
+    message: String,
+    summary: Value,
+    started_at: Option<Instant>,
+    error: Option<String>,
+) -> AdminCleanupRunRecord {
+    let completed = matches!(status, "completed" | "failed");
+    AdminCleanupRunRecord {
+        id: initial.id.clone(),
+        kind: initial.kind.clone(),
+        trigger: initial.trigger.clone(),
+        status: status.to_string(),
+        message,
+        started_at_unix_secs: initial.started_at_unix_secs,
+        completed_at_unix_secs: completed.then(now_unix_secs),
+        duration_ms: started_at
+            .map(|value| value.elapsed().as_millis().try_into().unwrap_or(u64::MAX)),
+        summary,
+        error,
+    }
+}
+
+pub fn request_body_cleanup_record(
+    initial: &AdminCleanupRunRecord,
+    status: &str,
+    message: String,
+    total: &AdminSystemPurgeSummary,
+    started_at: Option<Instant>,
+    error: Option<String>,
+) -> AdminCleanupRunRecord {
+    let completed = matches!(status, "completed" | "failed");
+    AdminCleanupRunRecord {
+        id: initial.id.clone(),
+        kind: initial.kind.clone(),
+        trigger: initial.trigger.clone(),
+        status: status.to_string(),
+        message,
+        started_at_unix_secs: initial.started_at_unix_secs,
+        completed_at_unix_secs: completed.then(now_unix_secs),
+        duration_ms: started_at
+            .map(|value| value.elapsed().as_millis().try_into().unwrap_or(u64::MAX)),
+        summary: json!({
+            "cleaned": total.affected,
+            "total": total.total(),
+        }),
+        error,
+    }
+}
+
+pub fn cleanup_run_is_stale_processing(
+    record: &AdminCleanupRunRecord,
+    kind: AdminCleanupTaskKind,
+    now_unix_secs: u64,
+    ttl_secs: u64,
+) -> bool {
+    record.kind == kind.record_kind()
+        && record.status == "processing"
+        && now_unix_secs.saturating_sub(record.started_at_unix_secs) >= ttl_secs
+}
+
+/// Rewrites leftovers of a crashed run.
+///
+/// A process killed mid-run leaves its record at `processing` forever: the admin
+/// UI shows a task that never finishes, and it is indistinguishable from one that
+/// is genuinely running. Getting the lease proves nobody holds the run any more,
+/// so any `processing` record older than the lease TTL is dead.
+pub async fn mark_stale_cleanup_runs(data: &GatewayDataState, kind: AdminCleanupTaskKind) {
+    let Ok(records) = list_admin_cleanup_run_records(data).await else {
+        return;
+    };
+    let now = now_unix_secs();
+    let ttl_secs = CLEANUP_TASK_LOCK_TTL.as_secs();
+    for mut record in records {
+        if !cleanup_run_is_stale_processing(&record, kind, now, ttl_secs) {
+            continue;
+        }
+        record.status = "failed".to_string();
+        record.message = "上一次清理任务未正常结束（进程退出或超时），已标记为失败".to_string();
+        record.completed_at_unix_secs = Some(now);
+        record.error = Some(CLEANUP_ERROR_TIMED_OUT.to_string());
+        if let Err(err) = record_admin_cleanup_run(data, record).await {
+            warn!(error = %err, "failed to mark stale cleanup run as failed");
+        }
+    }
 }

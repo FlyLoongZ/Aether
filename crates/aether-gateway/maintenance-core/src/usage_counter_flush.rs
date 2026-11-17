@@ -1,12 +1,16 @@
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
 use std::time::Duration;
 
+use crate::env::{env_u64, env_usize};
+use crate::worker_policy::{log_maintenance_worker_failure, should_defer_for_database_pressure};
 use aether_data::DataLayerError;
 use aether_data_contracts::repository::usage::{
     UsageCounterFlushSummary, UsageCounterHealthSnapshot, UsageCounterPendingHealthSnapshot,
 };
 use aether_gateway_data::GatewayDataState;
 use aether_runtime::{MetricKind, MetricLabel, MetricSample};
+use tracing::debug;
 
 const USAGE_COUNTER_FLUSH_INTERVAL_MS_ENV: &str = "AETHER_GATEWAY_USAGE_COUNTER_FLUSH_INTERVAL_MS";
 const USAGE_COUNTER_FLUSH_BATCH_SIZE_ENV: &str = "AETHER_GATEWAY_USAGE_COUNTER_FLUSH_BATCH_SIZE";
@@ -282,20 +286,6 @@ fn usize_to_u64(value: usize) -> u64 {
 
 fn duration_millis_u64(duration: Duration) -> u64 {
     u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
-}
-
-fn env_u64(name: &str, default_value: u64) -> u64 {
-    std::env::var(name)
-        .ok()
-        .and_then(|value| value.trim().parse::<u64>().ok())
-        .unwrap_or(default_value)
-}
-
-fn env_usize(name: &str, default_value: usize) -> usize {
-    std::env::var(name)
-        .ok()
-        .and_then(|value| value.trim().parse::<usize>().ok())
-        .unwrap_or(default_value)
 }
 
 pub async fn run_usage_counter_flush_once(
@@ -618,5 +608,93 @@ mod tests {
         assert_eq!(target_value(&samples, "proxy_node"), 5);
         assert_eq!(target_value(&samples, "management_token"), 6);
         assert_eq!(target_value(&samples, "api_key_last_used"), 7);
+    }
+}
+
+/// The flush worker: a burst of flush batches per tick, plus a slower delta
+/// cleanup cadence that only fires between bursts.
+///
+/// Two independent deferral clocks: the flush tick and the cleanup cadence
+/// answer "is the pool free" separately, so a deferred cleanup does not hold the
+/// flush back.
+pub async fn run_usage_counter_flush_worker_loop(
+    data: Arc<GatewayDataState>,
+    metrics: Arc<UsageCounterFlushRuntimeMetrics>,
+    config: UsageCounterFlushWorkerConfig,
+) {
+    let mut interval = tokio::time::interval(config.flush_interval);
+    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    interval.tick().await;
+    let mut last_delta_cleanup = tokio::time::Instant::now();
+    let mut usage_counter_flush_deferred_since = None;
+    let mut usage_counter_delta_cleanup_deferred_since = None;
+
+    loop {
+        if should_defer_for_database_pressure(
+            &data,
+            "usage_counter_flush",
+            &mut usage_counter_flush_deferred_since,
+        ) {
+            metrics.record_flush_deferred();
+            interval.tick().await;
+            continue;
+        }
+
+        let mut batches = 0_usize;
+        while batches < config.flush_catch_up_burst_limit {
+            match run_usage_counter_flush_once(&data, config.flush_batch_size).await {
+                Ok(summary) if summary.rows_claimed > 0 => {
+                    metrics.record_flush_success(&summary);
+                    batches += 1;
+                }
+                Ok(summary) => {
+                    metrics.record_flush_success(&summary);
+                    break;
+                }
+                Err(err) => {
+                    metrics.record_flush_failed();
+                    log_maintenance_worker_failure("usage_counter_flush", "tick", &err);
+                    break;
+                }
+            }
+        }
+
+        if batches >= config.flush_catch_up_burst_limit {
+            tokio::task::yield_now().await;
+            continue;
+        }
+
+        if last_delta_cleanup.elapsed() >= config.cleanup_interval {
+            if should_defer_for_database_pressure(
+                &data,
+                "usage_counter_delta_cleanup",
+                &mut usage_counter_delta_cleanup_deferred_since,
+            ) {
+                metrics.record_cleanup_deferred();
+                debug!(
+                    event_name = "maintenance_worker_deferred",
+                    log_type = "ops",
+                    worker = "usage_counter_delta_cleanup",
+                    "gateway maintenance worker deferred cleanup under database pressure"
+                );
+            } else {
+                match cleanup_processed_usage_counter_deltas_once(
+                    &data,
+                    config.delta_retention_secs,
+                    config.cleanup_batch_size,
+                )
+                .await
+                {
+                    Ok(rows_deleted) => metrics.record_cleanup_success(rows_deleted),
+                    Err(err) => {
+                        metrics.record_cleanup_failed();
+                        log_maintenance_worker_failure("usage_counter_delta_cleanup", "tick", &err);
+                    }
+                }
+            }
+            last_delta_cleanup = tokio::time::Instant::now();
+        }
+
+        interval.tick().await;
     }
 }

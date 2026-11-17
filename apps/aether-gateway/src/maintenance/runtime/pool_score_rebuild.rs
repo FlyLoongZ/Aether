@@ -1,48 +1,12 @@
-use std::time::Duration;
-
-use tracing::{debug, info, warn};
+use tracing::{info, warn};
 
 use aether_gateway_maintenance_core::host::MaintenanceHost;
 pub(crate) use aether_gateway_maintenance_core::pool_score_rebuild::{
     perform_pool_score_rebuild_once_with_config, PoolScoreRebuildWorkerConfig,
 };
+use aether_gateway_maintenance_core::worker_policy::should_defer_for_database_pressure;
 
 use crate::AppState;
-
-const POOL_SCORE_REBUILD_DEFAULT_INTERVAL_SECONDS: u64 = 300;
-const POOL_SCORE_REBUILD_MIN_INTERVAL_SECONDS: u64 = 30;
-const POOL_SCORE_REBUILD_DEFAULT_MAX_UPSERTS_PER_TICK: usize = 20_000;
-
-fn env_u64(name: &str, default_value: u64) -> u64 {
-    std::env::var(name)
-        .ok()
-        .and_then(|value| value.trim().parse::<u64>().ok())
-        .unwrap_or(default_value)
-}
-
-fn env_usize(name: &str, default_value: usize) -> usize {
-    std::env::var(name)
-        .ok()
-        .and_then(|value| value.trim().parse::<usize>().ok())
-        .unwrap_or(default_value)
-}
-
-fn config_from_env() -> PoolScoreRebuildWorkerConfig {
-    let interval_seconds = env_u64(
-        "POOL_SCORE_REBUILD_INTERVAL_SECONDS",
-        POOL_SCORE_REBUILD_DEFAULT_INTERVAL_SECONDS,
-    )
-    .max(POOL_SCORE_REBUILD_MIN_INTERVAL_SECONDS);
-    let max_upserts_per_tick = env_usize(
-        "POOL_SCORE_REBUILD_MAX_UPSERTS_PER_TICK",
-        POOL_SCORE_REBUILD_DEFAULT_MAX_UPSERTS_PER_TICK,
-    )
-    .max(1);
-    PoolScoreRebuildWorkerConfig {
-        interval: Duration::from_secs(interval_seconds),
-        max_upserts_per_tick,
-    }
-}
 
 /// The spawn wrapper: it is the only part that needs the whole `AppState`, because
 /// the task it spawns outlives the request and holds one.
@@ -53,7 +17,7 @@ pub(crate) fn spawn_pool_score_rebuild_worker(
         return None;
     }
 
-    let config = config_from_env();
+    let config = PoolScoreRebuildWorkerConfig::from_env();
     Some(crate::task_runtime::spawn_singleton_worker(
         state,
         crate::task_runtime::TASK_KEY_POOL_SCORE_REBUILD,
@@ -69,16 +33,11 @@ pub(crate) fn spawn_pool_score_rebuild_worker(
             let mut deferred_since = None;
             loop {
                 interval.tick().await;
-                if state
-                    .data
-                    .should_defer_maintenance_for_database_pool_pressure(&mut deferred_since)
-                {
-                    debug!(
-                        event_name = "maintenance_worker_deferred",
-                        log_type = "ops",
-                        worker = "pool_score_rebuild",
-                        "gateway pool score rebuild deferred because database pool has no idle reserve"
-                    );
+                if should_defer_for_database_pressure(
+                    &state.data,
+                    "pool_score_rebuild",
+                    &mut deferred_since,
+                ) {
                     continue;
                 }
                 match perform_pool_score_rebuild_once_with_config(&state, config).await {
@@ -107,6 +66,7 @@ pub(crate) fn spawn_pool_score_rebuild_worker(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Duration;
 
     use std::sync::Arc;
 

@@ -22,6 +22,7 @@ members = [
     "crates/aether-admin-system",
     "crates/aether-admin-system-transfer",
     "crates/aether-ai/serving",
+    "crates/aether-catalog-proxy",
     "crates/aether-pool-core",
     "crates/aether-provider/pool",
     "crates/aether-routing-core",
@@ -102,6 +103,7 @@ aether-admin-system-transfer = { path = "crates/aether-admin-system-transfer" }
 aether-ai-planner = { path = "crates/aether-ai/planner" }
 aether-ai-formats = { path = "crates/aether-ai/formats" }
 aether-ai-serving = { path = "crates/aether-ai/serving" }
+aether-catalog-proxy = { path = "crates/aether-catalog-proxy" }
 aether-pool-core = { path = "crates/aether-pool-core" }
 aether-provider-pool = { path = "crates/aether-provider/pool" }
 aether-routing-core = { path = "crates/aether-routing-core" }

@@ -213,16 +213,6 @@ impl GatewayDataState {
         1
     }
 
-    pub fn should_defer_maintenance_for_database_pool_pressure(
-        &self,
-        deferred_since: &mut Option<Instant>,
-    ) -> bool {
-        Self::should_defer_maintenance_for_pool_pressure_state(
-            self.database_pool_under_maintenance_pressure(),
-            deferred_since,
-        )
-    }
-
     pub fn should_defer_maintenance_for_pool_pressure_state(
         pool_under_pressure: bool,
         deferred_since: &mut Option<Instant>,

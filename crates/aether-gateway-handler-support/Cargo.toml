@@ -22,6 +22,8 @@ aether-crypto.workspace = true
 aether-data-contracts.workspace = true
 aether-gateway-control.workspace = true
 aether-gateway-frontdoor.workspace = true
+# The local OAuth response reader decodes bodies with the shared transport helpers.
+aether-gateway-upstream-transport.workspace = true
 aether-http.workspace = true
 aether-provider-pool.workspace = true
 aether-runtime.workspace = true

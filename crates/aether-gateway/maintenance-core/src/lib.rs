@@ -10,6 +10,7 @@
 //! mirror what used to sit in `maintenance/runtime.rs`.
 
 pub mod account_self_check;
+pub mod env;
 pub mod fixed_provider_reconciliation;
 pub mod host;
 
@@ -20,6 +21,18 @@ pub mod pool_quota_probe_coordinator;
 pub mod provider_checkin;
 pub mod provider_quota_alert;
 pub mod runners;
+pub mod worker_loops;
+pub mod worker_policy;
+
+pub use worker_loops::{
+    run_audit_cleanup_worker_loop, run_db_maintenance_worker_loop,
+    run_gemini_file_mapping_cleanup_worker_loop, run_oauth_token_refresh_worker_loop,
+    run_pending_cleanup_worker_loop, run_pool_monitor_worker_loop,
+    run_provider_checkin_worker_loop, run_provider_quota_alert_worker_loop,
+    run_request_candidate_cleanup_worker_loop, run_stats_aggregation_worker_loop,
+    run_stats_hourly_aggregation_worker_loop, run_usage_cleanup_worker_loop,
+    run_wallet_daily_usage_aggregation_worker_loop,
+};
 
 pub use runners::{
     run_audit_cleanup_once, run_db_maintenance_once, run_gemini_file_mapping_cleanup_once,
@@ -59,9 +72,12 @@ use chrono::Weekday;
 
 pub use audit_cleanup::{cleanup_audit_logs_once, cleanup_audit_logs_with};
 pub use cleanup_runs::{
-    cleanup_data_layer_error_category, list_admin_cleanup_run_records, parse_cleanup_run_records,
-    record_admin_cleanup_run, record_completed_cleanup_run, record_failed_cleanup_run,
-    AdminCleanupRunRecord, CLEANUP_ERROR_INTERNAL, CLEANUP_ERROR_TIMED_OUT, USAGE_CLEANUP_KIND,
+    cleanup_data_layer_error_category, cleanup_run_is_stale_processing, cleanup_task_lock_key,
+    cleanup_task_record, initial_task_summary, list_admin_cleanup_run_records,
+    mark_stale_cleanup_runs, parse_cleanup_run_records, record_admin_cleanup_run,
+    record_completed_cleanup_run, record_failed_cleanup_run, request_body_cleanup_record,
+    AdminCleanupRunRecord, AdminCleanupTaskKind, CLEANUP_ERROR_INTERNAL, CLEANUP_ERROR_TIMED_OUT,
+    CLEANUP_TASK_LOCK_KEY_PREFIX, CLEANUP_TASK_LOCK_TTL, USAGE_CLEANUP_KIND,
 };
 pub use config::{
     pending_cleanup_batch_size, pending_cleanup_timeout_minutes, system_config_bool,
@@ -97,8 +113,8 @@ pub use usage_cleanup::{
 };
 pub use usage_counter_flush::{
     cleanup_processed_usage_counter_deltas_once, merge_usage_counter_health_snapshots,
-    run_usage_counter_flush_once, usage_counter_exact_health_metric_samples,
-    usage_counter_pending_health_metric_samples,
+    run_usage_counter_flush_once, run_usage_counter_flush_worker_loop,
+    usage_counter_exact_health_metric_samples, usage_counter_pending_health_metric_samples,
     usage_counter_pending_health_metric_samples_with_timeout, UsageCounterFlushRuntimeMetrics,
     UsageCounterFlushWorkerConfig,
 };

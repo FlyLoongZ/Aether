@@ -1,15 +1,10 @@
-use std::future::Future;
 use std::sync::Arc;
-use std::time::Duration;
 
 use aether_gateway_maintenance_core::pool_quota_probe::{
-    acquire_pool_quota_probe_burst_trigger_lock, mark_probe_burst_pending,
     perform_pool_quota_probe_once_for_provider_with_mode,
-    perform_pool_quota_probe_once_with_config, probe_burst_pending_key,
-    release_pool_quota_probe_burst_trigger_lock, PoolQuotaProbeMode, PoolQuotaProbeRunSummary,
-    PoolQuotaProbeWorkerConfig,
+    perform_pool_quota_probe_once_with_config, release_pool_quota_probe_burst_trigger_lock,
+    run_pool_quota_probe_replenish_with, PoolQuotaProbeMode, PoolQuotaProbeWorkerConfig,
 };
-use aether_runtime_state::{RuntimeLockLease, RuntimeState};
 use tracing::warn;
 
 use crate::AppState;
@@ -25,18 +20,23 @@ use aether_data_contracts::repository::pool_scores::{
 use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogKey;
 #[cfg(test)]
 use aether_gateway_maintenance_core::pool_quota_probe::{
-    pool_quota_probe_auto_interval_seconds, pool_quota_probe_target_count,
-    pool_quota_probe_worker_error_score_reason, probe_result_hard_state,
-    prune_pool_quota_probe_active_member_ids, select_pool_quota_probe_ids_for_active_target,
-    select_pool_quota_probe_key_ids, trim_pool_quota_probe_active_member_ids_to_target,
+    acquire_pool_quota_probe_burst_trigger_lock, pool_quota_probe_auto_interval_seconds,
+    pool_quota_probe_target_count, pool_quota_probe_worker_error_score_reason,
+    probe_burst_pending_key, probe_result_hard_state, prune_pool_quota_probe_active_member_ids,
+    select_pool_quota_probe_ids_for_active_target, select_pool_quota_probe_key_ids,
+    trim_pool_quota_probe_active_member_ids_to_target, PoolQuotaProbeRunSummary,
     POOL_QUOTA_PROBE_AUTO_MAX_INTERVAL_SECONDS, POOL_QUOTA_PROBE_AUTO_MIN_INTERVAL_SECONDS,
 };
 #[cfg(test)]
 use aether_provider_pool::{provider_pool_quota_metadata_updated_at, ProviderPoolDemandSnapshot};
 #[cfg(test)]
+use aether_runtime_state::RuntimeState;
+#[cfg(test)]
 use serde_json::Value;
 #[cfg(test)]
 use std::collections::{BTreeMap, BTreeSet};
+#[cfg(test)]
+use std::time::Duration;
 
 pub(crate) fn spawn_pool_quota_probe_replenish_for_request(
     state: AppState,
@@ -70,75 +70,6 @@ async fn run_pool_quota_probe_replenish(state: AppState, provider_id: String) {
         |lease| release_pool_quota_probe_burst_trigger_lock(runtime, Some(lease)),
     )
     .await;
-}
-
-async fn run_pool_quota_probe_replenish_with<Probe, ProbeFuture, Release, ReleaseFuture>(
-    runtime: &RuntimeState,
-    provider_id: &str,
-    mut probe: Probe,
-    mut release: Release,
-) where
-    Probe: FnMut() -> ProbeFuture,
-    ProbeFuture: Future<Output = Result<PoolQuotaProbeRunSummary, aether_contracts::ContractError>>,
-    Release: FnMut(RuntimeLockLease) -> ReleaseFuture,
-    ReleaseFuture: Future<Output = ()>,
-{
-    mark_probe_burst_pending(runtime, provider_id).await;
-    loop {
-        let Some(lease) = acquire_pool_quota_probe_burst_trigger_lock(runtime, provider_id).await
-        else {
-            return;
-        };
-        let recheck_after_release = loop {
-            let pending = match runtime.kv_take(&probe_burst_pending_key(provider_id)).await {
-                Ok(pending) => pending.is_some(),
-                Err(_) => break false,
-            };
-            if !pending {
-                break true;
-            }
-
-            match probe().await {
-                Ok(summary) => {
-                    if summary.providers_busy > 0 {
-                        mark_probe_burst_pending(runtime, provider_id).await;
-                        tokio::time::sleep(Duration::from_millis(250)).await;
-                        continue;
-                    }
-                }
-                Err(err) => {
-                    warn!(
-                        provider_id,
-                        error = ?err,
-                        "gateway pool quota probe request-triggered replenish failed"
-                    );
-                }
-            }
-
-            match runtime
-                .kv_exists(&probe_burst_pending_key(provider_id))
-                .await
-            {
-                Ok(true) => {}
-                Ok(false) => break true,
-                Err(_) => break false,
-            }
-        };
-
-        release(lease).await;
-        // A different instance may publish after the final pending check and fail
-        // to acquire our old lease. Recheck after release, then acquire a fresh token
-        // before consuming that signal. Read failures terminate instead of spinning.
-        if !recheck_after_release
-            || !runtime
-                .kv_exists(&probe_burst_pending_key(provider_id))
-                .await
-                .unwrap_or(false)
-        {
-            return;
-        }
-        tokio::task::yield_now().await;
-    }
 }
 
 pub(crate) fn spawn_pool_quota_probe_worker(

@@ -513,6 +513,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "aether-catalog-proxy"
+version = "0.1.0"
+dependencies = [
+ "aether-admin-values",
+ "aether-contracts",
+ "aether-crypto",
+ "aether-system-config",
+ "http",
+ "percent-encoding",
+ "serde_json",
+ "tracing",
+ "url",
+]
+
+[[package]]
 name = "aether-client-profile"
 version = "0.1.0"
 dependencies = [
@@ -687,6 +702,7 @@ dependencies = [
  "aether-billing",
  "aether-body-store",
  "aether-cache",
+ "aether-catalog-proxy",
  "aether-client-profile",
  "aether-contracts",
  "aether-crypto",
@@ -953,6 +969,7 @@ dependencies = [
  "aether-data-contracts",
  "aether-gateway-control",
  "aether-gateway-frontdoor",
+ "aether-gateway-upstream-transport",
  "aether-http",
  "aether-provider-pool",
  "aether-provider-transport",

@@ -79,13 +79,13 @@ pub(crate) fn gateway_error_detail_logging_enabled() -> bool {
 }
 
 pub(crate) use aether_contracts::error_redaction::{
-    redact_error_debug, redact_error_detail, redact_error_str_unbounded,
+    redact_error_debug, redact_error_str_unbounded,
 };
-// Only the redaction tests in this module call the length-limited entry point
-// directly; every production caller goes through `redact_error_detail` or
-// `redact_error_debug`.
+// Only the redaction tests in this module call these two directly; every
+// production caller goes through `redact_error_debug` or a `GatewayError`
+// constructor.
 #[cfg(test)]
-pub(crate) use aether_contracts::error_redaction::redact_error_str;
+pub(crate) use aether_contracts::error_redaction::{redact_error_detail, redact_error_str};
 
 #[derive(Debug, Clone)]
 pub(crate) enum GatewayError {

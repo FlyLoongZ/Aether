@@ -41,6 +41,12 @@ pub trait MaintenanceHost {
     /// A stored system-config boolean, with the worker's default for a missing key.
     async fn system_config_bool(&self, key: &str, default: bool) -> Result<bool, ContractError>;
 
+    /// Foreground requests the process is serving right now.
+    ///
+    /// Stats aggregation defers while this is non-zero, so it needs a live count
+    /// rather than a flag: the loop reads it once per burst.
+    fn foreground_requests_in_flight(&self) -> usize;
+
     // ---- catalogue reads --------------------------------------------------
 
     async fn catalog_providers(
