@@ -5,7 +5,6 @@ use std::sync::{
     Arc,
 };
 
-use aether_contracts::ExecutionErrorKind;
 use aether_usage_runtime::{
     build_usage_event_data_seed, captured_body_from_value, UsageEvent, UsageEventType,
 };
@@ -21,65 +20,10 @@ use aether_request_diagnostics::attach_current_request_diagnostics_and_candidate
 
 use super::submission::align_gemini_error_code_with_status;
 
+pub(crate) use aether_gateway_execution::stream::failure_report::client_message_for_error_type;
+
 const TRANSPORT_ERROR_CLIENT_MESSAGE: &str =
     "Upstream transport failed before an HTTP response was received";
-const UPSTREAM_STREAM_FAILURE_MESSAGE: &str = "Upstream response stream failed";
-const EXECUTION_STREAM_PROTOCOL_FAILURE_MESSAGE: &str = "Execution runtime stream protocol failed";
-const EXECUTION_STREAM_PROCESSING_FAILURE_MESSAGE: &str =
-    "Execution runtime stream processing failed";
-const EXECUTION_STREAM_FAILURE_MESSAGE: &str = "Execution runtime stream failed";
-
-/// The single client-facing text table for execution failures.
-///
-/// Both the transport projection and the stream failure reports read it, so a
-/// failure never reads differently depending on which path happened to handle
-/// it. `None` means the text depends on the response (an upstream HTTP status)
-/// rather than on the kind alone, and the caller supplies it.
-pub(crate) fn client_message_for_execution_error_kind(
-    kind: &ExecutionErrorKind,
-) -> Option<&'static str> {
-    match kind {
-        ExecutionErrorKind::ConnectTimeout => Some("Upstream connection timed out"),
-        ExecutionErrorKind::FirstByteTimeout => {
-            Some("Upstream response timed out before the first byte")
-        }
-        ExecutionErrorKind::ReadTimeout => Some("Upstream response stream timed out"),
-        ExecutionErrorKind::TlsError => Some("Upstream TLS connection failed"),
-        ExecutionErrorKind::ProxyError => Some("Upstream proxy request failed"),
-        ExecutionErrorKind::ProtocolError => Some(UPSTREAM_STREAM_FAILURE_MESSAGE),
-        ExecutionErrorKind::Cancelled => Some("Request was cancelled"),
-        ExecutionErrorKind::Internal => Some(EXECUTION_STREAM_FAILURE_MESSAGE),
-        ExecutionErrorKind::Upstream4xx | ExecutionErrorKind::Upstream5xx => None,
-    }
-}
-
-/// Failures the execution runtime reports by name rather than as an
-/// `ExecutionErrorKind` value.
-fn execution_runtime_failure_message(error_type: &str) -> Option<&'static str> {
-    match error_type {
-        "execution_runtime_stream_read_error" => Some(UPSTREAM_STREAM_FAILURE_MESSAGE),
-        "execution_runtime_stream_frame_decode_error"
-        | "execution_runtime_stream_chunk_decode_error" => {
-            Some(EXECUTION_STREAM_PROTOCOL_FAILURE_MESSAGE)
-        }
-        "execution_runtime_sync_json_stream_bridge_error"
-        | "execution_runtime_stream_rewrite_error"
-        | "execution_runtime_stream_rewrite_flush_error" => {
-            Some(EXECUTION_STREAM_PROCESSING_FAILURE_MESSAGE)
-        }
-        _ => None,
-    }
-}
-
-/// Shared lookup by the `error_type` string that reaches the client. Falls back
-/// to `None` for unknown names so each caller keeps its own generic text.
-pub(crate) fn client_message_for_error_type(error_type: &str) -> Option<&'static str> {
-    serde_json::from_value::<ExecutionErrorKind>(Value::String(error_type.to_string()))
-        .ok()
-        .as_ref()
-        .and_then(client_message_for_execution_error_kind)
-        .or_else(|| execution_runtime_failure_message(error_type))
-}
 
 /// Client-facing projection of a transport failure.
 ///
@@ -262,12 +206,12 @@ pub(crate) async fn build_transport_error_stop_response(
 
 #[cfg(test)]
 mod tests {
+
     use aether_contracts::ExecutionErrorKind;
 
-    use super::{
-        client_message_for_error_type, client_message_for_execution_error_kind,
-        project_transport_failure,
-    };
+    use aether_gateway_execution::stream::failure_report::client_message_for_execution_error_kind;
+
+    use super::{client_message_for_error_type, project_transport_failure};
 
     #[test]
     fn timeout_class_failures_are_gateway_timeouts() {

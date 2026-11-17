@@ -7,5 +7,6 @@ repository.workspace = true
 description = "Provider-independent pool scheduling and scoring primitives for Aether"
 
 [dependencies]
+aether-ai-formats.workspace = true
 aether-data-contracts.workspace = true
 serde_json.workspace = true

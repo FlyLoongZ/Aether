@@ -21,15 +21,6 @@ pub trait DbOperationObserver: Send + Sync {
     fn record_timing_ms(&self, operation: &'static str, elapsed_ms: u64);
 }
 
-/// Observer for contexts with no request diagnostics: discards everything.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct NoopDbOperationObserver;
-
-impl DbOperationObserver for NoopDbOperationObserver {
-    fn record_pool_summary(&self, _pool: DatabasePoolSummary) {}
-    fn record_timing_ms(&self, _operation: &'static str, _elapsed_ms: u64) {}
-}
-
 /// Process-wide observer, installed once at startup.
 ///
 /// A global is the honest shape here: the sink is the same for every request and

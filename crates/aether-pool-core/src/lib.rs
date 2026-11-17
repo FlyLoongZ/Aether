@@ -1,4 +1,5 @@
 mod scheduler;
+mod score_keys;
 mod scoring;
 
 pub use scheduler::{
@@ -8,6 +9,7 @@ pub use scheduler::{
     POOL_ACCOUNT_BLOCKED_SKIP_REASON, POOL_ACCOUNT_EXHAUSTED_SKIP_REASON,
     POOL_COOLDOWN_SKIP_REASON, POOL_COST_LIMIT_REACHED_SKIP_REASON,
 };
+pub use score_keys::{provider_key_pool_score_id, provider_key_pool_score_scope};
 pub use scoring::{
     probe_freshness_score, probe_freshness_score_with_ttl, score_pool_member,
     score_pool_member_with_rules, PoolMemberScoreInput, PoolMemberScoreOutput,

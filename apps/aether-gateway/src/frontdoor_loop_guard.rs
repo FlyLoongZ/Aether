@@ -38,14 +38,7 @@ pub fn set_gateway_frontdoor_app_port(app_port: u16) {
     aether_gateway_upstream_transport::install_frontdoor_self_loop_detector(
         gateway_frontdoor_self_loop_guard_error,
     );
-}
-
-#[cfg(test)]
-pub(crate) fn configured_gateway_frontdoor_base_url() -> String {
-    format!(
-        "http://127.0.0.1:{}",
-        configured_gateway_frontdoor_app_port()
-    )
+    aether_gateway_upstream_transport::hooks::install_frontdoor_app_port(app_port);
 }
 
 pub(crate) fn gateway_frontdoor_self_loop_guard_error(url: &str) -> Option<String> {

@@ -5,6 +5,7 @@ mod client_visible_completion;
 pub mod commit_policy;
 pub mod error;
 pub mod error_status;
+pub mod failure_report;
 pub mod image_sync_progress;
 mod ndjson;
 pub mod post_stop_reader;

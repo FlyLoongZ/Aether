@@ -632,22 +632,29 @@ impl SchedulerRuntimeState for AppState {
     }
 }
 
-impl aether_gateway_data::RateLimitRuntimeSource for AppState {
-    fn rate_limit_runtime_state(&self) -> &aether_runtime_state::RuntimeState {
-        self.runtime_state.as_ref()
-    }
-
-    fn read_system_config_json_value(
-        &self,
-        key: &str,
-    ) -> impl std::future::Future<
-        Output = Result<Option<serde_json::Value>, aether_contracts::ContractError>,
+impl aether_contracts::SystemConfigJsonReader for AppState {
+    fn read_system_config_json_value<'a>(
+        &'a self,
+        key: &'a str,
+    ) -> std::pin::Pin<
+        Box<
+            dyn std::future::Future<
+                    Output = Result<Option<serde_json::Value>, aether_contracts::ContractError>,
+                > + Send
+                + 'a,
+        >,
     > {
-        async move {
+        Box::pin(async move {
             AppState::read_system_config_json_value(self, key)
                 .await
                 .map_err(GatewayError::into_contract_error)
-        }
+        })
+    }
+}
+
+impl aether_gateway_data::RateLimitRuntimeSource for AppState {
+    fn rate_limit_runtime_state(&self) -> &aether_runtime_state::RuntimeState {
+        self.runtime_state.as_ref()
     }
 }
 

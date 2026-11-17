@@ -11,6 +11,8 @@
 //! already lives in this crate, which is why the predicates belong here too.
 
 use aether_ai_formats::ClientSurface;
+use aether_contracts::headers::header_value_str;
+use aether_http::request_headers::is_json_request;
 
 use crate::{
     GatewayControlAuthContext, GatewayControlDecision, GatewayLocalAuthRejection,
@@ -20,26 +22,6 @@ use crate::{
 // ---------------------------------------------------------------------------
 // Header readers
 // ---------------------------------------------------------------------------
-
-/// Single header value, trimmed, dropping empty values.
-///
-/// Mirrors the binary's `crate::headers::header_value_str`, which lives above
-/// this crate and therefore cannot be named from here.
-fn header_value_str(headers: &http::HeaderMap, key: &str) -> Option<String> {
-    headers
-        .get(key)
-        .and_then(|value| value.to_str().ok())
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .map(ToOwned::to_owned)
-}
-
-/// Mirrors the binary's `crate::headers::is_json_request`.
-fn is_json_request(headers: &http::HeaderMap) -> bool {
-    header_value_str(headers, http::header::CONTENT_TYPE.as_str())
-        .map(|value| value.to_ascii_lowercase().contains("application/json"))
-        .unwrap_or(false)
-}
 
 /// A header that appears exactly once, trimmed and non-empty.
 ///

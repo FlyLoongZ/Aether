@@ -1,36 +1,25 @@
 //! Direct upstream transport for the Aether gateway.
 //!
-//! This crate owns exactly one thing: driving a single upstream HTTP call and
-//! decoding what comes back.  It is the code that used to live in
-//! `apps/aether-gateway/src/execution_runtime/{transport,kiro_cache,response_header_rules,stream_read_timeout,admission}.rs`
-//! and it is deliberately `AppState`-free:
+//! This crate owns one thing: driving a single upstream HTTP call and decoding
+//! what comes back. It is `AppState`-free. [`transport`] builds requests, sends
+//! them through `reqwest` or the browser `wreq` path, caches sharded direct
+//! clients and owns redirect, proxy, TLS and decompression policy; the other
+//! modules add [`stream_read_timeout`], [`kiro_cache`], [`response_header_rules`],
+//! the [`admission`] port and the two runtime [`hooks`].
 //!
-//! * [`transport`] — request building, the `reqwest`/browser-`wreq` send paths,
-//!   the sharded direct client cache, redirect/proxy/TLS policy, and response
-//!   body decompression + base64/JSON decoding.
-//! * [`stream_read_timeout`] — idle-read and empty-chunk helpers shared by every
-//!   upstream body stream.
-//! * [`kiro_cache`] — Kiro prompt-cache simulation and accounting.
-//! * [`response_header_rules`] — pure endpoint-response-header rule plumbing.
-//! * [`admission`] — the `UpstreamExecutionGateProvider` port (the gateway app
-//!   implements it for its own state).
-//! * [`hooks`] — the only two facts the gateway app injects at runtime: its
-//!   upstream-target admission budget and its frontdoor self-loop detector.
-//!
-//! Everything that needs the gateway's state — the sync execution entry points,
-//! manual-proxy traffic accounting, the `AppState` side of the execution gate,
-//! and `GatewayError` mapping — stayed in the app under
-//! `execution_runtime::direct_sync_glue`, `execution_runtime::upstream_execution_gate`,
-//! and `execution_runtime::transport` (a forwarding module).
+//! Everything that needs the gateway's state stayed in the app, under
+//! `execution_runtime::direct_sync_glue` and `upstream_execution_gate`.
 
 pub mod admission;
 pub mod hooks;
 pub mod kiro_cache;
+pub mod kiro_web_search;
 pub mod response_header_rules;
 pub mod stream_pump;
 pub mod stream_read_timeout;
 pub mod target_admission;
 pub mod transport;
+pub mod websocket_transport;
 
 #[cfg(test)]
 mod test_support;

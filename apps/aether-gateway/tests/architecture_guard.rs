@@ -87,13 +87,11 @@ fn source_files_with_extensions(root: &Path, extensions: &[&str]) -> Vec<(String
 }
 
 /// True when a workspace-relative Rust path is test code rather than production
-/// code: anything under `tests/` or `test_support/`, the `*_tests.rs` suffix,
-/// and the bare `tests.rs` / `testing.rs` module files the crates use to hold
-/// their inline test bodies.
+/// code: anything under `tests/` or `test_support/`, the `*_tests.rs` suffix, and
+/// the bare `tests.rs` / `testing.rs` module files that hold inline test bodies.
 ///
-/// The test is path based only, so a `#[cfg(test)] mod tests` inside a
-/// production file is still scanned: that is where a production helper is
-/// exercised, and where a copied `+00:00` renderer first tends to appear.
+/// The test is path based only, so a `#[cfg(test)] mod tests` inside a production
+/// file is still scanned.
 fn is_test_source(relative: &str) -> bool {
     let normalized = format!("/{relative}");
     let file_name = relative.rsplit('/').next().unwrap_or(relative);
@@ -210,17 +208,14 @@ fn identifier_after(source: &str, offset: usize, marker_len: usize) -> Option<&s
 }
 
 /// Names read with `try_get("…")` that the same file never produces under that
-/// name — it only ever produces `<name>_unix_secs` or `<name>_unix_ms`.
+/// name; it only ever produces `<name>_unix_secs` or `<name>_unix_ms`.
 ///
-/// The failure this exists to catch: a decoder renamed from `created_at_unix_secs`
-/// to `created_at` while the SQL alias stayed behind. The query still ran and the
-/// decode failed with `ColumnNotFound`. The compiler cannot see it (this codebase
-/// uses runtime `sqlx::query`, not the `query!` macro), and the DB-gated tests are
-/// skipped without a database, so several instances reached a green build.
-///
-/// Scoped per file on purpose. A project-wide scan would flag a legitimate
-/// `try_get("created_at")` merely because some unrelated query aliases
-/// `created_at_unix_secs`.
+/// This catches a decoder renamed from `created_at_unix_secs` to `created_at` while
+/// the SQL alias stayed behind: the query still runs and the decode fails with
+/// `ColumnNotFound`. The compiler cannot see it, because this codebase uses runtime
+/// `sqlx::query` rather than the `query!` macro. The scope is one file, because a
+/// project-wide scan would flag a legitimate `try_get("created_at")` that an
+/// unrelated query aliases as `created_at_unix_secs`.
 fn decoded_names_missing_from_aliases(source: &str) -> Vec<String> {
     let mut epoch_bases: Vec<String> = Vec::new();
     let mut plain_aliases: Vec<String> = Vec::new();
@@ -354,37 +349,18 @@ fn jagged_time_cast_offenders(source: &str) -> Vec<usize> {
     lines
 }
 
-/// Scans adapter sources for `EXTRACT(EPOCH ...)` projections whose alias
-/// promises milliseconds.
+/// Scans adapter sources for `EXTRACT(EPOCH ...)` projections whose alias promises
+/// milliseconds. PostgreSQL's `EXTRACT(EPOCH FROM ts)` returns seconds, so an alias
+/// `*_unix_ms` without a `* 1000` factor hands callers seconds under a millisecond name.
 ///
-/// PostgreSQL's `EXTRACT(EPOCH FROM ts)` returns *seconds*, so a projection
-/// aliased `*_unix_ms` without a `* 1000` scale factor hands callers seconds
-/// under a millisecond name. The staged migration in
-/// `crates/aether-data/adapters/postgres` removes them; this scan is the ratchet
-/// that stops new ones from appearing meanwhile.
-///
-/// The scan is deliberately a text approximation, not a SQL parser:
-///
-/// * It looks for `AS <ident>_unix_ms`, so an alias written without the `AS`
-///   keyword (`...::bigint created_at`) is not seen at all.
-/// * The "select item" is approximated by walking backwards from the alias to
-///   the first `,`, `;`, or `SELECT` keyword outside parentheses, or at most
-///   [`MAX_SQL_ITEM_SCAN`] characters. A projection wider than that window is
-///   truncated, which can only hide a `* 1000` scale factor that sits far from
-///   its alias.
-/// * Only `EXTRACT(EPOCH ...)` counts as a seconds source. `date_part('epoch', ...)`
-///   is not matched, and neither are raw `*_unix_ms` columns or
-///   `NULL::bigint AS created_at` placeholders - those carry no epoch expression
-///   to judge, so they are out of scope for this check.
-/// * The `* 1000` test looks for the scale factor anywhere in the select item, so
-///   an unrelated multiplication would silence a projection, while a conversion
-///   expressed as division (`... / 1000` on a millisecond column) would still be
-///   reported. Neither shape exists today.
-/// * Rust sources are scanned as raw text, so the SQL inside `r#"..."#` and
-///   `"..."` literals is covered, including test modules that embed queries.
-/// * The scope is `crates/aether-data/adapters/postgres/src/**` only. The sibling
-///   `migrations/` directory is schema history, not a source of projections, and
-///   is deliberately left out.
+/// This is a text approximation, not a SQL parser. It requires the `AS` keyword,
+/// approximates the select item by scanning back to the first `,`, `;` or `SELECT` outside
+/// parentheses (at most [`MAX_SQL_ITEM_SCAN`] characters), and accepts only
+/// `EXTRACT(EPOCH ...)` as a seconds source, so `date_part('epoch', ...)`, raw `*_unix_ms`
+/// columns and `NULL::bigint` placeholders are out of scope. A `* 1000` anywhere in the item
+/// counts, while `... / 1000` is still reported. Rust sources are scanned as raw text, so SQL
+/// in string literals is covered. The scope is `crates/aether-data/adapters/postgres/src/**`;
+/// the sibling `migrations/` directory is schema history and is left out.
 struct SqlEpochAliasScan {
     alias: Regex,
     epoch: Regex,
@@ -527,20 +503,15 @@ fn allowlist_lines(relative: &str) -> Vec<String> {
         .collect()
 }
 
-/// Reads a `<relative/path> <count>` allowlist into a `path -> count` map.
-///
-
-/// Returns the 1-based line numbers of every textual `.to_rfc3339()` occurrence.
-///
-/// `match_indices` reports non-overlapping matches, so two renderers on one line
-/// are still two occurrences.
 /// Occurrences of chrono's default `+00:00` renderer, as 1-based line numbers.
+/// `match_indices` reports non-overlapping matches, so two renderers on one line
+/// count as two occurrences.
 ///
 /// `.to_rfc3339()` is textually ambiguous: on a `DateTime` it emits `+00:00`, but
-/// `UnixSecs::to_rfc3339` / `UnixMillis::to_rfc3339` resolve to the inherent
-/// methods in `aether-contracts`, which pass `use_z = true` and emit
-/// `Z`. Counting those as violations would make the ratchet measure the wrong
-/// thing, so a match is skipped when the receiver window mentions a typed unit.
+/// `UnixSecs::to_rfc3339` resolves to the inherent methods in `aether-contracts`,
+/// which pass `use_z = true` and emit `Z`. Counting those as violations would make
+/// the ratchet measure the wrong thing, so a match is skipped when the receiver
+/// window mentions a typed unit.
 fn default_rfc3339_lines(source: &str) -> Vec<usize> {
     const RECEIVER_WINDOW: usize = 240;
     source
@@ -554,7 +525,7 @@ fn default_rfc3339_lines(source: &str) -> Vec<usize> {
                 start -= 1;
             }
             let receiver = &source[start..*offset];
-            !receiver.contains("UnixSecs") && !receiver.contains("UnixMillis")
+            !receiver.contains("UnixSecs")
         })
         .map(|(offset, _)| line_number(source, offset))
         .collect()
@@ -938,16 +909,15 @@ fn legacy_ai_pipeline_identifiers_are_removed() {
     assert!(!gateway_manifest.contains("aether-ai-pipeline"));
 }
 
-/// PostgreSQL's `EXTRACT(EPOCH FROM ts)` returns seconds, yet the Postgres
-/// adapter used to alias that value `*_unix_ms` without multiplying by 1000, so
-/// consumers that trusted the name read seconds as milliseconds. The staged
-/// migration fixes the projections file by file.
+/// PostgreSQL's `EXTRACT(EPOCH FROM ts)` returns seconds, yet the Postgres adapter
+/// used to alias that value `*_unix_ms` without multiplying by 1000, so consumers
+/// that trusted the name read seconds as milliseconds.
 ///
-/// This is the ratchet around that migration: the known-bad sites are recorded
-/// in `apps/aether-gateway/tests/sql_epoch_alias_allowlist.txt`, and the test
-/// fails both when a projection exists that the baseline does not cover (new
-/// code cannot add one) and when a baseline line has no matching projection
-/// (fixing a site forces deleting its line, so the baseline can only shrink).
+/// This is the ratchet around the staged migration: the known-bad sites are
+/// recorded in `apps/aether-gateway/tests/sql_epoch_alias_allowlist.txt`, and the
+/// test fails both when a projection exists that the baseline does not cover and
+/// when a baseline line has no matching projection, so the baseline can only
+/// shrink.
 #[test]
 fn sql_epoch_projections_do_not_alias_seconds_as_unix_ms() {
     let scan = SqlEpochAliasScan::new();
@@ -998,15 +968,14 @@ fn sql_epoch_projections_do_not_alias_seconds_as_unix_ms() {
 }
 
 /// `stored_timestamp_unix_secs` guesses whether a `*_unix_ms` value really holds
-/// seconds or milliseconds, and it exists only because the SQL adapters alias
-/// epoch seconds as milliseconds. Once the staged migration has fixed those
-/// projections the helper has to be deleted rather than kept as a safety net
-/// that hides the next unit mistake.
+/// seconds or milliseconds, and it exists only because the SQL adapters alias epoch
+/// seconds as milliseconds. Once those projections are fixed the helper has to be
+/// deleted rather than kept as a safety net that hides the next unit mistake.
 ///
-/// Same ratchet shape as the SQL guard: the single definition that exists today
-/// is recorded in `apps/aether-gateway/tests/unit_helpers_allowlist.txt`, and the
-/// test fails when a definition exists that the allowlist does not cover or when
-/// an allowlist line outlives its definition.
+/// Same ratchet shape as the SQL guard: the single definition that exists is
+/// recorded in `apps/aether-gateway/tests/unit_helpers_allowlist.txt`, and the test
+/// fails when a definition exists that the allowlist does not cover or when an
+/// allowlist line outlives its definition.
 #[test]
 fn legacy_stored_timestamp_unix_secs_helper_only_shrinks() {
     let mut found = Vec::new();
@@ -1147,14 +1116,11 @@ fn epoch_alias_detector_matches_only_the_broken_pairing() {
 
 /// A time value must never be narrowed with `as`.
 ///
-/// `as` on a scalar cast is the mechanism behind the original bug: `u64::MAX as
-/// i64` is `-1`, which reaches `DateTime::from_timestamp` as 1969 rather than as
-/// an error. Every conversion out of an instant therefore names its intent —
-/// `i64::try_from(..)` or `.try_to_datetime()` — so an out-of-range value stays a
-/// visible failure instead of becoming a plausible-looking date.
-///
-/// `as f64` is not flagged: it is lossless across the whole representable range
-/// and several call sites need a float duration.
+/// `u64::MAX as i64` is `-1`, which reaches `DateTime::from_timestamp` as 1969
+/// rather than as an error. Every conversion out of an instant therefore names its
+/// intent, `i64::try_from(..)` or `.try_to_datetime()`, so an out-of-range value
+/// stays a visible failure instead of becoming a plausible-looking date. `as f64`
+/// is not flagged: it is lossless across the representable range.
 #[test]
 fn time_values_are_never_narrowed_with_as_casts() {
     let mut offenders = Vec::new();
@@ -1179,37 +1145,20 @@ fn time_values_are_never_narrowed_with_as_casts() {
     );
 }
 
-/// RFC 3339 only allows two timestamps to be compared as strings when every
-/// producer spells the zone suffix the same way. `chrono`'s default renderer
-/// writes UTC as `+00:00`, while `to_rfc3339_opts(SecondsFormat::*, true)` writes
-/// `Z`, so two endpoints printing different spellings of the same instant sort
-/// wrongly against each other.
+/// RFC 3339 lets two timestamps be compared as strings only when every producer
+/// spells the zone suffix the same way. `chrono`'s default renderer writes UTC as
+/// `+00:00`, while `to_rfc3339_opts(SecondsFormat::*, true)` writes `Z`, so two
+/// endpoints printing different spellings of one instant sort wrongly.
 ///
-/// The sanctioned boundary renderers live in `aether_contracts::unix_time`:
+/// The sanctioned renderers live in `aether_contracts::unix_time`: `rfc3339_utc`,
+/// `rfc3339_utc_opt`, and `rfc3339_with_offset`, the last only for a calendar label
+/// in a caller-requested time zone, where printing `Z` would move the calendar date
+/// (`Asia/Shanghai` month ends stay `…T00:00:00+08:00`). Any new `.to_rfc3339()`
+/// call fails this test.
 ///
-/// * `rfc3339_utc(DateTime<Utc>)` — the default for any instant;
-/// * `rfc3339_utc_opt(Option<DateTime<Utc>>)` — the same for an optional instant;
-/// * `rfc3339_with_offset(DateTime<Tz>)` — **only** for a calendar label in a
-///   caller-requested time zone, where printing `Z` would move the calendar date
-///   (a monthly bucket end in `Asia/Shanghai` must stay
-///   `…T00:00:00+08:00`, not become the previous day in `Z`).
-///
-/// This test bans the default renderer rather than ratcheting it: any new
-/// `.to_rfc3339()` call fails here.
-///
-/// The scan is a text scan, not a Rust parse:
-///
-/// * It counts the literal `.to_rfc3339()`. `.to_rfc3339_opts(` has a different
-///   spelling and is never matched, so a call site that reaches for
-///   `to_rfc3339_opts` directly bypasses this guard entirely; a call written with
-///   anything between the name and the argument list (a comment, a newline) would
-///   also be invisible.
-/// * Receivers whose preceding window mentions `UnixSecs` or `UnixMillis` are
-///   skipped: those contract types already render `Z`.
-/// * The skip rules are path based, so a `#[cfg(test)]` module that lives inside a
-///   production file *is* scanned along with the code above it. Test files
-///   themselves are not: a fixture may legitimately build an offset-carrying
-///   string to feed a parser.
+/// The scan is textual: `.to_rfc3339_opts(` is never matched, a receiver whose preceding
+/// window mentions `UnixSecs` is skipped, and whole test files are not scanned, so a fixture
+/// may build an offset-carrying string for a parser.
 #[test]
 fn rfc3339_output_uses_one_of_the_sanctioned_renderers() {
     let mut offenders = Vec::new();

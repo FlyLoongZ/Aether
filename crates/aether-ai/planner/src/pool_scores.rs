@@ -1,7 +1,6 @@
 use aether_contracts::unix_time::instant_from_unix_secs;
 use aether_data_contracts::repository::pool_scores::{
     PoolMemberIdentity, PoolMemberProbeStatus, PoolScoreScope, UpsertPoolMemberScore,
-    POOL_SCORE_CAPABILITY_ACCOUNT, POOL_SCORE_SCOPE_KIND_ACCOUNT,
 };
 use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogKey;
 use aether_gateway_handler_support::catalog::{
@@ -57,31 +56,7 @@ pub fn build_provider_key_pool_score_upsert(
     }
 }
 
-pub fn provider_key_pool_score_scope() -> PoolScoreScope {
-    PoolScoreScope {
-        capability: POOL_SCORE_CAPABILITY_ACCOUNT.to_string(),
-        scope_kind: POOL_SCORE_SCOPE_KIND_ACCOUNT.to_string(),
-        scope_id: None,
-    }
-}
-
-pub fn provider_key_pool_score_id(identity: &PoolMemberIdentity, scope: &PoolScoreScope) -> String {
-    let raw = format!(
-        "{}:{}:{}:{}:{}:{}:{}",
-        identity.pool_kind,
-        identity.pool_id,
-        identity.member_kind,
-        identity.member_id,
-        scope.capability,
-        scope.scope_kind,
-        scope.scope_id.as_deref().unwrap_or("*")
-    );
-    format!(
-        "pms-{:016x}-{:016x}",
-        stable_hash(raw.as_bytes()),
-        stable_hash(identity.member_id.as_bytes())
-    )
-}
+pub use aether_pool_core::{provider_key_pool_score_id, provider_key_pool_score_scope};
 
 fn provider_key_score_input(
     key: &StoredProviderCatalogKey,
