@@ -7,9 +7,9 @@ use crate::api_keys::{
     handle_users_me_api_key_capabilities_put, handle_users_me_api_key_create,
     handle_users_me_api_key_delete, handle_users_me_api_key_detail_get,
     handle_users_me_api_key_patch, handle_users_me_api_key_providers_put,
-    handle_users_me_api_key_update, handle_users_me_api_keys_get,
+    handle_users_me_api_key_refresh, handle_users_me_api_key_update, handle_users_me_api_keys_get,
     users_me_api_key_capabilities_path_matches, users_me_api_key_detail_path_matches,
-    users_me_api_key_providers_path_matches,
+    users_me_api_key_providers_path_matches, users_me_api_key_refresh_path_matches,
 };
 use crate::catalog::{
     handle_users_me_available_models, handle_users_me_endpoint_status_get,
@@ -99,6 +99,12 @@ where
             Some(mark_sensitive_response_no_store(
                 handle_users_me_management_tokens_list(state, request_context, headers).await,
             ))
+        }
+        Some("api_key_refresh")
+            if request_context.request_method == http::Method::POST
+                && users_me_api_key_refresh_path_matches(&request_context.request_path) =>
+        {
+            Some(handle_users_me_api_key_refresh(state, request_context, headers).await)
         }
         Some("api_keys_create") if request_context.request_path == "/api/users/me/api-keys" => {
             Some(

@@ -137,6 +137,14 @@ fn users_me_api_key_nested_id_from_path(request_path: &str, suffix: &str) -> Opt
     (segments.len() == 2 && segments[1] == suffix).then(|| segments[0].to_string())
 }
 
+fn users_me_api_key_refresh_id_from_path(request_path: &str) -> Option<String> {
+    users_me_api_key_nested_id_from_path(request_path, "refresh")
+}
+
+pub(super) fn users_me_api_key_refresh_path_matches(request_path: &str) -> bool {
+    users_me_api_key_refresh_id_from_path(request_path).is_some()
+}
+
 pub(super) fn users_me_api_key_detail_path_matches(request_path: &str) -> bool {
     users_me_api_key_detail_id_from_path(request_path).is_some()
 }
@@ -1010,6 +1018,127 @@ where
     );
     payload["message"] = json!("API密钥已更新");
     Json(payload).into_response()
+}
+
+pub(super) async fn handle_users_me_api_key_refresh<H>(
+    state: &H,
+    request_context: &PublicRequestContext<GatewayControlDecision>,
+    headers: &http::HeaderMap,
+) -> Response<Body>
+where
+    H: PublicUsersHost,
+{
+    if !state.data().has_auth_api_key_writer() {
+        return build_users_me_api_key_writer_unavailable_response();
+    }
+    let auth = match resolve_authenticated_local_user(state, request_context, headers).await {
+        Ok(value) => value,
+        Err(response) => return response.into(),
+    };
+    let Some(api_key_id) = users_me_api_key_refresh_id_from_path(&request_context.request_path)
+    else {
+        return build_auth_error_response(http::StatusCode::NOT_FOUND, "API密钥不存在", false);
+    };
+
+    let exports = match state
+        .data()
+        .list_auth_api_key_export_records_by_ids(std::slice::from_ref(&api_key_id))
+        .await
+    {
+        Ok(value) => value,
+        Err(err) => {
+            return build_auth_error_response(
+                http::StatusCode::INTERNAL_SERVER_ERROR,
+                err.to_string(),
+                false,
+            )
+        }
+    };
+    let Some(existing) = exports
+        .into_iter()
+        .find(|record| record.user_id == auth.user.id && record.api_key_id == api_key_id)
+    else {
+        return build_auth_error_response(http::StatusCode::NOT_FOUND, "API密钥不存在", false);
+    };
+    if existing.is_standalone {
+        return build_auth_error_response(
+            http::StatusCode::CONFLICT,
+            "独立密钥不支持刷新，请在管理端操作",
+            false,
+        );
+    }
+    let snapshot = match resolve_users_me_api_key_snapshot_by_id(state, &auth.user.id, &api_key_id)
+        .await
+    {
+        Ok(value) => value,
+        Err(_) => {
+            return build_auth_error_response(http::StatusCode::NOT_FOUND, "API密钥不存在", false)
+        }
+    };
+    if snapshot.api_key_is_locked {
+        return build_auth_error_response(
+            http::StatusCode::CONFLICT,
+            "API密钥已被锁定，无法刷新",
+            false,
+        );
+    }
+
+    let plaintext_key = generate_users_me_api_key_plaintext();
+    let next_key_hash = hash_users_me_api_key(&plaintext_key);
+    let Ok(next_key_encrypted) = seal_auth_api_key_secret(
+        state.secret_key_ring(),
+        &auth.user.id,
+        &api_key_id,
+        &next_key_hash,
+        false,
+        &plaintext_key,
+    ) else {
+        return build_auth_error_response(
+            http::StatusCode::INTERNAL_SERVER_ERROR,
+            "API密钥加密失败",
+            false,
+        );
+    };
+    let rotated = match state
+        .data()
+        .rotate_auth_api_key_secret(
+            aether_data_contracts::repository::auth::RotateAuthApiKeySecretRecord {
+                api_key_id: api_key_id.clone(),
+                user_id: Some(auth.user.id.clone()),
+                expected_key_hash: existing.key_hash.clone(),
+                next_key_hash,
+                next_key_encrypted,
+                scope: aether_data_contracts::repository::auth::ApiKeyRotationScope::UserOwned,
+            },
+        )
+        .await
+    {
+        Ok(value) => value,
+        Err(err) => {
+            return build_auth_error_response(
+                http::StatusCode::INTERNAL_SERVER_ERROR,
+                format!("user api key refresh failed: {err:?}"),
+                false,
+            )
+        }
+    };
+    let Some(rotated) = rotated else {
+        return build_auth_error_response(
+            http::StatusCode::CONFLICT,
+            "API密钥已被其他请求刷新，请重试",
+            false,
+        );
+    };
+    state.invalidate_auth_context_cache();
+
+    let payload = json!({
+        "id": rotated.api_key_id,
+        "name": rotated.name,
+        "key": plaintext_key,
+        "key_display": users_me_masked_api_key_display(state, &rotated),
+        "message": "API密钥已刷新",
+    });
+    users_me_api_key_secret_response(Json(payload).into_response())
 }
 
 pub(super) async fn handle_users_me_api_key_patch<H>(

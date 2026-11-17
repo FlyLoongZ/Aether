@@ -217,6 +217,17 @@
                     <SquarePen class="h-4 w-4" />
                   </Button>
                   <Button
+                    :data-testid="`refresh-${apiKey.id}`"
+                    variant="ghost"
+                    size="icon"
+                    class="h-8 w-8"
+                    :title="apiKey.is_locked ? t('ui.locked') : t('ui.refreshApiKey')"
+                    :disabled="apiKey.is_locked"
+                    @click="confirmRefresh(apiKey)"
+                  >
+                    <RefreshCw class="h-4 w-4" />
+                  </Button>
+                  <Button
                     variant="ghost"
                     size="icon"
                     class="h-8 w-8"
@@ -307,6 +318,17 @@
                   @click="openEditApiKeyDialog(apiKey)"
                 >
                   <SquarePen class="h-3.5 w-3.5" />
+                </Button>
+                <Button
+                  :data-testid="`refresh-mobile-${apiKey.id}`"
+                  variant="ghost"
+                  size="icon"
+                  class="h-7 w-7"
+                  :title="apiKey.is_locked ? t('ui.locked') : t('ui.refreshApiKey')"
+                  :disabled="apiKey.is_locked"
+                  @click="confirmRefresh(apiKey)"
+                >
+                  <RefreshCw class="h-3.5 w-3.5" />
                 </Button>
                 <Button
                   variant="ghost"
@@ -829,6 +851,18 @@
       </template>
     </Dialog>
 
+    <!-- 刷新确认对话框 -->
+    <AlertDialog
+      v-model="showRefreshDialog"
+      type="warning"
+      :title="t('ui.refreshApiKey')"
+      :description="t('ui.refreshApiKeyWarning')"
+      :confirm-text="t('ui.refreshApiKey')"
+      :loading="refreshing"
+      @confirm="refreshApiKey"
+      @cancel="showRefreshDialog = false"
+    />
+
     <!-- 删除确认对话框 -->
     <AlertDialog
       v-model="showDeleteDialog"
@@ -874,7 +908,7 @@ import {
   TableRow
 } from '@/components/ui'
 import RefreshButton from '@/components/ui/refresh-button.vue'
-import { Plus, Key, Copy, Trash2, Loader2, Activity, CheckCircle, Power, SquarePen, Download } from '@lucide/vue'
+import { Plus, Key, Copy, Trash2, Loader2, Activity, CheckCircle, Power, SquarePen, Download, RefreshCw } from '@lucide/vue'
 import { useToast } from '@/composables/useToast'
 import { log } from '@/utils/logger'
 import { parseApiError } from '@/utils/errorParser'
@@ -918,6 +952,9 @@ const { currentPage, pageSize, pageItems: paginatedApiKeys } = useClientPaginati
 
 const showCreateDialog = ref(false)
 const showKeyDialog = ref(false)
+const showRefreshDialog = ref(false)
+const refreshing = ref(false)
+const keyToRefresh = ref<ApiKey | null>(null)
 const showDeleteDialog = ref(false)
 const showCcSwitchDialog = ref(false)
 
@@ -1354,6 +1391,31 @@ async function saveApiKey() {
     showError(editingApiKey.value ? t('ui.failedToUpdateApiKey') : t('ui.failedToCreateApiKey'))
   } finally {
     creating.value = false
+  }
+}
+
+function confirmRefresh(apiKey: ApiKey) {
+  keyToRefresh.value = apiKey
+  showRefreshDialog.value = true
+}
+
+async function refreshApiKey() {
+  if (!keyToRefresh.value) return
+  refreshing.value = true
+  try {
+    const result = await meApi.refreshApiKey(keyToRefresh.value.id)
+    showRefreshDialog.value = false
+    newKeyValue.value = result.key
+    createdApiKey.value = { ...keyToRefresh.value, name: result.name ?? keyToRefresh.value.name }
+    showKeyDialog.value = true
+    success(t('ui.apiKeyRefreshed'))
+    await loadApiKeys()
+  } catch (error) {
+    log.error('刷新 API 密钥失败:', error)
+    showError(t('ui.failedToSave'))
+  } finally {
+    refreshing.value = false
+    keyToRefresh.value = null
   }
 }
 

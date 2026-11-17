@@ -104,6 +104,18 @@ pub(super) fn admin_api_keys_id_from_path(request_path: &str) -> Option<String> 
     }
 }
 
+pub(super) fn admin_api_keys_refresh_id_from_path(request_path: &str) -> Option<String> {
+    let value = request_path
+        .strip_prefix("/api/admin/api-keys/")?
+        .trim_end_matches('/')
+        .strip_suffix("/refresh")?;
+    if value.is_empty() || value.contains('/') {
+        None
+    } else {
+        Some(value.to_string())
+    }
+}
+
 pub(super) fn admin_api_keys_operator_id(
     request_context: &AdminRequestContext<'_>,
 ) -> Option<String> {

@@ -2041,6 +2041,16 @@ impl GatewayDataState {
         }
     }
 
+    pub async fn rotate_auth_api_key_secret(
+        &self,
+        record: aether_data_contracts::repository::auth::RotateAuthApiKeySecretRecord,
+    ) -> Result<Option<StoredAuthApiKeyExportRecord>, DataLayerError> {
+        match &self.auth_api_key_writer {
+            Some(repository) => repository.rotate_auth_api_key_secret(record).await,
+            None => Ok(None),
+        }
+    }
+
     pub async fn update_standalone_api_key_basic(
         &self,
         record: aether_data_contracts::repository::auth::UpdateStandaloneApiKeyBasicRecord,

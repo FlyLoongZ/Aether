@@ -514,6 +514,16 @@ export const usersApi = {
     return response.data
   },
 
+  async refreshApiKey(
+    userId: string,
+    keyId: string
+  ): Promise<{ id: string; user_id: string; name?: string | null; key: string; key_display: string; message: string }> {
+    const response = await apiClient.post<{ id: string; user_id: string; name?: string | null; key: string; key_display: string; message: string }>(
+      `/api/admin/users/${userId}/api-keys/${keyId}/refresh`
+    )
+    return response.data
+  },
+
   async deleteApiKey(userId: string, keyId: string): Promise<void> {
     await apiClient.delete(`/api/admin/users/${userId}/api-keys/${keyId}`)
   },

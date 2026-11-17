@@ -6,7 +6,8 @@ use axum::{body::Body, http, response::Response};
 
 use super::mutation_routes::{
     build_admin_create_api_key_response, build_admin_delete_api_key_response,
-    build_admin_toggle_api_key_response, build_admin_update_api_key_response,
+    build_admin_refresh_api_key_response, build_admin_toggle_api_key_response,
+    build_admin_update_api_key_response,
 };
 use super::read_routes::{build_admin_api_key_detail_response, build_admin_list_api_keys_response};
 use super::shared::build_admin_api_keys_data_unavailable_response;
@@ -74,6 +75,14 @@ pub(super) async fn maybe_build_local_admin_api_keys_routes_response<H: AuthHost
         {
             Ok(Some(
                 build_admin_toggle_api_key_response(state, request_context, request_body).await?,
+            ))
+        }
+        Some("refresh_api_key")
+            if request_context.method() == http::Method::POST
+                && path_no_trailing.ends_with("/refresh") =>
+        {
+            Ok(Some(
+                build_admin_refresh_api_key_response(state, request_context).await?,
             ))
         }
         Some("delete_api_key")

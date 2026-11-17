@@ -699,6 +699,20 @@ pub fn classify_public_support_route(
             "user:self",
             false,
         ))
+    } else if method == http::Method::POST
+        && has_single_nested_suffix_after_prefix(
+            normalized_path,
+            "/api/users/me/api-keys/",
+            "refresh",
+        )
+    {
+        Some(classified(
+            "public_support",
+            "users_me",
+            "api_key_refresh",
+            "user:self",
+            false,
+        ))
     } else if matches!(
         method,
         &http::Method::GET | &http::Method::PUT | &http::Method::PATCH | &http::Method::DELETE

@@ -332,6 +332,16 @@
                       <DollarSign class="h-3.5 w-3.5" />
                     </Button>
                     <Button
+                      :data-testid="`refresh-standalone-${apiKey.id}`"
+                      variant="ghost"
+                      size="icon"
+                      class="h-7 w-7"
+                      :title="t('ui.refreshApiKey')"
+                      @click="refreshApiKey(apiKey)"
+                    >
+                      <RefreshCw class="h-3.5 w-3.5" />
+                    </Button>
+                    <Button
                       variant="ghost"
                       size="icon"
                       class="h-7 w-7"
@@ -549,6 +559,14 @@
                     variant="outline"
                     size="sm"
                     class="h-8 text-xs"
+                    @click="refreshApiKey(apiKey)"
+                  >
+                    <RefreshCw class="mr-1.5 h-3.5 w-3.5" /> {{ t('ui.refreshApiKey') }}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    class="h-8 text-xs"
                     @click="toggleApiKey(apiKey)"
                   >
                     <Power class="mr-1.5 h-3.5 w-3.5" />
@@ -706,7 +724,8 @@ import {
   Copy,
   CheckCircle,
   SquarePen,
-  Search
+  Search,
+  RefreshCw
 } from '@lucide/vue'
 
 import StandaloneKeyFormDialog, { type StandaloneKeyFormData } from '@/features/api-keys/components/StandaloneKeyFormDialog.vue'
@@ -716,7 +735,7 @@ import { formatTokens, formatRateLimitInheritable, isRateLimitInherited, isRateL
 import { log } from '@/utils/logger'
 
 const { success, error } = useToast()
-const { confirmDanger } = useConfirm()
+const { confirm, confirmDanger } = useConfirm()
 const { copyToClipboard } = useClipboard()
 
 const apiKeys = ref<AdminApiKey[]>([])
@@ -868,6 +887,27 @@ async function toggleApiKey(apiKey: AdminApiKey) {
   } catch (err: unknown) {
     log.error('切换密钥状态失败:', err)
     error(parseApiError(err, t('ui.operationFailed')))
+  }
+}
+
+async function refreshApiKey(apiKey: AdminApiKey) {
+  const confirmed = await confirm({
+    message: `${t('ui.refreshApiKeyWarning')}\n\n${apiKey.name || apiKey.key_display || '****'}`,
+    title: t('ui.refreshApiKey'),
+    confirmText: t('ui.refreshApiKey'),
+    variant: 'warning'
+  })
+  if (!confirmed) return
+
+  try {
+    const response = await adminApi.refreshApiKey(apiKey.id)
+    newKeyValue.value = response.key
+    showNewKeyDialog.value = true
+    success(t('ui.apiKeyRefreshed'))
+    await refreshApiKeys()
+  } catch (err: unknown) {
+    log.error('刷新密钥失败:', err)
+    error(parseApiError(err, t('ui.failedToSave')))
   }
 }
 

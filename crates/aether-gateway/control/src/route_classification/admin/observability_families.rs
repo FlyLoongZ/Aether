@@ -210,6 +210,18 @@ pub(super) fn classify_admin_observability_family_route(
             "admin:api_keys",
             false,
         ))
+    } else if method == http::Method::POST
+        && normalized_path_no_trailing.starts_with("/api/admin/api-keys/")
+        && normalized_path_no_trailing.ends_with("/refresh")
+        && normalized_path_no_trailing.matches('/').count() == 5
+    {
+        Some(classified(
+            "admin_proxy",
+            "api_keys_manage",
+            "refresh_api_key",
+            "admin:api_keys",
+            false,
+        ))
     } else if method == http::Method::GET
         && matches!(
             normalized_path,

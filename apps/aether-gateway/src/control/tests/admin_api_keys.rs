@@ -113,3 +113,40 @@ fn classifies_admin_api_keys_delete_as_admin_proxy_route() {
     );
     assert!(!decision.is_execution_runtime_candidate());
 }
+
+#[test]
+fn classifies_admin_api_key_refresh_as_admin_proxy_route() {
+    let headers = headers(&[]);
+    let uri: Uri = "/api/admin/api-keys/key-123/refresh"
+        .parse()
+        .expect("uri should parse");
+    let decision =
+        classify_control_route(&http::Method::POST, &uri, &headers).expect("route should classify");
+
+    assert_eq!(decision.route_class.as_deref(), Some("admin_proxy"));
+    assert_eq!(decision.route_family.as_deref(), Some("api_keys_manage"));
+    assert_eq!(decision.route_kind.as_deref(), Some("refresh_api_key"));
+    assert_eq!(
+        decision.auth_endpoint_signature.as_deref(),
+        Some("admin:api_keys")
+    );
+    assert!(!decision.is_execution_runtime_candidate());
+}
+
+#[test]
+fn classifies_admin_user_api_key_refresh_under_users_manage() {
+    let headers = headers(&[]);
+    let uri: Uri = "/api/admin/users/user-1/api-keys/key-1/refresh"
+        .parse()
+        .expect("uri should parse");
+    let decision =
+        classify_control_route(&http::Method::POST, &uri, &headers).expect("route should classify");
+
+    assert_eq!(decision.route_class.as_deref(), Some("admin_proxy"));
+    assert_eq!(decision.route_family.as_deref(), Some("users_manage"));
+    assert_eq!(decision.route_kind.as_deref(), Some("refresh_user_api_key"));
+    assert_eq!(
+        decision.auth_endpoint_signature.as_deref(),
+        Some("admin:users")
+    );
+}
