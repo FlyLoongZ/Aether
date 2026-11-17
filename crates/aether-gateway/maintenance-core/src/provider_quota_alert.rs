@@ -1,23 +1,37 @@
+//! The provider quota alert sweep: for each provider whose ops quota has fallen to
+//! its threshold, send one important notification and remember when.
+//!
+//! Generic over the host. Four traits are named because the worker uses four: the
+//! catalogue reads (`ProviderHost`), the runtime lock and the system config knob
+//! (`MaintenanceHost`), and the notification dispatcher's own pair
+//! (`SystemConfigSource + SecretOpener`).
+//!
+//! The two functions that reach the dispatcher cannot take `?Sized`: its entry
+//! points are `&impl SystemConfigSource + SecretOpener`, and argument-position
+//! `impl Trait` is implicitly `Sized`.
+
 use std::collections::HashMap;
 
+use aether_admin_api::AdminAppState;
+use aether_admin_provider::host::ProviderHost;
+use aether_admin_provider::ops::providers::actions::admin_provider_ops_local_action_response;
+use aether_admin_provider::ops::providers::store_admin_provider_ops_balance_cache;
+use aether_contracts::ContractError;
 use aether_data_contracts::repository::provider_catalog::{
     StoredProviderCatalogEndpoint, StoredProviderCatalogProvider,
 };
+use aether_notification::dispatch::{
+    important_notification_dispatch_ready_for_item, send_important_notification_for_item,
+    ImportantNotification, PROVIDER_QUOTA_ALERT_ITEM_KEY,
+};
+use aether_system_config::{SecretOpener, SystemConfigSource};
 use futures_util::stream::{self, StreamExt};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tracing::warn;
 
-use crate::admin_api::{
-    admin_provider_ops_local_action_response, store_admin_provider_ops_balance_cache, AdminAppState,
-};
-use crate::important_notification::{
-    important_notification_dispatch_ready_for_item, send_important_notification_for_item,
-    ImportantNotification, PROVIDER_QUOTA_ALERT_ITEM_KEY,
-};
-use crate::{AppState, GatewayError};
-
-use aether_gateway_maintenance_core::PROVIDER_QUOTA_ALERT_CONCURRENCY;
+use crate::host::MaintenanceHost;
+use crate::PROVIDER_QUOTA_ALERT_CONCURRENCY;
 
 const PROVIDER_QUOTA_ALERT_STATE_PREFIX: &str = "provider_ops:quota_alert:";
 const PROVIDER_QUOTA_ALERT_DEFAULT_FETCH_INTERVAL_SECS: u64 = 30;
@@ -25,11 +39,11 @@ const PROVIDER_QUOTA_ALERT_MIN_FETCH_INTERVAL_SECS: u64 = 30;
 const PROVIDER_QUOTA_ALERT_REPEAT_COOLDOWN_SECS: u64 = 24 * 60 * 60;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct ProviderQuotaAlertRunSummary {
-    pub(crate) checked: usize,
-    pub(crate) alerted: usize,
-    pub(crate) skipped: usize,
-    pub(crate) failed: usize,
+pub struct ProviderQuotaAlertRunSummary {
+    pub checked: usize,
+    pub alerted: usize,
+    pub skipped: usize,
+    pub failed: usize,
 }
 
 #[derive(Debug, Clone)]
@@ -65,10 +79,12 @@ enum ProviderQuotaAlertStatus {
     Failed,
 }
 
-pub(crate) async fn perform_provider_quota_alert_once(
-    state: &AppState,
-) -> Result<ProviderQuotaAlertRunSummary, GatewayError> {
-    if !state.has_provider_catalog_data_reader() {
+pub async fn perform_provider_quota_alert_once<
+    H: ProviderHost + MaintenanceHost + SystemConfigSource + SecretOpener + Sync,
+>(
+    state: &H,
+) -> Result<ProviderQuotaAlertRunSummary, ContractError> {
+    if !state.catalog_readable() {
         return Ok(ProviderQuotaAlertRunSummary {
             checked: 0,
             alerted: 0,
@@ -103,7 +119,7 @@ pub(crate) async fn perform_provider_quota_alert_once(
         .collect::<Vec<_>>();
     let mut endpoints_by_provider = HashMap::<String, Vec<StoredProviderCatalogEndpoint>>::new();
     for endpoint in state
-        .list_provider_catalog_endpoints_by_provider_ids(&provider_ids)
+        .catalog_endpoints_by_provider_ids(&provider_ids)
         .await?
     {
         endpoints_by_provider
@@ -113,13 +129,12 @@ pub(crate) async fn perform_provider_quota_alert_once(
     }
 
     let mut results = stream::iter(targets.into_iter().map(|target| {
-        let state = state.clone();
         let provider_id = target.provider.id.clone();
         let endpoints = endpoints_by_provider
             .get(&provider_id)
             .cloned()
             .unwrap_or_default();
-        async move { run_provider_quota_alert_for_provider(&state, target, endpoints).await }
+        async move { run_provider_quota_alert_for_provider(state, target, endpoints).await }
     }))
     .buffer_unordered(PROVIDER_QUOTA_ALERT_CONCURRENCY);
 
@@ -144,12 +159,12 @@ pub(crate) async fn perform_provider_quota_alert_once(
     Ok(summary)
 }
 
-async fn select_provider_quota_alert_targets(
-    state: &AppState,
+async fn select_provider_quota_alert_targets<H: MaintenanceHost + ?Sized>(
+    state: &H,
     now_unix_secs: u64,
-) -> Result<Vec<ProviderQuotaAlertTarget>, GatewayError> {
+) -> Result<Vec<ProviderQuotaAlertTarget>, ContractError> {
     let providers = state
-        .list_provider_catalog_providers(true)
+        .catalog_providers(true)
         .await?
         .into_iter()
         .filter_map(|provider| {
@@ -176,8 +191,10 @@ async fn select_provider_quota_alert_targets(
     Ok(due)
 }
 
-async fn run_provider_quota_alert_for_provider(
-    state: &AppState,
+async fn run_provider_quota_alert_for_provider<
+    H: ProviderHost + MaintenanceHost + SystemConfigSource + SecretOpener + Sync,
+>(
+    state: &H,
     target: ProviderQuotaAlertTarget,
     endpoints: Vec<StoredProviderCatalogEndpoint>,
 ) -> ProviderQuotaAlertStatus {
@@ -387,21 +404,22 @@ fn provider_quota_alert_notification_variables(
     ]
 }
 
-async fn read_quota_alert_runtime_state(
-    state: &AppState,
+async fn read_quota_alert_runtime_state<H: MaintenanceHost + ?Sized>(
+    state: &H,
     provider_id: &str,
 ) -> Option<ProviderQuotaAlertRuntimeState> {
     let key = provider_quota_alert_state_key(provider_id);
     state
-        .runtime_kv_get(&key)
+        .runtime_state()
+        .kv_get(&key)
         .await
         .ok()
         .flatten()
         .and_then(|raw| serde_json::from_str::<ProviderQuotaAlertRuntimeState>(&raw).ok())
 }
 
-async fn write_checked_runtime_state_without_balance(
-    state: &AppState,
+async fn write_checked_runtime_state_without_balance<H: MaintenanceHost + ?Sized>(
+    state: &H,
     provider_id: &str,
     now_unix_secs: u64,
 ) {
@@ -412,8 +430,8 @@ async fn write_checked_runtime_state_without_balance(
     write_quota_alert_runtime_state(state, provider_id, &next).await;
 }
 
-async fn write_quota_alert_runtime_state(
-    state: &AppState,
+async fn write_quota_alert_runtime_state<H: MaintenanceHost + ?Sized>(
+    state: &H,
     provider_id: &str,
     runtime_state: &ProviderQuotaAlertRuntimeState,
 ) {

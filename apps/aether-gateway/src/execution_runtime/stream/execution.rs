@@ -3,10 +3,10 @@ use std::future::Future;
 use std::io::Error as IoError;
 use std::pin::Pin;
 use std::sync::{
-    atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
+    atomic::{AtomicBool, AtomicU64, Ordering},
     Arc,
 };
-use std::task::{Context, Poll};
+
 use std::time::{Duration, Instant};
 
 use aether_ai_serving::{AiAttemptExecutionOutcome, AiAttemptRetryScope};
@@ -35,12 +35,12 @@ use axum::body::{Body, Bytes};
 use axum::http::Response;
 use base64::Engine as _;
 use futures_util::stream::{self as futures_stream, BoxStream};
+use futures_util::StreamExt;
 #[cfg(test)]
 use futures_util::TryStreamExt;
-use futures_util::{Stream, StreamExt};
 use http_body_util::BodyExt;
 use serde_json::{json, Value};
-use tokio::io::{AsyncRead, ReadBuf};
+
 use tokio::sync::mpsc;
 use tokio::time::MissedTickBehavior;
 use tokio_util::codec::{FramedRead, LinesCodec};
@@ -171,7 +171,6 @@ const STREAM_ATTEMPT_CANCELLED_ERROR_MESSAGE: &str = "Local stream attempt was d
 
 const SSE_KEEPALIVE_INTERVAL: Duration = Duration::from_secs(15);
 const SSE_KEEPALIVE_BYTES: &[u8] = b": aether-keepalive\n\n";
-const SSE_CONTROL_FILTER_MAX_BUFFER_BYTES: usize = 1024 * 1024;
 const SSE_TERMINAL_DETECTOR_MAX_LINE_BYTES: usize = 1024 * 1024;
 const PROVIDER_STREAM_ERROR_INSPECTION_MAX_BYTES: usize = SSE_TERMINAL_DETECTOR_MAX_LINE_BYTES;
 const BASIC_STREAM_BODY_ANALYSIS_LIMIT_BYTES: usize = 5 * 1024 * 1024;
@@ -182,9 +181,6 @@ const REWRITTEN_STREAM_PREFETCH_TIMEOUT: Duration = Duration::from_millis(750);
 const OAUTH_ERROR_PREFETCH_MAX_WAIT: Duration = Duration::from_millis(750);
 const ANTHROPIC_POST_STOP_DRAIN_MAX_WAIT: Duration = Duration::from_millis(250);
 const ANTHROPIC_POST_STOP_DRAIN_MAX_FRAMES: usize = 8;
-const ANTHROPIC_POST_STOP_DRAIN_MAX_BYTES: usize = 64 * 1024;
-const POST_STOP_FRAME_READ_BUDGET_INACTIVE: usize = usize::MAX;
-const POST_STOP_MAX_EMPTY_CHUNKS_PER_POLL: usize = 32;
 /// Retains the incomplete tail needed to recognize provider error events split across transport
 /// chunks without retaining an unbounded copy of the stream.
 #[derive(Default)]
@@ -4193,268 +4189,21 @@ fn truncate_at_anthropic_message_stop(
     false
 }
 
-#[derive(Default)]
-struct SseControlBlockFilter {
-    buffered: Vec<u8>,
-    emitted_len: usize,
-    passthrough_current_block: bool,
-}
-
-impl SseControlBlockFilter {
-    fn push_chunk(&mut self, chunk: &[u8]) -> Vec<u8> {
-        if chunk.is_empty() {
-            return Vec::new();
-        }
-
-        self.buffered.extend_from_slice(chunk);
-        let mut output = Vec::new();
-        while let Some((block_end, separator_len)) = find_sse_block_boundary(&self.buffered) {
-            let block_len = block_end + separator_len;
-            let block = self.buffered.drain(..block_len).collect::<Vec<_>>();
-            if self.passthrough_current_block {
-                let emitted_len = self.emitted_len.min(block.len());
-                output.extend_from_slice(&block[emitted_len..]);
-            } else if sse_block_has_data_line(&block) {
-                output.extend_from_slice(&block);
-            }
-            self.emitted_len = 0;
-            self.passthrough_current_block = false;
-        }
-
-        if self.passthrough_current_block {
-            if self.buffered.len() > self.emitted_len {
-                output.extend_from_slice(&self.buffered[self.emitted_len..]);
-                self.emitted_len = self.buffered.len();
-            }
-        } else if sse_buffer_has_data_line(&self.buffered) {
-            self.passthrough_current_block = true;
-            output.extend_from_slice(&self.buffered);
-            self.emitted_len = self.buffered.len();
-        }
-
-        if self.buffered.len() > SSE_CONTROL_FILTER_MAX_BUFFER_BYTES {
-            let buffered = std::mem::take(&mut self.buffered);
-            if self.passthrough_current_block {
-                let emitted_len = self.emitted_len.min(buffered.len());
-                output.extend_from_slice(&buffered[emitted_len..]);
-            } else {
-                output.extend(buffered);
-            }
-            self.emitted_len = 0;
-            self.passthrough_current_block = false;
-        }
-
-        output
-    }
-
-    fn finish(&mut self) -> Vec<u8> {
-        if self.buffered.is_empty() {
-            return Vec::new();
-        }
-
-        let block = std::mem::take(&mut self.buffered);
-        let emitted_len = self.emitted_len.min(block.len());
-        let passthrough_current_block = self.passthrough_current_block;
-        self.emitted_len = 0;
-        self.passthrough_current_block = false;
-        if passthrough_current_block {
-            block[emitted_len..].to_vec()
-        } else if sse_block_has_data_line(&block) {
-            block
-        } else {
-            Vec::new()
-        }
-    }
-}
-
-fn filter_upstream_sse_control_chunk(
-    filter: &mut Option<SseControlBlockFilter>,
-    chunk: Bytes,
-) -> Option<Bytes> {
-    let Some(filter) = filter.as_mut() else {
-        return Some(chunk);
-    };
-
-    let filtered = filter.push_chunk(chunk.as_ref());
-    (!filtered.is_empty()).then(|| Bytes::from(filtered))
-}
-
-fn flush_upstream_sse_control_filter(filter: &mut Option<SseControlBlockFilter>) -> Option<Bytes> {
-    let filtered = filter.as_mut()?.finish();
-    (!filtered.is_empty()).then(|| Bytes::from(filtered))
-}
-
-fn find_sse_block_boundary(buffer: &[u8]) -> Option<(usize, usize)> {
-    find_sse_record_boundary(buffer)
-}
-
-fn sse_block_has_data_line(block: &[u8]) -> bool {
-    let Ok(text) = std::str::from_utf8(block) else {
-        return true;
-    };
-
-    text.split(['\r', '\n'])
-        .any(|line| line.trim_start().starts_with("data:"))
-}
-
-fn sse_buffer_has_data_line(buffer: &[u8]) -> bool {
-    let Ok(text) = std::str::from_utf8(buffer) else {
-        return true;
-    };
-
-    text.split(['\r', '\n'])
-        .any(|line| line.trim_start().starts_with("data:"))
-}
-
 pub(crate) use aether_gateway_execution::stream::ClientVisibleStreamCompletionTracker;
+
+pub(crate) use aether_gateway_execution::stream::post_stop_reader::ANTHROPIC_POST_STOP_DRAIN_MAX_BYTES;
+#[cfg(test)]
+pub(crate) use aether_gateway_execution::stream::post_stop_reader::POST_STOP_MAX_EMPTY_CHUNKS_PER_POLL;
+pub(crate) use aether_gateway_execution::stream::post_stop_reader::{
+    activate_post_stop_frame_read_budget, PostStopFrameReadBudget, PostStopLimitedStreamReader,
+};
+pub(crate) use aether_gateway_execution::stream::sse_control_filter::{
+    filter_upstream_sse_control_chunk, flush_upstream_sse_control_filter, SseControlBlockFilter,
+};
 
 struct ObservedStreamFrame {
     frame: StreamFrame,
     observed_at: Instant,
-}
-
-#[derive(Clone)]
-struct PostStopFrameReadBudget {
-    remaining: Arc<AtomicUsize>,
-}
-
-impl PostStopFrameReadBudget {
-    fn new() -> Self {
-        Self {
-            remaining: Arc::new(AtomicUsize::new(POST_STOP_FRAME_READ_BUDGET_INACTIVE)),
-        }
-    }
-
-    fn activate(&self, already_buffered: usize) -> bool {
-        let remaining = ANTHROPIC_POST_STOP_DRAIN_MAX_BYTES.saturating_sub(already_buffered);
-        let activated = self
-            .remaining
-            .compare_exchange(
-                POST_STOP_FRAME_READ_BUDGET_INACTIVE,
-                remaining,
-                Ordering::AcqRel,
-                Ordering::Acquire,
-            )
-            .is_ok();
-        activated && already_buffered > ANTHROPIC_POST_STOP_DRAIN_MAX_BYTES
-    }
-}
-
-struct PostStopLimitedStreamReader<S> {
-    stream: S,
-    current: Option<Bytes>,
-    budget: PostStopFrameReadBudget,
-}
-
-impl<S> PostStopLimitedStreamReader<S> {
-    fn new(stream: S, budget: PostStopFrameReadBudget) -> Self {
-        Self {
-            stream,
-            current: None,
-            budget,
-        }
-    }
-
-    fn activate_post_stop_budget(&mut self, already_buffered: usize) -> bool {
-        let over_limit = self.budget.activate(already_buffered);
-        let remaining = self.budget.remaining.load(Ordering::Acquire);
-        self.trim_current_to_budget(remaining, true);
-        over_limit
-    }
-
-    fn trim_current_to_budget(&mut self, remaining: usize, detach_backing: bool) {
-        if remaining == POST_STOP_FRAME_READ_BUDGET_INACTIVE {
-            return;
-        }
-        if remaining == 0 {
-            self.current = None;
-            return;
-        }
-        if let Some(current) = self.current.as_mut() {
-            if detach_backing || current.len() > remaining {
-                let retained = current.len().min(remaining);
-                // Detach even a small slice because it can retain a giant
-                // producer allocation across post-stop backpressure.
-                *current = Bytes::copy_from_slice(&current[..retained]);
-            }
-        }
-    }
-}
-
-impl<S> AsyncRead for PostStopLimitedStreamReader<S>
-where
-    S: Stream<Item = Result<Bytes, IoError>> + Unpin,
-{
-    fn poll_read(
-        self: Pin<&mut Self>,
-        cx: &mut Context<'_>,
-        buf: &mut ReadBuf<'_>,
-    ) -> Poll<Result<(), IoError>> {
-        let this = self.get_mut();
-        if buf.remaining() == 0 {
-            return Poll::Ready(Ok(()));
-        }
-
-        let mut empty_chunks = 0usize;
-        loop {
-            let remaining = this.budget.remaining.load(Ordering::Acquire);
-            if remaining == 0 {
-                this.current = None;
-                return Poll::Ready(Ok(()));
-            }
-            this.trim_current_to_budget(remaining, false);
-
-            if let Some(current) = this.current.as_mut() {
-                let read = current.len().min(buf.remaining());
-                if read > 0 {
-                    buf.put_slice(&current.split_to(read));
-                    if remaining != POST_STOP_FRAME_READ_BUDGET_INACTIVE {
-                        let previous = this.budget.remaining.fetch_sub(read, Ordering::AcqRel);
-                        debug_assert!(previous != POST_STOP_FRAME_READ_BUDGET_INACTIVE);
-                        debug_assert!(previous >= read);
-                    }
-                }
-                if current.is_empty() {
-                    this.current = None;
-                }
-                if read > 0 {
-                    return Poll::Ready(Ok(()));
-                }
-            }
-
-            match Pin::new(&mut this.stream).poll_next(cx) {
-                Poll::Pending => return Poll::Pending,
-                Poll::Ready(Some(Ok(chunk))) if chunk.is_empty() => {
-                    empty_chunks += 1;
-                    if empty_chunks >= POST_STOP_MAX_EMPTY_CHUNKS_PER_POLL {
-                        cx.waker().wake_by_ref();
-                        return Poll::Pending;
-                    }
-                }
-                Poll::Ready(Some(Ok(chunk))) => {
-                    this.current = Some(chunk);
-                    if remaining != POST_STOP_FRAME_READ_BUDGET_INACTIVE {
-                        this.trim_current_to_budget(remaining, true);
-                    }
-                }
-                Poll::Ready(Some(Err(err))) => return Poll::Ready(Err(err)),
-                Poll::Ready(None) => return Poll::Ready(Ok(())),
-            }
-        }
-    }
-}
-
-fn activate_post_stop_frame_read_budget<S>(
-    lines: &mut FramedRead<PostStopLimitedStreamReader<S>, LinesCodec>,
-) -> bool {
-    let already_buffered = lines.read_buffer().len();
-    let over_limit = already_buffered > ANTHROPIC_POST_STOP_DRAIN_MAX_BYTES;
-    let reader_over_limit = lines.get_mut().activate_post_stop_budget(already_buffered);
-    let retained = if over_limit { 0 } else { already_buffered };
-    let mut bounded = bytes::BytesMut::with_capacity(retained);
-    bounded.extend_from_slice(&lines.read_buffer()[..retained]);
-    *lines.read_buffer_mut() = bounded;
-    reader_over_limit || over_limit
 }
 
 async fn read_next_observed_stream_frame<R>(

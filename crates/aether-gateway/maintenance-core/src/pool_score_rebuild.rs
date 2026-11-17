@@ -95,8 +95,8 @@ pub async fn ensure_provider_key_pool_scores_for_keys<H: MaintenanceHost + ?Size
 ) -> Result<usize, ContractError> {
     if max_upserts == 0
         || keys.is_empty()
-        || !state.data().has_pool_score_reader()
-        || !state.data().has_pool_score_writer()
+        || !state.pool_scores_readable()
+        || !state.pool_scores_writable()
     {
         return Ok(0);
     }
@@ -128,8 +128,7 @@ pub async fn ensure_provider_key_pool_scores_for_keys<H: MaintenanceHost + ?Size
     }
 
     let existing_score_ids = state
-        .data()
-        .get_pool_member_scores_by_ids(&GetPoolMemberScoresByIdsQuery {
+        .pool_member_scores(&GetPoolMemberScoresByIdsQuery {
             ids: build_items
                 .iter()
                 .map(|(_, score_id)| score_id.clone())
@@ -161,7 +160,6 @@ pub async fn ensure_provider_key_pool_scores_for_keys<H: MaintenanceHost + ?Size
             pool_config.score_rules,
         );
         if state
-            .data()
             .upsert_pool_member_score(upsert)
             .await
             .map_err(|err| ContractError::Internal(format!("{err:?}")))?
@@ -178,16 +176,12 @@ pub async fn perform_pool_score_rebuild_once_with_config<H: MaintenanceHost + ?S
     state: &H,
     config: PoolScoreRebuildWorkerConfig,
 ) -> Result<PoolScoreRebuildRunSummary, ContractError> {
-    if !state.data().has_provider_catalog_reader()
-        || !state.data().has_pool_score_reader()
-        || !state.data().has_pool_score_writer()
-    {
+    if !state.catalog_readable() || !state.pool_scores_readable() || !state.pool_scores_writable() {
         return Ok(PoolScoreRebuildRunSummary::empty());
     }
 
     let mut providers = state
-        .data()
-        .list_provider_catalog_providers(true)
+        .catalog_providers(true)
         .await
         .map_err(|err| ContractError::Internal(err.to_string()))?
         .into_iter()
@@ -206,8 +200,7 @@ pub async fn perform_pool_score_rebuild_once_with_config<H: MaintenanceHost + ?S
         .collect::<Vec<_>>();
     let mut key_ids_by_provider = BTreeMap::new();
     for summary in state
-        .data()
-        .list_provider_catalog_key_maintenance_summaries_by_provider_ids(&provider_ids)
+        .catalog_key_summaries(&provider_ids)
         .await
         .map_err(|err| ContractError::Internal(err.to_string()))?
     {
@@ -258,8 +251,7 @@ pub async fn perform_pool_score_rebuild_once_with_config<H: MaintenanceHost + ?S
             })
             .collect::<Vec<_>>();
         let mut selected_keys_by_id = state
-            .data()
-            .list_provider_catalog_keys_by_ids(&selected_ids)
+            .catalog_keys_by_ids(&selected_ids)
             .await
             .map_err(|err| ContractError::Internal(err.to_string()))?
             .into_iter()
@@ -294,8 +286,7 @@ pub async fn perform_pool_score_rebuild_once_with_config<H: MaintenanceHost + ?S
             continue;
         }
         let existing_scores = state
-            .data()
-            .get_pool_member_scores_by_ids(&GetPoolMemberScoresByIdsQuery {
+            .pool_member_scores(&GetPoolMemberScoresByIdsQuery {
                 ids: build_items
                     .iter()
                     .map(|(_, score_id)| score_id.clone())
@@ -329,7 +320,6 @@ pub async fn perform_pool_score_rebuild_once_with_config<H: MaintenanceHost + ?S
                 pool_config.score_rules,
             );
             if state
-                .data()
                 .upsert_pool_member_score(upsert)
                 .await
                 .map_err(|err| ContractError::Internal(format!("{err:?}")))?

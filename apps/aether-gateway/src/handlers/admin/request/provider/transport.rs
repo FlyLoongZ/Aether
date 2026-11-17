@@ -1,33 +1,15 @@
-//! Ten one-line forwards to `aether-provider-transport`, and the connector-proxy
-//! resolver that uses two of them.
+//! Ten one-line forwards to `aether-provider-transport`, plus the connector-proxy resolver.
+//! It is the one file here that is not a handler: every method is either a leaf lookup in
+//! `aether-provider-transport` (`fixed_provider_template`, `resolve_transport_profile`,
+//! `apply_local_header_rules`) or a call into this process's own proxy resolver. The
+//! callers are not in the provider family: the Gemini Files upload stage,
+//! `model/external_cache.rs` and the maintenance runtimes. A crate cannot add an inherent
+//! method to a foreign type; turning pure lookups into `ProviderHost` capabilities was
+//! refused, because a port with one pure implementation is not a port.
 //!
-//! # Why this file did not move in wave 6
-//!
-//! It is the one file of `handlers/admin/request/provider/**` that is not a
-//! handler. Every method here is either a leaf lookup in
-//! `aether-provider-transport` (`fixed_provider_template`,
-//! `resolve_transport_profile`, `apply_local_header_rules`, …) or a call into
-//! this process's own proxy resolver, and the callers are **not** in the provider
-//! family:
-//!
-//! * `handlers/admin/features/gemini_files/upload/stage.rs` — seven of them;
-//! * `handlers/admin/model/external_cache.rs` — `resolve_admin_proxy_node_snapshot`;
-//! * `maintenance/runtime/fixed_provider_reconciliation.rs` and
-//!   `maintenance/runtime/pool_quota_probe.rs` — `fixed_provider_template`.
-//!
-//! They call them on an `AppState`/`AdminAppState` handle, so the methods have to
-//! be inherent on `AppState` (a crate cannot add an inherent method to a foreign
-//! type), and turning ten pure lookups into `ProviderHost` capabilities would be
-//! exactly the "a port with one pure implementation is not a port" mistake the
-//! earlier waves kept removing. Wave 6 may not edit any of those three callers,
-//! so the file stays where it is, with its tests, until they can name
-//! `aether_provider_transport` directly.
-//!
-//! `resolve_admin_connector_proxy_snapshot` is the one method here that is also a
-//! `ProviderHost` capability (`impl ProviderHost for AppState` forwards to it).
-//! Its body belongs to this process — the proxy-node catalogue, the password
-//! envelope and the `unavailable` snapshot vocabulary are all `state/proxy.rs`'s —
-//! so it stays here too.
+//! `resolve_admin_connector_proxy_snapshot` is also a `ProviderHost` capability the crate
+//! reaches through that impl; its body belongs to this process, because the proxy-node
+//! catalogue, the password envelope and the `unavailable` vocabulary are `state/proxy.rs`'s.
 
 use crate::AppState;
 use aether_contracts::ProxySnapshot;
@@ -36,13 +18,6 @@ use url::Url;
 
 /// Admin-handler methods `Deref` puts within reach of `AdminAppState<'_>`.
 impl AppState {
-    pub(crate) fn fixed_provider_template(
-        &self,
-        provider_type: &str,
-    ) -> Option<&'static crate::provider_transport::provider_types::FixedProviderTemplate> {
-        crate::provider_transport::provider_types::fixed_provider_template(provider_type)
-    }
-
     pub(crate) async fn resolve_admin_connector_proxy_snapshot(
         &self,
         connector_config: Option<&Map<String, Value>>,

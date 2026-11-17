@@ -39,26 +39,7 @@ const OFFICIAL_CHATGPT_HOST: &str = "chatgpt.com";
 const LIVE_ROUTING_FINGERPRINT_DOMAIN: &[u8] = b"aether-codex-live-routing-v1";
 const MAX_LIVE_MODEL_BYTES: usize = 256;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub(super) enum LiveAuthMode {
-    ApiKey,
-    ChatGptOauth,
-}
-
-#[derive(Debug)]
-pub(super) struct PlannedLiveCandidate {
-    pub(super) execution: AiExecutionDecision,
-    pub(super) pinned_candidate: ResponsesWebSocketPinnedCandidate,
-    pub(super) provider_outbound_context: ProviderOutboundRequestContext,
-    pub(super) client_model: String,
-    pub(super) provider_model: String,
-    pub(super) auth_mode: LiveAuthMode,
-    /// Domain-separated digest of the stable upstream auth/account/origin
-    /// identity. It deliberately excludes bearer tokens so an OAuth refresh
-    /// does not invalidate an in-flight WebRTC call.
-    pub(super) routing_fingerprint: String,
-}
+pub(super) use aether_gateway_ws_protocol::live_planned::{LiveAuthMode, PlannedLiveCandidate};
 
 #[derive(Debug)]
 pub(super) struct LiveCandidatePlanningOutcome {

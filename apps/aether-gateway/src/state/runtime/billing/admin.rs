@@ -461,15 +461,16 @@ impl AppState {
             let Some(observed) = current.merchant_key_encrypted.as_deref() else {
                 return Ok(Some(current));
             };
-            let projection = crate::handlers::shared::open_payment_gateway_secret(
+            let projection = aether_system_config::open_payment_gateway_secret(
                 self,
-                &crate::handlers::shared::PaymentGatewaySecretBinding::from_record(&current)
-                    .map_err(|detail| {
+                &aether_system_config::PaymentGatewaySecretBinding::from_record(&current).map_err(
+                    |detail| {
                         GatewayError::Internal(format!(
                             "payment gateway secret binding is invalid for {}: {detail}",
                             current.provider
                         ))
-                    })?,
+                    },
+                )?,
                 observed,
             )
             .map_err(|detail| {

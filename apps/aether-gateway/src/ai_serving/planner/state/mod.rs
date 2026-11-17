@@ -2,7 +2,6 @@ use crate::AppState;
 
 mod auth;
 mod candidate_runtime;
-mod executor;
 mod scheduler;
 mod transport;
 

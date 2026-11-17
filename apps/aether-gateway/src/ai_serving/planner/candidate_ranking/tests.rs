@@ -170,7 +170,7 @@ async fn routing_policy_ignores_legacy_global_conversion_priority_override() {
         matched_rules: Vec::new(),
     };
 
-    let ordering = super::scheduler_ordering_config_for_routing_policy(Some(&policy));
+    let ordering = super::scheduler_ordering_config_for_routing_policy(Some(&policy), false);
 
     assert_eq!(
         ordering.scheduling_mode,

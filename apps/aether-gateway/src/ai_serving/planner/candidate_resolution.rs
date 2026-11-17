@@ -272,7 +272,7 @@ pub(crate) async fn resolve_and_rank_logical_local_execution_candidates(
                 None
             } else {
                 Some(
-                    scheduler_ordering_config_for_routing_policy(routing_policy)
+                    scheduler_ordering_config_for_routing_policy(routing_policy, cfg!(test))
                         .sticky_key_attempts,
                 )
             };

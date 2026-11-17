@@ -8,11 +8,7 @@
 
 use aether_contracts::ExecutionPlan;
 
-pub(crate) use aether_provider_pool::{
-    provider_pool_burst_pending_key, read_provider_pool_demand_snapshot,
-    sample_provider_pool_demand, ProviderPoolDemandSnapshot, ProviderPoolInFlightAdmission,
-    ProviderPoolInFlightGuard,
-};
+pub(crate) use aether_provider_pool::{ProviderPoolInFlightAdmission, ProviderPoolInFlightGuard};
 
 use crate::{AppState, GatewayError};
 

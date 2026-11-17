@@ -1,44 +1,15 @@
 //! The gateway's answers to the ports its extracted helper crates declare.
 //!
-//! This module used to hold the helper implementations themselves. They now live
-//! in two leaf crates, and what is left here is the boundary:
+//! `aether-system-config` owns the config reads and the destination-bound secret
+//! envelope stack; `aether-gateway-handler-support` owns the handler-facing helpers.
+//! Both answer their ports on [`AppState`] here, delegating straight through and
+//! narrowing `GatewayError` to `ContractError` at the edge. Everything the rest of the
+//! app addresses as `crate::handlers::shared::…` is re-exported below.
 //!
-//! - **`aether-system-config`** owns the config reads and the destination-bound
-//!   secret envelope stack. Its six ports are implemented on [`AppState`] below;
-//!   every method delegates straight through and narrows `GatewayError` to
-//!   `ContractError` at the edge.
-//! - **`aether-gateway-handler-support`** owns the handler-facing helpers:
-//!   provider-key projection, the direct payment gateways, the admin proxy
-//!   response shape, the body-buffering decision, and the value-level pieces
-//!   those handlers keep re-deriving. It answers its one host port,
-//!   `PaymentDirectHost`, here too.
-//!
-//! Everything the rest of the app addresses as `crate::handlers::shared::…` is
-//! re-exported below, so no call site had to learn a new path.
-//!
-//! The three modules that stay beside this file are the ones that are *not*
-//! handler support:
-//!
-//! - `provider_pool.rs` re-exports `crate::handlers::admin::provider::{pool,shared}`,
-//!   so it cannot move below the app without dragging the admin tree with it.
-//! - `usage_stats.rs` re-exports the stats values (`round_to`,
-//!   `parse_bounded_u32`, …) from `aether-admin-values`, which is where the usage
-//!   routes' arithmetic lives. It also still holds the only test of
-//!   `aether_contracts::handler_values::sample_interval_timeline`, so it stays
-//!   until that test can move to its owner.
-//! - `proxy_execution_path.rs` reads the `x-aether-execution-path` vocabulary from
-//!   `crate::constants`, which the middleware that writes those headers also
-//!   owns.
-//!
-//! `module_status.rs` (the module-switch key map and `read_module_enabled`) is
-//! gone: both of its readers moved to `aether-public-catalog`, which is where the
-//! pair now lives (`system_modules::module_switch`), next to the second copy
-//! `aether-admin-system/src/modules.rs` holds.
-//!
-//! Two more things stay because they need host state that is not a port: the
-//! admin audit attach (`crate::audit` owns the writer), and the
-//! `GatewayError`-shaped `decrypt_or_migrate_*` wrappers whose call sites match on
-//! the app's error type.
+//! `provider_pool`, `usage_stats` and `proxy_execution_path` stay because they re-export
+//! the admin provider pool modules and `aether-admin-values`, and read the
+//! `x-aether-execution-path` vocabulary from `crate::constants`. The admin audit attach
+//! and the `GatewayError`-shaped `decrypt_or_migrate_*` wrappers stay for their callers.
 
 pub(crate) mod provider_pool;
 mod proxy_execution_path;
@@ -54,13 +25,8 @@ pub(crate) use aether_gateway_handler_support::admin_proxy::{
     build_admin_proxy_auth_required_response, build_admin_route_not_found_response,
     build_unhandled_admin_proxy_response,
 };
-pub(crate) use aether_gateway_handler_support::catalog::{
-    default_provider_key_status_snapshot, provider_key_health_summary,
-    sync_provider_key_oauth_status_snapshot,
-};
-pub(crate) use aether_gateway_handler_support::normalize::{
-    ip_rule_pattern_matches, ip_rules_allow, json_ip_rules_allow,
-};
+pub(crate) use aether_gateway_handler_support::catalog::provider_key_health_summary;
+pub(crate) use aether_gateway_handler_support::normalize::{ip_rules_allow, json_ip_rules_allow};
 #[cfg(test)]
 #[cfg(test)]
 pub(crate) use aether_gateway_handler_support::payment_direct::set_refund_failure_stub_for_tests;
@@ -82,9 +48,15 @@ pub(crate) use aether_system_config::decrypt_system_config_secret;
 pub(crate) use aether_system_config::open_auth_api_key_secret;
 #[cfg(test)]
 pub(crate) use aether_system_config::open_provider_ops_credential;
+#[cfg(test)]
+pub(crate) use aether_system_config::seal_runtime_secret_payload;
+pub(crate) use aether_system_config::stored_secret_uses_known_envelope_family;
+// Only the app's integration tests reach the seal/open helpers through this
+// facade; production code calls `aether-system-config` (or the host traits)直接。
+#[cfg(test)]
 pub(crate) use aether_system_config::{
-    bark_device_key_binding, module_available_from_env, smtp_password_binding,
-    stored_secret_uses_known_envelope_family, system_config_bool, system_config_string,
+    open_provider_catalog_credential, runtime_secret_payload_is_sealed,
+    ProviderCatalogCredentialField,
 };
 // The seal/encrypt half is only reached from tests that build an import document
 // by hand; production seals through the host traits of the family that owns the
@@ -94,37 +66,19 @@ pub(crate) use aether_system_config::{
     encrypt_system_config_secret, provider_ops_credential_binding_from_config,
     seal_auth_api_key_secret,
 };
-pub(crate) use aether_system_config::{open_payment_gateway_secret, PaymentGatewaySecretBinding};
-pub(crate) use aether_system_config::{
-    open_provider_catalog_credential, seal_provider_catalog_credential,
-    ProviderCatalogCredentialField, ProviderCatalogCredentialProjection,
-};
-pub(crate) use aether_system_config::{
-    open_runtime_secret_payload, open_runtime_secret_payload_with_encryption_key,
-    runtime_secret_payload_is_sealed, runtime_secret_uses_previous_key,
-    seal_runtime_secret_payload, seal_runtime_secret_payload_with_encryption_key,
-};
 
 // ---------------------------------------------------------------------------
 // The host adapters
 // ---------------------------------------------------------------------------
 //
-// `aether-system-config` owns the config reads and the stored-secret envelope
-// stack, and it cannot name `AppState` — the app depends on the crate. This is
-// the single place the gateway answers its ports, so the crate's view of the host
-// is exactly the six traits below and nothing else.
+// `aether-system-config` cannot name `AppState`, so this is the single place the
+// gateway answers its ports. The only work done here is the error narrowing:
+// `into_contract_error` keeps the operator-facing message for the `Internal` case,
+// which a `to_string()` round trip would flatten to "internal error".
 //
-// Every method delegates straight through. The only work done here is the error
-// narrowing: `GatewayError` carries richer variants than the cross-crate contract,
-// and `into_contract_error` keeps the operator-facing message for the `Internal`
-// case (a `to_string()` round trip would flatten it to "internal error").
-//
-// The six `decrypt_or_migrate_*` functions below are wrappers rather than
-// re-exports. Their app-side call sites (secret rotation, system export, LDAP
-// login, admin SMTP probing, the OAuth gateway port) still match on
-// `GatewayError`, so the app-facing shape has to stay `GatewayError`; the
-// conversion is `From<ContractError> for GatewayError`, which preserves the
-// message. Everything that only *returns* data is a plain re-export above.
+// The six `decrypt_or_migrate_*` functions are wrappers rather than re-exports:
+// their call sites still match on `GatewayError`, and
+// `From<ContractError> for GatewayError` preserves the message.
 
 use std::future::Future;
 
@@ -314,11 +268,8 @@ impl SecretOpener for AppState {
 
 /// The direct payment gateways' host port: two reads, plus the key ring above.
 ///
-/// Both reads map `GatewayError` down to `ContractError` with
-/// `into_contract_error`, which keeps the operator-facing message here — the
-/// payment paths discard it on purpose (they answer a callback with a fixed
-/// refusal), but a checkout that fails to load its configuration still wants the
-/// real reason.
+/// The payment paths discard the error message on purpose, but a checkout that fails
+/// to load its configuration still wants `into_contract_error`'s real reason.
 impl PaymentDirectHost for AppState {
     fn find_payment_gateway_config(
         &self,
@@ -348,82 +299,23 @@ impl PaymentDirectHost for AppState {
 // `GatewayError`-shaped wrappers over the crate's migration entry points
 // ---------------------------------------------------------------------------
 
-pub(crate) async fn decrypt_or_migrate_smtp_password(
-    state: &AppState,
-    binding: &SmtpPasswordBinding,
-    stored: String,
-) -> Result<String, GatewayError> {
-    aether_system_config::decrypt_or_migrate_smtp_password(state, binding, stored)
-        .await
-        .map_err(GatewayError::from)
-}
-
-pub(crate) async fn decrypt_or_migrate_bark_device_key(
-    state: &AppState,
-    binding: &BarkDeviceKeyBinding,
-    stored_value: String,
-) -> Result<String, GatewayError> {
-    aether_system_config::decrypt_or_migrate_bark_device_key(state, binding, stored_value)
-        .await
-        .map_err(GatewayError::from)
-}
-
-pub(crate) async fn decrypt_or_migrate_system_config_secret(
-    state: &AppState,
-    key: &str,
-    stored_value: String,
-) -> Result<String, GatewayError> {
-    aether_system_config::decrypt_or_migrate_system_config_secret(state, key, stored_value)
-        .await
-        .map_err(GatewayError::from)
-}
-
-pub(crate) async fn decrypt_or_migrate_ldap_bind_password(
-    state: &AppState,
-    config: &StoredLdapModuleConfig,
-) -> Result<Option<String>, GatewayError> {
-    aether_system_config::decrypt_or_migrate_ldap_bind_password(state, config)
-        .await
-        .map_err(GatewayError::from)
-}
-
-pub(crate) async fn decrypt_or_migrate_identity_oauth_provider_client_secret(
-    state: &AppState,
-    provider: &StoredOAuthProviderConfig,
-) -> Result<Option<String>, GatewayError> {
-    aether_system_config::decrypt_or_migrate_identity_oauth_provider_client_secret(state, provider)
-        .await
-        .map_err(GatewayError::from)
-}
-
-pub(crate) async fn decrypt_or_migrate_auth_api_key_secret(
-    state: &AppState,
-    initial: &StoredAuthApiKeyExportRecord,
-) -> Result<String, GatewayError> {
-    aether_system_config::decrypt_or_migrate_auth_api_key_secret(state, initial)
-        .await
-        .map_err(GatewayError::from)
-}
+#[cfg(test)]
+pub(crate) use crate::secrets_gateway::{
+    decrypt_or_migrate_identity_oauth_provider_client_secret, decrypt_or_migrate_ldap_bind_password,
+};
 
 // ---------------------------------------------------------------------------
 // Host-shaped wrappers over the helper crate's entry points
 // ---------------------------------------------------------------------------
 //
-// Each wrapper below is the app's answer to something the crate cannot supply,
-// kept as a wrapper rather than a change at the call sites:
-//
-// - `parse_catalog_auth_config_json` and the two email-template readers take a
-//   narrow port in the crate; here they take `&AppState`, which is the shape every
-//   call site already passes.
-// - `read_admin_email_template_payload` and `render_admin_email_template_html`
-//   also keep `GatewayError`: the admin templates endpoint forwards the reader's
-//   `Result` as its own tail expression, so an unchanged signature is what keeps
-//   that endpoint from needing a conversion of its own.
-// - `build_admin_provider_key_response` needs the model-fetch error sanitizer,
-//   which belongs to the subsystem that produces those errors.
-// - `encrypt_catalog_secret_with_fallbacks` is a three-line forward onto the
-//   envelope stack, kept test-only.
-// - `attach_admin_audit_response` needs the audit writer.
+// Each wrapper is the app's answer to something the crate cannot supply.
+// `parse_catalog_auth_config_json` and the two email-template readers take
+// `&AppState`, where the crate takes a narrow port. The email-template ones also keep
+// `GatewayError`, because the admin templates endpoint forwards the reader's `Result`
+// as its own tail expression. `build_admin_provider_key_response` needs the
+// model-fetch error sanitizer, `attach_admin_audit_response` the audit writer, and
+// `encrypt_catalog_secret_with_fallbacks` is a three-line forward onto the envelope
+// stack, kept test-only.
 
 pub(crate) fn parse_catalog_auth_config_json(
     state: &AppState,
@@ -452,11 +344,9 @@ mod host_adapter_tests {
 
     const TEST_KEY: &str = "smtp_password";
 
-    /// The compare-and-set path has to invalidate the gateway's config cache:
-    /// a migration that writes and then reads must not observe the value it just
-    /// replaced. The rest of the envelope stack moved to `aether-system-config`
-    /// with its own in-memory host; this is the one behaviour that belongs to
-    /// `AppState` itself.
+    /// The compare-and-set path has to invalidate the gateway's config cache: a migration
+    /// that writes and then reads must not observe the value it just replaced. This is the
+    /// one behaviour of the envelope stack that belongs to `AppState` itself.
     #[tokio::test]
     async fn failed_compare_and_set_invalidates_cached_system_config_value() {
         let data = Arc::new(

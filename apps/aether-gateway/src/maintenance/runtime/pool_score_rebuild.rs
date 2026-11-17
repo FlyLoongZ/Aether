@@ -4,8 +4,7 @@ use tracing::{debug, info, warn};
 
 use aether_gateway_maintenance_core::host::MaintenanceHost;
 pub(crate) use aether_gateway_maintenance_core::pool_score_rebuild::{
-    ensure_provider_key_pool_scores_for_keys, perform_pool_score_rebuild_once_with_config,
-    PoolScoreRebuildWorkerConfig,
+    perform_pool_score_rebuild_once_with_config, PoolScoreRebuildWorkerConfig,
 };
 
 use crate::AppState;
@@ -50,10 +49,7 @@ fn config_from_env() -> PoolScoreRebuildWorkerConfig {
 pub(crate) fn spawn_pool_score_rebuild_worker(
     state: AppState,
 ) -> Option<tokio::task::JoinHandle<()>> {
-    if !state.data().has_provider_catalog_reader()
-        || !state.data().has_pool_score_reader()
-        || !state.data().has_pool_score_writer()
-    {
+    if !state.catalog_readable() || !state.pool_scores_readable() || !state.pool_scores_writable() {
         return None;
     }
 
@@ -74,7 +70,7 @@ pub(crate) fn spawn_pool_score_rebuild_worker(
             loop {
                 interval.tick().await;
                 if state
-                    .data()
+                    .data
                     .should_defer_maintenance_for_database_pool_pressure(&mut deferred_since)
                 {
                     debug!(

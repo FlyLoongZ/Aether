@@ -1,5 +1,3 @@
-#[path = "plans/candidates.rs"]
-mod candidates;
 #[path = "plans/diagnostic.rs"]
 mod diagnostic;
 #[path = "plans/resolve.rs"]

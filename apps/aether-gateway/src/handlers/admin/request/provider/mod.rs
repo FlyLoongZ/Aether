@@ -1,103 +1,23 @@
-//! The last `AppState` methods of the provider family: bodies elsewhere, callers
-//! that could not move.
+//! The last `AppState` methods of the provider family: bodies elsewhere, callers that
+//! could not move.
 //!
-//! Wave 6 moved `handlers/admin/request/provider/**` and `provider/routes.rs` into
-//! [`aether_admin_provider::request`]. Everything that was a *handler* went with
-//! it. This module is what is left, and it is two different kinds of leftover:
+//! Every method is a call into a body that now lives in the crate. They exist because app
+//! modules outside the provider family name them on a bare `&AppState`;
+//! `impl From<ContractError> for GatewayError` is the one error conversion, except for the
+//! two record-builder shapes that answer `Result<_, String>` and keep the user-facing
+//! `400` detail.
 //!
-//! # 1. Twelve `impl AppState` forwarders
-//!
-//! Each one is a call into a body that now lives in the crate. They exist because
-//! nine app modules outside the provider family name them — by their old
-//! `self.<method>(..)` spelling, on a bare `&AppState` — and wave 6 could edit
-//! `provider/{mod,routes}.rs` and this directory, nothing else:
-//!
-//! | method | body | caller that pins the name |
-//! | --- | --- | --- |
-//! | `build_admin_create_provider_record` | `write::provider` | `request/system/import.rs` |
-//! | `build_admin_update_provider_record` | `write::provider` | `request/system/import.rs` |
-//! | `build_admin_create_provider_key_record` | `write::keys` | `request/system/import.rs` |
-//! | `build_admin_update_provider_key_record` | `write::keys` | `request/system/import.rs` |
-//! | `set_provider_catalog_key_learned_rpm_limit` | `request::catalog` | `request/system/import.rs` |
-//! | `reset_provider_catalog_key_recovery_state_fenced` | `request::catalog` | `request/system/import.rs` |
-//! | `masked_catalog_api_key_for_provider` | `handlers::shared` | `model/routing.rs` |
-//! | `cleanup_known_banned_provider_catalog_keys` | `request::tasks` | `maintenance/runtime/pool_quota_probe.rs` |
-//! | `cleanup_quota_exhausted_provider_catalog_keys` | `request::tasks` | `maintenance/runtime/pool_quota_probe.rs` |
-//! | `run_admin_provider_delete_task` | `delete_task` | `task_runtime/mod.rs` |
-//! | `maybe_build_admin_provider_query_route_response` | `request::routes::query` | `provider/query/routes.rs` |
-//! | `maybe_build_admin_provider_strategy_route_response` | `request::routes::strategy` | `provider/strategy/routes.rs` |
-//!
-//! Eleven of the twelve return `GatewayError`, because that is what their callers
-//! propagate; the crate answers `ContractError`, and
-//! `impl From<ContractError> for GatewayError` is the one conversion. The two
-//! record-builder shapes that answer `Result<_, String>` keep the `String`: it is
-//! the user-facing `400` detail, and re-wrapping it would lose the classification
-//! their callers render.
-//!
-//! # 2. `transport.rs`
-//!
-//! Kept whole, next to this file. Every method in it is a leaf forward to
-//! `aether-provider-transport` or to this process's proxy resolver, and three app
-//! modules call them on an `AppState`/`AdminAppState` handle
-//! (`handlers/admin/features/gemini_files/upload/stage.rs`,
-//! `handlers/admin/model/external_cache.rs`,
-//! `maintenance/runtime/fixed_provider_reconciliation.rs`). A crate cannot hang an
-//! inherent method off `AppState`, and turning ten pure lookups into `ProviderHost`
-//! capabilities would be the "a port with one pure implementation is not a port"
-//! mistake the earlier waves kept removing. So the file stays until those three
-//! callers can be re-pointed at `aether_provider_transport` directly.
-//!
-//! # What is *not* here
-//!
-//! The three `provider_oauth` storage-key derivations and the two record types
-//! also stayed in the app (`provider_oauth.rs`, `state/oauth.rs`), because they
-//! are the app's ephemeral-store vocabulary and `state/testing.rs` builds fixtures
-//! with them. The crate carries a verbatim copy — see
-//! `aether_admin_provider::request::oauth_store` for why the two must stay in
-//! step.
-//!
-//! # The tests
-//!
-//! The two tests that need `AppState::new()` — the credential-CAS cleanup and the
-//! three "this ciphertext is bound to this id" crypto checks — live here, in
-//! `tests` at the bottom. Everything pure moved with its body. The crypto tests
-//! deliberately seal through *this* process's `provider_oauth` helpers and decode
-//! through the crate's copy: if the two key derivations ever drift, they fail.
+//! `transport.rs` is kept whole because a crate cannot hang an inherent method off
+//! `AppState`. The `provider_oauth` key derivations stay for `state/testing.rs`, and the
+//! tests at the bottom compare them against the crate's copy.
 
 mod transport;
 
 use aether_admin_api::AdminAppState;
-use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogProvider;
 
 use crate::{AppState, GatewayError, LocalProviderDeleteTaskState};
 
 impl AppState {
-    pub(crate) async fn cleanup_known_banned_provider_catalog_keys(
-        &self,
-        provider: &StoredProviderCatalogProvider,
-    ) -> Result<usize, GatewayError> {
-        aether_admin_provider::request::tasks::cleanup_known_banned_provider_catalog_keys(
-            &AdminAppState::new(self),
-            provider,
-        )
-        .await
-        .map_err(GatewayError::from)
-    }
-
-    pub(crate) async fn cleanup_quota_exhausted_provider_catalog_keys(
-        &self,
-        provider: &StoredProviderCatalogProvider,
-        provider_type: &str,
-    ) -> Result<usize, GatewayError> {
-        aether_admin_provider::request::tasks::cleanup_quota_exhausted_provider_catalog_keys(
-            &AdminAppState::new(self),
-            provider,
-            provider_type,
-        )
-        .await
-        .map_err(GatewayError::from)
-    }
-
     /// The background delete task's entry point; the runner is
     /// `aether_admin_provider::delete_task`'s.
     pub(crate) async fn run_admin_provider_delete_task(
@@ -127,9 +47,7 @@ mod tests {
     use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
     use std::sync::Arc;
 
-    use crate::handlers::shared::{
-        seal_provider_catalog_credential, ProviderCatalogCredentialField,
-    };
+    use aether_system_config::{seal_provider_catalog_credential, ProviderCatalogCredentialField};
 
     fn provider(provider_type: &str) -> StoredProviderCatalogProvider {
         StoredProviderCatalogProvider::new(
@@ -205,8 +123,11 @@ mod tests {
                 .with_encryption_key_for_tests(DEVELOPMENT_ENCRYPTION_KEY),
             );
 
-        let affected = state
-            .cleanup_known_banned_provider_catalog_keys(&provider)
+        let affected =
+            aether_admin_provider::request::tasks::cleanup_known_banned_provider_catalog_keys(
+                &aether_admin_api::AdminAppState::new(&state),
+                &provider,
+            )
             .await
             .expect("cleanup should succeed");
 
@@ -218,13 +139,10 @@ mod tests {
             .is_empty());
     }
 
-    /// The three cross-copy crypto checks: seal with *this* process's
-    /// `provider_oauth` derivations, decode with the crate's copy.
-    ///
-    /// They are here rather than in the crate because they need a real
-    /// `AppState` as the key ring (`credential_fixture_state()`), and because
-    /// sealing through the app's copy is the only thing that proves the two copies
-    /// still agree.
+    /// The three cross-copy crypto checks: seal with this process's `provider_oauth`
+    /// derivations, decode with the crate's copy. They need a real `AppState` as the key
+    /// ring, and sealing through the app's copy is the only thing that proves the two
+    /// copies still agree.
     mod response_decode_tests {
         use aether_admin_provider::request::oauth::{
             admin_provider_oauth_state_secret_purpose, decode_admin_provider_oauth_batch_task,

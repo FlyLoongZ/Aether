@@ -830,12 +830,14 @@ dependencies = [
  "aether-gateway-control",
  "aether-routing-core",
  "aether-runtime",
+ "aether-runtime-state",
  "aether-scheduler-core",
  "bytes",
  "serde",
  "serde_json",
  "sha2 0.11.1",
  "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -978,21 +980,26 @@ dependencies = [
 name = "aether-gateway-maintenance-core"
 version = "0.1.0"
 dependencies = [
+ "aether-admin-api",
  "aether-admin-provider",
  "aether-admin-system",
+ "aether-admin-values",
  "aether-ai-planner",
  "aether-contracts",
  "aether-data",
  "aether-data-contracts",
  "aether-gateway-data",
  "aether-gateway-handler-support",
+ "aether-notification",
  "aether-provider-pool",
  "aether-provider-transport",
  "aether-runtime",
  "aether-runtime-state",
+ "aether-system-config",
  "async-trait",
  "chrono",
  "chrono-tz",
+ "futures-util",
  "serde",
  "serde_json",
  "tokio",
@@ -1084,11 +1091,19 @@ name = "aether-gateway-ws-protocol"
 version = "0.1.0"
 dependencies = [
  "aether-ai-formats",
+ "aether-ai-serving",
  "aether-contracts",
+ "aether-provider-transport",
+ "aether-runtime-state",
+ "aether-scheduler-core",
+ "hex",
  "http",
+ "serde",
  "serde_json",
+ "sha2 0.11.1",
  "thiserror 2.0.21",
  "tokio",
+ "tracing",
  "url",
  "uuid",
 ]

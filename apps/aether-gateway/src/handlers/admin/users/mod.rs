@@ -554,7 +554,7 @@ impl UsersHost for AppState {
         record: &'a StoredAuthApiKeyExportRecord,
     ) -> impl Future<Output = Result<String, ContractError>> + Send + 'a {
         async move {
-            crate::handlers::shared::decrypt_or_migrate_auth_api_key_secret(self, record)
+            crate::secrets_gateway::decrypt_or_migrate_auth_api_key_secret(self, record)
                 .await
                 .map_err(GatewayError::into_contract_error)
         }

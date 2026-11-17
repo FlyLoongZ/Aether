@@ -1,6 +1,6 @@
 use super::{provider_transport_snapshot_looks_refreshed, AppState, GatewayError};
-use crate::handlers::shared::default_provider_key_status_snapshot;
 use crate::provider_transport::LocalOAuthHttpExecutor;
+use aether_gateway_handler_support::catalog::default_provider_key_status_snapshot;
 
 use super::super::provider_transport;
 use crate::provider_key_auth::provider_key_is_oauth_managed;
@@ -54,22 +54,12 @@ impl std::fmt::Debug for ProviderTransportCredentialFence {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct CodexRuntimeOAuthObservation<'a> {
-    pub(crate) request_started_at_unix_ms: u64,
-    pub(crate) request_order_id: &'a str,
-    pub(crate) observed_credential_generation: Option<&'a str>,
-    pub(crate) runtime_invalid_reason: Option<&'a str>,
-}
+pub(crate) use aether_oauth::agent_identity_fence::{
+    AgentIdentityAuthConfigFence, CodexRuntimeOAuthObservation,
+};
 
 struct GatewayLocalOAuthHttpExecutor<'a> {
     state: &'a AppState,
-}
-
-pub(crate) enum AgentIdentityAuthConfigFence {
-    NotAgentIdentity,
-    Current,
-    StaleGeneration,
 }
 
 fn trimmed_reason(reason: Option<&str>) -> Option<String> {
@@ -2606,7 +2596,7 @@ impl AppState {
             provider_type,
             request_id = %request.request_id,
             method = %plan.method,
-            token_origin = %crate::handlers::shared::security_log_url_origin(&plan.url),
+            token_origin = %aether_contracts::handler_values::security_log_url_origin(&plan.url),
             content_type = plan.content_type.as_deref().unwrap_or("-"),
             body_bytes_len = ?request.body_bytes.as_ref().map(Vec::len),
             json_body_present = request.json_body.is_some(),

@@ -118,9 +118,9 @@ async fn assert_admin_modules_status_with_smtp_password(
     gateway_handle.abort();
 
     assert_eq!(
-        crate::important_notification::important_notification_dispatch_ready_for_item(
+        aether_notification::dispatch::important_notification_dispatch_ready_for_item(
             &state,
-            crate::important_notification::PROVIDER_QUOTA_ALERT_ITEM_KEY,
+            aether_notification::dispatch::PROVIDER_QUOTA_ALERT_ITEM_KEY,
         )
         .await
         .expect("SMTP errors should not abort notification readiness"),

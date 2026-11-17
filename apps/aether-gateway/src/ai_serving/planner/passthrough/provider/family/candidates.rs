@@ -138,6 +138,7 @@ pub(crate) async fn build_local_same_format_provider_candidate_attempt_source<'a
             spec.operation.map(|operation| operation.as_str()),
             crate::ai_serving::planner::candidate_ranking::scheduler_ordering_config_for_routing_policy(
                 input.routing_policy.as_ref(),
+                cfg!(test),
             ),
         )
         .await?;

@@ -48,7 +48,6 @@ use super::super::cache::{
 use super::super::data::{GatewayDataConfig, GatewayDataState};
 use super::super::fallback_metrics;
 use super::super::fallback_metrics::{GatewayFallbackMetricKind, GatewayFallbackReason};
-use super::super::model_fetch::spawn_model_fetch_worker;
 use super::super::rate_limit::{FrontdoorUserRpmConfig, FrontdoorUserRpmLimiter};
 use super::super::request_candidate_queue::{
     RequestCandidateQueueConfig, RequestCandidateQueueRuntime,
@@ -56,26 +55,7 @@ use super::super::request_candidate_queue::{
 use super::super::router::RequestAdmissionError;
 use super::super::{control::GatewayControlDecision, error::GatewayError};
 use super::super::{provider_transport, usage};
-
-use crate::cli_client_profile::{spawn_worker as spawn_cli_client_profile_worker, CLI_PROFILES};
-use crate::maintenance::spawn_account_self_check_worker;
-use crate::maintenance::spawn_audit_cleanup_worker;
-use crate::maintenance::spawn_db_maintenance_worker;
-use crate::maintenance::spawn_fixed_provider_reconciliation_task;
-use crate::maintenance::spawn_gemini_file_mapping_cleanup_worker;
-use crate::maintenance::spawn_oauth_token_refresh_worker;
-use crate::maintenance::spawn_pending_cleanup_worker;
-use crate::maintenance::spawn_pool_monitor_worker;
-use crate::maintenance::spawn_pool_quota_probe_worker;
-use crate::maintenance::spawn_pool_score_rebuild_worker;
-use crate::maintenance::spawn_provider_checkin_worker;
-use crate::maintenance::spawn_provider_quota_alert_worker;
-use crate::maintenance::spawn_request_candidate_cleanup_worker;
-use crate::maintenance::spawn_stats_aggregation_worker;
-use crate::maintenance::spawn_stats_hourly_aggregation_worker;
-use crate::maintenance::spawn_usage_cleanup_worker;
-use crate::maintenance::spawn_usage_counter_flush_worker;
-use crate::maintenance::spawn_wallet_daily_usage_aggregation_worker;
+use crate::cli_client_profile::CLI_PROFILES;
 
 const SYSTEM_CONFIG_CACHE_TTL: Duration = Duration::from_secs(30);
 // Requests may use a stale value after the fresh window until the entry reaches
@@ -207,7 +187,7 @@ impl AppState {
         // per-request tasks lost increments to each other and put an unbounded
         // number of KV round trips on the runtime store.
         let now_unix_secs = chrono::Utc::now().timestamp().max(0) as u64;
-        super::scheduler_affinity_writer::enqueue(
+        aether_gateway_cache::scheduler_affinity_writer::enqueue(
             self.runtime_state.clone(),
             self.scheduler_affinity_epoch.clone(),
             cache_key,
@@ -371,7 +351,7 @@ impl AppState {
                 crate::privacy::new_chat_pii_redaction_runtime_config_cache(),
             fallback_metrics: Arc::new(fallback_metrics::GatewayFallbackMetrics::default()),
             usage_counter_flush_metrics: Arc::new(
-                crate::maintenance::UsageCounterFlushRuntimeMetrics::default(),
+                aether_gateway_maintenance_core::UsageCounterFlushRuntimeMetrics::default(),
             ),
             task_supervisor_metrics: crate::task_runtime::TaskSupervisorMetrics::default(),
             process_resource_monitor: Arc::new(
@@ -395,7 +375,7 @@ impl AppState {
             admin_monitoring_error_stats_reset_at: Arc::new(StdMutex::new(None)),
             provider_delete_tasks: Arc::new(StdMutex::new(HashMap::new())),
             pool_quota_probe_replenish: Arc::new(
-                crate::maintenance::PoolQuotaProbeReplenishCoordinator::default(),
+                aether_gateway_maintenance_core::PoolQuotaProbeReplenishCoordinator::default(),
             ),
             #[cfg(test)]
             turnstile_siteverify_url_override: None,
@@ -617,8 +597,9 @@ impl AppState {
 
     pub fn with_runtime_state(mut self, runtime_state: Arc<RuntimeState>) -> Self {
         if !Arc::ptr_eq(&self.runtime_state, &runtime_state) {
-            self.pool_quota_probe_replenish =
-                Arc::new(crate::maintenance::PoolQuotaProbeReplenishCoordinator::default());
+            self.pool_quota_probe_replenish = Arc::new(
+                aether_gateway_maintenance_core::PoolQuotaProbeReplenishCoordinator::default(),
+            );
         }
         self.runtime_state = runtime_state;
         self.admin_security_blacklist_cache.clear();
@@ -981,8 +962,8 @@ impl AppState {
 
     pub(crate) async fn run_admin_system_cleanup_once(
         &self,
-    ) -> Result<crate::maintenance::AdminSystemCleanupSummary, GatewayError> {
-        crate::maintenance::run_admin_system_cleanup_once(&self.data)
+    ) -> Result<aether_gateway_maintenance_core::AdminSystemCleanupSummary, GatewayError> {
+        aether_gateway_maintenance_core::run_admin_system_cleanup_once(&self.data)
             .await
             .map_err(|err| GatewayError::Internal(err.to_string()))
     }
@@ -1783,7 +1764,7 @@ impl AppState {
         Ok(())
     }
 
-    fn background_worker_state(&self) -> Self {
+    pub(crate) fn background_worker_state(&self) -> Self {
         let mut state = self.clone();
         state.data = self.data.clone();
         state
@@ -1817,144 +1798,6 @@ impl AppState {
                     .to_string(),
             )
         })?
-    }
-
-    pub fn spawn_background_tasks(&self) -> crate::task_runtime::TaskSupervisor {
-        let background_state = self.background_worker_state();
-        let mut supervisor =
-            crate::task_runtime::TaskSupervisor::with_metrics(self.task_supervisor_metrics.clone());
-        let record_boot = |task_key: &'static str| {
-            if !background_state.has_background_task_data_writer() {
-                return;
-            }
-            let Some(definition) = crate::task_runtime::task_definition(task_key) else {
-                return;
-            };
-            std::mem::drop(crate::task_runtime::spawn_record_worker_boot(
-                background_state.clone(),
-                task_key,
-                crate::task_runtime::background_task_kind(definition.kind),
-                definition.trigger,
-            ));
-        };
-
-        if let Some(handle) = self
-            .usage_runtime
-            .spawn_worker_supervisor(background_state.data.clone())
-        {
-            supervisor.supervise_handle(crate::task_runtime::TASK_KEY_USAGE_QUEUE_WORKER, handle);
-            record_boot(crate::task_runtime::TASK_KEY_USAGE_QUEUE_WORKER);
-        }
-
-        if let Some(handle) = spawn_fixed_provider_reconciliation_task(background_state.clone()) {
-            // This is a bounded startup reconciliation, not a long-running worker. Dropping a
-            // Tokio JoinHandle detaches it; supervising it as a worker would incorrectly count
-            // its successful completion as an unexpected background-task exit.
-            std::mem::drop(handle);
-        }
-
-        let mut supervise_worker =
-            |task_key: &'static str, handle: Option<tokio::task::JoinHandle<()>>| {
-                if let Some(handle) = handle {
-                    supervisor.supervise_handle(task_key, handle);
-                    record_boot(task_key);
-                }
-            };
-
-        supervise_worker(
-            crate::task_runtime::TASK_KEY_USAGE_COUNTER_FLUSH,
-            spawn_usage_counter_flush_worker(
-                background_state.clone(),
-                self.usage_counter_flush_metrics.clone(),
-            ),
-        );
-        supervise_worker(
-            crate::task_runtime::TASK_KEY_PROVIDER_QUOTA_RESET,
-            crate::wallet_runtime::spawn_provider_quota_reset_worker(background_state.clone()),
-        );
-        supervise_worker(
-            crate::task_runtime::TASK_KEY_AUDIT_CLEANUP,
-            spawn_audit_cleanup_worker(background_state.clone()),
-        );
-        supervise_worker(
-            crate::task_runtime::TASK_KEY_DB_MAINTENANCE,
-            spawn_db_maintenance_worker(background_state.clone()),
-        );
-        supervise_worker(
-            crate::task_runtime::TASK_KEY_WALLET_DAILY_USAGE_AGG,
-            spawn_wallet_daily_usage_aggregation_worker(background_state.clone()),
-        );
-        supervise_worker(
-            crate::task_runtime::TASK_KEY_STATS_DAILY_AGG,
-            spawn_stats_aggregation_worker(background_state.clone()),
-        );
-        supervise_worker(
-            crate::task_runtime::TASK_KEY_USAGE_CLEANUP,
-            spawn_usage_cleanup_worker(background_state.clone()),
-        );
-        supervise_worker(
-            crate::task_runtime::TASK_KEY_POOL_MONITOR,
-            spawn_pool_monitor_worker(background_state.clone()),
-        );
-        supervise_worker(
-            crate::task_runtime::TASK_KEY_ACCOUNT_SELF_CHECK,
-            spawn_account_self_check_worker(background_state.clone()),
-        );
-        supervise_worker(
-            crate::task_runtime::TASK_KEY_POOL_SCORE_REBUILD,
-            spawn_pool_score_rebuild_worker(background_state.clone()),
-        );
-        supervise_worker(
-            crate::task_runtime::TASK_KEY_POOL_QUOTA_PROBE,
-            spawn_pool_quota_probe_worker(background_state.clone()),
-        );
-        supervise_worker(
-            crate::task_runtime::TASK_KEY_STATS_HOURLY_AGG,
-            spawn_stats_hourly_aggregation_worker(background_state.clone()),
-        );
-        supervise_worker(
-            crate::task_runtime::TASK_KEY_PENDING_CLEANUP,
-            spawn_pending_cleanup_worker(background_state.clone()),
-        );
-        supervise_worker(
-            crate::task_runtime::TASK_KEY_PROVIDER_CHECKIN,
-            spawn_provider_checkin_worker(background_state.clone()),
-        );
-        supervise_worker(
-            crate::task_runtime::TASK_KEY_PROVIDER_QUOTA_ALERT,
-            spawn_provider_quota_alert_worker(background_state.clone()),
-        );
-        supervise_worker(
-            crate::task_runtime::TASK_KEY_OAUTH_TOKEN_REFRESH,
-            spawn_oauth_token_refresh_worker(background_state.clone()),
-        );
-        supervise_worker(
-            crate::task_runtime::TASK_KEY_REQUEST_CANDIDATE_CLEANUP,
-            spawn_request_candidate_cleanup_worker(background_state.clone()),
-        );
-        supervise_worker(
-            crate::task_runtime::TASK_KEY_GEMINI_FILES_CLEANUP,
-            spawn_gemini_file_mapping_cleanup_worker(background_state.clone()),
-        );
-        supervise_worker(
-            crate::task_runtime::TASK_KEY_MODEL_FETCH_WORKER,
-            spawn_model_fetch_worker(background_state.clone()),
-        );
-        for spec in CLI_PROFILES {
-            supervise_worker(
-                spec.task_key(),
-                Some(spawn_cli_client_profile_worker(
-                    spec,
-                    background_state.clone(),
-                )),
-            );
-        }
-        supervise_worker(
-            crate::backup::worker::S3_BACKUP_WORKER_TASK_KEY,
-            crate::backup::worker::spawn_s3_backup_worker(background_state.clone()),
-        );
-
-        supervisor
     }
 }
 

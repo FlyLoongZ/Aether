@@ -1,34 +1,15 @@
-//! `impl SystemTransferHost for AppState`, plus the three restore entry points.
+//! `impl SystemTransferHost for AppState`, plus the three restore entry points: what
+//! is left of the system-transfer family in the binary.
 //!
-//! `export.rs` and `import.rs` moved to `aether-admin-system-transfer` (9,227 lines),
-//! and this file is what is left of the family in the binary: the process's answer to
-//! the crate's host port, and the three entry points the S3 restore calls.
+//! Each forward is `cfg(test)` behaviour or a process-wide lock. Every body is one
+//! delegation plus [`GatewayError::into_contract_error`], the only conversion that
+//! preserves a `Client { status }`. The fully-qualified `AppState::x(self, …)` form
+//! stops a future inherent method from being mistaken for the trait's.
 //!
-//! # Why the nine forwards
-//!
-//! Each is `cfg(test)` behaviour or a process-wide lock; see
-//! `aether_admin_system_transfer::host` for the per-method reason. Every body here is
-//! one delegation plus [`GatewayError::into_contract_error`], the only conversion that
-//! preserves a `Client { status }`. Reach for `AppState::x(self, …)` rather than
-//! `self.x(…)`: the fully-qualified form stops a future inherent method from being
-//! mistaken for the trait's, and several of these names exist on both (`upsert_oauth_provider_config`,
-//! `restore_wallet_if_snapshot_matches`, `read_user_model_capability_settings`).
-//!
-//! # Why the three `restore_*_backup` entry points stayed
-//!
-//! `backup::host::apply_restored_backup` calls them with a
-//! `crate::backup::executor::BackupRestoreAuthority`, whose only job is to prove the
-//! caller came through the restore authorization. That type is the backup subsystem's,
-//! and the crate has no business naming it — so the three one-line wrappers over
-//! `import_admin_system_*_in_mode(.., SystemImportMode::RecoveryBackup)` live here and
-//! the authority stays where it is checked.
-//!
-//! # Why two export builders stay as `AppState` methods
-//!
-//! `tests/control/admin/system.rs` — a file this move may not edit — calls
-//! `AdminAppState::new(&state).build_admin_system_config_export_payload(..)` without
-//! importing `SystemHost`, so an inherent method has to keep answering that name.
-//! They delegate to the crate and nothing else.
+//! The three `restore_*_backup` entry points stay because `apply_restored_backup`
+//! passes a `crate::backup::executor::BackupRestoreAuthority`, a backup-subsystem
+//! type the crate cannot name. The two export builders stay for a test that calls
+//! `build_admin_system_config_export_payload(..)` without importing `SystemHost`.
 
 use std::future::Future;
 
@@ -225,7 +206,7 @@ impl SystemTransferHost for AppState {
         provider: &StoredOAuthProviderConfig,
     ) -> impl Future<Output = Result<Option<String>, ContractError>> + Send {
         async move {
-            crate::handlers::shared::decrypt_or_migrate_identity_oauth_provider_client_secret(
+            crate::secrets_gateway::decrypt_or_migrate_identity_oauth_provider_client_secret(
                 self, provider,
             )
             .await
@@ -247,9 +228,8 @@ impl SystemTransferHost for AppState {
 
 /// The two export builders a test file outside this module names.
 ///
-/// `tests/control/admin/system.rs` cannot be edited by this move and does not import
-/// `SystemHost`, so an inherent method has to answer both names. Test-only: the
-/// routes go through the `SystemHost` impl above, which calls the crate directly.
+/// `tests/control/admin/system.rs` does not import `SystemHost`, so an inherent method has
+/// to answer both names. Test-only: the routes go through the `SystemHost` impl above.
 #[cfg(test)]
 impl AppState {
     pub(crate) async fn build_admin_system_config_export_payload(

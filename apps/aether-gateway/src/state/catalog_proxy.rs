@@ -13,11 +13,11 @@ use serde_json::{Map, Value};
 use url::Url;
 
 use super::AppState;
-use crate::handlers::shared::{
+use crate::GatewayError;
+use aether_system_config::{
     open_runtime_secret_payload, runtime_secret_payload_is_sealed,
     runtime_secret_uses_previous_key, seal_runtime_secret_payload,
 };
-use crate::GatewayError;
 
 const PROVIDER_PROXY_USERNAME_PURPOSE: &str = "provider-catalog-provider-proxy-username";
 const PROVIDER_PROXY_PASSWORD_PURPOSE: &str = "provider-catalog-provider-proxy-password";
@@ -647,7 +647,7 @@ pub(crate) fn seal_endpoint_proxy_password_for_tests(
     plaintext: &str,
 ) -> Option<String> {
     let purpose = catalog_proxy_bound_purpose(CatalogProxyScope::Endpoint, record_id, "password");
-    crate::handlers::shared::seal_runtime_secret_payload_with_encryption_key(
+    aether_system_config::seal_runtime_secret_payload_with_encryption_key(
         Some(crate::tests::DEV_FERNET_KEY),
         &purpose,
         plaintext,
@@ -1150,15 +1150,21 @@ mod tests {
     use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
     use serde_json::{json, Value};
 
-    use crate::handlers::shared::encrypt_catalog_secret_with_fallbacks;
+    #[cfg(test)]
+    fn encrypt_catalog_secret_with_fallbacks(state: &AppState, plaintext: &str) -> Option<String> {
+        aether_system_config::encrypt_catalog_secret_with_configured_key_fallbacks(
+            state.encryption_key(),
+            plaintext,
+        )
+    }
 
     use super::{
         catalog_proxy_secret_is_v2, open_catalog_proxy_secret_v2, seal_catalog_proxy_secret_v2,
         CatalogProxyScope, ENDPOINT_PROXY_PASSWORD_PURPOSE, PROVIDER_PROXY_PASSWORD_PURPOSE,
     };
     use crate::data::GatewayDataState;
-    use crate::handlers::shared::seal_runtime_secret_payload;
     use crate::{AppState, GatewayError};
+    use aether_system_config::seal_runtime_secret_payload;
 
     fn sample_provider(id: &str, proxy: Option<Value>) -> StoredProviderCatalogProvider {
         let mut provider = StoredProviderCatalogProvider::new(

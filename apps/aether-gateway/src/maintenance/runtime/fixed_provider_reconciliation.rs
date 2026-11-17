@@ -1,76 +1,19 @@
+//! The reconcile-once logic moved to `aether_gateway_maintenance_core`; what
+//! stays is the spawned task, its retry loop, and the tests, which build a real
+//! `AppState` over an in-memory catalogue.
+
 use std::time::Duration;
 
 use tracing::warn;
 
-use crate::admin_api::{reconcile_admin_fixed_provider_template_endpoints, AdminAppState};
 use crate::task_runtime::{
     spawn_fire_and_forget, task_definition, TASK_KEY_FIXED_PROVIDER_RECONCILIATION,
 };
-use crate::{AppState, GatewayError};
+use aether_gateway_maintenance_core::fixed_provider_reconciliation::perform_fixed_provider_reconciliation_once;
 
-const FIXED_PROVIDER_RECONCILIATION_LOCK_KEY: &str =
-    "task_runtime:lock:maintenance.provider.fixed_template.reconcile";
-const FIXED_PROVIDER_RECONCILIATION_LOCK_TTL: Duration = Duration::from_secs(10 * 60);
+use crate::AppState;
+
 const FIXED_PROVIDER_RECONCILIATION_RETRY_DELAY: Duration = Duration::from_secs(2);
-
-pub(crate) async fn perform_fixed_provider_reconciliation_once(
-    state: &AppState,
-) -> Result<bool, GatewayError> {
-    if !state.has_provider_catalog_data_reader() || !state.has_provider_catalog_data_writer() {
-        return Ok(false);
-    }
-
-    let Some(lock) = state
-        .runtime_state
-        .lock_try_acquire(
-            FIXED_PROVIDER_RECONCILIATION_LOCK_KEY,
-            state.local_instance_id(),
-            FIXED_PROVIDER_RECONCILIATION_LOCK_TTL,
-        )
-        .await
-        .map_err(|error| GatewayError::Internal(error.to_string()))?
-    else {
-        return Ok(false);
-    };
-
-    let result = reconcile_fixed_provider_templates(state).await;
-    if let Err(error) = state.runtime_state.lock_release(&lock).await {
-        warn!(
-            event_name = "fixed_provider_reconciliation_lock_release_failed",
-            log_type = "ops",
-            error = ?error,
-            "gateway fixed provider reconciliation lock release failed"
-        );
-    }
-    result.map(|()| true)
-}
-
-async fn reconcile_fixed_provider_templates(state: &AppState) -> Result<(), GatewayError> {
-    let providers = state.list_provider_catalog_providers(false).await?;
-    let admin_state = AdminAppState::new(state);
-    let mut failures = Vec::new();
-    for provider in &providers {
-        if admin_state
-            .fixed_provider_template(&provider.provider_type)
-            .is_none()
-        {
-            continue;
-        }
-        if let Err(error) =
-            reconcile_admin_fixed_provider_template_endpoints(&admin_state, provider).await
-        {
-            failures.push(format!(
-                "provider {} endpoint reconciliation failed: {error:?}",
-                provider.id,
-            ));
-            continue;
-        }
-    }
-    if !failures.is_empty() {
-        return Err(GatewayError::Internal(failures.join("; ")));
-    }
-    Ok(())
-}
 
 async fn perform_fixed_provider_reconciliation_with_retry(state: &AppState) {
     let max_attempts = task_definition(TASK_KEY_FIXED_PROVIDER_RECONCILIATION)
@@ -136,12 +79,13 @@ mod tests {
     use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
     use serde_json::json;
 
-    use super::{
+    use crate::data::GatewayDataState;
+    use crate::AppState;
+
+    use aether_gateway_maintenance_core::fixed_provider_reconciliation::{
         perform_fixed_provider_reconciliation_once, FIXED_PROVIDER_RECONCILIATION_LOCK_KEY,
         FIXED_PROVIDER_RECONCILIATION_LOCK_TTL,
     };
-    use crate::data::GatewayDataState;
-    use crate::AppState;
 
     #[tokio::test]
     async fn fixed_provider_reconciliation_respects_runtime_singleton_lock() {

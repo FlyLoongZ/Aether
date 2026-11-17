@@ -11,14 +11,16 @@ use std::collections::BTreeMap;
 use aether_data_contracts::repository::auth::StoredAuthApiKeyExportRecord;
 
 use super::AppState;
-use crate::handlers::shared::{
-    bark_device_key_binding, decrypt_or_migrate_auth_api_key_secret,
-    decrypt_or_migrate_bark_device_key, decrypt_or_migrate_identity_oauth_provider_client_secret,
+use crate::secrets_gateway::{
+    decrypt_or_migrate_auth_api_key_secret, decrypt_or_migrate_bark_device_key,
+    decrypt_or_migrate_identity_oauth_provider_client_secret,
     decrypt_or_migrate_ldap_bind_password, decrypt_or_migrate_smtp_password,
-    decrypt_or_migrate_system_config_secret, smtp_password_binding, system_config_bool,
-    system_config_string,
+    decrypt_or_migrate_system_config_secret,
 };
 use crate::GatewayError;
+use aether_system_config::{
+    bark_device_key_binding, smtp_password_binding, system_config_bool, system_config_string,
+};
 
 /// Payment gateway providers that store a merchant secret. Fixed in the product,
 /// so a lookup per provider beats a full table scan.

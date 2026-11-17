@@ -8,7 +8,10 @@
 mod audit;
 mod http;
 mod planner;
-mod registry;
+// The call-ownership registry stores only non-secret routing data in
+// `RuntimeState`, so it lives in `aether-gateway-ws-protocol` with the Live
+// protocol types it names. The module name stays a re-export.
+pub(super) use aether_gateway_ws_protocol::live_registry as registry;
 mod session;
 
 use std::net::SocketAddr;

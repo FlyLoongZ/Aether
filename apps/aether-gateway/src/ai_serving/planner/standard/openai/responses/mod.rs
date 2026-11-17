@@ -197,9 +197,8 @@ pub(crate) async fn maybe_build_stream_local_openai_responses_decision_payload(
 
 /// One eligible upstream plus the adapter that is allowed to speak to it.
 ///
-/// The adapter is selected from the provider-scoped capability before the
-/// decision leaves the planner. This prevents a public Responses socket from
-/// choosing an arbitrary provider protocol after scheduling has completed.
+/// The adapter is chosen from the provider-scoped capability before the decision leaves
+/// the planner, so a public Responses socket cannot pick an arbitrary protocol later.
 pub(crate) struct ResponsesWebSocketDecision {
     pub(crate) execution: AiExecutionDecision,
     pub(crate) adapter: ResponsesWebSocketAdapter,
@@ -208,70 +207,13 @@ pub(crate) struct ResponsesWebSocketDecision {
 
 /// The scheduler identity a continuation is allowed to reuse.
 ///
-/// A `previous_response_id` chain cannot move to another provider connection,
-/// but it still has to pass the current scheduler runtime checks on every
-/// turn. The planner uses this identity as a filter rather than selecting an
-/// arbitrary eligible replacement.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct ResponsesWebSocketPinnedCandidate {
-    provider_id: String,
-    endpoint_id: String,
-    key_id: String,
-}
+/// A `previous_response_id` chain cannot move to another provider connection, but it still
+/// has to pass the scheduler runtime checks on every turn; it is a filter, not a choice.
+pub(crate) use aether_gateway_ws_protocol::live_pinned::ResponsesWebSocketPinnedCandidate;
 
-impl ResponsesWebSocketPinnedCandidate {
-    pub(crate) fn new(provider_id: &str, endpoint_id: &str, key_id: &str) -> Option<Self> {
-        Some(Self {
-            provider_id: non_empty_decision_identity(Some(provider_id))?,
-            endpoint_id: non_empty_decision_identity(Some(endpoint_id))?,
-            key_id: non_empty_decision_identity(Some(key_id))?,
-        })
-    }
-
-    pub(crate) fn from_decision(decision: &AiExecutionDecision) -> Option<Self> {
-        Self::new(
-            decision.provider_id.as_deref()?,
-            decision.endpoint_id.as_deref()?,
-            decision.key_id.as_deref()?,
-        )
-    }
-
-    pub(crate) fn provider_id(&self) -> &str {
-        self.provider_id.as_str()
-    }
-
-    pub(crate) fn endpoint_id(&self) -> &str {
-        self.endpoint_id.as_str()
-    }
-
-    pub(crate) fn key_id(&self) -> &str {
-        self.key_id.as_str()
-    }
-
-    fn matches(
-        &self,
-        candidate: &aether_scheduler_core::SchedulerMinimalCandidateSelectionCandidate,
-    ) -> bool {
-        candidate.provider_id == self.provider_id
-            && candidate.endpoint_id == self.endpoint_id
-            && candidate.key_id == self.key_id
-    }
-}
-
-pub(crate) use aether_ai_formats::planner_pure::non_empty_decision_identity;
-
-/// Everything needed to re-run provider-body normalization for the candidate a
-/// socket is already bound to.
-///
-/// A continuation turn (`previous_response_id` on the bound upstream) cannot
-/// re-enter the planner, because planning selects a candidate and a different
-/// key would break the response chain. Without this, such turns reached the
-/// provider with only their `model` rewritten — skipping model directives,
-/// endpoint body rules, and the Codex body contract that turn 1 received.
-///
-/// This value holds cloned scalars and JSON only: no candidate, no pool key
-/// lease, no `AppState`. It cannot influence selection.
+/// Everything needed to re-run provider-body normalization for the candidate a socket is
+/// already bound to. A continuation cannot re-enter the planner, since a different key would
+/// break the response chain. Cloned scalars and JSON only, so it cannot influence selection.
 #[derive(Debug, Clone)]
 pub(crate) struct ResponsesWebSocketBodyNormalization {
     provider_type: String,
@@ -368,16 +310,9 @@ impl ResponsesWebSocketBodyNormalization {
         self.reasoning_replay_policy
     }
 
-    /// Returns whether an enabled endpoint body rule that applies to this
-    /// request owns the final value of a non-lineage WebSocket framing field.
-    ///
-    /// Codex's HTTP-shaped normalization intentionally removes or rewrites a
-    /// few WebSocket-only fields. The framing layer may restore a value from
-    /// the raw client event only when an administrator rule did not handle
-    /// that path; otherwise the restore would silently undo the endpoint
-    /// policy after all request finalization had completed. Opaque lineage
-    /// (`previous_response_id`) is deliberately excluded by the framing layer:
-    /// its final value must remain the authenticated client value.
+    /// Returns whether an enabled endpoint body rule that applies to this request owns the
+    /// final value of a non-lineage WebSocket framing field. The framing layer restores a
+    /// value from the raw client event only when no administrator rule handled that path.
     pub(crate) fn body_rules_handle_websocket_field(
         &self,
         client_event: &serde_json::Value,
@@ -422,18 +357,10 @@ impl ResponsesWebSocketBodyNormalization {
     }
 
     #[cfg(test)]
-    /// Applies the same body transformations the planner applied on the turn
-    /// that bound this upstream.
-    ///
-    /// Mirrors the same-format branch of
-    /// `resolve_local_openai_responses_candidate_payload_parts`. The
-    /// cross-format, Kiro and Antigravity branches are unreachable
-    /// here: the WebSocket planner only returns candidates whose provider API
-    /// format is `openai:responses`.
-    ///
-    /// Returns `None` when normalization fails. The WebSocket caller rejects
-    /// that turn rather than sending an unnormalized event that bypasses body
-    /// rules or replays a Responses Lite static prefix.
+    /// Applies the same body transformations the planner applied on the turn that bound this
+    /// upstream, mirroring the same-format branch of
+    /// `resolve_local_openai_responses_candidate_payload_parts`; only `openai:responses`
+    /// candidates reach here. `None` means normalization failed, and the turn is rejected.
     pub(crate) fn normalize_response_create(
         &self,
         client_event: &serde_json::Value,

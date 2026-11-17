@@ -11,20 +11,10 @@ use crate::execution_runtime::attempt_lifecycle::{
     CLIENT_CANCELLED_STATUS_CODE, STREAM_TIMEOUT_STATUS_CODE,
 };
 
-/// 把「结算触发信号」+「已观察到的 provider 终态」+「已记录的投递结果」映射成
-/// 两个正交事实。
+/// 把结算触发信号、已观察到的 provider 终态和已记录的投递结果映射成两个正交事实。
 ///
-/// `ResponsesWebSocketTurnOutcome` 描述的是 relay loop 为什么现在结算这一
-/// attempt，它对 provider 的信息量并不总是完整的：
-///
-/// - `ProviderTerminal` / `Failure` 本身就在描述供应商这一轮的结果，是权威的。
-/// - `Cancelled` 只说明「我们为客户端或连接层面的原因停下了」，不携带任何
-///   provider 信息。已经观察到的 provider 终态是独立事实，不能被它覆盖——
-///   这正是评审第 5 条要求分开记录的那一处。
-///
-/// `recorded_delivery` 是 relay loop 明确记下的投递失败（写客户端 socket 失败）。
-/// 它与结算信号推出的投递结果取「只要有一侧失败就是失败」，并优先保留明确记录
-/// 的原因。
+/// `ProviderTerminal` 和 `Failure` 本身描述供应商这一轮的结果；`Cancelled` 只说明为客户端
+/// 或连接原因停下，不携带 provider 信息。投递结果按任一失败即失败合并，并优先保留记录的原因。
 pub(super) fn attempt_facts_for_outcome(
     observed_provider_terminal: Option<AttemptProviderOutcome>,
     recorded_delivery: AttemptClientDelivery,
@@ -73,8 +63,7 @@ pub(super) fn attempt_facts_for_outcome(
 
 /// 客户端投递失败时应该用哪个结算信号。
 ///
-/// provider 终态已经到达就用那条终态：它是权威的 provider 事实，绝不能被
-/// `client_disconnected()` 覆盖掉——那正是把已完成响应记成 void billing 的原因。
+/// provider 终态已经到达就用那条终态：它是权威事实，不能被 `client_disconnected()` 覆盖。
 /// 供应商还没给出终态时，客户端断开才是这一 attempt 的全部结论。
 pub(super) fn settle_signal_for_client_delivery_failure(
     terminal_outcome: Option<ResponsesWebSocketTurnOutcome>,
@@ -242,8 +231,7 @@ mod tests {
     }
 
     /// 结算信号的选择：provider 终态已到达就用它，否则才是 client 断开。
-    /// 这是修正的核心——旧实现无条件用 client_disconnected() 覆盖，
-    /// 于是已完成的响应被记成 void billing。
+    /// 无条件用 `client_disconnected()` 覆盖会把已完成的响应记成 void billing。
     #[test]
     fn a_reached_terminal_is_the_settle_signal_for_a_delivery_failure() {
         let terminal_outcome = ResponsesWebSocketTurnOutcome::ProviderTerminal {

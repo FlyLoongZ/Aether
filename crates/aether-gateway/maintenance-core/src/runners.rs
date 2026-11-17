@@ -1,5 +1,26 @@
+//! The body of each maintenance worker tick: run the crate's sweep, then record
+//! the outcome in the cleanup-run history and log it.
+//!
+//! This is the layer that used to sit in the binary only because it was reached
+//! through `super::`. Twelve of the thirteen runners take `&GatewayDataState`;
+//! the thirteenth passes its host straight into `perform_provider_checkin_once`,
+//! which is already generic.
+//!
+//! `start_manual_usage_cleanup_task` detaches the work with a plain
+//! `tokio::spawn` over an `Arc<GatewayDataState>`, so it travels with its own
+//! loop body rather than staying behind.
+
+use aether_contracts::ContractError;
 use aether_data_contracts::DataLayerError;
-use aether_gateway_maintenance_core::{
+use aether_gateway_data::GatewayDataState;
+use serde_json::json;
+use std::sync::Arc;
+use std::time::Instant;
+use tracing::{info, warn};
+
+use crate::host::MaintenanceHost;
+use crate::provider_checkin::perform_provider_checkin_once;
+use crate::{
     cleanup_audit_logs_once, cleanup_data_layer_error_category,
     cleanup_expired_gemini_file_mappings_once, cleanup_stale_pending_requests_once, now_unix_secs,
     perform_automatic_usage_cleanup_once, perform_db_maintenance_once,
@@ -9,17 +30,9 @@ use aether_gateway_maintenance_core::{
     record_completed_cleanup_run, record_failed_cleanup_run, summarize_database_pool,
     AdminCleanupRunRecord, ManualUsageCleanupMode, ManualUsageCleanupOptions,
 };
-use serde_json::json;
-use std::sync::Arc;
-use std::time::Instant;
-use tracing::{info, warn};
+use aether_admin_provider::host::ProviderHost;
 
-use crate::data::GatewayDataState;
-use crate::{AppState, GatewayError};
-
-use super::perform_provider_checkin_once;
-
-pub(super) async fn run_audit_cleanup_once(data: &GatewayDataState) -> Result<(), DataLayerError> {
+pub async fn run_audit_cleanup_once(data: &GatewayDataState) -> Result<(), DataLayerError> {
     let started_at_unix_secs = now_unix_secs();
     let started_at = Instant::now();
     let deleted = match cleanup_audit_logs_once(data).await {
@@ -59,7 +72,7 @@ pub(super) async fn run_audit_cleanup_once(data: &GatewayDataState) -> Result<()
     Ok(())
 }
 
-pub(super) async fn run_gemini_file_mapping_cleanup_once(
+pub async fn run_gemini_file_mapping_cleanup_once(
     data: &GatewayDataState,
 ) -> Result<(), DataLayerError> {
     let deleted = cleanup_expired_gemini_file_mappings_once(data).await?;
@@ -75,7 +88,7 @@ pub(super) async fn run_gemini_file_mapping_cleanup_once(
     Ok(())
 }
 
-pub(super) async fn run_db_maintenance_once(data: &GatewayDataState) -> Result<(), DataLayerError> {
+pub async fn run_db_maintenance_once(data: &GatewayDataState) -> Result<(), DataLayerError> {
     let summary = perform_db_maintenance_once(data).await?;
     if summary.attempted > 0 {
         info!(
@@ -91,7 +104,7 @@ pub(super) async fn run_db_maintenance_once(data: &GatewayDataState) -> Result<(
     Ok(())
 }
 
-pub(super) async fn run_wallet_daily_usage_aggregation_once(
+pub async fn run_wallet_daily_usage_aggregation_once(
     data: &GatewayDataState,
 ) -> Result<(), DataLayerError> {
     let summary = perform_wallet_daily_usage_aggregation_once(data).await?;
@@ -108,9 +121,7 @@ pub(super) async fn run_wallet_daily_usage_aggregation_once(
     Ok(())
 }
 
-pub(super) async fn run_stats_aggregation_once(
-    data: &GatewayDataState,
-) -> Result<bool, DataLayerError> {
+pub async fn run_stats_aggregation_once(data: &GatewayDataState) -> Result<bool, DataLayerError> {
     let Some(summary) = perform_stats_aggregation_once(data).await? else {
         return Ok(false);
     };
@@ -131,7 +142,7 @@ pub(super) async fn run_stats_aggregation_once(
     Ok(true)
 }
 
-pub(super) async fn run_usage_cleanup_once(data: &GatewayDataState) -> Result<(), DataLayerError> {
+pub async fn run_usage_cleanup_once(data: &GatewayDataState) -> Result<(), DataLayerError> {
     let started_at_unix_secs = now_unix_secs();
     let started_at = Instant::now();
     let summary = match perform_automatic_usage_cleanup_once(data).await {
@@ -198,12 +209,12 @@ pub(super) async fn run_usage_cleanup_once(data: &GatewayDataState) -> Result<()
     Ok(())
 }
 
-pub(crate) async fn start_manual_usage_cleanup_task(
+pub async fn start_manual_usage_cleanup_task(
     data: Arc<GatewayDataState>,
     options: ManualUsageCleanupOptions,
     actor_user_id: Option<String>,
 ) -> Result<AdminCleanupRunRecord, ManualUsageCleanupError> {
-    use aether_gateway_maintenance_core::{list_admin_cleanup_run_records, USAGE_CLEANUP_KIND};
+    use crate::{list_admin_cleanup_run_records, USAGE_CLEANUP_KIND};
 
     let existing = list_admin_cleanup_run_records(&data)
         .await
@@ -390,7 +401,7 @@ fn manual_usage_cleanup_progress_summary(
 }
 
 #[derive(Debug)]
-pub(crate) enum ManualUsageCleanupError {
+pub enum ManualUsageCleanupError {
     AlreadyRunning,
     DataLayer(DataLayerError),
 }
@@ -413,7 +424,7 @@ impl std::error::Error for ManualUsageCleanupError {
     }
 }
 
-pub(super) fn run_pool_monitor_once(data: &GatewayDataState) {
+pub fn run_pool_monitor_once(data: &GatewayDataState) {
     let Some(summary) = summarize_database_pool(data) else {
         return;
     };
@@ -432,9 +443,7 @@ pub(super) fn run_pool_monitor_once(data: &GatewayDataState) {
     );
 }
 
-pub(super) async fn run_pending_cleanup_once(
-    data: &GatewayDataState,
-) -> Result<(), DataLayerError> {
+pub async fn run_pending_cleanup_once(data: &GatewayDataState) -> Result<(), DataLayerError> {
     let cleanup_result = cleanup_stale_pending_requests_once(data).await;
     let referral_result = if data.has_referral_data_backend() {
         Some(data.reconcile_referral_rewards_once(None).await)
@@ -477,7 +486,7 @@ pub(super) async fn run_pending_cleanup_once(
     Ok(())
 }
 
-pub(super) async fn run_stats_hourly_aggregation_once(
+pub async fn run_stats_hourly_aggregation_once(
     data: &GatewayDataState,
 ) -> Result<bool, DataLayerError> {
     let legacy = perform_stats_hourly_aggregation_once(data).await;
@@ -515,7 +524,9 @@ pub(super) async fn run_stats_hourly_aggregation_once(
     Ok(true)
 }
 
-pub(super) async fn run_provider_checkin_once(state: &AppState) -> Result<(), GatewayError> {
+pub async fn run_provider_checkin_once<H: ProviderHost + MaintenanceHost + Sync + ?Sized>(
+    state: &H,
+) -> Result<(), ContractError> {
     let summary = perform_provider_checkin_once(state).await?;
     if summary.attempted > 0 {
         info!(
