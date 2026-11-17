@@ -710,6 +710,7 @@ import {
 } from '@lucide/vue'
 
 import StandaloneKeyFormDialog, { type StandaloneKeyFormData } from '@/features/api-keys/components/StandaloneKeyFormDialog.vue'
+import { buildStandaloneKeyQuotaFields } from '@/features/api-keys/utils/standaloneKeyQuota'
 import { parseApiError } from '@/utils/errorParser'
 import { formatTokens, formatRateLimitInheritable, isRateLimitInherited, isRateLimitUnlimited, formatDateTime } from '@/utils/format'
 import { log } from '@/utils/logger'
@@ -1152,14 +1153,17 @@ async function handleKeyFormSubmit(data: StandaloneKeyFormData) {
       success(t('ui.apiKeyUpdated70523c1'))
     } else {
       // 创建
-      const isUnlimited = Boolean(data.unlimited_balance)
-      if (!isUnlimited && (!data.initial_balance_usd || data.initial_balance_usd <= 0)) {
+      const quota = buildStandaloneKeyQuotaFields(
+        Boolean(data.unlimited_balance),
+        data.initial_balance_usd
+      )
+      if (!quota.ok) {
         error(t('ui.initialBalanceMustBeGreaterThanZero'))
         return
       }
       const createData: CreateStandaloneApiKeyRequest = {
         name: data.name || undefined,
-        initial_balance_usd: isUnlimited ? null : (data.initial_balance_usd as number),
+        ...quota.fields,
         rate_limit: data.rate_limit ?? null,  // undefined = 跟随系统默认，显式传 null
         concurrent_limit: data.concurrent_limit ?? null,
         expires_at: serializeExpiryDate(data.expires_at),
