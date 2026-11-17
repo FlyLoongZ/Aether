@@ -5,124 +5,127 @@
   >
     <slot name="scheduling" />
     <!-- 第一行：名称 + 状态 + 操作 -->
-    <div class="flex items-start justify-between gap-3">
-      <slot name="drag-handle" />
-      <div class="flex-1 min-w-0 space-y-0.5">
-        <div class="flex items-center gap-1.5">
-          <span class="font-medium text-foreground truncate">{{ provider.name }}</span>
-          <a
-            v-if="safeProviderWebsite"
-            :href="safeProviderWebsite"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="text-muted-foreground hover:text-primary transition-colors shrink-0"
-            :title="safeProviderWebsite"
-            @click.stop
-          >
-            <ExternalLink class="w-3.5 h-3.5" />
-          </a>
-          <Badge
-            :variant="provider.is_active ? 'success' : 'secondary'"
-            class="text-xs shrink-0"
-          >
-            {{ provider.is_active ? t('ui.enableGlobally') : t('ui.disableGlobally') }}
-          </Badge>
-        </div>
-        <!-- 内联编辑备注 (移动端) -->
-        <div
-          v-if="editingDescriptionId === provider.id"
-          data-desc-editor
-          class="flex items-center gap-1 max-w-[180px]"
+    <div class="space-y-1">
+      <div class="flex items-center gap-1.5 min-w-0">
+        <slot name="drag-handle" />
+        <span class="font-medium text-foreground truncate min-w-0">{{ provider.name }}</span>
+        <a
+          v-if="safeProviderWebsite"
+          :href="safeProviderWebsite"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="text-muted-foreground hover:text-primary transition-colors shrink-0"
+          :title="safeProviderWebsite"
           @click.stop
         >
-          <input
-            v-model="localDescriptionValue"
-            v-auto-focus
-            class="flex-1 min-w-0 text-xs px-1.5 py-0.5 rounded border border-border bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-primary/50"
-            :placeholder="t('ui.enterNotes')"
-            @keydown="handleDescriptionKeydown"
-          >
-          <button
-            class="shrink-0 p-0.5 rounded hover:bg-muted text-primary"
-            :title="t('ui.save')"
-            @click="handleSave"
-          >
-            <Check class="w-3.5 h-3.5" />
-          </button>
-          <button
-            class="shrink-0 p-0.5 rounded hover:bg-muted text-muted-foreground"
-            :title="t('common.cancel')"
-            @click="handleCancel"
-          >
-            <X class="w-3.5 h-3.5" />
-          </button>
-        </div>
-        <span
-          v-else-if="provider.description"
-          class="text-xs text-muted-foreground truncate block max-w-[120px] group/desc cursor-pointer hover:text-foreground/70 transition-colors"
-          :title="provider.description"
-          @click="handleStartEdit"
-        >{{ provider.description }} <Pencil class="w-3 h-3 inline-block opacity-0 group-hover/desc:opacity-50 transition-opacity" /></span>
-        <span
-          v-else
-          class="text-xs text-muted-foreground cursor-pointer hover:text-foreground/70 transition-colors"
-          @click="handleStartEdit"
-        >{{ t('ui.addNotes') }}</span>
+          <ExternalLink class="w-3.5 h-3.5" />
+        </a>
+        <Badge
+          :variant="provider.is_active ? 'success' : 'secondary'"
+          class="text-xs shrink-0"
+        >
+          {{ provider.is_active ? t('ui.enableGlobally') : t('ui.disableGlobally') }}
+        </Badge>
       </div>
-      <div
-        class="flex items-center gap-0.5 shrink-0"
-        @click.stop
-      >
-        <slot name="group-action" />
-        <Button
-          variant="ghost"
-          size="icon"
-          class="h-7 w-7"
-          :title="t('ui.viewDetails')"
-          @click="$emit('viewDetail', provider.id)"
+      <!-- 第二行：备注 + 操作 -->
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex-1 min-w-0">
+          <!-- 内联编辑备注 (移动端) -->
+          <div
+            v-if="editingDescriptionId === provider.id"
+            data-desc-editor
+            class="flex items-center gap-1 max-w-[180px]"
+            @click.stop
+          >
+            <input
+              v-model="localDescriptionValue"
+              v-auto-focus
+              class="flex-1 min-w-0 text-xs px-1.5 py-0.5 rounded border border-border bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-primary/50"
+              :placeholder="t('ui.enterNotes')"
+              @keydown="handleDescriptionKeydown"
+            >
+            <button
+              class="shrink-0 p-0.5 rounded hover:bg-muted text-primary"
+              :title="t('ui.save')"
+              @click="handleSave"
+            >
+              <Check class="w-3.5 h-3.5" />
+            </button>
+            <button
+              class="shrink-0 p-0.5 rounded hover:bg-muted text-muted-foreground"
+              :title="t('common.cancel')"
+              @click="handleCancel"
+            >
+              <X class="w-3.5 h-3.5" />
+            </button>
+          </div>
+          <span
+            v-else-if="provider.description"
+            class="text-xs text-muted-foreground truncate block group/desc cursor-pointer hover:text-foreground/70 transition-colors"
+            :title="provider.description"
+            @click="handleStartEdit"
+          >{{ provider.description }} <Pencil class="w-3 h-3 inline-block opacity-0 group-hover/desc:opacity-50 transition-opacity" /></span>
+          <span
+            v-else
+            class="text-xs text-muted-foreground cursor-pointer hover:text-foreground/70 transition-colors"
+            @click="handleStartEdit"
+          >{{ t('ui.addNotes') }}</span>
+        </div>
+        <div
+          class="flex items-center gap-0.5 shrink-0"
+          @click.stop
         >
-          <Eye class="h-3.5 w-3.5" />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          class="h-7 w-7"
-          :title="t('ui.editProvider')"
-          @click="$emit('editProvider', provider)"
-        >
-          <Edit class="h-3.5 w-3.5" />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          class="h-7 w-7"
-          :title="t('ui.opsConfiguration')"
-          @click="$emit('openOpsConfig', provider)"
-        >
-          <KeyRound class="h-3.5 w-3.5" />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          class="h-7 w-7"
-          :title="provider.is_active ? t('ui.disableProviderGlobally') : t('ui.enableProviderGlobally')"
-          :aria-label="provider.is_active ? t('ui.disableProviderGlobally') : t('ui.enableProviderGlobally')"
-          @click="$emit('toggleStatus', provider)"
-        >
-          <Power class="h-3.5 w-3.5" />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          class="h-7 w-7"
-          @click="$emit('deleteProvider', provider)"
-        >
-          <Trash2 class="h-3.5 w-3.5" />
-        </Button>
+          <slot name="group-action" />
+          <Button
+            variant="ghost"
+            size="icon"
+            class="h-7 w-7"
+            :title="t('ui.viewDetails')"
+            @click="$emit('viewDetail', provider.id)"
+          >
+            <Eye class="h-3.5 w-3.5" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            class="h-7 w-7"
+            :title="t('ui.editProvider')"
+            @click="$emit('editProvider', provider)"
+          >
+            <Edit class="h-3.5 w-3.5" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            class="h-7 w-7"
+            :title="t('ui.opsConfiguration')"
+            @click="$emit('openOpsConfig', provider)"
+          >
+            <KeyRound class="h-3.5 w-3.5" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            class="h-7 w-7"
+            :title="provider.is_active ? t('ui.disableProviderGlobally') : t('ui.enableProviderGlobally')"
+            :aria-label="provider.is_active ? t('ui.disableProviderGlobally') : t('ui.enableProviderGlobally')"
+            @click="$emit('toggleStatus', provider)"
+          >
+            <Power class="h-3.5 w-3.5" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            class="h-7 w-7"
+            @click="$emit('deleteProvider', provider)"
+          >
+            <Trash2 class="h-3.5 w-3.5" />
+          </Button>
+        </div>
       </div>
     </div>
 
-    <!-- 第二行：计费类型 + 余额/配额 + 资源统计 -->
+    <!-- 第三行：计费类型 + 余额/配额 + 资源统计 -->
     <div class="flex flex-wrap items-center gap-3 text-xs">
       <Badge
         variant="outline"
