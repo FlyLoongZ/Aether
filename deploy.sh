@@ -142,7 +142,6 @@ calc_code_hash() {
             .dockerignore \
             Cargo.toml \
             Cargo.lock \
-            rust-toolchain.toml \
             frontend/package.json \
             frontend/package-lock.json \
             frontend/index.html \
@@ -150,7 +149,6 @@ calc_code_hash() {
             frontend/tsconfig.json \
             frontend/tsconfig.app.json \
             frontend/tsconfig.node.json \
-            frontend/postcss.config.js \
             frontend/tailwind.config.js; do
             emit_file_for_hash "$file"
         done

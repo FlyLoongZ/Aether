@@ -30,7 +30,7 @@ const productionSteps = [
   {
     get title() { return t('ui.configureEnvironmentVariables') },
     note: '生成密钥并填入 .env',
-    code: 'cp .env.example .env\npython generate_keys.py',
+    code: 'cp .env.example .env\n./generate_keys.sh',
     icon: Key
   },
   {
