@@ -1,4 +1,4 @@
-use crate::observability::stats::{aggregate_usage_stats, parse_bounded_u32, round_to};
+use crate::observability::stats::{parse_bounded_u32, round_to};
 use aether_ai_formats::api::request_path_implies_stream_request;
 use aether_ai_formats::UPSTREAM_IS_STREAM_KEY;
 use aether_billing::{
@@ -220,28 +220,6 @@ pub fn admin_usage_matches_username(
         .unwrap_or_default()
         .to_ascii_lowercase()
         .contains(username.to_ascii_lowercase().as_str())
-}
-
-pub fn admin_usage_matches_eq(value: &str, query: Option<&str>) -> bool {
-    let Some(query) = query
-        .map(str::trim)
-        .filter(|candidate| !candidate.is_empty())
-    else {
-        return true;
-    };
-    value.eq_ignore_ascii_case(query)
-}
-
-pub fn admin_usage_matches_api_format(
-    item: &StoredRequestUsageAudit,
-    api_format: Option<&str>,
-) -> bool {
-    let Some(api_format) = api_format.map(str::trim).filter(|value| !value.is_empty()) else {
-        return true;
-    };
-    item.api_format
-        .as_deref()
-        .is_some_and(|value| value.eq_ignore_ascii_case(api_format))
 }
 
 pub fn admin_usage_is_failed(item: &StoredRequestUsageAudit) -> bool {
@@ -1959,52 +1937,6 @@ pub fn admin_usage_aggregation_by_api_format_json(
     json!(items)
 }
 
-pub fn admin_usage_heatmap_json(usage: &[StoredRequestUsageAudit]) -> Value {
-    let today = chrono::Utc::now().date_naive();
-    let start_date = today
-        .checked_sub_signed(chrono::Duration::days(364))
-        .unwrap_or(today);
-    let mut grouped: BTreeMap<chrono::NaiveDate, (u64, u64, f64, f64)> = BTreeMap::new();
-    for item in usage {
-        let date_key = item.created_at.date_naive();
-        if date_key < start_date || date_key > today {
-            continue;
-        }
-        let entry = grouped.entry(date_key).or_insert((0, 0, 0.0, 0.0));
-        entry.0 = entry.0.saturating_add(1);
-        entry.1 = entry.1.saturating_add(admin_usage_total_tokens(item));
-        entry.2 += item.total_cost_usd;
-        entry.3 += item.actual_total_cost_usd;
-    }
-
-    let mut max_requests = 0_u64;
-    let mut cursor = start_date;
-    let mut days = Vec::new();
-    while cursor <= today {
-        let (requests, total_tokens, total_cost, actual_total_cost) =
-            grouped.get(&cursor).copied().unwrap_or((0, 0, 0.0, 0.0));
-        max_requests = max_requests.max(requests);
-        days.push(json!({
-            "date": cursor.to_string(),
-            "requests": requests,
-            "total_tokens": total_tokens,
-            "total_cost": round_to(total_cost, 6),
-            "actual_total_cost": round_to(actual_total_cost, 6),
-        }));
-        cursor = cursor
-            .checked_add_signed(chrono::Duration::days(1))
-            .unwrap_or(today + chrono::Duration::days(1));
-    }
-
-    json!({
-        "start_date": start_date.to_string(),
-        "end_date": today.to_string(),
-        "total_days": days.len(),
-        "max_requests": max_requests,
-        "days": days,
-    })
-}
-
 pub fn admin_usage_is_success(item: &StoredRequestUsageAudit) -> bool {
     matches!(
         item.status.as_str(),
@@ -2019,50 +1951,6 @@ pub fn admin_usage_matches_optional_id(value: Option<&str>, expected: Option<&st
         return true;
     };
     value.is_some_and(|candidate| candidate == expected)
-}
-
-pub fn admin_usage_group_completed_by_user(
-    items: &[StoredRequestUsageAudit],
-) -> BTreeMap<String, Vec<StoredRequestUsageAudit>> {
-    let mut grouped = BTreeMap::new();
-    for item in items.iter().filter(|item| item.user_id.is_some()) {
-        grouped
-            .entry(item.user_id.clone().unwrap_or_default())
-            .or_insert_with(Vec::new)
-            .push(item.clone());
-    }
-    grouped
-}
-
-pub fn admin_usage_group_completed_by_api_key(
-    items: &[StoredRequestUsageAudit],
-    api_key_id: Option<&str>,
-) -> BTreeMap<String, Vec<StoredRequestUsageAudit>> {
-    let mut grouped = BTreeMap::new();
-    for item in items.iter().filter(|item| item.api_key_id.is_some()) {
-        if !admin_usage_matches_optional_id(item.api_key_id.as_deref(), api_key_id) {
-            continue;
-        }
-        grouped
-            .entry(item.api_key_id.clone().unwrap_or_default())
-            .or_insert_with(Vec::new)
-            .push(item.clone());
-    }
-    grouped
-}
-
-pub fn admin_usage_collect_request_intervals_minutes(
-    items: &[StoredRequestUsageAudit],
-) -> Vec<f64> {
-    let mut previous_created_at: Option<chrono::DateTime<chrono::Utc>> = None;
-    let mut intervals = Vec::new();
-    for item in items {
-        if let Some(previous) = previous_created_at {
-            intervals.push((item.created_at - previous).num_seconds() as f64 / 60.0);
-        }
-        previous_created_at = Some(item.created_at);
-    }
-    intervals
 }
 
 pub fn admin_usage_percentile_cont(values: &[f64], percentile: f64) -> Option<f64> {
@@ -2282,32 +2170,6 @@ pub fn admin_usage_build_curl_command(
     parts.join(" \\\n  ")
 }
 
-fn summarize_admin_usage_stats(usage: &[StoredRequestUsageAudit]) -> StoredUsageAuditSummary {
-    let aggregate = aggregate_usage_stats(usage);
-    StoredUsageAuditSummary {
-        total_requests: aggregate.total_requests,
-        input_tokens: usage.iter().map(|item| item.input_tokens).sum(),
-        output_tokens: usage.iter().map(|item| item.output_tokens).sum(),
-        recorded_total_tokens: aggregate.total_tokens,
-        cache_creation_tokens: usage.iter().map(admin_usage_cache_creation_tokens).sum(),
-        cache_creation_ephemeral_5m_tokens: usage
-            .iter()
-            .map(|item| item.cache_creation_ephemeral_5m_input_tokens)
-            .sum(),
-        cache_creation_ephemeral_1h_tokens: usage
-            .iter()
-            .map(|item| item.cache_creation_ephemeral_1h_input_tokens)
-            .sum(),
-        cache_read_tokens: usage.iter().map(|item| item.cache_read_input_tokens).sum(),
-        total_cost_usd: aggregate.total_cost,
-        actual_total_cost_usd: aggregate.actual_total_cost,
-        cache_creation_cost_usd: usage.iter().map(|item| item.cache_creation_cost_usd).sum(),
-        cache_read_cost_usd: usage.iter().map(|item| item.cache_read_cost_usd).sum(),
-        total_response_time_ms: aggregate.total_response_time_ms,
-        error_requests: aggregate.error_requests,
-    }
-}
-
 pub fn build_admin_usage_summary_stats_response_from_summary(
     summary: &StoredUsageAuditSummary,
 ) -> Response<Body> {
@@ -2351,12 +2213,6 @@ pub fn build_admin_usage_summary_stats_response_from_summary(
         }
     }))
     .into_response()
-}
-
-pub fn build_admin_usage_summary_stats_response(
-    usage: &[StoredRequestUsageAudit],
-) -> Response<Body> {
-    build_admin_usage_summary_stats_response_from_summary(&summarize_admin_usage_stats(usage))
 }
 
 pub fn build_admin_usage_active_requests_response(

@@ -274,17 +274,6 @@ pub fn build_admin_monitoring_trace_provider_stats_payload_response(
     .into_response()
 }
 
-pub fn build_admin_monitoring_trace_request_payload_response(
-    trace: &DecisionTrace,
-    usage: Option<&StoredRequestUsageAudit>,
-) -> Response<Body> {
-    build_admin_monitoring_trace_request_payload_response_with_key_accounts(
-        trace,
-        usage,
-        &BTreeMap::new(),
-    )
-}
-
 pub fn build_admin_monitoring_trace_request_payload_response_with_key_accounts(
     trace: &DecisionTrace,
     usage: Option<&StoredRequestUsageAudit>,
@@ -322,17 +311,6 @@ pub fn build_admin_monitoring_trace_request_payload_response_with_key_accounts(
         "candidates": candidates,
     }))
     .into_response()
-}
-
-pub fn build_admin_monitoring_trace_request_candidate_payload(
-    item: &DecisionTraceCandidate,
-    usage: Option<&StoredRequestUsageAudit>,
-) -> Value {
-    build_admin_monitoring_trace_request_candidate_payload_with_key_accounts(
-        item,
-        usage,
-        &BTreeMap::new(),
-    )
 }
 
 pub fn build_admin_monitoring_trace_request_candidate_payload_with_key_accounts(

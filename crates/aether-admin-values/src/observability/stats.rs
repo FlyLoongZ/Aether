@@ -881,22 +881,6 @@ pub fn build_admin_stats_user_group_leaderboard_response(
     .into_response()
 }
 
-pub fn build_admin_stats_comparison_response(
-    current_usage: &[StoredRequestUsageAudit],
-    comparison_usage: &[StoredRequestUsageAudit],
-    current_range: &AdminStatsTimeRange,
-    comparison_range: &AdminStatsTimeRange,
-) -> Response<Body> {
-    let current = aggregate_usage_stats(current_usage);
-    let comparison = aggregate_usage_stats(comparison_usage);
-    build_admin_stats_comparison_response_from_aggregates(
-        &current,
-        &comparison,
-        current_range,
-        comparison_range,
-    )
-}
-
 pub fn build_admin_stats_comparison_response_from_aggregates(
     current: &AdminStatsAggregate,
     comparison: &AdminStatsAggregate,
@@ -932,73 +916,6 @@ pub fn build_admin_stats_comparison_response_from_aggregates(
         "current_end": current_range.end_date.to_string(),
         "comparison_start": comparison_range.start_date.to_string(),
         "comparison_end": comparison_range.end_date.to_string(),
-    }))
-    .into_response()
-}
-
-pub fn build_admin_stats_error_distribution_response(
-    time_range: &AdminStatsTimeRange,
-    usage: &[StoredRequestUsageAudit],
-) -> Response<Body> {
-    let mut distribution: std::collections::BTreeMap<String, u64> =
-        std::collections::BTreeMap::new();
-    let mut trend: std::collections::BTreeMap<String, std::collections::BTreeMap<String, u64>> =
-        std::collections::BTreeMap::new();
-
-    for item in usage {
-        let Some(category) = item
-            .error_category
-            .as_ref()
-            .filter(|value| !value.trim().is_empty())
-        else {
-            continue;
-        };
-        let Some(local_day) = time_range.local_date_string(item.created_at) else {
-            continue;
-        };
-        *distribution.entry(category.clone()).or_default() += 1;
-        *trend
-            .entry(local_day)
-            .or_default()
-            .entry(category.clone())
-            .or_default() += 1;
-    }
-
-    let mut distribution_items: Vec<_> = distribution
-        .into_iter()
-        .map(|(category, count)| json!({ "category": category, "count": count }))
-        .collect();
-    distribution_items.sort_by(|left, right| {
-        let left_count = left
-            .get("count")
-            .and_then(serde_json::Value::as_u64)
-            .unwrap_or(0);
-        let right_count = right
-            .get("count")
-            .and_then(serde_json::Value::as_u64)
-            .unwrap_or(0);
-        right_count.cmp(&left_count).then_with(|| {
-            left.get("category")
-                .and_then(serde_json::Value::as_str)
-                .cmp(&right.get("category").and_then(serde_json::Value::as_str))
-        })
-    });
-
-    let trend_items: Vec<_> = trend
-        .into_iter()
-        .map(|(date, categories)| {
-            let total: u64 = categories.values().copied().sum();
-            json!({
-                "date": date,
-                "total": total,
-                "categories": categories,
-            })
-        })
-        .collect();
-
-    Json(json!({
-        "distribution": distribution_items,
-        "trend": trend_items,
     }))
     .into_response()
 }
@@ -1057,52 +974,6 @@ pub fn build_admin_stats_error_distribution_response_from_summaries(
         "trend": trend_items,
     }))
     .into_response()
-}
-
-pub fn build_admin_stats_performance_percentiles_response(
-    time_range: &AdminStatsTimeRange,
-    usage: &[StoredRequestUsageAudit],
-) -> Response<Body> {
-    let mut by_day: std::collections::BTreeMap<String, (Vec<u64>, Vec<u64>)> = time_range
-        .local_date_strings()
-        .into_iter()
-        .map(|date| (date, (Vec::new(), Vec::new())))
-        .collect();
-
-    for item in usage {
-        if item.status != "completed" {
-            continue;
-        }
-        let Some(local_day) = time_range.local_date_string(item.created_at) else {
-            continue;
-        };
-        let Some((response_times, first_byte_times)) = by_day.get_mut(&local_day) else {
-            continue;
-        };
-        if let Some(response_time_ms) = item.response_time_ms {
-            response_times.push(response_time_ms);
-        }
-        if let Some(first_byte_time_ms) = item.first_byte_time_ms {
-            first_byte_times.push(first_byte_time_ms);
-        }
-    }
-
-    let payload: Vec<_> = by_day
-        .into_iter()
-        .map(|(date, (mut response_times, mut first_byte_times))| {
-            json!({
-                "date": date,
-                "p50_response_time_ms": percentile_cont(&mut response_times, 0.5),
-                "p90_response_time_ms": percentile_cont(&mut response_times, 0.9),
-                "p99_response_time_ms": percentile_cont(&mut response_times, 0.99),
-                "p50_first_byte_time_ms": percentile_cont(&mut first_byte_times, 0.5),
-                "p90_first_byte_time_ms": percentile_cont(&mut first_byte_times, 0.9),
-                "p99_first_byte_time_ms": percentile_cont(&mut first_byte_times, 0.99),
-            })
-        })
-        .collect();
-
-    Json(serde_json::Value::Array(payload)).into_response()
 }
 
 pub fn build_admin_stats_performance_percentiles_response_from_summaries(
@@ -1202,19 +1073,6 @@ pub fn build_admin_stats_provider_performance_response(
         "timeline": timeline,
         "usage_counter": usage_counter,
     }))
-    .into_response()
-}
-
-pub fn build_admin_stats_time_series_response(
-    time_range: &AdminStatsTimeRange,
-    granularity: AdminStatsGranularity,
-    usage: &[StoredRequestUsageAudit],
-) -> Response<Body> {
-    Json(serde_json::Value::Array(build_time_series_payload(
-        time_range,
-        granularity,
-        usage,
-    )))
     .into_response()
 }
 
@@ -1383,53 +1241,6 @@ pub fn build_admin_stats_time_series_response_from_summaries(
     .into_response()
 }
 
-pub fn build_admin_stats_cost_forecast_response(
-    time_range: &AdminStatsTimeRange,
-    forecast_days: u32,
-    usage: &[StoredRequestUsageAudit],
-) -> Response<Body> {
-    let daily = build_daily_time_series_buckets(time_range, usage);
-    let history: Vec<AdminStatsForecastPoint> = daily
-        .into_iter()
-        .map(|(date, bucket)| AdminStatsForecastPoint {
-            date,
-            total_cost: bucket.total_cost,
-        })
-        .collect();
-    let values: Vec<f64> = history.iter().map(|item| item.total_cost).collect();
-    let (slope, intercept) = linear_regression(&values);
-    let last_date = history
-        .last()
-        .map(|item| item.date)
-        .unwrap_or(time_range.end_date);
-    let forecast: Vec<_> = (0..forecast_days)
-        .map(|index| {
-            let idx = values.len() + index as usize;
-            let predicted = (slope * idx as f64 + intercept).max(0.0);
-            json!({
-                "date": last_date
-                    .checked_add_signed(chrono::Duration::days(i64::from(index + 1)))
-                    .unwrap_or(last_date)
-                    .to_string(),
-                "total_cost": round_to(predicted, 4),
-            })
-        })
-        .collect();
-
-    Json(json!({
-        "history": history.into_iter().map(|item| json!({
-            "date": item.date.to_string(),
-            "total_cost": round_to(item.total_cost, 6),
-        })).collect::<Vec<_>>(),
-        "forecast": forecast,
-        "slope": round_to(slope, 6),
-        "intercept": round_to(intercept, 6),
-        "start_date": time_range.start_date.to_string(),
-        "end_date": time_range.end_date.to_string(),
-    }))
-    .into_response()
-}
-
 pub fn build_admin_stats_cost_forecast_response_from_summaries(
     time_range: &AdminStatsTimeRange,
     forecast_days: u32,
@@ -1473,35 +1284,6 @@ pub fn build_admin_stats_cost_forecast_response_from_summaries(
         "intercept": round_to(intercept, 6),
         "start_date": time_range.start_date.to_string(),
         "end_date": time_range.end_date.to_string(),
-    }))
-    .into_response()
-}
-
-pub fn build_admin_stats_cost_savings_response(
-    usage: &[StoredRequestUsageAudit],
-) -> Response<Body> {
-    let cache_read_tokens: u64 = usage.iter().map(|item| item.cache_read_input_tokens).sum();
-    let cache_read_cost: f64 = usage.iter().map(|item| item.cache_read_cost_usd).sum();
-    let cache_creation_cost: f64 = usage.iter().map(|item| item.cache_creation_cost_usd).sum();
-    let mut estimated_full_cost: f64 = usage
-        .iter()
-        .map(|item| {
-            item.settlement_input_price_per_1m().unwrap_or(0.0)
-                * item.cache_read_input_tokens as f64
-                / 1_000_000.0
-        })
-        .sum();
-    if estimated_full_cost <= 0.0 && cache_read_cost > 0.0 {
-        estimated_full_cost = cache_read_cost * 10.0;
-    }
-    let cache_savings = estimated_full_cost - cache_read_cost;
-
-    Json(json!({
-        "cache_read_tokens": cache_read_tokens,
-        "cache_read_cost": round_to(cache_read_cost, 6),
-        "cache_creation_cost": round_to(cache_creation_cost, 6),
-        "estimated_full_cost": round_to(estimated_full_cost, 6),
-        "cache_savings": round_to(cache_savings, 6),
     }))
     .into_response()
 }
@@ -1726,39 +1508,6 @@ pub fn linear_regression(values: &[f64]) -> (f64, f64) {
     let slope = (n * sum_xy - sum_x * sum_y) / denom;
     let intercept = (sum_y - slope * sum_x) / n;
     (slope, intercept)
-}
-
-pub fn build_model_leaderboard_items(
-    items: &[StoredRequestUsageAudit],
-) -> Vec<AdminStatsLeaderboardItem> {
-    let mut grouped: std::collections::BTreeMap<String, AdminStatsLeaderboardItem> =
-        std::collections::BTreeMap::new();
-    for item in items {
-        if matches!(item.status.as_str(), "pending" | "streaming")
-            || matches!(item.provider_name.as_str(), "unknown" | "pending")
-        {
-            continue;
-        }
-        let entry =
-            grouped
-                .entry(item.model.clone())
-                .or_insert_with(|| AdminStatsLeaderboardItem {
-                    id: item.model.clone(),
-                    name: item.model.clone(),
-                    requests: 0,
-                    tokens: 0,
-                    cost: 0.0,
-                });
-        entry.requests = entry.requests.saturating_add(1);
-        entry.tokens = entry.tokens.saturating_add(
-            item.input_tokens
-                .saturating_add(item.output_tokens)
-                .saturating_add(item.cache_creation_input_tokens)
-                .saturating_add(item.cache_read_input_tokens),
-        );
-        entry.cost += item.total_cost_usd;
-    }
-    grouped.into_values().collect()
 }
 
 pub fn build_model_leaderboard_items_from_summaries(
