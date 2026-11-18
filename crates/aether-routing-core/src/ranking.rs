@@ -2,8 +2,6 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-pub const ROUTING_PRIORITY_UNSPECIFIED: i32 = i32::MAX;
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum CandidateKind {
@@ -92,27 +90,6 @@ impl RankingOverlay {
             .get(provider_id)
             .copied()
             .unwrap_or(fallback)
-    }
-
-    pub fn provider_priority_or_unspecified(&self, provider_id: &str) -> i32 {
-        self.provider_priority_overrides
-            .get(provider_id)
-            .copied()
-            .unwrap_or(ROUTING_PRIORITY_UNSPECIFIED)
-    }
-
-    pub fn key_priority_or_unspecified(&self, key_id: &str) -> i32 {
-        self.key_priority_overrides
-            .get(key_id)
-            .copied()
-            .unwrap_or(ROUTING_PRIORITY_UNSPECIFIED)
-    }
-
-    pub fn pool_priority_or_unspecified(&self, provider_id: &str) -> i32 {
-        self.pool_priority_overrides
-            .get(provider_id)
-            .copied()
-            .unwrap_or(ROUTING_PRIORITY_UNSPECIFIED)
     }
 
     pub fn provider_allowed(&self, provider_id: &str) -> bool {

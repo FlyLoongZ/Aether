@@ -559,8 +559,6 @@ fn admission_error_status(error: &GatewayError) -> StatusCode {
 
 fn gateway_error_kind(error: &GatewayError) -> &'static str {
     match error {
-        GatewayError::UpstreamUnavailable { .. } => "upstream_unavailable",
-        GatewayError::ControlUnavailable { .. } => "control_unavailable",
         GatewayError::LocalExecutionPlanningTimeout { .. } => "planning_timeout",
         GatewayError::AdmissionTimeout { .. } => "admission_timeout",
         GatewayError::PlanUsageLimited(_) => "plan_usage_limited",

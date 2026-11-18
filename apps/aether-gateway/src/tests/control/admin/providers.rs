@@ -26,7 +26,7 @@ use super::super::{
 };
 use crate::audit::AdminAuditEvent;
 use crate::control::resolve_public_request_context;
-use crate::handlers::admin::provider::crud::routes::maybe_build_local_admin_providers_response;
+use aether_admin_provider::crud::routes::maybe_build_local_admin_providers_response;
 use crate::handlers::admin::{AdminAppState, AdminRequestContext};
 use aether_gateway_data::GatewayDataState;
 

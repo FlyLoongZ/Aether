@@ -11,7 +11,6 @@
 //! the `AdminAppState` alias would be `E0116`. A caller holding an `AdminAppState<'_>`
 //! reaches them through the handle's `Deref<Target = AppState>`.
 
-mod capabilities;
 mod models;
 mod observability;
 mod provider;

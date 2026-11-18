@@ -1494,18 +1494,16 @@ async fn stream_candidate_watchdog_does_not_relabel_execution_error_as_timeout()
         Some(&report_context),
         true,
         || async {
-            Err(GatewayError::UpstreamUnavailable {
-                trace_id: "trace_execution_error".to_string(),
-                message: "upstream connect failed".to_string(),
-            })
+            Err(GatewayError::Internal(
+                "upstream connect failed".to_string(),
+            ))
         },
     )
     .await;
 
     assert!(matches!(
         result,
-        Err(GatewayError::UpstreamUnavailable { message, .. })
-            if message == "upstream connect failed"
+        Err(GatewayError::Internal(message)) if message == "upstream connect failed"
     ));
     assert!(writer.records.lock().await.is_empty());
 }

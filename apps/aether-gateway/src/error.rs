@@ -54,16 +54,6 @@ pub(crate) use aether_contracts::error_redaction::{redact_error_detail, redact_e
 
 #[derive(Debug, Clone)]
 pub(crate) enum GatewayError {
-    #[allow(dead_code)]
-    UpstreamUnavailable {
-        trace_id: String,
-        message: String,
-    },
-    #[allow(dead_code)]
-    ControlUnavailable {
-        trace_id: String,
-        message: String,
-    },
     LocalExecutionPlanningTimeout {
         trace_id: String,
         phase: &'static str,
@@ -154,9 +144,7 @@ impl GatewayError {
     /// Human-readable message. Allocates: every variant owns its text.
     pub(crate) fn message(&self) -> String {
         match self {
-            Self::UpstreamUnavailable { message, .. }
-            | Self::ControlUnavailable { message, .. }
-            | Self::Client { message, .. }
+            Self::Client { message, .. }
             | Self::Internal(message) => message.clone(),
             Self::PlanUsageLimited(rejection) => format!(
                 "subscription plan {} limit {} reached for {} window; retry after {} seconds",
@@ -202,44 +190,6 @@ impl std::error::Error for GatewayError {}
 impl IntoResponse for GatewayError {
     fn into_response(self) -> Response<Body> {
         match self {
-            Self::UpstreamUnavailable { trace_id, message } => {
-                let error_fingerprint = gateway_error_fingerprint(&message);
-                warn!(
-                    trace_id = %trace_id,
-                    error_fingerprint,
-                    error_length = message.len(),
-                    "gateway proxy unavailable"
-                );
-                let body = Json(json!({
-                    "error": {
-                        "message": "gateway proxy unavailable",
-                        "trace_id": trace_id,
-                    }
-                }));
-                let mut response = (StatusCode::BAD_GATEWAY, body).into_response();
-                let _ =
-                    insert_header_if_missing(response.headers_mut(), TRACE_ID_HEADER, &trace_id);
-                response
-            }
-            Self::ControlUnavailable { trace_id, message } => {
-                let error_fingerprint = gateway_error_fingerprint(&message);
-                warn!(
-                    trace_id = %trace_id,
-                    error_fingerprint,
-                    error_length = message.len(),
-                    "gateway control unavailable"
-                );
-                let body = Json(json!({
-                    "error": {
-                        "message": "gateway control unavailable",
-                        "trace_id": trace_id,
-                    }
-                }));
-                let mut response = (StatusCode::BAD_GATEWAY, body).into_response();
-                let _ =
-                    insert_header_if_missing(response.headers_mut(), TRACE_ID_HEADER, &trace_id);
-                response
-            }
             Self::LocalExecutionPlanningTimeout {
                 trace_id,
                 phase,

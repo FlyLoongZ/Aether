@@ -614,9 +614,6 @@ async fn handle_live_http(
 
 fn gateway_error_status(error: &GatewayError) -> StatusCode {
     match error {
-        GatewayError::UpstreamUnavailable { .. } | GatewayError::ControlUnavailable { .. } => {
-            StatusCode::BAD_GATEWAY
-        }
         GatewayError::LocalExecutionPlanningTimeout { .. } => StatusCode::GATEWAY_TIMEOUT,
         GatewayError::AdmissionTimeout { .. } => StatusCode::TOO_MANY_REQUESTS,
         GatewayError::PlanUsageLimited(_) => StatusCode::TOO_MANY_REQUESTS,

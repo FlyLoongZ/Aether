@@ -187,12 +187,6 @@ struct SyncAttemptTerminalGuard {
 /// those values belong in the internal logging path only.
 fn persisted_sync_abort_message(error: &GatewayError) -> &'static str {
     match error {
-        GatewayError::UpstreamUnavailable { .. } => {
-            "local sync attempt aborted before terminal finalization: upstream unavailable"
-        }
-        GatewayError::ControlUnavailable { .. } => {
-            "local sync attempt aborted before terminal finalization: control unavailable"
-        }
         GatewayError::LocalExecutionPlanningTimeout { .. } => {
             "local sync attempt aborted before terminal finalization: planning timeout"
         }

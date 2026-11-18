@@ -474,7 +474,7 @@ impl<'a> PoolKeyCursor<'a> {
             .map(|config| config.score_fallback_scan_limit)
             .unwrap_or(u64::from(aether_dispatch_core::DEFAULT_POOL_MAX_SCAN))
             .clamp(1, u64::from(u32::MAX)) as u32;
-        let window_config = crate::dispatch::pool::default_pool_window_config().normalized();
+        let window_config = aether_dispatch_core::PoolWindowConfig::default().normalized();
         let max_scanned_keys = configured_max_scanned_keys.min(window_config.max_scan);
         let absolute_max_scanned_keys = configured_max_scanned_keys.max(max_scanned_keys);
         Self {

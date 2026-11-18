@@ -14,7 +14,6 @@ mod decision;
 mod decision_input;
 mod materialization_policy;
 mod passthrough;
-mod pool_scheduler;
 mod redaction;
 mod runtime_miss;
 mod specialized;

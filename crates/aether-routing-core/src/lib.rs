@@ -42,7 +42,7 @@ pub use policy::{
 };
 pub use ranking::{
     rank_vector_for_candidate, CandidateKind, RankingOverlay, RoutingCandidateFacts,
-    RoutingCandidateRankVector, ROUTING_PRIORITY_UNSPECIFIED,
+    RoutingCandidateRankVector,
 };
 pub use resolve::{
     resolve_routing_group_policy, resolve_static_default_routing_policy, RoutingGroupPolicyInput,

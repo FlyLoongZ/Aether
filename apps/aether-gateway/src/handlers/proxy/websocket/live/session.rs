@@ -101,10 +101,6 @@ impl LiveRelayAdmissionError {
             Self::Gateway(GatewayError::LocalExecutionPlanningTimeout { .. }) => {
                 StatusCode::GATEWAY_TIMEOUT
             }
-            Self::Gateway(GatewayError::UpstreamUnavailable { .. })
-            | Self::Gateway(GatewayError::ControlUnavailable { .. }) => {
-                StatusCode::SERVICE_UNAVAILABLE
-            }
             Self::Gateway(GatewayError::Internal(_)) => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
@@ -143,8 +139,6 @@ impl LiveRelayAdmissionError {
             Self::Gateway(GatewayError::LocalExecutionPlanningTimeout { .. }) => {
                 "admission_planning_timeout"
             }
-            Self::Gateway(GatewayError::UpstreamUnavailable { .. }) => "upstream_unavailable",
-            Self::Gateway(GatewayError::ControlUnavailable { .. }) => "control_unavailable",
             Self::Gateway(GatewayError::Internal(_)) => "admission_failed",
         }
     }
@@ -1239,8 +1233,6 @@ fn log_live_candidate_unavailable(
 
 fn gateway_error_kind(error: &GatewayError) -> &'static str {
     match error {
-        GatewayError::UpstreamUnavailable { .. } => "upstream_unavailable",
-        GatewayError::ControlUnavailable { .. } => "control_unavailable",
         GatewayError::LocalExecutionPlanningTimeout { .. } => "planning_timeout",
         GatewayError::AdmissionTimeout { .. } => "admission_timeout",
         GatewayError::PlanUsageLimited(_) => "plan_usage_limited",
@@ -1253,9 +1245,6 @@ fn gateway_error_kind(error: &GatewayError) -> &'static str {
 
 fn gateway_error_status(error: &GatewayError) -> StatusCode {
     match error {
-        GatewayError::UpstreamUnavailable { .. } | GatewayError::ControlUnavailable { .. } => {
-            StatusCode::SERVICE_UNAVAILABLE
-        }
         GatewayError::LocalExecutionPlanningTimeout { .. } => StatusCode::GATEWAY_TIMEOUT,
         GatewayError::AdmissionTimeout { .. } => StatusCode::TOO_MANY_REQUESTS,
         GatewayError::PlanUsageLimited(_) => StatusCode::TOO_MANY_REQUESTS,

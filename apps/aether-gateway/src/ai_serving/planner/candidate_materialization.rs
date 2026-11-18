@@ -35,7 +35,7 @@ use crate::ai_serving::planner::candidate_source::{
     LocalCandidatePreselectionKeyMode, LocalCandidatePreselectionPageCursor,
 };
 use crate::ai_serving::planner::materialization_policy::LocalCandidatePersistencePolicy;
-use crate::ai_serving::planner::pool_scheduler::PoolKeyCursor;
+use crate::dispatch::pool_scheduler::PoolKeyCursor;
 use crate::ai_serving::planner::runtime_miss::record_local_runtime_candidate_skip_reason;
 use crate::ai_serving::planner::CandidateFailureDiagnostic;
 use crate::ai_serving::{GatewayAuthApiKeySnapshot, PlannerAppState};
