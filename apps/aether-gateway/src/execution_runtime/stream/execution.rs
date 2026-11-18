@@ -1433,8 +1433,6 @@ struct PrefetchedStreamFailure {
 struct AnalyzedPrefetchedStreamFailure {
     status_code: u16,
     response_text: String,
-    #[allow(dead_code)]
-    analysis: LocalFailoverAnalysis,
     disposition: FailureDisposition,
 }
 
@@ -1461,7 +1459,6 @@ async fn analyze_prefetched_stream_failure(
     AnalyzedPrefetchedStreamFailure {
         status_code: failure.status_code,
         response_text: failure.response_text,
-        analysis,
         disposition,
     }
 }

@@ -20,12 +20,6 @@ pub(crate) fn gateway_error_analytics_context(
         crate::GatewayError::PlanUsageLimited(_) => {
             with_analytics_failure(context, "client", "admission", "quota_exceeded")
         }
-        crate::GatewayError::UpstreamUnavailable { .. } => {
-            with_analytics_failure(context, "upstream", "connect", "upstream_unavailable")
-        }
-        crate::GatewayError::ControlUnavailable { .. } => {
-            with_analytics_failure(context, "gateway", "routing", "control_unavailable")
-        }
         crate::GatewayError::Internal(_) => {
             with_analytics_failure(context, "gateway", "finalize", "internal_error")
         }

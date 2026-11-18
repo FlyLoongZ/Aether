@@ -11344,20 +11344,6 @@ fn merge_latest_optional_timestamp_with_value(
     }
 }
 
-#[allow(dead_code)]
-fn optional_i64_to_unix_secs(
-    field_name: &str,
-    value: Option<i64>,
-) -> Result<Option<u64>, DataLayerError> {
-    value
-        .map(|value| {
-            u64::try_from(value).map_err(|_| {
-                DataLayerError::UnexpectedValue(format!("{field_name} is negative: {value}"))
-            })
-        })
-        .transpose()
-}
-
 async fn enqueue_api_key_usage_delta_in_tx(
     tx: &mut sqlx::Transaction<'_, Postgres>,
     request_id: &str,

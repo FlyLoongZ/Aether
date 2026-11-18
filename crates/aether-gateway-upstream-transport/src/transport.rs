@@ -312,9 +312,6 @@ pub fn format_wreq_upstream_request_error(err: &wreq::Error) -> String {
 
 #[derive(Error)]
 pub enum ExecutionRuntimeTransportError {
-    #[allow(dead_code)]
-    #[error("request body must contain json_body or body_bytes_b64")]
-    RequestBodyRequired,
     #[error("request body must not contain both json_body and body_bytes_b64")]
     RequestBodyAmbiguous,
     #[error("request body base64 is invalid: {0}")]
@@ -375,7 +372,6 @@ pub enum ExecutionRuntimeTransportError {
 impl std::fmt::Debug for ExecutionRuntimeTransportError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::RequestBodyRequired => formatter.write_str("RequestBodyRequired"),
             Self::RequestBodyAmbiguous => formatter.write_str("RequestBodyAmbiguous"),
             Self::BodyDecode(error) => formatter
                 .debug_tuple("BodyDecode")

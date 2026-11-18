@@ -13,10 +13,7 @@
 
 pub(crate) mod oauth;
 pub(crate) mod ops;
-pub(crate) mod pool;
 pub(crate) mod shared;
-
-pub(crate) mod crud;
 // One `impl ProviderHost for AppState` block here; further blocks live in the
 // submodules.
 pub(crate) mod delete_task;

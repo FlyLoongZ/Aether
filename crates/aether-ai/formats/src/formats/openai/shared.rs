@@ -70,9 +70,6 @@ impl OpenAiPromptCacheRetention {
     }
 }
 
-#[deprecated(note = "use OpenAiChatReasoningEffort or OpenAiResponsesReasoningEffort")]
-pub type OpenAiReasoningEffort = OpenAiChatReasoningEffort;
-
 pub fn parse_openai_stop_sequences(stop: Option<&Value>) -> Option<Vec<Value>> {
     match stop {
         Some(Value::String(value)) if !value.trim().is_empty() => {

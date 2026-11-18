@@ -35,12 +35,12 @@ use crate::ai_serving::planner::candidate_source::{
     LocalCandidatePreselectionKeyMode, LocalCandidatePreselectionPageCursor,
 };
 use crate::ai_serving::planner::materialization_policy::LocalCandidatePersistencePolicy;
-use crate::ai_serving::planner::pool_scheduler::PoolKeyCursor;
 use crate::ai_serving::planner::runtime_miss::record_local_runtime_candidate_skip_reason;
 use crate::ai_serving::planner::CandidateFailureDiagnostic;
 use crate::ai_serving::{GatewayAuthApiKeySnapshot, PlannerAppState};
 use crate::candidate_selection::is_auth_api_key_concurrency_limit_skip_reason;
 use crate::clock::current_unix_ms;
+use crate::dispatch::pool_scheduler::PoolKeyCursor;
 use crate::dispatch::refs::dispatch_ref_for_local_candidate;
 use crate::handlers::shared::provider_pool::admin_provider_pool_config_from_config_value;
 use crate::orchestration::{ExecutionAttemptIdentity, POOL_KEY_RETRY_INDEX_STRIDE};
