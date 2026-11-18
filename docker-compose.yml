@@ -81,7 +81,6 @@ services:
       TZ: Asia/Shanghai
       AETHER_BASE_DIR: /opt/aether
       AETHER_UPDATE_STRATEGY: docker
-      AETHER_DOCKER_UPDATE_COMMAND: ${AETHER_DOCKER_UPDATE_COMMAND:-./update.sh}
       AETHER_LOG_DESTINATION: stdout
       AETHER_LOG_FORMAT: ${AETHER_LOG_FORMAT:-pretty}
       APP_PORT: ${APP_PORT:-8084}

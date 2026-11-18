@@ -1557,7 +1557,6 @@ AETHER_LOG_MAX_FILES=30
 
 APP_PORT=${APP_PORT:-8084}
 AETHER_BASE_DIR=${INSTALL_ROOT}
-AETHER_UPDATE_STRATEGY=self
 AETHER_GATEWAY_STATIC_DIR=${INSTALL_ROOT}/current/frontend
 AETHER_GATEWAY_DATABASE_MODE=auto
 AETHER_RUNTIME_BACKEND=memory
@@ -1634,7 +1633,6 @@ generate_compose_env() {
     replace_or_append_env "${output}" "ADMIN_USERNAME" "${ADMIN_USERNAME:-admin}"
     replace_or_append_env "${output}" "ADMIN_PASSWORD" "${ADMIN_PASSWORD}"
     replace_or_append_env "${output}" "AETHER_UPDATE_STRATEGY" "docker"
-    replace_or_append_env "${output}" "AETHER_DOCKER_UPDATE_COMMAND" "./update.sh"
     append_compose_log_env_defaults "${output}"
     replace_or_append_env "${output}" "AETHER_GATEWAY_DATABASE_MODE" "auto"
 }

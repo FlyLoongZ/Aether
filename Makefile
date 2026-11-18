@@ -309,11 +309,6 @@ else
 	unset AETHER_GATEWAY_DATA_REDIS_URL
 fi
 
-export DB_POOL_SIZE="$${DB_POOL_SIZE:-5}"
-export DB_MAX_OVERFLOW="$${DB_MAX_OVERFLOW:-5}"
-export HTTP_MAX_CONNECTIONS="$${HTTP_MAX_CONNECTIONS:-20}"
-export HTTP_KEEPALIVE_CONNECTIONS="$${HTTP_KEEPALIVE_CONNECTIONS:-5}"
-
 if ! command -v cargo >/dev/null 2>&1; then
 	echo "=> 未找到 cargo，无法启动 aether-gateway。请先安装 Rust toolchain。"
 	exit 1
