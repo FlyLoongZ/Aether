@@ -1055,14 +1055,6 @@ const ADMIN_API_FORMAT_DEFINITIONS: &[AdminApiFormatDefinition] = &[
     },
 ];
 
-pub fn build_admin_system_check_update_payload(current_version: String) -> serde_json::Value {
-    build_admin_system_check_update_payload_with_release(
-        current_version,
-        None,
-        Some("检查更新需要 Rust 管理后端".to_string()),
-    )
-}
-
 pub fn build_admin_system_check_update_payload_with_release(
     current_version: String,
     latest_release: Option<AdminSystemUpdateRelease>,

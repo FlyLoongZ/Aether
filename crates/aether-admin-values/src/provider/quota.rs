@@ -854,21 +854,6 @@ fn codex_quota_request_order_is_stale(
     }
 }
 
-/// Returns whether an incoming Codex observation is older than or identical
-/// to the stored request order. Request ids break ties within one millisecond;
-/// a legacy watermark without an id sorts before one that has an id.
-pub fn codex_request_order_is_stale(
-    incoming_started_at_unix_ms: Option<u64>,
-    incoming_request_id: Option<&str>,
-    stored_started_at_unix_ms: Option<u64>,
-    stored_request_id: Option<&str>,
-) -> bool {
-    codex_quota_request_order_is_stale(
-        codex_quota_request_order(incoming_started_at_unix_ms, incoming_request_id),
-        codex_quota_request_order(stored_started_at_unix_ms, stored_request_id),
-    )
-}
-
 /// Compares an OAuth-state observation against every persisted Codex response
 /// watermark. Quota-only responses also prove request ordering, so an older
 /// runtime authentication failure cannot override them.
@@ -1198,18 +1183,6 @@ fn codex_quota_read_family_windows(
         .filter(|slot| slot.family() == family)
         .filter_map(|slot| codex_quota_read_window(object, slot, observed_at_unix_secs))
         .collect()
-}
-
-pub fn codex_quota_metadata_has_account_windows(value: &serde_json::Value) -> bool {
-    value.as_object().is_some_and(|object| {
-        !codex_quota_read_family_windows(object, CodexQuotaWindowFamily::Account, None).is_empty()
-    })
-}
-
-pub fn codex_quota_metadata_has_spark_windows(value: &serde_json::Value) -> bool {
-    value.as_object().is_some_and(|object| {
-        !codex_quota_read_family_windows(object, CodexQuotaWindowFamily::Spark, None).is_empty()
-    })
 }
 
 fn codex_quota_same_window_identity(

@@ -4,7 +4,6 @@ import type { ChartConfiguration, ChartData, ChartOptions } from 'chart.js'
 
 import BarChart from '../BarChart.vue'
 import ScatterChart from '../ScatterChart.vue'
-import CostForecastChart from '@/components/stats/CostForecastChart.vue'
 import { setI18nLocale } from '@/i18n'
 
 const { chartConstructor } = vi.hoisted(() => ({ chartConstructor: vi.fn() }))
@@ -74,24 +73,6 @@ describe('Chart locale updates', () => {
     expect(chart.options.scales?.y?.title?.text).toBe('Interval (minutes)')
     expect(chart.data).toBe(initialData)
     expect(chart.update).toHaveBeenCalledWith('none')
-  })
-
-  it('updates forecast legend labels while preserving cost values', async () => {
-    await mountChart(createApp({
-      render: () => h(CostForecastChart, {
-        title: 'Forecast',
-        history: [{ date: '2026-09-01', total_cost: 12.5 }],
-        forecast: [{ date: '2026-09-02', total_cost: 13 }],
-      }),
-    }))
-    const chart = renderedChart()
-    expect(chart.data.datasets.map(dataset => dataset.label)).toEqual(['实际成本', '预测成本'])
-
-    await setI18nLocale('en-US')
-    await nextTick()
-
-    expect(chart.data.datasets.map(dataset => dataset.label)).toEqual(['Actual cost', 'Forecast cost'])
-    expect(chart.data.datasets.map(dataset => dataset.data)).toEqual([[12.5, null], [null, 13]])
   })
 
   it('preserves unstacked bars when the locale changes', async () => {
