@@ -197,13 +197,6 @@ export const adminPaymentsApi = {
     return response.data
   },
 
-  async getRedeemCodeBatch(batchId: string): Promise<{ batch: RedeemCodeBatch }> {
-    const response = await apiClient.get<{ batch: RedeemCodeBatch }>(
-      `/api/admin/payments/redeem-codes/batches/${batchId}`
-    )
-    return response.data
-  },
-
   async listRedeemCodes(
     batchId: string,
     params?: {

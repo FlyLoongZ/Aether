@@ -462,12 +462,6 @@ export const meApi = {
     return response.data
   },
 
-  // 获取可用的提供商
-  async getAvailableProviders(): Promise<Array<Record<string, unknown>>> {
-    const response = await apiClient.get<Array<Record<string, unknown>>>('/api/users/me/providers')
-    return response.data
-  },
-
   // 获取用户可用的模型列表
   async getAvailableModels(params?: {
     skip?: number
@@ -524,22 +518,6 @@ export const meApi = {
   },
 
   // 提供商绑定管理相关方法已移除，改为直接从可用提供商中选择
-
-  // API密钥提供商关联
-  async updateApiKeyProviders(keyId: string, data: {
-    allowed_providers?: ProviderConfig[]
-  }): Promise<{ message: string }> {
-    const response = await apiClient.put<{ message: string }>(`/api/users/me/api-keys/${keyId}/providers`, data)
-    return response.data
-  },
-
-  // API密钥能力配置
-  async updateApiKeyCapabilities(keyId: string, data: {
-    force_capabilities?: Record<string, boolean> | null
-  }): Promise<{ message: string; force_capabilities?: Record<string, boolean> | null }> {
-    const response = await apiClient.put<{ message: string; force_capabilities?: Record<string, boolean> | null }>(`/api/users/me/api-keys/${keyId}/capabilities`, data)
-    return response.data
-  },
 
   // 模型能力配置
   async getModelCapabilitySettings(): Promise<{

@@ -421,13 +421,6 @@ export const usageApi = {
     return this.getUsageAggregation<UsageByModel[]>('model', filters, options)
   },
 
-  async getUsageByUser(
-    filters?: UsageFilters & { limit?: number },
-    options?: UsageRequestOptions
-  ): Promise<UsageByUser[]> {
-    return this.getUsageAggregation<UsageByUser[]>('user', filters, options)
-  },
-
   async getUsageByProvider(
     filters?: UsageFilters & { limit?: number },
     options?: UsageRequestOptions

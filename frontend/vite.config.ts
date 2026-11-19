@@ -8,8 +8,8 @@ import { sharedResolve } from './vite.shared.ts'
 
 function normalizeVersion(version: string): string {
   const trimmed = version.trim()
-  // Historical standalone-client tags are not gateway application versions.
-  if (!trimmed || trimmed.startsWith('tunnel-v')) {
+  // 空版本号视为无版本信息，交由调用方回退到默认版本。
+  if (!trimmed) {
     return ''
   }
   return trimmed.startsWith('v') || trimmed.startsWith('V') ? trimmed.slice(1) : trimmed

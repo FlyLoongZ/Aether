@@ -102,28 +102,6 @@ export const cacheApi = {
   },
 
   /**
-   * 查询用户缓存亲和性（现在返回该用户所有端点的亲和性列表）
-   *
-   * @param userIdentifier 用户标识符，支持：用户名、邮箱、User UUID、API Key ID
-   */
-  async getUserAffinity(userIdentifier: string): Promise<UserAffinity[] | null> {
-    const response = await api.get<{ status: string; affinities: UserAffinity[] }>(`/api/admin/monitoring/cache/affinity/${userIdentifier}`)
-    if (response.data.status === 'not_found') {
-      return null
-    }
-    return response.data.affinities
-  },
-
-  /**
-   * 清除用户缓存
-   *
-   * @param userIdentifier 用户标识符，支持：用户名、邮箱、User UUID、API Key ID
-   */
-  async clearUserCache(userIdentifier: string): Promise<void> {
-    await api.delete(`/api/admin/monitoring/cache/users/${userIdentifier}`)
-  },
-
-  /**
    * 清除单条缓存亲和性
    *
    * @param affinityKey API Key ID
@@ -152,14 +130,6 @@ export const cacheApi = {
    */
   async clearAllCache(): Promise<{ count: number }> {
     const response = await api.delete<{ count: number }>('/api/admin/monitoring/cache')
-    return response.data
-  },
-
-  /**
-   * 清除指定Provider的所有缓存
-   */
-  async clearProviderCache(providerId: string): Promise<{ count: number; provider_id: string }> {
-    const response = await api.delete<{ count: number; provider_id: string }>(`/api/admin/monitoring/cache/providers/${providerId}`)
     return response.data
   },
 

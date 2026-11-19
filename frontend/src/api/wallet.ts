@@ -66,13 +66,6 @@ export interface WalletTransaction {
   created_at: string
 }
 
-export interface WalletTransactionsResponse extends WalletBalanceResponse {
-  items: WalletTransaction[]
-  total: number
-  limit: number
-  offset: number
-}
-
 export interface DailyUsageRecord {
   id?: string | null
   date: string | null
@@ -211,11 +204,6 @@ export const walletApi = {
     return response.data
   },
 
-  async getTransactions(params?: { limit?: number; offset?: number }): Promise<WalletTransactionsResponse> {
-    const response = await apiClient.get<WalletTransactionsResponse>('/api/wallet/transactions', { params })
-    return response.data
-  },
-
   async getFlow(params?: { limit?: number; offset?: number }): Promise<WalletFlowResponse> {
     const response = await apiClient.get<WalletFlowResponse>('/api/wallet/flow', { params })
     return response.data
@@ -264,11 +252,6 @@ export const walletApi = {
     limit: number
     offset: number
   }>('/api/wallet/refunds', { params })
-    return response.data
-  },
-
-  async getRefund(refundId: string): Promise<RefundRequest> {
-    const response = await apiClient.get<RefundRequest>(`/api/wallet/refunds/${refundId}`)
     return response.data
   },
 

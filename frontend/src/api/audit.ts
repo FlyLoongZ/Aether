@@ -50,48 +50,9 @@ function normalizeAuditResponse(data: Record<string, unknown>): AuditLogsRespons
 }
 
 export const auditApi = {
-  // 获取当前用户的活动日志
-  async getMyAuditLogs(filters?: {
-    event_type?: string
-    days?: number
-    limit?: number
-    offset?: number
-  }): Promise<AuditLogsResponse> {
-    const response = await apiClient.get<Record<string, unknown>>('/api/monitoring/my-audit-logs', { params: filters })
-    return normalizeAuditResponse(response.data)
-  },
-
   // 获取所有审计日志 (管理员)
   async getAuditLogs(filters?: AuditFilters): Promise<AuditLogsResponse> {
     const response = await apiClient.get<Record<string, unknown>>('/api/admin/monitoring/audit-logs', { params: filters })
     return normalizeAuditResponse(response.data)
-  },
-
-  // 获取可疑活动 (管理员)
-  async getSuspiciousActivities(hours: number = 24, limit: number = 100): Promise<{
-    activities: AuditLog[]
-    count: number
-  }> {
-    const response = await apiClient.get<{
-    activities: AuditLog[]
-    count: number
-  }>('/api/admin/monitoring/suspicious-activities', {
-      params: { hours, limit }
-    })
-    return response.data
-  },
-
-  // 分析用户行为 (管理员)
-  async analyzeUserBehavior(userId: number, days: number = 7): Promise<{
-    analysis: Record<string, unknown>
-    recommendations: string[]
-  }> {
-    const response = await apiClient.get<{
-    analysis: Record<string, unknown>
-    recommendations: string[]
-  }>(`/api/admin/monitoring/user-behavior/${userId}`, {
-      params: { days }
-    })
-    return response.data
   }
 }
