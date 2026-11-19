@@ -4,7 +4,6 @@ use aether_data_contracts::repository::candidate_selection::StoredMinimalCandida
 pub enum SchedulerPriorityMode {
     #[default]
     Provider,
-    GlobalKey,
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]

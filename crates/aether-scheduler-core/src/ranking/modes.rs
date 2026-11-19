@@ -91,14 +91,7 @@ fn compare_load_balance_distribution_slot(
     right: &SchedulerRankableCandidate,
     context: SchedulerRankingContext,
 ) -> Ordering {
-    match context.priority_mode {
-        crate::SchedulerPriorityMode::Provider => {
-            compare_seeded_provider_hash(left, right, context.load_balance_seed)
-        }
-        crate::SchedulerPriorityMode::GlobalKey => {
-            compare_seeded_candidate_hash(left, right, context.load_balance_seed, "global-key")
-        }
-    }
+    compare_seeded_provider_hash(left, right, context.load_balance_seed)
 }
 
 fn compare_load_balance_distribution_tiebreakers(
@@ -106,15 +99,12 @@ fn compare_load_balance_distribution_tiebreakers(
     right: &SchedulerRankableCandidate,
     context: SchedulerRankingContext,
 ) -> Ordering {
-    match context.priority_mode {
-        crate::SchedulerPriorityMode::Provider => if left.provider_id == right.provider_id {
-            left.key_internal_priority.cmp(&right.key_internal_priority)
-        } else {
-            Ordering::Equal
-        }
-        .then_with(|| compare_seeded_candidate_hash(left, right, context.load_balance_seed, "key")),
-        crate::SchedulerPriorityMode::GlobalKey => Ordering::Equal,
+    if left.provider_id == right.provider_id {
+        left.key_internal_priority.cmp(&right.key_internal_priority)
+    } else {
+        Ordering::Equal
     }
+    .then_with(|| compare_seeded_candidate_hash(left, right, context.load_balance_seed, "key"))
 }
 
 fn compare_health(

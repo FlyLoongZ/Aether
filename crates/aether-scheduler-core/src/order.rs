@@ -32,7 +32,6 @@ impl SchedulerSchedulingMode {
 pub fn scheduler_priority_mode_as_str(mode: SchedulerPriorityMode) -> &'static str {
     match mode {
         SchedulerPriorityMode::Provider => "provider",
-        SchedulerPriorityMode::GlobalKey => "global_key",
     }
 }
 
