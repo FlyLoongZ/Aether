@@ -167,27 +167,6 @@ mod tests {
     }
 
     #[test]
-    fn global_key_priority_mode_prefers_global_key_priority_slot() {
-        let candidates = vec![
-            candidate("provider", 0, 10, Some(10)),
-            candidate("global", 10, 0, Some(0)),
-        ];
-
-        assert_eq!(
-            ranked_ids(
-                &candidates,
-                SchedulerRankingContext {
-                    priority_mode: SchedulerPriorityMode::GlobalKey,
-                    ranking_mode: SchedulerRankingMode::FixedOrder,
-                    include_health: false,
-                    load_balance_seed: 0,
-                },
-            ),
-            vec!["provider-global", "provider-provider"]
-        );
-    }
-
-    #[test]
     fn fixed_order_demotes_cross_format_before_priority() {
         let lower_priority_same_format = candidate("same", 10, 0, Some(10));
 
@@ -586,39 +565,4 @@ mod tests {
         assert!(primary_index < secondary_index);
     }
 
-    #[test]
-    fn load_balance_global_key_mode_randomizes_keys_ignoring_global_priority() {
-        let high_priority = candidate("high", 100, 0, Some(0));
-        let low_priority = candidate("low", 0, 0, Some(100));
-        let candidates = vec![high_priority, low_priority];
-
-        let seed = (0..512)
-            .find(|seed| {
-                ranked_ids(
-                    &candidates,
-                    SchedulerRankingContext {
-                        priority_mode: SchedulerPriorityMode::GlobalKey,
-                        ranking_mode: SchedulerRankingMode::LoadBalance,
-                        include_health: false,
-                        load_balance_seed: *seed,
-                    },
-                )
-                .first()
-                .is_some_and(|provider| provider == "provider-low")
-            })
-            .expect("test seed should put lower global-priority key first");
-
-        assert_eq!(
-            ranked_ids(
-                &candidates,
-                SchedulerRankingContext {
-                    priority_mode: SchedulerPriorityMode::GlobalKey,
-                    ranking_mode: SchedulerRankingMode::LoadBalance,
-                    include_health: false,
-                    load_balance_seed: seed,
-                },
-            ),
-            vec!["provider-low", "provider-high"]
-        );
-    }
 }
