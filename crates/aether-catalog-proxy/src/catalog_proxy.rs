@@ -12,7 +12,7 @@
 //! Which row to write, and when to rewrite the stored copy, stays in
 //! `state/catalog_proxy.rs`.
 
-use aether_admin_values::provider::redaction::{
+use aether_provider_pool::redaction::{
     admin_json_field_has_contextual_secrets, admin_json_field_is_sensitive,
     admin_proxy_credential_field, AdminProxyCredentialField,
 };

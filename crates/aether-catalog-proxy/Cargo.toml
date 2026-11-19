@@ -8,9 +8,9 @@ description = "Provider-catalog proxy credential encoding: parse, merge, scrub a
 publish = false
 
 [dependencies]
-aether-admin-values.workspace = true
 aether-contracts.workspace = true
 aether-crypto.workspace = true
+aether-provider-pool.workspace = true
 aether-system-config.workspace = true
 http.workspace = true
 percent-encoding.workspace = true
