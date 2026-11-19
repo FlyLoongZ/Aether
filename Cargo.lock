@@ -516,9 +516,9 @@ dependencies = [
 name = "aether-catalog-proxy"
 version = "0.1.0"
 dependencies = [
- "aether-admin-values",
  "aether-contracts",
  "aether-crypto",
+ "aether-provider-pool",
  "aether-system-config",
  "http",
  "percent-encoding",

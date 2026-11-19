@@ -12,12 +12,12 @@
 //! Which row to write, and when to rewrite the stored copy, stays in
 //! `state/catalog_proxy.rs`.
 
-use aether_admin_values::provider::redaction::{
+use aether_contracts::ContractError;
+use aether_crypto::{looks_like_python_fernet_ciphertext, SecretKey};
+use aether_provider_pool::redaction::{
     admin_json_field_has_contextual_secrets, admin_json_field_is_sensitive,
     admin_proxy_credential_field, AdminProxyCredentialField,
 };
-use aether_contracts::ContractError;
-use aether_crypto::{looks_like_python_fernet_ciphertext, SecretKey};
 use aether_system_config::{
     open_runtime_secret_payload, runtime_secret_payload_is_sealed, seal_runtime_secret_payload,
     SecretKeyRing,
