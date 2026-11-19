@@ -29,7 +29,7 @@ Usage: ./update.sh [options]
 Update Aether Docker Compose deployment in one command.
 
 Options:
-  --mode MODE             auto, compose, single-node, or local-build
+  --mode MODE             auto, compose, or local-build
                           auto uses docker-compose.yml in the current directory
   --compose-dir DIR       deployment directory, default: current directory
   -f, --compose-file FILE compose file path; can be provided multiple times
@@ -42,7 +42,6 @@ Options:
 
 Examples:
   ./update.sh
-  ./update.sh --mode single-node
   ./update.sh --compose-dir /opt/aether/compose
   ./update.sh --mode local-build
 EOF
@@ -107,10 +106,10 @@ while [[ $# -gt 0 ]]; do
 done
 
 case "$MODE" in
-    auto|compose|single-node|local-build)
+    auto|compose|local-build)
         ;;
     *)
-        die "unsupported mode: ${MODE}; expected auto, compose, single-node, or local-build"
+        die "unsupported mode: ${MODE}; expected auto, compose, or local-build"
         ;;
 esac
 
@@ -176,9 +175,6 @@ resolve_compose_file() {
 resolve_default_compose_files() {
     case "${MODE}" in
         compose)
-            COMPOSE_FILES=("docker-compose.yml")
-            ;;
-        single-node)
             COMPOSE_FILES=("docker-compose.yml")
             ;;
         auto)

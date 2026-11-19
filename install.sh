@@ -33,12 +33,8 @@ SERVICE_NAME="aether-gateway"
 COMPOSE_RELEASE_BASE_DIR="/opt/aether"
 COMPOSE_RELEASE_CURRENT_DIR="${COMPOSE_RELEASE_BASE_DIR}/current"
 COMPOSE_RELEASE_FRONTEND_DIR="${COMPOSE_RELEASE_CURRENT_DIR}/frontend"
-COMPOSE_RELEASE_LOG_DIR="${COMPOSE_RELEASE_BASE_DIR}/logs"
 COMPOSE_LOG_DESTINATION_DEFAULT="stdout"
 COMPOSE_LOG_FORMAT_DEFAULT="pretty"
-COMPOSE_LOG_ROTATION_DEFAULT="daily"
-COMPOSE_LOG_RETENTION_DAYS_DEFAULT="7"
-COMPOSE_LOG_MAX_FILES_DEFAULT="30"
 COMPOSE_APP_PORT_DEFAULT="8084"
 COMPOSE_CLI=()
 ENV_TARGET="${CONFIG_DIR}/aether-gateway.env"
@@ -326,10 +322,6 @@ require_service_manager() {
     require_systemd
 }
 
-service_manager_name() {
-    echo "systemd"
-}
-
 select_version() {
     if [[ -n "${VERSION}" || -n "${ARCHIVE_PATH}" || "${CHANNEL_EXPLICIT}" == "true" ]]; then
         return
@@ -476,12 +468,7 @@ validate_single_node_managed_paths() {
 
 select_mode() {
     case "${MODE}" in
-        compose|docker|docker-compose|compose-single-node|docker-single-node|docker-single-node-compose)
-            MODE="compose"
-            return
-            ;;
-        single-node|service|systemd)
-            MODE="single-node"
+        compose|single-node)
             return
             ;;
         auto|"")
@@ -859,35 +846,20 @@ raw_project_url() {
     printf 'https://raw.githubusercontent.com/%s/%s/%s' "${REPO}" "${SOURCE_REF}" "${path}"
 }
 
-same_path() {
-    local left="$1"
-    local right="$2"
-    local left_dir right_dir left_base right_base
-
-    [[ -e "${left}" && -e "${right}" ]] || return 1
-
-    left_dir="$(cd -- "$(dirname -- "${left}")" && pwd -P)"
-    right_dir="$(cd -- "$(dirname -- "${right}")" && pwd -P)"
-    left_base="$(basename -- "${left}")"
-    right_base="$(basename -- "${right}")"
-
-    [[ "${left_dir}/${left_base}" == "${right_dir}/${right_base}" ]]
-}
-
 stat_file_mode() {
-    stat -c '%a' "$1" 2>/dev/null || stat -f '%Lp' "$1" 2>/dev/null
+    stat -c '%a' "$1"
 }
 
 stat_file_uid() {
-    stat -c '%u' "$1" 2>/dev/null || stat -f '%u' "$1" 2>/dev/null
+    stat -c '%u' "$1"
 }
 
 stat_file_gid() {
-    stat -c '%g' "$1" 2>/dev/null || stat -f '%g' "$1" 2>/dev/null
+    stat -c '%g' "$1"
 }
 
 stat_file_link_count() {
-    stat -c '%h' "$1" 2>/dev/null || stat -f '%l' "$1" 2>/dev/null
+    stat -c '%h' "$1"
 }
 
 validate_managed_regular_file() {
@@ -1252,12 +1224,6 @@ current_script_dir() {
     cd -- "$(dirname -- "${source}")" && pwd -P
 }
 
-ensure_tmp_root() {
-    if [[ -z "${TMP_ROOT}" ]]; then
-        TMP_ROOT="$(mktemp -d)"
-    fi
-}
-
 absolute_path() {
     local path="$1"
     local dir
@@ -1271,15 +1237,6 @@ absolute_path() {
     dir="$(dirname "${path}")"
     base="$(basename "${path}")"
     printf '%s/%s\n' "$(cd "${dir}" && pwd -P)" "${base}"
-}
-
-absolute_path_maybe_missing() {
-    local path="$1"
-    if [[ "${path}" == /* ]]; then
-        printf '%s\n' "${path}"
-    else
-        printf '%s/%s\n' "$(pwd -P)" "${path}"
-    fi
 }
 
 local_bundle_dir() {
@@ -1607,10 +1564,6 @@ append_compose_log_env_defaults() {
     local output="$1"
     replace_or_append_env "${output}" "AETHER_LOG_DESTINATION" "${COMPOSE_LOG_DESTINATION_DEFAULT}"
     replace_or_append_env "${output}" "AETHER_LOG_FORMAT" "${COMPOSE_LOG_FORMAT_DEFAULT}"
-    replace_or_append_env "${output}" "AETHER_LOG_DIR" "${COMPOSE_RELEASE_LOG_DIR}"
-    replace_or_append_env "${output}" "AETHER_LOG_ROTATION" "${COMPOSE_LOG_ROTATION_DEFAULT}"
-    replace_or_append_env "${output}" "AETHER_LOG_RETENTION_DAYS" "${COMPOSE_LOG_RETENTION_DAYS_DEFAULT}"
-    replace_or_append_env "${output}" "AETHER_LOG_MAX_FILES" "${COMPOSE_LOG_MAX_FILES_DEFAULT}"
 }
 
 generate_compose_env() {
@@ -1701,27 +1654,6 @@ ensure_service_account() {
             --shell "$(find_nologin_shell)" \
             "${SERVICE_USER}"
     fi
-}
-
-env_file_value() {
-    local file="$1"
-    local key="$2"
-    awk -v key="${key}" '
-        {
-            line = $0
-            sub(/^[[:space:]]*/, "", line)
-            if (line ~ /^#/ || line !~ /^[A-Za-z_][A-Za-z0-9_]*=/) {
-                next
-            }
-            name = line
-            sub(/=.*/, "", name)
-            if (name == key) {
-                value = line
-                sub(/^[^=]*=/, "", value)
-                print value
-            }
-        }
-    ' "${file}" | tail -n1 | tr -d '[:space:]'
 }
 
 validate_env_file() {
