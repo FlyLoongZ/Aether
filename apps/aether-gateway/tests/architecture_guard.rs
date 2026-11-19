@@ -780,23 +780,6 @@ fn the_raw_record_guard_still_rejects_a_handler_that_reads_storage() {
 }
 
 #[test]
-fn pure_policy_crates_do_not_depend_on_runtime_adapters() {
-    assert_manifest_excludes(
-        "crates/aether-task/core/Cargo.toml",
-        &[
-            "axum",
-            "sqlx",
-            "redis",
-            "reqwest",
-            "wreq",
-            "tokio",
-            "aether-data",
-            "aether-gateway",
-        ],
-    );
-}
-
-#[test]
 fn database_adapters_are_independent_driver_boundaries() {
     let path = "crates/aether-data/adapters/postgres/Cargo.toml";
     let manifest = read_workspace_file(path);

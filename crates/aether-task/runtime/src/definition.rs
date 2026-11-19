@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::RetryPolicy;
+use crate::retry::RetryPolicy;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TaskKind {
