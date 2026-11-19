@@ -284,8 +284,6 @@ struct MemoryPendingQueueEntry {
 #[derive(Debug, Clone)]
 pub(crate) struct MemoryLockEntry {
     pub(crate) token: String,
-    #[allow(dead_code)]
-    pub(crate) owner: String,
     pub(crate) expires_at: Instant,
 }
 
@@ -1314,7 +1312,7 @@ impl MemoryRuntimeBackend {
     pub(crate) async fn lock_try_acquire(
         &self,
         key: &str,
-        owner: &str,
+        _owner: &str,
         token: String,
         ttl: Duration,
     ) -> Option<u64> {
@@ -1332,7 +1330,6 @@ impl MemoryRuntimeBackend {
             key.to_string(),
             MemoryLockEntry {
                 token,
-                owner: owner.to_string(),
                 expires_at: now + ttl,
             },
         );
