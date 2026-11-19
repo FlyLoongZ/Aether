@@ -47,7 +47,6 @@ members = [
     "crates/aether-scheduler-core",
     "crates/aether-runtime/state",
     "crates/aether-task/runtime",
-    "crates/aether-task/core",
     "crates/aether-gateway/frontdoor",
     "crates/aether-gateway/control",
     "crates/aether-gateway/maintenance-core",
@@ -128,7 +127,6 @@ aether-provider-transport = { path = "crates/aether-provider/transport" }
 aether-scheduler-core = { path = "crates/aether-scheduler-core" }
 aether-runtime-state = { path = "crates/aether-runtime/state" }
 aether-task-runtime = { path = "crates/aether-task/runtime" }
-aether-task-core = { path = "crates/aether-task/core" }
 aether-gateway-frontdoor = { path = "crates/aether-gateway/frontdoor" }
 aether-gateway-control = { path = "crates/aether-gateway/control" }
 aether-gateway-cache = { path = "crates/aether-gateway/cache" }

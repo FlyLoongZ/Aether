@@ -10,7 +10,6 @@ description = "Shared async task runtime primitives for Aether services"
 aether-contracts.workspace = true
 aether-data-contracts.workspace = true
 aether-runtime.workspace = true
-aether-task-core.workspace = true
 async-trait.workspace = true
 chrono.workspace = true
 hex.workspace = true

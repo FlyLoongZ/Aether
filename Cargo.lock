@@ -1625,20 +1625,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "aether-task-core"
-version = "0.1.0"
-dependencies = [
- "serde",
-]
-
-[[package]]
 name = "aether-task-runtime"
 version = "0.1.0"
 dependencies = [
  "aether-contracts",
  "aether-data-contracts",
  "aether-runtime",
- "aether-task-core",
  "async-trait",
  "chrono",
  "hex",

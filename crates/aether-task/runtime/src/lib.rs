@@ -3,7 +3,8 @@ use std::future::Future;
 use std::sync::{Arc, Mutex};
 
 use aether_runtime::task::spawn_named;
-pub use aether_task_core::{RetryPolicy, TaskDefinition, TaskKind};
+pub use definition::{TaskDefinition, TaskKind};
+pub use retry::RetryPolicy;
 use tokio::task::{JoinHandle, JoinSet};
 use tokio_util::sync::CancellationToken;
 use tracing::warn;
@@ -11,6 +12,8 @@ use uuid::Uuid;
 
 pub mod journal;
 pub mod registry;
+mod definition;
+mod retry;
 mod supervisor_metrics;
 
 pub use journal::{

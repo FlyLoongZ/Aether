@@ -10,7 +10,7 @@
 //! shared crate while the workers that honour it stay in the application.
 
 use aether_data_contracts::repository::background_tasks::BackgroundTaskKind;
-use aether_task_core::{RetryPolicy, TaskDefinition, TaskKind};
+use crate::{RetryPolicy, TaskDefinition, TaskKind};
 
 pub const TASK_KEY_PROVIDER_DELETE: &str = "admin.provider.delete";
 pub const TASK_KEY_PROVIDER_OAUTH_BATCH_IMPORT: &str = "admin.provider.oauth.batch_import";
