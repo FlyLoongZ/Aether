@@ -455,8 +455,6 @@ export interface SystemUpdateCapabilityResponse {
   build_type: string
   update_strategy?: 'self' | 'docker' | 'manual' | string
   strategy?: 'self' | 'docker' | 'manual' | string
-  deployment_topology?: 'single-node' | 'multi-node' | string
-  topology?: 'single-node' | 'multi-node' | string
   enabled: boolean
   rollback_available: boolean
   task_status: string
@@ -477,18 +475,6 @@ export interface UpdateTaskStatusResponse {
   downloaded_bytes?: number | null
   total_bytes?: number | null
   progress_percent?: number | null
-}
-
-export interface UpdateHistoryEntry {
-  timestamp: string
-  operation: string
-  success: boolean
-  error: string | null
-  output_tail: string | null
-}
-
-export interface UpdateHistoryResponse {
-  entries: UpdateHistoryEntry[]
 }
 
 export interface ApplySystemUpdateResponse {
@@ -696,38 +682,6 @@ export interface LeaderboardResponse {
   attribution?: 'current_membership'
 }
 
-export interface CostForecastResponse {
-  history: Array<{ date: string; total_cost: number }>
-  forecast: Array<{ date: string; total_cost: number }>
-  slope: number
-  intercept: number
-  start_date: string
-  end_date: string
-}
-
-export interface CostSavingsResponse {
-  cache_read_tokens: number
-  cache_read_cost: number
-  cache_creation_cost: number
-  estimated_full_cost: number
-  cache_savings: number
-}
-
-export interface QuotaUsageProvider {
-  id: string
-  name: string
-  quota_usd: number
-  used_usd: number
-  remaining_usd: number
-  usage_percent: number
-  quota_expires_at?: string | null
-  estimated_exhaust_at?: string | null
-}
-
-export interface QuotaUsageResponse {
-  providers: QuotaUsageProvider[]
-}
-
 export interface AdminAnalyticsRequestOptions {
   skipCache?: boolean
 }
@@ -812,25 +766,6 @@ export interface ErrorTrendItem {
 export interface ErrorDistributionResponse {
   distribution: ErrorDistributionItem[]
   trend: ErrorTrendItem[]
-}
-
-export interface ComparisonMetric {
-  total_requests: number
-  total_tokens: number
-  total_cost: number
-  actual_total_cost: number
-  avg_response_time_ms: number
-  error_requests: number
-}
-
-export interface ComparisonResponse {
-  current: ComparisonMetric
-  comparison: ComparisonMetric
-  change_percent: Record<string, number | null>
-  current_start: string
-  current_end: string
-  comparison_start: string
-  comparison_end: string
 }
 
 export interface ApiKeyToggleResponse {
@@ -1000,22 +935,6 @@ export const adminApi = {
     return response.data
   },
 
-  // 删除系统配置
-  async deleteSystemConfig(key: string): Promise<{ message: string }> {
-    const response = await apiClient.delete<{ message: string }>(
-      `/api/admin/system/configs/${key}`
-    )
-    cache.delete(ALL_SYSTEM_CONFIGS_CACHE_KEY)
-    cache.delete(buildCacheKey('admin:system:config', { key }))
-    return response.data
-  },
-
-  // 获取系统统计
-  async getSystemStats(): Promise<Record<string, unknown>> {
-    const response = await apiClient.get<Record<string, unknown>>('/api/admin/system/stats')
-    return response.data
-  },
-
   // 获取可用的API格式列表
   async getApiFormats(): Promise<{ formats: Array<{ value: string; label: string; default_path: string; aliases: string[] }> }> {
     const response = await apiClient.get<{ formats: Array<{ value: string; label: string; default_path: string; aliases: string[] }> }>(
@@ -1132,14 +1051,6 @@ export const adminApi = {
     return response.data
   },
 
-  // 获取指定类型的邮件模板
-  async getEmailTemplate(templateType: string): Promise<EmailTemplateInfo> {
-    const response = await apiClient.get<EmailTemplateInfo>(
-      `/api/admin/system/email/templates/${templateType}`
-    )
-    return response.data
-  },
-
   // 更新邮件模板
   async updateEmailTemplate(
     templateType: string,
@@ -1239,13 +1150,6 @@ export const adminApi = {
     return response.data
   },
 
-  async getUpdateHistory(): Promise<UpdateHistoryResponse> {
-    const response = await apiClient.get<UpdateHistoryResponse>(
-      '/api/admin/system/update-history'
-    )
-    return response.data
-  },
-
   // LDAP 配置相关
   // 获取 LDAP 配置
   async getLdapConfig(): Promise<LdapConfigResponse> {
@@ -1331,115 +1235,6 @@ export const adminApi = {
     )
   },
 
-  async getLeaderboardApiKeys(params?: {
-    start_date?: string
-    end_date?: string
-    preset?: string
-    timezone?: string
-    tz_offset_minutes?: number
-    metric?: 'requests' | 'tokens' | 'cost'
-    order?: 'asc' | 'desc'
-    limit?: number
-    offset?: number
-    provider_name?: string
-    model?: string
-    include_inactive?: boolean
-    exclude_admin?: boolean
-  }): Promise<LeaderboardResponse> {
-    const cacheKey = buildCacheKey('admin:stats:leaderboard:api-keys', params)
-    return cachedRequest(
-      cacheKey,
-      async () => {
-        const response = await apiClient.get<LeaderboardResponse>('/api/admin/stats/leaderboard/api-keys', {
-          params
-        })
-        return response.data
-      },
-      20 * 1000
-    )
-  },
-
-  async getLeaderboardModels(params?: {
-    start_date?: string
-    end_date?: string
-    preset?: string
-    timezone?: string
-    tz_offset_minutes?: number
-    metric?: 'requests' | 'tokens' | 'cost'
-    order?: 'asc' | 'desc'
-    limit?: number
-    offset?: number
-    provider_name?: string
-    model?: string
-  }): Promise<LeaderboardResponse> {
-    const cacheKey = buildCacheKey('admin:stats:leaderboard:models', params)
-    return cachedRequest(
-      cacheKey,
-      async () => {
-        const response = await apiClient.get<LeaderboardResponse>('/api/admin/stats/leaderboard/models', {
-          params
-        })
-        return response.data
-      },
-      20 * 1000
-    )
-  },
-
-  async getCostForecast(params?: {
-    start_date?: string
-    end_date?: string
-    preset?: string
-    timezone?: string
-    tz_offset_minutes?: number
-    days?: number
-    forecast_days?: number
-  }): Promise<CostForecastResponse> {
-    const cacheKey = buildCacheKey('admin:stats:cost:forecast', params)
-    return cachedRequest(
-      cacheKey,
-      async () => {
-        const response = await apiClient.get<CostForecastResponse>('/api/admin/stats/cost/forecast', {
-          params
-        })
-        return response.data
-      },
-      30 * 1000
-    )
-  },
-
-  async getCostSavings(params?: {
-    start_date?: string
-    end_date?: string
-    preset?: string
-    timezone?: string
-    tz_offset_minutes?: number
-    provider_name?: string
-    model?: string
-  }): Promise<CostSavingsResponse> {
-    const cacheKey = buildCacheKey('admin:stats:cost:savings', params)
-    return cachedRequest(
-      cacheKey,
-      async () => {
-        const response = await apiClient.get<CostSavingsResponse>('/api/admin/stats/cost/savings', {
-          params
-        })
-        return response.data
-      },
-      30 * 1000
-    )
-  },
-
-  async getQuotaUsage(): Promise<QuotaUsageResponse> {
-    return cachedRequest(
-      'admin:stats:providers:quota-usage',
-      async () => {
-        const response = await apiClient.get<QuotaUsageResponse>('/api/admin/stats/providers/quota-usage')
-        return response.data
-      },
-      30 * 1000
-    )
-  },
-
   async getPercentiles(
     params?: {
       start_date?: string
@@ -1519,19 +1314,6 @@ export const adminApi = {
     )
   },
 
-  async getComparison(params: {
-    current_start: string
-    current_end: string
-    comparison_type?: 'period' | 'year'
-    timezone?: string
-    tz_offset_minutes?: number
-  }): Promise<ComparisonResponse> {
-    const response = await apiClient.get<ComparisonResponse>('/api/admin/stats/comparison', {
-      params
-    })
-    return response.data
-  },
-
   // 数据清空
   purgeConfig: () => purge<CleanupTaskResponse>('config'),
   purgeUsers: () => purge<CleanupTaskResponse>('users'),
@@ -1543,7 +1325,6 @@ export const adminApi = {
     const response = await apiClient.post<CleanupTaskResponse>('/api/admin/system/purge/audit-logs')
     return response.data
   },
-  purgeRequestBodies: () => purge<CleanupTaskResponse>('request-bodies'),
   async purgeRequestBodiesAsync(): Promise<CleanupTaskResponse> {
     const response = await apiClient.post<CleanupTaskResponse>('/api/admin/system/purge/request-bodies/task')
     return response.data

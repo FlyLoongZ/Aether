@@ -64,11 +64,6 @@ export const proxyNodesApi = {
     return data
   },
 
-  async getProxyNode(nodeId: string): Promise<{ node: ProxyNode }> {
-    const { data } = await apiClient.get<{ node: ProxyNode }>(`/admin/proxy-nodes/${encodeURIComponent(nodeId)}`)
-    return data
-  },
-
   async createManualNode(payload: ManualProxyNodeCreateRequest): Promise<ProxyNodeMutationResponse> {
     const { data } = await apiClient.post<ProxyNodeMutationResponse>('/admin/proxy-nodes/manual', payload)
     return data
@@ -93,11 +88,6 @@ export const proxyNodesApi = {
     const { data } = await apiClient.post<ProxyNodeTestResult>(
       `/admin/proxy-nodes/${encodeURIComponent(nodeId)}/test`,
     )
-    return data
-  },
-
-  async testProxyUrl(payload: { proxy_url: string; username?: string; password?: string }): Promise<ProxyNodeTestResult> {
-    const { data } = await apiClient.post<ProxyNodeTestResult>('/admin/proxy-nodes/test-url', payload)
     return data
   },
 }

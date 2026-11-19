@@ -5397,23 +5397,12 @@ aether_gateway_concurrency_high_watermark{gate="gateway_requests"} 121
 aether_gateway_concurrency_rejected_total{gate="gateway_requests"} 6
 # HELP aether_gateway_concurrency_in_flight Current number of in-flight operations guarded by the concurrency gate.
 # TYPE aether_gateway_concurrency_in_flight gauge
-aether_gateway_concurrency_in_flight{gate="gateway_requests_distributed"} 94
 # HELP aether_gateway_concurrency_available_permits Currently available permits for the concurrency gate.
 # TYPE aether_gateway_concurrency_available_permits gauge
-aether_gateway_concurrency_available_permits{gate="gateway_requests_distributed"} 418
 # HELP aether_gateway_concurrency_high_watermark Highest observed in-flight count for the concurrency gate.
 # TYPE aether_gateway_concurrency_high_watermark gauge
-aether_gateway_concurrency_high_watermark{gate="gateway_requests_distributed"} 137
 # HELP aether_gateway_concurrency_rejected_total Number of operations rejected by the concurrency gate.
 # TYPE aether_gateway_concurrency_rejected_total counter
-aether_gateway_concurrency_rejected_total{gate="gateway_requests_distributed"} 11
-# HELP aether_gateway_decision_remote_total Number of requests that fell back to Python decision endpoints.
-# TYPE aether_gateway_decision_remote_total counter
-aether_gateway_decision_remote_total{route_kind="chat",reason="local_decision_miss"} 4
-aether_gateway_decision_remote_total{route_kind="responses",reason="remote_decision_miss"} 2
-# HELP aether_gateway_plan_fallback_total Number of requests that fell back to Python plan endpoints.
-# TYPE aether_gateway_plan_fallback_total counter
-aether_gateway_plan_fallback_total{route_kind="chat",reason="scheduler_decision_unsupported"} 3
 `)
 }
 
