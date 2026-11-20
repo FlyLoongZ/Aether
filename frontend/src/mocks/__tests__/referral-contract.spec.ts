@@ -1,7 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-vi.mock('@/config/demo', () => ({
+vi.mock('@/config/demo-mode', () => ({
   isDemoMode: () => true,
-  DEMO_ACCOUNTS: { admin: { email: 'admin@demo.aether.io', password: 'demo123' }, user: { email: 'user@demo.aether.io', password: 'demo123' } },
+}))
+
+vi.mock('@/config/demo', () => ({
+  DEMO_ACCOUNTS: {
+    admin: { email: 'admin@demo.aether.io', password: 'demo123' },
+    user: { email: 'user@demo.aether.io', password: 'demo123' },
+  },
 }))
 import { handleMockRequest, setMockUserToken } from '../handler'
 import { MOCK_MODULE_STATUSES, MOCK_SYSTEM_CONFIGS } from '../data'
