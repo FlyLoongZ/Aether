@@ -25,6 +25,7 @@ members = [
     "crates/aether-catalog-proxy",
     "crates/aether-pool-core",
     "crates/aether-provider/pool",
+    "crates/aether-provider/pool-policy",
     "crates/aether-routing-core",
     "crates/aether-body-store",
     "crates/aether-data/contracts",
@@ -105,6 +106,7 @@ aether-ai-serving = { path = "crates/aether-ai/serving" }
 aether-catalog-proxy = { path = "crates/aether-catalog-proxy" }
 aether-pool-core = { path = "crates/aether-pool-core" }
 aether-provider-pool = { path = "crates/aether-provider/pool" }
+aether-provider-pool-policy = { path = "crates/aether-provider/pool-policy" }
 aether-routing-core = { path = "crates/aether-routing-core" }
 aether-body-store = { path = "crates/aether-body-store" }
 aether-data-contracts = { path = "crates/aether-data/contracts" }

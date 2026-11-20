@@ -5,7 +5,7 @@ use aether_contracts::ContractError;
 use aether_data_contracts::repository::auth::ResolvedAuthApiKeySnapshot;
 use aether_data_contracts::repository::candidates::StoredRequestCandidate;
 use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogKey;
-use aether_provider_pool::{
+use aether_provider_pool_policy::{
     pool as admin_provider_pool_pure, status as admin_provider_status_pure,
 };
 use chrono::{DateTime, Utc};
