@@ -26,15 +26,19 @@ a default.
   associated data binding the envelope version, key id, and typed field
   context. `AETHER_SECRET`-style business prefixes are no longer added to new
   writes.
-- Existing `aether-*-v2/v3/v4` prefixes and legacy Python-Fernet ciphertexts
-  remain readable **in this release only**. Every read of a prefixed record now
-  re-seals it as a bare `aether-secret:v1` envelope and reports the record as
-  migrated, so the prefix drains on first touch instead of surviving until the
-  compatibility layer is dropped. Run `aether-gateway secrets verify` before
-  upgrading past this release: it reports any record still carrying a prefix
-  (`legacy-format`) and exits non-zero while such records exist, and
-  `aether-gateway secrets rotate` rewrites them without waiting for traffic.
-  The next release removes the prefix readers entirely; a deployment that
+- Existing `aether-*-v2/v3/v4` prefixes remain readable **in this release
+  only**. Every read re-seals the record as a bare `aether-secret:v1` envelope
+  and reports the record as migrated, so the prefix drains on first touch
+  instead of surviving until the compatibility layer is dropped. Run
+  `aether-gateway secrets verify` before upgrading past this release: it
+  reports any record still carrying a prefix (`legacy-format`) and exits
+  non-zero while such records exist, and `aether-gateway secrets rotate`
+  rewrites them without waiting for traffic.
+- Legacy Python-Fernet ciphertexts are no longer readable. `secrets verify`
+  reports them as `legacy-format` and the read path rejects them; `secrets
+  rotate` cannot rewrite them, so those credentials must be re-entered
+  manually before upgrading.
+- The next release removes the prefix readers entirely; a deployment that
   upgrades with `legacy-format` residue left will fail to read those provider
   credentials, payment gateway keys, OAuth client secrets and proxy node
   passwords.

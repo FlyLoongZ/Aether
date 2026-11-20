@@ -2,7 +2,6 @@ use aether_crypto::{looks_like_python_fernet_ciphertext, SecretKey};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-use crate::legacy_fernet::decrypt_catalog_secret_with_fallbacks;
 use crate::ports::SecretKeyRing;
 use crate::runtime_secret::{open_runtime_secret_payload, seal_runtime_secret_payload};
 
@@ -255,23 +254,10 @@ pub fn open_provider_ops_credential(
         return Err("Aether secret envelope 的 Provider Ops 记录绑定错误");
     }
 
-    // Only authenticated ciphertext is accepted. Treating "does not look like
-    // Fernet" as plaintext turned a truncated or edited ciphertext into a usable
-    // credential and re-sealed the damage permanently.
-    if !looks_like_python_fernet_ciphertext(stored) {
-        return Err("Provider Ops credential 不是受支持的密文格式");
+    if looks_like_python_fernet_ciphertext(stored) {
+        return Err("Provider Ops credential 使用已退役的 Python-Fernet 加密");
     }
-    let plaintext = decrypt_catalog_secret_with_fallbacks(keys.encryption_key(), stored)
-        .ok_or("历史 Provider Ops credential 密文无法解密")?;
-    if plaintext.contains('\0') {
-        return Err("历史 Provider Ops credential 包含保留分隔符");
-    }
-    let protected = seal_provider_ops_credential(keys, binding, field, &plaintext)?;
-    Ok(ProviderOpsCredentialProjection {
-        plaintext,
-        protected,
-        migration_required: !stored.is_empty(),
-    })
+    Err("Provider Ops credential 不是受支持的密文格式")
 }
 
 fn provider_ops_credential_purpose(

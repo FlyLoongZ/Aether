@@ -7,9 +7,7 @@ use crate::bindings::{BarkDeviceKeyBinding, SmtpPasswordBinding};
 use crate::ldap_validation::{
     ldap_distinguished_name_is_valid, normalize_ldap_transport_server_url,
 };
-use crate::legacy_fernet::{
-    decrypt_catalog_secret_with_fallbacks, effective_catalog_encryption_key_from_config,
-};
+use crate::legacy_fernet::effective_catalog_encryption_key_from_config;
 use crate::ports::{LdapBindPasswordStore, SecretKeyRing, SystemConfigSource};
 use crate::runtime_secret::{
     open_runtime_secret_payload, seal_runtime_secret_payload, warn_secret_open_failure,
@@ -113,15 +111,6 @@ where
                 ));
             }
             decrypt_system_config_secret(host, "smtp_password", observed)
-                .or_else(|| {
-                    if stored_secret_uses_known_envelope_family(observed) {
-                        return None;
-                    }
-                    // No plaintext fallback: a value that is not recognised
-                    // ciphertext is a corrupt or half-migrated row, and silently
-                    // treating it as the password hid that.
-                    decrypt_catalog_secret_with_fallbacks(host.encryption_key(), observed)
-                })
                 .ok_or_else(|| {
                     system_config_secret_error("stored SMTP password cannot be decrypted")
                 })?
@@ -404,15 +393,12 @@ where
                     "stored Bark device key cannot be decrypted",
                 ));
             }
-            match decrypt_catalog_secret_with_fallbacks(host.encryption_key(), observed) {
-                Some(plaintext) => plaintext,
-                None if looks_like_python_fernet_ciphertext(observed) => {
-                    return Err(system_config_secret_error(
-                        "stored Bark device key cannot be decrypted",
-                    ));
-                }
-                None => observed.to_string(),
+            if looks_like_python_fernet_ciphertext(observed) {
+                return Err(system_config_secret_error(
+                    "stored Bark device key uses retired Python-Fernet encryption",
+                ));
             }
+            observed.to_string()
         };
         if plaintext.contains('\0') {
             return Err(system_config_secret_error(
@@ -533,16 +519,12 @@ where
                 "stored LDAP bind password cannot be decrypted",
             ));
         }
-        let plaintext = match decrypt_catalog_secret_with_fallbacks(host.encryption_key(), observed)
-        {
-            Some(plaintext) => plaintext,
-            None if looks_like_python_fernet_ciphertext(observed) => {
-                return Err(ldap_bind_password_error(
-                    "stored LDAP bind password cannot be decrypted",
-                ));
-            }
-            None => observed.to_string(),
-        };
+        if looks_like_python_fernet_ciphertext(observed) {
+            return Err(ldap_bind_password_error(
+                "stored LDAP bind password uses retired Python-Fernet encryption",
+            ));
+        }
+        let plaintext = observed.to_string();
         if plaintext.contains('\0') {
             return Err(ldap_bind_password_error(
                 "stored LDAP bind password contains reserved secret framing",
@@ -613,15 +595,12 @@ where
                     "stored system configuration secret cannot be decrypted",
                 ));
             }
-            match decrypt_catalog_secret_with_fallbacks(host.encryption_key(), observed) {
-                Some(plaintext) => plaintext,
-                None if looks_like_python_fernet_ciphertext(observed) => {
-                    return Err(system_config_secret_error(
-                        "stored system configuration secret cannot be decrypted",
-                    ));
-                }
-                None => observed.to_string(),
+            if looks_like_python_fernet_ciphertext(observed) {
+                return Err(system_config_secret_error(
+                    "stored system configuration secret uses retired Python-Fernet encryption",
+                ));
             }
+            observed.to_string()
         };
         if plaintext.contains('\0') {
             return Err(system_config_secret_error(

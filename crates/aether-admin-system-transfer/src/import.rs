@@ -8263,7 +8263,7 @@ pub(crate) fn imported_wallet_snapshot_matches_target(
 }
 
 pub(crate) fn resolve_imported_system_user_api_key_material<H: SystemTransferHost>(
-    state: &H,
+    _state: &H,
     key: &Map<String, Value>,
 ) -> Result<Option<ImportedApiKeyMaterial>, String> {
     let source_api_key_id = imported_optional_string(key.get("api_key_id"))?;
@@ -8294,13 +8294,9 @@ pub(crate) fn resolve_imported_system_user_api_key_material<H: SystemTransferHos
         }
         let plaintext = match (plaintext_key, key_encrypted) {
             (Some(plaintext), None) => Some(plaintext),
-            (None, Some(ciphertext)) => Some(
-                aether_system_config::decrypt_catalog_secret_with_fallbacks(
-                    state.encryption_key(),
-                    &ciphertext,
-                )
-                .ok_or_else(|| "API Key 旧密文无法使用当前或历史数据密钥解密".to_string())?,
-            ),
+            (None, Some(_ciphertext)) => {
+                return Err("API Key 使用已退役的 Python-Fernet 密文，无法导入".to_string())
+            }
             (None, None) => None,
             (Some(_), Some(_)) => unreachable!(),
         };

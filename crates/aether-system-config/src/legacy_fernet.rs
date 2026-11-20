@@ -1,15 +1,11 @@
-//! The legacy Python-Fernet readers every envelope format falls back to.
+//! Key resolution for retired Python-Fernet ciphertext.
 //!
-//! Deployments that predate `aether-secret:v1` wrote ciphertext with the Python
-//! gateway's Fernet key. Those rows still have to open, and every `open_*`
-//! function in this crate therefore ends in the same two steps: resolve the key
-//! the host configured (or the environment's `ENCRYPTION_KEY`), then try the
-//! Fernet reader. Keeping the resolution in one place is what makes "no key
-//! configured" mean the same thing for every format.
+//! Production no longer decrypts Python-Fernet values; callers reject the shape
+//! directly. The `testkit` feature keeps the old codec available for fixture
+//! round-trips only.
 
 use std::borrow::Cow;
 
-use aether_crypto::decrypt_python_fernet_ciphertext;
 #[cfg(any(test, feature = "testkit"))]
 use aether_crypto::encrypt_python_fernet_plaintext;
 
@@ -21,16 +17,7 @@ use aether_crypto::encrypt_python_fernet_plaintext;
 #[cfg(any(test, feature = "testkit"))]
 pub const DEV_FERNET_KEY: &str = "qGVbbzTSey8Hi1DRtS6wkb2jL33pRBHXTQW-GO6qne0=";
 
-/// Opens a legacy Python-Fernet ciphertext with the host's key.
-pub fn decrypt_catalog_secret_with_fallbacks(
-    encryption_key: Option<&str>,
-    ciphertext: &str,
-) -> Option<String> {
-    let encryption_key = effective_catalog_encryption_key_from_config(encryption_key)?;
-    decrypt_python_fernet_ciphertext(encryption_key.as_ref(), ciphertext).ok()
-}
-
-/// Resolves the key the legacy formats use.
+/// Resolves the key the retired format probe would have used.
 ///
 /// The host's configured key wins; an unset key falls back to the environment's
 /// `ENCRYPTION_KEY`, and only in test builds to [`DEV_FERNET_KEY`]. `None` means
@@ -57,8 +44,8 @@ pub fn effective_catalog_encryption_key_from_config(
     FALLBACK_ENCRYPTION_KEY.map(Cow::Borrowed)
 }
 
-/// Seals `plaintext` the way the legacy readers expect, for tests that need to
-/// plant a pre-migration row.
+/// Seals `plaintext` with the retired codec, for tests that need to plant a
+/// pre-migration row. Never compiled into production.
 #[cfg(any(test, feature = "testkit"))]
 pub fn encrypt_catalog_secret_with_configured_key_fallbacks(
     encryption_key: Option<&str>,

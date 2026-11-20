@@ -16,7 +16,6 @@ use tokio_util::sync::CancellationToken;
 use tower::{Service as _, ServiceExt as _};
 use tracing::{debug, info, warn};
 
-use aether_crypto::warm_python_fernet_secret;
 use aether_data::PostgresPoolConfig;
 use aether_gateway::{
     attach_static_frontend, build_router_with_state, set_gateway_frontdoor_app_port, AppState,
@@ -574,7 +573,6 @@ impl GatewayDataArgs {
 
         let config = match self.effective_encryption_key() {
             Some(value) => {
-                warm_python_fernet_secret(&value);
                 config.with_encryption_key(value)
             }
             None => config,

@@ -55,11 +55,6 @@ pub fn provider_catalog_key_supports_format(
         .any(|candidate| aether_ai_formats::api_format_permission_covers(candidate, api_format))
 }
 
-// The legacy Fernet readers are part of the envelope stack in
-// `aether-system-config`; the re-export keeps the app's import and export paths
-// reading through this module.
-pub use aether_system_config::decrypt_catalog_secret_with_fallbacks;
-
 /// Opens one credential column of a catalog key, or `None` if it cannot be
 /// authenticated. One unreadable ciphertext must not take the admin list down,
 /// and the binding comes from the row, so a ciphertext copied into another key

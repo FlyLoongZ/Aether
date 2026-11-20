@@ -2,7 +2,6 @@ use aether_contracts::ContractError;
 use aether_crypto::{looks_like_python_fernet_ciphertext, SecretKey};
 use sha2::{Digest, Sha256};
 
-use crate::legacy_fernet::decrypt_catalog_secret_with_fallbacks;
 use crate::ports::{ApiKeySecretStore, SecretKeyRing, SystemConfigSource};
 use crate::runtime_secret::{
     open_runtime_secret_payload_with_key_state, seal_runtime_secret_payload,
@@ -136,20 +135,10 @@ pub fn open_auth_api_key_secret(
         if stored.starts_with(AETHER_ENVELOPE_FAMILY) {
             return Err("secret envelope has the wrong purpose");
         }
-        if !looks_like_python_fernet_ciphertext(stored) {
-            return Err("API-key secret is not an authenticated ciphertext");
+        if looks_like_python_fernet_ciphertext(stored) {
+            return Err("API-key secret uses retired Python-Fernet encryption");
         }
-        let plaintext = decrypt_catalog_secret_with_fallbacks(keys.encryption_key(), stored)
-            .ok_or("legacy API-key secret authentication failed")?;
-        let protected = seal_auth_api_key_secret(
-            keys,
-            &record.user_id,
-            &record.api_key_id,
-            &record.key_hash,
-            record.is_standalone,
-            &plaintext,
-        )?;
-        (plaintext, protected, true)
+        return Err("API-key secret is not an authenticated ciphertext")
     };
 
     if plaintext.contains('\0') {

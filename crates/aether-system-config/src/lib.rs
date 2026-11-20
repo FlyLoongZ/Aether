@@ -44,9 +44,7 @@ pub use ldap_validation::{
     normalize_ldap_transport_server_url, normalize_ldap_transport_server_url_for_tests,
     normalize_ldap_transport_server_url_strict,
 };
-pub use legacy_fernet::{
-    decrypt_catalog_secret_with_fallbacks, effective_catalog_encryption_key_from_config,
-};
+pub use legacy_fernet::effective_catalog_encryption_key_from_config;
 #[cfg(any(test, feature = "testkit"))]
 pub use legacy_fernet::{encrypt_catalog_secret_with_configured_key_fallbacks, DEV_FERNET_KEY};
 pub use payment_url::normalize_payment_https_url;

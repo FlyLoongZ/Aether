@@ -19,8 +19,6 @@ const SIGNING_KEY_SIZE: usize = 16;
 const ENCRYPTION_KEY_SIZE: usize = 16;
 const MIN_CIPHERTEXT_SIZE: usize = 16;
 const MIN_TOKEN_SIZE: usize = 1 + 8 + IV_SIZE + MIN_CIPHERTEXT_SIZE + HMAC_SIZE;
-const STANDARD_FERNET_TOKEN_PREFIX: &str = "gAAAA";
-const WRAPPED_FERNET_TOKEN_PREFIX: &str = "Z0FBQUFB";
 const PBKDF2_ITERATIONS: u32 = 100_000;
 const MAX_CACHED_DERIVED_KEYS: usize = 16;
 const MAX_FERNET_PLAINTEXT_BYTES: usize = 16 * 1024 * 1024;
@@ -31,9 +29,7 @@ const MAX_FERNET_TOKEN_BYTES: usize =
     1 + 8 + IV_SIZE + MAX_FERNET_PLAINTEXT_BYTES + AES_BLOCK_SIZE + HMAC_SIZE;
 const AES_BLOCK_SIZE: usize = 16;
 
-pub const APP_SALT_SEED: &[u8] = b"aether-v1";
-pub const APP_SALT_HEX: &str = "8797080a7a4b45b4810e934d1af36261";
-pub const DEVELOPMENT_ENCRYPTION_KEY: &str = "dev-encryption-key-do-not-use-in-production";
+use crate::APP_SALT_SEED;
 
 static RAW_FERNET_KEY_CACHE: LazyLock<RwLock<RawFernetKeyCache>> =
     LazyLock::new(|| RwLock::new(RawFernetKeyCache::default()));
@@ -51,18 +47,7 @@ fn base64_encoded_len(input_len: usize) -> usize {
     input_len.div_ceil(3) * 4
 }
 
-fn base64_unpadded_len(input_len: usize) -> usize {
-    let full_chunks = (input_len / 3) * 4;
-    match input_len % 3 {
-        0 => full_chunks,
-        1 => full_chunks + 2,
-        _ => full_chunks + 3,
-    }
-}
 
-fn minimum_wrapped_token_len() -> usize {
-    base64_unpadded_len(base64_unpadded_len(MIN_TOKEN_SIZE))
-}
 
 #[derive(Default)]
 struct RawFernetKeyCache {
@@ -259,45 +244,11 @@ pub fn decrypt_python_fernet_ciphertext(
     PythonFernetCompat::from_secret(secret).decrypt_ciphertext(ciphertext)
 }
 
-pub fn looks_like_python_fernet_ciphertext(ciphertext: &str) -> bool {
-    let ciphertext = ciphertext.trim();
-    if ciphertext.is_empty() {
-        return false;
-    }
-    let max_inner_encoded_bytes = maximum_base64_len_for_decoded_limit(MAX_FERNET_TOKEN_BYTES);
-    if ciphertext.len() > maximum_base64_len_for_decoded_limit(max_inner_encoded_bytes) {
-        return false;
-    }
-    if (ciphertext.len() >= minimum_wrapped_token_len()
-        && ciphertext.starts_with(WRAPPED_FERNET_TOKEN_PREFIX))
-        || (ciphertext.len() >= base64_unpadded_len(MIN_TOKEN_SIZE)
-            && ciphertext.starts_with(STANDARD_FERNET_TOKEN_PREFIX))
-    {
-        return true;
-    }
-    if ciphertext.len() < minimum_wrapped_token_len() {
-        return false;
-    }
-
-    let Ok(outer) = decode_urlsafe_with_limit(ciphertext, max_inner_encoded_bytes) else {
-        return false;
-    };
-    let Ok(inner) = decode_urlsafe_bytes_with_limit(&outer, MAX_FERNET_TOKEN_BYTES) else {
-        return false;
-    };
-
-    inner.len() >= MIN_TOKEN_SIZE && inner.first().copied() == Some(FERNET_VERSION)
-}
-
 pub fn encrypt_python_fernet_plaintext(
     secret: &str,
     plaintext: &str,
 ) -> Result<String, PythonFernetError> {
     PythonFernetCompat::from_secret(secret).encrypt_plaintext(plaintext)
-}
-
-pub fn warm_python_fernet_secret(secret: &str) {
-    let _ = raw_fernet_key(secret);
 }
 
 fn raw_fernet_key(secret: &str) -> [u8; 32] {
@@ -416,13 +367,12 @@ mod tests {
     use super::{
         decode_wrapped_fernet_token_with_limit, decrypt_python_fernet_ciphertext,
         derive_python_fernet_key, encrypt_python_fernet_plaintext,
-        looks_like_python_fernet_ciphertext, maximum_base64_len_for_decoded_limit,
-        PythonFernetCompat, PythonFernetError, APP_SALT_HEX, DEVELOPMENT_ENCRYPTION_KEY,
+        maximum_base64_len_for_decoded_limit, PythonFernetCompat, PythonFernetError,
     };
+    use crate::{looks_like_python_fernet_ciphertext, DEVELOPMENT_ENCRYPTION_KEY};
 
     #[test]
     fn derives_python_pbkdf2_key_for_development_secret() {
-        assert_eq!(APP_SALT_HEX, "8797080a7a4b45b4810e934d1af36261");
         assert_eq!(
             derive_python_fernet_key(DEVELOPMENT_ENCRYPTION_KEY),
             "qGVbbzTSey8Hi1DRtS6wkb2jL33pRBHXTQW-GO6qne0="

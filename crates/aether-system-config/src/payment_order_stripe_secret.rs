@@ -1,6 +1,5 @@
 use aether_crypto::{looks_like_python_fernet_ciphertext, SecretKey};
 
-use crate::legacy_fernet::decrypt_catalog_secret_with_fallbacks;
 use crate::ports::SecretKeyRing;
 use crate::runtime_secret::{open_runtime_secret_payload, seal_runtime_secret_payload};
 
@@ -184,16 +183,10 @@ pub fn open_payment_order_stripe_client_secret(
         if stored.starts_with(AETHER_ENVELOPE_FAMILY) {
             return Err("secret envelope has the wrong payment order binding");
         }
-        if !looks_like_python_fernet_ciphertext(stored) {
-            return Err("payment order Stripe client secret is not an authenticated ciphertext");
+        if looks_like_python_fernet_ciphertext(stored) {
+            return Err("payment order Stripe client secret uses retired Python-Fernet encryption");
         }
-        let plaintext = decrypt_catalog_secret_with_fallbacks(keys.encryption_key(), stored)
-            .ok_or("legacy payment order Stripe client secret authentication failed")?;
-        if plaintext.contains('\0') {
-            return Err("legacy payment order Stripe client secret contains reserved framing");
-        }
-        let protected = seal_payment_order_stripe_client_secret(keys, binding, &plaintext)?;
-        (plaintext, protected, true)
+        return Err("payment order Stripe client secret is not an authenticated ciphertext")
     };
 
     let plaintext = normalize_stripe_client_secret(&plaintext)
