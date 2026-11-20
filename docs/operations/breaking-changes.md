@@ -42,8 +42,8 @@ a default.
   key) are now written as `aether-secret:v1`; plaintext legacy values continue
   to migrate on read.
 - S3 backup files now use the `v3` envelope and a 600k + HKDF-derived root key.
-  Existing `v2` backup envelopes remain readable until the legacy Fernet
-  compatibility layer is removed.
+  Existing `v2` backup envelopes are no longer readable; restore them with a
+  pre-upgrade binary before replacing the old key.
 
 ## Deployment and control plane
 
@@ -148,9 +148,9 @@ a default.
 
 ## Backups
 
-- Backup restores accept the v2 and v3 AES-256-GCM envelopes with a key ID.
-  Version 1 backups, the keyring `legacy_v1` field, and legacy v1 key
-  candidates are no longer supported.
+- Backup restores accept only the v3 AES-256-GCM envelope with a key ID.
+  Version 1 and version 2 backups, the keyring `legacy_v1` field, and legacy
+  v1 key candidates are no longer supported.
 - New backups use the v3 envelope and a 600k + HKDF-derived root key.
 - Automatic migration of legacy plaintext backup objects is removed.
   Pre-existing plaintext objects are left untouched for explicit operator
@@ -279,9 +279,9 @@ a default.
 - `AETHER_GATEWAY_VIDEO_TASK_TRUTH_SOURCE_MODE` and the video task pollers are
   gone with the video surface.
 - Admin monitoring responses no longer carry the `internal_gateway` object.
-- S3 backup restore accepts envelopes `v2` (`AETHER_GATEWAY_DATA_ENCRYPTION_KEY`
-  is **not** a restore key any more) and `v3`; `v1` files are rejected with a
-  generic envelope error. Pre-existing plaintext backup objects are no longer
+- S3 backup restore accepts only `v3`; `v1` and `v2` files are rejected with a
+  generic envelope error. (`AETHER_GATEWAY_DATA_ENCRYPTION_KEY` is **not** a
+  restore key any more.) Pre-existing plaintext backup objects are no longer
   listed or counted, so operators must clean them up explicitly.
 - `AETHER_GATEWAY_DIRECT_H2C_*` and `AETHER_GATEWAY_DIRECT_PASSTHROUGH_*` are no
   longer read; the legacy direct passthrough stream path is removed.

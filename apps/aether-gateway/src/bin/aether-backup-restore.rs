@@ -16,7 +16,7 @@ use uuid::Uuid;
 const HISTORICAL_KEYS_ENV: &str = "AETHER_BACKUP_HISTORICAL_KEYS_JSON";
 const MAX_SECRET_FILE_BYTES: usize = 1024 * 1024;
 const MAX_KEY_FILES: usize = 16;
-const MAX_V2_KEY_CANDIDATES: usize = 256;
+const MAX_KEY_CANDIDATES: usize = 256;
 const AUTOMATIC_KEY_ENV_VARS: [&str; 2] = ["AETHER_BACKUP_ENCRYPTION_KEY", "ENCRYPTION_KEY"];
 
 #[derive(Debug, Parser)]
@@ -235,9 +235,9 @@ fn deduplicate_and_validate_key_values(values: Vec<String>) -> Result<Vec<String
         indexes.insert(secret.clone(), index);
         unique.push(secret);
 
-        if unique.len() > MAX_V2_KEY_CANDIDATES {
+        if unique.len() > MAX_KEY_CANDIDATES {
             return Err(CliError::Message(format!(
-                "backup restore allows at most {MAX_V2_KEY_CANDIDATES} v2 candidate keys"
+                "backup restore allows at most {MAX_KEY_CANDIDATES} candidate keys"
             )));
         }
     }
@@ -758,7 +758,7 @@ fn safe_temp_file_component(file_name: &std::ffi::OsStr) -> OsString {
 mod tests {
     use super::{
         append_automatic_environment_keys, deduplicate_and_validate_key_values, read_limited_file,
-        write_atomic_private, MAX_V2_KEY_CANDIDATES,
+        write_atomic_private, MAX_KEY_CANDIDATES,
     };
 
     #[cfg(unix)]
@@ -807,9 +807,9 @@ mod tests {
     }
 
     #[test]
-    fn rejects_too_many_v2_candidates_before_key_construction() {
-        let values = (0..=MAX_V2_KEY_CANDIDATES)
-            .map(|index| format!("v2-key-{index}"))
+    fn rejects_too_many_key_candidates_before_key_construction() {
+        let values = (0..=MAX_KEY_CANDIDATES)
+            .map(|index| format!("key-{index}"))
             .collect();
 
         let error = deduplicate_and_validate_key_values(values)
@@ -817,20 +817,20 @@ mod tests {
 
         assert_eq!(
             error.to_string(),
-            format!("backup restore allows at most {MAX_V2_KEY_CANDIDATES} v2 candidate keys")
+            format!("backup restore allows at most {MAX_KEY_CANDIDATES} candidate keys")
         );
     }
 
     #[test]
     fn accepts_candidate_count_at_restore_limit() {
-        let values = (0..MAX_V2_KEY_CANDIDATES)
-            .map(|index| format!("v2-key-{index}"))
+        let values = (0..MAX_KEY_CANDIDATES)
+            .map(|index| format!("key-{index}"))
             .collect();
 
         let candidates = deduplicate_and_validate_key_values(values)
             .expect("candidate count at the restore limit must be accepted");
 
-        assert_eq!(candidates.len(), MAX_V2_KEY_CANDIDATES);
+        assert_eq!(candidates.len(), MAX_KEY_CANDIDATES);
     }
 
     #[cfg(unix)]

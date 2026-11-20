@@ -1,6 +1,6 @@
 use aes_gcm::aead::{Aead, Generate, KeyInit, Payload};
 use aes_gcm::{Aes256Gcm, Nonce};
-use aether_crypto::{derive_python_fernet_key, derive_root_key, derive_subkey};
+use aether_crypto::{derive_root_key, derive_subkey};
 use bytes::Bytes;
 use chrono::{DateTime, SecondsFormat, Utc};
 use hmac::{Hmac, Mac};
@@ -16,20 +16,18 @@ use super::BackupRestoreScope;
 
 // Envelope layout: magic || version || fixed-length key ID || payload.
 //
-// V2 and V3 carry the key id and are the only versions this code accepts. A V1
-// envelope (magic || version || nonce || ciphertext, no key id) is rejected by
-// the version match below: it was retired with the legacy backup format, so
-// documenting it as supported would mislead anyone reading a stored object.
+// V3 carries the key id and is the only version this code accepts. V1 and V2
+// envelopes are rejected by the version match below: they were retired with the
+// legacy backup format, so documenting them as supported would mislead anyone
+// reading a stored object.
 const BACKUP_ENVELOPE_MAGIC: &[u8; 8] = b"AETHERBK";
-const BACKUP_ENVELOPE_VERSION_V2: u8 = 2;
 const BACKUP_ENVELOPE_VERSION_V3: u8 = 3;
 const BACKUP_ENVELOPE_KEY_ID_LEN: usize = 16;
 const BACKUP_ENVELOPE_NONCE_LEN: usize = 12;
-const BACKUP_ENCRYPTION_CONTEXT_V2: &[u8] = b"aether-s3-backup-aes-256-gcm-v2";
 const BACKUP_ENCRYPTION_CONTEXT_V3: &[u8] = b"aether-s3-backup-aes-256-gcm-v3";
 const BACKUP_KEY_ID_CONTEXT: &[u8] = b"aether-s3-backup-key-id-v1";
 const BACKUP_ENCRYPTION_NAME: &str = "aes-256-gcm-v3";
-const MAX_V2_CANDIDATES: usize = 256;
+const MAX_KEY_CANDIDATES: usize = 256;
 const MAX_BACKUP_OBJECTS_PER_PREFIX: usize = 10_000;
 const ZSTD_MAX_WINDOW_LOG: u32 = 27;
 const MIN_NEW_BACKUP_ENCRYPTION_SECRET_BYTES: usize = 32;
@@ -44,7 +42,6 @@ type HmacSha256 = Hmac<Sha256>;
 
 pub struct BackupDecryptionKey {
     secret: String,
-    v2_key_id: [u8; BACKUP_ENVELOPE_KEY_ID_LEN],
     v3_key_id: [u8; BACKUP_ENVELOPE_KEY_ID_LEN],
 }
 
@@ -58,17 +55,12 @@ impl BackupDecryptionKey {
         if secret.trim().is_empty() {
             return Err(BackupRestoreError::InvalidKeyMaterial);
         }
-        let v2_key = derive_backup_encryption_key(&secret, BACKUP_ENCRYPTION_CONTEXT_V2)
-            .map_err(|_| BackupRestoreError::InvalidKeyMaterial)?;
-        let v2_key_id =
-            derive_backup_key_id(&v2_key).map_err(|_| BackupRestoreError::InvalidKeyMaterial)?;
         let v3_key = derive_backup_encryption_key_v3(&secret, BACKUP_ENCRYPTION_CONTEXT_V3)
             .map_err(|_| BackupRestoreError::InvalidKeyMaterial)?;
         let v3_key_id =
             derive_backup_key_id(&v3_key).map_err(|_| BackupRestoreError::InvalidKeyMaterial)?;
         Ok(Self {
             secret,
-            v2_key_id,
             v3_key_id,
         })
     }
@@ -79,7 +71,6 @@ impl std::fmt::Debug for BackupDecryptionKey {
         formatter
             .debug_struct("BackupDecryptionKey")
             .field("secret", &"[REDACTED]")
-            .field("v2_key_id", &encode_key_id(&self.v2_key_id))
             .field("v3_key_id", &encode_key_id(&self.v3_key_id))
             .finish()
     }
@@ -164,8 +155,8 @@ pub enum BackupRestoreError {
     #[error("backup authentication failed")]
     AuthenticationFailed,
 
-    #[error("backup restore allows at most 256 v2 candidate keys")]
-    TooManyV2Keys,
+    #[error("backup restore allows at most 256 candidate keys")]
+    TooManyKeyCandidates,
 
     #[error("encrypted backup exceeds the configured {limit} byte limit")]
     EncryptedSizeLimit { limit: usize },
@@ -314,21 +305,6 @@ pub fn encrypt_backup_bytes(
     Ok((envelope, key_id))
 }
 
-fn derive_backup_encryption_key(
-    encryption_secret: &str,
-    context: &[u8],
-) -> Result<[u8; 32], BackupExecutionError> {
-    let encryption_secret = encryption_secret.trim();
-    if encryption_secret.is_empty() {
-        return Err(BackupExecutionError::Encryption);
-    }
-    let root_key = derive_python_fernet_key(encryption_secret);
-    let mut mac = <HmacSha256 as KeyInit>::new_from_slice(root_key.as_bytes())
-        .map_err(|_| BackupExecutionError::Encryption)?;
-    mac.update(context);
-    Ok(mac.finalize().into_bytes().into())
-}
-
 fn derive_backup_encryption_key_v3(
     encryption_secret: &str,
     context: &[u8],
@@ -455,11 +431,10 @@ fn decrypt_backup_bytes(
         .get(BACKUP_ENVELOPE_MAGIC.len())
         .copied()
         .ok_or(BackupExecutionError::Encryption)?;
-    let context = match version {
-        BACKUP_ENVELOPE_VERSION_V2 => BACKUP_ENCRYPTION_CONTEXT_V2,
-        BACKUP_ENVELOPE_VERSION_V3 => BACKUP_ENCRYPTION_CONTEXT_V3,
-        _ => return Err(BackupExecutionError::Encryption),
-    };
+    if version != BACKUP_ENVELOPE_VERSION_V3 {
+        return Err(BackupExecutionError::Encryption);
+    }
+    let context = BACKUP_ENCRYPTION_CONTEXT_V3;
     let key_id_len = BACKUP_ENVELOPE_KEY_ID_LEN;
     let envelope_header_len = BACKUP_ENVELOPE_MAGIC.len() + 1 + key_id_len;
     let header_len = envelope_header_len + BACKUP_ENVELOPE_NONCE_LEN;
@@ -473,11 +448,7 @@ fn decrypt_backup_bytes(
     if envelope.get(..envelope_header_len) != Some(&aad[..envelope_header_len]) {
         return Err(BackupExecutionError::Encryption);
     }
-    let key = if version == BACKUP_ENVELOPE_VERSION_V3 {
-        derive_backup_encryption_key_v3(encryption_secret, context)?
-    } else {
-        derive_backup_encryption_key(encryption_secret, context)?
-    };
+    let key = derive_backup_encryption_key_v3(encryption_secret, context)?;
     if key_id.is_some_and(|expected| derive_backup_key_id(&key).ok() != Some(expected)) {
         return Err(BackupExecutionError::Encryption);
     }
@@ -506,8 +477,8 @@ pub fn restore_backup_json(
             limit: limits.max_encrypted_bytes,
         });
     }
-    if candidates.len() > MAX_V2_CANDIDATES {
-        return Err(BackupRestoreError::TooManyV2Keys);
+    if candidates.len() > MAX_KEY_CANDIDATES {
+        return Err(BackupRestoreError::TooManyKeyCandidates);
     }
     let scope = BackupScope::from_encrypted_object_key(object_key)
         .ok_or(BackupRestoreError::InvalidObjectKey)?;
@@ -518,32 +489,24 @@ pub fn restore_backup_json(
     }
 
     let version = envelope[BACKUP_ENVELOPE_MAGIC.len()];
-    let (compressed, key_id) = match version {
-        BACKUP_ENVELOPE_VERSION_V2 | BACKUP_ENVELOPE_VERSION_V3 => {
-            let key_id_start = BACKUP_ENVELOPE_MAGIC.len() + 1;
-            let key_id_end = key_id_start + BACKUP_ENVELOPE_KEY_ID_LEN;
-            let key_id_bytes = envelope
-                .get(key_id_start..key_id_end)
-                .ok_or(BackupRestoreError::InvalidEnvelope)?;
-            let mut key_id = [0_u8; BACKUP_ENVELOPE_KEY_ID_LEN];
-            key_id.copy_from_slice(key_id_bytes);
-            let encoded_key_id = encode_key_id(&key_id);
-            let candidate = candidates
-                .iter()
-                .find(|candidate| {
-                    if version == BACKUP_ENVELOPE_VERSION_V3 {
-                        candidate.v3_key_id == key_id
-                    } else {
-                        candidate.v2_key_id == key_id
-                    }
-                })
-                .ok_or_else(|| BackupRestoreError::UnknownKeyId(encoded_key_id.clone()))?;
-            let compressed = decrypt_backup_bytes(&candidate.secret, object_key, envelope)
-                .map_err(|_| BackupRestoreError::AuthenticationFailed)?;
-            (compressed, Some(encoded_key_id))
-        }
-        _ => return Err(BackupRestoreError::InvalidEnvelope),
-    };
+    if version != BACKUP_ENVELOPE_VERSION_V3 {
+        return Err(BackupRestoreError::InvalidEnvelope);
+    }
+    let key_id_start = BACKUP_ENVELOPE_MAGIC.len() + 1;
+    let key_id_end = key_id_start + BACKUP_ENVELOPE_KEY_ID_LEN;
+    let key_id_bytes = envelope
+        .get(key_id_start..key_id_end)
+        .ok_or(BackupRestoreError::InvalidEnvelope)?;
+    let mut key_id = [0_u8; BACKUP_ENVELOPE_KEY_ID_LEN];
+    key_id.copy_from_slice(key_id_bytes);
+    let encoded_key_id = encode_key_id(&key_id);
+    let candidate = candidates
+        .iter()
+        .find(|candidate| candidate.v3_key_id == key_id)
+        .ok_or_else(|| BackupRestoreError::UnknownKeyId(encoded_key_id.clone()))?;
+    let compressed = decrypt_backup_bytes(&candidate.secret, object_key, envelope)
+        .map_err(|_| BackupRestoreError::AuthenticationFailed)?;
+    let key_id = Some(encoded_key_id);
 
     let json_bytes = decompress_backup_json(&compressed, limits.max_json_bytes)?;
     let mut deserializer = serde_json::Deserializer::from_slice(&json_bytes);
@@ -689,55 +652,6 @@ mod tests {
             schedule: BackupSchedule::default(),
             retention_count,
         }
-    }
-
-    #[tokio::test]
-    async fn legacy_v2_backup_envelope_still_restores() {
-        use aes_gcm::aead::{Aead, KeyInit};
-        use aes_gcm::{Aes256Gcm, Nonce};
-
-        let object_key = "prod/aether-data-backup-20260524-010000.json.zst.aes256gcm";
-        let compressed = compressed_json(
-            json!({"version": "1.0", "exported_at": "2026-05-24T03:15:00Z", "value": 7}),
-        );
-        let secret = TEST_NEW_BACKUP_ENCRYPTION_SECRET;
-        let key = super::derive_backup_encryption_key(secret, super::BACKUP_ENCRYPTION_CONTEXT_V2)
-            .unwrap();
-        let key_id = super::derive_backup_key_id(&key).unwrap();
-        let aad = super::backup_envelope_aad(
-            super::BACKUP_ENVELOPE_VERSION_V2,
-            Some(&key_id),
-            object_key,
-        )
-        .unwrap();
-        let cipher = Aes256Gcm::new_from_slice(&key).unwrap();
-        let nonce_bytes = [0_u8; super::BACKUP_ENVELOPE_NONCE_LEN];
-        let nonce = <&Nonce<_>>::try_from(nonce_bytes.as_slice()).unwrap();
-        let ciphertext = cipher
-            .encrypt(
-                nonce,
-                aes_gcm::aead::Payload {
-                    msg: &compressed,
-                    aad: &aad,
-                },
-            )
-            .unwrap();
-        let header_len = super::BACKUP_ENVELOPE_MAGIC.len() + 1 + super::BACKUP_ENVELOPE_KEY_ID_LEN;
-        let mut envelope = Vec::new();
-        envelope.extend_from_slice(&aad[..header_len]);
-        envelope.extend_from_slice(&nonce_bytes);
-        envelope.extend_from_slice(&ciphertext);
-
-        let restored = restore_backup_json(
-            object_key,
-            &envelope,
-            &[BackupDecryptionKey::current(secret).unwrap()],
-            BackupRestoreLimits::default(),
-        )
-        .unwrap();
-        assert_eq!(restored.envelope_version, super::BACKUP_ENVELOPE_VERSION_V2);
-        let json: serde_json::Value = serde_json::from_slice(restored.json_bytes()).unwrap();
-        assert_eq!(json["value"], 7);
     }
 
     #[tokio::test]
@@ -896,7 +810,7 @@ mod tests {
     }
 
     #[test]
-    fn v2_envelope_has_stable_non_secret_key_id_and_restores_json() {
+    fn v3_envelope_has_stable_non_secret_key_id_and_restores_json() {
         let object_key = "prod/aether-data-backup-20260524-010000.json.zst.aes256gcm";
         let compressed = compressed_json(json!({
             "version": "1.6",
@@ -940,7 +854,7 @@ mod tests {
     }
 
     #[test]
-    fn v2_unknown_key_id_fails_before_authenticated_decryption() {
+    fn v3_unknown_key_id_fails_before_authenticated_decryption() {
         let object_key = "prod/aether-data-backup-20260524-010000.json.zst.aes256gcm";
         let compressed = compressed_json(json!({
             "version": "1.6",
@@ -962,7 +876,7 @@ mod tests {
     }
 
     #[test]
-    fn v2_aad_rejects_object_key_swap() {
+    fn v3_aad_rejects_object_key_swap() {
         let object_key = "prod/aether-data-backup-20260524-010000.json.zst.aes256gcm";
         let compressed = compressed_json(json!({
             "version": "1.6",
