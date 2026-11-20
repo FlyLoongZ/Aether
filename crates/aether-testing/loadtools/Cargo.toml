@@ -7,6 +7,7 @@ repository.workspace = true
 description = "Standalone HTTP load probes and runtime benchmark tools"
 
 [dependencies]
+aether-contracts.workspace = true
 aether-http.workspace = true
 aether-runtime.workspace = true
 aether-runtime-state.workspace = true

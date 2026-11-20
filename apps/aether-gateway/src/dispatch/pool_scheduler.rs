@@ -1,3 +1,4 @@
+use aether_contracts::instant_from_unix_secs_or_now;
 use std::collections::{btree_map::Entry, BTreeMap, BTreeSet, VecDeque};
 use std::sync::{
     atomic::{AtomicU64, Ordering as AtomicOrdering},
@@ -18,13 +19,6 @@ use aether_data_contracts::repository::pool_scores::{
 use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogKey;
 use chrono::{DateTime, Utc};
 
-/// The instant form of the caller's injected `now`.
-fn now_instant(now_unix_secs: u64) -> DateTime<Utc> {
-    i64::try_from(now_unix_secs)
-        .ok()
-        .and_then(|secs| DateTime::<Utc>::from_timestamp(secs, 0))
-        .unwrap_or_else(Utc::now)
-}
 use aether_dispatch_core::pure::{pool_distribution_mode_preset, pool_oauth_reason_has_tag};
 use aether_pool_core::{
     run_pool_scheduler, PoolCandidateFacts, PoolCandidateInput, PoolCandidateOrchestration,
@@ -1645,7 +1639,7 @@ fn pool_key_requires_reauth_for_scheduling(
             return false;
         }
         if pool_oauth_reason_has_tag(invalid_reason, "[REFRESH_FAILED]") {
-            let now = now_instant(now_unix_secs);
+            let now = instant_from_unix_secs_or_now(now_unix_secs);
             return key.expires_at.is_none_or(|expires_at| {
                 expires_at == DateTime::<Utc>::UNIX_EPOCH || expires_at <= now
             });

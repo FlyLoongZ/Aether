@@ -6,6 +6,7 @@
 //! credential envelope. `state.list_provider_catalog_providers` is the
 //! `BillingHost` method it always was.
 
+use aether_contracts::instant_from_unix_secs_or_now;
 use super::capabilities::enabled_key_capability_short_names;
 use crate::CatalogHost;
 use aether_admin_billing::BillingHost;
@@ -21,13 +22,6 @@ use serde_json::json;
 use std::collections::{BTreeMap, HashMap};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-/// The instant form of the caller's injected `now`.
-fn now_instant(now_unix_secs: u64) -> chrono::DateTime<chrono::Utc> {
-    i64::try_from(now_unix_secs)
-        .ok()
-        .and_then(|secs| chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0))
-        .unwrap_or_else(chrono::Utc::now)
-}
 
 fn grouped_key_masked_label(
     state: &impl CatalogHost,
@@ -215,10 +209,10 @@ where
                 ),
                 "last_used_at": rfc3339_utc_opt(key.last_used_at),
                 "created_at": rfc3339_utc(
-                    key.created_at.unwrap_or_else(|| now_instant(now_unix_secs)),
+                    key.created_at.unwrap_or_else(|| instant_from_unix_secs_or_now(now_unix_secs)),
                 ),
                 "updated_at": rfc3339_utc(
-                    key.updated_at.unwrap_or_else(|| now_instant(now_unix_secs)),
+                    key.updated_at.unwrap_or_else(|| instant_from_unix_secs_or_now(now_unix_secs)),
                 ),
             }));
         }

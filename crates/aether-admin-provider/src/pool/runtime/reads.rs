@@ -10,6 +10,7 @@
 //! pay for the admin display. The split is a pair of wrappers, not a flag, so no caller picks
 //! the expensive one by accident.
 
+use aether_contracts::current_unix_secs;
 use super::keys::{
     pool_cooldown_index_key, pool_cooldown_key, pool_cooldown_keys, pool_cost_keys,
     pool_latency_keys, pool_lru_key, pool_sticky_key, pool_sticky_pattern,
@@ -24,7 +25,6 @@ use aether_provider_pool::{provider_pool_burst_pending, read_provider_pool_deman
 use aether_runtime_state::{DataLayerError, RuntimeState, ScoreWindowU64Stats};
 use futures_util::future::join_all;
 use std::collections::{BTreeMap, BTreeSet};
-use std::time::{SystemTime, UNIX_EPOCH};
 use tracing::{info, warn};
 
 const DEFAULT_POOL_RUNTIME_WINDOW_METRIC_KEY_LIMIT: usize = 512;
@@ -43,12 +43,6 @@ fn pool_quota_probe_max_keys_per_provider() -> usize {
         .unwrap_or(usize::MAX)
 }
 
-fn current_unix_secs() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs()
-}
 
 fn should_load_active_probe_members(pool_config: &AdminProviderPoolConfig) -> bool {
     pool_config.probing_enabled

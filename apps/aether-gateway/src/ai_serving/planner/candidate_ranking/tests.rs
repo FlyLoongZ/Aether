@@ -1,5 +1,5 @@
+use aether_contracts::current_unix_secs;
 use std::collections::BTreeMap;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use aether_ai_serving::{
     ai_ranking_context, build_ai_rankable_candidate, AiRankableCandidateParts,
@@ -338,12 +338,6 @@ fn sample_key_for_provider_with_options(
     .expect("key transport should build")
 }
 
-fn current_unix_secs() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs()
-}
 
 fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
     chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")

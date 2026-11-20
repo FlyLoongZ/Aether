@@ -1,3 +1,4 @@
+use aether_contracts::instant_from_unix_secs_or_now;
 use super::super::super::duplicates::{
     acquire_codex_oauth_account_locks, find_duplicate_provider_oauth_key,
     release_codex_oauth_account_locks,
@@ -29,10 +30,6 @@ fn instant_from_unix_secs(unix_secs: u64) -> Option<DateTime<Utc>> {
         .and_then(|secs| DateTime::<Utc>::from_timestamp(secs, 0))
 }
 
-/// The instant form of the caller's injected `now`.
-fn now_instant(now_unix_secs: u64) -> DateTime<Utc> {
-    instant_from_unix_secs(now_unix_secs).unwrap_or_else(Utc::now)
-}
 
 use aether_contracts::ContractError;
 use aether_data_contracts::repository::provider_catalog::{
@@ -368,7 +365,7 @@ pub(super) async fn handle_admin_provider_oauth_complete_key<H: ProviderOAuthHos
     recovered_key.expires_at = expires_at.and_then(instant_from_unix_secs);
     recovered_key.oauth_invalid_at = None;
     recovered_key.oauth_invalid_reason = None;
-    recovered_key.updated_at = Some(now_instant(now_unix_secs));
+    recovered_key.updated_at = Some(instant_from_unix_secs_or_now(now_unix_secs));
     recovered_key.status_snapshot = sync_provider_key_oauth_status_snapshot(
         recovered_key.status_snapshot.as_ref(),
         &recovered_key,
@@ -435,7 +432,7 @@ pub(super) async fn handle_admin_provider_oauth_complete_key<H: ProviderOAuthHos
                         status_snapshot_patch: serde_json::Value::Object(
                             status_snapshot_patch.clone(),
                         ),
-                        updated_at: Some(now_instant(now_unix_secs)),
+                        updated_at: Some(instant_from_unix_secs_or_now(now_unix_secs)),
                     },
                 )
                 .await?;

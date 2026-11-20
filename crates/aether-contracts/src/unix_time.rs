@@ -334,6 +334,19 @@ pub fn instant_from_unix_secs(unix_secs: u64) -> chrono::DateTime<chrono::Utc> {
         .unwrap_or(chrono::DateTime::<chrono::Utc>::MAX_UTC)
 }
 
+/// Like [`instant_from_unix_secs`], but falls back to the wall clock when the
+/// injected value is outside `DateTime`'s range.
+///
+/// Use this only for timestamps that are defaults or display values. A value
+/// that is about to be persisted must use [`UnixSecs::try_to_datetime`] and
+/// reject the out-of-range case instead of inventing "now".
+pub fn instant_from_unix_secs_or_now(unix_secs: u64) -> chrono::DateTime<chrono::Utc> {
+    i64::try_from(unix_secs)
+        .ok()
+        .and_then(|secs| chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0))
+        .unwrap_or_else(chrono::Utc::now)
+}
+
 /// Wall-clock time now, as whole milliseconds since the unix epoch.
 pub fn current_unix_ms() -> u64 {
     SystemTime::now()

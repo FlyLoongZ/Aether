@@ -6,7 +6,7 @@
 //! degrade individual gauges to `0` instead of disabling the whole metric set.
 use std::collections::HashSet;
 use std::sync::Mutex;
-use std::time::{SystemTime, UNIX_EPOCH};
+use aether_contracts::current_unix_secs;
 
 use crate::metrics::{MetricKind, MetricSample};
 use sysinfo::{get_current_pid, Networks, Pid, ProcessesToUpdate, System};
@@ -496,12 +496,6 @@ impl std::fmt::Debug for GatewayProcessResourceMonitor {
     }
 }
 
-fn current_unix_secs() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|duration| duration.as_secs())
-        .unwrap_or(0)
-}
 
 fn percent_to_basis_points(value: f64) -> u64 {
     if !value.is_finite() || value.is_sign_negative() {

@@ -1,3 +1,4 @@
+use aether_contracts::instant_from_unix_secs_or_now;
 use super::pool_score::build_provider_key_pool_score_upsert;
 use crate::host::ProviderHost;
 use crate::oauth::duplicates::{
@@ -51,10 +52,6 @@ fn instant_from_unix_secs(unix_secs: u64) -> Option<chrono::DateTime<chrono::Utc
         .and_then(|secs| chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0))
 }
 
-/// The instant form of the caller's injected `now`.
-fn now_instant(now_unix_secs: u64) -> chrono::DateTime<chrono::Utc> {
-    instant_from_unix_secs(now_unix_secs).unwrap_or_else(chrono::Utc::now)
-}
 
 pub fn provider_oauth_token_payload_expires_at_unix_secs(
     token_payload: &serde_json::Value,
@@ -394,8 +391,8 @@ pub async fn create_provider_oauth_catalog_key<H: ProviderHost + ?Sized>(
     record.total_response_time_ms = Some(0);
     record.health_by_format = Some(json!({}));
     record.circuit_breaker_by_format = Some(json!({}));
-    record.created_at = Some(now_instant(now_unix_secs));
-    record.updated_at = Some(now_instant(now_unix_secs));
+    record.created_at = Some(instant_from_unix_secs_or_now(now_unix_secs));
+    record.updated_at = Some(instant_from_unix_secs_or_now(now_unix_secs));
     rotate_codex_credential_generation(&mut record, provider_type);
     let created = state.create_provider_catalog_key(&record).await?;
     if let Some(key) = created.as_ref() {
@@ -449,7 +446,7 @@ pub async fn update_existing_provider_oauth_catalog_key<H: ProviderHost + ?Sized
     if let Some(proxy) = proxy {
         updated.proxy = Some(proxy);
     }
-    updated.updated_at = Some(now_instant(now_unix_secs));
+    updated.updated_at = Some(instant_from_unix_secs_or_now(now_unix_secs));
     rotate_codex_credential_generation(&mut updated, provider_type);
     let admin_update =
         build_provider_catalog_key_admin_cas_update(existing_key, updated.clone(), provider_type);

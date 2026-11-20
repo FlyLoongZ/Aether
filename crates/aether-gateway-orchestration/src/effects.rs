@@ -1,3 +1,4 @@
+use aether_contracts::instant_from_unix_secs_or_now;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex as StdMutex, Weak};
@@ -69,10 +70,6 @@ fn instant_from_unix_secs(unix_secs: u64) -> Option<DateTime<Utc>> {
         .and_then(|secs| DateTime::<Utc>::from_timestamp(secs, 0))
 }
 
-/// The instant form of the caller's injected `now`.
-fn now_instant(now_unix_secs: u64) -> DateTime<Utc> {
-    instant_from_unix_secs(now_unix_secs).unwrap_or_else(Utc::now)
-}
 
 const POOL_SCORE_SUCCESS_FEEDBACK_MIN_INTERVAL_ENV: &str =
     "AETHER_GATEWAY_POOL_SCORE_SUCCESS_FEEDBACK_MIN_INTERVAL_SECS";
@@ -943,7 +940,7 @@ async fn record_adaptive_rate_limit_effect<H: OrchestrationHost>(
             expected,
             next,
             status_snapshot_patch: adaptive_status_snapshot_patch(&projection.status_snapshot),
-            updated_at: Some(now_instant(observed_at_unix_secs)),
+            updated_at: Some(instant_from_unix_secs_or_now(observed_at_unix_secs)),
         };
         provider_key_adaptive_success_persist_gate_reset(&context.plan.key_id);
         match state
@@ -1071,7 +1068,7 @@ async fn record_adaptive_success_effect<H: OrchestrationHost>(
             expected,
             next,
             status_snapshot_patch: adaptive_status_snapshot_patch(&projection.status_snapshot),
-            updated_at: Some(now_instant(observed_at_unix_secs)),
+            updated_at: Some(instant_from_unix_secs_or_now(observed_at_unix_secs)),
         };
         match state
             .compare_and_update_provider_catalog_key_adaptive_state(&update)

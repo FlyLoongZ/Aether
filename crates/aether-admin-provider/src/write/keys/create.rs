@@ -1,3 +1,4 @@
+use aether_contracts::instant_from_unix_secs_or_now;
 use crate::host::ProviderHost;
 use crate::shared::payloads::AdminProviderKeyCreateRequest;
 use crate::write::credentials::{open_key_api_key, seal_key_api_key, seal_key_auth_config};
@@ -15,13 +16,6 @@ use aether_data_contracts::repository::provider_catalog::{
 };
 use aether_provider_transport::provider_types::provider_type_is_fixed;
 
-/// The instant form of the caller's injected `now`.
-fn now_instant(now_unix_secs: u64) -> chrono::DateTime<chrono::Utc> {
-    i64::try_from(now_unix_secs)
-        .ok()
-        .and_then(|secs| chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0))
-        .unwrap_or_else(chrono::Utc::now)
-}
 use serde_json::json;
 use std::time::{SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
@@ -244,8 +238,8 @@ pub async fn build_admin_create_provider_key_record<H: ProviderHost + ?Sized>(
         "allow_auth_channel_mismatch_formats",
         &api_formats,
     )?;
-    key.created_at = Some(now_instant(now_unix_secs));
-    key.updated_at = Some(now_instant(now_unix_secs));
+    key.created_at = Some(instant_from_unix_secs_or_now(now_unix_secs));
+    key.updated_at = Some(instant_from_unix_secs_or_now(now_unix_secs));
     crate::oauth_quota::provisioning::rotate_codex_credential_generation(
         &mut key,
         &provider.provider_type,

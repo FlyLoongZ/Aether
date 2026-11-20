@@ -1,3 +1,4 @@
+use aether_contracts::instant_from_unix_secs_or_now;
 use aether_contracts::rfc3339_utc;
 use aether_data_contracts::repository::provider_catalog::{
     StoredProviderCatalogEndpoint, StoredProviderCatalogKey,
@@ -15,13 +16,6 @@ use super::redaction::{
     admin_validate_retained_header_rule_secrets,
 };
 
-/// The instant form of the caller's injected `now`.
-fn now_instant(now_unix_secs: u64) -> chrono::DateTime<chrono::Utc> {
-    i64::try_from(now_unix_secs)
-        .ok()
-        .and_then(|secs| chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0))
-        .unwrap_or_else(chrono::Utc::now)
-}
 
 pub fn normalize_endpoint_api_format(api_format: &str) -> String {
     aether_ai_formats::normalize_api_format_alias(api_format)
@@ -234,8 +228,8 @@ pub fn build_admin_provider_endpoint_record(
     )
     .map_err(|err| err.to_string())?
     .with_timestamps(
-        Some(now_instant(now_unix_secs)),
-        Some(now_instant(now_unix_secs)),
+        Some(instant_from_unix_secs_or_now(now_unix_secs)),
+        Some(instant_from_unix_secs_or_now(now_unix_secs)),
     )
     .with_transport_fields(
         base_url,

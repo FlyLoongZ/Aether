@@ -1,3 +1,4 @@
+use aether_contracts::instant_from_unix_secs_or_now;
 use crate::host::ProviderHost;
 use crate::shared::payloads::AdminProviderCreateRequest;
 use crate::shared::support::{
@@ -14,13 +15,6 @@ use aether_admin_api::AdminAppState;
 use aether_contracts::handler_values::normalize_json_object;
 use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogProvider;
 
-/// The instant form of the caller's injected `now`.
-fn now_instant(now_unix_secs: u64) -> chrono::DateTime<chrono::Utc> {
-    i64::try_from(now_unix_secs)
-        .ok()
-        .and_then(|secs| chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0))
-        .unwrap_or_else(chrono::Utc::now)
-}
 use serde_json::json;
 use std::time::{SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
@@ -247,8 +241,8 @@ pub async fn build_admin_create_provider_record<H: ProviderHost + ?Sized>(
         config,
     )
     .with_timestamps(
-        Some(now_instant(now_unix_secs)),
-        Some(now_instant(now_unix_secs)),
+        Some(instant_from_unix_secs_or_now(now_unix_secs)),
+        Some(instant_from_unix_secs_or_now(now_unix_secs)),
     );
 
     Ok((record, shift_existing_priorities_from))

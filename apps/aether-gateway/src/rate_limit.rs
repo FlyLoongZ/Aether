@@ -1,6 +1,7 @@
+use aether_contracts::current_unix_secs;
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 use aether_cache::OnceMap;
 use aether_runtime_state::{RateLimitCheck, RateLimitInput, RateLimitScope};
@@ -443,12 +444,6 @@ fn normalize_limit(value: Option<i32>) -> u32 {
         .unwrap_or_default()
 }
 
-fn current_unix_secs() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs()
-}
 
 fn parse_system_default_limit(value: Option<serde_json::Value>) -> Result<u32, GatewayError> {
     let normalized = match value {

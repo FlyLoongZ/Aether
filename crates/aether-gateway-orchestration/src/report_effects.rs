@@ -1,3 +1,4 @@
+use aether_contracts::instant_from_unix_secs_or_now;
 use std::collections::BTreeMap;
 use std::time::Duration;
 
@@ -18,7 +19,6 @@ use aether_usage_runtime::{
     gemini_file_mapping_cache_key, normalize_gemini_file_name, report_request_id,
     GatewayStreamReportRequest, GatewaySyncReportRequest,
 };
-use chrono::{DateTime, Utc};
 use serde_json::Value;
 use tracing::warn;
 
@@ -27,13 +27,6 @@ use crate::codex_quota_breaker::{
 };
 use crate::host::{cache_delete_key, data_layer_error, OrchestrationHost};
 
-/// The instant form of the caller's injected `now`.
-fn now_instant(now_unix_secs: u64) -> DateTime<Utc> {
-    i64::try_from(now_unix_secs)
-        .ok()
-        .and_then(|secs| DateTime::<Utc>::from_timestamp(secs, 0))
-        .unwrap_or_else(Utc::now)
-}
 
 const RUNTIME_METADATA_CAS_MAX_ATTEMPTS: usize = 16;
 
@@ -503,7 +496,7 @@ async fn sync_claude_code_quota_from_response_headers<H: OrchestrationHost>(
                     status_snapshot_patch: quota_status_snapshot_patch(
                         updated_status_snapshot.as_ref(),
                     ),
-                    updated_at: Some(now_instant(observed_at_unix_secs)),
+                    updated_at: Some(instant_from_unix_secs_or_now(observed_at_unix_secs)),
                 },
             )
             .await?;
@@ -661,7 +654,7 @@ async fn sync_codex_quota_metadata_with_observation<H: OrchestrationHost>(
                     status_snapshot_patch: quota_status_snapshot_patch(
                         updated_status_snapshot.as_ref(),
                     ),
-                    updated_at: Some(now_instant(observed_at_unix_secs)),
+                    updated_at: Some(instant_from_unix_secs_or_now(observed_at_unix_secs)),
                 },
             )
             .await?;

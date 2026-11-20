@@ -10,6 +10,7 @@
 //! `ProviderHost::update_provider_catalog_key` seals the row, writes it, drops the routing
 //! caches and prunes an inactive key's pool-score member. `Ok(None)` is no catalog writer.
 
+use aether_contracts::instant_from_unix_secs_or_now;
 use super::extractors::admin_endpoint_id;
 use super::support::build_admin_endpoints_data_unavailable_response;
 use crate::host::ProviderHost;
@@ -25,13 +26,6 @@ use axum::{
 use serde_json::json;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-/// The instant form of the caller's injected `now`.
-fn now_instant(now_unix_secs: u64) -> chrono::DateTime<chrono::Utc> {
-    i64::try_from(now_unix_secs)
-        .ok()
-        .and_then(|secs| chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0))
-        .unwrap_or_else(chrono::Utc::now)
-}
 
 pub(super) async fn maybe_handle<H: ProviderHost + ?Sized>(
     state: &AdminAppState<'_, H>,
@@ -102,7 +96,7 @@ pub(super) async fn maybe_handle<H: ProviderHost + ?Sized>(
                 .map(serde_json::Value::String)
                 .collect(),
         ));
-        updated_key.updated_at = Some(now_instant(now_unix_secs));
+        updated_key.updated_at = Some(instant_from_unix_secs_or_now(now_unix_secs));
         if state
             .update_provider_catalog_key(&updated_key)
             .await?

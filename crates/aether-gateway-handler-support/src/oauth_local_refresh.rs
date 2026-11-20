@@ -74,10 +74,7 @@ pub fn oauth_access_token_expired(expires_at: Option<DateTime<Utc>>, now_unix_se
 ///
 /// An unrepresentable `now_unix_secs` falls back to the current instant rather
 /// than to the epoch, so an absurd caller value cannot make every token look
-/// expired.
-pub fn now_instant(now_unix_secs: u64) -> DateTime<Utc> {
-    instant_from_unix_secs(now_unix_secs).unwrap_or_else(Utc::now)
-}
+pub use aether_contracts::instant_from_unix_secs_or_now as now_instant;
 
 /// Widens an epoch-seconds caller value into the stored instant form.
 pub fn instant_from_unix_secs(unix_secs: u64) -> Option<DateTime<Utc>> {

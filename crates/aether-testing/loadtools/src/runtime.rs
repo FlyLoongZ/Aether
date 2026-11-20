@@ -1,5 +1,7 @@
 // Runtime sampling is shared by standalone load tools and integration tests.
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use std::time::Instant;
+
+use aether_contracts::current_unix_secs;
 
 use serde::Serialize;
 use sysinfo::{get_current_pid, Pid, ProcessesToUpdate, System};
@@ -100,12 +102,6 @@ impl Default for BenchmarkRuntimeSampler {
     }
 }
 
-fn current_unix_secs() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|duration| duration.as_secs())
-        .unwrap_or(0)
-}
 
 fn percent_to_basis_points(value: f64) -> u64 {
     if !value.is_finite() || value.is_sign_negative() {

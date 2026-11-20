@@ -11,6 +11,7 @@
 //! The lock is distributed and the catalogue cache process-local, so both clear the cache
 //! before reading: a fresh read inside the lease must see the previous holder's row.
 
+use aether_contracts::instant_from_unix_secs_or_now;
 use aether_admin_api::AdminAppState;
 
 use crate::host::ProviderHost;
@@ -18,7 +19,6 @@ use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogKe
 use aether_gateway_handler_support::provider_key_auth::provider_key_is_oauth_managed;
 use aether_runtime_state::RuntimeLockLease;
 use axum::http;
-use chrono::{DateTime, Utc};
 use sha2::{Digest, Sha256};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
@@ -556,13 +556,6 @@ fn provider_oauth_invalid_reason_allows_replace(reason: &str) -> bool {
     })
 }
 
-/// The instant form of the caller's injected `now`.
-fn now_instant(now_unix_secs: u64) -> DateTime<Utc> {
-    i64::try_from(now_unix_secs)
-        .ok()
-        .and_then(|secs| DateTime::<Utc>::from_timestamp(secs, 0))
-        .unwrap_or_else(Utc::now)
-}
 
 fn existing_provider_oauth_key_is_replaceable(existing_key: &StoredProviderCatalogKey) -> bool {
     if !existing_key.is_active {
@@ -574,7 +567,7 @@ fn existing_provider_oauth_key_is_replaceable(existing_key: &StoredProviderCatal
         .ok()
         .map(|duration| duration.as_secs())
         .unwrap_or(0);
-    let now = now_instant(now_unix_secs);
+    let now = instant_from_unix_secs_or_now(now_unix_secs);
     if existing_key
         .expires_at
         .is_some_and(|expires_at| expires_at <= now)

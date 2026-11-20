@@ -1,3 +1,4 @@
+use aether_contracts::current_unix_secs;
 // Gateway-backed benchmark scenarios live outside the reusable testkit.
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
@@ -1055,12 +1056,6 @@ fn prometheus_label_value(value: &str) -> String {
         .replace('"', r#"\""#)
 }
 
-fn current_unix_secs() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|duration| duration.as_secs())
-        .unwrap_or(0)
-}
 
 fn parse_args(args: Vec<String>) -> Result<Config, Box<dyn std::error::Error>> {
     let mut config = Config::default();

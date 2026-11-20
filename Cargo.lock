@@ -1153,6 +1153,7 @@ dependencies = [
 name = "aether-integration-tests"
 version = "0.1.0"
 dependencies = [
+ "aether-contracts",
  "aether-crypto",
  "aether-data",
  "aether-data-contracts",
@@ -1177,6 +1178,7 @@ dependencies = [
 name = "aether-loadtools"
 version = "0.1.0"
 dependencies = [
+ "aether-contracts",
  "aether-http",
  "aether-runtime",
  "aether-runtime-state",
@@ -1551,6 +1553,7 @@ dependencies = [
 name = "aether-runtime"
 version = "0.1.0"
 dependencies = [
+ "aether-contracts",
  "async-stream",
  "axum",
  "chrono",

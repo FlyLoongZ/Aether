@@ -6,6 +6,7 @@
 //! safe to isolate to one key" stays here as string predicates over
 //! `ContractError::Internal`.
 
+use aether_contracts::instant_from_unix_secs_or_now;
 use std::collections::BTreeMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -21,13 +22,6 @@ use aether_gateway_handler_support::provider_key_auth::provider_key_is_oauth_man
 
 use crate::host::MaintenanceHost;
 
-/// The instant form of the caller's injected cutoff.
-fn now_instant(now_unix_secs: u64) -> chrono::DateTime<chrono::Utc> {
-    i64::try_from(now_unix_secs)
-        .ok()
-        .and_then(|secs| chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0))
-        .unwrap_or_else(chrono::Utc::now)
-}
 
 const OAUTH_TOKEN_REFRESH_LOOKAHEAD_SECS: u64 = 120;
 const OAUTH_REFRESH_FAILED_PREFIX: &str = "[REFRESH_FAILED] ";
@@ -315,7 +309,7 @@ fn oauth_refresh_candidate(
         .as_deref()
         .map(str::trim)
         .is_some_and(|value| !value.is_empty());
-    let refresh_cutoff = now_instant(refresh_cutoff_unix_secs);
+    let refresh_cutoff = instant_from_unix_secs_or_now(refresh_cutoff_unix_secs);
     let regular_oauth_candidate = key.oauth_invalid_at.is_none()
         && key
             .expires_at

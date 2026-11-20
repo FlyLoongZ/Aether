@@ -33,7 +33,8 @@ pub use request_id::short_request_id;
 pub use result::{ExecutionResponseObservation, ExecutionResult, ExecutionTelemetry, ResponseBody};
 pub use system_config_json::SystemConfigJsonReader;
 pub use unix_time::{
-    current_unix_ms, current_unix_secs, instant_from_unix_secs, rfc3339_utc, rfc3339_utc_opt,
+    current_unix_ms, current_unix_secs, instant_from_unix_secs, instant_from_unix_secs_or_now,
+    rfc3339_utc, rfc3339_utc_opt,
     rfc3339_with_offset, UnixSecs,
 };
 pub use usage::{ExecutionStreamTerminalSummary, StandardizedUsage, UsageTokenSource};

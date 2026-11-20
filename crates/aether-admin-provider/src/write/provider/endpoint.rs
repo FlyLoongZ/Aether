@@ -10,14 +10,8 @@
 //! "defaults" separate from "record" is what lets the reconciler compare an
 //! existing row field by field without building a whole new one first.
 
-/// The instant form of the caller's injected `now`.
-fn now_instant(now_unix_secs: u64) -> chrono::DateTime<chrono::Utc> {
-    i64::try_from(now_unix_secs)
-        .ok()
-        .and_then(|secs| chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0))
-        .unwrap_or_else(chrono::Utc::now)
-}
 
+use aether_contracts::instant_from_unix_secs_or_now;
 use aether_ai_formats::admin_endpoint::admin_endpoint_signature_parts;
 use aether_data_contracts::repository::provider_catalog::{
     StoredProviderCatalogEndpoint, StoredProviderCatalogProvider,
@@ -114,8 +108,8 @@ pub(crate) fn build_admin_fixed_provider_endpoint_record(
     )
     .map_err(|err| err.to_string())?
     .with_timestamps(
-        Some(now_instant(now_unix_secs)),
-        Some(now_instant(now_unix_secs)),
+        Some(instant_from_unix_secs_or_now(now_unix_secs)),
+        Some(instant_from_unix_secs_or_now(now_unix_secs)),
     )
     .with_transport_fields(
         defaults.base_url,
