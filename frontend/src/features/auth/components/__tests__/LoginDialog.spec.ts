@@ -56,8 +56,11 @@ vi.mock('@/composables/useSiteInfo', () => ({
   }),
 }))
 
-vi.mock('@/config/demo', () => ({
+vi.mock('@/config/demo-mode', () => ({
   isDemoMode: () => false,
+}))
+
+vi.mock('@/config/demo', () => ({
   DEMO_ACCOUNTS: {
     admin: { email: 'admin@demo.aether.io', password: 'demo123' },
     user: { email: 'user@demo.aether.io', password: 'demo123' },

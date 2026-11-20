@@ -1,7 +1,7 @@
 import axios, { getAdapter } from 'axios'
 import type { AxiosInstance, AxiosRequestConfig, AxiosResponse, InternalAxiosRequestConfig, AxiosAdapter } from 'axios'
 import { NETWORK_CONFIG, AUTH_CONFIG } from '@/config/constants'
-import { isDemoMode } from '@/config/demo'
+import { isDemoMode } from '@/config/demo-mode'
 import { getClientDeviceId } from '@/utils/deviceId'
 import { CrossTabRefreshCoordinator } from '@/utils/crossTabRefresh'
 import { log } from '@/utils/logger'
@@ -26,7 +26,10 @@ type MockRuntime = typeof import('@/mocks')
 let mockRuntimePromise: Promise<MockRuntime> | null = null
 let currentMockUserToken: string | null = null
 
-function loadMockRuntime(): Promise<MockRuntime> {
+async function loadMockRuntime(): Promise<MockRuntime | null> {
+  if (!__AETHER_DEMO__) {
+    return null
+  }
   if (!mockRuntimePromise) {
     mockRuntimePromise = import('@/mocks').catch((error) => {
       mockRuntimePromise = null
@@ -112,6 +115,9 @@ function createDemoAdapter(defaultAdapter: AxiosAdapter) {
     if (isDemoMode()) {
       try {
         const mockRuntime = await loadMockRuntime()
+        if (!mockRuntime) {
+          return defaultAdapter(config)
+        }
         mockRuntime.setMockUserToken(currentMockUserToken)
         const mockResponse = await mockRuntime.handleMockRequest({
           method: config.method?.toUpperCase(),

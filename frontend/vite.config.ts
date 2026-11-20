@@ -35,6 +35,11 @@ function getGitVersion(): string {
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
   const rootEnv = loadEnv(mode, path.resolve(import.meta.dirname, '..'), '')
+  const appEnv = loadEnv(mode, import.meta.dirname, '')
+  const demoBuild =
+    process.env.GITHUB_PAGES === 'true' ||
+    process.env.VITE_DEMO_MODE === 'true' ||
+    appEnv.VITE_DEMO_MODE === 'true'
   const appPort = rootEnv.APP_PORT || process.env.APP_PORT || '8084'
   const gatewayTarget = `http://127.0.0.1:${appPort}`
 
@@ -44,6 +49,7 @@ export default defineConfig(({ mode }) => {
     plugins: [startupHtmlPlugin(), tailwindcss(), vue()],
     define: {
       __APP_VERSION__: JSON.stringify(getGitVersion()),
+      __AETHER_DEMO__: JSON.stringify(demoBuild),
     },
     resolve: sharedResolve,
     build: {

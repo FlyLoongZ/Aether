@@ -4,6 +4,11 @@ import { sharedResolve } from './vite.shared.ts'
 
 export default defineConfig({
   plugins: [vue()],
+  define: {
+    // Production bundles replace this with the real build-time value. Tests mock
+    // the demo-mode module; keep a compile-time default for anything that does not.
+    __AETHER_DEMO__: 'false',
+  },
   test: {
     globals: true,
     environment: 'jsdom',

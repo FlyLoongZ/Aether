@@ -70,7 +70,7 @@
             @click="fillDemoAccount('admin')"
           >
             <span class="inline-flex items-center justify-center w-4 h-4 rounded bg-primary/20 text-primary text-[10px] font-bold">A</span>
-            <span>admin@demo.aether.io / demo123</span>
+            <span>admin@demo.aether.io</span>
           </button>
           <button
             type="button"
@@ -78,7 +78,7 @@
             @click="fillDemoAccount('user')"
           >
             <span class="inline-flex items-center justify-center w-4 h-4 rounded bg-muted text-muted-foreground text-[10px] font-bold">U</span>
-            <span>user@demo.aether.io / demo123</span>
+            <span>user@demo.aether.io</span>
           </button>
         </div>
       </div>
@@ -296,7 +296,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useToast } from '@/composables/useToast'
 import { useSiteInfo } from '@/composables/useSiteInfo'
 import { normalizePasswordPolicyLevel, type PasswordPolicyLevel } from '@/utils/passwordPolicy'
-import { isDemoMode, DEMO_ACCOUNTS } from '@/config/demo'
+import { isDemoMode } from '@/config/demo-mode'
 import RegisterDialog from './RegisterDialog.vue'
 import { authApi, type RegistrationPrivacyPolicySettings } from '@/api/auth'
 import { oauthApi, type OAuthProviderInfo } from '@/api/oauth'
@@ -388,7 +388,11 @@ const form = ref({
   password: ''
 })
 
-function fillDemoAccount(type: 'admin' | 'user') {
+async function fillDemoAccount(type: 'admin' | 'user') {
+  if (!__AETHER_DEMO__) {
+    return
+  }
+  const { DEMO_ACCOUNTS } = await import('@/config/demo')
   const account = DEMO_ACCOUNTS[type]
   form.value.email = account.email
   form.value.password = account.password
