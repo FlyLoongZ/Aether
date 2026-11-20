@@ -3,7 +3,7 @@ use std::hash::Hash;
 use std::sync::Arc;
 use std::time::Duration;
 
-use aether_cache::{value_weight, CacheObserver, CacheWeight, OnceMap};
+use aether_cache::{value_weight, CacheObserver, CacheWeight, OnceMap, OnceMapError};
 use serde_json::Value;
 
 use aether_data_contracts::repository::auth::ResolvedAuthApiKeySnapshot;
@@ -91,25 +91,68 @@ impl CacheWeight for AuthSnapshotCacheKey {
 ///
 /// It is a `ValueCache` like every other runtime lookup; the alias stays so the
 /// call sites read as "the auth snapshot cache".
-pub type AuthSnapshotCache<E> =
-    ValueCache<AuthSnapshotCacheKey, Arc<ResolvedAuthApiKeySnapshot>, E>;
+pub type AuthSnapshotCache =
+    ValueCache<AuthSnapshotCacheKey, Arc<ResolvedAuthApiKeySnapshot>>;
 
 /// Arbitrary JSON keyed by a typed key, for per-user settings blobs.
 ///
 /// The value shape is the only thing `JsonValueCache` used to add; keeping it as
 /// an alias means one cache type, one error mapping and one budget path.
-pub type JsonValueCache<K, E> = ValueCache<K, Value, E>;
+pub type JsonValueCache<K> = ValueCache<K, Value>;
 
 /// Typed values keyed by a typed key, for the per-user runtime lookups that
 /// are too irregular to share a shape.
-#[derive(Debug)]
-pub struct ValueCache<K, V, E> {
-    entries: OnceMap<K, Option<V>, E>,
+/// A cache-side failure with no dependency on the application's error type.
+///
+/// Loader errors are flattened to their display text because `OnceMap` must
+/// share one concrete error across coalesced callers; the app maps this type
+/// into its own error at the edge.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CacheError {
+    LoadTimeout { elapsed: Duration },
+    AdmissionSaturated { inflight: usize },
+    Load(String),
 }
 
-impl<K, V, E> Default for ValueCache<K, V, E>
+impl std::fmt::Display for CacheError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::LoadTimeout { elapsed } => {
+                write!(formatter, "cache load timed out after {elapsed:?}")
+            }
+            Self::AdmissionSaturated { inflight } => {
+                write!(formatter, "cache admission saturated with {inflight} loads in flight")
+            }
+            Self::Load(message) => formatter.write_str(message),
+        }
+    }
+}
+
+impl std::error::Error for CacheError {}
+
+impl From<String> for CacheError {
+    fn from(message: String) -> Self {
+        Self::Load(message)
+    }
+}
+
+impl CacheError {
+    pub(crate) fn from_once_map(error: OnceMapError<Self>) -> Self {
+        match error {
+            OnceMapError::Load(error) => error,
+            OnceMapError::LoadTimeout { elapsed } => Self::LoadTimeout { elapsed },
+            OnceMapError::AdmissionSaturated { inflight } => Self::AdmissionSaturated { inflight },
+        }
+    }
+}
+
+#[derive(Debug)]
+pub struct ValueCache<K, V> {
+    entries: OnceMap<K, Option<V>, CacheError>,
+}
+
+impl<K, V> Default for ValueCache<K, V>
 where
-    E: From<String> + Clone + Send + Sync + 'static,
     K: Clone + Eq + Hash + CacheWeight + Send + Sync + 'static,
     V: Clone + CacheWeight + Send + Sync + 'static,
 {
@@ -118,9 +161,8 @@ where
     }
 }
 
-impl<K, V, E> ValueCache<K, V, E>
+impl<K, V> ValueCache<K, V>
 where
-    E: From<String> + Clone + Send + Sync + 'static,
     K: Clone + Eq + Hash + CacheWeight + Send + Sync + 'static,
     V: Clone + CacheWeight + Send + Sync + 'static,
 {
@@ -134,9 +176,8 @@ where
     }
 }
 
-impl<K, V, E> ValueCache<K, V, E>
+impl<K, V> ValueCache<K, V>
 where
-    E: From<String> + Clone + Send + Sync + 'static,
     K: Clone + Eq + Hash + CacheWeight + Send + Sync + 'static,
     V: Clone + CacheWeight + Send + Sync + 'static,
 {
@@ -153,37 +194,63 @@ where
         self.entries.publish(key, value, window);
     }
 
-    pub async fn get_or_load<F, Fut>(&self, key: K, ttl: Duration, load: F) -> Result<Option<V>, E>
+    pub async fn get_or_load<F, Fut, E>(
+        &self,
+        key: K,
+        ttl: Duration,
+        load: F,
+    ) -> Result<Option<V>, CacheError>
     where
         F: FnOnce() -> Fut,
         Fut: Future<Output = Result<Option<V>, E>>,
+        E: std::fmt::Display,
     {
         self.entries
-            .get_or_load(key, ttl, load)
+            .get_or_load(key, ttl, || async move {
+                load()
+                    .await
+                    .map_err(|error| CacheError::Load(error.to_string()))
+            })
             .await
             .map(|value| (*value).clone())
-            .map_err(|error| error.or_else_load(E::from))
+            .map_err(CacheError::from_once_map)
     }
 
-    pub async fn get_or_load_revalidating<C, CF, B, BF>(
+    pub async fn get_or_load_revalidating<C, CF, B, BF, E>(
         &self,
         key: K,
         ttl: Duration,
         stale_ttl: Duration,
         cold_load: C,
         background_refresh: B,
-    ) -> Result<Option<V>, E>
+    ) -> Result<Option<V>, CacheError>
     where
         C: FnOnce() -> CF,
         CF: Future<Output = Result<Option<V>, E>>,
-        B: FnOnce() -> BF,
+        B: FnOnce() -> BF + Send,
         BF: Future<Output = Result<Option<V>, E>> + Send + 'static,
+        E: std::fmt::Display,
     {
+        let background = background_refresh();
         self.entries
-            .get_or_load_revalidating(key, ttl, stale_ttl.max(ttl), cold_load, background_refresh)
+            .get_or_load_revalidating(
+                key,
+                ttl,
+                stale_ttl.max(ttl),
+                || async move {
+                    cold_load()
+                        .await
+                        .map_err(|error| CacheError::Load(error.to_string()))
+                },
+                || async move {
+                    background
+                        .await
+                        .map_err(|error| CacheError::Load(error.to_string()))
+                },
+            )
             .await
             .map(|value| (*value).clone())
-            .map_err(|error| error.or_else_load(E::from))
+            .map_err(CacheError::from_once_map)
     }
 
     pub fn clear(&self) {
@@ -202,7 +269,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_snapshot_is_served_from_the_cache() {
-        let cache = AuthSnapshotCache::<String>::default();
+        let cache = AuthSnapshotCache::default();
         let key = AuthSnapshotCacheKey::user_api_key_ids("user-a", "key-a");
         let loads = Arc::new(AtomicUsize::new(0));
 
@@ -211,7 +278,7 @@ mod tests {
             cache
                 .get_or_load(key.clone(), Duration::from_secs(60), || async move {
                     loads.fetch_add(1, Ordering::SeqCst);
-                    Ok(None)
+                    Ok::<_, String>(None)
                 })
                 .await
                 .expect("read should succeed");
@@ -222,7 +289,7 @@ mod tests {
 
     #[tokio::test]
     async fn concurrent_snapshot_reads_load_once() {
-        let cache = Arc::new(AuthSnapshotCache::<String>::default());
+        let cache = Arc::new(AuthSnapshotCache::default());
         let loads = Arc::new(AtomicUsize::new(0));
 
         let mut tasks = Vec::new();
@@ -236,7 +303,7 @@ mod tests {
                         Duration::from_secs(60),
                         || async move {
                             loads.fetch_add(1, Ordering::SeqCst);
-                            Ok(None)
+                            Ok::<_, String>(None)
                         },
                     )
                     .await
@@ -252,7 +319,7 @@ mod tests {
 
     #[tokio::test]
     async fn json_values_are_served_from_the_cache() {
-        let cache = JsonValueCache::<String, String>::default();
+        let cache = JsonValueCache::<String>::default();
         let loads = Arc::new(AtomicUsize::new(0));
 
         for _ in 0..3 {
@@ -263,7 +330,7 @@ mod tests {
                     Duration::from_secs(60),
                     || async move {
                         loads.fetch_add(1, Ordering::SeqCst);
-                        Ok(Some(json!({"capability": true})))
+                        Ok::<_, String>(Some(json!({"capability": true})))
                     },
                 )
                 .await
@@ -275,10 +342,10 @@ mod tests {
 
     #[tokio::test]
     async fn a_value_write_is_visible_immediately() {
-        let cache = ValueCache::<String, f64, String>::default();
+        let cache = ValueCache::<String, f64>::default();
         cache
             .get_or_load("user-a".to_string(), Duration::from_secs(60), || async {
-                Ok(Some(1.0))
+                Ok::<_, String>(Some(1.0))
             })
             .await
             .expect("initial read should succeed");
@@ -286,9 +353,11 @@ mod tests {
         cache.insert("user-a".to_string(), Some(2.0), Duration::from_secs(60));
 
         let value = cache
-            .get_or_load("user-a".to_string(), Duration::from_secs(60), || async {
-                unreachable!("an inserted value must be served without a load")
-            })
+            .get_or_load::<_, _, String>(
+                "user-a".to_string(),
+                Duration::from_secs(60),
+                || async { unreachable!("an inserted value must be served without a load") },
+            )
             .await
             .expect("cached read should succeed");
         assert_eq!(value, Some(2.0));
@@ -296,7 +365,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_stale_value_is_served_without_running_a_load() {
-        let cache = ValueCache::<String, f64, String>::default();
+        let cache = ValueCache::<String, f64>::default();
         let loads = Arc::new(AtomicUsize::new(0));
         cache.insert("user-a".to_string(), Some(1.0), Duration::from_secs(60));
 
@@ -307,7 +376,7 @@ mod tests {
                 Duration::from_secs(60),
                 || async move {
                     loads_ref.fetch_add(1, Ordering::SeqCst);
-                    Ok(Some(2.0))
+                    Ok::<_, String>(Some(2.0))
                 },
             )
             .await
@@ -319,7 +388,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_revalidating_read_refreshes_behind_the_stale_value() {
-        let cache = ValueCache::<String, f64, String>::default();
+        let cache = ValueCache::<String, f64>::default();
         cache.insert("user-a".to_string(), Some(1.0), Duration::from_secs(60));
 
         let value = cache
@@ -327,8 +396,8 @@ mod tests {
                 "user-a".to_string(),
                 Duration::ZERO,
                 Duration::from_secs(60),
-                || async { Ok(Some(2.0)) },
-                || async { Ok(Some(3.0)) },
+                || async { Ok::<_, String>(Some(2.0)) },
+                || async { Ok::<_, String>(Some(3.0)) },
             )
             .await
             .expect("stale read should succeed");
@@ -337,9 +406,13 @@ mod tests {
         let refreshed = tokio::time::timeout(Duration::from_secs(1), async {
             loop {
                 let current = cache
-                    .get_or_load("user-a".to_string(), Duration::from_secs(60), || async {
-                        unreachable!("a published value must be served without a load")
-                    })
+                    .get_or_load::<_, _, String>(
+                        "user-a".to_string(),
+                        Duration::from_secs(60),
+                        || async {
+                            unreachable!("a published value must be served without a load")
+                        },
+                    )
                     .await
                     .expect("polled read should succeed");
                 if current == Some(3.0) {
@@ -361,14 +434,14 @@ mod tests {
         }
 
         HITS.store(0, Ordering::SeqCst);
-        let cache = ValueCache::<String, f64, String>::with_observer(
+        let cache = ValueCache::<String, f64>::with_observer(
             CacheObserver::new().on_hit(record_hit),
         );
         cache.insert("user-a".to_string(), Some(1.0), Duration::from_secs(60));
 
         cache
             .get_or_load("user-a".to_string(), Duration::from_secs(60), || async {
-                Ok(Some(2.0))
+                Ok::<_, String>(Some(2.0))
             })
             .await
             .expect("read should succeed");

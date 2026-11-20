@@ -26,10 +26,11 @@ impl AppState {
                         .into_iter()
                         .find(|record| record.api_key_id == api_key_id && record.user_id == user_id)
                         .and_then(|record| record.force_capabilities);
-                    Ok(value)
+                    Ok::<_, GatewayError>(value)
                 },
             )
             .await
+            .map_err(GatewayError::from)
     }
 
     pub(crate) async fn read_auth_api_key_feature_settings(
@@ -54,6 +55,7 @@ impl AppState {
                 },
             )
             .await
+            .map_err(GatewayError::from)
     }
 
     #[cfg(test)]

@@ -456,7 +456,7 @@ async fn revalidate_cached_auth_context(
             // A failed security refresh must not leave the old allow readable
             // by later requests on this key.
             state.auth_context_cache.invalidate(cache_key);
-            Err(error)
+            Err(error.into())
         }
         // Admission or timeout means the load never ran, so run it here rather
         // than turning cache pressure into an authorization failure.

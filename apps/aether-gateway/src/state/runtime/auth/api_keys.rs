@@ -52,6 +52,7 @@ impl AppState {
                 },
             )
             .await
+            .map_err(GatewayError::from)
     }
 
     #[cfg(test)]

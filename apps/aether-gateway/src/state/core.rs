@@ -794,6 +794,7 @@ impl AppState {
                 move || load(data, cache_key),
             )
             .await
+            .map_err(GatewayError::from)
     }
 
     pub(crate) async fn upsert_system_config_json_value(

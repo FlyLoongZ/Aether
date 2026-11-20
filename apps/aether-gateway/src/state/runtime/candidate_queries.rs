@@ -53,6 +53,7 @@ impl AppState {
                     .map_err(|err| GatewayError::Internal(err.to_string()))
             })
             .await
+            .map_err(GatewayError::from)
     }
 
     pub(crate) async fn read_recent_runtime_request_candidates(

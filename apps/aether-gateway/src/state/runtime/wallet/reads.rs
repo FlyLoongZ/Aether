@@ -6,7 +6,7 @@ impl AppState {
         lookup: aether_data_contracts::repository::wallet::WalletLookupKey<'_>,
     ) -> Result<Option<aether_data_contracts::repository::wallet::StoredWalletSnapshot>, GatewayError>
     {
-        #[cfg(test)]
+        #[cfg(any(test, feature = "testkit"))]
         if let Some(failed_user_id) = self.auth_wallet_lookup_error_for_tests.as_deref() {
             let lookup_user_id = match &lookup {
                 aether_data_contracts::repository::wallet::WalletLookupKey::UserId(user_id) => {
@@ -105,6 +105,7 @@ impl AppState {
                 self.find_wallet(lookup).await
             })
             .await
+            .map_err(GatewayError::from)
     }
 
     pub(crate) async fn read_wallet_snapshot_for_auth_uncached(

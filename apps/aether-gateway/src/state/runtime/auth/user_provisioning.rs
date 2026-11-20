@@ -581,7 +581,7 @@ impl AppState {
         let cache_key = user_id.to_string();
         self.user_model_capability_settings_cache
             .get_or_load(cache_key, USER_RUNTIME_JSON_CACHE_TTL, || async move {
-                Ok(self
+                Ok::<_, GatewayError>(self
                     .data
                     .find_export_user_by_id(user_id)
                     .await
@@ -589,6 +589,7 @@ impl AppState {
                     .and_then(|user| user.model_capability_settings))
             })
             .await
+            .map_err(GatewayError::from)
     }
 
     pub(crate) async fn update_user_model_capability_settings(
@@ -636,6 +637,7 @@ impl AppState {
                     .map_err(|err| GatewayError::Internal(err.to_string()))
             })
             .await
+            .map_err(GatewayError::from)
     }
 
     #[allow(clippy::too_many_arguments)]

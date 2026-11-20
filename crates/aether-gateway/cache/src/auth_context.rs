@@ -3,6 +3,8 @@ use std::time::Duration;
 
 use aether_cache::{OnceMap, OnceMapError};
 
+use crate::CacheError;
+
 use aether_gateway_control::{GatewayControlAuthContext, GatewayLocalAuthRejection};
 
 #[cfg(any(test, feature = "testkit"))]
@@ -37,16 +39,13 @@ pub fn is_negative_auth_context(auth_context: &GatewayControlAuthContext) -> boo
 /// The value is `Option` because a resolution can legitimately find no principal
 /// at all, which callers treat as a miss.
 #[derive(Debug)]
-pub struct AuthContextCache<E> {
-    entries: OnceMap<String, Option<GatewayControlAuthContext>, E>,
+pub struct AuthContextCache {
+    entries: OnceMap<String, Option<GatewayControlAuthContext>, CacheError>,
     #[cfg(any(test, feature = "testkit"))]
     refresh_interval_override_millis: AtomicU64,
 }
 
-impl<E> Default for AuthContextCache<E>
-where
-    E: From<String> + Clone + Send + Sync + 'static,
-{
+impl Default for AuthContextCache {
     fn default() -> Self {
         Self {
             entries: OnceMap::builder()
@@ -59,10 +58,7 @@ where
     }
 }
 
-impl<E> AuthContextCache<E>
-where
-    E: From<String> + Clone + Send + Sync + 'static,
-{
+impl AuthContextCache {
     /// A cached answer for `cache_key` still inside the window its own kind
     /// allows, together with the age it was published at.
     ///
@@ -104,16 +100,17 @@ where
     }
 
     /// Resolves through the cache, running the loader once per credential.
-    pub async fn get_or_load<F, Fut>(
+    pub async fn get_or_load<F, Fut, E>(
         &self,
         cache_key: &str,
         resolved_ttl: Duration,
         negative_ttl: Duration,
         load: F,
-    ) -> Result<Option<GatewayControlAuthContext>, E>
+    ) -> Result<Option<GatewayControlAuthContext>, CacheError>
     where
         F: FnOnce() -> Fut,
         Fut: Future<Output = Result<Option<GatewayControlAuthContext>, E>>,
+        E: std::fmt::Display,
     {
         if let Some((context, _)) = self.peek_within(cache_key, resolved_ttl, negative_ttl) {
             return Ok(Some(context));
@@ -121,10 +118,18 @@ where
         // The kind-aware window above already decided this is a miss, so the
         // load must not re-read the store through the plain per-entry window.
         self.entries
-            .reload(cache_key.to_string(), resolved_ttl.max(negative_ttl), load)
+            .reload(
+                cache_key.to_string(),
+                resolved_ttl.max(negative_ttl),
+                || async move {
+                    load()
+                        .await
+                        .map_err(|error| CacheError::Load(error.to_string()))
+                },
+            )
             .await
             .map(|value| (*value).clone())
-            .map_err(|error| error.or_else_load(E::from))
+            .map_err(CacheError::from_once_map)
     }
 
     /// Re-resolves in the foreground even when an answer is cached, running the
@@ -133,23 +138,29 @@ where
     ///
     /// The cache failure stays in the error so callers can tell a failed
     /// resolution from one that never ran.
-    pub async fn reload<F, Fut>(
+    pub async fn reload<F, Fut, E>(
         &self,
         cache_key: &str,
         resolved_ttl: Duration,
         negative_ttl: Duration,
         load: F,
-    ) -> Result<GatewayControlAuthContext, OnceMapError<E>>
+    ) -> Result<GatewayControlAuthContext, OnceMapError<CacheError>>
     where
         F: FnOnce() -> Fut,
         Fut: Future<Output = Result<GatewayControlAuthContext, E>>,
+        E: std::fmt::Display,
     {
         let value = self
             .entries
             .reload(
                 cache_key.to_string(),
                 resolved_ttl.max(negative_ttl),
-                || async move { load().await.map(Some) },
+                || async move {
+                    load()
+                        .await
+                        .map(Some)
+                        .map_err(|error| CacheError::Load(error.to_string()))
+                },
             )
             .await?;
         // A reload only ever coalesces with another reload, and every reload
@@ -158,7 +169,9 @@ where
         // the authorization path, where a failed refresh already has a
         // handling story.
         value.as_ref().clone().ok_or_else(|| {
-            OnceMapError::Load(E::from("cache reload returned no auth context".to_string()))
+            OnceMapError::Load(CacheError::Load(
+                "cache reload returned no auth context".to_string(),
+            ))
         })
     }
 
@@ -194,6 +207,7 @@ where
 
 #[cfg(test)]
 mod tests {
+    use crate::CacheError;
     use super::{is_negative_auth_context, AuthContextCache, AUTH_CONTEXT_CACHE_TTL};
     use aether_gateway_control::{GatewayControlAuthContext, GatewayLocalAuthRejection};
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -240,13 +254,13 @@ mod tests {
         }
     }
 
-    fn peek(cache: &AuthContextCache<String>) -> Option<(GatewayControlAuthContext, Duration)> {
+    fn peek(cache: &AuthContextCache) -> Option<(GatewayControlAuthContext, Duration)> {
         cache.peek_within("key-a", AUTH_CONTEXT_CACHE_TTL, NEGATIVE_TTL)
     }
 
     #[tokio::test]
     async fn a_resolved_context_is_served_from_the_cache() {
-        let cache = AuthContextCache::<String>::default();
+        let cache = AuthContextCache::default();
         let loads = Arc::new(AtomicUsize::new(0));
 
         for _ in 0..4 {
@@ -258,7 +272,7 @@ mod tests {
                     NEGATIVE_TTL,
                     || async move {
                         loads.fetch_add(1, Ordering::SeqCst);
-                        Ok(Some(context("api-key-a")))
+                        Ok::<_, String>(Some(context("api-key-a")))
                     },
                 )
                 .await
@@ -277,7 +291,7 @@ mod tests {
 
     #[tokio::test]
     async fn concurrent_resolutions_of_one_key_run_once() {
-        let cache = Arc::new(AuthContextCache::<String>::default());
+        let cache = Arc::new(AuthContextCache::default());
         let loads = Arc::new(AtomicUsize::new(0));
 
         let mut tasks = Vec::new();
@@ -292,7 +306,7 @@ mod tests {
                         NEGATIVE_TTL,
                         || async move {
                             loads.fetch_add(1, Ordering::SeqCst);
-                            Ok(Some(context("api-key-a")))
+                            Ok::<_, String>(Some(context("api-key-a")))
                         },
                     )
                     .await
@@ -308,7 +322,7 @@ mod tests {
 
     #[test]
     fn a_resolution_that_finds_nothing_is_not_readable() {
-        let cache = AuthContextCache::<String>::default();
+        let cache = AuthContextCache::default();
         cache.entries.publish(
             "key-a".to_string(),
             None,
@@ -322,7 +336,7 @@ mod tests {
     /// the resolved window just because it shares the entry.
     #[test]
     fn a_rejection_is_not_readable_past_the_negative_window() {
-        let cache = AuthContextCache::<String>::default();
+        let cache = AuthContextCache::default();
         cache.publish(
             "key-a",
             rejection(),
@@ -341,7 +355,7 @@ mod tests {
     /// A disabled negative cache must not fall back to reading the entry.
     #[test]
     fn a_rejection_is_never_readable_with_a_zero_negative_window() {
-        let cache = AuthContextCache::<String>::default();
+        let cache = AuthContextCache::default();
         cache.publish("key-a", rejection(), AUTH_CONTEXT_CACHE_TTL);
 
         assert!(cache
@@ -359,7 +373,7 @@ mod tests {
     /// over, even though the entry is retained for longer.
     #[tokio::test]
     async fn an_expired_rejection_triggers_a_new_load() {
-        let cache = AuthContextCache::<String>::default();
+        let cache = AuthContextCache::default();
         let loads = Arc::new(AtomicUsize::new(0));
         let negative_ttl = Duration::from_millis(20);
 
@@ -372,7 +386,7 @@ mod tests {
                     negative_ttl,
                     || async move {
                         loads.fetch_add(1, Ordering::SeqCst);
-                        Ok(Some(rejection()))
+                        Ok::<_, String>(Some(rejection()))
                     },
                 )
                 .await
@@ -385,7 +399,7 @@ mod tests {
 
     #[test]
     fn invalidate_drops_only_one_key() {
-        let cache = AuthContextCache::<String>::default();
+        let cache = AuthContextCache::default();
         cache.publish("key-a", context("api-key-a"), AUTH_CONTEXT_CACHE_TTL);
         cache.publish("key-a-neg", rejection(), AUTH_CONTEXT_CACHE_TTL);
         cache.publish("key-b", context("api-key-b"), AUTH_CONTEXT_CACHE_TTL);
@@ -405,7 +419,7 @@ mod tests {
 
     #[test]
     fn invalidate_all_drops_every_key() {
-        let cache = AuthContextCache::<String>::default();
+        let cache = AuthContextCache::default();
         cache.publish("key-a", context("api-key-a"), AUTH_CONTEXT_CACHE_TTL);
         cache.publish("key-b", context("api-key-b"), AUTH_CONTEXT_CACHE_TTL);
 
@@ -416,12 +430,12 @@ mod tests {
 
     #[tokio::test]
     async fn reload_runs_the_loader_even_when_a_context_is_cached() {
-        let cache = AuthContextCache::<String>::default();
+        let cache = AuthContextCache::default();
         cache.publish("key-a", context("stale"), AUTH_CONTEXT_CACHE_TTL);
 
         let refreshed = cache
             .reload("key-a", AUTH_CONTEXT_CACHE_TTL, NEGATIVE_TTL, || async {
-                Ok(context("fresh"))
+                Ok::<_, String>(context("fresh"))
             })
             .await
             .expect("reload should succeed");
@@ -441,7 +455,7 @@ mod tests {
     /// window rather than live on the resolved one.
     #[tokio::test]
     async fn a_reload_that_denies_replaces_the_allow_it_revalidated() {
-        let cache = AuthContextCache::<String>::default();
+        let cache = AuthContextCache::default();
         let negative_ttl = Duration::from_millis(20);
         cache.publish("key-a", context("api-key-a"), AUTH_CONTEXT_CACHE_TTL);
         assert!(cache
@@ -450,7 +464,7 @@ mod tests {
 
         let refreshed = cache
             .reload("key-a", AUTH_CONTEXT_CACHE_TTL, negative_ttl, || async {
-                Ok(rejection())
+                Ok::<_, String>(rejection())
             })
             .await
             .expect("reload should succeed");
@@ -475,7 +489,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_failed_load_publishes_nothing() {
-        let cache = AuthContextCache::<String>::default();
+        let cache = AuthContextCache::default();
 
         let error = cache
             .get_or_load("key-a", AUTH_CONTEXT_CACHE_TTL, NEGATIVE_TTL, || async {
@@ -484,7 +498,7 @@ mod tests {
             .await
             .expect_err("the failure should surface");
 
-        assert_eq!(error, "forced failure");
+        assert_eq!(error, CacheError::Load("forced failure".to_string()));
         assert!(peek(&cache).is_none());
     }
 }
