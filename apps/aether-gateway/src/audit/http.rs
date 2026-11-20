@@ -1,4 +1,4 @@
-use std::time::{SystemTime, UNIX_EPOCH};
+use aether_contracts::current_unix_secs;
 
 use axum::extract::{Path, Query, State};
 use axum::response::IntoResponse;
@@ -96,11 +96,4 @@ pub(crate) async fn get_auth_api_key_snapshot(
             .into_response()
             .into()),
     }
-}
-
-fn current_unix_secs() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs()
 }

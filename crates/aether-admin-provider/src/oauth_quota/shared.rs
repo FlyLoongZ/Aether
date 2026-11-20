@@ -110,13 +110,7 @@ pub fn provider_transport_context_allows_credential_rotation(
         )
 }
 
-/// The instant form of the caller's injected `now`.
-pub fn now_instant(now_unix_secs: u64) -> DateTime<Utc> {
-    i64::try_from(now_unix_secs)
-        .ok()
-        .and_then(|secs| DateTime::<Utc>::from_timestamp(secs, 0))
-        .unwrap_or_else(Utc::now)
-}
+pub use aether_contracts::instant_from_unix_secs_or_now as now_instant;
 
 /// Narrows a stored instant back to the epoch seconds the unfenced
 /// `update_key_oauth_runtime_state` repository call still accepts.

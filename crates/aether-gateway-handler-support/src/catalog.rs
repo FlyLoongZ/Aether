@@ -16,6 +16,7 @@ use aether_admin_values::provider::redaction::{
 };
 use aether_admin_values::provider::status as admin_provider_status_pure;
 use aether_contracts::handler_values::{json_string_list, masked_secret_display};
+use aether_contracts::instant_from_unix_secs_or_now;
 use aether_contracts::{rfc3339_utc, rfc3339_utc_opt};
 use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogKey;
 use aether_provider_pool::provider_pool_codex_metadata_has_account_quota;
@@ -207,17 +208,9 @@ fn tagged_oauth_invalid_reason(reason: Option<&str>, prefix: &str) -> Option<Str
 }
 
 fn oauth_access_token_expired(expires_at: Option<DateTime<Utc>>, now_unix_secs: u64) -> bool {
-    let now = now_instant(now_unix_secs);
+    let now = instant_from_unix_secs_or_now(now_unix_secs);
     expires_at
         .is_none_or(|expires_at| expires_at == DateTime::<Utc>::UNIX_EPOCH || expires_at <= now)
-}
-
-/// The instant form of the caller's injected `now`.
-fn now_instant(now_unix_secs: u64) -> DateTime<Utc> {
-    i64::try_from(now_unix_secs)
-        .ok()
-        .and_then(|secs| DateTime::<Utc>::from_timestamp(secs, 0))
-        .unwrap_or_else(Utc::now)
 }
 
 /// Narrows a stored instant back to the epoch-seconds numbers this payload has
@@ -318,7 +311,7 @@ fn build_provider_key_oauth_status_snapshot(key: &StoredProviderCatalogKey) -> V
     let Some(expires_at) = expires_at else {
         return default_oauth_status_snapshot_value();
     };
-    if expires_at <= now_instant(now_unix_secs) {
+    if expires_at <= instant_from_unix_secs_or_now(now_unix_secs) {
         return json!({
             "code": "expired",
             "label": "已过期",
@@ -332,7 +325,7 @@ fn build_provider_key_oauth_status_snapshot(key: &StoredProviderCatalogKey) -> V
     }
 
     let expiring_soon = expires_at
-        .signed_duration_since(now_instant(now_unix_secs))
+        .signed_duration_since(instant_from_unix_secs_or_now(now_unix_secs))
         .num_seconds()
         < 24 * 60 * 60;
     json!({
@@ -2481,15 +2474,15 @@ pub fn build_admin_provider_key_response(
     );
     payload.insert(
         "created_at".to_string(),
-        json!(rfc3339_utc(
-            key.created_at.unwrap_or_else(|| now_instant(now_unix_secs))
-        )),
+        json!(rfc3339_utc(key.created_at.unwrap_or_else(|| {
+            instant_from_unix_secs_or_now(now_unix_secs)
+        }))),
     );
     payload.insert(
         "updated_at".to_string(),
-        json!(rfc3339_utc(
-            key.updated_at.unwrap_or_else(|| now_instant(now_unix_secs))
-        )),
+        json!(rfc3339_utc(key.updated_at.unwrap_or_else(|| {
+            instant_from_unix_secs_or_now(now_unix_secs)
+        }))),
     );
     serde_json::Value::Object(payload)
 }

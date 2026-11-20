@@ -7,6 +7,7 @@ repository.workspace = true
 description = "Gateway-backed integration scenarios and benchmark binaries"
 
 [dependencies]
+aether-contracts.workspace = true
 async-stream.workspace = true
 aether-crypto.workspace = true
 aether-data.workspace = true

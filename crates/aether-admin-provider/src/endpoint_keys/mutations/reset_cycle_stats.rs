@@ -15,6 +15,8 @@ use crate::endpoint_keys::responses::{bad_request_response, not_found_response};
 use crate::host::ProviderHost;
 use crate::shared::paths::admin_reset_cycle_stats_key_id;
 use aether_admin_api::{AdminAppState, AdminRequestContext};
+use aether_contracts::current_unix_secs;
+use aether_contracts::instant_from_unix_secs_or_now;
 use aether_contracts::ContractError;
 use aether_data_contracts::repository::provider_catalog::ProviderCatalogKeyStatusSnapshotUpdate;
 use aether_gateway_handler_support::catalog::provider_key_status_snapshot_payload;
@@ -24,9 +26,7 @@ use axum::{
     response::{IntoResponse, Response},
     Json,
 };
-use chrono::{DateTime, Utc};
 use serde_json::{json, Value};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 pub(super) async fn maybe_handle<H: ProviderHost + ?Sized>(
     state: &AdminAppState<'_, H>,
@@ -87,7 +87,7 @@ pub(super) async fn maybe_handle<H: ProviderHost + ?Sized>(
         .update_provider_catalog_key_status_snapshot(&ProviderCatalogKeyStatusSnapshotUpdate {
             key_id: key.id.clone(),
             status_snapshot_patch: json!({"quota":quota}),
-            updated_at: Some(now_instant(now_unix_secs)),
+            updated_at: Some(instant_from_unix_secs_or_now(now_unix_secs)),
         })
         .await?
     {
@@ -102,22 +102,6 @@ pub(super) async fn maybe_handle<H: ProviderHost + ?Sized>(
         }))
         .into_response(),
     ))
-}
-
-/// The instant form of the caller's injected `now`.
-fn now_instant(now_unix_secs: u64) -> DateTime<Utc> {
-    i64::try_from(now_unix_secs)
-        .ok()
-        .and_then(|secs| DateTime::<Utc>::from_timestamp(secs, 0))
-        .unwrap_or_else(Utc::now)
-}
-
-fn current_unix_secs() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .ok()
-        .map(|duration| duration.as_secs())
-        .unwrap_or(0)
 }
 
 fn reset_codex_cycle_usage_windows(status_snapshot: &mut Value, now_unix_secs: u64) -> usize {

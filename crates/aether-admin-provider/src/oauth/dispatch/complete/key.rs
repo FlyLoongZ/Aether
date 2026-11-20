@@ -18,6 +18,7 @@ use crate::shared::paths::admin_provider_oauth_complete_key_id;
 use crate::write::credentials::{seal_key_api_key, seal_key_auth_config};
 use aether_admin_api::AdminAppState;
 use aether_admin_api::AdminRequestContext;
+use aether_contracts::instant_from_unix_secs_or_now;
 use aether_gateway_handler_support::catalog::sync_provider_key_oauth_status_snapshot;
 use aether_gateway_handler_support::provider_key_auth::provider_key_is_oauth_managed;
 use chrono::{DateTime, Utc};
@@ -27,11 +28,6 @@ fn instant_from_unix_secs(unix_secs: u64) -> Option<DateTime<Utc>> {
     i64::try_from(unix_secs)
         .ok()
         .and_then(|secs| DateTime::<Utc>::from_timestamp(secs, 0))
-}
-
-/// The instant form of the caller's injected `now`.
-fn now_instant(now_unix_secs: u64) -> DateTime<Utc> {
-    instant_from_unix_secs(now_unix_secs).unwrap_or_else(Utc::now)
 }
 
 use aether_contracts::ContractError;
@@ -368,7 +364,7 @@ pub(super) async fn handle_admin_provider_oauth_complete_key<H: ProviderOAuthHos
     recovered_key.expires_at = expires_at.and_then(instant_from_unix_secs);
     recovered_key.oauth_invalid_at = None;
     recovered_key.oauth_invalid_reason = None;
-    recovered_key.updated_at = Some(now_instant(now_unix_secs));
+    recovered_key.updated_at = Some(instant_from_unix_secs_or_now(now_unix_secs));
     recovered_key.status_snapshot = sync_provider_key_oauth_status_snapshot(
         recovered_key.status_snapshot.as_ref(),
         &recovered_key,
@@ -435,7 +431,7 @@ pub(super) async fn handle_admin_provider_oauth_complete_key<H: ProviderOAuthHos
                         status_snapshot_patch: serde_json::Value::Object(
                             status_snapshot_patch.clone(),
                         ),
-                        updated_at: Some(now_instant(now_unix_secs)),
+                        updated_at: Some(instant_from_unix_secs_or_now(now_unix_secs)),
                     },
                 )
                 .await?;

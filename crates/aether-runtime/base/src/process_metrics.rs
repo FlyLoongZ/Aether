@@ -4,9 +4,9 @@
 //! (`sysinfo`, `procfs`, `getrlimit`), so it is service-agnostic and lives here
 //! instead of inside a single service binary. `sysinfo` initialisation failures
 //! degrade individual gauges to `0` instead of disabling the whole metric set.
+use aether_contracts::current_unix_secs;
 use std::collections::HashSet;
 use std::sync::Mutex;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::metrics::{MetricKind, MetricSample};
 use sysinfo::{get_current_pid, Networks, Pid, ProcessesToUpdate, System};
@@ -494,13 +494,6 @@ impl std::fmt::Debug for GatewayProcessResourceMonitor {
             .field("current_pid", &self.current_pid)
             .finish_non_exhaustive()
     }
-}
-
-fn current_unix_secs() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|duration| duration.as_secs())
-        .unwrap_or(0)
 }
 
 fn percent_to_basis_points(value: f64) -> u64 {

@@ -1,3 +1,4 @@
+use aether_contracts::current_unix_secs;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock, Mutex as StdMutex, Weak};
@@ -1994,13 +1995,6 @@ fn catalog_identity_digest(identity: &CodexCatalogIdentity) -> String {
 fn sha256_hex(value: &[u8]) -> String {
     let digest = Sha256::digest(value);
     digest.iter().map(|byte| format!("{byte:02x}")).collect()
-}
-
-fn current_unix_secs() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs()
 }
 
 fn current_unix_ms() -> u64 {

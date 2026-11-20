@@ -19,12 +19,12 @@ use crate::shared::support::{
     admin_provider_pool_quota_probe_active_members_key, AdminProviderPoolConfig,
     AdminProviderPoolRuntimeState,
 };
+use aether_contracts::current_unix_secs;
 use aether_pool_core::{normalize_enabled_pool_presets, PoolSchedulingPreset};
 use aether_provider_pool::{provider_pool_burst_pending, read_provider_pool_demand_snapshot};
 use aether_runtime_state::{DataLayerError, RuntimeState, ScoreWindowU64Stats};
 use futures_util::future::join_all;
 use std::collections::{BTreeMap, BTreeSet};
-use std::time::{SystemTime, UNIX_EPOCH};
 use tracing::{info, warn};
 
 const DEFAULT_POOL_RUNTIME_WINDOW_METRIC_KEY_LIMIT: usize = 512;
@@ -41,13 +41,6 @@ fn pool_quota_probe_max_keys_per_provider() -> usize {
         .ok()
         .and_then(|value| value.trim().parse::<usize>().ok())
         .unwrap_or(usize::MAX)
-}
-
-fn current_unix_secs() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs()
 }
 
 fn should_load_active_probe_members(pool_config: &AdminProviderPoolConfig) -> bool {
