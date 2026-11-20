@@ -385,7 +385,7 @@ dependencies = [
  "aether-billing",
  "aether-contracts",
  "aether-data-contracts",
- "aether-provider-pool",
+ "aether-provider-pool-policy",
  "aether-provider-transport",
  "aether-system-config",
  "axum",
@@ -518,7 +518,7 @@ version = "0.1.0"
 dependencies = [
  "aether-contracts",
  "aether-crypto",
- "aether-provider-pool",
+ "aether-provider-pool-policy",
  "aether-system-config",
  "http",
  "percent-encoding",
@@ -1312,6 +1312,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "aether-provider-pool-policy"
+version = "0.1.0"
+dependencies = [
+ "aether-contracts",
+ "aether-data-contracts",
+ "aether-provider-pool",
+ "chrono",
+ "serde",
+ "serde_json",
+ "url",
+]
+
+[[package]]
 name = "aether-provider-transport"
 version = "0.1.0"
 dependencies = [
@@ -1595,7 +1608,7 @@ dependencies = [
  "aether-cache",
  "aether-contracts",
  "aether-data-contracts",
- "aether-provider-pool",
+ "aether-provider-pool-policy",
  "aether-routing-core",
  "aether-wallet",
  "async-trait",

@@ -10,7 +10,7 @@ publish = false
 [dependencies]
 aether-contracts.workspace = true
 aether-crypto.workspace = true
-aether-provider-pool.workspace = true
+aether-provider-pool-policy.workspace = true
 aether-system-config.workspace = true
 http.workspace = true
 percent-encoding.workspace = true

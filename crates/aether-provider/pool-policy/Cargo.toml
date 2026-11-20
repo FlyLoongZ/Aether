@@ -1,0 +1,17 @@
+[package]
+name = "aether-provider-pool-policy"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Pure admin provider-pool, redaction and status rules for Aether"
+publish = false
+
+[dependencies]
+aether-contracts.workspace = true
+aether-provider-pool.workspace = true
+aether-data-contracts.workspace = true
+chrono.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+url.workspace = true

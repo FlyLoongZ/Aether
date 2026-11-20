@@ -1,9 +1,8 @@
 //! Provider pool policy and quota rules.
 //!
-//! `pool` / `redaction` / `status` were written for the admin UI but their logic is pure:
-//! `status` and `redaction` only read `serde_json` values, `pool` reads provider-catalog
-//! rows. They live in this lower crate so the request path does not reach through
-//! `aether-admin-values`, which re-exports them unchanged.
+//! The pure `pool` / `redaction` / `status` admin rules now live in
+//! `aether-provider-pool-policy`, so this request-path crate stays focused on
+//! admission, execution activity and quota adapters.
 //!
 //! `demand` and `execution_activity` are the provider in-flight guards and the node-local
 //! provider and model activity they feed. They only need a `RuntimeState` handle, so they
@@ -13,9 +12,6 @@
 pub mod config;
 pub mod demand;
 pub mod execution_activity;
-pub mod pool;
-pub mod redaction;
-pub mod status;
 
 mod capability;
 mod plan;
