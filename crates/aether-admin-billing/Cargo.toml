@@ -41,5 +41,5 @@ uuid.workspace = true
 # this crate's `testkit` feature: `cfg(test)` is invisible across a crate
 # boundary, so the flag has to travel as a feature. `aether-crypto` is here for
 # `encrypt_python_fernet_plaintext`, the same pair the app's test used.
-aether-crypto.workspace = true
+aether-crypto = { workspace = true, features = ["testkit"] }
 aether-system-config = { workspace = true, features = ["testkit"] }

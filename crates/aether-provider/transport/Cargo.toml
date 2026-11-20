@@ -34,5 +34,6 @@ url.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
+aether-crypto = { workspace = true, features = ["testkit"] }
 aws-lc-rs.workspace = true
 axum = { workspace = true, features = ["ws"] }

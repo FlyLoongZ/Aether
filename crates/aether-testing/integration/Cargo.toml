@@ -19,6 +19,7 @@ tokio.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
+aether-crypto = { workspace = true, features = ["testkit"] }
 aether-gateway = { workspace = true, features = ["testkit"] }
 # 契约里的 `updated_at` 已是 `DateTime<Utc>`；夹具要构造「晚一秒」需要直接用它。
 chrono.workspace = true

@@ -142,19 +142,8 @@ pub fn open_runtime_secret_payload_with_key_state(
         };
         (plaintext, sealed_with_current_key)
     } else {
-        // Legacy prefixes carry no key id, so they always need a rewrite.
-        let Some(ciphertext) = stored.strip_prefix(RUNTIME_SECRET_ENVELOPE_PREFIX) else {
-            warn_secret_open_failure(purpose, "unrecognised-format");
-            return None;
-        };
-        // A missing key or a failed open both mean "this value is unreadable".
-        match crate::decrypt_catalog_secret_with_fallbacks(encryption_key, ciphertext) {
-            Some(plaintext) => (plaintext, false),
-            None => {
-                warn_secret_open_failure(purpose, "legacy-authentication-failed");
-                return None;
-            }
-        }
+        warn_secret_open_failure(purpose, "retired-python-fernet-format");
+        return None;
     };
     let Some(plaintext) = protected.strip_prefix(purpose) else {
         warn_secret_open_failure(purpose, "purpose-mismatch");

@@ -1,6 +1,5 @@
 use aether_crypto::{looks_like_python_fernet_ciphertext, SecretKey};
 
-use crate::legacy_fernet::decrypt_catalog_secret_with_fallbacks;
 use crate::ports::SecretKeyRing;
 use crate::runtime_secret::{open_runtime_secret_payload, seal_runtime_secret_payload};
 
@@ -264,21 +263,10 @@ pub fn open_payment_gateway_secret(
     if stored.starts_with(RUNTIME_SECRET_ENVELOPE_FAMILY) {
         return Err("runtime secret envelope has the wrong purpose");
     }
-    if !looks_like_python_fernet_ciphertext(stored) {
-        return Err("payment gateway secret is not an authenticated ciphertext");
+    if looks_like_python_fernet_ciphertext(stored) {
+        return Err("payment gateway secret uses retired Python-Fernet encryption");
     }
-
-    let plaintext = decrypt_catalog_secret_with_fallbacks(keys.encryption_key(), stored)
-        .ok_or("legacy payment gateway secret authentication failed")?;
-    if plaintext.contains('\0') {
-        return Err("legacy payment gateway secret contains reserved framing");
-    }
-    let protected = seal_payment_gateway_secret(keys, binding, &plaintext)?;
-    Ok(PaymentGatewaySecretProjection {
-        plaintext,
-        protected,
-        migration_required: true,
-    })
+    Err("payment gateway secret is not an authenticated ciphertext")
 }
 
 #[cfg(test)]

@@ -7,7 +7,6 @@ use aether_data_contracts::repository::oauth_providers::{
 };
 use url::{Host, Url};
 
-use crate::legacy_fernet::decrypt_catalog_secret_with_fallbacks;
 use crate::ports::{OAuthProviderSecretStore, SecretKeyRing, SystemConfigSource};
 use crate::runtime_secret::{open_runtime_secret_payload, seal_runtime_secret_payload};
 
@@ -305,22 +304,10 @@ fn open_identity_oauth_provider_client_secret(
     if stored.starts_with("aether-") {
         return Err("Aether secret envelope has the wrong record binding");
     }
-    if !looks_like_python_fernet_ciphertext(stored) {
-        return Err("identity OAuth client secret is not an authenticated ciphertext");
+    if looks_like_python_fernet_ciphertext(stored) {
+        return Err("identity OAuth client secret uses retired Python-Fernet encryption");
     }
-
-    let plaintext = decrypt_catalog_secret_with_fallbacks(host.encryption_key(), stored)
-        .ok_or("legacy identity OAuth client secret authentication failed")?;
-    if plaintext.contains('\0') {
-        return Err("legacy identity OAuth client secret contains reserved framing");
-    }
-    let protected =
-        seal_identity_oauth_provider_client_secret_for_binding(host, &binding, &plaintext)?;
-    Ok(IdentityOAuthClientSecretProjection {
-        plaintext,
-        protected,
-        migration_required: true,
-    })
+    Err("identity OAuth client secret is not an authenticated ciphertext")
 }
 
 pub async fn decrypt_or_migrate_identity_oauth_provider_client_secret<S>(

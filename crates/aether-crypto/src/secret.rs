@@ -16,7 +16,7 @@ use base64::Engine as _;
 use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
-use crate::python_fernet::APP_SALT_SEED;
+use crate::APP_SALT_SEED;
 
 /// Envelope prefix. The `v1` identifies this secret scheme, not the old
 /// Python-Fernet envelope.

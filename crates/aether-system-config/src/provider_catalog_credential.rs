@@ -1,6 +1,5 @@
 use aether_crypto::{looks_like_python_fernet_ciphertext, SecretKey};
 
-use crate::legacy_fernet::decrypt_catalog_secret_with_fallbacks;
 use crate::ports::SecretKeyRing;
 use crate::runtime_secret::{open_runtime_secret_payload, seal_runtime_secret_payload};
 
@@ -134,23 +133,10 @@ pub fn open_provider_catalog_credential(
     if stored.starts_with(RUNTIME_SECRET_ENVELOPE_FAMILY) || stored.starts_with("aether-") {
         return Err("Aether secret envelope has the wrong record binding");
     }
-    if !looks_like_python_fernet_ciphertext(stored) {
-        return Err("provider catalog credential is not an authenticated ciphertext");
+    if looks_like_python_fernet_ciphertext(stored) {
+        return Err("provider catalog credential uses retired Python-Fernet encryption");
     }
-
-    let plaintext = decrypt_catalog_secret_with_fallbacks(keys.encryption_key(), stored)
-        .ok_or("legacy provider catalog credential authentication failed")?;
-    // A stripped runtime envelope decrypts to `purpose\0payload`. Rejecting
-    // reserved framing prevents it from being accepted as a legacy value.
-    if plaintext.contains('\0') {
-        return Err("legacy provider catalog credential contains reserved framing");
-    }
-    let protected = seal_provider_catalog_credential(keys, provider_id, key_id, field, &plaintext)?;
-    Ok(ProviderCatalogCredentialProjection {
-        plaintext,
-        protected,
-        migration_required: true,
-    })
+    Err("provider catalog credential is not an authenticated ciphertext")
 }
 
 #[cfg(test)]

@@ -1,6 +1,4 @@
-use aether_crypto::{
-    decrypt_python_fernet_ciphertext, looks_like_python_fernet_ciphertext, SecretContext, SecretKey,
-};
+use aether_crypto::{looks_like_python_fernet_ciphertext, SecretContext, SecretKey};
 use aether_data_contracts::repository::provider_catalog::{
     StoredProviderCatalogEndpoint, StoredProviderCatalogKey, StoredProviderCatalogProvider,
 };
@@ -13,7 +11,6 @@ use super::{
 const PROVIDER_CATALOG_CREDENTIAL_ENVELOPE_FAMILY: &str = "aether-provider-catalog-credential-";
 const PROVIDER_CATALOG_CREDENTIAL_ENVELOPE_V2: &str = "aether-provider-catalog-credential-v2:";
 const PROVIDER_CATALOG_CREDENTIAL_PURPOSE_V2: &str = "provider-catalog-credential-bound-v2";
-const RUNTIME_SECRET_ENVELOPE_PREFIX: &str = "aether-runtime-secret-v1:";
 
 pub(super) fn map_provider(
     provider: StoredProviderCatalogProvider,
@@ -174,29 +171,9 @@ fn decrypt_secret(
                 field_name,
             );
         }
-        let inner_ciphertext = runtime_envelope
-            .strip_prefix(RUNTIME_SECRET_ENVELOPE_PREFIX)
-            .ok_or_else(|| {
-                DataLayerError::UnexpectedValue(format!(
-                    "{field_name} has an invalid provider catalog credential envelope"
-                ))
-            })?;
-        let protected = decrypt_fernet_with_fallbacks(
-            encryption_key,
-            fallback_encryption_keys,
-            inner_ciphertext,
-            field_name,
-        )?;
-        let purpose = provider_catalog_credential_purpose(provider_id, key_id, field);
-        return protected
-            .strip_prefix(&purpose)
-            .and_then(|value| value.strip_prefix('\0'))
-            .map(ToOwned::to_owned)
-            .ok_or_else(|| {
-                DataLayerError::UnexpectedValue(format!(
-                    "{field_name} provider catalog credential authentication failed"
-                ))
-            });
+        return Err(DataLayerError::UnexpectedValue(format!(
+            "{field_name} uses retired Python-Fernet encryption"
+        )));
     }
     if ciphertext.starts_with(PROVIDER_CATALOG_CREDENTIAL_ENVELOPE_FAMILY)
         || ciphertext.starts_with("aether-")
@@ -205,24 +182,14 @@ fn decrypt_secret(
             "{field_name} has an unsupported or incorrectly bound Aether secret envelope"
         )));
     }
-    if !looks_like_python_fernet_ciphertext(ciphertext) {
+    if looks_like_python_fernet_ciphertext(ciphertext) {
         return Err(DataLayerError::UnexpectedValue(format!(
-            "{field_name} is not an authenticated ciphertext"
+            "{field_name} uses retired Python-Fernet encryption"
         )));
     }
-
-    let plaintext = decrypt_fernet_with_fallbacks(
-        encryption_key,
-        fallback_encryption_keys,
-        ciphertext,
-        field_name,
-    )?;
-    if plaintext.contains('\0') {
-        return Err(DataLayerError::UnexpectedValue(format!(
-            "{field_name} legacy ciphertext contains reserved framing"
-        )));
-    }
-    Ok(plaintext)
+    Err(DataLayerError::UnexpectedValue(format!(
+        "{field_name} is not an authenticated ciphertext"
+    )))
 }
 
 fn decrypt_bound_secret(
@@ -268,29 +235,6 @@ fn provider_catalog_credential_purpose(provider_id: &str, key_id: &str, field: &
         provider_id.len(),
         key_id.len(),
     )
-}
-
-fn decrypt_fernet_with_fallbacks(
-    encryption_key: &str,
-    fallback_encryption_keys: &[String],
-    ciphertext: &str,
-    field_name: &str,
-) -> Result<String, DataLayerError> {
-    match decrypt_python_fernet_ciphertext(encryption_key, ciphertext) {
-        Ok(value) => Ok(value),
-        Err(error) => {
-            for fallback_encryption_key in fallback_encryption_keys {
-                if let Ok(value) =
-                    decrypt_python_fernet_ciphertext(fallback_encryption_key, ciphertext)
-                {
-                    return Ok(value);
-                }
-            }
-            Err(DataLayerError::UnexpectedValue(format!(
-                "failed to decrypt {field_name}: {error}"
-            )))
-        }
-    }
 }
 
 pub(super) fn fallback_encryption_keys(primary_encryption_key: &str) -> Vec<String> {
