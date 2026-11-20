@@ -504,6 +504,7 @@ async fn estimate_execution_plan_cost_upper_bound_usd_inner(
             .await
         })
         .await
+        .map_err(GatewayError::from)
 }
 
 #[allow(clippy::too_many_arguments)]

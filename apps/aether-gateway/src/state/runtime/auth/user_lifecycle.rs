@@ -294,6 +294,7 @@ impl AppState {
             })
             .await
             .map(|value| value.unwrap_or_default())
+            .map_err(GatewayError::from)
     }
 
     #[cfg(test)]

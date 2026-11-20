@@ -89,6 +89,12 @@ impl From<String> for GatewayError {
     }
 }
 
+impl From<aether_gateway_cache::CacheError> for GatewayError {
+    fn from(error: aether_gateway_cache::CacheError) -> Self {
+        Self::Internal(error.to_string())
+    }
+}
+
 impl From<aether_gateway_upstream_transport::target_admission::UpstreamTargetAdmissionError>
     for GatewayError
 {

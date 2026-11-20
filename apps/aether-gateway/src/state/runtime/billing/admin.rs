@@ -564,6 +564,7 @@ impl AppState {
                 self.find_user_daily_quota_availability(user_id).await
             })
             .await
+            .map_err(GatewayError::from)
     }
 
     pub(crate) async fn find_user_daily_quota_availability_for_auth_uncached(
