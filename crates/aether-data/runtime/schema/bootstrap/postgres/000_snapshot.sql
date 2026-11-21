@@ -2301,16 +2301,6 @@ CREATE TABLE public.usage (
     provider_id character varying(36),
     provider_endpoint_id character varying(36),
     provider_api_key_id character varying(36),
-    input_tokens integer DEFAULT 0,
-    output_tokens integer DEFAULT 0,
-    cache_creation_input_tokens integer DEFAULT 0,
-    cache_read_input_tokens integer DEFAULT 0,
-    input_cost_usd numeric(20,8) DEFAULT '0'::double precision,
-    output_cost_usd numeric(20,8) DEFAULT '0'::double precision,
-    cache_creation_cost_usd numeric(20,8) DEFAULT '0'::double precision,
-    cache_read_cost_usd numeric(20,8) DEFAULT '0'::double precision,
-    total_cost_usd numeric(20,8) DEFAULT '0'::double precision,
-    actual_total_cost_usd numeric(20,8) DEFAULT '0'::double precision,
     request_type character varying(50),
     api_format character varying(50),
     is_stream boolean DEFAULT false,
@@ -2329,11 +2319,8 @@ CREATE TABLE public.usage (
     endpoint_kind character varying(50),
     provider_api_family character varying(50),
     provider_endpoint_kind character varying(50),
-    cache_creation_input_tokens_5m integer DEFAULT 0 NOT NULL,
-    cache_creation_input_tokens_1h integer DEFAULT 0 NOT NULL,
     username character varying(100),
     api_key_name character varying(200),
-    total_tokens integer DEFAULT 0 NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     upstream_is_stream boolean,
     failure_origin text,
@@ -2352,81 +2339,26 @@ WITH (autovacuum_analyze_scale_factor='0.02', autovacuum_analyze_threshold='1000
 
 
 
---
--- Name: COLUMN usage.input_tokens; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.usage.input_tokens IS 'DEPRECATED: billing dimension mirror. Use public.usage_settlement_snapshots.billing_input_tokens or public.usage_billing_facts.input_tokens.';
 
 
---
--- Name: COLUMN usage.output_tokens; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.usage.output_tokens IS 'DEPRECATED: billing dimension mirror. Use public.usage_settlement_snapshots.billing_output_tokens or public.usage_billing_facts.output_tokens.';
 
 
---
--- Name: COLUMN usage.cache_creation_input_tokens; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.usage.cache_creation_input_tokens IS 'DEPRECATED: billing dimension mirror. Use public.usage_settlement_snapshots.billing_cache_creation_tokens or public.usage_billing_facts.cache_creation_input_tokens.';
 
 
---
--- Name: COLUMN usage.cache_read_input_tokens; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.usage.cache_read_input_tokens IS 'DEPRECATED: billing dimension mirror. Use public.usage_settlement_snapshots.billing_cache_read_tokens or public.usage_billing_facts.cache_read_input_tokens.';
 
 
---
--- Name: COLUMN usage.cache_creation_input_tokens_5m; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.usage.cache_creation_input_tokens_5m IS 'DEPRECATED: billing dimension mirror. Use public.usage_settlement_snapshots.billing_cache_creation_5m_tokens or public.usage_billing_facts.cache_creation_input_tokens_5m.';
 
 
---
--- Name: COLUMN usage.cache_creation_input_tokens_1h; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.usage.cache_creation_input_tokens_1h IS 'DEPRECATED: billing dimension mirror. Use public.usage_settlement_snapshots.billing_cache_creation_1h_tokens or public.usage_billing_facts.cache_creation_input_tokens_1h.';
 
 
---
--- Name: COLUMN usage.cache_creation_cost_usd; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.usage.cache_creation_cost_usd IS 'DEPRECATED: billing cost mirror. Use public.usage_settlement_snapshots.billing_cache_creation_cost_usd or public.usage_billing_facts.cache_creation_cost_usd.';
 
 
---
--- Name: COLUMN usage.cache_read_cost_usd; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.usage.cache_read_cost_usd IS 'DEPRECATED: billing cost mirror. Use public.usage_settlement_snapshots.billing_cache_read_cost_usd or public.usage_billing_facts.cache_read_cost_usd.';
 
 
---
--- Name: COLUMN usage.total_cost_usd; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.usage.total_cost_usd IS 'DEPRECATED: billing cost mirror. Use public.usage_settlement_snapshots.billing_total_cost_usd or public.usage_billing_facts.total_cost_usd.';
 
 
---
--- Name: COLUMN usage.actual_total_cost_usd; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.usage.actual_total_cost_usd IS 'DEPRECATED: billing cost mirror. Use public.usage_settlement_snapshots.billing_actual_total_cost_usd or public.usage_billing_facts.actual_total_cost_usd.';
 
 
---
--- Name: COLUMN usage.total_tokens; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.usage.total_tokens IS 'DEPRECATED: billing dimension mirror. Use public.usage_billing_facts.total_tokens.';
 
 
 --
