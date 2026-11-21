@@ -32,7 +32,6 @@ pub const ENDPOINT_PROXY_USERNAME_PURPOSE: &str = "provider-catalog-endpoint-pro
 pub const ENDPOINT_PROXY_PASSWORD_PURPOSE: &str = "provider-catalog-endpoint-proxy-password";
 pub const KEY_PROXY_USERNAME_PURPOSE: &str = "provider-catalog-key-proxy-username";
 pub const KEY_PROXY_PASSWORD_PURPOSE: &str = "provider-catalog-key-proxy-password";
-pub const CATALOG_PROXY_SECRET_V2_PREFIX: &str = "aether-provider-catalog-proxy-secret-v2:";
 pub const CATALOG_PROXY_BOUND_PURPOSE_VERSION: &str = "provider-catalog-proxy-credential-v2";
 
 #[derive(Debug, Clone, Copy)]
@@ -81,7 +80,7 @@ pub struct CatalogProxyCredential {
 }
 
 pub fn catalog_proxy_secret_is_v2(value: &str) -> bool {
-    SecretKey::matches_envelope(value) || value.starts_with(CATALOG_PROXY_SECRET_V2_PREFIX)
+    SecretKey::matches_envelope(value)
 }
 
 pub fn catalog_proxy_bound_purpose(
@@ -120,12 +119,10 @@ pub fn open_catalog_proxy_secret_v2(
     // The distinct outer envelope is security-significant: a v2 binding failure
     // must never be retried with the unbound legacy purpose.
     let purpose = catalog_proxy_bound_purpose(scope, record_id, field);
-    let sealed = if SecretKey::matches_envelope(stored) {
-        stored
-    } else {
-        stored.strip_prefix(CATALOG_PROXY_SECRET_V2_PREFIX)?
-    };
-    open_runtime_secret_payload(state, &purpose, sealed)
+    if !SecretKey::matches_envelope(stored) {
+        return None;
+    }
+    open_runtime_secret_payload(state, &purpose, stored)
         .filter(|plaintext| !plaintext.contains('\0'))
 }
 

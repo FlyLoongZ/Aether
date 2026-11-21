@@ -6,5 +6,13 @@ use axum::{
 };
 
 pub(super) fn build_admin_pool_scheduling_presets_response() -> Response<Body> {
-    Json(admin_provider_pool_pure::build_admin_pool_scheduling_presets_payload()).into_response()
+    // The preset rules and the payload shape live in the policy crate; the
+    // adapter facts (provider types, capabilities, default-enabled presets)
+    // come from the builtin adapter registry here.
+    Json(
+        admin_provider_pool_pure::build_admin_pool_scheduling_presets_payload(
+            &aether_provider_pool::provider_pool_scheduling_preset_providers(),
+        ),
+    )
+    .into_response()
 }

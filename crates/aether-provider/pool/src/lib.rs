@@ -1,8 +1,10 @@
-//! Provider pool policy and quota rules.
+//! Provider pool policy and quota adapters.
 //!
-//! The pure `pool` / `redaction` / `status` admin rules now live in
-//! `aether-provider-pool-policy`, so this request-path crate stays focused on
-//! admission, execution activity and quota adapters.
+//! The pure rules — quota window math, account-exhaustion decisions, the
+//! scheduling-preset payload and the admin `pool` / `redaction` / `status`
+//! projections — live in `aether-provider-pool-policy`. This request-path crate
+//! consumes them and supplies the adapter facts, so neither crate keeps a
+//! second copy of a rule and the policy crate never depends back on this one.
 //!
 //! `demand` and `execution_activity` are the provider in-flight guards and the node-local
 //! provider and model activity they feed. They only need a `RuntimeState` handle, so they
@@ -35,6 +37,7 @@ pub use execution_activity::{ExecutionActivity, ExecutionActivityGuard};
 pub use plan::{derive_oauth_plan_type, derive_plan_tier, normalize_provider_plan_tier};
 pub use presets::{
     build_admin_pool_scheduling_presets_payload, normalize_provider_scheduling_presets,
+    provider_pool_scheduling_preset_providers,
 };
 pub use provider::{ProviderPoolAdapter, ProviderPoolMemberInput};
 pub use providers::{

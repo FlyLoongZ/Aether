@@ -73,7 +73,6 @@ pub(super) async fn build_admin_pool_scores_response<H: ProviderHost + ?Sized>(
     };
 
     let scores = state
-        .data()
         .list_pool_member_scores(&ListPoolMemberScoresQuery {
             pool_kind: POOL_KIND_PROVIDER_KEY_POOL.to_string(),
             pool_id: provider_id.clone(),

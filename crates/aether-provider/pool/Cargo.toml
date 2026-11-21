@@ -9,6 +9,10 @@ description = "Provider-specific pool behavior adapters for Aether"
 [dependencies]
 aether-contracts.workspace = true
 aether-data-contracts.workspace = true
+# The pure quota and scheduling-preset rules. They read catalog rows and
+# `serde_json` snapshots only, so both the request path and the admin
+# projections share one copy instead of keeping one each.
+aether-provider-pool-policy.workspace = true
 aether-pool-core.workspace = true
 aether-provider-transport.workspace = true
 aether-runtime-state.workspace = true

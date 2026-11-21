@@ -1,19 +1,12 @@
 use std::collections::BTreeMap;
 
 use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogEndpoint;
-use serde_json::{Map, Value};
 use url::form_urlencoded;
 use uuid::Uuid;
 
 use crate::capability::ProviderPoolCapabilities;
 use crate::provider::{
     provider_pool_endpoint_format_matches, provider_pool_matching_endpoint, ProviderPoolAdapter,
-    ProviderPoolMemberInput,
-};
-use crate::quota::{
-    provider_pool_current_unix_secs, provider_pool_json_f64, provider_pool_metadata_bucket,
-    provider_pool_model_quota_exhausted, provider_pool_quota_snapshot_exhausted_decision,
-    provider_pool_reset_deadline_elapsed, provider_pool_timestamp_unix_secs,
 };
 use crate::quota_refresh::ProviderPoolQuotaRequestSpec;
 use aether_provider_transport::kiro::normalize_kiro_region;
@@ -57,21 +50,6 @@ impl ProviderPoolAdapter for KiroProviderPoolAdapter {
             quota_reset: true,
             quota_refresh: true,
         }
-    }
-
-    fn quota_exhausted(&self, input: &ProviderPoolMemberInput<'_>) -> bool {
-        if let Some(exhausted) = input.provider_model_name.and_then(|model| {
-            provider_pool_model_quota_exhausted(input.key, input.provider_type, model)
-        }) {
-            return exhausted;
-        }
-        if let Some(exhausted) =
-            provider_pool_quota_snapshot_exhausted_decision(input.key, input.provider_type)
-        {
-            return exhausted;
-        }
-        provider_pool_metadata_bucket(input.key.upstream_metadata.as_ref(), input.provider_type)
-            .is_some_and(quota_exhausted_from_bucket)
     }
 
     fn quota_refresh_endpoint(
@@ -161,31 +139,6 @@ fn normalize_kiro_version(value: &str) -> &str {
         aether_provider_transport::client_identity::DEFAULT_KIRO_VERSION
     } else {
         value
-    }
-}
-
-pub(crate) fn quota_exhausted_from_bucket(bucket: &Map<String, Value>) -> bool {
-    if provider_pool_current_unix_secs().is_some_and(|now| {
-        provider_pool_reset_deadline_elapsed(
-            bucket,
-            provider_pool_timestamp_unix_secs(bucket.get("updated_at")),
-            now,
-        )
-    }) {
-        return false;
-    }
-    if provider_pool_json_f64(bucket.get("remaining")).is_some_and(|value| value <= 0.0) {
-        return true;
-    }
-    if provider_pool_json_f64(bucket.get("usage_percentage")).is_some_and(|value| value >= 100.0) {
-        return true;
-    }
-    match (
-        provider_pool_json_f64(bucket.get("usage_limit")),
-        provider_pool_json_f64(bucket.get("current_usage")),
-    ) {
-        (Some(limit), Some(current)) if limit > 0.0 => current >= limit,
-        _ => false,
     }
 }
 

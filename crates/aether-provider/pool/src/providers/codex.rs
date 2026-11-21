@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogEndpoint;
 use aether_pool_core::PoolSchedulingPreset;
-use serde_json::{Map, Value};
+use serde_json::Value;
 
 use crate::capability::ProviderPoolCapabilities;
 use crate::provider::{
@@ -10,11 +10,7 @@ use crate::provider::{
     ProviderPoolMemberInput,
 };
 use crate::quota::{
-    provider_pool_codex_metadata_has_account_quota, provider_pool_current_unix_secs,
-    provider_pool_json_bool, provider_pool_json_f64, provider_pool_member_quota_snapshot,
-    provider_pool_metadata_bucket, provider_pool_model_quota_exhausted,
-    provider_pool_quota_snapshot_exhausted_decision, provider_pool_reset_deadline_elapsed,
-    provider_pool_source_account_quota_exhausted, provider_pool_timestamp_unix_secs,
+    provider_pool_key_model_quota_hard_blocked, provider_pool_key_quota_hard_blocked,
 };
 use crate::quota_refresh::ProviderPoolQuotaRequestSpec;
 
@@ -49,48 +45,13 @@ impl ProviderPoolAdapter for CodexProviderPoolAdapter {
         }]
     }
 
-    fn quota_exhausted(&self, input: &ProviderPoolMemberInput<'_>) -> bool {
-        if let Some(exhausted) = input.provider_model_name.and_then(|model| {
-            provider_pool_model_quota_exhausted(input.key, input.provider_type, model)
-        }) {
-            return exhausted;
-        }
-        if let Some(bucket) = codex_newer_account_quota_metadata(input.key, input.provider_type) {
-            return quota_exhausted_from_bucket(bucket);
-        }
-        if let Some(quota_snapshot) =
-            provider_pool_member_quota_snapshot(input.key, input.provider_type)
-        {
-            let explicitly_exhausted = provider_pool_json_bool(quota_snapshot.get("allowed"))
-                == Some(false)
-                || provider_pool_json_bool(quota_snapshot.get("limit_reached")) == Some(true);
-            if explicitly_exhausted {
-                let observed_at = provider_pool_timestamp_unix_secs(
-                    quota_snapshot
-                        .get("observed_at")
-                        .or_else(|| quota_snapshot.get("updated_at")),
-                );
-                return !provider_pool_current_unix_secs().is_some_and(|now_unix_secs| {
-                    provider_pool_reset_deadline_elapsed(quota_snapshot, observed_at, now_unix_secs)
-                });
-            }
-        }
-        if let Some(exhausted) =
-            provider_pool_quota_snapshot_exhausted_decision(input.key, input.provider_type)
-        {
-            return exhausted;
-        }
-        provider_pool_metadata_bucket(input.key.upstream_metadata.as_ref(), input.provider_type)
-            .is_some_and(quota_exhausted_from_bucket)
-    }
-
     fn quota_hard_blocked(&self, input: &ProviderPoolMemberInput<'_>) -> bool {
-        if input.provider_model_name.is_some_and(|model| {
-            provider_pool_model_quota_exhausted(input.key, input.provider_type, model).is_some()
-        }) {
-            return false;
+        match input.provider_model_name {
+            Some(model) => {
+                provider_pool_key_model_quota_hard_blocked(input.key, input.provider_type, model)
+            }
+            None => provider_pool_key_quota_hard_blocked(input.key, input.provider_type),
         }
-        codex_explicit_quota_block_active(input.key, input.provider_type)
     }
 
     fn quota_refresh_endpoint(
@@ -106,61 +67,6 @@ impl ProviderPoolAdapter for CodexProviderPoolAdapter {
     fn quota_refresh_missing_endpoint_message(&self) -> String {
         "找不到有效的 openai:responses 端点".to_string()
     }
-}
-
-fn codex_explicit_quota_block_active(
-    key: &aether_data_contracts::repository::provider_catalog::StoredProviderCatalogKey,
-    provider_type: &str,
-) -> bool {
-    if let Some(bucket) = codex_newer_account_quota_metadata(key, provider_type) {
-        return codex_explicit_quota_block_from_bucket(bucket);
-    }
-    let Some(quota_snapshot) = provider_pool_member_quota_snapshot(key, provider_type) else {
-        return provider_pool_metadata_bucket(key.upstream_metadata.as_ref(), provider_type)
-            .is_some_and(codex_explicit_quota_block_from_bucket);
-    };
-    let explicitly_blocked = provider_pool_json_bool(quota_snapshot.get("allowed")) == Some(false)
-        || provider_pool_json_bool(quota_snapshot.get("limit_reached")) == Some(true);
-    if !explicitly_blocked {
-        return false;
-    }
-    let observed_at = provider_pool_timestamp_unix_secs(
-        quota_snapshot
-            .get("observed_at")
-            .or_else(|| quota_snapshot.get("updated_at")),
-    );
-    !provider_pool_current_unix_secs().is_some_and(|now_unix_secs| {
-        provider_pool_reset_deadline_elapsed(quota_snapshot, observed_at, now_unix_secs)
-    })
-}
-
-fn codex_explicit_quota_block_from_bucket(bucket: &Map<String, Value>) -> bool {
-    (provider_pool_json_bool(bucket.get("allowed")) == Some(false)
-        || provider_pool_json_bool(bucket.get("limit_reached")) == Some(true))
-        && !["primary", "secondary"]
-            .into_iter()
-            .any(|prefix| codex_window_reset_elapsed(bucket, prefix))
-}
-
-/// A successful refresh can update raw metadata before the status snapshot.
-/// Do not keep an old account-level block once a newer quota observation exists.
-/// Identity-only or model-only updates cannot clear an account quota decision.
-fn codex_newer_account_quota_metadata<'a>(
-    key: &'a aether_data_contracts::repository::provider_catalog::StoredProviderCatalogKey,
-    provider_type: &str,
-) -> Option<&'a Map<String, Value>> {
-    let snapshot = provider_pool_member_quota_snapshot(key, provider_type)?;
-    let metadata = provider_pool_metadata_bucket(key.upstream_metadata.as_ref(), provider_type)?;
-    if !provider_pool_codex_metadata_has_account_quota(metadata) {
-        return None;
-    }
-    let metadata_observed_at = provider_pool_timestamp_unix_secs(metadata.get("observed_at"))
-        .or_else(|| provider_pool_timestamp_unix_secs(metadata.get("updated_at")))?;
-    let snapshot_observed_at = provider_pool_timestamp_unix_secs(snapshot.get("observed_at"))
-        .or_else(|| provider_pool_timestamp_unix_secs(snapshot.get("updated_at")));
-    snapshot_observed_at
-        .is_none_or(|observed_at| metadata_observed_at >= observed_at)
-        .then_some(metadata)
 }
 
 fn build_codex_wham_headers(
@@ -302,64 +208,4 @@ pub fn build_codex_pool_reset_credit_consume_request(
         provider_api_format: "openai:responses".to_string(),
         model_name: Some("codex-wham-reset-credit-consume".to_string()),
     })
-}
-
-fn codex_window_reset_elapsed(bucket: &Map<String, Value>, prefix: &str) -> bool {
-    let Some(now_unix_secs) = provider_pool_current_unix_secs() else {
-        return false;
-    };
-    let mut window = Map::new();
-    for (target, source) in [
-        ("reset_at", format!("{prefix}_reset_at")),
-        ("next_reset_at", format!("{prefix}_next_reset_at")),
-        ("reset_seconds", format!("{prefix}_reset_seconds")),
-        (
-            "reset_after_seconds",
-            format!("{prefix}_reset_after_seconds"),
-        ),
-    ] {
-        if let Some(value) = bucket.get(source.as_str()) {
-            window.insert(target.to_string(), value.clone());
-        }
-    }
-    provider_pool_reset_deadline_elapsed(
-        &window,
-        provider_pool_timestamp_unix_secs(bucket.get("updated_at")),
-        now_unix_secs,
-    )
-}
-
-fn codex_window_used_percent_exhausted(bucket: &Map<String, Value>, prefix: &str) -> bool {
-    let used_percent_key = format!("{prefix}_used_percent");
-    provider_pool_json_f64(bucket.get(used_percent_key.as_str()))
-        .is_some_and(|value| value >= 100.0 && !codex_window_reset_elapsed(bucket, prefix))
-}
-
-pub(crate) fn quota_exhausted_from_bucket(bucket: &Map<String, Value>) -> bool {
-    let allowed = provider_pool_json_bool(bucket.get("allowed"));
-    let limit_reached = provider_pool_json_bool(bucket.get("limit_reached"));
-    if allowed == Some(false) || limit_reached == Some(true) {
-        let reset_elapsed = ["primary", "secondary"]
-            .into_iter()
-            .any(|prefix| codex_window_reset_elapsed(bucket, prefix));
-        if !reset_elapsed {
-            return true;
-        }
-    }
-    if allowed == Some(true) || limit_reached == Some(false) {
-        return false;
-    }
-    if provider_pool_json_bool(bucket.get("credits_unlimited")) == Some(true) {
-        return false;
-    }
-    let account_windows_exhausted = provider_pool_source_account_quota_exhausted(bucket);
-    let has_window_data = provider_pool_json_f64(bucket.get("primary_used_percent")).is_some()
-        || provider_pool_json_f64(bucket.get("secondary_used_percent")).is_some()
-        || account_windows_exhausted.is_some();
-    if !has_window_data && provider_pool_json_bool(bucket.get("has_credits")) == Some(false) {
-        return true;
-    }
-    account_windows_exhausted == Some(true)
-        || codex_window_used_percent_exhausted(bucket, "primary")
-        || codex_window_used_percent_exhausted(bucket, "secondary")
 }

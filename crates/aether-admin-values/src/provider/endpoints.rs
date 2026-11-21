@@ -16,7 +16,6 @@ use super::redaction::{
     admin_validate_retained_header_rule_secrets,
 };
 
-
 pub fn normalize_endpoint_api_format(api_format: &str) -> String {
     aether_ai_formats::normalize_api_format_alias(api_format)
 }
