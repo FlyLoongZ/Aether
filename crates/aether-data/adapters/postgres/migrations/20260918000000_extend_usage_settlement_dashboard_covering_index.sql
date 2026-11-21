@@ -1,8 +1,9 @@
 -- no-transaction
--- Keep the existing billing cover while building its replacement. Overview
+-- The billing cover is the only covering index on `usage_settlement_snapshots`:
+-- the first version (`idx_usage_settlement_dashboard_cover`) and its retirement
+-- migration were both retired once this superset existed everywhere. Overview
 -- totals also read settlement/allocation status; omitting those columns forces
 -- a scan of the wide snapshot heap even when every monetary field is covered.
--- The following migration retires the old index only after this build succeeds.
 CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_usage_settlement_dashboard_cover_v2
 ON public.usage_settlement_snapshots (request_id)
 INCLUDE (

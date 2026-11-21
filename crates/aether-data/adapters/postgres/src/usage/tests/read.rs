@@ -293,17 +293,12 @@ fn usage_billing_facts_projects_upstream_stream_mode() {
 
 #[test]
 fn usage_billing_facts_total_tokens_uses_canonical_effective_input() {
-    let migration =
-        include_str!("../../../migrations/20260716000000_fix_usage_billing_facts_total_tokens.sql");
+    // The hand-written migration that introduced the canonical total_tokens
+    // expression was retired; the shipped snapshot is now the only definition
+    // and `20261119020000_drop_usage_billing_mirrors.sql` recreates the view
+    // from settlement columns alone.
     let bootstrap =
         include_str!("../../../../../runtime/schema/bootstrap/postgres/000_snapshot.sql");
-
-    // The executable migration is hand-written; keep exact guards on it.
-    assert!(migration.contains("WHEN settlement.billing_effective_input_tokens IS NOT NULL"));
-    assert!(migration.contains("GREATEST(settlement.billing_effective_input_tokens, 0)"));
-    assert!(migration.contains("WHEN settlement.billing_total_input_context IS NOT NULL"));
-    assert!(migration.contains("NULLIF(GREATEST(COALESCE(usage_rows.total_tokens, 0), 0), 0)"));
-    assert!(!migration.contains("THEN COALESCE(settlement.billing_input_tokens, 0)"));
 
     // The snapshot is a pg_dump re-render: extra parentheses and explicit casts
     // are expected. The view now reads settlement billing values only.
