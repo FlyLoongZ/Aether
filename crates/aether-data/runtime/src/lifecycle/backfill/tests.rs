@@ -229,7 +229,7 @@ fn pending_backfills_from_applied_returns_all_versions_when_none_applied() {
             20261102010000,
             20261118000000,
             20261118000100,
-            20261121000000
+            20261209000000,
         ]
     );
 }
@@ -253,7 +253,7 @@ fn pending_backfills_from_applied_skips_versions_already_applied() {
             20261102010000,
             20261118000000,
             20261118000100,
-            20261121000000
+            20261209000000,
         ]
     );
 }
@@ -424,7 +424,7 @@ async fn run_backfills_rebuilds_stats_and_records_execution() {
     assert_eq!(pending_before[5].version, 20261102010000);
     assert_eq!(pending_before[6].version, 20261118000000);
     assert_eq!(pending_before[7].version, 20261118000100);
-    assert_eq!(pending_before[8].version, 20261121000000);
+    assert_eq!(pending_before[8].version, 20261209000000);
 
     run_backfills(&pool)
         .await
@@ -451,7 +451,7 @@ async fn run_backfills_rebuilds_stats_and_records_execution() {
             20261102010000,
             20261118000000,
             20261118000100,
-            20261121000000
+            20261209000000,
         ]
     );
 
