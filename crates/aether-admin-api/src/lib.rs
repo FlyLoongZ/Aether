@@ -18,7 +18,7 @@ mod state;
 
 pub use api_error::ApiError;
 pub use context::AdminRequestContext;
-pub use host::AdminHostCore;
+pub use host::{AdminData, AdminHostCore};
 pub use route_request::AdminRouteRequest;
 pub use state::{AdminAppState, AdminRouteResponse, AdminRouteResult};
 
