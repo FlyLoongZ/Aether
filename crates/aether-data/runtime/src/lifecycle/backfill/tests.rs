@@ -4,9 +4,6 @@ use super::{pending_backfills, pending_backfills_from_applied, run_backfills, Ap
 use crate::lifecycle::migrate::{prepare_database_for_startup, run_migrations};
 use crate::lifecycle::postgres_test_support::ManagedPostgresServer;
 
-const LEGACY_SYNC_ENABLED_ACTIVE_FLAGS_VERSION: i64 = 20260517012000;
-const LEGACY_SYNC_ENABLED_ACTIVE_FLAGS_SQL: &str =
-    include_str!("../../../backfills/postgres/20260517012000_sync_legacy_enabled_active_flags.sql");
 const USAGE_HTTP_CAPTURE_BACKFILL_SQL: &str =
     include_str!("../../../backfills/postgres/20261102010000_migrate_usage_http_capture.sql");
 const USAGE_LEGACY_ACCOUNTING_COLUMNS_BACKFILL_SQL: &str = include_str!(
@@ -216,22 +213,6 @@ async fn capture_backfill_runs_when_legacy_tables_never_existed() {
 }
 
 #[test]
-fn legacy_enabled_backfill_preserves_canonical_active_flags() {
-    for table in ["providers", "provider_endpoints", "models"] {
-        assert!(
-            LEGACY_SYNC_ENABLED_ACTIVE_FLAGS_SQL.contains(&format!(
-                "UPDATE public.{table}\n        SET enabled = is_active"
-            )),
-            "legacy {table}.enabled should be initialized from canonical is_active"
-        );
-    }
-    assert!(
-        !LEGACY_SYNC_ENABLED_ACTIVE_FLAGS_SQL.contains("is_active = enabled"),
-        "the corrected script must not enable canonically disabled records"
-    );
-}
-
-#[test]
 fn pending_backfills_from_applied_returns_all_versions_when_none_applied() {
     let versions = pending_backfills_from_applied(&[])
         .into_iter()
@@ -244,9 +225,7 @@ fn pending_backfills_from_applied_returns_all_versions_when_none_applied() {
             20260422120000,
             20260504120000,
             20260505120000,
-            20260517012000,
             20260716010000,
-            20260722140744,
             20261102010000,
             20261118000000,
             20261118000100,
@@ -270,28 +249,13 @@ fn pending_backfills_from_applied_skips_versions_already_applied() {
             20260422120000,
             20260504120000,
             20260505120000,
-            20260517012000,
             20260716010000,
-            20260722140744,
             20261102010000,
             20261118000000,
             20261118000100,
             20261121000000
         ]
     );
-}
-
-#[test]
-fn corrected_legacy_backfill_is_not_requeued_after_application() {
-    let pending_versions = pending_backfills_from_applied(&[AppliedBackfill {
-        version: LEGACY_SYNC_ENABLED_ACTIVE_FLAGS_VERSION,
-        checksum: Vec::new(),
-    }])
-    .into_iter()
-    .map(|item| item.version)
-    .collect::<Vec<_>>();
-
-    assert!(!pending_versions.contains(&LEGACY_SYNC_ENABLED_ACTIVE_FLAGS_VERSION));
 }
 
 #[tokio::test]
@@ -451,18 +415,16 @@ async fn run_backfills_rebuilds_stats_and_records_execution() {
     let pending_before = pending_backfills(&pool)
         .await
         .expect("pending backfills should load");
-    assert_eq!(pending_before.len(), 11);
+    assert_eq!(pending_before.len(), 9);
     assert_eq!(pending_before[0].version, 20260422110000);
     assert_eq!(pending_before[1].version, 20260422120000);
     assert_eq!(pending_before[2].version, 20260504120000);
     assert_eq!(pending_before[3].version, 20260505120000);
-    assert_eq!(pending_before[4].version, 20260517012000);
-    assert_eq!(pending_before[5].version, 20260716010000);
-    assert_eq!(pending_before[6].version, 20260722140744);
-    assert_eq!(pending_before[7].version, 20261102010000);
-    assert_eq!(pending_before[8].version, 20261118000000);
-    assert_eq!(pending_before[9].version, 20261118000100);
-    assert_eq!(pending_before[10].version, 20261121000000);
+    assert_eq!(pending_before[4].version, 20260716010000);
+    assert_eq!(pending_before[5].version, 20261102010000);
+    assert_eq!(pending_before[6].version, 20261118000000);
+    assert_eq!(pending_before[7].version, 20261118000100);
+    assert_eq!(pending_before[8].version, 20261121000000);
 
     run_backfills(&pool)
         .await
@@ -485,9 +447,7 @@ async fn run_backfills_rebuilds_stats_and_records_execution() {
             20260422120000,
             20260504120000,
             20260505120000,
-            20260517012000,
             20260716010000,
-            20260722140744,
             20261102010000,
             20261118000000,
             20261118000100,

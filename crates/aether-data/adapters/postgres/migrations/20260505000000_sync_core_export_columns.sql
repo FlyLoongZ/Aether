@@ -19,18 +19,15 @@ ALTER TABLE public.api_keys
     ADD COLUMN IF NOT EXISTS metadata json;
 
 ALTER TABLE public.providers
-    ADD COLUMN IF NOT EXISTS enabled boolean DEFAULT true NOT NULL,
     ADD COLUMN IF NOT EXISTS priority bigint DEFAULT 0 NOT NULL;
 
 ALTER TABLE public.provider_api_keys
-    ADD COLUMN IF NOT EXISTS encrypted_key text,
     ADD COLUMN IF NOT EXISTS status character varying(64) DEFAULT 'active'::character varying NOT NULL,
     ADD COLUMN IF NOT EXISTS weight bigint DEFAULT 1 NOT NULL,
     ADD COLUMN IF NOT EXISTS metadata json;
 
 ALTER TABLE public.provider_endpoints
     ADD COLUMN IF NOT EXISTS name character varying(255),
-    ADD COLUMN IF NOT EXISTS enabled boolean DEFAULT true NOT NULL,
     ADD COLUMN IF NOT EXISTS weight bigint DEFAULT 1 NOT NULL,
     ADD COLUMN IF NOT EXISTS metadata json;
 
@@ -38,7 +35,6 @@ ALTER TABLE public.provider_endpoints
     ALTER COLUMN api_format DROP NOT NULL;
 
 ALTER TABLE public.global_models
-    ADD COLUMN IF NOT EXISTS enabled boolean DEFAULT true NOT NULL,
     ADD COLUMN IF NOT EXISTS metadata json;
 
 ALTER TABLE public.global_models
@@ -48,7 +44,6 @@ ALTER TABLE public.global_models
 ALTER TABLE public.models
     ADD COLUMN IF NOT EXISTS global_model_name character varying(255),
     ADD COLUMN IF NOT EXISTS api_format character varying(128),
-    ADD COLUMN IF NOT EXISTS enabled boolean DEFAULT true NOT NULL,
     ADD COLUMN IF NOT EXISTS metadata json;
 
 ALTER TABLE public.models

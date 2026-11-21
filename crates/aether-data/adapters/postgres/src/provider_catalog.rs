@@ -158,7 +158,7 @@ SELECT
   api_formats,
   auth_type_by_format,
   allow_auth_channel_mismatch_formats,
-  COALESCE(api_key, encrypted_key) AS api_key,
+  api_key,
   auth_config,
   note,
   internal_priority,
@@ -217,7 +217,7 @@ SELECT
   api_formats,
   auth_type_by_format,
   allow_auth_channel_mismatch_formats,
-  COALESCE(api_key, encrypted_key) AS api_key,
+  api_key,
   auth_config,
   note,
   internal_priority,
@@ -2222,10 +2222,10 @@ WHERE id = $1
         let rows_affected = sqlx::query(
             r#"
 UPDATE provider_api_keys
-SET api_key = $5, encrypted_key = NULL, auth_config = $6
+SET api_key = $5, auth_config = $6
 WHERE id = $1
   AND provider_id = $2
-  AND COALESCE(api_key, encrypted_key) IS NOT DISTINCT FROM $3
+  AND api_key IS NOT DISTINCT FROM $3
   AND auth_config IS NOT DISTINCT FROM $4
 "#,
         )
@@ -3642,7 +3642,7 @@ mod tests {
         assert!(
             source
                 .matches(
-                    "auth_type_by_format,\n  allow_auth_channel_mismatch_formats,\n  COALESCE(api_key, encrypted_key) AS api_key",
+                    "auth_type_by_format,\n  allow_auth_channel_mismatch_formats,\n  api_key",
                 )
                 .count()
                 >= 2
@@ -3838,10 +3838,10 @@ VALUES ($1, $2, $3, 0, 0, $4::jsonb)
     }
 
     #[test]
-    fn credential_cas_migrates_legacy_encrypted_key_with_null_safe_fence() {
+    fn credential_cas_writes_api_key_without_legacy_mirror() {
         let source = include_str!("provider_catalog.rs");
-        assert!(source.contains("SET api_key = $5, encrypted_key = NULL, auth_config = $6"));
-        assert!(source.contains("AND COALESCE(api_key, encrypted_key) IS NOT DISTINCT FROM $3"));
+        assert!(source.contains("SET api_key = $5, auth_config = $6"));
+        assert!(source.contains("AND api_key IS NOT DISTINCT FROM $3"));
     }
 
     #[test]

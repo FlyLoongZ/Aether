@@ -72,6 +72,12 @@ a default.
   `runtime/schema/overrides`, and `compose_schema.sh` are removed.
   Baseline and bootstrap SQL are maintained directly as ordered fragments under
   `runtime/schema/drivers/postgres` and `runtime/schema/bootstrap/postgres`.
+- The legacy `enabled` boolean mirrors on `providers`, `provider_endpoints`,
+  `models`, and `global_models` are dropped. `is_active` was already the only
+  column the Rust code read or wrote; the two historical backfills that copied
+  between the pair become no-ops.
+- `provider_api_keys.encrypted_key` is dropped. The legacy mirror is not
+  migrated; credentials must already be in `provider_api_keys.api_key`.
 
 ## Management tokens
 
