@@ -593,8 +593,11 @@ fn usage_sql_raw_token_aggregates_do_not_renormalize_canonical_billing_facts() {
 
 #[test]
 fn dashboard_covering_index_keeps_canonical_billing_reads_heap_light() {
+    // The first covering index was retired together with its own retirement
+    // migration; `..._cover_v2` is the only covering index that survives, so it
+    // is the one the query planner relies on.
     let migration = include_str!(
-        "../../../migrations/20260715130000_add_usage_settlement_dashboard_covering_index.sql"
+        "../../../migrations/20260918000000_extend_usage_settlement_dashboard_covering_index.sql"
     );
     assert!(migration.starts_with("-- no-transaction"));
     assert!(migration.contains("CREATE INDEX CONCURRENTLY IF NOT EXISTS"));
@@ -611,6 +614,8 @@ fn dashboard_covering_index_keeps_canonical_billing_reads_heap_light() {
         "billing_total_cost_usd",
         "billing_actual_total_cost_usd",
         "input_price_per_1m",
+        "billing_status",
+        "allocation_status",
     ] {
         assert!(
             migration.contains(column),

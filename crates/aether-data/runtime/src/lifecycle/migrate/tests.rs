@@ -43,7 +43,6 @@ mod dashboard_user_anonymization;
 mod legacy_overview_upgrade;
 mod migration_deadlines;
 mod overview_dirty_events;
-mod overview_fact_metadata;
 mod overview_migration_safety;
 mod policy_nulls;
 mod provider_expenses;
@@ -279,11 +278,11 @@ fn empty_database_snapshot_includes_tables_created_by_stamped_migrations() {
 }
 
 #[test]
-fn routing_profiles_repair_migration_creates_missing_tables() {
+fn routing_profiles_migration_creates_missing_tables() {
     let migration = POSTGRES_MIGRATOR
         .iter()
-        .find(|migration| migration.version == 20260528010000)
-        .expect("routing profiles repair migration should be embedded");
+        .find(|migration| migration.version == 20260516000000)
+        .expect("routing profiles migration should be embedded");
 
     assert!(migration
         .sql
@@ -654,22 +653,22 @@ fn every_json_column_is_declared_jsonb_and_normalized_by_migration() {
 
 #[test]
 fn management_tokens_json_columns_are_normalized_to_jsonb_in_postgres_schema_paths() {
-    let normalization_migration = POSTGRES_MIGRATOR
+    // The normalization lives in the baseline now: the retired
+    // 20260510000000_normalize_management_token_jsonb conversion moved into
+    // `006_retired_migration_effects.sql` so upgraded databases still get it.
+    let baseline_migration = POSTGRES_MIGRATOR
         .iter()
-        .find(|migration| migration.version == 20260510000000)
-        .expect("management token jsonb normalization migration should be embedded");
-    assert!(normalization_migration
+        .find(|migration| migration.version == 20260403000000)
+        .expect("baseline migration should be embedded")
         .sql
-        .as_str()
-        .contains("ALTER COLUMN allowed_ips TYPE jsonb USING allowed_ips::jsonb"));
-    assert!(normalization_migration
-        .sql
-        .as_str()
-        .contains("ALTER COLUMN permissions TYPE jsonb USING permissions::jsonb"));
-    assert!(normalization_migration
-        .sql
-        .as_str()
-        .contains("jsonb_array_length(allowed_ips) > 0"));
+        .as_str();
+    assert!(
+        baseline_migration.contains("ALTER COLUMN allowed_ips TYPE jsonb USING allowed_ips::jsonb")
+    );
+    assert!(
+        baseline_migration.contains("ALTER COLUMN permissions TYPE jsonb USING permissions::jsonb")
+    );
+    assert!(baseline_migration.contains("jsonb_array_length(allowed_ips) > 0"));
 
     assert!(EMPTY_DATABASE_SNAPSHOT_SQL.contains("allowed_ips jsonb,"));
     assert!(EMPTY_DATABASE_SNAPSHOT_SQL.contains("permissions jsonb,"));
@@ -684,18 +683,17 @@ fn management_tokens_json_columns_are_normalized_to_jsonb_in_postgres_schema_pat
 
 #[test]
 fn api_key_ip_rules_is_jsonb_in_postgres_schema_paths() {
-    let api_key_ip_rules_migration = POSTGRES_MIGRATOR
+    // 20260520000000_add_api_key_ip_rules is retired; its conversion lives in
+    // the baseline so a database whose `api_keys` table predates the column
+    // still gets it as jsonb.
+    let baseline_migration = POSTGRES_MIGRATOR
         .iter()
-        .find(|migration| migration.version == 20260520000000)
-        .expect("api key IP rules migration should be embedded");
-    assert!(api_key_ip_rules_migration
+        .find(|migration| migration.version == 20260403000000)
+        .expect("baseline migration should be embedded")
         .sql
-        .as_str()
-        .contains("ADD COLUMN IF NOT EXISTS ip_rules jsonb NULL"));
-    assert!(api_key_ip_rules_migration
-        .sql
-        .as_str()
-        .contains("ALTER COLUMN ip_rules TYPE jsonb USING ip_rules::jsonb"));
+        .as_str();
+    assert!(baseline_migration.contains("ADD COLUMN IF NOT EXISTS ip_rules jsonb"));
+    assert!(baseline_migration.contains("ALTER COLUMN ip_rules TYPE jsonb USING ip_rules::jsonb"));
 
     assert!(EMPTY_DATABASE_SNAPSHOT_SQL.contains("ip_rules jsonb,"));
 
@@ -1629,7 +1627,7 @@ fn pending_migrations_from_applied_skips_versions_already_applied() {
             checksum: Cow::Borrowed(&[]),
         },
         AppliedMigration {
-            version: 20260406000000,
+            version: 20260410000000,
             checksum: Cow::Borrowed(&[]),
         },
     ];
@@ -1642,11 +1640,9 @@ fn pending_migrations_from_applied_skips_versions_already_applied() {
     assert_eq!(
         pending_versions,
         vec![
-            20260410000000,
             20260413020000,
             20260413030000,
             20260415000000,
-            20260418000000,
             20260421000000,
             20260422110000,
             20260422120000,
@@ -1654,18 +1650,11 @@ fn pending_migrations_from_applied_skips_versions_already_applied() {
             20260424000000,
             20260428000000,
             20260502000000,
-            20260505000000,
             20260505130000,
-            20260507000000,
-            20260507120000,
-            20260508000000,
             20260509000000,
             20260509120000,
-            20260510000000,
             20260510120000,
-            20260511000000,
             20260511120000,
-            20260511130000,
             20260512000000,
             20260512090000,
             20260512110000,
@@ -1674,20 +1663,13 @@ fn pending_migrations_from_applied_skips_versions_already_applied() {
             20260518000000,
             20260519000000,
             20260519120000,
-            20260519130000,
-            20260520000000,
             20260520010000,
             20260522000000,
             20260524000000,
             20260527000000,
             20260528000000,
-            20260528010000,
             20260528020000,
-            20260711000000,
-            20260715000000,
-            20260715130000,
             20260715130100,
-            20260716000000,
             20260718000000,
             20260718010000,
             20260720000000,
@@ -1699,7 +1681,6 @@ fn pending_migrations_from_applied_skips_versions_already_applied() {
             20260821000000,
             20260821120000,
             20260821130000,
-            20260827040000,
             20260827050000,
             20260831000000,
             20260831010000,
@@ -1711,7 +1692,6 @@ fn pending_migrations_from_applied_skips_versions_already_applied() {
             20260917000000,
             20260917000100,
             20260918000000,
-            20260918000100,
             20260919000000,
             20260920000000,
             20260920120000,
@@ -1722,16 +1702,12 @@ fn pending_migrations_from_applied_skips_versions_already_applied() {
             20260923120000,
             20260923130000,
             20261001000000,
-            20261004000000,
             20261007000000,
-            20261008000000,
             20261009000000,
-            20261011000000,
             20261019010000,
             20261102000000,
             20261103000000,
             20261117000000,
-            20261118000000,
             20261119010000,
             20261119020000,
             20261119030000,
@@ -1745,6 +1721,8 @@ fn pending_migrations_from_applied_skips_versions_already_applied() {
             20261122000400,
             20261122000500,
             20261122000600,
+            20261208000000,
+            20261208000100,
         ]
     );
 }
@@ -1851,197 +1829,6 @@ WHERE table_schema = 'public'
         total_adjusted_exists, 1,
         "missing postgres wallets.total_adjusted"
     );
-}
-
-#[tokio::test]
-async fn postgres_provider_upstream_metadata_migration_preserves_json_when_url_is_set() {
-    const MIGRATION_VERSION: i64 = 20260711000000;
-
-    let Some(database_url) = std::env::var("AETHER_TEST_POSTGRES_URL")
-        .ok()
-        .filter(|value| !value.trim().is_empty())
-    else {
-        eprintln!(
-            "skipping postgres provider metadata migration test because AETHER_TEST_POSTGRES_URL is unset"
-        );
-        return;
-    };
-
-    let pool = PgPool::connect(&database_url)
-        .await
-        .expect("postgres test pool should connect");
-    super::run_migrations(&pool)
-        .await
-        .expect("postgres migrations should run");
-
-    POSTGRES_MIGRATOR
-        .iter()
-        .find(|migration| migration.version == MIGRATION_VERSION)
-        .expect("provider upstream metadata migration should be embedded");
-
-    query("DELETE FROM public.providers WHERE id = 'metadata-migration-provider'")
-        .execute(&pool)
-        .await
-        .expect("provider migration fixture should reset");
-    query(
-        r#"
-INSERT INTO public.providers (id, name)
-VALUES ('metadata-migration-provider', 'Metadata Migration Provider')
-"#,
-    )
-    .execute(&pool)
-    .await
-    .expect("provider migration fixture should insert");
-    query(
-        r#"
-INSERT INTO public.provider_api_keys (
-  id,
-  provider_id,
-  name,
-  total_tokens,
-  total_cost_usd,
-  upstream_metadata
-)
-VALUES (
-  'metadata-migration-key',
-  'metadata-migration-provider',
-  'Metadata Migration Key',
-  0,
-  0,
-  '{"catalog":{"model":"gpt-5.6","nested":[1,true,null]}}'::jsonb
-)
-"#,
-    )
-    .execute(&pool)
-    .await
-    .expect("provider key migration fixture should insert");
-
-    query(
-        r#"
-ALTER TABLE public.provider_api_keys
-  ALTER COLUMN upstream_metadata TYPE json
-  USING upstream_metadata::json
-"#,
-    )
-    .execute(&pool)
-    .await
-    .expect("provider metadata fixture should use json storage");
-    query("DELETE FROM public._sqlx_migrations WHERE version = $1")
-        .bind(MIGRATION_VERSION)
-        .execute(&pool)
-        .await
-        .expect("provider metadata migration fixture should be pending");
-
-    super::run_migrations(&pool)
-        .await
-        .expect("provider upstream metadata migration should run");
-
-    let data_type: String = query_scalar(
-        r#"
-SELECT data_type
-FROM information_schema.columns
-WHERE table_schema = 'public'
-  AND table_name = 'provider_api_keys'
-  AND column_name = 'upstream_metadata'
-"#,
-    )
-    .fetch_one(&pool)
-    .await
-    .expect("provider upstream metadata type should load");
-    assert_eq!(data_type, "jsonb");
-
-    let metadata: serde_json::Value = query_scalar(
-        "SELECT upstream_metadata FROM public.provider_api_keys WHERE id = 'metadata-migration-key'",
-    )
-    .fetch_one(&pool)
-    .await
-    .expect("provider upstream metadata should load");
-    assert_eq!(
-        metadata,
-        serde_json::json!({
-            "catalog": {
-                "model": "gpt-5.6",
-                "nested": [1, true, null]
-            }
-        })
-    );
-
-    let repository = aether_data_postgres::SqlxProviderCatalogReadRepository::new(pool.clone());
-    assert!(repository
-        .upsert_key_upstream_metadata_namespace(
-            "metadata-migration-key",
-            "admin",
-            &serde_json::json!({"source": "manual"}),
-            Some(1_740_000_001),
-        )
-        .await
-        .expect("provider upstream metadata namespace should update"));
-    assert!(repository
-        .update_key_model_fetch_success(
-            "metadata-migration-key",
-            Some(&serde_json::json!(["gpt-5.6-sol"])),
-            1_740_000_002,
-            &[aether_data_contracts::repository::provider_catalog::ProviderCatalogUpstreamMetadataNamespaceUpdate {
-                namespace: "codex_models".to_string(),
-                value: serde_json::json!({
-                    "cards": {
-                        "gpt-5.6-sol": {
-                            "slug": "gpt-5.6-sol",
-                            "use_responses_lite": true
-                        }
-                    }
-                }),
-            }],
-            Some(1_740_000_002),
-        )
-        .await
-        .expect("provider model fetch state should update atomically"));
-
-    let (allowed_models, metadata, fetched_at, fetch_error): (
-        serde_json::Value,
-        serde_json::Value,
-        i64,
-        Option<String>,
-    ) = sqlx::query_as(
-        r#"
-SELECT
-  allowed_models,
-  upstream_metadata,
-  EXTRACT(EPOCH FROM last_models_fetch_at)::bigint,
-  last_models_fetch_error
-FROM public.provider_api_keys
-WHERE id = 'metadata-migration-key'
-"#,
-    )
-    .fetch_one(&pool)
-    .await
-    .expect("provider model fetch state should load");
-    assert_eq!(allowed_models, serde_json::json!(["gpt-5.6-sol"]));
-    assert_eq!(fetched_at, 1_740_000_002);
-    assert_eq!(fetch_error, None);
-    assert_eq!(
-        metadata,
-        serde_json::json!({
-            "admin": {"source": "manual"},
-            "catalog": {
-                "model": "gpt-5.6",
-                "nested": [1, true, null]
-            },
-            "codex_models": {
-                "cards": {
-                    "gpt-5.6-sol": {
-                        "slug": "gpt-5.6-sol",
-                        "use_responses_lite": true
-                    }
-                }
-            }
-        })
-    );
-
-    query("DELETE FROM public.providers WHERE id = 'metadata-migration-provider'")
-        .execute(&pool)
-        .await
-        .expect("provider migration fixture should clean up");
 }
 
 #[tokio::test]
@@ -2784,7 +2571,9 @@ INSERT INTO public.stats_daily_api_key (
 
 #[tokio::test]
 async fn postgres_request_candidate_migration_decouples_legacy_api_key_foreign_key() {
-    const PREVIOUS_SNAPSHOT_CUTOFF_VERSION: i64 = 20260716000000;
+    // Last retained version before the decoupling migration; the retired
+    // `20260716000000_fix_usage_billing_facts_total_tokens` used to sit here.
+    const PREVIOUS_SNAPSHOT_CUTOFF_VERSION: i64 = 20260715130100;
 
     let Some(server) = ManagedPostgresServer::try_start()
         .await
@@ -2969,239 +2758,6 @@ INSERT INTO public.usage (
     .await
     .expect("upgraded daily API key stats name snapshot should be readable");
     assert_eq!(api_key_name.as_deref(), Some("Deleted API Key Snapshot"));
-}
-
-#[tokio::test]
-#[ignore = "historical usage_billing_facts fallback columns are retired"]
-async fn postgres_usage_billing_facts_total_tokens_counts_cached_input_once() {
-    const LEGACY_VIEW_MIGRATION_VERSION: i64 = 20260505130000;
-    const FIX_MIGRATION_VERSION: i64 = 20260716000000;
-
-    let Some(server) = ManagedPostgresServer::try_start()
-        .await
-        .expect("postgres billing-facts migration test should start or skip")
-    else {
-        return;
-    };
-
-    let pool = PgPool::connect(server.database_url())
-        .await
-        .expect("pool should connect");
-    prepare_and_apply_clean_postgres_database(&pool).await;
-
-    let legacy_view_migration = POSTGRES_MIGRATOR
-        .iter()
-        .find(|migration| migration.version == LEGACY_VIEW_MIGRATION_VERSION)
-        .expect("legacy billing-facts view migration should be embedded");
-    assert!(POSTGRES_MIGRATOR
-        .iter()
-        .any(|migration| migration.version == FIX_MIGRATION_VERSION));
-
-    query(
-        r#"
-INSERT INTO public."usage" (
-  id,
-  request_id,
-  api_key_id,
-  provider_name,
-  model,
-  api_format,
-  endpoint_api_format,
-  input_tokens,
-  output_tokens,
-  cache_creation_input_tokens,
-  cache_read_input_tokens,
-  total_tokens,
-  status,
-  billing_status
-) VALUES
-  (
-    'billing-facts-cache-read',
-    'billing-facts-cache-read',
-    'billing-facts-api-key',
-    'openai',
-    'gpt-5',
-    'openai:chat',
-    'openai:chat',
-    166103,
-    94,
-    0,
-    164608,
-    999999,
-    'completed',
-    'settled'
-  ),
-  (
-    'billing-facts-cache-create',
-    'billing-facts-cache-create',
-    'billing-facts-api-key',
-    'openai',
-    'gpt-5',
-    'openai:chat',
-    'openai:chat',
-    1000,
-    20,
-    100,
-    400,
-    999999,
-    'completed',
-    'settled'
-  ),
-  (
-    'billing-facts-legacy',
-    'billing-facts-legacy',
-    'billing-facts-legacy-api-key',
-    'legacy',
-    'legacy-model',
-    NULL,
-    NULL,
-    50,
-    27,
-    0,
-    0,
-    77,
-    'completed',
-    'settled'
-  )
-"#,
-    )
-    .execute(&pool)
-    .await
-    .expect("usage fixtures should be inserted");
-
-    query(
-        r#"
-INSERT INTO public.usage_settlement_snapshots (
-  request_id,
-  billing_status,
-  billing_input_tokens,
-  billing_effective_input_tokens,
-  billing_output_tokens,
-  billing_cache_creation_tokens,
-  billing_cache_read_tokens,
-  billing_total_input_context
-) VALUES
-  (
-    'billing-facts-cache-read',
-    'settled',
-    166103,
-    1495,
-    94,
-    0,
-    164608,
-    166103
-  ),
-  (
-    'billing-facts-cache-create',
-    'settled',
-    1000,
-    500,
-    20,
-    100,
-    400,
-    900
-  )
-"#,
-    )
-    .execute(&pool)
-    .await
-    .expect("settlement fixtures should be inserted");
-
-    // Historical views still name settlement mirrors retired from usage. Keep
-    // their token-total semantics for this fixture while reading the retired
-    // fields from their canonical settlement owner.
-    let canonicalize_retired_view_fields = |sql: &str| -> String {
-        sql.replace(
-            "COALESCE(settlement.finalized_at, usage_rows.finalized_at) AS finalized_at",
-            "settlement.finalized_at AS finalized_at",
-        )
-        .replace(
-            "COALESCE(\n    CAST(settlement.output_price_per_1m AS DOUBLE PRECISION),\n    CAST(usage_rows.output_price_per_1m AS DOUBLE PRECISION)\n  ) AS output_price_per_1m",
-            "CAST(settlement.output_price_per_1m AS DOUBLE PRECISION) AS output_price_per_1m",
-        )
-        .replace(
-            "COALESCE(\n    CAST(settlement.input_price_per_1m AS DOUBLE PRECISION),\n    CAST(usage_rows.input_price_per_1m AS DOUBLE PRECISION)\n  ) AS input_price_per_1m",
-            "CAST(settlement.input_price_per_1m AS DOUBLE PRECISION) AS input_price_per_1m",
-        )
-        .replace(
-            "COALESCE(\n    CAST(settlement.cache_creation_price_per_1m AS DOUBLE PRECISION),\n    CAST(usage_rows.cache_creation_price_per_1m AS DOUBLE PRECISION)\n  ) AS cache_creation_price_per_1m",
-            "CAST(settlement.cache_creation_price_per_1m AS DOUBLE PRECISION) AS cache_creation_price_per_1m",
-        )
-        .replace(
-            "COALESCE(\n    CAST(settlement.cache_read_price_per_1m AS DOUBLE PRECISION),\n    CAST(usage_rows.cache_read_price_per_1m AS DOUBLE PRECISION)\n  ) AS cache_read_price_per_1m",
-            "CAST(settlement.cache_read_price_per_1m AS DOUBLE PRECISION) AS cache_read_price_per_1m",
-        )
-        .replace(
-            "COALESCE(\n    CAST(settlement.price_per_request AS DOUBLE PRECISION),\n    CAST(usage_rows.price_per_request AS DOUBLE PRECISION)\n  ) AS price_per_request",
-            "CAST(settlement.price_per_request AS DOUBLE PRECISION) AS price_per_request",
-        )
-    };
-    let legacy_view_sql = canonicalize_retired_view_fields(legacy_view_migration.sql.as_str());
-    sqlx::raw_sql(sqlx::AssertSqlSafe(legacy_view_sql))
-        .execute(&pool)
-        .await
-        .expect("legacy billing-facts view should be restored for the upgrade fixture");
-    let duplicated_total: i64 = query_scalar(
-        "SELECT total_tokens FROM public.usage_billing_facts WHERE request_id = 'billing-facts-cache-read'",
-    )
-    .fetch_one(&pool)
-    .await
-    .expect("legacy billing-facts total should be readable");
-    assert_eq!(duplicated_total, 330805);
-
-    let fix_view_migration = POSTGRES_MIGRATOR
-        .iter()
-        .find(|migration| migration.version == FIX_MIGRATION_VERSION)
-        .expect("billing-facts fix migration should be embedded");
-    let fix_view_sql = canonicalize_retired_view_fields(fix_view_migration.sql.as_str());
-    sqlx::raw_sql(sqlx::AssertSqlSafe(fix_view_sql))
-        .execute(&pool)
-        .await
-        .expect("billing-facts fix migration should rebuild the view");
-
-    let cache_read_facts: (i64, i64, i64, i64, i64) = sqlx::query_as(
-        r#"
-SELECT
-  effective_input_tokens,
-  cache_creation_input_tokens,
-  cache_read_input_tokens,
-  total_input_context,
-  total_tokens
-FROM public.usage_billing_facts
-WHERE request_id = 'billing-facts-cache-read'
-"#,
-    )
-    .fetch_one(&pool)
-    .await
-    .expect("canonical cache-read billing facts should be readable");
-    assert_eq!(cache_read_facts, (1495, 0, 164608, 166103, 166197));
-
-    let cache_creation_facts: (i64, i64) = sqlx::query_as(
-        r#"
-SELECT total_input_context, total_tokens
-FROM public.usage_billing_facts
-WHERE request_id = 'billing-facts-cache-create'
-"#,
-    )
-    .fetch_one(&pool)
-    .await
-    .expect("canonical cache-creation billing facts should be readable");
-    assert_eq!(cache_creation_facts, (1000, 1020));
-
-    let legacy_total: i64 = query_scalar(
-        "SELECT total_tokens FROM public.usage_billing_facts WHERE request_id = 'billing-facts-legacy'",
-    )
-    .fetch_one(&pool)
-    .await
-    .expect("legacy billing-facts total should be readable");
-    assert_eq!(legacy_total, 77);
-
-    let repository = aether_data_postgres::SqlxUsageReadRepository::new(pool.clone());
-    let totals = repository
-        .summarize_total_tokens_by_api_key_ids(&["billing-facts-api-key".to_string()])
-        .await
-        .expect("API-key totals should use canonical billing facts");
-    assert_eq!(totals.get("billing-facts-api-key"), Some(&167217));
 }
 
 #[tokio::test]

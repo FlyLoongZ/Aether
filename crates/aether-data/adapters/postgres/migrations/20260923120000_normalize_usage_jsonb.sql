@@ -3,8 +3,9 @@
 -- `usage.request_metadata` is referenced by the overview triggers (in their
 -- `UPDATE OF` column list) and by the `usage_analytics_facts_v1` view, and
 -- PostgreSQL refuses to change the type of a column those objects depend on.
--- Drop them around the conversion and recreate them, the same way
--- 20260510000000 handles its dependent check constraint. The view is rebuilt
+-- Drop them around the conversion and recreate them, the same way the baseline
+-- retirement fragment drops and re-adds `check_allowed_ips_not_empty` around
+-- its own type conversion. The view is rebuilt
 -- from its current definition so databases that already applied the later
 -- overview migrations keep the view they have.
 --
