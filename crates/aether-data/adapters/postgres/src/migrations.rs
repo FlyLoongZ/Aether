@@ -11,6 +11,7 @@ use tracing::{error, info, warn};
 use aether_data_contracts::PendingMigrationInfo;
 
 mod cancellation;
+mod retired;
 mod timeouts;
 use cancellation::MigrationAbortGuard;
 use timeouts::{with_deadline, MigrationTimeouts};
@@ -329,6 +330,16 @@ pub fn pending_migrations_from_applied(
 fn validate_applied_migrations(
     applied_migrations: &[AppliedMigration],
 ) -> Result<(), MigrateError> {
+    validate_applied_migrations_with_retired(
+        applied_migrations,
+        retired::RETIRED_MIGRATION_VERSIONS,
+    )
+}
+
+fn validate_applied_migrations_with_retired(
+    applied_migrations: &[AppliedMigration],
+    retired_versions: &[i64],
+) -> Result<(), MigrateError> {
     if POSTGRES_MIGRATOR.ignore_missing {
         return Ok(());
     }
@@ -337,6 +348,13 @@ fn validate_applied_migrations(
         .map(|migration| migration.version)
         .collect::<HashSet<_>>();
     for applied_migration in applied_migrations {
+        if retired_versions.binary_search(&applied_migration.version).is_ok() {
+            info!(
+                version = applied_migration.version,
+                "applied database migration file has been retired"
+            );
+            continue;
+        }
         if !known_versions.contains(&applied_migration.version) {
             error!(
                 version = applied_migration.version,
@@ -368,8 +386,8 @@ fn validate_applied_migrations(
 #[cfg(test)]
 mod tests {
     use super::{
-        all_up_migrations, pending_migrations_from_applied, validate_applied_migrations,
-        POSTGRES_MIGRATOR,
+        all_up_migrations, pending_migrations_from_applied, retired, validate_applied_migrations,
+        validate_applied_migrations_with_retired, POSTGRES_MIGRATOR,
     };
 
     #[test]
@@ -392,6 +410,41 @@ mod tests {
         assert!(!pending_migrations_from_applied(&[historical])
             .iter()
             .any(|migration| migration.version == 20260917000000));
+    }
+
+    #[test]
+    fn retired_migration_versions_are_sorted_and_absent_from_the_embedded_set() {
+        assert!(retired::list_is_sorted_and_unique(
+            retired::RETIRED_MIGRATION_VERSIONS
+        ));
+        for version in retired::RETIRED_MIGRATION_VERSIONS {
+            assert!(
+                !POSTGRES_MIGRATOR
+                    .iter()
+                    .any(|migration| migration.version == *version),
+                "retired migration {version} still has an embedded file"
+            );
+        }
+    }
+
+    #[test]
+    fn tombstoned_migration_is_ignored_but_unknown_version_still_blocks() {
+        let retired = sqlx::migrate::AppliedMigration {
+            version: 20990101000000,
+            checksum: Vec::new().into(),
+        };
+        validate_applied_migrations_with_retired(
+            std::slice::from_ref(&retired),
+            &[retired.version],
+        )
+        .expect("an explicitly retired version must not block startup");
+        assert!(matches!(
+            validate_applied_migrations_with_retired(
+                std::slice::from_ref(&retired),
+                &[]
+            ),
+            Err(sqlx::migrate::MigrateError::VersionMissing(20990101000000))
+        ));
     }
 
     #[test]

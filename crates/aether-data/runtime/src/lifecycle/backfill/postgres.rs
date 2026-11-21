@@ -8,6 +8,8 @@ use tracing::{error, info, warn};
 
 use super::types::PendingBackfillInfo;
 
+mod retired;
+
 // Historical backfill manifests must remain available after they are applied;
 // deployed databases retain their versions for startup compatibility checks.
 static BACKFILL_MIGRATOR: Migrator = sqlx::migrate!("./backfills/postgres");
@@ -238,6 +240,16 @@ async fn list_applied_backfills(
 }
 
 fn validate_applied_backfills(applied_backfills: &[AppliedBackfill]) -> Result<(), MigrateError> {
+    validate_applied_backfills_with_retired(
+        applied_backfills,
+        retired::RETIRED_BACKFILL_VERSIONS,
+    )
+}
+
+fn validate_applied_backfills_with_retired(
+    applied_backfills: &[AppliedBackfill],
+    retired_versions: &[i64],
+) -> Result<(), MigrateError> {
     if BACKFILL_MIGRATOR.ignore_missing {
         return Ok(());
     }
@@ -248,6 +260,13 @@ fn validate_applied_backfills(applied_backfills: &[AppliedBackfill]) -> Result<(
         .collect();
 
     for applied_backfill in applied_backfills {
+        if retired_versions.binary_search(&applied_backfill.version).is_ok() {
+            info!(
+                version = applied_backfill.version,
+                "applied database backfill file has been retired"
+            );
+            continue;
+        }
         if !known_versions.contains(&applied_backfill.version) {
             error!(
                 version = applied_backfill.version,
@@ -296,4 +315,43 @@ pub(super) fn pending_backfills_from_applied(
             description: backfill.description.to_string(),
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        retired, validate_applied_backfills_with_retired, AppliedBackfill, BACKFILL_MIGRATOR,
+    };
+
+    #[test]
+    fn retired_backfill_versions_are_sorted_and_absent_from_the_embedded_set() {
+        assert!(retired::list_is_sorted_and_unique(
+            retired::RETIRED_BACKFILL_VERSIONS
+        ));
+        for version in retired::RETIRED_BACKFILL_VERSIONS {
+            assert!(
+                !BACKFILL_MIGRATOR
+                    .iter()
+                    .any(|backfill| backfill.version == *version),
+                "retired backfill {version} still has an embedded file"
+            );
+        }
+    }
+
+    #[test]
+    fn tombstoned_backfill_is_ignored_but_unknown_version_still_blocks() {
+        let retired = AppliedBackfill {
+            version: 20990101000000,
+            checksum: Vec::new(),
+        };
+        validate_applied_backfills_with_retired(
+            std::slice::from_ref(&retired),
+            &[retired.version],
+        )
+        .expect("an explicitly retired version must not block startup");
+        assert!(matches!(
+            validate_applied_backfills_with_retired(std::slice::from_ref(&retired), &[]),
+            Err(sqlx::migrate::MigrateError::VersionMissing(20990101000000))
+        ));
+    }
 }
