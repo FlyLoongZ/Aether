@@ -20,13 +20,13 @@ pub(super) async fn build_admin_pool_cleanup_banned_keys_response<H: ProviderHos
     state: &AdminAppState<'_, H>,
     provider_id: String,
 ) -> Result<Response<Body>, ContractError> {
-    if !state.data().has_provider_catalog_reader() {
+    if !state.has_provider_catalog_reader() {
         return Ok(build_admin_pool_error_response(
             http::StatusCode::SERVICE_UNAVAILABLE,
             ADMIN_POOL_PROVIDER_CATALOG_READER_UNAVAILABLE_DETAIL,
         ));
     }
-    if !state.data().has_provider_catalog_writer() {
+    if !state.has_provider_catalog_writer() {
         return Ok(build_admin_pool_error_response(
             http::StatusCode::SERVICE_UNAVAILABLE,
             ADMIN_POOL_PROVIDER_CATALOG_WRITER_UNAVAILABLE_DETAIL,

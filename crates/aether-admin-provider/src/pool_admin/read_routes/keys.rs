@@ -87,7 +87,6 @@ async fn read_admin_pool_scores_by_key_id<H: ProviderHost + ?Sized>(
         })
         .collect::<Vec<_>>();
     let scores = state
-        .data()
         .get_pool_member_scores_by_ids(&GetPoolMemberScoresByIdsQuery { ids: score_ids })
         .await
         .map_err(data_layer_error)?;
@@ -182,7 +181,6 @@ async fn read_admin_pool_codex_cycle_usage_by_key<H: ProviderHost + ?Sized>(
     }
 
     let summaries = state
-        .data()
         .summarize_usage_by_provider_api_key_windows(&requests)
         .await
         .map_err(data_layer_error)?;
@@ -524,7 +522,7 @@ pub(super) async fn build_admin_pool_list_keys_response<H: ProviderHost + ?Sized
     state: &AdminAppState<'_, H>,
     request_context: &AdminRequestContext<'_>,
 ) -> Result<Response<Body>, ContractError> {
-    if !state.data().has_provider_catalog_reader() {
+    if !state.has_provider_catalog_reader() {
         return Ok(build_admin_pool_error_response(
             http::StatusCode::SERVICE_UNAVAILABLE,
             ADMIN_POOL_PROVIDER_CATALOG_READER_UNAVAILABLE_DETAIL,

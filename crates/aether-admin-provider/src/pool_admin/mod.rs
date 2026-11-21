@@ -5,7 +5,7 @@
 //! cleanup-banned, delete-task status).
 //!
 //! Everything here is a projection of rows the host hands over, so it rides on
-//! [`ProviderHost`](crate::host::ProviderHost) and `state.data()`, except the four batch
+//! [`ProviderHost`](crate::host::ProviderHost) and the data-layer forwards, except the four batch
 //! mutation bodies: their app bodies already render a `Response<Body>`, so the host is asked
 //! for it rather than having the crate buffer the body back out for no reader.
 //!

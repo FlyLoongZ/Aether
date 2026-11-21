@@ -47,7 +47,7 @@ fn pool_quota_probe_max_keys_per_provider() -> usize {
 pub(super) async fn build_admin_pool_overview_response<H: ProviderHost + ?Sized>(
     state: &AdminAppState<'_, H>,
 ) -> Result<Response<Body>, ContractError> {
-    if !state.data().has_provider_catalog_reader() {
+    if !state.has_provider_catalog_reader() {
         return Ok(build_admin_pool_error_response(
             http::StatusCode::SERVICE_UNAVAILABLE,
             ADMIN_POOL_PROVIDER_CATALOG_READER_UNAVAILABLE_DETAIL,
@@ -71,7 +71,6 @@ pub(super) async fn build_admin_pool_overview_response<H: ProviderHost + ?Sized>
                 Ok(Vec::new())
             } else {
                 state
-                    .data()
                     .list_provider_catalog_key_stats_by_provider_ids(&provider_ids)
                     .await
                     .map_err(data_layer_error)

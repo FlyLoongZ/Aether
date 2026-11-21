@@ -1,9 +1,13 @@
 use std::collections::BTreeSet;
 
 use aether_pool_core::PoolSchedulingPreset;
-use serde_json::{json, Value};
+use aether_provider_pool_policy::presets::{
+    build_admin_pool_scheduling_presets_payload as build_admin_pool_scheduling_presets_payload_for,
+    provider_pool_preset_mutex_group, provider_pool_preset_supported,
+    AdminPoolSchedulingPresetProvider,
+};
+use serde_json::Value;
 
-use crate::capability::ProviderPoolCapability;
 use crate::provider::ProviderPoolAdapter;
 use crate::service::ProviderPoolService;
 
@@ -19,7 +23,7 @@ pub fn normalize_provider_scheduling_presets(
         if preset.is_empty() || !seen.insert(preset.clone()) {
             continue;
         }
-        if !provider_pool_supports_preset(adapter, &preset) {
+        if !provider_pool_adapter_supports_preset(adapter, &preset) {
             continue;
         }
         entries.push((
@@ -38,7 +42,7 @@ pub fn normalize_provider_scheduling_presets(
             if preset_name.is_empty() || seen.contains(&preset_name) {
                 continue;
             }
-            if !provider_pool_supports_preset(adapter, &preset_name) {
+            if !provider_pool_adapter_supports_preset(adapter, &preset_name) {
                 continue;
             }
             seen.insert(preset_name.clone());
@@ -83,211 +87,45 @@ pub fn normalize_provider_scheduling_presets(
     normalized
 }
 
-pub fn build_admin_pool_scheduling_presets_payload() -> Value {
+/// The adapter facts the pure preset payload renders.
+///
+/// The policy crate owns the payload rules; this is the request-path side of
+/// that boundary: provider types, capabilities and default-enabled presets come
+/// from the builtin adapter registry.
+pub fn provider_pool_scheduling_preset_providers() -> Vec<AdminPoolSchedulingPresetProvider> {
     let service = ProviderPoolService::with_builtin_adapters();
-    json!([
-        provider_pool_preset_payload(
-            "lru",
-            "LRU 轮转",
-            "最久未使用的 Key 优先",
-            None,
-            "依据 LRU 时间戳（最近未使用优先）",
-            &service,
-        ),
-        cache_affinity_preset_payload(&service),
-        provider_pool_preset_payload(
-            "cost_first",
-            "成本优先",
-            "优先选择窗口消耗更低的账号",
-            None,
-            "依据窗口成本/Token 用量，缺失时回退配额使用率",
-            &service,
-        ),
-        legacy_free_team_first_preset_payload(&service),
-        provider_pool_preset_payload(
-            "free_first",
-            "Free 优先",
-            "优先消耗 Free 账号（依赖 plan_type）",
-            Some(ProviderPoolCapability::PlanTier),
-            "依据 plan_type（Free 账号优先调度）",
-            &service,
-        ),
-        provider_pool_preset_payload(
-            "health_first",
-            "健康优先",
-            "优先选择健康分更高、失败更少的账号",
-            None,
-            "依据 health_by_format 聚合分（含熔断/失败衰减）",
-            &service,
-        ),
-        provider_pool_preset_payload(
-            "latency_first",
-            "延迟优先",
-            "优先选择最近延迟更低的账号",
-            None,
-            "依据号池延迟窗口均值（latency_window_seconds）",
-            &service,
-        ),
-        provider_pool_preset_payload(
-            "load_balance",
-            "负载均衡",
-            "随机分散 Key 使用，均匀分摊负载",
-            None,
-            "每次随机分值，实现完全均匀分散",
-            &service,
-        ),
-        provider_pool_preset_payload(
-            "plus_first",
-            "Plus 优先",
-            "优先消耗 Plus 账号（依赖 plan_type）",
-            Some(ProviderPoolCapability::PlanTier),
-            "依据 plan_type（Plus 账号优先调度）",
-            &service,
-        ),
-        provider_pool_preset_payload(
-            "pro_first",
-            "Pro 优先",
-            "优先消耗 Pro 账号（依赖 plan_type）",
-            Some(ProviderPoolCapability::PlanTier),
-            "依据 plan_type（Pro 账号优先调度）",
-            &service,
-        ),
-        provider_pool_preset_payload(
-            "priority_first",
-            "优先级优先",
-            "按账号优先级顺序调度（数字越小越优先）",
-            None,
-            "依据 internal_priority（支持拖拽/手工编辑）",
-            &service,
-        ),
-        provider_pool_preset_payload(
-            "quota_balanced",
-            "额度平均",
-            "优先选额度消耗最少的账号",
-            None,
-            "依据账号配额使用率；无配额时回退到窗口成本使用",
-            &service,
-        ),
-        provider_pool_preset_payload(
-            "recent_refresh",
-            "额度刷新优先",
-            "优先选即将刷新额度的账号",
-            Some(ProviderPoolCapability::QuotaReset),
-            "依据账号额度重置倒计时（next_reset / reset_seconds）",
-            &service,
-        ),
-        provider_pool_preset_payload(
-            "single_account",
-            "单号优先",
-            "集中使用同一账号（反向 LRU）",
-            None,
-            "先按账号优先级（internal_priority），同级再按反向 LRU 集中",
-            &service,
-        ),
-        provider_pool_preset_payload(
-            "team_first",
-            "Team 优先",
-            "优先消耗 Team 账号（依赖 plan_type）",
-            Some(ProviderPoolCapability::PlanTier),
-            "依据 plan_type（Team 账号优先调度）",
-            &service,
-        ),
-    ])
-}
-
-fn legacy_free_team_first_preset_payload(service: &ProviderPoolService) -> Value {
-    let mut payload = provider_pool_preset_payload(
-        "free_team_first",
-        "Free/Team 优先",
-        "兼容旧配置：优先消耗 Free、Team 或两者",
-        Some(ProviderPoolCapability::PlanTier),
-        "依据 plan_type，保留旧 free_only/team_only/both 语义",
-        service,
-    );
-    payload["modes"] = json!([
-        {"value": "free_only", "label": "Free"},
-        {"value": "team_only", "label": "Team"},
-        {"value": "both", "label": "Free + Team"}
-    ]);
-    payload["default_mode"] = json!("both");
-    payload
-}
-
-fn cache_affinity_preset_payload(service: &ProviderPoolService) -> Value {
-    let mut payload = provider_pool_preset_payload(
-        "cache_affinity",
-        "缓存亲和",
-        "同一用户持续复用 Key，首次分配可集中或轮转",
-        None,
-        "先复用用户粘性 Key，未命中时按所选二级模式分配",
-        service,
-    );
-    payload["modes"] = json!([
-        {"value": "single_account", "label": "单号优先"},
-        {"value": "lru", "label": "LRU 轮号"}
-    ]);
-    payload["default_mode"] = json!("single_account");
-    payload
-}
-
-fn provider_pool_preset_payload(
-    name: &'static str,
-    label: &'static str,
-    description: &'static str,
-    capability: Option<ProviderPoolCapability>,
-    evidence_hint: &'static str,
-    service: &ProviderPoolService,
-) -> Value {
-    let providers = capability
-        .map(|capability| service.provider_types_for_capability(capability))
-        .unwrap_or_default();
-    let default_enabled_providers = service
+    service
         .provider_types()
-        .filter(|provider_type| {
-            service
-                .adapter(provider_type)
-                .default_scheduling_presets()
-                .iter()
-                .any(|preset| preset.enabled && preset.preset.eq_ignore_ascii_case(name))
+        .map(|provider_type| {
+            let adapter = service.adapter(provider_type);
+            let capabilities = adapter.capabilities();
+            AdminPoolSchedulingPresetProvider::new(provider_type)
+                .with_capabilities(capabilities.plan_tier, capabilities.quota_reset)
+                .with_default_enabled_presets(
+                    adapter
+                        .default_scheduling_presets()
+                        .into_iter()
+                        .filter(|preset| preset.enabled)
+                        .map(|preset| preset.preset),
+                )
         })
-        .map(str::to_string)
-        .collect::<Vec<_>>();
-    json!({
-        "name": name,
-        "label": label,
-        "description": description,
-        "providers": providers,
-        "default_enabled": name == "cache_affinity",
-        "default_enabled_providers": default_enabled_providers,
-        "modes": Value::Null,
-        "default_mode": Value::Null,
-        "mutex_group": provider_pool_preset_mutex_group(name),
-        "evidence_hint": evidence_hint,
-    })
+        .collect()
 }
 
-fn provider_pool_supports_preset(adapter: &dyn ProviderPoolAdapter, preset: &str) -> bool {
-    match preset {
-        "free_first" | "free_team_first" | "plus_first" | "pro_first" | "team_first" => adapter
-            .capabilities()
-            .supports(ProviderPoolCapability::PlanTier),
-        "recent_refresh" => adapter
-            .capabilities()
-            .supports(ProviderPoolCapability::QuotaReset),
-        _ => true,
-    }
+pub fn build_admin_pool_scheduling_presets_payload() -> Value {
+    build_admin_pool_scheduling_presets_payload_for(&provider_pool_scheduling_preset_providers())
 }
 
-fn provider_pool_preset_mutex_group(preset: &str) -> Option<&'static str> {
-    match preset {
-        "lru" | "cache_affinity" | "load_balance" | "single_account" => Some("distribution_mode"),
-        _ => None,
-    }
+fn provider_pool_adapter_supports_preset(adapter: &dyn ProviderPoolAdapter, preset: &str) -> bool {
+    let capabilities = adapter.capabilities();
+    provider_pool_preset_supported(preset, capabilities.plan_tier, capabilities.quota_reset)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::build_admin_pool_scheduling_presets_payload;
+    use super::{
+        build_admin_pool_scheduling_presets_payload, provider_pool_scheduling_preset_providers,
+    };
     use serde_json::json;
 
     #[test]
@@ -308,5 +146,32 @@ mod tests {
                 {"value": "lru", "label": "LRU 轮号"}
             ])
         );
+    }
+
+    #[test]
+    fn preset_providers_mirror_the_builtin_adapter_registry() {
+        let providers = provider_pool_scheduling_preset_providers();
+
+        assert_eq!(
+            providers
+                .iter()
+                .map(|provider| provider.provider_type.as_str())
+                .collect::<Vec<_>>(),
+            [
+                "antigravity",
+                "claude_code",
+                "codex",
+                "kiro",
+                "vertex_ai",
+                "xai"
+            ]
+        );
+        let codex = providers
+            .iter()
+            .find(|provider| provider.provider_type == "codex")
+            .expect("codex adapter should be registered");
+        assert!(codex.plan_tier);
+        assert!(codex.quota_reset);
+        assert_eq!(codex.default_enabled_presets, ["recent_refresh"]);
     }
 }

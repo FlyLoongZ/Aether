@@ -7,10 +7,15 @@ use chrono::{DateTime, Utc};
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::quota as quota_rules;
 use crate::redaction::{
     admin_provider_status_snapshot_safe_json, admin_secret_safe_json, admin_secret_safe_proxy,
 };
 use crate::status as provider_status;
+
+pub use crate::presets::{
+    build_admin_pool_scheduling_presets_payload, AdminPoolSchedulingPresetProvider,
+};
 
 #[derive(Debug, Default, Clone, serde::Deserialize)]
 pub struct AdminPoolResolveSelectionRequest {
@@ -167,7 +172,7 @@ pub fn admin_pool_key_account_quota_exhausted(
     key: &StoredProviderCatalogKey,
     provider_type: &str,
 ) -> bool {
-    aether_provider_pool::provider_pool_key_account_quota_exhausted(key, provider_type)
+    quota_rules::provider_pool_key_account_quota_exhausted(key, provider_type)
 }
 
 pub fn admin_pool_key_minimum_quota_reached(
@@ -175,14 +180,14 @@ pub fn admin_pool_key_minimum_quota_reached(
     provider_type: &str,
     provider_model_name: Option<&str>,
 ) -> bool {
-    aether_provider_pool::provider_pool_key_minimum_quota_reached(key, provider_type, provider_model_name)
+    quota_rules::provider_pool_key_minimum_quota_reached(key, provider_type, provider_model_name)
 }
 
 pub fn admin_pool_key_quota_hard_blocked(
     key: &StoredProviderCatalogKey,
     provider_type: &str,
 ) -> bool {
-    aether_provider_pool::provider_pool_key_quota_hard_blocked(key, provider_type)
+    quota_rules::provider_pool_key_quota_hard_blocked(key, provider_type)
 }
 
 pub fn admin_pool_key_model_quota_exhausted(
@@ -190,7 +195,7 @@ pub fn admin_pool_key_model_quota_exhausted(
     provider_type: &str,
     provider_model_name: &str,
 ) -> Option<bool> {
-    aether_provider_pool::provider_pool_key_model_quota_exhausted(key, provider_type, provider_model_name)
+    quota_rules::provider_pool_key_model_quota_exhausted(key, provider_type, provider_model_name)
 }
 
 pub fn admin_pool_key_model_quota_hard_blocked(
@@ -198,7 +203,7 @@ pub fn admin_pool_key_model_quota_hard_blocked(
     provider_type: &str,
     provider_model_name: &str,
 ) -> bool {
-    aether_provider_pool::provider_pool_key_model_quota_hard_blocked(key, provider_type, provider_model_name)
+    quota_rules::provider_pool_key_model_quota_hard_blocked(key, provider_type, provider_model_name)
 }
 
 fn admin_pool_has_proxy(key: &StoredProviderCatalogKey) -> bool {
@@ -271,41 +276,10 @@ fn admin_pool_scheduling_payload(
     cooldown_reason: Option<&str>,
     cooldown_ttl_seconds: Option<u64>,
 ) -> (String, String, String, Vec<Value>) {
-    if !key.is_active {
-        return (
-            "blocked".to_string(),
-            "inactive".to_string(),
-            "已禁用".to_string(),
-            vec![json!({
-                "code": "inactive",
-                "label": "已禁用",
-                "blocking": true,
-                "source": "manual",
-                "ttl_seconds": Value::Null,
-                "detail": Value::Null,
-            })],
-        );
-    }
-    if let Some(reason) = cooldown_reason {
-        return (
-            "degraded".to_string(),
-            "cooldown".to_string(),
-            "冷却中".to_string(),
-            vec![json!({
-                "code": "cooldown",
-                "label": "冷却中",
-                "blocking": true,
-                "source": "pool",
-                "ttl_seconds": cooldown_ttl_seconds,
-                "detail": reason,
-            })],
-        );
-    }
-    (
-        "available".to_string(),
-        "available".to_string(),
-        "可用".to_string(),
-        Vec::new(),
+    quota_rules::provider_pool_key_scheduling_label(
+        key.is_active,
+        cooldown_reason,
+        cooldown_ttl_seconds,
     )
 }
 
@@ -1197,10 +1171,6 @@ pub fn build_admin_pool_key_payload(
         "scheduling_label": scheduling_label,
         "scheduling_reasons": scheduling_reasons,
     })
-}
-
-pub fn build_admin_pool_scheduling_presets_payload() -> Value {
-    aether_provider_pool::build_admin_pool_scheduling_presets_payload()
 }
 
 pub fn admin_pool_batch_delete_task_parts(request_path: &str) -> Option<(String, String)> {

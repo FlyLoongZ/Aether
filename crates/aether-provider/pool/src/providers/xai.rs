@@ -4,18 +4,10 @@ use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogEn
 use aether_provider_transport::xai::{
     insert_cli_identity_headers, XAI_CHAT_PROXY_BASE_URL, XAI_PROVIDER_TYPE,
 };
-use serde_json::{Map, Value};
 
 use crate::capability::ProviderPoolCapabilities;
 use crate::provider::{
     provider_pool_endpoint_format_matches, provider_pool_matching_endpoint, ProviderPoolAdapter,
-    ProviderPoolMemberInput,
-};
-use crate::quota::{
-    provider_pool_current_unix_secs, provider_pool_json_bool, provider_pool_json_f64,
-    provider_pool_metadata_bucket, provider_pool_model_quota_exhausted,
-    provider_pool_quota_snapshot_exhausted_decision, provider_pool_reset_deadline_elapsed,
-    provider_pool_timestamp_unix_secs,
 };
 use crate::quota_refresh::ProviderPoolQuotaRequestSpec;
 
@@ -36,21 +28,6 @@ impl ProviderPoolAdapter for XaiProviderPoolAdapter {
             quota_reset: true,
             quota_refresh: true,
         }
-    }
-
-    fn quota_exhausted(&self, input: &ProviderPoolMemberInput<'_>) -> bool {
-        if let Some(exhausted) = input.provider_model_name.and_then(|model| {
-            provider_pool_model_quota_exhausted(input.key, input.provider_type, model)
-        }) {
-            return exhausted;
-        }
-        if let Some(exhausted) =
-            provider_pool_quota_snapshot_exhausted_decision(input.key, input.provider_type)
-        {
-            return exhausted;
-        }
-        provider_pool_metadata_bucket(input.key.upstream_metadata.as_ref(), input.provider_type)
-            .is_some_and(quota_exhausted_from_bucket)
     }
 
     fn quota_refresh_endpoint(
@@ -130,57 +107,12 @@ fn build_xai_pool_request(
     }
 }
 
-pub(crate) fn quota_exhausted_from_bucket(bucket: &Map<String, Value>) -> bool {
-    if provider_pool_current_unix_secs().is_some_and(|now| {
-        provider_pool_reset_deadline_elapsed(
-            bucket,
-            provider_pool_timestamp_unix_secs(bucket.get("updated_at")),
-            now,
-        )
-    }) {
-        return false;
-    }
-
-    let usage_exhausted = provider_pool_json_f64(bucket.get("remaining"))
-        .is_some_and(|value| value <= 0.0)
-        || provider_pool_json_f64(bucket.get("usage_percentage"))
-            .is_some_and(|value| value >= 100.0 - 1e-6)
-        || match (
-            provider_pool_json_f64(bucket.get("usage_limit")),
-            provider_pool_json_f64(bucket.get("current_usage")),
-        ) {
-            (Some(limit), Some(current)) if limit > 0.0 => current >= limit,
-            _ => false,
-        };
-    if !usage_exhausted {
-        return false;
-    }
-
-    let prepaid_available =
-        provider_pool_json_f64(bucket.get("prepaid_balance")).is_some_and(|value| value > 0.0);
-    if prepaid_available {
-        return false;
-    }
-
-    let on_demand_enabled = provider_pool_json_bool(bucket.get("on_demand_enabled")) != Some(false);
-    let on_demand_cap = provider_pool_json_f64(bucket.get("on_demand_cap")).unwrap_or(0.0);
-    let on_demand_used = provider_pool_json_f64(bucket.get("on_demand_used")).unwrap_or(0.0);
-    !(on_demand_enabled && on_demand_cap > 0.0 && on_demand_used < on_demand_cap)
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{
-        build_xai_pool_billing_request, build_xai_pool_user_request, quota_exhausted_from_bucket,
-    };
+    use super::{build_xai_pool_billing_request, build_xai_pool_user_request};
     use aether_provider_transport::xai::{
         XAI_CHAT_PROXY_BASE_URL, XAI_CLIENT_IDENTIFIER_VALUE, XAI_TOKEN_AUTH_VALUE,
     };
-    use serde_json::{json, Map};
-
-    fn bucket(value: serde_json::Value) -> Map<String, serde_json::Value> {
-        value.as_object().cloned().expect("bucket should be object")
-    }
 
     #[test]
     fn user_and_billing_requests_pin_cli_chat_proxy_and_identity_headers() {
@@ -218,34 +150,5 @@ mod tests {
             billing.headers.get("authorization").map(String::as_str),
             Some("Bearer xai-access")
         );
-    }
-
-    #[test]
-    fn percent_exhausted_without_prepaid_or_on_demand_is_exhausted() {
-        assert!(quota_exhausted_from_bucket(&bucket(json!({
-            "usage_percentage": 100.0,
-            "prepaid_balance": 0.0,
-            "on_demand_cap": 0.0,
-            "on_demand_used": 0.0
-        }))));
-    }
-
-    #[test]
-    fn unified_billing_zero_on_demand_cap_is_not_exhausted_when_percent_remains() {
-        assert!(!quota_exhausted_from_bucket(&bucket(json!({
-            "usage_percentage": 46.0,
-            "prepaid_balance": 0.0,
-            "on_demand_cap": 0.0,
-            "on_demand_used": 0.0
-        }))));
-    }
-
-    #[test]
-    fn prepaid_balance_keeps_account_available_after_weekly_pool_hits_100() {
-        assert!(!quota_exhausted_from_bucket(&bucket(json!({
-            "usage_percentage": 100.0,
-            "prepaid_balance": 12.5,
-            "on_demand_cap": 0.0
-        }))));
     }
 }
