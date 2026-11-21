@@ -116,10 +116,10 @@ WHERE oauth_providers.client_secret_encrypted IS NOT NULL
         r#"
 SELECT provider_api_keys.id AS record_id,
        NULL::text AS field,
-       COALESCE(provider_api_keys.api_key, provider_api_keys.encrypted_key) AS value
+       provider_api_keys.api_key AS value
 FROM provider_api_keys
-WHERE COALESCE(provider_api_keys.api_key, provider_api_keys.encrypted_key) IS NOT NULL
-  AND COALESCE(provider_api_keys.api_key, provider_api_keys.encrypted_key) <> ''
+WHERE provider_api_keys.api_key IS NOT NULL
+  AND provider_api_keys.api_key <> ''
 "#,
     ),
     (
