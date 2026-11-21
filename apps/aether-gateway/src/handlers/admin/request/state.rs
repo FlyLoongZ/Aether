@@ -18,7 +18,7 @@ use aether_data_contracts::repository::wallet::{
     AdjustWalletBalanceInBatchInput, AdminUserWalletBalanceBatchUserOutcome,
     PrepareAdminUserWalletBalanceBatchInput, PrepareAdminUserWalletBalanceBatchOutcome,
 };
-use aether_gateway_data::GatewayDataState;
+use aether_admin_api::AdminData;
 use aether_runtime_state::RuntimeState;
 
 use crate::{AppState, GatewayError};
@@ -31,8 +31,8 @@ pub(crate) use crate::admin_api::AdminAppState;
 /// once at the boundary. `cfg(test)` behaviour stays in the inherent methods:
 /// none of it may cross into `aether-admin-api`.
 impl aether_admin_api::AdminHostCore for AppState {
-    fn data(&self) -> &GatewayDataState {
-        self.data.as_ref()
+    fn data(&self) -> &AdminData {
+        AdminData::from_ref(self.data.as_ref())
     }
 
     fn runtime(&self) -> &RuntimeState {
