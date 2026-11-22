@@ -21,22 +21,6 @@ impl AppState {
                 err => GatewayError::Internal(err.to_string()),
             })
     }
-    #[allow(dead_code)]
-    pub(crate) async fn rebuild_api_key_usage_stats(&self) -> Result<u64, GatewayError> {
-        self.data
-            .rebuild_api_key_usage_stats()
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    #[allow(dead_code)]
-    pub(crate) async fn rebuild_provider_api_key_usage_stats(&self) -> Result<u64, GatewayError> {
-        self.data
-            .rebuild_provider_api_key_usage_stats()
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
     pub(crate) async fn read_request_candidates_by_request_id(
         &self,
         request_id: &str,
