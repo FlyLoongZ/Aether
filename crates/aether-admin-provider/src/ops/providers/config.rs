@@ -395,7 +395,7 @@ pub(super) async fn persist_admin_provider_ops_runtime_credentials<H: ProviderHo
     provider: &StoredProviderCatalogProvider,
     updated_credentials: &serde_json::Map<String, serde_json::Value>,
 ) -> Result<Option<StoredProviderCatalogProvider>, ContractError> {
-    if updated_credentials.is_empty() || !state.data().has_provider_catalog_writer() {
+    if updated_credentials.is_empty() || !state.has_provider_catalog_writer() {
         return Ok(None);
     }
     for key in updated_credentials.keys() {

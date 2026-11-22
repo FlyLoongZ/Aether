@@ -287,7 +287,6 @@ pub(super) async fn maybe_build_local_admin_billing_plans_response<H: BillingHos
     match (request_context.method(), path) {
         (&http::Method::GET, "/api/admin/billing/plans") => {
             let items = state
-                .data()
                 .list_billing_plans(true)
                 .await
                 .map_err(data_layer_error)?
@@ -316,7 +315,6 @@ pub(super) async fn maybe_build_local_admin_billing_plans_response<H: BillingHos
                 Err(detail) => return Ok(Some(build_admin_billing_bad_request_response(detail))),
             };
             match state
-                .data()
                 .create_billing_plan(&input)
                 .await
                 .map_err(data_layer_error)
@@ -378,7 +376,6 @@ pub(super) async fn maybe_build_local_admin_billing_plans_response<H: BillingHos
                 }
             };
             match state
-                .data()
                 .set_billing_plan_enabled(&plan_id, payload.enabled)
                 .await
                 .map_err(data_layer_error)
@@ -400,7 +397,6 @@ pub(super) async fn maybe_build_local_admin_billing_plans_response<H: BillingHos
                 return Ok(None);
             };
             match state
-                .data()
                 .delete_billing_plan(&plan_id)
                 .await
                 .map_err(data_layer_error)

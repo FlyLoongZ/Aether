@@ -1,5 +1,4 @@
 use super::*;
-use crate::tests::DEV_FERNET_KEY;
 
 #[tokio::test]
 async fn gateway_redeems_wallet_code_locally() {
@@ -300,8 +299,13 @@ async fn gateway_reuses_pending_billing_plan_checkout_order_without_proxying_ups
         now + chrono::Duration::hours(1),
     );
     let billing_repository = Arc::new(InMemoryBillingReadRepository::seed(Vec::new()));
-    let encrypted_key = encrypt_python_fernet_plaintext(DEV_FERNET_KEY, "epay-secret")
-        .expect("merchant key should encrypt");
+    // Sealed against the gateway destination the reader authenticates.
+    let encrypted_key = crate::tests::seal_payment_gateway_secret(
+        "epay",
+        "https://pay.example.com/",
+        "merchant-1",
+        "epay-secret",
+    );
     let AdminBillingMutationOutcome::Applied(_) = billing_repository
         .upsert_payment_gateway_config(&PaymentGatewayConfigWriteInput {
             provider: "epay".to_string(),

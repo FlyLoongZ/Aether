@@ -1,9 +1,9 @@
 //! The two key-list payloads (`.../keys` and `.../keys/page`).
 //!
-//! The key page is a capability and not a `data()` call: `list_provider_catalog_key_page` pages
+//! The key page is a capability and not a data-layer forward: `list_provider_catalog_key_page` pages
 //! in the data layer, when neither a status filter nor a score sort is in play, and then opens
 //! every credential envelope, because the payload renders the masked key and its auth semantics.
-//! `data()` would hand back ciphertext.
+//! a plain data-layer read would hand back ciphertext.
 //!
 //! The whole payload is `Option` because `None` is "this process has no provider-catalog reader",
 //! which the route renders as its `503 data unavailable` envelope. It is not an error: a read-only
@@ -25,7 +25,7 @@ async fn build_admin_provider_key_items_payload<H: ProviderHost + ?Sized>(
     skip: usize,
     limit: usize,
 ) -> Option<(Vec<Value>, usize)> {
-    if !state.data().has_provider_catalog_reader() {
+    if !state.has_provider_catalog_reader() {
         return None;
     }
     let provider = state

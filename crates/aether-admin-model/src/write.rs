@@ -1,18 +1,18 @@
 //! The two global-model record builders: request body in, data-layer record out.
 //!
 //! Both normalize and validate; the create path also refuses a duplicate `name`,
-//! which it reads through [`GatewayDataState`] directly — the read is one `data()`
-//! call, so it does not go through the host. The update path is pure (it needs the
-//! existing row, which the caller already has), so it takes no state at all.
+//! which it reads through one [`aether_admin_api::AdminHostCore`] method, so it takes
+//! the host and nothing else. The update path is pure (it needs the existing row,
+//! which the caller already has), so it takes no state at all.
 
 use crate::payloads::{normalize_optional_price, normalize_required_trimmed_string};
 use crate::shared::{AdminGlobalModelCreateRequest, AdminGlobalModelUpdatePatch};
+use aether_admin_api::AdminHostCore;
 use aether_admin_observability::host::data_layer_error;
 use aether_contracts::handler_values::{normalize_json_object, normalize_string_list};
 use aether_data_contracts::repository::global_models::{
     CreateAdminGlobalModelRecord, StoredAdminGlobalModel, UpdateAdminGlobalModelRecord,
 };
-use aether_gateway_data::GatewayDataState;
 use serde_json::json;
 use uuid::Uuid;
 
@@ -20,13 +20,13 @@ use uuid::Uuid;
 ///
 /// `Err` is the user-facing `400` detail (`name 不能为空`, `GlobalModel 'x' 已存在`, …),
 /// passed through verbatim by the route.
-pub(crate) async fn build_admin_global_model_create_record(
-    data: &GatewayDataState,
+pub(crate) async fn build_admin_global_model_create_record<H: AdminHostCore + ?Sized>(
+    host: &H,
     payload: AdminGlobalModelCreateRequest,
 ) -> Result<CreateAdminGlobalModelRecord, String> {
     let name = normalize_required_trimmed_string(&payload.name, "name")?;
     let display_name = normalize_required_trimmed_string(&payload.display_name, "display_name")?;
-    if data
+    if host
         .get_admin_global_model_by_name(&name)
         .await
         .map_err(|err| format!("{:?}", data_layer_error(err)))?

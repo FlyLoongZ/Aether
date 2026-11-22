@@ -92,7 +92,7 @@ pub(super) async fn parse_admin_provider_oauth_refresh_request<H: ProviderOAuthH
             &provider.provider_type,
         )
         .is_some()
-            && !state.data().has_provider_catalog_writer()
+            && !state.has_provider_catalog_writer()
         {
             return Ok(RefreshDispatch::Respond(response::control_error_response(
                 http::StatusCode::BAD_REQUEST,

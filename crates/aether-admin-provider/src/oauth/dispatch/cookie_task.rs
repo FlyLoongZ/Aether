@@ -51,7 +51,7 @@ pub(super) async fn handle_admin_provider_oauth_start_cookie_task<H: ProviderOAu
     request_context: &AdminRequestContext<'_>,
     request_body: Option<&Bytes>,
 ) -> Result<Response<Body>, ContractError> {
-    if !state.data().has_provider_catalog_reader() {
+    if !state.has_provider_catalog_reader() {
         return Ok(build_admin_provider_oauth_backend_unavailable_response());
     }
     let Some(provider_id) = admin_provider_oauth_cookie_task_provider_id(request_context.path())
@@ -141,7 +141,7 @@ pub(super) async fn handle_admin_provider_oauth_start_cookie_task<H: ProviderOAu
         ));
     }
 
-    if state.data().has_background_task_writer() {
+    if state.has_background_task_writer() {
         let max_attempts = task_definition(TASK_KEY_PROVIDER_OAUTH_BATCH_IMPORT)
             .map(|item| item.retry_policy.max_attempts)
             .unwrap_or(1);

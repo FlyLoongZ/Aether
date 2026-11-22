@@ -25,7 +25,7 @@ pub async fn build_admin_usage_cache_affinity_ttl_analysis_response<
     state: &AdminAppState<'_, H>,
     request_context: &AdminRequestContext<'_>,
 ) -> Result<Response<Body>, ContractError> {
-    if !state.data().has_usage_reader() {
+    if !state.has_usage_reader() {
         return Ok(admin_usage_data_unavailable_response(
             ADMIN_USAGE_DATA_UNAVAILABLE_DETAIL,
         ));
@@ -63,11 +63,10 @@ pub async fn build_admin_usage_cache_affinity_ttl_analysis_response<
             });
 
     let user_map: BTreeMap<String, aether_data_contracts::repository::users::StoredUserSummary> =
-        if !group_by_api_key && state.data().has_user_reader() {
+        if !group_by_api_key && state.has_user_reader() {
             let user_ids = grouped.keys().cloned().collect::<Vec<_>>();
             state
-                .data()
-                .list_users_by_ids(&user_ids)
+                .data_list_users_by_ids(&user_ids)
                 .await
                 .map_err(crate::data_layer_error)?
                 .into_iter()

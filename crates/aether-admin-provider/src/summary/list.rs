@@ -1,9 +1,9 @@
 //! The `/api/admin/providers` list page.
 //!
 //! `None` means "this process has no provider catalog reader"; the route turns
-//! that into the family's `503` body. Every data-layer read here is a `data()`
+//! that into the family's `503` body. Every data-layer read here is a plain
 //! call, but the *provider* and *endpoint* reads are host calls: the app opens
-//! each stored credential envelope on the way out, so a raw `data()` read would
+//! each stored credential envelope on the way out, so a raw data-layer read would
 //! hand this view ciphertext for `base_url`.
 
 use crate::host::ProviderHost;
@@ -20,7 +20,7 @@ pub async fn build_admin_providers_payload<H: ProviderHost + ?Sized>(
     limit: usize,
     is_active: Option<bool>,
 ) -> Option<serde_json::Value> {
-    if !state.data().has_provider_catalog_reader() {
+    if !state.has_provider_catalog_reader() {
         return None;
     }
 
@@ -61,7 +61,6 @@ pub async fn build_admin_providers_payload<H: ProviderHost + ?Sized>(
         Vec::new()
     } else {
         state
-            .data()
             .list_provider_catalog_key_stats_by_provider_ids(&provider_ids)
             .await
             .ok()

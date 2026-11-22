@@ -20,7 +20,6 @@ use aether_system_config::{
 
 const PROXY_NODE_PASSWORD_LEGACY_SECRET_PURPOSE: &str = "proxy-node-password";
 const PROXY_NODE_SECRET_ENVELOPE_FAMILY_PREFIX: &str = "aether-proxy-node-secret-";
-const PROXY_NODE_SECRET_V2_PREFIX: &str = "aether-proxy-node-secret-v2:";
 const RUNTIME_SECRET_ENVELOPE_FAMILY_PREFIX: &str = "aether-runtime-secret-";
 const PROXY_NODE_BOUND_PURPOSE_VERSION: &str = "proxy-node-secret-bound-v2";
 const PROXY_NODE_PASSWORD_SCOPE: &str = "manual-proxy";
@@ -32,7 +31,7 @@ fn proxy_node_password_error() -> GatewayError {
 }
 
 fn proxy_node_secret_is_v2(value: &str) -> bool {
-    SecretKey::matches_envelope(value) || value.starts_with(PROXY_NODE_SECRET_V2_PREFIX)
+    SecretKey::matches_envelope(value)
 }
 
 fn proxy_node_bound_secret_purpose(scope: &str, field: &str, node_id: &str) -> String {
@@ -66,16 +65,14 @@ fn open_proxy_node_secret_v2_with_encryption_key(
     // The distinct outer envelope is security-significant. A v2 binding
     // failure must never be retried with the unbound legacy purpose.
     let purpose = proxy_node_bound_secret_purpose(scope, field, node_id);
-    let sealed = if SecretKey::matches_envelope(stored) {
-        stored
-    } else {
-        stored.strip_prefix(PROXY_NODE_SECRET_V2_PREFIX)?
-    };
+    if !SecretKey::matches_envelope(stored) {
+        return None;
+    }
     open_runtime_secret_payload_with_encryption_key(
         encryption_key,
         previous_encryption_key,
         &purpose,
-        sealed,
+        stored,
     )
 }
 
@@ -97,7 +94,7 @@ fn incoming_proxy_node_secret_is_ciphertext(value: &str) -> bool {
 pub(crate) fn seal_proxy_node_password_for_tests(node_id: &str, plaintext: &str) -> String {
     seal_proxy_node_secret_v2_with_encryption_key(
         // Same fallback the runtime uses when no key is configured.
-        Some(crate::tests::DEV_FERNET_KEY),
+        Some(crate::tests::DEV_ENCRYPTION_KEY),
         PROXY_NODE_PASSWORD_SCOPE,
         PROXY_NODE_PASSWORD_FIELD,
         node_id,
@@ -156,9 +153,6 @@ impl AppState {
             };
             let observed_shape = observed.trim();
             let plaintext = if proxy_node_secret_is_v2(&observed) {
-                let sealed = observed
-                    .strip_prefix(PROXY_NODE_SECRET_V2_PREFIX)
-                    .unwrap_or(&observed);
                 let plaintext = open_proxy_node_secret_v2_with_encryption_key(
                     self.encryption_key(),
                     self.previous_encryption_key(),
@@ -168,13 +162,8 @@ impl AppState {
                     &observed,
                 )
                 .ok_or_else(proxy_node_password_error)?;
-                // Re-seal below unless this is already the bare envelope sealed
-                // by the current key: a v2 wrapper must drain on first read even
-                // when the key is current, because a later release stops reading
-                // the wrapper entirely.
-                if SecretKey::matches_envelope(&observed)
-                    && !runtime_secret_uses_previous_key(self.encryption_key(), sealed)
-                {
+                // Re-seal below unless the current key sealed this envelope.
+                if !runtime_secret_uses_previous_key(self.encryption_key(), &observed) {
                     return Ok(Some(plaintext));
                 }
                 plaintext

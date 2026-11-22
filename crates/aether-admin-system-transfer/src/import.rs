@@ -1250,7 +1250,6 @@ pub async fn seed_imported_oauth_pool_score<H: SystemTransferHost>(
         pool_config.score_rules,
     );
     state
-        .data()
         .upsert_pool_member_score_with_mode(upsert, PoolMemberScoreUpsertMode::OAuthRecovery)
         .await
         .map_err(|error| {
@@ -2572,8 +2571,7 @@ pub(crate) async fn prevalidate_admin_system_config_import<H: SystemTransferHost
         )
     });
     let mut existing_system_config_keys = state
-        .data()
-        .list_system_config_entries()
+        .data_list_system_config_entries()
         .await?
         .into_iter()
         .map(|entry| normalize_imported_system_config_key(&entry.key))
@@ -3149,7 +3147,7 @@ pub(crate) async fn prevalidate_admin_system_config_import<H: SystemTransferHost
         models_by_provider.insert(provider_name, existing_models_by_name);
     }
 
-    if let Some(imported_ldap) = imported_ldap.filter(|_| state.data().has_auth_module_writer()) {
+    if let Some(imported_ldap) = imported_ldap.filter(|_| state.has_auth_module_writer()) {
         let ldap_config = imported_ldap.value;
         let existing = state.get_ldap_module_config().await?;
         let server_url = invalid!(trim_required(&ldap_config.server_url, "LDAP 服务器地址"));
@@ -3289,7 +3287,6 @@ pub(crate) async fn prevalidate_admin_system_config_import<H: SystemTransferHost
         }
         if ldap_config.is_enabled && ldap_config.is_exclusive {
             let admin_count = state
-                .data()
                 .count_active_local_admin_users_with_valid_password()
                 .await?;
             if admin_count < 1 {
@@ -3303,7 +3300,7 @@ pub(crate) async fn prevalidate_admin_system_config_import<H: SystemTransferHost
         }
     }
 
-    let existing_oauth_providers = state.data().list_oauth_provider_configs().await?;
+    let existing_oauth_providers = state.data_list_oauth_provider_configs().await?;
     let existing_oauth_by_type = existing_oauth_providers
         .iter()
         .map(|provider| (provider.provider_type.clone(), provider))
@@ -3498,7 +3495,6 @@ pub(crate) async fn prevalidate_admin_system_users_import<H: SystemTransferHost>
 
     let default_group_id = state.effective_default_user_group_id().await?;
     let mut groups_by_name = state
-        .data()
         .list_user_groups()
         .await?
         .into_iter()
@@ -3603,7 +3599,7 @@ pub(crate) async fn prevalidate_admin_system_users_import<H: SystemTransferHost>
     let mut imported_api_key_hashes = BTreeSet::<String>::new();
     let mut imported_user_id_map = BTreeMap::<String, String>::new();
     let mut imported_api_key_id_map = BTreeMap::<String, String>::new();
-    for user in state.data().list_export_users().await? {
+    for user in state.list_export_users().await? {
         replace_simulated_imported_user(
             &mut simulated_users_by_id,
             &mut simulated_email_owners,
@@ -3632,8 +3628,7 @@ pub(crate) async fn prevalidate_admin_system_users_import<H: SystemTransferHost>
         }
     }
     for record in state
-        .data()
-        .list_auth_api_key_export_standalone_records()
+        .data_list_auth_api_key_export_standalone_records()
         .await?
     {
         let simulated = SimulatedImportedApiKey {
@@ -3887,8 +3882,7 @@ pub(crate) async fn prevalidate_admin_system_users_import<H: SystemTransferHost>
 
         if existed_before_import {
             for record in state
-                .data()
-                .list_auth_api_key_export_records_by_user_ids(std::slice::from_ref(&user_id))
+                .data_list_auth_api_key_export_records_by_user_ids(std::slice::from_ref(&user_id))
                 .await?
                 .into_iter()
                 .filter(|record| !record.is_standalone)
@@ -3933,7 +3927,6 @@ pub(crate) async fn prevalidate_admin_system_users_import<H: SystemTransferHost>
             }
             if !api_keys_by_hash.contains_key(&key_hash) {
                 if let Some(snapshot) = state
-                    .data()
                     .read_auth_api_key_snapshot_by_key_hash_strong(&key_hash, now_unix_secs)
                     .await
                     .map_err(|err| ContractError::Internal(err.to_string()))?
@@ -4021,7 +4014,6 @@ pub(crate) async fn prevalidate_admin_system_users_import<H: SystemTransferHost>
             }
             if !api_keys_by_hash.contains_key(&key_hash) {
                 if let Some(snapshot) = state
-                    .data()
                     .read_auth_api_key_snapshot_by_key_hash_strong(&key_hash, now_unix_secs)
                     .await
                     .map_err(|err| ContractError::Internal(err.to_string()))?
@@ -4158,7 +4150,7 @@ pub(crate) async fn prevalidate_imported_usage_aggregate_conflicts<H: SystemTran
         return Ok(());
     }
 
-    if !state.data().has_backends() {
+    if !state.has_backends() {
         return Ok(());
     }
 
@@ -4174,7 +4166,6 @@ pub(crate) async fn prevalidate_imported_usage_aggregate_conflicts<H: SystemTran
         .collect::<BTreeMap<_, _>>();
 
     match state
-        .data()
         .import_admin_system_usage_aggregates(
             snapshot,
             &persisted_user_ids,
@@ -4232,13 +4223,13 @@ pub(crate) async fn import_admin_system_data_with_mode<H: SystemTransferHost>(
     operator_id: Option<&str>,
     mode: SystemImportMode,
 ) -> Result<Result<Value, (http::StatusCode, Value)>, ContractError> {
-    if !state.data().has_global_model_reader()
-        || !state.data().has_global_model_writer()
-        || !state.data().has_provider_catalog_reader()
-        || !state.data().has_provider_catalog_writer()
+    if !state.has_global_model_reader()
+        || !state.has_global_model_writer()
+        || !state.has_provider_catalog_reader()
+        || !state.has_provider_catalog_writer()
         || !state.has_auth_user_write_capability()
         || !state.has_auth_wallet_write_capability()
-        || !state.data().has_auth_api_key_writer()
+        || !state.has_auth_api_key_writer()
     {
         return Ok(Err((
             http::StatusCode::SERVICE_UNAVAILABLE,
@@ -4451,11 +4442,7 @@ pub(crate) async fn rollback_created_config<H: SystemTransferHost>(
     let mut skip_ldap_restore = false;
 
     if let Some(expected) = journal.created_ldap_config.as_ref() {
-        match state
-            .data()
-            .delete_ldap_module_config_if_matches(expected)
-            .await
-        {
+        match state.delete_ldap_module_config_if_matches(expected).await {
             Ok(true) => {}
             Ok(false) => {
                 // Even if the follow-up read observes no row, another writer can create one
@@ -4528,7 +4515,6 @@ pub(crate) async fn rollback_created_config<H: SystemTransferHost>(
     }
     for provider_type in &journal.oauth_provider_types {
         match state
-            .data()
             .delete_oauth_provider_config_if_unlinked(provider_type)
             .await
         {
@@ -4740,13 +4726,13 @@ pub(crate) async fn capture_existing_user_mutation<H: SystemTransferHost>(
     if journal.existing_users.contains_key(&user.id) {
         return Ok(());
     }
-    let before_export = state.data().find_export_user_by_id(&user.id).await?;
+    let before_export = state.find_export_user_by_id(&user.id).await?;
     let before_model_capability_settings =
         state.read_user_model_capability_settings(&user.id).await?;
     let before_feature_settings = before_export
         .as_ref()
         .and_then(|record| record.feature_settings.clone())
-        .or(state.data().read_user_feature_settings(&user.id).await?);
+        .or(state.data_read_user_feature_settings(&user.id).await?);
     let before_export = if before_export.is_none() && host_has_auth_user_overlay(state) {
         Some(synthetic_rollback_export_row(
             user,
@@ -4768,8 +4754,7 @@ pub(crate) async fn capture_existing_user_mutation<H: SystemTransferHost>(
     // the first user write so a later import failure can restore them through their own CAS
     // path instead of leaving an unrelated key permanently disabled.
     let existing_api_keys = state
-        .data()
-        .list_auth_api_key_export_records_by_user_ids(std::slice::from_ref(&user.id))
+        .data_list_auth_api_key_export_records_by_user_ids(std::slice::from_ref(&user.id))
         .await?;
     for record in existing_api_keys {
         if record.is_standalone || record.user_id != user.id {
@@ -4822,11 +4807,11 @@ pub(crate) async fn refresh_existing_user_mutation<H: SystemTransferHost>(
         mutation.after_auth.role != auth.role || mutation.after_auth.is_active != auth.is_active
     });
     let model_capability_settings = state.read_user_model_capability_settings(user_id).await?;
-    let export = state.data().find_export_user_by_id(user_id).await?;
+    let export = state.find_export_user_by_id(user_id).await?;
     let feature_settings = export
         .as_ref()
         .and_then(|record| record.feature_settings.clone())
-        .or(state.data().read_user_feature_settings(user_id).await?);
+        .or(state.data_read_user_feature_settings(user_id).await?);
     let export = if export.is_none() && host_has_auth_user_overlay(state) {
         Some(synthetic_rollback_export_row(
             &auth,
@@ -4856,8 +4841,7 @@ pub(crate) async fn refresh_existing_user_mutation<H: SystemTransferHost>(
         // the post-state of every pre-captured key so the later key CAS can undo that exact
         // revocation while still refusing any key changed by another writer.
         for record in state
-            .data()
-            .list_auth_api_key_export_records_by_user_ids(&[user_id.to_string()])
+            .data_list_auth_api_key_export_records_by_user_ids(&[user_id.to_string()])
             .await?
         {
             if record.is_standalone || record.user_id != user_id {
@@ -4886,13 +4870,11 @@ pub(crate) async fn refresh_existing_api_key_mutation<H: SystemTransferHost>(
     };
     let record = if standalone {
         state
-            .data()
             .find_auth_api_key_export_standalone_record_by_id(api_key_id)
             .await?
     } else {
         state
-            .data()
-            .list_auth_api_key_export_records_by_ids(&[api_key_id.to_string()])
+            .data_list_auth_api_key_export_records_by_ids(&[api_key_id.to_string()])
             .await?
             .into_iter()
             .find(|record| {
@@ -5187,10 +5169,10 @@ pub(crate) async fn import_admin_system_config_with_mode<H: SystemTransferHost>(
         };
     }
 
-    if !state.data().has_global_model_reader()
-        || !state.data().has_global_model_writer()
-        || !state.data().has_provider_catalog_reader()
-        || !state.data().has_provider_catalog_writer()
+    if !state.has_global_model_reader()
+        || !state.has_global_model_writer()
+        || !state.has_provider_catalog_reader()
+        || !state.has_provider_catalog_writer()
     {
         return Ok(Err((
             http::StatusCode::SERVICE_UNAVAILABLE,
@@ -5250,8 +5232,7 @@ pub(crate) async fn import_admin_system_config_with_mode<H: SystemTransferHost>(
         )
     });
     let mut existing_system_config_keys = state
-        .data()
-        .list_system_config_entries()
+        .data_list_system_config_entries()
         .await?
         .into_iter()
         .map(|entry| normalize_imported_system_config_key(&entry.key))
@@ -5296,7 +5277,7 @@ pub(crate) async fn import_admin_system_config_with_mode<H: SystemTransferHost>(
         // the catalog to direct mode.
         let selector = if mode.is_rollback_checkpoint() {
             match imported_proxy_node_id.as_deref() {
-                Some(node_id) if state.data().find_proxy_node(node_id).await?.is_some() => {
+                Some(node_id) if state.data_find_proxy_node(node_id).await?.is_some() => {
                     Some(node_id)
                 }
                 _ => None,
@@ -6180,7 +6161,7 @@ pub(crate) async fn import_admin_system_config_with_mode<H: SystemTransferHost>(
 
     if let Some(imported_ldap_item) = imported_ldap {
         let (_, ldap_config) = imported_ldap_item.into_parts();
-        if !state.data().has_auth_module_writer() {
+        if !state.has_auth_module_writer() {
             stats.ldap.skipped += 1;
             stats
                 .errors
@@ -6327,7 +6308,6 @@ pub(crate) async fn import_admin_system_config_with_mode<H: SystemTransferHost>(
             }
             if ldap_config.is_enabled && ldap_config.is_exclusive {
                 let admin_count = state
-                    .data()
                     .count_active_local_admin_users_with_valid_password()
                     .await?;
                 if admin_count < 1 {
@@ -6343,7 +6323,6 @@ pub(crate) async fn import_admin_system_config_with_mode<H: SystemTransferHost>(
                 }
                 (true, AdminImportMergeMode::Overwrite) => {
                     let Some(result) = state
-                        .data()
                         .compare_and_swap_ldap_module_config(
                             existing.as_ref(),
                             &config,
@@ -6365,7 +6344,6 @@ pub(crate) async fn import_admin_system_config_with_mode<H: SystemTransferHost>(
                 }
                 (false, _) => {
                     let Some(result) = state
-                        .data()
                         .compare_and_swap_ldap_module_config(None, &config, &bind_password_update)
                         .await?
                     else {
@@ -6393,8 +6371,7 @@ pub(crate) async fn import_admin_system_config_with_mode<H: SystemTransferHost>(
     if !imported_oauth_providers.is_empty() {
         let imported_oauth_provider_count = imported_oauth_providers.len();
         let mut oauth_by_type = state
-            .data()
-            .list_oauth_provider_configs()
+            .data_list_oauth_provider_configs()
             .await?
             .into_iter()
             .map(|provider| (provider.provider_type.clone(), provider))
@@ -6704,7 +6681,7 @@ pub(crate) async fn import_admin_system_users_with_mode<H: SystemTransferHost>(
 ) -> Result<Result<Value, (http::StatusCode, Value)>, ContractError> {
     if !state.has_auth_user_write_capability()
         || !state.has_auth_wallet_write_capability()
-        || !state.data().has_auth_api_key_writer()
+        || !state.has_auth_api_key_writer()
     {
         return Ok(Err((
             http::StatusCode::SERVICE_UNAVAILABLE,
@@ -6798,7 +6775,7 @@ pub(crate) async fn import_admin_system_users_with_mode<H: SystemTransferHost>(
     let mut imported_user_id_map = BTreeMap::<String, String>::new();
     let mut imported_api_key_id_map = BTreeMap::<String, String>::new();
     let default_group_id = state.effective_default_user_group_id().await?;
-    let existing_groups = state.data().list_user_groups().await?;
+    let existing_groups = state.list_user_groups().await?;
     let mut groups_by_name = existing_groups
         .into_iter()
         .map(|group| {
@@ -6970,7 +6947,7 @@ pub(crate) async fn import_admin_system_users_with_mode<H: SystemTransferHost>(
             )
             .await?;
             if !group_ids.is_empty() {
-                let existing_groups = state.data().list_user_groups_by_ids(&group_ids).await?;
+                let existing_groups = state.list_user_groups_by_ids(&group_ids).await?;
                 if existing_groups.len() != group_ids.len() {
                     return Ok(Err(invalid_request(format!(
                         "用户 '{}' 的用户组不存在",
@@ -7294,8 +7271,7 @@ pub(crate) async fn import_admin_system_users_with_mode<H: SystemTransferHost>(
         }
 
         let existing_api_keys = state
-            .data()
-            .list_auth_api_key_export_records_by_user_ids(std::slice::from_ref(&user_id))
+            .data_list_auth_api_key_export_records_by_user_ids(std::slice::from_ref(&user_id))
             .await?
             .into_iter()
             .filter(|record| !record.is_standalone)
@@ -7656,8 +7632,7 @@ pub(crate) async fn import_admin_system_users_with_mode<H: SystemTransferHost>(
         };
 
         let existing_standalone_keys = state
-            .data()
-            .list_auth_api_key_export_standalone_records()
+            .data_list_auth_api_key_export_standalone_records()
             .await?
             .into_iter()
             .collect::<Vec<_>>();
@@ -8031,7 +8006,6 @@ pub(crate) async fn import_admin_system_user_usage_aggregates<H: SystemTransferH
         return Ok(None);
     }
     state
-        .data()
         .import_admin_system_usage_aggregates(
             &snapshot,
             user_id_map,
@@ -8367,8 +8341,7 @@ async fn create_user_group<H: SystemTransferHost>(
     record: aether_data_contracts::repository::users::UpsertUserGroupRecord,
 ) -> Result<Option<aether_data_contracts::repository::users::StoredUserGroup>, ContractError> {
     let group = state
-        .data()
-        .create_user_group(record)
+        .data_create_user_group(record)
         .await
         .map_err(internal_error)?;
     if group.is_some() {
@@ -8383,8 +8356,7 @@ async fn update_user_group<H: SystemTransferHost>(
     record: aether_data_contracts::repository::users::UpsertUserGroupRecord,
 ) -> Result<Option<aether_data_contracts::repository::users::StoredUserGroup>, ContractError> {
     let group = state
-        .data()
-        .update_user_group(group_id, record)
+        .data_update_user_group(group_id, record)
         .await
         .map_err(internal_error)?;
     if group.is_some() {
@@ -8398,7 +8370,6 @@ async fn delete_user_group<H: SystemTransferHost>(
     group_id: &str,
 ) -> Result<bool, ContractError> {
     let deleted = state
-        .data()
         .delete_user_group(group_id)
         .await
         .map_err(internal_error)?;
@@ -8414,8 +8385,7 @@ async fn replace_user_groups_for_user<H: SystemTransferHost>(
     group_ids: &[String],
 ) -> Result<Vec<aether_data_contracts::repository::users::StoredUserGroup>, ContractError> {
     let groups = state
-        .data()
-        .replace_user_groups_for_user(user_id, group_ids)
+        .data_replace_user_groups_for_user(user_id, group_ids)
         .await
         .map_err(internal_error)?;
     state.invalidate_auth_context_cache();
@@ -8428,7 +8398,6 @@ async fn restore_user_group_if_matches<H: SystemTransferHost>(
     restored: &aether_data_contracts::repository::users::StoredUserGroup,
 ) -> Result<bool, ContractError> {
     let restored = state
-        .data()
         .restore_user_group_if_matches(expected, restored)
         .await
         .map_err(internal_error)?;
@@ -8445,7 +8414,6 @@ async fn restore_user_groups_if_matches<H: SystemTransferHost>(
     restored_group_ids: &[String],
 ) -> Result<bool, ContractError> {
     let restored = state
-        .data()
         .restore_user_groups_if_matches(user_id, expected_group_ids, restored_group_ids)
         .await
         .map_err(internal_error)?;
@@ -8461,7 +8429,6 @@ async fn restore_api_key_if_matches<H: SystemTransferHost>(
     restored: &aether_data_contracts::repository::auth::StoredAuthApiKeyExportRecord,
 ) -> Result<bool, ContractError> {
     let restored = state
-        .data()
         .restore_api_key_if_matches(expected, restored)
         .await
         .map_err(internal_error)?;
@@ -8479,7 +8446,6 @@ async fn update_user_api_key_basic<H: SystemTransferHost>(
     ContractError,
 > {
     let api_key = state
-        .data()
         .update_user_api_key_basic(record)
         .await
         .map_err(internal_error)?;
@@ -8497,7 +8463,6 @@ async fn update_standalone_api_key_basic<H: SystemTransferHost>(
     ContractError,
 > {
     let api_key = state
-        .data()
         .update_standalone_api_key_basic(record)
         .await
         .map_err(internal_error)?;
@@ -8515,7 +8480,6 @@ async fn create_standalone_api_key<H: SystemTransferHost>(
     ContractError,
 > {
     let api_key = state
-        .data()
         .create_standalone_api_key(record)
         .await
         .map_err(internal_error)?;
@@ -8531,7 +8495,6 @@ async fn delete_user_api_key<H: SystemTransferHost>(
     api_key_id: &str,
 ) -> Result<bool, ContractError> {
     let deleted = state
-        .data()
         .delete_user_api_key(user_id, api_key_id)
         .await
         .map_err(internal_error)?;
@@ -8546,7 +8509,6 @@ async fn delete_standalone_api_key<H: SystemTransferHost>(
     api_key_id: &str,
 ) -> Result<bool, ContractError> {
     let deleted = state
-        .data()
         .delete_standalone_api_key(api_key_id)
         .await
         .map_err(internal_error)?;
@@ -8566,7 +8528,6 @@ async fn set_user_api_key_active<H: SystemTransferHost>(
     ContractError,
 > {
     let api_key = state
-        .data()
         .set_user_api_key_active(user_id, api_key_id, is_active)
         .await
         .map_err(internal_error)?;
@@ -8586,7 +8547,6 @@ async fn set_user_api_key_allowed_providers<H: SystemTransferHost>(
     ContractError,
 > {
     let api_key = state
-        .data()
         .set_user_api_key_allowed_providers(user_id, api_key_id, allowed_providers)
         .await
         .map_err(internal_error)?;
@@ -8606,7 +8566,6 @@ async fn set_user_api_key_force_capabilities<H: SystemTransferHost>(
     ContractError,
 > {
     let api_key = state
-        .data()
         .set_user_api_key_force_capabilities(user_id, api_key_id, force_capabilities)
         .await
         .map_err(internal_error)?;
@@ -8625,7 +8584,6 @@ async fn set_standalone_api_key_active<H: SystemTransferHost>(
     ContractError,
 > {
     let api_key = state
-        .data()
         .set_standalone_api_key_active(api_key_id, is_active)
         .await
         .map_err(internal_error)?;
@@ -8644,7 +8602,6 @@ async fn set_standalone_api_key_feature_settings<H: SystemTransferHost>(
     ContractError,
 > {
     let api_key = state
-        .data()
         .set_standalone_api_key_feature_settings(api_key_id, feature_settings)
         .await
         .map_err(internal_error)?;
@@ -8665,7 +8622,6 @@ async fn set_api_key_usage_totals<H: SystemTransferHost>(
     ContractError,
 > {
     let api_key = state
-        .data()
         .set_api_key_usage_totals(api_key_id, total_requests, total_tokens, total_cost_usd)
         .await
         .map_err(internal_error)?;
@@ -8681,8 +8637,7 @@ async fn update_user_model_capability_settings<H: SystemTransferHost>(
     settings: Option<Value>,
 ) -> Result<Option<Value>, ContractError> {
     let updated = state
-        .data()
-        .update_user_model_capability_settings(user_id, settings)
+        .data_update_user_model_capability_settings(user_id, settings)
         .await
         .map_err(internal_error)?;
     if updated.is_some() {
@@ -8697,7 +8652,6 @@ async fn update_user_feature_settings<H: SystemTransferHost>(
     settings: Option<Value>,
 ) -> Result<Option<Value>, ContractError> {
     let updated = state
-        .data()
         .update_user_feature_settings(user_id, settings)
         .await
         .map_err(internal_error)?;

@@ -4,9 +4,8 @@ use super::support::{
 };
 use crate::constants::REQUEST_ID_HEADER;
 use crate::constants::TRACE_ID_HEADER;
-use crate::tests::DEV_FERNET_KEY;
+use crate::tests::{seal_catalog_api_key, seal_catalog_auth_config, DEV_ENCRYPTION_KEY};
 use crate::AppState;
-use aether_crypto::encrypt_python_fernet_plaintext;
 use aether_data_contracts::repository::{candidates::RequestCandidateStatus, usage::CapturedBody};
 use aether_gateway_data::GatewayDataState;
 use axum::body::to_bytes;
@@ -344,12 +343,12 @@ async fn admin_monitoring_trace_request_returns_oauth_account_label_from_auth_co
     let oauth_key = sample_key()
         .with_transport_fields(
             None,
-            encrypt_python_fernet_plaintext(DEV_FERNET_KEY, "__placeholder__")
-                .expect("placeholder should encrypt"),
-            Some(
-                encrypt_python_fernet_plaintext(DEV_FERNET_KEY, &auth_config)
-                    .expect("auth config should encrypt"),
-            ),
+            seal_catalog_api_key("provider-1", "provider-key-1", "__placeholder__"),
+            Some(seal_catalog_auth_config(
+                "provider-1",
+                "provider-key-1",
+                &auth_config,
+            )),
             None,
             None,
             None,
@@ -365,7 +364,7 @@ async fn admin_monitoring_trace_request_returns_oauth_account_label_from_auth_co
     ));
     let data_state = GatewayDataState::with_request_candidate_reader_for_tests(request_candidates)
         .attach_provider_catalog_repository_for_tests(provider_catalog)
-        .with_encryption_key_for_tests(DEV_FERNET_KEY);
+        .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY);
     let state = AppState::new()
         .expect("state should build")
         .with_data_state_for_tests(data_state);

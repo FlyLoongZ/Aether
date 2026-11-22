@@ -1,8 +1,8 @@
 //! The capabilities this family needs from the process it runs in.
 //!
 //! `H` is a generic: the only implementor is the gateway's `AppState`, in an impl
-//! that lives in the app. Nothing reachable through `AdminHostCore::data` or
-//! `runtime`, `PublicAuthHost`, `PublicWalletHost` or `PaymentDirectHost` is
+//! that lives in the app. Nothing reachable through `AdminDataAccess` (`state.data()`)
+//! or `runtime`, `PublicAuthHost`, `PublicWalletHost` or `PaymentDirectHost` is
 //! redeclared here: this trait has no methods.
 //!
 //! [`PublicWalletHost`] is the single supertrait because every helper here is

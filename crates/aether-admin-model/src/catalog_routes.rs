@@ -53,7 +53,7 @@ where
         && request_context.method() == http::Method::GET
         && request_context.path() == "/api/admin/models/catalog"
     {
-        if !state.data().has_global_model_reader() || !state.data().has_provider_catalog_reader() {
+        if !state.has_global_model_reader() || !state.has_provider_catalog_reader() {
             return Ok(Some(build_admin_model_catalog_data_unavailable_response()));
         }
         let Some(payload) = build_admin_model_catalog_payload(state).await else {

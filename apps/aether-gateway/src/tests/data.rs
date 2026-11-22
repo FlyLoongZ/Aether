@@ -1,8 +1,7 @@
-use crate::tests::DEV_FERNET_KEY;
+use crate::tests::{seal_catalog_api_key, seal_catalog_auth_config, DEV_ENCRYPTION_KEY};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use aether_crypto::encrypt_python_fernet_plaintext;
 use aether_data_contracts::repository::auth::StoredAuthApiKeySnapshot;
 use aether_data_contracts::repository::candidate_selection::{
     StoredMinimalCandidateSelectionRow, StoredProviderModelMapping,
@@ -630,13 +629,12 @@ async fn data_state_reads_request_audit_bundle_from_multiple_readers() {
 
 #[tokio::test]
 async fn data_state_reads_decrypted_provider_transport_snapshot() {
-    let encrypted_api_key = encrypt_python_fernet_plaintext(DEV_FERNET_KEY, "sk-live-openai")
-        .expect("api key ciphertext should build");
-    let encrypted_auth_config = encrypt_python_fernet_plaintext(
-        DEV_FERNET_KEY,
+    let encrypted_api_key = seal_catalog_api_key("provider-1", "provider-key-1", "sk-live-openai");
+    let encrypted_auth_config = seal_catalog_auth_config(
+        "provider-1",
+        "provider-key-1",
         "{\"refresh_token\":\"rt-1\",\"project\":\"demo\"}",
-    )
-    .expect("auth config ciphertext should build");
+    );
     let provider = sample_provider_catalog_provider().with_transport_fields(
         true,
         false,
@@ -680,7 +678,7 @@ async fn data_state_reads_decrypted_provider_transport_snapshot() {
     ));
     let state = GatewayDataState::with_provider_transport_reader_for_tests(
         repository,
-        DEV_FERNET_KEY.to_string(),
+        DEV_ENCRYPTION_KEY.to_string(),
     );
 
     let snapshot = state

@@ -10,7 +10,6 @@
 
 use std::sync::Arc;
 
-use aether_crypto::encrypt_python_fernet_plaintext;
 use aether_crypto::DEVELOPMENT_ENCRYPTION_KEY;
 use aether_data_contracts::repository::background_tasks::{
     BackgroundTaskKind, BackgroundTaskStatus, StoredBackgroundTaskRun,
@@ -27,7 +26,7 @@ use serde_json::json;
 use crate::backup::apply_restored_backup;
 use crate::handlers::shared::decrypt_system_config_secret;
 use crate::state::AppState;
-use crate::tests::DEV_FERNET_KEY;
+use crate::tests::DEV_ENCRYPTION_KEY;
 use aether_gateway_backup::executor::encrypt_backup_bytes;
 use aether_gateway_backup::task::{
     build_s3_backup_payload_exclusively, has_active_s3_backup_task, load_s3_backup_config_values,
@@ -39,6 +38,16 @@ use aether_gateway_backup::{
 };
 use aether_gateway_data::GatewayDataState;
 use aether_task_runtime::registry::TASK_KEY_SYSTEM_S3_BACKUP;
+
+/// Seals a system-config secret the way an administrator's save would.
+fn seal_system_config_secret(plaintext: &str) -> String {
+    aether_system_config::encrypt_system_config_secret(
+        &crate::tests::FixtureKeyRing,
+        "backup_s3_secret_access_key",
+        plaintext,
+    )
+    .expect("system config secret should seal")
+}
 
 fn valid_s3_backup_config_values() -> Vec<(String, serde_json::Value)> {
     vec![
@@ -57,8 +66,7 @@ fn valid_s3_backup_config_values() -> Vec<(String, serde_json::Value)> {
         ),
         (
             "backup_s3_secret_access_key".to_string(),
-            serde_json::json!(encrypt_python_fernet_plaintext(DEV_FERNET_KEY, "secret")
-                .expect("test secret should encrypt")),
+            serde_json::json!(seal_system_config_secret("secret")),
         ),
     ]
 }
@@ -185,7 +193,7 @@ async fn legacy_plaintext_s3_secret_is_migrated_when_config_loads() {
         .expect("app state should build")
         .with_data_state_for_tests(
             GatewayDataState::disabled()
-                .with_encryption_key_for_tests(DEV_FERNET_KEY)
+                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY)
                 .with_system_config_values_for_tests(entries),
         );
 
@@ -212,10 +220,14 @@ async fn legacy_plaintext_s3_secret_is_migrated_when_config_loads() {
 }
 
 #[tokio::test]
-async fn undecryptable_s3_fernet_secret_fails_closed() {
+async fn undecryptable_s3_secret_fails_closed() {
     let plaintext = "s3-secret-from-unavailable-key";
-    let ciphertext = encrypt_python_fernet_plaintext("unavailable-s3-key", plaintext)
-        .expect("unknown-key fixture should encrypt");
+    let ciphertext = aether_system_config::encrypt_system_config_secret(
+        &aether_system_config::test_support::TestHost::with_key("unavailable-s3-key"),
+        "backup_s3_secret_access_key",
+        plaintext,
+    )
+    .expect("unknown-key fixture should seal");
     let mut entries = valid_s3_backup_config_values();
     entries
         .iter_mut()
@@ -226,7 +238,7 @@ async fn undecryptable_s3_fernet_secret_fails_closed() {
         .expect("app state should build")
         .with_data_state_for_tests(
             GatewayDataState::disabled()
-                .with_encryption_key_for_tests(DEV_FERNET_KEY)
+                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY)
                 .with_system_config_values_for_tests(entries),
         );
 
@@ -269,7 +281,7 @@ async fn start_s3_backup_task_requires_background_task_storage() {
         .expect("app state should build")
         .with_data_state_for_tests(
             GatewayDataState::disabled()
-                .with_encryption_key_for_tests(DEV_FERNET_KEY)
+                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY)
                 .with_system_config_values_for_tests(valid_s3_backup_config_values()),
         );
 
@@ -290,7 +302,7 @@ async fn start_s3_backup_task_rejects_when_same_task_is_active() {
         .expect("app state should build")
         .with_data_state_for_tests(
             GatewayDataState::disabled()
-                .with_encryption_key_for_tests(DEV_FERNET_KEY)
+                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY)
                 .with_system_config_values_for_tests(valid_s3_backup_config_values())
                 .with_background_task_repository_for_tests(repository),
         );

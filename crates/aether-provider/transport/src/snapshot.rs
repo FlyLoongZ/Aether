@@ -357,7 +357,7 @@ pub async fn read_provider_transport_snapshot(
 }
 #[cfg(test)]
 mod tests {
-    use aether_crypto::{encrypt_python_fernet_plaintext, DEVELOPMENT_ENCRYPTION_KEY};
+    use aether_crypto::{SecretContext, SecretKey, DEVELOPMENT_ENCRYPTION_KEY};
     use aether_data_contracts::repository::provider_catalog::{
         StoredProviderCatalogEndpoint, StoredProviderCatalogKey, StoredProviderCatalogProvider,
     };
@@ -488,13 +488,13 @@ mod tests {
 
     fn sample_key() -> StoredProviderCatalogKey {
         let encrypted_api_key =
-            encrypt_python_fernet_plaintext(DEVELOPMENT_ENCRYPTION_KEY, "sk-live-openai")
-                .expect("api key ciphertext should build");
-        let encrypted_auth_config = encrypt_python_fernet_plaintext(
-            DEVELOPMENT_ENCRYPTION_KEY,
+            seal_bound_provider_credential("provider-1", "key-1", "api-key", "sk-live-openai");
+        let encrypted_auth_config = seal_bound_provider_credential(
+            "provider-1",
+            "key-1",
+            "auth-config",
             "{\"refresh_token\":\"rt-1\",\"project\":\"demo\"}",
-        )
-        .expect("auth config ciphertext should build");
+        );
         StoredProviderCatalogKey::new(
             "key-1".to_string(),
             "provider-1".to_string(),
@@ -527,6 +527,9 @@ mod tests {
         )
     }
 
+    /// Seals a provider credential the way the storage writer does: the purpose
+    /// string is the associated data and leads the plaintext, so the reader's
+    /// record binding is what authenticates the value.
     fn seal_bound_provider_credential(
         provider_id: &str,
         key_id: &str,
@@ -539,9 +542,9 @@ mod tests {
             key_id.len(),
         );
         let protected = format!("{purpose}\0{plaintext}");
-        let ciphertext = encrypt_python_fernet_plaintext(DEVELOPMENT_ENCRYPTION_KEY, &protected)
-            .expect("bound credential should encrypt");
-        format!("aether-provider-catalog-credential-v2:aether-runtime-secret-v1:{ciphertext}")
+        SecretKey::from_secret(DEVELOPMENT_ENCRYPTION_KEY)
+            .seal(SecretContext::Custom(&purpose), &protected)
+            .expect("bound credential should seal")
     }
 
     #[tokio::test]
@@ -662,7 +665,7 @@ mod tests {
             assert!(!debug.contains(secret), "debug leaked {secret}");
             assert!(
                 !serialized.contains(secret),
-                "serialization leaked {secret}"
+                "serialization leaked {secret}",
             );
         }
         assert!(debug.contains("[REDACTED]"));
@@ -735,13 +738,13 @@ mod tests {
         )
         .expect("endpoint transport fields should build");
         let encrypted_api_key =
-            encrypt_python_fernet_plaintext(DEVELOPMENT_ENCRYPTION_KEY, "sk-live-openai")
-                .expect("api key ciphertext should build");
-        let encrypted_auth_config = encrypt_python_fernet_plaintext(
-            DEVELOPMENT_ENCRYPTION_KEY,
+            seal_bound_provider_credential("provider-1", "key-safe-1", "api-key", "sk-live-openai");
+        let encrypted_auth_config = seal_bound_provider_credential(
+            "provider-1",
+            "key-safe-1",
+            "auth-config",
             r#"{"headers":{"x-account-id":"acc-1"},"query":{"tenant":"demo"}}"#,
-        )
-        .expect("auth config ciphertext should build");
+        );
         let key = StoredProviderCatalogKey::new(
             "key-safe-1".to_string(),
             "provider-1".to_string(),
@@ -779,7 +782,7 @@ mod tests {
         assert_eq!(snapshot.key.decrypted_auth_config, None);
         assert_eq!(
             snapshot.endpoint.base_url,
-            "https://api.openai.com?tenant=demo"
+            "https://api.openai.com?tenant=demo",
         );
         assert_eq!(snapshot.endpoint.custom_path.as_deref(), None);
         assert_eq!(
@@ -885,17 +888,18 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn rejects_fernet_shaped_key_material_when_encryption_key_is_wrong() {
+    async fn rejects_record_bound_key_material_when_encryption_key_is_wrong() {
         let key = sample_key();
-        let error = map_key(key, "wrong-encryption-key", &[])
-            .expect_err("snapshot read should fail for Fernet-shaped data with wrong key");
+        let error = map_key(key, "wrong-encryption-key", &[]).expect_err(
+            "snapshot read should fail for a record-bound credential with the wrong key",
+        );
 
         assert!(matches!(error, DataLayerError::UnexpectedValue(message)
-            if message.contains("failed to decrypt provider_api_keys.api_key")));
+            if message.contains("provider_api_keys.api_key provider catalog credential authentication failed")));
     }
 
     #[test]
-    fn decrypts_fernet_shaped_key_material_with_fallback_encryption_key() {
+    fn decrypts_record_bound_key_material_with_fallback_encryption_key() {
         let key = sample_key();
 
         let mapped = map_key(
@@ -914,9 +918,12 @@ mod tests {
 
     #[test]
     fn accepts_stringified_allowed_models_in_transport_key() {
-        let encrypted_api_key =
-            encrypt_python_fernet_plaintext(DEVELOPMENT_ENCRYPTION_KEY, "sk-live-openai")
-                .expect("api key ciphertext should build");
+        let encrypted_api_key = seal_bound_provider_credential(
+            "provider-1",
+            "key-compat-1",
+            "api-key",
+            "sk-live-openai",
+        );
         let key = StoredProviderCatalogKey::new(
             "key-compat-1".to_string(),
             "provider-1".to_string(),
@@ -950,9 +957,12 @@ mod tests {
 
     #[test]
     fn accepts_single_string_api_format_in_transport_key() {
-        let encrypted_api_key =
-            encrypt_python_fernet_plaintext(DEVELOPMENT_ENCRYPTION_KEY, "sk-live-openai")
-                .expect("api key ciphertext should build");
+        let encrypted_api_key = seal_bound_provider_credential(
+            "provider-1",
+            "key-compat-2",
+            "api-key",
+            "sk-live-openai",
+        );
         let key = StoredProviderCatalogKey::new(
             "key-compat-2".to_string(),
             "provider-1".to_string(),
@@ -1006,13 +1016,13 @@ mod tests {
         )
         .expect("endpoint transport fields should build");
         let encrypted_api_key =
-            encrypt_python_fernet_plaintext(DEVELOPMENT_ENCRYPTION_KEY, "sk-live-openai")
-                .expect("api key ciphertext should build");
-        let encrypted_auth_config = encrypt_python_fernet_plaintext(
-            DEVELOPMENT_ENCRYPTION_KEY,
+            seal_bound_provider_credential("provider-1", "key-safe-2", "api-key", "sk-live-openai");
+        let encrypted_auth_config = seal_bound_provider_credential(
+            "provider-1",
+            "key-safe-2",
+            "auth-config",
             r#"{"refresh_token":"rt-1","project":"demo"}"#,
-        )
-        .expect("auth config ciphertext should build");
+        );
         let key = StoredProviderCatalogKey::new(
             "key-safe-2".to_string(),
             "provider-1".to_string(),
@@ -1081,13 +1091,13 @@ mod tests {
         )
         .expect("endpoint transport fields should build");
         let encrypted_api_key =
-            encrypt_python_fernet_plaintext(DEVELOPMENT_ENCRYPTION_KEY, "sk-live-openai")
-                .expect("api key ciphertext should build");
-        let encrypted_auth_config = encrypt_python_fernet_plaintext(
-            DEVELOPMENT_ENCRYPTION_KEY,
+            seal_bound_provider_credential("provider-1", "key-safe-3", "api-key", "sk-live-openai");
+        let encrypted_auth_config = seal_bound_provider_credential(
+            "provider-1",
+            "key-safe-3",
+            "auth-config",
             r#"{"query":{"alt":"sse"}}"#,
-        )
-        .expect("auth config ciphertext should build");
+        );
         let key = StoredProviderCatalogKey::new(
             "key-safe-3".to_string(),
             "provider-1".to_string(),
@@ -1124,7 +1134,7 @@ mod tests {
 
         assert_eq!(
             snapshot.endpoint.base_url,
-            "https://generativelanguage.googleapis.com/v1beta?alt=sse"
+            "https://generativelanguage.googleapis.com/v1beta?alt=sse",
         );
         assert_eq!(snapshot.endpoint.custom_path, None);
         assert_eq!(snapshot.key.decrypted_auth_config, None);
@@ -1154,20 +1164,20 @@ mod tests {
         )
         .expect("endpoint transport fields should build");
         let encrypted_api_key =
-            encrypt_python_fernet_plaintext(DEVELOPMENT_ENCRYPTION_KEY, "sk-live-openai")
-                .expect("api key ciphertext should build");
-        let encrypted_auth_config = encrypt_python_fernet_plaintext(
-            DEVELOPMENT_ENCRYPTION_KEY,
+            seal_bound_provider_credential("provider-1", "key-safe-4", "api-key", "sk-live-openai");
+        let encrypted_auth_config = seal_bound_provider_credential(
+            "provider-1",
+            "key-safe-4",
+            "auth-config",
             r#"{
-                "email":"user@example.com",
-                "plan_type":"plus",
-                "transport":{
-                    "extraHeaders":{"x-org-id":"org-1"},
-                    "queryParams":{"tenant":"demo","retry":2}
-                }
-            }"#,
-        )
-        .expect("auth config ciphertext should build");
+                            "email":"user@example.com",
+                            "plan_type":"plus",
+                            "transport":{
+                                "extraHeaders":{"x-org-id":"org-1"},
+                                "queryParams":{"tenant":"demo","retry":2}
+                            }
+                        }"#,
+        );
         let key = StoredProviderCatalogKey::new(
             "key-safe-4".to_string(),
             "provider-1".to_string(),
@@ -1205,7 +1215,7 @@ mod tests {
         assert_eq!(snapshot.key.decrypted_auth_config, None);
         assert_eq!(
             snapshot.endpoint.base_url,
-            "https://api.openai.com/v1?retry=2&tenant=demo"
+            "https://api.openai.com/v1?retry=2&tenant=demo",
         );
         assert_eq!(
             snapshot.endpoint.header_rules,
@@ -1253,9 +1263,12 @@ mod tests {
             Some(serde_json::Value::Null),
         )
         .expect("endpoint transport fields should build");
-        let encrypted_api_key =
-            encrypt_python_fernet_plaintext(DEVELOPMENT_ENCRYPTION_KEY, "sk-live-openai")
-                .expect("api key ciphertext should build");
+        let encrypted_api_key = seal_bound_provider_credential(
+            "provider-1",
+            "key-null-json",
+            "api-key",
+            "sk-live-openai",
+        );
         let key = StoredProviderCatalogKey::new(
             "key-null-json".to_string(),
             "provider-1".to_string(),

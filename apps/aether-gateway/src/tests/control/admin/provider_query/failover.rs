@@ -1,5 +1,5 @@
 use super::*;
-use crate::tests::DEV_FERNET_KEY;
+use crate::tests::DEV_ENCRYPTION_KEY;
 
 #[test]
 fn gateway_handles_admin_provider_query_test_model_failover_locally_with_trusted_admin_principal() {
@@ -117,7 +117,7 @@ async fn gateway_handles_admin_provider_query_test_model_failover_locally_with_t
         build_state_with_execution_runtime_override(execution_runtime_url)
             .with_data_state_for_tests(GatewayDataState::with_provider_transport_reader_for_tests(
                 provider_catalog_repository,
-                DEV_FERNET_KEY.to_string(),
+                DEV_ENCRYPTION_KEY.to_string(),
             )),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
@@ -290,7 +290,7 @@ async fn gateway_handles_admin_provider_query_test_model_failover_for_kiro_local
         build_state_with_execution_runtime_override(execution_runtime_url)
             .with_data_state_for_tests(GatewayDataState::with_provider_transport_reader_for_tests(
                 provider_catalog_repository,
-                DEV_FERNET_KEY.to_string(),
+                DEV_ENCRYPTION_KEY.to_string(),
             )),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
@@ -448,7 +448,7 @@ async fn gateway_retries_kiro_failover_after_http_error_without_message_impl() {
         build_state_with_execution_runtime_override(execution_runtime_url)
             .with_data_state_for_tests(GatewayDataState::with_provider_transport_reader_for_tests(
                 provider_catalog_repository,
-                DEV_FERNET_KEY.to_string(),
+                DEV_ENCRYPTION_KEY.to_string(),
             )),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
@@ -572,7 +572,7 @@ async fn gateway_handles_non_kiro_multi_model_failover_locally_impl() {
         build_state_with_execution_runtime_override(execution_runtime_url)
             .with_data_state_for_tests(GatewayDataState::with_provider_transport_reader_for_tests(
                 provider_catalog_repository,
-                DEV_FERNET_KEY.to_string(),
+                DEV_ENCRYPTION_KEY.to_string(),
             )),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
@@ -672,7 +672,7 @@ async fn gateway_handles_admin_provider_query_test_model_failover_with_single_mo
         build_state_with_execution_runtime_override(execution_runtime_url)
             .with_data_state_for_tests(GatewayDataState::with_provider_transport_reader_for_tests(
                 provider_catalog_repository,
-                DEV_FERNET_KEY.to_string(),
+                DEV_ENCRYPTION_KEY.to_string(),
             )),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
@@ -798,7 +798,7 @@ async fn gateway_retries_non_kiro_failover_after_http_error_without_message_impl
         build_state_with_execution_runtime_override(execution_runtime_url)
             .with_data_state_for_tests(GatewayDataState::with_provider_transport_reader_for_tests(
                 provider_catalog_repository,
-                DEV_FERNET_KEY.to_string(),
+                DEV_ENCRYPTION_KEY.to_string(),
             )),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
@@ -986,7 +986,7 @@ async fn gateway_retries_non_kiro_failover_after_success_status_without_body_imp
         build_state_with_execution_runtime_override(execution_runtime_url)
             .with_data_state_for_tests(GatewayDataState::with_provider_transport_reader_for_tests(
                 provider_catalog_repository,
-                DEV_FERNET_KEY.to_string(),
+                DEV_ENCRYPTION_KEY.to_string(),
             )),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
@@ -1096,7 +1096,7 @@ async fn gateway_handles_claude_cli_test_model_failover_locally_impl() {
         build_state_with_execution_runtime_override(execution_runtime_url)
             .with_data_state_for_tests(GatewayDataState::with_provider_transport_reader_for_tests(
                 provider_catalog_repository,
-                DEV_FERNET_KEY.to_string(),
+                DEV_ENCRYPTION_KEY.to_string(),
             )),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
@@ -1194,7 +1194,7 @@ async fn gateway_handles_openai_responses_test_model_failover_locally_impl() {
         build_state_with_execution_runtime_override(execution_runtime_url)
             .with_data_state_for_tests(GatewayDataState::with_provider_transport_reader_for_tests(
                 provider_catalog_repository,
-                DEV_FERNET_KEY.to_string(),
+                DEV_ENCRYPTION_KEY.to_string(),
             )),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;

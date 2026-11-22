@@ -37,9 +37,8 @@ tracing.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
-# `DEV_FERNET_KEY` (used to build a legacy gateway-secret ciphertext) lives behind
-# this crate's `testkit` feature: `cfg(test)` is invisible across a crate
-# boundary, so the flag has to travel as a feature. `aether-crypto` is here for
-# `encrypt_python_fernet_plaintext`, the same pair the app's test used.
-aether-crypto = { workspace = true, features = ["testkit"] }
+# `TestHost` lives behind this crate's `testkit` feature: `cfg(test)` is invisible
+# across a crate boundary, so the flag has to travel as a feature. `aether-crypto`
+# is here so a fixture can seal a value the crate under test can open.
+aether-crypto.workspace = true
 aether-system-config = { workspace = true, features = ["testkit"] }

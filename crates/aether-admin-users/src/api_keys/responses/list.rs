@@ -31,8 +31,7 @@ pub(crate) async fn build_admin_list_user_api_keys_response<H: UsersHost + ?Size
 
     let active_filter = query_param_optional_bool(request_context.query_string(), "is_active");
     let mut export_records = state
-        .data()
-        .list_auth_api_key_export_records_by_user_ids(std::slice::from_ref(&user_id))
+        .data_list_auth_api_key_export_records_by_user_ids(std::slice::from_ref(&user_id))
         .await
         .map_err(data_layer_error)?;
     if let Some(is_active) = active_filter {
@@ -44,7 +43,6 @@ pub(crate) async fn build_admin_list_user_api_keys_response<H: UsersHost + ?Size
         .map(|record| record.api_key_id.clone())
         .collect::<Vec<_>>();
     let snapshot_by_id = state
-        .data()
         .list_auth_api_key_snapshots_by_ids(&snapshot_ids)
         .await
         .map_err(data_layer_error)?

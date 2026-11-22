@@ -26,7 +26,7 @@ pub async fn build_admin_provider_summary_payload<H: ProviderHost + ?Sized>(
     state: &AdminAppState<'_, H>,
     provider_id: &str,
 ) -> Result<Option<serde_json::Value>, ContractError> {
-    if !state.data().has_provider_catalog_reader() {
+    if !state.has_provider_catalog_reader() {
         // The route renders this arm as the family's `503`; the message is the
         // body's `detail` and has been the same string since before the move.
         return Err(ContractError::Internal(
@@ -51,17 +51,13 @@ pub async fn build_admin_provider_summary_payload<H: ProviderHost + ?Sized>(
         active_global_model_ids_result,
     ) = tokio::join!(
         state.list_provider_catalog_endpoints_by_provider_ids(&provider_ids),
-        state
-            .data()
-            .list_provider_catalog_key_summaries_by_provider_ids(&provider_ids),
+        state.data_list_provider_catalog_key_summaries_by_provider_ids(&provider_ids),
         state.read_provider_quota_snapshot(provider_id),
-        state.data().list_provider_model_stats(&provider_ids),
-        state
-            .data()
-            .list_active_global_model_ids_by_provider_ids(&provider_ids),
+        state.list_provider_model_stats(&provider_ids),
+        state.list_active_global_model_ids_by_provider_ids(&provider_ids),
     );
     let endpoints = endpoints_result?;
-    // `data()` hands back a `DataLayerError`; the crate narrows it the same way
+    // the data-layer forwards hand back a `DataLayerError`; the crate narrows it the same way
     // every extracted family does.
     let keys = keys_result.map_err(data_layer_error)?;
     let quota_snapshot = quota_snapshot_result.ok().flatten();
@@ -103,7 +99,7 @@ pub async fn build_admin_providers_summary_payload<H: ProviderHost + ?Sized>(
     api_format: &str,
     model_id: &str,
 ) -> Option<serde_json::Value> {
-    if !state.data().has_provider_catalog_reader() {
+    if !state.has_provider_catalog_reader() {
         return None;
     }
 
@@ -136,7 +132,6 @@ pub async fn build_admin_providers_summary_payload<H: ProviderHost + ?Sized>(
         Vec::new()
     } else {
         state
-            .data()
             .list_active_global_model_ids_by_provider_ids(&all_provider_ids)
             .await
             .ok()
@@ -218,13 +213,9 @@ pub async fn build_admin_providers_summary_payload<H: ProviderHost + ?Sized>(
     } else {
         let (endpoints_result, keys_result, model_stats_result, active_global_model_refs_result) = tokio::join!(
             state.list_provider_catalog_endpoints_by_provider_ids(&provider_ids),
-            state
-                .data()
-                .list_provider_catalog_key_summaries_by_provider_ids(&provider_ids),
-            state.data().list_provider_model_stats(&provider_ids),
-            state
-                .data()
-                .list_active_global_model_ids_by_provider_ids(&provider_ids),
+            state.data_list_provider_catalog_key_summaries_by_provider_ids(&provider_ids),
+            state.list_provider_model_stats(&provider_ids),
+            state.list_active_global_model_ids_by_provider_ids(&provider_ids),
         );
         (
             endpoints_result.ok()?,

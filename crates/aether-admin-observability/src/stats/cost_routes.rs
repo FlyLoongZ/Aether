@@ -49,7 +49,7 @@ pub async fn maybe_build_local_admin_stats_cost_response<H: ObservabilityHost + 
             "/api/admin/stats/cost/forecast" | "/api/admin/stats/cost/forecast/"
         )
     {
-        if !state.data().has_usage_reader() {
+        if !state.has_usage_reader() {
             return Ok(Some(admin_stats_cost_forecast_empty_response()));
         }
 
@@ -73,7 +73,6 @@ pub async fn maybe_build_local_admin_stats_cost_response<H: ObservabilityHost + 
             return Ok(Some(admin_stats_cost_forecast_empty_response()));
         };
         let buckets = state
-            .data()
             .summarize_usage_time_series(&UsageTimeSeriesQuery {
                 provider_names: None,
                 created_from_unix_secs,
@@ -110,7 +109,7 @@ pub async fn maybe_build_local_admin_stats_cost_response<H: ObservabilityHost + 
             Ok(value) => value,
             Err(detail) => return Ok(Some(admin_stats_bad_request_response(detail))),
         };
-        if !state.data().has_usage_reader() {
+        if !state.has_usage_reader() {
             return Ok(Some(admin_stats_cost_savings_empty_response()));
         }
 
@@ -124,7 +123,6 @@ pub async fn maybe_build_local_admin_stats_cost_response<H: ObservabilityHost + 
             return Ok(Some(admin_stats_cost_savings_empty_response()));
         };
         let summary = state
-            .data()
             .summarize_usage_cost_savings(&UsageCostSavingsSummaryQuery {
                 created_from_unix_secs,
                 created_until_unix_secs,

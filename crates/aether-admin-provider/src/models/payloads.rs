@@ -59,7 +59,7 @@ pub(super) async fn build_admin_provider_models_payload<H: ProviderHost + ?Sized
     limit: usize,
     is_active: Option<bool>,
 ) -> Option<serde_json::Value> {
-    if !state.data().has_provider_catalog_reader() || !state.data().has_global_model_reader() {
+    if !state.has_provider_catalog_reader() || !state.has_global_model_reader() {
         return None;
     }
     let provider = state
@@ -70,8 +70,7 @@ pub(super) async fn build_admin_provider_models_payload<H: ProviderHost + ?Sized
         .next()?;
     let provider_id = provider.id.clone();
     let mut models = state
-        .data()
-        .list_admin_provider_models(&AdminProviderModelListQuery {
+        .data_list_admin_provider_models(&AdminProviderModelListQuery {
             provider_id,
             is_active,
             offset: skip,
@@ -98,7 +97,7 @@ pub(super) async fn build_admin_provider_model_payload<H: ProviderHost + ?Sized>
     provider_id: &str,
     model_id: &str,
 ) -> Option<serde_json::Value> {
-    if !state.data().has_provider_catalog_reader() || !state.data().has_global_model_reader() {
+    if !state.has_provider_catalog_reader() || !state.has_global_model_reader() {
         return None;
     }
     let provider = state
@@ -108,7 +107,6 @@ pub(super) async fn build_admin_provider_model_payload<H: ProviderHost + ?Sized>
         .into_iter()
         .next()?;
     let model = state
-        .data()
         .get_admin_provider_model(provider_id, model_id)
         .await
         .ok()??;
@@ -118,7 +116,7 @@ pub(super) async fn build_admin_provider_model_payload<H: ProviderHost + ?Sized>
 
 /// Whether the provider already has a model called `provider_model_name`.
 ///
-/// A [`ProviderHost`] call rather than a `data()` query plus a re-implemented
+/// A [`ProviderHost`] call rather than a data-layer query plus a re-implemented
 /// predicate: the app's `build_admin_provider_model_create_record` consults the
 /// same check, and two copies would be two answers.
 pub(super) async fn admin_provider_model_name_exists<H: ProviderHost + ?Sized>(

@@ -14,9 +14,9 @@ use aether_catalog_proxy::catalog_proxy::{
     merge_catalog_proxy_url_credential, open_catalog_proxy_secret_v2, parse_catalog_proxy_url,
     scrub_catalog_proxy_sensitive_fields, seal_catalog_proxy_secret_v2,
     stored_catalog_proxy_url_requires_cleanup, warn_catalog_proxy_rewrite_skipped,
-    CatalogProxyCredential, CatalogProxyScope, CatalogProxySource, CATALOG_PROXY_SECRET_V2_PREFIX,
+    CatalogProxyCredential, CatalogProxyScope, CatalogProxySource,
 };
-use aether_crypto::{looks_like_python_fernet_ciphertext, SecretKey};
+use aether_crypto::looks_like_python_fernet_ciphertext;
 use aether_data_contracts::repository::provider_catalog::{
     ProviderCatalogProxyCasUpdate, StoredProviderCatalogEndpoint, StoredProviderCatalogKey,
     StoredProviderCatalogProvider,
@@ -511,34 +511,12 @@ impl AppState {
             }));
         }
 
-        if source == CatalogProxySource::Stored && value.starts_with(CATALOG_PROXY_SECRET_V2_PREFIX)
-        {
-            let plaintext = open_catalog_proxy_secret_v2(self, scope, record_id, field, value)
-                .ok_or_else(|| catalog_proxy_storage_error(scope))?;
-            // A v2 wrapper carries no cryptographic meaning — the record type is
-            // already bound by the purpose — so it always drains on first read,
-            // not only when the previous root key sealed it.
-            let protected = seal_catalog_proxy_secret_v2(self, scope, record_id, field, &plaintext)
-                .ok_or_else(|| catalog_proxy_encryption_error(scope))?;
-            return Ok(Some(CatalogProxyCredential {
-                plaintext,
-                protected,
-                migration_required: true,
-            }));
-        }
         if source == CatalogProxySource::Stored && catalog_proxy_secret_is_v2(value) {
             let plaintext = open_catalog_proxy_secret_v2(self, scope, record_id, field, value)
                 .ok_or_else(|| catalog_proxy_storage_error(scope))?;
             // Bound purpose, current format: nothing to rewrite unless the
             // previous root key sealed it.
-            let sealed = if SecretKey::matches_envelope(value) {
-                value
-            } else {
-                value
-                    .strip_prefix(CATALOG_PROXY_SECRET_V2_PREFIX)
-                    .unwrap_or(value)
-            };
-            if runtime_secret_uses_previous_key(self.encryption_key(), sealed) {
+            if runtime_secret_uses_previous_key(self.encryption_key(), value) {
                 let protected =
                     seal_catalog_proxy_secret_v2(self, scope, record_id, field, &plaintext)
                         .ok_or_else(|| catalog_proxy_encryption_error(scope))?;
@@ -608,7 +586,7 @@ pub(crate) fn seal_endpoint_proxy_password_for_tests(
 ) -> Option<String> {
     let purpose = catalog_proxy_bound_purpose(CatalogProxyScope::Endpoint, record_id, "password");
     aether_system_config::seal_runtime_secret_payload_with_encryption_key(
-        Some(crate::tests::DEV_FERNET_KEY),
+        Some(crate::tests::DEV_ENCRYPTION_KEY),
         &purpose,
         plaintext,
     )
@@ -625,14 +603,6 @@ mod tests {
     };
     use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
     use serde_json::{json, Value};
-
-    #[cfg(test)]
-    fn encrypt_catalog_secret_with_fallbacks(state: &AppState, plaintext: &str) -> Option<String> {
-        aether_system_config::encrypt_catalog_secret_with_configured_key_fallbacks(
-            state.encryption_key(),
-            plaintext,
-        )
-    }
 
     use super::{
         catalog_proxy_secret_is_v2, open_catalog_proxy_secret_v2, seal_catalog_proxy_secret_v2,
@@ -811,14 +781,14 @@ mod tests {
     #[tokio::test]
     async fn legacy_unbound_proxy_ciphertext_is_migrated_to_record_bound_v2_with_cas() {
         let encryptor = encryption_state();
-        let legacy_password = format!(
-            "aether-runtime-secret-v1:{}",
-            encrypt_catalog_secret_with_fallbacks(
-                &encryptor,
-                &format!("{PROVIDER_PROXY_PASSWORD_PURPOSE}\0legacy-unbound-password"),
-            )
-            .expect("legacy password should seal")
-        );
+        // The remaining legacy shape is an envelope sealed with the old,
+        // provider-only purpose instead of the record-bound one.
+        let legacy_password = aether_system_config::seal_runtime_secret_payload(
+            &encryptor,
+            PROVIDER_PROXY_PASSWORD_PURPOSE,
+            "legacy-unbound-password",
+        )
+        .expect("legacy password should seal");
         let provider = sample_provider(
             "provider-legacy-envelope",
             Some(json!({

@@ -626,8 +626,7 @@ pub async fn maybe_build_local_admin_core_system_response<H: SystemHost>(
         && is_admin_system_configs_root(request_path)
     {
         let entries = state
-            .data()
-            .list_system_config_entries()
+            .data_list_system_config_entries()
             .await
             .map_err(crate::host::data_layer_error)?;
         return Ok(Some(

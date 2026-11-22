@@ -68,7 +68,7 @@ pub(crate) async fn maybe_build_local_admin_provider_ops_providers_response<
     }
 
     let route_kind = decision.route_kind.as_deref().unwrap_or_default();
-    if !state.data().has_provider_catalog_reader() && route_kind != "disconnect_provider" {
+    if !state.has_provider_catalog_reader() && route_kind != "disconnect_provider" {
         return Ok(None);
     }
 

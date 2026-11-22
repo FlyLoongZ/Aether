@@ -1,6 +1,5 @@
 use std::sync::Arc;
 
-use aether_crypto::encrypt_python_fernet_plaintext;
 use aether_data_contracts::repository::auth::StoredAuthApiKeySnapshot;
 use aether_data_contracts::repository::billing::StoredBillingModelContext;
 use aether_data_contracts::repository::candidate_selection::{

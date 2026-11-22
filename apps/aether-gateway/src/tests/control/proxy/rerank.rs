@@ -14,7 +14,7 @@ use super::super::{
     InMemoryProviderCatalogReadRepository, Json, Router,
 };
 use crate::constants::CONTROL_ENDPOINT_SIGNATURE_HEADER;
-use crate::tests::DEV_FERNET_KEY;
+use crate::tests::DEV_ENCRYPTION_KEY;
 
 fn run_rerank_proxy_test<F, Fut>(test_name: &'static str, make_future: F)
 where
@@ -66,7 +66,7 @@ fn rerank_success_state(execution_runtime_url: String) -> AppState {
             candidate_repository,
         )
         .with_auth_api_key_reader(auth_repository)
-        .with_encryption_key_for_tests(DEV_FERNET_KEY);
+        .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY);
 
     build_state_with_execution_runtime_override(execution_runtime_url)
         .with_data_state_for_tests(data_state)

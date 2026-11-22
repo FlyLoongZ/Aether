@@ -99,7 +99,7 @@ pub(super) async fn response<H: BillingHost>(
     {
         return Ok(None);
     }
-    if !state.data().has_provider_catalog_reader() {
+    if !state.has_provider_catalog_reader() {
         return Ok(Some(build_admin_billing_data_unavailable_response()));
     }
     let mut providers = state.list_provider_catalog_providers(false).await?;

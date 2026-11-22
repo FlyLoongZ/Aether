@@ -1,7 +1,7 @@
 //! What the user-management handler family needs from the process it runs in.
 //!
-//! The rule: anything reachable through [`AdminHostCore::data`] or `runtime` does not go here,
-//! so the one-line forwards are `state.data().<same name>(..)`. What remains: reads `AppState`
+//! The rule: anything reachable through [`AdminHostCore`] or `runtime` does not go here, so
+//! the one-line forwards are the host methods `AdminHostCore` already names. What remains: reads `AppState`
 //! answers from its in-memory stores under `cfg(test)`; host-local caches and the 30-second
 //! read-through; multi-step orchestration such as `effective_default_user_group_id`; the key
 //! ring, and a migration that also compare-and-swaps the row; and the wallet mutations with
@@ -61,8 +61,8 @@ pub type AdminCreditPaymentOrderOutcome =
 
 /// What a user-management handler may ask of the process it runs in.
 ///
-/// [`AdminHostCore`] is a supertrait, so `H: UsersHost` also gives the family
-/// `state.data()` and the four wallet-batch operations. Errors are [`ContractError`].
+/// [`AdminHostCore`] is a supertrait, so `H: UsersHost` also gives the family the
+/// data-layer forwards and the four wallet-batch operations. Errors are [`ContractError`].
 pub trait UsersHost: AdminHostCore + aether_contracts::SystemConfigJsonReader {
     // ---------------------------------------------------------------------
     // 1. Reads and writes the host answers with `cfg(test)` behaviour
@@ -70,7 +70,7 @@ pub trait UsersHost: AdminHostCore + aether_contracts::SystemConfigJsonReader {
 
     /// Whether user rows are writable in this process.
     ///
-    /// Not `data().has_user_reader()`: in test builds a seeded `AppState` answers `true`
+    /// Not `has_user_reader()`: in test builds a seeded `AppState` answers `true`
     /// before any data backend exists, and the writers all gate on this.
     fn has_auth_user_write_capability(&self) -> bool;
 
@@ -88,7 +88,7 @@ pub trait UsersHost: AdminHostCore + aether_contracts::SystemConfigJsonReader {
     ) -> impl Future<Output = Result<Option<StoredUserAuthRecord>, ContractError>> + Send + 'a;
 
     /// Summaries for a set of ids, filled from the user reader first and the auth store
-    /// second. Not two `data()` calls: a test build's users live in the auth store, and a
+    /// second. Not two data-layer reads: a test build's users live in the auth store, and a
     /// production user may exist in only one of the two.
     fn resolve_auth_user_summaries_by_ids<'a>(
         &'a self,
@@ -174,13 +174,13 @@ pub trait UsersHost: AdminHostCore + aether_contracts::SystemConfigJsonReader {
 
     /// Drop every auth-derived cache after a mutation. Clears `auth_context_cache`,
     /// `auth_snapshot_cache` and the data layer's API-key read cache together. The writes
-    /// whose app wrapper used to do it are plain `data()` calls, which is why this is a trait
+    /// whose app wrapper used to do it are plain data-layer forwards, which is why this is a trait
     /// method and they are not.
     fn invalidate_auth_context_cache(&self);
 
     /// A user's groups, through the host's 30-second read-through cache.
     ///
-    /// `data().list_user_groups_for_user(..)` returns the same rows; dropping this would
+    /// A plain data-layer read returns the same rows; dropping this would
     /// quietly add a query to every admin user read.
     fn list_user_groups_for_user<'a>(
         &'a self,

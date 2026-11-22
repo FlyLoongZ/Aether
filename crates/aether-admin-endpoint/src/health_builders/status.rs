@@ -38,7 +38,7 @@ pub async fn build_admin_endpoint_health_status_payload<H: EndpointHost + ?Sized
     state: &AdminAppState<'_, H>,
     lookback_hours: u64,
 ) -> Option<serde_json::Value> {
-    if !state.data().has_provider_catalog_reader() || !state.data().has_request_candidate_reader() {
+    if !state.has_provider_catalog_reader() || !state.has_request_candidate_reader() {
         return None;
     }
 
@@ -102,8 +102,7 @@ pub async fn build_admin_endpoint_health_status_payload<H: EndpointHost + ?Sized
     let mut health_scores_by_format = BTreeMap::<String, Vec<f64>>::new();
     if !provider_ids.is_empty() {
         let keys = state
-            .data()
-            .list_provider_catalog_key_summaries_by_provider_ids(&provider_ids)
+            .data_list_provider_catalog_key_summaries_by_provider_ids(&provider_ids)
             .await
             .ok()
             .unwrap_or_default();
@@ -144,7 +143,6 @@ pub async fn build_admin_endpoint_health_status_payload<H: EndpointHost + ?Sized
     }
 
     let timeline_rows = state
-        .data()
         .aggregate_finalized_request_candidate_timeline_by_endpoint_ids_since(
             &all_endpoint_ids,
             since_unix_secs,
@@ -275,7 +273,7 @@ pub async fn build_admin_endpoint_health_status_payload<H: EndpointHost + ?Sized
 pub async fn build_admin_health_summary_payload<H: EndpointHost + ?Sized>(
     state: &AdminAppState<'_, H>,
 ) -> Option<serde_json::Value> {
-    if !state.data().has_provider_catalog_reader() {
+    if !state.has_provider_catalog_reader() {
         return None;
     }
 
@@ -305,8 +303,7 @@ pub async fn build_admin_health_summary_payload<H: EndpointHost + ?Sized>(
         Vec::new()
     } else {
         state
-            .data()
-            .list_provider_catalog_key_summaries_by_provider_ids(&provider_ids)
+            .data_list_provider_catalog_key_summaries_by_provider_ids(&provider_ids)
             .await
             .ok()
             .unwrap_or_default()

@@ -146,7 +146,6 @@ async fn load_admin_user_entitlements_payload<H: UsersHost + ?Sized>(
     include_inactive: bool,
 ) -> Result<Option<serde_json::Value>, ContractError> {
     let entitlements = match state
-        .data()
         .list_user_plan_entitlements_with_history(user_id, include_inactive)
         .await
         .map_err(data_layer_error)?
@@ -155,7 +154,6 @@ async fn load_admin_user_entitlements_payload<H: UsersHost + ?Sized>(
         None => return Ok(None),
     };
     let plans = state
-        .data()
         .list_billing_plans(true)
         .await
         .map_err(data_layer_error)?
@@ -223,7 +221,6 @@ pub(crate) async fn build_admin_revoke_user_billing_entitlement_response<H: User
     // `LocalMutationOutcome` — a variant-for-variant rename — and drop the auth
     // caches the app wrapper used to clear on success.
     let revoked = match state
-        .data()
         .revoke_user_plan_entitlement(&user_id, &entitlement_id)
         .await
         .map_err(data_layer_error)?
@@ -303,7 +300,6 @@ pub(crate) async fn build_admin_grant_user_billing_plan_response<H: UsersHost + 
         Err(detail) => return Ok(build_admin_users_bad_request_response(detail)),
     };
     let Some(plan) = state
-        .data()
         .find_billing_plan(plan_id)
         .await
         .map_err(data_layer_error)?
@@ -330,7 +326,6 @@ pub(crate) async fn build_admin_grant_user_billing_plan_response<H: UsersHost + 
         "granted_at": rfc3339_utc(now),
     });
     let outcome = match state
-        .data()
         .create_plan_purchase_order(
             aether_data_contracts::repository::wallet::CreatePlanPurchaseOrderInput {
                 preferred_wallet_id: None,

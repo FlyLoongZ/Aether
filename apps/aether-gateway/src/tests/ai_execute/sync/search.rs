@@ -3,7 +3,6 @@ use super::{
     to_bytes, Arc, Json, Mutex, Request, Router, StatusCode, EXECUTION_PATH_EXECUTION_RUNTIME_SYNC,
     EXECUTION_PATH_HEADER, TRACE_ID_HEADER,
 };
-use aether_crypto::encrypt_python_fernet_plaintext;
 use aether_data_contracts::repository::auth::StoredAuthApiKeySnapshot;
 use aether_data_contracts::repository::candidate_selection::{
     StoredMinimalCandidateSelectionRow, StoredProviderModelMapping,
@@ -31,8 +30,8 @@ where
     );
 }
 
-use crate::tests::hash_api_key;
-use crate::tests::DEV_FERNET_KEY;
+use crate::tests::DEV_ENCRYPTION_KEY;
+use crate::tests::{hash_api_key, seal_catalog_api_key, seal_catalog_auth_config};
 
 fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
     chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
@@ -150,11 +149,11 @@ fn endpoint(api_format: &str) -> StoredProviderCatalogEndpoint {
 }
 
 fn key() -> StoredProviderCatalogKey {
-    let auth_config = encrypt_python_fernet_plaintext(
-        DEV_FERNET_KEY,
+    let auth_config = seal_catalog_auth_config(
+        "provider-codex-search-1",
+        "key-codex-search-1",
         r#"{"provider_type":"codex","account_id":"account-search-1","is_fedramp":true}"#,
-    )
-    .expect("auth config should encrypt");
+    );
     StoredProviderCatalogKey::new(
         "key-codex-search-1".to_string(),
         "provider-codex-search-1".to_string(),
@@ -166,8 +165,11 @@ fn key() -> StoredProviderCatalogKey {
     .expect("key should build")
     .with_transport_fields(
         Some(json!(["openai:responses"])),
-        encrypt_python_fernet_plaintext(DEV_FERNET_KEY, "codex-search-access-token")
-            .expect("access token should encrypt"),
+        seal_catalog_api_key(
+            "provider-codex-search-1",
+            "key-codex-search-1",
+            "codex-search-access-token",
+        ),
         Some(auth_config),
         None,
         Some(json!({"openai:search": 1})),
@@ -346,7 +348,7 @@ async fn gateway_executes_codex_search_with_responses_permission_and_search_cont
             candidate_repository,
             catalog_repository,
             Arc::clone(&request_candidates),
-            DEV_FERNET_KEY,
+            DEV_ENCRYPTION_KEY,
         )
         .with_system_config_values_for_tests([(
             crate::system_features::ENABLE_MODEL_DIRECTIVES_CONFIG_KEY.to_string(),
@@ -624,7 +626,7 @@ fn gateway_executes_codex_memories_with_responses_permission_and_native_json() {
                 vec![key()],
             ));
             let request_candidates = Arc::new(InMemoryRequestCandidateRepository::default());
-            let data = aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(auth,candidates,catalog,Arc::clone(&request_candidates),DEV_FERNET_KEY)
+            let data = aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(auth,candidates,catalog,Arc::clone(&request_candidates),DEV_ENCRYPTION_KEY)
             .with_system_config_values_for_tests([(crate::system_features::ENABLE_MODEL_DIRECTIVES_CONFIG_KEY.to_string(),json!(true))]);
             let (runtime_url, runtime_handle) = start_server(runtime).await;
             let state = build_state_with_execution_runtime_override(runtime_url)

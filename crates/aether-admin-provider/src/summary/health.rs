@@ -36,7 +36,7 @@ pub async fn build_admin_provider_health_monitor_payload<H: ProviderHost + ?Size
     lookback_hours: u64,
     per_endpoint_limit: usize,
 ) -> Option<serde_json::Value> {
-    if !state.data().has_provider_catalog_reader() || !state.data().has_request_candidate_reader() {
+    if !state.has_provider_catalog_reader() || !state.has_request_candidate_reader() {
         return None;
     }
 
@@ -80,7 +80,6 @@ pub async fn build_admin_provider_health_monitor_payload<H: ProviderHost + ?Size
         .saturating_mul(endpoint_ids.len())
         .max(per_endpoint_limit);
     let attempts = state
-        .data()
         .list_finalized_request_candidates_by_endpoint_ids_since(
             &endpoint_ids,
             since_unix_secs,

@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-use aether_crypto::{encrypt_python_fernet_plaintext, DEVELOPMENT_ENCRYPTION_KEY};
+use aether_crypto::DEVELOPMENT_ENCRYPTION_KEY;
 use aether_data::{DataBackends, DataLayerConfig, PostgresPoolConfig};
 use aether_data_contracts::repository::auth::{
     CreateStandaloneApiKeyRecord, CreateUserApiKeyRecord,
@@ -72,6 +72,19 @@ const OUTPUT_TOKENS: u64 = 2;
 /// lost row fails the test instead of hanging the job.
 const SETTLE_TIMEOUT: Duration = Duration::from_secs(30);
 const RECEIVE_TIMEOUT: Duration = Duration::from_secs(15);
+
+/// The root key the harness configures on the gateway and seals its fixtures with.
+struct FixtureKeyRing;
+
+impl aether_system_config::SecretKeyRing for FixtureKeyRing {
+    fn encryption_key(&self) -> Option<&str> {
+        Some(DEVELOPMENT_ENCRYPTION_KEY)
+    }
+
+    fn previous_encryption_key(&self) -> Option<&str> {
+        None
+    }
+}
 
 // ---------------------------------------------------------------------------
 // Tests
@@ -1580,11 +1593,29 @@ fn catalog_key(
     secret: &str,
     fixture: ProviderFixture,
 ) -> Result<StoredProviderCatalogKey, BoxError> {
+    // Sealing goes through the same record binding the gateway's reader
+    // authenticates, so the seeded credential is a real one, not an opaque
+    // placeholder the gateway would have to reject.
+    fn seal_catalog_credential(
+        key_id: &str,
+        field: aether_system_config::ProviderCatalogCredentialField,
+        plaintext: &str,
+    ) -> Result<String, BoxError> {
+        Ok(aether_system_config::seal_provider_catalog_credential(
+            &FixtureKeyRing,
+            PROVIDER_ID,
+            key_id,
+            field,
+            plaintext,
+        )?)
+    }
+
     let oauth = fixture.has_alternate_key();
     let auth_type = if oauth { "oauth" } else { "api_key" };
     let auth_config = if oauth {
-        Some(encrypt_python_fernet_plaintext(
-            DEVELOPMENT_ENCRYPTION_KEY,
+        Some(seal_catalog_credential(
+            key_id,
+            aether_system_config::ProviderCatalogCredentialField::AuthConfig,
             &json!({
                 "access_token": secret,
                 "refresh_token": format!("{secret}-refresh"),
@@ -1606,7 +1637,11 @@ fn catalog_key(
     )?
     .with_transport_fields(
         Some(json!(["openai:responses"])),
-        encrypt_python_fernet_plaintext(DEVELOPMENT_ENCRYPTION_KEY, secret)?,
+        seal_catalog_credential(
+            key_id,
+            aether_system_config::ProviderCatalogCredentialField::ApiKey,
+            secret,
+        )?,
         auth_config,
         None,
         Some(json!({"openai:responses": 1})),

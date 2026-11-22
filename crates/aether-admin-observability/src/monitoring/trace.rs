@@ -88,13 +88,11 @@ async fn resolve_admin_monitoring_trace<H: ObservabilityHost + ?Sized>(
     attempted_only: bool,
 ) -> Result<Option<ResolvedAdminMonitoringTrace>, ContractError> {
     if let Some(trace) = state
-        .data()
         .read_decision_trace(request_id, attempted_only)
         .await
         .map_err(crate::data_layer_error)?
     {
         let usage = state
-            .data()
             .read_request_usage_audit_shallow(request_id)
             .await
             .map_err(crate::data_layer_error)?;
@@ -103,7 +101,6 @@ async fn resolve_admin_monitoring_trace<H: ObservabilityHost + ?Sized>(
 
     let mut usage_candidates = Vec::new();
     if let Some(usage) = state
-        .data()
         .read_request_usage_audit_shallow(request_id)
         .await
         .map_err(crate::data_layer_error)?
@@ -111,7 +108,6 @@ async fn resolve_admin_monitoring_trace<H: ObservabilityHost + ?Sized>(
         usage_candidates.push(usage);
     }
     if let Some(usage) = state
-        .data()
         .find_request_usage_by_id(request_id)
         .await
         .map_err(crate::data_layer_error)?
@@ -128,7 +124,6 @@ async fn resolve_admin_monitoring_trace<H: ObservabilityHost + ?Sized>(
                 continue;
             }
             if let Some(trace) = state
-                .data()
                 .read_decision_trace(&trace_request_id, attempted_only)
                 .await
                 .map_err(crate::data_layer_error)?
@@ -513,7 +508,6 @@ pub async fn build_admin_monitoring_trace_provider_stats_response<H: Observabili
     };
 
     let candidates = state
-        .data()
         .list_request_candidates_by_provider_id(&provider_id, limit)
         .await
         .map_err(crate::data_layer_error)?;

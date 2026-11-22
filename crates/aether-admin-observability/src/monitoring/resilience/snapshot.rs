@@ -62,8 +62,7 @@ pub async fn build_admin_monitoring_provider_name_by_id_and_keys<H: Observabilit
         Vec::new()
     } else {
         state
-            .data()
-            .list_provider_catalog_key_summaries_by_provider_ids(&provider_ids)
+            .data_list_provider_catalog_key_summaries_by_provider_ids(&provider_ids)
             .await
             .map_err(crate::data_layer_error)?
     };
@@ -161,7 +160,6 @@ pub async fn build_admin_monitoring_resilience_snapshot<H: ObservabilityHost + ?
     let error_window_start = recent_error_from.timestamp().max(0) as u64;
     let error_window_end = (now.timestamp().max(0) as u64).saturating_add(1);
     let total_errors = state
-        .data()
         .count_monitoring_usage_errors(&UsageMonitoringErrorCountQuery {
             created_from_unix_secs: error_window_start,
             created_until_unix_secs: error_window_end,
@@ -170,7 +168,6 @@ pub async fn build_admin_monitoring_resilience_snapshot<H: ObservabilityHost + ?
         .map_err(crate::data_layer_error)? as usize;
 
     let mut recent_usage_errors = state
-        .data()
         .list_monitoring_usage_errors(&UsageMonitoringErrorListQuery {
             created_from_unix_secs: error_window_start,
             created_until_unix_secs: error_window_end,

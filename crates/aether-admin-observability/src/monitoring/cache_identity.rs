@@ -18,8 +18,7 @@ pub async fn admin_monitoring_list_export_api_key_records_by_ids<H: Observabilit
     }
 
     Ok(state
-        .data()
-        .list_auth_api_key_export_records_by_ids(api_key_ids)
+        .data_list_auth_api_key_export_records_by_ids(api_key_ids)
         .await
         .map_err(crate::data_layer_error)?
         .into_iter()
@@ -39,8 +38,7 @@ async fn admin_monitoring_list_user_summaries_by_ids<H: ObservabilityHost + ?Siz
     }
 
     Ok(state
-        .data()
-        .list_users_by_ids(user_ids)
+        .data_list_users_by_ids(user_ids)
         .await
         .map_err(crate::data_layer_error)?
         .into_iter()
@@ -92,8 +90,7 @@ pub async fn admin_monitoring_find_user_summary_by_id<H: ObservabilityHost + ?Si
 
     let user_ids = [user_id.to_string()];
     Ok(state
-        .data()
-        .list_users_by_ids(&user_ids)
+        .data_list_users_by_ids(&user_ids)
         .await
         .map_err(crate::data_layer_error)?
         .into_iter()

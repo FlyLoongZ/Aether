@@ -95,7 +95,6 @@ pub(super) async fn refund_referral_preview<H: BillingHost>(
             refund.amount_usd
         };
         state
-            .data()
             .referral_refund_preview(order_id, amount)
             .await
             .map_err(data_layer_error)?
@@ -241,7 +240,6 @@ pub(super) async fn reversal_summary<H: BillingHost>(
             });
         }
         let summary = state
-            .data()
             .referral_order_reversal_summary(order_id)
             .await
             .map_err(data_layer_error)?;

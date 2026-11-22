@@ -261,7 +261,6 @@ async fn build_admin_payment_credit_order_response<H: BillingHost>(
         crate::AdminWalletMutationOutcome::Applied((order, credited)) => {
             // 支付事务已持久化奖励义务，重复人工确认也恢复原快照的奖励。
             if let Err(err) = state
-                .data()
                 .settle_paid_order_referral_rewards(&order.id)
                 .await
                 .map_err(data_layer_error)

@@ -40,7 +40,7 @@ pub(super) async fn maybe_handle<H: ProviderHost + ?Sized>(
         return Ok(None);
     }
 
-    if !state.data().has_provider_catalog_reader() {
+    if !state.has_provider_catalog_reader() {
         return Ok(Some(build_admin_endpoints_data_unavailable_response()));
     }
 

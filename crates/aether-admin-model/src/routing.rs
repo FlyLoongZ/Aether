@@ -42,16 +42,14 @@ pub(crate) async fn build_admin_global_model_routing_payload<H>(
 where
     H: ModelHost,
 {
-    if !state.data().has_global_model_reader() || !state.data().has_provider_catalog_reader() {
+    if !state.has_global_model_reader() || !state.has_provider_catalog_reader() {
         return None;
     }
     let global_model = state
-        .data()
         .get_admin_global_model_by_id(global_model_id)
         .await
         .ok()??;
     let provider_models = state
-        .data()
         .list_admin_provider_models_by_global_model_id(global_model_id)
         .await
         .ok()?;
@@ -441,7 +439,7 @@ where
     H: ModelHost,
 {
     let global_model =
-        resolve_admin_global_model_by_id_or_err(state.data(), global_model_id).await?;
+        resolve_admin_global_model_by_id_or_err(state.app(), global_model_id).await?;
     let providers = state
         .read_provider_catalog_providers_by_ids(&provider_ids)
         .await
@@ -465,8 +463,7 @@ where
             continue;
         }
         let exists = state
-            .data()
-            .list_admin_provider_models(&AdminProviderModelListQuery {
+            .data_list_admin_provider_models(&AdminProviderModelListQuery {
                 provider_id: provider_id.clone(),
                 is_active: None,
                 offset: 0,

@@ -503,7 +503,6 @@ pub async fn build_admin_system_stats_payload<H: SystemHost>(
         .filter(|provider| provider.is_active)
         .count() as u64;
     let stats = state
-        .data()
         .read_admin_system_stats()
         .await
         .map_err(crate::host::data_layer_error)?;

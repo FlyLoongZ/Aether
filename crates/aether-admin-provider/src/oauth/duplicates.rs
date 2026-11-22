@@ -244,7 +244,7 @@ pub async fn acquire_codex_oauth_account_locks<H: ProviderOAuthHost>(
 
     // The lock is distributed, while the catalog cache is process-local. A
     // fresh read inside the lease is required to observe the previous holder.
-    state.data().clear_provider_catalog_cache();
+    state.clear_provider_catalog_cache();
     Ok(leases)
 }
 
@@ -396,7 +396,7 @@ pub async fn acquire_claude_oauth_account_lock<H: ProviderOAuthHost>(
         }
     };
 
-    state.data().clear_provider_catalog_cache();
+    state.clear_provider_catalog_cache();
     Ok(vec![lease])
 }
 
@@ -617,7 +617,7 @@ pub async fn find_duplicate_provider_oauth_key<H: ProviderHost + ?Sized>(
 
     // Duplicate checks are write admission checks. Never let a process-local
     // read-through cache hide a row committed by the previous lock holder.
-    state.data().clear_provider_catalog_cache();
+    state.clear_provider_catalog_cache();
     let existing_keys = state
         .list_provider_catalog_keys_by_provider_ids(&[provider_id.to_string()])
         .await

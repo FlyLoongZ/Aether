@@ -23,7 +23,7 @@ pub(crate) async fn build_admin_provider_endpoints_payload<H: ProviderHost + ?Si
     skip: usize,
     limit: usize,
 ) -> Option<serde_json::Value> {
-    if !state.data().has_provider_catalog_reader() {
+    if !state.has_provider_catalog_reader() {
         return None;
     }
 
@@ -90,7 +90,7 @@ pub(crate) async fn build_admin_endpoint_payload<H: ProviderHost + ?Sized>(
     state: &AdminAppState<'_, H>,
     endpoint_id: &str,
 ) -> Option<serde_json::Value> {
-    if !state.data().has_provider_catalog_reader() {
+    if !state.has_provider_catalog_reader() {
         return None;
     }
 

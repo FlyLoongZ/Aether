@@ -2,7 +2,7 @@
 //!
 //! `H` is a generic on purpose: the only implementor is the gateway's
 //! `AppState`, in an impl that lives in the app. Anything reachable through
-//! `AdminHostCore::data`, `AdminHostCore::runtime` or `UsersHost` stays off this
+//! [`AdminDataAccess`], `AdminHostCore::runtime` or `UsersHost` stays off this
 //! trait, and handlers take `&H` rather than `AdminAppState<'_, H>`, whose `Deref`
 //! would buy nothing here.
 //!
@@ -14,6 +14,7 @@
 use std::future::Future;
 use std::time::Duration;
 
+use aether_admin_api::AdminDataAccess;
 use aether_admin_users::UsersHost;
 use aether_contracts::ContractError;
 use aether_data_contracts::repository::users::{StoredUserAuthRecord, StoredUserSessionRecord};
@@ -26,11 +27,19 @@ use chrono::{DateTime, Utc};
 use crate::auth_ldap::AuthLdapAuthenticatedUser;
 
 /// What a public auth handler may ask of the process it runs in.
-/// [`UsersHost`] is a supertrait, so `H: PublicAuthHost` also yields `data()`,
-/// `runtime()`, the user and session vocabulary and the system-config reads. Errors
-/// are [`ContractError`], converted once at the app's impl.
+/// [`UsersHost`] is a supertrait, so `H: PublicAuthHost` also yields `runtime()`, the user
+/// and session vocabulary and the system-config reads; [`AdminDataAccess`] adds the
+/// `state.data()` lane the public routes are written in. Both are deliberately outside
+/// [`AdminHostCore`](aether_admin_api::AdminHostCore), which names the admin routes'
+/// data-layer operations one method at a time. Errors are [`ContractError`], converted
+/// once at the app's impl.
 pub trait PublicAuthHost:
-    UsersHost + SystemConfigSource + SecretKeyRing + SecretOpener + LdapBindPasswordStore
+    UsersHost
+    + AdminDataAccess
+    + SystemConfigSource
+    + SecretKeyRing
+    + SecretOpener
+    + LdapBindPasswordStore
 {
     // ---------------------------------------------------------------------
     // 1. Sessions and users with `cfg(test)` behaviour

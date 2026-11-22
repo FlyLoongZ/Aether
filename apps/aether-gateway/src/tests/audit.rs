@@ -25,7 +25,7 @@ use super::{
 };
 
 use crate::tests::hash_api_key;
-use crate::tests::DEV_FERNET_KEY;
+use crate::tests::DEV_ENCRYPTION_KEY;
 
 /// These fixtures spell request-candidate start/created instants in epoch seconds.
 fn ts(secs: i64) -> DateTime<Utc> {
@@ -120,7 +120,7 @@ async fn gateway_exposes_request_id_header_for_local_execution_response_impl() {
                 provider_catalog,
                 Arc::clone(&request_candidates),
                 Arc::clone(&usage_repository),
-                DEV_FERNET_KEY,
+                DEV_ENCRYPTION_KEY,
             ),
         )
         .with_usage_runtime_for_tests(UsageRuntimeConfig {

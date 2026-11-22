@@ -8,7 +8,7 @@ description = "Public billing surfaces: plan purchase checkout and the client-co
 publish = false
 
 [dependencies]
-# `AdminHostCore`: the `data()` lane the five plan reads/writes go through, named
+# `AdminDataAccess`: the `data()` lane the five plan reads/writes go through, named
 # in `host`'s rule. The family only calls inherent methods on what `data()`
 # returns, but the manifest keeps the crate that owns the trait explicit.
 aether-admin-api.workspace = true
@@ -27,7 +27,7 @@ aether-data-contracts.workspace = true
 # `PublicRequestContext` and `GatewayLocalAuthRejection`: the request context and
 # the auth refusal `ccswitch` maps to a status.
 aether-gateway-control.workspace = true
-# `AdminHostCore::data()`'s receiver type; the family only calls its inherent
+# `AdminDataAccess::data()`'s receiver type; the family only calls its inherent
 # methods, but the manifest keeps the crate that owns them explicit.
 aether-gateway-data.workspace = true
 # `PaymentDirectHost` (the gateway config and payment-order reads) and the direct

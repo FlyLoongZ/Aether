@@ -4,7 +4,7 @@
 //! at it, then the row itself, and records progress after every stage. Stage names are the
 //! console's vocabulary, carried verbatim.
 //!
-//! Three steps are host capabilities, not `data()` calls: catalogue writes seal and open
+//! Three steps are host capabilities, not data-layer forwards: catalogue writes seal and open
 //! envelopes and drop routing caches; cleanup also drops the per-key pool-score members; the
 //! task write goes to the process's task map, which speaks
 //! [`ProviderDeleteTaskState`] — the background runtime's own type, so a stage written here
@@ -62,8 +62,7 @@ pub async fn run_admin_provider_delete_task<H: ProviderHost + ?Sized>(
         .list_provider_catalog_endpoints_by_provider_ids(std::slice::from_ref(&provider.id))
         .await?;
     let models = state
-        .data()
-        .list_admin_provider_models(&AdminProviderModelListQuery {
+        .data_list_admin_provider_models(&AdminProviderModelListQuery {
             provider_id: provider.id.clone(),
             offset: 0,
             limit: 10_000,
@@ -210,7 +209,7 @@ pub async fn build_admin_provider_mapping_preview_payload<H: ProviderHost + ?Siz
     state: &AdminAppState<'_, H>,
     provider_id: &str,
 ) -> Option<serde_json::Value> {
-    if !state.data().has_provider_catalog_reader() || !state.data().has_global_model_reader() {
+    if !state.has_provider_catalog_reader() || !state.has_global_model_reader() {
         return None;
     }
 
@@ -236,8 +235,7 @@ pub async fn build_admin_provider_mapping_preview_payload<H: ProviderHost + ?Siz
     }
 
     let admin_models = state
-        .data()
-        .list_admin_global_models(&AdminGlobalModelListQuery {
+        .data_list_admin_global_models(&AdminGlobalModelListQuery {
             offset: 0,
             limit: ADMIN_PROVIDER_MAPPING_PREVIEW_FETCH_LIMIT,
             is_active: None,
@@ -267,7 +265,6 @@ pub async fn build_admin_provider_mapping_preview_payload<H: ProviderHost + ?Siz
         .collect::<Vec<_>>();
     if models_with_mappings.is_empty() {
         let public_models = state
-            .data()
             .list_public_global_models(&PublicGlobalModelQuery {
                 offset: 0,
                 limit: ADMIN_PROVIDER_MAPPING_PREVIEW_FETCH_LIMIT,

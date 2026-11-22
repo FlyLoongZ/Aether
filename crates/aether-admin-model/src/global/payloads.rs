@@ -1,16 +1,16 @@
 //! The global-model list page and detail page.
 //!
-//! Both functions take [`GatewayDataState`] rather than the host: everything they
-//! need is a read model, and `None` keeps meaning "this process has no global-model
-//! data layer" so the route can render its `503` instead of an empty list.
+//! Both functions take the host rather than a data handle: everything they need is a
+//! read model, and `None` keeps meaning "this process has no global-model data layer"
+//! so the route can render its `503` instead of an empty list.
 
 use super::helpers::{admin_global_models_now, build_admin_global_model_price_range};
 use crate::payloads::timestamp_or_now;
+use aether_admin_api::AdminHostCore;
 use aether_contracts::handler_values::json_string_list;
 use aether_data_contracts::repository::global_models::{
     AdminGlobalModelListQuery, StoredAdminGlobalModel,
 };
-use aether_gateway_data::GatewayDataState;
 use serde_json::json;
 
 /// One row, as the console renders it.
@@ -36,18 +36,18 @@ pub(crate) fn build_admin_global_model_response(
 }
 
 /// One page of global models, sorted by name (then id) for a stable console.
-pub(crate) async fn build_admin_global_models_payload(
-    data: &GatewayDataState,
+pub(crate) async fn build_admin_global_models_payload<H: AdminHostCore + ?Sized>(
+    host: &H,
     skip: usize,
     limit: usize,
     is_active: Option<bool>,
     search: Option<String>,
 ) -> Option<serde_json::Value> {
-    if !data.has_global_model_reader() {
+    if !host.has_global_model_reader() {
         return None;
     }
-    let page = data
-        .list_admin_global_models(&AdminGlobalModelListQuery {
+    let page = host
+        .data_list_admin_global_models(&AdminGlobalModelListQuery {
             offset: skip,
             limit,
             is_active,
@@ -73,18 +73,18 @@ pub(crate) async fn build_admin_global_models_payload(
 }
 
 /// One global model plus the two counts and the price range the detail page shows.
-pub(crate) async fn build_admin_global_model_payload(
-    data: &GatewayDataState,
+pub(crate) async fn build_admin_global_model_payload<H: AdminHostCore + ?Sized>(
+    host: &H,
     global_model_id: &str,
 ) -> Option<serde_json::Value> {
-    if !data.has_global_model_reader() {
+    if !host.has_global_model_reader() {
         return None;
     }
-    let model = data
+    let model = host
         .get_admin_global_model_by_id(global_model_id)
         .await
         .ok()??;
-    let provider_models = data
+    let provider_models = host
         .list_admin_provider_models_by_global_model_id(&model.id)
         .await
         .ok()

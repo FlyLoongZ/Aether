@@ -167,7 +167,6 @@ pub(crate) async fn build_admin_create_user_response<H: UsersHost + ?Sized>(
         Vec::new()
     } else {
         let groups = state
-            .data()
             .list_user_groups_by_ids(&group_ids)
             .await
             .map_err(data_layer_error)?;
@@ -297,8 +296,7 @@ pub(crate) async fn build_admin_create_user_response<H: UsersHost + ?Sized>(
     }
     if !group_ids.is_empty() {
         let replaced_groups = match state
-            .data()
-            .replace_user_groups_for_user(&user.id, &group_ids)
+            .data_replace_user_groups_for_user(&user.id, &group_ids)
             .await
             .map_err(data_layer_error)
         {
@@ -345,7 +343,6 @@ pub(crate) async fn build_admin_create_user_response<H: UsersHost + ?Sized>(
     }
     let feature_settings = if let Some(requested_feature_settings) = feature_settings {
         match state
-            .data()
             .update_user_feature_settings(&user.id, Some(requested_feature_settings))
             .await
             .map_err(data_layer_error)

@@ -92,8 +92,7 @@ pub(crate) async fn scan_admin_global_models_for_system_transfer<H: SystemTransf
     let mut offset = 0_usize;
     loop {
         let page = state
-            .data()
-            .list_admin_global_models(&AdminGlobalModelListQuery {
+            .data_list_admin_global_models(&AdminGlobalModelListQuery {
                 offset,
                 limit: page_limit,
                 is_active: None,
@@ -186,8 +185,7 @@ pub(crate) async fn scan_admin_provider_models_for_system_transfer<H: SystemTran
     let mut offset = 0_usize;
     loop {
         let page = state
-            .data()
-            .list_admin_provider_models(&AdminProviderModelListQuery {
+            .data_list_admin_provider_models(&AdminProviderModelListQuery {
                 provider_id: provider_id.to_string(),
                 is_active: None,
                 offset,
@@ -277,7 +275,7 @@ pub async fn build_admin_system_config_export_payload<H: SystemTransferHost>(
         connect_timeout: config.connect_timeout,
     });
 
-    let system_configs = state.data().list_system_config_entries().await?;
+    let system_configs = state.data_list_system_config_entries().await?;
     let smtp_password_binding = if mode.credentials_are_exported() {
         let host = state
             .read_system_config_value("smtp_host")
@@ -353,7 +351,7 @@ pub async fn build_admin_system_config_export_payload<H: SystemTransferHost>(
         });
     }
 
-    let oauth_providers = state.data().list_oauth_provider_configs().await?;
+    let oauth_providers = state.data_list_oauth_provider_configs().await?;
     let mut oauth_data = Vec::with_capacity(oauth_providers.len());
     for provider in &oauth_providers {
         let client_secret = if mode.credentials_are_exported() {
@@ -395,7 +393,7 @@ pub async fn build_admin_system_config_export_payload<H: SystemTransferHost>(
         });
     }
 
-    let mut proxy_nodes = state.data().list_proxy_nodes().await?;
+    let mut proxy_nodes = state.data_list_proxy_nodes().await?;
     if mode.credentials_are_exported() {
         for node in &mut proxy_nodes {
             node.proxy_password = state.decrypt_proxy_node_password(&node.id).await?;
@@ -440,38 +438,33 @@ pub async fn build_admin_system_users_export_payload<H: SystemTransferHost>(
     state: &H,
     mode: SystemExportMode,
 ) -> Result<serde_json::Value, ContractError> {
-    let users = state.data().list_non_admin_export_users().await?;
+    let users = state.data_list_non_admin_export_users().await?;
     let user_ids = users.iter().map(|user| user.id.clone()).collect::<Vec<_>>();
     let user_usage_totals = state
-        .data()
         .summarize_usage_totals_by_user_ids(&user_ids)
         .await?
         .into_iter()
         .map(|totals| (totals.user_id.clone(), totals))
         .collect::<BTreeMap<_, _>>();
-    let user_wallets = state.data().list_wallets_by_user_ids(&user_ids).await?;
+    let user_wallets = state.list_wallets_by_user_ids(&user_ids).await?;
     let user_api_keys = state
-        .data()
-        .list_auth_api_key_export_records_by_user_ids(&user_ids)
+        .data_list_auth_api_key_export_records_by_user_ids(&user_ids)
         .await?;
-    let groups = state.data().list_user_groups().await?;
+    let groups = state.list_user_groups().await?;
     let memberships = state
-        .data()
         .list_user_group_memberships_by_user_ids(&user_ids)
         .await?;
     let standalone_api_keys = state
-        .data()
-        .list_auth_api_key_export_standalone_records()
+        .data_list_auth_api_key_export_standalone_records()
         .await?;
     let standalone_api_key_ids = standalone_api_keys
         .iter()
         .map(|key| key.api_key_id.clone())
         .collect::<Vec<_>>();
     let standalone_wallets = state
-        .data()
         .list_wallets_by_api_key_ids(&standalone_api_key_ids)
         .await?;
-    let usage_aggregates = state.data().export_admin_system_usage_aggregates().await?;
+    let usage_aggregates = state.export_admin_system_usage_aggregates().await?;
 
     let mut recovery_api_key_plaintext_by_id = BTreeMap::<String, String>::new();
     if mode.credentials_are_exported() {

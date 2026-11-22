@@ -60,8 +60,8 @@ pub(crate) async fn build_admin_list_users_response<H: UsersHost + ?Sized>(
         sort_order,
     };
     let (paged_rows_result, total_result) = tokio::join!(
-        state.data().list_export_users_page(&query),
-        state.data().count_export_users(&query),
+        state.list_export_users_page(&query),
+        state.count_export_users(&query),
     );
     let paged_rows = paged_rows_result.map_err(data_layer_error)?;
     let total = total_result.map_err(data_layer_error)?;
@@ -76,13 +76,11 @@ pub(crate) async fn build_admin_list_users_response<H: UsersHost + ?Sized>(
         memberships_result,
         groups_result,
     ) = tokio::join!(
-        state.data().list_user_auth_by_ids(&user_ids),
-        state.data().list_wallets_by_user_ids(&user_ids),
-        state.data().summarize_usage_totals_by_user_ids(&user_ids),
-        state
-            .data()
-            .list_user_group_memberships_by_user_ids(&user_ids),
-        state.data().list_user_groups(),
+        state.list_user_auth_by_ids(&user_ids),
+        state.list_wallets_by_user_ids(&user_ids),
+        state.summarize_usage_totals_by_user_ids(&user_ids),
+        state.list_user_group_memberships_by_user_ids(&user_ids),
+        state.list_user_groups(),
     );
     let auth_by_user_id = auth_rows_result
         .map_err(data_layer_error)?

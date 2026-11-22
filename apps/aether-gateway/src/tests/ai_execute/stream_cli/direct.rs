@@ -4,9 +4,8 @@ use super::{
     HeaderValue, Infallible, Json, Mutex, Request, Response, Router, StatusCode,
     UsageRuntimeConfig, TRACE_ID_HEADER,
 };
-use crate::tests::hash_api_key;
-use crate::tests::DEV_FERNET_KEY;
-use aether_crypto::encrypt_python_fernet_plaintext;
+use crate::tests::DEV_ENCRYPTION_KEY;
+use crate::tests::{hash_api_key, seal_catalog_api_key, seal_catalog_auth_config};
 use aether_data_contracts::repository::auth::StoredAuthApiKeySnapshot;
 use aether_data_contracts::repository::candidate_selection::StoredMinimalCandidateSelectionRow;
 use aether_data_contracts::repository::candidates::{
@@ -139,11 +138,11 @@ async fn gateway_executes_codex_cli_stream_via_local_decision_gate_after_oauth_r
     }
 
     fn sample_provider_catalog_key() -> StoredProviderCatalogKey {
-        let encrypted_auth_config = encrypt_python_fernet_plaintext(
-            DEV_FERNET_KEY,
+        let encrypted_auth_config = seal_catalog_auth_config(
+            "provider-codex-cli-stream-local-1",
+            "key-codex-cli-stream-local-1",
             r#"{"provider_type":"codex","refresh_token":"rt-codex-stream-local-123","account_id":"acc-codex-stream-local-123","is_fedramp":true}"#,
-        )
-        .expect("auth config should encrypt");
+        );
         StoredProviderCatalogKey::new(
             "key-codex-cli-stream-local-1".to_string(),
             "provider-codex-cli-stream-local-1".to_string(),
@@ -155,8 +154,11 @@ async fn gateway_executes_codex_cli_stream_via_local_decision_gate_after_oauth_r
         .expect("key should build")
         .with_transport_fields(
             Some(serde_json::json!(["openai:responses"])),
-            encrypt_python_fernet_plaintext(DEV_FERNET_KEY, "__placeholder__")
-                .expect("placeholder api key should encrypt"),
+            seal_catalog_api_key(
+                "provider-codex-cli-stream-local-1",
+                "key-codex-cli-stream-local-1",
+                "__placeholder__",
+            ),
             Some(encrypted_auth_config),
             None,
             Some(serde_json::json!({"openai:responses": 1})),
@@ -459,7 +461,7 @@ async fn gateway_executes_codex_cli_stream_via_local_decision_gate_after_oauth_r
             provider_catalog_repository,
             Arc::clone(&request_candidate_repository),
             Arc::clone(&usage_repository),
-            DEV_FERNET_KEY,
+            DEV_ENCRYPTION_KEY,
         )
         .with_system_config_values_for_tests([(
             "request_record_level".to_string(),

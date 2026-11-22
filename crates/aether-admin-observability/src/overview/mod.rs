@@ -113,7 +113,7 @@ pub async fn maybe_build_overview_response<H: ObservabilityHost + ?Sized>(
     if kind == "costs" {
         request.query.granularity = UsageAnalyticsGranularity::Day;
     }
-    if !state.data().has_usage_reader() {
+    if !state.has_usage_reader() {
         return Ok(Some(error(
             StatusCode::SERVICE_UNAVAILABLE,
             "usage analytics is unavailable",

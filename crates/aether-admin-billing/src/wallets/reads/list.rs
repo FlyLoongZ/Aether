@@ -34,7 +34,6 @@ pub(in super::super) async fn build_admin_wallet_list_response<H: BillingHost>(
     let owner_type = parse_admin_wallets_owner_type_filter(query);
 
     let page = state
-        .data()
         .list_admin_wallets(
             &aether_data_contracts::repository::wallet::AdminWalletListQuery {
                 user_id,

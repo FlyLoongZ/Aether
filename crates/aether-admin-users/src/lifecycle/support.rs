@@ -35,7 +35,6 @@ pub(crate) async fn find_admin_export_user<H: UsersHost + ?Sized>(
     user_id: &str,
 ) -> Result<Option<aether_data_contracts::repository::users::StoredUserExportRow>, ContractError> {
     state
-        .data()
         .find_export_user_by_id(user_id)
         .await
         .map_err(data_layer_error)

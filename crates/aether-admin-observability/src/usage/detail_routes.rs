@@ -233,7 +233,7 @@ pub async fn maybe_build_local_admin_usage_detail_response<H: ObservabilityHost 
                     .starts_with("/api/admin/usage/")
                 && request_context.request_path.ends_with("/curl") =>
         {
-            if !state.data().has_usage_reader() {
+            if !state.has_usage_reader() {
                 return Ok(Some(admin_usage_data_unavailable_response(
                     ADMIN_USAGE_DATA_UNAVAILABLE_DETAIL,
                 )));
@@ -246,7 +246,6 @@ pub async fn maybe_build_local_admin_usage_detail_response<H: ObservabilityHost 
             };
 
             let Some(item) = state
-                .data()
                 .find_request_usage_by_id(&usage_id)
                 .await
                 .map_err(crate::data_layer_error)?
@@ -319,7 +318,7 @@ pub async fn maybe_build_local_admin_usage_detail_response<H: ObservabilityHost 
                     .request_path
                     .starts_with("/api/admin/usage/") =>
         {
-            if !state.data().has_usage_reader() {
+            if !state.has_usage_reader() {
                 return Ok(Some(admin_usage_data_unavailable_response(
                     ADMIN_USAGE_DATA_UNAVAILABLE_DETAIL,
                 )));
@@ -375,12 +374,10 @@ pub async fn maybe_build_local_admin_usage_detail_response<H: ObservabilityHost 
             // The raw body route renders one side, so only that side is loaded.
             let item = match raw_body_field {
                 Some(field) => state
-                    .data()
                     .find_request_usage_body_by_id(&usage_id, field)
                     .await
                     .map_err(crate::data_layer_error)?,
                 None => state
-                    .data()
                     .find_request_usage_by_id(&usage_id)
                     .await
                     .map_err(crate::data_layer_error)?,
@@ -415,10 +412,9 @@ pub async fn maybe_build_local_admin_usage_detail_response<H: ObservabilityHost 
 
             let mut detail_item = item.clone();
             if matches!(detail_item.status.as_str(), "pending" | "streaming")
-                && state.data().has_request_candidate_reader()
+                && state.has_request_candidate_reader()
             {
                 let candidates = state
-                    .data()
                     .list_request_candidates_by_request_id(&detail_item.request_id)
                     .await
                     .map_err(crate::data_layer_error)?;
@@ -478,7 +474,7 @@ pub async fn maybe_build_local_admin_usage_detail_response<H: ObservabilityHost 
                 &users_by_id,
                 &api_key_names,
                 state.has_auth_user_data_reader(),
-                state.data().has_auth_api_key_reader(),
+                state.data_has_auth_api_key_reader(),
                 provider_key_name.as_deref(),
                 include_bodies && body_field.is_none(),
                 if body_field.is_none() {

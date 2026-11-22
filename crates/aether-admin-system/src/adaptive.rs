@@ -245,7 +245,7 @@ pub async fn maybe_build_local_admin_adaptive_response<H: SystemHost>(
         return Ok(None);
     }
 
-    if !state.data().has_provider_catalog_reader() {
+    if !state.has_provider_catalog_reader() {
         return Ok(Some(build_proxy_error_response(
             http::StatusCode::SERVICE_UNAVAILABLE,
             "data_unavailable",
@@ -294,7 +294,7 @@ pub async fn maybe_build_local_admin_adaptive_response<H: SystemHost>(
         ));
     }
 
-    if !state.data().has_provider_catalog_writer() {
+    if !state.has_provider_catalog_writer() {
         return Ok(Some(build_proxy_error_response(
             http::StatusCode::SERVICE_UNAVAILABLE,
             "data_unavailable",

@@ -84,7 +84,7 @@ async fn build_routing_preview_response<H>(
 where
     H: ModelHost,
 {
-    if !state.data().has_global_model_reader() || !state.data().has_provider_catalog_reader() {
+    if !state.has_global_model_reader() || !state.has_provider_catalog_reader() {
         return Ok(build_admin_global_models_data_unavailable_response());
     }
     let Some(global_model_id) = admin_global_model_routing_id(request_context.path()) else {
@@ -105,7 +105,7 @@ async fn build_list_global_models_response<H>(
 where
     H: ModelHost,
 {
-    if !state.data().has_global_model_reader() {
+    if !state.has_global_model_reader() {
         return Ok(build_admin_global_models_data_unavailable_response());
     }
     let skip = query_param_value(request_context.query_string(), "skip")
@@ -118,7 +118,7 @@ where
     let is_active = query_param_optional_bool(request_context.query_string(), "is_active");
     let search = query_param_value(request_context.query_string(), "search");
     let Some(payload): Option<serde_json::Value> =
-        build_admin_global_models_payload(state.data(), skip, limit, is_active, search).await
+        build_admin_global_models_payload(state.app(), skip, limit, is_active, search).await
     else {
         return Ok(build_admin_global_models_data_unavailable_response());
     };
@@ -132,14 +132,14 @@ async fn build_get_global_model_response<H>(
 where
     H: ModelHost,
 {
-    if !state.data().has_global_model_reader() {
+    if !state.has_global_model_reader() {
         return Ok(build_admin_global_models_data_unavailable_response());
     }
     let Some(global_model_id) = admin_global_model_id_from_path(request_context.path()) else {
         return Ok(global_model_missing_response());
     };
     Ok(
-        match build_admin_global_model_payload(state.data(), &global_model_id).await {
+        match build_admin_global_model_payload(state.app(), &global_model_id).await {
             Some(payload) => Json::<serde_json::Value>(payload).into_response(),
             None => global_model_not_found_response(&global_model_id),
         },
@@ -153,7 +153,7 @@ async fn build_global_model_providers_response<H>(
 where
     H: ModelHost,
 {
-    if !state.data().has_global_model_reader() || !state.data().has_provider_catalog_reader() {
+    if !state.has_global_model_reader() || !state.has_provider_catalog_reader() {
         return Ok(build_admin_global_models_data_unavailable_response());
     }
     let Some(global_model_id) = admin_global_model_providers_id(request_context.path()) else {

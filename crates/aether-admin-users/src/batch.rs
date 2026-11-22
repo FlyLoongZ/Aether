@@ -919,7 +919,6 @@ async fn resolve_admin_user_selection<H: UsersHost + ?Sized>(
 
     if !explicit_group_ids.is_empty() {
         let groups = state
-            .data()
             .list_user_groups_by_ids(&explicit_group_ids)
             .await
             .map_err(data_layer_error)
@@ -963,7 +962,6 @@ async fn resolve_admin_user_selection<H: UsersHost + ?Sized>(
 
     for group_id in &explicit_group_ids {
         let members = state
-            .data()
             .list_user_group_members(group_id)
             .await
             .map_err(data_layer_error)
@@ -998,7 +996,6 @@ async fn resolve_admin_user_selection<H: UsersHost + ?Sized>(
                 || filters.group_id.is_some()
         }) {
             state
-                .data()
                 .list_export_users_page(
                     &aether_data_contracts::repository::users::UserExportListQuery {
                         skip: 0,
@@ -1017,7 +1014,6 @@ async fn resolve_admin_user_selection<H: UsersHost + ?Sized>(
                 .map_err(|_| "用户数据不可用".to_string())?
         } else {
             state
-                .data()
                 .list_export_users()
                 .await
                 .map_err(data_layer_error)

@@ -6,7 +6,8 @@
 //! dispatcher slot.
 //!
 //! Most of what looked like host ports are leaves: the transport helpers are pure functions in
-//! `aether-provider-transport`, and repository reads and writes are `state.data()`.
+//! `aether-provider-transport`, and repository reads and writes are the named data-layer
+//! forwards on [`AdminHostCore`](aether_admin_api::AdminHostCore).
 //! [`FeaturesHost`] keeps only what the process alone can answer, and entry points take
 //! `&AdminAppState<'_, H>` with `H: FeaturesHost + ?Sized`.
 

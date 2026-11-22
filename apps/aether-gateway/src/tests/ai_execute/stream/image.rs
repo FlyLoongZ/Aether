@@ -2,9 +2,8 @@ use super::{
     any, build_router_with_state, build_state_with_execution_runtime_override, json, start_server,
     to_bytes, Arc, Body, Json, Mutex, Request, Router, StatusCode, TRACE_ID_HEADER,
 };
-use crate::tests::hash_api_key;
-use crate::tests::DEV_FERNET_KEY;
-use aether_crypto::encrypt_python_fernet_plaintext;
+use crate::tests::DEV_ENCRYPTION_KEY;
+use crate::tests::{hash_api_key, seal_catalog_api_key, seal_catalog_auth_config};
 use aether_data_contracts::repository::auth::StoredAuthApiKeySnapshot;
 use aether_data_contracts::repository::candidate_selection::{
     StoredMinimalCandidateSelectionRow, StoredProviderModelMapping,
@@ -127,11 +126,11 @@ async fn gateway_executes_codex_image_stream_via_local_decision_gate_after_oauth
     }
 
     fn sample_provider_catalog_key() -> StoredProviderCatalogKey {
-        let encrypted_auth_config = encrypt_python_fernet_plaintext(
-            DEV_FERNET_KEY,
+        let encrypted_auth_config = seal_catalog_auth_config(
+            "provider-codex-image-stream-local-1",
+            "key-codex-image-stream-local-1",
             r#"{"provider_type":"codex","refresh_token":"rt-codex-image-stream-local-123"}"#,
-        )
-        .expect("auth config should encrypt");
+        );
         StoredProviderCatalogKey::new(
             "key-codex-image-stream-local-1".to_string(),
             "provider-codex-image-stream-local-1".to_string(),
@@ -143,8 +142,11 @@ async fn gateway_executes_codex_image_stream_via_local_decision_gate_after_oauth
         .expect("key should build")
         .with_transport_fields(
             Some(serde_json::json!(["openai:image"])),
-            encrypt_python_fernet_plaintext(DEV_FERNET_KEY, "__placeholder__")
-                .expect("placeholder api key should encrypt"),
+            seal_catalog_api_key(
+                "provider-codex-image-stream-local-1",
+                "key-codex-image-stream-local-1",
+                "__placeholder__",
+            ),
             Some(encrypted_auth_config),
             None,
             Some(serde_json::json!({"openai:image": 1})),
@@ -265,7 +267,7 @@ async fn gateway_executes_codex_image_stream_via_local_decision_gate_after_oauth
                 candidate_selection_repository,
                 provider_catalog_repository,
                 Arc::new(InMemoryRequestCandidateRepository::default()),
-                DEV_FERNET_KEY,
+                DEV_ENCRYPTION_KEY,
             ),
         )
         .with_oauth_refresh_coordinator_for_tests(oauth_refresh);
@@ -452,11 +454,11 @@ async fn gateway_bridges_codex_image_sync_json_to_streaming_image_sse_impl() {
     }
 
     fn sample_provider_catalog_key() -> StoredProviderCatalogKey {
-        let encrypted_auth_config = encrypt_python_fernet_plaintext(
-            DEV_FERNET_KEY,
+        let encrypted_auth_config = seal_catalog_auth_config(
+            "provider-codex-image-stream-local-1",
+            "key-codex-image-stream-local-1",
             r#"{"provider_type":"codex","refresh_token":"rt-codex-image-stream-local-123"}"#,
-        )
-        .expect("auth config should encrypt");
+        );
         StoredProviderCatalogKey::new(
             "key-codex-image-stream-local-1".to_string(),
             "provider-codex-image-stream-local-1".to_string(),
@@ -468,8 +470,11 @@ async fn gateway_bridges_codex_image_sync_json_to_streaming_image_sse_impl() {
         .expect("key should build")
         .with_transport_fields(
             Some(serde_json::json!(["openai:image"])),
-            encrypt_python_fernet_plaintext(DEV_FERNET_KEY, "__placeholder__")
-                .expect("placeholder api key should encrypt"),
+            seal_catalog_api_key(
+                "provider-codex-image-stream-local-1",
+                "key-codex-image-stream-local-1",
+                "__placeholder__",
+            ),
             Some(encrypted_auth_config),
             None,
             Some(serde_json::json!({"openai:image": 1})),
@@ -572,7 +577,7 @@ async fn gateway_bridges_codex_image_sync_json_to_streaming_image_sse_impl() {
                 candidate_selection_repository,
                 provider_catalog_repository,
                 Arc::new(InMemoryRequestCandidateRepository::default()),
-                DEV_FERNET_KEY,
+                DEV_ENCRYPTION_KEY,
             ),
         )
         .with_oauth_refresh_coordinator_for_tests(oauth_refresh);
@@ -791,8 +796,11 @@ fn image_bridge_provider_catalog_key(prefix: &str) -> StoredProviderCatalogKey {
     .expect("key should build")
     .with_transport_fields(
         Some(serde_json::json!(["openai:image"])),
-        encrypt_python_fernet_plaintext(DEV_FERNET_KEY, "sk-upstream-image-bridge")
-            .expect("api key should encrypt"),
+        seal_catalog_api_key(
+            &format!("provider-{prefix}"),
+            &format!("key-{prefix}"),
+            "sk-upstream-image-bridge",
+        ),
         None,
         None,
         Some(serde_json::json!({"openai:image": 1})),
@@ -843,7 +851,7 @@ async fn start_image_bridge_gateway(
                 candidate_selection_repository,
                 provider_catalog_repository,
                 Arc::clone(&request_candidate_repository),
-                DEV_FERNET_KEY,
+                DEV_ENCRYPTION_KEY,
             ),
         );
     let gateway = build_router_with_state(gateway_state);

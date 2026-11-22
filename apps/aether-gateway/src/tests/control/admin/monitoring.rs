@@ -1,7 +1,6 @@
 use crate::constants::REQUEST_ID_HEADER;
 use std::sync::{Arc, Mutex};
 
-use aether_crypto::encrypt_python_fernet_plaintext;
 use aether_data_contracts::repository::auth::StoredAuthApiKeyExportRecord;
 use aether_data_contracts::repository::candidates::{
     RequestCandidateStatus, StoredRequestCandidate,
@@ -23,7 +22,7 @@ use http::StatusCode;
 use serde_json::json;
 
 use super::super::{build_router_with_state, start_server, AppState};
-use crate::tests::DEV_FERNET_KEY;
+use crate::tests::{seal_auth_api_key, seal_catalog_api_key, DEV_ENCRYPTION_KEY};
 use chrono::{DateTime, Utc};
 
 /// These fixtures spell request-candidate start/created instants in epoch seconds.
@@ -349,10 +348,14 @@ fn sample_monitoring_export_api_key(
         user_id.to_string(),
         api_key_id.to_string(),
         format!("hash-{api_key_id}"),
-        Some(
-            encrypt_python_fernet_plaintext(DEV_FERNET_KEY, "sk-user-monitoring-1234")
-                .expect("user key should encrypt"),
-        ),
+        // The monitoring export never opens the stored value; it only needs a
+        // current-format envelope bound to this API-key record.
+        Some(seal_auth_api_key(
+            user_id,
+            api_key_id,
+            false,
+            "sk-user-monitoring-1234",
+        )),
         Some("Alice Key".to_string()),
         None,
         None,
@@ -390,8 +393,11 @@ fn sample_monitoring_catalog_key() -> StoredProviderCatalogKey {
     sample_key()
         .with_transport_fields(
             None,
-            encrypt_python_fernet_plaintext(DEV_FERNET_KEY, "sk-upstream-monitoring-5678")
-                .expect("provider key should encrypt"),
+            seal_catalog_api_key(
+                "provider-1",
+                "provider-key-1",
+                "sk-upstream-monitoring-5678",
+            ),
             None,
             Some(json!({"cache": 1.0})),
             None,
@@ -749,7 +755,7 @@ async fn gateway_handles_admin_monitoring_cache_affinities_locally_with_trusted_
                 )
                 .with_user_reader(user_repository)
                 .with_auth_api_key_reader(auth_repository)
-                .with_encryption_key_for_tests(DEV_FERNET_KEY),
+                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
             )
             .with_admin_monitoring_cache_affinity_entry_for_tests(
                 "cache_affinity:user-key-1:openai:model-alpha",

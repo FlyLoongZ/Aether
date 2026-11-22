@@ -1,7 +1,6 @@
-use crate::tests::DEV_FERNET_KEY;
+use crate::tests::{seal_provider_ops_config, DEV_ENCRYPTION_KEY};
 use std::sync::{Arc, Mutex};
 
-use aether_crypto::encrypt_python_fernet_plaintext;
 use aether_data_contracts::repository::candidates::{
     RequestCandidateReadRepository, RequestCandidateStatus, RequestCandidateWriteRepository,
     UpsertRequestCandidateRecord,
@@ -153,24 +152,25 @@ async fn gateway_provider_checkin_runs_local_query_balance_for_configured_provid
             None,
             None,
             None,
-            Some(json!({
-                "provider_ops": {
-                    "architecture_id": "generic_api",
-                    "base_url": ops_url,
-                    "connector": {
-                        "auth_type": "api_key",
-                        "config": {
-                            "auth_method": "bearer"
-                        },
-                        "credentials": {
-                            "api_key": encrypt_python_fernet_plaintext(
-                                DEV_FERNET_KEY,
-                                "live-secret-api-key",
-                            ).expect("api key should encrypt"),
+            Some(seal_provider_ops_config(
+                provider_id,
+                None,
+                json!({
+                    "provider_ops": {
+                        "architecture_id": "generic_api",
+                        "base_url": ops_url,
+                        "connector": {
+                            "auth_type": "api_key",
+                            "config": {
+                                "auth_method": "bearer"
+                            },
+                            "credentials": {
+                                "api_key": "live-secret-api-key",
+                            }
                         }
                     }
-                }
-            })),
+                }),
+            )),
         )
     }
 
@@ -243,7 +243,7 @@ async fn gateway_provider_checkin_runs_local_query_balance_for_configured_provid
                 ("enable_provider_checkin".to_string(), json!(true)),
                 ("provider_checkin_time".to_string(), json!("01:05")),
             ])
-            .with_encryption_key_for_tests(DEV_FERNET_KEY),
+            .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
         );
 
     let summary = crate::maintenance::perform_provider_checkin_once(&gateway_state)
@@ -285,7 +285,7 @@ async fn gateway_provider_checkin_counts_anyrouter_auto_signin_as_success() {
             None,
             None,
             None,
-            Some(json!({
+            Some(seal_provider_ops_config(provider_id, None, json!({
                 "provider_ops": {
                     "architecture_id": "anyrouter",
                     "base_url": ops_url,
@@ -293,14 +293,11 @@ async fn gateway_provider_checkin_counts_anyrouter_auto_signin_as_success() {
                         "auth_type": "cookie",
                         "config": {},
                         "credentials": {
-                            "session_cookie": encrypt_python_fernet_plaintext(
-                                DEV_FERNET_KEY,
-                                "session=MTIzfGVIaDRlQUpwWkFOcGJuU3F1d0RfVkhsNWVYa0lkWE5sY201aGJXVUdjM1J5YVc1bkRCQUFCV0ZzYVdObHxzaWc",
-                            ).expect("session cookie should encrypt"),
+                            "session_cookie": "session=MTIzfGVIaDRlQUpwWkFOcGJuU3F1d0RfVkhsNWVYa0lkWE5sY201aGJXVUdjM1J5YVc1bkRCQUFCV0ZzYVdObHxzaWc",
                         }
                     }
                 }
-            })),
+            }))),
         )
     }
 
@@ -397,7 +394,7 @@ async fn gateway_provider_checkin_counts_anyrouter_auto_signin_as_success() {
                 ("enable_provider_checkin".to_string(), json!(true)),
                 ("provider_checkin_time".to_string(), json!("01:05")),
             ])
-            .with_encryption_key_for_tests(DEV_FERNET_KEY),
+            .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
         );
 
     let summary = crate::maintenance::perform_provider_checkin_once(&gateway_state)

@@ -17,7 +17,7 @@ use serde_json::json;
 use super::super::{
     build_router_with_state, hash_management_token, sample_management_token, start_server, AppState,
 };
-use crate::tests::DEV_FERNET_KEY;
+use crate::tests::DEV_ENCRYPTION_KEY;
 
 use super::super::helpers::admin_request;
 use super::super::helpers::ts;
@@ -202,7 +202,7 @@ async fn gateway_handles_admin_api_keys_list_locally_with_trusted_admin_principa
                     ])),
                     usage_repository,
                 )
-                .with_encryption_key_for_tests(DEV_FERNET_KEY),
+                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
             ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
@@ -276,7 +276,7 @@ async fn gateway_handles_admin_api_keys_detail_locally_with_trusted_admin_princi
                     wallet_repository,
                     usage_repository,
                 )
-                .with_encryption_key_for_tests(DEV_FERNET_KEY),
+                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
             ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
@@ -337,7 +337,7 @@ async fn gateway_includes_usage_summary_when_admin_api_keys_list_requests_it() {
                     )),
                     usage_repository,
                 )
-                .with_encryption_key_for_tests(DEV_FERNET_KEY),
+                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
             ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
@@ -384,7 +384,7 @@ async fn gateway_handles_admin_api_keys_full_key_locally_with_trusted_admin_prin
                     auth_repository,
                     wallet_repository,
                 )
-                .with_encryption_key_for_tests(DEV_FERNET_KEY),
+                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
             ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
@@ -420,7 +420,7 @@ async fn gateway_handles_admin_api_keys_create_locally_with_trusted_admin_princi
                 aether_gateway_data::GatewayDataState::with_auth_api_key_repository_for_tests(
                     Arc::clone(&repository),
                 )
-                .with_encryption_key_for_tests(DEV_FERNET_KEY),
+                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
             ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
@@ -506,7 +506,7 @@ async fn gateway_handles_admin_api_keys_update_locally_with_trusted_admin_princi
                 aether_gateway_data::GatewayDataState::with_auth_api_key_repository_for_tests(
                     Arc::clone(&repository),
                 )
-                .with_encryption_key_for_tests(DEV_FERNET_KEY),
+                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
             ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
@@ -578,7 +578,7 @@ async fn gateway_handles_admin_api_keys_toggle_locally_with_trusted_admin_princi
                 aether_gateway_data::GatewayDataState::with_auth_api_key_repository_for_tests(
                     Arc::clone(&repository),
                 )
-                .with_encryption_key_for_tests(DEV_FERNET_KEY),
+                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
             ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
@@ -624,7 +624,7 @@ async fn gateway_handles_admin_api_keys_delete_locally_with_trusted_admin_princi
                 aether_gateway_data::GatewayDataState::with_auth_api_key_repository_for_tests(
                     Arc::clone(&repository),
                 )
-                .with_encryption_key_for_tests(DEV_FERNET_KEY),
+                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
             ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
@@ -709,7 +709,7 @@ async fn gateway_ignores_unlimited_balance_for_api_keys_write_management_token()
                 token_repository,
             )
             .attach_auth_api_key_repository_for_tests(Arc::clone(&repository))
-            .with_encryption_key_for_tests(DEV_FERNET_KEY),
+            .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
         )
         .with_auth_users_for_tests([owner]);
     let gateway = build_router_with_state(state.clone());

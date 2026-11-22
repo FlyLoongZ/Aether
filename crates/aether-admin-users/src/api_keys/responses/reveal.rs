@@ -26,8 +26,7 @@ pub(crate) async fn build_admin_reveal_user_api_key_response<H: UsersHost + ?Siz
     };
 
     let records = state
-        .data()
-        .list_auth_api_key_export_records_by_user_ids(std::slice::from_ref(&user_id))
+        .data_list_auth_api_key_export_records_by_user_ids(std::slice::from_ref(&user_id))
         .await
         .map_err(data_layer_error)?;
     let Some(record) = records

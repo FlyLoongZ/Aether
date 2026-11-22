@@ -5,7 +5,7 @@
 //! `with_auth_wallets_for_tests` and
 //! `GatewayDataState::with_auth_api_key_repository_for_tests` exist only here. That
 //! is also why the three wallet operations this compensation path calls are
-//! `AuthHost` methods rather than `data()` calls.
+//! `AuthHost` methods rather than data-layer forwards.
 
 use std::sync::Arc;
 

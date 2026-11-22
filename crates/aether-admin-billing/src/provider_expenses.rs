@@ -182,7 +182,6 @@ pub(super) async fn response<H: BillingHost>(
             Err(e) => return Ok(Some(bad_request(e))),
         };
         let Some(page) = state
-            .data()
             .list_provider_expenses(&q)
             .await
             .map_err(data_layer_error)?
@@ -279,7 +278,6 @@ pub(super) async fn response<H: BillingHost>(
         };
         input.provider_name = provider.name.clone();
         let result = state
-            .data()
             .create_provider_expense(&input)
             .await
             .map_err(data_layer_error)?;
@@ -300,7 +298,6 @@ pub(super) async fn response<H: BillingHost>(
                 return Ok(Some(bad_request("invalid expense id")));
             }
             let result = state
-                .data()
                 .void_provider_expense(id, operator.as_deref())
                 .await
                 .map_err(data_layer_error)?;

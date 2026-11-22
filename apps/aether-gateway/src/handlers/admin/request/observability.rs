@@ -5,8 +5,8 @@ use crate::GatewayError;
 ///
 /// `find_request_usage_by_id` and `find_request_usage_body_by_id` used to live
 /// here; they were one-line forwards to `self.data`, their only caller was
-/// `handlers/admin/observability`, and that family now calls `data()` directly
-/// from `aether-admin-observability`.
+/// `handlers/admin/observability`, and that family now calls the named
+/// `AdminHostCore` forwards from `aether-admin-observability`.
 impl AppState {
     pub(crate) async fn build_api_format_health_monitor_payload(
         &self,

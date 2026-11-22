@@ -1,8 +1,8 @@
 //! The capabilities this family needs from the process it runs in.
 //!
 //! The only implementor is the gateway's `AppState`, inside the binary. The rule:
-//! anything reachable through `AdminHostCore::data()` or `runtime()` does not go
-//! here, so the `has_*` readers and the plain forwards become `state.data()`. The
+//! anything reachable through `AdminHostCore` or `runtime()` does not go
+//! here, so the `has_*` readers and the plain forwards stay on the host trait. The
 //! RPM reset watermark is a `Mutex<HashMap<..>>` on `AppState`, not a runtime lane.
 //!
 //! [`ProviderHost`] is a supertrait because the dispatcher hands two of its four
@@ -19,7 +19,7 @@ use aether_gateway_data::health_options::{
 };
 use serde_json::Value;
 
-/// What `endpoint` cannot get from `AdminHostCore::data()` or `runtime()`, on top
+/// What `endpoint` cannot get from `AdminHostCore` or `runtime()`, on top
 /// of everything [`ProviderHost`] already answers through this family's dispatcher.
 pub trait EndpointHost: ProviderHost {
     // ---------------------------------------------------------------------

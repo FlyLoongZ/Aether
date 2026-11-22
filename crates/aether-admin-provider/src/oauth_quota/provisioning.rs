@@ -506,7 +506,6 @@ pub async fn seed_provider_oauth_pool_score<H: ProviderHost + ?Sized>(
     let scope = provider_key_pool_score_scope();
     let score_id = provider_key_pool_score_id(&identity, &scope);
     let existing = match state
-        .data()
         .get_pool_member_scores_by_ids(&GetPoolMemberScoresByIdsQuery {
             ids: vec![score_id],
         })
@@ -529,7 +528,7 @@ pub async fn seed_provider_oauth_pool_score<H: ProviderHost + ?Sized>(
         now_unix_secs,
         pool_config.score_rules,
     );
-    if state.data().upsert_pool_member_score(upsert).await.is_err() {
+    if state.upsert_pool_member_score(upsert).await.is_err() {
         tracing::debug!(
             provider_id = %provider_id,
             key_id = %key.id,

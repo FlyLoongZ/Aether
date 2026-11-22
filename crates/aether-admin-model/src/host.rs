@@ -1,10 +1,10 @@
 //! The capabilities this family needs from the process it runs in.
 //!
 //! The only implementor is the gateway's `AppState`, inside the binary. The rule: anything
-//! reachable through `AdminHostCore::data`, `runtime` or [`SystemConfigSource`] does not go here;
+//! reachable through `AdminHostCore`, `runtime` or [`SystemConfigSource`] does not go here;
 //! [`SystemConfigSource`] is a supertrait because the app already implements it.
 //! [`ProviderHost`] is extended rather than duplicated: four catalogue reads open
-//! credential envelopes where `data()` hands back ciphertext, and the payload
+//! credential envelopes where the plain data-layer read hands back ciphertext, and the payload
 //! builders take the provider family's own request types.
 //! The one gate that stays in the app is the external-model source check: inside
 //! this crate `cfg!(test)` means this crate's test build, which the app's tests
@@ -21,7 +21,7 @@ use aether_scheduler_core::SchedulerOrderingConfig;
 use aether_system_config::SystemConfigSource;
 use serde_json::Value;
 
-/// What `model` cannot get from `data()` / `runtime()`, the system-config port,
+/// What `model` cannot get from the data-layer forwards / `runtime()`, the system-config port,
 /// or [`ProviderHost`].
 pub trait ModelHost: ProviderHost + SystemConfigSource {
     // ---------------------------------------------------------------------
@@ -29,7 +29,7 @@ pub trait ModelHost: ProviderHost + SystemConfigSource {
     // ---------------------------------------------------------------------
 
     /// The ordering config of the enabled system-default routing group. Not
-    /// `data().find_routing_group(SystemDefault)`: "no group" and "its `default_policy`
+    /// a plain `data_find_routing_group(SystemDefault)`: "no group" and "its `default_policy`
     /// does not parse" are decided next to the scheduler, with the `warn!` an operator
     /// reads. `ObservabilityHost` declares the same method.
     fn system_default_routing_ordering_config<'a>(
@@ -41,7 +41,7 @@ pub trait ModelHost: ProviderHost + SystemConfigSource {
     // ---------------------------------------------------------------------
 
     /// Write one system-config value and publish it to the process's caches. Not
-    /// `data().upsert_system_config_value(..)`: the write also publishes to
+    /// a plain `upsert_system_config_value(..)` forward: the write also publishes to
     /// `AppState::system_config_cache` and drops five derived caches when the key is one
     /// they read.
     fn upsert_system_config_json_value<'a>(
@@ -69,7 +69,7 @@ pub trait ModelHost: ProviderHost + SystemConfigSource {
     // ---------------------------------------------------------------------
 
     /// Insert one global model, then drop the routing caches if it landed. The row comes
-    /// from `data().create_admin_global_model()`; the invalidation is nine caches on
+    /// from the data layer's `create_admin_global_model()`; the invalidation is nine caches on
     /// `AppState`. A model an operator just created has to be routable immediately.
     fn create_admin_global_model<'a>(
         &'a self,

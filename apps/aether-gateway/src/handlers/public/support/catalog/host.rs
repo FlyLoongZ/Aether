@@ -2,7 +2,7 @@
 //!
 //! The supertraits are answered elsewhere: `PublicWalletHost` in
 //! `support/wallet/host.rs`, which brings `PublicAuthHost` → `UsersHost` →
-//! `AdminHostCore` and `BillingHost` with it, and `CodexCatalogRuntime` in
+//! `AdminDataAccess` and `BillingHost` with it, and `CodexCatalogRuntime` in
 //! `state/integrations.rs`.
 //!
 //! `has_auth_user_data_reader` forwards to the inherent method, which is

@@ -8,15 +8,15 @@ description = "Public user surfaces: /api/users/me profile, API keys, sessions, 
 publish = false
 
 [dependencies]
-# `AdminHostCore` (`data()` / `runtime()`) and `AdminAppState`, the handle the
-# endpoint-status payload builder takes.
+# `AdminDataAccess` (`data()`, through `PublicAuthHost`) and the `runtime()` lane,
+# plus `AdminAppState`, the handle the endpoint-status payload builder takes.
 aether-admin-api.workspace = true
 # `UsersHost`: the user, session, wallet and API-key vocabulary this family
 # reuses instead of re-declaring, plus `host::data_layer_error`.
 aether-admin-users.workspace = true
 # `EndpointHost` (and, through it, `ProviderHost`): the endpoint-status view is
 # the admin health-monitor builder's payload, and the provider catalogue reads
-# open credential envelopes, which is not a `data()` call.
+# open credential envelopes, which is not a plain `data()` read.
 aether-admin-endpoint.workspace = true
 # `AdminStatsTimeRange`, `parse_bounded_u32`, `round_to` and the 400 builder the
 # usage views share with the admin dashboards. Pure values, so the family reads

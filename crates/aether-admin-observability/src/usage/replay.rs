@@ -142,7 +142,7 @@ pub async fn build_admin_usage_replay_response<H: ObservabilityHost + ?Sized>(
     request_context: &AdminRequestContext<'_>,
     request_body: Option<&axum::body::Bytes>,
 ) -> Result<Response<Body>, ContractError> {
-    if !state.data().has_usage_reader() || !state.data().has_provider_catalog_reader() {
+    if !state.has_usage_reader() || !state.has_provider_catalog_reader() {
         return Ok(admin_usage_data_unavailable_response(
             ADMIN_USAGE_DATA_UNAVAILABLE_DETAIL,
         ));
@@ -161,7 +161,6 @@ pub async fn build_admin_usage_replay_response<H: ObservabilityHost + ?Sized>(
     };
 
     let Some(item) = state
-        .data()
         .find_request_usage_by_id(&usage_id)
         .await
         .map_err(crate::data_layer_error)?

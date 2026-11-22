@@ -6,8 +6,8 @@ use super::GatewayDataState;
 pub use aether_data::backend::{
     ReferralAdminOverviewStats, ReferralAdminStats, ReferralReconciliationSummary,
     ReferralRefundPreview, ReferralRelationshipListQuery, ReferralRelationshipRecord,
-    ReferralRewardConfig, ReferralRewardDetail, ReferralRewardListQuery, ReferralRewardRecord,
-    ReferralUserDashboard,
+    ReferralReversalSummary, ReferralRewardConfig, ReferralRewardDetail, ReferralRewardListQuery,
+    ReferralRewardRecord, ReferralUserDashboard,
 };
 
 /// 本地账号注册与邀请返利绑定的输入。
@@ -113,6 +113,20 @@ impl GatewayDataState {
 
     pub fn has_referral_data_backend(&self) -> bool {
         self.referrals().has_referral_data_backend()
+    }
+
+    /// Whether the refund risk gate may treat referral risk data as available.
+    ///
+    /// Production builds answer from the real database backend. A testkit
+    /// fixture built with an empty referral-risk model has no rows to read, so
+    /// previews legitimately return no rewards and reversals are no-ops; that
+    /// is an available-but-empty backend, not a missing one.
+    pub fn has_referral_risk_data_backend(&self) -> bool {
+        #[cfg(any(test, feature = "testkit"))]
+        if self.referral_risk_empty_fixture {
+            return true;
+        }
+        self.has_referral_data_backend()
     }
 
     pub async fn record_user_privacy_policy_acceptance(

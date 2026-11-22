@@ -264,9 +264,8 @@ pub async fn build_admin_monitoring_cache_snapshot<H: ObservabilityHost + ?Sized
     let provider_priority_mode = ordering_config.priority_mode_str().to_string();
 
     let now = chrono::Utc::now();
-    let usage_summary = if state.data().has_usage_reader() {
+    let usage_summary = if state.has_usage_reader() {
         state
-            .data()
             .summarize_usage_cache_hit_summary(&UsageCacheHitSummaryQuery {
                 created_from_unix_secs: (now - chrono::Duration::hours(24)).timestamp().max(0)
                     as u64,

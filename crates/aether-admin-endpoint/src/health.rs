@@ -2,7 +2,7 @@
 //!
 //! Summary, one key's health, the two recovery forms, the four public monitor
 //! views, and the per-api-format status list the `users/me` dashboard also renders.
-//! Every kind is gated on the data layers it needs through `state.data().has_*()`;
+//! Every kind is gated on the data layers it needs through the `has_*` flags;
 //! a missing layer is the route's `503` ("Admin endpoint health data unavailable"),
 //! not an error, so the console degrades and the process keeps serving.
 //!
@@ -76,7 +76,7 @@ pub(crate) async fn maybe_build_local_admin_endpoints_health_response<H: Endpoin
         && decision.route_kind.as_deref() == Some("health_summary")
         && request_context.path() == "/api/admin/endpoints/health/summary"
     {
-        if !state.data().has_provider_catalog_reader() {
+        if !state.has_provider_catalog_reader() {
             return Ok(Some(build_admin_endpoint_health_data_unavailable_response()));
         }
         let Some(payload) = build_admin_health_summary_payload(state).await else {
@@ -91,7 +91,7 @@ pub(crate) async fn maybe_build_local_admin_endpoints_health_response<H: Endpoin
             .request_path
             .starts_with("/api/admin/endpoints/health/key/")
     {
-        if !state.data().has_provider_catalog_reader() {
+        if !state.has_provider_catalog_reader() {
             return Ok(Some(build_admin_endpoint_health_data_unavailable_response()));
         }
         let Some(key_id) = admin_health_key_id(request_context.path()) else {
@@ -118,9 +118,7 @@ pub(crate) async fn maybe_build_local_admin_endpoints_health_response<H: Endpoin
     {
         // Both layers: the recovery reads the key back and writes the default
         // health payload over it.
-        if !state.data().has_provider_catalog_reader()
-            || !state.data().has_provider_catalog_writer()
-        {
+        if !state.has_provider_catalog_reader() || !state.has_provider_catalog_writer() {
             return Ok(Some(build_admin_endpoint_health_data_unavailable_response()));
         }
         let Some(key_id) = admin_recover_key_id(request_context.path()) else {
@@ -143,9 +141,7 @@ pub(crate) async fn maybe_build_local_admin_endpoints_health_response<H: Endpoin
         && decision.route_kind.as_deref() == Some("recover_all_keys_health")
         && request_context.path() == "/api/admin/endpoints/health/keys"
     {
-        if !state.data().has_provider_catalog_reader()
-            || !state.data().has_provider_catalog_writer()
-        {
+        if !state.has_provider_catalog_reader() || !state.has_provider_catalog_writer() {
             return Ok(Some(build_admin_endpoint_health_data_unavailable_response()));
         }
         let Some(payload) = recover_all_admin_key_health(state).await else {
@@ -158,9 +154,7 @@ pub(crate) async fn maybe_build_local_admin_endpoints_health_response<H: Endpoin
         && decision.route_kind.as_deref() == Some("health_api_formats")
         && request_context.path() == "/api/admin/endpoints/health/api-formats"
     {
-        if !state.data().has_provider_catalog_reader()
-            || !state.data().has_request_candidate_reader()
-        {
+        if !state.has_provider_catalog_reader() || !state.has_request_candidate_reader() {
             return Ok(Some(build_admin_endpoint_health_data_unavailable_response()));
         }
         let lookback_hours = query_param_value(request_context.query_string(), "lookback_hours")
@@ -193,7 +187,7 @@ pub(crate) async fn maybe_build_local_admin_endpoints_health_response<H: Endpoin
         && decision.route_kind.as_deref() == Some("health_models")
         && request_context.path() == "/api/admin/endpoints/health/models"
     {
-        if !state.data().has_usage_reader() {
+        if !state.has_usage_reader() {
             return Ok(Some(build_admin_endpoint_health_data_unavailable_response()));
         }
         let lookback_hours = query_param_value(request_context.query_string(), "lookback_hours")
@@ -228,7 +222,7 @@ pub(crate) async fn maybe_build_local_admin_endpoints_health_response<H: Endpoin
         && decision.route_kind.as_deref() == Some("health_providers")
         && request_context.path() == "/api/admin/endpoints/health/providers"
     {
-        if !state.data().has_provider_catalog_reader() || !state.data().has_usage_reader() {
+        if !state.has_provider_catalog_reader() || !state.has_usage_reader() {
             return Ok(Some(build_admin_endpoint_health_data_unavailable_response()));
         }
         let lookback_hours = query_param_value(request_context.query_string(), "lookback_hours")
@@ -267,7 +261,7 @@ pub(crate) async fn maybe_build_local_admin_endpoints_health_response<H: Endpoin
         && decision.route_kind.as_deref() == Some("health_related")
         && request_context.path() == "/api/admin/endpoints/health/related"
     {
-        if !state.data().has_usage_reader() {
+        if !state.has_usage_reader() {
             return Ok(Some(build_admin_endpoint_health_data_unavailable_response()));
         }
         let Some(dimension) = query_param_value(request_context.query_string(), "dimension")
@@ -316,9 +310,7 @@ pub(crate) async fn maybe_build_local_admin_endpoints_health_response<H: Endpoin
         && decision.route_kind.as_deref() == Some("health_status")
         && request_context.path() == "/api/admin/endpoints/health/status"
     {
-        if !state.data().has_provider_catalog_reader()
-            || !state.data().has_request_candidate_reader()
-        {
+        if !state.has_provider_catalog_reader() || !state.has_request_candidate_reader() {
             return Ok(Some(build_admin_endpoint_health_data_unavailable_response()));
         }
         let lookback_hours = query_param_value(request_context.query_string(), "lookback_hours")

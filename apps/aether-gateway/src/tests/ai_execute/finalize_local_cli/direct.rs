@@ -2,12 +2,11 @@ use super::{
     any, build_router_with_state, build_state_with_execution_runtime_override, json, start_server,
     to_bytes, Arc, Body, Json, Mutex, Request, Router, StatusCode, TRACE_ID_HEADER,
 };
-use crate::tests::hash_api_key;
 use crate::tests::support::encode_event_frame;
 use crate::tests::support::sample_auth_snapshot_kiro as sample_auth_snapshot;
-use crate::tests::DEV_FERNET_KEY;
+use crate::tests::DEV_ENCRYPTION_KEY;
+use crate::tests::{hash_api_key, seal_catalog_api_key};
 use aether_ai_formats::openai_responses_message_item_id;
-use aether_crypto::encrypt_python_fernet_plaintext;
 use aether_data_contracts::repository::auth::StoredAuthApiKeySnapshot;
 use aether_data_contracts::repository::candidate_selection::StoredMinimalCandidateSelectionRow;
 use aether_data_contracts::repository::candidates::{
@@ -289,7 +288,7 @@ async fn gateway_executes_openai_responses_sync_upstream_stream_via_local_finali
                     provider_catalog_repository,
                     Arc::clone(&request_candidate_repository),
                     Arc::clone(&usage_repository),
-                    DEV_FERNET_KEY,
+                    DEV_ENCRYPTION_KEY,
                 ),
             );
     let gateway = build_router_with_state(gateway_state);
@@ -528,14 +527,17 @@ async fn gateway_executes_kiro_claude_cli_sync_upstream_stream_via_local_finaliz
         .expect("key should build")
         .with_transport_fields(
             Some(serde_json::json!(["claude:messages"])),
-            encrypt_python_fernet_plaintext(DEV_FERNET_KEY, "__placeholder__")
-                .expect("api key should encrypt"),
+            seal_catalog_api_key(
+                "provider-kiro-cli-finalize-local-1",
+                "key-kiro-cli-finalize-local-1",
+                "__placeholder__",
+            ),
             Some(
-                encrypt_python_fernet_plaintext(
-                    DEV_FERNET_KEY,
+                seal_catalog_api_key(
+                    "provider-kiro-cli-finalize-local-1",
+                    "key-kiro-cli-finalize-local-1",
                     auth_config.to_string().as_str(),
-                )
-                .expect("auth config should encrypt"),
+                ),
             ),
             None,
             Some(serde_json::json!({"claude:messages": 1})),
@@ -739,7 +741,7 @@ async fn gateway_executes_kiro_claude_cli_sync_upstream_stream_via_local_finaliz
                     provider_catalog_repository,
                     Arc::clone(&request_candidate_repository),
                     Arc::clone(&usage_repository),
-                    DEV_FERNET_KEY,
+                    DEV_ENCRYPTION_KEY,
                 )
                 .attach_proxy_node_repository_for_tests(
                     crate::tests::ai_execute::ai_execute_proxy_node_repository([

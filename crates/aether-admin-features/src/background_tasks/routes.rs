@@ -90,7 +90,6 @@ pub(crate) async fn maybe_build_local_admin_background_tasks_response<H: Feature
             let task_key_substring = query_param_value(query, "task_key");
             let offset = (page - 1).saturating_mul(page_size);
             let response = state
-                .data()
                 .list_background_task_runs(&BackgroundTaskListQuery {
                     task_key_substring,
                     kind,
@@ -140,7 +139,6 @@ pub(crate) async fn maybe_build_local_admin_background_tasks_response<H: Feature
         }
         Some("stats") if request_context.method() == http::Method::GET => {
             let stats = state
-                .data()
                 .summarize_background_task_runs()
                 .await
                 .map_err(data_layer_error)?;
@@ -166,8 +164,7 @@ pub(crate) async fn maybe_build_local_admin_background_tasks_response<H: Feature
                 ));
             };
             let Some(run) = state
-                .data()
-                .find_background_task_run(run_id)
+                .data_find_background_task_run(run_id)
                 .await
                 .map_err(data_layer_error)?
             else {
@@ -231,7 +228,6 @@ pub(crate) async fn maybe_build_local_admin_background_tasks_response<H: Feature
                 .clamp(1, MAX_PAGE_SIZE);
             let offset = (page - 1).saturating_mul(page_size);
             let events = state
-                .data()
                 .list_background_task_events(run_id, offset, page_size)
                 .await
                 .map_err(data_layer_error)?;
@@ -265,7 +261,6 @@ pub(crate) async fn maybe_build_local_admin_background_tasks_response<H: Feature
             };
             let now = now_unix_secs();
             let cancelled = state
-                .data()
                 .request_cancel_background_task_run(run_id, now)
                 .await
                 .map_err(data_layer_error)?;

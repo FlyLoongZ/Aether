@@ -229,7 +229,7 @@ async fn provider_query_persist_test_candidate_trace<H: ProviderHost + ?Sized>(
     status: RequestCandidateStatus,
     update: ProviderQueryTestTraceUpdate<'_>,
 ) {
-    if !state.data().has_request_candidate_writer() {
+    if !state.has_request_candidate_writer() {
         return;
     }
     let Some(candidate_index_u32) = provider_query_test_candidate_trace_index(candidate_index)
@@ -1683,7 +1683,7 @@ async fn provider_query_reconcile_fixed_provider_endpoints_for_test_model<
 ) -> Result<(), Response<Body>> {
     if aether_provider_transport::provider_types::fixed_provider_template(&provider.provider_type)
         .is_none()
-        || !state.data().has_provider_catalog_writer()
+        || !state.has_provider_catalog_writer()
     {
         return Ok(());
     }

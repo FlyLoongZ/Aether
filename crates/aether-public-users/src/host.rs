@@ -1,7 +1,7 @@
 //! The capabilities this family needs from the process it runs in.
 //!
 //! `H` is a generic: the only implementor is the gateway's `AppState`, whose impl
-//! lives in the app. Anything reachable through `AdminHostCore::data` or
+//! lives in the app. Anything reachable through `AdminDataAccess` (`state.data()`),
 //! `runtime` or a supertrait stays off this trait; `data()` forwards are narrowed
 //! with `data_layer_error`, and the writes whose app wrapper also dropped the
 //! auth-context cache stay in the crate, where `UsersHost` performs the drop.

@@ -3,7 +3,6 @@ use std::sync::{Arc, Mutex};
 use aether_contracts::{
     ExecutionPlan, EXECUTION_REQUEST_FOLLOW_REDIRECTS_HEADER, EXECUTION_REQUEST_HTTP1_ONLY_HEADER,
 };
-use aether_crypto::encrypt_python_fernet_plaintext;
 use aether_data_contracts::repository::provider_catalog::ProviderCatalogReadRepository;
 use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
 use aether_data_memory::proxy_nodes::InMemoryProxyNodeRepository;
@@ -27,7 +26,7 @@ use super::super::{
 use crate::handlers::shared::{
     open_provider_ops_credential, provider_ops_credential_binding_from_config,
 };
-use crate::tests::DEV_FERNET_KEY;
+use crate::tests::{seal_provider_ops_config, DEV_ENCRYPTION_KEY};
 use aether_gateway_data::{GatewayDataConfig, GatewayDataState};
 
 fn open_stored_provider_ops_credential(
@@ -394,25 +393,23 @@ async fn gateway_handles_admin_provider_ops_config_locally_with_trusted_admin_pr
                 None,
                 None,
                 None,
-                Some(json!({
-                    "provider_ops": {
-                        "architecture_id": "cubence",
-                        "connector": {
-                            "auth_type": "session_login",
-                            "config": {"username": "alice"},
-                            "credentials": {
-                                "refresh_token": encrypt_python_fernet_plaintext(
-                                    DEV_FERNET_KEY,
-                                    "refresh-secret-1234",
-                                ).expect("refresh token should encrypt"),
-                                "password": encrypt_python_fernet_plaintext(
-                                    DEV_FERNET_KEY,
-                                    "top-secret-password",
-                                ).expect("password should encrypt"),
+                Some(seal_provider_ops_config(
+                    "provider-openai",
+                    Some("https://api.openai.example"),
+                    json!({
+                        "provider_ops": {
+                            "architecture_id": "cubence",
+                            "connector": {
+                                "auth_type": "session_login",
+                                "config": {"username": "alice"},
+                                "credentials": {
+                                    "refresh_token": "refresh-secret-1234",
+                                    "password": "top-secret-password",
+                                }
                             }
                         }
-                    }
-                })),
+                    }),
+                )),
             ),
         ],
         vec![sample_endpoint(
@@ -498,29 +495,27 @@ async fn gateway_saves_admin_provider_ops_config_locally_with_trusted_admin_prin
                 None,
                 None,
                 None,
-                Some(json!({
-                    "feature_flag": true,
-                    "provider_ops": {
-                        "architecture_id": "cubence",
-                        "connector": {
-                            "auth_type": "session_login",
-                            "config": {"username": "alice"},
-                            "credentials": {
-                                "refresh_token": encrypt_python_fernet_plaintext(
-                                    DEV_FERNET_KEY,
-                                    "refresh-secret-1234",
-                                ).expect("refresh token should encrypt"),
-                                // Transient secrets are stored sealed like every
-                                // other Provider Ops credential; a plaintext value
-                                // is rejected by the reader now.
-                                "_cached_access_token": encrypt_python_fernet_plaintext(
-                                    DEV_FERNET_KEY,
-                                    "cached-token",
-                                ).expect("cached access token should encrypt"),
+                Some(seal_provider_ops_config(
+                    "provider-openai",
+                    Some("https://api.openai.example"),
+                    json!({
+                        "feature_flag": true,
+                        "provider_ops": {
+                            "architecture_id": "cubence",
+                            "connector": {
+                                "auth_type": "session_login",
+                                "config": {"username": "alice"},
+                                "credentials": {
+                                    "refresh_token": "refresh-secret-1234",
+                                    // Transient secrets are stored sealed like every
+                                    // other Provider Ops credential; a plaintext value
+                                    // is rejected by the reader now.
+                                    "_cached_access_token": "cached-token",
+                                }
                             }
                         }
-                    }
-                })),
+                    }),
+                )),
             ),
         ],
         vec![],
@@ -675,21 +670,22 @@ async fn gateway_deletes_admin_provider_ops_config_locally_with_trusted_admin_pr
                 None,
                 None,
                 None,
-                Some(json!({
-                    "feature_flag": true,
-                    "provider_ops": {
-                        "architecture_id": "anyrouter",
-                        "connector": {
-                            "auth_type": "api_key",
-                            "credentials": {
-                                "api_key": encrypt_python_fernet_plaintext(
-                                    DEV_FERNET_KEY,
-                                    "live-secret-api-key",
-                                ).expect("api key should encrypt"),
+                Some(seal_provider_ops_config(
+                    "provider-openai",
+                    Some("https://api.openai.example"),
+                    json!({
+                        "feature_flag": true,
+                        "provider_ops": {
+                            "architecture_id": "anyrouter",
+                            "connector": {
+                                "auth_type": "api_key",
+                                "credentials": {
+                                    "api_key": "live-secret-api-key",
+                                }
                             }
                         }
-                    }
-                })),
+                    }),
+                )),
             ),
         ],
         vec![],
@@ -2287,27 +2283,25 @@ async fn gateway_verifies_admin_provider_ops_sub2api_with_cached_access_token_wi
                 None,
                 None,
                 None,
-                Some(json!({
-                    "provider_ops": {
-                        "architecture_id": "sub2api",
-                        "base_url": ops_url,
-                        "connector": {
-                            "auth_type": "api_key",
-                            "config": {},
-                            "credentials": {
-                                "refresh_token": encrypt_python_fernet_plaintext(
-                                    DEV_FERNET_KEY,
-                                    "refresh-token-old",
-                                ).expect("refresh token should encrypt"),
-                                "_cached_access_token": encrypt_python_fernet_plaintext(
-                                    DEV_FERNET_KEY,
-                                    "cached-access-token",
-                                ).expect("cached access token should encrypt"),
-                                "_cached_token_expires_at": 4102444800.0,
+                Some(seal_provider_ops_config(
+                    "provider-openai",
+                    None,
+                    json!({
+                        "provider_ops": {
+                            "architecture_id": "sub2api",
+                            "base_url": ops_url,
+                            "connector": {
+                                "auth_type": "api_key",
+                                "config": {},
+                                "credentials": {
+                                    "refresh_token": "refresh-token-old",
+                                    "_cached_access_token": "cached-access-token",
+                                    "_cached_token_expires_at": 4102444800.0,
+                                }
                             }
                         }
-                    }
-                })),
+                    }),
+                )),
             ),
         ],
         vec![],
@@ -2320,7 +2314,7 @@ async fn gateway_verifies_admin_provider_ops_sub2api_with_cached_access_token_wi
                 GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository,
                 )
-                .with_encryption_key_for_tests(DEV_FERNET_KEY),
+                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
             ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
@@ -2425,22 +2419,23 @@ async fn gateway_verifies_admin_provider_ops_sub2api_persists_rotated_runtime_cr
                 None,
                 None,
                 None,
-                Some(json!({
-                    "provider_ops": {
-                        "architecture_id": "sub2api",
-                        "base_url": ops_url,
-                        "connector": {
-                            "auth_type": "api_key",
-                            "config": {},
-                            "credentials": {
-                                "refresh_token": encrypt_python_fernet_plaintext(
-                                    DEV_FERNET_KEY,
-                                    "refresh-token-old",
-                                ).expect("refresh token should encrypt"),
+                Some(seal_provider_ops_config(
+                    "provider-openai",
+                    None,
+                    json!({
+                        "provider_ops": {
+                            "architecture_id": "sub2api",
+                            "base_url": ops_url,
+                            "connector": {
+                                "auth_type": "api_key",
+                                "config": {},
+                                "credentials": {
+                                    "refresh_token": "refresh-token-old",
+                                }
                             }
                         }
-                    }
-                })),
+                    }),
+                )),
             ),
         ],
         vec![],
@@ -2453,7 +2448,7 @@ async fn gateway_verifies_admin_provider_ops_sub2api_persists_rotated_runtime_cr
                 GatewayDataState::with_provider_catalog_repository_for_tests(Arc::clone(
                     &provider_catalog_repository,
                 ))
-                .with_encryption_key_for_tests(DEV_FERNET_KEY),
+                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
             ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
@@ -2577,21 +2572,22 @@ async fn gateway_rejects_admin_provider_ops_connect_locally_with_trusted_admin_p
                 None,
                 None,
                 None,
-                Some(json!({
-                    "provider_ops": {
-                        "architecture_id": "anyrouter",
-                        "base_url": "https://ops.example",
-                        "connector": {
-                            "auth_type": "api_key",
-                            "credentials": {
-                                "api_key": encrypt_python_fernet_plaintext(
-                                    DEV_FERNET_KEY,
-                                    "live-secret-api-key",
-                                ).expect("api key should encrypt"),
+                Some(seal_provider_ops_config(
+                    "provider-openai",
+                    None,
+                    json!({
+                        "provider_ops": {
+                            "architecture_id": "anyrouter",
+                            "base_url": "https://ops.example",
+                            "connector": {
+                                "auth_type": "api_key",
+                                "credentials": {
+                                    "api_key": "live-secret-api-key",
+                                }
                             }
                         }
-                    }
-                })),
+                    }),
+                )),
             ),
         ],
         vec![],
@@ -2708,24 +2704,25 @@ async fn gateway_handles_admin_provider_ops_balance_locally_with_trusted_admin_p
                 None,
                 None,
                 None,
-                Some(json!({
-                    "provider_ops": {
-                        "architecture_id": "generic_api",
-                        "base_url": ops_url,
-                        "connector": {
-                            "auth_type": "api_key",
-                            "config": {
-                                "auth_method": "bearer"
-                            },
-                            "credentials": {
-                                "api_key": encrypt_python_fernet_plaintext(
-                                    DEV_FERNET_KEY,
-                                    "live-secret-api-key",
-                                ).expect("api key should encrypt"),
+                Some(seal_provider_ops_config(
+                    "provider-openai",
+                    None,
+                    json!({
+                        "provider_ops": {
+                            "architecture_id": "generic_api",
+                            "base_url": ops_url,
+                            "connector": {
+                                "auth_type": "api_key",
+                                "config": {
+                                    "auth_method": "bearer"
+                                },
+                                "credentials": {
+                                    "api_key": "live-secret-api-key",
+                                }
                             }
                         }
-                    }
-                })),
+                    }),
+                )),
             ),
         ],
         vec![],
@@ -2844,25 +2841,26 @@ async fn gateway_handles_admin_provider_ops_balance_locally_for_generic_api_prox
                 None,
                 None,
                 None,
-                Some(json!({
-                    "provider_ops": {
-                        "architecture_id": "generic_api",
-                        "base_url": "https://ops.example",
-                        "connector": {
-                            "auth_type": "api_key",
-                            "config": {
-                                "auth_method": "bearer",
-                                "proxy_node_id": "proxy-node-manual"
-                            },
-                            "credentials": {
-                                "api_key": encrypt_python_fernet_plaintext(
-                                    DEV_FERNET_KEY,
-                                    "live-secret-api-key",
-                                ).expect("api key should encrypt"),
+                Some(seal_provider_ops_config(
+                    "provider-openai",
+                    None,
+                    json!({
+                        "provider_ops": {
+                            "architecture_id": "generic_api",
+                            "base_url": "https://ops.example",
+                            "connector": {
+                                "auth_type": "api_key",
+                                "config": {
+                                    "auth_method": "bearer",
+                                    "proxy_node_id": "proxy-node-manual"
+                                },
+                                "credentials": {
+                                    "api_key": "live-secret-api-key",
+                                }
                             }
                         }
-                    }
-                })),
+                    }),
+                )),
             ),
         ],
         vec![],
@@ -2998,24 +2996,25 @@ async fn gateway_handles_admin_provider_ops_balance_locally_without_proxy_via_ex
                 None,
                 None,
                 None,
-                Some(json!({
-                    "provider_ops": {
-                        "architecture_id": "generic_api",
-                        "base_url": "https://ops.example",
-                        "connector": {
-                            "auth_type": "api_key",
-                            "config": {
-                                "auth_method": "bearer"
-                            },
-                            "credentials": {
-                                "api_key": encrypt_python_fernet_plaintext(
-                                    DEV_FERNET_KEY,
-                                    "live-secret-api-key",
-                                ).expect("api key should encrypt"),
+                Some(seal_provider_ops_config(
+                    "provider-openai",
+                    None,
+                    json!({
+                        "provider_ops": {
+                            "architecture_id": "generic_api",
+                            "base_url": "https://ops.example",
+                            "connector": {
+                                "auth_type": "api_key",
+                                "config": {
+                                    "auth_method": "bearer"
+                                },
+                                "credentials": {
+                                    "api_key": "live-secret-api-key",
+                                }
                             }
                         }
-                    }
-                })),
+                    }),
+                )),
             ),
         ],
         vec![],
@@ -3122,24 +3121,25 @@ async fn gateway_handles_admin_provider_ops_checkin_locally_with_trusted_admin_p
                 None,
                 None,
                 None,
-                Some(json!({
-                    "provider_ops": {
-                        "architecture_id": "generic_api",
-                        "base_url": ops_url,
-                        "connector": {
-                            "auth_type": "api_key",
-                            "config": {
-                                "auth_method": "bearer"
-                            },
-                            "credentials": {
-                                "api_key": encrypt_python_fernet_plaintext(
-                                    DEV_FERNET_KEY,
-                                    "live-secret-api-key",
-                                ).expect("api key should encrypt"),
+                Some(seal_provider_ops_config(
+                    "provider-openai",
+                    None,
+                    json!({
+                        "provider_ops": {
+                            "architecture_id": "generic_api",
+                            "base_url": ops_url,
+                            "connector": {
+                                "auth_type": "api_key",
+                                "config": {
+                                    "auth_method": "bearer"
+                                },
+                                "credentials": {
+                                    "api_key": "live-secret-api-key",
+                                }
                             }
                         }
-                    }
-                })),
+                    }),
+                )),
             ),
         ],
         vec![],
@@ -3242,25 +3242,26 @@ async fn gateway_handles_admin_provider_ops_checkin_locally_for_generic_api_prox
                 None,
                 None,
                 None,
-                Some(json!({
-                    "provider_ops": {
-                        "architecture_id": "generic_api",
-                        "base_url": "https://ops.example",
-                        "connector": {
-                            "auth_type": "api_key",
-                            "config": {
-                                "auth_method": "bearer",
-                                "proxy_node_id": "proxy-node-manual"
-                            },
-                            "credentials": {
-                                "api_key": encrypt_python_fernet_plaintext(
-                                    DEV_FERNET_KEY,
-                                    "live-secret-api-key",
-                                ).expect("api key should encrypt"),
+                Some(seal_provider_ops_config(
+                    "provider-openai",
+                    None,
+                    json!({
+                        "provider_ops": {
+                            "architecture_id": "generic_api",
+                            "base_url": "https://ops.example",
+                            "connector": {
+                                "auth_type": "api_key",
+                                "config": {
+                                    "auth_method": "bearer",
+                                    "proxy_node_id": "proxy-node-manual"
+                                },
+                                "credentials": {
+                                    "api_key": "live-secret-api-key",
+                                }
                             }
                         }
-                    }
-                })),
+                    }),
+                )),
             ),
         ],
         vec![],
@@ -3451,7 +3452,7 @@ async fn gateway_handles_admin_provider_ops_batch_balance_locally_with_trusted_a
                 None,
                 None,
                 None,
-                Some(json!({
+                Some(seal_provider_ops_config("provider-openai", None, json!({
                     "provider_ops": {
                         "architecture_id": "generic_api",
                         "base_url": ops_url,
@@ -3461,14 +3462,11 @@ async fn gateway_handles_admin_provider_ops_batch_balance_locally_with_trusted_a
                                 "auth_method": "bearer"
                             },
                             "credentials": {
-                                "api_key": encrypt_python_fernet_plaintext(
-                                    DEV_FERNET_KEY,
-                                    "live-secret-api-key",
-                                ).expect("api key should encrypt"),
+                                "api_key": "live-secret-api-key",
                             }
                         }
                     }
-                })),
+                }))),
             ),
             sample_provider("provider-anyrouter", "openai", 20).with_transport_fields(
                 true,
@@ -3479,7 +3477,7 @@ async fn gateway_handles_admin_provider_ops_batch_balance_locally_with_trusted_a
                 None,
                 None,
                 None,
-                Some(json!({
+                Some(seal_provider_ops_config("provider-anyrouter", None, json!({
                     "provider_ops": {
                         "architecture_id": "anyrouter",
                         "base_url": ops_url,
@@ -3487,14 +3485,11 @@ async fn gateway_handles_admin_provider_ops_batch_balance_locally_with_trusted_a
                             "auth_type": "cookie",
                             "config": {},
                             "credentials": {
-                                "session_cookie": encrypt_python_fernet_plaintext(
-                                    DEV_FERNET_KEY,
-                                    "session=MTIzfGVIaDRlQUpwWkFOcGJuU3F1d0RfVkhsNWVYa0lkWE5sY201aGJXVUdjM1J5YVc1bkRCQUFCV0ZzYVdObHxzaWc",
-                                ).expect("session cookie should encrypt"),
+                                "session_cookie": "session=MTIzfGVIaDRlQUpwWkFOcGJuU3F1d0RfVkhsNWVYa0lkWE5sY201aGJXVUdjM1J5YVc1bkRCQUFCV0ZzYVdObHxzaWc",
                             }
                         }
                     }
-                })),
+                }))),
             ),
         ],
         vec![],
@@ -3634,7 +3629,7 @@ async fn gateway_handles_admin_provider_ops_anyrouter_balance_with_auth_expired_
                 None,
                 None,
                 None,
-                Some(json!({
+                Some(seal_provider_ops_config("provider-anyrouter", None, json!({
                     "provider_ops": {
                         "architecture_id": "anyrouter",
                         "base_url": ops_url,
@@ -3642,14 +3637,11 @@ async fn gateway_handles_admin_provider_ops_anyrouter_balance_with_auth_expired_
                             "auth_type": "cookie",
                             "config": {},
                             "credentials": {
-                                "session_cookie": encrypt_python_fernet_plaintext(
-                                    DEV_FERNET_KEY,
-                                    "session=MTIzfGVIaDRlQUpwWkFOcGJuU3F1d0RfVkhsNWVYa0lkWE5sY201aGJXVUdjM1J5YVc1bkRCQUFCV0ZzYVdObHxzaWc",
-                                ).expect("session cookie should encrypt"),
+                                "session_cookie": "session=MTIzfGVIaDRlQUpwWkFOcGJuU3F1d0RfVkhsNWVYa0lkWE5sY201aGJXVUdjM1J5YVc1bkRCQUFCV0ZzYVdObHxzaWc",
                             }
                         }
                     }
-                })),
+                }))),
             ),
         ],
         vec![],
@@ -3743,31 +3735,32 @@ async fn gateway_handles_admin_provider_ops_balance_cache_refresh_modes_with_red
                 None,
                 None,
                 None,
-                Some(json!({
-                    "provider_ops": {
-                        "architecture_id": "generic_api",
-                        "base_url": ops_url,
-                        "connector": {
-                            "auth_type": "api_key",
-                            "config": {
-                                "auth_method": "bearer"
-                            },
-                            "credentials": {
-                                "api_key": encrypt_python_fernet_plaintext(
-                                    DEV_FERNET_KEY,
-                                    "live-secret-api-key",
-                                ).expect("api key should encrypt"),
+                Some(seal_provider_ops_config(
+                    "provider-openai",
+                    None,
+                    json!({
+                        "provider_ops": {
+                            "architecture_id": "generic_api",
+                            "base_url": ops_url,
+                            "connector": {
+                                "auth_type": "api_key",
+                                "config": {
+                                    "auth_method": "bearer"
+                                },
+                                "credentials": {
+                                    "api_key": "live-secret-api-key",
+                                }
                             }
                         }
-                    }
-                })),
+                    }),
+                )),
             ),
         ],
         vec![],
         vec![],
     ));
     let data_state = GatewayDataState::from_config(
-        GatewayDataConfig::disabled().with_encryption_key(DEV_FERNET_KEY),
+        GatewayDataConfig::disabled().with_encryption_key(DEV_ENCRYPTION_KEY),
     )
     .expect("data state should build")
     .attach_provider_catalog_repository_for_tests(Arc::clone(&provider_catalog_repository));
@@ -3899,31 +3892,32 @@ async fn gateway_handles_admin_provider_ops_balance_cache_miss_without_refresh_r
                 None,
                 None,
                 None,
-                Some(json!({
-                    "provider_ops": {
-                        "architecture_id": "generic_api",
-                        "base_url": ops_url,
-                        "connector": {
-                            "auth_type": "api_key",
-                            "config": {
-                                "auth_method": "bearer"
-                            },
-                            "credentials": {
-                                "api_key": encrypt_python_fernet_plaintext(
-                                    DEV_FERNET_KEY,
-                                    "live-secret-api-key",
-                                ).expect("api key should encrypt"),
+                Some(seal_provider_ops_config(
+                    "provider-openai",
+                    None,
+                    json!({
+                        "provider_ops": {
+                            "architecture_id": "generic_api",
+                            "base_url": ops_url,
+                            "connector": {
+                                "auth_type": "api_key",
+                                "config": {
+                                    "auth_method": "bearer"
+                                },
+                                "credentials": {
+                                    "api_key": "live-secret-api-key",
+                                }
                             }
                         }
-                    }
-                })),
+                    }),
+                )),
             ),
         ],
         vec![],
         vec![],
     ));
     let data_state = GatewayDataState::from_config(
-        GatewayDataConfig::disabled().with_encryption_key(DEV_FERNET_KEY),
+        GatewayDataConfig::disabled().with_encryption_key(DEV_ENCRYPTION_KEY),
     )
     .expect("data state should build")
     .attach_provider_catalog_repository_for_tests(Arc::clone(&provider_catalog_repository));
@@ -4058,31 +4052,32 @@ async fn gateway_clears_admin_provider_ops_balance_cache_after_config_save_with_
                 None,
                 None,
                 None,
-                Some(json!({
-                    "provider_ops": {
-                        "architecture_id": "generic_api",
-                        "base_url": ops_v1_url,
-                        "connector": {
-                            "auth_type": "api_key",
-                            "config": {
-                                "auth_method": "bearer"
-                            },
-                            "credentials": {
-                                "api_key": encrypt_python_fernet_plaintext(
-                                    DEV_FERNET_KEY,
-                                    "live-secret-api-key",
-                                ).expect("api key should encrypt"),
+                Some(seal_provider_ops_config(
+                    "provider-openai",
+                    None,
+                    json!({
+                        "provider_ops": {
+                            "architecture_id": "generic_api",
+                            "base_url": ops_v1_url,
+                            "connector": {
+                                "auth_type": "api_key",
+                                "config": {
+                                    "auth_method": "bearer"
+                                },
+                                "credentials": {
+                                    "api_key": "live-secret-api-key",
+                                }
                             }
                         }
-                    }
-                })),
+                    }),
+                )),
             ),
         ],
         vec![],
         vec![],
     ));
     let data_state = GatewayDataState::from_config(
-        GatewayDataConfig::disabled().with_encryption_key(DEV_FERNET_KEY),
+        GatewayDataConfig::disabled().with_encryption_key(DEV_ENCRYPTION_KEY),
     )
     .expect("data state should build")
     .attach_provider_catalog_repository_for_tests(Arc::clone(&provider_catalog_repository));
@@ -4264,41 +4259,42 @@ async fn gateway_verify_does_not_pollute_balance_cache_and_balance_uses_saved_ac
                 None,
                 None,
                 None,
-                Some(json!({
-                    "provider_ops": {
-                        "architecture_id": "generic_api",
-                        "base_url": saved_ops_url,
-                        "connector": {
-                            "auth_type": "api_key",
-                            "config": {
-                                "auth_method": "bearer"
-                            },
-                            "credentials": {
-                                "api_key": encrypt_python_fernet_plaintext(
-                                    DEV_FERNET_KEY,
-                                    "live-secret-api-key",
-                                ).expect("api key should encrypt"),
-                            }
-                        },
-                        "actions": {
-                            "query_balance": {
-                                "enabled": true,
+                Some(seal_provider_ops_config(
+                    "provider-openai",
+                    None,
+                    json!({
+                        "provider_ops": {
+                            "architecture_id": "generic_api",
+                            "base_url": saved_ops_url,
+                            "connector": {
+                                "auth_type": "api_key",
                                 "config": {
-                                    "endpoint": "/api/custom-balance",
-                                    "quota_divisor": 2000000,
-                                    "currency": "CNY"
+                                    "auth_method": "bearer"
+                                },
+                                "credentials": {
+                                    "api_key": "live-secret-api-key",
+                                }
+                            },
+                            "actions": {
+                                "query_balance": {
+                                    "enabled": true,
+                                    "config": {
+                                        "endpoint": "/api/custom-balance",
+                                        "quota_divisor": 2000000,
+                                        "currency": "CNY"
+                                    }
                                 }
                             }
                         }
-                    }
-                })),
+                    }),
+                )),
             ),
         ],
         vec![],
         vec![],
     ));
     let data_state = GatewayDataState::from_config(
-        GatewayDataConfig::disabled().with_encryption_key(DEV_FERNET_KEY),
+        GatewayDataConfig::disabled().with_encryption_key(DEV_ENCRYPTION_KEY),
     )
     .expect("data state should build")
     .attach_provider_catalog_repository_for_tests(Arc::clone(&provider_catalog_repository));
@@ -4447,31 +4443,32 @@ async fn gateway_handles_admin_provider_ops_batch_balance_with_pending_cache_hit
                 None,
                 None,
                 None,
-                Some(json!({
-                    "provider_ops": {
-                        "architecture_id": "generic_api",
-                        "base_url": ops_url,
-                        "connector": {
-                            "auth_type": "api_key",
-                            "config": {
-                                "auth_method": "bearer"
-                            },
-                            "credentials": {
-                                "api_key": encrypt_python_fernet_plaintext(
-                                    DEV_FERNET_KEY,
-                                    "live-secret-api-key",
-                                ).expect("api key should encrypt"),
+                Some(seal_provider_ops_config(
+                    "provider-openai",
+                    None,
+                    json!({
+                        "provider_ops": {
+                            "architecture_id": "generic_api",
+                            "base_url": ops_url,
+                            "connector": {
+                                "auth_type": "api_key",
+                                "config": {
+                                    "auth_method": "bearer"
+                                },
+                                "credentials": {
+                                    "api_key": "live-secret-api-key",
+                                }
                             }
                         }
-                    }
-                })),
+                    }),
+                )),
             ),
         ],
         vec![],
         vec![],
     ));
     let data_state = GatewayDataState::from_config(
-        GatewayDataConfig::disabled().with_encryption_key(DEV_FERNET_KEY),
+        GatewayDataConfig::disabled().with_encryption_key(DEV_ENCRYPTION_KEY),
     )
     .expect("data state should build")
     .attach_provider_catalog_repository_for_tests(Arc::clone(&provider_catalog_repository));
@@ -4632,27 +4629,25 @@ async fn gateway_handles_admin_provider_ops_sub2api_balance_with_refresh_token_r
                 None,
                 None,
                 None,
-                Some(json!({
-                    "provider_ops": {
-                        "architecture_id": "sub2api",
-                        "base_url": ops_url,
-                        "connector": {
-                            "auth_type": "api_key",
-                            "config": {},
-                            "credentials": {
-                                "refresh_token": encrypt_python_fernet_plaintext(
-                                    DEV_FERNET_KEY,
-                                    "refresh-token-old",
-                                ).expect("refresh token should encrypt"),
-                                "_cached_access_token": encrypt_python_fernet_plaintext(
-                                    DEV_FERNET_KEY,
-                                    "stale-access-token",
-                                ).expect("cached access token should encrypt"),
-                                "_cached_token_expires_at": 0.0,
+                Some(seal_provider_ops_config(
+                    "provider-openai",
+                    None,
+                    json!({
+                        "provider_ops": {
+                            "architecture_id": "sub2api",
+                            "base_url": ops_url,
+                            "connector": {
+                                "auth_type": "api_key",
+                                "config": {},
+                                "credentials": {
+                                    "refresh_token": "refresh-token-old",
+                                    "_cached_access_token": "stale-access-token",
+                                    "_cached_token_expires_at": 0.0,
+                                }
                             }
                         }
-                    }
-                })),
+                    }),
+                )),
             ),
         ],
         vec![],
@@ -4665,7 +4660,7 @@ async fn gateway_handles_admin_provider_ops_sub2api_balance_with_refresh_token_r
                 GatewayDataState::with_provider_catalog_repository_for_tests(Arc::clone(
                     &provider_catalog_repository,
                 ))
-                .with_encryption_key_for_tests(DEV_FERNET_KEY),
+                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
             ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
@@ -4905,22 +4900,23 @@ async fn gateway_handles_admin_provider_ops_sub2api_balance_against_site_root_wh
                 None,
                 None,
                 None,
-                Some(json!({
-                    "provider_ops": {
-                        "architecture_id": "sub2api",
-                        "base_url": format!("{ops_url}/nested"),
-                        "connector": {
-                            "auth_type": "api_key",
-                            "config": {},
-                            "credentials": {
-                                "refresh_token": encrypt_python_fernet_plaintext(
-                                    DEV_FERNET_KEY,
-                                    "refresh-token-old",
-                                ).expect("refresh token should encrypt"),
+                Some(seal_provider_ops_config(
+                    "provider-openai",
+                    None,
+                    json!({
+                        "provider_ops": {
+                            "architecture_id": "sub2api",
+                            "base_url": format!("{ops_url}/nested"),
+                            "connector": {
+                                "auth_type": "api_key",
+                                "config": {},
+                                "credentials": {
+                                    "refresh_token": "refresh-token-old",
+                                }
                             }
                         }
-                    }
-                })),
+                    }),
+                )),
             ),
         ],
         vec![],
@@ -4933,7 +4929,7 @@ async fn gateway_handles_admin_provider_ops_sub2api_balance_against_site_root_wh
                 GatewayDataState::with_provider_catalog_repository_for_tests(Arc::clone(
                     &provider_catalog_repository,
                 ))
-                .with_encryption_key_for_tests(DEV_FERNET_KEY),
+                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
             ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
@@ -5047,23 +5043,24 @@ async fn gateway_handles_admin_provider_ops_sub2api_balance_with_session_login_i
                 None,
                 None,
                 None,
-                Some(json!({
-                    "provider_ops": {
-                        "architecture_id": "sub2api",
-                        "base_url": ops_url,
-                        "connector": {
-                            "auth_type": "session_login",
-                            "config": {},
-                            "credentials": {
-                                "email": "sub2api@example.com",
-                                "password": encrypt_python_fernet_plaintext(
-                                    DEV_FERNET_KEY,
-                                    "top-secret-password",
-                                ).expect("password should encrypt"),
+                Some(seal_provider_ops_config(
+                    "provider-openai",
+                    None,
+                    json!({
+                        "provider_ops": {
+                            "architecture_id": "sub2api",
+                            "base_url": ops_url,
+                            "connector": {
+                                "auth_type": "session_login",
+                                "config": {},
+                                "credentials": {
+                                    "email": "sub2api@example.com",
+                                    "password": "top-secret-password",
+                                }
                             }
                         }
-                    }
-                })),
+                    }),
+                )),
             ),
         ],
         vec![],
@@ -5076,7 +5073,7 @@ async fn gateway_handles_admin_provider_ops_sub2api_balance_with_session_login_i
                 GatewayDataState::with_provider_catalog_repository_for_tests(Arc::clone(
                     &provider_catalog_repository,
                 ))
-                .with_encryption_key_for_tests(DEV_FERNET_KEY),
+                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
             ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;

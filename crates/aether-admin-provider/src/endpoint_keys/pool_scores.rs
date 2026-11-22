@@ -1,7 +1,7 @@
 //! Seed the pool-score rows for the keys a route just wrote.
 //!
 //! The crate's one copy of this loop: the endpoint-key create and update routes call it, and so
-//! does `request::tasks`'s batch update. It loops over `state.data()`, checks the two pool-score
+//! does `request::tasks`'s batch update. It loops over the data-layer forwards, checks the two pool-score
 //! ports, skips keys that already have a row and upserts the rest, so it is a crate function, not a
 //! host method. The endpoint list is not a parameter, and failures are [`ContractError`] rather
 //! than the app's `GatewayError`.
@@ -37,8 +37,8 @@ pub(crate) async fn ensure_key_pool_scores_for_keys<H: ProviderHost + ?Sized>(
 ) -> Result<usize, ContractError> {
     if max_upserts == 0
         || keys.is_empty()
-        || !state.data().has_pool_score_reader()
-        || !state.data().has_pool_score_writer()
+        || !state.has_pool_score_reader()
+        || !state.has_pool_score_writer()
     {
         return Ok(0);
     }
@@ -70,7 +70,6 @@ pub(crate) async fn ensure_key_pool_scores_for_keys<H: ProviderHost + ?Sized>(
     }
 
     let existing_score_ids = state
-        .data()
         .get_pool_member_scores_by_ids(&GetPoolMemberScoresByIdsQuery {
             ids: build_items
                 .iter()
@@ -103,7 +102,6 @@ pub(crate) async fn ensure_key_pool_scores_for_keys<H: ProviderHost + ?Sized>(
             pool_config.score_rules,
         );
         if state
-            .data()
             .upsert_pool_member_score(upsert)
             .await
             .map_err(data_layer_error)?

@@ -1,10 +1,10 @@
 //! What the admin provider family needs from the process it runs in.
 //!
-//! The rule: anything a handler can reach through [`AdminHostCore::data`] or
+//! The rule: anything a handler can reach through [`AdminHostCore`] or
 //! [`AdminHostCore::runtime`] does not go on this trait. Catalogue reads and writes
 //! stay because they do three things at once: seal or open the credential envelope,
 //! write the row, and invalidate the routing caches and the scheduler epoch. A
-//! `data()` call would hand the caller ciphertext and leave the caches stale.
+//! plain data-layer forward would hand the caller ciphertext and leave the caches stale.
 //!
 //! Types that never leave the binary keep their operation here: `Response<Body>` for
 //! the batch bodies, `AdminAuditEvent` for audit attach. The delete-task map carries
@@ -72,7 +72,7 @@ pub trait ProviderHost: AdminHostCore {
 
     /// Read providers by id, opening each one's credential envelope.
     ///
-    /// Not `data().list_provider_catalog_providers_by_ids()`: the app also opens, and
+    /// Not a plain `list_provider_catalog_providers_by_ids(..)` forward: the app also opens, and
     /// when one generation behind re-seals, the stored secrets on the way out.
     fn read_provider_catalog_providers_by_ids<'a>(
         &'a self,
@@ -115,7 +115,7 @@ pub trait ProviderHost: AdminHostCore {
 
     /// Whether `provider_model_name` is taken inside `provider_id`.
     ///
-    /// A trait method, not `data()` plus a re-implemented predicate: the model create and
+    /// A trait method, not a data-layer read plus a re-implemented predicate: the model create and
     /// update records consult exactly this check, and two copies would be two answers.
     fn admin_provider_model_name_exists<'a>(
         &'a self,
@@ -228,7 +228,7 @@ pub trait ProviderHost: AdminHostCore {
 
     /// Insert one generated endpoint and invalidate the routing caches.
     ///
-    /// A `data()` write plus `invalidate_provider_routing_caches()`, which `data()` cannot
+    /// A data-layer write plus `invalidate_provider_routing_caches()`, which a forward cannot
     /// express; a reconciler that forgot it would serve a stale endpoint list.
     fn create_provider_catalog_endpoint<'a>(
         &'a self,
@@ -254,7 +254,7 @@ pub trait ProviderHost: AdminHostCore {
 
     /// Every provider, each credential envelope opened.
     ///
-    /// Not `data().list_provider_catalog_providers()`: the app opens each row's secrets on
+    /// Not a plain `data_list_provider_catalog_providers(..)` forward: the app opens each row's secrets on
     /// the way out (re-sealing one a generation behind), which makes `proxy` renderable.
     fn list_provider_catalog_providers<'a>(
         &'a self,
@@ -364,7 +364,7 @@ pub trait ProviderHost: AdminHostCore {
 
     /// Write one `upstream_metadata` namespace and invalidate routing caches.
     ///
-    /// The write alone is a `data()` call; a probe that updated metadata without dropping
+    /// The write alone is one data-layer forward; a probe that updated metadata without dropping
     /// the caches would keep serving the pre-probe plan/tier.
     fn upsert_provider_catalog_key_upstream_metadata_namespace<'a>(
         &'a self,
@@ -423,7 +423,7 @@ pub trait ProviderHost: AdminHostCore {
     /// One page of a provider's keys, each credential envelope opened.
     ///
     /// Pages in the data layer when neither a status filter nor a score sort is in play;
-    /// `data().list_provider_catalog_key_page` would hand back ciphertext.
+    /// a plain `list_provider_catalog_key_page(..)` forward would hand back ciphertext.
     fn list_provider_catalog_key_page<'a>(
         &'a self,
         query: &'a ProviderCatalogKeyListQuery,
@@ -432,7 +432,7 @@ pub trait ProviderHost: AdminHostCore {
     /// Keys by id, each credential envelope opened.
     ///
     /// The pool's score list knows only member ids, and this is that read plus the
-    /// opening step, so `data()` cannot answer it.
+    /// opening step, so a data-layer forward cannot answer it.
     fn read_provider_catalog_keys_by_ids<'a>(
         &'a self,
         key_ids: &'a [String],
@@ -440,7 +440,7 @@ pub trait ProviderHost: AdminHostCore {
 
     /// Swap a provider's `config` iff it still holds `expected_config`.
     ///
-    /// A `data()` call plus `invalidate_provider_routing_caches()` when the swap lands;
+    /// A data-layer write plus `invalidate_provider_routing_caches()` when the swap lands;
     /// leaving that to each caller would let one serve the pre-save config.
     fn compare_and_swap_provider_catalog_provider_config<'a>(
         &'a self,
@@ -545,7 +545,7 @@ pub trait ProviderHost: AdminHostCore {
     /// Apply one admin-state CAS update to a key, sealing the incoming row.
     ///
     /// The app protects the row's credential fields before the write and invalidates the
-    /// routing caches after; `data()` would make both callers repeat that.
+    /// routing caches after; a plain forward would make both callers repeat that.
     fn compare_and_update_provider_catalog_key_admin_state<'a>(
         &'a self,
         update: &'a ProviderCatalogKeyAdminCasUpdate,
@@ -652,7 +652,7 @@ pub trait ProviderHost: AdminHostCore {
     // The stored-nonce and device-session records, the batch workers' task payloads,
     // the refresh cache and its failure fencing. All of them seal with the process key
     // ring and store under a purpose-derived runtime key, which is why none is a
-    // `data()` call.
+    // plain data-layer forward.
     // ---------------------------------------------------------------------
 
     /// Store one authorization record and answer with its nonce.
@@ -879,7 +879,7 @@ pub trait ProviderHost: AdminHostCore {
 
     /// Endpoints by id, each credential envelope opened.
     ///
-    /// Not `data().list_provider_catalog_endpoints_by_ids()`: the app opens each row's
+    /// Not a plain `list_provider_catalog_endpoints_by_ids(..)` forward: the app opens each row's
     /// secrets on the way out, which is what makes `header_rules` and `config` renderable.
     fn read_provider_catalog_endpoints_by_ids<'a>(
         &'a self,
@@ -897,7 +897,7 @@ pub trait ProviderHost: AdminHostCore {
 
     /// Delete one endpoint and invalidate the routing caches if it landed.
     ///
-    /// A `data()` write cannot express "and now drop the nine caches", and an endpoint
+    /// A data-layer write cannot express "and now drop the nine caches", and an endpoint
     /// list served from a stale cache would keep a deleted format routable.
     fn delete_provider_catalog_endpoint<'a>(
         &'a self,
@@ -992,13 +992,13 @@ pub trait ProviderHost: AdminHostCore {
     // 16. The key-state writes the request side owns, the batch fetch, and one
     //     `cfg(test)` echo
     //
-    // Everything else `request/` touches is above, is `state.data()` /
+    // Everything else `request/` touches is above, is a named data-layer forward /
     // `state.runtime()`, or is a leaf function in a support crate.
     // ---------------------------------------------------------------------
 
     /// CAS one key's adaptive state, then drop the caches that read it.
     ///
-    /// Not `data().compare_and_update_provider_catalog_key_adaptive_state()`: the caches are
+    /// Not a plain `compare_and_update_provider_catalog_key_adaptive_state(..)` forward: the caches are
     /// invalidated on both outcomes, because a conflict changed the row this one re-reads.
     fn compare_and_update_provider_catalog_key_adaptive_state<'a>(
         &'a self,

@@ -39,7 +39,7 @@ pub async fn build_admin_usage_cache_affinity_interval_timeline_response<
     state: &AdminAppState<'_, H>,
     request_context: &AdminRequestContext<'_>,
 ) -> Result<Response<Body>, ContractError> {
-    if !state.data().has_usage_reader() {
+    if !state.has_usage_reader() {
         return Ok(admin_usage_data_unavailable_response(
             ADMIN_USAGE_DATA_UNAVAILABLE_DETAIL,
         ));

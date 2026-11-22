@@ -15,7 +15,6 @@ pub async fn list_usage_cache_affinity_intervals<H: ObservabilityHost + ?Sized>(
 ) -> Result<Vec<StoredUsageCacheAffinityIntervalRow>, ContractError> {
     let now_unix_secs = u64::try_from(chrono::Utc::now().timestamp()).unwrap_or_default();
     state
-        .data()
         .list_usage_cache_affinity_intervals(&UsageCacheAffinityIntervalQuery {
             created_from_unix_secs: now_unix_secs.saturating_sub(u64::from(hours) * 3600),
             created_until_unix_secs: now_unix_secs.saturating_add(1),

@@ -30,7 +30,7 @@ pub async fn maybe_build_local_admin_provider_reads_response<H: ProviderHost + ?
     route_kind: Option<&str>,
 ) -> Result<Option<Response<Body>>, ContractError> {
     if route_kind == Some("list_providers") && is_admin_providers_root(request_context.path()) {
-        if !state.data().has_provider_catalog_reader() {
+        if !state.has_provider_catalog_reader() {
             return Ok(Some(build_admin_providers_data_unavailable_response()));
         }
         let skip = query_param_value(request_context.query_string(), "skip")
@@ -52,7 +52,7 @@ pub async fn maybe_build_local_admin_provider_reads_response<H: ProviderHost + ?
     if route_kind == Some("summary_list")
         && request_context.path() == "/api/admin/providers/summary"
     {
-        if !state.data().has_provider_catalog_reader() {
+        if !state.has_provider_catalog_reader() {
             return Ok(Some(build_admin_providers_data_unavailable_response()));
         }
         let page = query_param_value(request_context.query_string(), "page")
@@ -91,7 +91,7 @@ pub async fn maybe_build_local_admin_provider_reads_response<H: ProviderHost + ?
         && request_context.path().starts_with("/api/admin/providers/")
         && request_context.path().ends_with("/summary")
     {
-        if !state.data().has_provider_catalog_reader() {
+        if !state.has_provider_catalog_reader() {
             return Ok(Some(build_admin_providers_data_unavailable_response()));
         }
         let Some(provider_id) = admin_provider_id_for_summary(request_context.path()) else {

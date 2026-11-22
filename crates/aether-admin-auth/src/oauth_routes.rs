@@ -72,8 +72,7 @@ async fn upsert_oauth_provider_config_with_force_disable<H: AuthHost + ?Sized>(
 ) -> Result<Option<UpsertOAuthProviderConfigOutcome>, ContractError> {
     let _mutation_guard = aether_oauth::gateway::lock_identity_oauth_mutation().await;
     let ldap_exclusive = state
-        .data()
-        .get_ldap_module_config()
+        .data_get_ldap_module_config()
         .await
         .map_err(data_layer_error)?
         .is_some_and(|config| {
@@ -89,14 +88,20 @@ async fn upsert_oauth_provider_config_with_force_disable<H: AuthHost + ?Sized>(
         0
     } else {
         state
-            .data()
-            .count_locked_users_if_oauth_provider_disabled(&record.provider_type, ldap_exclusive)
+            .data_count_locked_users_if_oauth_provider_disabled(
+                &record.provider_type,
+                ldap_exclusive,
+            )
             .await
             .map_err(data_layer_error)?
     };
     state
-        .data()
-        .upsert_oauth_provider_config(record, ldap_exclusive, force_disable, locked_users_snapshot)
+        .data_upsert_oauth_provider_config(
+            record,
+            ldap_exclusive,
+            force_disable,
+            locked_users_snapshot,
+        )
         .await
         .map_err(data_layer_error)
 }
@@ -321,8 +326,7 @@ async fn build_admin_oauth_test_payload<H: AuthHost + ?Sized>(
 
     let provided_secret = admin_oauth_payload_string(payload, "client_secret");
     let persisted_config = state
-        .data()
-        .get_oauth_provider_config(provider_type)
+        .data_get_oauth_provider_config(provider_type)
         .await
         .map_err(data_layer_error)?;
     let persisted_secret_configured = persisted_config
@@ -438,8 +442,7 @@ pub async fn maybe_build_local_admin_oauth_response<H: AuthHost + ?Sized>(
         )
     {
         let providers = state
-            .data()
-            .list_oauth_provider_configs()
+            .data_list_oauth_provider_configs()
             .await
             .map_err(data_layer_error)?;
         return Ok(Some(attach_admin_audit_response(
@@ -471,8 +474,7 @@ pub async fn maybe_build_local_admin_oauth_response<H: AuthHost + ?Sized>(
             ));
         };
         let config = state
-            .data()
-            .get_oauth_provider_config(&provider_type)
+            .data_get_oauth_provider_config(&provider_type)
             .await
             .map_err(data_layer_error)?;
         return Ok(Some(match config {
@@ -524,8 +526,7 @@ pub async fn maybe_build_local_admin_oauth_response<H: AuthHost + ?Sized>(
             }
         };
         let existing = state
-            .data()
-            .get_oauth_provider_config(&provider_type)
+            .data_get_oauth_provider_config(&provider_type)
             .await
             .map_err(data_layer_error)?;
         if !management_token_may_configure_frontend_callback(
@@ -624,8 +625,7 @@ pub async fn maybe_build_local_admin_oauth_response<H: AuthHost + ?Sized>(
             )));
         };
         let existing = state
-            .data()
-            .get_oauth_provider_config(&provider_type)
+            .data_get_oauth_provider_config(&provider_type)
             .await
             .map_err(data_layer_error)?;
         let Some(_existing) = existing else {
@@ -638,7 +638,6 @@ pub async fn maybe_build_local_admin_oauth_response<H: AuthHost + ?Sized>(
         };
         let _mutation_guard = aether_oauth::gateway::lock_identity_oauth_mutation().await;
         if state
-            .data()
             .has_oauth_links_for_provider(&provider_type)
             .await
             .map_err(data_layer_error)?
@@ -651,13 +650,11 @@ pub async fn maybe_build_local_admin_oauth_response<H: AuthHost + ?Sized>(
             )));
         }
         let deleted = state
-            .data()
             .delete_oauth_provider_config_if_unlinked(&provider_type)
             .await
             .map_err(data_layer_error)?;
         if !deleted {
             if state
-                .data()
                 .has_oauth_links_for_provider(&provider_type)
                 .await
                 .map_err(data_layer_error)?

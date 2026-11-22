@@ -3,10 +3,9 @@ use super::{
     run_finalize_local_cli_test, start_server, to_bytes, Arc, Body, Json, Mutex, Request, Router,
     StatusCode, TRACE_ID_HEADER,
 };
-use crate::tests::hash_api_key;
-use crate::tests::DEV_FERNET_KEY;
+use crate::tests::DEV_ENCRYPTION_KEY;
+use crate::tests::{hash_api_key, seal_catalog_api_key, seal_catalog_auth_config};
 use aether_ai_formats::openai_responses_message_item_id;
-use aether_crypto::encrypt_python_fernet_plaintext;
 use aether_data_contracts::repository::auth::StoredAuthApiKeySnapshot;
 use aether_data_contracts::repository::candidate_selection::StoredMinimalCandidateSelectionRow;
 use aether_data_contracts::repository::candidates::{
@@ -281,7 +280,7 @@ async fn gateway_executes_openai_responses_cross_format_upstream_stream_via_loca
                     provider_catalog_repository,
                     Arc::clone(&request_candidate_repository),
                     Arc::clone(&usage_repository),
-                    DEV_FERNET_KEY,
+                    DEV_ENCRYPTION_KEY,
                 ),
             );
     let gateway = build_router_with_state(gateway_state);
@@ -663,7 +662,7 @@ async fn gateway_executes_openai_responses_cross_format_function_call_upstream_s
                     provider_catalog_repository,
                     Arc::clone(&request_candidate_repository),
                     Arc::clone(&usage_repository),
-                    DEV_FERNET_KEY,
+                    DEV_ENCRYPTION_KEY,
                 ),
             );
     let gateway = build_router_with_state(gateway_state);
@@ -901,11 +900,11 @@ async fn gateway_executes_openai_responses_antigravity_cross_format_upstream_str
     }
 
     fn sample_provider_catalog_key() -> StoredProviderCatalogKey {
-        let encrypted_auth_config = encrypt_python_fernet_plaintext(
-            DEV_FERNET_KEY,
+        let encrypted_auth_config = seal_catalog_auth_config(
+            "provider-openai-cli-antigravity-finalize-local-1",
+            "key-openai-cli-antigravity-finalize-local-1",
             r#"{"provider_type":"antigravity","project_id":"project-antigravity-local-1","client_version":"1.2.3","session_id":"sess-antigravity-local-123","refresh_token":"rt-antigravity-cli-local-123"}"#,
-        )
-        .expect("auth config should encrypt");
+        );
         StoredProviderCatalogKey::new(
             "key-openai-cli-antigravity-finalize-local-1".to_string(),
             "provider-openai-cli-antigravity-finalize-local-1".to_string(),
@@ -917,8 +916,11 @@ async fn gateway_executes_openai_responses_antigravity_cross_format_upstream_str
         .expect("key should build")
         .with_transport_fields(
             Some(serde_json::json!(["gemini:generate_content"])),
-            encrypt_python_fernet_plaintext(DEV_FERNET_KEY, "__placeholder__")
-                .expect("placeholder api key should encrypt"),
+            seal_catalog_api_key(
+                "provider-openai-cli-antigravity-finalize-local-1",
+                "key-openai-cli-antigravity-finalize-local-1",
+                "__placeholder__",
+            ),
             Some(encrypted_auth_config),
             None,
             Some(serde_json::json!({"gemini:generate_content": 1})),
@@ -1162,7 +1164,7 @@ async fn gateway_executes_openai_responses_antigravity_cross_format_upstream_str
                     provider_catalog_repository,
                     Arc::clone(&request_candidate_repository),
                     Arc::clone(&usage_repository),
-                    DEV_FERNET_KEY,
+                    DEV_ENCRYPTION_KEY,
                 )
                 .with_system_default_routing_group_for_tests(),
             )

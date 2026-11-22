@@ -22,7 +22,7 @@ pub(crate) async fn build_admin_toggle_user_api_key_lock_response<H: UsersHost +
     request_context: &AdminRequestContext<'_>,
     request_body: Option<&axum::body::Bytes>,
 ) -> Result<Response<Body>, ContractError> {
-    if !state.data().has_auth_api_key_writer() {
+    if !state.has_auth_api_key_writer() {
         return Ok(build_admin_users_read_only_response(
             "当前为只读模式，无法锁定或解锁用户 API Key",
         ));
@@ -35,7 +35,6 @@ pub(crate) async fn build_admin_toggle_user_api_key_lock_response<H: UsersHost +
     };
 
     let Some(snapshot) = state
-        .data()
         .list_auth_api_key_snapshots_by_ids(std::slice::from_ref(&api_key_id))
         .await
         .map_err(data_layer_error)?
@@ -73,7 +72,6 @@ pub(crate) async fn build_admin_toggle_user_api_key_lock_response<H: UsersHost +
     };
 
     let locked = state
-        .data()
         .set_user_api_key_locked(&user_id, &api_key_id, desired_is_locked)
         .await
         .map_err(data_layer_error)?;

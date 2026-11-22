@@ -64,7 +64,7 @@ pub(in super::super) async fn build_admin_wallet_recharge_response<H: BillingHos
         ));
     }
     let operator_id = admin_wallet_operator_id(request_context);
-    let has_wallet_writer = state.data().has_wallet_writer();
+    let has_wallet_writer = state.has_wallet_writer();
     let Some((wallet, payment_order)) = state
         .admin_create_manual_wallet_recharge(
             &wallet_id,

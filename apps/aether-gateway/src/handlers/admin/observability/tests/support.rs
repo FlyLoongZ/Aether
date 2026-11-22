@@ -1,5 +1,5 @@
 use crate::control::GatewayPublicRequestContext;
-use aether_crypto::{encrypt_python_fernet_plaintext, DEVELOPMENT_ENCRYPTION_KEY};
+use crate::tests::{seal_auth_api_key, seal_catalog_api_key};
 use aether_data_contracts::repository::{
     candidates::{RequestCandidateStatus, StoredRequestCandidate},
     provider_catalog::{
@@ -195,10 +195,14 @@ pub(super) fn sample_monitoring_export_api_key(
         user_id.to_string(),
         api_key_id.to_string(),
         format!("hash-{api_key_id}"),
-        Some(
-            encrypt_python_fernet_plaintext(DEVELOPMENT_ENCRYPTION_KEY, "sk-user-monitoring-1234")
-                .expect("user key should encrypt"),
-        ),
+        // The monitoring export never opens the stored value; it only needs a
+        // current-format envelope bound to this API-key record.
+        Some(seal_auth_api_key(
+            user_id,
+            api_key_id,
+            false,
+            "sk-user-monitoring-1234",
+        )),
         Some("Alice Key".to_string()),
         None,
         None,
@@ -236,11 +240,11 @@ pub(super) fn sample_monitoring_catalog_key() -> StoredProviderCatalogKey {
     sample_key()
         .with_transport_fields(
             None,
-            encrypt_python_fernet_plaintext(
-                DEVELOPMENT_ENCRYPTION_KEY,
+            seal_catalog_api_key(
+                "provider-1",
+                "provider-key-1",
                 "sk-upstream-monitoring-5678",
-            )
-            .expect("provider key should encrypt"),
+            ),
             None,
             Some(json!({"cache": 1.0})),
             None,

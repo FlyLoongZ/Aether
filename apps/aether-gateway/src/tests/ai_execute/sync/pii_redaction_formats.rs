@@ -3,8 +3,7 @@ use super::{
     to_bytes, Arc, Json, Mutex, Request, Router, StatusCode, EXECUTION_PATH_EXECUTION_RUNTIME_SYNC,
     EXECUTION_PATH_HEADER, TRACE_ID_HEADER,
 };
-use crate::tests::DEV_FERNET_KEY;
-use aether_crypto::encrypt_python_fernet_plaintext;
+use crate::tests::{seal_catalog_api_key, DEV_ENCRYPTION_KEY};
 use aether_data_contracts::repository::auth::{
     StoredAuthApiKeyExportRecord, StoredAuthApiKeySnapshot,
 };
@@ -403,7 +402,7 @@ async fn run_redaction_format_case(
                 candidate_selection_repository,
                 provider_catalog_repository,
                 Arc::clone(&request_candidate_repository),
-                DEV_FERNET_KEY,
+                DEV_ENCRYPTION_KEY,
             )
             .with_system_config_values_for_tests(redaction_config()),
         );
@@ -659,8 +658,11 @@ fn key(case: &RedactionFormatCase) -> StoredProviderCatalogKey {
     .expect("key should build")
     .with_transport_fields(
         Some(json!([case.provider_format.api_format()])),
-        encrypt_python_fernet_plaintext(DEV_FERNET_KEY, &format!("sk-upstream-{}", case.test_id))
-            .expect("api key should encrypt"),
+        seal_catalog_api_key(
+            &format!("provider-{}", case.test_id),
+            &format!("key-{}", case.test_id),
+            &format!("sk-upstream-{}", case.test_id),
+        ),
         None,
         None,
         Some(json!({case.provider_format.api_format(): 1})),

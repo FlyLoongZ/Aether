@@ -132,7 +132,7 @@ pub async fn maybe_build_local_admin_proxy_nodes_response<H: SystemHost>(
     if decision.route_kind.as_deref() == Some("get_node")
         && request_context.method() == http::Method::GET
     {
-        if !state.data().has_proxy_node_reader() {
+        if !state.has_proxy_node_reader() {
             return Ok(Some(
                 aether_admin_values::system::build_admin_proxy_nodes_data_unavailable_response(),
             ));
@@ -141,8 +141,7 @@ pub async fn maybe_build_local_admin_proxy_nodes_response<H: SystemHost>(
             return Ok(Some(build_admin_proxy_nodes_not_found_response()));
         };
         let Some(node) = state
-            .data()
-            .find_proxy_node(&node_id)
+            .data_find_proxy_node(&node_id)
             .await
             .map_err(crate::host::data_layer_error)?
         else {
@@ -159,7 +158,7 @@ pub async fn maybe_build_local_admin_proxy_nodes_response<H: SystemHost>(
     if decision.route_kind.as_deref() == Some("create_manual_node")
         && request_context.method() == http::Method::POST
     {
-        if !state.data().has_proxy_node_writer() {
+        if !state.has_proxy_node_writer() {
             return Ok(Some(
                 aether_admin_values::system::build_admin_proxy_nodes_data_unavailable_response(),
             ));
@@ -189,7 +188,7 @@ pub async fn maybe_build_local_admin_proxy_nodes_response<H: SystemHost>(
     if decision.route_kind.as_deref() == Some("update_manual_node")
         && request_context.method() == http::Method::PATCH
     {
-        if !state.data().has_proxy_node_writer() {
+        if !state.has_proxy_node_writer() {
             return Ok(Some(
                 aether_admin_values::system::build_admin_proxy_nodes_data_unavailable_response(),
             ));
@@ -220,7 +219,7 @@ pub async fn maybe_build_local_admin_proxy_nodes_response<H: SystemHost>(
     if decision.route_kind.as_deref() == Some("delete_node")
         && request_context.method() == http::Method::DELETE
     {
-        if !state.data().has_proxy_node_reader() || !state.data().has_proxy_node_writer() {
+        if !state.has_proxy_node_reader() || !state.has_proxy_node_writer() {
             return Ok(Some(
                 aether_admin_values::system::build_admin_proxy_nodes_data_unavailable_response(),
             ));
@@ -239,8 +238,7 @@ pub async fn maybe_build_local_admin_proxy_nodes_response<H: SystemHost>(
         };
         let delete_result: Result<Response<Body>, ContractError> = async {
             if state
-                .data()
-                .find_proxy_node(&node_id)
+                .data_find_proxy_node(&node_id)
                 .await
                 .map_err(crate::host::data_layer_error)?
                 .is_none()
@@ -252,7 +250,6 @@ pub async fn maybe_build_local_admin_proxy_nodes_response<H: SystemHost>(
             // fails, the node remains available and the operation can be retried safely.
             let cleanup = clear_proxy_node_references_before_delete(state, &node_id).await?;
             let Some(_deleted_node) = state
-                .data()
                 .delete_proxy_node(&node_id)
                 .await
                 .map_err(crate::host::data_layer_error)?
@@ -280,7 +277,7 @@ pub async fn maybe_build_local_admin_proxy_nodes_response<H: SystemHost>(
     if decision.route_kind.as_deref() == Some("test_node")
         && request_context.method() == http::Method::POST
     {
-        if !state.data().has_proxy_node_reader() {
+        if !state.has_proxy_node_reader() {
             return Ok(Some(
                 aether_admin_values::system::build_admin_proxy_nodes_data_unavailable_response(),
             ));
@@ -289,8 +286,7 @@ pub async fn maybe_build_local_admin_proxy_nodes_response<H: SystemHost>(
             return Ok(Some(build_admin_proxy_nodes_not_found_response()));
         };
         let Some(node) = state
-            .data()
-            .find_proxy_node(&node_id)
+            .data_find_proxy_node(&node_id)
             .await
             .map_err(crate::host::data_layer_error)?
         else {
@@ -329,7 +325,7 @@ pub async fn build_admin_proxy_nodes_list_response<H: SystemHost>(
     limit: usize,
     status: Option<String>,
 ) -> Result<Response<Body>, ContractError> {
-    if !state.data().has_proxy_node_reader() {
+    if !state.has_proxy_node_reader() {
         return Ok(
             aether_admin_values::system::build_admin_proxy_nodes_data_unavailable_response(),
         );
@@ -343,8 +339,7 @@ pub async fn build_admin_proxy_nodes_list_response<H: SystemHost>(
     }
 
     let mut nodes = state
-        .data()
-        .list_proxy_nodes()
+        .data_list_proxy_nodes()
         .await
         .map_err(crate::host::data_layer_error)?;
     nodes.sort_by(|left, right| left.name.cmp(&right.name));
@@ -411,9 +406,8 @@ where
 {
     let mut cleanup = DeletedProxyNodeCleanup::default();
 
-    if state.data().has_system_config_store() {
+    if state.has_system_config_store() {
         let is_system_proxy = state
-            .data()
             .find_system_config_value_strong("system_proxy_node_id")
             .await
             .map_err(crate::host::data_layer_error)?
@@ -431,7 +425,6 @@ where
         }
 
         let is_external_models_proxy = state
-            .data()
             .find_system_config_value_strong("external_models_proxy_node_id")
             .await
             .map_err(crate::host::data_layer_error)?
@@ -463,7 +456,7 @@ where
         }
     }
 
-    if state.data().has_provider_catalog_reader() && state.data().has_provider_catalog_writer() {
+    if state.has_provider_catalog_reader() && state.has_provider_catalog_writer() {
         let providers = state.list_provider_catalog_providers(false).await?;
         let provider_ids = providers
             .iter()

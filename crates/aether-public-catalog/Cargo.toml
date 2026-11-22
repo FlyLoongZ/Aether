@@ -48,7 +48,7 @@ aether-gateway-cache.workspace = true
 aether-contracts.workspace = true
 aether-data-contracts.workspace = true
 aether-gateway-control.workspace = true
-# `AdminHostCore::data()`'s receiver type; the family only calls its inherent
+# `AdminDataAccess::data()`'s receiver type; the family only calls its inherent
 # methods, but the manifest keeps the crate that owns them explicit.
 aether-gateway-data.workspace = true
 # `query_param_value` and `build_unhandled_public_support_response`.

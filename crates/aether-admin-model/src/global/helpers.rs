@@ -5,6 +5,7 @@
 //! is the route's `404` detail, not a transport failure — the crate's `Err(String)`
 //! convention.
 
+use aether_admin_api::AdminHostCore;
 use aether_admin_observability::host::data_layer_error;
 use aether_admin_values::provider::models::{
     admin_provider_model_effective_input_price, admin_provider_model_effective_output_price,
@@ -13,7 +14,6 @@ use aether_admin_values::provider::models::{
 use aether_data_contracts::repository::global_models::{
     StoredAdminGlobalModel, StoredAdminProviderModel,
 };
-use aether_gateway_data::GatewayDataState;
 use chrono::{DateTime, Utc};
 use serde_json::json;
 
@@ -23,11 +23,11 @@ use serde_json::json;
 /// `ContractError::Internal` the data layer failure becomes — because it was the
 /// app's user-visible `404`/`400` body before the move and changing it here would
 /// change an API response for no gain.
-pub(crate) async fn resolve_admin_global_model_by_id_or_err(
-    data: &GatewayDataState,
+pub(crate) async fn resolve_admin_global_model_by_id_or_err<H: AdminHostCore + ?Sized>(
+    host: &H,
     global_model_id: &str,
 ) -> Result<StoredAdminGlobalModel, String> {
-    data.get_admin_global_model_by_id(global_model_id)
+    host.get_admin_global_model_by_id(global_model_id)
         .await
         .map_err(|err| format!("{:?}", data_layer_error(err)))?
         .ok_or_else(|| format!("GlobalModel {global_model_id} 不存在"))

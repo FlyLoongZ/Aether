@@ -21,7 +21,7 @@ pub(crate) async fn build_admin_refresh_user_api_key_response<H: UsersHost + ?Si
     state: &AdminAppState<'_, H>,
     request_context: &AdminRequestContext<'_>,
 ) -> Result<Response<Body>, ContractError> {
-    if !state.data().has_auth_api_key_writer() {
+    if !state.has_auth_api_key_writer() {
         return Ok(crate::build_admin_users_read_only_response(
             "当前为只读模式，无法刷新用户 API Key",
         ));
@@ -35,8 +35,7 @@ pub(crate) async fn build_admin_refresh_user_api_key_response<H: UsersHost + ?Si
     };
 
     let records = state
-        .data()
-        .list_auth_api_key_export_records_by_user_ids(std::slice::from_ref(&user_id))
+        .data_list_auth_api_key_export_records_by_user_ids(std::slice::from_ref(&user_id))
         .await
         .map_err(data_layer_error)?;
     let Some(existing) = records
@@ -64,7 +63,6 @@ pub(crate) async fn build_admin_refresh_user_api_key_response<H: UsersHost + ?Si
     };
 
     let rotated = state
-        .data()
         .rotate_auth_api_key_secret(
             aether_data_contracts::repository::auth::RotateAuthApiKeySecretRecord {
                 api_key_id: api_key_id.clone(),

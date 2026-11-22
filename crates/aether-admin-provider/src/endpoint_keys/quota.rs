@@ -117,7 +117,7 @@ pub(super) async fn maybe_handle<H: ProviderHost + ?Sized>(
         provider_quota_refresh_endpoint_for_provider(&normalized_provider_type, &endpoints, true);
 
     if endpoint.is_none() && is_fixed_provider {
-        if !state.data().has_provider_catalog_writer() {
+        if !state.has_provider_catalog_writer() {
             if !provider_type_supports_quota_refresh(&normalized_provider_type) {
                 return Ok(Some(unsupported_provider_quota_refresh_response(
                     &normalized_provider_type,

@@ -1,7 +1,8 @@
 //! The referral half of registration: the invite code, the reward config, the
 //! atomic account+relationship insert, and the "join the default group" step.
 //!
-//! The port is `AdminHostCore::data()`; the exception is the error projection.
+//! The port is `AdminDataAccess::data()` — the public families' `state.data()` lane, not
+//! the admin host's named operations; the exception is the error projection.
 //! `DataLayerError::InvalidInput` is a deliberate domain answer with a whitelisted
 //! sentence, so [`referral_data_error`] answers 400 (409 for "state moved") or a 500
 //! without the message; `data_layer_error` would make a bad invite code a 500.

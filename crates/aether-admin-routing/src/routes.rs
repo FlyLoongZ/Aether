@@ -55,7 +55,7 @@ pub(crate) async fn maybe_build_local_admin_routing_response<H: RoutingHost + ?S
     if !request_context.path().starts_with("/api/admin/routing/") {
         return Ok(None);
     }
-    if !state.data().has_routing_group_reader() {
+    if !state.has_routing_group_reader() {
         return Ok(Some(data_unavailable_response()));
     }
 
@@ -78,7 +78,6 @@ async fn maybe_build_routing_groups_response<H: RoutingHost + ?Sized>(
     match (request_context.method(), path.as_str()) {
         (&http::Method::GET, ROUTING_GROUPS_ROOT) => {
             let groups = state
-                .data()
                 .list_routing_groups()
                 .await
                 .map_err(data_layer_error)?;
@@ -91,7 +90,7 @@ async fn maybe_build_routing_groups_response<H: RoutingHost + ?Sized>(
             ))
         }
         (&http::Method::POST, ROUTING_GROUPS_ROOT) => {
-            if !state.data().has_routing_group_writer() {
+            if !state.has_routing_group_writer() {
                 return Ok(Some(data_unavailable_response()));
             }
             let payload = parse_json_body::<AdminRoutingGroupCreateRequest>(request_body)?;
@@ -111,8 +110,7 @@ async fn maybe_build_routing_groups_response<H: RoutingHost + ?Sized>(
                 updated_at: now,
             };
             let Some(created) = state
-                .data()
-                .create_routing_group(record)
+                .data_create_routing_group(record)
                 .await
                 .map_err(data_layer_error)?
             else {
@@ -134,8 +132,7 @@ async fn maybe_build_routing_groups_response<H: RoutingHost + ?Sized>(
             match (request_context.method(), suffix.as_deref()) {
                 (&http::Method::GET, None) => {
                     let Some(group) = state
-                        .data()
-                        .find_routing_group(RoutingGroupLookupKey::Id(&group_id))
+                        .data_find_routing_group(RoutingGroupLookupKey::Id(&group_id))
                         .await
                         .map_err(data_layer_error)?
                     else {
@@ -146,7 +143,7 @@ async fn maybe_build_routing_groups_response<H: RoutingHost + ?Sized>(
                     Ok(Some(Json(routing_group_payload(&group)).into_response()))
                 }
                 (&http::Method::PATCH, None) => {
-                    if !state.data().has_routing_group_writer() {
+                    if !state.has_routing_group_writer() {
                         return Ok(Some(data_unavailable_response()));
                     }
                     let patch = build_routing_group_update_patch(request_body)?;
@@ -166,11 +163,10 @@ async fn maybe_build_routing_groups_response<H: RoutingHost + ?Sized>(
                     )))
                 }
                 (&http::Method::DELETE, None) => {
-                    if !state.data().has_routing_group_writer() {
+                    if !state.has_routing_group_writer() {
                         return Ok(Some(data_unavailable_response()));
                     }
                     if !state
-                        .data()
                         .delete_routing_group(&group_id)
                         .await
                         .map_err(data_layer_error)?
@@ -193,7 +189,6 @@ async fn maybe_build_routing_groups_response<H: RoutingHost + ?Sized>(
                 }
                 (&http::Method::GET, Some("versions")) => {
                     let versions = state
-                        .data()
                         .list_routing_group_versions(&group_id)
                         .await
                         .map_err(data_layer_error)?;
@@ -224,7 +219,6 @@ async fn maybe_build_routing_bindings_response<H: RoutingHost + ?Sized>(
         (&http::Method::GET, ROUTING_BINDINGS_ROOT) => {
             let query = routing_binding_query_from_request(request_context)?;
             let bindings = state
-                .data()
                 .list_routing_group_bindings(&query)
                 .await
                 .map_err(data_layer_error)?;
@@ -237,7 +231,7 @@ async fn maybe_build_routing_bindings_response<H: RoutingHost + ?Sized>(
             ))
         }
         (&http::Method::POST, ROUTING_BINDINGS_ROOT) => {
-            if !state.data().has_routing_group_writer() {
+            if !state.has_routing_group_writer() {
                 return Ok(Some(data_unavailable_response()));
             }
             let payload = parse_json_body::<AdminRoutingGroupBindingCreateRequest>(request_body)?;
@@ -253,7 +247,6 @@ async fn maybe_build_routing_bindings_response<H: RoutingHost + ?Sized>(
                 updated_at: now,
             };
             let Some(created) = state
-                .data()
                 .create_routing_group_binding(record)
                 .await
                 .map_err(data_layer_error)?
@@ -275,12 +268,11 @@ async fn maybe_build_routing_bindings_response<H: RoutingHost + ?Sized>(
             };
             match *request_context.method() {
                 http::Method::PATCH => {
-                    if !state.data().has_routing_group_writer() {
+                    if !state.has_routing_group_writer() {
                         return Ok(Some(data_unavailable_response()));
                     }
                     let patch = build_routing_binding_update_patch(request_body)?;
                     let Some(updated) = state
-                        .data()
                         .update_routing_group_binding(&binding_id, patch)
                         .await
                         .map_err(data_layer_error)?
@@ -299,11 +291,10 @@ async fn maybe_build_routing_bindings_response<H: RoutingHost + ?Sized>(
                     )))
                 }
                 http::Method::DELETE => {
-                    if !state.data().has_routing_group_writer() {
+                    if !state.has_routing_group_writer() {
                         return Ok(Some(data_unavailable_response()));
                     }
                     if !state
-                        .data()
                         .delete_routing_group_binding(&binding_id)
                         .await
                         .map_err(data_layer_error)?
@@ -331,18 +322,17 @@ async fn maybe_build_routing_bindings_response<H: RoutingHost + ?Sized>(
 ///
 /// The version step is [`RoutingHost::update_routing_group`] — same
 /// expected-version compare as `PATCH`, so a concurrent edit is a `409` here
-/// too. The snapshot write after it is a plain `data()` write and does not
+/// too. The snapshot write after it is a plain data-layer write and does not
 /// invalidate anything.
 async fn publish_routing_group<H: RoutingHost + ?Sized>(
     state: &AdminAppState<'_, H>,
     group_id: &str,
 ) -> AdminRouteResult<ContractError> {
-    if !state.data().has_routing_group_writer() {
+    if !state.has_routing_group_writer() {
         return Ok(Some(data_unavailable_response()));
     }
     let Some(group) = state
-        .data()
-        .find_routing_group(RoutingGroupLookupKey::Id(group_id))
+        .data_find_routing_group(RoutingGroupLookupKey::Id(group_id))
         .await
         .map_err(data_layer_error)?
     else {
@@ -352,7 +342,6 @@ async fn publish_routing_group<H: RoutingHost + ?Sized>(
     };
     validate_config_json(&group.config_json)?;
     let latest_version = state
-        .data()
         .list_routing_group_versions(group_id)
         .await
         .map_err(data_layer_error)?
@@ -379,7 +368,6 @@ async fn publish_routing_group<H: RoutingHost + ?Sized>(
         ))));
     };
     let _ = state
-        .data()
         .create_routing_group_version(CreateRoutingGroupVersionRecord {
             id: Uuid::new_v4().to_string(),
             group_id: group_id.to_string(),
@@ -408,8 +396,7 @@ async fn dry_run_routing_group<H: RoutingHost + ?Sized>(
     request_body: Option<&Bytes>,
 ) -> AdminRouteResult<ContractError> {
     let Some(group) = state
-        .data()
-        .find_routing_group(RoutingGroupLookupKey::Id(group_id))
+        .data_find_routing_group(RoutingGroupLookupKey::Id(group_id))
         .await
         .map_err(data_layer_error)?
     else {

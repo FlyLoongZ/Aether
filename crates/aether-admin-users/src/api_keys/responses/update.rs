@@ -26,7 +26,7 @@ pub(crate) async fn build_admin_update_user_api_key_response<H: UsersHost + ?Siz
     request_context: &AdminRequestContext<'_>,
     request_body: Option<&axum::body::Bytes>,
 ) -> Result<Response<Body>, ContractError> {
-    if !state.data().has_auth_api_key_writer() {
+    if !state.has_auth_api_key_writer() {
         return Ok(build_admin_users_read_only_response(
             "当前为只读模式，无法更新用户 API Key",
         ));
@@ -114,7 +114,6 @@ pub(crate) async fn build_admin_update_user_api_key_response<H: UsersHost + ?Siz
     let concurrent_limit_present = concurrent_limit.is_some();
 
     let Some(updated) = state
-        .data()
         .update_user_api_key_basic(
             aether_data_contracts::repository::auth::UpdateUserApiKeyBasicRecord {
                 user_id: user_id.clone(),
@@ -144,7 +143,6 @@ pub(crate) async fn build_admin_update_user_api_key_response<H: UsersHost + ?Siz
     state.invalidate_auth_context_cache();
 
     let is_locked = state
-        .data()
         .list_auth_api_key_snapshots_by_ids(std::slice::from_ref(&api_key_id))
         .await
         .map_err(data_layer_error)?

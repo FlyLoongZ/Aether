@@ -90,8 +90,7 @@ where
         .into_iter()
         .collect::<Vec<_>>();
     let users = state
-        .data()
-        .list_users_by_ids(&user_ids)
+        .data_list_users_by_ids(&user_ids)
         .await
         .map_err(data_layer_error)?;
     Ok(users
@@ -104,8 +103,7 @@ async fn admin_gemini_files_capable_keys<H: FeaturesHost + ?Sized>(
     state: &AdminAppState<'_, H>,
 ) -> Result<Vec<serde_json::Value>, ContractError> {
     let providers = state
-        .data()
-        .list_provider_catalog_providers(false)
+        .data_list_provider_catalog_providers(false)
         .await
         .map_err(data_layer_error)?;
     let provider_name_by_id = providers
@@ -130,8 +128,7 @@ async fn admin_gemini_files_all_keys<H: FeaturesHost + ?Sized>(
     state: &AdminAppState<'_, H>,
 ) -> Result<Vec<StoredProviderCatalogKey>, ContractError> {
     let providers = state
-        .data()
-        .list_provider_catalog_providers(false)
+        .data_list_provider_catalog_providers(false)
         .await
         .map_err(data_layer_error)?;
     let provider_ids = providers
@@ -139,8 +136,7 @@ async fn admin_gemini_files_all_keys<H: FeaturesHost + ?Sized>(
         .map(|provider| provider.id)
         .collect::<Vec<_>>();
     state
-        .data()
-        .list_provider_catalog_keys_by_provider_ids(&provider_ids)
+        .data_list_provider_catalog_keys_by_provider_ids(&provider_ids)
         .await
         .map_err(data_layer_error)
 }
@@ -188,7 +184,7 @@ pub(crate) async fn maybe_build_local_admin_gemini_files_read_response<H: Featur
             if request_context.method() == http::Method::GET
                 && is_admin_gemini_files_mappings_root(request_context.path()) =>
         {
-            if !state.data().has_gemini_file_mapping_reader() {
+            if !state.has_gemini_file_mapping_reader() {
                 return Ok(Some(admin_gemini_files_error_response(
                     http::StatusCode::SERVICE_UNAVAILABLE,
                     ADMIN_GEMINI_FILES_DATA_UNAVAILABLE_DETAIL,
@@ -198,9 +194,7 @@ pub(crate) async fn maybe_build_local_admin_gemini_files_read_response<H: Featur
                 Some(value) => value,
                 None => return Ok(None),
             };
-            let mappings = state
-                .data()
-                .list_gemini_file_mappings(
+            let mappings = state.list_gemini_file_mappings(
                     &aether_data_contracts::repository::gemini_file_mappings::GeminiFileMappingListQuery {
                         user_id: None,
                         include_expired: page.include_expired,
@@ -245,14 +239,13 @@ pub(crate) async fn maybe_build_local_admin_gemini_files_read_response<H: Featur
             if request_context.method() == http::Method::GET
                 && is_admin_gemini_files_stats_root(request_context.path()) =>
         {
-            if !state.data().has_gemini_file_mapping_reader() {
+            if !state.has_gemini_file_mapping_reader() {
                 return Ok(Some(admin_gemini_files_error_response(
                     http::StatusCode::SERVICE_UNAVAILABLE,
                     ADMIN_GEMINI_FILES_DATA_UNAVAILABLE_DETAIL,
                 )));
             }
             let stats = state
-                .data()
                 .summarize_gemini_file_mappings(now_unix_secs)
                 .await
                 .map_err(data_layer_error)?;
@@ -279,7 +272,7 @@ pub(crate) async fn maybe_build_local_admin_gemini_files_read_response<H: Featur
                     .path()
                     .starts_with(ADMIN_GEMINI_FILES_MAPPING_ITEM_PATH_PREFIX) =>
         {
-            if !state.data().has_gemini_file_mapping_writer() {
+            if !state.has_gemini_file_mapping_writer() {
                 return Ok(Some(admin_gemini_files_error_response(
                     http::StatusCode::SERVICE_UNAVAILABLE,
                     ADMIN_GEMINI_FILES_DATA_UNAVAILABLE_DETAIL,
@@ -293,7 +286,6 @@ pub(crate) async fn maybe_build_local_admin_gemini_files_read_response<H: Featur
                 )));
             };
             let Some(mapping) = state
-                .data()
                 .delete_gemini_file_mapping_by_id(&mapping_id)
                 .await
                 .map_err(data_layer_error)?
@@ -315,14 +307,13 @@ pub(crate) async fn maybe_build_local_admin_gemini_files_read_response<H: Featur
             if request_context.method() == http::Method::DELETE
                 && is_admin_gemini_files_mappings_root(request_context.path()) =>
         {
-            if !state.data().has_gemini_file_mapping_writer() {
+            if !state.has_gemini_file_mapping_writer() {
                 return Ok(Some(admin_gemini_files_error_response(
                     http::StatusCode::SERVICE_UNAVAILABLE,
                     ADMIN_GEMINI_FILES_DATA_UNAVAILABLE_DETAIL,
                 )));
             }
             let deleted_count = state
-                .data()
                 .delete_expired_gemini_file_mappings(now_unix_secs)
                 .await
                 .map_err(data_layer_error)?;

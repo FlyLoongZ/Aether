@@ -63,7 +63,7 @@ pub async fn maybe_build_local_admin_stats_leaderboard_response<H: Observability
             Ok(None) => 0,
             Err(detail) => return Ok(Some(admin_stats_bad_request_response(detail))),
         };
-        if !state.data().has_usage_reader() {
+        if !state.has_usage_reader() {
             return Ok(Some(admin_stats_leaderboard_empty_response(
                 metric,
                 Some(&time_range),
@@ -78,7 +78,6 @@ pub async fn maybe_build_local_admin_stats_leaderboard_response<H: Observability
             )));
         };
         let summaries = state
-            .data()
             .summarize_usage_leaderboard(&UsageLeaderboardQuery {
                 provider_names: None,
                 created_from_unix_secs,
@@ -142,7 +141,7 @@ pub async fn maybe_build_local_admin_stats_leaderboard_response<H: Observability
             Ok(None) => 0,
             Err(detail) => return Ok(Some(admin_stats_bad_request_response(detail))),
         };
-        if !state.data().has_usage_reader() {
+        if !state.has_usage_reader() {
             return Ok(Some(admin_stats_leaderboard_empty_response(
                 metric,
                 Some(&time_range),
@@ -159,7 +158,6 @@ pub async fn maybe_build_local_admin_stats_leaderboard_response<H: Observability
             )));
         };
         let summaries = state
-            .data()
             .summarize_usage_leaderboard(&UsageLeaderboardQuery {
                 provider_names: None,
                 created_from_unix_secs,
@@ -176,13 +174,12 @@ pub async fn maybe_build_local_admin_stats_leaderboard_response<H: Observability
             .iter()
             .map(|item| item.group_key.clone())
             .collect();
-        let snapshots = if state.data().has_auth_api_key_reader() {
+        let snapshots = if state.data_has_auth_api_key_reader() {
             // The bulk result is authoritative here. Historical aggregates can contain many
             // deleted key IDs, so retrying every missing ID as an individual lookup would turn a
             // single leaderboard request into an unbounded N+1 query pattern.
             Some(
                 state
-                    .data()
                     .list_auth_api_key_snapshots_by_ids(&api_key_ids)
                     .await
                     .map_err(crate::data_layer_error)?,
@@ -264,7 +261,7 @@ pub async fn maybe_build_local_admin_stats_leaderboard_response<H: Observability
             Err(detail) => return Ok(Some(admin_stats_bad_request_response(detail))),
         };
         let empty_counts = BTreeMap::new();
-        if !state.data().has_usage_reader() || !state.data().has_user_reader() {
+        if !state.has_usage_reader() || !state.has_user_reader() {
             return Ok(Some(build_admin_stats_user_group_leaderboard_response(
                 metric,
                 Some(&time_range),
@@ -301,13 +298,11 @@ pub async fn maybe_build_local_admin_stats_leaderboard_response<H: Observability
         let mut member_counts = BTreeMap::new();
         let mut active_member_counts = BTreeMap::new();
         for group in state
-            .data()
             .list_user_groups()
             .await
             .map_err(crate::data_layer_error)?
         {
             let members = state
-                .data()
                 .list_user_group_members(&group.id)
                 .await
                 .map_err(crate::data_layer_error)?;
@@ -324,7 +319,6 @@ pub async fn maybe_build_local_admin_stats_leaderboard_response<H: Observability
                 .map(|member| member.user_id.clone())
                 .collect::<Vec<_>>();
             let summaries = state
-                .data()
                 .summarize_usage_leaderboard(&UsageLeaderboardQuery {
                     created_from_unix_secs,
                     created_until_unix_secs,
@@ -346,7 +340,7 @@ pub async fn maybe_build_local_admin_stats_leaderboard_response<H: Observability
                 &summaries,
                 &metadata,
                 state.has_auth_user_data_reader(),
-                state.data().has_user_reader(),
+                state.has_user_reader(),
                 include_inactive,
                 exclude_admin,
             );
@@ -380,7 +374,6 @@ pub async fn maybe_build_local_admin_stats_leaderboard_response<H: Observability
             .map(|user| user.id)
             .collect();
         let rows = state
-            .data()
             .summarize_usage_leaderboard(&UsageLeaderboardQuery {
                 created_from_unix_secs,
                 created_until_unix_secs,
@@ -455,7 +448,7 @@ pub async fn maybe_build_local_admin_stats_leaderboard_response<H: Observability
             Ok(None) => 0,
             Err(detail) => return Ok(Some(admin_stats_bad_request_response(detail))),
         };
-        if !state.data().has_usage_reader() {
+        if !state.has_usage_reader() {
             return Ok(Some(admin_stats_leaderboard_empty_response(
                 metric,
                 Some(&time_range),
@@ -480,7 +473,6 @@ pub async fn maybe_build_local_admin_stats_leaderboard_response<H: Observability
             )));
         };
         let summaries = state
-            .data()
             .summarize_usage_leaderboard(&UsageLeaderboardQuery {
                 provider_names: super::super::resolve_usage_group_provider_names(state, query)
                     .await?,
@@ -503,7 +495,7 @@ pub async fn maybe_build_local_admin_stats_leaderboard_response<H: Observability
             &summaries,
             &user_metadata,
             state.has_auth_user_data_reader(),
-            state.data().has_user_reader(),
+            state.has_user_reader(),
             include_inactive,
             exclude_admin,
         );

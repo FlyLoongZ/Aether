@@ -119,7 +119,6 @@ pub(in super::super) async fn resolve_admin_wallet_owner_summary<H: BillingHost>
     } else if let Some(api_key_id) = wallet.api_key_id.as_deref() {
         let api_key_ids = vec![api_key_id.to_string()];
         let snapshots = state
-            .data()
             .list_auth_api_key_snapshots_by_ids(&api_key_ids)
             .await
             .map_err(data_layer_error)?;

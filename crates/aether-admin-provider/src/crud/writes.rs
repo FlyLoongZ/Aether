@@ -41,9 +41,7 @@ pub async fn maybe_build_local_admin_provider_writes_response<H: ProviderHost + 
                 "请求体不能为空",
             )));
         };
-        if !state.data().has_provider_catalog_reader()
-            || !state.data().has_provider_catalog_writer()
-        {
+        if !state.has_provider_catalog_reader() || !state.has_provider_catalog_writer() {
             return Ok(Some(build_admin_providers_data_unavailable_response()));
         }
         let payload = match serde_json::from_slice::<AdminProviderCreateRequest>(request_body) {
@@ -126,9 +124,7 @@ pub async fn maybe_build_local_admin_provider_writes_response<H: ProviderHost + 
                 "请求体不能为空",
             )));
         };
-        if !state.data().has_provider_catalog_reader()
-            || !state.data().has_provider_catalog_writer()
-        {
+        if !state.has_provider_catalog_reader() || !state.has_provider_catalog_writer() {
             return Ok(Some(build_admin_providers_data_unavailable_response()));
         }
         let raw_value = match serde_json::from_slice::<serde_json::Value>(request_body) {

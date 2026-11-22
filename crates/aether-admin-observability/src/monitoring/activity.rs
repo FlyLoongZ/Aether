@@ -96,7 +96,6 @@ pub async fn build_admin_monitoring_user_behavior_response<H: ObservabilityHost 
     let cutoff_time = chrono::Utc::now() - chrono::Duration::days(days);
 
     let event_counts = state
-        .data()
         .read_admin_user_behavior_event_counts(
             &user_id,
             u64::try_from(cutoff_time.timestamp()).unwrap_or(0),
@@ -146,7 +145,6 @@ pub async fn build_admin_monitoring_system_status_response<H: ObservabilityHost 
     let now_unix_secs = now.timestamp().max(0) as u64;
 
     let user_summary = state
-        .data()
         .summarize_export_users()
         .await
         .map_err(crate::data_layer_error)?;
@@ -156,20 +154,17 @@ pub async fn build_admin_monitoring_system_status_response<H: ObservabilityHost 
     // The raw data-layer read, not the opening one: system status only needs
     // counts, and `activity.rs` never touched a credential.
     let providers = state
-        .data()
-        .list_provider_catalog_providers(false)
+        .data_list_provider_catalog_providers(false)
         .await
         .map_err(crate::data_layer_error)?;
     let total_providers = providers.len();
     let active_providers = providers.iter().filter(|item| item.is_active).count();
 
     let user_api_key_summary = state
-        .data()
         .summarize_auth_api_key_export_non_standalone_records(now_unix_secs)
         .await
         .map_err(crate::data_layer_error)?;
     let standalone_api_key_summary = state
-        .data()
         .summarize_auth_api_key_export_standalone_records(now_unix_secs)
         .await
         .map_err(crate::data_layer_error)?;
@@ -181,7 +176,6 @@ pub async fn build_admin_monitoring_system_status_response<H: ObservabilityHost 
         .saturating_add(standalone_api_key_summary.active);
 
     let today_usage = state
-        .data()
         .summarize_usage_audits(&UsageAuditSummaryQuery {
             provider_names: None,
             created_from_unix_secs: today_start.timestamp().max(0) as u64,
@@ -199,7 +193,6 @@ pub async fn build_admin_monitoring_system_status_response<H: ObservabilityHost 
 
     let recent_errors = usize::try_from(
         state
-            .data()
             .count_monitoring_usage_errors(&UsageMonitoringErrorCountQuery {
                 created_from_unix_secs: recent_error_from.timestamp().max(0) as u64,
                 created_until_unix_secs: now_unix_secs.saturating_add(1),

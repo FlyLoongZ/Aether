@@ -8,8 +8,8 @@ struct SeenProviderRequest {
     accept_encoding: String,
 }
 
-use crate::tests::hash_api_key;
-use crate::tests::DEV_FERNET_KEY;
+use crate::tests::DEV_ENCRYPTION_KEY;
+use crate::tests::{hash_api_key, seal_catalog_api_key};
 
 fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
     chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
@@ -167,8 +167,11 @@ fn key(test_id: &str) -> StoredProviderCatalogKey {
     .expect("key should build")
     .with_transport_fields(
         Some(serde_json::json!(["openai:chat"])),
-        encrypt_python_fernet_plaintext(DEV_FERNET_KEY, "sk-upstream-pii-redaction")
-            .expect("api key should encrypt"),
+        seal_catalog_api_key(
+            &format!("provider-{test_id}"),
+            &format!("key-{test_id}"),
+            "sk-upstream-pii-redaction",
+        ),
         None,
         None,
         Some(serde_json::json!({"openai:chat": 1})),
@@ -376,7 +379,7 @@ async fn run_sync_redaction_case_with_system_config(
         candidate_selection_repository,
         provider_catalog_repository,
         Arc::clone(&request_candidate_repository),
-        DEV_FERNET_KEY,
+        DEV_ENCRYPTION_KEY,
     )
     .with_system_config_values_for_tests(system_config);
     let gateway_state = AppState::new()
@@ -716,7 +719,7 @@ async fn ai_execute_pii_redaction_restores_executed_candidate_session_after_late
         candidate_selection_repository,
         provider_catalog_repository,
         Arc::clone(&request_candidate_repository),
-        DEV_FERNET_KEY,
+        DEV_ENCRYPTION_KEY,
     )
     .with_system_config_values_for_tests(redaction_config(true));
     let gateway_state = AppState::new()

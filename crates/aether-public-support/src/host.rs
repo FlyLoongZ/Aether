@@ -1,9 +1,9 @@
 //! The capabilities this family needs from the process it runs in.
 //!
 //! `H` is a generic: the only implementor is the gateway's `AppState`, whose impl
-//! lives in the app. Anything reachable through `AdminHostCore::data` or `runtime`,
-//! `PublicAuthHost` or `ProviderHost` stays off this trait: the announcement reads and
-//! writes are `state.data()` calls narrowed with `data_layer_error`, and the
+//! lives in the app. Anything reachable through `AdminDataAccess` (`state.data()`),
+//! `runtime`, `PublicAuthHost` or `ProviderHost` stays off this trait: the announcement
+//! reads and writes are `state.data()` calls narrowed with `data_layer_error`, and the
 //! catalogue reads, the OAuth resolve and the auth error body come from supertraits.
 //!
 //! Two methods remain. [`SupportHost::list_user_audit_logs`] renders each row through

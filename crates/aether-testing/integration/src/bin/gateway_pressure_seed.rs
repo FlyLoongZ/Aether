@@ -7,7 +7,6 @@ use std::io;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use aether_crypto::PythonFernetCompat;
 use aether_data::{DataBackends, DataLayerConfig, PostgresPoolConfig};
 use aether_data_contracts::repository::auth::CreateStandaloneApiKeyRecord;
 use aether_data_contracts::repository::global_models::{
@@ -200,7 +199,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let config = Config::from_env_and_args().map_err(|err| format!("invalid config: {err}"))?;
     let encryption_key = env_value("ENCRYPTION_KEY")
         .ok_or("set ENCRYPTION_KEY to the gateway's encryption key before seeding")?;
-    let secret_cipher = PythonFernetCompat::from_secret(&encryption_key);
+    let secret_keys = FixtureKeyRing { encryption_key };
 
     let backends = DataBackends::from_config(DataLayerConfig::from_database(PostgresPoolConfig {
         database_url: config.database_url.clone(),
@@ -213,10 +212,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         require_ssl: false,
     }))?;
 
-    seed_provider_catalog(&backends, &config, &secret_cipher).await?;
+    seed_provider_catalog(&backends, &config, &secret_keys).await?;
     seed_models(&backends, &config).await?;
     let operator_user_id = seed_operator_user(&backends, &config).await?;
-    seed_api_keys(&backends, &config, &operator_user_id, &secret_cipher).await?;
+    seed_api_keys(&backends, &config, &operator_user_id, &secret_keys).await?;
     verify_candidate_selection(&backends, &config).await?;
     write_outputs(&config)?;
 
@@ -241,7 +240,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 async fn seed_provider_catalog(
     backends: &DataBackends,
     config: &Config,
-    secret_cipher: &PythonFernetCompat,
+    secret_keys: &FixtureKeyRing,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let reader = backends
         .read()
@@ -325,7 +324,12 @@ async fn seed_provider_catalog(
     )?
     .with_transport_fields(
         Some(json!(["openai:chat"])),
-        Some(secret_cipher.encrypt_plaintext(&config.provider_api_key)?),
+        Some(seal_provider_credential(
+            secret_keys,
+            &config.provider_id,
+            &config.provider_key_id,
+            &config.provider_api_key,
+        )?),
         None,
         None,
         None,
@@ -374,6 +378,41 @@ async fn seed_provider_catalog(
     }
 
     Err("pressure provider key changed repeatedly during seed; retry initialization".into())
+}
+
+/// The encryption key this seed seals every credential with.
+///
+/// The gateway this data is seeded for has to be configured with the same
+/// `ENCRYPTION_KEY`, because a credential is only readable by the key that sealed
+/// it.
+struct FixtureKeyRing {
+    encryption_key: String,
+}
+
+impl aether_system_config::SecretKeyRing for FixtureKeyRing {
+    fn encryption_key(&self) -> Option<&str> {
+        Some(&self.encryption_key)
+    }
+
+    fn previous_encryption_key(&self) -> Option<&str> {
+        None
+    }
+}
+
+/// Seals the pressure provider's API key against its record binding.
+fn seal_provider_credential(
+    keys: &FixtureKeyRing,
+    provider_id: &str,
+    key_id: &str,
+    plaintext: &str,
+) -> Result<String, Box<dyn std::error::Error>> {
+    Ok(aether_system_config::seal_provider_catalog_credential(
+        keys,
+        provider_id,
+        key_id,
+        aether_system_config::ProviderCatalogCredentialField::ApiKey,
+        plaintext,
+    )?)
 }
 
 fn pressure_provider_transport_config(mock_upstream_h2c: bool) -> Option<serde_json::Value> {
@@ -488,10 +527,10 @@ async fn seed_api_keys(
     backends: &DataBackends,
     config: &Config,
     operator_user_id: &str,
-    secret_cipher: &PythonFernetCompat,
+    secret_keys: &FixtureKeyRing,
 ) -> Result<(), Box<dyn std::error::Error>> {
     for index in 0..config.api_key_count {
-        seed_api_key(backends, config, operator_user_id, index, secret_cipher).await?;
+        seed_api_key(backends, config, operator_user_id, index, secret_keys).await?;
     }
     Ok(())
 }
@@ -501,7 +540,7 @@ async fn seed_api_key(
     config: &Config,
     operator_user_id: &str,
     key_index: usize,
-    secret_cipher: &PythonFernetCompat,
+    secret_keys: &FixtureKeyRing,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let auth_reader = backends
         .read()
@@ -519,7 +558,14 @@ async fn seed_api_key(
     let api_key_id = pressure_api_key_id(config, key_index);
     let api_key_value = pressure_api_key_value(config, key_index);
     let key_hash = sha256_hex(&api_key_value);
-    let key_encrypted = secret_cipher.encrypt_plaintext(&api_key_value)?;
+    let key_encrypted = aether_system_config::seal_auth_api_key_secret(
+        secret_keys,
+        operator_user_id,
+        &api_key_id,
+        &key_hash,
+        true,
+        &api_key_value,
+    )?;
 
     let existing = auth_reader
         .find_export_standalone_api_key_by_id(&api_key_id)

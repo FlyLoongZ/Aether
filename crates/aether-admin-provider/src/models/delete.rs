@@ -34,7 +34,6 @@ pub(super) async fn maybe_handle<H: ProviderHost + ?Sized>(
             ));
         };
         let Some(existing) = state
-            .data()
             .get_admin_provider_model(&provider_id, &model_id)
             .await
             .map_err(data_layer_error)?

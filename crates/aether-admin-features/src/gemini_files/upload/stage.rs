@@ -49,8 +49,7 @@ pub(super) async fn admin_gemini_files_upload_across_keys<H: FeaturesHost + ?Siz
     requested_key_ids: &[String],
 ) -> Result<serde_json::Value, ContractError> {
     let keys = state
-        .data()
-        .list_provider_catalog_keys_by_ids(requested_key_ids)
+        .data_list_provider_catalog_keys_by_ids(requested_key_ids)
         .await
         .map_err(data_layer_error)?;
     let key_by_id = keys
@@ -64,8 +63,7 @@ pub(super) async fn admin_gemini_files_upload_across_keys<H: FeaturesHost + ?Siz
         .into_iter()
         .collect::<Vec<_>>();
     let endpoints = state
-        .data()
-        .list_provider_catalog_endpoints_by_provider_ids(&provider_ids)
+        .data_list_provider_catalog_endpoints_by_provider_ids(&provider_ids)
         .await
         .map_err(data_layer_error)?;
     let endpoints_by_provider_id = endpoints.into_iter().fold(

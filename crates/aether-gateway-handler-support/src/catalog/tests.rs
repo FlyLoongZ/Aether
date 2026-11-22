@@ -1,12 +1,23 @@
 use super::*;
-use aether_crypto::encrypt_python_fernet_plaintext;
 use aether_system_config::test_support::TestHost;
-use aether_system_config::DEV_FERNET_KEY;
+use aether_system_config::{seal_provider_catalog_credential, ProviderCatalogCredentialField};
 
 /// The masking paths take a key ring, not a gateway state — every fixture here
 /// answers the one question they ask (the current root key) and nothing else.
 fn key_ring() -> TestHost {
     TestHost::credential_fixture()
+}
+
+/// Seals one provider catalog credential field against its record binding, the
+/// way an administrator's save would.
+fn seal_catalog_credential(
+    provider_id: &str,
+    key_id: &str,
+    field: ProviderCatalogCredentialField,
+    plaintext: &str,
+) -> String {
+    seal_provider_catalog_credential(&key_ring(), provider_id, key_id, field, plaintext)
+        .expect("provider catalog credential should seal")
 }
 
 /// The real `last_models_fetch_error` mapping is the gateway's
@@ -23,8 +34,12 @@ fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
 }
 
 fn sample_catalog_key() -> StoredProviderCatalogKey {
-    let encrypted_api_key = encrypt_python_fernet_plaintext(DEV_FERNET_KEY, "sk-test-123")
-        .expect("api key ciphertext should build");
+    let encrypted_api_key = seal_catalog_credential(
+        "provider-test",
+        "key-test",
+        ProviderCatalogCredentialField::ApiKey,
+        "sk-test-123",
+    );
     StoredProviderCatalogKey::new(
         "key-test".to_string(),
         "provider-test".to_string(),
@@ -110,8 +125,12 @@ fn responses_key_scope_covers_search_in_one_direction() {
 #[test]
 fn masked_catalog_api_key_handles_unicode_plaintext_without_panicking() {
     let state = key_ring();
-    let encrypted_api_key = encrypt_python_fernet_plaintext(DEV_FERNET_KEY, "测试-密钥-1234567890")
-        .expect("api key ciphertext should build");
+    let encrypted_api_key = seal_catalog_credential(
+        "provider-test",
+        "key-unicode",
+        ProviderCatalogCredentialField::ApiKey,
+        "测试-密钥-1234567890",
+    );
     let key = StoredProviderCatalogKey::new(
         "key-unicode".to_string(),
         "provider-test".to_string(),
@@ -143,8 +162,12 @@ fn masked_catalog_api_key_handles_unicode_plaintext_without_panicking() {
 fn masked_catalog_api_key_never_returns_a_complete_short_secret() {
     let state = key_ring();
     let plaintext = "sk-test-a";
-    let encrypted_api_key = encrypt_python_fernet_plaintext(DEV_FERNET_KEY, plaintext)
-        .expect("api key ciphertext should build");
+    let encrypted_api_key = seal_catalog_credential(
+        "provider-test",
+        "key-short",
+        ProviderCatalogCredentialField::ApiKey,
+        plaintext,
+    );
     let key = StoredProviderCatalogKey::new(
         "key-short".to_string(),
         "provider-test".to_string(),
@@ -175,13 +198,18 @@ fn masked_catalog_api_key_never_returns_a_complete_short_secret() {
 #[test]
 fn provider_aware_mask_labels_agent_identity_without_exposing_placeholder() {
     let state = key_ring();
-    let encrypted_placeholder = encrypt_python_fernet_plaintext(DEV_FERNET_KEY, "__placeholder__")
-        .expect("placeholder ciphertext should build");
-    let encrypted_auth_config = encrypt_python_fernet_plaintext(
-        DEV_FERNET_KEY,
+    let encrypted_placeholder = seal_catalog_credential(
+        "provider-codex",
+        "key-agent",
+        ProviderCatalogCredentialField::ApiKey,
+        "__placeholder__",
+    );
+    let encrypted_auth_config = seal_catalog_credential(
+        "provider-codex",
+        "key-agent",
+        ProviderCatalogCredentialField::AuthConfig,
         r#"{"provider_type":"codex","auth_mode":"agentIdentity","agent_runtime_id":"runtime-1","agent_private_key":"base64-private-key","task_id":"task-1"}"#,
-    )
-    .expect("auth config ciphertext should build");
+    );
     let key = StoredProviderCatalogKey::new(
         "key-agent".to_string(),
         "provider-codex".to_string(),

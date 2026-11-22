@@ -496,8 +496,7 @@ where
 {
     if let Some(node_id) = proxy_node_id.as_deref() {
         if state
-            .data()
-            .find_proxy_node(node_id)
+            .data_find_proxy_node(node_id)
             .await
             .map_err(data_layer_error)?
             .is_none()
@@ -557,13 +556,13 @@ where
         Ok(proxy_node_id) => proxy_node_id,
         Err(error) => return Ok(Err(error)),
     };
-    if !state.data().has_system_config_store() {
+    if !state.has_system_config_store() {
         return Ok(Err((
             http::StatusCode::SERVICE_UNAVAILABLE,
             json!({ "detail": "Admin system config data unavailable" }),
         )));
     }
-    if proxy_node_id.is_some() && !state.data().has_proxy_node_reader() {
+    if proxy_node_id.is_some() && !state.has_proxy_node_reader() {
         return Ok(Err((
             http::StatusCode::SERVICE_UNAVAILABLE,
             json!({ "detail": "Admin proxy node data unavailable" }),

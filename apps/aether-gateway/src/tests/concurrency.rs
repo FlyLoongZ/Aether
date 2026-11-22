@@ -17,7 +17,7 @@ use aether_data_memory::candidates::InMemoryRequestCandidateRepository;
 use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
 use aether_data_memory::usage::InMemoryUsageReadRepository;
 
-use crate::tests::DEV_FERNET_KEY;
+use crate::tests::DEV_ENCRYPTION_KEY;
 use aether_gateway_data::GatewayDataState;
 
 fn run_concurrency_test<F, Fut>(test_name: &'static str, make_future: F)
@@ -159,7 +159,7 @@ fn build_local_openai_gateway_state(
                 provider_catalog_repository,
                 request_candidate_repository,
                 usage_repository,
-                DEV_FERNET_KEY,
+                DEV_ENCRYPTION_KEY,
             ),
         )
 }

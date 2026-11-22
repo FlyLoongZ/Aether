@@ -147,7 +147,6 @@ pub(super) async fn build_admin_ldap_update_config<H: AuthHost + ?Sized>(
     }
     if payload.is_enabled && payload.is_exclusive {
         let local_admin_count = state
-            .data()
             .count_active_local_admin_users_with_valid_password()
             .await
             .map_err(admin_ldap_data_error_detail)?;
@@ -377,15 +376,14 @@ fn admin_ldap_data_error_detail(err: aether_data_contracts::DataLayerError) -> S
 
 /// The stored LDAP module config.
 ///
-/// Plain `data()`, but both builders below call it twice around a bind-password
+/// A plain data-layer read, but both builders below call it twice around a bind-password
 /// migration and both turn its failure into a `400` detail, so the call — and the
 /// rendering of that detail — is named once here.
 async fn admin_ldap_read_module_config<H: AuthHost + ?Sized>(
     state: &AdminAppState<'_, H>,
 ) -> Result<Option<StoredLdapModuleConfig>, String> {
     state
-        .data()
-        .get_ldap_module_config()
+        .data_get_ldap_module_config()
         .await
         .map_err(admin_ldap_data_error_detail)
 }

@@ -1,5 +1,4 @@
 use super::*;
-use aether_crypto::encrypt_python_fernet_plaintext;
 use aether_data_contracts::repository::auth::StoredAuthApiKeySnapshot;
 use aether_data_contracts::repository::candidate_selection::{
     StoredMinimalCandidateSelectionRow, StoredProviderModelMapping,
@@ -23,8 +22,8 @@ struct SeenProviderStreamRequest {
     accept: String,
 }
 
-use crate::tests::hash_api_key;
-use crate::tests::DEV_FERNET_KEY;
+use crate::tests::DEV_ENCRYPTION_KEY;
+use crate::tests::{hash_api_key, seal_catalog_api_key};
 
 fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
     chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
@@ -202,8 +201,11 @@ fn key() -> StoredProviderCatalogKey {
     .expect("key should build")
     .with_transport_fields(
         Some(serde_json::json!(["openai:chat"])),
-        encrypt_python_fernet_plaintext(DEV_FERNET_KEY, "sk-upstream-stream-pii")
-            .expect("api key should encrypt"),
+        seal_catalog_api_key(
+            "provider-ai-execute-stream-pii-redaction",
+            "key-ai-execute-stream-pii-redaction",
+            "sk-upstream-stream-pii",
+        ),
         None,
         None,
         Some(serde_json::json!({"openai:chat": 1})),
@@ -311,7 +313,7 @@ async fn ai_execute_stream_pii_redaction_round_trip_impl() {
         candidate_selection_repository,
         provider_catalog_repository,
         Arc::clone(&request_candidate_repository),
-        DEV_FERNET_KEY,
+        DEV_ENCRYPTION_KEY,
     )
     .with_system_config_values_for_tests(vec![
         ("module.chat_pii_redaction.enabled".to_string(), json!(true)),

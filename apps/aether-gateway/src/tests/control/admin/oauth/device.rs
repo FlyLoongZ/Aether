@@ -1,5 +1,5 @@
 use super::*;
-use crate::tests::DEV_FERNET_KEY;
+use crate::tests::DEV_ENCRYPTION_KEY;
 
 #[test]
 fn gateway_handles_admin_provider_oauth_device_authorize_for_xai() {
@@ -156,7 +156,7 @@ async fn gateway_handles_admin_provider_oauth_device_poll_for_xai_impl() {
             GatewayDataState::with_provider_catalog_repository_for_tests(
                 provider_catalog_repository.clone(),
             )
-            .with_encryption_key_for_tests(DEV_FERNET_KEY),
+            .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
         )
         .with_provider_oauth_device_session_entry_for_tests(
             "session-xai",
@@ -542,7 +542,7 @@ async fn gateway_handles_admin_provider_oauth_device_poll_locally_with_trusted_a
             GatewayDataState::with_provider_catalog_repository_for_tests(
                 provider_catalog_repository.clone(),
             )
-            .with_encryption_key_for_tests(DEV_FERNET_KEY),
+            .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
         )
         .with_provider_oauth_device_session_entry_for_tests(
             "session-123",
@@ -697,7 +697,7 @@ async fn gateway_handles_admin_provider_oauth_device_poll_for_kiro_social_callba
             GatewayDataState::with_provider_catalog_repository_for_tests(
                 provider_catalog_repository.clone(),
             )
-            .with_encryption_key_for_tests(DEV_FERNET_KEY),
+            .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
         )
         .with_provider_oauth_device_session_entry_for_tests(
             "session-social",
@@ -937,7 +937,7 @@ async fn local_admin_provider_oauth_device_poll_attaches_audit_only_when_transit
             GatewayDataState::with_provider_catalog_repository_for_tests(
                 provider_catalog_repository.clone(),
             )
-            .with_encryption_key_for_tests(DEV_FERNET_KEY),
+            .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
         )
         .with_provider_oauth_device_session_entry_for_tests(
             "session-terminal",

@@ -85,7 +85,7 @@ pub async fn maybe_build_local_admin_stats_analytics_response<H: ObservabilityHo
             Ok(value) => value,
             Err(detail) => return Ok(Some(admin_stats_bad_request_response(detail))),
         };
-        if !state.data().has_usage_reader() {
+        if !state.has_usage_reader() {
             return Ok(Some(admin_stats_comparison_empty_response(
                 &current_range,
                 &comparison_range,
@@ -108,7 +108,6 @@ pub async fn maybe_build_local_admin_stats_analytics_response<H: ObservabilityHo
             )));
         };
         let current_summary = state
-            .data()
             .summarize_usage_audits(&UsageAuditSummaryQuery {
                 provider_names: None,
                 created_from_unix_secs: current_from_unix_secs,
@@ -118,7 +117,6 @@ pub async fn maybe_build_local_admin_stats_analytics_response<H: ObservabilityHo
             .await
             .map_err(crate::data_layer_error)?;
         let comparison_summary = state
-            .data()
             .summarize_usage_audits(&UsageAuditSummaryQuery {
                 provider_names: None,
                 created_from_unix_secs: comparison_from_unix_secs,
@@ -146,7 +144,7 @@ pub async fn maybe_build_local_admin_stats_analytics_response<H: ObservabilityHo
             Ok(value) => value,
             Err(detail) => return Ok(Some(admin_stats_bad_request_response(detail))),
         };
-        if !state.data().has_usage_reader() {
+        if !state.has_usage_reader() {
             return Ok(Some(admin_stats_error_distribution_empty_response()));
         }
 
@@ -155,7 +153,6 @@ pub async fn maybe_build_local_admin_stats_analytics_response<H: ObservabilityHo
             return Ok(Some(admin_stats_error_distribution_empty_response()));
         };
         let rows = state
-            .data()
             .summarize_usage_error_distribution(&UsageErrorDistributionQuery {
                 created_from_unix_secs,
                 created_until_unix_secs,
@@ -180,7 +177,7 @@ pub async fn maybe_build_local_admin_stats_analytics_response<H: ObservabilityHo
             Ok(value) => value,
             Err(detail) => return Ok(Some(admin_stats_bad_request_response(detail))),
         };
-        if !state.data().has_usage_reader() {
+        if !state.has_usage_reader() {
             return Ok(Some(admin_stats_performance_percentiles_empty_response()));
         }
 
@@ -189,7 +186,6 @@ pub async fn maybe_build_local_admin_stats_analytics_response<H: ObservabilityHo
             return Ok(Some(admin_stats_performance_percentiles_empty_response()));
         };
         let rows = state
-            .data()
             .summarize_usage_performance_percentiles(&UsagePerformancePercentilesQuery {
                 created_from_unix_secs,
                 created_until_unix_secs,
@@ -239,7 +235,7 @@ pub async fn maybe_build_local_admin_stats_analytics_response<H: ObservabilityHo
                 Err(detail) => return Ok(Some(admin_stats_bad_request_response(detail))),
             };
         let usage_counter = build_usage_counter_health_payload(state).await?;
-        if !state.data().has_usage_reader() {
+        if !state.has_usage_reader() {
             return Ok(Some(admin_stats_provider_performance_empty_response(
                 usage_counter,
             )));
@@ -252,7 +248,6 @@ pub async fn maybe_build_local_admin_stats_analytics_response<H: ObservabilityHo
             )));
         };
         let performance = state
-            .data()
             .summarize_usage_provider_performance(&UsageProviderPerformanceQuery {
                 created_from_unix_secs,
                 created_until_unix_secs,
@@ -325,7 +320,7 @@ pub async fn maybe_build_local_admin_stats_analytics_response<H: ObservabilityHo
                 "Query range cannot exceed 90 days".to_string(),
             )));
         }
-        if !state.data().has_usage_reader() {
+        if !state.has_usage_reader() {
             return Ok(Some(admin_stats_time_series_empty_response()));
         }
 
@@ -353,7 +348,6 @@ pub async fn maybe_build_local_admin_stats_analytics_response<H: ObservabilityHo
             return Ok(Some(admin_stats_time_series_empty_response()));
         };
         let buckets = state
-            .data()
             .summarize_usage_time_series(&UsageTimeSeriesQuery {
                 provider_names: super::super::resolve_usage_group_provider_names(
                     state,

@@ -1,18 +1,17 @@
 use super::{
-    any, build_router_with_state, build_state_with_execution_runtime_override,
-    encrypt_python_fernet_plaintext, json, start_server, to_bytes, Arc, Body,
-    InMemoryAuthApiKeySnapshotRepository, InMemoryMinimalCandidateSelectionReadRepository,
-    InMemoryProviderCatalogReadRepository, InMemoryRequestCandidateRepository, Json, Mutex,
-    Request, RequestCandidateReadRepository, RequestCandidateStatus, Router, StatusCode,
-    StoredMinimalCandidateSelectionRow, StoredProviderCatalogEndpoint, StoredProviderCatalogKey,
-    StoredProviderCatalogProvider, StoredProviderModelMapping,
-    EXECUTION_PATH_EXECUTION_RUNTIME_SYNC, EXECUTION_PATH_HEADER,
+    any, build_router_with_state, build_state_with_execution_runtime_override, json, start_server,
+    to_bytes, Arc, Body, InMemoryAuthApiKeySnapshotRepository,
+    InMemoryMinimalCandidateSelectionReadRepository, InMemoryProviderCatalogReadRepository,
+    InMemoryRequestCandidateRepository, Json, Mutex, Request, RequestCandidateReadRepository,
+    RequestCandidateStatus, Router, StatusCode, StoredMinimalCandidateSelectionRow,
+    StoredProviderCatalogEndpoint, StoredProviderCatalogKey, StoredProviderCatalogProvider,
+    StoredProviderModelMapping, EXECUTION_PATH_EXECUTION_RUNTIME_SYNC, EXECUTION_PATH_HEADER,
     EXECUTION_PATH_LOCAL_EXECUTION_RUNTIME_MISS, LOCAL_EXECUTION_RUNTIME_MISS_REASON_HEADER,
     TRACE_ID_HEADER,
 };
 use crate::tests::hash_api_key;
 use crate::tests::support::sample_auth_snapshot;
-use crate::tests::DEV_FERNET_KEY;
+use crate::tests::{seal_catalog_api_key, DEV_ENCRYPTION_KEY};
 
 large_stack_async_test!(
     gateway_skips_unsupported_local_openai_chat_sync_candidate_before_trying_next_one,
@@ -99,8 +98,11 @@ async fn gateway_skips_unsupported_local_openai_chat_sync_candidate_before_tryin
         .expect("key should build")
         .with_transport_fields(
             Some(serde_json::json!(["openai:chat"])),
-            encrypt_python_fernet_plaintext(DEV_FERNET_KEY, "sk-upstream-openai")
-                .expect("api key should encrypt"),
+            seal_catalog_api_key(
+                "provider-openai-skip-local-1",
+                "key-openai-skip-local-1",
+                "sk-upstream-openai",
+            ),
             None,
             None,
             Some(serde_json::json!({"openai:chat": 1})),
@@ -253,10 +255,11 @@ async fn gateway_skips_unsupported_local_openai_chat_sync_candidate_before_tryin
     supported_key.id = "key-openai-skip-local-2".to_string();
     supported_key.provider_id = "provider-openai-skip-local-2".to_string();
     supported_key.name = "backup".to_string();
-    supported_key.encrypted_api_key = Some(
-        encrypt_python_fernet_plaintext(DEV_FERNET_KEY, "sk-upstream-openai-backup")
-            .expect("api key should encrypt"),
-    );
+    supported_key.encrypted_api_key = Some(seal_catalog_api_key(
+        "provider-openai-skip-local-2",
+        "key-openai-skip-local-2",
+        "sk-upstream-openai-backup",
+    ));
     let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
         vec![unsupported_provider, supported_provider],
         vec![unsupported_endpoint, supported_endpoint],
@@ -273,7 +276,7 @@ async fn gateway_skips_unsupported_local_openai_chat_sync_candidate_before_tryin
             candidate_selection_repository,
             provider_catalog_repository,
             Arc::clone(&request_candidate_repository),
-            DEV_FERNET_KEY,
+            DEV_ENCRYPTION_KEY,
         )
         .with_system_config_values_for_tests(vec![(
             "provider_priority_mode".to_string(),
@@ -438,8 +441,11 @@ async fn gateway_surfaces_local_execution_runtime_miss_reason_when_all_openai_ch
         .expect("key should build")
         .with_transport_fields(
             Some(serde_json::json!(["openai:chat"])),
-            encrypt_python_fernet_plaintext(DEV_FERNET_KEY, "sk-upstream-openai")
-                .expect("api key should encrypt"),
+            seal_catalog_api_key(
+                "provider-openai-local-miss-1",
+                "key-openai-local-miss-1",
+                "sk-upstream-openai",
+            ),
             None,
             None,
             Some(serde_json::json!({"openai:chat": 1})),
@@ -507,7 +513,7 @@ async fn gateway_surfaces_local_execution_runtime_miss_reason_when_all_openai_ch
                 candidate_selection_repository,
                 provider_catalog_repository,
                 Arc::clone(&request_candidate_repository),
-                DEV_FERNET_KEY,
+                DEV_ENCRYPTION_KEY,
             ),
         );
     let gateway = build_router_with_state(gateway_state);
@@ -696,8 +702,7 @@ async fn gateway_retries_next_local_openai_chat_sync_candidate_after_auth_failur
         .expect("key should build")
         .with_transport_fields(
             Some(serde_json::json!(["openai:chat"])),
-            encrypt_python_fernet_plaintext(DEV_FERNET_KEY, secret)
-                .expect("api key should encrypt"),
+            seal_catalog_api_key(&provider_id, &key_id, &secret),
             None,
             None,
             Some(serde_json::json!({"openai:chat": global_priority})),
@@ -923,7 +928,7 @@ async fn gateway_retries_next_local_openai_chat_sync_candidate_after_auth_failur
             candidate_selection_repository,
             provider_catalog_repository,
             Arc::clone(&request_candidate_repository),
-            DEV_FERNET_KEY,
+            DEV_ENCRYPTION_KEY,
         )
         .with_system_config_values_for_tests(vec![(
             "provider_priority_mode".to_string(),
