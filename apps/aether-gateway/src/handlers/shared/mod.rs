@@ -28,7 +28,6 @@ pub(crate) use aether_gateway_handler_support::admin_proxy::{
 pub(crate) use aether_gateway_handler_support::catalog::provider_key_health_summary;
 pub(crate) use aether_gateway_handler_support::normalize::{ip_rules_allow, json_ip_rules_allow};
 #[cfg(test)]
-#[cfg(test)]
 pub(crate) use aether_gateway_handler_support::payment_direct::set_refund_failure_stub_for_tests;
 pub(crate) use aether_gateway_handler_support::request_utils::{
     local_proxy_route_requires_buffered_body, query_param_value, security_log_url_origin,
