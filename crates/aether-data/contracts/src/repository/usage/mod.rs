@@ -5,7 +5,6 @@ mod attribution;
 mod billing_multiplier;
 mod capture_memory;
 mod dashboard_summary;
-mod health;
 mod metadata_policy;
 mod policy;
 #[cfg(test)]
@@ -21,7 +20,6 @@ pub use capture_memory::{
     UsageCaptureRetention,
 };
 pub use dashboard_summary::*;
-pub use health::*;
 pub use metadata_policy::*;
 pub use policy::*;
 pub use types::{
