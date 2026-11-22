@@ -1296,22 +1296,6 @@ impl GatewayDataState {
         .await
     }
 
-    #[allow(dead_code)]
-    pub async fn rebuild_api_key_usage_stats(&self) -> Result<u64, DataLayerError> {
-        match &self.usage_writer {
-            Some(repository) => repository.rebuild_api_key_usage_stats().await,
-            None => Ok(0),
-        }
-    }
-
-    #[allow(dead_code)]
-    pub async fn rebuild_provider_api_key_usage_stats(&self) -> Result<u64, DataLayerError> {
-        match &self.usage_writer {
-            Some(repository) => repository.rebuild_provider_api_key_usage_stats().await,
-            None => Ok(0),
-        }
-    }
-
     pub async fn flush_usage_counter_deltas(
         &self,
         batch_size: usize,
