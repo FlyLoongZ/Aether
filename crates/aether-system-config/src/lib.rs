@@ -14,9 +14,9 @@
 mod admin_system_keys;
 mod auth_api_key_secret;
 pub mod bindings;
+mod encryption_key;
 mod identity_oauth_provider_secret;
 pub mod ldap_validation;
-mod legacy_fernet;
 mod payment_gateway_secret;
 mod payment_order_stripe_secret;
 mod payment_url;
@@ -37,6 +37,7 @@ pub use bindings::{
     bark_device_key_binding, canonical_bark_server_url, smtp_password_binding,
     BarkDeviceKeyBinding, SmtpPasswordBinding,
 };
+pub use encryption_key::configured_encryption_key;
 pub use ldap_validation::{
     ldap_attribute_description_is_valid, ldap_distinguished_name_is_valid,
     ldap_module_config_fields_are_valid, ldap_module_config_is_valid,
@@ -44,9 +45,6 @@ pub use ldap_validation::{
     normalize_ldap_transport_server_url, normalize_ldap_transport_server_url_for_tests,
     normalize_ldap_transport_server_url_strict,
 };
-pub use legacy_fernet::effective_catalog_encryption_key_from_config;
-#[cfg(any(test, feature = "testkit"))]
-pub use legacy_fernet::{encrypt_catalog_secret_with_configured_key_fallbacks, DEV_FERNET_KEY};
 pub use payment_url::normalize_payment_https_url;
 pub use ports::{
     ApiKeySecretStore, LdapBindPasswordStore, OAuthProviderSecretStore, SecretKeyRing,

@@ -4,10 +4,10 @@ use aether_contracts::ContractError;
 use aether_crypto::{looks_like_python_fernet_ciphertext, SecretContext, SecretKey};
 
 use crate::bindings::{BarkDeviceKeyBinding, SmtpPasswordBinding};
+use crate::encryption_key::configured_encryption_key;
 use crate::ldap_validation::{
     ldap_distinguished_name_is_valid, normalize_ldap_transport_server_url,
 };
-use crate::legacy_fernet::effective_catalog_encryption_key_from_config;
 use crate::ports::{LdapBindPasswordStore, SecretKeyRing, SystemConfigSource};
 use crate::runtime_secret::{
     open_runtime_secret_payload, seal_runtime_secret_payload, warn_secret_open_failure,
@@ -17,16 +17,10 @@ const SYSTEM_CONFIG_SECRET_MIGRATION_RETRIES: usize = 8;
 const LDAP_BIND_PASSWORD_MIGRATION_RETRIES: usize = 8;
 const BARK_DEVICE_KEY_MIGRATION_RETRIES: usize = 8;
 const SYSTEM_CONFIG_SECRET_ENVELOPE_FAMILY_PREFIX: &str = "aether-system-config-secret-";
-const SYSTEM_CONFIG_SECRET_V2_PREFIX: &str = "aether-system-config-secret-v2:";
 const SYSTEM_CONFIG_SECRET_BOUND_PURPOSE_VERSION: &str = "system-config-secret-bound-v2";
-const SMTP_PASSWORD_V3_PREFIX: &str = "aether-smtp-password-v3:";
 const SMTP_PASSWORD_BOUND_PURPOSE_V3: &str = "smtp-password-bound-v3";
 const LDAP_BIND_PASSWORD_ENVELOPE_FAMILY_PREFIX: &str = "aether-ldap-bind-password-";
-const LDAP_BIND_PASSWORD_V2_PREFIX: &str = "aether-ldap-bind-password-v2:";
-const LDAP_BIND_PASSWORD_V3_PREFIX: &str = "aether-ldap-bind-password-v3:";
-const LDAP_BIND_PASSWORD_BOUND_PURPOSE: &str = "ldap-bind-password-bound-v2";
 const LDAP_BIND_PASSWORD_BOUND_PURPOSE_V3: &str = "ldap-bind-password-bound-v3";
-const BARK_DEVICE_KEY_V2_PREFIX: &str = "aether-bark-device-key-v2:";
 const BARK_DEVICE_KEY_BOUND_PURPOSE_V2: &str = "bark-device-key-bound-v2";
 const BARK_DEVICE_KEY_CONFIG_KEY: &str = "module.bark_push.device_key";
 const RUNTIME_SECRET_ENVELOPE_FAMILY_PREFIX: &str = "aether-runtime-secret-";
@@ -73,12 +67,10 @@ fn decrypt_smtp_password_v3(
     binding: &SmtpPasswordBinding,
     stored: &str,
 ) -> Option<String> {
-    let sealed = if SecretKey::matches_envelope(stored) {
-        stored
-    } else {
-        stored.strip_prefix(SMTP_PASSWORD_V3_PREFIX)?
-    };
-    open_runtime_secret_payload(host, &smtp_password_purpose(binding), sealed)
+    if !SecretKey::matches_envelope(stored) {
+        return None;
+    }
+    open_runtime_secret_payload(host, &smtp_password_purpose(binding), stored)
         .filter(|plaintext| !plaintext.contains('\0'))
 }
 
@@ -91,9 +83,7 @@ where
     S: SystemConfigSource + SecretKeyRing,
 {
     let observed = stored.trim();
-    let sealed = observed
-        .strip_prefix(SMTP_PASSWORD_V3_PREFIX)
-        .unwrap_or(observed);
+    let sealed = observed;
     let plaintext = match decrypt_smtp_password_v3(host, binding, observed) {
         // A destination-bound secret under the previous root key must be
         // re-sealed, so it falls through to the migration below.
@@ -102,18 +92,9 @@ where
         }
         Some(plaintext) => plaintext,
         None => {
-            if !SecretKey::matches_envelope(observed)
-                && (observed.starts_with(SMTP_PASSWORD_V3_PREFIX)
-                    || observed.starts_with("aether-smtp-password-"))
-            {
-                return Err(system_config_secret_error(
-                    "stored SMTP password cannot be decrypted",
-                ));
-            }
-            decrypt_system_config_secret(host, "smtp_password", observed)
-                .ok_or_else(|| {
-                    system_config_secret_error("stored SMTP password cannot be decrypted")
-                })?
+            return Err(system_config_secret_error(
+                "stored SMTP password cannot be decrypted",
+            ));
         }
     };
     if plaintext.contains('\0') {
@@ -146,7 +127,7 @@ pub fn encrypt_system_config_secret(
     if plaintext.contains('\0') {
         return None;
     }
-    let encryption_key = effective_catalog_encryption_key_from_config(host.encryption_key())?;
+    let encryption_key = configured_encryption_key(host.encryption_key())?;
     let normalized = crate::admin_system_keys::normalize_admin_system_config_key(key);
     SecretKey::from_secret(encryption_key.as_ref())
         .seal(SecretContext::SystemConfig(&normalized), plaintext)
@@ -159,9 +140,7 @@ pub fn decrypt_system_config_secret(
     stored: &str,
 ) -> Option<String> {
     if SecretKey::matches_envelope(stored) {
-        let Some(encryption_key) =
-            effective_catalog_encryption_key_from_config(host.encryption_key())
-        else {
+        let Some(encryption_key) = configured_encryption_key(host.encryption_key()) else {
             warn_secret_open_failure(&system_config_secret_purpose(key), "missing-root-key");
             return None;
         };
@@ -186,14 +165,7 @@ pub fn decrypt_system_config_secret(
             }
         };
     }
-    let Some(sealed) = stored.strip_prefix(SYSTEM_CONFIG_SECRET_V2_PREFIX) else {
-        // Not an envelope this reader knows: the caller falls back to the legacy
-        // Fernet/plaintext readers, which report their own failures.
-        return None;
-    };
-    let purpose = system_config_secret_purpose(key);
-    open_runtime_secret_payload(host, &purpose, sealed)
-        .filter(|plaintext| !plaintext.contains('\0'))
+    None
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -266,24 +238,16 @@ pub fn encrypt_ldap_bind_password(
     seal_runtime_secret_payload(host, &ldap_bind_password_purpose_v3(&binding), plaintext)
 }
 
-fn decrypt_ldap_bind_password_v2(host: &dyn SecretKeyRing, stored: &str) -> Option<String> {
-    let sealed = stored.strip_prefix(LDAP_BIND_PASSWORD_V2_PREFIX)?;
-    open_runtime_secret_payload(host, LDAP_BIND_PASSWORD_BOUND_PURPOSE, sealed)
-        .filter(|plaintext| !plaintext.contains('\0'))
-}
-
 fn decrypt_ldap_bind_password_v3(
     host: &dyn SecretKeyRing,
     config: &aether_data_contracts::repository::auth_modules::StoredLdapModuleConfig,
     stored: &str,
 ) -> Option<String> {
-    let sealed = if SecretKey::matches_envelope(stored) {
-        stored
-    } else {
-        stored.strip_prefix(LDAP_BIND_PASSWORD_V3_PREFIX)?
-    };
+    if !SecretKey::matches_envelope(stored) {
+        return None;
+    }
     let binding = ldap_bind_password_binding(config)?;
-    open_runtime_secret_payload(host, &ldap_bind_password_purpose_v3(&binding), sealed)
+    open_runtime_secret_payload(host, &ldap_bind_password_purpose_v3(&binding), stored)
         .filter(|plaintext| !plaintext.contains('\0'))
 }
 
@@ -341,12 +305,10 @@ fn decrypt_bark_device_key_v2(
     binding: &BarkDeviceKeyBinding,
     stored: &str,
 ) -> Option<String> {
-    let sealed = if SecretKey::matches_envelope(stored) {
-        stored
-    } else {
-        stored.strip_prefix(BARK_DEVICE_KEY_V2_PREFIX)?
-    };
-    open_runtime_secret_payload(host, &bark_device_key_purpose(binding), sealed)
+    if !SecretKey::matches_envelope(stored) {
+        return None;
+    }
+    open_runtime_secret_payload(host, &bark_device_key_purpose(binding), stored)
         .filter(|plaintext| !plaintext.contains('\0'))
 }
 
@@ -369,16 +331,11 @@ where
         let observed = observed_raw.trim();
         // Older Bark entries were written by the generic system-config secret
         // path. They may migrate once, but all new writes are destination-bound.
-        let plaintext = if SecretKey::matches_envelope(observed)
-            || observed.starts_with(BARK_DEVICE_KEY_V2_PREFIX)
-        {
+        let plaintext = if SecretKey::matches_envelope(observed) {
             let branded = decrypt_bark_device_key_v2(host, binding, observed).ok_or_else(|| {
                 system_config_secret_error("stored Bark device key cannot be decrypted")
             })?;
-            let sealed = observed
-                .strip_prefix(BARK_DEVICE_KEY_V2_PREFIX)
-                .unwrap_or(observed);
-            if !stored_envelope_uses_previous_key(host, sealed) {
+            if !stored_envelope_uses_previous_key(host, observed) {
                 return Ok(branded);
             }
             // Sealed by the previous root key: re-seal below.
@@ -456,17 +413,12 @@ where
             return Ok(None);
         };
         let observed = observed_raw.trim();
-        if SecretKey::matches_envelope(observed)
-            || observed.starts_with(LDAP_BIND_PASSWORD_V3_PREFIX)
-        {
+        if SecretKey::matches_envelope(observed) {
             let plaintext =
                 decrypt_ldap_bind_password_v3(host, &current, observed).ok_or_else(|| {
                     ldap_bind_password_error("stored LDAP bind password cannot be decrypted")
                 })?;
-            let sealed = observed
-                .strip_prefix(LDAP_BIND_PASSWORD_V3_PREFIX)
-                .unwrap_or(observed);
-            if !stored_envelope_uses_previous_key(host, sealed) {
+            if !stored_envelope_uses_previous_key(host, observed) {
                 return Ok((!plaintext.trim().is_empty()).then_some(plaintext));
             }
             // Sealed by the previous root key: re-seal with the current one so a
@@ -474,31 +426,6 @@ where
             if plaintext.trim().is_empty() {
                 return Ok(None);
             }
-            let encrypted =
-                encrypt_ldap_bind_password(host, &current, &plaintext).ok_or_else(|| {
-                    ldap_bind_password_error("LDAP bind password migration is unavailable")
-                })?;
-            if host
-                .compare_and_swap_ldap_bind_password(observed_raw, &encrypted)
-                .await?
-            {
-                return Ok(Some(plaintext));
-            }
-            current = host.get_ldap_module_config().await?.ok_or_else(|| {
-                ldap_bind_password_error("stored LDAP configuration is unavailable")
-            })?;
-            continue;
-        }
-        if observed.starts_with(LDAP_BIND_PASSWORD_V2_PREFIX) {
-            let plaintext = decrypt_ldap_bind_password_v2(host, observed).ok_or_else(|| {
-                ldap_bind_password_error("stored LDAP bind password cannot be decrypted")
-            })?;
-            if plaintext.trim().is_empty() {
-                return Ok(None);
-            }
-            // v2 was bound only to the LDAP field name. Re-seal it with the
-            // complete current LDAP destination before returning it so a
-            // legacy ciphertext cannot remain portable across configurations.
             let encrypted =
                 encrypt_ldap_bind_password(host, &current, &plaintext).ok_or_else(|| {
                     ldap_bind_password_error("LDAP bind password migration is unavailable")
@@ -575,16 +502,11 @@ where
         }
         let observed = observed_raw.trim();
 
-        let plaintext = if SecretKey::matches_envelope(observed)
-            || observed.starts_with(SYSTEM_CONFIG_SECRET_V2_PREFIX)
-        {
+        let plaintext = if SecretKey::matches_envelope(observed) {
             let plaintext = decrypt_system_config_secret(host, key, observed).ok_or_else(|| {
                 system_config_secret_error("stored system configuration secret cannot be decrypted")
             })?;
-            let sealed = observed
-                .strip_prefix(SYSTEM_CONFIG_SECRET_V2_PREFIX)
-                .unwrap_or(observed);
-            if !stored_envelope_uses_previous_key(host, sealed) {
+            if !stored_envelope_uses_previous_key(host, observed) {
                 return Ok(plaintext);
             }
             // Sealed by the previous root key: re-seal below.
@@ -665,10 +587,8 @@ mod tests {
     use crate::ldap_validation::{
         ldap_module_config_is_valid, normalize_ldap_transport_server_url,
     };
-    use crate::legacy_fernet::DEV_FERNET_KEY;
     use crate::ports::SystemConfigSource;
     use crate::test_support::{error_message, TestHost};
-    use aether_crypto::{encrypt_python_fernet_plaintext, looks_like_python_fernet_ciphertext};
     use aether_data_contracts::repository::auth_modules::StoredLdapModuleConfig;
     use futures_util::future::join_all;
     use serde_json::json;
@@ -690,6 +610,25 @@ mod tests {
         TestHost::credential_fixture().with_config(key, json!(value))
     }
 
+    /// A value the configured rotation is draining: readable, but sealed by the
+    /// previous root key, so every reader has to re-seal it.
+    const PREVIOUS_ENCRYPTION_KEY: &str = "previous-rotation-key";
+
+    fn seal_with_previous_key(plaintext: &str) -> String {
+        encrypt_system_config_secret(
+            &TestHost::with_key(PREVIOUS_ENCRYPTION_KEY),
+            TEST_KEY,
+            plaintext,
+        )
+        .expect("previous-key fixture should seal")
+    }
+
+    fn state_with_previous_key_secret(value: &str) -> TestHost {
+        TestHost::credential_fixture()
+            .with_previous_key(PREVIOUS_ENCRYPTION_KEY)
+            .with_config(TEST_KEY, json!(value))
+    }
+
     async fn stored_config_string(host: &TestHost, key: &str) -> Option<String> {
         host.read_system_config_value_strong(key)
             .await
@@ -698,7 +637,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn smtp_password_migrates_legacy_formats_to_bound_v3() {
+    async fn smtp_password_migrates_a_previous_key_secret_to_the_current_key() {
         let binding = smtp_password_binding(
             "smtp.example.com",
             587,
@@ -707,42 +646,36 @@ mod tests {
             false,
         )
         .expect("SMTP binding should build");
-        let fixture_state = state_with_stored_secret(TEST_SECRET);
-        // Plaintext is deliberately absent: the reader now rejects a stored
-        // value that is not recognised ciphertext instead of using it as the
-        // password (see `undecryptable_fernet_secret_fails_without_plaintext_fallback`).
-        let legacy_values = [
-            encrypt_python_fernet_plaintext(DEV_FERNET_KEY, TEST_SECRET)
-                .expect("legacy SMTP password should encrypt"),
-            encrypt_system_config_secret(&fixture_state, TEST_KEY, TEST_SECRET)
-                .expect("v2 SMTP password should encrypt"),
-        ];
+        let sealed = encrypt_smtp_password(
+            &TestHost::with_key(PREVIOUS_ENCRYPTION_KEY),
+            &binding,
+            TEST_SECRET,
+        )
+        .expect("previous-key SMTP password should seal");
+        let state = state_with_stored_secret(&sealed).with_previous_key(PREVIOUS_ENCRYPTION_KEY);
 
-        for legacy in legacy_values {
-            let state = state_with_stored_secret(&legacy);
-            let plaintext = decrypt_or_migrate_smtp_password(&state, &binding, legacy.clone())
+        let plaintext = decrypt_or_migrate_smtp_password(&state, &binding, sealed.clone())
+            .await
+            .expect("previous-key SMTP password should migrate");
+        assert_eq!(plaintext, TEST_SECRET);
+        let migrated = stored_config_string(&state, TEST_KEY)
+            .await
+            .expect("SMTP password should be a string");
+        assert!(migrated.starts_with("aether-secret:v1:"));
+        assert_ne!(migrated, sealed);
+        assert_eq!(
+            decrypt_or_migrate_smtp_password(&state, &binding, migrated.clone())
                 .await
-                .expect("legacy SMTP password should migrate");
-            assert_eq!(plaintext, TEST_SECRET);
-            let migrated = stored_config_string(&state, TEST_KEY)
+                .expect("migrated SMTP password should decrypt"),
+            TEST_SECRET
+        );
+        assert_eq!(
+            state
+                .read_system_config_value_strong(TEST_KEY)
                 .await
-                .expect("SMTP password should be a string");
-            assert!(migrated.starts_with("aether-secret:v1:"));
-            assert_ne!(migrated, legacy);
-            assert_eq!(
-                decrypt_or_migrate_smtp_password(&state, &binding, migrated.clone())
-                    .await
-                    .expect("migrated SMTP password should decrypt"),
-                TEST_SECRET
-            );
-            assert_eq!(
-                state
-                    .read_system_config_value_strong(TEST_KEY)
-                    .await
-                    .unwrap(),
-                Some(json!(migrated))
-            );
-        }
+                .unwrap(),
+            Some(json!(migrated))
+        );
     }
 
     #[tokio::test]
@@ -756,12 +689,13 @@ mod tests {
         )
         .expect("SMTP binding should build");
         let fixture_state = state_with_stored_secret(TEST_SECRET);
-        let mut tampered = encrypt_python_fernet_plaintext(DEV_FERNET_KEY, TEST_SECRET)
-            .expect("legacy SMTP password should encrypt");
+        let mut tampered = encrypt_system_config_secret(&fixture_state, TEST_KEY, TEST_SECRET)
+            .expect("SMTP password should encrypt");
         tampered.replace_range(tampered.len() - 2.., "AA");
+        let wrong_key = TestHost::with_key("unavailable-historical-key");
         let invalid_values = [
             tampered,
-            encrypt_python_fernet_plaintext("unavailable-historical-key", TEST_SECRET)
+            encrypt_system_config_secret(&wrong_key, TEST_KEY, TEST_SECRET)
                 .expect("wrong-key SMTP password should encrypt"),
             encrypt_system_config_secret(&fixture_state, "other_secret", TEST_SECRET)
                 .expect("wrong-purpose secret should encrypt"),
@@ -955,10 +889,14 @@ mod tests {
 
     #[tokio::test]
     async fn tampered_ldap_bind_password_ciphertext_fails_closed() {
-        let mut tampered = encrypt_python_fernet_plaintext(DEV_FERNET_KEY, TEST_SECRET)
-            .expect("LDAP password should encrypt");
+        let sealed = encrypt_ldap_bind_password(
+            &TestHost::credential_fixture(),
+            &ldap_config(TEST_SECRET),
+            TEST_SECRET,
+        )
+        .expect("LDAP password should encrypt");
+        let mut tampered = sealed;
         tampered.replace_range(tampered.len() - 2.., "AA");
-        assert!(looks_like_python_fernet_ciphertext(&tampered));
         let state = state_with_ldap_bind_password(&tampered);
         let config = state
             .stored_ldap_config()
@@ -1091,11 +1029,9 @@ mod tests {
 
     #[tokio::test]
     async fn stale_cached_ciphertext_does_not_bypass_strong_read() {
-        let stale = encrypt_python_fernet_plaintext(DEV_FERNET_KEY, "credential-before-rotation")
-            .expect("stale fixture should encrypt");
-        let current = encrypt_python_fernet_plaintext(DEV_FERNET_KEY, "credential-after-rotation")
-            .expect("current fixture should encrypt");
-        let state = state_with_stored_secret(&current);
+        let stale = seal_with_previous_key("credential-before-rotation");
+        let current = seal_with_previous_key("credential-after-rotation");
+        let state = state_with_previous_key_secret(&current);
 
         let plaintext = decrypt_or_migrate_system_config_secret(&state, TEST_KEY, stale)
             .await
@@ -1114,10 +1050,11 @@ mod tests {
 
     #[tokio::test]
     async fn administrator_rotation_wins_race_with_plaintext_migration() {
-        let state = state_with_stored_secret(TEST_SECRET);
+        let state = state_with_previous_key_secret(TEST_SECRET);
         let rotated_plaintext = "credential-after-administrator-rotation";
-        let rotated_ciphertext = encrypt_python_fernet_plaintext(DEV_FERNET_KEY, rotated_plaintext)
-            .expect("rotated fixture should encrypt");
+        // A value sealed by the previous root key is readable but not migrated,
+        // which is exactly the state the concurrent administrator keeps writing.
+        let rotated_ciphertext = seal_with_previous_key(rotated_plaintext);
         let reached_compare = Arc::new(Barrier::new(2));
         let resume_compare = Arc::new(Barrier::new(2));
         let first_compare = Arc::new(AtomicBool::new(true));
@@ -1165,14 +1102,18 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn undecryptable_fernet_secret_fails_without_plaintext_fallback() {
-        let ciphertext = encrypt_python_fernet_plaintext("unavailable-historical-key", TEST_SECRET)
-            .expect("fixture should encrypt");
+    async fn undecryptable_envelope_fails_without_plaintext_fallback() {
+        let ciphertext = encrypt_system_config_secret(
+            &TestHost::with_key("unavailable-historical-key"),
+            TEST_KEY,
+            TEST_SECRET,
+        )
+        .expect("fixture should seal");
         let state = state_with_stored_secret(&ciphertext);
 
         let error = decrypt_or_migrate_system_config_secret(&state, TEST_KEY, ciphertext.clone())
             .await
-            .expect_err("unknown Fernet ciphertext must fail closed");
+            .expect_err("an envelope from an unavailable key must fail closed");
         let error_text = error_message(error);
         assert!(!error_text.contains(TEST_SECRET));
         assert!(!error_text.contains(&ciphertext));

@@ -8,12 +8,11 @@ description = "System-config value access and the destination-bound secret envel
 publish = false
 
 [features]
-# Exposes the in-memory fixture host plus the two development-only behaviours the
-# gateway's test builds relied on when this code lived in the binary: the legacy
-# Fernet fallback key and the `mockldap` transport scheme. Integration tests of a
-# dependent crate have to turn this on explicitly; `cfg(test)` alone is not visible
-# across a crate boundary.
-testkit = ["aether-crypto/testkit"]
+# Exposes the in-memory fixture host plus the `mockldap` transport scheme that the
+# gateway's test builds relied on when this code lived in the binary. Integration
+# tests of a dependent crate have to turn this on explicitly; `cfg(test)` alone is
+# not visible across a crate boundary.
+testkit = []
 
 [dependencies]
 aether-contracts.workspace = true
@@ -27,7 +26,7 @@ tracing.workspace = true
 url.workspace = true
 
 [dev-dependencies]
-aether-crypto = { workspace = true, features = ["testkit"] }
+aether-crypto.workspace = true
 chrono.workspace = true
 futures-util.workspace = true
 tokio.workspace = true

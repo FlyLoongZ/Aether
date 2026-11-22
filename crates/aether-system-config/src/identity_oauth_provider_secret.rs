@@ -8,13 +8,10 @@ use aether_data_contracts::repository::oauth_providers::{
 use url::{Host, Url};
 
 use crate::ports::{OAuthProviderSecretStore, SecretKeyRing, SystemConfigSource};
-use crate::runtime_secret::{open_runtime_secret_payload, seal_runtime_secret_payload};
+use crate::runtime_secret::seal_runtime_secret_payload;
 
 const IDENTITY_OAUTH_CLIENT_SECRET_MIGRATION_RETRIES: usize = 8;
 const IDENTITY_OAUTH_CLIENT_SECRET_ENVELOPE_FAMILY: &str = "aether-identity-oauth-client-secret-";
-const IDENTITY_OAUTH_CLIENT_SECRET_ENVELOPE_V2: &str = "aether-identity-oauth-client-secret-v2:";
-const IDENTITY_OAUTH_CLIENT_SECRET_ENVELOPE_V3: &str = "aether-identity-oauth-client-secret-v3:";
-const IDENTITY_OAUTH_CLIENT_SECRET_PURPOSE_V2: &str = "identity-oauth-client-secret-bound-v2";
 const IDENTITY_OAUTH_CLIENT_SECRET_PURPOSE_V3: &str = "identity-oauth-client-secret-bound-v3";
 const IDENTITY_OAUTH_CLIENT_SECRET_FIELD: &str = "client_secret_encrypted";
 const LINUXDO_AUTHORIZATION_URL: &str = "https://connect.linux.do/oauth2/authorize";
@@ -47,15 +44,6 @@ fn normalized_identity_oauth_provider_type(provider_type: &str) -> Result<String
         return Err("identity OAuth provider type contains reserved framing");
     }
     Ok(provider_type)
-}
-
-fn identity_oauth_client_secret_purpose_v2(provider_type: &str) -> Result<String, &'static str> {
-    let provider_type = normalized_identity_oauth_provider_type(provider_type)?;
-    Ok(format!(
-        "{IDENTITY_OAUTH_CLIENT_SECRET_PURPOSE_V2}\0provider-type-bytes={}\0{provider_type}\0field-bytes={}\0{IDENTITY_OAUTH_CLIENT_SECRET_FIELD}",
-        provider_type.len(),
-        IDENTITY_OAUTH_CLIENT_SECRET_FIELD.len(),
-    ))
 }
 
 fn canonical_identity_oauth_endpoint(raw: &str) -> Result<String, &'static str> {
@@ -271,33 +259,6 @@ fn open_identity_oauth_provider_client_secret(
             migration_required: false,
         });
     }
-    if let Some(sealed) = stored.strip_prefix(IDENTITY_OAUTH_CLIENT_SECRET_ENVELOPE_V3) {
-        let plaintext = open_runtime_secret_payload(host, &purpose, sealed)
-            .ok_or("identity OAuth client secret authentication failed")?;
-        if plaintext.contains('\0') {
-            return Err("identity OAuth client secret contains reserved framing");
-        }
-        return Ok(IdentityOAuthClientSecretProjection {
-            plaintext,
-            protected: stored.to_string(),
-            migration_required: false,
-        });
-    }
-    if let Some(sealed) = stored.strip_prefix(IDENTITY_OAUTH_CLIENT_SECRET_ENVELOPE_V2) {
-        let legacy_purpose = identity_oauth_client_secret_purpose_v2(&provider.provider_type)?;
-        let plaintext = open_runtime_secret_payload(host, &legacy_purpose, sealed)
-            .ok_or("identity OAuth client secret authentication failed")?;
-        if plaintext.contains('\0') {
-            return Err("identity OAuth client secret contains reserved framing");
-        }
-        let protected =
-            seal_identity_oauth_provider_client_secret_for_binding(host, &binding, &plaintext)?;
-        return Ok(IdentityOAuthClientSecretProjection {
-            plaintext,
-            protected,
-            migration_required: true,
-        });
-    }
     if stored.starts_with(IDENTITY_OAUTH_CLIENT_SECRET_ENVELOPE_FAMILY) {
         return Err("unsupported identity OAuth client secret envelope");
     }
@@ -405,12 +366,10 @@ mod tests {
     };
 
     use super::{
-        decrypt_or_migrate_identity_oauth_provider_client_secret,
         decrypt_or_migrate_identity_oauth_provider_client_secret_with_before_compare,
-        open_identity_oauth_provider_client_secret, seal_identity_oauth_provider_client_secret,
+        open_identity_oauth_provider_client_secret,
+        seal_identity_oauth_provider_client_secret,
     };
-    use crate::legacy_fernet::encrypt_catalog_secret_with_configured_key_fallbacks;
-    use crate::ports::SecretKeyRing;
     use crate::runtime_secret::seal_runtime_secret_payload;
     use crate::test_support::TestHost;
 
@@ -529,49 +488,26 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn legacy_fernet_is_migrated_to_record_bound_v2() {
-        let bootstrap = state_with_encryption_key();
-        let legacy = encrypt_catalog_secret_with_configured_key_fallbacks(
-            bootstrap.encryption_key(),
-            "legacy-secret",
-        )
-        .expect("legacy secret should encrypt");
-        let provider = sample_provider("linuxdo", &legacy);
-        let state = TestHost::credential_fixture().with_oauth_provider(provider.clone());
-
-        assert_eq!(
-            decrypt_or_migrate_identity_oauth_provider_client_secret(&state, &provider)
-                .await
-                .expect("legacy secret should migrate")
-                .as_deref(),
-            Some("legacy-secret")
-        );
-        let stored = state
-            .stored_oauth_provider("linuxdo")
-            .expect("provider should exist")
-            .client_secret_encrypted
-            .expect("secret should remain configured");
-        assert!(stored.starts_with("aether-secret:v1:"));
-    }
-
-    #[tokio::test]
     async fn migration_cas_miss_rereads_and_preserves_concurrent_non_secret_update() {
-        let bootstrap = state_with_encryption_key();
-        let legacy_before = encrypt_catalog_secret_with_configured_key_fallbacks(
-            bootstrap.encryption_key(),
-            "before",
-        )
-        .expect("legacy secret should encrypt");
-        let legacy_after = encrypt_catalog_secret_with_configured_key_fallbacks(
-            bootstrap.encryption_key(),
-            "after",
-        )
-        .expect("rotated legacy secret should encrypt");
-        let provider = sample_provider("linuxdo", &legacy_before);
-        let state = Arc::new(TestHost::credential_fixture().with_oauth_provider(provider.clone()));
+        const OLD_KEY: &str = "previous-rotation-root-key";
+        let template = sample_upsert("linuxdo", EncryptedSecretUpdate::Preserve, "linuxdo");
+        let old_host = TestHost::with_key(OLD_KEY);
+        // Both values have to be readable *and* need a rewrite. A value sealed by
+        // the previous root key is the remaining format that does: the reader
+        // re-seals it under the current key.
+        let before = seal_identity_oauth_provider_client_secret(&old_host, &template, "before")
+            .expect("previous-key secret should seal");
+        let after = seal_identity_oauth_provider_client_secret(&old_host, &template, "after")
+            .expect("previous-key secret should seal");
+        let provider = sample_provider("linuxdo", &before);
+        let state = Arc::new(
+            TestHost::credential_fixture()
+                .with_previous_key(OLD_KEY)
+                .with_oauth_provider(provider.clone()),
+        );
         let first_compare = Arc::new(AtomicBool::new(true));
         let state_for_race = Arc::clone(&state);
-        let legacy_after_for_race = legacy_after.clone();
+        let after_for_race = after.clone();
 
         let plaintext =
             decrypt_or_migrate_identity_oauth_provider_client_secret_with_before_compare(
@@ -580,13 +516,13 @@ mod tests {
                 move || {
                     let first_compare = Arc::clone(&first_compare);
                     let state = Arc::clone(&state_for_race);
-                    let legacy_after = legacy_after_for_race.clone();
+                    let after = after_for_race.clone();
                     async move {
                         if first_compare.swap(false, Ordering::SeqCst) {
                             state
                                 .update_oauth_provider(
                                     "linuxdo",
-                                    Some(legacy_after),
+                                    Some(after),
                                     Some("concurrent display".to_string()),
                                 )
                                 .await;

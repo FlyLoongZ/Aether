@@ -11,7 +11,7 @@
 //! Structured purposes embed NUL separators, so a purpose is compared as an exact
 //! prefix followed by one NUL: a shorter purpose is not the same purpose.
 
-use crate::legacy_fernet::effective_catalog_encryption_key_from_config;
+use crate::encryption_key::configured_encryption_key;
 use crate::ports::SecretKeyRing;
 use aether_crypto::{SecretContext, SecretKey};
 
@@ -120,8 +120,7 @@ pub fn open_runtime_secret_payload_with_key_state(
         return None;
     }
     let (protected, sealed_with_current_key) = if SecretKey::matches_envelope(stored) {
-        let Some(encryption_key) = effective_catalog_encryption_key_from_config(encryption_key)
-        else {
+        let Some(encryption_key) = configured_encryption_key(encryption_key) else {
             warn_secret_open_failure(purpose, "missing-root-key");
             return None;
         };
@@ -171,7 +170,7 @@ pub fn runtime_secret_uses_previous_key(encryption_key: Option<&str>, stored: &s
     if !SecretKey::matches_envelope(stored) {
         return false;
     }
-    match effective_catalog_encryption_key_from_config(encryption_key) {
+    match configured_encryption_key(encryption_key) {
         Some(encryption_key) => {
             !SecretKey::from_secret(encryption_key.as_ref()).sealed_envelope(stored)
         }
@@ -189,7 +188,7 @@ fn seal_runtime_secret_plaintext(
     purpose: &str,
     protected: &str,
 ) -> Option<String> {
-    let encryption_key = effective_catalog_encryption_key_from_config(encryption_key)?;
+    let encryption_key = configured_encryption_key(encryption_key)?;
     let key = SecretKey::from_secret(encryption_key.as_ref());
     key.seal(SecretContext::Custom(purpose), protected).ok()
 }
@@ -301,15 +300,13 @@ mod tests {
         );
         assert!(open_runtime_secret_payload(&state, "purpose", &structured).is_none());
 
-        // A legacy payload with an extra NUL in the plaintext is rejected;
-        // the final NUL is not allowed to silently redefine the boundary.
-        let protected = "purpose\0prefix\0secret";
-        let ciphertext = crate::encrypt_catalog_secret_with_configured_key_fallbacks(
-            state.encryption_key(),
-            protected,
-        )
-        .expect("historical ambiguous payload should encrypt");
-        let stored = format!("{}{}", super::RUNTIME_SECRET_ENVELOPE_PREFIX, ciphertext);
-        assert!(open_runtime_secret_payload(&state, "purpose", &stored).is_none());
+        // A payload whose own NUL would redefine the boundary cannot be sealed in
+        // the first place, and the older wrapper around such a payload is no
+        // longer readable at all.
+        let older_wrapper = format!(
+            "{}aether-secret:v1:unreadable",
+            super::RUNTIME_SECRET_ENVELOPE_PREFIX
+        );
+        assert!(open_runtime_secret_payload(&state, "purpose", &older_wrapper).is_none());
     }
 }

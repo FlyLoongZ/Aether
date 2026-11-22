@@ -1,12 +1,9 @@
 use aether_crypto::{looks_like_python_fernet_ciphertext, SecretKey};
 
 use crate::ports::SecretKeyRing;
-use crate::runtime_secret::{open_runtime_secret_payload, seal_runtime_secret_payload};
+use crate::runtime_secret::seal_runtime_secret_payload;
 
 const PAYMENT_GATEWAY_SECRET_ENVELOPE_FAMILY: &str = "aether-payment-gateway-secret-";
-const PAYMENT_GATEWAY_SECRET_ENVELOPE_V2: &str = "aether-payment-gateway-secret-v2:";
-const PAYMENT_GATEWAY_SECRET_ENVELOPE_V3: &str = "aether-payment-gateway-secret-v3:";
-const PAYMENT_GATEWAY_SECRET_PURPOSE_V2: &str = "payment-gateway-secret-bound-v2";
 const PAYMENT_GATEWAY_SECRET_PURPOSE_V3: &str = "payment-gateway-secret-bound-v3";
 const RUNTIME_SECRET_ENVELOPE_FAMILY: &str = "aether-runtime-secret-";
 
@@ -61,42 +58,24 @@ pub struct PaymentGatewaySecretProjection {
     pub migration_required: bool,
 }
 
-/// Returns whether a stored gateway secret predates destination binding.
+/// Returns whether a stored gateway secret cannot be read by this release.
 ///
-/// Legacy Fernet values carry no gateway identity at all, while the v2
-/// envelope authenticates only the provider.  Neither format can prove that
-/// a value belongs to a newly supplied endpoint/merchant pair, so callers
-/// performing a destination-changing mutation must require an explicit
-/// replacement secret instead of silently reusing it.
+/// Every `aether-payment-gateway-secret-*` prefix is a retired wrapper format
+/// whose reader is gone, and legacy Fernet values carry no gateway identity at
+/// all. Callers performing a configuration mutation must require an explicit
+/// replacement secret instead of silently reusing such a value.
 pub fn payment_gateway_secret_is_legacy_unbound(stored: &str) -> bool {
     let stored = stored.trim();
     if stored.is_empty() {
         return false;
     }
-    if stored.starts_with(PAYMENT_GATEWAY_SECRET_ENVELOPE_V2) {
+    if stored.starts_with(PAYMENT_GATEWAY_SECRET_ENVELOPE_FAMILY) {
         return true;
     }
-    if stored.starts_with(PAYMENT_GATEWAY_SECRET_ENVELOPE_FAMILY)
-        || stored.starts_with(RUNTIME_SECRET_ENVELOPE_FAMILY)
-        || stored.starts_with("aether-")
-    {
+    if stored.starts_with(RUNTIME_SECRET_ENVELOPE_FAMILY) || stored.starts_with("aether-") {
         return false;
     }
     looks_like_python_fernet_ciphertext(stored)
-}
-
-fn payment_gateway_secret_purpose(provider: &str) -> Result<String, &'static str> {
-    let provider = provider.trim().to_ascii_lowercase();
-    if provider.is_empty() {
-        return Err("payment gateway secret provider is empty");
-    }
-    if provider.contains('\0') {
-        return Err("payment gateway secret provider contains reserved framing");
-    }
-    Ok(format!(
-        "{PAYMENT_GATEWAY_SECRET_PURPOSE_V2}\0provider-bytes={}\0{provider}\0field=merchant-key",
-        provider.len()
-    ))
 }
 
 fn payment_gateway_secret_purpose_v3(
@@ -225,38 +204,6 @@ pub fn open_payment_gateway_secret(
             migration_required: false,
         });
     }
-    if let Some(sealed) = stored.strip_prefix(PAYMENT_GATEWAY_SECRET_ENVELOPE_V3) {
-        let plaintext = open_runtime_secret_payload(keys, &purpose, sealed)
-            .ok_or("payment gateway secret authentication or binding failed")?;
-        if plaintext.contains('\0') {
-            return Err("payment gateway secret contains reserved framing");
-        }
-        return Ok(PaymentGatewaySecretProjection {
-            plaintext,
-            protected: stored.to_string(),
-            migration_required: false,
-        });
-    }
-    if let Some(sealed) = stored.strip_prefix(PAYMENT_GATEWAY_SECRET_ENVELOPE_V2) {
-        // v2 was bound only to provider. Authenticate it with the historical
-        // purpose, then immediately re-seal under the complete destination
-        // binding before returning the plaintext to a caller.
-        let plaintext = open_runtime_secret_payload(
-            keys,
-            &payment_gateway_secret_purpose(&binding.provider)?,
-            sealed,
-        )
-        .ok_or("legacy payment gateway secret authentication failed")?;
-        if plaintext.contains('\0') {
-            return Err("legacy payment gateway secret contains reserved framing");
-        }
-        let protected = seal_payment_gateway_secret(keys, binding, &plaintext)?;
-        return Ok(PaymentGatewaySecretProjection {
-            plaintext,
-            protected,
-            migration_required: true,
-        });
-    }
     if stored.starts_with(PAYMENT_GATEWAY_SECRET_ENVELOPE_FAMILY) {
         return Err("unsupported payment gateway secret envelope");
     }
@@ -273,11 +220,8 @@ pub fn open_payment_gateway_secret(
 mod tests {
     use super::{
         open_payment_gateway_secret, seal_payment_gateway_secret, PaymentGatewaySecretBinding,
-        PAYMENT_GATEWAY_SECRET_ENVELOPE_V2, STRIPE_DEFAULT_API_URL,
+        STRIPE_DEFAULT_API_URL,
     };
-    use crate::legacy_fernet::encrypt_catalog_secret_with_configured_key_fallbacks;
-    use crate::ports::SecretKeyRing;
-    use crate::runtime_secret::seal_runtime_secret_payload;
     use crate::test_support::TestHost;
 
     fn state_with_encryption_key() -> TestHost {
@@ -344,7 +288,7 @@ mod tests {
     }
 
     #[test]
-    fn authenticated_legacy_values_migrate_to_v3_destination_binding() {
+    fn retired_prefix_envelopes_are_rejected() {
         let state = state_with_encryption_key();
         let binding = PaymentGatewaySecretBinding::new(
             "epay",
@@ -352,41 +296,14 @@ mod tests {
             "merchant-1",
         )
         .unwrap();
-        let legacy = encrypt_catalog_secret_with_configured_key_fallbacks(
-            state.encryption_key(),
-            "legacy-secret",
-        )
-        .expect("legacy secret should encrypt");
-        let opened = open_payment_gateway_secret(&state, &binding, &legacy)
-            .expect("legacy secret should migrate");
-        assert_eq!(opened.plaintext, "legacy-secret");
-        assert!(opened.migration_required);
-        assert!(opened.protected.starts_with("aether-secret:v1:"));
-
-        let old_v2 = seal_runtime_secret_payload(
-            &state,
-            "payment-gateway-secret-bound-v2\0provider-bytes=4\0epay\0field=merchant-key",
-            "v2-secret",
-        )
-        .expect("legacy v2 secret should encrypt");
-        let old_v2 = format!("{PAYMENT_GATEWAY_SECRET_ENVELOPE_V2}{old_v2}");
-        let migrated = open_payment_gateway_secret(&state, &binding, &old_v2)
-            .expect("legacy v2 secret should migrate");
-        assert_eq!(migrated.plaintext, "v2-secret");
-        assert!(migrated.migration_required);
-        assert!(migrated.protected.starts_with("aether-secret:v1:"));
-
-        assert!(open_payment_gateway_secret(
-            &state,
-            &binding,
-            "aether-payment-gateway-secret-v4:unknown",
-        )
-        .is_err());
-        assert!(open_payment_gateway_secret(&state, &binding, "plaintext-secret").is_err());
-
-        let other_runtime = seal_runtime_secret_payload(&state, "another-purpose", "secret")
-            .expect("runtime secret should seal");
-        assert!(open_payment_gateway_secret(&state, &binding, &other_runtime).is_err());
+        for stored in [
+            "aether-payment-gateway-secret-v2:aether-secret:v1:payload".to_string(),
+            "aether-payment-gateway-secret-v3:aether-secret:v1:payload".to_string(),
+            "aether-payment-gateway-secret-v4:unknown".to_string(),
+            "plaintext-secret".to_string(),
+        ] {
+            assert!(open_payment_gateway_secret(&state, &binding, &stored).is_err());
+        }
     }
 
     #[test]

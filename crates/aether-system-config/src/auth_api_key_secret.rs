@@ -9,7 +9,6 @@ use crate::runtime_secret::{
 
 const AUTH_API_KEY_SECRET_MIGRATION_RETRIES: usize = 8;
 const AUTH_API_KEY_SECRET_ENVELOPE_FAMILY: &str = "aether-auth-api-key-secret-";
-const AUTH_API_KEY_SECRET_ENVELOPE_V2: &str = "aether-auth-api-key-secret-v2:";
 const AUTH_API_KEY_SECRET_PURPOSE_V2: &str = "auth-api-key-secret-bound-v2";
 const AETHER_ENVELOPE_FAMILY: &str = "aether-";
 
@@ -89,33 +88,22 @@ pub fn open_auth_api_key_secret(
         record.is_standalone,
     )?;
 
-    let (plaintext, protected, migration_required) = if SecretKey::matches_envelope(stored)
-        || stored.starts_with(AUTH_API_KEY_SECRET_ENVELOPE_V2)
-    {
-        let wrapped = !SecretKey::matches_envelope(stored);
-        let sealed = if wrapped {
-            stored
-                .strip_prefix(AUTH_API_KEY_SECRET_ENVELOPE_V2)
-                .expect("checked API-key envelope prefix")
-        } else {
-            stored
-        };
+    let (plaintext, protected, migration_required) = if SecretKey::matches_envelope(stored) {
         let opened = open_runtime_secret_payload_with_key_state(
             keys.encryption_key(),
             keys.previous_encryption_key(),
             &purpose,
-            sealed,
+            stored,
         )
         .ok_or("API-key secret authentication failed")?;
-        if opened.sealed_with_current_key && !wrapped {
+        if opened.sealed_with_current_key {
             (
                 opened.plaintext,
                 stored.to_string(),
                 observed_raw.as_bytes() != stored.as_bytes(),
             )
         } else {
-            // Sealed by the previous root key (or wrapped in a legacy prefix):
-            // re-seal under the current key so the rotation can drain.
+            // Sealed by the previous root key: re-seal so the rotation drains.
             let protected = seal_auth_api_key_secret(
                 keys,
                 &record.user_id,
@@ -130,15 +118,15 @@ pub fn open_auth_api_key_secret(
         if stored.starts_with(AUTH_API_KEY_SECRET_ENVELOPE_FAMILY) {
             return Err("unsupported API-key secret envelope");
         }
-        // Every purpose-bound secret family in Aether uses an `aether-` envelope. Never feed
-        // a foreign or future envelope into the legacy Fernet path.
+        // Every purpose-bound secret family in Aether uses an `aether-` envelope. A
+        // foreign or future envelope must never be read as some other family.
         if stored.starts_with(AETHER_ENVELOPE_FAMILY) {
             return Err("secret envelope has the wrong purpose");
         }
         if looks_like_python_fernet_ciphertext(stored) {
             return Err("API-key secret uses retired Python-Fernet encryption");
         }
-        return Err("API-key secret is not an authenticated ciphertext")
+        return Err("API-key secret is not an authenticated ciphertext");
     };
 
     if plaintext.contains('\0') {
@@ -235,8 +223,6 @@ fn api_key_secret_error(message: &str) -> ContractError {
 #[cfg(test)]
 mod tests {
     use super::{open_auth_api_key_secret, seal_auth_api_key_secret, sha256_hex};
-    use crate::legacy_fernet::encrypt_catalog_secret_with_configured_key_fallbacks;
-    use crate::ports::SecretKeyRing;
     use crate::test_support::TestHost;
 
     fn state_with_encryption_key() -> TestHost {
@@ -326,36 +312,6 @@ mod tests {
             copied.key_hash = sha256_hex("different-secret");
             assert!(open_auth_api_key_secret(&state, &copied).is_err());
         }
-    }
-
-    #[test]
-    fn legacy_ciphertext_requires_matching_record_hash_before_migration() {
-        let state = state_with_encryption_key();
-        let plaintext = "sk-legacy-record-secret";
-        let ciphertext =
-            encrypt_catalog_secret_with_configured_key_fallbacks(state.encryption_key(), plaintext)
-                .expect("legacy secret should encrypt");
-        let source = record(
-            plaintext,
-            "owner-a",
-            "key-a",
-            false,
-            Some(ciphertext.clone()),
-        );
-        let projection =
-            open_auth_api_key_secret(&state, &source).expect("legacy secret should open");
-        assert_eq!(projection.plaintext, plaintext);
-        assert!(projection.migration_required);
-        assert!(projection.protected.starts_with("aether-secret:v1:"));
-
-        let copied = record(
-            "another-record-secret",
-            "owner-b",
-            "key-b",
-            false,
-            Some(ciphertext),
-        );
-        assert!(open_auth_api_key_secret(&state, &copied).is_err());
     }
 
     #[test]

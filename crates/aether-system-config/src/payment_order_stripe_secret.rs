@@ -1,7 +1,7 @@
 use aether_crypto::{looks_like_python_fernet_ciphertext, SecretKey};
 
 use crate::ports::SecretKeyRing;
-use crate::runtime_secret::{open_runtime_secret_payload, seal_runtime_secret_payload};
+use crate::runtime_secret::seal_runtime_secret_payload;
 
 pub const STRIPE_CLIENT_SECRET_ENCRYPTED_KEY: &str = "_stripe_client_secret_encrypted";
 
@@ -9,8 +9,6 @@ pub use aether_contracts::handler_values::normalize_stripe_client_secret;
 
 const PAYMENT_ORDER_STRIPE_SECRET_ENVELOPE_FAMILY: &str =
     "aether-payment-order-stripe-client-secret-";
-const PAYMENT_ORDER_STRIPE_SECRET_ENVELOPE_V2: &str =
-    "aether-payment-order-stripe-client-secret-v2:";
 const PAYMENT_ORDER_STRIPE_SECRET_PURPOSE_V2: &str = "payment-order-stripe-client-secret-bound-v2";
 const AETHER_ENVELOPE_FAMILY: &str = "aether-";
 
@@ -169,13 +167,6 @@ pub fn open_payment_order_stripe_client_secret(
                 seal_payment_order_stripe_client_secret(keys, binding, &opened.plaintext)?;
             (opened.plaintext, protected, true)
         }
-    } else if let Some(sealed) = stored.strip_prefix(PAYMENT_ORDER_STRIPE_SECRET_ENVELOPE_V2) {
-        let plaintext = open_runtime_secret_payload(keys, &purpose, sealed)
-            .ok_or("payment order Stripe client secret authentication failed")?;
-        // The wrapper only distinguished record types; the binding is already
-        // carried by the purpose. Re-seal so the wrapper drains on first read.
-        let protected = seal_payment_order_stripe_client_secret(keys, binding, &plaintext)?;
-        (plaintext, protected, true)
     } else {
         if stored.starts_with(PAYMENT_ORDER_STRIPE_SECRET_ENVELOPE_FAMILY) {
             return Err("unsupported payment order Stripe client secret envelope");
@@ -186,7 +177,7 @@ pub fn open_payment_order_stripe_client_secret(
         if looks_like_python_fernet_ciphertext(stored) {
             return Err("payment order Stripe client secret uses retired Python-Fernet encryption");
         }
-        return Err("payment order Stripe client secret is not an authenticated ciphertext")
+        return Err("payment order Stripe client secret is not an authenticated ciphertext");
     };
 
     let plaintext = normalize_stripe_client_secret(&plaintext)
@@ -202,11 +193,9 @@ pub fn open_payment_order_stripe_client_secret(
 #[cfg(test)]
 mod tests {
     use super::{
-        open_payment_order_stripe_client_secret, seal_payment_order_stripe_client_secret,
-        PaymentOrderStripeSecretBinding,
+        open_payment_order_stripe_client_secret, payment_order_stripe_secret_purpose,
+        seal_payment_order_stripe_client_secret, PaymentOrderStripeSecretBinding,
     };
-    use crate::legacy_fernet::encrypt_catalog_secret_with_configured_key_fallbacks;
-    use crate::ports::SecretKeyRing;
     use crate::runtime_secret::seal_runtime_secret_payload;
     use crate::test_support::TestHost;
 
@@ -248,18 +237,14 @@ mod tests {
     }
 
     #[test]
-    fn reader_migrates_only_real_legacy_fernet_and_rejects_other_envelopes() {
+    fn reader_rejects_retired_prefix_envelopes() {
         let state = state_with_encryption_key();
         let binding = binding("po-source", "user-a", "wallet_recharge");
-        let legacy = encrypt_catalog_secret_with_configured_key_fallbacks(
-            state.encryption_key(),
-            "pi_legacy_secret_capability",
-        )
-        .expect("legacy secret should encrypt");
-        let opened = open_payment_order_stripe_client_secret(&state, &binding, &legacy)
-            .expect("real legacy Fernet should open");
-        assert!(opened.migration_required);
-        assert!(opened.protected.starts_with("aether-secret:v1:"));
+        let purpose = payment_order_stripe_secret_purpose(&binding).expect("purpose should build");
+        let sealed = seal_runtime_secret_payload(&state, &purpose, "pi_source_secret_capability")
+            .expect("client secret should seal");
+        let wrapped = format!("aether-payment-order-stripe-client-secret-v2:{sealed}");
+        assert!(open_payment_order_stripe_client_secret(&state, &binding, &wrapped).is_err());
 
         for stored in [
             "plaintext-secret",
@@ -275,13 +260,11 @@ mod tests {
             open_payment_order_stripe_client_secret(&state, &binding, &foreign_runtime,).is_err()
         );
 
-        let invalid_legacy = encrypt_catalog_secret_with_configured_key_fallbacks(
-            state.encryption_key(),
-            "not-a-stripe-secret",
-        )
-        .expect("legacy value should encrypt");
+        // A correctly bound envelope still has to carry a Stripe-shaped secret.
+        let invalid_shape = seal_runtime_secret_payload(&state, &purpose, "not-a-stripe-secret")
+            .expect("invalid-shaped secret should seal");
         assert!(
-            open_payment_order_stripe_client_secret(&state, &binding, &invalid_legacy,).is_err()
+            open_payment_order_stripe_client_secret(&state, &binding, &invalid_shape,).is_err()
         );
     }
 }

@@ -1,10 +1,9 @@
 use aether_crypto::{looks_like_python_fernet_ciphertext, SecretKey};
 
 use crate::ports::SecretKeyRing;
-use crate::runtime_secret::{open_runtime_secret_payload, seal_runtime_secret_payload};
+use crate::runtime_secret::seal_runtime_secret_payload;
 
 const PROVIDER_CATALOG_CREDENTIAL_ENVELOPE_FAMILY: &str = "aether-provider-catalog-credential-";
-const PROVIDER_CATALOG_CREDENTIAL_ENVELOPE_V2: &str = "aether-provider-catalog-credential-v2:";
 const PROVIDER_CATALOG_CREDENTIAL_PURPOSE_V2: &str = "provider-catalog-credential-bound-v2";
 const RUNTIME_SECRET_ENVELOPE_FAMILY: &str = "aether-runtime-secret-";
 
@@ -109,24 +108,6 @@ pub fn open_provider_catalog_credential(
             migration_required: false,
         });
     }
-    if let Some(sealed) = stored.strip_prefix(PROVIDER_CATALOG_CREDENTIAL_ENVELOPE_V2) {
-        let plaintext = open_runtime_secret_payload(keys, &purpose, sealed)
-            .ok_or("provider catalog credential authentication failed")?;
-        if plaintext.contains('\0') {
-            return Err("provider catalog credential contains reserved framing");
-        }
-        // The outer wrapper only distinguishes record types, and the record type
-        // is already expressed by the purpose binding. Re-seal under the current
-        // format so the wrapper drains on first read instead of surviving until
-        // a later release stops reading it.
-        let protected =
-            seal_provider_catalog_credential(keys, provider_id, key_id, field, &plaintext)?;
-        return Ok(ProviderCatalogCredentialProjection {
-            plaintext,
-            protected,
-            migration_required: true,
-        });
-    }
     if stored.starts_with(PROVIDER_CATALOG_CREDENTIAL_ENVELOPE_FAMILY) {
         return Err("unsupported provider catalog credential envelope");
     }
@@ -143,10 +124,8 @@ pub fn open_provider_catalog_credential(
 mod tests {
     use super::{
         open_provider_catalog_credential, seal_provider_catalog_credential,
-        ProviderCatalogCredentialField, PROVIDER_CATALOG_CREDENTIAL_ENVELOPE_V2,
+        ProviderCatalogCredentialField,
     };
-    use crate::legacy_fernet::encrypt_catalog_secret_with_configured_key_fallbacks;
-    use crate::ports::SecretKeyRing;
     use crate::runtime_secret::seal_runtime_secret_payload;
     use crate::test_support::TestHost;
 
@@ -171,7 +150,7 @@ mod tests {
     }
 
     #[test]
-    fn wrapped_v2_shell_drains_on_first_read() {
+    fn retired_wrapper_envelope_is_rejected() {
         let state = state_with_encryption_key();
         let sealed = seal_provider_catalog_credential(
             &state,
@@ -181,31 +160,15 @@ mod tests {
             "secret-value",
         )
         .expect("credential should seal");
-        // The wrapper was written by 2026-09 builds and is still in deployed
-        // databases. A later release stops reading it, so a read must rewrite
-        // the record even when the current key already sealed it.
-        let wrapped = format!("{PROVIDER_CATALOG_CREDENTIAL_ENVELOPE_V2}{sealed}");
-        let opened = open_provider_catalog_credential(
+        let wrapped = format!("aether-provider-catalog-credential-v2:{sealed}");
+        assert!(open_provider_catalog_credential(
             &state,
             "provider-1",
             "key-1",
             ProviderCatalogCredentialField::ApiKey,
             &wrapped,
         )
-        .expect("wrapped credential should open");
-        assert_eq!(opened.plaintext, "secret-value");
-        assert!(opened.migration_required, "the wrapper must drain on read");
-        assert!(opened.protected.starts_with("aether-secret:v1:"));
-
-        let reopened = open_provider_catalog_credential(
-            &state,
-            "provider-1",
-            "key-1",
-            ProviderCatalogCredentialField::ApiKey,
-            &opened.protected,
-        )
-        .expect("rewritten credential should open");
-        assert!(!reopened.migration_required);
+        .is_err());
     }
 
     #[test]
@@ -316,26 +279,5 @@ mod tests {
             &other_runtime,
         )
         .is_err());
-    }
-
-    #[test]
-    fn only_real_legacy_fernet_values_are_migrated() {
-        let state = state_with_encryption_key();
-        let legacy = encrypt_catalog_secret_with_configured_key_fallbacks(
-            state.encryption_key(),
-            "legacy-secret",
-        )
-        .expect("legacy credential should encrypt");
-        let opened = open_provider_catalog_credential(
-            &state,
-            "provider-1",
-            "key-1",
-            ProviderCatalogCredentialField::AuthConfig,
-            &legacy,
-        )
-        .expect("legacy credential should migrate");
-        assert_eq!(opened.plaintext, "legacy-secret");
-        assert!(opened.migration_required);
-        assert!(opened.protected.starts_with("aether-secret:v1:"));
     }
 }
