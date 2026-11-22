@@ -47,7 +47,3 @@ data/
 # Docker
 docker-compose.override.yml
 Dockerfile.*
-
-# Deployment
-deploy/
-scripts/
