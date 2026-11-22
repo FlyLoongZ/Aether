@@ -86,7 +86,6 @@ pub async fn resolve_reserved_global_model_name(
 /// compared across backends (the in-memory repository examines every row, the
 /// SQL one examines whatever the index chose), so a budget denominated in it
 /// would mean something different depending on which backend answered.
-
 pub const REQUESTED_MODEL_MAX_COLLECTED_ROWS: u32 = 2048;
 
 pub async fn read_requested_model_rows(

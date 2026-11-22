@@ -270,6 +270,27 @@ pub fn redact_url_for_debug(raw: &str) -> String {
     }
 }
 
+/// The reason key the gateway and the OAuth crate both put into `extra` when no
+/// usable proxy could be resolved. Part of the diagnostic contract the admin UI
+/// and the logs read, so it is spelled once, next to the snapshot it decorates.
+pub const PROXY_UNAVAILABLE_REASON_EXTRA_KEY: &str = "aether_proxy_unavailable_reason";
+
+/// A snapshot that reports why no usable proxy could be resolved.
+pub fn unavailable_proxy_snapshot(reason: &str) -> ProxySnapshot {
+    let extra = Map::from_iter([(
+        PROXY_UNAVAILABLE_REASON_EXTRA_KEY.to_string(),
+        Value::String(reason.to_string()),
+    )]);
+    ProxySnapshot {
+        enabled: Some(true),
+        mode: Some("unavailable".to_string()),
+        node_id: None,
+        label: None,
+        url: None,
+        extra: Some(Value::Object(extra)),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -446,26 +467,5 @@ mod tests {
         let redacted = redact_url_for_debug("not a url?token=secret");
         assert!(!redacted.contains("secret"));
         assert!(redacted.starts_with("[invalid-url"));
-    }
-}
-
-/// The reason key the gateway and the OAuth crate both put into `extra` when no
-/// usable proxy could be resolved. Part of the diagnostic contract the admin UI
-/// and the logs read, so it is spelled once, next to the snapshot it decorates.
-pub const PROXY_UNAVAILABLE_REASON_EXTRA_KEY: &str = "aether_proxy_unavailable_reason";
-
-/// A snapshot that reports why no usable proxy could be resolved.
-pub fn unavailable_proxy_snapshot(reason: &str) -> ProxySnapshot {
-    let extra = Map::from_iter([(
-        PROXY_UNAVAILABLE_REASON_EXTRA_KEY.to_string(),
-        Value::String(reason.to_string()),
-    )]);
-    ProxySnapshot {
-        enabled: Some(true),
-        mode: Some("unavailable".to_string()),
-        node_id: None,
-        label: None,
-        url: None,
-        extra: Some(Value::Object(extra)),
     }
 }

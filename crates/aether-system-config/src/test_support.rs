@@ -331,27 +331,27 @@ impl ApiKeySecretStore for TestHost {
 }
 
 impl SecretOpener for TestHost {
-    fn open_smtp_password(
+    async fn open_smtp_password(
         &self,
         binding: &SmtpPasswordBinding,
         stored: String,
-    ) -> impl std::future::Future<Output = Result<String, ContractError>> + Send {
-        async move { crate::decrypt_or_migrate_smtp_password(self, binding, stored).await }
+    ) -> Result<String, ContractError> {
+        crate::decrypt_or_migrate_smtp_password(self, binding, stored).await
     }
 
-    fn open_bark_device_key(
+    async fn open_bark_device_key(
         &self,
         binding: &BarkDeviceKeyBinding,
         stored: String,
-    ) -> impl std::future::Future<Output = Result<String, ContractError>> + Send {
-        async move { crate::decrypt_or_migrate_bark_device_key(self, binding, stored).await }
+    ) -> Result<String, ContractError> {
+        crate::decrypt_or_migrate_bark_device_key(self, binding, stored).await
     }
 
-    fn open_system_config_secret(
+    async fn open_system_config_secret(
         &self,
         key: &str,
         stored: String,
-    ) -> impl std::future::Future<Output = Result<String, ContractError>> + Send {
-        async move { crate::decrypt_or_migrate_system_config_secret(self, key, stored).await }
+    ) -> Result<String, ContractError> {
+        crate::decrypt_or_migrate_system_config_secret(self, key, stored).await
     }
 }

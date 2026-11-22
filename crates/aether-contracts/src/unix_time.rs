@@ -103,6 +103,81 @@ impl fmt::Display for UnixSecs {
     }
 }
 
+/// Render an instant as RFC 3339 in UTC with the `Z` suffix. This is the only
+/// sanctioned boundary formatter: RFC 3339 § 5.1 guarantees string sorting only
+/// when every producer spells the suffix the same way. `SecondsFormat::AutoSi`
+/// keeps the fractional precision the value has instead of forcing a width.
+pub fn rfc3339_utc(value: DateTime<Utc>) -> String {
+    value.to_rfc3339_opts(SecondsFormat::AutoSi, true)
+}
+
+/// [`rfc3339_utc`] for an optional instant; `None` stays `None` so a caller can
+/// omit the field rather than print a sentinel.
+pub fn rfc3339_utc_opt(value: Option<DateTime<Utc>>) -> Option<String> {
+    value.map(rfc3339_utc)
+}
+
+/// Render an instant as RFC 3339 **keeping its own UTC offset**. Use this only for a
+/// calendar label in a caller-requested zone: a bucket end in `Asia/Shanghai` must
+/// stay `2024-04-01T00:00:00+08:00`, while `Z` would move the date back a day.
+/// Everything else uses [`rfc3339_utc`]; the zone stays generic.
+pub fn rfc3339_with_offset<Tz>(value: DateTime<Tz>) -> String
+where
+    Tz: TimeZone,
+    Tz::Offset: std::fmt::Display,
+{
+    value.to_rfc3339_opts(SecondsFormat::AutoSi, false)
+}
+
+// ---------------------------------------------------------------------------
+// Clock readers
+// ---------------------------------------------------------------------------
+//
+// The readers below are deliberately thin: no caching, no monotonic guard, no
+// rounding and no remembered state, because a caller that needs any of those
+// must own and inject the value. The `u64` they return is the edge of the type
+// system: once a reading enters a struct field, a database column or a log
+// field, it belongs in [`UnixSecs`], which names its unit. They exist so the
+// two-line `SystemTime::now().duration_since(UNIX_EPOCH)` dance is written once.
+
+/// Wall-clock time now, as whole seconds since the unix epoch.
+pub fn current_unix_secs() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
+}
+
+/// 把注入型整秒 `now` 折算成瞬时（`timestamptz` 列）。
+///
+/// 必须传入同一个 `now_unix_secs`，不得另取一次 `Utc::now()`：窗口边界由该值
+/// 算出，记录时间若来自另一次读数，就会落在自己所属窗口之外。
+pub fn instant_from_unix_secs(unix_secs: u64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(i64::try_from(unix_secs).unwrap_or(i64::MAX), 0)
+        .unwrap_or(chrono::DateTime::<chrono::Utc>::MAX_UTC)
+}
+
+/// Like [`instant_from_unix_secs`], but falls back to the wall clock when the
+/// injected value is outside `DateTime`'s range.
+///
+/// Use this only for timestamps that are defaults or display values. A value
+/// that is about to be persisted must use [`UnixSecs::try_to_datetime`] and
+/// reject the out-of-range case instead of inventing "now".
+pub fn instant_from_unix_secs_or_now(unix_secs: u64) -> chrono::DateTime<chrono::Utc> {
+    i64::try_from(unix_secs)
+        .ok()
+        .and_then(|secs| chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0))
+        .unwrap_or_else(chrono::Utc::now)
+}
+
+/// Wall-clock time now, as whole milliseconds since the unix epoch.
+pub fn current_unix_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64
+}
+
 #[cfg(test)]
 mod tests {
     use super::{rfc3339_utc, rfc3339_utc_opt, rfc3339_with_offset, UnixSecs};
@@ -278,79 +353,4 @@ mod tests {
         assert!(!rendered.is_empty());
         assert_ne!(rendered, "<invalid unix time>");
     }
-}
-
-/// Render an instant as RFC 3339 in UTC with the `Z` suffix. This is the only
-/// sanctioned boundary formatter: RFC 3339 § 5.1 guarantees string sorting only
-/// when every producer spells the suffix the same way. `SecondsFormat::AutoSi`
-/// keeps the fractional precision the value has instead of forcing a width.
-pub fn rfc3339_utc(value: DateTime<Utc>) -> String {
-    value.to_rfc3339_opts(SecondsFormat::AutoSi, true)
-}
-
-/// [`rfc3339_utc`] for an optional instant; `None` stays `None` so a caller can
-/// omit the field rather than print a sentinel.
-pub fn rfc3339_utc_opt(value: Option<DateTime<Utc>>) -> Option<String> {
-    value.map(rfc3339_utc)
-}
-
-/// Render an instant as RFC 3339 **keeping its own UTC offset**. Use this only for a
-/// calendar label in a caller-requested zone: a bucket end in `Asia/Shanghai` must
-/// stay `2024-04-01T00:00:00+08:00`, while `Z` would move the date back a day.
-/// Everything else uses [`rfc3339_utc`]; the zone stays generic.
-pub fn rfc3339_with_offset<Tz>(value: DateTime<Tz>) -> String
-where
-    Tz: TimeZone,
-    Tz::Offset: std::fmt::Display,
-{
-    value.to_rfc3339_opts(SecondsFormat::AutoSi, false)
-}
-
-// ---------------------------------------------------------------------------
-// Clock readers
-// ---------------------------------------------------------------------------
-//
-// The readers below are deliberately thin: no caching, no monotonic guard, no
-// rounding and no remembered state, because a caller that needs any of those
-// must own and inject the value. The `u64` they return is the edge of the type
-// system: once a reading enters a struct field, a database column or a log
-// field, it belongs in [`UnixSecs`], which names its unit. They exist so the
-// two-line `SystemTime::now().duration_since(UNIX_EPOCH)` dance is written once.
-
-/// Wall-clock time now, as whole seconds since the unix epoch.
-pub fn current_unix_secs() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs()
-}
-
-/// 把注入型整秒 `now` 折算成瞬时（`timestamptz` 列）。
-///
-/// 必须传入同一个 `now_unix_secs`，不得另取一次 `Utc::now()`：窗口边界由该值
-/// 算出，记录时间若来自另一次读数，就会落在自己所属窗口之外。
-pub fn instant_from_unix_secs(unix_secs: u64) -> chrono::DateTime<chrono::Utc> {
-    chrono::DateTime::<chrono::Utc>::from_timestamp(i64::try_from(unix_secs).unwrap_or(i64::MAX), 0)
-        .unwrap_or(chrono::DateTime::<chrono::Utc>::MAX_UTC)
-}
-
-/// Like [`instant_from_unix_secs`], but falls back to the wall clock when the
-/// injected value is outside `DateTime`'s range.
-///
-/// Use this only for timestamps that are defaults or display values. A value
-/// that is about to be persisted must use [`UnixSecs::try_to_datetime`] and
-/// reject the out-of-range case instead of inventing "now".
-pub fn instant_from_unix_secs_or_now(unix_secs: u64) -> chrono::DateTime<chrono::Utc> {
-    i64::try_from(unix_secs)
-        .ok()
-        .and_then(|secs| chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0))
-        .unwrap_or_else(chrono::Utc::now)
-}
-
-/// Wall-clock time now, as whole milliseconds since the unix epoch.
-pub fn current_unix_ms() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as u64
 }

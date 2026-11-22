@@ -31,6 +31,12 @@ pub struct PostStopFrameReadBudget {
     remaining: Arc<AtomicUsize>,
 }
 
+impl Default for PostStopFrameReadBudget {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl PostStopFrameReadBudget {
     pub fn new() -> Self {
         Self {

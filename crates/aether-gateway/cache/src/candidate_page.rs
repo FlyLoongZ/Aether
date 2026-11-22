@@ -441,6 +441,31 @@ fn resolution_mode_name(mode: AiCandidateResolutionMode) -> &'static str {
     }
 }
 
+/// The cached page shape, owned by the cache that stores it: both candidate
+/// records are `aether_ai_serving` data, not app types.
+pub type CandidatePageSnapshot = AiCandidatePreselectionOutcome<
+    SchedulerMinimalCandidateSelectionCandidate,
+    SkippedLocalExecutionCandidate,
+>;
+
+#[derive(Debug, Clone)]
+pub struct CandidateResolvedPageSnapshot {
+    pub candidates: Vec<EligibleLocalExecutionCandidate>,
+    pub resolved_skipped: Vec<SkippedLocalExecutionCandidate>,
+}
+
+impl aether_cache::CacheWeight for CandidateResolvedPageSnapshot {
+    fn cache_weight(&self) -> usize {
+        // Each record owns its strings and its orchestration metadata; the
+        // transport snapshot behind its Arc belongs to another cache.
+        aether_cache::vec_weight(&self.candidates, aether_cache::CacheWeight::cache_weight)
+            + aether_cache::vec_weight(
+                &self.resolved_skipped,
+                aether_cache::CacheWeight::cache_weight,
+            )
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -693,27 +718,3 @@ mod tests {
     }
 }
 
-/// The cached page shape, owned by the cache that stores it: both candidate
-/// records are `aether_ai_serving` data, not app types.
-pub type CandidatePageSnapshot = AiCandidatePreselectionOutcome<
-    SchedulerMinimalCandidateSelectionCandidate,
-    SkippedLocalExecutionCandidate,
->;
-
-#[derive(Debug, Clone)]
-pub struct CandidateResolvedPageSnapshot {
-    pub candidates: Vec<EligibleLocalExecutionCandidate>,
-    pub resolved_skipped: Vec<SkippedLocalExecutionCandidate>,
-}
-
-impl aether_cache::CacheWeight for CandidateResolvedPageSnapshot {
-    fn cache_weight(&self) -> usize {
-        // Each record owns its strings and its orchestration metadata; the
-        // transport snapshot behind its Arc belongs to another cache.
-        aether_cache::vec_weight(&self.candidates, aether_cache::CacheWeight::cache_weight)
-            + aether_cache::vec_weight(
-                &self.resolved_skipped,
-                aether_cache::CacheWeight::cache_weight,
-            )
-    }
-}

@@ -21,6 +21,12 @@ pub struct OpenAiImageSyncProgressSnapshot {
     pub downstream_heartbeat_interval_ms: Option<u64>,
 }
 
+impl Default for OpenAiImageSyncProgressSnapshot {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct OpenAiImageSyncSseFrame {
     pub event_name: String,

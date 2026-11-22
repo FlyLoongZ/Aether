@@ -130,6 +130,63 @@ fn current_unix_millis() -> u64 {
         .unwrap_or(u64::MAX)
 }
 
+/// The Codex request identity, as the client spelled it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CodexRequestSignals {
+    pub session_id: Option<String>,
+    pub thread_id: Option<String>,
+    pub turn_id: Option<String>,
+    pub prompt_cache_key: Option<String>,
+}
+
+pub fn codex_request_signals_from_request(
+    headers: &HeaderMap,
+    body_json: Option<&Value>,
+) -> CodexRequestSignals {
+    let body_client_metadata = body_json
+        .and_then(|body| body.get("client_metadata"))
+        .and_then(Value::as_object);
+    let body_turn_metadata = codex_turn_metadata_signals(
+        body_client_metadata.and_then(|metadata| metadata.get("x-codex-turn-metadata")),
+    );
+    let header_turn_metadata = header_value_str(headers, "x-codex-turn-metadata")
+        .map(|raw| parse_codex_turn_metadata(&raw))
+        .unwrap_or_default();
+
+    let native_thread_id = header_value_str(headers, "thread-id")
+        .or_else(|| {
+            body_client_metadata
+                .and_then(|metadata| value_at_map_path(metadata, "thread_id"))
+                .map(ToOwned::to_owned)
+        })
+        .or_else(|| body_turn_metadata.thread_id.clone());
+    let turn_id = body_client_metadata
+        .and_then(|metadata| value_at_map_path(metadata, "turn_id"))
+        .map(ToOwned::to_owned)
+        .or_else(|| body_turn_metadata.turn_id.clone())
+        .or_else(|| {
+            body_json
+                .and_then(|body| value_at_path(body, &["turn_id"]))
+                .map(ToOwned::to_owned)
+        })
+        .or(header_turn_metadata.turn_id);
+    let prompt_cache_key = body_json
+        .and_then(|body| value_at_path(body, &["prompt_cache_key"]))
+        .map(ToOwned::to_owned);
+    // The native scope chain owns the precedence; asking it for the session id
+    // keeps one authority instead of two.
+    let session_id = codex_session_id_from_request(headers, body_json)
+        .or_else(|| body_turn_metadata.session_id.clone());
+    let thread_id = native_thread_id.or_else(|| session_id.clone());
+
+    CodexRequestSignals {
+        session_id,
+        thread_id,
+        turn_id,
+        prompt_cache_key,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use http::{HeaderMap, HeaderName, HeaderValue};
@@ -417,59 +474,3 @@ mod tests {
 // `aether_scheduler_core::client_session_affinity`, and the turn-metadata
 // vocabulary both of them decode lives in `aether_ai_formats`.
 
-/// The Codex request identity, as the client spelled it.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct CodexRequestSignals {
-    pub session_id: Option<String>,
-    pub thread_id: Option<String>,
-    pub turn_id: Option<String>,
-    pub prompt_cache_key: Option<String>,
-}
-
-pub fn codex_request_signals_from_request(
-    headers: &HeaderMap,
-    body_json: Option<&Value>,
-) -> CodexRequestSignals {
-    let body_client_metadata = body_json
-        .and_then(|body| body.get("client_metadata"))
-        .and_then(Value::as_object);
-    let body_turn_metadata = codex_turn_metadata_signals(
-        body_client_metadata.and_then(|metadata| metadata.get("x-codex-turn-metadata")),
-    );
-    let header_turn_metadata = header_value_str(headers, "x-codex-turn-metadata")
-        .map(|raw| parse_codex_turn_metadata(&raw))
-        .unwrap_or_default();
-
-    let native_thread_id = header_value_str(headers, "thread-id")
-        .or_else(|| {
-            body_client_metadata
-                .and_then(|metadata| value_at_map_path(metadata, "thread_id"))
-                .map(ToOwned::to_owned)
-        })
-        .or_else(|| body_turn_metadata.thread_id.clone());
-    let turn_id = body_client_metadata
-        .and_then(|metadata| value_at_map_path(metadata, "turn_id"))
-        .map(ToOwned::to_owned)
-        .or_else(|| body_turn_metadata.turn_id.clone())
-        .or_else(|| {
-            body_json
-                .and_then(|body| value_at_path(body, &["turn_id"]))
-                .map(ToOwned::to_owned)
-        })
-        .or(header_turn_metadata.turn_id);
-    let prompt_cache_key = body_json
-        .and_then(|body| value_at_path(body, &["prompt_cache_key"]))
-        .map(ToOwned::to_owned);
-    // The native scope chain owns the precedence; asking it for the session id
-    // keeps one authority instead of two.
-    let session_id = codex_session_id_from_request(headers, body_json)
-        .or_else(|| body_turn_metadata.session_id.clone());
-    let thread_id = native_thread_id.or_else(|| session_id.clone());
-
-    CodexRequestSignals {
-        session_id,
-        thread_id,
-        turn_id,
-        prompt_cache_key,
-    }
-}

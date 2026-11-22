@@ -912,7 +912,6 @@ fn merge_request_candidate_extra_data(
 }
 
 #[cfg(test)]
-
 mod tests {
     use aether_contracts::{
         ExecutionError, ExecutionErrorKind, ExecutionPhase, ExecutionPlan, RequestBody,
