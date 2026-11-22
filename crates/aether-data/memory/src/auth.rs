@@ -1134,13 +1134,12 @@ impl AuthApiKeyWriteRepository for InMemoryAuthApiKeySnapshotRepository {
         let Some(snapshot) = index.by_api_key_id.get(&record.api_key_id) else {
             return Ok(None);
         };
-        if !admin {
-            if snapshot.api_key_is_standalone
+        if !admin
+            && (snapshot.api_key_is_standalone
                 || snapshot.api_key_is_locked
-                || record.user_id.as_deref() != Some(snapshot.user_id.as_str())
-            {
-                return Ok(None);
-            }
+                || record.user_id.as_deref() != Some(snapshot.user_id.as_str()))
+        {
+            return Ok(None);
         }
         let Some(export) = index.export_by_api_key_id.get(&record.api_key_id) else {
             return Ok(None);

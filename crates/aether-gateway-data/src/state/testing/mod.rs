@@ -981,6 +981,12 @@ pub struct GatewayDataStateFixture {
     state: GatewayDataState,
 }
 
+impl Default for GatewayDataStateFixture {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl GatewayDataStateFixture {
     pub fn new() -> Self {
         Self {
