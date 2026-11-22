@@ -57,7 +57,6 @@ pub(crate) async fn build_admin_list_user_groups_response<H: UsersHost + ?Sized>
 ) -> Result<Response<Body>, ContractError> {
     let default_group_id = read_default_user_group_id(state).await?;
     let items = state
-        .data()
         .list_user_groups()
         .await
         .map_err(data_layer_error)?
@@ -85,8 +84,7 @@ pub(crate) async fn build_admin_create_user_group_response<H: UsersHost + ?Sized
         Err(detail) => return Ok(bad_request_owned(detail)),
     };
     let group = match state
-        .data()
-        .create_user_group(record)
+        .data_create_user_group(record)
         .await
         .map_err(data_layer_error)
     {
@@ -132,8 +130,7 @@ pub(crate) async fn build_admin_update_user_group_response<H: UsersHost + ?Sized
         Err(detail) => return Ok(bad_request_owned(detail)),
     };
     let group = match state
-        .data()
-        .update_user_group(&group_id, record)
+        .data_update_user_group(&group_id, record)
         .await
         .map_err(data_layer_error)
     {
@@ -173,7 +170,6 @@ pub(crate) async fn build_admin_delete_user_group_response<H: UsersHost + ?Sized
         return Ok(bad_request_owned("默认用户组不能删除".to_string()));
     }
     let deleted = state
-        .data()
         .delete_user_group(&group_id)
         .await
         .map_err(data_layer_error)?;
@@ -200,8 +196,7 @@ pub(crate) async fn build_admin_list_user_group_members_response<H: UsersHost + 
         return Ok(build_admin_users_bad_request_response("缺少 group_id"));
     };
     if state
-        .data()
-        .find_user_group_by_id(&group_id)
+        .data_find_user_group_by_id(&group_id)
         .await
         .map_err(data_layer_error)?
         .is_none()
@@ -209,7 +204,6 @@ pub(crate) async fn build_admin_list_user_group_members_response<H: UsersHost + 
         return Ok(not_found("用户分组不存在"));
     }
     let items = state
-        .data()
         .list_user_group_members(&group_id)
         .await
         .map_err(data_layer_error)?
@@ -244,8 +238,7 @@ pub(crate) async fn build_admin_replace_user_group_members_response<H: UsersHost
         return Ok(build_admin_users_bad_request_response("缺少 group_id"));
     };
     if state
-        .data()
-        .find_user_group_by_id(&group_id)
+        .data_find_user_group_by_id(&group_id)
         .await
         .map_err(data_layer_error)?
         .is_none()
@@ -269,7 +262,6 @@ pub(crate) async fn build_admin_replace_user_group_members_response<H: UsersHost
         return Ok(bad_request_owned("成员包含不存在的用户".to_string()));
     }
     let items = state
-        .data()
         .replace_user_group_members(&group_id, &user_ids)
         .await
         .map_err(data_layer_error)?;
@@ -302,7 +294,6 @@ async fn validate_default_group_member_replacement<H: UsersHost + ?Sized>(
 ) -> Result<Option<Response<Body>>, ContractError> {
     let next_user_ids = next_user_ids.iter().cloned().collect::<BTreeSet<String>>();
     let removed_user_ids = state
-        .data()
         .list_user_group_members(group_id)
         .await
         .map_err(data_layer_error)?
@@ -318,7 +309,6 @@ async fn validate_default_group_member_replacement<H: UsersHost + ?Sized>(
         .resolve_auth_user_summaries_by_ids(&removed_user_ids)
         .await?;
     let users_with_other_groups = state
-        .data()
         .list_user_group_memberships_by_user_ids(&removed_user_ids)
         .await
         .map_err(data_layer_error)?
@@ -371,8 +361,7 @@ pub(crate) async fn build_admin_set_default_user_group_response<H: UsersHost + ?
         .filter(|value| !value.is_empty());
     if let Some(group_id) = group_id.as_deref() {
         if state
-            .data()
-            .find_user_group_by_id(group_id)
+            .data_find_user_group_by_id(group_id)
             .await
             .map_err(data_layer_error)?
             .is_none()

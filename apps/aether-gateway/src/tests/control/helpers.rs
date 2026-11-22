@@ -1,4 +1,3 @@
-use aether_crypto::encrypt_python_fernet_plaintext;
 use serde_json::{json, Value};
 
 use super::{
@@ -9,7 +8,6 @@ use super::{
     StoredProviderModelStats, StoredProviderQuotaSnapshot, StoredProxyNode,
     StoredPublicGlobalModel, StoredRequestCandidate,
 };
-use crate::tests::DEV_FERNET_KEY;
 use crate::AppState;
 use std::sync::{Arc, Mutex};
 
@@ -308,7 +306,7 @@ pub(super) fn sample_ldap_module_config() -> StoredLdapModuleConfig {
 }
 
 pub(super) fn sample_oauth_provider_config(provider_type: &str) -> StoredOAuthProviderConfig {
-    StoredOAuthProviderConfig::new(
+    let mut provider = StoredOAuthProviderConfig::new(
         provider_type.to_string(),
         "Linux Do".to_string(),
         "client-id".to_string(),
@@ -317,10 +315,7 @@ pub(super) fn sample_oauth_provider_config(provider_type: &str) -> StoredOAuthPr
     )
     .expect("oauth provider config should build")
     .with_config_fields(
-        Some(
-            encrypt_python_fernet_plaintext(DEV_FERNET_KEY, "secret-value")
-                .expect("secret should encrypt"),
-        ),
+        None,
         Some("https://connect.linux.do/oauth2/authorize".to_string()),
         Some("https://connect.linux.do/oauth2/token".to_string()),
         Some("https://connect.linux.do/api/user".to_string()),
@@ -329,7 +324,43 @@ pub(super) fn sample_oauth_provider_config(provider_type: &str) -> StoredOAuthPr
         Some(json!({"team": true})),
         None,
         true,
-    )
+    );
+    // The client secret is bound to this provider's own destination, so it can
+    // only be sealed once the rest of the record exists.
+    provider.client_secret_encrypted = Some(
+        aether_system_config::seal_identity_oauth_provider_client_secret(
+            &crate::tests::FixtureKeyRing,
+            &oauth_provider_upsert(&provider),
+            "secret-value",
+        )
+        .expect("identity OAuth client secret should seal"),
+    );
+    provider
+}
+
+/// The upsert record the admin save path would build for `provider`.
+fn oauth_provider_upsert(
+    provider: &StoredOAuthProviderConfig,
+) -> aether_data_contracts::repository::oauth_providers::UpsertOAuthProviderConfigRecord {
+    use aether_data_contracts::repository::oauth_providers::{
+        EncryptedSecretUpdate, UpsertOAuthProviderConfigRecord,
+    };
+    UpsertOAuthProviderConfigRecord {
+        provider_type: provider.provider_type.clone(),
+        display_name: provider.display_name.clone(),
+        client_id: provider.client_id.clone(),
+        client_secret_encrypted: EncryptedSecretUpdate::Preserve,
+        authorization_url_override: provider.authorization_url_override.clone(),
+        token_url_override: provider.token_url_override.clone(),
+        userinfo_url_override: provider.userinfo_url_override.clone(),
+        scopes: provider.scopes.clone(),
+        redirect_uri: provider.redirect_uri.clone(),
+        frontend_callback_url: provider.frontend_callback_url.clone(),
+        attribute_mapping: provider.attribute_mapping.clone(),
+        extra_config: provider.extra_config.clone(),
+        icon_url: provider.icon_url.clone(),
+        is_enabled: provider.is_enabled,
+    }
 }
 
 pub(super) fn sample_endpoint(
@@ -383,7 +414,7 @@ pub(super) fn sample_bound_provider_proxy(provider_id: &str, host: &str, passwor
             .expect("provider proxy password should seal");
     json!({
         "host": host,
-        "password": format!("aether-provider-catalog-proxy-secret-v2:{sealed}"),
+        "password": sealed,
     })
 }
 

@@ -8,6 +8,7 @@ description = "Public auth surfaces: login, registration, email verification, se
 publish = false
 
 [dependencies]
+# `AdminDataAccess`, the `state.data()` lane this family's supertraits build on.
 aether-admin-api.workspace = true
 # `UsersHost`: the session and user-lifecycle capabilities this family reuses
 # rather than re-declares.

@@ -4,7 +4,7 @@
 //! join provider-model rows against the provider catalogue, and that catalogue's
 //! reads open each provider's stored proxy envelope
 //! (`ProviderHost::list_provider_catalog_providers` /
-//! `::read_provider_catalog_providers_by_ids`). `data()` alone would hand back
+//! `::read_provider_catalog_providers_by_ids`). The data-layer read alone would hand back
 //! ciphertext where the payload renders `provider_name` out of an opened row.
 //!
 //! The app spelled `value_contains_string` / `value_contains_embedding_metadata`
@@ -29,16 +29,14 @@ pub(crate) async fn build_admin_global_model_providers_payload<H>(
 where
     H: ModelHost,
 {
-    if !state.data().has_global_model_reader() || !state.data().has_provider_catalog_reader() {
+    if !state.has_global_model_reader() || !state.has_provider_catalog_reader() {
         return None;
     }
     let global_model = state
-        .data()
         .get_admin_global_model_by_id(global_model_id)
         .await
         .ok()??;
     let provider_models = state
-        .data()
         .list_admin_provider_models_by_global_model_id(&global_model.id)
         .await
         .ok()?;
@@ -104,12 +102,11 @@ pub(crate) async fn build_admin_model_catalog_payload<H>(
 where
     H: ModelHost,
 {
-    if !state.data().has_global_model_reader() || !state.data().has_provider_catalog_reader() {
+    if !state.has_global_model_reader() || !state.has_provider_catalog_reader() {
         return None;
     }
     let global_models = state
-        .data()
-        .list_admin_global_models(&AdminGlobalModelListQuery {
+        .data_list_admin_global_models(&AdminGlobalModelListQuery {
             offset: 0,
             limit: 10_000,
             is_active: Some(true),
@@ -128,7 +125,6 @@ where
     let mut models = Vec::new();
     for global_model in global_models {
         let provider_models = state
-            .data()
             .list_admin_provider_models_by_global_model_id(&global_model.id)
             .await
             .ok()

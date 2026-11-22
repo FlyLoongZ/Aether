@@ -5,15 +5,14 @@ use super::{
     StoredAuthApiKeySnapshot,
 };
 use crate::image_capabilities::openai_image_gateway_max_generation_count;
-use crate::tests::DEV_FERNET_KEY;
 use crate::tests::{
     any, build_router_with_state, build_state_with_execution_runtime_override, json, start_server,
     to_bytes, wait_until, AppState, Arc, Body, Json, Mutex, Request, Router, StatusCode,
     EXECUTION_PATH_HEADER, EXECUTION_PATH_LOCAL_AI_PUBLIC,
     EXECUTION_PATH_LOCAL_EXECUTION_RUNTIME_MISS,
 };
+use crate::tests::{seal_catalog_auth_config, DEV_ENCRYPTION_KEY};
 use aether_contracts::{ExecutionResult, ExecutionTelemetry, ResponseBody};
-use aether_crypto::encrypt_python_fernet_plaintext;
 use aether_data::DataLayerError;
 use aether_data_contracts::repository::auth::AuthApiKeyWriteRepository;
 use aether_data_contracts::repository::candidate_selection::{
@@ -803,7 +802,7 @@ async fn run_versioned_codex_model_cards_frontdoor_scenario() {
             auth_repository,
         )
         .attach_provider_catalog_repository_for_tests(provider_catalog_repository.clone())
-        .with_encryption_key_for_tests(DEV_FERNET_KEY),
+        .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
     );
 
     let configured_rows = state
@@ -1282,7 +1281,7 @@ async fn run_openai_realtime_websocket_frontdoor_scenario() {
                 provider_catalog_repository,
                 request_candidate_repository,
                 Arc::clone(&usage_repository),
-                DEV_FERNET_KEY,
+                DEV_ENCRYPTION_KEY,
             ),
         )
         .with_usage_runtime_for_tests(aether_usage_runtime::UsageRuntimeConfig {
@@ -1629,13 +1628,11 @@ async fn run_codex_live_oauth_frontdoor_scenario(dialect: CodexLiveWebRtcTestDia
     endpoint.base_url = "https://chatgpt.com/backend-api/codex".to_string();
     let mut upstream_key = codex_live_catalog_key(PROVIDER_ID, UPSTREAM_KEY_ID, &[PROVIDER_MODEL]);
     upstream_key.auth_type = "oauth".to_string();
-    upstream_key.encrypted_auth_config = Some(
-        encrypt_python_fernet_plaintext(
-            DEV_FERNET_KEY,
-            r#"{"account_id":"account-live-1","is_fedramp":true}"#,
-        )
-        .expect("Codex Live auth config should encrypt"),
-    );
+    upstream_key.encrypted_auth_config = Some(seal_catalog_auth_config(
+        PROVIDER_ID,
+        UPSTREAM_KEY_ID,
+        r#"{"account_id":"account-live-1","is_fedramp":true}"#,
+    ));
     let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
         vec![provider],
         vec![endpoint],
@@ -1698,7 +1695,7 @@ async fn run_codex_live_oauth_frontdoor_scenario(dialect: CodexLiveWebRtcTestDia
                 provider_catalog_repository,
                 request_candidate_repository,
                 Arc::clone(&usage_repository),
-                DEV_FERNET_KEY,
+                DEV_ENCRYPTION_KEY,
             ),
         )
         .with_usage_runtime_for_tests(aether_usage_runtime::UsageRuntimeConfig {
@@ -2001,7 +1998,7 @@ async fn run_codex_live_api_key_websocket_frontdoor_scenario(dialect: CodexLiveD
             auth_repository,
         )
         .attach_provider_catalog_repository_for_tests(provider_catalog_repository)
-        .with_encryption_key_for_tests(DEV_FERNET_KEY),
+        .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
     );
     let gateway = build_router_with_state(state);
     let (gateway_url, gateway_handle) = start_server(gateway).await;
@@ -2300,7 +2297,7 @@ async fn run_codex_live_api_key_sideband_frontdoor_scenario(dialect: CodexLiveWe
             auth_repository,
         )
         .attach_provider_catalog_repository_for_tests(provider_catalog_repository)
-        .with_encryption_key_for_tests(DEV_FERNET_KEY),
+        .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
     );
     let gateway = build_router_with_state(state);
     let (gateway_url, gateway_handle) = start_server(gateway).await;

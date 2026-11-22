@@ -2,7 +2,7 @@
 //!
 //! Every write here changes a key row, so each one drops the host's auth caches
 //! afterwards (that is what the app's one-line wrappers used to do, and why those
-//! five wrappers are `data()` calls with an explicit
+//! five wrappers are data-layer forwards plus an explicit
 //! `UsersHost::invalidate_auth_context_cache` rather than trait methods).
 //!
 //! Creation is the only multi-step one: the key row, then its wallet, then an
@@ -128,7 +128,6 @@ pub async fn compensate_standalone_api_key_creation<H: AuthHost + ?Sized>(
     // wallet owner check above prevents deleting a key while its funded wallet
     // remains attached.
     let deleted = state
-        .data()
         .delete_standalone_api_key(api_key_id)
         .await
         .map_err(data_layer_error)?;
@@ -143,7 +142,7 @@ pub(super) async fn build_admin_create_api_key_response<H: AuthHost + ?Sized>(
     request_context: &AdminRequestContext<'_>,
     request_body: Option<&axum::body::Bytes>,
 ) -> Result<Response<Body>, ContractError> {
-    if !state.data().has_auth_api_key_writer() || !state.has_auth_wallet_write_capability() {
+    if !state.has_auth_api_key_writer() || !state.has_auth_wallet_write_capability() {
         return Ok(build_admin_api_keys_data_unavailable_response());
     }
 
@@ -260,7 +259,6 @@ pub(super) async fn build_admin_create_api_key_response<H: AuthHost + ?Sized>(
     };
 
     let created = state
-        .data()
         .create_standalone_api_key(
             aether_data_contracts::repository::auth::CreateStandaloneApiKeyRecord {
                 user_id: operator_id,
@@ -326,7 +324,6 @@ pub(super) async fn build_admin_create_api_key_response<H: AuthHost + ?Sized>(
     };
     let created = if feature_settings.is_some() {
         let updated = state
-            .data()
             .set_standalone_api_key_feature_settings(&created.api_key_id, feature_settings.clone())
             .await
             .map_err(data_layer_error)?;
@@ -372,7 +369,7 @@ pub(super) async fn build_admin_update_api_key_response<H: AuthHost + ?Sized>(
     request_context: &AdminRequestContext<'_>,
     request_body: Option<&axum::body::Bytes>,
 ) -> Result<Response<Body>, ContractError> {
-    if !state.data().has_auth_api_key_writer() {
+    if !state.has_auth_api_key_writer() {
         return Ok(build_admin_api_keys_data_unavailable_response());
     }
 
@@ -430,7 +427,6 @@ pub(super) async fn build_admin_update_api_key_response<H: AuthHost + ?Sized>(
     }
 
     let Some(existing) = state
-        .data()
         .find_auth_api_key_export_standalone_record_by_id(&api_key_id)
         .await
         .map_err(data_layer_error)?
@@ -572,7 +568,6 @@ pub(super) async fn build_admin_update_api_key_response<H: AuthHost + ?Sized>(
     }
 
     let updated = state
-        .data()
         .update_standalone_api_key_basic(
             aether_data_contracts::repository::auth::UpdateStandaloneApiKeyBasicRecord {
                 api_key_id: api_key_id.clone(),
@@ -607,7 +602,6 @@ pub(super) async fn build_admin_update_api_key_response<H: AuthHost + ?Sized>(
     state.invalidate_auth_context_cache();
     let updated = if let Some(feature_settings) = feature_settings {
         let patched = state
-            .data()
             .set_standalone_api_key_feature_settings(&api_key_id, feature_settings)
             .await
             .map_err(data_layer_error)?;
@@ -642,7 +636,7 @@ pub(super) async fn build_admin_toggle_api_key_response<H: AuthHost + ?Sized>(
     request_context: &AdminRequestContext<'_>,
     request_body: Option<&axum::body::Bytes>,
 ) -> Result<Response<Body>, ContractError> {
-    if !state.data().has_auth_api_key_writer() {
+    if !state.has_auth_api_key_writer() {
         return Ok(build_admin_api_keys_data_unavailable_response());
     }
 
@@ -666,7 +660,6 @@ pub(super) async fn build_admin_toggle_api_key_response<H: AuthHost + ?Sized>(
     };
 
     let Some(snapshot) = state
-        .data()
         .list_auth_api_key_snapshots_by_ids(std::slice::from_ref(&api_key_id))
         .await
         .map_err(data_layer_error)?
@@ -681,7 +674,6 @@ pub(super) async fn build_admin_toggle_api_key_response<H: AuthHost + ?Sized>(
 
     let is_active = requested_active.unwrap_or(!snapshot.api_key_is_active);
     let updated = state
-        .data()
         .set_standalone_api_key_active(&api_key_id, is_active)
         .await
         .map_err(data_layer_error)?;
@@ -708,7 +700,7 @@ pub(super) async fn build_admin_delete_api_key_response<H: AuthHost + ?Sized>(
     state: &AdminAppState<'_, H>,
     request_context: &AdminRequestContext<'_>,
 ) -> Result<Response<Body>, ContractError> {
-    if !state.data().has_auth_api_key_writer() {
+    if !state.has_auth_api_key_writer() {
         return Ok(build_admin_api_keys_data_unavailable_response());
     }
 
@@ -717,7 +709,6 @@ pub(super) async fn build_admin_delete_api_key_response<H: AuthHost + ?Sized>(
     };
 
     let deleted = state
-        .data()
         .delete_standalone_api_key(&api_key_id)
         .await
         .map_err(data_layer_error)?;
@@ -768,15 +759,14 @@ pub(super) async fn build_admin_refresh_api_key_response<H: AuthHost + ?Sized>(
     state: &AdminAppState<'_, H>,
     request_context: &AdminRequestContext<'_>,
 ) -> Result<Response<Body>, ContractError> {
-    if !state.data().has_auth_api_key_writer() {
+    if !state.has_auth_api_key_writer() {
         return Ok(build_admin_api_keys_data_unavailable_response());
     }
     let Some(api_key_id) = admin_api_keys_refresh_id_from_path(request_context.path()) else {
         return Ok(build_admin_api_keys_not_found_response());
     };
     let Some(existing) = state
-        .data()
-        .list_auth_api_key_export_records_by_ids(std::slice::from_ref(&api_key_id))
+        .data_list_auth_api_key_export_records_by_ids(std::slice::from_ref(&api_key_id))
         .await
         .map_err(data_layer_error)?
         .into_iter()
@@ -799,7 +789,6 @@ pub(super) async fn build_admin_refresh_api_key_response<H: AuthHost + ?Sized>(
     };
 
     let rotated = state
-        .data()
         .rotate_auth_api_key_secret(
             aether_data_contracts::repository::auth::RotateAuthApiKeySecretRecord {
                 api_key_id: api_key_id.clone(),

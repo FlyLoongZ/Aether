@@ -49,14 +49,12 @@ pub(super) async fn build_admin_list_api_keys_response<H: AuthHost + ?Sized>(
     let (total, paged_records) = tokio::try_join!(
         async {
             state
-                .data()
                 .count_auth_api_key_export_standalone_records(is_active)
                 .await
                 .map_err(data_layer_error)
         },
         async {
             state
-                .data()
                 .list_auth_api_key_export_standalone_records_page(&list_query)
                 .await
                 .map_err(data_layer_error)
@@ -69,7 +67,6 @@ pub(super) async fn build_admin_list_api_keys_response<H: AuthHost + ?Sized>(
         .collect::<Vec<_>>();
     let wallet_lookup_started_at = Instant::now();
     let wallets_by_api_key_id = state
-        .data()
         .list_wallets_by_api_key_ids(&api_key_ids)
         .await
         .map_err(data_layer_error)?
@@ -124,7 +121,6 @@ pub(super) async fn build_admin_api_key_detail_response<H: AuthHost + ?Sized>(
     };
 
     if state
-        .data()
         .list_auth_api_key_snapshots_by_ids(std::slice::from_ref(&api_key_id))
         .await
         .map_err(data_layer_error)?
@@ -137,7 +133,6 @@ pub(super) async fn build_admin_api_key_detail_response<H: AuthHost + ?Sized>(
     }
 
     let Some(record) = state
-        .data()
         .find_auth_api_key_export_standalone_record_by_id(&api_key_id)
         .await
         .map_err(data_layer_error)?
@@ -178,7 +173,6 @@ pub(super) async fn build_admin_api_key_detail_response<H: AuthHost + ?Sized>(
     }
 
     let wallet = state
-        .data()
         .list_wallets_by_api_key_ids(std::slice::from_ref(&api_key_id))
         .await
         .map_err(data_layer_error)?

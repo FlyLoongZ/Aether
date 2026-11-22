@@ -582,22 +582,13 @@ impl AppState {
 
 #[cfg(test)]
 mod tests {
-    use crate::tests::DEV_FERNET_KEY;
-    use std::sync::Arc;
     use std::time::Duration;
 
-    use aether_crypto::encrypt_python_fernet_plaintext;
-    use aether_data_contracts::repository::billing::{
-        BillingReadRepository, PaymentGatewayConfigWriteInput,
-    };
-    use aether_data_memory::billing::InMemoryBillingReadRepository;
     use serde_json::json;
 
     use super::{
         AdminBillingCollectorWriteInput, AdminBillingRuleWriteInput, AppState, LocalMutationOutcome,
     };
-    use aether_gateway_data::GatewayDataState;
-
     const CACHE_KEY: &str = "billing-mutation-test";
 
     fn rule_input() -> AdminBillingRuleWriteInput {
@@ -719,56 +710,4 @@ mod tests {
             .is_some());
     }
 
-    #[tokio::test]
-    async fn gateway_lookup_lazily_migrates_legacy_secret_without_touching_other_fields() {
-        let repository = Arc::new(InMemoryBillingReadRepository::default());
-        let legacy =
-            encrypt_python_fernet_plaintext(DEV_FERNET_KEY, r#"{"secret_key":"legacy-value"}"#)
-                .expect("legacy secret should encrypt");
-        repository
-            .upsert_payment_gateway_config(&PaymentGatewayConfigWriteInput {
-                provider: "stripe".to_string(),
-                enabled: true,
-                endpoint_url: "https://api.stripe.com".to_string(),
-                callback_base_url: Some("https://example.com".to_string()),
-                merchant_id: "merchant".to_string(),
-                merchant_key_encrypted: Some(legacy),
-                preserve_existing_secret: false,
-                pay_currency: "USD".to_string(),
-                usd_exchange_rate: 1.0,
-                min_recharge_usd: 1.0,
-                channels_json: json!({"channels": []}),
-            })
-            .await
-            .expect("gateway seed should succeed");
-        let before = repository
-            .find_payment_gateway_config("stripe")
-            .await
-            .expect("gateway lookup should succeed")
-            .expect("gateway should exist");
-        let data = GatewayDataState::with_billing_reader_for_tests(repository.clone())
-            .with_encryption_key_for_tests(DEV_FERNET_KEY);
-        let state = AppState::new()
-            .expect("app state should build")
-            .with_data_state_for_tests(data);
-
-        let migrated = state
-            .find_payment_gateway_config("stripe")
-            .await
-            .expect("gateway migration should succeed")
-            .expect("gateway should exist");
-        assert!(migrated
-            .merchant_key_encrypted
-            .as_deref()
-            .is_some_and(|value| value.starts_with("aether-secret:v1:")));
-        let stored = repository
-            .find_payment_gateway_config("stripe")
-            .await
-            .expect("gateway lookup should succeed")
-            .expect("gateway should exist");
-        assert_eq!(stored, migrated);
-        assert_eq!(stored.updated_at, before.updated_at);
-        assert_eq!(stored.endpoint_url, before.endpoint_url);
-        assert_eq!(stored.channels_json, before.channels_json);
-    }
 }

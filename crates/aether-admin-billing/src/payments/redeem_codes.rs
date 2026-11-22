@@ -171,11 +171,10 @@ async fn read_admin_redeem_code_batch<H: BillingHost>(
     >,
     ContractError,
 > {
-    if !state.data().has_wallet_reader() {
+    if !state.has_wallet_reader() {
         return Ok(crate::AdminWalletMutationOutcome::Unavailable);
     }
     state
-        .data()
         .find_admin_redeem_code_batch(batch_id)
         .await
         .map_err(data_layer_error)
@@ -233,7 +232,6 @@ async fn build_admin_redeem_code_batches_response<H: BillingHost>(
     };
     let status = query_param_value(query, "status");
     let page = state
-        .data()
         .list_admin_redeem_code_batches(
             &aether_data_contracts::repository::wallet::AdminRedeemCodeBatchListQuery {
                 status,
@@ -294,7 +292,6 @@ async fn build_admin_create_redeem_code_batch_response<H: BillingHost>(
     };
 
     let Some(result) = state
-        .data()
         .create_admin_redeem_code_batch(
             aether_data_contracts::repository::wallet::CreateAdminRedeemCodeBatchInput {
                 name,
@@ -381,7 +378,6 @@ async fn build_admin_redeem_codes_response<H: BillingHost>(
     match read_admin_redeem_code_batch(state, &batch_id).await? {
         crate::AdminWalletMutationOutcome::Applied(batch) => {
             let page = state
-                .data()
                 .list_admin_redeem_codes(
                     &aether_data_contracts::repository::wallet::AdminRedeemCodeListQuery {
                         batch_id,
@@ -423,7 +419,6 @@ async fn build_admin_disable_redeem_code_batch_response<H: BillingHost>(
         return Ok(build_admin_payment_order_not_found_response());
     };
     match state
-        .data()
         .disable_admin_redeem_code_batch(
             aether_data_contracts::repository::wallet::DisableAdminRedeemCodeBatchInput {
                 batch_id: batch_id.clone(),
@@ -463,7 +458,6 @@ async fn build_admin_delete_redeem_code_batch_response<H: BillingHost>(
         return Ok(build_admin_payment_order_not_found_response());
     };
     match state
-        .data()
         .delete_admin_redeem_code_batch(
             aether_data_contracts::repository::wallet::DeleteAdminRedeemCodeBatchInput {
                 batch_id: batch_id.clone(),
@@ -503,7 +497,6 @@ async fn build_admin_disable_redeem_code_response<H: BillingHost>(
         return Ok(build_admin_payment_order_not_found_response());
     };
     match state
-        .data()
         .disable_admin_redeem_code(
             aether_data_contracts::repository::wallet::DisableAdminRedeemCodeInput {
                 code_id: code_id.clone(),

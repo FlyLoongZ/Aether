@@ -259,13 +259,12 @@ mod tests {
         refresh_oauth_plan_auth_for_retry, status_may_be_oauth_invalid,
         status_proves_access_token_invalid,
     };
-    use crate::tests::DEV_FERNET_KEY;
+    use crate::tests::{seal_catalog_api_key, seal_catalog_auth_config, DEV_ENCRYPTION_KEY};
     use std::collections::BTreeMap;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{Arc, Mutex};
 
     use aether_contracts::{ExecutionPlan, RequestBody};
-    use aether_crypto::encrypt_python_fernet_plaintext;
     use aether_data_contracts::repository::provider_catalog::{
         ProviderCatalogKeyAdminCasUpdate, ProviderCatalogKeyOAuthCredentialFence,
         ProviderCatalogReadRepository, ProviderCatalogWriteRepository,
@@ -447,9 +446,11 @@ mod tests {
         )
         .expect("endpoint transport should build");
 
-        let encrypted_api_key =
-            encrypt_python_fernet_plaintext(DEV_FERNET_KEY, "stale-codex-token")
-                .expect("api key ciphertext should build");
+        let encrypted_api_key = seal_catalog_api_key(
+            "provider-codex",
+            "key-codex-oauth-retry",
+            "stale-codex-token",
+        );
         let mut key = StoredProviderCatalogKey::new(
             "key-codex-oauth-retry".to_string(),
             "provider-codex".to_string(),
@@ -472,13 +473,11 @@ mod tests {
         )
         .expect("key transport should build");
         key.expires_at = Some(ts(4_102_444_800));
-        key.encrypted_auth_config = Some(
-            encrypt_python_fernet_plaintext(
-                DEV_FERNET_KEY,
-                r#"{"provider_type":"codex","refresh_token":"used-refresh-token","email":"alice@example.com","account_id":"acct-codex-123","plan_type":"plus","expires_at":4102444800}"#,
-            )
-            .expect("auth config ciphertext should build"),
-        );
+        key.encrypted_auth_config = Some(seal_catalog_auth_config(
+            "provider-codex",
+            "key-codex-oauth-retry",
+            r#"{"provider_type":"codex","refresh_token":"used-refresh-token","email":"alice@example.com","account_id":"acct-codex-123","plan_type":"plus","expires_at":4102444800}"#,
+        ));
 
         let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
             vec![provider],
@@ -500,7 +499,7 @@ mod tests {
                 aether_gateway_data::GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository.clone(),
                 )
-                .with_encryption_key_for_tests(DEV_FERNET_KEY),
+                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
             )
             .with_oauth_refresh_coordinator_for_tests(oauth_refresh);
 
@@ -614,14 +613,16 @@ mod tests {
             None,
         )
         .expect("endpoint transport should build");
-        let encrypted_api_key =
-            encrypt_python_fernet_plaintext(DEV_FERNET_KEY, "stale-claude-access-token")
-                .expect("api key ciphertext should build");
-        let encrypted_auth_config = encrypt_python_fernet_plaintext(
-            DEV_FERNET_KEY,
+        let encrypted_api_key = seal_catalog_api_key(
+            "provider-claude-code",
+            "key-claude-code",
+            "stale-claude-access-token",
+        );
+        let encrypted_auth_config = seal_catalog_auth_config(
+            "provider-claude-code",
+            "key-claude-code",
             r#"{"provider_type":"claude_code","access_token":"stale-claude-access-token","refresh_token":"stale-claude-refresh-token","expires_at":4102444800}"#,
-        )
-        .expect("auth config ciphertext should build");
+        );
         let mut key = StoredProviderCatalogKey::new(
             "key-claude-code".to_string(),
             "provider-claude-code".to_string(),
@@ -667,7 +668,7 @@ mod tests {
                 aether_gateway_data::GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository.clone(),
                 )
-                .with_encryption_key_for_tests(DEV_FERNET_KEY),
+                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
             )
             .with_oauth_refresh_coordinator_for_tests(oauth_refresh);
         let stale_transport = state
@@ -765,10 +766,11 @@ mod tests {
             .pop()
             .expect("Claude key should exist");
         let expected_admin_replacement = admin_replacement.clone();
-        admin_replacement.encrypted_api_key = Some(
-            encrypt_python_fernet_plaintext(DEV_FERNET_KEY, "admin-claude-access-token")
-                .expect("admin access token should encrypt"),
-        );
+        admin_replacement.encrypted_api_key = Some(seal_catalog_api_key(
+            "provider-claude-code",
+            "key-claude-code",
+            "admin-claude-access-token",
+        ));
         admin_replacement.expires_at = Some(ts(4_102_444_800));
         assert!(provider_catalog_repository
             .compare_and_update_key_admin_state(&ProviderCatalogKeyAdminCasUpdate {

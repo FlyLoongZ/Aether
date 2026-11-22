@@ -300,13 +300,11 @@ pub async fn build_admin_module_runtime_state<H: SystemHost>(
     state: &AdminAppState<'_, H>,
 ) -> Result<AdminModuleRuntimeState, ContractError> {
     let oauth_providers = state
-        .data()
         .list_enabled_oauth_module_providers()
         .await
         .map_err(crate::host::data_layer_error)?;
     let ldap_config = state
-        .data()
-        .get_ldap_module_config()
+        .data_get_ldap_module_config()
         .await
         .map_err(crate::host::data_layer_error)?;
 
@@ -322,8 +320,7 @@ pub async fn build_admin_module_runtime_state<H: SystemHost>(
         false
     } else {
         state
-            .data()
-            .list_provider_catalog_key_summaries_by_provider_ids(&provider_ids)
+            .data_list_provider_catalog_key_summaries_by_provider_ids(&provider_ids)
             .await
             .ok()
             .unwrap_or_default()

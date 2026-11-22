@@ -1,9 +1,8 @@
-use crate::tests::DEV_FERNET_KEY;
+use crate::tests::{seal_catalog_api_key, seal_catalog_auth_config, DEV_ENCRYPTION_KEY};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
-use aether_crypto::encrypt_python_fernet_plaintext;
 use aether_data_contracts::repository::provider_catalog::{
     ProviderCatalogKeyAdminCasUpdate, ProviderCatalogKeyListQuery,
     ProviderCatalogKeyOAuthCredentialFence, ProviderCatalogReadRepository,
@@ -144,7 +143,8 @@ fn sample_key_for_provider(provider_id: &str) -> StoredProviderCatalogKey {
                 let credential_state = AppState::new()
                     .expect("credential state should build")
                     .with_data_state_for_tests(
-                        GatewayDataState::disabled().with_encryption_key_for_tests(DEV_FERNET_KEY),
+                        GatewayDataState::disabled()
+                            .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
                     );
                 credential_state
                     .seal_provider_catalog_key_api_key("provider-1", "key-1", "plain-upstream-key")
@@ -155,7 +155,7 @@ fn sample_key_for_provider(provider_id: &str) -> StoredProviderCatalogKey {
         let credential_state = AppState::new()
             .expect("credential state should build")
             .with_data_state_for_tests(
-                GatewayDataState::disabled().with_encryption_key_for_tests(DEV_FERNET_KEY),
+                GatewayDataState::disabled().with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
             );
         credential_state
             .seal_provider_catalog_key_api_key(provider_id, "key-1", "plain-upstream-key")
@@ -203,10 +203,8 @@ fn provider_oauth_state(
     let mut provider = sample_provider();
     provider.provider_type = provider_type.to_string();
     let encrypted_auth_config =
-        encrypt_python_fernet_plaintext(DEV_FERNET_KEY, &auth_config.to_string())
-            .expect("auth config should encrypt");
-    let encrypted_api_key = encrypt_python_fernet_plaintext(DEV_FERNET_KEY, access_token)
-        .expect("api key should encrypt");
+        seal_catalog_auth_config("provider-1", "key-1", &auth_config.to_string());
+    let encrypted_api_key = seal_catalog_api_key("provider-1", "key-1", &access_token);
     let key = StoredProviderCatalogKey::new(
         "key-1".to_string(),
         "provider-1".to_string(),
@@ -237,7 +235,7 @@ fn provider_oauth_state(
         .expect("state should build")
         .with_data_state_for_tests(
             GatewayDataState::with_provider_catalog_repository_for_tests(repository.clone())
-                .with_encryption_key_for_tests(DEV_FERNET_KEY),
+                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
         );
     (state, repository, encrypted_auth_config)
 }
@@ -258,7 +256,7 @@ fn vertex_service_account_state() -> (AppState, Arc<InMemoryProviderCatalogReadR
     let credential_state = AppState::new()
         .expect("credential state should build")
         .with_data_state_for_tests(
-            GatewayDataState::disabled().with_encryption_key_for_tests(DEV_FERNET_KEY),
+            GatewayDataState::disabled().with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
         );
     let encrypted_auth_config = credential_state
         .seal_provider_catalog_key_auth_config("provider-1", "key-1", &auth_config.to_string())
@@ -296,7 +294,7 @@ fn vertex_service_account_state() -> (AppState, Arc<InMemoryProviderCatalogReadR
         .expect("state should build")
         .with_data_state_for_tests(
             GatewayDataState::with_provider_catalog_repository_for_tests(repository.clone())
-                .with_encryption_key_for_tests(DEV_FERNET_KEY),
+                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
         );
     (state, repository, encrypted_auth_config)
 }
@@ -343,7 +341,7 @@ fn state_with_global_format_conversion(enabled: bool) -> AppState {
     ));
     let data_state = GatewayDataState::with_provider_transport_reader_for_tests(
         repository,
-        DEV_FERNET_KEY.to_string(),
+        DEV_ENCRYPTION_KEY.to_string(),
     )
     .with_system_config_values_for_tests(vec![(
         "enable_format_conversion".to_string(),
@@ -516,7 +514,7 @@ fn blocking_transport_state(
     ));
     let data_state = GatewayDataState::with_provider_transport_reader_for_tests(
         reader.clone(),
-        DEV_FERNET_KEY.to_string(),
+        DEV_ENCRYPTION_KEY.to_string(),
     );
     let state = AppState::new()
         .expect("state should build")
@@ -718,7 +716,7 @@ async fn a_missing_snapshot_is_cached_like_a_hit() {
         .expect("state should build")
         .with_data_state_for_tests(GatewayDataState::with_provider_transport_reader_for_tests(
             reader.clone(),
-            DEV_FERNET_KEY.to_string(),
+            DEV_ENCRYPTION_KEY.to_string(),
         ));
 
     for _ in 0..3 {
@@ -784,7 +782,7 @@ async fn a_failed_load_is_not_cached() {
         .expect("state should build")
         .with_data_state_for_tests(GatewayDataState::with_provider_transport_reader_for_tests(
             reader.clone(),
-            DEV_FERNET_KEY.to_string(),
+            DEV_ENCRYPTION_KEY.to_string(),
         ));
 
     assert!(state
@@ -942,10 +940,11 @@ async fn memory_only_vertex_refresh_rejects_replaced_credential_generation() {
     );
 
     let mut replacement = unchanged;
-    replacement.encrypted_api_key = Some(
-        encrypt_python_fernet_plaintext(DEV_FERNET_KEY, "admin-replacement")
-            .expect("replacement credential should encrypt"),
-    );
+    replacement.encrypted_api_key = Some(seal_catalog_api_key(
+        "provider-1",
+        "key-1",
+        "admin-replacement",
+    ));
     replace_key_credential_for_test(repository.as_ref(), replacement, "vertex_ai").await;
 
     assert!(state
@@ -1084,10 +1083,11 @@ async fn agent_auth_config_fence_rejects_metadata_only_rewrite() {
         .expect("key should exist");
     let mut replacement_config = initial_config;
     replacement_config["email"] = json!("after@example.com");
-    replaced.encrypted_auth_config = Some(
-        encrypt_python_fernet_plaintext(DEV_FERNET_KEY, &replacement_config.to_string())
-            .expect("replacement config should encrypt"),
-    );
+    replaced.encrypted_auth_config = Some(seal_catalog_auth_config(
+        "provider-1",
+        "key-1",
+        &replacement_config.to_string(),
+    ));
     replace_key_credential_for_test(repository.as_ref(), replaced, "codex").await;
 
     assert!(matches!(
@@ -1128,10 +1128,8 @@ async fn stale_bearer_refresh_cannot_overwrite_agent_replacement() {
         "task_id": "task-new"
     });
     let replacement_auth_config =
-        encrypt_python_fernet_plaintext(DEV_FERNET_KEY, &replacement_config.to_string())
-            .expect("replacement config should encrypt");
-    let replacement_api_key = encrypt_python_fernet_plaintext(DEV_FERNET_KEY, "__placeholder__")
-        .expect("replacement api key should encrypt");
+        seal_catalog_auth_config("provider-1", "key-1", &replacement_config.to_string());
+    let replacement_api_key = seal_catalog_api_key("provider-1", "key-1", "__placeholder__");
     let mut replaced = repository
         .list_keys_by_ids(&["key-1".to_string()])
         .await
@@ -1196,8 +1194,7 @@ async fn stale_refresh_failure_does_not_mark_access_token_only_replacement() {
         .expect("transport should load")
         .expect("transport should exist");
 
-    let replacement_api_key = encrypt_python_fernet_plaintext(DEV_FERNET_KEY, "access-admin")
-        .expect("replacement api key should encrypt");
+    let replacement_api_key = seal_catalog_api_key("provider-1", "key-1", "access-admin");
     let mut replaced = repository
         .list_keys_by_ids(&["key-1".to_string()])
         .await
@@ -1245,8 +1242,7 @@ async fn stale_request_invalidation_does_not_mark_access_token_only_replacement(
         .expect("transport should load")
         .expect("transport should exist");
 
-    let replacement_api_key = encrypt_python_fernet_plaintext(DEV_FERNET_KEY, "access-admin")
-        .expect("replacement api key should encrypt");
+    let replacement_api_key = seal_catalog_api_key("provider-1", "key-1", "access-admin");
     let mut replaced = repository
         .list_keys_by_ids(&["key-1".to_string()])
         .await
@@ -1635,8 +1631,7 @@ async fn runtime_oauth_success_rejects_replaced_transport_credential() {
         .expect("transport should load")
         .expect("transport should exist");
 
-    let replacement_api_key = encrypt_python_fernet_plaintext(DEV_FERNET_KEY, "access-admin")
-        .expect("replacement api key should encrypt");
+    let replacement_api_key = seal_catalog_api_key("provider-1", "key-1", "access-admin");
     let mut replaced = repository
         .list_keys_by_ids(&["key-1".to_string()])
         .await

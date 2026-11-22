@@ -338,7 +338,7 @@ pub async fn maybe_build_local_admin_management_tokens_response<H: SystemHost>(
         && request_context.method() == http::Method::GET
         && is_admin_management_tokens_root(request_context.path())
     {
-        if !state.data().has_management_token_reader() {
+        if !state.has_management_token_reader() {
             return Ok(None);
         }
         let user_id = query_param_value(request_context.query_string(), "user_id");
@@ -351,7 +351,6 @@ pub async fn maybe_build_local_admin_management_tokens_response<H: SystemHost>(
             .filter(|value| *value > 0 && *value <= 100)
             .unwrap_or(50);
         let page = state
-            .data()
             .list_management_tokens(&ManagementTokenListQuery {
                 user_id,
                 is_active,
@@ -380,7 +379,7 @@ pub async fn maybe_build_local_admin_management_tokens_response<H: SystemHost>(
         && request_context.method() == http::Method::POST
         && is_admin_management_tokens_root(request_context.path())
     {
-        if !state.data().has_management_token_writer() {
+        if !state.has_management_token_writer() {
             return Ok(None);
         }
         let Some(request_body) = request_body else {
@@ -422,7 +421,6 @@ pub async fn maybe_build_local_admin_management_tokens_response<H: SystemHost>(
 
         return Ok(Some(
             match state
-                .data()
                 .create_management_token(&record)
                 .await
                 .map_err(crate::host::data_layer_error)?
@@ -450,7 +448,7 @@ pub async fn maybe_build_local_admin_management_tokens_response<H: SystemHost>(
     if decision.route_kind.as_deref() == Some("get_token")
         && request_context.method() == http::Method::GET
     {
-        if !state.data().has_management_token_reader() {
+        if !state.has_management_token_reader() {
             return Ok(None);
         }
         let Some(token_id) = admin_management_token_id_from_path(request_context.path()) else {
@@ -464,7 +462,6 @@ pub async fn maybe_build_local_admin_management_tokens_response<H: SystemHost>(
         };
         return Ok(Some(
             match state
-                .data()
                 .get_management_token_with_user(&token_id)
                 .await
                 .map_err(crate::host::data_layer_error)?
@@ -482,14 +479,13 @@ pub async fn maybe_build_local_admin_management_tokens_response<H: SystemHost>(
     if decision.route_kind.as_deref() == Some("update_token")
         && request_context.method() == http::Method::PUT
     {
-        if !state.data().has_management_token_writer() {
+        if !state.has_management_token_writer() {
             return Ok(None);
         }
         let Some(token_id) = admin_management_token_id_from_path(request_context.path()) else {
             return Ok(Some(admin_management_token_not_found_response()));
         };
         let existing = match state
-            .data()
             .get_management_token_with_user(&token_id)
             .await
             .map_err(crate::host::data_layer_error)?
@@ -521,7 +517,6 @@ pub async fn maybe_build_local_admin_management_tokens_response<H: SystemHost>(
 
         return Ok(Some(
             match state
-                .data()
                 .update_management_token(&record)
                 .await
                 .map_err(crate::host::data_layer_error)?
@@ -543,14 +538,13 @@ pub async fn maybe_build_local_admin_management_tokens_response<H: SystemHost>(
     if decision.route_kind.as_deref() == Some("delete_token")
         && request_context.method() == http::Method::DELETE
     {
-        if !state.data().has_management_token_writer() {
+        if !state.has_management_token_writer() {
             return Ok(None);
         }
         let Some(token_id) = admin_management_token_id_from_path(request_context.path()) else {
             return Ok(Some(admin_management_token_not_found_response()));
         };
         let existing = match state
-            .data()
             .get_management_token_with_user(&token_id)
             .await
             .map_err(crate::host::data_layer_error)?
@@ -559,7 +553,6 @@ pub async fn maybe_build_local_admin_management_tokens_response<H: SystemHost>(
             None => return Ok(Some(admin_management_token_not_found_response())),
         };
         let deleted = state
-            .data()
             .delete_management_token(&existing.token.id)
             .await
             .map_err(crate::host::data_layer_error)?;
@@ -573,7 +566,7 @@ pub async fn maybe_build_local_admin_management_tokens_response<H: SystemHost>(
     if decision.route_kind.as_deref() == Some("toggle_status")
         && request_context.method() == http::Method::PATCH
     {
-        if !state.data().has_management_token_writer() {
+        if !state.has_management_token_writer() {
             return Ok(None);
         }
         let Some(token_id) = admin_management_token_status_id_from_path(request_context.path())
@@ -581,7 +574,6 @@ pub async fn maybe_build_local_admin_management_tokens_response<H: SystemHost>(
             return Ok(Some(admin_management_token_not_found_response()));
         };
         let existing = match state
-            .data()
             .get_management_token_with_user(&token_id)
             .await
             .map_err(crate::host::data_layer_error)?
@@ -590,7 +582,6 @@ pub async fn maybe_build_local_admin_management_tokens_response<H: SystemHost>(
             None => return Ok(Some(admin_management_token_not_found_response())),
         };
         let Some(updated) = state
-            .data()
             .set_management_token_active(&existing.token.id, !existing.token.is_active)
             .await
             .map_err(crate::host::data_layer_error)?
@@ -609,7 +600,7 @@ pub async fn maybe_build_local_admin_management_tokens_response<H: SystemHost>(
     if decision.route_kind.as_deref() == Some("regenerate_token")
         && request_context.method() == http::Method::POST
     {
-        if !state.data().has_management_token_writer() {
+        if !state.has_management_token_writer() {
             return Ok(None);
         }
         let Some(token_id) = admin_management_token_regenerate_id_from_path(request_context.path())
@@ -617,7 +608,6 @@ pub async fn maybe_build_local_admin_management_tokens_response<H: SystemHost>(
             return Ok(Some(admin_management_token_not_found_response()));
         };
         let existing = match state
-            .data()
             .get_management_token_with_user(&token_id)
             .await
             .map_err(crate::host::data_layer_error)?
@@ -634,7 +624,6 @@ pub async fn maybe_build_local_admin_management_tokens_response<H: SystemHost>(
 
         return Ok(Some(
             match state
-                .data()
                 .regenerate_management_token_secret(&mutation)
                 .await
                 .map_err(crate::host::data_layer_error)?

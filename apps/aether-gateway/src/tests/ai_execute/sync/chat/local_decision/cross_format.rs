@@ -1,6 +1,7 @@
 use super::*;
+use crate::tests::seal_catalog_api_key;
 use crate::tests::support::sample_auth_snapshot_openai_gemini as sample_auth_snapshot;
-use crate::tests::DEV_FERNET_KEY;
+use crate::tests::DEV_ENCRYPTION_KEY;
 
 large_stack_async_test!(
     gateway_returns_openai_chat_error_for_local_cross_format_gemini_sync_failure,
@@ -182,11 +183,11 @@ async fn gateway_executes_openai_chat_sync_via_local_cross_format_gemini_candida
         .expect("key should build")
         .with_transport_fields(
             Some(serde_json::json!(["gemini:generate_content"])),
-            encrypt_python_fernet_plaintext(
-                DEV_FERNET_KEY,
+            seal_catalog_api_key(
+                "provider-openai-chat-gemini-local-disabled",
+                "key-openai-chat-gemini-local-disabled",
                 "sk-upstream-openai-chat-gemini-disabled",
-            )
-            .expect("api key should encrypt"),
+            ),
             None,
             None,
             Some(serde_json::json!({"gemini:generate_content": 2})),
@@ -392,7 +393,7 @@ async fn gateway_executes_openai_chat_sync_via_local_cross_format_gemini_candida
             candidate_selection_repository,
             provider_catalog_repository,
             Arc::clone(&request_candidate_repository),
-            DEV_FERNET_KEY,
+            DEV_ENCRYPTION_KEY,
         ),
     );
     let gateway = build_router_with_state(gateway_state);
@@ -755,7 +756,7 @@ async fn gateway_returns_openai_chat_error_for_local_cross_format_claude_cli_syn
             candidate_selection_repository,
             provider_catalog_repository,
             Arc::clone(&request_candidate_repository),
-            DEV_FERNET_KEY,
+            DEV_ENCRYPTION_KEY,
         ),
     );
     let gateway = build_router_with_state(gateway_state);
@@ -1137,7 +1138,7 @@ async fn gateway_returns_openai_chat_error_for_local_cross_format_claude_sync_fa
             candidate_selection_repository,
             provider_catalog_repository,
             Arc::clone(&request_candidate_repository),
-            DEV_FERNET_KEY,
+            DEV_ENCRYPTION_KEY,
         ),
     );
     let gateway = build_router_with_state(gateway_state);
@@ -1492,7 +1493,7 @@ async fn gateway_returns_openai_chat_error_for_local_cross_format_gemini_sync_fa
             candidate_selection_repository,
             provider_catalog_repository,
             Arc::clone(&request_candidate_repository),
-            DEV_FERNET_KEY,
+            DEV_ENCRYPTION_KEY,
         ),
     );
     let gateway = build_router_with_state(gateway_state);

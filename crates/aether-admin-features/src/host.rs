@@ -1,11 +1,11 @@
 //! The capabilities this family needs from the process it runs in.
 //!
-//! The rule: anything reachable through [`AdminHostCore::data`] or
+//! The rule: anything reachable through [`AdminHostCore`] or
 //! [`AdminHostCore::runtime`] does not go here; the transport helpers this family
 //! calls are pure `aether-provider-transport` functions, not ports.
 //! What remains is what only the process can answer. The transport snapshot is cached,
-//! envelope-opened and carries the global format-conversion override, so `data()`'s uncached
-//! lookalike is a different answer; the proxy resolution walks the node catalogue and decrypts
+//! envelope-opened and carries the global format-conversion override, so the data layer's
+//! uncached lookalike is a different answer; the proxy resolution walks the node catalogue and decrypts
 //! a node password; the execution plan needs the process's runtime; and the provider-delete task
 //! spawns a worker holding an owned `AppState`. [`BackgroundTaskJournal`] is a supertrait because
 //! `AppState` already implements it.
@@ -23,7 +23,7 @@ use aether_task_runtime::BackgroundTaskJournal;
 /// flattens a `DataLayerError` into `ContractError::Internal` the same way.
 pub use aether_admin_observability::host::data_layer_error;
 
-/// What `features` cannot get from `AdminHostCore::data()`, `runtime()` or
+/// What `features` cannot get from `AdminHostCore`, `runtime()` or
 /// `aether-provider-transport`. `AdminHostCore` and `BackgroundTaskJournal` are
 /// supertraits, so one bound (`H: FeaturesHost`) implies all three. Errors are
 /// [`ContractError`].
@@ -31,7 +31,7 @@ pub trait FeaturesHost: AdminHostCore + BackgroundTaskJournal {
     /// The one credential-scoped transport snapshot this process is using.
     ///
     /// Cached, envelope-opened and carrying the global format-conversion override,
-    /// which `data()`'s lookalike omits. `Ok(None)` means a row is gone.
+    /// which the data layer's lookalike omits. `Ok(None)` means a row is gone.
     fn read_provider_transport_snapshot<'a>(
         &'a self,
         provider_id: &'a str,

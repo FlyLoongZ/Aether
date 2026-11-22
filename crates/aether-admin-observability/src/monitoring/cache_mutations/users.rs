@@ -76,8 +76,7 @@ pub async fn build_admin_monitoring_cache_users_delete_response<H: Observability
     };
 
     let user_api_key_ids = state
-        .data()
-        .list_auth_api_key_export_records_by_user_ids(std::slice::from_ref(&user.id))
+        .data_list_auth_api_key_export_records_by_user_ids(std::slice::from_ref(&user.id))
         .await
         .map_err(crate::data_layer_error)?
         .into_iter()

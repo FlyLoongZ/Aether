@@ -9,7 +9,7 @@ use super::{
     StoredBillingModelContext, StoredWalletSnapshot, UsageReadRepository, UsageRuntimeConfig,
     WalletLookupKey, WalletReadRepository, TRACE_ID_HEADER,
 };
-use crate::tests::DEV_FERNET_KEY;
+use crate::tests::DEV_ENCRYPTION_KEY;
 use aether_data_memory::settlement::InMemorySettlementRepository;
 
 /// Fixtures spell instants as epoch seconds because that is how they read as
@@ -132,7 +132,7 @@ async fn gateway_settles_wallet_for_completed_execution_runtime_sync_usage_impl(
         usage_repository.clone(),
         billing_repository,
         wallet_repository.clone(),
-        DEV_FERNET_KEY,
+        DEV_ENCRYPTION_KEY,
     )
     .with_settlement_writer_for_tests(Arc::new(
         InMemorySettlementRepository::from_wallet_repository(wallet_repository.clone()),

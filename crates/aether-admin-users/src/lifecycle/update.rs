@@ -246,7 +246,6 @@ pub(crate) async fn build_admin_update_user_response<H: UsersHost + ?Sized>(
     if let Some(group_ids) = group_ids.as_ref() {
         if !group_ids.is_empty() {
             let groups = state
-                .data()
                 .list_user_groups_by_ids(group_ids)
                 .await
                 .map_err(data_layer_error)?;
@@ -304,8 +303,7 @@ pub(crate) async fn build_admin_update_user_response<H: UsersHost + ?Sized>(
     }
     if let Some(group_ids) = group_ids.as_ref() {
         state
-            .data()
-            .replace_user_groups_for_user(&user_id, group_ids)
+            .data_replace_user_groups_for_user(&user_id, group_ids)
             .await
             .map_err(data_layer_error)?;
         state.invalidate_auth_context_cache();
@@ -389,7 +387,6 @@ pub(crate) async fn build_admin_update_user_response<H: UsersHost + ?Sized>(
     }
     if let Some(feature_settings) = feature_settings {
         let updated = state
-            .data()
             .update_user_feature_settings(&user_id, feature_settings)
             .await
             .map_err(data_layer_error)?;

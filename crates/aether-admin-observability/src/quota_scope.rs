@@ -32,7 +32,7 @@ pub async fn resolve_usage_user_group_scope<H: ObservabilityHost + ?Sized>(
             "user_id and user_group_id cannot be used together".to_string()
         ));
     }
-    if !state.data().has_user_reader() {
+    if !state.has_user_reader() {
         return Ok(Err("user group data is unavailable".to_string()));
     }
 
@@ -65,8 +65,7 @@ pub async fn resolve_usage_user_group_member_ids<H: ObservabilityHost + ?Sized>(
     exclude_admin: bool,
 ) -> Result<Option<Vec<String>>, ContractError> {
     if state
-        .data()
-        .find_user_group_by_id(group_id)
+        .data_find_user_group_by_id(group_id)
         .await
         .map_err(crate::data_layer_error)?
         .is_none()
@@ -75,7 +74,6 @@ pub async fn resolve_usage_user_group_member_ids<H: ObservabilityHost + ?Sized>(
     }
 
     let mut user_ids = state
-        .data()
         .list_user_group_members(group_id)
         .await
         .map_err(crate::data_layer_error)?
@@ -101,7 +99,6 @@ pub async fn ungrouped_usage_users<H: ObservabilityHost + ?Sized>(
     let mut skip = 0;
     loop {
         let page = state
-            .data()
             .list_export_users_page(&UserExportListQuery {
                 skip,
                 limit: 500,
@@ -115,7 +112,6 @@ pub async fn ungrouped_usage_users<H: ObservabilityHost + ?Sized>(
         }
         let ids = page.into_iter().map(|user| user.id).collect::<Vec<_>>();
         let grouped = state
-            .data()
             .list_user_group_memberships_by_user_ids(&ids)
             .await
             .map_err(crate::data_layer_error)?
@@ -128,8 +124,7 @@ pub async fn ungrouped_usage_users<H: ObservabilityHost + ?Sized>(
             .collect::<Vec<_>>();
         users.extend(
             state
-                .data()
-                .list_users_by_ids(&ids)
+                .data_list_users_by_ids(&ids)
                 .await
                 .map_err(crate::data_layer_error)?
                 .into_iter()
@@ -188,8 +183,7 @@ pub async fn resolve_usage_group_provider_names<H: ObservabilityHost + ?Sized>(
         return Ok(None);
     }
     let Some(group) = state
-        .data()
-        .find_user_group_by_id(&id)
+        .data_find_user_group_by_id(&id)
         .await
         .map_err(crate::data_layer_error)?
     else {

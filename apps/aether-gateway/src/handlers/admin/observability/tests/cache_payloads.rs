@@ -2,16 +2,15 @@
 //!
 //! They did not move with the code they cover: both open a real secret through
 //! the host's key ring, so they need `AppState`. `AppState::new()` already
-//! carries the development fernet key, which is why `crate::tests::DEV_FERNET_KEY`
+//! carries the development fernet key, which is why `crate::tests::DEV_ENCRYPTION_KEY`
 //! is a valid fixture here.
 
 use crate::admin_api::AdminAppState;
-use crate::tests::DEV_FERNET_KEY;
+use crate::tests::{seal_catalog_api_key, seal_catalog_auth_config};
 use crate::AppState;
 use aether_admin_observability::monitoring::cache_payloads::{
     admin_monitoring_masked_provider_key_prefix, admin_monitoring_masked_user_api_key_prefix,
 };
-use aether_crypto::encrypt_python_fernet_plaintext;
 use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogKey;
 use sha2::{Digest, Sha256};
 
@@ -19,13 +18,13 @@ use sha2::{Digest, Sha256};
 fn monitoring_labels_agent_identity_instead_of_oauth_token() {
     let app = AppState::new().expect("gateway should build");
     let state = AdminAppState::new(&app);
-    let encrypted_placeholder = encrypt_python_fernet_plaintext(DEV_FERNET_KEY, "__placeholder__")
-        .expect("placeholder should encrypt");
-    let encrypted_auth_config = encrypt_python_fernet_plaintext(
-        DEV_FERNET_KEY,
+    let encrypted_placeholder =
+        seal_catalog_api_key("provider-codex", "key-agent", "__placeholder__");
+    let encrypted_auth_config = seal_catalog_auth_config(
+        "provider-codex",
+        "key-agent",
         r#"{"auth_mode":"agentIdentity","agent_runtime_id":"runtime-1","agent_private_key":"base64-private-key","task_id":"task-1"}"#,
-    )
-    .expect("auth config should encrypt");
+    );
     let key = StoredProviderCatalogKey::new(
         "key-agent".to_string(),
         "provider-codex".to_string(),
@@ -59,8 +58,7 @@ fn monitoring_never_exposes_complete_short_credentials() {
     let app = AppState::new().expect("gateway should build");
     let state = AdminAppState::new(&app);
     let plaintext = "short-key";
-    let ciphertext =
-        encrypt_python_fernet_plaintext(DEV_FERNET_KEY, plaintext).expect("secret should encrypt");
+    let ciphertext = seal_catalog_api_key("provider-codex", "key-agent", &plaintext);
     let mut hasher = Sha256::new();
     hasher.update(plaintext.as_bytes());
     let record = aether_data_contracts::repository::auth::StoredAuthApiKeyExportRecord::new(

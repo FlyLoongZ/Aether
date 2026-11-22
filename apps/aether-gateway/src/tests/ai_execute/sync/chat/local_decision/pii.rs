@@ -1,5 +1,6 @@
 use super::*;
-use crate::tests::DEV_FERNET_KEY;
+use crate::tests::seal_catalog_api_key;
+use crate::tests::DEV_ENCRYPTION_KEY;
 
 large_stack_async_test!(
     proxy_pii_redaction_local_openai_chat_runtime_masks_headers_and_restores_sync_response,
@@ -192,8 +193,11 @@ async fn proxy_pii_redaction_local_openai_chat_runtime_masks_headers_and_restore
         .expect("key should build")
         .with_transport_fields(
             Some(serde_json::json!(["openai:chat"])),
-            encrypt_python_fernet_plaintext(DEV_FERNET_KEY, "sk-upstream-redaction")
-                .expect("api key should encrypt"),
+            seal_catalog_api_key(
+                "provider-redaction-1",
+                "key-redaction-1",
+                "sk-upstream-redaction",
+            ),
             None,
             None,
             Some(serde_json::json!({"openai:chat": 1})),
@@ -278,7 +282,7 @@ async fn proxy_pii_redaction_local_openai_chat_runtime_masks_headers_and_restore
         candidate_selection_repository,
         provider_catalog_repository,
         Arc::clone(&request_candidate_repository),
-        DEV_FERNET_KEY,
+        DEV_ENCRYPTION_KEY,
     )
     .with_system_config_values_for_tests(vec![
         ("module.chat_pii_redaction.enabled".to_string(), json!(true)),

@@ -15,10 +15,9 @@ pub async fn load_user_leaderboard_metadata<H: ObservabilityHost + ?Sized>(
 ) -> Result<std::collections::BTreeMap<String, AdminStatsUserMetadata>, ContractError> {
     let mut metadata = std::collections::BTreeMap::new();
 
-    if state.data().has_user_reader() {
+    if state.has_user_reader() {
         for user in state
-            .data()
-            .list_users_by_ids(user_ids)
+            .data_list_users_by_ids(user_ids)
             .await
             .map_err(crate::data_layer_error)?
         {

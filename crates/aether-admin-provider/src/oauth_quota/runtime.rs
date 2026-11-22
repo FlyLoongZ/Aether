@@ -111,7 +111,7 @@ async fn resolve_provider_runtime_endpoints_with_selector<H: ProviderHost + ?Siz
             &provider.provider_type,
         )
         .is_some()
-        && state.data().has_provider_catalog_writer()
+        && state.has_provider_catalog_writer()
     {
         reconcile_admin_fixed_provider_template_endpoints(state, provider).await?;
         endpoints = state

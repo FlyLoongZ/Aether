@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use aether_crypto::{encrypt_python_fernet_plaintext, DEVELOPMENT_ENCRYPTION_KEY};
+use aether_crypto::DEVELOPMENT_ENCRYPTION_KEY;
 use aether_data_contracts::repository::auth::StoredAuthApiKeySnapshot;
 use aether_data_contracts::repository::candidate_selection::{
     StoredMinimalCandidateSelectionRow, StoredProviderModelMapping,
@@ -17,6 +17,22 @@ use sha2::{Digest, Sha256};
 
 use crate::AppState;
 use aether_gateway_data::GatewayDataState;
+
+/// The root key the pressure harness seals its provider credentials with.
+///
+/// It is the same key the harness configures on the data state below, because a
+/// seeded ciphertext has to open under the key its own host reads with.
+struct PressureFixtureKeyRing;
+
+impl aether_system_config::SecretKeyRing for PressureFixtureKeyRing {
+    fn encryption_key(&self) -> Option<&str> {
+        Some(DEVELOPMENT_ENCRYPTION_KEY)
+    }
+
+    fn previous_encryption_key(&self) -> Option<&str> {
+        None
+    }
+}
 
 pub async fn gateway_metric_samples(
     state: &AppState,
@@ -191,11 +207,14 @@ fn openai_chat_pressure_keys(
         .iter()
         .enumerate()
         .map(|(index, _)| {
-            let encrypted = encrypt_python_fernet_plaintext(
-                DEVELOPMENT_ENCRYPTION_KEY,
+            let encrypted = aether_system_config::seal_provider_catalog_credential(
+                &PressureFixtureKeyRing,
+                "provider-openai-chat-pressure",
+                &pressure_key_id(index),
+                aether_system_config::ProviderCatalogCredentialField::ApiKey,
                 &format!("sk-upstream-openai-chat-pressure-{index}"),
             )
-            .map_err(|err| format!("failed to encrypt pressure key: {err}"))?;
+            .map_err(|err| format!("failed to seal pressure key: {err}"))?;
             StoredProviderCatalogKey::new(
                 pressure_key_id(index),
                 "provider-openai-chat-pressure".to_string(),

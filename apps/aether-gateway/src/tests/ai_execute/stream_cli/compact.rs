@@ -4,9 +4,8 @@ use super::{
     Mutex, Request, Response, Router, StatusCode, EXECUTION_PATH_EXECUTION_RUNTIME_SYNC,
     EXECUTION_PATH_HEADER, TRACE_ID_HEADER,
 };
-use crate::tests::hash_api_key;
-use crate::tests::DEV_FERNET_KEY;
-use aether_crypto::encrypt_python_fernet_plaintext;
+use crate::tests::DEV_ENCRYPTION_KEY;
+use crate::tests::{hash_api_key, seal_catalog_api_key, seal_catalog_auth_config};
 use aether_data_contracts::repository::auth::StoredAuthApiKeySnapshot;
 use aether_data_contracts::repository::candidate_selection::StoredMinimalCandidateSelectionRow;
 use aether_data_contracts::repository::candidates::{
@@ -147,15 +146,16 @@ async fn gateway_executes_openai_responses_compact_as_unary_request_impl() {
         .expect("key should build")
         .with_transport_fields(
             Some(serde_json::json!(["openai:responses:compact"])),
-            encrypt_python_fernet_plaintext(DEV_FERNET_KEY, "sk-upstream-openai-compact")
-                .expect("api key should encrypt"),
-            Some(
-                encrypt_python_fernet_plaintext(
-                    DEV_FERNET_KEY,
-                    r#"{"account_id":"acc-compact-local-123","is_fedramp":true}"#,
-                )
-                .expect("auth config should encrypt"),
+            seal_catalog_api_key(
+                "provider-openai-compact-local-1",
+                "key-openai-compact-local-1",
+                "sk-upstream-openai-compact",
             ),
+            Some(seal_catalog_auth_config(
+                "provider-openai-compact-local-1",
+                "key-openai-compact-local-1",
+                r#"{"account_id":"acc-compact-local-123","is_fedramp":true}"#,
+            )),
             None,
             Some(serde_json::json!({"openai:responses:compact": 1})),
             None,
@@ -408,7 +408,7 @@ async fn gateway_executes_openai_responses_compact_as_unary_request_impl() {
             candidate_selection_repository,
             provider_catalog_repository,
             Arc::clone(&request_candidate_repository),
-            DEV_FERNET_KEY,
+            DEV_ENCRYPTION_KEY,
         )
         .attach_proxy_node_repository_for_tests(
             crate::tests::ai_execute::ai_execute_proxy_node_repository([

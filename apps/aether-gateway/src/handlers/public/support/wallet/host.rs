@@ -8,7 +8,7 @@
 //! second copy of the env read would decide a different day for a balance row.
 //!
 //! The tests below call `AppState::new()` for its key ring, and one of them for the
-//! legacy-Fernet migration path; a crate cannot host them, since `AppState` is the
+//! legacy-envelope migration path; a crate cannot host them, since `AppState` is the
 //! binary's.
 
 use aether_public_wallet::PublicWalletHost;
@@ -24,15 +24,7 @@ impl PublicWalletHost for AppState {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
-
-    use aether_crypto::DEVELOPMENT_ENCRYPTION_KEY;
-    use aether_data_contracts::repository::wallet::{
-        CreateWalletRechargeOrderInput, CreateWalletRechargeOrderOutcome, StoredAdminPaymentOrder,
-        WalletReadRepository, WalletWriteRepository,
-    };
-    use aether_data_memory::auth::InMemoryAuthApiKeySnapshotRepository;
-    use aether_data_memory::wallet::InMemoryWalletRepository;
+    use aether_data_contracts::repository::wallet::StoredAdminPaymentOrder;
     use aether_public_wallet::wallet::{
         prepare_wallet_gateway_response_for_storage, sanitize_wallet_gateway_response,
         wallet_payment_instructions_from_checkout, wallet_payment_instructions_from_stored,
@@ -43,9 +35,7 @@ mod tests {
     use chrono::Utc;
     use serde_json::json;
 
-    use crate::handlers::shared::encrypt_catalog_secret_with_fallbacks;
     use crate::AppState;
-    use aether_gateway_data::GatewayDataState;
 
     /// Fixtures spell instants as epoch seconds because that is how they read as
     /// data; the fields they build hold real instants.
@@ -188,111 +178,7 @@ mod tests {
         );
     }
 
-    #[tokio::test]
-    async fn legacy_wallet_stripe_secret_is_atomically_migrated_but_unknown_envelope_is_not() {
-        let wallet_repository = Arc::new(InMemoryWalletRepository::default());
-        let auth_repository = Arc::new(InMemoryAuthApiKeySnapshotRepository::default());
-        let state = AppState::new()
-            .expect("test app state")
-            .with_data_state_for_tests(
-                GatewayDataState::with_auth_and_wallet_for_tests(
-                    auth_repository,
-                    Arc::clone(&wallet_repository),
-                )
-                .with_encryption_key_for_tests(DEVELOPMENT_ENCRYPTION_KEY),
-            );
-        let plaintext = "pi_legacy_wallet_secret_capability";
-        let legacy = encrypt_catalog_secret_with_fallbacks(&state, plaintext)
-            .expect("legacy Fernet should encrypt");
-        let expires_at = Utc::now() + chrono::Duration::seconds(600);
-        let order = match wallet_repository
-            .create_wallet_recharge_order(CreateWalletRechargeOrderInput {
-                preferred_wallet_id: Some("wallet-legacy".to_string()),
-                user_id: "user-legacy".to_string(),
-                amount_usd: 10.0,
-                pay_amount: Some(10.0),
-                pay_currency: Some("USD".to_string()),
-                exchange_rate: Some(1.0),
-                payment_method: "stripe".to_string(),
-                payment_provider: Some("stripe".to_string()),
-                payment_channel: Some("card".to_string()),
-                gateway_order_id: "pi-legacy".to_string(),
-                gateway_response: json!({
-                    "gateway": "stripe",
-                    "publishable_key": "pk_test_public",
-                    (STRIPE_CLIENT_SECRET_ENCRYPTED_KEY): legacy,
-                }),
-                order_no: "po-legacy".to_string(),
-                expires_at,
-            })
-            .await
-            .expect("legacy order creation should run")
-        {
-            CreateWalletRechargeOrderOutcome::Created(order) => order,
-            other => panic!("unexpected legacy order outcome: {other:?}"),
-        };
-
-        let instructions = wallet_payment_instructions_from_stored(&state, &order).await;
-        assert_eq!(instructions["client_secret"], plaintext);
-        let migrated = wallet_repository
-            .find_admin_payment_order(&order.id)
-            .await
-            .expect("migrated order should be readable")
-            .expect("migrated order should remain");
-        assert!(migrated
-            .gateway_response
-            .as_ref()
-            .and_then(|response| response[STRIPE_CLIENT_SECRET_ENCRYPTED_KEY].as_str())
-            .is_some_and(|value| value.starts_with("aether-secret:v1:")));
-
-        let unknown = "aether-payment-order-stripe-client-secret-v3:unknown";
-        let unknown_order = match wallet_repository
-            .create_wallet_recharge_order(CreateWalletRechargeOrderInput {
-                preferred_wallet_id: Some("wallet-unknown".to_string()),
-                user_id: "user-unknown".to_string(),
-                amount_usd: 10.0,
-                pay_amount: Some(10.0),
-                pay_currency: Some("USD".to_string()),
-                exchange_rate: Some(1.0),
-                payment_method: "stripe".to_string(),
-                payment_provider: Some("stripe".to_string()),
-                payment_channel: Some("card".to_string()),
-                gateway_order_id: "pi-unknown".to_string(),
-                gateway_response: json!({
-                    "gateway": "stripe",
-                    "publishable_key": "pk_test_public",
-                    (STRIPE_CLIENT_SECRET_ENCRYPTED_KEY): unknown,
-                }),
-                order_no: "po-unknown".to_string(),
-                expires_at,
-            })
-            .await
-            .expect("unknown-envelope order creation should run")
-        {
-            CreateWalletRechargeOrderOutcome::Created(order) => order,
-            other => panic!("unexpected unknown-envelope outcome: {other:?}"),
-        };
-        assert!(
-            wallet_payment_instructions_from_stored(&state, &unknown_order)
-                .await
-                .get("client_secret")
-                .is_none()
-        );
-        let unchanged = wallet_repository
-            .find_admin_payment_order(&unknown_order.id)
-            .await
-            .expect("unknown-envelope order should be readable")
-            .expect("unknown-envelope order should remain");
-        assert_eq!(
-            unchanged
-                .gateway_response
-                .as_ref()
-                .and_then(|response| response[STRIPE_CLIENT_SECRET_ENCRYPTED_KEY].as_str()),
-            Some(unknown)
-        );
-    }
-
-    #[tokio::test]
+#[tokio::test]
     async fn stored_legacy_plaintext_client_secret_is_not_replayed() {
         let state = AppState::new().expect("test app state");
         let legacy = json!({

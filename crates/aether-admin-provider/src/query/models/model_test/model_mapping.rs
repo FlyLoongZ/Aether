@@ -28,8 +28,7 @@ pub(super) async fn provider_query_resolve_global_effective_model<H: ProviderHos
     endpoint: &StoredProviderCatalogEndpoint,
 ) -> Result<String, ContractError> {
     let models = state
-        .data()
-        .list_admin_provider_models(&AdminProviderModelListQuery {
+        .data_list_admin_provider_models(&AdminProviderModelListQuery {
             provider_id: provider_id.to_string(),
             is_active: Some(true),
             offset: 0,
@@ -73,8 +72,7 @@ pub(super) async fn provider_query_resolve_explicit_mapped_effective_model<
     mapped_model: &str,
 ) -> Result<Option<String>, ContractError> {
     let models = state
-        .data()
-        .list_admin_provider_models(&AdminProviderModelListQuery {
+        .data_list_admin_provider_models(&AdminProviderModelListQuery {
             provider_id: provider_id.to_string(),
             is_active: Some(true),
             offset: 0,

@@ -2,8 +2,8 @@
 //!
 //! All four read the key by id through the provider family's envelope-opening read.
 //! The two recovery forms are the only writes, and they go through
-//! [`EndpointHost::update_provider_catalog_key_health_state`] rather than `data()`,
-//! because the write also reactivates the key (`is_active` feeds the transport
+//! [`EndpointHost::update_provider_catalog_key_health_state`] rather than a plain data-layer
+//! write, because the write also reactivates the key (`is_active` feeds the transport
 //! snapshot) and has to drop the routing caches when it lands.
 //! The format set is not the row's `api_formats`: `provider_key_effective_api_formats(&key,
 //! provider_type, endpoints)` is the projection the request path routes on, because the provider
@@ -29,7 +29,7 @@ pub async fn build_admin_key_health_payload<H: EndpointHost + ?Sized>(
     key_id: &str,
     api_format: Option<&str>,
 ) -> Option<serde_json::Value> {
-    if !state.data().has_provider_catalog_reader() {
+    if !state.has_provider_catalog_reader() {
         return None;
     }
 
@@ -215,7 +215,7 @@ pub async fn build_admin_key_rpm_payload<H: EndpointHost + ?Sized>(
     state: &AdminAppState<'_, H>,
     key_id: &str,
 ) -> Option<serde_json::Value> {
-    if !state.data().has_provider_catalog_reader() {
+    if !state.has_provider_catalog_reader() {
         return None;
     }
 
@@ -229,11 +229,7 @@ pub async fn build_admin_key_rpm_payload<H: EndpointHost + ?Sized>(
         .ok()
         .map(|duration| duration.as_secs())
         .unwrap_or(0);
-    let recent_candidates = state
-        .data()
-        .list_recent_request_candidates(256)
-        .await
-        .ok()?;
+    let recent_candidates = state.list_recent_request_candidates(256).await.ok()?;
     let reset_after_unix_secs = state.provider_key_rpm_reset_at(key.id.as_str(), now_unix_secs);
     let current_rpm = count_recent_rpm_requests_for_provider_key_since(
         &recent_candidates,
@@ -352,7 +348,7 @@ pub async fn recover_admin_key_health<H: EndpointHost + ?Sized>(
 pub async fn recover_all_admin_key_health<H: EndpointHost + ?Sized>(
     state: &AdminAppState<'_, H>,
 ) -> Option<serde_json::Value> {
-    if !state.data().has_provider_catalog_reader() {
+    if !state.has_provider_catalog_reader() {
         return None;
     }
 
@@ -369,8 +365,7 @@ pub async fn recover_all_admin_key_health<H: EndpointHost + ?Sized>(
         Vec::new()
     } else {
         state
-            .data()
-            .list_provider_catalog_key_summaries_by_provider_ids(&provider_ids)
+            .data_list_provider_catalog_key_summaries_by_provider_ids(&provider_ids)
             .await
             .ok()
             .unwrap_or_default()

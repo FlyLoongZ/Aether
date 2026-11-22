@@ -689,7 +689,7 @@ pub(super) async fn handle_admin_provider_oauth_import_refresh_token<H: Provider
     request_context: &AdminRequestContext<'_>,
     request_body: Option<&axum::body::Bytes>,
 ) -> Result<Response<Body>, ContractError> {
-    if !state.data().has_provider_catalog_reader() {
+    if !state.has_provider_catalog_reader() {
         return Ok(build_admin_provider_oauth_backend_unavailable_response());
     }
     let Some(provider_id) = admin_provider_oauth_import_provider_id(request_context.path()) else {

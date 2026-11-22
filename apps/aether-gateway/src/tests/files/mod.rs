@@ -3,7 +3,7 @@ use super::{
     start_server, to_bytes, AppState, Arc, Body, Bytes, HeaderValue, Infallible, Json, Mutex,
     Request, Response, Router, StatusCode, EXECUTION_PATH_HEADER, TRACE_ID_HEADER,
 };
-use crate::tests::DEV_FERNET_KEY;
+use crate::tests::DEV_ENCRYPTION_KEY;
 use aether_data_contracts::repository::auth::StoredAuthApiKeySnapshot;
 use aether_data_contracts::repository::candidate_selection::{
     StoredMinimalCandidateSelectionRow, StoredProviderModelMapping,
@@ -596,7 +596,7 @@ async fn gateway_rejects_gemini_files_get_key_mismatch_without_fallback_and_allo
                 provider_catalog_repository,
                 Arc::clone(&request_candidate_repository),
                 gemini_file_mapping_repository,
-                DEV_FERNET_KEY,
+                DEV_ENCRYPTION_KEY,
             ),
         );
     let gateway = build_router_with_state(gateway_state);

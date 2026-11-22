@@ -49,7 +49,6 @@ async fn load_admin_usage_by_ids<H: ObservabilityHost + ?Sized>(
 ) -> Result<Vec<StoredRequestUsageAudit>, ContractError> {
     let usage_ids = requested_ids.iter().cloned().collect::<Vec<_>>();
     state
-        .data()
         .list_request_usage_by_ids(&usage_ids)
         .await
         .map_err(crate::data_layer_error)
@@ -224,7 +223,7 @@ async fn resolve_admin_usage_attempt_flags_by_usage_id<H: ObservabilityHost + ?S
     state: &AdminAppState<'_, H>,
     items: &[StoredRequestUsageAudit],
 ) -> Result<BTreeMap<String, AdminUsageAttemptFlags>, ContractError> {
-    if !state.data().has_request_candidate_reader() || items.is_empty() {
+    if !state.has_request_candidate_reader() || items.is_empty() {
         return Ok(BTreeMap::new());
     }
 
@@ -237,7 +236,6 @@ async fn resolve_admin_usage_attempt_flags_by_usage_id<H: ObservabilityHost + ?S
         candidates_by_request_id.insert(
             request_id.clone(),
             state
-                .data()
                 .list_request_candidates_by_request_id(&request_id)
                 .await
                 .map_err(crate::data_layer_error)?,
@@ -266,7 +264,7 @@ async fn resolve_admin_usage_active_candidate_state<H: ObservabilityHost + ?Size
     state: &AdminAppState<'_, H>,
     items: &[StoredRequestUsageAudit],
 ) -> Result<AdminUsageActiveCandidateState, ContractError> {
-    if !state.data().has_request_candidate_reader() || items.is_empty() {
+    if !state.has_request_candidate_reader() || items.is_empty() {
         return Ok(AdminUsageActiveCandidateState::default());
     }
 
@@ -282,7 +280,6 @@ async fn resolve_admin_usage_active_candidate_state<H: ObservabilityHost + ?Size
     let mut candidate_state = AdminUsageActiveCandidateState::default();
     for request_id in request_ids {
         let candidates = state
-            .data()
             .list_request_candidates_by_request_id(&request_id)
             .await
             .map_err(crate::data_layer_error)?;
@@ -652,7 +649,7 @@ async fn resolve_admin_usage_search_context<H: ObservabilityHost + ?Sized>(
     username_filter: Option<&str>,
 ) -> Result<AdminUsageSearchContext, ContractError> {
     let auth_user_reader_available = state.has_auth_user_data_reader();
-    let auth_api_key_reader_available = state.data().has_auth_api_key_reader();
+    let auth_api_key_reader_available = state.data_has_auth_api_key_reader();
     let username_filter = username_filter
         .map(str::trim)
         .filter(|value| !value.is_empty())
@@ -689,7 +686,6 @@ async fn resolve_admin_usage_search_context<H: ObservabilityHost + ?Sized>(
         for keyword in keywords {
             matched_api_key_ids_cache.entry(keyword.clone()).or_insert(
                 state
-                    .data()
                     .list_auth_api_key_export_records_by_name_search(keyword)
                     .await
                     .map_err(crate::data_layer_error)?
@@ -790,7 +786,7 @@ pub async fn maybe_build_local_admin_usage_summary_response<H: ObservabilityHost
                     "/api/admin/usage/stats" | "/api/admin/usage/stats/"
                 ) =>
         {
-            if !state.data().has_usage_reader() {
+            if !state.has_usage_reader() {
                 return Ok(Some(admin_usage_data_unavailable_response(
                     ADMIN_USAGE_DATA_UNAVAILABLE_DETAIL,
                 )));
@@ -811,7 +807,6 @@ pub async fn maybe_build_local_admin_usage_summary_response<H: ObservabilityHost
                 Err(detail) => return Ok(Some(admin_usage_bad_request_response(detail))),
             };
             let summary = state
-                .data()
                 .summarize_usage_audits(&UsageAuditSummaryQuery {
                     provider_names: super::super::resolve_usage_group_provider_names(state, query)
                         .await?,
@@ -835,7 +830,7 @@ pub async fn maybe_build_local_admin_usage_summary_response<H: ObservabilityHost
                     "/api/admin/usage/active" | "/api/admin/usage/active/"
                 ) =>
         {
-            if !state.data().has_usage_reader() {
+            if !state.has_usage_reader() {
                 return Ok(Some(admin_usage_data_unavailable_response(
                     ADMIN_USAGE_DATA_UNAVAILABLE_DETAIL,
                 )));
@@ -856,14 +851,13 @@ pub async fn maybe_build_local_admin_usage_summary_response<H: ObservabilityHost
                     return Ok(Some(build_admin_usage_active_requests_response(
                         &[],
                         &BTreeMap::new(),
-                        state.data().has_auth_api_key_reader(),
+                        state.data_has_auth_api_key_reader(),
                         &BTreeMap::new(),
                         &BTreeMap::new(),
                         &BTreeMap::new(),
                     )));
                 };
                 state
-                    .data()
                     .list_usage_audits(&UsageAuditListQuery {
                         created_from_unix_secs: Some(created_from_unix_secs),
                         created_until_unix_secs: Some(created_until_unix_secs),
@@ -891,7 +885,7 @@ pub async fn maybe_build_local_admin_usage_summary_response<H: ObservabilityHost
             return Ok(Some(build_admin_usage_active_requests_response(
                 &items,
                 &api_key_names,
-                state.data().has_auth_api_key_reader(),
+                state.data_has_auth_api_key_reader(),
                 &provider_key_names,
                 &active_candidate_state.image_progress_by_request_id,
                 &active_candidate_state.state_overrides_by_request_id,
@@ -904,7 +898,7 @@ pub async fn maybe_build_local_admin_usage_summary_response<H: ObservabilityHost
                     "/api/admin/usage/records" | "/api/admin/usage/records/"
                 ) =>
         {
-            if !state.data().has_usage_reader() {
+            if !state.has_usage_reader() {
                 return Ok(Some(admin_usage_data_unavailable_response(
                     ADMIN_USAGE_DATA_UNAVAILABLE_DETAIL,
                 )));
@@ -938,7 +932,7 @@ pub async fn maybe_build_local_admin_usage_summary_response<H: ObservabilityHost
                     &BTreeMap::new(),
                     &BTreeMap::new(),
                     state.has_auth_user_data_reader(),
-                    state.data().has_auth_api_key_reader(),
+                    state.data_has_auth_api_key_reader(),
                     &BTreeMap::new(),
                     0,
                     limit,
@@ -966,7 +960,6 @@ pub async fn maybe_build_local_admin_usage_summary_response<H: ObservabilityHost
             base_query.exclude_unknown_model_or_provider = hide_unknown_records;
             let (usage, total, total_is_estimated) = if attempt_status_filter.is_some() {
                 let mut usage = state
-                    .data()
                     .list_usage_audits(&base_query)
                     .await
                     .map_err(crate::data_layer_error)?;
@@ -983,8 +976,7 @@ pub async fn maybe_build_local_admin_usage_summary_response<H: ObservabilityHost
                 let api_key_names = admin_usage_api_key_names(state, &usage).await?;
                 let attempt_flags_by_usage_id =
                     resolve_admin_usage_attempt_flags_by_usage_id(state, &usage).await?;
-                let request_candidate_reader_available =
-                    state.data().has_request_candidate_reader();
+                let request_candidate_reader_available = state.has_request_candidate_reader();
 
                 usage.retain(|item| {
                     admin_usage_matches_search(
@@ -993,7 +985,7 @@ pub async fn maybe_build_local_admin_usage_summary_response<H: ObservabilityHost
                         &users_by_id,
                         &api_key_names,
                         state.has_auth_user_data_reader(),
-                        state.data().has_auth_api_key_reader(),
+                        state.data_has_auth_api_key_reader(),
                     ) && admin_usage_matches_username(
                         item,
                         active_username_filter,
@@ -1025,7 +1017,7 @@ pub async fn maybe_build_local_admin_usage_summary_response<H: ObservabilityHost
                     .map(parse_admin_usage_search_keywords)
                     .unwrap_or_default();
                 let auth_user_reader_available = state.has_auth_user_data_reader();
-                let auth_api_key_reader_available = state.data().has_auth_api_key_reader();
+                let auth_api_key_reader_available = state.data_has_auth_api_key_reader();
                 let search_context =
                     resolve_admin_usage_search_context(state, &keywords, active_username_filter)
                         .await?;
@@ -1042,7 +1034,6 @@ pub async fn maybe_build_local_admin_usage_summary_response<H: ObservabilityHost
                 if total_only {
                     let total = usize::try_from(
                         state
-                            .data()
                             .count_usage_audits_by_keyword_search(&keyword_query)
                             .await
                             .map_err(crate::data_layer_error)?,
@@ -1056,14 +1047,12 @@ pub async fn maybe_build_local_admin_usage_summary_response<H: ObservabilityHost
                         ..keyword_query.clone()
                     };
                     let records = state
-                        .data()
                         .list_usage_audits_by_keyword_search(&paged_query)
                         .await
                         .map_err(crate::data_layer_error)?;
                     let total = if include_total {
                         usize::try_from(
                             state
-                                .data()
                                 .count_usage_audits_by_keyword_search(&keyword_query)
                                 .await
                                 .map_err(crate::data_layer_error)?,
@@ -1078,7 +1067,6 @@ pub async fn maybe_build_local_admin_usage_summary_response<H: ObservabilityHost
                 if total_only {
                     let total = usize::try_from(
                         state
-                            .data()
                             .count_usage_audits(&base_query)
                             .await
                             .map_err(crate::data_layer_error)?,
@@ -1090,14 +1078,12 @@ pub async fn maybe_build_local_admin_usage_summary_response<H: ObservabilityHost
                     paged_query.limit = Some(limit);
                     paged_query.offset = Some(offset);
                     let records = state
-                        .data()
                         .list_usage_audits(&paged_query)
                         .await
                         .map_err(crate::data_layer_error)?;
                     let total = if include_total {
                         usize::try_from(
                             state
-                                .data()
                                 .count_usage_audits(&base_query)
                                 .await
                                 .map_err(crate::data_layer_error)?,
@@ -1145,10 +1131,10 @@ pub async fn maybe_build_local_admin_usage_summary_response<H: ObservabilityHost
                 &users_by_id,
                 &api_key_names,
                 state.has_auth_user_data_reader(),
-                state.data().has_auth_api_key_reader(),
+                state.data_has_auth_api_key_reader(),
                 &provider_key_names,
                 &attempt_flags_by_usage_id,
-                state.data().has_request_candidate_reader(),
+                state.has_request_candidate_reader(),
                 total,
                 limit,
                 offset,

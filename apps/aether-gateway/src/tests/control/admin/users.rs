@@ -1,6 +1,5 @@
 use std::sync::{Arc, Mutex};
 
-use aether_crypto::encrypt_python_fernet_plaintext;
 use aether_data_contracts::repository::auth::{
     StoredAuthApiKeyExportRecord, StoredAuthApiKeySnapshot,
 };
@@ -32,7 +31,7 @@ use super::super::{
     build_router_with_state, hash_api_key, hash_management_token, issue_test_admin_access_token,
     sample_management_token, start_server, AppState,
 };
-use crate::tests::DEV_FERNET_KEY;
+use crate::tests::seal_auth_api_key;
 use aether_gateway_data::GatewayDataState;
 
 fn sample_admin_user(user_id: &str) -> StoredUserAuthRecord {
@@ -218,8 +217,8 @@ fn sample_admin_api_key_snapshot(user_id: &str, api_key_id: &str) -> StoredAuthA
 }
 
 /// Build an auth API-key fixture with the provider/user-bound envelope used by
-/// production writes.  Read-only test repositories cannot perform the legacy
-/// Fernet migration, so ordinary list/reveal fixtures must use this format.
+/// production writes. Read-only test repositories cannot re-seal a value written
+/// for another record, so ordinary list/reveal fixtures must use this format.
 fn sample_bound_admin_api_key_secret(
     user_id: &str,
     api_key_id: &str,
@@ -1747,8 +1746,9 @@ async fn gateway_handles_admin_user_api_key_routes_locally_with_trusted_admin_pr
         }
     }));
 
-    let encrypted = encrypt_python_fernet_plaintext(DEV_FERNET_KEY, "sk-user-1")
-        .expect("ciphertext should build");
+    // The listing never opens the stored value, so the record only needs a
+    // current-format envelope; it is still bound to this record's identity.
+    let encrypted = seal_auth_api_key("user-1", "key-1", false, "sk-user-1");
     let auth_repository = Arc::new(
         InMemoryAuthApiKeySnapshotRepository::seed(vec![(
             Some("hash-key-1".to_string()),
@@ -2143,8 +2143,9 @@ async fn gateway_returns_conflict_for_admin_create_user_api_key_when_writer_unav
         }
     }));
 
-    let encrypted = encrypt_python_fernet_plaintext(DEV_FERNET_KEY, "sk-user-1")
-        .expect("ciphertext should build");
+    // The listing never opens the stored value, so the record only needs a
+    // current-format envelope; it is still bound to this record's identity.
+    let encrypted = seal_auth_api_key("user-1", "key-1", false, "sk-user-1");
     let auth_repository = Arc::new(
         InMemoryAuthApiKeySnapshotRepository::seed(vec![(
             Some("hash-key-1".to_string()),
@@ -2271,8 +2272,9 @@ async fn gateway_returns_conflict_for_admin_lock_user_api_key_when_writer_unavai
         }
     }));
 
-    let encrypted = encrypt_python_fernet_plaintext(DEV_FERNET_KEY, "sk-user-1")
-        .expect("ciphertext should build");
+    // The listing never opens the stored value, so the record only needs a
+    // current-format envelope; it is still bound to this record's identity.
+    let encrypted = seal_auth_api_key("user-1", "key-1", false, "sk-user-1");
     let auth_repository = Arc::new(
         InMemoryAuthApiKeySnapshotRepository::seed(vec![(
             Some("hash-key-1".to_string()),
@@ -2470,8 +2472,9 @@ async fn gateway_returns_conflict_for_admin_update_user_api_key_when_writer_unav
         }
     }));
 
-    let encrypted = encrypt_python_fernet_plaintext(DEV_FERNET_KEY, "sk-user-1")
-        .expect("ciphertext should build");
+    // The listing never opens the stored value, so the record only needs a
+    // current-format envelope; it is still bound to this record's identity.
+    let encrypted = seal_auth_api_key("user-1", "key-1", false, "sk-user-1");
     let auth_repository = Arc::new(
         InMemoryAuthApiKeySnapshotRepository::seed(vec![(
             Some("hash-key-1".to_string()),
@@ -2545,8 +2548,9 @@ async fn gateway_returns_conflict_for_admin_delete_user_api_key_when_writer_unav
         }
     }));
 
-    let encrypted = encrypt_python_fernet_plaintext(DEV_FERNET_KEY, "sk-user-1")
-        .expect("ciphertext should build");
+    // The listing never opens the stored value, so the record only needs a
+    // current-format envelope; it is still bound to this record's identity.
+    let encrypted = seal_auth_api_key("user-1", "key-1", false, "sk-user-1");
     let auth_repository = Arc::new(
         InMemoryAuthApiKeySnapshotRepository::seed(vec![(
             Some("hash-key-1".to_string()),

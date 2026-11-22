@@ -1,7 +1,6 @@
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use aether_crypto::encrypt_python_fernet_plaintext;
 use aether_data_contracts::repository::auth::StoredAuthApiKeyExportRecord;
 use aether_data_contracts::repository::auth_modules::StoredOAuthProviderModuleConfig;
 use aether_data_contracts::repository::global_models::StoredPublicGlobalModel;
@@ -34,7 +33,9 @@ use super::super::{
 };
 use crate::handlers::admin::AdminAppState;
 use crate::handlers::admin::SystemExportMode;
-use crate::tests::DEV_FERNET_KEY;
+use crate::tests::{
+    seal_auth_api_key, seal_catalog_auth_config, seal_provider_ops_config, DEV_ENCRYPTION_KEY,
+};
 use aether_gateway_data::GatewayDataState;
 
 static SYSTEM_UPDATE_TEST_MUTEX: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
@@ -766,19 +767,19 @@ async fn gateway_handles_admin_system_config_export_locally_with_trusted_admin_p
                 Some(json!({"node_id": "node-1"})),
                 Some(30.0),
                 Some(12.5),
-                Some(json!({
-                    "provider_ops": {
-                        "connector": {
-                            "credentials": {
-                                "refresh_token": encrypt_python_fernet_plaintext(
-                                    DEV_FERNET_KEY,
-                                    "provider-refresh-token",
-                                )
-                                .expect("provider credential should encrypt")
+                Some(seal_provider_ops_config(
+                    &provider_id,
+                    Some("https://api.openai.example"),
+                    json!({
+                        "provider_ops": {
+                            "connector": {
+                                "credentials": {
+                                    "refresh_token": "provider-refresh-token"
+                                }
                             }
                         }
-                    }
-                })),
+                    }),
+                )),
             ),
         ],
         vec![
@@ -799,13 +800,11 @@ async fn gateway_handles_admin_system_config_export_locally_with_trusted_admin_p
             let mut key = sample_key("key-openai", &provider_id, "openai:chat", "live-api-key");
             key.name = "primary".to_string();
             key.allowed_models = Some(json!(["gpt-5"]));
-            key.encrypted_auth_config = Some(
-                encrypt_python_fernet_plaintext(
-                    DEV_FERNET_KEY,
-                    r#"{"refresh_token":"oauth-refresh"}"#,
-                )
-                .expect("auth config should encrypt"),
-            );
+            key.encrypted_auth_config = Some(seal_catalog_auth_config(
+                &provider_id,
+                "key-openai",
+                r#"{"refresh_token":"oauth-refresh"}"#,
+            ));
             key
         }],
     ));
@@ -824,9 +823,14 @@ async fn gateway_handles_admin_system_config_export_locally_with_trusted_admin_p
             )]),
     );
     let mut ldap_config = sample_ldap_module_config();
+    // Sealed against the LDAP destination binding, the way production stores it.
     ldap_config.bind_password_encrypted = Some(
-        encrypt_python_fernet_plaintext(DEV_FERNET_KEY, "ldap-bind-secret")
-            .expect("LDAP password should encrypt"),
+        aether_system_config::encrypt_ldap_bind_password(
+            &crate::tests::FixtureKeyRing,
+            &ldap_config,
+            "ldap-bind-secret",
+        )
+        .expect("LDAP password should encrypt"),
     );
     let auth_module_repository = Arc::new(InMemoryAuthModuleReadRepository::seed(
         Vec::<StoredOAuthProviderModuleConfig>::new(),
@@ -855,16 +859,18 @@ async fn gateway_handles_admin_system_config_export_locally_with_trusted_admin_p
         .attach_auth_module_repository_for_tests(auth_module_repository)
         .attach_oauth_provider_repository_for_tests(oauth_provider_repository)
         .attach_proxy_node_repository_for_tests(proxy_node_repository)
-        .with_encryption_key_for_tests(DEV_FERNET_KEY)
+        .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY)
         .with_system_config_values_for_tests(vec![
             // Sealed like production: the reader no longer accepts a plaintext
-            // stored password. Fernet is still readable and migrates on read.
+            // stored password, and migrates a pre-binding envelope on read.
             (
                 "smtp_password".to_string(),
-                json!(
-                    encrypt_python_fernet_plaintext(DEV_FERNET_KEY, "smtp-secret")
-                        .expect("SMTP password should encrypt")
-                ),
+                json!(aether_system_config::encrypt_system_config_secret(
+                    &crate::tests::FixtureKeyRing,
+                    "smtp_password",
+                    "smtp-secret",
+                )
+                .expect("SMTP password should seal")),
             ),
             ("smtp_host".to_string(), json!("smtp.example.test")),
             ("turnstile_secret_key".to_string(), serde_json::Value::Null),
@@ -1145,10 +1151,12 @@ async fn gateway_handles_admin_system_users_export_locally_with_trusted_admin_pr
                 "user-1".to_string(),
                 "key-user-1".to_string(),
                 sha256_hex("ak-user-live-1"),
-                Some(
-                    encrypt_python_fernet_plaintext(DEV_FERNET_KEY, "ak-user-live-1")
-                        .expect("user api key should encrypt"),
-                ),
+                Some(seal_auth_api_key(
+                    "user-1",
+                    "key-user-1",
+                    false,
+                    "ak-user-live-1",
+                )),
                 Some("User Key".to_string()),
                 Some(json!(["openai"])),
                 Some(json!(["openai:chat"])),
@@ -1169,10 +1177,12 @@ async fn gateway_handles_admin_system_users_export_locally_with_trusted_admin_pr
                 "admin-owner".to_string(),
                 "key-standalone-1".to_string(),
                 sha256_hex("ak-standalone-live-1"),
-                Some(
-                    encrypt_python_fernet_plaintext(DEV_FERNET_KEY, "ak-standalone-live-1")
-                        .expect("standalone api key should encrypt"),
-                ),
+                Some(seal_auth_api_key(
+                    "admin-owner",
+                    "key-standalone-1",
+                    true,
+                    "ak-standalone-live-1",
+                )),
                 Some("Standalone Key".to_string()),
                 Some(json!(["openai"])),
                 Some(json!(["openai:chat"])),
@@ -1231,7 +1241,7 @@ async fn gateway_handles_admin_system_users_export_locally_with_trusted_admin_pr
     )
     .attach_auth_api_key_repository_for_tests(auth_repository)
     .with_user_reader(user_repository)
-    .with_encryption_key_for_tests(DEV_FERNET_KEY);
+    .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY);
 
     let state = AppState::new()
         .expect("gateway should build")
@@ -2302,7 +2312,7 @@ async fn gateway_sets_admin_system_config_locally_with_trusted_admin_principal()
     );
 
     let data_state = GatewayDataState::disabled()
-        .with_encryption_key_for_tests(DEV_FERNET_KEY)
+        .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY)
         .with_system_config_values_for_tests(vec![
             ("smtp_host".to_string(), json!("smtp.example.com")),
             ("smtp_user".to_string(), json!("smtp-user")),

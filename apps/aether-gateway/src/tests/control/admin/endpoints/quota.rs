@@ -1,7 +1,6 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
-use aether_crypto::encrypt_python_fernet_plaintext;
 use aether_data_contracts::repository::global_models::{
     AdminGlobalModelListQuery, AdminProviderModelListQuery, GlobalModelReadRepository,
 };
@@ -22,7 +21,7 @@ use super::super::super::{
     sample_admin_global_model, sample_bound_auth_config, sample_bound_key, sample_endpoint,
     sample_key, sample_proxy_node, start_server,
 };
-use crate::tests::DEV_FERNET_KEY;
+use crate::tests::{seal_catalog_api_key, seal_catalog_auth_config, DEV_ENCRYPTION_KEY};
 use aether_gateway_data::GatewayDataState;
 
 fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
@@ -193,7 +192,7 @@ async fn gateway_refreshes_admin_provider_quota_locally_for_codex_with_trusted_a
                 GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository.clone(),
                 )
-                .with_encryption_key_for_tests(DEV_FERNET_KEY),
+                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
             ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
@@ -401,20 +400,18 @@ async fn gateway_codex_quota_refresh_persists_after_automatic_oauth_token_refres
     );
     key.auth_type = "oauth".to_string();
     key.expires_at = Some(ts(1));
-    key.encrypted_auth_config = Some(
-        encrypt_python_fernet_plaintext(
-            DEV_FERNET_KEY,
-            &json!({
-                "provider_type": "codex",
-                "refresh_token": "expired-codex-refresh-token",
-                "expires_at": 1,
-                "account_id": "acct-quota-refresh",
-                "plan_type": "plus"
-            })
-            .to_string(),
-        )
-        .expect("auth config should encrypt"),
-    );
+    key.encrypted_auth_config = Some(seal_catalog_auth_config(
+        "provider-codex-expired-quota",
+        "key-codex-expired-quota",
+        &json!({
+            "provider_type": "codex",
+            "refresh_token": "expired-codex-refresh-token",
+            "expires_at": 1,
+            "account_id": "acct-quota-refresh",
+            "plan_type": "plus"
+        })
+        .to_string(),
+    ));
     key.upstream_metadata = Some(json!({
         "codex": {"credential_generation": "credential-quota-refresh"}
     }));
@@ -451,7 +448,7 @@ async fn gateway_codex_quota_refresh_persists_after_automatic_oauth_token_refres
                 GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository.clone(),
                 )
-                .with_encryption_key_for_tests(DEV_FERNET_KEY),
+                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
             )
             .with_oauth_refresh_coordinator_for_tests(oauth_refresh),
     );
@@ -640,20 +637,18 @@ async fn gateway_codex_reset_credit_retries_until_same_window_usage_drop_is_auth
     );
     key.auth_type = "oauth".to_string();
     key.expires_at = Some(ts(4_102_444_800));
-    key.encrypted_auth_config = Some(
-        encrypt_python_fernet_plaintext(
-            DEV_FERNET_KEY,
-            &json!({
-                "provider_type": "codex",
-                "refresh_token": "codex-reset-refresh-token",
-                "expires_at": 4_102_444_800u64,
-                "account_id": "acct-reset-e2e",
-                "plan_type": "plus"
-            })
-            .to_string(),
-        )
-        .expect("auth config should encrypt"),
-    );
+    key.encrypted_auth_config = Some(seal_catalog_auth_config(
+        "provider-codex-reset",
+        "key-codex-reset",
+        &json!({
+            "provider_type": "codex",
+            "refresh_token": "codex-reset-refresh-token",
+            "expires_at": 4_102_444_800u64,
+            "account_id": "acct-reset-e2e",
+            "plan_type": "plus"
+        })
+        .to_string(),
+    ));
     key.upstream_metadata = Some(json!({
         "codex": {
             "credential_generation": "credential-reset-e2e",
@@ -691,7 +686,7 @@ async fn gateway_codex_reset_credit_retries_until_same_window_usage_drop_is_auth
                 GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository.clone(),
                 )
-                .with_encryption_key_for_tests(DEV_FERNET_KEY),
+                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
             ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
@@ -818,7 +813,7 @@ async fn gateway_marks_codex_quota_exhausted_when_wham_usage_returns_payment_req
                 GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository.clone(),
                 )
-                .with_encryption_key_for_tests(DEV_FERNET_KEY),
+                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
             ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
@@ -934,13 +929,11 @@ async fn gateway_auto_removes_codex_key_when_quota_proves_oauth_invalid() {
         "[REFRESH_FAILED] Token 续期失败 (401): refresh_token 无效、已过期或已撤销，请重新登录授权"
             .to_string(),
     );
-    key.encrypted_auth_config = Some(
-        encrypt_python_fernet_plaintext(
-            DEV_FERNET_KEY,
-            r#"{"provider_type":"codex","refresh_token":"invalid-refresh-token","expires_at":4102444800}"#,
-        )
-        .expect("auth config should encrypt"),
-    );
+    key.encrypted_auth_config = Some(seal_catalog_auth_config(
+        "provider-codex",
+        "key-codex-expired",
+        r#"{"provider_type":"codex","refresh_token":"invalid-refresh-token","expires_at":4102444800}"#,
+    ));
 
     let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
         vec![provider],
@@ -961,7 +954,7 @@ async fn gateway_auto_removes_codex_key_when_quota_proves_oauth_invalid() {
                 GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository.clone(),
                 )
-                .with_encryption_key_for_tests(DEV_FERNET_KEY),
+                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
             ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
@@ -1105,7 +1098,7 @@ async fn gateway_refreshes_admin_provider_quota_locally_for_requested_codex_keys
                 GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository.clone(),
                 )
-                .with_encryption_key_for_tests(DEV_FERNET_KEY),
+                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
             ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
@@ -1254,7 +1247,7 @@ async fn gateway_refreshes_admin_provider_quota_for_codex_proxy_with_extended_ti
                     provider_catalog_repository,
                 )
                 .attach_proxy_node_repository_for_tests(proxy_node_repository)
-                .with_encryption_key_for_tests(DEV_FERNET_KEY),
+                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
             ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
@@ -1412,7 +1405,7 @@ async fn gateway_refreshes_admin_provider_quota_locally_for_kiro_with_trusted_ad
                 GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository.clone(),
                 )
-                .with_encryption_key_for_tests(DEV_FERNET_KEY),
+                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
             ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
@@ -1575,8 +1568,9 @@ async fn gateway_auto_removes_kiro_quota_refresh_after_terminal_oauth_refresh_fa
         }),
     );
 
-    let encrypted_auth_config = encrypt_python_fernet_plaintext(
-        DEV_FERNET_KEY,
+    let encrypted_auth_config = seal_catalog_auth_config(
+        "provider-kiro-auto-remove",
+        "key-kiro-expired-refresh-failed",
         &json!({
             "provider_type": "kiro",
             "auth_method": "social",
@@ -1586,10 +1580,12 @@ async fn gateway_auto_removes_kiro_quota_refresh_after_terminal_oauth_refresh_fa
             "expires_at": 1u64
         })
         .to_string(),
-    )
-    .expect("auth config ciphertext should build");
-    let encrypted_api_key = encrypt_python_fernet_plaintext(DEV_FERNET_KEY, "__placeholder__")
-        .expect("api key ciphertext should build");
+    );
+    let encrypted_api_key = seal_catalog_api_key(
+        "provider-kiro-auto-remove",
+        "key-kiro-expired-refresh-failed",
+        "__placeholder__",
+    );
     let mut key = StoredProviderCatalogKey::new(
         "key-kiro-expired-refresh-failed".to_string(),
         "provider-kiro-auto-remove".to_string(),
@@ -1652,7 +1648,7 @@ async fn gateway_auto_removes_kiro_quota_refresh_after_terminal_oauth_refresh_fa
                 GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository.clone(),
                 )
-                .with_encryption_key_for_tests(DEV_FERNET_KEY),
+                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
             )
             .with_oauth_refresh_coordinator_for_tests(oauth_refresh),
     );
@@ -1766,7 +1762,7 @@ async fn gateway_refresh_kiro_quota_reconciles_missing_fixed_endpoint_before_ref
                 GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository.clone(),
                 )
-                .with_encryption_key_for_tests(DEV_FERNET_KEY),
+                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
             ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
@@ -1841,7 +1837,7 @@ async fn gateway_refresh_quota_reconciles_unsupported_fixed_provider_endpoints_b
                 GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository.clone(),
                 )
-                .with_encryption_key_for_tests(DEV_FERNET_KEY),
+                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
             ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
@@ -1937,7 +1933,7 @@ async fn gateway_reports_codex_quota_runtime_failures_locally_without_falling_ba
                 GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository.clone(),
                 )
-                .with_encryption_key_for_tests(DEV_FERNET_KEY),
+                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
             ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
@@ -2117,15 +2113,15 @@ async fn gateway_refreshes_admin_provider_quota_locally_for_antigravity_with_tru
         }),
     );
 
-    let encrypted_auth_config = encrypt_python_fernet_plaintext(
-        DEV_FERNET_KEY,
+    let encrypted_auth_config = seal_catalog_auth_config(
+        "provider-antigravity",
+        "key-antigravity-a",
         r#"{
             "project_id":"project-ant-123",
             "client_version":"1.18.4",
             "session_id":"session-ant-1"
         }"#,
-    )
-    .expect("auth config ciphertext should build");
+    );
     let key = StoredProviderCatalogKey::new(
         "key-antigravity-a".to_string(),
         "provider-antigravity".to_string(),
@@ -2137,8 +2133,11 @@ async fn gateway_refreshes_admin_provider_quota_locally_for_antigravity_with_tru
     .expect("key should build")
     .with_transport_fields(
         Some(json!(["gemini:generate_content"])),
-        encrypt_python_fernet_plaintext(DEV_FERNET_KEY, "ya29.ant-token")
-            .expect("api key ciphertext should build"),
+        seal_catalog_api_key(
+            "provider-antigravity",
+            "key-antigravity-a",
+            "ya29.ant-token",
+        ),
         Some(encrypted_auth_config),
         None,
         None,
@@ -2184,7 +2183,7 @@ async fn gateway_refreshes_admin_provider_quota_locally_for_antigravity_with_tru
                     provider_catalog_repository.clone(),
                 )
                 .with_global_model_repository_for_tests(global_model_repository.clone())
-                .with_encryption_key_for_tests(DEV_FERNET_KEY),
+                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
             ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;

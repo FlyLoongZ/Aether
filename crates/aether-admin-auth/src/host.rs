@@ -1,11 +1,12 @@
 //! The capabilities this family needs from the process it runs in.
 //!
-//! The only implementor is the gateway's `AppState`, inside the binary. The rule:
-//! anything reachable through `AdminHostCore::data` or `runtime` does not belong here.
-//! What remains are things the host must answer itself: wallet mutations with
-//! `cfg(test)` behaviour, invisible across a crate boundary; the LDAP bind-password
-//! migration, which compare-and-swaps a row and so needs a store as well as a key ring;
-//! the LDAP probe's test stub; and the security blacklist/whitelist mutations, whose
+//! The only implementor is the gateway's `AppState`, inside the binary. The rule: anything
+//! reachable through [`AdminHostCore`](aether_admin_api::AdminHostCore) — whose data-layer
+//! forwards are the plain reads and writes this family used to spell `state.data()` — or
+//! `runtime` does not belong here. What remains are things the host must answer itself:
+//! wallet mutations with `cfg(test)` behaviour, invisible across a crate boundary; the LDAP
+//! bind-password migration, which compare-and-swaps a row and so needs a store as well as a
+//! key ring; the LDAP probe's test stub; and the security blacklist/whitelist mutations, whose
 //! `RuntimeState` keys (`ip:blacklist:*`, `ip:whitelist`) the app's front-door
 //! middleware also reads, so writer and reader stay together. [`UsersHost`] is the
 //! supertrait because this family is the standalone half of the user API-key surface.

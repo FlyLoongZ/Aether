@@ -150,9 +150,8 @@ pub async fn build_provider_strategy_update_billing_response<H: ProviderHost + ?
     // Month-to-date spend is only meaningful next to the instant the month started,
     // so a reset re-derives it. Without a usage reader the stored figure stands.
     let synced_monthly_used_usd = match quota_last_reset_at {
-        Some(quota_last_reset_at) if state.data().has_usage_reader() => Some(
+        Some(quota_last_reset_at) if state.has_usage_reader() => Some(
             state
-                .data()
                 .summarize_provider_usage_since(
                     &provider_id,
                     u64::try_from(quota_last_reset_at.timestamp()).unwrap_or(0),
@@ -221,7 +220,6 @@ pub async fn build_provider_strategy_stats_response<H: ProviderHost + ?Sized>(
     };
 
     let summary = state
-        .data()
         .summarize_provider_usage_since(&provider_id, since_unix_secs)
         .await
         .map_err(data_layer_error)?;

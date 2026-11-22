@@ -5,12 +5,12 @@
 //! `ProviderHost` impl, and the two external-cache entry points are called by the config
 //! importer and the system family's host. They are `pub` because the app keeps an
 //! `impl AppState` shim of one-line forwards that still names them.
-//! Three builders only read the data layer and take `GatewayDataState`; three need a
-//! host capability (opening provider envelopes, or a write that drops the routing
-//! caches) and take `&AdminAppState<'_, H>`. `Err(String)` is the user-facing `400`
-//! detail, never a transport classification.
+//! Three builders only need data-layer reads and take `&H` where `H: AdminHostCore`;
+//! three need a host capability (opening provider envelopes, or a write that drops the
+//! routing caches) and take `&AdminAppState<'_, H>`. `Err(String)` is the user-facing
+//! `400` detail, never a transport classification.
 
-use aether_admin_api::AdminAppState;
+use aether_admin_api::{AdminAppState, AdminHostCore};
 use aether_admin_observability::host::data_layer_error;
 use aether_admin_provider::shared::payloads::{
     AdminImportProviderModelsRequest, AdminProviderModelCreateRequest,
@@ -24,7 +24,6 @@ use aether_contracts::handler_values::{normalize_json_array, normalize_json_obje
 use aether_data_contracts::repository::global_models::{
     AdminProviderModelListQuery, StoredAdminProviderModel, UpsertAdminProviderModelRecord,
 };
-use aether_gateway_data::GatewayDataState;
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
@@ -102,8 +101,8 @@ fn normalize_provider_model_mapping_string_array_field(
 /// an error, so a caller that handed over whitespace gets the create's own validation message
 /// instead of "already exists". The error stays the data layer's; the builders below flatten
 /// it to [`admin_model_repository_error`].
-pub async fn admin_provider_model_name_exists(
-    data: &GatewayDataState,
+pub async fn admin_provider_model_name_exists<H: AdminHostCore + ?Sized>(
+    host: &H,
     provider_id: &str,
     provider_model_name: &str,
     exclude_model_id: Option<&str>,
@@ -112,8 +111,8 @@ pub async fn admin_provider_model_name_exists(
     if target.is_empty() {
         return Ok(false);
     }
-    let models = data
-        .list_admin_provider_models(&AdminProviderModelListQuery {
+    let models = host
+        .data_list_admin_provider_models(&AdminProviderModelListQuery {
             provider_id: provider_id.to_string(),
             is_active: None,
             offset: 0,
@@ -129,11 +128,11 @@ pub async fn admin_provider_model_name_exists(
 
 /// The row, or a `404`-shaped detail naming the missing id, hidden behind the
 /// repository-error sentence.
-async fn resolve_admin_global_model_by_id_or_err(
-    data: &GatewayDataState,
+async fn resolve_admin_global_model_by_id_or_err<H: AdminHostCore + ?Sized>(
+    host: &H,
     global_model_id: &str,
 ) -> Result<aether_data_contracts::repository::global_models::StoredAdminGlobalModel, String> {
-    data.get_admin_global_model_by_id(global_model_id)
+    host.get_admin_global_model_by_id(global_model_id)
         .await
         .map_err(|_| admin_model_repository_error("resolve_global_model_by_id"))?
         .ok_or_else(|| format!("GlobalModel {global_model_id} 不存在"))
@@ -150,7 +149,7 @@ pub async fn build_admin_provider_available_source_models_payload<H>(
 where
     H: ModelHost,
 {
-    if !state.data().has_global_model_reader() || !state.data().has_provider_catalog_reader() {
+    if !state.has_global_model_reader() || !state.has_provider_catalog_reader() {
         return None;
     }
     let provider = state
@@ -160,7 +159,6 @@ where
         .into_iter()
         .next()?;
     let models = state
-        .data()
         .list_admin_provider_available_source_models(&provider.id)
         .await
         .ok()?;
@@ -171,8 +169,8 @@ where
 ///
 /// Uniqueness is checked against the provider's other models, and the global model
 /// must exist — both because the console lets an operator type the id.
-pub async fn build_admin_provider_model_create_record(
-    data: &GatewayDataState,
+pub async fn build_admin_provider_model_create_record<H: AdminHostCore + ?Sized>(
+    host: &H,
     provider_id: &str,
     payload: AdminProviderModelCreateRequest,
 ) -> Result<UpsertAdminProviderModelRecord, String> {
@@ -180,7 +178,7 @@ pub async fn build_admin_provider_model_create_record(
         &payload.provider_model_name,
         "provider_model_name",
     )?;
-    if admin_provider_model_name_exists(data, provider_id, &provider_model_name, None)
+    if admin_provider_model_name_exists(host, provider_id, &provider_model_name, None)
         .await
         .map_err(|_| admin_model_repository_error("check_provider_model_name"))?
     {
@@ -190,7 +188,7 @@ pub async fn build_admin_provider_model_create_record(
         &payload.global_model_id,
         "global_model_id",
     )?;
-    resolve_admin_global_model_by_id_or_err(data, &global_model_id).await?;
+    resolve_admin_global_model_by_id_or_err(host, &global_model_id).await?;
     let price_per_request = admin_provider_models_write_pure::normalize_optional_price(
         payload.price_per_request,
         "price_per_request",
@@ -223,8 +221,8 @@ pub async fn build_admin_provider_model_create_record(
 ///
 /// The uniqueness and global-model checks run only for the fields the body moved, and
 /// `is_available` is a separate knob from `is_active`, so it is read off the row.
-pub async fn build_admin_provider_model_update_record(
-    data: &GatewayDataState,
+pub async fn build_admin_provider_model_update_record<H: AdminHostCore + ?Sized>(
+    host: &H,
     existing: &StoredAdminProviderModel,
     patch: AdminProviderModelUpdatePatch,
 ) -> Result<UpsertAdminProviderModelRecord, String> {
@@ -241,7 +239,7 @@ pub async fn build_admin_provider_model_update_record(
             name,
             "provider_model_name",
         )?;
-        if admin_provider_model_name_exists(data, &existing.provider_id, &name, Some(&existing.id))
+        if admin_provider_model_name_exists(host, &existing.provider_id, &name, Some(&existing.id))
             .await
             .map_err(|_| admin_model_repository_error("check_provider_model_name"))?
         {
@@ -264,7 +262,7 @@ pub async fn build_admin_provider_model_update_record(
             global_model_id,
             "global_model_id",
         )?;
-        resolve_admin_global_model_by_id_or_err(data, &global_model_id).await?;
+        resolve_admin_global_model_by_id_or_err(host, &global_model_id).await?;
         global_model_id
     } else {
         existing.global_model_id.clone()
@@ -350,8 +348,7 @@ where
     let tiered_pricing = normalize_json_object(payload.tiered_pricing, "tiered_pricing")?;
 
     let existing_models = state
-        .data()
-        .list_admin_provider_models(&AdminProviderModelListQuery {
+        .data_list_admin_provider_models(&AdminProviderModelListQuery {
             provider_id: provider_id.to_string(),
             is_active: None,
             offset: 0,
@@ -394,7 +391,6 @@ where
 
         let mut created_global_model = false;
         let global_model = if let Some(existing) = state
-            .data()
             .get_admin_global_model_by_name(&trimmed)
             .await
             .map_err(|_| admin_model_repository_error("lookup_global_model_for_import"))?
@@ -471,8 +467,7 @@ where
     H: ModelHost,
 {
     let existing_models = state
-        .data()
-        .list_admin_provider_models(&AdminProviderModelListQuery {
+        .data_list_admin_provider_models(&AdminProviderModelListQuery {
             provider_id: provider_id.to_string(),
             is_active: None,
             offset: 0,
@@ -493,7 +488,7 @@ where
             continue;
         }
         let global_model =
-            match resolve_admin_global_model_by_id_or_err(state.data(), &global_model_id).await {
+            match resolve_admin_global_model_by_id_or_err(state.app(), &global_model_id).await {
                 Ok(model) => model,
                 Err(detail) => {
                     errors.push(json!({

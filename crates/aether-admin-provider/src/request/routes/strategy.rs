@@ -63,9 +63,7 @@ pub async fn maybe_build_local_admin_provider_strategy_response<H: ProviderHost 
     if decision.route_kind.as_deref() == Some("update_provider_billing")
         && request_context.method() == http::Method::PUT
     {
-        if !state.data().has_provider_catalog_reader()
-            || !state.data().has_provider_catalog_writer()
-        {
+        if !state.has_provider_catalog_reader() || !state.has_provider_catalog_writer() {
             return Ok(Some(admin_provider_strategy_data_unavailable_response(
                 ADMIN_PROVIDER_STRATEGY_DATA_UNAVAILABLE_DETAIL,
             )));
@@ -108,7 +106,7 @@ pub async fn maybe_build_local_admin_provider_strategy_response<H: ProviderHost 
     if decision.route_kind.as_deref() == Some("get_provider_stats")
         && request_context.method() == http::Method::GET
     {
-        if !state.data().has_provider_catalog_reader() || !state.data().has_usage_reader() {
+        if !state.has_provider_catalog_reader() || !state.has_usage_reader() {
             return Ok(Some(admin_provider_strategy_data_unavailable_response(
                 ADMIN_PROVIDER_STRATEGY_STATS_DATA_UNAVAILABLE_DETAIL,
             )));
@@ -135,9 +133,7 @@ pub async fn maybe_build_local_admin_provider_strategy_response<H: ProviderHost 
     if decision.route_kind.as_deref() == Some("reset_provider_quota")
         && request_context.method() == http::Method::DELETE
     {
-        if !state.data().has_provider_catalog_reader()
-            || !state.data().has_provider_catalog_writer()
-        {
+        if !state.has_provider_catalog_reader() || !state.has_provider_catalog_writer() {
             return Ok(Some(admin_provider_strategy_data_unavailable_response(
                 ADMIN_PROVIDER_STRATEGY_DATA_UNAVAILABLE_DETAIL,
             )));

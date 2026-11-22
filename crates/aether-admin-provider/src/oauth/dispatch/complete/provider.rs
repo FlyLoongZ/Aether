@@ -35,7 +35,7 @@ pub(super) async fn handle_admin_provider_oauth_complete_provider<H: ProviderOAu
         Ok(payload) => payload,
         Err(response) => return Ok(response.into()),
     };
-    if !state.data().has_provider_catalog_reader() {
+    if !state.has_provider_catalog_reader() {
         return Ok(build_admin_provider_oauth_backend_unavailable_response());
     }
     let callback = match parse_admin_provider_oauth_complete_callback(&payload.callback_url) {

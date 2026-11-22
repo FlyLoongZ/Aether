@@ -408,13 +408,12 @@ pub async fn cleanup_quota_exhausted_provider_catalog_keys<H: ProviderHost + ?Si
         .map(|key| key.id.clone())
         .collect::<BTreeSet<_>>();
 
-    if state.data().has_pool_score_reader() {
+    if state.has_pool_score_reader() {
         let scope = crate::pure::provider_key_pool_score_scope();
         let page_size = 10_000usize;
         let mut offset = 0usize;
         loop {
             let scores = state
-                .data()
                 .list_pool_member_scores(&ListPoolMemberScoresQuery {
                     pool_kind: POOL_KIND_PROVIDER_KEY_POOL.to_string(),
                     pool_id: provider.id.clone(),

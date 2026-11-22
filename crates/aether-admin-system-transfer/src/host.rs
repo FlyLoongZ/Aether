@@ -1,9 +1,10 @@
 //! What the system-transfer document may ask of the process it runs in.
 //!
-//! The rule: anything reachable through `AdminHostCore::data`, `SystemConfigSource`,
-//! `SecretOpener`, `SecretKeyRing`, `ProviderHost`, `SystemHost`, `UsersHost`, `ModelHost` or
-//! `AuthHost` does not go on this trait. A write that was a data write plus
-//! `UsersHost::invalidate_auth_context_cache` stays one crate-local function.
+//! The rule: anything reachable through [`AdminHostCore`](aether_admin_api::AdminHostCore) —
+//! which names the data-layer operations this family used to spell `state.data()` —
+//! `SystemConfigSource`, `SecretOpener`, `SecretKeyRing`, `ProviderHost`, `SystemHost`,
+//! `UsersHost`, `ModelHost` or `AuthHost` does not go on this trait. A write that was a data
+//! write plus `UsersHost::invalidate_auth_context_cache` stays one crate-local function.
 //!
 //! Ten methods are left: the in-process stores the app's test builds seed and their
 //! `cfg(test)`-empty production twins, the auth-user overlay, `upsert_oauth_provider_config` with

@@ -341,10 +341,7 @@ fn stripe_secret_cas_input(
 #[tokio::test]
 async fn stripe_secret_cas_is_exact_and_never_overwrites_a_newer_value_in_memory() {
     let legacy = "gAAAAABlegacy";
-    let replacement = concat!(
-        "aether-payment-order-stripe-client-secret-v2:",
-        "aether-runtime-secret-v1:gAAAAABreplacement"
-    );
+    let replacement = "aether-secret:v1:gAAAAABreplacement";
     let mut order = sample_payment_order("stripe-cas-order", Some("user-1"), "pending");
     order.gateway_order_id = Some("pi-cas".to_string());
     order.expires_at = Some(ts(4_102_444_800));
@@ -435,7 +432,7 @@ async fn concurrent_stripe_secret_migrations_have_exactly_one_winner_in_memory()
             observed.clone(),
             legacy,
             &format!(
-                "aether-payment-order-stripe-client-secret-v2:aether-runtime-secret-v1:gAAAAAB{suffix}"
+                "aether-secret:v1:gAAAAAB{suffix}"
             ),
         );
         tasks.push(tokio::spawn(async move {

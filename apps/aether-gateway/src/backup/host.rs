@@ -1,9 +1,12 @@
 //! `impl BackupHost for AppState`, and the one backup entry point that is the
 //! app's rather than the crate's.
 //!
-//! [`BackupHost`] has no methods. Every call the backup crate makes is answered
-//! by `SystemHost`, `AdminHostCore`, `SystemConfigSource` / `SecretKeyRing` or
-//! `BackgroundTaskJournal`, so the impl below is deliberately empty.
+//! [`BackupHost`] has no methods. Every call the backup crate makes is answered by
+//! `SystemHost` (and its `AdminHostCore` supertrait), `AdminDataAccess` for the two
+//! `state.data()` reads, `SystemConfigSource` / `SecretKeyRing` or
+//! `BackgroundTaskJournal`, so the impl below is deliberately empty; and
+//! `impl AdminDataAccess for AppState` — the lane those two reads need — is the app's,
+//! in `crate::admin_api`.
 //!
 //! [`apply_restored_backup`] stays here because it composes
 //! `restore_admin_system_{config,users,data}_backup`, three methods still

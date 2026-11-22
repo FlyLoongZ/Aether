@@ -20,7 +20,7 @@ pub(crate) async fn build_admin_delete_user_api_key_response<H: UsersHost + ?Siz
     state: &AdminAppState<'_, H>,
     request_context: &AdminRequestContext<'_>,
 ) -> Result<Response<Body>, ContractError> {
-    if !state.data().has_auth_api_key_writer() {
+    if !state.has_auth_api_key_writer() {
         return Ok(build_admin_users_read_only_response(
             "当前为只读模式，无法删除用户 API Key",
         ));
@@ -33,7 +33,6 @@ pub(crate) async fn build_admin_delete_user_api_key_response<H: UsersHost + ?Siz
     };
 
     let deleted = state
-        .data()
         .delete_user_api_key(&user_id, &api_key_id)
         .await
         .map_err(data_layer_error)?;

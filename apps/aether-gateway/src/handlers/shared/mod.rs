@@ -52,7 +52,7 @@ pub(crate) use aether_system_config::open_provider_ops_credential;
 pub(crate) use aether_system_config::seal_runtime_secret_payload;
 pub(crate) use aether_system_config::stored_secret_uses_known_envelope_family;
 // Only the app's integration tests reach the seal/open helpers through this
-// facade; production code calls `aether-system-config` (or the host traits)直接。
+// facade; production code calls `aether-system-config` (or the host traits) directly.
 #[cfg(test)]
 pub(crate) use aether_system_config::{
     open_provider_catalog_credential, runtime_secret_payload_is_sealed,
@@ -313,26 +313,14 @@ pub(crate) use crate::secrets_gateway::{
 // `&AppState`, where the crate takes a narrow port. The email-template ones also keep
 // `GatewayError`, because the admin templates endpoint forwards the reader's `Result`
 // as its own tail expression. `build_admin_provider_key_response` needs the
-// model-fetch error sanitizer, `attach_admin_audit_response` the audit writer, and
-// `encrypt_catalog_secret_with_fallbacks` is a three-line forward onto the envelope
-// stack, kept test-only.
+// model-fetch error sanitizer, and `attach_admin_audit_response` needs the audit
+// writer.
 
 pub(crate) fn parse_catalog_auth_config_json(
     state: &AppState,
     key: &StoredProviderCatalogKey,
 ) -> Option<serde_json::Map<String, serde_json::Value>> {
     aether_gateway_handler_support::catalog::parse_catalog_auth_config_json(state, key)
-}
-
-#[cfg(test)]
-pub(crate) fn encrypt_catalog_secret_with_fallbacks(
-    state: &AppState,
-    plaintext: &str,
-) -> Option<String> {
-    aether_system_config::encrypt_catalog_secret_with_configured_key_fallbacks(
-        state.encryption_key(),
-        plaintext,
-    )
 }
 
 #[cfg(test)]
@@ -351,7 +339,7 @@ mod host_adapter_tests {
     async fn failed_compare_and_set_invalidates_cached_system_config_value() {
         let data = Arc::new(
             GatewayDataState::disabled()
-                .with_encryption_key_for_tests(crate::tests::DEV_FERNET_KEY)
+                .with_encryption_key_for_tests(crate::tests::DEV_ENCRYPTION_KEY)
                 .with_system_config_values_for_tests([(
                     TEST_KEY.to_string(),
                     json!("value-cached-on-this-node"),

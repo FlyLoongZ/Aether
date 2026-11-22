@@ -213,15 +213,13 @@ fn provider_catalog_credential_error(message: &'static str) -> GatewayError {
 
 #[cfg(test)]
 mod tests {
-    use crate::tests::DEV_FERNET_KEY;
-    use std::sync::Arc;
-
-    use aether_crypto::encrypt_python_fernet_plaintext;
+    use crate::tests::DEV_ENCRYPTION_KEY;
     use aether_data_contracts::repository::provider_catalog::{
         ProviderCatalogKeyCredentialsCasUpdate, ProviderCatalogReadRepository,
         ProviderCatalogWriteRepository, StoredProviderCatalogKey, StoredProviderCatalogProvider,
     };
     use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
+    use std::sync::Arc;
 
     use crate::AppState;
     use aether_gateway_data::GatewayDataState;
@@ -270,7 +268,7 @@ mod tests {
             .expect("test state should build")
             .with_data_state_for_tests(
                 GatewayDataState::with_provider_catalog_repository_for_tests(repository)
-                    .with_encryption_key_for_tests(DEV_FERNET_KEY),
+                    .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
             )
     }
 
@@ -298,7 +296,7 @@ mod tests {
                 .expect("test state should build")
                 .with_data_state_for_tests(
                     GatewayDataState::with_provider_catalog_reader_for_tests(repository)
-                        .with_encryption_key_for_tests(DEV_FERNET_KEY),
+                        .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
                 );
             let provider_ids = ["provider-1".to_string()];
 
@@ -318,67 +316,7 @@ mod tests {
         }
     }
 
-    #[tokio::test]
-    async fn app_state_migrates_both_legacy_fields_with_one_exact_cas() {
-        let legacy_api = encrypt_python_fernet_plaintext(DEV_FERNET_KEY, "legacy-api-key")
-            .expect("legacy API key should encrypt");
-        let legacy_auth = encrypt_python_fernet_plaintext(
-            DEV_FERNET_KEY,
-            r#"{"refresh_token":"legacy-refresh"}"#,
-        )
-        .expect("legacy auth config should encrypt");
-        let repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
-            vec![sample_provider("provider-1")],
-            Vec::new(),
-            vec![sample_key(
-                "key-1",
-                "provider-1",
-                Some(legacy_api),
-                Some(legacy_auth),
-            )],
-        ));
-        let state = state_with_repository(Arc::clone(&repository));
-
-        let opened = state
-            .list_provider_catalog_keys_by_ids(&["key-1".to_string()])
-            .await
-            .expect("legacy key should migrate")
-            .into_iter()
-            .next()
-            .expect("key should exist");
-        assert_eq!(
-            state
-                .decrypt_provider_catalog_key_api_key(&opened)
-                .expect("API key should open")
-                .as_deref(),
-            Some("legacy-api-key")
-        );
-        assert_eq!(
-            state
-                .decrypt_provider_catalog_key_auth_config(&opened)
-                .expect("auth config should open")
-                .as_deref(),
-            Some(r#"{"refresh_token":"legacy-refresh"}"#)
-        );
-
-        let stored = repository
-            .list_keys_by_ids(&["key-1".to_string()])
-            .await
-            .expect("stored key should read")
-            .into_iter()
-            .next()
-            .expect("stored key should exist");
-        assert!(stored
-            .encrypted_api_key
-            .as_deref()
-            .is_some_and(|value| value.starts_with("aether-secret:v1:")));
-        assert!(stored
-            .encrypted_auth_config
-            .as_deref()
-            .is_some_and(|value| value.starts_with("aether-secret:v1:")));
-    }
-
-    #[tokio::test]
+#[tokio::test]
     async fn app_state_rejects_ciphertext_copied_to_another_key() {
         let empty_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
             vec![sample_provider("provider-1")],

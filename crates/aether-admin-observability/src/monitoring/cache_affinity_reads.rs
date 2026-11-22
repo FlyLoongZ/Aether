@@ -72,8 +72,7 @@ pub async fn build_admin_monitoring_cache_affinities_response<H: ObservabilityHo
         } else if let Some(user) = state.find_user_auth_by_identifier(keyword_value).await? {
             matched_user_id = Some(user.id.clone());
             let user_api_key_ids = state
-                .data()
-                .list_auth_api_key_export_records_by_user_ids(std::slice::from_ref(&user.id))
+                .data_list_auth_api_key_export_records_by_user_ids(std::slice::from_ref(&user.id))
                 .await
                 .map_err(crate::data_layer_error)?
                 .into_iter()
@@ -288,8 +287,7 @@ pub async fn build_admin_monitoring_cache_affinity_response<H: ObservabilityHost
         )
     } else if let Some(user) = state.find_user_auth_by_identifier(&user_identifier).await? {
         let user_api_key_ids = state
-            .data()
-            .list_auth_api_key_export_records_by_user_ids(std::slice::from_ref(&user.id))
+            .data_list_auth_api_key_export_records_by_user_ids(std::slice::from_ref(&user.id))
             .await
             .map_err(crate::data_layer_error)?
             .into_iter()

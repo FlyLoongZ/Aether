@@ -60,7 +60,7 @@ pub(super) async fn maybe_handle<H: ProviderHost + ?Sized>(
     let Some(request_body) = request_body else {
         return Ok(Some(bad_request_response("请求体不能为空")));
     };
-    if !state.data().has_provider_catalog_reader() {
+    if !state.has_provider_catalog_reader() {
         return Ok(None);
     }
 

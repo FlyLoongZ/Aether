@@ -1,6 +1,7 @@
 //! What a system handler may ask of the process it runs in.
 //!
-//! The rule: anything reachable through `AdminHostCore::data`, `runtime`,
+//! The rule: anything reachable through `AdminHostCore` (whose data-layer forwards are the
+//! plain reads and writes this family used to spell `state.data()`), `runtime`,
 //! [`SystemConfigSource`], [`SecretOpener`] or [`SecretKeyRing`] does not go here.
 //! What remains are caches and secrets: `upsert_*` also maintains the app's
 //! `system_config_cache` and drops four invalidations; the provider-catalog reads and writes
@@ -372,7 +373,7 @@ pub trait SystemHost: AdminHostCore + SystemConfigSource + SecretOpener + Secret
     // 7. Reads the host answers with `cfg(test)` behaviour or a host-local cache
     // ---------------------------------------------------------------------
 
-    /// Not `data().find_user_auth_by_id()`: in test builds the host also answers
+    /// Not a plain `find_user_auth_by_id(..)` forward: in test builds the host also answers
     /// from its in-process auth user store.
     fn find_user_auth_by_id<'a>(
         &'a self,

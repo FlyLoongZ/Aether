@@ -19,8 +19,8 @@ publish = false
 testkit = []
 
 [dependencies]
-# `AdminHostCore`: the `data()`/`runtime()` lanes, named in `host`'s rule and
-# reached as `state.data()`.
+# `AdminDataAccess` and the `AdminHostCore::runtime()` lane, named in `host`'s rule
+# and reached as `state.data()` / `state.runtime()`.
 aether-admin-api.workspace = true
 # `BillingHost`: the wallet reads that a test build answers from memory
 # (`find_wallet`, `find_wallet_refund`, `list_admin_wallet_transactions`,
@@ -44,7 +44,7 @@ aether-public-auth.workspace = true
 aether-contracts.workspace = true
 aether-data-contracts.workspace = true
 aether-gateway-control.workspace = true
-# `AdminHostCore::data()`'s receiver type; the family only calls its inherent
+# `AdminDataAccess::data()`'s receiver type; the family only calls its inherent
 # methods, but the manifest keeps the crate that owns them explicit.
 aether-gateway-data.workspace = true
 # `PaymentDirectHost` and the direct-gateway helpers: alipay/wxpay/stripe

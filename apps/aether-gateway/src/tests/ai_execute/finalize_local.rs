@@ -3,10 +3,9 @@ use super::{
     to_bytes, Arc, Body, HeaderValue, Json, Mutex, Request, Response, Router, StatusCode,
     EXECUTION_PATH_HEADER, LOCAL_EXECUTION_RUNTIME_MISS_REASON_HEADER, TRACE_ID_HEADER,
 };
-use crate::tests::hash_api_key;
 use crate::tests::support::sample_auth_snapshot;
-use crate::tests::DEV_FERNET_KEY;
-use aether_crypto::encrypt_python_fernet_plaintext;
+use crate::tests::DEV_ENCRYPTION_KEY;
+use crate::tests::{hash_api_key, seal_catalog_api_key, seal_catalog_auth_config};
 use aether_data_contracts::repository::auth::StoredAuthApiKeySnapshot;
 use aether_data_contracts::repository::candidate_selection::StoredMinimalCandidateSelectionRow;
 use aether_data_contracts::repository::candidates::{
@@ -128,8 +127,11 @@ async fn gateway_executes_openai_chat_sync_upstream_stream_via_local_finalize_re
         .expect("key should build")
         .with_transport_fields(
             Some(serde_json::json!(["openai:chat"])),
-            encrypt_python_fernet_plaintext(DEV_FERNET_KEY, "sk-upstream-openai")
-                .expect("api key should encrypt"),
+            seal_catalog_api_key(
+                "provider-openai-finalize-local-1",
+                "key-openai-finalize-local-1",
+                "sk-upstream-openai",
+            ),
             None,
             None,
             Some(serde_json::json!({"openai:chat": 1})),
@@ -308,7 +310,7 @@ async fn gateway_executes_openai_chat_sync_upstream_stream_via_local_finalize_re
                     candidate_selection_repository,
                     provider_catalog_repository,
                     Arc::clone(&request_candidate_repository),
-                    DEV_FERNET_KEY,
+                    DEV_ENCRYPTION_KEY,
                 ),
             );
     let gateway = build_router_with_state(gateway_state);
@@ -697,7 +699,7 @@ async fn gateway_executes_openai_chat_cross_format_upstream_stream_via_local_fin
                     provider_catalog_repository,
                     Arc::clone(&request_candidate_repository),
                     Arc::clone(&usage_repository),
-                    DEV_FERNET_KEY,
+                    DEV_ENCRYPTION_KEY,
                 ),
             );
     let gateway = build_router_with_state(gateway_state);
@@ -1073,7 +1075,7 @@ async fn gateway_executes_openai_chat_cross_format_tool_use_upstream_stream_via_
                     provider_catalog_repository,
                     Arc::clone(&request_candidate_repository),
                     Arc::clone(&usage_repository),
-                    DEV_FERNET_KEY,
+                    DEV_ENCRYPTION_KEY,
                 ),
             );
     let gateway = build_router_with_state(gateway_state);
@@ -1300,11 +1302,11 @@ async fn gateway_executes_openai_chat_antigravity_cross_format_sync_via_local_fi
     }
 
     fn sample_provider_catalog_key() -> StoredProviderCatalogKey {
-        let encrypted_auth_config = encrypt_python_fernet_plaintext(
-            DEV_FERNET_KEY,
+        let encrypted_auth_config = seal_catalog_auth_config(
+            "provider-openai-chat-antigravity-finalize-local-1",
+            "key-openai-chat-antigravity-finalize-local-1",
             r#"{"provider_type":"antigravity","project_id":"project-antigravity-chat-local-1","client_version":"1.2.3","session_id":"sess-antigravity-chat-local-123","access_token_import_temporary":true,"headers":{"Authorization":"Bearer imported-antigravity-chat-token"}}"#,
-        )
-        .expect("auth config should encrypt");
+        );
         StoredProviderCatalogKey::new(
             "key-openai-chat-antigravity-finalize-local-1".to_string(),
             "provider-openai-chat-antigravity-finalize-local-1".to_string(),
@@ -1316,8 +1318,11 @@ async fn gateway_executes_openai_chat_antigravity_cross_format_sync_via_local_fi
         .expect("key should build")
         .with_transport_fields(
             Some(serde_json::json!(["gemini:generate_content"])),
-            encrypt_python_fernet_plaintext(DEV_FERNET_KEY, "__placeholder__")
-                .expect("api key should encrypt"),
+            seal_catalog_api_key(
+                "provider-openai-chat-antigravity-finalize-local-1",
+                "key-openai-chat-antigravity-finalize-local-1",
+                "__placeholder__",
+            ),
             Some(encrypted_auth_config),
             None,
             Some(serde_json::json!({"gemini:generate_content": 1})),
@@ -1515,7 +1520,7 @@ async fn gateway_executes_openai_chat_antigravity_cross_format_sync_via_local_fi
                     provider_catalog_repository,
                     Arc::clone(&request_candidate_repository),
                     Arc::clone(&usage_repository),
-                    DEV_FERNET_KEY,
+                    DEV_ENCRYPTION_KEY,
                 )
                 .with_system_default_routing_group_for_tests(),
             );
@@ -1860,7 +1865,7 @@ async fn gateway_executes_openai_chat_cross_format_claude_upstream_sync_via_loca
                     provider_catalog_repository,
                     Arc::clone(&request_candidate_repository),
                     Arc::clone(&usage_repository),
-                    DEV_FERNET_KEY,
+                    DEV_ENCRYPTION_KEY,
                 ),
             );
     let gateway = build_router_with_state(gateway_state);
@@ -2161,7 +2166,7 @@ async fn gateway_executes_openai_chat_cross_format_gemini_upstream_sync_via_loca
                     provider_catalog_repository,
                     Arc::clone(&request_candidate_repository),
                     Arc::clone(&usage_repository),
-                    DEV_FERNET_KEY,
+                    DEV_ENCRYPTION_KEY,
                 ),
             );
     let gateway = build_router_with_state(gateway_state);

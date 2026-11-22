@@ -14,7 +14,7 @@ pub async fn build_admin_provider_pool_status_payload<H: ProviderHost + ?Sized>(
     state: &AdminAppState<'_, H>,
     provider_id: &str,
 ) -> Option<serde_json::Value> {
-    if !state.data().has_provider_catalog_reader() {
+    if !state.has_provider_catalog_reader() {
         return None;
     }
 

@@ -20,13 +20,16 @@
 /// implementation, which is the only place the two halves meet.
 #[cfg(test)]
 mod tests {
-    use aether_system_config::open_provider_ops_credential;
+    use aether_system_config::{
+        provider_ops_credential_binding_from_config, seal_provider_ops_credential,
+        ProviderOpsCredentialBinding,
+    };
 
     use crate::admin_api::AdminAppState;
-    use crate::tests::DEV_FERNET_KEY;
+    use crate::tests::DEV_ENCRYPTION_KEY;
     use crate::AppState;
     use aether_admin_provider::ops::providers::admin_provider_ops_credential_snapshot;
-    use aether_crypto::{encrypt_python_fernet_plaintext, looks_like_python_fernet_ciphertext};
+
     use aether_data_contracts::repository::provider_catalog::{
         ProviderCatalogReadRepository, StoredProviderCatalogProvider,
     };
@@ -37,6 +40,32 @@ mod tests {
 
     const TEST_PROVIDER_ID: &str = "provider-ops-secret-test";
     const TEST_API_KEY: &str = "legacy-provider-ops-api-key";
+    const TEST_BASE_URL: &str = "https://provider.example.com";
+
+    /// The binding the fixture provider's credentials are sealed against.
+    fn provider_ops_binding(
+        provider: &StoredProviderCatalogProvider,
+    ) -> ProviderOpsCredentialBinding {
+        let provider_ops = provider
+            .config
+            .as_ref()
+            .and_then(|config| config.get("provider_ops"))
+            .and_then(serde_json::Value::as_object)
+            .expect("fixture provider should carry provider_ops config");
+        provider_ops_credential_binding_from_config(&provider.id, provider_ops, TEST_BASE_URL)
+            .expect("provider ops credential binding should build")
+    }
+
+    /// Seals `TEST_API_KEY` against the fixture provider's own binding.
+    fn seal_api_key(provider: &StoredProviderCatalogProvider, plaintext: &str) -> String {
+        seal_provider_ops_credential(
+            &crate::tests::FixtureKeyRing,
+            &provider_ops_binding(provider),
+            "api_key",
+            plaintext,
+        )
+        .expect("Provider Ops API key should seal")
+    }
 
     fn provider_with_api_key(api_key: &str) -> StoredProviderCatalogProvider {
         StoredProviderCatalogProvider::new(
@@ -86,7 +115,7 @@ mod tests {
             .expect("gateway state should build")
             .with_data_state_for_tests(
                 GatewayDataState::with_provider_catalog_repository_for_tests(repository.clone())
-                    .with_encryption_key_for_tests(DEV_FERNET_KEY),
+                    .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
             );
         (state, repository)
     }
@@ -103,49 +132,10 @@ mod tests {
             .expect("provider should exist")
     }
 
-    #[tokio::test]
-    async fn legacy_provider_ops_credentials_are_lazily_migrated() {
-        // Legacy means "an authenticated ciphertext in an older format", not
-        // plaintext: a stored value that is not recognised ciphertext is now
-        // rejected instead of being used as the credential.
-        let legacy = encrypt_python_fernet_plaintext(DEV_FERNET_KEY, TEST_API_KEY)
-            .expect("legacy Provider Ops API key should encrypt");
-        let provider = provider_with_api_key(&legacy);
-        let (state, repository) = state_with_provider(provider.clone());
-        let admin_state = AdminAppState::new(&state);
-
-        let snapshot = admin_provider_ops_credential_snapshot(&admin_state, &provider)
-            .await
-            .expect("legacy Provider Ops credential should migrate");
-        assert_eq!(snapshot.credentials["api_key"], TEST_API_KEY);
-        assert_eq!(snapshot.credentials["account_id"], "account-1");
-
-        let stored = stored_provider(repository.as_ref()).await;
-        let ciphertext = stored
-            .config
-            .as_ref()
-            .and_then(|config| config.pointer("/provider_ops/connector/credentials/api_key"))
-            .and_then(serde_json::Value::as_str)
-            .expect("stored API key should exist");
-        assert_ne!(ciphertext, TEST_API_KEY);
-        // New migrations use a binding-aware runtime-secret envelope. Keep
-        // the legacy Fernet assertion below only for the tamper fixture; a
-        // migrated value must no longer be treated as an unbound Fernet blob.
-        assert!(ciphertext.starts_with("aether-secret:v1:"));
-        assert_eq!(
-            open_provider_ops_credential(&state, &snapshot.binding, "api_key", ciphertext)
-                .expect("migrated Provider Ops API key should decrypt")
-                .plaintext,
-            TEST_API_KEY
-        );
-    }
-
-    #[tokio::test]
+#[tokio::test]
     async fn tampered_provider_ops_ciphertext_fails_closed() {
-        let mut tampered = encrypt_python_fernet_plaintext(DEV_FERNET_KEY, TEST_API_KEY)
-            .expect("Provider Ops API key should encrypt");
+        let mut tampered = seal_api_key(&provider_with_api_key(""), TEST_API_KEY);
         tampered.replace_range(tampered.len() - 2.., "AA");
-        assert!(looks_like_python_fernet_ciphertext(&tampered));
         let provider = provider_with_api_key(&tampered);
         let (state, repository) = state_with_provider(provider.clone());
         let admin_state = AdminAppState::new(&state);

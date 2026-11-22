@@ -17,9 +17,11 @@ use sha2::{Digest, Sha256};
 pub(crate) const LARGE_TEST_STACK_BYTES: usize = 16 * 1024 * 1024;
 
 pub(crate) use support::{
-    issue_access_token_for_user, test_admin_access_token, test_admin_alt_access_token,
-    test_admin_session_record, test_admin_user_record, DEV_FERNET_KEY, TEST_ADMIN_ALT_DEVICE_ID,
-    TEST_ADMIN_ALT_SESSION_ID, TEST_ADMIN_DEVICE_ID, TEST_ADMIN_SESSION_ID, TEST_ADMIN_USER_ID,
+    issue_access_token_for_user, seal_auth_api_key, seal_catalog_api_key, seal_catalog_auth_config,
+    seal_payment_gateway_secret, seal_provider_ops_config, test_admin_access_token,
+    test_admin_alt_access_token, test_admin_session_record, test_admin_user_record, FixtureKeyRing,
+    DEV_ENCRYPTION_KEY, TEST_ADMIN_ALT_DEVICE_ID, TEST_ADMIN_ALT_SESSION_ID, TEST_ADMIN_DEVICE_ID,
+    TEST_ADMIN_SESSION_ID, TEST_ADMIN_USER_ID,
 };
 
 /// Wrap an async impl future in a deep-stack thread and a plain #[test].

@@ -24,7 +24,7 @@ pub async fn maybe_build_local_admin_stats_provider_quota_response<
         return Ok(None);
     }
 
-    if !state.data().has_provider_catalog_reader() {
+    if !state.has_provider_catalog_reader() {
         return Ok(Some(admin_stats_provider_quota_usage_empty_response()));
     }
 

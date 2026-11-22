@@ -1,4 +1,3 @@
-use aether_contracts::instant_from_unix_secs_or_now;
 use super::pool_score::build_provider_key_pool_score_upsert;
 use crate::host::ProviderHost;
 use crate::oauth::duplicates::{
@@ -13,6 +12,7 @@ use aether_admin_values::provider::state::{
     decode_jwt_claims, enrich_admin_provider_oauth_auth_config, json_non_empty_string,
     json_u64_value,
 };
+use aether_contracts::instant_from_unix_secs_or_now;
 use aether_contracts::{ContractError, ProxySnapshot};
 use aether_data_contracts::repository::pool_scores::{
     GetPoolMemberScoresByIdsQuery, PoolMemberIdentity,
@@ -51,7 +51,6 @@ fn instant_from_unix_secs(unix_secs: u64) -> Option<chrono::DateTime<chrono::Utc
         .ok()
         .and_then(|secs| chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0))
 }
-
 
 pub fn provider_oauth_token_payload_expires_at_unix_secs(
     token_payload: &serde_json::Value,
@@ -507,7 +506,6 @@ pub async fn seed_provider_oauth_pool_score<H: ProviderHost + ?Sized>(
     let scope = provider_key_pool_score_scope();
     let score_id = provider_key_pool_score_id(&identity, &scope);
     let existing = match state
-        .data()
         .get_pool_member_scores_by_ids(&GetPoolMemberScoresByIdsQuery {
             ids: vec![score_id],
         })
@@ -530,7 +528,7 @@ pub async fn seed_provider_oauth_pool_score<H: ProviderHost + ?Sized>(
         now_unix_secs,
         pool_config.score_rules,
     );
-    if state.data().upsert_pool_member_score(upsert).await.is_err() {
+    if state.upsert_pool_member_score(upsert).await.is_err() {
         tracing::debug!(
             provider_id = %provider_id,
             key_id = %key.id,

@@ -1,17 +1,167 @@
 use std::sync::OnceLock;
 
-use aether_crypto::{derive_python_fernet_key, encrypt_python_fernet_plaintext};
+use aether_crypto::DEVELOPMENT_ENCRYPTION_KEY;
 
-/// Precomputed derive_python_fernet_key() of DEVELOPMENT_ENCRYPTION_KEY.
+/// The key every credential fixture is sealed with and every fixture host is
+/// configured for.
 ///
-/// aether-crypto treats a secret that already decodes to 32 bytes as a direct
-/// key and skips PBKDF2. nextest runs every test in its own process, so a
-/// credential fixture used to pay 100k PBKDF2 iterations on each side
-/// (encrypt + decrypt). The derived key material is byte-identical, so
-/// ciphertext still round-trips with the gateway configured for the
-/// passphrase; only the encoding of the same key changes.
+/// Fixtures on both sides of a round trip use this one value, so a seeded
+/// ciphertext opens with the seed host's configured key.
+pub(crate) const DEV_ENCRYPTION_KEY: &str = DEVELOPMENT_ENCRYPTION_KEY;
 
-pub(crate) const DEV_FERNET_KEY: &str = "qGVbbzTSey8Hi1DRtS6wkb2jL33pRBHXTQW-GO6qne0=";
+/// The key ring credential fixtures seal with when they have no `AppState`.
+///
+/// Sealing needs the same root key the state under test is configured with, and
+/// the same record binding the production reader computes; this fixture is the
+/// only place that key lives.
+pub(crate) struct FixtureKeyRing;
+
+impl aether_system_config::SecretKeyRing for FixtureKeyRing {
+    fn encryption_key(&self) -> Option<&str> {
+        Some(DEV_ENCRYPTION_KEY)
+    }
+
+    fn previous_encryption_key(&self) -> Option<&str> {
+        None
+    }
+}
+
+/// Seals a provider catalog API key the way an administrator's save would.
+pub(crate) fn seal_catalog_api_key(provider_id: &str, key_id: &str, plaintext: &str) -> String {
+    seal_catalog_credential(
+        provider_id,
+        key_id,
+        aether_system_config::ProviderCatalogCredentialField::ApiKey,
+        plaintext,
+    )
+}
+
+/// Seals a provider catalog auth config the way an administrator's save would.
+pub(crate) fn seal_catalog_auth_config(provider_id: &str, key_id: &str, plaintext: &str) -> String {
+    seal_catalog_credential(
+        provider_id,
+        key_id,
+        aether_system_config::ProviderCatalogCredentialField::AuthConfig,
+        plaintext,
+    )
+}
+
+/// Seals a payment-gateway merchant secret the way the admin save path does.
+pub(crate) fn seal_payment_gateway_secret(
+    provider: &str,
+    endpoint_url: &str,
+    merchant_id: &str,
+    plaintext: &str,
+) -> String {
+    let binding =
+        aether_system_config::PaymentGatewaySecretBinding::new(provider, endpoint_url, merchant_id)
+            .expect("payment gateway secret binding should build");
+    aether_system_config::seal_payment_gateway_secret(&FixtureKeyRing, &binding, plaintext)
+        .expect("payment gateway secret should seal")
+}
+
+/// Seals every secret field of a provider-ops connector config.
+///
+/// `config` is a whole provider config object with plaintext credentials; the
+/// secret fields under `provider_ops.connector.credentials` come back as
+/// `aether-secret:v1` envelopes bound to the same provider, architecture, auth
+/// type and destination the admin save path binds them to. `base_url` is the
+/// destination the host resolves when the config carries no `base_url` of its
+/// own, i.e. the provider's endpoint URL.
+pub(crate) fn seal_provider_ops_config(
+    provider_id: &str,
+    base_url: Option<&str>,
+    mut config: serde_json::Value,
+) -> serde_json::Value {
+    let Some(provider_ops) = config
+        .get_mut("provider_ops")
+        .and_then(serde_json::Value::as_object_mut)
+    else {
+        return config;
+    };
+    let destination = provider_ops
+        .get("base_url")
+        .and_then(serde_json::Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .or(base_url)
+        .expect("provider ops fixture should carry or supply a base URL");
+    let binding = aether_system_config::provider_ops_credential_binding_from_config(
+        provider_id,
+        provider_ops,
+        destination,
+    )
+    .expect("provider ops credential binding should build");
+    let Some(credentials) = provider_ops
+        .get_mut("connector")
+        .and_then(serde_json::Value::as_object_mut)
+        .and_then(|connector| connector.get_mut("credentials"))
+        .and_then(serde_json::Value::as_object_mut)
+    else {
+        return config;
+    };
+    let fields: Vec<String> = credentials.keys().cloned().collect();
+    for field in fields {
+        let Some(plaintext) = credentials.get(&field).and_then(serde_json::Value::as_str) else {
+            continue;
+        };
+        if !aether_system_config::provider_ops_credential_field_is_secret(&field) {
+            continue;
+        }
+        let sealed = aether_system_config::seal_provider_ops_credential(
+            &FixtureKeyRing,
+            &binding,
+            &field,
+            plaintext,
+        )
+        .expect("provider ops credential should seal");
+        credentials.insert(field, serde_json::Value::String(sealed));
+    }
+    config
+}
+
+fn seal_catalog_credential(
+    provider_id: &str,
+    key_id: &str,
+    field: aether_system_config::ProviderCatalogCredentialField,
+    plaintext: &str,
+) -> String {
+    aether_system_config::seal_provider_catalog_credential(
+        &FixtureKeyRing,
+        provider_id,
+        key_id,
+        field,
+        plaintext,
+    )
+    .expect("provider catalog credential should seal")
+}
+
+/// The hex SHA-256 of a plaintext API key, as the API-key record stores it.
+pub(crate) fn sha256_hex(value: &str) -> String {
+    use sha2::{Digest, Sha256};
+    let mut hasher = Sha256::new();
+    hasher.update(value.as_bytes());
+    hex::encode(hasher.finalize())
+}
+
+/// Seals a user's own API key against the record fields the reader binds.
+pub(crate) fn seal_auth_api_key(
+    user_id: &str,
+    api_key_id: &str,
+    is_standalone: bool,
+    plaintext: &str,
+) -> String {
+    let key_hash = sha256_hex(plaintext);
+    aether_system_config::seal_auth_api_key_secret(
+        &FixtureKeyRing,
+        user_id,
+        api_key_id,
+        &key_hash,
+        is_standalone,
+        plaintext,
+    )
+    .expect("API-key secret should seal")
+}
 
 /// Fixed administrator identity seeded into every `AppState` under `cfg(test)`.
 ///
@@ -182,26 +332,24 @@ pub(crate) fn credential_fixture_state() -> crate::AppState {
         .expect("credential fixture state should build")
         .with_data_state_for_tests(
             aether_gateway_data::GatewayDataState::disabled()
-                .with_encryption_key_for_tests(DEV_FERNET_KEY),
+                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
         )
 }
 
 #[test]
-fn dev_fernet_key_is_the_derived_development_key() {
+fn credential_fixture_seals_with_the_state_key() {
+    let sealed = seal_catalog_api_key("provider-1", "key-1", "fixture-round-trip");
+    assert!(aether_crypto::SecretKey::matches_envelope(&sealed));
     assert_eq!(
-        derive_python_fernet_key(aether_crypto::DEVELOPMENT_ENCRYPTION_KEY),
-        DEV_FERNET_KEY,
-        "the fixture constant must stay in sync with the production derivation"
-    );
-
-    let ciphertext =
-        encrypt_python_fernet_plaintext(DEV_FERNET_KEY, "fixture-round-trip").expect("encrypt");
-    assert_eq!(
-        aether_crypto::decrypt_python_fernet_ciphertext(
-            aether_crypto::DEVELOPMENT_ENCRYPTION_KEY,
-            &ciphertext,
+        aether_system_config::open_provider_catalog_credential(
+            &FixtureKeyRing,
+            "provider-1",
+            "key-1",
+            aether_system_config::ProviderCatalogCredentialField::ApiKey,
+            &sealed,
         )
-        .expect("passphrase decrypt"),
+        .expect("fixture credential should open")
+        .plaintext,
         "fixture-round-trip"
     );
 }
@@ -429,8 +577,7 @@ pub(crate) fn sample_key(
     api_format: &str,
     secret: &str,
 ) -> StoredProviderCatalogKey {
-    let encrypted_api_key = encrypt_python_fernet_plaintext(DEV_FERNET_KEY, secret)
-        .expect("api key ciphertext should build");
+    let encrypted_api_key = seal_catalog_api_key(provider_id, id, secret);
     StoredProviderCatalogKey::new(
         id.to_string(),
         provider_id.to_string(),
@@ -598,8 +745,11 @@ pub(crate) struct CatalogKeySpec<'a> {
 pub(crate) fn provider_catalog_key(spec: &CatalogKeySpec<'_>) -> StoredProviderCatalogKey {
     let mut priority = serde_json::Map::new();
     priority.insert(spec.api_format.to_string(), serde_json::json!(1));
-    let encrypted_api_key = encrypt_python_fernet_plaintext(DEV_FERNET_KEY, spec.secret)
-        .expect("api key should encrypt");
+    let encrypted_api_key = seal_catalog_api_key(
+        &format!("provider-{}", spec.id_suffix),
+        &format!("key-{}", spec.id_suffix),
+        spec.secret,
+    );
 
     StoredProviderCatalogKey::new(
         format!("key-{}", spec.id_suffix),
@@ -826,8 +976,11 @@ pub(crate) fn local_openai_endpoint(
 }
 
 pub(crate) fn local_openai_key(spec: &LocalOpenAiSpec<'_>) -> StoredProviderCatalogKey {
-    let encrypted_api_key = encrypt_python_fernet_plaintext(DEV_FERNET_KEY, spec.secret)
-        .expect("api key should encrypt");
+    let encrypted_api_key = seal_catalog_api_key(
+        &format!("provider-{}", spec.id_suffix),
+        &format!("key-{}", spec.id_suffix),
+        spec.secret,
+    );
     StoredProviderCatalogKey::new(
         format!("key-{}", spec.id_suffix),
         format!("provider-{}", spec.id_suffix),

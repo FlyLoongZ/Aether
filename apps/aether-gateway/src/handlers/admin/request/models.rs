@@ -30,7 +30,7 @@ impl AppState {
         exclude_model_id: Option<&str>,
     ) -> Result<bool, GatewayError> {
         aether_admin_model::request::models::admin_provider_model_name_exists(
-            aether_admin_api::AdminHostCore::data(self),
+            self,
             provider_id,
             provider_model_name,
             exclude_model_id,
@@ -56,7 +56,7 @@ impl AppState {
         payload: AdminProviderModelCreateRequest,
     ) -> Result<UpsertAdminProviderModelRecord, String> {
         aether_admin_model::request::models::build_admin_provider_model_create_record(
-            aether_admin_api::AdminHostCore::data(self),
+            self,
             provider_id,
             payload,
         )
@@ -69,9 +69,7 @@ impl AppState {
         patch: AdminProviderModelUpdatePatch,
     ) -> Result<UpsertAdminProviderModelRecord, String> {
         aether_admin_model::request::models::build_admin_provider_model_update_record(
-            aether_admin_api::AdminHostCore::data(self),
-            existing,
-            patch,
+            self, existing, patch,
         )
         .await
     }

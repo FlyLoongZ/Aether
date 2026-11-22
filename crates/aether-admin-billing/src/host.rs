@@ -1,8 +1,8 @@
 //! What the billing handler family needs from the process it runs in.
 //!
-//! The rule: anything reachable through [`AdminHostCore::data`] or
-//! [`AdminHostCore::runtime`] does not go on this trait; those calls become
-//! `state.data()`. What remains are operations the host must answer itself: reads
+//! The rule: anything reachable through [`AdminHostCore`] or
+//! [`AdminHostCore::runtime`] does not go on this trait; those calls are the data-layer
+//! forwards. What remains are operations the host must answer itself: reads
 //! and writes it short-circuits to in-memory stores under `cfg(test)`, which does
 //! not cross a crate boundary; transactions that also touch process caches (the
 //! provider catalog re-seals stale credentials, a plan update drops the
@@ -39,7 +39,7 @@ pub use aether_admin_observability::host::data_layer_error;
 
 /// What a billing handler may ask of the process it runs in.
 ///
-/// [`AdminHostCore`] gives `data()` and `runtime()`; [`PaymentDirectHost`] gives
+/// [`AdminHostCore`] gives the data-layer forwards and `runtime()`; [`PaymentDirectHost`] gives
 /// `find_payment_gateway_config`, the stored-order read and the key ring.
 pub trait BillingHost: AdminHostCore + PaymentDirectHost {
     // ---------------------------------------------------------------------
@@ -59,7 +59,7 @@ pub trait BillingHost: AdminHostCore + PaymentDirectHost {
 
     /// One user row. Used to render an operator or wallet owner's display name.
     ///
-    /// Not `data().find_user_auth_by_id`: a test build's users live in
+    /// Not `find_user_auth_by_id(..)`: a test build's users live in
     /// `auth_user_store`, and `crate::tests::TEST_ADMIN_USER_ID` is synthesized.
     fn find_user_auth_by_id<'a>(
         &'a self,
@@ -337,7 +337,7 @@ pub trait BillingHost: AdminHostCore + PaymentDirectHost {
     // ---------------------------------------------------------------------
 
     /// The provider catalog, with every stale credential envelope migrated. Not
-    /// `data().list_provider_catalog_providers(..)`, whose rows come back still sealed: a
+    /// `state.data_list_provider_catalog_providers(..)`, whose rows come back still sealed: a
     /// second decrypt-and-migrate pass would be a second opinion about a stale row.
     fn list_provider_catalog_providers<'a>(
         &'a self,
@@ -359,7 +359,7 @@ pub trait BillingHost: AdminHostCore + PaymentDirectHost {
     ) -> impl Future<Output = Result<Option<UserDailyQuotaAvailabilityRecord>, ContractError>> + Send + 'a;
 
     /// Replace a plan and drop the auth-context cache when it changed. Not
-    /// `data().update_billing_plan(..)`: entitlements are baked into a live session's cached
+    /// a plain data-layer write: entitlements are baked into a live session's cached
     /// auth context, so a missed drop keeps a disabled plan's rights alive.
     fn update_billing_plan<'a>(
         &'a self,
@@ -379,7 +379,7 @@ pub trait BillingHost: AdminHostCore + PaymentDirectHost {
     ///     return Err(GatewayError::Client { status: 503, .. });
     /// }
     /// ```
-    /// Not `data().has_referral_data_backend()`, because this gate's `cfg(test)` is the app's:
+    /// Not `has_referral_data_backend()`, because this gate's `cfg(test)` is the app's:
     /// here the crate is an ordinary dependency, so `test` is false and the gate would fire. The
     /// escape stays in the app's `impl` as `if cfg!(test) { return true; }`.
     fn has_referral_risk_data_backend(&self) -> bool;

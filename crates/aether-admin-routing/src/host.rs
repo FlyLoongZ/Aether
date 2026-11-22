@@ -1,8 +1,8 @@
 //! The capabilities this family needs from the process it runs in.
 //!
 //! The only implementor is the gateway's `AppState`, inside the binary. The rule: anything
-//! reachable through `AdminHostCore::data` or `runtime` does not go here, so the `has_*` flags,
-//! the lists, the finds and the plain creates are `state.data().<x>()`. The five writes add an
+//! reachable through `AdminHostCore` or `runtime` does not go here, so the `has_*` flags,
+//! the lists, the finds and the plain creates are the trait's named forwards. The five writes add an
 //! explicit [`RoutingHost::invalidate_provider_routing_caches`], the same split
 //! `aether-admin-users` made for `invalidate_auth_context_cache`.
 //! One method stays whole: [`RoutingHost::update_routing_group`] also classifies a data-layer
@@ -18,11 +18,11 @@ use aether_data_contracts::repository::routing_profiles::{
     StoredRoutingGroup, UpdateRoutingGroupRecord,
 };
 
-/// What `routing` cannot get from `AdminHostCore::data()` or
+/// What `routing` cannot get from `AdminHostCore` or
 /// `AdminHostCore::runtime()`.
 pub trait RoutingHost: AdminHostCore {
     /// Write one routing-group patch, drop the routing caches, and classify a version
-    /// conflict as the app always did. Not `data().update_routing_group()`: that would
+    /// conflict as the app always did. Not a plain `update_routing_group(..)` forward: that would
     /// flatten `InvalidInput("routing_group_version_conflict")` to a `500` and skip the
     /// invalidation. The `PATCH` route and `publish` both go through it.
     fn update_routing_group<'a>(
@@ -32,7 +32,7 @@ pub trait RoutingHost: AdminHostCore {
     ) -> impl Future<Output = Result<Option<StoredRoutingGroup>, ContractError>> + Send + 'a;
 
     /// Drop every process-local cache a routing-group or binding write makes stale.
-    /// Not `data()`: `GatewayDataState` owns three of the ten this clears; the other
+    /// Not a data-layer forward: `GatewayDataState` owns three of the ten this clears; the other
     /// seven (routing-group selection, candidate pages, transport snapshots,
     /// response-header rules, request-cost bound, scheduler affinity) live on `AppState`.
     fn invalidate_provider_routing_caches(&self);

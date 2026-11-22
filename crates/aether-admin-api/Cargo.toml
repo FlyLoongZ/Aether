@@ -8,6 +8,7 @@ description = "Admin handler surface: the host-state handle, the admin request c
 publish = false
 
 [dependencies]
+serde_json.workspace = true
 aether-contracts.workspace = true
 aether-data-contracts.workspace = true
 aether-gateway-control.workspace = true
@@ -19,4 +20,3 @@ serde.workspace = true
 
 [dev-dependencies]
 # 测试用 `json!` 构造响应体。
-serde_json.workspace = true

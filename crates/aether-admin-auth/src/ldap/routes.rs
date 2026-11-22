@@ -37,8 +37,7 @@ pub(super) async fn maybe_build_local_admin_ldap_response<H: AuthHost + ?Sized>(
                 && is_admin_ldap_config_root(request_context.path()) =>
         {
             let config = state
-                .data()
-                .get_ldap_module_config()
+                .data_get_ldap_module_config()
                 .await
                 .map_err(data_layer_error)?;
             return Ok(Some(attach_admin_audit_response(
@@ -53,7 +52,7 @@ pub(super) async fn maybe_build_local_admin_ldap_response<H: AuthHost + ?Sized>(
             if request_context.method() == http::Method::PUT
                 && is_admin_ldap_config_root(request_context.path()) =>
         {
-            if !state.data().has_auth_module_writer() {
+            if !state.has_auth_module_writer() {
                 return Ok(Some(admin_ldap_unavailable_response()));
             }
             let Some(request_body) = request_body else {
@@ -69,7 +68,6 @@ pub(super) async fn maybe_build_local_admin_ldap_response<H: AuthHost + ?Sized>(
                 Err(detail) => return Ok(Some(admin_ldap_bad_request_response(detail))),
             };
             let saved = state
-                .data()
                 .compare_and_swap_ldap_module_config(
                     update.expected.as_ref(),
                     &update.replacement,

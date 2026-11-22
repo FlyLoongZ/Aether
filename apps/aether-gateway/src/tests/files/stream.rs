@@ -11,7 +11,7 @@ use super::{
     RequestCandidateReadRepository, RequestCandidateStatus, Response, Router, StatusCode,
     TRACE_ID_HEADER,
 };
-use crate::tests::DEV_FERNET_KEY;
+use crate::tests::DEV_ENCRYPTION_KEY;
 
 #[test]
 fn gateway_executes_gemini_files_download_via_local_decision_gate_with_local_planning_only() {
@@ -225,7 +225,7 @@ async fn gateway_executes_gemini_files_download_via_local_decision_gate_with_loc
                 provider_catalog_repository,
                 Arc::clone(&request_candidate_repository),
                 gemini_file_mapping_repository,
-                DEV_FERNET_KEY,
+                DEV_ENCRYPTION_KEY,
             )
             .attach_proxy_node_repository_for_tests(sample_files_proxy_node_repository([
                 "proxy-node-gemini-files-download-local",

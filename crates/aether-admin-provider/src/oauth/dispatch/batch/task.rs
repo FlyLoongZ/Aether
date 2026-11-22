@@ -286,7 +286,7 @@ async fn handle_admin_provider_oauth_start_import_task<H: ProviderOAuthHost>(
     request_body: Option<&Bytes>,
     agent_identity_only: bool,
 ) -> Result<Response, ContractError> {
-    if !state.data().has_provider_catalog_reader() {
+    if !state.has_provider_catalog_reader() {
         return Ok(build_admin_provider_oauth_backend_unavailable_response());
     }
     let provider_id = if agent_identity_only {
@@ -430,7 +430,7 @@ async fn handle_admin_provider_oauth_start_import_task<H: ProviderOAuthHost>(
         ));
     }
 
-    if state.data().has_background_task_writer() {
+    if state.has_background_task_writer() {
         let max_attempts = task_definition(TASK_KEY_PROVIDER_OAUTH_BATCH_IMPORT)
             .map(|item| item.retry_policy.max_attempts)
             .unwrap_or(1);

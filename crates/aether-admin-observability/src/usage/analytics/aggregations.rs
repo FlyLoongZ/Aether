@@ -14,10 +14,9 @@ pub async fn admin_usage_aggregation_by_user_json<H: ObservabilityHost + ?Sized>
         .iter()
         .map(|row| row.group_key.clone())
         .collect::<Vec<_>>();
-    let usernames = if state.data().has_user_reader() && !user_ids.is_empty() {
+    let usernames = if state.has_user_reader() && !user_ids.is_empty() {
         state
-            .data()
-            .list_users_by_ids(&user_ids)
+            .data_list_users_by_ids(&user_ids)
             .await
             .map_err(crate::data_layer_error)?
             .into_iter()

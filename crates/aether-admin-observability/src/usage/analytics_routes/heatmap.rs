@@ -17,7 +17,7 @@ use std::collections::BTreeMap;
 pub async fn build_admin_usage_heatmap_response<H: ObservabilityHost + ?Sized>(
     state: &AdminAppState<'_, H>,
 ) -> Result<Response<Body>, ContractError> {
-    if !state.data().has_usage_reader() {
+    if !state.has_usage_reader() {
         return Ok(admin_usage_data_unavailable_response(
             ADMIN_USAGE_DATA_UNAVAILABLE_DETAIL,
         ));
@@ -96,7 +96,6 @@ async fn build_admin_heatmap_summaries<H: ObservabilityHost + ?Sized>(
         admin_mode: true,
     };
     let mut summaries = state
-        .data()
         .summarize_usage_daily_heatmap(&query)
         .await
         .map_err(crate::data_layer_error)?;

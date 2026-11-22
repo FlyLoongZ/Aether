@@ -39,7 +39,7 @@ pub(super) async fn maybe_build_local_admin_gemini_files_upload_response<
             if request_context.method() == http::Method::POST
                 && is_admin_gemini_files_upload_root(request_context.path()) =>
         {
-            if !state.data().has_gemini_file_mapping_writer() {
+            if !state.has_gemini_file_mapping_writer() {
                 return Ok(Some(admin_gemini_files_error_response(
                     http::StatusCode::SERVICE_UNAVAILABLE,
                     ADMIN_GEMINI_FILES_DATA_UNAVAILABLE_DETAIL,

@@ -7,7 +7,7 @@
 //!
 //! Every entry point takes `&AdminAppState<'_, H>` where `H: ProviderHost + ?Sized`, and
 //! `AdminAppState` derefs to `H`, so `state.<trait method>()` resolves through the deref. The
-//! data lane is `state.data().<x>()` and the runtime lane `state.runtime().<x>()`.
+//! data lane is the named `AdminHostCore` forwards and the runtime lane `state.runtime().<x>()`.
 //!
 //! The app keeps `impl ProviderHost for AppState`, where `GatewayError` becomes `ContractError`,
 //! plus the process-specific bodies and the integration tests that construct `AppState`.

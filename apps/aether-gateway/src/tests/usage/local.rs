@@ -1,9 +1,9 @@
 use super::{
-    any, build_router_with_state, build_state_with_execution_runtime_override,
-    encrypt_python_fernet_plaintext, hash_api_key, json, sample_local_openai_auth_snapshot,
-    sample_local_openai_candidate_row, sample_local_openai_endpoint, sample_local_openai_key,
-    sample_local_openai_provider, send_request, start_server, strip_sse_keepalive_comments, Arc,
-    Body, GatewayDataState, HeaderValue, InMemoryAuthApiKeySnapshotRepository,
+    any, build_router_with_state, build_state_with_execution_runtime_override, hash_api_key, json,
+    sample_local_openai_auth_snapshot, sample_local_openai_candidate_row,
+    sample_local_openai_endpoint, sample_local_openai_key, sample_local_openai_provider,
+    send_request, start_server, strip_sse_keepalive_comments, Arc, Body, GatewayDataState,
+    HeaderValue, InMemoryAuthApiKeySnapshotRepository,
     InMemoryMinimalCandidateSelectionReadRepository, InMemoryProviderCatalogReadRepository,
     InMemoryRequestCandidateRepository, InMemoryUsageReadRepository, Json, Mutex, Request,
     RequestCandidateReadRepository, RequestCandidateStatus, Response, Router, StatusCode,
@@ -12,7 +12,8 @@ use super::{
     UsageReadRepository, UsageRuntimeConfig, TRACE_ID_HEADER,
 };
 use crate::constants::LOCAL_EXECUTION_RUNTIME_MISS_REASON_HEADER;
-use crate::tests::DEV_FERNET_KEY;
+use crate::tests::seal_catalog_api_key;
+use crate::tests::DEV_ENCRYPTION_KEY;
 use aether_data_contracts::repository::usage::{UsageBodyCaptureState, UsageBodyField};
 
 fn deep_nested_metadata(levels: usize) -> serde_json::Value {
@@ -248,7 +249,7 @@ async fn gateway_handles_local_openai_chat_sync_report_with_local_reporting_when
             provider_catalog_repository,
             Arc::clone(&request_candidate_repository),
             Arc::clone(&usage_repository),
-            DEV_FERNET_KEY,
+            DEV_ENCRYPTION_KEY,
         ),
     )
     .with_usage_runtime_for_tests(UsageRuntimeConfig {
@@ -390,7 +391,7 @@ async fn gateway_truncates_deep_request_echo_for_local_openai_chat_sync_usage_im
                     provider_catalog_repository,
                     Arc::clone(&request_candidate_repository),
                     Arc::clone(&usage_repository),
-                    DEV_FERNET_KEY,
+                    DEV_ENCRYPTION_KEY,
                 ).with_system_config_values_for_tests([("request_record_level".to_string(), json!("full"))]),
             )
             .with_usage_runtime_for_tests(UsageRuntimeConfig {
@@ -549,7 +550,7 @@ async fn gateway_ignores_legacy_max_request_body_size_for_local_openai_chat_sync
                 provider_catalog_repository,
                 Arc::clone(&request_candidate_repository),
                 Arc::clone(&usage_repository),
-                DEV_FERNET_KEY,
+                DEV_ENCRYPTION_KEY,
             )
             .with_system_config_values_for_tests([
                 ("max_request_body_size".to_string(), json!(128)),
@@ -716,7 +717,7 @@ async fn gateway_honors_request_record_level_impl(record_level: &str) {
                 provider_catalog_repository,
                 Arc::clone(&request_candidate_repository),
                 Arc::clone(&usage_repository),
-                DEV_FERNET_KEY,
+                DEV_ENCRYPTION_KEY,
             )
             .with_system_config_values_for_tests([(
                 "request_record_level".to_string(),
@@ -880,7 +881,7 @@ async fn gateway_records_failed_usage_when_all_local_openai_chat_candidates_exha
                 provider_catalog_repository,
                 Arc::clone(&request_candidate_repository),
                 Arc::clone(&usage_repository),
-                DEV_FERNET_KEY,
+                DEV_ENCRYPTION_KEY,
             ),
         )
         .with_usage_runtime_for_tests(UsageRuntimeConfig {
@@ -1012,7 +1013,7 @@ async fn gateway_records_failed_usage_when_sync_runtime_transport_is_unavailable
                 provider_catalog_repository,
                 Arc::clone(&request_candidate_repository),
                 Arc::clone(&usage_repository),
-                DEV_FERNET_KEY,
+                DEV_ENCRYPTION_KEY,
             ),
         )
         .with_usage_runtime_for_tests(UsageRuntimeConfig {
@@ -1160,7 +1161,7 @@ async fn sync_transport_error_policy_stops_or_retries_candidates_end_to_end_impl
                     provider_catalog_repository,
                     Arc::clone(&request_candidate_repository),
                     usage_repository,
-                    DEV_FERNET_KEY,
+                    DEV_ENCRYPTION_KEY,
                 ),
             );
         let gateway = build_router_with_state(gateway_state);
@@ -1328,7 +1329,7 @@ async fn gateway_records_failed_usage_for_claude_runtime_miss_without_execution_
             provider_catalog_repository,
             Arc::clone(&request_candidate_repository),
             Arc::clone(&usage_repository),
-            DEV_FERNET_KEY,
+            DEV_ENCRYPTION_KEY,
         ),
     )
     .with_usage_runtime_for_tests(UsageRuntimeConfig {
@@ -1549,7 +1550,7 @@ async fn gateway_handles_local_openai_chat_stream_report_with_local_reporting_wh
             provider_catalog_repository,
             Arc::clone(&request_candidate_repository),
             Arc::clone(&usage_repository),
-            DEV_FERNET_KEY,
+            DEV_ENCRYPTION_KEY,
         ).with_system_config_values_for_tests([("request_record_level".to_string(), json!(record_level))]),
     )
     .with_usage_runtime_for_tests(UsageRuntimeConfig {
@@ -1751,7 +1752,7 @@ async fn gateway_ignores_legacy_max_response_body_size_for_stream_usage_impl() {
                 provider_catalog_repository,
                 Arc::clone(&request_candidate_repository),
                 Arc::clone(&usage_repository),
-                DEV_FERNET_KEY,
+                DEV_ENCRYPTION_KEY,
             )
             .with_system_config_values_for_tests([
                 ("max_response_body_size".to_string(), json!(128)),
@@ -1939,11 +1940,11 @@ async fn gateway_records_failed_usage_when_all_local_claude_cli_candidates_are_s
         .expect("key should build")
         .with_transport_fields(
             Some(serde_json::json!(["openai:responses"])),
-            encrypt_python_fernet_plaintext(
-                DEV_FERNET_KEY,
+            seal_catalog_api_key(
+                "provider-claude-cli-usage-local-miss-1",
+                "key-claude-cli-usage-local-miss-1",
                 "sk-upstream-openai-cli-usage-local-miss",
-            )
-            .expect("api key should encrypt"),
+            ),
             None,
             None,
             Some(serde_json::json!({"openai:responses": 1})),
@@ -2000,7 +2001,7 @@ async fn gateway_records_failed_usage_when_all_local_claude_cli_candidates_are_s
             provider_catalog_repository,
             Arc::clone(&request_candidate_repository),
             Arc::clone(&usage_repository),
-            DEV_FERNET_KEY,
+            DEV_ENCRYPTION_KEY,
         ),
     )
     .with_usage_runtime_for_tests(UsageRuntimeConfig {
@@ -2235,11 +2236,11 @@ fn gateway_keeps_failed_usage_request_capture_lightweight_for_large_local_claude
         .expect("key should build")
         .with_transport_fields(
             Some(serde_json::json!(["openai:responses"])),
-            encrypt_python_fernet_plaintext(
-                DEV_FERNET_KEY,
+            seal_catalog_api_key(
+                "provider-claude-cli-usage-local-miss-large-1",
+                "key-claude-cli-usage-local-miss-large-1",
                 "sk-upstream-openai-cli-usage-local-miss-large",
-            )
-            .expect("api key should encrypt"),
+            ),
             None,
             None,
             Some(serde_json::json!({"openai:responses": 1})),
@@ -2283,7 +2284,7 @@ fn gateway_keeps_failed_usage_request_capture_lightweight_for_large_local_claude
                         provider_catalog_repository,
                         Arc::clone(&request_candidate_repository),
                         Arc::clone(&usage_repository),
-                        DEV_FERNET_KEY,
+                        DEV_ENCRYPTION_KEY,
                     ),
                 )
                 .with_usage_runtime_for_tests(UsageRuntimeConfig {

@@ -9,9 +9,10 @@
 //! cannot be mistaken for the trait's.
 //!
 //! `data()`/`runtime()` are fields, not delegations, because `AppState` has no inherent
-//! accessors for them; `aether_admin_api::AdminHostCore` answers the same two for the admin
-//! families. `cfg(test)` behaviour stays in the inherent methods and may not cross into
-//! `aether-gateway-orchestration`.
+//! accessors for them; `aether_admin_api::AdminDataAccess` is the same `data()` lane for the
+//! public and backup families, and `AdminHostCore` names the admin routes' data-layer
+//! operations one method at a time. `cfg(test)` behaviour stays in the inherent methods and
+//! may not cross into `aether-gateway-orchestration`.
 
 use std::future::Future;
 use std::time::Duration;

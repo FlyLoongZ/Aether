@@ -1,7 +1,6 @@
 use std::sync::{Arc, Mutex};
 
 use aether_contracts::{ExecutionPlan, EXECUTION_REQUEST_FOLLOW_REDIRECTS_HEADER};
-use aether_crypto::encrypt_python_fernet_plaintext;
 use aether_data_contracts::repository::background_tasks::BackgroundTaskReadRepository;
 use aether_data_contracts::repository::management_tokens::ManagementTokenReadRepository;
 use aether_data_contracts::repository::oauth_providers::OAuthProviderReadRepository;
@@ -37,7 +36,7 @@ use crate::audit::AdminAuditEvent;
 use crate::control::resolve_public_request_context;
 use crate::handlers::admin::provider::oauth::dispatch::maybe_build_local_admin_provider_oauth_response;
 use crate::handlers::admin::{AdminAppState, AdminRequestContext};
-use crate::tests::DEV_FERNET_KEY;
+use crate::tests::{seal_catalog_auth_config, DEV_ENCRYPTION_KEY};
 use aether_gateway_data::GatewayDataState;
 
 mod device;
@@ -316,7 +315,7 @@ async fn assert_antigravity_oauth_account_uses_google_userinfo_email(
                 GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository.clone(),
                 )
-                .with_encryption_key_for_tests(DEV_FERNET_KEY),
+                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
             )
             .with_provider_oauth_state_entry_for_tests(
                 "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
@@ -488,21 +487,19 @@ async fn run_gateway_manual_kiro_oauth_refresh_maintenance_endpoint_test(
         "stale-kiro-access-token",
     );
     key.auth_type = "oauth".to_string();
-    key.encrypted_auth_config = Some(
-        encrypt_python_fernet_plaintext(
-            DEV_FERNET_KEY,
-            &json!({
-                "provider_type": "kiro",
-                "auth_method": "social",
-                "refresh_token": "r".repeat(120),
-                "machine_id": "123e4567-e89b-12d3-a456-426614174000",
-                "kiro_version": "1.2.3",
-                "expires_at": 1u64
-            })
-            .to_string(),
-        )
-        .expect("auth config ciphertext should build"),
-    );
+    key.encrypted_auth_config = Some(seal_catalog_auth_config(
+        "provider-kiro-oauth-refresh",
+        "key-kiro-oauth-refresh",
+        &json!({
+            "provider_type": "kiro",
+            "auth_method": "social",
+            "refresh_token": "r".repeat(120),
+            "machine_id": "123e4567-e89b-12d3-a456-426614174000",
+            "kiro_version": "1.2.3",
+            "expires_at": 1u64
+        })
+        .to_string(),
+    ));
 
     let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
         vec![provider],
@@ -526,7 +523,7 @@ async fn run_gateway_manual_kiro_oauth_refresh_maintenance_endpoint_test(
                 GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository.clone(),
                 )
-                .with_encryption_key_for_tests(DEV_FERNET_KEY),
+                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
             )
             .with_oauth_refresh_coordinator_for_tests(oauth_refresh),
     );

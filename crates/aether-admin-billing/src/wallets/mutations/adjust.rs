@@ -64,7 +64,7 @@ pub(in super::super) async fn build_admin_wallet_adjust_response<H: BillingHost>
         ));
     }
     let operator_id = admin_wallet_operator_id(request_context);
-    let has_wallet_writer = state.data().has_wallet_writer();
+    let has_wallet_writer = state.has_wallet_writer();
     let Some((wallet, Some(transaction))) = state
         .admin_adjust_wallet_balance(
             &wallet_id,

@@ -1,11 +1,12 @@
 //! What the observability handler family needs from the process it runs in.
 //!
-//! The rule: anything reachable through [`AdminHostCore::data`] or `runtime` does not go on
-//! this trait, so the `has_*` flags and the one-line forwards are `host.data().<x>()`. What
-//! remains is what `data()` cannot express: host-local caches and the affinity epoch, in-process
-//! counters and ring buffers, the audit attach (its type never leaves the binary), the key ring,
-//! the six catalogue accessors that rewrite a stale envelope (a host transaction, not a read),
-//! and `cfg(test)` short-circuits such as `auth_user_store`, invisible across a crate boundary.
+//! The rule: anything reachable through [`AdminHostCore`] or `runtime` does not go on this
+//! trait, so the `has_*` flags and the one-line forwards are [`AdminHostCore`]'s own methods.
+//! What remains is what a data-layer forward cannot express: host-local caches and the affinity
+//! epoch, in-process counters and ring buffers, the audit attach (its type never leaves the
+//! binary), the key ring, the six catalogue accessors that rewrite a stale envelope (a host
+//! transaction, not a read), and `cfg(test)` short-circuits such as `auth_user_store`, which is
+//! invisible across a crate boundary.
 //! `data_state()` hands out an `Arc<GatewayDataState>` because a refresh task outlives
 //! the request; `query_usage_analytics` stays because it maps
 //! `DataLayerError::InvalidInput` to a `Client { status }` instead of flattening it.
@@ -154,7 +155,7 @@ pub trait ObservabilityHost: AdminHostCore {
 
     /// Whether the user/auth surface is readable in this process.
     ///
-    /// Not `data().has_user_reader()`: in test builds the host also answers from
+    /// Not `has_user_reader()`: in test builds the host also answers from
     /// its in-process auth user store.
     fn has_auth_user_data_reader(&self) -> bool;
 
@@ -190,7 +191,7 @@ pub trait ObservabilityHost: AdminHostCore {
     /// The usage analytics snapshot.
     ///
     /// Stays on the trait because the app maps a data-layer `InvalidInput` on the
-    /// dashboard-charts view to a `400`, which `data()` would flatten to a 500.
+    /// dashboard-charts view to a `400`, which the plain data-layer forward would flatten to a 500.
     fn query_usage_analytics<'a>(
         &'a self,
         query: &'a UsageAnalyticsQuery,

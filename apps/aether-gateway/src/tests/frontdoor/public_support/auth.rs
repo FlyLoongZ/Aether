@@ -1,5 +1,5 @@
 use super::*;
-use crate::tests::DEV_FERNET_KEY;
+use crate::tests::DEV_ENCRYPTION_KEY;
 
 #[tokio::test]
 async fn gateway_handles_public_auth_modules_status_without_proxying_upstream() {
@@ -328,7 +328,7 @@ async fn gateway_handles_authenticated_test_connection_without_hitting_fallback_
                 aether_gateway_data::GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository,
                 )
-                .with_encryption_key_for_tests(DEV_FERNET_KEY)
+                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY)
                 .with_user_reader(user_repository),
             )
             .with_auth_session_for_tests(sample_auth_session(
@@ -1276,29 +1276,41 @@ async fn gateway_rejects_unsupported_auth_login_type_locally_without_proxying_up
 
 #[tokio::test]
 async fn gateway_handles_auth_ldap_login_locally_without_proxying_upstream() {
-    let encrypted_bind_password = encrypt_python_fernet_plaintext(DEV_FERNET_KEY, "bind-secret")
-        .expect("bind password should encrypt");
+    // The stored bind password is sealed against the same LDAP destination the
+    // reader authenticates: server URL, bind DN, base DN and STARTTLS flag.
+    let ldap_config = {
+        let mut config = StoredLdapModuleConfig {
+            server_url: "mockldap://ldap.example.com".to_string(),
+            bind_dn: "cn=admin,dc=example,dc=com".to_string(),
+            bind_password_encrypted: None,
+            base_dn: "dc=example,dc=com".to_string(),
+            user_search_filter: Some("(uid={username})".to_string()),
+            username_attr: Some("uid".to_string()),
+            email_attr: Some("mail".to_string()),
+            display_name_attr: Some("displayName".to_string()),
+            is_enabled: true,
+            is_exclusive: false,
+            use_starttls: false,
+            connect_timeout: Some(5),
+        };
+        config.bind_password_encrypted = Some(
+            aether_system_config::encrypt_ldap_bind_password(
+                &crate::tests::FixtureKeyRing,
+                &config,
+                "bind-secret",
+            )
+            .expect("bind password should seal"),
+        );
+        config
+    };
     let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
-        start_auth_gateway_with_builder(|| {
+        start_auth_gateway_with_builder(move || {
             let auth_module_repository = Arc::new(InMemoryAuthModuleReadRepository::seed(
                 Vec::<StoredOAuthProviderModuleConfig>::new(),
-                Some(StoredLdapModuleConfig {
-                    server_url: "mockldap://ldap.example.com".to_string(),
-                    bind_dn: "cn=admin,dc=example,dc=com".to_string(),
-                    bind_password_encrypted: Some(encrypted_bind_password),
-                    base_dn: "dc=example,dc=com".to_string(),
-                    user_search_filter: Some("(uid={username})".to_string()),
-                    username_attr: Some("uid".to_string()),
-                    email_attr: Some("mail".to_string()),
-                    display_name_attr: Some("displayName".to_string()),
-                    is_enabled: true,
-                    is_exclusive: false,
-                    use_starttls: false,
-                    connect_timeout: Some(5),
-                }),
+                Some(ldap_config),
             ));
             let data_state = aether_gateway_data::GatewayDataState::disabled()
-                .with_encryption_key_for_tests(DEV_FERNET_KEY)
+                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY)
                 .attach_auth_module_repository_for_tests(auth_module_repository)
                 .with_system_config_values_for_tests(vec![
                     ("module.ldap.enabled".to_string(), json!(true)),

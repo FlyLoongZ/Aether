@@ -6,7 +6,8 @@
 //! different subsets (endpoints and key counts, keys and model stats, candidates), and one shared
 //! loader would read rows no view renders.
 //!
-//! Most reads are straight `state.data()`, since the app's methods were one-line forwards. Three
+//! Most reads are straight [`AdminHostCore`](aether_admin_api::AdminHostCore) forwards, since the
+//! app's methods were one-line forwards. Three
 //! stay on [`ProviderHost`](crate::host::ProviderHost): `list_provider_catalog_providers` and
 //! `list_provider_catalog_endpoints_by_provider_ids` open credential envelopes, and
 //! `read_provider_quota_snapshot` reads through the process's quota cache.

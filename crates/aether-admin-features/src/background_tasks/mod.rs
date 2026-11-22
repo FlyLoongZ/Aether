@@ -1,6 +1,7 @@
 //! `/api/admin/tasks/**` — the background-task console.
 //!
-//! The run and event reads are `state.data()`, the registry (`task_definitions`,
+//! The run and event reads are plain data-layer forwards (`state.find_background_task_run`,
+//! `state.list_background_task_runs`, `state.list_background_task_events`), the registry (`task_definitions`,
 //! `now_unix_secs`, the two task keys) is `aether_task_runtime`, and the cancel
 //! signal is `state.runtime().kv_set(..)` with the runtime's own key helper. The
 //! one history append goes through [`FeaturesHost`]'s `BackgroundTaskJournal`

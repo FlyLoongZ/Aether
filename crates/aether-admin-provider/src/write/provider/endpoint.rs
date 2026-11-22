@@ -10,9 +10,8 @@
 //! "defaults" separate from "record" is what lets the reconciler compare an
 //! existing row field by field without building a whole new one first.
 
-
-use aether_contracts::instant_from_unix_secs_or_now;
 use aether_ai_formats::admin_endpoint::admin_endpoint_signature_parts;
+use aether_contracts::instant_from_unix_secs_or_now;
 use aether_data_contracts::repository::provider_catalog::{
     StoredProviderCatalogEndpoint, StoredProviderCatalogProvider,
 };

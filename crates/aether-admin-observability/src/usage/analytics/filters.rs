@@ -8,7 +8,7 @@ pub async fn admin_usage_provider_key_names<H: ObservabilityHost + ?Sized>(
     state: &AdminAppState<'_, H>,
     usage: &[StoredRequestUsageAudit],
 ) -> Result<BTreeMap<String, String>, ContractError> {
-    if !state.data().has_provider_catalog_reader() {
+    if !state.has_provider_catalog_reader() {
         return Ok(BTreeMap::new());
     }
 
@@ -34,7 +34,7 @@ pub async fn admin_usage_api_key_names<H: ObservabilityHost + ?Sized>(
     state: &AdminAppState<'_, H>,
     usage: &[StoredRequestUsageAudit],
 ) -> Result<BTreeMap<String, String>, ContractError> {
-    if !state.data().has_auth_api_key_reader() {
+    if !state.data_has_auth_api_key_reader() {
         return Ok(BTreeMap::new());
     }
 

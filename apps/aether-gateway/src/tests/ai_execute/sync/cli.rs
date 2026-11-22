@@ -4,9 +4,8 @@ use super::{
     EXECUTION_PATH_EXECUTION_RUNTIME_SYNC, EXECUTION_PATH_HEADER, TRACE_ID_HEADER,
 };
 use crate::constants::LOCAL_EXECUTION_RUNTIME_MISS_REASON_HEADER;
-use crate::tests::hash_api_key;
-use crate::tests::DEV_FERNET_KEY;
-use aether_crypto::encrypt_python_fernet_plaintext;
+use crate::tests::DEV_ENCRYPTION_KEY;
+use crate::tests::{hash_api_key, seal_catalog_api_key, seal_catalog_auth_config};
 use aether_data_contracts::repository::auth::StoredAuthApiKeySnapshot;
 use aether_data_contracts::repository::candidate_selection::StoredMinimalCandidateSelectionRow;
 use aether_data_contracts::repository::candidates::{
@@ -160,8 +159,11 @@ async fn gateway_executes_openai_responses_sync_via_local_decision_gate_with_loc
         .expect("key should build")
         .with_transport_fields(
             Some(serde_json::json!(["openai:responses"])),
-            encrypt_python_fernet_plaintext(DEV_FERNET_KEY, "sk-upstream-openai-cli")
-                .expect("api key should encrypt"),
+            seal_catalog_api_key(
+                "provider-openai-cli-local-1",
+                "key-openai-cli-local-1",
+                "sk-upstream-openai-cli",
+            ),
             None,
             None,
             Some(serde_json::json!({"openai:responses": 1})),
@@ -378,7 +380,7 @@ async fn gateway_executes_openai_responses_sync_via_local_decision_gate_with_loc
             candidate_selection_repository,
             provider_catalog_repository,
             Arc::clone(&request_candidate_repository),
-            DEV_FERNET_KEY,
+            DEV_ENCRYPTION_KEY,
         )
         .attach_proxy_node_repository_for_tests(
             crate::tests::ai_execute::ai_execute_proxy_node_repository([
@@ -737,7 +739,7 @@ async fn gateway_waits_for_api_key_concurrency_slot_then_executes_openai_respons
                 candidate_selection_repository,
                 provider_catalog_repository,
                 Arc::clone(&request_candidate_repository),
-                DEV_FERNET_KEY,
+                DEV_ENCRYPTION_KEY,
             ),
         );
     let gateway = build_router_with_state(gateway_state);
@@ -1038,7 +1040,7 @@ async fn gateway_executes_openai_responses_sync_after_api_key_concurrency_wait_b
                 candidate_selection_repository,
                 provider_catalog_repository,
                 Arc::clone(&request_candidate_repository),
-                DEV_FERNET_KEY,
+                DEV_ENCRYPTION_KEY,
             ),
         );
     let gateway = build_router_with_state(gateway_state);
@@ -1375,7 +1377,7 @@ async fn gateway_returns_openai_responses_error_for_local_cross_format_claude_sy
             candidate_selection_repository,
             provider_catalog_repository,
             Arc::clone(&request_candidate_repository),
-            DEV_FERNET_KEY,
+            DEV_ENCRYPTION_KEY,
         )
         .attach_proxy_node_repository_for_tests(
             crate::tests::ai_execute::ai_execute_proxy_node_repository([
@@ -1685,7 +1687,7 @@ async fn gateway_returns_openai_responses_to_claude_code_applies_body_mimicry_im
             candidate_selection_repository,
             provider_catalog_repository,
             Arc::clone(&request_candidate_repository),
-            DEV_FERNET_KEY,
+            DEV_ENCRYPTION_KEY,
         )
         .attach_proxy_node_repository_for_tests(
             crate::tests::ai_execute::ai_execute_proxy_node_repository([
@@ -2026,7 +2028,7 @@ async fn gateway_returns_openai_responses_error_for_local_cross_format_claude_ch
             candidate_selection_repository,
             provider_catalog_repository,
             Arc::clone(&request_candidate_repository),
-            DEV_FERNET_KEY,
+            DEV_ENCRYPTION_KEY,
         )
         .attach_proxy_node_repository_for_tests(
             crate::tests::ai_execute::ai_execute_proxy_node_repository([
@@ -2346,7 +2348,7 @@ async fn gateway_returns_openai_responses_error_for_local_cross_format_gemini_ch
             candidate_selection_repository,
             provider_catalog_repository,
             Arc::clone(&request_candidate_repository),
-            DEV_FERNET_KEY,
+            DEV_ENCRYPTION_KEY,
         )
         .attach_proxy_node_repository_for_tests(
             crate::tests::ai_execute::ai_execute_proxy_node_repository([
@@ -2538,11 +2540,11 @@ async fn gateway_executes_codex_cli_sync_via_local_decision_gate_after_oauth_ref
     }
 
     fn sample_provider_catalog_key() -> StoredProviderCatalogKey {
-        let encrypted_auth_config = encrypt_python_fernet_plaintext(
-            DEV_FERNET_KEY,
+        let encrypted_auth_config = seal_catalog_auth_config(
+            "provider-codex-cli-local-1",
+            "key-codex-cli-local-1",
             r#"{"provider_type":"codex","refresh_token":"rt-codex-local-123"}"#,
-        )
-        .expect("auth config should encrypt");
+        );
         StoredProviderCatalogKey::new(
             "key-codex-cli-local-1".to_string(),
             "provider-codex-cli-local-1".to_string(),
@@ -2554,8 +2556,11 @@ async fn gateway_executes_codex_cli_sync_via_local_decision_gate_after_oauth_ref
         .expect("key should build")
         .with_transport_fields(
             Some(serde_json::json!(["openai:responses"])),
-            encrypt_python_fernet_plaintext(DEV_FERNET_KEY, "__placeholder__")
-                .expect("placeholder api key should encrypt"),
+            seal_catalog_api_key(
+                "provider-codex-cli-local-1",
+                "key-codex-cli-local-1",
+                "__placeholder__",
+            ),
             Some(encrypted_auth_config),
             None,
             Some(serde_json::json!({"openai:responses": 1})),
@@ -2754,7 +2759,7 @@ async fn gateway_executes_codex_cli_sync_via_local_decision_gate_after_oauth_ref
             candidate_selection_repository.clone(),
             provider_catalog_repository.clone(),
             Arc::new(InMemoryRequestCandidateRepository::default()),
-            DEV_FERNET_KEY,
+            DEV_ENCRYPTION_KEY,
         ),
     )
     .with_oauth_refresh_coordinator_for_tests(oauth_refresh);
@@ -2849,7 +2854,7 @@ async fn gateway_executes_codex_cli_sync_via_local_decision_gate_after_oauth_ref
     let persisted_transport_state =
         aether_gateway_data::GatewayDataState::with_provider_transport_reader_for_tests(
             provider_catalog_repository.clone(),
-            DEV_FERNET_KEY,
+            DEV_ENCRYPTION_KEY,
         );
     let persisted_transport = persisted_transport_state
         .read_provider_transport_snapshot(
@@ -2901,7 +2906,7 @@ async fn gateway_executes_codex_cli_sync_via_local_decision_gate_after_oauth_ref
             candidate_selection_repository,
             provider_catalog_repository,
             Arc::new(InMemoryRequestCandidateRepository::default()),
-            DEV_FERNET_KEY,
+            DEV_ENCRYPTION_KEY,
         ),
     )
     .with_oauth_refresh_coordinator_for_tests(oauth_refresh);

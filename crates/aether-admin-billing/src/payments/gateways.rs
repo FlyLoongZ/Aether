@@ -315,7 +315,7 @@ fn merge_gateway_secret_maps(
 /// administrator to provide a replacement secret in that case.
 fn legacy_secret_reuse_requires_reentry(
     existing: Option<&aether_data_contracts::repository::billing::PaymentGatewayConfigRecord>,
-    requested_binding: &PaymentGatewaySecretBinding,
+    _requested_binding: &PaymentGatewaySecretBinding,
 ) -> bool {
     let Some(record) = existing else {
         return false;
@@ -323,15 +323,10 @@ fn legacy_secret_reuse_requires_reentry(
     let Some(ciphertext) = record.merchant_key_encrypted.as_deref() else {
         return false;
     };
-    if !payment_gateway_secret_is_legacy_unbound(ciphertext) {
-        return false;
-    }
-
-    // An invalid historical binding cannot establish that the legacy value
-    // belongs to the requested destination, so fail closed as well.
-    PaymentGatewaySecretBinding::from_record(record)
-        .map(|stored_binding| stored_binding != requested_binding.clone())
-        .unwrap_or(true)
+    // Retired wrapper formats and Python-Fernet ciphertexts have no reader in
+    // this release, so reusing the stored value can only produce a config that
+    // fails on first use. Require an explicit replacement secret.
+    payment_gateway_secret_is_legacy_unbound(ciphertext)
 }
 
 fn encrypted_gateway_secret<H: BillingHost>(
@@ -621,7 +616,6 @@ pub(super) async fn maybe_build_local_admin_payment_gateways_response<H: Billing
                         .and_then(|record| record.merchant_key_encrypted.clone()),
                 };
                 match state
-                    .data()
                     .compare_and_swap_payment_gateway_config(&mutation)
                     .await
                     .map_err(data_layer_error)
@@ -683,9 +677,7 @@ pub(super) async fn maybe_build_local_admin_payment_gateways_response<H: Billing
 
 #[cfg(test)]
 mod tests {
-    use aether_crypto::encrypt_python_fernet_plaintext;
     use aether_data_contracts::repository::billing::PaymentGatewayConfigRecord;
-    use aether_system_config::DEV_FERNET_KEY;
     use serde_json::{json, Value};
 
     use super::{
@@ -693,6 +685,13 @@ mod tests {
         resolve_admin_payment_gateway_provider,
     };
     use aether_system_config::PaymentGatewaySecretBinding;
+
+    /// A token in the retired Python-Fernet shape.
+    ///
+    /// The codec is gone, but deployed databases still hold values in this
+    /// shape, so the reader still has to recognize them and refuse to reuse them
+    /// for a changed gateway destination.
+    const RETIRED_FERNET_CIPHERTEXT: &str = "Z0FBQUFBQnA1YjlRNXowblFSVWYyVzdOT1VQbXBsQWY3RHF5UTFkaGtwbmsweWkyVTVLdExFSGYwSVE2aUNMOXhzdkNCSTlOUTRlOEFEbFlTN25jc0xFQ2xkWEpQaEkxTzhGMGhrUXFsQnlUN3JRRUdOcndWelU9";
 
     fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
         chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
@@ -721,8 +720,7 @@ mod tests {
 
     #[test]
     fn legacy_secret_reuse_requires_reentry_after_binding_change() {
-        let legacy = encrypt_python_fernet_plaintext(DEV_FERNET_KEY, "legacy-secret")
-            .expect("legacy secret should encrypt");
+        let legacy = RETIRED_FERNET_CIPHERTEXT.to_string();
         let old_record = gateway_record("https://api.stripe.com", "merchant-old", Some(legacy));
         let changed_binding =
             PaymentGatewaySecretBinding::new("stripe", "https://api.stripe.com", "merchant-new")
@@ -744,33 +742,18 @@ mod tests {
     }
 
     #[test]
-    fn legacy_secret_reuse_is_allowed_only_for_same_binding_or_bound_v3() {
-        let legacy = encrypt_python_fernet_plaintext(DEV_FERNET_KEY, "legacy-secret")
-            .expect("legacy secret should encrypt");
-        let old_record =
-            gateway_record("https://API.STRIPE.COM:443/", "merchant-old", Some(legacy));
-        let same_binding = PaymentGatewaySecretBinding::new(
-            "stripe",
-            "https://api.stripe.com:443/",
-            " merchant-old ",
-        )
-        .expect("same binding should be valid");
-        assert!(!legacy_secret_reuse_requires_reentry(
-            Some(&old_record),
-            &same_binding,
-        ));
-
+    fn retired_prefixes_always_require_reentry() {
         let v3_record = gateway_record(
             "https://api.stripe.com",
             "merchant-old",
             Some("aether-payment-gateway-secret-v3:bound".to_string()),
         );
-        let changed_binding =
-            PaymentGatewaySecretBinding::new("stripe", "https://api.stripe.com", "merchant-new")
-                .expect("changed binding should be valid");
-        assert!(!legacy_secret_reuse_requires_reentry(
+        let same_binding =
+            PaymentGatewaySecretBinding::new("stripe", "https://api.stripe.com", "merchant-old")
+                .expect("same binding should be valid");
+        assert!(legacy_secret_reuse_requires_reentry(
             Some(&v3_record),
-            &changed_binding,
+            &same_binding,
         ));
     }
 

@@ -29,7 +29,7 @@ pub(in super::super) async fn handle_admin_provider_oauth_batch_import<H: Provid
     request_body: Option<&Bytes>,
 ) -> Result<Response, ContractError> {
     let raw_state = state.cloned_app();
-    if !state.data().has_provider_catalog_reader() {
+    if !state.has_provider_catalog_reader() {
         return Ok(build_admin_provider_oauth_backend_unavailable_response());
     }
     let Some(provider_id) = admin_provider_oauth_batch_import_provider_id(request_context.path())

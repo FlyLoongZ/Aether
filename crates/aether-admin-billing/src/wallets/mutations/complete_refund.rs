@@ -156,7 +156,6 @@ pub(in super::super) async fn build_admin_wallet_complete_refund_response<H: Bil
     if refund_before_complete.status == "succeeded" {
         if let Some(order_id) = refund_before_complete.payment_order_id.as_deref() {
             if let Err(err) = state
-                .data()
                 .reverse_referral_rewards_for_order(order_id, refund_before_complete.amount_usd)
                 .await
                 .map_err(data_layer_error)
@@ -265,9 +264,7 @@ pub(in super::super) async fn build_admin_wallet_complete_refund_response<H: Bil
             Ok(Some(result)) => {
                 gateway_refund_id = Some(result.gateway_refund_id.clone());
                 if result.is_pending() {
-                    let persisted = match state
-                        .data()
-                        .update_admin_wallet_refund_gateway(
+                    let persisted = match state.update_admin_wallet_refund_gateway(
                             aether_data_contracts::repository::wallet::UpdateAdminWalletRefundGatewayInput {
                                 wallet_id: wallet_id.clone(),
                                 refund_id: refund_id.clone(),
@@ -319,9 +316,7 @@ pub(in super::super) async fn build_admin_wallet_complete_refund_response<H: Bil
                 // If the local completion transaction fails after a successful gateway call,
                 // a retry can reuse the idempotent gateway identifier instead of issuing a
                 // second refund with no durable proof of the first one.
-                match state
-                    .data()
-                    .update_admin_wallet_refund_gateway(
+                match state.update_admin_wallet_refund_gateway(
                         aether_data_contracts::repository::wallet::UpdateAdminWalletRefundGatewayInput {
                             wallet_id: wallet_id.clone(),
                             refund_id: refund_id.clone(),
@@ -372,7 +367,6 @@ pub(in super::super) async fn build_admin_wallet_complete_refund_response<H: Bil
         crate::AdminWalletMutationOutcome::Applied(refund) => {
             if let Some(order_id) = refund.payment_order_id.as_deref() {
                 if let Err(err) = state
-                    .data()
                     .reverse_referral_rewards_for_order(order_id, refund.amount_usd)
                     .await
                     .map_err(data_layer_error)

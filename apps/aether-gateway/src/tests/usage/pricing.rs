@@ -1,7 +1,6 @@
 use super::{
-    any, build_router_with_state, build_state_with_execution_runtime_override,
-    encrypt_python_fernet_plaintext, hash_api_key, json, start_server,
-    strip_sse_keepalive_comments, Arc, Body, GatewayDataState, HeaderValue,
+    any, build_router_with_state, build_state_with_execution_runtime_override, hash_api_key, json,
+    start_server, strip_sse_keepalive_comments, Arc, Body, GatewayDataState, HeaderValue,
     InMemoryAuthApiKeySnapshotRepository, InMemoryMinimalCandidateSelectionReadRepository,
     InMemoryProviderCatalogReadRepository, InMemoryRequestCandidateRepository,
     InMemoryUsageReadRepository, Json, Request, RequestCandidateReadRepository,
@@ -10,7 +9,7 @@ use super::{
     StoredProviderCatalogProvider, StoredProviderModelMapping, UsageReadRepository,
     UsageRuntimeConfig, TRACE_ID_HEADER,
 };
-use crate::tests::DEV_FERNET_KEY;
+use crate::tests::{seal_catalog_api_key, DEV_ENCRYPTION_KEY};
 use aether_data_contracts::repository::billing::StoredBillingModelContext;
 use aether_data_contracts::repository::usage::StoredRequestUsageAudit;
 use aether_data_contracts::repository::wallet::StoredWalletSnapshot;
@@ -342,8 +341,7 @@ fn sample_provider_catalog_key(spec: ProviderSpec) -> StoredProviderCatalogKey {
     .expect("key should build")
     .with_transport_fields(
         Some(json!([spec.api_format])),
-        encrypt_python_fernet_plaintext(DEV_FERNET_KEY, spec.upstream_secret)
-            .expect("api key should encrypt"),
+        seal_catalog_api_key(spec.provider_id, spec.key_id, spec.upstream_secret),
         None,
         None,
         Some(single_format_priority_map(spec.api_format)),
@@ -447,7 +445,7 @@ async fn start_local_billing_gateway(
         Arc::clone(&usage_repository),
         billing_repository,
         wallet_repository,
-        DEV_FERNET_KEY,
+        DEV_ENCRYPTION_KEY,
     );
     let gateway_state = build_state_with_execution_runtime_override(execution_runtime_url)
         .with_data_state_for_tests(data_state)

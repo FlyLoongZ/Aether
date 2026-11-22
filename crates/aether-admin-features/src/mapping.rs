@@ -3,10 +3,10 @@
 //!
 //! The sequence itself — normalise → upsert-if-owner-matches → cache, the owner-mismatch
 //! warning included — is `aether_gateway_data::gemini_file_mapping`, which the request
-//! path's `report_effects::store_local_gemini_file_mapping` also calls. Both crates hand
-//! it the same two handles (`data()` and `runtime()`); what stays here is the host
-//! abstraction this family speaks, so the wrapper is only the generic bound plus this
-//! crate's error type.
+//! path's `report_effects::store_local_gemini_file_mapping` also calls. That helper takes the
+//! data handle and the runtime handle; here they arrive as one host method,
+//! [`aether_admin_api::AdminHostCore::upsert_gemini_file_mapping_and_cache`], so this wrapper
+//! is only the generic bound plus this crate's error type.
 
 use aether_contracts::ContractError;
 
@@ -25,15 +25,8 @@ pub(crate) async fn store_local_gemini_file_mapping<H: FeaturesHost + ?Sized>(
     display_name: Option<&str>,
     mime_type: Option<&str>,
 ) -> Result<(), ContractError> {
-    aether_gateway_data::gemini_file_mapping::upsert_gemini_file_mapping_and_cache(
-        state.data(),
-        state.runtime(),
-        file_name,
-        key_id,
-        user_id,
-        display_name,
-        mime_type,
-    )
-    .await
-    .map_err(data_layer_error)
+    state
+        .upsert_gemini_file_mapping_and_cache(file_name, key_id, user_id, display_name, mime_type)
+        .await
+        .map_err(data_layer_error)
 }

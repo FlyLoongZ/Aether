@@ -1,7 +1,6 @@
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use aether_crypto::encrypt_python_fernet_plaintext;
 use aether_data_contracts::repository::candidates::RequestCandidateStatus;
 use aether_data_contracts::repository::management_tokens::{
     ManagementTokenListQuery, ManagementTokenReadRepository,
@@ -23,7 +22,7 @@ use super::super::{
     sample_oauth_module_provider, sample_provider, sample_request_candidate, start_server,
     AppState,
 };
-use crate::tests::DEV_FERNET_KEY;
+use crate::tests::DEV_ENCRYPTION_KEY;
 use aether_gateway_control::management_token_permissions::all_assignable_management_token_permissions;
 use aether_gateway_data::GatewayDataState;
 
@@ -43,7 +42,7 @@ async fn assert_admin_modules_status_with_smtp_password(
         Vec::new(),
         Vec::new(),
     )))
-    .with_encryption_key_for_tests(DEV_FERNET_KEY)
+    .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY)
     .with_system_config_values_for_tests(vec![
         ("module.management_tokens.enabled".to_string(), json!(true)),
         (
@@ -135,9 +134,14 @@ async fn assert_admin_modules_status_with_smtp_password(
 }
 
 #[tokio::test]
-async fn gateway_handles_admin_modules_status_with_legacy_smtp_password() {
-    let ciphertext = encrypt_python_fernet_plaintext(DEV_FERNET_KEY, "legacy-smtp-password")
-        .expect("legacy SMTP password should encrypt");
+async fn gateway_handles_admin_modules_status_with_pre_binding_smtp_password() {
+    // A pre-binding system-config envelope still opens and migrates on read.
+    let ciphertext = aether_system_config::encrypt_system_config_secret(
+        &crate::tests::FixtureKeyRing,
+        "smtp_password",
+        "legacy-smtp-password",
+    )
+    .expect("SMTP password should seal");
     let state = assert_admin_modules_status_with_smtp_password(&ciphertext, true, false).await;
     let stored = state
         .read_system_config_json_value_strong("smtp_password")
@@ -154,9 +158,12 @@ async fn gateway_handles_admin_modules_status_with_legacy_smtp_password() {
 
 #[tokio::test]
 async fn gateway_handles_admin_modules_status_with_invalid_smtp_password() {
-    let ciphertext =
-        encrypt_python_fernet_plaintext("unavailable-historical-key", "legacy-smtp-password")
-            .expect("unknown-key SMTP password should encrypt");
+    let ciphertext = aether_system_config::encrypt_system_config_secret(
+        &aether_system_config::test_support::TestHost::with_key("unavailable-historical-key"),
+        "smtp_password",
+        "legacy-smtp-password",
+    )
+    .expect("unknown-key SMTP password should seal");
     let state = assert_admin_modules_status_with_smtp_password(&ciphertext, false, false).await;
     assert_eq!(
         state
@@ -417,7 +424,7 @@ async fn gateway_handles_admin_health_summary_locally_with_trusted_admin_princip
                 GatewayDataState::with_provider_catalog_reader_for_tests(
                     provider_catalog_repository,
                 )
-                .with_encryption_key_for_tests(DEV_FERNET_KEY),
+                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
             ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
@@ -499,7 +506,7 @@ async fn gateway_handles_admin_key_health_locally_with_trusted_admin_principal()
                 GatewayDataState::with_provider_catalog_reader_for_tests(
                     provider_catalog_repository,
                 )
-                .with_encryption_key_for_tests(DEV_FERNET_KEY),
+                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
             ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
@@ -589,7 +596,7 @@ async fn gateway_admin_key_health_summary_treats_expired_unix_circuit_as_closed(
                 GatewayDataState::with_provider_catalog_reader_for_tests(
                     provider_catalog_repository,
                 )
-                .with_encryption_key_for_tests(DEV_FERNET_KEY),
+                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
             ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;

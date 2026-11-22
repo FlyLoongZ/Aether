@@ -142,14 +142,14 @@ async fn build_create_global_model_response<H>(
 where
     H: ModelHost,
 {
-    if !state.data().has_global_model_reader() || !state.data().has_global_model_writer() {
+    if !state.has_global_model_reader() || !state.has_global_model_writer() {
         return Ok(build_admin_global_models_data_unavailable_response());
     }
     let payload = match parse_required_json_body::<AdminGlobalModelCreateRequest>(request_body) {
         Ok(payload) => payload,
         Err(response) => return Ok(response),
     };
-    let record = match build_admin_global_model_create_record(state.data(), payload).await {
+    let record = match build_admin_global_model_create_record(state.app(), payload).await {
         Ok(record) => record,
         Err(detail) => return Ok(bad_request_response(detail)),
     };
@@ -185,14 +185,14 @@ async fn build_update_global_model_response<H>(
 where
     H: ModelHost,
 {
-    if !state.data().has_global_model_reader() || !state.data().has_global_model_writer() {
+    if !state.has_global_model_reader() || !state.has_global_model_writer() {
         return Ok(build_admin_global_models_data_unavailable_response());
     }
     let Some(global_model_id) = admin_global_model_id_from_path(request_context.path()) else {
         return Ok(global_model_missing_response());
     };
     let existing =
-        match resolve_admin_global_model_by_id_or_err(state.data(), &global_model_id).await {
+        match resolve_admin_global_model_by_id_or_err(state.app(), &global_model_id).await {
             Ok(model) => model,
             Err(detail) => return Ok(not_found_detail_response(detail)),
         };
@@ -237,14 +237,14 @@ async fn build_delete_global_model_response<H>(
 where
     H: ModelHost,
 {
-    if !state.data().has_global_model_reader() || !state.data().has_global_model_writer() {
+    if !state.has_global_model_reader() || !state.has_global_model_writer() {
         return Ok(build_admin_global_models_data_unavailable_response());
     }
     let Some(global_model_id) = admin_global_model_id_from_path(request_context.path()) else {
         return Ok(global_model_missing_response());
     };
     let existing =
-        match resolve_admin_global_model_by_id_or_err(state.data(), &global_model_id).await {
+        match resolve_admin_global_model_by_id_or_err(state.app(), &global_model_id).await {
             Ok(model) => model,
             Err(detail) => return Ok(not_found_detail_response(detail)),
         };
@@ -267,7 +267,7 @@ async fn build_batch_delete_global_models_response<H>(
 where
     H: ModelHost,
 {
-    if !state.data().has_global_model_reader() || !state.data().has_global_model_writer() {
+    if !state.has_global_model_reader() || !state.has_global_model_writer() {
         return Ok(build_admin_global_models_data_unavailable_response());
     }
     let payload = match parse_required_json_body::<AdminBatchDeleteIdsRequest>(request_body) {
@@ -287,7 +287,6 @@ where
             continue;
         }
         let Some(existing) = state
-            .data()
             .get_admin_global_model_by_id(&id)
             .await
             .map_err(aether_admin_observability::host::data_layer_error)?

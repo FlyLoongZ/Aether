@@ -19,7 +19,7 @@ pub async fn response<H: ObservabilityHost + ?Sized>(
         Ok(query) => query,
         Err(detail) => return Ok(super::error(StatusCode::BAD_REQUEST, &detail)),
     };
-    if !state.data().has_usage_reader() {
+    if !state.has_usage_reader() {
         return Ok(super::error(
             StatusCode::SERVICE_UNAVAILABLE,
             "dashboard statistics are unavailable",
@@ -27,7 +27,7 @@ pub async fn response<H: ObservabilityHost + ?Sized>(
     }
     let snapshot = match tokio::time::timeout(
         std::time::Duration::from_secs(5),
-        state.data().query_dashboard_summary(&query),
+        state.query_dashboard_summary(&query),
     )
     .await
     {

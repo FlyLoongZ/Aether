@@ -20,8 +20,8 @@ aether-data-contracts.workspace = true
 aether-gateway-control.workspace = true
 # `MAX_ERROR_BODY_BYTES`: the ceiling `stage` clamps an upstream error message to.
 aether-gateway-execution.workspace = true
-# The read models behind `AdminHostCore::data()`. Declared rather than reached
-# transitively: every repository call this family makes is on this type.
+# The read models `AdminHostCore`'s data-layer forwards return. Declared rather than
+# reached transitively: every repository call this family makes is typed by this crate.
 aether-gateway-data.workspace = true
 # `admin_proxy::mark_sensitive_admin_response_no_store` and
 # `multipart::{find_multipart_boundary, parse_multipart_boundary, MAX_MULTIPART_*}`

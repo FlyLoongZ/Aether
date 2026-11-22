@@ -4,8 +4,9 @@
 //! `capable_keys`) live in `read_routes`; the multipart upload that walks a set of
 //! keys is `upload`.
 //!
-//! The catalogue is read through `state.data()`, not the app's `read_provider_catalog_*`
-//! accessors: those open each row's credential envelope, and this family only reads plain
+//! The catalogue is read through the plain `state.data_list_provider_catalog_*` forwards, not the
+//! app's `read_provider_catalog_*` accessors: those open each row's credential envelope, and this
+//! family only reads plain
 //! columns (`id`, `name`, `provider_id`, `is_active`, `capabilities`, `api_format`). The
 //! transport snapshot, which needs the credential, goes through
 //! [`FeaturesHost::read_provider_transport_snapshot`](crate::FeaturesHost::read_provider_transport_snapshot).

@@ -6,8 +6,9 @@
 //! write their run rows through. As supertraits they let every `oauth/dispatch` function
 //! take one bound (`H: ProviderOAuthHost`), with `Clone + 'static` for the spawned workers.
 //!
-//! Everything reachable through [`AdminHostCore::data`] or [`AdminHostCore::runtime`] is
-//! called there. What remains is sealed state, stored under a purpose-derived key with the
+//! Everything reachable through the [`AdminHostCore`](aether_admin_api::AdminHostCore)
+//! data-layer forwards or [`AdminHostCore::runtime`](aether_admin_api::AdminHostCore::runtime)
+//! is called there. What remains is sealed state, stored under a purpose-derived key with the
 //! process key ring: the OAuth transport, the Kiro OIDC calls, the proxy resolver, the
 //! refresh lease pipeline and the fenced credential CAS.
 use crate::host::ProviderHost;

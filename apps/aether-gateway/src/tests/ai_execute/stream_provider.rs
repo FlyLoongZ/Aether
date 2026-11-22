@@ -3,10 +3,9 @@ use super::{
     next_non_keepalive_chunk, start_server, strip_sse_keepalive_comments, to_bytes, Arc, Body,
     Bytes, HeaderValue, Json, Mutex, Request, Response, Router, StatusCode, TRACE_ID_HEADER,
 };
-use crate::tests::hash_api_key;
 use crate::tests::support::encode_event_frame;
-use crate::tests::DEV_FERNET_KEY;
-use aether_crypto::encrypt_python_fernet_plaintext;
+use crate::tests::DEV_ENCRYPTION_KEY;
+use crate::tests::{hash_api_key, seal_catalog_api_key};
 use aether_data_contracts::repository::auth::StoredAuthApiKeySnapshot;
 use aether_data_contracts::repository::candidate_selection::StoredMinimalCandidateSelectionRow;
 use aether_data_contracts::repository::candidates::{
@@ -158,12 +157,16 @@ async fn gateway_executes_kiro_claude_cli_stream_via_local_provider_catalog_cand
         .expect("key should build")
         .with_transport_fields(
             Some(serde_json::json!(["claude:messages"])),
-            encrypt_python_fernet_plaintext(DEV_FERNET_KEY, "__placeholder__")
-                .expect("api key should encrypt"),
-            Some(
-                encrypt_python_fernet_plaintext(DEV_FERNET_KEY, auth_config.to_string().as_str())
-                    .expect("auth config should encrypt"),
+            seal_catalog_api_key(
+                "provider-kiro-cli-local-stream-1",
+                "key-kiro-cli-local-stream-1",
+                "__placeholder__",
             ),
+            Some(seal_catalog_api_key(
+                "provider-kiro-cli-local-stream-1",
+                "key-kiro-cli-local-stream-1",
+                auth_config.to_string().as_str(),
+            )),
             None,
             Some(serde_json::json!({"claude:messages": 1})),
             None,
@@ -365,7 +368,7 @@ async fn gateway_executes_kiro_claude_cli_stream_via_local_provider_catalog_cand
             candidate_selection_repository,
             provider_catalog_repository,
             Arc::clone(&request_candidate_repository),
-            DEV_FERNET_KEY,
+            DEV_ENCRYPTION_KEY,
         )
         .attach_proxy_node_repository_for_tests(
             crate::tests::ai_execute::ai_execute_proxy_node_repository([
@@ -588,8 +591,11 @@ async fn gateway_executes_claude_cli_stream_via_local_decision_gate_without_wait
         .expect("key should build")
         .with_transport_fields(
             Some(serde_json::json!(["claude:messages"])),
-            encrypt_python_fernet_plaintext(DEV_FERNET_KEY, "sk-upstream-claude-cli")
-                .expect("api key should encrypt"),
+            seal_catalog_api_key(
+                "provider-claude-cli-local-1",
+                "key-claude-cli-local-1",
+                "sk-upstream-claude-cli",
+            ),
             None,
             None,
             Some(serde_json::json!({"claude:messages": 1})),
@@ -763,7 +769,7 @@ async fn gateway_executes_claude_cli_stream_via_local_decision_gate_without_wait
             candidate_selection_repository,
             provider_catalog_repository,
             Arc::clone(&request_candidate_repository),
-            DEV_FERNET_KEY,
+            DEV_ENCRYPTION_KEY,
         )
         .attach_proxy_node_repository_for_tests(
             crate::tests::ai_execute::ai_execute_proxy_node_repository([
@@ -988,8 +994,11 @@ async fn gateway_executes_claude_code_cli_stream_via_local_decision_gate_with_lo
         .expect("key should build")
         .with_transport_fields(
             Some(serde_json::json!(["claude:messages"])),
-            encrypt_python_fernet_plaintext(DEV_FERNET_KEY, "sk-upstream-claude-code-oauth")
-                .expect("api key should encrypt"),
+            seal_catalog_api_key(
+                "provider-claude-code-cli-local-1",
+                "key-claude-code-cli-local-1",
+                "sk-upstream-claude-code-oauth",
+            ),
             None,
             None,
             Some(serde_json::json!({"claude:messages": 1})),
@@ -1177,7 +1186,7 @@ async fn gateway_executes_claude_code_cli_stream_via_local_decision_gate_with_lo
             candidate_selection_repository,
             provider_catalog_repository,
             Arc::clone(&request_candidate_repository),
-            DEV_FERNET_KEY,
+            DEV_ENCRYPTION_KEY,
         )
         .attach_proxy_node_repository_for_tests(
             crate::tests::ai_execute::ai_execute_proxy_node_repository([
@@ -1428,8 +1437,11 @@ async fn gateway_executes_claude_chat_stream_via_local_decision_gate_with_local_
         .expect("key should build")
         .with_transport_fields(
             Some(serde_json::json!(["claude:messages"])),
-            encrypt_python_fernet_plaintext(DEV_FERNET_KEY, "sk-upstream-claude-chat-stream")
-                .expect("api key should encrypt"),
+            seal_catalog_api_key(
+                "provider-claude-chat-local-stream-1",
+                "key-claude-chat-local-stream-1",
+                "sk-upstream-claude-chat-stream",
+            ),
             None,
             None,
             Some(serde_json::json!({"claude:messages": 1})),
@@ -1595,7 +1607,7 @@ async fn gateway_executes_claude_chat_stream_via_local_decision_gate_with_local_
             candidate_selection_repository,
             provider_catalog_repository,
             Arc::clone(&request_candidate_repository),
-            DEV_FERNET_KEY,
+            DEV_ENCRYPTION_KEY,
         )
         .attach_proxy_node_repository_for_tests(
             crate::tests::ai_execute::ai_execute_proxy_node_repository([

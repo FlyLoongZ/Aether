@@ -1,5 +1,5 @@
 use super::*;
-use crate::tests::DEV_FERNET_KEY;
+use crate::tests::{seal_catalog_auth_config, DEV_ENCRYPTION_KEY};
 
 fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
     chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
@@ -117,7 +117,7 @@ async fn gateway_revalidates_kiro_device_poll_via_idc_refresh_and_backfills_emai
             GatewayDataState::with_provider_catalog_repository_for_tests(
                 provider_catalog_repository.clone(),
             )
-            .with_encryption_key_for_tests(DEV_FERNET_KEY),
+            .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
         )
         .with_provider_oauth_device_session_entry_for_tests(
             "session-refresh-email",
@@ -309,13 +309,11 @@ async fn gateway_imports_admin_provider_oauth_refresh_token_locally_with_trusted
     );
     existing_key.auth_type = "oauth".to_string();
     existing_key.is_active = false;
-    existing_key.encrypted_auth_config = Some(
-        encrypt_python_fernet_plaintext(
-            DEV_FERNET_KEY,
-            r#"{"provider_type":"codex","email":"alice@example.com","account_id":"acct-codex-123","plan_type":"plus","refresh_token":"old-refresh-token"}"#,
-        )
-        .expect("auth config ciphertext should build"),
-    );
+    existing_key.encrypted_auth_config = Some(seal_catalog_auth_config(
+        "provider-codex",
+        "key-codex-import-duplicate",
+        r#"{"provider_type":"codex","email":"alice@example.com","account_id":"acct-codex-123","plan_type":"plus","refresh_token":"old-refresh-token"}"#,
+    ));
 
     let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
         vec![provider],
@@ -332,7 +330,7 @@ async fn gateway_imports_admin_provider_oauth_refresh_token_locally_with_trusted
                 GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository.clone(),
                 )
-                .with_encryption_key_for_tests(DEV_FERNET_KEY),
+                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
             )
             .with_provider_oauth_token_url_for_tests("codex", format!("{token_url}/oauth/token")),
     );
@@ -448,7 +446,7 @@ async fn gateway_imports_codex_access_token_without_refresh_token_as_temporary_a
                 GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository.clone(),
                 )
-                .with_encryption_key_for_tests(DEV_FERNET_KEY),
+                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
             )
             .with_provider_oauth_token_url_for_tests("codex", format!("{token_url}/oauth/token")),
     );
@@ -579,13 +577,11 @@ async fn gateway_imports_admin_provider_oauth_refresh_token_over_active_expired_
     existing_key.oauth_invalid_at = Some(ts(1_700_000_000));
     existing_key.oauth_invalid_reason =
         Some("[REFRESH_FAILED] refresh_token 无效、已过期或已撤销，请重新登录授权".to_string());
-    existing_key.encrypted_auth_config = Some(
-        encrypt_python_fernet_plaintext(
-            DEV_FERNET_KEY,
-            r#"{"provider_type":"codex","email":"alice@example.com","account_id":"acct-codex-123","plan_type":"plus","refresh_token":"old-refresh-token","expires_at":1}"#,
-        )
-        .expect("auth config ciphertext should build"),
-    );
+    existing_key.encrypted_auth_config = Some(seal_catalog_auth_config(
+        "provider-codex",
+        "key-codex-import-expired-duplicate",
+        r#"{"provider_type":"codex","email":"alice@example.com","account_id":"acct-codex-123","plan_type":"plus","refresh_token":"old-refresh-token","expires_at":1}"#,
+    ));
 
     let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
         vec![provider],
@@ -602,7 +598,7 @@ async fn gateway_imports_admin_provider_oauth_refresh_token_over_active_expired_
                 GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository.clone(),
                 )
-                .with_encryption_key_for_tests(DEV_FERNET_KEY),
+                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
             )
             .with_provider_oauth_token_url_for_tests("codex", format!("{token_url}/oauth/token")),
     );
@@ -809,7 +805,7 @@ async fn gateway_imports_admin_provider_oauth_refresh_token_via_execution_runtim
                     provider_catalog_repository.clone(),
                 )
                 .attach_proxy_node_repository_for_tests(proxy_node_repository)
-                .with_encryption_key_for_tests(DEV_FERNET_KEY),
+                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
             )
             .with_provider_oauth_token_url_for_tests("codex", "https://oauth.example/oauth/token"),
     );
@@ -937,7 +933,7 @@ async fn gateway_imports_admin_provider_oauth_refresh_token_via_execution_runtim
                     "system_proxy_node_id".to_string(),
                     json!("proxy-node-codex-system"),
                 )])
-                .with_encryption_key_for_tests(DEV_FERNET_KEY),
+                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
             )
             .with_provider_oauth_token_url_for_tests("codex", "https://oauth.example/oauth/token"),
     );
@@ -1050,7 +1046,7 @@ async fn gateway_imports_admin_provider_oauth_refresh_token_via_execution_runtim
                     "system_proxy_node_id".to_string(),
                     json!("proxy-node-codex-system"),
                 )])
-                .with_encryption_key_for_tests(DEV_FERNET_KEY),
+                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
             )
             .with_provider_oauth_token_url_for_tests("codex", "https://oauth.example/oauth/token"),
     );
@@ -1124,7 +1120,7 @@ async fn gateway_import_refresh_token_surfaces_execution_runtime_error_detail_im
                 GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository,
                 )
-                .with_encryption_key_for_tests(DEV_FERNET_KEY),
+                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
             )
             .with_provider_oauth_token_url_for_tests("codex", "https://oauth.example/oauth/token"),
     );
@@ -1205,13 +1201,11 @@ async fn gateway_marks_lazy_codex_oauth_refresh_failures_as_invalid_impl() {
     );
     key.auth_type = "oauth".to_string();
     key.expires_at = Some(ts(1));
-    key.encrypted_auth_config = Some(
-        encrypt_python_fernet_plaintext(
-            DEV_FERNET_KEY,
-            r#"{"provider_type":"codex","refresh_token":"used-refresh-token","email":"alice@example.com","account_id":"acct-codex-123","plan_type":"plus","expires_at":1}"#,
-        )
-        .expect("auth config ciphertext should build"),
-    );
+    key.encrypted_auth_config = Some(seal_catalog_auth_config(
+        "provider-codex",
+        "key-codex-oauth-lazy",
+        r#"{"provider_type":"codex","refresh_token":"used-refresh-token","email":"alice@example.com","account_id":"acct-codex-123","plan_type":"plus","expires_at":1}"#,
+    ));
 
     let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
         vec![provider],
@@ -1233,7 +1227,7 @@ async fn gateway_marks_lazy_codex_oauth_refresh_failures_as_invalid_impl() {
             GatewayDataState::with_provider_catalog_repository_for_tests(
                 provider_catalog_repository.clone(),
             )
-            .with_encryption_key_for_tests(DEV_FERNET_KEY),
+            .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
         )
         .with_oauth_refresh_coordinator_for_tests(oauth_refresh);
 
@@ -1425,13 +1419,11 @@ async fn gateway_refreshes_admin_provider_oauth_key_locally_with_trusted_admin_p
             "plan_type": null
         }
     }));
-    key.encrypted_auth_config = Some(
-        encrypt_python_fernet_plaintext(
-            DEV_FERNET_KEY,
-            r#"{"provider_type":"codex","refresh_token":"old-codex-refresh-token","email":"alice@example.com","account_id":"acct-codex-123","plan_type":"plus","expires_at":1}"#,
-        )
-        .expect("auth config ciphertext should build"),
-    );
+    key.encrypted_auth_config = Some(seal_catalog_auth_config(
+        "provider-codex",
+        "key-codex-oauth-refresh",
+        r#"{"provider_type":"codex","refresh_token":"old-codex-refresh-token","email":"alice@example.com","account_id":"acct-codex-123","plan_type":"plus","expires_at":1}"#,
+    ));
 
     let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
         vec![provider],
@@ -1455,7 +1447,7 @@ async fn gateway_refreshes_admin_provider_oauth_key_locally_with_trusted_admin_p
                 GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository.clone(),
                 )
-                .with_encryption_key_for_tests(DEV_FERNET_KEY),
+                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
             )
             .with_oauth_refresh_coordinator_for_tests(oauth_refresh),
     );
@@ -1742,13 +1734,11 @@ async fn gateway_manual_codex_oauth_refresh_reconciles_missing_fixed_endpoint_im
         "stale-codex-access-token",
     );
     key.auth_type = "oauth".to_string();
-    key.encrypted_auth_config = Some(
-        encrypt_python_fernet_plaintext(
-            DEV_FERNET_KEY,
-            r#"{"provider_type":"codex","refresh_token":"old-codex-refresh-token","email":"alice@example.com","account_id":"acct-codex-123","plan_type":"plus","expires_at":1}"#,
-        )
-        .expect("auth config ciphertext should build"),
-    );
+    key.encrypted_auth_config = Some(seal_catalog_auth_config(
+        "provider-codex-missing-endpoint",
+        "key-codex-missing-endpoint-refresh",
+        r#"{"provider_type":"codex","refresh_token":"old-codex-refresh-token","email":"alice@example.com","account_id":"acct-codex-123","plan_type":"plus","expires_at":1}"#,
+    ));
 
     let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
         vec![provider],
@@ -1771,7 +1761,7 @@ async fn gateway_manual_codex_oauth_refresh_reconciles_missing_fixed_endpoint_im
                 GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository.clone(),
                 )
-                .with_encryption_key_for_tests(DEV_FERNET_KEY),
+                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
             )
             .with_oauth_refresh_coordinator_for_tests(oauth_refresh),
     );
@@ -1971,13 +1961,11 @@ async fn gateway_marks_manual_oauth_refresh_failures_as_invalid_in_pool_payload_
             "plan_type": serde_json::Value::Null
         }
     }));
-    key.encrypted_auth_config = Some(
-        encrypt_python_fernet_plaintext(
-            DEV_FERNET_KEY,
-            r#"{"provider_type":"codex","refresh_token":"used-refresh-token","email":"alice@example.com","account_id":"acct-codex-123","plan_type":"plus","expires_at":4102444800}"#,
-        )
-        .expect("auth config ciphertext should build"),
-    );
+    key.encrypted_auth_config = Some(seal_catalog_auth_config(
+        "provider-codex",
+        "key-codex-oauth-refresh-invalid",
+        r#"{"provider_type":"codex","refresh_token":"used-refresh-token","email":"alice@example.com","account_id":"acct-codex-123","plan_type":"plus","expires_at":4102444800}"#,
+    ));
 
     let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
         vec![provider],
@@ -2000,7 +1988,7 @@ async fn gateway_marks_manual_oauth_refresh_failures_as_invalid_in_pool_payload_
                 GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository,
                 )
-                .with_encryption_key_for_tests(DEV_FERNET_KEY),
+                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
             )
             .with_oauth_refresh_coordinator_for_tests(oauth_refresh),
     );
@@ -2139,13 +2127,11 @@ async fn gateway_auto_removes_manual_oauth_refresh_failure_after_access_token_ex
     );
     key.auth_type = "oauth".to_string();
     key.expires_at = Some(ts(1));
-    key.encrypted_auth_config = Some(
-        encrypt_python_fernet_plaintext(
-            DEV_FERNET_KEY,
-            r#"{"provider_type":"codex","refresh_token":"expired-refresh-token","email":"alice@example.com","account_id":"acct-codex-123","plan_type":"plus","expires_at":1}"#,
-        )
-        .expect("auth config ciphertext should build"),
-    );
+    key.encrypted_auth_config = Some(seal_catalog_auth_config(
+        "provider-codex",
+        "key-codex-oauth-refresh-expired",
+        r#"{"provider_type":"codex","refresh_token":"expired-refresh-token","email":"alice@example.com","account_id":"acct-codex-123","plan_type":"plus","expires_at":1}"#,
+    ));
 
     let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
         vec![provider],
@@ -2167,7 +2153,7 @@ async fn gateway_auto_removes_manual_oauth_refresh_failure_after_access_token_ex
                 GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository.clone(),
                 )
-                .with_encryption_key_for_tests(DEV_FERNET_KEY),
+                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
             )
             .with_oauth_refresh_coordinator_for_tests(oauth_refresh),
     );
@@ -2277,13 +2263,11 @@ async fn gateway_refreshes_admin_provider_oauth_key_locally_via_execution_runtim
         "stale-codex-access-token",
     );
     key.auth_type = "oauth".to_string();
-    key.encrypted_auth_config = Some(
-        encrypt_python_fernet_plaintext(
-            DEV_FERNET_KEY,
-            r#"{"provider_type":"codex","refresh_token":"old-codex-refresh-token","email":"alice@example.com","account_id":"acct-codex-123","plan_type":"plus","expires_at":1}"#,
-        )
-        .expect("auth config ciphertext should build"),
-    );
+    key.encrypted_auth_config = Some(seal_catalog_auth_config(
+        "provider-codex",
+        "key-codex-oauth-refresh-provider",
+        r#"{"provider_type":"codex","refresh_token":"old-codex-refresh-token","email":"alice@example.com","account_id":"acct-codex-123","plan_type":"plus","expires_at":1}"#,
+    ));
 
     let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
         vec![provider],
@@ -2321,7 +2305,7 @@ async fn gateway_refreshes_admin_provider_oauth_key_locally_via_execution_runtim
                     "system_proxy_node_id".to_string(),
                     json!("proxy-node-system"),
                 )])
-                .with_encryption_key_for_tests(DEV_FERNET_KEY),
+                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
             )
             .with_oauth_refresh_coordinator_for_tests(oauth_refresh),
     );
@@ -2440,13 +2424,11 @@ async fn gateway_refreshes_admin_provider_oauth_key_via_proxy_node_with_direct_r
         "stale-codex-access-token",
     );
     key.auth_type = "oauth".to_string();
-    key.encrypted_auth_config = Some(
-        encrypt_python_fernet_plaintext(
-            DEV_FERNET_KEY,
-            r#"{"provider_type":"codex","refresh_token":"old-codex-refresh-token","email":"alice@example.com","account_id":"acct-codex-123","plan_type":"plus","expires_at":1}"#,
-        )
-        .expect("auth config ciphertext should build"),
-    );
+    key.encrypted_auth_config = Some(seal_catalog_auth_config(
+        "provider-codex",
+        "key-codex-oauth-refresh-proxy-node",
+        r#"{"provider_type":"codex","refresh_token":"old-codex-refresh-token","email":"alice@example.com","account_id":"acct-codex-123","plan_type":"plus","expires_at":1}"#,
+    ));
 
     let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
         vec![provider],
@@ -2473,7 +2455,7 @@ async fn gateway_refreshes_admin_provider_oauth_key_via_proxy_node_with_direct_r
                     provider_catalog_repository,
                 )
                 .attach_proxy_node_repository_for_tests(proxy_node_repository)
-                .with_encryption_key_for_tests(DEV_FERNET_KEY),
+                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
             )
             .with_oauth_refresh_coordinator_for_tests(oauth_refresh),
     );
@@ -2620,13 +2602,11 @@ async fn gateway_consecutive_manual_oauth_refresh_uses_rotated_refresh_token_imp
         "stale-codex-access-token",
     );
     key.auth_type = "oauth".to_string();
-    key.encrypted_auth_config = Some(
-        encrypt_python_fernet_plaintext(
-            DEV_FERNET_KEY,
-            r#"{"provider_type":"codex","refresh_token":"old-codex-refresh-token","email":"alice@example.com","account_id":"acct-codex-123","plan_type":"plus","expires_at":1}"#,
-        )
-        .expect("auth config ciphertext should build"),
-    );
+    key.encrypted_auth_config = Some(seal_catalog_auth_config(
+        "provider-codex",
+        "key-codex-oauth-consecutive-refresh",
+        r#"{"provider_type":"codex","refresh_token":"old-codex-refresh-token","email":"alice@example.com","account_id":"acct-codex-123","plan_type":"plus","expires_at":1}"#,
+    ));
 
     let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
         vec![provider],
@@ -2649,7 +2629,7 @@ async fn gateway_consecutive_manual_oauth_refresh_uses_rotated_refresh_token_imp
                 GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository.clone(),
                 )
-                .with_encryption_key_for_tests(DEV_FERNET_KEY),
+                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
             )
             .with_oauth_refresh_coordinator_for_tests(oauth_refresh),
     );
@@ -2824,13 +2804,11 @@ async fn gateway_concurrent_manual_oauth_refresh_reuses_winner_after_lock_wait_i
     );
     key.auth_type = "oauth".to_string();
     key.proxy = Some(json!({"node_id":"proxy-node-key","enabled":true}));
-    key.encrypted_auth_config = Some(
-        encrypt_python_fernet_plaintext(
-            DEV_FERNET_KEY,
-            r#"{"provider_type":"codex","refresh_token":"old-codex-refresh-token","email":"alice@example.com","account_id":"acct-codex-123","plan_type":"plus","expires_at":1}"#,
-        )
-        .expect("auth config ciphertext should build"),
-    );
+    key.encrypted_auth_config = Some(seal_catalog_auth_config(
+        "provider-codex",
+        "key-codex-oauth-concurrent-refresh",
+        r#"{"provider_type":"codex","refresh_token":"old-codex-refresh-token","email":"alice@example.com","account_id":"acct-codex-123","plan_type":"plus","expires_at":1}"#,
+    ));
 
     let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
         vec![provider],
@@ -2864,7 +2842,7 @@ async fn gateway_concurrent_manual_oauth_refresh_reuses_winner_after_lock_wait_i
                     provider_catalog_repository.clone(),
                 )
                 .attach_proxy_node_repository_for_tests(proxy_node_repository)
-                .with_encryption_key_for_tests(DEV_FERNET_KEY),
+                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
             )
             .with_oauth_refresh_coordinator_for_tests(oauth_refresh),
     );
@@ -3042,13 +3020,11 @@ async fn gateway_manual_oauth_refresh_prefers_fresher_transport_auth_config_over
         "stale-codex-access-token",
     );
     key.auth_type = "oauth".to_string();
-    key.encrypted_auth_config = Some(
-        encrypt_python_fernet_plaintext(
-            DEV_FERNET_KEY,
-            r#"{"provider_type":"codex","refresh_token":"old-codex-refresh-token","email":"alice@example.com","account_id":"acct-codex-123","plan_type":"plus","expires_at":1,"updated_at":1700000001}"#,
-        )
-        .expect("auth config ciphertext should build"),
-    );
+    key.encrypted_auth_config = Some(seal_catalog_auth_config(
+        "provider-codex",
+        "key-codex-oauth-stale-cache",
+        r#"{"provider_type":"codex","refresh_token":"old-codex-refresh-token","email":"alice@example.com","account_id":"acct-codex-123","plan_type":"plus","expires_at":1,"updated_at":1700000001}"#,
+    ));
 
     let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
         vec![provider],
@@ -3070,7 +3046,7 @@ async fn gateway_manual_oauth_refresh_prefers_fresher_transport_auth_config_over
             GatewayDataState::with_provider_catalog_repository_for_tests(
                 provider_catalog_repository.clone(),
             )
-            .with_encryption_key_for_tests(DEV_FERNET_KEY),
+            .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
         )
         .with_oauth_refresh_coordinator_for_tests(oauth_refresh);
 
@@ -3231,13 +3207,11 @@ async fn gateway_refreshes_admin_provider_oauth_key_locally_via_execution_runtim
     );
     key.auth_type = "oauth".to_string();
     key.proxy = Some(json!({"node_id":"proxy-node-key","enabled":true}));
-    key.encrypted_auth_config = Some(
-        encrypt_python_fernet_plaintext(
-            DEV_FERNET_KEY,
-            r#"{"provider_type":"codex","refresh_token":"old-codex-refresh-token","email":"alice@example.com","account_id":"acct-codex-123","plan_type":"plus","expires_at":1}"#,
-        )
-        .expect("auth config ciphertext should build"),
-    );
+    key.encrypted_auth_config = Some(seal_catalog_auth_config(
+        "provider-codex",
+        "key-codex-oauth-refresh",
+        r#"{"provider_type":"codex","refresh_token":"old-codex-refresh-token","email":"alice@example.com","account_id":"acct-codex-123","plan_type":"plus","expires_at":1}"#,
+    ));
 
     let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
         vec![provider],
@@ -3279,7 +3253,7 @@ async fn gateway_refreshes_admin_provider_oauth_key_locally_via_execution_runtim
                     "system_proxy_node_id".to_string(),
                     json!("proxy-node-system"),
                 )])
-                .with_encryption_key_for_tests(DEV_FERNET_KEY),
+                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
             )
             .with_oauth_refresh_coordinator_for_tests(oauth_refresh),
     );

@@ -11,12 +11,12 @@
 //! Only Codex: other provider types' projections come from upstream and are read-only
 //! here, so the button would be a no-op. Otherwise `400 仅 Codex Provider 支持…`.
 
-use aether_contracts::current_unix_secs;
-use aether_contracts::instant_from_unix_secs_or_now;
 use crate::endpoint_keys::responses::{bad_request_response, not_found_response};
 use crate::host::ProviderHost;
 use crate::shared::paths::admin_reset_cycle_stats_key_id;
 use aether_admin_api::{AdminAppState, AdminRequestContext};
+use aether_contracts::current_unix_secs;
+use aether_contracts::instant_from_unix_secs_or_now;
 use aether_contracts::ContractError;
 use aether_data_contracts::repository::provider_catalog::ProviderCatalogKeyStatusSnapshotUpdate;
 use aether_gateway_handler_support::catalog::provider_key_status_snapshot_payload;
@@ -103,8 +103,6 @@ pub(super) async fn maybe_handle<H: ProviderHost + ?Sized>(
         .into_response(),
     ))
 }
-
-
 
 fn reset_codex_cycle_usage_windows(status_snapshot: &mut Value, now_unix_secs: u64) -> usize {
     let Some(windows) = status_snapshot

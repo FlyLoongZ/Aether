@@ -50,9 +50,8 @@ url.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
-# `test_support::TestHost` and `DEV_FERNET_KEY` are behind the `testkit` feature:
-# this crate's unit tests need an in-memory key ring to open the catalog
-# credential fixtures with.
+# `test_support::TestHost` is behind the `testkit` feature: this crate's unit
+# tests need an in-memory key ring to open the catalog credential fixtures with.
 aether-system-config = { workspace = true, features = ["testkit"] }
 aws-lc-rs.workspace = true
 # `tracing_subscriber` captures the access-log lines the finalizer emits.

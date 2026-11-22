@@ -10,12 +10,12 @@
 //! `ProviderHost::update_provider_catalog_key` seals the row, writes it, drops the routing
 //! caches and prunes an inactive key's pool-score member. `Ok(None)` is no catalog writer.
 
-use aether_contracts::instant_from_unix_secs_or_now;
 use super::extractors::admin_endpoint_id;
 use super::support::build_admin_endpoints_data_unavailable_response;
 use crate::host::ProviderHost;
 use aether_admin_api::{AdminAppState, AdminRequestContext};
 use aether_admin_values::provider::endpoints::key_api_formats_without_entry;
+use aether_contracts::instant_from_unix_secs_or_now;
 use aether_contracts::ContractError;
 use axum::{
     body::{Body, Bytes},
@@ -25,7 +25,6 @@ use axum::{
 };
 use serde_json::json;
 use std::time::{SystemTime, UNIX_EPOCH};
-
 
 pub(super) async fn maybe_handle<H: ProviderHost + ?Sized>(
     state: &AdminAppState<'_, H>,
@@ -44,7 +43,7 @@ pub(super) async fn maybe_handle<H: ProviderHost + ?Sized>(
         return Ok(None);
     }
 
-    if !state.data().has_provider_catalog_reader() || !state.data().has_provider_catalog_writer() {
+    if !state.has_provider_catalog_reader() || !state.has_provider_catalog_writer() {
         return Ok(Some(build_admin_endpoints_data_unavailable_response()));
     }
 

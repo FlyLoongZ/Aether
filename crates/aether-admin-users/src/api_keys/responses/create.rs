@@ -30,7 +30,7 @@ pub(crate) async fn build_admin_create_user_api_key_response<H: UsersHost + ?Siz
     request_context: &AdminRequestContext<'_>,
     request_body: Option<&axum::body::Bytes>,
 ) -> Result<Response<Body>, ContractError> {
-    if !state.data().has_auth_api_key_writer() {
+    if !state.has_auth_api_key_writer() {
         return Ok(build_admin_users_read_only_response(
             "当前为只读模式，无法创建用户 API Key",
         ));

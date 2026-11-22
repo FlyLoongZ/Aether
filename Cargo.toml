@@ -149,7 +149,6 @@ aether-gateway = { path = "apps/aether-gateway" }
 aether-http = { path = "crates/aether-http" }
 aether-runtime = { path = "crates/aether-runtime/base" }
 aether-testkit = { path = "crates/aether-testing/testkit" }
-aes = "0.9"
 zeroize = { version = "1", features = ["alloc"] }
 aes-gcm = "0.11"
 aws-lc-rs = { version = "1.19.0", default-features = false, features = ["alloc", "aws-lc-sys"] }
@@ -160,7 +159,6 @@ base64 = "0.23"
 bcrypt = "0.19"
 brotli = "9"
 bytes = "1"
-cbc = "0.2"
 chrono = { version = "0.4", features = ["serde"] }
 chrono-tz = "0.10"
 clap = { version = "4", features = ["derive"] }

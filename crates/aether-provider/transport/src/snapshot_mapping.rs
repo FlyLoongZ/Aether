@@ -9,7 +9,6 @@ use super::{
 };
 
 const PROVIDER_CATALOG_CREDENTIAL_ENVELOPE_FAMILY: &str = "aether-provider-catalog-credential-";
-const PROVIDER_CATALOG_CREDENTIAL_ENVELOPE_V2: &str = "aether-provider-catalog-credential-v2:";
 const PROVIDER_CATALOG_CREDENTIAL_PURPOSE_V2: &str = "provider-catalog-credential-bound-v2";
 
 pub(super) fn map_provider(
@@ -157,23 +156,6 @@ fn decrypt_secret(
             field,
             field_name,
         );
-    }
-    if let Some(runtime_envelope) = ciphertext.strip_prefix(PROVIDER_CATALOG_CREDENTIAL_ENVELOPE_V2)
-    {
-        if SecretKey::matches_envelope(runtime_envelope) {
-            return decrypt_bound_secret(
-                encryption_key,
-                fallback_encryption_keys,
-                runtime_envelope,
-                provider_id,
-                key_id,
-                field,
-                field_name,
-            );
-        }
-        return Err(DataLayerError::UnexpectedValue(format!(
-            "{field_name} uses retired Python-Fernet encryption"
-        )));
     }
     if ciphertext.starts_with(PROVIDER_CATALOG_CREDENTIAL_ENVELOPE_FAMILY)
         || ciphertext.starts_with("aether-")

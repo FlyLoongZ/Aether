@@ -1,5 +1,5 @@
 use super::*;
-use crate::tests::DEV_FERNET_KEY;
+use crate::tests::{seal_catalog_api_key, DEV_ENCRYPTION_KEY};
 
 large_stack_async_test!(
     gateway_executes_openai_chat_sync_with_custom_path_via_local_decision_gate_with_local_sync_decision,
@@ -96,8 +96,11 @@ async fn gateway_executes_openai_chat_sync_via_local_decision_gate_without_execu
         .expect("key should build")
         .with_transport_fields(
             Some(serde_json::json!(["openai:chat"])),
-            encrypt_python_fernet_plaintext(DEV_FERNET_KEY, "sk-upstream-openai")
-                .expect("api key should encrypt"),
+            seal_catalog_api_key(
+                "provider-openai-local-1",
+                "key-openai-local-1",
+                "sk-upstream-openai",
+            ),
             None,
             None,
             Some(serde_json::json!({"openai:chat": 1})),
@@ -236,10 +239,11 @@ async fn gateway_executes_openai_chat_sync_via_local_decision_gate_without_execu
     backup_key.id = "key-openai-local-2".to_string();
     backup_key.provider_id = "provider-openai-local-2".to_string();
     backup_key.name = "backup".to_string();
-    backup_key.encrypted_api_key = Some(
-        encrypt_python_fernet_plaintext(DEV_FERNET_KEY, "sk-upstream-openai-backup")
-            .expect("api key should encrypt"),
-    );
+    backup_key.encrypted_api_key = Some(seal_catalog_api_key(
+        "provider-openai-local-1",
+        "key-openai-local-1",
+        "sk-upstream-openai-backup",
+    ));
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let (provider_url, provider_handle) = start_server(provider).await;
     let mut primary_endpoint = sample_provider_catalog_endpoint();
@@ -260,7 +264,7 @@ async fn gateway_executes_openai_chat_sync_via_local_decision_gate_without_execu
                 candidate_selection_repository,
                 provider_catalog_repository,
                 Arc::clone(&request_candidate_repository),
-                DEV_FERNET_KEY,
+                DEV_ENCRYPTION_KEY,
             ),
         );
     let gateway = build_router_with_state(gateway_state);
@@ -437,8 +441,11 @@ async fn gateway_executes_openai_chat_sync_with_regex_model_mapping_in_execution
         .expect("key should build")
         .with_transport_fields(
             Some(serde_json::json!(["openai:chat"])),
-            encrypt_python_fernet_plaintext(DEV_FERNET_KEY, "sk-upstream-openai-regex")
-                .expect("api key should encrypt"),
+            seal_catalog_api_key(
+                "provider-openai-regex-mapping-1",
+                "key-openai-regex-mapping-1",
+                "sk-upstream-openai-regex",
+            ),
             None,
             None,
             Some(serde_json::json!({"openai:chat": 1})),
@@ -528,7 +535,7 @@ async fn gateway_executes_openai_chat_sync_with_regex_model_mapping_in_execution
                 candidate_selection_repository,
                 provider_catalog_repository,
                 Arc::clone(&request_candidate_repository),
-                DEV_FERNET_KEY,
+                DEV_ENCRYPTION_KEY,
             ),
         );
     let gateway = build_router_with_state(gateway_state);
@@ -677,8 +684,11 @@ async fn gateway_executes_openai_chat_sync_with_custom_path_via_local_decision_g
         .expect("key should build")
         .with_transport_fields(
             Some(serde_json::json!(["openai:chat"])),
-            encrypt_python_fernet_plaintext(DEV_FERNET_KEY, "sk-upstream-openai")
-                .expect("api key should encrypt"),
+            seal_catalog_api_key(
+                "provider-openai-custom-path-1",
+                "key-openai-custom-path-1",
+                "sk-upstream-openai",
+            ),
             None,
             None,
             Some(serde_json::json!({"openai:chat": 1})),
@@ -863,7 +873,7 @@ async fn gateway_executes_openai_chat_sync_with_custom_path_via_local_decision_g
             candidate_selection_repository,
             provider_catalog_repository,
             Arc::new(InMemoryRequestCandidateRepository::default()),
-            DEV_FERNET_KEY,
+            DEV_ENCRYPTION_KEY,
         )
         .attach_proxy_node_repository_for_tests(
             crate::tests::ai_execute::ai_execute_proxy_node_repository([

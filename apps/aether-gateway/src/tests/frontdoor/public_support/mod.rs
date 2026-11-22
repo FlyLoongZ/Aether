@@ -12,7 +12,6 @@ use crate::tests::{
     any, build_router, build_router_with_state, json, start_server, to_bytes, AppState, Arc, Body,
     Json, Mutex, Request, Router, StatusCode,
 };
-use aether_crypto::encrypt_python_fernet_plaintext;
 use aether_data_contracts::repository::announcements::{
     AnnouncementListQuery, AnnouncementReadRepository,
 };

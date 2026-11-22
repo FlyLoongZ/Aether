@@ -21,7 +21,7 @@ pub async fn build_admin_usage_cache_affinity_hit_analysis_response<
     state: &AdminAppState<'_, H>,
     request_context: &AdminRequestContext<'_>,
 ) -> Result<Response<Body>, ContractError> {
-    if !state.data().has_usage_reader() {
+    if !state.has_usage_reader() {
         return Ok(admin_usage_data_unavailable_response(
             ADMIN_USAGE_DATA_UNAVAILABLE_DETAIL,
         ));
@@ -36,7 +36,6 @@ pub async fn build_admin_usage_cache_affinity_hit_analysis_response<
     let api_key_id = query_param_value(query, "api_key_id");
     let now_unix_secs = u64::try_from(chrono::Utc::now().timestamp()).unwrap_or_default();
     let summary = state
-        .data()
         .summarize_usage_cache_affinity_hit_summary(&UsageCacheAffinityHitSummaryQuery {
             created_from_unix_secs: now_unix_secs.saturating_sub(u64::from(hours) * 3600),
             created_until_unix_secs: now_unix_secs.saturating_add(1),
