@@ -583,32 +583,6 @@ async fn overview_memory_legacy_requests_use_existing_key_account_flags() {
     assert_eq!(employees.summary.request_count, 1);
 }
 
-#[tokio::test]
-async fn overview_memory_health_does_not_treat_upstream_cancellation_as_client() {
-    use aether_data_contracts::repository::usage::*;
-    let mut upstream = sample_usage("upstream-cancel", 1_700_000_000);
-    upstream.status = "cancelled".into();
-    upstream.request_metadata =
-        Some(json!({"analytics_failure":{"origin":"upstream","reason":"provider_cancelled"}}));
-    let mut client = upstream.clone();
-    client.request_id = "client-cancel".into();
-    client.request_metadata =
-        Some(json!({"analytics_failure":{"origin":"client","reason":"downstream_disconnect"}}));
-    let repo = InMemoryUsageReadRepository::seed([upstream, client]);
-    let summary = repo
-        .summarize_health_observations(&HealthObservationQuery {
-            from_unix_ms: 1_700_000_000_000,
-            to_unix_ms: 1_700_000_060_000,
-            object_kind: HealthObservationObjectKind::Model,
-            object_values: None,
-            segments: 4,
-        })
-        .await
-        .unwrap();
-    assert_eq!(summary.overall.request_count, 2);
-    assert_eq!(summary.overall.service_failed_count, 1);
-    assert_eq!(summary.overall.excluded_count, 1);
-}
 
 fn sample_usage(request_id: &str, created_at: i64) -> StoredRequestUsageAudit {
     StoredRequestUsageAudit::new(

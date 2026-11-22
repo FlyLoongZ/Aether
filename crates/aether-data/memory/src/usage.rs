@@ -1248,13 +1248,6 @@ impl UsageReadRepository for InMemoryUsageReadRepository {
         self.analytics_query(query)
     }
 
-    async fn summarize_health_observations(
-        &self,
-        query: &aether_data_contracts::repository::usage::HealthObservationQuery,
-    ) -> Result<aether_data_contracts::repository::usage::HealthObservationSummary, DataLayerError>
-    {
-        self.health_observations(query)
-    }
     async fn find_by_id(
         &self,
         id: &str,

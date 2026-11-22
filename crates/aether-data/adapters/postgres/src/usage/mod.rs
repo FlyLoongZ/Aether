@@ -73,7 +73,6 @@ mod dashboard_retention;
 mod dashboard_summary;
 #[cfg(test)]
 mod dashboard_summary_tests;
-mod health;
 mod http_capture;
 mod overview_buckets;
 mod preparation;
@@ -10211,14 +10210,6 @@ impl UsageReadRepository for SqlxUsageReadRepository {
         DataLayerError,
     > {
         Self::query_dashboard_analytics(self, query).await
-    }
-
-    async fn summarize_health_observations(
-        &self,
-        query: &aether_data_contracts::repository::usage::HealthObservationQuery,
-    ) -> Result<aether_data_contracts::repository::usage::HealthObservationSummary, DataLayerError>
-    {
-        SqlxUsageReadRepository::summarize_health_observations(self, query).await
     }
 
     async fn query_usage_analytics(

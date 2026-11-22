@@ -2616,15 +2616,6 @@ pub trait UsageReadRepository: Send + Sync {
         ))
     }
 
-    async fn summarize_health_observations(
-        &self,
-        _query: &super::HealthObservationQuery,
-    ) -> Result<super::HealthObservationSummary, crate::DataLayerError> {
-        Err(crate::DataLayerError::UnexpectedValue(
-            "health observations repository unavailable".into(),
-        ))
-    }
-
     async fn query_usage_analytics(
         &self,
         _query: &super::UsageAnalyticsQuery,
