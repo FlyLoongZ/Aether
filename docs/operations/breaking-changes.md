@@ -26,22 +26,13 @@ a default.
   associated data binding the envelope version, key id, and typed field
   context. `AETHER_SECRET`-style business prefixes are no longer added to new
   writes.
-- Existing `aether-*-v2/v3/v4` prefixes remain readable **in this release
-  only**. Every read re-seals the record as a bare `aether-secret:v1` envelope
-  and reports the record as migrated, so the prefix drains on first touch
-  instead of surviving until the compatibility layer is dropped. Run
-  `aether-gateway secrets verify` before upgrading past this release: it
-  reports any record still carrying a prefix (`legacy-format`) and exits
-  non-zero while such records exist, and `aether-gateway secrets rotate`
-  rewrites them without waiting for traffic.
-- Legacy Python-Fernet ciphertexts are no longer readable. `secrets verify`
-  reports them as `legacy-format` and the read path rejects them; `secrets
-  rotate` cannot rewrite them, so those credentials must be re-entered
-  manually before upgrading.
-- The next release removes the prefix readers entirely; a deployment that
-  upgrades with `legacy-format` residue left will fail to read those provider
-  credentials, payment gateway keys, OAuth client secrets and proxy node
-  passwords.
+- Existing `aether-*-v2/v3/v4` prefixes and legacy Python-Fernet ciphertexts
+  are no longer readable. Every read path rejects them and `aether-gateway
+  secrets verify` reports any record still carrying one as `legacy-format`;
+  `secrets rotate` cannot rewrite retired formats, so those credentials must be
+  re-entered manually before upgrading. A deployment that upgrades with
+  `legacy-format` residue left will fail to read those provider credentials,
+  payment gateway keys, OAuth client secrets and proxy node passwords.
 - System configuration secrets (`system_config`, SMTP, LDAP bind, Bark device
   key) are now written as `aether-secret:v1`; plaintext legacy values continue
   to migrate on read.

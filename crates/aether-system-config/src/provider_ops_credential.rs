@@ -3,10 +3,9 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use crate::ports::SecretKeyRing;
-use crate::runtime_secret::{open_runtime_secret_payload, seal_runtime_secret_payload};
+use crate::runtime_secret::seal_runtime_secret_payload;
 
 const PROVIDER_OPS_CREDENTIAL_ENVELOPE_FAMILY: &str = "aether-provider-ops-credential-";
-const PROVIDER_OPS_CREDENTIAL_ENVELOPE_V2: &str = "aether-provider-ops-credential-v2:";
 const PROVIDER_OPS_CREDENTIAL_PURPOSE_V2: &str = "provider-ops-credential-bound-v2";
 
 pub use aether_contracts::handler_values::{
@@ -230,21 +229,6 @@ pub fn open_provider_ops_credential(
             plaintext: opened.plaintext,
             protected: stored.to_string(),
             migration_required: false,
-        });
-    }
-    if let Some(sealed) = stored.strip_prefix(PROVIDER_OPS_CREDENTIAL_ENVELOPE_V2) {
-        let plaintext = open_runtime_secret_payload(keys, &purpose, sealed)
-            .ok_or("Provider Ops credential 认证或绑定校验失败")?;
-        if plaintext.contains('\0') {
-            return Err("Provider Ops credential 包含保留分隔符");
-        }
-        // The wrapper carries no cryptographic meaning: the record type is
-        // already bound by the purpose. Re-seal so it drains on first read.
-        let protected = seal_provider_ops_credential(keys, binding, field, &plaintext)?;
-        return Ok(ProviderOpsCredentialProjection {
-            plaintext,
-            protected,
-            migration_required: true,
         });
     }
     if stored.starts_with(PROVIDER_OPS_CREDENTIAL_ENVELOPE_FAMILY) {

@@ -83,15 +83,13 @@ impl SecretVerifyReport {
     }
 
     /// Rows that a `rotate` pass can actually fix.
+    ///
+    /// Retired prefix formats are reported as `legacy-format` but cannot be
+    /// rewritten: their readers are gone, so only an operator can replace them.
     pub fn rewritable_rows(&self) -> u64 {
         self.totals
             .iter()
-            .filter(|(category, _)| {
-                matches!(
-                    category,
-                    SecretCategory::Previous | SecretCategory::LegacyFormat
-                )
-            })
+            .filter(|(category, _)| matches!(category, SecretCategory::Previous))
             .map(|(_, rows)| *rows)
             .sum()
     }

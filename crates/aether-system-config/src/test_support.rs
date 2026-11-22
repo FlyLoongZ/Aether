@@ -17,7 +17,6 @@ use aether_data_contracts::repository::oauth_providers::StoredOAuthProviderConfi
 use serde_json::Value;
 
 use crate::bindings::{BarkDeviceKeyBinding, SmtpPasswordBinding};
-use crate::legacy_fernet::DEV_FERNET_KEY;
 use crate::ports::{
     ApiKeySecretStore, LdapBindPasswordStore, OAuthProviderSecretStore, SecretKeyRing,
     SecretOpener, SystemConfigSource,
@@ -54,7 +53,7 @@ impl TestHost {
 
     /// The key the gateway's test suite configures on its fixture states.
     pub fn credential_fixture() -> Self {
-        Self::with_key(DEV_FERNET_KEY)
+        Self::with_key(aether_crypto::DEVELOPMENT_ENCRYPTION_KEY)
     }
 
     /// Sets the key a rotation is draining.
