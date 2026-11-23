@@ -117,7 +117,7 @@ pub(crate) async fn refresh_oauth_plan_auth_for_retry(
                 report_context_string(report_context, "codex_credential_generation");
             let runtime_invalid_message = local_failover_error_message(response_text);
             let runtime_invalid_reason =
-                aether_admin_values::provider::quota::codex_runtime_invalid_reason(
+                aether_domain_values::provider::quota::codex_runtime_invalid_reason(
                     status_code,
                     runtime_invalid_message.as_deref(),
                 );

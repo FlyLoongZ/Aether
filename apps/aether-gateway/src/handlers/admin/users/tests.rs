@@ -1,7 +1,7 @@
 //! The family tests that have to stay in the app.
 //!
 //! They assert on [`crate::audit::AdminAuditEvent`], the app's own type, which
-//! never leaves the binary — so they cannot live in `aether-admin-users`. They
+//! never leaves the binary — so they cannot live in `aether-domain-users`. They
 //! drive that crate's real permission-denial builders rather than
 //! reimplementations, which is what the crate's `testkit` feature exists for.
 //!
@@ -45,7 +45,7 @@ fn wallet_permission_denial_uses_wallet_audit_category() {
     let context = wallet_denial_request_context();
     let request_context = AdminRequestContext::new(&context);
 
-    let response = aether_admin_users::build_admin_users_wallet_permission_denied_response(
+    let response = aether_domain_users::build_admin_users_wallet_permission_denied_response(
         &admin_state,
         &request_context,
     );
@@ -70,7 +70,7 @@ fn account_permission_denial_uses_account_audit_category() {
     let context = wallet_denial_request_context();
     let request_context = AdminRequestContext::new(&context);
 
-    let response = aether_admin_users::build_admin_users_permission_denied_response(
+    let response = aether_domain_users::build_admin_users_permission_denied_response(
         &admin_state,
         &request_context,
     );

@@ -1,8 +1,8 @@
 //! The capabilities this family needs from the process it runs in.
 //!
 //! `H` is a generic: the only implementor is the gateway's `AppState`, whose impl
-//! lives in the app. Anything reachable through [`AdminDataAccess`](aether_admin_api::AdminDataAccess)
-//! (`state.data()`), `runtime`, [`PublicAuthHost`] or [`BillingHost`] stays off this trait.
+//! lives in the app. Anything reachable through `AdminDataAccess` (`state.data()`),
+//! `runtime`, [`PublicAuthHost`] or [`BillingHost`] stays off this trait.
 //!
 //! [`PublicAuthHost`] is a supertrait because every handler resolves a token through
 //! it and the balance reads the cached, load-gated snapshot. [`BillingHost`] brings
@@ -11,7 +11,7 @@
 //! One method remains: [`Self::maintenance_timezone`], the zone the wallet's "today"
 //! window and the maintenance aggregation must share.
 
-use aether_admin_billing::BillingHost;
+use aether_domain_billing::BillingHost;
 use aether_public_auth::PublicAuthHost;
 use chrono_tz::Tz;
 

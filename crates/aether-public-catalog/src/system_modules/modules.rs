@@ -8,7 +8,7 @@
 //! turns the error into a response with `IntoResponse`, and
 //! `aether_public_auth::ApiError` is the type both sides already share.
 
-use aether_admin_billing::host::data_layer_error;
+use aether_domain_billing::host::data_layer_error;
 use aether_contracts::ContractError;
 use aether_data_contracts::repository::auth_modules::oauth_module_config_is_valid;
 use aether_public_auth::{build_auth_error_response, ApiError};

@@ -5,7 +5,7 @@ use std::sync::{
     Arc, LazyLock,
 };
 
-use aether_admin_values::provider::{
+use aether_domain_values::provider::{
     pool as admin_provider_pool_pure, status as admin_provider_status_pure,
 };
 use aether_data_contracts::repository::candidate_selection::{

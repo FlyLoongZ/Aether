@@ -3,7 +3,7 @@ use super::super::stats::resolve_usage_time_bounds;
 use super::analytics::admin_usage_api_key_names;
 use super::analytics::admin_usage_provider_key_names;
 use aether_admin_api::{AdminAppState, AdminRequestContext};
-use aether_admin_values::observability::usage::{
+use aether_domain_values::observability::usage::{
     admin_usage_bad_request_response, admin_usage_data_unavailable_response,
     admin_usage_has_fallback, admin_usage_is_failed, admin_usage_matches_search,
     admin_usage_matches_username, admin_usage_parse_ids, admin_usage_parse_limit,

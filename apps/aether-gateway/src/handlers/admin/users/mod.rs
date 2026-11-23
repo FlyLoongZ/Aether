@@ -1,4 +1,4 @@
-//! The user-management family: a thin shim over `aether-admin-users`.
+//! The user-management family: a thin shim over `aether-domain-users`.
 //!
 //! The re-exports keep the `crate::handlers::admin::users::…` call sites.
 //! `impl UsersHost for AppState` is the single place that says this process is the
@@ -13,7 +13,7 @@
 
 use std::future::Future;
 
-use aether_admin_users::{AdminCreditPaymentOrderOutcome, AdminUserSessionView, UsersHost};
+use aether_domain_users::{AdminCreditPaymentOrderOutcome, AdminUserSessionView, UsersHost};
 use aether_contracts::ContractError;
 use aether_data_contracts::repository::auth::{
     CreateUserApiKeyRecord, StoredAuthApiKeyExportRecord,
@@ -33,7 +33,7 @@ use crate::{AppState, GatewayError};
 
 // The values the rest of the app reaches through this path; the rest of the family's
 // exports are internal.
-pub(crate) use aether_admin_users::maybe_build_local_admin_users_response;
+pub(crate) use aether_domain_users::maybe_build_local_admin_users_response;
 
 #[cfg(test)]
 mod tests;

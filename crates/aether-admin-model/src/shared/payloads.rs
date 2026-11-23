@@ -1,6 +1,6 @@
 //! The global-model request bodies and their PATCH-presence patch type.
 
-use aether_admin_provider::shared::{
+use aether_domain_provider::shared::{
     deserialize_optional_f64_from_number_or_string, AdminTypedObjectPatch,
 };
 use serde::Deserialize;

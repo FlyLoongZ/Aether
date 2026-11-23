@@ -13,14 +13,14 @@
 
 use aether_admin_api::AdminAppState;
 use aether_admin_auth::host::AuthHost;
-use aether_admin_system::configs::is_sensitive_admin_system_config_key;
-use aether_admin_system::export::{
+use aether_domain_system::configs::is_sensitive_admin_system_config_key;
+use aether_domain_system::export::{
     build_admin_system_export_providers_payload, project_admin_system_export_json,
     project_admin_system_export_optional_url, project_admin_system_export_url,
     ADMIN_SYSTEM_EXPORT_PAGE_LIMIT,
 };
-use aether_admin_users::UsersHost;
-use aether_admin_values::system::{
+use aether_domain_users::UsersHost;
+use aether_domain_values::system::{
     serialize_admin_system_users_export_wallet, AdminSystemConfigDocument, AdminSystemConfigEntry,
     AdminSystemConfigGlobalModel, AdminSystemConfigLdap, AdminSystemConfigOAuthProvider,
     AdminSystemConfigProxyNode, ADMIN_SYSTEM_CONFIG_EXPORT_VERSION,
@@ -38,11 +38,11 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::host::SystemTransferHost;
 
-// The export mode and its `not_exported` marker live in `aether-admin-system` with
+// The export mode and its `not_exported` marker live in `aether-domain-system` with
 // the export projection: the import side reads the mode too, and both key their
 // redaction decisions off it. Re-exported so a caller of this module does not have
 // to know that.
-pub use aether_admin_system::export::{
+pub use aether_domain_system::export::{
     SystemExportMode, ADMIN_SYSTEM_EXPORT_CREDENTIALS_NOT_EXPORTED,
 };
 

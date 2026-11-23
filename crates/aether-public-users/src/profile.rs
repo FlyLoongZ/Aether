@@ -1,4 +1,4 @@
-use aether_admin_users::host::data_layer_error;
+use aether_domain_users::host::data_layer_error;
 use aether_contracts::ContractError;
 use aether_gateway_control::{GatewayControlDecision, PublicRequestContext};
 use aether_gateway_handler_support::normalize::{

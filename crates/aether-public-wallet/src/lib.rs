@@ -20,7 +20,7 @@ pub mod wallet;
 pub use self::host::PublicWalletHost;
 /// The "the handler already built the response" error.
 /// A re-export, not a second type: the whole tree has one `ApiError`,
-/// `aether_admin_api::ApiError`, and `aether_public_auth` re-exports that same type,
+/// `aether_public_auth::ApiError`, and `aether_public_auth` re-exports that same type,
 /// so handlers on either side of a `resolve_authenticated_local_user` call share it.
 pub use aether_public_auth::ApiError;
 

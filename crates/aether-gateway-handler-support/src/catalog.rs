@@ -10,12 +10,12 @@
 //! belongs to the app, which owns the writer.
 
 use aether_contracts::instant_from_unix_secs_or_now;
-use aether_admin_values::provider::quota as admin_provider_quota_pure;
-use aether_admin_values::provider::redaction::{
+use aether_domain_values::provider::quota as admin_provider_quota_pure;
+use aether_domain_values::provider::redaction::{
     admin_provider_oauth_invalid_reason_safe_text, admin_provider_status_snapshot_safe_json,
     admin_provider_upstream_metadata_safe_json, admin_secret_safe_json, admin_secret_safe_proxy,
 };
-use aether_admin_values::provider::status as admin_provider_status_pure;
+use aether_domain_values::provider::status as admin_provider_status_pure;
 use aether_contracts::handler_values::{json_string_list, masked_secret_display};
 use aether_contracts::{rfc3339_utc, rfc3339_utc_opt};
 use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogKey;

@@ -2,7 +2,7 @@
 //! timestamp projection every payload renders.
 //!
 //! The effective price / capability rules live in
-//! `aether_admin_values::provider::models`, which both payload builders call.
+//! `aether_domain_values::provider::models`, which both payload builders call.
 
 use aether_contracts::rfc3339_utc;
 use chrono::{DateTime, Utc};

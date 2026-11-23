@@ -7,7 +7,7 @@
 //! app addresses as `crate::handlers::shared::…` is re-exported below.
 //!
 //! `provider_pool`, `usage_stats` and `proxy_execution_path` stay because they re-export
-//! the admin provider pool modules and `aether-admin-values`, and read the
+//! the admin provider pool modules and `aether-domain-values`, and read the
 //! `x-aether-execution-path` vocabulary from `crate::constants`. The admin audit attach
 //! and the `GatewayError`-shaped `decrypt_or_migrate_*` wrappers stay for their callers.
 

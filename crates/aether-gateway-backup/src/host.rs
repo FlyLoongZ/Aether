@@ -12,7 +12,7 @@
 //! the trait; the three spawning entry points state that bound themselves.
 
 use aether_admin_api::AdminDataAccess;
-use aether_admin_system::SystemHost;
+use aether_domain_system::SystemHost;
 use aether_contracts::ContractError;
 use aether_data_contracts::DataLayerError;
 use aether_task_runtime::BackgroundTaskJournal;

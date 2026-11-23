@@ -13,7 +13,7 @@
 
 use std::future::Future;
 
-use aether_admin_provider::ProviderHost;
+use aether_domain_provider::ProviderHost;
 use aether_contracts::ContractError;
 use aether_public_auth::PublicAuthHost;
 use chrono::{DateTime, Utc};

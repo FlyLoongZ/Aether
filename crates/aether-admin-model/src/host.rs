@@ -12,7 +12,7 @@
 
 use std::future::Future;
 
-use aether_admin_provider::host::ProviderHost;
+use aether_domain_provider::host::ProviderHost;
 use aether_contracts::{ContractError, ProxySnapshot};
 use aether_data_contracts::repository::global_models::{
     CreateAdminGlobalModelRecord, StoredAdminGlobalModel, UpdateAdminGlobalModelRecord,

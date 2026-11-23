@@ -13,9 +13,9 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use crate::env::{env_u64, env_usize};
 use crate::host::MaintenanceHost;
 use aether_admin_api::AdminAppState;
-use aether_admin_provider::host::ProviderHost;
-use aether_admin_provider::oauth_quota::dispatch::refresh_provider_pool_quota_locally;
-use aether_admin_provider::oauth_quota::shared::{
+use aether_domain_provider::host::ProviderHost;
+use aether_domain_provider::oauth_quota::dispatch::refresh_provider_pool_quota_locally;
+use aether_domain_provider::oauth_quota::shared::{
     provider_quota_refresh_endpoint_for_provider, provider_type_supports_quota_refresh,
 };
 use aether_contracts::ContractError;
@@ -432,7 +432,7 @@ fn quota_result_status_is_blocked(
         status,
         "banned" | "forbidden" | "workspace_deactivated" | "auth_invalid"
     ) || matches!(status_code, Some(401 | 403 | 423))
-        || aether_admin_values::provider::status::resolve_pool_account_state(None, None, message)
+        || aether_domain_values::provider::status::resolve_pool_account_state(None, None, message)
             .blocked
 }
 

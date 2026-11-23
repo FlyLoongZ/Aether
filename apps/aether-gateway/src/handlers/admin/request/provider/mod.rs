@@ -19,7 +19,7 @@ use crate::{AppState, GatewayError, LocalProviderDeleteTaskState};
 
 impl AppState {
     /// The background delete task's entry point; the runner is
-    /// `aether_admin_provider::delete_task`'s.
+    /// `aether_domain_provider::delete_task`'s.
     pub(crate) async fn run_admin_provider_delete_task(
         &self,
         provider_id: &str,
@@ -124,7 +124,7 @@ mod tests {
             );
 
         let affected =
-            aether_admin_provider::request::tasks::cleanup_known_banned_provider_catalog_keys(
+            aether_domain_provider::request::tasks::cleanup_known_banned_provider_catalog_keys(
                 &aether_admin_api::AdminAppState::new(&state),
                 &provider,
             )
@@ -144,7 +144,7 @@ mod tests {
     /// ring, and sealing through the app's copy is the only thing that proves the two
     /// copies still agree.
     mod response_decode_tests {
-        use aether_admin_provider::request::oauth::{
+        use aether_domain_provider::request::oauth::{
             admin_provider_oauth_state_secret_purpose, decode_admin_provider_oauth_batch_task,
             decode_admin_provider_oauth_device_session, decode_admin_provider_oauth_state,
         };
@@ -169,7 +169,7 @@ mod tests {
                 initiated_by_user_id: "admin-1".to_string(),
                 initiated_by_session_id: Some("session-1".to_string()),
                 initiated_by_management_token_id: None,
-                created_at: aether_admin_values::provider::state::current_unix_secs(),
+                created_at: aether_domain_values::provider::state::current_unix_secs(),
             };
             let plaintext = serde_json::to_string(&record).expect("state should serialize");
             let sealed = crate::handlers::shared::seal_runtime_secret_payload(
@@ -198,7 +198,7 @@ mod tests {
         #[test]
         fn admin_provider_oauth_device_session_ciphertext_is_bound_to_session_and_principal() {
             let app = crate::tests::support::credential_fixture_state();
-            let now = aether_admin_values::provider::state::current_unix_secs();
+            let now = aether_domain_values::provider::state::current_unix_secs();
             let record = StoredAdminProviderOAuthDeviceSession {
                 session_id: "session-123".to_string(),
                 provider_id: "provider-1".to_string(),

@@ -7,7 +7,7 @@ use super::resolve_admin_usage_time_range;
 use crate::host::ObservabilityHost;
 use crate::usage_counter::build_admin_usage_counter_health_payload;
 use aether_admin_api::{AdminAppState, AdminRequestContext};
-use aether_admin_values::observability::stats::{
+use aether_domain_values::observability::stats::{
     admin_stats_bad_request_response, admin_stats_comparison_empty_response,
     admin_stats_error_distribution_empty_response,
     admin_stats_performance_percentiles_empty_response,

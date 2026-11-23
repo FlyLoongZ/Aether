@@ -7,13 +7,13 @@
 //!
 //! The four health-monitor methods take two option structs and the `?dimension=` enum.
 //! They live in `aether_gateway_data::health_options`, because the two readers are the
-//! public catalogue in this binary and the admin family in `aether-admin-endpoint`, and
+//! public catalogue in this binary and the admin family in `aether-domain-endpoint`, and
 //! neither can name the other's types. Only `update_provider_catalog_key_health_state`
 //! needs a `map_err`; `into_contract_error` keeps a `Client { status }` a client error.
 
 use std::future::Future;
 
-use aether_admin_endpoint::{
+use aether_domain_endpoint::{
     ApiFormatHealthMonitorOptions, EndpointHost, HealthMonitorRelationDimension,
     ModelHealthMonitorOptions,
 };

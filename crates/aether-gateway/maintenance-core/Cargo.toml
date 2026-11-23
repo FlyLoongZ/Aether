@@ -8,11 +8,11 @@ description = "Gateway maintenance logic that only needs the data state: retenti
 publish = false
 
 [dependencies]
-aether-admin-system.workspace = true
+aether-domain-system.workspace = true
 # `provider_oauth_maintenance_endpoint_for_provider` picks the endpoint an OAuth
 # refresh runs against.
-aether-admin-provider.workspace = true
-aether-admin-values.workspace = true
+aether-domain-provider.workspace = true
+aether-domain-values.workspace = true
 # The quota-alert worker sends through the shared notification dispatcher instead
 # of carrying its own copy of the channel config.
 aether-notification.workspace = true

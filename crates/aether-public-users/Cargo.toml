@@ -13,15 +13,15 @@ publish = false
 aether-admin-api.workspace = true
 # `UsersHost`: the user, session, wallet and API-key vocabulary this family
 # reuses instead of re-declaring, plus `host::data_layer_error`.
-aether-admin-users.workspace = true
+aether-domain-users.workspace = true
 # `EndpointHost` (and, through it, `ProviderHost`): the endpoint-status view is
 # the admin health-monitor builder's payload, and the provider catalogue reads
 # open credential envelopes, which is not a plain `data()` read.
-aether-admin-endpoint.workspace = true
+aether-domain-endpoint.workspace = true
 # `AdminStatsTimeRange`, `parse_bounded_u32`, `round_to` and the 400 builder the
 # usage views share with the admin dashboards. Pure values, so the family reads
 # them from the crate that owns the stats vocabulary instead of copying them.
-aether-admin-values.workspace = true
+aether-domain-values.workspace = true
 # `UPSTREAM_IS_STREAM_KEY` and `api_format_defaults_to_non_stream`: two values of
 # the request-format vocabulary the usage payloads project.
 aether-ai-formats.workspace = true

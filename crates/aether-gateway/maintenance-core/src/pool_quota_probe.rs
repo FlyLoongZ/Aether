@@ -12,12 +12,12 @@ use std::future::Future;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use aether_admin_api::AdminAppState;
-use aether_admin_provider::host::ProviderHost;
-use aether_admin_provider::oauth_quota::dispatch::refresh_provider_pool_quota_locally;
-use aether_admin_provider::oauth_quota::runtime::provider_oauth_maintenance_endpoint_for_provider as provider_quota_refresh_endpoint_for_provider;
-use aether_admin_provider::oauth_quota::shared::provider_type_supports_quota_refresh;
-use aether_admin_provider::shared::support::admin_provider_pool_quota_probe_active_members_key;
-use aether_admin_provider::write::provider::reconcile_admin_fixed_provider_template_endpoints;
+use aether_domain_provider::host::ProviderHost;
+use aether_domain_provider::oauth_quota::dispatch::refresh_provider_pool_quota_locally;
+use aether_domain_provider::oauth_quota::runtime::provider_oauth_maintenance_endpoint_for_provider as provider_quota_refresh_endpoint_for_provider;
+use aether_domain_provider::oauth_quota::shared::provider_type_supports_quota_refresh;
+use aether_domain_provider::shared::support::admin_provider_pool_quota_probe_active_members_key;
+use aether_domain_provider::write::provider::reconcile_admin_fixed_provider_template_endpoints;
 use aether_ai_planner::pool_scores::provider_key_pool_score_scope;
 use aether_contracts::unix_time::instant_from_unix_secs;
 use aether_contracts::ContractError;
@@ -1248,11 +1248,11 @@ async fn perform_pool_quota_probe_for_provider<H: ProviderHost + MaintenanceHost
     let mut summary = PoolQuotaProbeRunSummary::empty();
     let provider_short_id = provider.id.chars().take(8).collect::<String>();
 
-    if aether_admin_values::provider::quota::provider_auto_remove_banned_keys(
+    if aether_domain_values::provider::quota::provider_auto_remove_banned_keys(
         provider.config.as_ref(),
     ) {
         let auto_removed =
-            aether_admin_provider::request::tasks::cleanup_known_banned_provider_catalog_keys(
+            aether_domain_provider::request::tasks::cleanup_known_banned_provider_catalog_keys(
                 admin_state,
                 provider,
             )
@@ -1268,11 +1268,11 @@ async fn perform_pool_quota_probe_for_provider<H: ProviderHost + MaintenanceHost
             );
         }
     }
-    if aether_admin_values::provider::quota::provider_auto_remove_quota_exhausted_keys(
+    if aether_domain_values::provider::quota::provider_auto_remove_quota_exhausted_keys(
         provider.config.as_ref(),
     ) {
         let auto_removed =
-            aether_admin_provider::request::tasks::cleanup_quota_exhausted_provider_catalog_keys(
+            aether_domain_provider::request::tasks::cleanup_quota_exhausted_provider_catalog_keys(
                 admin_state,
                 provider,
                 provider_type,

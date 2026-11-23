@@ -1,4 +1,4 @@
-//! 后台 provider 删除与它的映射预览：`aether_admin_provider::delete_task` 的垫片。
+//! 后台 provider 删除与它的映射预览：`aether_domain_provider::delete_task` 的垫片。
 //!
 //! 两个转发器留在这里，是因为 app 侧调用点直接叫它们；那个测试还要 `AppState::new()` 和进程
 //! 真实的 key ring 才能造出带真实信封的 key，它断言的 `mapping_preview_masked_catalog_api_key`
@@ -15,7 +15,7 @@ pub(crate) async fn run_admin_provider_delete_task(
     provider_id: &str,
     task_id: &str,
 ) -> Result<LocalProviderDeleteTaskState, GatewayError> {
-    aether_admin_provider::delete_task::run_admin_provider_delete_task(state, provider_id, task_id)
+    aether_domain_provider::delete_task::run_admin_provider_delete_task(state, provider_id, task_id)
         .await
         .map_err(GatewayError::from)
 }
@@ -25,7 +25,7 @@ mod tests {
     use crate::admin_api::AdminAppState;
     use crate::tests::{seal_catalog_api_key, seal_catalog_auth_config};
     use crate::AppState;
-    use aether_admin_provider::delete_task::mapping_preview_masked_catalog_api_key;
+    use aether_domain_provider::delete_task::mapping_preview_masked_catalog_api_key;
     use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogKey;
 
     #[test]

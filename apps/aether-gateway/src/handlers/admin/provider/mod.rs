@@ -1,4 +1,4 @@
-//! The provider admin family: a thin shim over `aether-admin-provider`.
+//! The provider admin family: a thin shim over `aether-domain-provider`.
 //!
 //! `impl ProviderHost for AppState` is the single place that says this process is the
 //! provider host, with [`GatewayError::into_contract_error`] at every method so a
@@ -17,24 +17,24 @@ pub(crate) mod ops;
 // submodules.
 pub(crate) mod delete_task;
 
-pub(super) use aether_admin_provider::request::routes::maybe_build_local_admin_provider_response;
+pub(super) use aether_domain_provider::request::routes::maybe_build_local_admin_provider_response;
 
 use std::future::Future;
 
-use aether_admin_provider::endpoints_admin::payloads::{
+use aether_domain_provider::endpoints_admin::payloads::{
     AdminProviderEndpointCreateRequest, AdminProviderEndpointUpdatePatch,
 };
-use aether_admin_provider::host::ProviderHost;
-use aether_admin_provider::oauth::session::{
+use aether_domain_provider::host::ProviderHost;
+use aether_domain_provider::oauth::session::{
     ProviderOAuthHttpResponse, StoredAdminProviderOAuthDeviceSession, StoredAdminProviderOAuthState,
 };
-use aether_admin_provider::oauth_quota::ProviderOAuthCredentialFence;
-use aether_admin_provider::shared::payloads::{
+use aether_domain_provider::oauth_quota::ProviderOAuthCredentialFence;
+use aether_domain_provider::shared::payloads::{
     AdminImportProviderModelsRequest, AdminProviderCreateRequest,
     AdminProviderKeyBatchUpdateRequest, AdminProviderModelCreateRequest,
     AdminProviderModelUpdatePatch, AdminProviderUpdatePatch,
 };
-use aether_admin_values::provider::pool::{
+use aether_domain_values::provider::pool::{
     AdminPoolBatchActionRequest, AdminPoolBatchImportRequest,
 };
 use aether_contracts::{ContractError, ExecutionPlan, ExecutionResult, ProxySnapshot};
@@ -67,13 +67,13 @@ use chrono::{DateTime, Utc};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
-use aether_admin_provider::host::ProviderOAuthEphemeralStore;
+use aether_domain_provider::host::ProviderOAuthEphemeralStore;
 use aether_contracts::EXECUTION_REQUEST_FOLLOW_REDIRECTS_HEADER;
 
 use crate::admin_api::AdminAppState;
 use crate::ai_serving::{maybe_build_sync_finalize_outcome, GatewayControlDecision};
 use crate::{AppState, GatewayError, LocalProviderDeleteTaskState};
-use aether_admin_provider::write::provider::{
+use aether_domain_provider::write::provider::{
     reconcile_admin_fixed_provider_template_endpoints,
     reconcile_admin_fixed_provider_template_endpoints_after_update,
 };
@@ -81,7 +81,7 @@ use aether_admin_provider::write::provider::{
 /// `AppState` is the provider host. Errors are narrowed once, here, with
 /// [`GatewayError::into_contract_error`], so a `Client { status }` the app produced never
 /// comes back as a `500`. Several methods instead forward into
-/// `aether_admin_provider::request::{catalog,builders,tasks,oauth}`, where the body lives.
+/// `aether_domain_provider::request::{catalog,builders,tasks,oauth}`, where the body lives.
 impl ProviderHost for AppState {
     // --- catalog reads and writes that are not data-lane calls -------------
 
@@ -275,7 +275,7 @@ impl ProviderHost for AppState {
         provider_id: &'a str,
     ) -> impl Future<Output = Option<Value>> + Send + 'a {
         async move {
-            aether_admin_provider::delete_task::build_admin_provider_mapping_preview_payload(
+            aether_domain_provider::delete_task::build_admin_provider_mapping_preview_payload(
                 &AdminAppState::new(self),
                 provider_id,
             )
@@ -289,7 +289,7 @@ impl ProviderHost for AppState {
     ) -> impl Future<Output = Result<(StoredProviderCatalogProvider, Option<i32>), String>> + Send + 'a
     {
         async move {
-            aether_admin_provider::write::provider::build_admin_create_provider_record(
+            aether_domain_provider::write::provider::build_admin_create_provider_record(
                 &AdminAppState::new(self),
                 payload,
             )
@@ -303,7 +303,7 @@ impl ProviderHost for AppState {
         patch: AdminProviderUpdatePatch,
     ) -> impl Future<Output = Result<StoredProviderCatalogProvider, String>> + Send + 'a {
         async move {
-            aether_admin_provider::write::provider::build_admin_update_provider_record(
+            aether_domain_provider::write::provider::build_admin_update_provider_record(
                 &AdminAppState::new(self),
                 existing,
                 patch,
@@ -680,9 +680,9 @@ impl ProviderHost for AppState {
         payload: AdminPoolBatchImportRequest,
     ) -> impl Future<Output = Result<Response<Body>, ContractError>> + Send + 'a {
         // The method stays because `pool_admin::batch_routes` names it; the body
-        // is `aether_admin_provider::request::tasks`.
+        // is `aether_domain_provider::request::tasks`.
         async move {
-            aether_admin_provider::request::tasks::build_admin_pool_batch_import_response(
+            aether_domain_provider::request::tasks::build_admin_pool_batch_import_response(
                 &AdminAppState::new(self),
                 provider_id,
                 payload,
@@ -697,7 +697,7 @@ impl ProviderHost for AppState {
         payload: AdminPoolBatchActionRequest,
     ) -> impl Future<Output = Result<Response<Body>, ContractError>> + Send + 'a {
         async move {
-            aether_admin_provider::request::tasks::build_admin_pool_batch_action_response(
+            aether_domain_provider::request::tasks::build_admin_pool_batch_action_response(
                 &AdminAppState::new(self),
                 provider_id,
                 payload,
@@ -712,7 +712,7 @@ impl ProviderHost for AppState {
         payload: AdminProviderKeyBatchUpdateRequest,
     ) -> impl Future<Output = Result<Response<Body>, ContractError>> + Send + 'a {
         async move {
-            aether_admin_provider::request::tasks::build_admin_pool_batch_update_response(
+            aether_domain_provider::request::tasks::build_admin_pool_batch_update_response(
                 &AdminAppState::new(self),
                 provider_id,
                 payload,
@@ -726,7 +726,7 @@ impl ProviderHost for AppState {
         provider_id: &'a str,
     ) -> impl Future<Output = Result<Response<Body>, ContractError>> + Send + 'a {
         async move {
-            aether_admin_provider::request::tasks::build_admin_pool_cleanup_banned_keys_response(
+            aether_domain_provider::request::tasks::build_admin_pool_cleanup_banned_keys_response(
                 &AdminAppState::new(self),
                 provider_id,
             )
@@ -811,9 +811,9 @@ impl ProviderHost for AppState {
         initiated_by_management_token_id: Option<&'a str>,
     ) -> impl Future<Output = Result<String, ContractError>> + Send + 'a {
         // The method stays because `oauth::dispatch` names it as a host
-        // capability; the body is `aether_admin_provider::request::oauth`.
+        // capability; the body is `aether_domain_provider::request::oauth`.
         async move {
-            aether_admin_provider::request::oauth::save_provider_oauth_state(
+            aether_domain_provider::request::oauth::save_provider_oauth_state(
                 &AdminAppState::new(self),
                 key_id,
                 provider_id,
@@ -836,7 +836,7 @@ impl ProviderHost for AppState {
         // The crate deserializes its own mirror of the record, so no conversion is
         // needed: the two are field-for-field and both carry the `serde` aliases.
         async move {
-            aether_admin_provider::request::oauth::load_provider_oauth_state(
+            aether_domain_provider::request::oauth::load_provider_oauth_state(
                 &AdminAppState::new(self),
                 nonce,
             )
@@ -850,7 +850,7 @@ impl ProviderHost for AppState {
     ) -> impl Future<Output = Result<Option<StoredAdminProviderOAuthState>, ContractError>> + Send + 'a
     {
         async move {
-            aether_admin_provider::request::oauth::consume_provider_oauth_state(
+            aether_domain_provider::request::oauth::consume_provider_oauth_state(
                 &AdminAppState::new(self),
                 nonce,
             )
@@ -864,7 +864,7 @@ impl ProviderHost for AppState {
         task_state: &'a Value,
     ) -> impl Future<Output = Result<(), ContractError>> + Send + 'a {
         async move {
-            aether_admin_provider::request::oauth::save_provider_oauth_batch_task_payload(
+            aether_domain_provider::request::oauth::save_provider_oauth_batch_task_payload(
                 &AdminAppState::new(self),
                 task_id,
                 task_state,
@@ -879,7 +879,7 @@ impl ProviderHost for AppState {
         task_id: &'a str,
     ) -> impl Future<Output = Result<Option<Value>, ContractError>> + Send + 'a {
         async move {
-            aether_admin_provider::request::oauth::read_provider_oauth_batch_task_payload(
+            aether_domain_provider::request::oauth::read_provider_oauth_batch_task_payload(
                 &AdminAppState::new(self),
                 provider_id,
                 task_id,
@@ -895,7 +895,7 @@ impl ProviderHost for AppState {
         ttl_seconds: u64,
     ) -> impl Future<Output = Result<(), Response<Body>>> + Send + 'a {
         async move {
-            aether_admin_provider::request::oauth::save_provider_oauth_device_session(
+            aether_domain_provider::request::oauth::save_provider_oauth_device_session(
                 &AdminAppState::new(self),
                 session_id,
                 session,
@@ -912,7 +912,7 @@ impl ProviderHost for AppState {
            + Send
            + 'a {
         async move {
-            aether_admin_provider::request::oauth::read_provider_oauth_device_session(
+            aether_domain_provider::request::oauth::read_provider_oauth_device_session(
                 &AdminAppState::new(self),
                 session_id,
             )
@@ -927,7 +927,7 @@ impl ProviderHost for AppState {
         proxy: Option<ProxySnapshot>,
     ) -> impl Future<Output = Result<Value, Response<Body>>> + Send + 'a {
         async move {
-            aether_admin_provider::request::oauth::register_admin_kiro_device_oidc_client(
+            aether_domain_provider::request::oauth::register_admin_kiro_device_oidc_client(
                 &AdminAppState::new(self),
                 region,
                 start_url,
@@ -946,7 +946,7 @@ impl ProviderHost for AppState {
         proxy: Option<ProxySnapshot>,
     ) -> impl Future<Output = Result<Value, Response<Body>>> + Send + 'a {
         async move {
-            aether_admin_provider::request::oauth::start_admin_kiro_device_authorization(
+            aether_domain_provider::request::oauth::start_admin_kiro_device_authorization(
                 &AdminAppState::new(self),
                 region,
                 client_id,
@@ -967,7 +967,7 @@ impl ProviderHost for AppState {
         proxy: Option<ProxySnapshot>,
     ) -> impl Future<Output = Result<Value, Response<Body>>> + Send + 'a {
         async move {
-            aether_admin_provider::request::oauth::poll_admin_kiro_device_token(
+            aether_domain_provider::request::oauth::poll_admin_kiro_device_token(
                 &AdminAppState::new(self),
                 region,
                 client_id,
@@ -1052,7 +1052,7 @@ impl ProviderHost for AppState {
         transport: &'a GatewayProviderTransportSnapshot,
     ) -> impl Future<Output = Result<Option<ProviderOAuthCredentialFence>, ContractError>> + Send + 'a
     {
-        // 两端是同一个类型：凭证围栏只在 `aether-admin-provider` 里定义一份。
+        // 两端是同一个类型：凭证围栏只在 `aether-domain-provider` 里定义一份。
         async move {
             AppState::capture_provider_transport_credential_fence(self, transport)
                 .await
@@ -1222,9 +1222,9 @@ impl ProviderHost for AppState {
     {
         // The method stays because `oauth_quota::provisioning` and
         // `oauth::dispatch::complete` name it; the body is
-        // `aether_admin_provider::request::catalog`.
+        // `aether_domain_provider::request::catalog`.
         async move {
-            aether_admin_provider::request::catalog::reset_provider_catalog_key_recovery_state_fenced(
+            aether_domain_provider::request::catalog::reset_provider_catalog_key_recovery_state_fenced(
                 &AdminAppState::new(self),
                 key_id,
                 expected_encrypted_auth_config,
@@ -1253,7 +1253,7 @@ impl ProviderHost for AppState {
     ) -> impl Future<
         Output = Result<
             Vec<RuntimeLockLease>,
-            aether_admin_provider::oauth::duplicates::ProviderOAuthAccountLockError,
+            aether_domain_provider::oauth::duplicates::ProviderOAuthAccountLockError,
         >,
     > + Send
            + 'a {
@@ -1265,7 +1265,7 @@ impl ProviderHost for AppState {
         // The error type crosses as-is rather than as a `ContractError`: it carries
         // the `detail` sentence and status the OAuth routes render.
         async move {
-            aether_admin_provider::oauth::duplicates::acquire_provider_oauth_account_locks(
+            aether_domain_provider::oauth::duplicates::acquire_provider_oauth_account_locks(
                 &AdminAppState::new(self),
                 provider_type,
                 provider_id,
@@ -1394,10 +1394,10 @@ impl ProviderHost for AppState {
         updated_at: Option<DateTime<Utc>>,
     ) -> impl Future<Output = Result<Option<StoredProviderCatalogKey>, ContractError>> + Send + 'a
     {
-        // The body is `aether_admin_provider::request::catalog`. The method stays
+        // The body is `aether_domain_provider::request::catalog`. The method stays
         // because `endpoint_keys::mutations::update` and the app's import path name it.
         async move {
-            aether_admin_provider::request::catalog::set_provider_catalog_key_learned_rpm_limit(
+            aether_domain_provider::request::catalog::set_provider_catalog_key_learned_rpm_limit(
                 &AdminAppState::new(self),
                 key_id,
                 learned_rpm_limit,
@@ -1429,7 +1429,7 @@ impl ProviderHost for AppState {
         // `Err` is the user-facing `400` detail, so it crosses verbatim. The method
         // stays because `endpoints_admin::create` names it.
         async move {
-            aether_admin_provider::request::builders::build_admin_create_provider_endpoint_record(
+            aether_domain_provider::request::builders::build_admin_create_provider_endpoint_record(
                 &AdminAppState::new(self),
                 provider,
                 payload,
@@ -1446,7 +1446,7 @@ impl ProviderHost for AppState {
     ) -> impl Future<Output = Result<StoredProviderCatalogEndpoint, String>> + Send + 'a {
         // As above; `endpoints_admin::update` is the caller that keeps the name.
         async move {
-            aether_admin_provider::request::builders::build_admin_update_provider_endpoint_record(
+            aether_domain_provider::request::builders::build_admin_update_provider_endpoint_record(
                 &AdminAppState::new(self),
                 provider,
                 existing_endpoint,

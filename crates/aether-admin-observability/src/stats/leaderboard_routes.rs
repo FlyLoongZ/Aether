@@ -9,7 +9,7 @@ use super::range::{parse_bounded_u32, parse_nonnegative_usize, resolve_precise_t
 use super::resolve_admin_usage_time_range;
 use crate::host::ObservabilityHost;
 use aether_admin_api::{AdminAppState, AdminRequestContext};
-use aether_admin_values::observability::stats::{
+use aether_domain_values::observability::stats::{
     admin_stats_bad_request_response, admin_stats_leaderboard_empty_response,
     AdminStatsLeaderboardMetric, AdminStatsSortOrder, AdminStatsUsageFilter,
 };

@@ -1,7 +1,7 @@
 use super::{provider_transport_snapshot_looks_refreshed, AppState, GatewayError};
 use aether_provider_transport::LocalOAuthHttpExecutor;
 
-use aether_admin_values::provider::quota as admin_provider_quota_pure;
+use aether_domain_values::provider::quota as admin_provider_quota_pure;
 use aether_contracts::{
     ExecutionPlan, ExecutionTimeouts, RequestBody, EXECUTION_REQUEST_FOLLOW_REDIRECTS_HEADER,
 };
@@ -38,9 +38,9 @@ const CODEX_OAUTH_INVALIDATION_CAS_MAX_ATTEMPTS: usize = 16;
 
 /// 计划请求时的凭证身份：加密后的 auth_config 加上写入时必须仍然匹配的身份。
 ///
-/// 类型本身在 `aether-admin-provider` 的 OAuth 配额侧，`Debug` 把密文换成 `[REDACTED]`；
+/// 类型本身在 `aether-domain-provider` 的 OAuth 配额侧，`Debug` 把密文换成 `[REDACTED]`；
 /// app 侧沿用旧名，因为调用点都在 transport 语境里。
-pub(crate) use aether_admin_provider::oauth_quota::ProviderOAuthCredentialFence as ProviderTransportCredentialFence;
+pub(crate) use aether_domain_provider::oauth_quota::ProviderOAuthCredentialFence as ProviderTransportCredentialFence;
 
 pub(crate) use aether_oauth::agent_identity_fence::{
     AgentIdentityAuthConfigFence, CodexRuntimeOAuthObservation,

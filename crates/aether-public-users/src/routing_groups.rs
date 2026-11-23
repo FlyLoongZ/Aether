@@ -1,4 +1,4 @@
-use aether_admin_users::host::data_layer_error;
+use aether_domain_users::host::data_layer_error;
 use aether_gateway_control::{GatewayControlDecision, PublicRequestContext};
 use aether_gateway_data::routing_selection::routing_group_is_user_visible;
 use aether_public_auth::auth_session::resolve_authenticated_local_user;

@@ -30,7 +30,7 @@ use crate::{
     record_completed_cleanup_run, record_failed_cleanup_run, summarize_database_pool,
     AdminCleanupRunRecord, ManualUsageCleanupMode, ManualUsageCleanupOptions,
 };
-use aether_admin_provider::host::ProviderHost;
+use aether_domain_provider::host::ProviderHost;
 
 pub async fn run_audit_cleanup_once(data: &GatewayDataState) -> Result<(), DataLayerError> {
     let started_at_unix_secs = now_unix_secs();

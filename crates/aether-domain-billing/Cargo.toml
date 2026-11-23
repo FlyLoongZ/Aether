@@ -1,0 +1,44 @@
+[package]
+name = "aether-domain-billing"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Admin billing handler family: billing plans, presets, rules, dimension collectors, provider finance ledgers, payment administration and wallet administration, extracted from the gateway"
+publish = false
+
+[dependencies]
+aether-admin-api.workspace = true
+# Only for `host::data_layer_error`, the one place a `DataLayerError` becomes a
+# `ContractError`. Sharing that function is what keeps every extracted family
+# flattening data-layer failures the same way; a second copy would be a second
+# opinion about what a data error means.
+aether-admin-observability.workspace = true
+# Only for `observability::stats::round_to`, the rounding rule the wallet summary
+# shares with the admin usage dashboard. One implementation, two families.
+aether-domain-values.workspace = true
+aether-contracts.workspace = true
+aether-data-contracts.workspace = true
+aether-gateway-data.workspace = true
+# `payment_direct` (close/refund a direct gateway order) and
+# `payment_gateway_config` (the url / channel-json projection helpers) plus the
+# `PaymentDirectHost` port this family's host trait inherits.
+aether-gateway-handler-support.workspace = true
+# The destination-bound secret envelope: payment-gateway secrets, the
+# runtime-secret confirmation token, and the `SecretKeyRing` port.
+aether-system-config.workspace = true
+axum.workspace = true
+chrono.workspace = true
+chrono-tz.workspace = true
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+# `TestHost` lives behind this crate's `testkit` feature: `cfg(test)` is invisible
+# across a crate boundary, so the flag has to travel as a feature. `aether-crypto`
+# is here so a fixture can seal a value the crate under test can open.
+aether-crypto.workspace = true
+aether-system-config = { workspace = true, features = ["testkit"] }

@@ -8,7 +8,7 @@ use axum::{
     Json,
 };
 
-use aether_admin_users::host::data_layer_error;
+use aether_domain_users::host::data_layer_error;
 use aether_gateway_control::{GatewayControlDecision, PublicRequestContext};
 use aether_gateway_handler_support::public_support::build_unhandled_public_support_response;
 

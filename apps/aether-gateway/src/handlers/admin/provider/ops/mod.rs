@@ -1,6 +1,6 @@
 //! `/api/admin/provider-ops` — the app-side residue: two tests.
 //!
-//! The whole surface moved to `aether_admin_provider::ops`: the architecture
+//! The whole surface moved to `aether_domain_provider::ops`: the architecture
 //! catalogue, the per-provider route dispatch, the stored `config.provider_ops`
 //! read/merge/migrate/save/delete, the verify and action probes that build an
 //! `ExecutionPlan`, the balance cache and its single-flight refresh, and the
@@ -28,7 +28,7 @@ mod tests {
     use crate::admin_api::AdminAppState;
     use crate::tests::DEV_ENCRYPTION_KEY;
     use crate::AppState;
-    use aether_admin_provider::ops::providers::admin_provider_ops_credential_snapshot;
+    use aether_domain_provider::ops::providers::admin_provider_ops_credential_snapshot;
 
     use aether_data_contracts::repository::provider_catalog::{
         ProviderCatalogReadRepository, StoredProviderCatalogProvider,

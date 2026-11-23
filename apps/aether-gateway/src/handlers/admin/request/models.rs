@@ -13,7 +13,7 @@
 
 use crate::admin_api::AdminAppState;
 use crate::{AppState, GatewayError};
-use aether_admin_provider::shared::payloads::{
+use aether_domain_provider::shared::payloads::{
     AdminImportProviderModelsRequest, AdminProviderModelCreateRequest,
     AdminProviderModelUpdatePatch,
 };

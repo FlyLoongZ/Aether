@@ -92,7 +92,7 @@ use uuid::Uuid;
 pub(crate) use crate::payment::payment_gateway::{
     CreateCheckoutSessionInput, PaymentGatewayRegistry,
 };
-use aether_admin_billing::host::data_layer_error;
+use aether_domain_billing::host::data_layer_error;
 use aether_contracts::{rfc3339_utc, rfc3339_utc_opt};
 use aether_data_contracts::repository::wallet::{
     wallet_recharge_checkout_claim_response, wallet_recharge_order_created_at,
@@ -1589,7 +1589,7 @@ where
         );
     }
 
-    let wallet = match aether_admin_billing::BillingHost::find_wallet(
+    let wallet = match aether_domain_billing::BillingHost::find_wallet(
         state,
         aether_data_contracts::repository::wallet::WalletLookupKey::UserId(&auth.user.id),
     )

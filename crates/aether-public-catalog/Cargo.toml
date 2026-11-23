@@ -8,7 +8,6 @@ description = "Public catalogue and dashboard read surfaces: model listing and t
 publish = false
 
 [dependencies]
-aether-admin-api.workspace = true
 # `BillingHost`: two of the dashboard's reads are already this trait's contract
 # and both are answered by the same `AppState` methods it already forwards —
 # `find_wallet` (the wallet card) and `list_provider_catalog_providers` (the
@@ -16,7 +15,7 @@ aether-admin-api.workspace = true
 # envelope). The crate names `BillingHost` at those two call sites instead of
 # declaring a method of its own. `find_wallet` is also on `UsersHost` (through
 # `PublicAuthHost`), so the call site has to be explicit either way.
-aether-admin-billing.workspace = true
+aether-domain-billing.workspace = true
 # `PublicWalletHost`: this family reuses the wallet host wholesale. The dashboard's
 # fourth card is `build_wallet_balance_payload_for_user`, whose only bound is
 # that host, and `PublicWalletHost` also brings `PublicAuthHost` — which is where
@@ -29,7 +28,7 @@ aether-public-auth.workspace = true
 # `UsersHost`'s home: the trait itself is reached through `PublicAuthHost`, so
 # nothing here spells `aether_public_users::…`. The manifest keeps the crate that
 # owns `resolve_auth_user_summaries_by_ids` explicit, exactly as
-# `aether-public-wallet` lists `aether-admin-users`.
+# `aether-public-wallet` lists `aether-domain-users`.
 # `normalize_api_format_alias` (the model listing's format switch) and
 # `project_codex_catalog_model_card` (the Codex remote catalogue projection).
 aether-ai-formats.workspace = true
@@ -61,7 +60,7 @@ aether-gateway-handler-support.workspace = true
 aether-system-config.workspace = true
 # The `important_notification` switch is a config key the notification crate owns;
 # the module switch names it rather than copying the literal, exactly as
-# `aether-admin-system`'s registry does.
+# `aether-domain-system`'s registry does.
 aether-notification.workspace = true
 # `normalize_admin_base_url` validates the admin endpoint base URLs the console
 # enters (`url::Url`, scheme/host/credential/query rules).

@@ -1,4 +1,4 @@
-//! The billing family: a thin shim over `aether-admin-billing`.
+//! The billing family: a thin shim over `aether-domain-billing`.
 //!
 //! The re-exports keep the `crate::handlers::admin::billing::…` call sites.
 //! `impl BillingHost for AppState` is the single place that says this process is the
@@ -13,7 +13,7 @@
 
 use std::future::Future;
 
-use aether_admin_billing::{BillingHost, GatewayAdminPaymentCallbackView};
+use aether_domain_billing::{BillingHost, GatewayAdminPaymentCallbackView};
 use aether_contracts::ContractError;
 use aether_data_contracts::repository::billing::{
     AdminBillingCollectorRecord, AdminBillingCollectorWriteInput, AdminBillingPresetApplyResult,
@@ -33,7 +33,7 @@ use crate::{AdminWalletMutationOutcome, AppState, GatewayError};
 
 // The values the rest of the app reaches through this path; the rest of the family's
 // exports are internal.
-pub(crate) use aether_admin_billing::maybe_build_local_admin_billing_routes_response;
+pub(crate) use aether_domain_billing::maybe_build_local_admin_billing_routes_response;
 
 #[cfg(test)]
 mod tests;
@@ -588,6 +588,6 @@ impl BillingHost for AppState {
         if cfg!(test) {
             return true;
         }
-        AppState::has_referral_data_backend(self)
+        AppState::has_referral_risk_data_backend(self)
     }
 }

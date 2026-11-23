@@ -3,12 +3,12 @@
 //!
 //! Everything here is a pure function over values the caller already holds. It
 //! lives in this crate rather than in `aether-oauth` because the snapshot builders
-//! need `aether-admin-values` (account-block classification) and this crate's own
-//! `catalog::default_provider_key_status_snapshot`, and `aether-admin-values`
+//! need `aether-domain-values` (account-block classification) and this crate's own
+//! `catalog::default_provider_key_status_snapshot`, and `aether-domain-values`
 //! depends on `aether-provider-transport`, which depends on `aether-oauth`.
 
-use aether_admin_values::provider::quota as admin_provider_quota_pure;
-use aether_admin_values::provider::status::{
+use aether_domain_values::provider::quota as admin_provider_quota_pure;
+use aether_domain_values::provider::status::{
     oauth_token_snapshot_status_parts, resolve_account_status_snapshot,
 };
 use aether_contracts::error_redaction::redact_error_detail;

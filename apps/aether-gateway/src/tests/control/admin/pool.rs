@@ -33,7 +33,7 @@ use crate::audit::AdminAuditEvent;
 use crate::control::resolve_public_request_context;
 use crate::handlers::admin::{AdminAppState, AdminRequestContext};
 use crate::tests::DEV_ENCRYPTION_KEY;
-use aether_admin_provider::pool_admin::maybe_build_local_admin_pool_response;
+use aether_domain_provider::pool_admin::maybe_build_local_admin_pool_response;
 use aether_gateway_data::GatewayDataState;
 
 use super::super::helpers::trusted_admin_headers;

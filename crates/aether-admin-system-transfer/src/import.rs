@@ -13,31 +13,31 @@
 
 use aether_admin_api::AdminAppState;
 use aether_admin_model::external_cache::ADMIN_EXTERNAL_MODELS_PROXY_NODE_CONFIG_KEY;
-use aether_admin_provider::endpoints_admin::payloads::AdminProviderEndpointUpdatePatch;
-use aether_admin_provider::oauth_quota::provisioning::ensure_codex_credential_generation_rotated;
-use aether_admin_provider::pool::config::admin_provider_pool_config;
-use aether_admin_provider::shared::key_write::build_provider_catalog_key_admin_cas_update;
-use aether_admin_provider::shared::payloads::{
+use aether_domain_provider::endpoints_admin::payloads::AdminProviderEndpointUpdatePatch;
+use aether_domain_provider::oauth_quota::provisioning::ensure_codex_credential_generation_rotated;
+use aether_domain_provider::pool::config::admin_provider_pool_config;
+use aether_domain_provider::shared::key_write::build_provider_catalog_key_admin_cas_update;
+use aether_domain_provider::shared::payloads::{
     AdminProviderCreateRequest, AdminProviderKeyCreateRequest, AdminProviderKeyUpdatePatch,
     AdminProviderUpdatePatch,
 };
-use aether_admin_provider::write::keys::build_admin_update_provider_key_record_with_existing_keys;
-use aether_admin_provider::ProviderHost;
-use aether_admin_system::configs::{
+use aether_domain_provider::write::keys::build_admin_update_provider_key_record_with_existing_keys;
+use aether_domain_provider::ProviderHost;
+use aether_domain_system::configs::{
     apply_admin_system_config_update, is_sensitive_admin_system_config_key,
 };
-use aether_admin_users::{
+use aether_domain_users::{
     hash_admin_user_api_key, normalize_admin_feature_settings, normalize_admin_list_policy_mode,
     normalize_admin_rate_limit_policy_mode, normalize_admin_user_api_formats,
     normalize_admin_user_ip_rules, normalize_admin_user_string_list, UsersHost,
 };
-use aether_admin_values::provider::endpoints as admin_provider_endpoints_pure;
-use aether_admin_values::provider::models_write as admin_provider_models_write_pure;
-use aether_admin_values::provider::redaction::{
+use aether_domain_values::provider::endpoints as admin_provider_endpoints_pure;
+use aether_domain_values::provider::models_write as admin_provider_models_write_pure;
+use aether_domain_values::provider::redaction::{
     admin_restore_secret_safe_body_rules, admin_restore_secret_safe_header_rules,
     admin_restore_secret_safe_json, admin_restore_secret_safe_proxy,
 };
-use aether_admin_values::system::{
+use aether_domain_values::system::{
     normalize_admin_system_config_key, parse_admin_system_config_array,
     parse_admin_system_config_import_request, parse_admin_system_config_nested_array,
     parse_admin_system_config_optional_object, parse_admin_system_config_update,
@@ -1706,11 +1706,11 @@ fn normalize_imported_system_user_role(
     mode: SystemImportMode,
 ) -> Result<Option<String>, String> {
     let raw_role = imported_optional_string(value)?.unwrap_or_else(|| "user".to_string());
-    let role = aether_admin_users::normalize_assignable_user_role(&raw_role)
+    let role = aether_domain_users::normalize_assignable_user_role(&raw_role)
         .ok_or_else(|| format!("不支持的用户角色: {raw_role}"))?;
 
-    if aether_admin_users::is_full_admin_role(role)
-        || (aether_admin_users::is_audit_admin_role(role) && !mode.allows_audit_admin_restore())
+    if aether_domain_users::is_full_admin_role(role)
+        || (aether_domain_users::is_audit_admin_role(role) && !mode.allows_audit_admin_restore())
     {
         return Ok(None);
     }
@@ -1719,8 +1719,8 @@ fn normalize_imported_system_user_role(
 }
 
 fn imported_existing_user_is_protected(role: &str, mode: SystemImportMode) -> bool {
-    aether_admin_users::is_full_admin_role(role)
-        || (aether_admin_users::is_audit_admin_role(role) && !mode.allows_audit_admin_restore())
+    aether_domain_users::is_full_admin_role(role)
+        || (aether_domain_users::is_audit_admin_role(role) && !mode.allows_audit_admin_restore())
 }
 
 fn validate_rollback_user_source_id(
@@ -3042,7 +3042,7 @@ pub(crate) async fn prevalidate_admin_system_config_import<H: SystemTransferHost
                 )
                 .map_err(|_| "Provider Key 配置格式无效".to_string());
                 invalid!(
-                    aether_admin_provider::write::keys::build_admin_create_provider_key_record(
+                    aether_domain_provider::write::keys::build_admin_create_provider_key_record(
                         &AdminAppState::new(state),
                         &provider,
                         invalid!(payload)
@@ -3585,7 +3585,7 @@ pub(crate) async fn prevalidate_admin_system_users_import<H: SystemTransferHost>
 
     let standalone_owner_id = match operator_id {
         Some(candidate) => match UsersHost::find_user_auth_by_id(state, candidate).await? {
-            Some(user) if aether_admin_users::is_full_admin_role(&user.role) => Some(user.id),
+            Some(user) if aether_domain_users::is_full_admin_role(&user.role) => Some(user.id),
             _ => None,
         },
         None => None,
@@ -5858,7 +5858,7 @@ pub(crate) async fn import_admin_system_config_with_mode<H: SystemTransferHost>(
                     .and_then(Value::as_object)
                     .and_then(|metadata| metadata.get("codex"))
                     .and_then(|codex| {
-                        aether_admin_values::provider::quota::codex_credential_generation(Some(
+                        aether_domain_values::provider::quota::codex_credential_generation(Some(
                             codex,
                         ))
                     })
@@ -5882,7 +5882,7 @@ pub(crate) async fn import_admin_system_config_with_mode<H: SystemTransferHost>(
                             }
                         };
                         let mut updated = invalid!(
-                            aether_admin_provider::write::keys::build_admin_update_provider_key_record(
+                            aether_domain_provider::write::keys::build_admin_update_provider_key_record(
                                 &AdminAppState::new(state),
                                 &provider,
                                 &existing_key,
@@ -6006,7 +6006,7 @@ pub(crate) async fn import_admin_system_config_with_mode<H: SystemTransferHost>(
                 Err(_) => return Ok(Err(invalid_request("Provider Key 配置格式无效"))),
             };
             let mut record = invalid!(
-                aether_admin_provider::write::keys::build_admin_create_provider_key_record(
+                aether_domain_provider::write::keys::build_admin_create_provider_key_record(
                     &AdminAppState::new(state),
                     &provider,
                     payload
@@ -6724,7 +6724,7 @@ pub(crate) async fn import_admin_system_users_with_mode<H: SystemTransferHost>(
     };
     let standalone_owner_id = match operator_id {
         Some(candidate) => match UsersHost::find_user_auth_by_id(state, candidate).await? {
-            Some(user) if aether_admin_users::is_full_admin_role(&user.role) => Some(user.id),
+            Some(user) if aether_domain_users::is_full_admin_role(&user.role) => Some(user.id),
             _ => None,
         },
         None => None,
@@ -8680,7 +8680,7 @@ fn host_has_auth_user_overlay<H: SystemTransferHost>(state: &H) -> bool {
 }
 
 /// The referral keys the system-settings overlay owns. If this changes,
-/// `aether-admin-system::configs::is_referral_settings_key` must learn it too: a key on one side
+/// `aether-domain-system::configs::is_referral_settings_key` must learn it too: a key on one side
 /// only would be written twice, through the referral and the config transaction.
 fn is_referral_settings_key(key: &str) -> bool {
     matches!(

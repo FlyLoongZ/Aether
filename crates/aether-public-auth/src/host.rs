@@ -15,7 +15,7 @@ use std::future::Future;
 use std::time::Duration;
 
 use aether_admin_api::AdminDataAccess;
-use aether_admin_users::UsersHost;
+use aether_domain_users::UsersHost;
 use aether_contracts::ContractError;
 use aether_data_contracts::repository::users::{StoredUserAuthRecord, StoredUserSessionRecord};
 use aether_data_contracts::repository::wallet::StoredWalletSnapshot;

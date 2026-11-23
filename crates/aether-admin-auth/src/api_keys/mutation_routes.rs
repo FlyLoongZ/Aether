@@ -11,14 +11,14 @@
 
 use aether_admin_api::{AdminAppState, AdminRequestContext};
 use aether_admin_observability::host::data_layer_error;
-use aether_admin_users::{
+use aether_domain_users::{
     default_admin_user_api_key_name, format_optional_instant_rfc3339,
     generate_admin_user_api_key_plaintext, hash_admin_user_api_key, masked_user_api_key_display,
     may_adjust_wallet_balances, normalize_admin_optional_api_key_name,
     normalize_admin_user_api_formats, normalize_admin_user_ip_rules,
     normalize_admin_user_string_list, warn_dropped_wallet_fields,
 };
-use aether_admin_values::system::serialize_admin_system_users_export_wallet;
+use aether_domain_values::system::serialize_admin_system_users_export_wallet;
 use aether_contracts::error_redaction::redact_error_debug;
 use aether_contracts::handler_values::normalize_feature_settings as normalize_admin_feature_settings;
 use aether_contracts::ContractError;
@@ -775,8 +775,8 @@ pub(super) async fn build_admin_refresh_api_key_response<H: AuthHost + ?Sized>(
         return Ok(build_admin_api_keys_not_found_response());
     };
 
-    let plaintext_key = aether_admin_users::generate_admin_user_api_key_plaintext();
-    let next_key_hash = aether_admin_users::hash_admin_user_api_key(&plaintext_key);
+    let plaintext_key = aether_domain_users::generate_admin_user_api_key_plaintext();
+    let next_key_hash = aether_domain_users::hash_admin_user_api_key(&plaintext_key);
     let Ok(next_key_encrypted) = seal_auth_api_key_secret(
         state.secret_key_ring(),
         &existing.user_id,

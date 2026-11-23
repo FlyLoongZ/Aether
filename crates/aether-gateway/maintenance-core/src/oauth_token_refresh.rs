@@ -16,7 +16,7 @@ use aether_data_contracts::repository::provider_catalog::{
 use serde_json::Value;
 use tracing::{info, warn};
 
-use aether_admin_provider::oauth_quota::runtime::provider_oauth_maintenance_endpoint_for_provider;
+use aether_domain_provider::oauth_quota::runtime::provider_oauth_maintenance_endpoint_for_provider;
 use aether_contracts::ContractError;
 use aether_gateway_handler_support::provider_key_auth::provider_key_is_oauth_managed;
 
@@ -396,7 +396,7 @@ fn now_unix_secs() -> u64 {
 /// wording: the envelope diagnostics come from `aether-system-config`'s
 /// `open_provider_catalog_credential`, and "stored provider catalog credential is empty" is the
 /// corrupt-row verdict the projection adds for a stored-but-empty field (same sentence in
-/// `aether-admin-provider`'s `project` and in the app's catalog credentials). Rewording either
+/// `aether-domain-provider`'s `project` and in the app's catalog credentials). Rewording either
 /// side silently turns these skips into a whole-scan failure.
 fn is_nonfatal_legacy_catalog_credential_error(error: &ContractError) -> bool {
     is_nonfatal_legacy_provider_key_credential_error(error) || is_nonfatal_stored_proxy_error(error)

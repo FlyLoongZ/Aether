@@ -7,8 +7,8 @@
 //! scaffold, and [`process_payment_callback`] / [`redeem_wallet_code`], which drop
 //! the auth-context cache when the repository reports `Applied` / `Redeemed`.
 
-use aether_admin_billing::host::data_layer_error;
-use aether_admin_users::UsersHost;
+use aether_domain_billing::host::data_layer_error;
+use aether_domain_users::UsersHost;
 use aether_contracts::ContractError;
 use aether_data_contracts::repository::wallet::{
     ProcessPaymentCallbackInput, ProcessPaymentCallbackOutcome, RedeemWalletCodeInput,
@@ -106,7 +106,7 @@ where
     // `find_wallet` is declared by both `UsersHost` and `BillingHost`; both are
     // the same `AppState::find_wallet`, and the qualified form is what keeps the
     // call unambiguous.
-    let wallet = aether_admin_billing::BillingHost::find_wallet(
+    let wallet = aether_domain_billing::BillingHost::find_wallet(
         state,
         WalletLookupKey::UserId(&auth.user.id),
     )

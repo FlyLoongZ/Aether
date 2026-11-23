@@ -6,8 +6,8 @@
 use std::collections::HashMap;
 
 use aether_admin_api::AdminAppState;
-use aether_admin_provider::host::ProviderHost;
-use aether_admin_provider::ops::providers::actions::admin_provider_ops_local_action_response;
+use aether_domain_provider::host::ProviderHost;
+use aether_domain_provider::ops::providers::actions::admin_provider_ops_local_action_response;
 use aether_contracts::ContractError;
 use aether_data_contracts::repository::provider_catalog::{
     StoredProviderCatalogEndpoint, StoredProviderCatalogProvider,

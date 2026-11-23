@@ -12,11 +12,11 @@
 
 use aether_admin_api::{AdminAppState, AdminHostCore};
 use aether_admin_observability::host::data_layer_error;
-use aether_admin_provider::shared::payloads::{
+use aether_domain_provider::shared::payloads::{
     AdminImportProviderModelsRequest, AdminProviderModelCreateRequest,
     AdminProviderModelUpdatePatch,
 };
-use aether_admin_values::provider::{
+use aether_domain_values::provider::{
     models as admin_provider_models_pure, models_write as admin_provider_models_write_pure,
 };
 use aether_ai_formats::api::normalize_api_format_alias;

@@ -190,9 +190,9 @@ fn render_auth_template_string(
     variables: &std::collections::BTreeMap<String, String>,
     escape_html: bool,
 ) -> Result<String, ContractError> {
-    // Bounds come from `aether-admin-values` rather than being restated: the
+    // Bounds come from `aether-domain-values` rather than being restated: the
     // admin template editor validates a subject against the same numbers.
-    use aether_admin_values::system::{
+    use aether_domain_values::system::{
         admin_email_template_subject_is_valid, ADMIN_EMAIL_TEMPLATE_MAX_PREVIEW_VALUE_BYTES,
         ADMIN_EMAIL_TEMPLATE_MAX_SUBJECT_BYTES,
     };

@@ -2,9 +2,9 @@
 //! API-key routes.
 
 use aether_admin_api::{AdminAppState, AdminRequestContext};
-use aether_admin_provider::shared::AdminTypedObjectPatch;
-use aether_admin_users::{format_optional_instant_rfc3339, masked_user_api_key_display};
-use aether_admin_values::system::serialize_admin_system_users_export_wallet;
+use aether_domain_provider::shared::AdminTypedObjectPatch;
+use aether_domain_users::{format_optional_instant_rfc3339, masked_user_api_key_display};
+use aether_domain_values::system::serialize_admin_system_users_export_wallet;
 use aether_contracts::handler_values::{deserialize_optional_string_list_patch, query_param_value};
 use axum::{
     body::Body,

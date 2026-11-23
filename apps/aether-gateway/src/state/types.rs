@@ -36,13 +36,13 @@ impl LocalExecutionRuntimeMissDiagnostic {
     }
 }
 
-/// Re-exported from `aether-admin-billing`: the four answers an admin wallet
+/// Re-exported from `aether-domain-billing`: the four answers an admin wallet
 /// mutation can give.
 ///
 /// The handlers that classify these into `200`/`404`/`400`/`503` moved into that
 /// crate with it, so the type had to follow; this re-export keeps the app's 169
 /// references spelling `crate::state::AdminWalletMutationOutcome`.
-pub(crate) use aether_admin_billing::AdminWalletMutationOutcome;
+pub(crate) use aether_domain_billing::AdminWalletMutationOutcome;
 
 #[derive(Clone, PartialEq)]
 pub(crate) struct GatewayUserSessionView {
@@ -324,7 +324,7 @@ impl From<GatewayUserPreferenceView> for aether_gateway_data::state::StoredUserP
     }
 }
 
-/// Re-exported from `aether-admin-billing`: one admin-visible row of the payment
+/// Re-exported from `aether-domain-billing`: one admin-visible row of the payment
 /// callback log.
 ///
 /// The type moved with its hand-written `Debug` impl (which redacts
@@ -333,7 +333,7 @@ impl From<GatewayUserPreferenceView> for aether_gateway_data::state::StoredUserP
 /// `From<StoredAdminPaymentCallback>` conversion — that impl has to live where the
 /// target type is local, so `state/runtime/billing/finance_queries.rs` keeps its
 /// `.map(Into::into)` call sites and the impl sits beside the type.
-pub(crate) use aether_admin_billing::GatewayAdminPaymentCallbackView;
+pub(crate) use aether_domain_billing::GatewayAdminPaymentCallbackView;
 
 #[cfg(test)]
 mod gateway_user_session_view_tests {

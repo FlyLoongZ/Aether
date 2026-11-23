@@ -2,7 +2,7 @@
 
 use axum::{body::Body, http, response::Response};
 
-use aether_admin_users::can_write_admin_console;
+use aether_domain_users::can_write_admin_console;
 use aether_gateway_control::{GatewayControlDecision, PublicRequestContext};
 use aether_public_auth::auth_session::resolve_authenticated_local_user;
 use aether_public_auth::build_auth_error_response;

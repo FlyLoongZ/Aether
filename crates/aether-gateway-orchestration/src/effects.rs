@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex as StdMutex, Weak};
 use std::time::Duration;
 
-use aether_admin_values::provider::quota as admin_provider_quota_pure;
+use aether_domain_values::provider::quota as admin_provider_quota_pure;
 use aether_cache::Gate;
 use aether_contracts::{ExecutionPlan, ExecutionTelemetry};
 use aether_data_contracts::repository::pool_scores::{
@@ -38,8 +38,8 @@ use serde_json::Value;
 use tokio::sync::Mutex as TokioMutex;
 use tracing::warn;
 
-use aether_admin_provider::pool::config::admin_provider_pool_config_from_config_value;
-use aether_admin_provider::pool::runtime::{
+use aether_domain_provider::pool::config::admin_provider_pool_config_from_config_value;
+use aether_domain_provider::pool::runtime::{
     admin_provider_pool_key_terminal_error_reason, record_admin_provider_pool_error,
     record_admin_provider_pool_stream_timeout, record_admin_provider_pool_success,
     release_admin_provider_pool_key_lease,

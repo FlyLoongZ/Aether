@@ -1,4 +1,4 @@
-//! `/api/admin/endpoints/**`: a shim over `aether-admin-endpoint`.
+//! `/api/admin/endpoints/**`: a shim over `aether-domain-endpoint`.
 //!
 //! [`host`] is `impl EndpointHost for AppState`.
 //!
@@ -21,7 +21,7 @@ use crate::GatewayError;
 pub(super) async fn maybe_build_local_admin_endpoints_response(
     request: AdminRouteRequest<'_>,
 ) -> AdminRouteResult {
-    aether_admin_endpoint::maybe_build_local_admin_endpoints_response(request)
+    aether_domain_endpoint::maybe_build_local_admin_endpoints_response(request)
         .await
         .map_err(GatewayError::from)
 }

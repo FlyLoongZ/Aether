@@ -2,7 +2,7 @@
 //!
 //! `paths` and `payloads` came over verbatim from `handlers/admin/model/shared/`. The
 //! PATCH-presence vocabulary they are written against is not defined here: it is
-//! [`aether_admin_provider::shared`]'s, imported rather than copied.
+//! [`aether_domain_provider::shared`]'s, imported rather than copied.
 
 pub(crate) mod paths;
 pub(crate) mod payloads;

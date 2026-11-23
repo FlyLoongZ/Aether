@@ -4,7 +4,7 @@ use super::{
     BillingPlanWriteInput, GatewayError, LocalMutationOutcome, PaymentGatewayConfigRecord,
     PaymentGatewaySecretCasUpdate, UserDailyQuotaAvailabilityRecord, UserPlanEntitlementRecord,
 };
-use aether_admin_billing::state_mapping::local_mutation_outcome;
+use aether_domain_billing::state_mapping::local_mutation_outcome;
 
 const PAYMENT_GATEWAY_SECRET_MIGRATION_MAX_ATTEMPTS: usize = 8;
 

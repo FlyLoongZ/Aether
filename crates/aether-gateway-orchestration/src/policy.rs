@@ -254,11 +254,11 @@ pub fn append_local_failover_policy_to_value(
         object.insert(
             "codex_quota_reset_generation".to_string(),
             Value::from(
-                aether_admin_values::provider::quota::codex_quota_account_reset_generation(codex),
+                aether_domain_values::provider::quota::codex_quota_account_reset_generation(codex),
             ),
         );
         if let Some(generation) =
-            aether_admin_values::provider::quota::codex_credential_generation(codex)
+            aether_domain_values::provider::quota::codex_credential_generation(codex)
         {
             object.insert(
                 "codex_credential_generation".to_string(),

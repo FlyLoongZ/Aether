@@ -13,7 +13,7 @@ use super::{
     build_payment_callback_processing_failed_response,
     build_payment_callback_storage_unavailable_response,
 };
-use aether_admin_billing::host::data_layer_error;
+use aether_domain_billing::host::data_layer_error;
 use aether_public_auth::build_auth_error_response;
 use tracing::warn;
 

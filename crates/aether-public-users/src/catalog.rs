@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use aether_admin_endpoint::build_admin_endpoint_health_status_payload;
-use aether_admin_users::host::data_layer_error;
+use aether_domain_endpoint::build_admin_endpoint_health_status_payload;
+use aether_domain_users::host::data_layer_error;
 use aether_data_contracts::repository::global_models::{
     PublicCatalogModelListQuery, PublicGlobalModelQuery, StoredPublicGlobalModel,
     StoredPublicGlobalModelPage,

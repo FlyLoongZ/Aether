@@ -27,13 +27,13 @@ testkit = [
 
 [dependencies]
 aether-admin-api.workspace = true
-aether-admin-billing.workspace = true
+aether-domain-billing.workspace = true
 aether-admin-observability.workspace = true
-aether-admin-provider.workspace = true
-aether-admin-users.workspace = true
-aether-admin-system.workspace = true
+aether-domain-provider.workspace = true
+aether-domain-users.workspace = true
+aether-domain-system.workspace = true
 aether-admin-system-transfer.workspace = true
-aether-admin-values.workspace = true
+aether-domain-values.workspace = true
 aether-public-auth.workspace = true
 aether-public-billing.workspace = true
 aether-public-catalog.workspace = true
@@ -41,7 +41,7 @@ aether-public-support.workspace = true
 aether-public-wallet.workspace = true
 aether-public-users.workspace = true
 aether-admin-routing.workspace = true
-aether-admin-endpoint.workspace = true
+aether-domain-endpoint.workspace = true
 aether-admin-features.workspace = true
 aether-admin-model.workspace = true
 aether-admin-auth.workspace = true

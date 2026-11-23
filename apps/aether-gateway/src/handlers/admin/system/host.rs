@@ -7,7 +7,7 @@
 //! mistaken for the trait's.
 //!
 //! `self_update_supported`, `current_self_update_blocker` and the two GitHub fetchers
-//! answered a *test* build differently inside the family. Inside `aether-admin-system`
+//! answered a *test* build differently inside the family. Inside `aether-domain-system`
 //! that `cfg` means the crate's test build, which the app's tests never enable, so the
 //! answers moved here. Two app tests assert that answer verbatim.
 
@@ -15,13 +15,13 @@ use std::future::Future;
 use std::sync::Arc;
 use std::time::Instant;
 
-use aether_admin_system::export::SystemExportMode;
-use aether_admin_system::{
+use aether_domain_system::export::SystemExportMode;
+use aether_domain_system::{
     data_layer_error, ManualUsageCleanupOptions, ManualUsageCleanupStartError,
     ManualUsageCleanupStarted, ProviderOpsCredentialSnapshot, PurgeTaskStarted,
     SystemCleanupReport, SystemHost, SystemPurgeTaskKind,
 };
-use aether_admin_values::system::AdminSystemUpdateRelease;
+use aether_domain_values::system::AdminSystemUpdateRelease;
 use aether_contracts::ContractError;
 use aether_data_contracts::repository::global_models::StoredAdminProviderModel;
 use aether_data_contracts::repository::provider_catalog::{
@@ -525,7 +525,7 @@ impl SystemHost for AppState {
     fn preview_manual_usage_cleanup(
         &self,
         options: ManualUsageCleanupOptions,
-    ) -> impl Future<Output = Result<aether_admin_system::ManualUsageCleanupPreview, ContractError>> + Send
+    ) -> impl Future<Output = Result<aether_domain_system::ManualUsageCleanupPreview, ContractError>> + Send
     {
         async move {
             crate::maintenance::preview_manual_usage_cleanup(&self.data, options)
@@ -575,14 +575,14 @@ impl SystemHost for AppState {
     // --- self-update gating ----------------------------------------------
 
     fn self_update_supported(&self) -> bool {
-        aether_admin_system::update::self_update_supported_for_release_build(
-            cfg!(test) || aether_admin_system::update::is_release_build(),
+        aether_domain_system::update::self_update_supported_for_release_build(
+            cfg!(test) || aether_domain_system::update::is_release_build(),
         )
     }
 
     fn current_self_update_blocker(&self) -> &'static str {
-        aether_admin_system::update::current_self_update_blocker_for_release_build(
-            cfg!(test) || aether_admin_system::update::is_release_build(),
+        aether_domain_system::update::current_self_update_blocker_for_release_build(
+            cfg!(test) || aether_domain_system::update::is_release_build(),
         )
     }
 
@@ -591,10 +591,10 @@ impl SystemHost for AppState {
         force: bool,
     ) -> impl Future<Output = (Vec<AdminSystemUpdateRelease>, Option<String>)> + Send {
         async move {
-            if cfg!(test) {
+            if cfg!(any(test, feature = "testkit")) {
                 return (Vec::new(), Some(TEST_RELEASES_NOT_REQUESTED.to_string()));
             }
-            aether_admin_system::settings::fetch_admin_system_releases(force).await
+            aether_domain_system::settings::fetch_admin_system_releases(force).await
         }
     }
 
@@ -603,10 +603,10 @@ impl SystemHost for AppState {
         force: bool,
     ) -> impl Future<Output = (Option<AdminSystemUpdateRelease>, Option<String>)> + Send {
         async move {
-            if cfg!(test) {
+            if cfg!(any(test, feature = "testkit")) {
                 return (None, Some(TEST_RELEASES_NOT_REQUESTED.to_string()));
             }
-            aether_admin_system::settings::fetch_latest_admin_system_release(force).await
+            aether_domain_system::settings::fetch_latest_admin_system_release(force).await
         }
     }
 
@@ -624,7 +624,7 @@ impl SystemHost for AppState {
 #[cfg(test)]
 mod tests {
     use crate::admin_api::AdminAppState;
-    use aether_admin_system::import_lock::{
+    use aether_domain_system::import_lock::{
         execute_admin_system_import_exclusively, release_admin_system_import_lease,
         try_acquire_admin_system_import_lease, AdminSystemImportLockError,
     };
@@ -739,7 +739,7 @@ mod tests {
     #[test]
     fn update_capability_omits_internal_paths_and_dynamic_commands() {
         let app = crate::AppState::new().expect("app state should build");
-        let payload = aether_admin_system::update::build_admin_system_update_capability_payload(
+        let payload = aether_domain_system::update::build_admin_system_update_capability_payload(
             &AdminAppState::new(&app),
         );
 

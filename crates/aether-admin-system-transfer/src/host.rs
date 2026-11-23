@@ -17,9 +17,9 @@ use std::future::Future;
 use aether_admin_api::AdminHostCore;
 use aether_admin_auth::host::AuthHost;
 use aether_admin_model::host::ModelHost;
-use aether_admin_provider::host::ProviderHost;
-use aether_admin_system::SystemHost;
-use aether_admin_users::UsersHost;
+use aether_domain_provider::host::ProviderHost;
+use aether_domain_system::SystemHost;
+use aether_domain_users::UsersHost;
 use aether_contracts::ContractError;
 use aether_data_contracts::repository::oauth_providers::{
     StoredOAuthProviderConfig, UpsertOAuthProviderConfigRecord,

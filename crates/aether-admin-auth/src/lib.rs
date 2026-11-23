@@ -4,7 +4,7 @@
 //! whitelist (`/api/admin/security/ip/…`), the standalone API keys that own a
 //! wallet (`/api/admin/api-keys`), the LDAP module config and probe
 //! (`/api/admin/ldap/…`), and the identity-OAuth provider registry
-//! (`/api/admin/oauth/providers/…`). Per-user keys are `aether-admin-users`'.
+//! (`/api/admin/oauth/providers/…`). Per-user keys are `aether-domain-users`'.
 //!
 //! Every entry point takes `&AdminAppState<'_, H>` with `H: AuthHost + ?Sized`, and the
 //! handle derefs to `H`. The impl stays in the app, where `GatewayError::into_contract_error`

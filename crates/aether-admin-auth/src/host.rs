@@ -13,7 +13,7 @@
 
 use std::future::Future;
 
-use aether_admin_users::UsersHost;
+use aether_domain_users::UsersHost;
 use aether_contracts::ContractError;
 use aether_data_contracts::repository::auth_modules::StoredLdapModuleConfig;
 use aether_data_contracts::repository::system::AdminSecurityBlacklistEntry;

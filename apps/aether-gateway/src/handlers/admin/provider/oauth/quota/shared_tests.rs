@@ -12,15 +12,15 @@
 
 use crate::admin_api::AdminAppState;
 use crate::AppState;
-use aether_admin_provider::oauth_quota::shared::{
+use aether_domain_provider::oauth_quota::shared::{
     complete_codex_account_reset, persist_codex_account_reset_fence,
     persist_codex_provider_quota_refresh_state, persist_fenced_provider_quota_refresh_state,
     persist_provider_quota_refresh_state, persist_provider_quota_refresh_state_after_read,
     reserve_codex_account_reset, CodexAccountResetCompleteResult, CodexAccountResetFence,
     CodexAccountResetFenceInstall, CodexAccountResetReservation, CodexAccountResetReserveResult,
 };
-use aether_admin_provider::oauth_quota::ProviderOAuthCredentialFence;
-use aether_admin_values::provider::quota as admin_provider_quota_pure;
+use aether_domain_provider::oauth_quota::ProviderOAuthCredentialFence;
+use aether_domain_values::provider::quota as admin_provider_quota_pure;
 use aether_crypto::DEVELOPMENT_ENCRYPTION_KEY;
 use aether_data_contracts::repository::provider_catalog::{
     ProviderCatalogKeyOAuthCredentialFence, ProviderCatalogKeyRuntimeMetadataUpdate,

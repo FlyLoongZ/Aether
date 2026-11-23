@@ -7,7 +7,7 @@
 
 use aether_admin_api::AdminHostCore;
 use aether_admin_observability::host::data_layer_error;
-use aether_admin_values::provider::models::{
+use aether_domain_values::provider::models::{
     admin_provider_model_effective_input_price, admin_provider_model_effective_output_price,
     model_tiered_pricing_first_tier_value,
 };

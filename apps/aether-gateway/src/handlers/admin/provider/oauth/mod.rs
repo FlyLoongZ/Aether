@@ -1,7 +1,7 @@
-//! The provider OAuth surface: a shim over `aether-admin-provider`'s two OAuth halves.
+//! The provider OAuth surface: a shim over `aether-domain-provider`'s two OAuth halves.
 //!
-//! `oauth/{dispatch,duplicates,errors,state}` lives in [`aether_admin_provider::oauth`]
-//! and `oauth/{quota,provisioning,runtime}` in [`aether_admin_provider::oauth_quota`].
+//! `oauth/{dispatch,duplicates,errors,state}` lives in [`aether_domain_provider::oauth`]
+//! and `oauth/{quota,provisioning,runtime}` in [`aether_domain_provider::oauth_quota`].
 //! They stay two halves because they call each other: provisioning writes the keys the
 //! dispatch routes authorize, and the dispatch routes report what the quota probe found.
 //!
@@ -15,4 +15,4 @@ pub(crate) mod quota;
 pub(crate) mod runtime;
 
 #[cfg(test)]
-pub(crate) use aether_admin_provider::oauth::dispatch;
+pub(crate) use aether_domain_provider::oauth::dispatch;

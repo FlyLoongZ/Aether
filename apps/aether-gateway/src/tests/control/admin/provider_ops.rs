@@ -103,7 +103,7 @@ fn assert_provider_ops_architectures_payload(payload: &serde_json::Value) {
                 .expect("architecture_id should be string")
         })
         .collect::<Vec<_>>();
-    let expected_ids = aether_admin_values::provider::ops::list_architectures(false)
+    let expected_ids = aether_domain_values::provider::ops::list_architectures(false)
         .iter()
         .map(|item| item.architecture_id)
         .collect::<Vec<_>>();

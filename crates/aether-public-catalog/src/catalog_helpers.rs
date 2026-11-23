@@ -8,10 +8,10 @@
 //! local-path table (the app's route registry) and the local error envelope.
 //!
 //! The health-monitor option values are re-exported from `aether-gateway-data`,
-//! because `aether-admin-endpoint` renders four of these builders.
+//! because `aether-domain-endpoint` renders four of these builders.
 
 use crate::CatalogHost;
-use aether_admin_billing::BillingHost;
+use aether_domain_billing::BillingHost;
 use aether_contracts::{rfc3339_utc, rfc3339_utc_opt, UnixSecs};
 use aether_data_contracts::repository::candidates::{
     sanitize_request_candidate_error_type, PublicHealthTimelineBucket, RequestCandidateStatus,
@@ -30,7 +30,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 // The health-monitor option values live in `aether-gateway-data`, because
-// `aether-admin-endpoint` renders four of the builders below and both sides must
+// `aether-domain-endpoint` renders four of the builders below and both sides must
 // name the same types. Re-exported here, not re-declared.
 pub use aether_gateway_data::health_options::{
     ApiFormatHealthMonitorOptions, HealthMonitorRelationDimension, ModelHealthMonitorOptions,

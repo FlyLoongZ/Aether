@@ -3,7 +3,7 @@
 //! preserves `Client { status }`, and the fully-qualified `AppState::x(self, …)` form
 //! is deliberate: `AppState` has inherent methods with the same names.
 //!
-//! [`ModelHost`] extends [`ProviderHost`](aether_admin_provider::host::ProviderHost),
+//! [`ModelHost`] extends [`ProviderHost`](aether_domain_provider::host::ProviderHost),
 //! so the shared capabilities are already in `handlers/admin/provider/mod.rs`;
 //! neither trait can collide, since each is implemented once.
 //!

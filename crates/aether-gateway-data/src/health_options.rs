@@ -5,7 +5,7 @@
 //! `?dimension=` vocabulary of `health/related`.
 //!
 //! Both readers of the four `build_*_health_monitor_payload` builders live above
-//! this crate: the public catalogue in the binary and `aether-admin-endpoint`.
+//! this crate: the public catalogue in the binary and `aether-domain-endpoint`.
 //! A type the two must agree on can live in neither, so it sits next to the
 //! queries whose columns it names.
 //!
