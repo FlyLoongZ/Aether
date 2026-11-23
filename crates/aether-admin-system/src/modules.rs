@@ -284,15 +284,6 @@ async fn read_module_enabled<H: SystemHost>(
     let enabled_value = state
         .read_system_config_value(&admin_module_enabled_config_key(module))
         .await?;
-    let enabled_value = if module.name == "important_notification" && enabled_value.is_none() {
-        state
-            .read_system_config_value(
-                aether_notification::dispatch::LEGACY_NOTIFICATION_EMAIL_ENABLED_KEY,
-            )
-            .await?
-    } else {
-        enabled_value
-    };
     Ok(system_config_bool(enabled_value.as_ref(), false))
 }
 
