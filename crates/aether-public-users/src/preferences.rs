@@ -1,8 +1,8 @@
 use std::collections::BTreeSet;
 
-use aether_admin_users::host::data_layer_error;
 use aether_contracts::ContractError;
 use aether_data_contracts::repository::users::StoredUserPreferenceRecord;
+use aether_domain_users::host::data_layer_error;
 use aether_gateway_control::{GatewayControlDecision, PublicRequestContext};
 use aether_public_auth::auth_session::resolve_authenticated_local_user;
 use aether_public_auth::build_auth_error_response;

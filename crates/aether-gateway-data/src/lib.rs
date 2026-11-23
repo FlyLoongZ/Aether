@@ -8,7 +8,7 @@
 //!
 //! It also holds pieces the data code needed that no single app could own:
 //! [`LocalMutationOutcome`], [`DbOperationObserver`], [`routing_selection`],
-//! [`health_options`] (shared with `aether-admin-endpoint`), [`health_timeline`]
+//! [`health_options`] (shared with `aether-domain-endpoint`), [`health_timeline`]
 //! and [`request_candidate_runtime`], generic over its host's ports.
 //! [`gemini_file_mapping`] is the same shape without a port: the request path's
 //! report effects and the admin upload both write the mapping through it.

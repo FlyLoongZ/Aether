@@ -1,0 +1,36 @@
+[package]
+name = "aether-domain-users"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Admin user-management handler family: users, user groups, sessions, user API keys and user billing entitlements, extracted from the gateway"
+publish = false
+
+[dependencies]
+aether-admin-api.workspace = true
+aether-domain-billing.workspace = true
+# Only for `host::data_layer_error`, the one place a `DataLayerError` becomes a
+# `ContractError`. Sharing that function is what keeps every extracted family
+# flattening data-layer failures the same way; a second copy would be a second
+# opinion about what a data error means.
+aether-admin-observability.workspace = true
+aether-ai-formats.workspace = true
+aether-contracts.workspace = true
+aether-data-contracts.workspace = true
+aether-gateway-control.workspace = true
+aether-gateway-data.workspace = true
+aether-gateway-handler-support.workspace = true
+aether-system-config.workspace = true
+axum.workspace = true
+bcrypt.workspace = true
+chrono.workspace = true
+hex.workspace = true
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+

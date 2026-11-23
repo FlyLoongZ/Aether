@@ -13,12 +13,12 @@
 
 use crate::admin_api::AdminAppState;
 use crate::{AppState, GatewayError};
-use aether_admin_provider::shared::payloads::{
-    AdminImportProviderModelsRequest, AdminProviderModelCreateRequest,
-    AdminProviderModelUpdatePatch,
-};
 use aether_data_contracts::repository::global_models::{
     StoredAdminProviderModel, UpsertAdminProviderModelRecord,
+};
+use aether_domain_provider::shared::payloads::{
+    AdminImportProviderModelsRequest, AdminProviderModelCreateRequest,
+    AdminProviderModelUpdatePatch,
 };
 use serde_json::Value;
 

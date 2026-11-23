@@ -1,5 +1,3 @@
-use aether_admin_billing::host::data_layer_error;
-use aether_admin_billing::BillingHost;
 use aether_contracts::ContractError;
 use aether_data_contracts::repository::usage::{
     StoredUsageCostSavingsSummary, StoredUsageDashboardDailyBreakdownRow,
@@ -7,6 +5,8 @@ use aether_data_contracts::repository::usage::{
     UsageAuditAggregationQuery, UsageDashboardDailyBreakdownQuery,
     UsageDashboardProviderCountsQuery, UsageDashboardSummaryQuery,
 };
+use aether_domain_billing::host::data_layer_error;
+use aether_domain_billing::BillingHost;
 use aether_gateway_cache::{
     DASHBOARD_DAILY_CACHE_TTL, DASHBOARD_PROVIDER_STATUS_CACHE_TTL, DASHBOARD_STATS_CACHE_TTL,
 };

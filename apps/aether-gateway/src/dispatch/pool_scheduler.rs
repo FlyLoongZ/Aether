@@ -5,9 +5,6 @@ use std::sync::{
     Arc, LazyLock,
 };
 
-use aether_admin_values::provider::{
-    pool as admin_provider_pool_pure, status as admin_provider_status_pure,
-};
 use aether_data_contracts::repository::candidate_selection::{
     StoredMinimalCandidateSelectionRow, StoredPoolKeyCandidateOrder,
     StoredPoolKeyCandidateRowsByKeyIdsQuery, StoredPoolKeyCandidateRowsQuery,
@@ -17,6 +14,9 @@ use aether_data_contracts::repository::pool_scores::{
     PoolMemberScheduleFeedback, PoolScoreScope, StoredPoolMemberScore, POOL_KIND_PROVIDER_KEY_POOL,
 };
 use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogKey;
+use aether_domain_values::provider::{
+    pool as admin_provider_pool_pure, status as admin_provider_status_pure,
+};
 use chrono::{DateTime, Utc};
 
 use aether_dispatch_core::pure::{pool_distribution_mode_preset, pool_oauth_reason_has_tag};

@@ -1,5 +1,5 @@
 //! OAuth runtime endpoint selection and post-write account refresh: a shim over
-//! `aether_admin_provider::oauth_quota::runtime`, all glob re-export but
+//! `aether_domain_provider::oauth_quota::runtime`, all glob re-export but
 //! [`spawn_provider_oauth_account_state_refresh_after_update`].
 //!
 //! Its body is `spawn_fire_and_forget(task_key, async move { … })` and the future owns an
@@ -27,7 +27,7 @@ pub(crate) fn spawn_provider_oauth_account_state_refresh_after_update(
     aether_task_runtime::spawn_fire_and_forget(
         aether_task_runtime::registry::TASK_KEY_PROVIDER_OAUTH_ACCOUNT_REFRESH,
         async move {
-            let _ = aether_admin_provider::oauth_quota::runtime::refresh_provider_oauth_account_state_after_update(
+            let _ = aether_domain_provider::oauth_quota::runtime::refresh_provider_oauth_account_state_after_update(
                 &AdminAppState::new(&app),
                 &provider,
                 &key_id,

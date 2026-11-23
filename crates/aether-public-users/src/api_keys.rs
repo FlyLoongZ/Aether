@@ -9,9 +9,9 @@ use axum::{
 use serde::Deserialize;
 use serde_json::json;
 
-use aether_admin_users::host::data_layer_error;
 use aether_contracts::ContractError;
 use aether_data_contracts::repository::auth::StoredAuthApiKeyExportRecord;
+use aether_domain_users::host::data_layer_error;
 use aether_gateway_control::{GatewayControlDecision, PublicRequestContext};
 use aether_gateway_handler_support::api_keys::{
     api_key_placeholder_display, generate_gateway_api_key_plaintext,
@@ -174,7 +174,7 @@ where
 //
 // Each is `data().<same name>()` plus the auth-cache drop the app's wrapper did
 // when the write landed; `UsersHost::invalidate_auth_context_cache` is that
-// drop. The bodies stay in the crate for the same reason `aether-admin-users`
+// drop. The bodies stay in the crate for the same reason `aether-domain-users`
 // keeps its nine post-write invalidations here: the ordering is the point, and
 // a caller that skipped it would leave a revoked or re-scoped key cached for a
 // whole TTL.

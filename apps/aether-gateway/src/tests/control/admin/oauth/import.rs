@@ -736,7 +736,7 @@ async fn gateway_completes_admin_provider_oauth_key_locally_with_trusted_admin_p
                     "pkce_verifier": "verifier-codex-123",
                     "initiated_by_user_id": crate::tests::TEST_ADMIN_USER_ID,
                     "initiated_by_session_id": crate::tests::TEST_ADMIN_SESSION_ID,
-                    "created_at": aether_admin_values::provider::state::current_unix_secs(),
+                    "created_at": aether_domain_values::provider::state::current_unix_secs(),
                 }),
             )
             .with_provider_oauth_token_url_for_tests("codex", format!("{token_url}/oauth/token")),
@@ -981,7 +981,7 @@ async fn gateway_completes_admin_provider_oauth_provider_locally_with_trusted_ad
                     "pkce_verifier": "verifier-provider-codex-123",
                     "initiated_by_user_id": crate::tests::TEST_ADMIN_USER_ID,
                     "initiated_by_session_id": crate::tests::TEST_ADMIN_SESSION_ID,
-                    "created_at": aether_admin_values::provider::state::current_unix_secs(),
+                    "created_at": aether_domain_values::provider::state::current_unix_secs(),
                 }),
             )
             .with_provider_oauth_token_url_for_tests("codex", format!("{token_url}/oauth/token")),

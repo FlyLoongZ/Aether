@@ -4,7 +4,6 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex as StdMutex, Weak};
 use std::time::Duration;
 
-use aether_admin_values::provider::quota as admin_provider_quota_pure;
 use aether_cache::Gate;
 use aether_contracts::{ExecutionPlan, ExecutionTelemetry};
 use aether_data_contracts::repository::pool_scores::{
@@ -21,6 +20,7 @@ use aether_dispatch_core::pure::{
     local_candidate_failure_should_record_pool_error, pool_score_delta_for_status,
     report_context_string_field, report_context_u64_field,
 };
+use aether_domain_values::provider::quota as admin_provider_quota_pure;
 use aether_routing_core::RoutingPoolPolicyOverride;
 use aether_scheduler_core::{
     build_scheduler_affinity_cache_key_for_api_key_id_with_client_session_and_scope,
@@ -38,14 +38,14 @@ use serde_json::Value;
 use tokio::sync::Mutex as TokioMutex;
 use tracing::warn;
 
-use aether_admin_provider::pool::config::admin_provider_pool_config_from_config_value;
-use aether_admin_provider::pool::runtime::{
+use aether_ai_serving::extract_ai_pool_sticky_session_token as extract_pool_sticky_session_token;
+use aether_contracts::unix_time::current_unix_secs;
+use aether_domain_provider::pool::config::admin_provider_pool_config_from_config_value;
+use aether_domain_provider::pool::runtime::{
     admin_provider_pool_key_terminal_error_reason, record_admin_provider_pool_error,
     record_admin_provider_pool_stream_timeout, record_admin_provider_pool_success,
     release_admin_provider_pool_key_lease,
 };
-use aether_ai_serving::extract_ai_pool_sticky_session_token as extract_pool_sticky_session_token;
-use aether_contracts::unix_time::current_unix_secs;
 use aether_provider_pool::config::{AdminProviderPoolConfig, AdminProviderPoolSchedulingPreset};
 use chrono::{DateTime, Utc};
 

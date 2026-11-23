@@ -1,8 +1,8 @@
 use super::snapshot::build_admin_monitoring_resilience_snapshot;
 use crate::host::ObservabilityHost;
 use aether_admin_api::{AdminAppState, AdminRequestContext};
-use aether_admin_values::observability::monitoring::build_admin_monitoring_reset_error_stats_payload_response;
 use aether_contracts::ContractError;
+use aether_domain_values::observability::monitoring::build_admin_monitoring_reset_error_stats_payload_response;
 use axum::{body::Body, response::Response};
 
 pub async fn build_admin_monitoring_reset_error_stats_response<H: ObservabilityHost + ?Sized>(

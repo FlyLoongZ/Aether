@@ -37,10 +37,10 @@ use super::trace::{
 use aether_admin_api::{AdminAppState, AdminRequestContext};
 use aether_gateway_handler_support::admin_audit::attach_admin_audit_response;
 
-use aether_admin_values::observability::monitoring::{
+use aether_contracts::ContractError;
+use aether_domain_values::observability::monitoring::{
     match_admin_monitoring_route, AdminMonitoringRoute,
 };
-use aether_contracts::ContractError;
 use axum::{body::Body, response::Response};
 
 pub async fn maybe_build_local_admin_monitoring_response<H: ObservabilityHost + ?Sized>(

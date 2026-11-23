@@ -275,15 +275,15 @@ impl AdminCleanupTaskKind {
 /// The purge names as the admin system surface spells them, mapped to the kinds
 /// a cleanup-run record uses. The impl lives here rather than in the binary
 /// because both enums are defined outside it.
-impl From<aether_admin_system::host::SystemPurgeTaskKind> for AdminCleanupTaskKind {
-    fn from(kind: aether_admin_system::host::SystemPurgeTaskKind) -> Self {
+impl From<aether_domain_system::host::SystemPurgeTaskKind> for AdminCleanupTaskKind {
+    fn from(kind: aether_domain_system::host::SystemPurgeTaskKind) -> Self {
         match kind {
-            aether_admin_system::host::SystemPurgeTaskKind::Config => Self::Config,
-            aether_admin_system::host::SystemPurgeTaskKind::Users => Self::Users,
-            aether_admin_system::host::SystemPurgeTaskKind::RequestBodies => Self::RequestBodies,
-            aether_admin_system::host::SystemPurgeTaskKind::Usage => Self::Usage,
-            aether_admin_system::host::SystemPurgeTaskKind::AuditLogs => Self::AuditLogs,
-            aether_admin_system::host::SystemPurgeTaskKind::Stats => Self::Stats,
+            aether_domain_system::host::SystemPurgeTaskKind::Config => Self::Config,
+            aether_domain_system::host::SystemPurgeTaskKind::Users => Self::Users,
+            aether_domain_system::host::SystemPurgeTaskKind::RequestBodies => Self::RequestBodies,
+            aether_domain_system::host::SystemPurgeTaskKind::Usage => Self::Usage,
+            aether_domain_system::host::SystemPurgeTaskKind::AuditLogs => Self::AuditLogs,
+            aether_domain_system::host::SystemPurgeTaskKind::Stats => Self::Stats,
         }
     }
 }

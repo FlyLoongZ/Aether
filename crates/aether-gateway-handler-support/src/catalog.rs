@@ -9,16 +9,16 @@
 //! can share one instant. Nothing here re-seals or writes: the migration CAS
 //! belongs to the app, which owns the writer.
 
-use aether_admin_values::provider::quota as admin_provider_quota_pure;
-use aether_admin_values::provider::redaction::{
-    admin_provider_oauth_invalid_reason_safe_text, admin_provider_status_snapshot_safe_json,
-    admin_provider_upstream_metadata_safe_json, admin_secret_safe_json, admin_secret_safe_proxy,
-};
-use aether_admin_values::provider::status as admin_provider_status_pure;
 use aether_contracts::handler_values::{json_string_list, masked_secret_display};
 use aether_contracts::instant_from_unix_secs_or_now;
 use aether_contracts::{rfc3339_utc, rfc3339_utc_opt};
 use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogKey;
+use aether_domain_values::provider::quota as admin_provider_quota_pure;
+use aether_domain_values::provider::redaction::{
+    admin_provider_oauth_invalid_reason_safe_text, admin_provider_status_snapshot_safe_json,
+    admin_provider_upstream_metadata_safe_json, admin_secret_safe_json, admin_secret_safe_proxy,
+};
+use aether_domain_values::provider::status as admin_provider_status_pure;
 use aether_provider_pool::provider_pool_codex_metadata_has_account_quota;
 use aether_scheduler_core::provider_key_circuit_payload_is_active_open_at;
 use aether_system_config::{

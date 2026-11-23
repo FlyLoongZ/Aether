@@ -4,7 +4,7 @@
 //! reachable through `AdminHostCore` or `runtime` does not go here, so the `has_*` flags,
 //! the lists, the finds and the plain creates are the trait's named forwards. The five writes add an
 //! explicit [`RoutingHost::invalidate_provider_routing_caches`], the same split
-//! `aether-admin-users` made for `invalidate_auth_context_cache`.
+//! `aether-domain-users` made for `invalidate_auth_context_cache`.
 //! One method stays whole: [`RoutingHost::update_routing_group`] also classifies a data-layer
 //! `InvalidInput("routing_group_version_conflict")` as a `409`, and re-deriving that would put
 //! the status policy in two places. [`RoutingHost::attach_admin_audit_response`] stays because

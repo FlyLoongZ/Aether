@@ -6,11 +6,11 @@
 //! purpose-bound `aether-secret:v1` envelope, so the test has to seal one, and the
 //! only thing it needs from the host is a key ring.
 //!
-//! `aether_admin_billing::referral_confirmation` takes a `&dyn SecretKeyRing`, so
+//! `aether_domain_billing::referral_confirmation` takes a `&dyn SecretKeyRing`, so
 //! the assertions still drive the production code path rather than a
 //! reimplementation of it.
 
-use aether_admin_billing::referral_confirmation::{confirmation_matches, confirmation_purpose};
+use aether_domain_billing::referral_confirmation::{confirmation_matches, confirmation_purpose};
 use aether_system_config::seal_runtime_secret_payload;
 use serde_json::json;
 

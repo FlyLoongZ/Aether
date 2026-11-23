@@ -10,11 +10,11 @@
 //! contract already says how to read one. Errors are
 //! `aether_contracts::ContractError` for the same reason.
 
-use aether_admin_values::system::{
+use aether_contracts::ContractError;
+use aether_domain_values::system::{
     admin_email_template_html_is_valid, admin_email_template_subject_is_valid,
     ADMIN_EMAIL_TEMPLATE_MAX_HTML_BYTES, ADMIN_EMAIL_TEMPLATE_MAX_PREVIEW_VALUE_BYTES,
 };
-use aether_contracts::ContractError;
 use aether_system_config::ports::SystemConfigSource;
 use aether_system_config::system_config_string;
 use regex::Regex;

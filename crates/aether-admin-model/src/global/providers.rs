@@ -13,11 +13,11 @@
 use crate::global::helpers::build_admin_global_model_price_range;
 use crate::host::ModelHost;
 use aether_admin_api::AdminAppState;
-use aether_admin_values::provider::models::{
+use aether_data_contracts::repository::global_models::AdminGlobalModelListQuery;
+use aether_domain_values::provider::models::{
     admin_provider_model_effective_capability, admin_provider_model_effective_input_price,
     admin_provider_model_effective_output_price, value_contains_embedding_metadata,
 };
-use aether_data_contracts::repository::global_models::AdminGlobalModelListQuery;
 use serde_json::json;
 use std::collections::BTreeMap;
 

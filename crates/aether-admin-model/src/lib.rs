@@ -5,7 +5,7 @@
 //! assign-to-providers batch, the external models catalogue behind a TTL'd runtime
 //! KV cache, and the provider-model payload builders.
 //!
-//! The PATCH-presence vocabulary behind these payloads is `aether-admin-provider`'s: this crate
+//! The PATCH-presence vocabulary behind these payloads is `aether-domain-provider`'s: this crate
 //! imports it rather than keeping a second copy. One look-alike is not a copy:
 //! `resolve_admin_global_model_by_id_or_err` exists twice because its two callers render the
 //! data-layer error differently, and one hides it behind a generic message.

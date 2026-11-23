@@ -1,12 +1,12 @@
 use super::snapshot::build_admin_monitoring_provider_name_by_id_and_keys;
 use crate::host::ObservabilityHost;
 use aether_admin_api::{AdminAppState, AdminRequestContext};
-use aether_admin_values::observability::monitoring::{
+use aether_contracts::ContractError;
+use aether_domain_values::observability::monitoring::{
     admin_monitoring_bad_request_response, build_admin_monitoring_circuit_history_items,
     build_admin_monitoring_circuit_history_payload_response,
     parse_admin_monitoring_circuit_history_limit,
 };
-use aether_contracts::ContractError;
 use axum::{body::Body, response::Response};
 
 pub async fn build_admin_monitoring_resilience_circuit_history_response<

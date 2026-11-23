@@ -2,7 +2,6 @@ use aether_contracts::instant_from_unix_secs_or_now;
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use aether_admin_values::provider::quota as admin_provider_quota_pure;
 use aether_contracts::request_id::short_request_id;
 use aether_contracts::unix_time::current_unix_secs;
 use aether_contracts::ContractError;
@@ -13,6 +12,7 @@ use aether_dispatch_core::pure::{
     report_context_provider_response_headers, report_context_string,
     upstream_metadata_namespace_value,
 };
+use aether_domain_values::provider::quota as admin_provider_quota_pure;
 use aether_gateway_handler_support::catalog::sync_provider_key_quota_status_snapshot;
 use aether_usage_runtime::{
     decode_internal_report_body_base64, extract_gemini_file_mapping_entries,

@@ -5,7 +5,7 @@ use axum::http::StatusCode;
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
-use aether_admin_users::host::data_layer_error;
+use aether_domain_users::host::data_layer_error;
 use aether_gateway_data::routing_selection::routing_group_is_user_visible;
 use aether_gateway_handler_support::normalize::normalize_feature_settings;
 use aether_public_auth::build_auth_error_response;

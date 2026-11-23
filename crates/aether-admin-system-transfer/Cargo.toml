@@ -14,10 +14,10 @@ aether-admin-auth.workspace = true
 # The three global-model writes are `ModelHost` methods; this crate never builds
 # its own model records.
 aether-admin-model.workspace = true
-aether-admin-provider.workspace = true
-aether-admin-system.workspace = true
-aether-admin-users.workspace = true
-aether-admin-values.workspace = true
+aether-domain-provider.workspace = true
+aether-domain-system.workspace = true
+aether-domain-users.workspace = true
+aether-domain-values.workspace = true
 # `admin_endpoint_signature_parts`, the api-format table the import validates against.
 aether-ai-formats.workspace = true
 # `build_provider_key_pool_score_upsert`: re-seeding an imported OAuth key's score.

@@ -1,10 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use aether_admin_values::observability::usage::{
-    admin_usage_api_format_defaults_to_non_stream, admin_usage_api_key_name,
-    admin_usage_cache_creation_tokens, admin_usage_safe_error_message,
-    admin_usage_token_cache_hit_rate,
-};
 use aether_ai_formats::UPSTREAM_IS_STREAM_KEY;
 use aether_billing::normalize_input_tokens_for_billing;
 use aether_contracts::rfc3339_utc;
@@ -18,6 +13,11 @@ use aether_data_contracts::repository::{
         UsageCacheAffinityIntervalQuery, UsageDashboardSummaryQuery,
     },
 };
+use aether_domain_values::observability::usage::{
+    admin_usage_api_format_defaults_to_non_stream, admin_usage_api_key_name,
+    admin_usage_cache_creation_tokens, admin_usage_safe_error_message,
+    admin_usage_token_cache_hit_rate,
+};
 use axum::{
     body::Body,
     http,
@@ -27,12 +27,12 @@ use axum::{
 use chrono::Utc;
 use serde_json::{json, Value};
 
-use aether_admin_users::host::data_layer_error;
-use aether_admin_values::observability::stats::{
-    admin_stats_bad_request_response, parse_bounded_u32, round_to, AdminStatsTimeRange,
-};
 use aether_contracts::handler_values::sample_interval_timeline;
 use aether_contracts::ContractError;
+use aether_domain_users::host::data_layer_error;
+use aether_domain_values::observability::stats::{
+    admin_stats_bad_request_response, parse_bounded_u32, round_to, AdminStatsTimeRange,
+};
 use aether_gateway_control::{GatewayControlDecision, PublicRequestContext};
 use aether_gateway_handler_support::request_utils::query_param_value;
 use aether_public_auth::auth_session::{

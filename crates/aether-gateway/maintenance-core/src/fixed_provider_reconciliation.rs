@@ -6,9 +6,9 @@
 use std::time::Duration;
 
 use aether_admin_api::AdminAppState;
-use aether_admin_provider::host::ProviderHost;
-use aether_admin_provider::write::provider::reconcile_admin_fixed_provider_template_endpoints;
 use aether_contracts::ContractError;
+use aether_domain_provider::host::ProviderHost;
+use aether_domain_provider::write::provider::reconcile_admin_fixed_provider_template_endpoints;
 use aether_provider_transport::provider_types::fixed_provider_template;
 use tracing::warn;
 

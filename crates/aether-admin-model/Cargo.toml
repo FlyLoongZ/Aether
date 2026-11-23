@@ -18,8 +18,8 @@ aether-admin-observability.workspace = true
 # `local_instance_id` and `provider_ops_secret_key_ring` — and the provider-model
 # payload builders take this family's request types. Duplicating the reads here
 # would be a second answer to "what does this key look like".
-aether-admin-provider.workspace = true
-aether-admin-values.workspace = true
+aether-domain-provider.workspace = true
+aether-domain-values.workspace = true
 # `normalize_api_format_alias`, the one alias table the provider-model mapping
 # scopes are normalized with.
 aether-ai-formats.workspace = true

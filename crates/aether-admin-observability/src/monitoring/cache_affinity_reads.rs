@@ -17,8 +17,8 @@ use super::cache_store::{
 };
 use super::route_filters::{parse_admin_monitoring_limit, parse_admin_monitoring_offset};
 use aether_admin_api::{AdminAppState, AdminRequestContext};
-use aether_admin_values::observability::monitoring::admin_monitoring_bad_request_response;
 use aether_contracts::ContractError;
+use aether_domain_values::observability::monitoring::admin_monitoring_bad_request_response;
 use axum::{
     body::Body,
     response::{IntoResponse, Response},

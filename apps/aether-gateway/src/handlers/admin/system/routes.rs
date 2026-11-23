@@ -11,7 +11,7 @@
 //! this is one function and not a list.
 
 use crate::admin_api::{AdminRouteRequest, AdminRouteResult};
-use aether_admin_system::{adaptive, management_tokens, modules, proxy_nodes, system_routes};
+use aether_domain_system::{adaptive, management_tokens, modules, proxy_nodes, system_routes};
 
 pub(crate) async fn maybe_build_local_admin_system_response(
     request: AdminRouteRequest<'_>,
@@ -75,7 +75,7 @@ pub(crate) async fn maybe_build_local_admin_system_response(
 
     // pool
     if let Some(response) =
-        aether_admin_provider::pool_admin::maybe_build_local_admin_pool_response(
+        aether_domain_provider::pool_admin::maybe_build_local_admin_pool_response(
             &state,
             &request_context,
             request_body,

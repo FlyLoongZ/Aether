@@ -12,11 +12,11 @@
 
 use std::future::Future;
 
-use aether_admin_provider::host::ProviderHost;
 use aether_contracts::{ContractError, ProxySnapshot};
 use aether_data_contracts::repository::global_models::{
     CreateAdminGlobalModelRecord, StoredAdminGlobalModel, UpdateAdminGlobalModelRecord,
 };
+use aether_domain_provider::host::ProviderHost;
 use aether_scheduler_core::SchedulerOrderingConfig;
 use aether_system_config::SystemConfigSource;
 use serde_json::Value;

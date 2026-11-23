@@ -13,9 +13,9 @@
 
 use std::future::Future;
 
-use aether_admin_endpoint::EndpointHost;
 use aether_contracts::ContractError;
 use aether_data_contracts::repository::users::StoredUserSessionRecord;
+use aether_domain_endpoint::EndpointHost;
 use aether_public_auth::PublicAuthHost;
 use chrono::{DateTime, Utc};
 

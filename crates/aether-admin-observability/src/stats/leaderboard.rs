@@ -2,7 +2,7 @@ use crate::host::ObservabilityHost;
 use aether_admin_api::AdminAppState;
 use aether_contracts::ContractError;
 
-pub(super) use aether_admin_values::observability::stats::{
+pub(super) use aether_domain_values::observability::stats::{
     build_admin_stats_leaderboard_response, build_admin_stats_user_group_leaderboard_response,
     build_api_key_leaderboard_items_from_summaries, build_model_leaderboard_items_from_summaries,
     build_user_leaderboard_items_from_summaries, compare_leaderboard_items,

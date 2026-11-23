@@ -3,8 +3,8 @@
 //! "Standalone" means the key owns a wallet instead of belonging to a user, which
 //! is why creation mints balance, the detail route can reveal the plaintext, and
 //! the compensation path has to undo a half-provisioned wallet. The per-user key
-//! routes are `aether-admin-users`'; the two families share the key vocabulary
-//! through [`aether_admin_users`] and the wallet-field permission policy with it.
+//! routes are `aether-domain-users`'; the two families share the key vocabulary
+//! through [`aether_domain_users`] and the wallet-field permission policy with it.
 
 use aether_admin_api::{AdminAppState, AdminRequestContext};
 use aether_contracts::ContractError;

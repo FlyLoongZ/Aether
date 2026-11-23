@@ -8,10 +8,10 @@
 
 use super::capabilities::enabled_key_capability_short_names;
 use crate::CatalogHost;
-use aether_admin_billing::BillingHost;
 use aether_contracts::instant_from_unix_secs_or_now;
 use aether_contracts::{rfc3339_utc, rfc3339_utc_opt};
 use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogKey;
+use aether_domain_billing::BillingHost;
 use aether_gateway_handler_support::catalog::parse_catalog_auth_config_json;
 use aether_gateway_handler_support::provider_key_auth::{
     provider_key_auth_config_is_agent_identity, provider_key_auth_config_uses_header_authorization,

@@ -1,13 +1,13 @@
 use crate::host::ObservabilityHost;
 use crate::stats::round_to;
 use aether_admin_api::{AdminAppState, AdminRequestContext};
-use aether_admin_values::observability::usage::{
-    admin_usage_bad_request_response, admin_usage_data_unavailable_response,
-    admin_usage_parse_recent_hours, ADMIN_USAGE_DATA_UNAVAILABLE_DETAIL,
-};
 use aether_contracts::handler_values::query_param_value;
 use aether_contracts::ContractError;
 use aether_data_contracts::repository::usage::UsageCacheAffinityHitSummaryQuery;
+use aether_domain_values::observability::usage::{
+    admin_usage_bad_request_response, admin_usage_data_unavailable_response,
+    admin_usage_parse_recent_hours, ADMIN_USAGE_DATA_UNAVAILABLE_DETAIL,
+};
 use axum::{
     body::Body,
     response::{IntoResponse, Response},

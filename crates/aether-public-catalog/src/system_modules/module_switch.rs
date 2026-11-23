@@ -1,6 +1,6 @@
 //! The module switch: which config key a module's on/off lives under, and how to read it.
 //!
-//! `aether-admin-system`'s `modules` module holds the same key map, but its reader
+//! `aether-domain-system`'s `modules` module holds the same key map, but its reader
 //! takes its own `AdminModuleDefinition` and answers an `AdminAppState<'_, H>`,
 //! neither of which a public read surface can reach. The pair is spelled here for a
 //! module name, with the same four special keys and the same cache windows as
@@ -19,7 +19,7 @@ use crate::CatalogHost;
 /// The referral module's enable switch, shared with the referral reward settings.
 ///
 /// The literal is spelled here rather than imported: its other holders are
-/// `aether_admin_system::modules`' registry (which answers an
+/// `aether_domain_system::modules`' registry (which answers an
 /// `AdminAppState<'_, H>`) and the reward settings reader, neither of which a
 /// public read surface can reach.
 const REFERRAL_ENABLED_CONFIG_KEY: &str = "referral_enabled";

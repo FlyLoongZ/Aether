@@ -14,7 +14,7 @@ use aether_data_contracts::repository::management_tokens::{
     StoredManagementTokenUserSummary, UpdateManagementTokenRecord,
 };
 
-use aether_admin_users::host::data_layer_error;
+use aether_domain_users::host::data_layer_error;
 use aether_gateway_control::management_token_permissions::normalize_assignable_management_token_permissions;
 use aether_gateway_control::{GatewayControlDecision, PublicRequestContext};
 use aether_gateway_data::LocalMutationOutcome;
@@ -176,7 +176,7 @@ fn build_users_me_management_token_writer_unavailable_response() -> Response<Bod
 }
 
 fn users_me_management_token_write_allowed(role: &str) -> bool {
-    aether_admin_users::roles::can_write_admin_console(role)
+    aether_domain_users::roles::can_write_admin_console(role)
 }
 
 fn build_users_me_management_token_write_forbidden_response(action: &str) -> Response<Body> {

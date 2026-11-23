@@ -11,10 +11,10 @@ use crate::config::{
 };
 use crate::UsageCleanupSettings;
 
-// The request vocabulary moved to `aether-admin-system` with the admin endpoint
+// The request vocabulary moved to `aether-domain-system` with the admin endpoint
 // that validates it. The sweep below only consumes it, so the runner did not
 // move — and the types keep their name and shape.
-pub use aether_admin_system::{
+pub use aether_domain_system::{
     ManualUsageCleanupMode, ManualUsageCleanupOptions, ManualUsageCleanupPreview,
 };
 

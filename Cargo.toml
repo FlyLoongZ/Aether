@@ -8,18 +8,18 @@ members = [
     "crates/aether-public-support",
     "crates/aether-public-wallet",
     "crates/aether-public-users",
-    "crates/aether-admin-values",
+    "crates/aether-domain-values",
     "crates/aether-admin-routing",
-    "crates/aether-admin-endpoint",
+    "crates/aether-domain-endpoint",
     "crates/aether-admin-features",
     "crates/aether-admin-model",
     "crates/aether-admin-auth",
     "crates/aether-admin-api",
-    "crates/aether-admin-billing",
+    "crates/aether-domain-billing",
     "crates/aether-admin-observability",
-    "crates/aether-admin-provider",
-    "crates/aether-admin-users",
-    "crates/aether-admin-system",
+    "crates/aether-domain-provider",
+    "crates/aether-domain-users",
+    "crates/aether-domain-system",
     "crates/aether-admin-system-transfer",
     "crates/aether-ai/serving",
     "crates/aether-catalog-proxy",
@@ -87,18 +87,18 @@ aether-public-catalog = { path = "crates/aether-public-catalog" }
 aether-public-support = { path = "crates/aether-public-support" }
 aether-public-wallet = { path = "crates/aether-public-wallet" }
 aether-public-users = { path = "crates/aether-public-users" }
-aether-admin-values = { path = "crates/aether-admin-values" }
+aether-domain-values = { path = "crates/aether-domain-values" }
 aether-admin-routing = { path = "crates/aether-admin-routing" }
-aether-admin-endpoint = { path = "crates/aether-admin-endpoint" }
+aether-domain-endpoint = { path = "crates/aether-domain-endpoint" }
 aether-admin-features = { path = "crates/aether-admin-features" }
 aether-admin-model = { path = "crates/aether-admin-model" }
 aether-admin-auth = { path = "crates/aether-admin-auth" }
 aether-admin-api = { path = "crates/aether-admin-api" }
-aether-admin-billing = { path = "crates/aether-admin-billing" }
+aether-domain-billing = { path = "crates/aether-domain-billing" }
 aether-admin-observability = { path = "crates/aether-admin-observability" }
-aether-admin-provider = { path = "crates/aether-admin-provider" }
-aether-admin-users = { path = "crates/aether-admin-users" }
-aether-admin-system = { path = "crates/aether-admin-system" }
+aether-domain-provider = { path = "crates/aether-domain-provider" }
+aether-domain-users = { path = "crates/aether-domain-users" }
+aether-domain-system = { path = "crates/aether-domain-system" }
 aether-admin-system-transfer = { path = "crates/aether-admin-system-transfer" }
 aether-ai-planner = { path = "crates/aether-ai/planner" }
 aether-ai-formats = { path = "crates/aether-ai/formats" }

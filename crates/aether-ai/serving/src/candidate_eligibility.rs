@@ -6,7 +6,7 @@
 //! (`candidate_resolution` / `candidate_ranking`), so the rules follow it.
 //!
 //! Two near-identical rules stayed behind: they parse the admin provider pool
-//! config, and `aether-admin-provider` depends on this crate.
+//! config, and `aether-domain-provider` depends on this crate.
 
 use aether_ai_formats::api::{api_format_alias_matches, normalize_api_format_alias};
 use aether_ai_formats::planner_pure::normalize_request_auth_channel;

@@ -14,7 +14,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use aether_admin_provider::host::ProviderHost;
+use aether_domain_provider::host::ProviderHost;
 use aether_gateway_data::GatewayDataState;
 use aether_system_config::{SecretOpener, SystemConfigSource};
 use chrono::Utc;

@@ -21,19 +21,18 @@ testkit = []
 [dependencies]
 # `AdminDataAccess` and the `AdminHostCore::runtime()` lane, named in `host`'s rule
 # and reached as `state.data()` / `state.runtime()`.
-aether-admin-api.workspace = true
 # `BillingHost`: the wallet reads that a test build answers from memory
 # (`find_wallet`, `find_wallet_refund`, `list_admin_wallet_transactions`,
 # `list_admin_wallet_refunds`) and the quota join
 # (`find_user_daily_quota_availability`) are already this family's host
 # contract, worded for the admin billing surfaces. See `host`.
-aether-admin-billing.workspace = true
+aether-domain-billing.workspace = true
 # `UsersHost`: `invalidate_auth_context_cache`, which the app's
 # `redeem_wallet_code` and `process_payment_callback` wrappers call after an
 # applied write.
-aether-admin-users.workspace = true
+aether-domain-users.workspace = true
 # `round_to`: the six-decimal balance/usage rounding every payload here renders.
-aether-admin-values.workspace = true
+aether-domain-values.workspace = true
 # `resolve_authenticated_local_user`, `build_auth_wallet_summary_payload`,
 # `AuthenticatedLocalUserContext`, `build_auth_error_response`,
 # `build_auth_json_response`, `mark_sensitive_response_no_store`, the
