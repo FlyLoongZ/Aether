@@ -30,8 +30,7 @@ mod system_config_values;
 pub mod test_support;
 
 pub use admin_system_keys::{
-    normalize_admin_system_config_key, LEGACY_REQUEST_LOG_LEVEL_KEY, REQUEST_RECORD_LEVEL_KEY,
-    SENSITIVE_SYSTEM_CONFIG_KEYS,
+    normalize_admin_system_config_key, REQUEST_RECORD_LEVEL_KEY, SENSITIVE_SYSTEM_CONFIG_KEYS,
 };
 pub use bindings::{
     bark_device_key_binding, canonical_bark_server_url, smtp_password_binding,

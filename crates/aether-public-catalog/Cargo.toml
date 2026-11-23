@@ -59,9 +59,9 @@ aether-gateway-handler-support.workspace = true
 # — and the envelope stack is reached through `PublicAuthHost: SecretKeyRing`, so
 # this is a leaf dependency, not a port.
 aether-system-config.workspace = true
-# The `important_notification` switch and its `notification_email` predecessor are
-# config keys the notification crate owns; the module switch names them rather
-# than copying the two literals, exactly as `aether-admin-system`'s registry does.
+# The `important_notification` switch is a config key the notification crate owns;
+# the module switch names it rather than copying the literal, exactly as
+# `aether-admin-system`'s registry does.
 aether-notification.workspace = true
 # `normalize_admin_base_url` validates the admin endpoint base URLs the console
 # enters (`url::Url`, scheme/host/credential/query rules).

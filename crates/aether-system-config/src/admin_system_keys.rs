@@ -12,10 +12,6 @@
 /// The record-level request-log setting that replaced the legacy key.
 pub const REQUEST_RECORD_LEVEL_KEY: &str = "request_record_level";
 
-/// The pre-rename request-log key, still accepted on input and deleted
-/// alongside [`REQUEST_RECORD_LEVEL_KEY`].
-pub const LEGACY_REQUEST_LOG_LEVEL_KEY: &str = "request_log_level";
-
 /// Keys whose value must never be exported or displayed in plaintext.
 pub const SENSITIVE_SYSTEM_CONFIG_KEYS: &[&str] = &[
     "smtp_password",
@@ -31,17 +27,7 @@ pub const SENSITIVE_SYSTEM_CONFIG_KEYS: &[&str] = &[
 /// trimmed: the config table is administrator-extensible.
 pub fn normalize_admin_system_config_key(requested_key: &str) -> String {
     let trimmed = requested_key.trim();
-    if trimmed.eq_ignore_ascii_case(LEGACY_REQUEST_LOG_LEVEL_KEY) {
-        REQUEST_RECORD_LEVEL_KEY.to_string()
-    } else if trimmed.eq_ignore_ascii_case("module.notification_email.enabled") {
-        "module.important_notification.enabled".to_string()
-    } else if trimmed.eq_ignore_ascii_case("module.important_notification.server_chan_enabled") {
-        "module.server_chan_push.enabled".to_string()
-    } else if trimmed.eq_ignore_ascii_case("module.important_notification.server_chan_send_key") {
-        "module.server_chan_push.send_key".to_string()
-    } else if trimmed.eq_ignore_ascii_case("module.important_notification.server_chan_template") {
-        "module.server_chan_push.template".to_string()
-    } else if let Some(canonical) = SENSITIVE_SYSTEM_CONFIG_KEYS
+    if let Some(canonical) = SENSITIVE_SYSTEM_CONFIG_KEYS
         .iter()
         .find(|candidate| candidate.eq_ignore_ascii_case(trimmed))
     {
@@ -68,18 +54,6 @@ mod tests {
         assert_eq!(
             normalize_admin_system_config_key("MODULE.BARK_PUSH.DEVICE_KEY"),
             "module.bark_push.device_key"
-        );
-        assert_eq!(
-            normalize_admin_system_config_key("request_log_level"),
-            REQUEST_RECORD_LEVEL_KEY
-        );
-        assert_eq!(
-            normalize_admin_system_config_key("module.notification_email.enabled"),
-            "module.important_notification.enabled"
-        );
-        assert_eq!(
-            normalize_admin_system_config_key("module.important_notification.server_chan_send_key"),
-            "module.server_chan_push.send_key"
         );
         // Unknown keys are trimmed but otherwise left alone.
         assert_eq!(

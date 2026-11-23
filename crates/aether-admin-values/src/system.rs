@@ -38,7 +38,7 @@ pub use aether_system_config::{
     normalize_ldap_transport_server_url_strict as normalize_ldap_transport_server_url,
 };
 use aether_system_config::{
-    LEGACY_REQUEST_LOG_LEVEL_KEY, REQUEST_RECORD_LEVEL_KEY, SENSITIVE_SYSTEM_CONFIG_KEYS,
+    REQUEST_RECORD_LEVEL_KEY, SENSITIVE_SYSTEM_CONFIG_KEYS,
 };
 
 #[derive(Debug, Clone)]
@@ -1877,35 +1877,7 @@ pub fn parse_admin_system_config_import_request(
 }
 
 pub fn admin_system_config_delete_keys(requested_key: &str) -> Vec<String> {
-    let normalized = normalize_admin_system_config_key(requested_key);
-    if normalized == REQUEST_RECORD_LEVEL_KEY {
-        vec![
-            REQUEST_RECORD_LEVEL_KEY.to_string(),
-            LEGACY_REQUEST_LOG_LEVEL_KEY.to_string(),
-        ]
-    } else if normalized == "module.important_notification.enabled" {
-        vec![
-            "module.important_notification.enabled".to_string(),
-            "module.notification_email.enabled".to_string(),
-        ]
-    } else if normalized == "module.server_chan_push.enabled" {
-        vec![
-            "module.server_chan_push.enabled".to_string(),
-            "module.important_notification.server_chan_enabled".to_string(),
-        ]
-    } else if normalized == "module.server_chan_push.send_key" {
-        vec![
-            "module.server_chan_push.send_key".to_string(),
-            "module.important_notification.server_chan_send_key".to_string(),
-        ]
-    } else if normalized == "module.server_chan_push.template" {
-        vec![
-            "module.server_chan_push.template".to_string(),
-            "module.important_notification.server_chan_template".to_string(),
-        ]
-    } else {
-        vec![normalized]
-    }
+    vec![normalize_admin_system_config_key(requested_key)]
 }
 
 pub fn is_sensitive_admin_system_config_key(key: &str) -> bool {
@@ -3958,21 +3930,6 @@ mod tests {
     }
 
     #[test]
-    fn legacy_notification_email_config_key_normalizes_to_important_notification() {
-        assert_eq!(
-            normalize_admin_system_config_key("module.notification_email.enabled"),
-            "module.important_notification.enabled"
-        );
-        assert_eq!(
-            admin_system_config_delete_keys("module.important_notification.enabled"),
-            vec![
-                "module.important_notification.enabled".to_string(),
-                "module.notification_email.enabled".to_string(),
-            ]
-        );
-    }
-
-    #[test]
     fn s3_backup_secret_detail_is_write_only() {
         let payload = build_admin_system_config_detail_payload(
             "backup_s3_secret_access_key",
@@ -3983,56 +3940,6 @@ mod tests {
         assert_eq!(payload["key"], json!("backup_s3_secret_access_key"));
         assert_eq!(payload["value"], serde_json::Value::Null);
         assert_eq!(payload["is_set"], json!(true));
-    }
-
-    #[test]
-    fn legacy_server_chan_config_keys_normalize_to_push_module() {
-        assert_eq!(
-            normalize_admin_system_config_key("module.important_notification.server_chan_send_key"),
-            "module.server_chan_push.send_key"
-        );
-        assert_eq!(
-            admin_system_config_delete_keys("module.server_chan_push.send_key"),
-            vec![
-                "module.server_chan_push.send_key".to_string(),
-                "module.important_notification.server_chan_send_key".to_string(),
-            ]
-        );
-    }
-
-    #[test]
-    fn system_config_list_normalizes_legacy_keys_and_prefers_canonical_rows() {
-        let entries = vec![
-            StoredSystemConfigEntry {
-                key: "module.important_notification.server_chan_send_key".to_string(),
-                value: json!("legacy-secret"),
-                description: None,
-                updated_at: None,
-            },
-            StoredSystemConfigEntry {
-                key: "module.server_chan_push.send_key".to_string(),
-                value: json!("canonical-secret"),
-                description: None,
-                updated_at: None,
-            },
-            StoredSystemConfigEntry {
-                key: "module.notification_email.enabled".to_string(),
-                value: json!(true),
-                description: None,
-                updated_at: None,
-            },
-        ];
-
-        let payload = build_admin_system_configs_payload(&entries);
-        let rows = payload.as_array().expect("config list should be an array");
-        assert_eq!(rows.len(), 2);
-        assert!(rows.iter().any(|row| {
-            row["key"] == json!("module.server_chan_push.send_key") && row["is_set"] == json!(true)
-        }));
-        assert!(rows.iter().any(|row| {
-            row["key"] == json!("module.important_notification.enabled")
-                && row["value"] == json!(true)
-        }));
     }
 
     #[test]

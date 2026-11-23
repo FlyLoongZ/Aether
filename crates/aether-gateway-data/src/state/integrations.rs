@@ -43,7 +43,6 @@ fn candidate_row_source_error(error: DataLayerError) -> ContractError {
 }
 
 const REQUEST_RECORD_LEVEL_KEY: &str = "request_record_level";
-const LEGACY_REQUEST_LOG_LEVEL_KEY: &str = "request_log_level";
 const REQUEST_RECORD_COMPACT_BASE64_IMAGES_KEY: &str = "request_record_compact_base64_images";
 const REQUEST_RECORD_MAX_BODY_SIZE_KB_KEY: &str = "request_record_max_body_size_kb";
 const BODY_FILE_STORE_ENABLED_KEY: &str = "body_file_store_enabled";
@@ -256,15 +255,8 @@ impl UsageRuntimeAccess for GatewayDataState {
     }
 
     async fn body_capture_policy(&self) -> Result<UsageBodyCapturePolicy, DataLayerError> {
-        let value = match GatewayDataState::find_system_config_value(self, REQUEST_RECORD_LEVEL_KEY)
-            .await?
-        {
-            Some(value) => Some(value),
-            None => {
-                GatewayDataState::find_system_config_value(self, LEGACY_REQUEST_LOG_LEVEL_KEY)
-                    .await?
-            }
-        };
+        let value =
+            GatewayDataState::find_system_config_value(self, REQUEST_RECORD_LEVEL_KEY).await?;
         let compact_base64_images = GatewayDataState::find_system_config_value(
             self,
             REQUEST_RECORD_COMPACT_BASE64_IMAGES_KEY,
@@ -507,45 +499,6 @@ mod tests {
             .expect("request record level should read");
 
         assert_eq!(level, UsageRequestRecordLevel::Full);
-    }
-
-    #[tokio::test]
-    async fn usage_runtime_access_honors_legacy_full_without_overriding_current_config() {
-        let state = GatewayDataState::disabled().with_system_config_values_for_tests([(
-            "request_log_level".to_string(),
-            json!(" FULL "),
-        )]);
-        assert_eq!(
-            UsageRuntimeAccess::request_record_level(&state)
-                .await
-                .unwrap(),
-            UsageRequestRecordLevel::Full
-        );
-
-        let state = state.with_system_config_values_for_tests([
-            ("request_log_level".to_string(), json!("full")),
-            ("request_record_level".to_string(), json!("basic")),
-        ]);
-        assert_eq!(
-            UsageRuntimeAccess::request_record_level(&state)
-                .await
-                .unwrap(),
-            UsageRequestRecordLevel::Basic
-        );
-    }
-
-    #[tokio::test]
-    async fn usage_runtime_access_falls_back_to_legacy_request_log_level_alias() {
-        let state = GatewayDataState::disabled().with_system_config_values_for_tests([(
-            "request_log_level".to_string(),
-            json!("headers"),
-        )]);
-
-        let level = UsageRuntimeAccess::request_record_level(&state)
-            .await
-            .expect("legacy request log level should read");
-
-        assert_eq!(level, UsageRequestRecordLevel::Basic);
     }
 
     #[tokio::test]

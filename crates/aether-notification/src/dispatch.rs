@@ -24,7 +24,6 @@ use crate::smtp::{read_smtp_delivery_config, send_smtp_email, ComposedEmail, Smt
 use aether_system_config::{SecretOpener, SystemConfigSource};
 
 pub const IMPORTANT_NOTIFICATION_ENABLED_KEY: &str = "module.important_notification.enabled";
-pub const LEGACY_NOTIFICATION_EMAIL_ENABLED_KEY: &str = "module.notification_email.enabled";
 pub const IMPORTANT_NOTIFICATION_EMAIL_ENABLED_KEY: &str =
     "module.important_notification.email_enabled";
 pub const IMPORTANT_NOTIFICATION_EMAIL_RECIPIENTS_KEY: &str =
@@ -114,16 +113,10 @@ struct ImportantNotificationTestRequest {
 pub async fn important_notification_module_enabled(
     host: &(impl SystemConfigSource + SecretOpener),
 ) -> Result<bool, ContractError> {
-    let canonical = host
+    let enabled = host
         .read_system_config_value(IMPORTANT_NOTIFICATION_ENABLED_KEY)
         .await?;
-    if canonical.is_some() {
-        return Ok(system_config_bool(canonical.as_ref(), false));
-    }
-    let legacy = host
-        .read_system_config_value(LEGACY_NOTIFICATION_EMAIL_ENABLED_KEY)
-        .await?;
-    Ok(system_config_bool(legacy.as_ref(), false))
+    Ok(system_config_bool(enabled.as_ref(), false))
 }
 
 pub async fn important_notification_configured(

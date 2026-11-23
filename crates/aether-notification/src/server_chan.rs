@@ -17,12 +17,6 @@ use aether_system_config::{SecretOpener, SystemConfigSource};
 pub const SERVER_CHAN_PUSH_ENABLED_KEY: &str = "module.server_chan_push.enabled";
 pub const SERVER_CHAN_PUSH_SEND_KEY_KEY: &str = "module.server_chan_push.send_key";
 pub const SERVER_CHAN_PUSH_TEMPLATE_KEY: &str = "module.server_chan_push.template";
-pub const LEGACY_SERVER_CHAN_ENABLED_KEY: &str =
-    "module.important_notification.server_chan_enabled";
-pub const LEGACY_SERVER_CHAN_SEND_KEY_KEY: &str =
-    "module.important_notification.server_chan_send_key";
-pub const LEGACY_SERVER_CHAN_TEMPLATE_KEY: &str =
-    "module.important_notification.server_chan_template";
 
 const SERVER_CHAN_API_BASE: &str = "https://sctapi.ftqq.com";
 const SERVER_CHAN_API_HOST: &str = "sctapi.ftqq.com";
@@ -109,16 +103,10 @@ impl std::fmt::Debug for ServerChanPushConfig {
 pub async fn server_chan_push_module_enabled(
     host: &(impl SystemConfigSource + SecretOpener),
 ) -> Result<bool, ContractError> {
-    let canonical = host
+    let enabled = host
         .read_system_config_value(SERVER_CHAN_PUSH_ENABLED_KEY)
         .await?;
-    if canonical.is_some() {
-        return Ok(system_config_bool(canonical.as_ref(), false));
-    }
-    let legacy = host
-        .read_system_config_value(LEGACY_SERVER_CHAN_ENABLED_KEY)
-        .await?;
-    Ok(system_config_bool(legacy.as_ref(), false))
+    Ok(system_config_bool(enabled.as_ref(), false))
 }
 
 pub async fn server_chan_push_configured(
@@ -129,21 +117,15 @@ pub async fn server_chan_push_configured(
 
 /// Resolve the ServerChan destination from the host's system config.
 ///
-/// The canonical keys win over the legacy `module.important_notification.*`
-/// ones, and the SendKey is read from whichever key actually holds it so a
-/// lazily migrated secret is re-sealed at its own key rather than moved.
 pub async fn read_server_chan_push_config(
     host: &(impl SystemConfigSource + SecretOpener),
 ) -> Result<ServerChanPushConfig, ContractError> {
     let enabled = server_chan_push_module_enabled(host).await?;
     let send_key = read_server_chan_secret(host).await?;
-    let template = read_server_chan_value(
-        host,
-        SERVER_CHAN_PUSH_TEMPLATE_KEY,
-        LEGACY_SERVER_CHAN_TEMPLATE_KEY,
-    )
-    .await?
-    .and_then(|value| system_config_string(Some(&value)));
+    let template = host
+        .read_system_config_value(SERVER_CHAN_PUSH_TEMPLATE_KEY)
+        .await?
+        .and_then(|value| system_config_string(Some(&value)));
     if let Some(template) = template.as_deref() {
         validate_server_chan_field("template", template, MAX_SERVER_CHAN_TEMPLATE_BYTES)?;
     }
@@ -158,33 +140,20 @@ pub async fn read_server_chan_push_config(
 async fn read_server_chan_secret(
     host: &(impl SystemConfigSource + SecretOpener),
 ) -> Result<Option<String>, ContractError> {
-    for key in [
-        SERVER_CHAN_PUSH_SEND_KEY_KEY,
-        LEGACY_SERVER_CHAN_SEND_KEY_KEY,
-    ] {
-        let Some(value) = host.read_system_config_value(key).await? else {
-            continue;
-        };
-        let Some(value) = system_config_string(Some(&value)) else {
-            return Ok(None);
-        };
-        let value = host.open_system_config_secret(key, value).await?;
-        validate_server_chan_field("send_key", &value, MAX_SERVER_CHAN_SEND_KEY_BYTES)?;
-        return Ok(Some(value));
-    }
-    Ok(None)
-}
-
-async fn read_server_chan_value(
-    host: &(impl SystemConfigSource + SecretOpener),
-    canonical_key: &str,
-    legacy_key: &str,
-) -> Result<Option<Value>, ContractError> {
-    let canonical = host.read_system_config_value(canonical_key).await?;
-    if canonical.is_some() {
-        return Ok(canonical);
-    }
-    host.read_system_config_value(legacy_key).await
+    let Some(value) = host
+        .read_system_config_value(SERVER_CHAN_PUSH_SEND_KEY_KEY)
+        .await?
+    else {
+        return Ok(None);
+    };
+    let Some(value) = system_config_string(Some(&value)) else {
+        return Ok(None);
+    };
+    let value = host
+        .open_system_config_secret(SERVER_CHAN_PUSH_SEND_KEY_KEY, value)
+        .await?;
+    validate_server_chan_field("send_key", &value, MAX_SERVER_CHAN_SEND_KEY_BYTES)?;
+    Ok(Some(value))
 }
 
 /// Send one message.
