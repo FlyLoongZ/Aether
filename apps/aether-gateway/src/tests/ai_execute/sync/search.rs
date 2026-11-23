@@ -618,7 +618,7 @@ fn gateway_executes_codex_memories_with_responses_permission_and_native_json() {
             ]));
             let mut memory_provider = provider();
             memory_provider.config = Some(
-                json!({"codex":{"fingerprint_convergence_enabled":true},"failover_rules":{"stop_status_codes":[400]}}),
+                json!({"codex":{"fingerprint_convergence_enabled":true},"failover_rules":{"stop_on_status_codes":[400]}}),
             );
             let catalog = Arc::new(InMemoryProviderCatalogReadRepository::seed(
                 vec![memory_provider],

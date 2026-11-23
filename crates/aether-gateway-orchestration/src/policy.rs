@@ -148,12 +148,7 @@ pub fn local_failover_policy_from_transport(
             .map(|value| {
                 parse_status_code_set(
                     value,
-                    &[
-                        "stop_on_status_codes",
-                        "early_stop_status_codes",
-                        "non_retryable_status_codes",
-                        "stop_status_codes",
-                    ],
+                    &["stop_on_status_codes"],
                 )
             })
             .unwrap_or_default(),
@@ -161,12 +156,7 @@ pub fn local_failover_policy_from_transport(
             .map(|value| {
                 parse_status_code_set(
                     value,
-                    &[
-                        "continue_on_status_codes",
-                        "retryable_status_codes",
-                        "retry_on_status_codes",
-                        "continue_status_codes",
-                    ],
+                    &["continue_on_status_codes"],
                 )
             })
             .unwrap_or_default(),
@@ -479,8 +469,8 @@ mod tests {
                     "max_transfer_timeout_seconds": 60,
                     "failover_rules": {
                         "max_retries": 2,
-                        "continue_status_codes": [429],
-                        "stop_status_codes": [400],
+                        "continue_on_status_codes": [429],
+                        "stop_on_status_codes": [400],
                         "stop_on_transport_errors": true,
                         "success_failover_patterns": [{"pattern": "quota", "status_codes": [200]}],
                         "error_stop_patterns": [{"pattern": "validation", "status_codes": [422]}]

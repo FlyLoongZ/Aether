@@ -27,10 +27,10 @@ what the client finally receives once every candidate is exhausted.
 
 ## Status-code rules
 
-| Key | Accepted aliases | Meaning |
-| --- | --- | --- |
-| `stop_on_status_codes` | `early_stop_status_codes`, `non_retryable_status_codes`, `stop_status_codes` | Stop immediately, do not try another candidate |
-| `continue_on_status_codes` | `retryable_status_codes`, `retry_on_status_codes`, `continue_status_codes` | Try the next candidate |
+| Key | Meaning |
+| --- | --- |
+| `stop_on_status_codes` | Stop immediately, do not try another candidate |
+| `continue_on_status_codes` | Try the next candidate |
 
 Any other status falls back to the protocol default: `status >= 500` is
 retryable, and `status >= 400` is retryable unless the endpoint's API format
