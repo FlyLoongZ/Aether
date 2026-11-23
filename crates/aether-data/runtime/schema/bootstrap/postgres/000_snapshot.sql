@@ -2365,7 +2365,7 @@ WITH (autovacuum_analyze_scale_factor='0.02', autovacuum_analyze_threshold='1000
 -- Name: COLUMN usage.billing_status; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.usage.billing_status IS 'DEPRECATED: authoritative owner moved to public.usage_settlement_snapshots.billing_status. Compatibility/index mirror only; do not write new values.';
+COMMENT ON COLUMN public.usage.billing_status IS 'Write-arbitration state for the usage row; the settlement snapshot carries the canonical billing status.';
 
 
 

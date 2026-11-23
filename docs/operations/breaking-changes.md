@@ -15,6 +15,11 @@ a default.
 - `AETHER_GATEWAY_AUTO_PREPARE_DATABASE` and `--auto-prepare-database` are
   removed. Use `AETHER_GATEWAY_DATABASE_MODE=auto|verify-only` or
   `--database-mode`.
+- Legacy system-config keys are no longer normalized on read or write:
+  `request_log_level`, `module.notification_email.*`, and
+  `module.important_notification.server_chan_*` must be replaced by
+  `request_record_level`, `module.important_notification.*`, and
+  `module.server_chan_push.*`.
 - `update.sh` only discovers `docker-compose.yml`; the former
   `docker-compose.single-node.yml` fallback is removed.
 
@@ -59,10 +64,12 @@ a default.
 ## Schema maintenance
 
 - The logical-schema compiler, `crates/aether-data/schema`,
-  `runtime/schema/logical`, `runtime/schema/generated`,
-  `runtime/schema/overrides`, and `compose_schema.sh` are removed.
+  `crates/aether-data/runtime/schema/logical`,
+  `crates/aether-data/runtime/schema/generated`,
+  `crates/aether-data/runtime/schema/overrides`, and `compose_schema.sh` are removed.
   Baseline and bootstrap SQL are maintained directly as ordered fragments under
-  `runtime/schema/drivers/postgres` and `runtime/schema/bootstrap/postgres`.
+  `crates/aether-data/runtime/schema/drivers/postgres` and
+  `crates/aether-data/runtime/schema/bootstrap/postgres`.
 - The legacy `enabled` boolean mirrors on `providers`, `provider_endpoints`,
   `models`, and `global_models` are dropped. `is_active` was already the only
   column the Rust code read or wrote; the two historical backfills that copied
@@ -185,6 +192,10 @@ a default.
 - The `global_key` routing priority value is rejected. Routing groups always
   rank providers before keys. `disabled_providers` and
   `key_global_priority_by_format` remain supported.
+- `failover_rules` accepts only `stop_on_status_codes` and
+  `continue_on_status_codes`; the former `early_stop_status_codes`,
+  `non_retryable_status_codes`, `stop_status_codes`, `retryable_status_codes`,
+  `retry_on_status_codes`, and `continue_status_codes` aliases are rejected.
 
 ## Usage
 
