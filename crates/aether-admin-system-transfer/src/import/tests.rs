@@ -23,11 +23,11 @@ use super::{
 fn users_import_requires_supported_export_version() {
     assert!(validate_imported_system_users_export_version(Some(&json!("1.3"))).is_err());
     assert!(validate_imported_system_users_export_version(Some(&json!("1.4"))).is_err());
-    assert!(validate_imported_system_users_export_version(Some(&json!("1.5"))).is_ok());
-    assert!(validate_imported_system_users_export_version(Some(&json!("1.6"))).is_ok());
+    assert!(validate_imported_system_users_export_version(Some(&json!("1.5"))).is_err());
+    assert!(validate_imported_system_users_export_version(Some(&json!("1.6"))).is_err());
     assert_eq!(
         validate_imported_system_users_export_version(Some(&json!("2.2"))).unwrap_err(),
-        "不支持的用户数据版本: 2.2，支持的版本: 1.5, 1.6, 1.7"
+        "不支持的用户数据版本: 2.2，支持的版本: 1.7"
     );
     assert_eq!(
         validate_imported_system_users_export_version(Some(&json!(null))).unwrap_err(),
@@ -37,10 +37,7 @@ fn users_import_requires_supported_export_version() {
 
 #[test]
 fn recovery_users_import_accepts_supported_versions_and_valid_bcrypt() {
-    assert_eq!(
-        validate_imported_system_users_export_version(Some(&json!("1.5"))),
-        Ok((1, 5)),
-    );
+    assert!(validate_imported_system_users_export_version(Some(&json!("1.5"))).is_err());
     assert_eq!(
         validate_imported_system_users_export_version(Some(&json!("1.7"))),
         Ok((1, 7)),
@@ -182,7 +179,7 @@ fn rollback_checkpoint_body_rejects_non_object() {
 #[test]
 fn aggregate_users_rollback_body_excludes_all_wallet_snapshots() {
     let checkpoint = json!({
-        "version": "1.5",
+        "version": "1.7",
         "users": [{
             "id": "user-1",
             "username": "checkpoint-user",

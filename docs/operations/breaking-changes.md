@@ -101,8 +101,8 @@ a default.
 
 ## Users
 
-- User exports use version `1.7`. Versions `1.5`, `1.6` and `1.7` are
-  importable; per-user policy fields in older payloads are ignored.
+- User exports use version `1.7`, and only `1.7` is importable. Versions
+  `1.5` and `1.6` are rejected.
 - User imports may carry `password_hash` and API key material. Credentials are
   validated before use (bcrypt password hash, canonical lowercase SHA-256 key
   hash, plaintext matching the key hash) and are written as-is; payloads that
@@ -167,9 +167,8 @@ a default.
 ## Configuration import
 
 - Admin config exports accept only version `2.3`.
-- User exports use `1.7`; versions `1.5`, `1.6` and `1.7` are importable,
-  including payloads that carry validated user credentials. Versions `1.3` and
-  `1.4` are rejected.
+- User exports use `1.7`; only `1.7` is importable, including payloads that
+  carry validated user credentials. Versions `1.3`–`1.6` are rejected.
 - Legacy OAuth provider normalization for exports `2.0`-`2.2` is removed.
 
 ## PII redaction

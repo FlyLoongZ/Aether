@@ -100,7 +100,7 @@ fn authenticated_users_backup() -> RestoredBackupJson {
     let object_key = "prod/aether-users-backup-20260830-120000.json.zst.aes256gcm";
     let compressed = zstd::stream::encode_all(
         serde_json::to_vec(&json!({
-            "version": "1.5",
+            "version": "1.7",
             "exported_at": "2026-08-30T12:00:00Z",
             "users": [],
             "standalone_keys": [],

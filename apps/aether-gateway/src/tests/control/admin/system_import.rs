@@ -1115,7 +1115,7 @@ async fn gateway_prevalidates_nested_user_key_before_user_mutation_impl() {
         .bearer_auth(crate::tests::test_admin_access_token())
         .header("x-client-device-id", crate::tests::TEST_ADMIN_DEVICE_ID)
         .json(&json!({
-            "version": "1.5",
+            "version": "1.7",
             "merge_mode": "overwrite",
             "users": [{
                 "email": "must-not-exist@example.com",
@@ -1338,7 +1338,7 @@ async fn gateway_prevalidates_usage_integer_storage_before_user_mutation_impl() 
         .bearer_auth(crate::tests::test_admin_access_token())
         .header("x-client-device-id", crate::tests::TEST_ADMIN_DEVICE_ID)
         .json(&json!({
-            "version": "1.5",
+            "version": "1.7",
             "merge_mode": "overwrite",
             "users": [{
                 "id": "source-overflow-user",
@@ -1425,7 +1425,7 @@ async fn gateway_prevalidates_duplicate_usage_dimensions_before_user_mutation_im
         .bearer_auth(crate::tests::test_admin_access_token())
         .header("x-client-device-id", crate::tests::TEST_ADMIN_DEVICE_ID)
         .json(&json!({
-            "version": "1.5",
+            "version": "1.7",
             "merge_mode": "error",
             "users": [{
                 "id": "source-duplicate-user",
@@ -1513,7 +1513,7 @@ async fn gateway_user_import_allows_chained_username_release_impl() {
         .bearer_auth(crate::tests::test_admin_access_token())
         .header("x-client-device-id", crate::tests::TEST_ADMIN_DEVICE_ID)
         .json(&json!({
-            "version": "1.5",
+            "version": "1.7",
             "merge_mode": "overwrite",
             "users": [{
                 "email": "b@example.com",
@@ -1602,7 +1602,7 @@ async fn gateway_user_import_preserves_omitted_email_in_simulated_state_impl() {
         .bearer_auth(crate::tests::test_admin_access_token())
         .header("x-client-device-id", crate::tests::TEST_ADMIN_DEVICE_ID)
         .json(&json!({
-            "version": "1.5",
+            "version": "1.7",
             "merge_mode": "overwrite",
             "users": [{
                 "username": "existing",
@@ -1658,7 +1658,7 @@ async fn authenticated_recovery_restores_password_and_api_key_login_material_imp
     let plaintext_key = "sk-recovered-user-key";
     let key_hash = hash_api_key(plaintext_key);
     let payload = json!({
-        "version": "1.5",
+        "version": "1.7",
         "exported_at": "2026-08-22T12:00:00Z",
         "merge_mode": "overwrite",
         "user_groups": [],
@@ -1856,7 +1856,7 @@ async fn authenticated_recovery_reencrypts_existing_api_key_impl() {
         ])
         .with_auth_wallets_for_tests(Vec::<StoredWalletSnapshot>::new());
     let payload = json!({
-        "version": "1.5",
+        "version": "1.7",
         "exported_at": "2026-08-22T12:00:00Z",
         "merge_mode": "overwrite",
         "user_groups": [],
@@ -2101,7 +2101,7 @@ async fn gateway_user_import_password_hash_overwrite_revokes_existing_sessions_i
         .bearer_auth(crate::tests::test_admin_access_token())
         .header("x-client-device-id", crate::tests::TEST_ADMIN_DEVICE_ID)
         .json(&json!({
-            "version": "1.5",
+            "version": "1.7",
             "merge_mode": "overwrite",
             "users": [{
                 "email": "existing@example.com",
@@ -2190,7 +2190,7 @@ async fn gateway_imports_admin_system_users_locally_and_persists_data_impl() {
         .bearer_auth(crate::tests::test_admin_access_token())
         .header("x-client-device-id", crate::tests::TEST_ADMIN_DEVICE_ID)
         .json(&json!({
-            "version": "1.5",
+            "version": "1.7",
             "merge_mode": "overwrite",
             "user_groups": [{
                 "id": "source-group-1",
@@ -2540,7 +2540,7 @@ async fn gateway_exported_hash_import_restores_matched_keys_impl() {
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
     let import_payload = json!({
-        "version": "1.5",
+        "version": "1.7",
         "merge_mode": "overwrite",
         "users": [{
             "id": "source-user-existing",
@@ -2838,7 +2838,7 @@ async fn gateway_rejects_legacy_user_import_string_bool_field_impl() {
         .bearer_auth(crate::tests::test_admin_access_token())
         .header("x-client-device-id", crate::tests::TEST_ADMIN_DEVICE_ID)
         .json(&json!({
-            "version": "1.5",
+            "version": "1.7",
             "merge_mode": "overwrite",
             "users": [{
                 "email": "legacy@example.com",
