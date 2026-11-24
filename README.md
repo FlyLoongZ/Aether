@@ -148,7 +148,7 @@ make db-prepare
 
 ```bash
 AETHER_BACKUP_ENCRYPTION_KEY='原备份密钥' \
-  cargo run -p aether-gateway --bin aether-backup-restore -- \
+  cargo run -p aether-gateway --features backup-restore --bin aether-backup-restore -- \
   --input ./backup.json.zst.aes256gcm \
   --object-key 'aether/backups/aether-data-backup-20260822-010000.json.zst.aes256gcm' \
   --output ./restored-backup.json
