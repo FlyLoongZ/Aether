@@ -63,6 +63,7 @@ members = [
     "crates/aether-gateway-handler-support",
     "crates/aether-testing/loadtools",
     "crates/aether-testing/integration",
+    "crates/aether-testing/gateway-fixtures",
     "crates/aether-testing/support",
     "crates/aether-usage/runtime",
     "apps/aether-gateway",
@@ -149,6 +150,7 @@ aether-gateway = { path = "apps/aether-gateway" }
 aether-http = { path = "crates/aether-http" }
 aether-runtime = { path = "crates/aether-runtime/base" }
 aether-testkit = { path = "crates/aether-testing/testkit" }
+aether-gateway-fixtures = { path = "crates/aether-testing/gateway-fixtures" }
 zeroize = { version = "1", features = ["alloc"] }
 aes-gcm = "0.11"
 aws-lc-rs = { version = "1.19.0", default-features = false, features = ["alloc", "aws-lc-sys"] }

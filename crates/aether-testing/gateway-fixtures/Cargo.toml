@@ -1,0 +1,21 @@
+[package]
+name = "aether-gateway-fixtures"
+publish = false
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "App-independent fixtures shared by gateway tests"
+
+[dependencies]
+aether-crypto.workspace = true
+aether-data-contracts.workspace = true
+aether-gateway-data.workspace = true
+aether-system-config.workspace = true
+base64.workspace = true
+chrono.workspace = true
+hex.workspace = true
+hmac.workspace = true
+http.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
