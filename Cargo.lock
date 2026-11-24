@@ -710,6 +710,7 @@ dependencies = [
  "aether-gateway-control",
  "aether-gateway-data",
  "aether-gateway-execution",
+ "aether-gateway-fixtures",
  "aether-gateway-frontdoor",
  "aether-gateway-handler-support",
  "aether-gateway-maintenance-core",
@@ -920,6 +921,23 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tracing",
+]
+
+[[package]]
+name = "aether-gateway-fixtures"
+version = "0.1.0"
+dependencies = [
+ "aether-crypto",
+ "aether-data-contracts",
+ "aether-gateway-data",
+ "aether-system-config",
+ "base64 0.23.1",
+ "chrono",
+ "hex",
+ "hmac",
+ "http",
+ "serde_json",
+ "sha2 0.11.1",
 ]
 
 [[package]]
