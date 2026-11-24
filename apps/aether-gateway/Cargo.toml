@@ -15,6 +15,8 @@ jemalloc = [
     "tikv-jemallocator/stats",
     "tikv-jemalloc-sys/stats",
 ]
+ws-probes = []
+backup-restore = []
 testkit = [
     "dep:aether-data-memory",
     "aether-gateway-data/testkit",
@@ -155,5 +157,19 @@ aether-testkit = { workspace = true, features = ["postgres"] }
 aether-gateway-fixtures.workspace = true
 aether-test-support.workspace = true
 aws-lc-rs.workspace = true
-tokio-tungstenite.workspace = true
 tracing-subscriber.workspace = true
+
+[[bin]]
+name = "aether-openai-responses-ws-probe"
+path = "src/bin/aether-openai-responses-ws-probe.rs"
+required-features = ["ws-probes"]
+
+[[bin]]
+name = "aether-codex-ws-probe"
+path = "src/bin/aether-codex-ws-probe.rs"
+required-features = ["ws-probes"]
+
+[[bin]]
+name = "aether-backup-restore"
+path = "src/bin/aether-backup-restore.rs"
+required-features = ["backup-restore"]

@@ -34,13 +34,13 @@ API key has no command-line flag and is never printed.
 ## Run
 
 ```bash
-cargo run -p aether-gateway --bin aether-openai-responses-ws-probe
+cargo run -p aether-gateway --features ws-probes --bin aether-openai-responses-ws-probe
 ```
 
 For an explicit endpoint and timeout:
 
 ```bash
-cargo run -p aether-gateway --bin aether-openai-responses-ws-probe -- \
+cargo run -p aether-gateway --features ws-probes --bin aether-openai-responses-ws-probe -- \
   --url 'wss://api.openai.com/v1/responses' \
   --timeout-secs 30
 ```

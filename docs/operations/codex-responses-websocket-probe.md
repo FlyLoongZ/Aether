@@ -38,14 +38,14 @@ flag for it.
 ## Run
 
 ```bash
-cargo run -p aether-gateway --bin aether-codex-ws-probe
+cargo run -p aether-gateway --features ws-probes --bin aether-codex-ws-probe
 ```
 
 Use `--url` to override only the endpoint and `--timeout-secs` to set a
 per-turn receive timeout (1–120 seconds):
 
 ```bash
-cargo run -p aether-gateway --bin aether-codex-ws-probe -- \
+cargo run -p aether-gateway --features ws-probes --bin aether-codex-ws-probe -- \
   --url 'wss://your-codex-upstream.example/backend-api/codex/responses' \
   --timeout-secs 30
 ```
