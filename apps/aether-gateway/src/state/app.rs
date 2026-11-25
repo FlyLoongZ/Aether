@@ -93,26 +93,6 @@ pub(crate) type AuthWalletBatchStoreForTests = Arc<
     >,
 >;
 
-#[cfg(test)]
-type TestExecutionRuntimeSyncOverrideFn = dyn Fn(
-        &aether_contracts::ExecutionPlan,
-    ) -> Result<aether_contracts::ExecutionResult, crate::GatewayError>
-    + Send
-    + Sync;
-
-#[cfg(test)]
-#[derive(Clone)]
-pub(crate) struct TestExecutionRuntimeSyncOverride(
-    pub(crate) Arc<TestExecutionRuntimeSyncOverrideFn>,
-);
-
-#[cfg(test)]
-impl std::fmt::Debug for TestExecutionRuntimeSyncOverride {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("TestExecutionRuntimeSyncOverride(..)")
-    }
-}
-
 #[derive(Debug, Clone)]
 pub(crate) struct FrontdoorRuntimeGuardConfig {
     pub(crate) request_body_read_timeout: Option<Duration>,
@@ -377,8 +357,8 @@ fn soft_fd_limit() -> Option<usize> {
 pub struct AppState {
     #[cfg(test)]
     pub(crate) execution_runtime_override_base_url: Option<String>,
-    #[cfg(test)]
-    pub(crate) execution_runtime_sync_override: Option<TestExecutionRuntimeSyncOverride>,
+    pub(crate) sync_execution_runtime:
+        Arc<dyn crate::execution_runtime::sync::SyncExecutionRuntime>,
     /// Route dispatchers installed by the composition root. Empty means "no
     /// handoff": the proxy pipeline falls through to its own handling, which is
     /// what direct-handler tests want.
