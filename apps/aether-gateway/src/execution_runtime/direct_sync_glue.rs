@@ -4,7 +4,7 @@
 //! `aether-gateway-upstream-transport`. What stays here is what needs `AppState`:
 //!
 //! * the sync execution entry points the gateway executes a plan with (`execute_sync_plan*`),
-//!   including the test-only remote-runtime override and the OAuth success effect;
+//!   including the OAuth success effect;
 //! * manual-proxy traffic accounting (`record_manual_proxy_request_*`), which writes
 //!   `ProxyNodeTrafficMutation` rows through `AppState`.
 //!
@@ -18,8 +18,6 @@ use aether_data_contracts::repository::proxy_nodes::ProxyNodeTrafficMutation;
 use aether_gateway_upstream_transport::{safe_transport_error_message, DirectSyncExecutionRuntime};
 use serde_json::Value;
 
-#[cfg(test)]
-use crate::execution_runtime::remote_compat::execute_sync_plan_via_remote_execution_runtime;
 use crate::{AppState, GatewayError};
 
 pub(crate) async fn execute_sync_plan(
@@ -36,23 +34,11 @@ pub(crate) async fn execute_sync_plan_with_report_context(
     plan: &ExecutionPlan,
     report_context: Option<&serde_json::Value>,
 ) -> Result<ExecutionResult, GatewayError> {
-    crate::execution_runtime::transport_hooks::ensure_transport_hooks();
-
-    #[cfg(test)]
-    {
-        let remote_execution_runtime_base_url = state
-            .execution_runtime_override_base_url()
-            .unwrap_or_default();
-        if !remote_execution_runtime_base_url.trim().is_empty() {
-            return execute_sync_plan_via_remote_execution_runtime(
-                state,
-                remote_execution_runtime_base_url,
-                trace_id,
-                plan,
-            )
-            .await;
-        }
+    #[cfg(any(test, feature = "testkit"))]
+    if let Some(override_fn) = state.testkit_sync_execution_plan_override.as_ref() {
+        return (override_fn.0)(plan);
     }
+    crate::execution_runtime::transport_hooks::ensure_transport_hooks();
 
     let _ = trace_id;
     let state_for_response_started = state.clone();

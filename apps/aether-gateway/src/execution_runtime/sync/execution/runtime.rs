@@ -127,7 +127,7 @@ impl SyncExecutionRuntime for HttpSyncExecutionRuntime {
         &self,
         request: SyncCandidateRequest<'_>,
     ) -> Result<ExecutionResult, SyncExecutionFailure> {
-        crate::execution_runtime::remote_compat::execute_sync_plan_via_remote_execution_runtime(
+        remote_http::execute_sync(
             request.state,
             &self.base_url,
             Some(request.trace_id),
@@ -157,6 +157,117 @@ impl SyncExecutionRuntime for ClosureSyncExecutionRuntime {
             status_code: None,
             latency_ms: None,
             fallback_kind: None,
+        })
+    }
+}
+
+#[cfg(test)]
+mod remote_http {
+    use aether_contracts::{ExecutionPlan, ExecutionResult};
+
+    use crate::constants::TRACE_ID_HEADER;
+    use crate::{AppState, GatewayError};
+
+    fn envelope_limit(decoded_body_limit: usize) -> usize {
+        aether_gateway_upstream_transport::transport::maximum_base64_len_for_decoded_limit(
+            decoded_body_limit,
+        )
+            .saturating_add(decoded_body_limit)
+            .saturating_add(8 * 1024 * 1024)
+            .min(256 * 1024 * 1024)
+    }
+
+    fn remote_runtime_request_error_kind(error: &reqwest::Error) -> &'static str {
+        if error.is_timeout() {
+            "timeout"
+        } else if error.is_connect() {
+            "connect"
+        } else if error.is_request() {
+            "request"
+        } else if error.is_body() {
+            "body"
+        } else if error.is_decode() {
+            "decode"
+        } else {
+            "transport"
+        }
+    }
+
+    fn build_request(
+        state: &AppState,
+        base_url: &str,
+        path: &str,
+        trace_id: Option<&str>,
+        plan: &ExecutionPlan,
+    ) -> Result<reqwest::RequestBuilder, GatewayError> {
+        let envelope_limit = envelope_limit(aether_http::max_internal_buffered_body_bytes());
+        let body = aether_gateway_upstream_transport::transport::serialize_serializable_with_limit(
+            plan,
+            envelope_limit,
+        )
+        .map_err(|error| {
+            let kind = match error {
+                aether_gateway_upstream_transport::transport::ExecutionRuntimeTransportError::BodyTooLarge {
+                    ..
+                } => "too_large",
+                _ => "encode",
+            };
+            GatewayError::Internal(format!(
+                "remote execution runtime request body failed ({kind})"
+            ))
+        })?;
+        let mut request = state
+            .client
+            .post(format!("{base_url}{path}"))
+            .header(reqwest::header::CONTENT_TYPE, "application/json")
+            .body(body);
+        if let Some(trace_id) = trace_id.map(str::trim).filter(|value| !value.is_empty()) {
+            request = request.header(TRACE_ID_HEADER, trace_id);
+        }
+        Ok(request)
+    }
+
+    pub(super) async fn execute_sync(
+        state: &AppState,
+        base_url: &str,
+        trace_id: Option<&str>,
+        plan: &ExecutionPlan,
+    ) -> Result<ExecutionResult, GatewayError> {
+        let response = build_request(state, base_url, "/v1/execute/sync", trace_id, plan)?
+            .send()
+            .await
+            .map_err(|err| {
+                GatewayError::Internal(format!(
+                    "remote execution runtime request failed ({})",
+                    remote_runtime_request_error_kind(&err)
+                ))
+            })?;
+        if response.status() != http::StatusCode::OK {
+            return Err(GatewayError::Internal(format!(
+                "execution runtime returned HTTP {}",
+                response.status()
+            )));
+        }
+        let body = aether_http::read_response_bytes_with_limit(
+            response,
+            envelope_limit(aether_http::max_internal_buffered_body_bytes()),
+        )
+        .await
+        .map_err(|err| {
+            GatewayError::Internal(format!(
+                "remote execution runtime response body failed ({})",
+                match err {
+                    aether_http::ResponseBodyReadError::TooLarge { .. } => "too_large",
+                    aether_http::ResponseBodyReadError::Read(error) => {
+                        remote_runtime_request_error_kind(&error)
+                    }
+                }
+            ))
+        })?;
+        serde_json::from_slice::<ExecutionResult>(&body).map_err(|_| {
+            GatewayError::Internal(
+                "remote execution runtime returned invalid execution JSON".to_string(),
+            )
         })
     }
 }

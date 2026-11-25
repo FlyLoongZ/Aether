@@ -41,8 +41,8 @@ use aether_gateway_upstream_transport::transport::{
     build_execution_response_body, build_request_headers, decode_base64_body_with_limit,
     decode_response_body_bytes_with_limit, effective_response_body_limit_bytes,
     execution_plan_response_body_limit_bytes, execution_response_body_mode,
-    execution_result_envelope_limit_bytes, http_uris_have_same_origin,
-    json_value_fits_serialized_limit, maximum_base64_len_for_decoded_limit,
+    http_uris_have_same_origin,
+    json_value_fits_serialized_limit,
     reqwest_urls_have_same_origin, resolve_non_stream_total_timeout, resolve_proxy_url,
     safe_redirect_decision, validate_execution_upstream_url, with_upstream_response_body_limit,
     DirectSyncExecutionRuntime, ExecutionRuntimeTransportError, ExecutionTransportControls,
@@ -530,18 +530,6 @@ fn request_body_rejects_ambiguous_json_and_base64_representations() {
         build_request_body(&plan),
         Err(ExecutionRuntimeTransportError::RequestBodyAmbiguous)
     ));
-}
-
-#[test]
-fn execution_result_envelope_limit_accounts_for_base64_expansion() {
-    let raw_limit = 64 * 1024 * 1024;
-    let envelope_limit = execution_result_envelope_limit_bytes(raw_limit);
-    assert!(envelope_limit > maximum_base64_len_for_decoded_limit(raw_limit));
-    assert!(envelope_limit <= 256 * 1024 * 1024);
-    assert_eq!(
-        execution_result_envelope_limit_bytes(usize::MAX),
-        256 * 1024 * 1024
-    );
 }
 
 #[test]

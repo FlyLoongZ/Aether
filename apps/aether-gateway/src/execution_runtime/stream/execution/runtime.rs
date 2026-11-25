@@ -27,8 +27,6 @@ use serde_json::Value;
 
 use crate::provider_pool_demand::ProviderPoolInFlightGuard;
 #[cfg(test)]
-use crate::execution_runtime::remote_compat::post_stream_plan_to_remote_execution_runtime;
-#[cfg(test)]
 use crate::request_candidate_runtime::record_local_request_candidate_status;
 use crate::{AppState, GatewayError};
 #[cfg(test)]
@@ -117,7 +115,7 @@ impl StreamRemoteExecutionRuntime for HttpStreamRemoteExecutionRuntime {
         Some(async move {
             let remote_request_started_at_unix_ms = current_request_candidate_unix_ms();
             let remote_request_order_id = uuid::Uuid::now_v7().to_string();
-            let response = match post_stream_plan_to_remote_execution_runtime(
+            let response = match remote_http::post_stream(
                 state,
                 remote_execution_runtime_base_url,
                 Some(trace_id),
@@ -229,5 +227,76 @@ impl StreamRemoteExecutionRuntime for HttpStreamRemoteExecutionRuntime {
             )
             .await;
         }.await)
+    }
+}
+
+#[cfg(test)]
+mod remote_http {
+    use aether_contracts::ExecutionPlan;
+
+    use crate::constants::TRACE_ID_HEADER;
+    use crate::{AppState, GatewayError};
+
+    fn envelope_limit(decoded_body_limit: usize) -> usize {
+        aether_gateway_upstream_transport::transport::maximum_base64_len_for_decoded_limit(
+            decoded_body_limit,
+        )
+            .saturating_add(decoded_body_limit)
+            .saturating_add(8 * 1024 * 1024)
+            .min(256 * 1024 * 1024)
+    }
+
+    fn remote_runtime_request_error_kind(error: &reqwest::Error) -> &'static str {
+        if error.is_timeout() {
+            "timeout"
+        } else if error.is_connect() {
+            "connect"
+        } else if error.is_request() {
+            "request"
+        } else if error.is_body() {
+            "body"
+        } else if error.is_decode() {
+            "decode"
+        } else {
+            "transport"
+        }
+    }
+
+    pub(super) async fn post_stream(
+        state: &AppState,
+        base_url: &str,
+        trace_id: Option<&str>,
+        plan: &ExecutionPlan,
+    ) -> Result<reqwest::Response, GatewayError> {
+        let envelope_limit = envelope_limit(aether_http::max_internal_buffered_body_bytes());
+        let body = aether_gateway_upstream_transport::transport::serialize_serializable_with_limit(
+            plan,
+            envelope_limit,
+        )
+        .map_err(|error| {
+            let kind = match error {
+                aether_gateway_upstream_transport::transport::ExecutionRuntimeTransportError::BodyTooLarge {
+                    ..
+                } => "too_large",
+                _ => "encode",
+            };
+            GatewayError::Internal(format!(
+                "remote execution runtime request body failed ({kind})"
+            ))
+        })?;
+        let mut request = state
+            .client
+            .post(format!("{base_url}/v1/execute/stream"))
+            .header(reqwest::header::CONTENT_TYPE, "application/json")
+            .body(body);
+        if let Some(trace_id) = trace_id.map(str::trim).filter(|value| !value.is_empty()) {
+            request = request.header(TRACE_ID_HEADER, trace_id);
+        }
+        request.send().await.map_err(|err| {
+            GatewayError::Internal(format!(
+                "remote execution runtime request failed ({})",
+                remote_runtime_request_error_kind(&err)
+            ))
+        })
     }
 }

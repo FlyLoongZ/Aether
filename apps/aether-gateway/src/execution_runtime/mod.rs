@@ -12,8 +12,6 @@ mod fallback_tests;
 mod kiro_web_search;
 pub(crate) mod oauth_retry;
 #[cfg(test)]
-pub(crate) mod remote_compat;
-#[cfg(test)]
 #[path = "response_header_rules_tests.rs"]
 mod response_header_rules_tests;
 pub(crate) mod stream;
