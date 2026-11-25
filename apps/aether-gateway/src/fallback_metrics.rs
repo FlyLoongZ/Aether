@@ -7,28 +7,18 @@ use crate::control::GatewayControlDecision;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum GatewayFallbackMetricKind {
-    #[cfg_attr(not(test), allow(dead_code))]
-    DecisionRemote,
-    #[cfg_attr(not(test), allow(dead_code))]
-    PlanFallback,
     LocalExecutionRuntimeMiss,
 }
 
 impl GatewayFallbackMetricKind {
     fn metric_name(self) -> &'static str {
         match self {
-            Self::DecisionRemote => "decision_remote_total",
-            Self::PlanFallback => "plan_fallback_total",
             Self::LocalExecutionRuntimeMiss => "local_execution_runtime_miss_total",
         }
     }
 
     fn help(self) -> &'static str {
         match self {
-            Self::DecisionRemote => {
-                "Number of requests that fell back to Python decision endpoints."
-            }
-            Self::PlanFallback => "Number of requests that fell back to Python plan endpoints.",
             Self::LocalExecutionRuntimeMiss => {
                 "Number of requests that were terminated locally after execution runtime miss because no proxy fallback exists."
             }
@@ -39,7 +29,6 @@ impl GatewayFallbackMetricKind {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum GatewayFallbackReason {
     #[cfg_attr(not(test), allow(dead_code))]
-    LocalDecisionMiss,
     RemoteDecisionMiss,
     SchedulerDecisionUnsupported,
     LocalExecutionPathRequired,
@@ -48,7 +37,6 @@ pub(crate) enum GatewayFallbackReason {
 impl GatewayFallbackReason {
     pub(crate) fn as_label_value(self) -> &'static str {
         match self {
-            Self::LocalDecisionMiss => "local_decision_miss",
             Self::RemoteDecisionMiss => "remote_decision_miss",
             Self::SchedulerDecisionUnsupported => "scheduler_decision_unsupported",
             Self::LocalExecutionPathRequired => "local_execution_path_required",
@@ -146,79 +134,3 @@ impl GatewayFallbackMetrics {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::{GatewayFallbackMetricKind, GatewayFallbackMetrics, GatewayFallbackReason};
-    use crate::control::GatewayControlDecision;
-
-    fn sample_decision() -> GatewayControlDecision {
-        GatewayControlDecision {
-            public_path: "/v1/chat/completions".to_string(),
-            public_query_string: None,
-            route_class: Some("ai_public".to_string()),
-            route_family: Some("openai".to_string()),
-            route_kind: Some("chat".to_string()),
-            client_surface: None,
-            api_operation: None,
-            gateway_credential_carrier: None,
-            request_auth_channel: None,
-            auth_endpoint_signature: None,
-            execution_runtime_candidate: true,
-            auth_context: None,
-            admin_principal: None,
-            local_auth_rejection: None,
-            model_directive_policy: Default::default(),
-        }
-    }
-
-    #[test]
-    fn records_and_renders_fallback_metric_samples() {
-        let metrics = GatewayFallbackMetrics::default();
-        let decision = sample_decision();
-
-        metrics.record(
-            GatewayFallbackMetricKind::DecisionRemote,
-            Some(&decision),
-            Some("openai_chat_sync"),
-            None,
-            GatewayFallbackReason::LocalDecisionMiss,
-        );
-        metrics.record(
-            GatewayFallbackMetricKind::DecisionRemote,
-            Some(&decision),
-            Some("openai_chat_sync"),
-            None,
-            GatewayFallbackReason::LocalDecisionMiss,
-        );
-
-        let samples = metrics.metric_samples();
-        assert_eq!(samples.len(), 1);
-        let sample = &samples[0];
-        assert_eq!(sample.name, "decision_remote_total");
-        assert_eq!(sample.value, 2);
-        assert!(sample
-            .labels
-            .iter()
-            .any(|label| { label.key == "route_class" && label.value == "ai_public" }));
-        assert!(sample
-            .labels
-            .iter()
-            .any(|label| { label.key == "route_family" && label.value == "openai" }));
-        assert!(sample
-            .labels
-            .iter()
-            .any(|label| { label.key == "route_kind" && label.value == "chat" }));
-        assert!(sample
-            .labels
-            .iter()
-            .any(|label| { label.key == "plan_kind" && label.value == "openai_chat_sync" }));
-        assert!(sample
-            .labels
-            .iter()
-            .any(|label| { label.key == "execution_path" && label.value == "none" }));
-        assert!(sample
-            .labels
-            .iter()
-            .any(|label| { label.key == "reason" && label.value == "local_decision_miss" }));
-    }
-}
