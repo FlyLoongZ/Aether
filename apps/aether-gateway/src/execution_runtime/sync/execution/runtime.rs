@@ -92,11 +92,11 @@ impl SyncExecutionRuntime for DirectSyncCandidateRuntime {
 }
 
 #[cfg(test)]
-pub(crate) struct ClosureSyncExecutionRuntime(
-    pub(crate) Arc<
-        dyn Fn(&ExecutionPlan) -> Result<ExecutionResult, GatewayError> + Send + Sync,
-    >,
-);
+type SyncOverrideFn =
+    dyn Fn(&ExecutionPlan) -> Result<ExecutionResult, GatewayError> + Send + Sync;
+
+#[cfg(test)]
+pub(crate) struct ClosureSyncExecutionRuntime(pub(crate) Arc<SyncOverrideFn>);
 
 #[cfg(test)]
 impl std::fmt::Debug for ClosureSyncExecutionRuntime {

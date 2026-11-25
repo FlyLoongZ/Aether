@@ -119,7 +119,7 @@ impl StreamRemoteExecutionRuntime for HttpStreamRemoteExecutionRuntime {
                 state,
                 remote_execution_runtime_base_url,
                 Some(trace_id),
-                &plan,
+                plan,
             )
             .await
             {
@@ -138,7 +138,7 @@ impl StreamRemoteExecutionRuntime for HttpStreamRemoteExecutionRuntime {
                     let terminal_unix_secs = current_request_candidate_unix_ms();
                     record_local_request_candidate_status(
                         state,
-                        &plan,
+                        plan,
                         report_context_ref.as_ref(),
                         SchedulerRequestCandidateStatusUpdate {
                             status: RequestCandidateStatus::Failed,
@@ -153,7 +153,7 @@ impl StreamRemoteExecutionRuntime for HttpStreamRemoteExecutionRuntime {
                     .await;
                     if let Some(response) = maybe_build_stream_transport_error_stop_response(
                         state,
-                        &plan,
+                        plan,
                         report_context_ref.as_ref(),
                         trace_id,
                         decision,
@@ -173,7 +173,7 @@ impl StreamRemoteExecutionRuntime for HttpStreamRemoteExecutionRuntime {
                 let terminal_unix_secs = current_request_candidate_unix_ms();
                 record_local_request_candidate_status(
                     state,
-                    &plan,
+                    plan,
                     report_context_ref.as_ref(),
                     SchedulerRequestCandidateStatusUpdate {
                         status: RequestCandidateStatus::Failed,
