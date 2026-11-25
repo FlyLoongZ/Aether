@@ -248,7 +248,10 @@ impl AppState {
         self.execution_runtime_override_base_url =
             Some(base_url.clone()).filter(|value| !value.is_empty());
         self.sync_execution_runtime = Arc::new(
-            crate::execution_runtime::sync::HttpSyncExecutionRuntime { base_url },
+            crate::execution_runtime::sync::HttpSyncExecutionRuntime { base_url: base_url.clone() },
+        );
+        self.stream_remote_runtime = Arc::new(
+            crate::execution_runtime::stream::HttpStreamRemoteExecutionRuntime { base_url },
         );
         self
     }
@@ -279,6 +282,9 @@ impl AppState {
                 .filter(|value| !value.is_empty()),
             sync_execution_runtime: Arc::new(
                 crate::execution_runtime::sync::DirectSyncCandidateRuntime,
+            ),
+            stream_remote_runtime: Arc::new(
+                crate::execution_runtime::stream::NoopStreamRemoteExecutionRuntime,
             ),
             data: Arc::clone(&data),
             admin_routes: Default::default(),

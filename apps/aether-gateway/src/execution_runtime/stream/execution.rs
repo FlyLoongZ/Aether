@@ -36,8 +36,6 @@ use axum::http::Response;
 use base64::Engine as _;
 use futures_util::stream::{self as futures_stream, BoxStream};
 use futures_util::StreamExt;
-#[cfg(test)]
-use futures_util::TryStreamExt;
 use http_body_util::BodyExt;
 use serde_json::{json, Value};
 
@@ -67,10 +65,15 @@ use self::execution_failures::{
     handle_prefetch_provider_private_stream_error, handle_prefetch_stream_failure,
     submit_midstream_stream_failure, StreamFailureReport,
 };
+#[path = "execution/runtime.rs"]
+mod runtime;
+pub(crate) use runtime::{
+    NoopStreamRemoteExecutionRuntime, StreamRemoteExecutionRuntime, StreamRemoteRequest,
+};
+#[cfg(test)]
+pub(crate) use runtime::HttpStreamRemoteExecutionRuntime;
 use crate::ai_serving::api::maybe_build_stream_response_rewriter;
 use crate::ai_serving::record_local_runtime_candidate_skip_reason;
-#[cfg(test)]
-pub(crate) use crate::api::response::build_client_response;
 use crate::api::response::{attach_control_metadata_headers, build_client_response_from_parts};
 use crate::constants::{CONTROL_CANDIDATE_ID_HEADER, CONTROL_REQUEST_ID_HEADER};
 use crate::execution_runtime::attempt_cancellation::AttemptCancellationGuard;
@@ -81,8 +84,6 @@ use crate::execution_runtime::direct_sync_glue::{
 };
 use crate::execution_runtime::kiro_web_search::maybe_execute_kiro_web_search_stream;
 use crate::execution_runtime::oauth_retry::refresh_oauth_plan_auth_for_retry;
-#[cfg(test)]
-use crate::execution_runtime::remote_compat::post_stream_plan_to_remote_execution_runtime;
 use crate::execution_runtime::submission::{
     resolve_local_sync_error_status_code, strip_utf8_bom_and_ws,
     submit_local_core_error_or_sync_finalize,
@@ -3203,7 +3204,7 @@ async fn execute_execution_runtime_stream_inner(
     trace_id: &str,
     decision: &GatewayControlDecision,
     plan_kind: &str,
-    report_kind: Option<String>,
+    mut report_kind: Option<String>,
     mut report_context: Option<serde_json::Value>,
     mut retry_scope_out: Option<&mut AiAttemptRetryScope>,
     mut retry_fallback_out: Option<&mut Option<Response<Body>>>,
@@ -3391,7 +3392,29 @@ async fn execute_execution_runtime_stream_inner(
             return Ok(None);
         }
     }
-    #[cfg(not(test))]
+    if let Some(result) = state
+        .stream_remote_runtime
+        .execute_remote(StreamRemoteRequest {
+            state,
+            plan: &plan,
+            trace_id,
+            decision,
+            plan_kind,
+            plan_request_id_for_log: plan_request_id_for_log.as_str(),
+            report_kind: &mut report_kind,
+            report_context: &mut report_context,
+            candidate_started_unix_secs,
+            stream_started_at,
+            stage_trace: &mut stage_trace,
+            lifecycle_pending_recorded: &mut lifecycle_pending_recorded,
+            provider_pool_in_flight_guard: &mut provider_pool_in_flight_guard,
+            retry_scope_out: retry_scope_out.as_deref_mut(),
+            retry_fallback_out: retry_fallback_out.as_deref_mut(),
+        })
+        .await
+    {
+        return result;
+    }
     {
         let upstream_headers_started_at = Instant::now();
         let execution = match execute_in_process_stream_with_oauth_retry(
@@ -3524,268 +3547,6 @@ async fn execute_execution_runtime_stream_inner(
             retry_scope_out,
             retry_fallback_out,
             None,
-        )
-        .await;
-    }
-    #[cfg(test)]
-    {
-        let remote_execution_runtime_base_url = state
-            .execution_runtime_override_base_url()
-            .unwrap_or_default();
-        if remote_execution_runtime_base_url.trim().is_empty() {
-            let upstream_headers_started_at = Instant::now();
-            let execution = match execute_in_process_stream_with_oauth_retry(
-                state,
-                &mut plan,
-                trace_id,
-                report_context.as_ref(),
-            )
-            .await
-            {
-                Ok(execution) => execution,
-                Err(InProcessStreamExecutionError::Gateway(err)) => {
-                    if matches!(err, GatewayError::AdmissionTimeout { .. }) {
-                        record_stream_admission_timeout_candidate_failure(
-                            state,
-                            &plan,
-                            report_context.as_ref(),
-                            candidate_started_unix_secs,
-                            &err,
-                        )
-                        .await;
-                    }
-                    return Err(err);
-                }
-                Err(InProcessStreamExecutionError::Transport(_err)) => {
-                    let transport_error_message = "Execution runtime unavailable".to_string();
-                    info!(
-                        event_name = "stream_execution_runtime_unavailable",
-                        log_type = "ops",
-                        trace_id = %trace_id,
-                        request_id = %plan_request_id_for_log,
-                        candidate_id = ?plan.candidate_id,
-                        provider_name,
-                        endpoint_id,
-                        key_id,
-                        model_name,
-                        candidate_index = candidate_index.as_str(),
-                        error_category = "execution_runtime_unavailable",
-                        "gateway in-process stream execution unavailable"
-                    );
-                    let terminal_unix_secs = current_request_candidate_unix_ms();
-                    record_local_request_candidate_status(
-                        state,
-                        &plan,
-                        report_context.as_ref(),
-                        SchedulerRequestCandidateStatusUpdate {
-                            status: RequestCandidateStatus::Failed,
-                            status_code: None,
-                            error_type: Some("execution_runtime_unavailable".to_string()),
-                            error_message: Some(transport_error_message.clone()),
-                            latency_ms: Some(stream_elapsed_ms_since(stream_started_at)),
-                            started_at: Some(request_candidate_instant(
-                                candidate_started_unix_secs,
-                            )),
-                            finished_at: Some(request_candidate_instant(terminal_unix_secs)),
-                        },
-                    )
-                    .await;
-                    if let Some(response) = maybe_build_stream_transport_error_stop_response(
-                        state,
-                        &plan,
-                        report_context.as_ref(),
-                        trace_id,
-                        decision,
-                        "execution_runtime_unavailable",
-                        transport_error_message.as_str(),
-                        stream_elapsed_ms_since(stream_started_at),
-                    )
-                    .await?
-                    {
-                        return Ok(Some(response));
-                    }
-                    return Ok(None);
-                }
-            };
-            observe_gateway_stage_trace_ms(
-                &mut stage_trace,
-                "stream_upstream_headers",
-                upstream_headers_started_at.elapsed().as_millis() as u64,
-            );
-            if should_use_direct_sse_passthrough(
-                &plan,
-                plan_kind,
-                report_context.as_ref(),
-                &execution,
-            ) {
-                return Box::pin(execute_stream_from_direct_passthrough(
-                    state,
-                    plan,
-                    trace_id,
-                    decision,
-                    plan_kind,
-                    report_kind,
-                    report_context,
-                    candidate_started_unix_secs,
-                    stream_started_at,
-                    stage_trace,
-                    execution,
-                    provider_pool_in_flight_guard.take(),
-                    lifecycle_pending_recorded,
-                ))
-                .await;
-            }
-            if !lifecycle_pending_recorded {
-                let seed = lifecycle_seed.get_or_insert_with(|| {
-                    build_lifecycle_usage_seed(&plan, report_context.as_ref())
-                });
-                record_stream_pending_lifecycle(state, seed, &mut stage_trace).await;
-                lifecycle_pending_recorded = true;
-            }
-            let report_context = attach_provider_response_headers_to_report_context(
-                report_context,
-                &execution.headers,
-                execution.response_observation.request_started_at_unix_ms,
-                execution
-                    .response_observation
-                    .response_headers_observed_at_unix_ms,
-                &execution.response_observation.request_order_id,
-            );
-            let stream_precommit_committed = execution.stream_precommit_committed;
-            let frame_stream = build_direct_execution_frame_stream(execution).boxed();
-            return execute_stream_from_frame_stream_with_retry_scope(
-                state,
-                plan,
-                trace_id,
-                decision,
-                plan_kind,
-                report_kind,
-                report_context,
-                candidate_started_unix_secs,
-                stream_started_at,
-                stage_trace,
-                lifecycle_pending_recorded,
-                frame_stream,
-                stream_precommit_committed,
-                provider_pool_in_flight_guard.take(),
-                retry_scope_out.as_deref_mut(),
-                retry_fallback_out.as_deref_mut(),
-                None,
-            )
-            .await;
-        }
-
-        let remote_request_started_at_unix_ms = current_request_candidate_unix_ms();
-        let remote_request_order_id = uuid::Uuid::now_v7().to_string();
-        let response = match post_stream_plan_to_remote_execution_runtime(
-            state,
-            remote_execution_runtime_base_url,
-            Some(trace_id),
-            &plan,
-        )
-        .await
-        {
-            Ok(response) => response,
-            Err(_err) => {
-                let transport_error_message = "Remote execution runtime unavailable".to_string();
-                warn!(
-                    event_name = "stream_execution_runtime_remote_unavailable",
-                    log_type = "ops",
-                    trace_id = %trace_id,
-                    request_id = %plan_request_id_for_log,
-                    candidate_id = ?plan.candidate_id,
-                    error_category = "execution_runtime_unavailable",
-                    "gateway remote execution runtime stream unavailable"
-                );
-                let terminal_unix_secs = current_request_candidate_unix_ms();
-                record_local_request_candidate_status(
-                    state,
-                    &plan,
-                    report_context.as_ref(),
-                    SchedulerRequestCandidateStatusUpdate {
-                        status: RequestCandidateStatus::Failed,
-                        status_code: None,
-                        error_type: Some("execution_runtime_unavailable".to_string()),
-                        error_message: Some(transport_error_message.clone()),
-                        latency_ms: Some(stream_elapsed_ms_since(stream_started_at)),
-                        started_at: Some(request_candidate_instant(candidate_started_unix_secs)),
-                        finished_at: Some(request_candidate_instant(terminal_unix_secs)),
-                    },
-                )
-                .await;
-                if let Some(response) = maybe_build_stream_transport_error_stop_response(
-                    state,
-                    &plan,
-                    report_context.as_ref(),
-                    trace_id,
-                    decision,
-                    "execution_runtime_unavailable",
-                    transport_error_message.as_str(),
-                    stream_elapsed_ms_since(stream_started_at),
-                )
-                .await?
-                {
-                    return Ok(Some(response));
-                }
-                return Ok(None);
-            }
-        };
-
-        if response.status() != http::StatusCode::OK {
-            let terminal_unix_secs = current_request_candidate_unix_ms();
-            record_local_request_candidate_status(
-                state,
-                &plan,
-                report_context.as_ref(),
-                SchedulerRequestCandidateStatusUpdate {
-                    status: RequestCandidateStatus::Failed,
-                    status_code: Some(response.status().as_u16()),
-                    error_type: Some("execution_runtime_http_error".to_string()),
-                    error_message: Some(format!(
-                        "execution runtime returned HTTP {}",
-                        response.status()
-                    )),
-                    latency_ms: None,
-                    started_at: Some(request_candidate_instant(candidate_started_unix_secs)),
-                    finished_at: Some(request_candidate_instant(terminal_unix_secs)),
-                },
-            )
-            .await;
-            return Ok(Some(attach_control_metadata_headers(
-                build_client_response(response, trace_id, Some(decision))?,
-                Some(plan.request_id.as_str()),
-                plan.candidate_id.as_deref(),
-            )?));
-        }
-
-        let remote_response_observed_at_unix_ms = current_request_candidate_unix_ms();
-        let remote_fallback_observation = ExecutionResponseObservation {
-            request_started_at_unix_ms: remote_request_started_at_unix_ms,
-            response_headers_observed_at_unix_ms: remote_response_observed_at_unix_ms,
-            request_order_id: remote_request_order_id,
-        };
-        let frame_stream = response
-            .bytes_stream()
-            .map_err(|err| IoError::other(err.to_string()))
-            .boxed();
-        return execute_stream_from_frame_stream_with_retry_scope(
-            state,
-            plan,
-            trace_id,
-            decision,
-            plan_kind,
-            report_kind,
-            report_context,
-            candidate_started_unix_secs,
-            stream_started_at,
-            stage_trace,
-            lifecycle_pending_recorded,
-            frame_stream,
-            false,
-            provider_pool_in_flight_guard.take(),
-            retry_scope_out,
-            retry_fallback_out,
-            Some(remote_fallback_observation),
         )
         .await;
     }
