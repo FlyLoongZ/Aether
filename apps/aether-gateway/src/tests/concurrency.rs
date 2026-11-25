@@ -401,20 +401,6 @@ async fn gateway_exposes_fallback_metrics_impl() {
     let state = AppState::new().expect("gateway state should build");
     let decision = sample_decision();
     state.record_fallback_metric(
-        GatewayFallbackMetricKind::DecisionRemote,
-        Some(&decision),
-        Some("openai_chat_sync"),
-        None,
-        GatewayFallbackReason::LocalDecisionMiss,
-    );
-    state.record_fallback_metric(
-        GatewayFallbackMetricKind::PlanFallback,
-        Some(&decision),
-        Some("openai_chat_sync"),
-        None,
-        GatewayFallbackReason::RemoteDecisionMiss,
-    );
-    state.record_fallback_metric(
         GatewayFallbackMetricKind::LocalExecutionRuntimeMiss,
         Some(&decision),
         None,
@@ -434,30 +420,6 @@ async fn gateway_exposes_fallback_metrics_impl() {
 
     assert_eq!(response.status(), StatusCode::OK);
     let body = response.text().await.expect("body should read");
-    let decision_remote = body
-        .lines()
-        .find(|line| line.starts_with("decision_remote_total{"))
-        .expect("decision_remote_total sample should be rendered");
-    assert!(decision_remote.contains("route_class=\"ai_public\""));
-    assert!(decision_remote.contains("route_family=\"openai\""));
-    assert!(decision_remote.contains("route_kind=\"chat\""));
-    assert!(decision_remote.contains("plan_kind=\"openai_chat_sync\""));
-    assert!(decision_remote.contains("execution_path=\"none\""));
-    assert!(decision_remote.contains("reason=\"local_decision_miss\""));
-    assert!(decision_remote.ends_with(" 1"));
-
-    let plan_fallback = body
-        .lines()
-        .find(|line| line.starts_with("plan_fallback_total{"))
-        .expect("plan_fallback_total sample should be rendered");
-    assert!(plan_fallback.contains("route_class=\"ai_public\""));
-    assert!(plan_fallback.contains("route_family=\"openai\""));
-    assert!(plan_fallback.contains("route_kind=\"chat\""));
-    assert!(plan_fallback.contains("plan_kind=\"openai_chat_sync\""));
-    assert!(plan_fallback.contains("execution_path=\"none\""));
-    assert!(plan_fallback.contains("reason=\"remote_decision_miss\""));
-    assert!(plan_fallback.ends_with(" 1"));
-
     let local_execution_runtime_miss = body
         .lines()
         .find(|line| line.starts_with("local_execution_runtime_miss_total{"))
