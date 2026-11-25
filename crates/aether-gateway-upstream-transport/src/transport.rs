@@ -62,13 +62,6 @@ pub use aether_provider_transport::execution_pure::{
 pub const MAX_SAFE_REDIRECTS: usize = 10;
 const DEFAULT_NON_STREAM_TOTAL_TIMEOUT_MS: u64 = 300_000;
 const DEFAULT_CODEX_COMPACT_TOTAL_TIMEOUT_MS: u64 = 1_200_000;
-// A remote execution result is JSON and may carry both the parsed JSON body
-// and the original bytes.  Keep room for base64 expansion, the second body
-// representation, and bounded response metadata while retaining a hard cap.
-// Not `cfg(test)`: the gateway app's `remote_compat` and its transport test tree
-// both read these.
-pub const MAX_EXECUTION_RESULT_ENVELOPE_BYTES: usize = 256 * 1024 * 1024;
-pub const EXECUTION_RESULT_ENVELOPE_METADATA_BYTES: usize = 8 * 1024 * 1024;
 pub const DIRECT_REQWEST_H2_CLIENT_SHARDS_ENV: &str =
     "AETHER_GATEWAY_DIRECT_REQWEST_H2_CLIENT_SHARDS";
 const DIRECT_REQWEST_CLIENT_SHARDS_ENV: &str = "AETHER_GATEWAY_DIRECT_REQWEST_CLIENT_SHARDS";
@@ -521,22 +514,6 @@ pub fn decode_base64_body_with_limit(
                 ExecutionRuntimeTransportError::BodyDecode(error)
             }
         })
-}
-
-/// Bound the JSON envelope used by the test/compatibility remote execution
-/// runtime.  A result can contain a raw JSON representation and a base64 wire
-/// representation at the same time, so the limit is larger than either body
-/// limit.  It remains capped even when the raw-body cap is explicitly
-/// disabled (`usize::MAX`).
-///
-/// Not `cfg(test)`: the gateway app's test-only `remote_compat` module calls it
-/// through the shim module, and `cfg(test)` is never active for a dependency
-/// crate.
-pub fn execution_result_envelope_limit_bytes(decoded_body_limit: usize) -> usize {
-    maximum_base64_len_for_decoded_limit(decoded_body_limit)
-        .saturating_add(decoded_body_limit)
-        .saturating_add(EXECUTION_RESULT_ENVELOPE_METADATA_BYTES)
-        .min(MAX_EXECUTION_RESULT_ENVELOPE_BYTES)
 }
 
 /// Serialize a JSON body without allowing serde_json to grow an unbounded
