@@ -241,13 +241,15 @@ impl AppState {
         mut self,
         execution_runtime_override_base_url: impl Into<String>,
     ) -> Self {
-        self.execution_runtime_override_base_url = Some(
-            execution_runtime_override_base_url
-                .into()
-                .trim_end_matches('/')
-                .to_string(),
-        )
-        .filter(|value| !value.is_empty());
+        let base_url = execution_runtime_override_base_url
+            .into()
+            .trim_end_matches('/')
+            .to_string();
+        self.execution_runtime_override_base_url =
+            Some(base_url.clone()).filter(|value| !value.is_empty());
+        self.sync_execution_runtime = Arc::new(
+            crate::execution_runtime::sync::HttpSyncExecutionRuntime { base_url },
+        );
         self
     }
 
@@ -275,8 +277,9 @@ impl AppState {
             execution_runtime_override_base_url: _execution_runtime_override_base_url
                 .map(|value| value.trim_end_matches('/').to_string())
                 .filter(|value| !value.is_empty()),
-            #[cfg(test)]
-            execution_runtime_sync_override: None,
+            sync_execution_runtime: Arc::new(
+                crate::execution_runtime::sync::DirectSyncCandidateRuntime,
+            ),
             data: Arc::clone(&data),
             admin_routes: Default::default(),
             public_support_routes: Default::default(),

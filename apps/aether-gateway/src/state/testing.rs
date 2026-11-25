@@ -172,9 +172,9 @@ impl AppState {
             + Sync
             + 'static,
     {
-        self.execution_runtime_sync_override = Some(super::app::TestExecutionRuntimeSyncOverride(
-            Arc::new(override_fn),
-        ));
+        self.sync_execution_runtime = Arc::new(
+            crate::execution_runtime::sync::ClosureSyncExecutionRuntime(Arc::new(override_fn)),
+        );
         self
     }
 

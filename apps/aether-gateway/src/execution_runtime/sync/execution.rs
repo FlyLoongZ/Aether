@@ -45,8 +45,6 @@ use crate::api::response::{
     build_client_response_from_parts_with_mutator,
 };
 use crate::execution_runtime::oauth_retry::refresh_oauth_plan_auth_for_retry;
-#[cfg(test)]
-use crate::execution_runtime::remote_compat::post_sync_plan_to_remote_execution_runtime;
 use crate::execution_runtime::submission::{
     resolve_local_sync_error_status_code, submit_local_core_error_or_sync_finalize,
 };
@@ -107,8 +105,6 @@ use aether_request_diagnostics::{
 
 #[path = "execution/policy.rs"]
 mod policy;
-#[cfg(test)]
-pub(crate) use crate::api::response::build_client_response;
 use policy::decode_execution_result_body;
 
 const OPENAI_IMAGE_SYNC_PLAN_KIND: &str = "openai_image_sync";
@@ -140,20 +136,14 @@ fn calibrated_sync_candidate_first_byte_elapsed_ms(
     )
 }
 
-#[derive(Debug)]
-struct SyncExecutionFailure {
-    error_type: &'static str,
-    message: String,
-    status_code: Option<u16>,
-    latency_ms: Option<u64>,
-    fallback_kind: Option<SyncExecutionFailureFallbackKind>,
-}
+mod runtime;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum SyncExecutionFailureFallbackKind {
-    UpstreamResponseTooLarge,
-    UpstreamResponseDecode,
-}
+pub(crate) use runtime::{
+    DirectSyncCandidateRuntime, SyncCandidateRequest, SyncExecutionFailure,
+    SyncExecutionFailureFallbackKind, SyncExecutionRuntime,
+};
+#[cfg(test)]
+pub(crate) use runtime::{ClosureSyncExecutionRuntime, HttpSyncExecutionRuntime};
 
 impl SyncExecutionFailureFallbackKind {
     fn error_type(self) -> &'static str {
@@ -1783,12 +1773,6 @@ async fn apply_sync_success_effects(
     .await;
 }
 
-#[cfg(test)]
-enum RemoteSyncFallbackOutcome {
-    Executed(ExecutionResult),
-    ClientResponse(Response<Body>),
-    Unavailable,
-}
 
 #[cfg(test)]
 #[allow(clippy::too_many_arguments)] // internal function, grouping would add unnecessary indirection
@@ -1972,174 +1956,25 @@ async fn execute_execution_runtime_sync_impl(
         report_context.as_ref(),
         candidate_started_unix_secs,
     );
-    #[cfg(not(test))]
     let mut result = {
-        match execute_direct_sync_runtime_candidate(
-                        state,
-                        &plan,
-                        report_context.as_ref(),
-                        trace_id,
-                        plan_kind,
-                        candidate_started_unix_secs,
-                        plan_request_id_for_log.as_str(),
-                        plan_candidate_id.as_deref(),
-                        provider_name.as_str(),
-                        endpoint_id.as_str(),
-                        key_id.as_str(),
-                        model_name.as_str(),
-                        candidate_index.as_str(),
-                        progress_snapshot.clone(),
-                    )
-                    .await
-                    {
-                        Ok(result) => result,
-                        Err(err) => {
-                            let failure_error_type = err.error_type;
-                            let failure_message = err.message.clone();
-                            let failure_latency_ms = err
-                                .latency_ms
-                                .unwrap_or_else(|| elapsed_ms_since(candidate_started_at));
-                            maybe_store_sync_execution_failure_fallback(
-                                &err,
-                                &plan,
-                                trace_id,
-                                decision,
-                                &mut retry_scope_out,
-                                &mut retry_fallback_out,
-                            )?;
-                            warn!(
-                                event_name = "sync_execution_runtime_unavailable",
-                                log_type = "ops",
-                                trace_id = %trace_id,
-                                request_id = %plan_request_id_for_log,
-                                candidate_id = ?plan_candidate_id,
-                                provider_name,
-                                endpoint_id,
-                                key_id,
-                                model_name,
-                                candidate_index = candidate_index.as_str(),
-                                error_type = err.error_type,
-                                error = %err.message,
-                                "gateway in-process sync execution unavailable"
-                            );
-                            let terminal_unix_secs = current_request_candidate_unix_ms();
-                            record_local_request_candidate_status(
-                                state,
-                                &plan,
-                                report_context.as_ref(),
-                                SchedulerRequestCandidateStatusUpdate {
-                                    status: RequestCandidateStatus::Failed,
-                                    status_code: None,
-                                    error_type: Some(failure_error_type.to_string()),
-                                    error_message: Some(err.message),
-                                    latency_ms: Some(failure_latency_ms),
-                                    started_at: Some(request_candidate_instant(
-                                        candidate_started_unix_secs,
-                                    )),
-                                    finished_at: Some(request_candidate_instant(
-                                        terminal_unix_secs,
-                                    )),
-                                },
-                            )
-                            .await;
-                            if let Some(response) = maybe_build_sync_transport_error_stop_response(
-                                state,
-                                &plan,
-                                report_context.as_ref(),
-                                trace_id,
-                                decision,
-                                failure_error_type,
-                                failure_message.as_str(),
-                                failure_latency_ms,
-                            )
-                            .await?
-                            {
-                                return Ok(Some(response));
-                            }
-                            return Ok(None);
-                        }
-                    }
-    };
-    #[cfg(test)]
-    let mut result = {
-        if let Some(override_fn) = state.execution_runtime_sync_override.as_ref() {
-            match (override_fn.0)(&plan) {
-                Ok(result) => result,
-                Err(err) => {
-                    let transport_error_message = persisted_sync_abort_message(&err).to_string();
-                    warn!(
-                        event_name = "sync_execution_runtime_test_override_failed",
-                        log_type = "ops",
-                        trace_id = %trace_id,
-                        request_id = %plan_request_id_for_log,
-                        candidate_id = ?plan_candidate_id,
-                        provider_name,
-                        endpoint_id,
-                        key_id,
-                        model_name,
-                        candidate_index = candidate_index.as_str(),
-                        error = ?err,
-                        "gateway test sync execution override failed"
-                    );
-                    let terminal_unix_secs = current_request_candidate_unix_ms();
-                    record_local_request_candidate_status(
-                        state,
-                        &plan,
-                        report_context.as_ref(),
-                        SchedulerRequestCandidateStatusUpdate {
-                            status: RequestCandidateStatus::Failed,
-                            status_code: None,
-                            error_type: Some("execution_runtime_unavailable".to_string()),
-                            error_message: Some(transport_error_message.clone()),
-                            latency_ms: Some(elapsed_ms_since(candidate_started_at)),
-                            started_at: Some(request_candidate_instant(
-                                candidate_started_unix_secs,
-                            )),
-                            finished_at: Some(request_candidate_instant(terminal_unix_secs)),
-                        },
-                    )
-                    .await;
-                    if let Some(response) = maybe_build_sync_transport_error_stop_response(
-                        state,
-                        &plan,
-                        report_context.as_ref(),
-                        trace_id,
-                        decision,
-                        "execution_runtime_unavailable",
-                        transport_error_message.as_str(),
-                        elapsed_ms_since(candidate_started_at),
-                    )
-                    .await?
-                    {
-                        return Ok(Some(response));
-                    }
-                    return Ok(None);
-                }
-            }
-        } else if state
-            .execution_runtime_override_base_url()
-            .unwrap_or_default()
-            .trim()
-            .is_empty()
+        match state.sync_execution_runtime.execute_candidate(SyncCandidateRequest {
+            state,
+            plan: &plan,
+            report_context: report_context.as_ref(),
+            trace_id,
+            plan_kind,
+            candidate_started_unix_ms: candidate_started_unix_secs,
+            request_id_for_log: plan_request_id_for_log.as_str(),
+            candidate_id: plan_candidate_id.as_deref(),
+            provider_name: provider_name.as_str(),
+            endpoint_id: endpoint_id.as_str(),
+            key_id: key_id.as_str(),
+            model_name: model_name.as_str(),
+            candidate_index: candidate_index.as_str(),
+            progress_snapshot: progress_snapshot.clone(),
+        })
+        .await
         {
-            match execute_direct_sync_runtime_candidate(
-                        state,
-                        &plan,
-                        report_context.as_ref(),
-                        trace_id,
-                        plan_kind,
-                        candidate_started_unix_secs,
-                        plan_request_id_for_log.as_str(),
-                        plan_candidate_id.as_deref(),
-                        provider_name.as_str(),
-                        endpoint_id.as_str(),
-                        key_id.as_str(),
-                        model_name.as_str(),
-                        candidate_index.as_str(),
-                        progress_snapshot.clone(),
-                    )
-                    .await
-                    {
                         Ok(result) => result,
                         Err(err) => {
                             let failure_error_type = err.error_type;
@@ -2207,29 +2042,6 @@ async fn execute_execution_runtime_sync_impl(
                             return Ok(None);
                         }
                     }
-        } else {
-            let remote_execution_runtime_base_url = state
-                .execution_runtime_override_base_url()
-                .unwrap_or_default();
-            let remote_outcome = execute_sync_via_remote_execution_runtime(
-                state,
-                remote_execution_runtime_base_url,
-                trace_id,
-                decision,
-                &plan,
-                plan_request_id.as_str(),
-                plan_candidate_id.as_deref(),
-                report_context.as_ref(),
-                candidate_started_unix_secs,
-                candidate_started_at,
-            )
-            .await?;
-            match remote_outcome {
-                RemoteSyncFallbackOutcome::Executed(result) => result,
-                RemoteSyncFallbackOutcome::ClientResponse(response) => return Ok(Some(response)),
-                RemoteSyncFallbackOutcome::Unavailable => return Ok(None),
-            }
-        }
     };
     let mut candidate_first_byte_elapsed_ms =
         calibrated_sync_candidate_first_byte_elapsed_ms(candidate_started_at, &result);
@@ -2933,111 +2745,6 @@ async fn maybe_build_implicit_sync_finalize_outcome(
     payload.client_headers = Some(outcome.client_headers.clone());
 
     Ok(Some(ImplicitSyncFinalizeOutcome { payload, outcome }))
-}
-
-#[allow(clippy::too_many_arguments)] // internal helper mirroring execute path context
-#[cfg(test)]
-async fn execute_sync_via_remote_execution_runtime(
-    state: &AppState,
-    remote_execution_runtime_base_url: &str,
-    trace_id: &str,
-    decision: &GatewayControlDecision,
-    plan: &ExecutionPlan,
-    plan_request_id: &str,
-    plan_candidate_id: Option<&str>,
-    report_context: Option<&serde_json::Value>,
-    candidate_started_unix_secs: u64,
-    candidate_started_at: Instant,
-) -> Result<RemoteSyncFallbackOutcome, GatewayError> {
-    let remote_request_started_at_unix_ms = current_request_candidate_unix_ms();
-    let remote_request_order_id = uuid::Uuid::now_v7().to_string();
-    let response = match post_sync_plan_to_remote_execution_runtime(
-        state,
-        remote_execution_runtime_base_url,
-        Some(trace_id),
-        plan,
-    )
-    .await
-    {
-        Ok(response) => response,
-        Err(err) => {
-            warn!(
-                event_name = "sync_execution_runtime_remote_unavailable",
-                log_type = "ops",
-                trace_id = %trace_id,
-                request_id = %short_request_id(plan_request_id),
-                candidate_id = ?plan_candidate_id,
-                error = ?err,
-                "gateway remote execution runtime sync unavailable"
-            );
-            let terminal_unix_secs = current_request_candidate_unix_ms();
-            record_local_request_candidate_status(
-                state,
-                plan,
-                report_context,
-                SchedulerRequestCandidateStatusUpdate {
-                    status: RequestCandidateStatus::Failed,
-                    status_code: None,
-                    error_type: Some("execution_runtime_unavailable".to_string()),
-                    error_message: Some(persisted_sync_abort_message(&err).to_string()),
-                    latency_ms: Some(elapsed_ms_since(candidate_started_at)),
-                    started_at: Some(request_candidate_instant(candidate_started_unix_secs)),
-                    finished_at: Some(request_candidate_instant(terminal_unix_secs)),
-                },
-            )
-            .await;
-            return Ok(RemoteSyncFallbackOutcome::Unavailable);
-        }
-    };
-
-    if response.status() != http::StatusCode::OK {
-        let terminal_unix_secs = current_request_candidate_unix_ms();
-        record_local_request_candidate_status(
-            state,
-            plan,
-            report_context,
-            SchedulerRequestCandidateStatusUpdate {
-                status: RequestCandidateStatus::Failed,
-                status_code: Some(response.status().as_u16()),
-                error_type: Some("execution_runtime_http_error".to_string()),
-                error_message: Some(format!(
-                    "execution runtime returned HTTP {}",
-                    response.status()
-                )),
-                latency_ms: Some(elapsed_ms_since(candidate_started_at)),
-                started_at: Some(request_candidate_instant(candidate_started_unix_secs)),
-                finished_at: Some(request_candidate_instant(terminal_unix_secs)),
-            },
-        )
-        .await;
-        return Ok(RemoteSyncFallbackOutcome::ClientResponse(
-            attach_control_metadata_headers(
-                build_client_response(response, trace_id, Some(decision))?,
-                Some(plan_request_id),
-                plan_candidate_id,
-            )?,
-        ));
-    }
-
-    let remote_response_observed_at_unix_ms = current_request_candidate_unix_ms();
-    let response_body = aether_http::read_response_bytes_with_limit(
-        response,
-        aether_gateway_upstream_transport::transport::execution_result_envelope_limit_bytes(
-            aether_http::max_internal_buffered_body_bytes(),
-        ),
-    )
-    .await
-    .map_err(|err| GatewayError::Internal(err.to_string()))?;
-    let mut result = serde_json::from_slice::<ExecutionResult>(&response_body)
-        .map_err(|err| GatewayError::Internal(err.to_string()))?;
-    result
-        .response_observation
-        .get_or_insert(ExecutionResponseObservation {
-            request_started_at_unix_ms: remote_request_started_at_unix_ms,
-            response_headers_observed_at_unix_ms: remote_response_observed_at_unix_ms,
-            request_order_id: remote_request_order_id,
-        });
-    Ok(RemoteSyncFallbackOutcome::Executed(result))
 }
 
 #[cfg(test)]
