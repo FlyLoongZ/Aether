@@ -28,17 +28,12 @@ impl GatewayFallbackMetricKind {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum GatewayFallbackReason {
-    #[cfg_attr(not(test), allow(dead_code))]
-    RemoteDecisionMiss,
-    SchedulerDecisionUnsupported,
     LocalExecutionPathRequired,
 }
 
 impl GatewayFallbackReason {
     pub(crate) fn as_label_value(self) -> &'static str {
         match self {
-            Self::RemoteDecisionMiss => "remote_decision_miss",
-            Self::SchedulerDecisionUnsupported => "scheduler_decision_unsupported",
             Self::LocalExecutionPathRequired => "local_execution_path_required",
         }
     }
@@ -133,4 +128,3 @@ impl GatewayFallbackMetrics {
             .collect()
     }
 }
-

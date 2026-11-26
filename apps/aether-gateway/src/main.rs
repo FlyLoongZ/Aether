@@ -1800,8 +1800,6 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         has_data_backends = state.has_data_backends(),
         has_usage_data_writer = state.has_usage_data_writer(),
         has_usage_worker_backend = state.has_usage_worker_backend(),
-        control_api_configured = true,
-        execution_runtime_configured = state.execution_runtime_configured(),
         "aether-gateway data layer configured"
     );
     prepare_database_startup_requirements(&state, args.effective_database_mode()).await?;

@@ -1,6 +1,6 @@
 use aether_ai_serving::{
-    run_ai_sync_execution_path, AiPlanFallbackReason, AiServingExecutionOutcome,
-    AiSyncExecutionPathPort, AiSyncExecutionStep, OriginalRequestPayload,
+    run_ai_sync_execution_path, AiServingExecutionOutcome, AiSyncExecutionPathPort,
+    AiSyncExecutionStep, OriginalRequestPayload,
 };
 use async_trait::async_trait;
 use axum::body::{Body, Bytes};
@@ -11,7 +11,7 @@ use crate::ai_serving::api::{
     resolve_execution_runtime_sync_plan_kind, supports_sync_execution_decision_kind,
 };
 use crate::control::GatewayControlDecision;
-use crate::{AppState, GatewayError, GatewayFallbackReason};
+use crate::{AppState, GatewayError};
 
 use super::{
     maybe_execute_sync_via_local_decision, maybe_execute_sync_via_local_gemini_files_decision,
@@ -186,7 +186,6 @@ impl AiSyncExecutionPathPort for GatewaySyncExecutionPathPort<'_> {
 
     async fn execute_sync_plan_fallback(
         &self,
-        reason: AiPlanFallbackReason,
     ) -> Result<AiServingExecutionOutcome<Self::Response, Self::Exhaustion>, Self::Error> {
         let outcome = maybe_execute_sync_via_plan_fallback(
             self.state,
@@ -196,7 +195,6 @@ impl AiSyncExecutionPathPort for GatewaySyncExecutionPathPort<'_> {
             self.body_json,
             self.body_base64.clone(),
             self.plan_kind,
-            gateway_fallback_reason(reason),
             &self.transfer_tracker,
         )
         .await?;
@@ -236,14 +234,5 @@ fn from_ai_serving_outcome(
             LocalExecutionRequestOutcome::Exhausted(Box::new(outcome))
         }
         AiServingExecutionOutcome::NoPath => LocalExecutionRequestOutcome::NoPath,
-    }
-}
-
-fn gateway_fallback_reason(reason: AiPlanFallbackReason) -> GatewayFallbackReason {
-    match reason {
-        AiPlanFallbackReason::RemoteDecisionMiss => GatewayFallbackReason::RemoteDecisionMiss,
-        AiPlanFallbackReason::SchedulerDecisionUnsupported => {
-            GatewayFallbackReason::SchedulerDecisionUnsupported
-        }
     }
 }

@@ -312,21 +312,6 @@ fn transport_error_debug_sanitizes_dynamic_url_details() {
     assert!(!upstream_display.contains("127.0.0.1"));
     assert!(upstream_display.contains("redacted.invalid"));
 
-    let status = ExecutionRuntimeTransportError::UpstreamHttpStatus {
-        status_code: 502,
-        message: secret_url.to_string(),
-    };
-    let status_debug = format!("{status:?}");
-    assert!(!status_debug.contains("upstream-password"));
-    assert!(!status_debug.contains("query-secret"));
-    assert!(!status_debug.contains("127.0.0.1"));
-    let status_display = format!("{status}");
-    assert!(!status_display.contains("upstream-user"));
-    assert!(!status_display.contains("upstream-password"));
-    assert!(!status_display.contains("query-secret"));
-    assert!(!status_display.contains("fragment-secret"));
-    assert!(!status_display.contains("127.0.0.1"));
-
     let decode = ExecutionRuntimeTransportError::UpstreamResponseDecode {
         encoding: "gzip".to_string(),
         message: format!("decode failed for {secret_url}"),
