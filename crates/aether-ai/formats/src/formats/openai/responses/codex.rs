@@ -1888,23 +1888,6 @@ pub fn apply_codex_openai_responses_chat_body_edits_with_source_model_and_capabi
     }
 }
 
-pub fn apply_codex_openai_responses_lite_header(
-    provider_request_headers: &mut BTreeMap<String, String>,
-    provider_type: &str,
-    provider_api_format: &str,
-    provider_model: &str,
-    source_model: &str,
-) {
-    apply_codex_openai_responses_lite_header_with_capabilities(
-        provider_request_headers,
-        provider_type,
-        provider_api_format,
-        provider_model,
-        source_model,
-        None,
-    );
-}
-
 pub fn apply_codex_openai_responses_lite_header_with_capabilities(
     provider_request_headers: &mut BTreeMap<String, String>,
     provider_type: &str,

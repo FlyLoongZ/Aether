@@ -63,13 +63,6 @@ impl<Response> AiAttemptExecutionOutcome<Response> {
             fallback_response: None,
         }
     }
-
-    pub fn from_optional_response(response: Option<Response>) -> Self {
-        match response {
-            Some(response) => Self::Responded(response),
-            None => Self::retry(AiAttemptRetryScope::Candidate),
-        }
-    }
 }
 
 #[async_trait]

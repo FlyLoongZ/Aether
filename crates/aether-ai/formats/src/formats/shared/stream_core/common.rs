@@ -545,26 +545,6 @@ pub fn build_openai_chat_finish_chunk(id: &str, model: &str, finish_reason: Opti
     })
 }
 
-pub fn build_openai_chat_usage_chunk(
-    id: &str,
-    model: &str,
-    prompt_tokens: u64,
-    completion_tokens: u64,
-    total_tokens: u64,
-    reasoning_tokens: u64,
-) -> Value {
-    build_openai_chat_usage_chunk_with_cache(
-        id,
-        model,
-        prompt_tokens,
-        completion_tokens,
-        total_tokens,
-        reasoning_tokens,
-        0,
-        0,
-    )
-}
-
 #[allow(clippy::too_many_arguments)]
 pub fn build_openai_chat_usage_chunk_with_cache(
     id: &str,

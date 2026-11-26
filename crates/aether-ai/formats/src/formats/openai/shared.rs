@@ -145,22 +145,6 @@ pub fn map_thinking_budget_to_openai_reasoning_effort(value: u64) -> &'static st
     }
 }
 
-pub fn extract_openai_reasoning_effort(request: &Map<String, Value>) -> Option<String> {
-    request
-        .get("reasoning_effort")
-        .and_then(Value::as_str)
-        .or_else(|| {
-            request
-                .get("reasoning")
-                .and_then(Value::as_object)
-                .and_then(|reasoning| reasoning.get("effort"))
-                .and_then(Value::as_str)
-        })
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .map(|value| value.to_ascii_lowercase())
-}
-
 #[cfg(test)]
 mod tests {
     use super::{
