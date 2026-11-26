@@ -1946,13 +1946,6 @@ pub fn admin_usage_is_success(item: &StoredRequestUsageAudit) -> bool {
         .is_none_or(|code| (200..300).contains(&code))
 }
 
-pub fn admin_usage_matches_optional_id(value: Option<&str>, expected: Option<&str>) -> bool {
-    let Some(expected) = expected.map(str::trim).filter(|value| !value.is_empty()) else {
-        return true;
-    };
-    value.is_some_and(|candidate| candidate == expected)
-}
-
 pub fn admin_usage_percentile_cont(values: &[f64], percentile: f64) -> Option<f64> {
     if values.is_empty() {
         return None;

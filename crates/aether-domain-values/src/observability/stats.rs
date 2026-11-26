@@ -563,9 +563,6 @@ impl AdminStatsTimeRange {
         Some(local.date_naive())
     }
 
-    pub fn local_date_string(&self, timestamp: DateTime<Utc>) -> Option<String> {
-        Some(self.local_date(timestamp)?.to_string())
-    }
 }
 
 pub fn round_to(value: f64, decimals: u32) -> f64 {
@@ -1309,19 +1306,6 @@ pub fn build_admin_stats_cost_savings_response_from_summary(
     .into_response()
 }
 
-pub fn build_time_series_payload(
-    time_range: &AdminStatsTimeRange,
-    granularity: AdminStatsGranularity,
-    items: &[StoredRequestUsageAudit],
-) -> Vec<serde_json::Value> {
-    match granularity {
-        AdminStatsGranularity::Hour => build_hourly_time_series_payload(time_range, items),
-        AdminStatsGranularity::Day => build_daily_time_series_payload(time_range, items),
-        AdminStatsGranularity::Week => build_weekly_time_series_payload(time_range, items),
-        AdminStatsGranularity::Month => build_monthly_time_series_payload(time_range, items),
-    }
-}
-
 pub fn build_daily_time_series_buckets(
     time_range: &AdminStatsTimeRange,
     items: &[StoredRequestUsageAudit],
@@ -1344,121 +1328,6 @@ pub fn build_daily_time_series_buckets(
     }
 
     buckets
-}
-
-fn build_daily_time_series_payload(
-    time_range: &AdminStatsTimeRange,
-    items: &[StoredRequestUsageAudit],
-) -> Vec<serde_json::Value> {
-    build_daily_time_series_buckets(time_range, items)
-        .into_iter()
-        .map(|(date, bucket)| bucket.to_json_with_avg(date.to_string()))
-        .collect()
-}
-
-fn build_weekly_time_series_payload(
-    time_range: &AdminStatsTimeRange,
-    items: &[StoredRequestUsageAudit],
-) -> Vec<serde_json::Value> {
-    let mut weekly: std::collections::BTreeMap<
-        (i32, u32),
-        (chrono::NaiveDate, AdminStatsTimeSeriesBucket),
-    > = std::collections::BTreeMap::new();
-
-    for (date, bucket) in build_daily_time_series_buckets(time_range, items) {
-        let iso = date.iso_week();
-        let entry = weekly
-            .entry((iso.year(), iso.week()))
-            .or_insert_with(|| (date, AdminStatsTimeSeriesBucket::default()));
-        entry.0 = entry.0.min(date);
-        entry.1.merge(&bucket);
-    }
-
-    weekly
-        .into_values()
-        .map(|(date, bucket)| bucket.to_json_with_avg(date.to_string()))
-        .collect()
-}
-
-fn build_monthly_time_series_payload(
-    time_range: &AdminStatsTimeRange,
-    items: &[StoredRequestUsageAudit],
-) -> Vec<serde_json::Value> {
-    let mut monthly: std::collections::BTreeMap<
-        (i32, u32),
-        (chrono::NaiveDate, AdminStatsTimeSeriesBucket),
-    > = std::collections::BTreeMap::new();
-
-    for (date, bucket) in build_daily_time_series_buckets(time_range, items) {
-        let Some(month_start) = chrono::NaiveDate::from_ymd_opt(date.year(), date.month(), 1)
-        else {
-            continue;
-        };
-        let entry = monthly
-            .entry((date.year(), date.month()))
-            .or_insert_with(|| (month_start, AdminStatsTimeSeriesBucket::default()));
-        entry.1.merge(&bucket);
-    }
-
-    monthly
-        .into_values()
-        .map(|(date, bucket)| bucket.to_json_with_avg(date.to_string()))
-        .collect()
-}
-
-fn build_hourly_time_series_payload(
-    time_range: &AdminStatsTimeRange,
-    items: &[StoredRequestUsageAudit],
-) -> Vec<serde_json::Value> {
-    let Some((mut current, end)) = time_range.to_utc_datetime_bounds() else {
-        return Vec::new();
-    };
-    let offset = chrono::Duration::minutes(i64::from(time_range.tz_offset_minutes));
-    let mut buckets: std::collections::BTreeMap<String, AdminStatsTimeSeriesBucket> =
-        std::collections::BTreeMap::new();
-
-    while current < end {
-        let label = (current + offset)
-            .format("%Y-%m-%dT%H:00:00+00:00")
-            .to_string();
-        buckets.insert(label, AdminStatsTimeSeriesBucket::default());
-        let Some(next) = current.checked_add_signed(chrono::Duration::hours(1)) else {
-            break;
-        };
-        current = next;
-    }
-
-    for item in items {
-        let timestamp = item.created_at;
-        let Some(local) = timestamp.checked_add_signed(offset) else {
-            continue;
-        };
-        let label = local.format("%Y-%m-%dT%H:00:00+00:00").to_string();
-        let Some(bucket) = buckets.get_mut(&label) else {
-            continue;
-        };
-        bucket.add_usage(item);
-    }
-
-    buckets
-        .into_iter()
-        .map(|(date, bucket)| bucket.to_json_without_avg(date))
-        .collect()
-}
-
-pub fn aggregate_usage_stats(items: &[StoredRequestUsageAudit]) -> AdminStatsAggregate {
-    let mut aggregate = AdminStatsAggregate::default();
-    for item in items {
-        aggregate.total_requests = aggregate.total_requests.saturating_add(1);
-        aggregate.total_tokens = aggregate.total_tokens.saturating_add(item.total_tokens);
-        aggregate.total_cost += item.total_cost_usd;
-        aggregate.actual_total_cost += item.actual_total_cost_usd;
-        aggregate.total_response_time_ms += item.response_time_ms.unwrap_or(0) as f64;
-        if item.status_code.is_some_and(|value| value >= 400) || item.error_message.is_some() {
-            aggregate.error_requests = aggregate.error_requests.saturating_add(1);
-        }
-    }
-    aggregate
 }
 
 pub fn percentile_cont(values: &mut [u64], percentile: f64) -> Option<u64> {
