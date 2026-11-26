@@ -7,8 +7,7 @@ use aether_data_contracts::repository::auth::{
     AuthApiKeyReadRepository, StoredAuthApiKeyExportRecord, StoredAuthApiKeySnapshot,
 };
 use aether_data_contracts::repository::provider_catalog::{
-    ProviderCatalogReadRepository, ProviderCatalogWriteRepository, StoredProviderCatalogKey,
-    StoredProviderCatalogProvider,
+    ProviderCatalogReadRepository, StoredProviderCatalogKey, StoredProviderCatalogProvider,
 };
 use aether_data_contracts::repository::usage::{
     BodyEncoding, CapturedBody, ProviderApiKeyWindowUsageRequest, UsageAuditAggregationGroupBy,
@@ -2938,124 +2937,6 @@ async fn upsert_moves_linked_api_key_stats_when_key_assignment_changes() {
     assert_eq!(key_b.total_requests, 1);
     assert_eq!(key_b.total_tokens, 140);
     assert_eq!(key_b.total_cost_usd, 0.6);
-}
-
-#[tokio::test]
-async fn rebuild_provider_key_usage_stats_resets_linked_catalog_to_current_usage() {
-    let provider_catalog = sample_provider_catalog_repository(&["provider-key-1"]);
-    let mut stale_key = provider_catalog
-        .list_keys_by_ids(&["provider-key-1".to_string()])
-        .await
-        .expect("key list should succeed")
-        .into_iter()
-        .next()
-        .expect("provider key should exist");
-    stale_key.request_count = Some(99);
-    stale_key.success_count = Some(88);
-    stale_key.error_count = Some(11);
-    stale_key.total_tokens = 9_999;
-    stale_key.total_cost_usd = 42.0;
-    stale_key.total_response_time_ms = Some(9_999);
-    stale_key.last_used_at = Some(ts(9_999));
-    provider_catalog
-        .update_key(&stale_key)
-        .await
-        .expect("stale key should update");
-
-    let repository = InMemoryUsageReadRepository::seed(vec![
-        sample_usage("req-1", 1_711_300_000),
-        sample_usage("req-2", 1_711_300_250),
-    ])
-    .with_provider_catalog_repository(Arc::clone(&provider_catalog));
-
-    let rebuilt = repository
-        .rebuild_provider_api_key_usage_stats()
-        .await
-        .expect("rebuild should succeed");
-    assert_eq!(rebuilt, 1);
-
-    let key = provider_catalog
-        .list_keys_by_ids(&["provider-key-1".to_string()])
-        .await
-        .expect("key list should succeed")
-        .into_iter()
-        .next()
-        .expect("provider key should exist");
-    assert_eq!(key.request_count, Some(2));
-    assert_eq!(key.success_count, Some(2));
-    assert_eq!(key.error_count, Some(0));
-    assert_eq!(key.total_tokens, 300);
-    assert_eq!(key.total_cost_usd, 0.24);
-    assert_eq!(key.total_response_time_ms, Some(840));
-    assert_eq!(key.last_used_at, Some(ts(1_711_300_250)));
-}
-
-#[tokio::test]
-async fn rebuild_api_key_usage_stats_resets_linked_auth_export_records_to_current_usage() {
-    let auth_api_keys = sample_auth_api_key_repository(&["api-key-1"]);
-    let mut stale_key = auth_api_keys
-        .list_export_api_keys_by_ids(&["api-key-1".to_string()])
-        .await
-        .expect("key list should succeed")
-        .into_iter()
-        .next()
-        .expect("api key should exist");
-    stale_key.total_requests = 99;
-    stale_key.total_tokens = 9_999;
-    stale_key.total_cost_usd = 42.0;
-    let auth_api_keys = Arc::new(
-        InMemoryAuthApiKeySnapshotRepository::seed(vec![(
-            Some("hash-api-key-1".to_string()),
-            StoredAuthApiKeySnapshot::new(
-                "user-1".to_string(),
-                "alice".to_string(),
-                Some("alice@example.com".to_string()),
-                "user".to_string(),
-                "local".to_string(),
-                true,
-                false,
-                None,
-                None,
-                None,
-                "api-key-1".to_string(),
-                Some("Key api-key-1".to_string()),
-                true,
-                false,
-                false,
-                Some(120),
-                Some(8),
-                None,
-                None,
-                None,
-                None,
-            )
-            .expect("snapshot should build"),
-        )])
-        .with_export_records(vec![stale_key]),
-    );
-
-    let repository = InMemoryUsageReadRepository::seed(vec![
-        sample_usage("req-1", 1_711_300_000),
-        sample_usage("req-2", 1_711_300_250),
-    ])
-    .with_auth_api_key_repository(Arc::clone(&auth_api_keys));
-
-    let rebuilt = repository
-        .rebuild_api_key_usage_stats()
-        .await
-        .expect("rebuild should succeed");
-    assert_eq!(rebuilt, 1);
-
-    let key = auth_api_keys
-        .list_export_api_keys_by_ids(&["api-key-1".to_string()])
-        .await
-        .expect("key list should succeed")
-        .into_iter()
-        .next()
-        .expect("api key should exist");
-    assert_eq!(key.total_requests, 2);
-    assert_eq!(key.total_tokens, 300);
-    assert_eq!(key.total_cost_usd, 0.24);
 }
 
 #[tokio::test]

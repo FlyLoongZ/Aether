@@ -112,15 +112,6 @@ impl PostgresTransactionRunner {
         }
     }
 
-    pub async fn run_read_only<T, F>(&self, f: F) -> Result<T, DataLayerError>
-    where
-        F: for<'tx> FnOnce(
-            &'tx mut PostgresTransaction,
-        ) -> BoxFuture<'tx, Result<T, DataLayerError>>,
-    {
-        self.run(PostgresTransactionOptions::read_only(), f).await
-    }
-
     pub async fn run_read_write<T, F>(&self, f: F) -> Result<T, DataLayerError>
     where
         F: for<'tx> FnOnce(

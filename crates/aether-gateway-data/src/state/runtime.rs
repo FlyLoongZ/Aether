@@ -1,6 +1,6 @@
 use super::{
-    read_decision_trace, read_provider_transport_snapshot, read_request_candidate_trace,
-    AdjustWalletBalanceInBatchInput, AdjustWalletBalanceInput, AdminBillingCollectorRecord,
+    read_decision_trace, read_request_candidate_trace, AdjustWalletBalanceInBatchInput,
+    AdjustWalletBalanceInput, AdminBillingCollectorRecord,
     AdminBillingCollectorWriteInput, AdminBillingMutationOutcome, AdminBillingPresetApplyResult,
     AdminBillingRuleRecord, AdminBillingRuleWriteInput, AdminPaymentOrderListQuery,
     AdminRedeemCodeBatchListQuery, AdminRedeemCodeListQuery,
@@ -15,7 +15,7 @@ use super::{
     CreateWalletRefundRequestInput, CreateWalletRefundRequestOutcome, CreditAdminPaymentOrderInput,
     DataLayerError, DatabaseMaintenanceSummary, DecisionTrace, DeleteAdminRedeemCodeBatchInput,
     DisableAdminRedeemCodeBatchInput, DisableAdminRedeemCodeInput, FailAdminWalletRefundInput,
-    FailWalletRechargeCheckoutInput, GatewayDataState, GatewayProviderTransportSnapshot,
+    FailWalletRechargeCheckoutInput, GatewayDataState,
     PaymentGatewayConfigCasWriteInput, PaymentGatewayConfigRecord, PaymentGatewaySecretCasUpdate,
     PrepareAdminUserWalletBalanceBatchInput, PrepareAdminUserWalletBalanceBatchOutcome,
     ProcessAdminWalletRefundInput, ProcessPaymentCallbackInput, ProcessPaymentCallbackOutcome,
@@ -2461,16 +2461,6 @@ impl GatewayDataState {
             now_unix_secs,
         )
         .await
-    }
-
-    #[allow(dead_code)]
-    pub async fn read_provider_transport_snapshot(
-        &self,
-        provider_id: &str,
-        endpoint_id: &str,
-        key_id: &str,
-    ) -> Result<Option<GatewayProviderTransportSnapshot>, DataLayerError> {
-        read_provider_transport_snapshot(self, provider_id, endpoint_id, key_id).await
     }
 
     pub async fn find_background_task_run(

@@ -13,7 +13,7 @@ use aether_data_contracts::repository::auth::{
     StoredAuthApiKeyExportRecord, StoredAuthApiKeySnapshot, UpdateStandaloneApiKeyBasicRecord,
     UpdateUserApiKeyBasicRecord,
 };
-use aether_data_contracts::repository::usage::{ApiKeyUsageContribution, ApiKeyUsageDelta};
+use aether_data_contracts::repository::usage::ApiKeyUsageDelta;
 use aether_data_contracts::repository::users::StoredUserAuthRecord;
 use aether_data_contracts::DataLayerError;
 
@@ -290,30 +290,6 @@ impl InMemoryAuthApiKeySnapshotRepository {
         record.total_requests = apply_i64_delta_to_u64(record.total_requests, delta.total_requests);
         record.total_tokens = apply_i64_delta_to_u64(record.total_tokens, delta.total_tokens);
         record.total_cost_usd = apply_f64_delta(record.total_cost_usd, delta.total_cost_usd);
-    }
-
-    pub(crate) fn rebuild_usage_stats(
-        &self,
-        contributions: &BTreeMap<String, ApiKeyUsageContribution>,
-    ) {
-        let mut index = self
-            .index
-            .write()
-            .expect("auth api key snapshot repository lock");
-        for record in index.export_by_api_key_id.values_mut() {
-            record.total_requests = 0;
-            record.total_tokens = 0;
-            record.total_cost_usd = 0.0;
-        }
-
-        for (api_key_id, contribution) in contributions {
-            let Some(record) = index.export_by_api_key_id.get_mut(api_key_id) else {
-                continue;
-            };
-            record.total_requests = clamp_i64_to_u64(contribution.total_requests);
-            record.total_tokens = clamp_i64_to_u64(contribution.total_tokens);
-            record.total_cost_usd = contribution.total_cost_usd.max(0.0);
-        }
     }
 
     fn remove_api_key(index: &mut MemoryAuthApiKeyIndex, api_key_id: &str) {

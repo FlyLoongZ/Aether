@@ -466,10 +466,6 @@ fn usage_sql_summarize_usage_totals_by_user_ids_supports_user_summary_aggregates
 fn usage_sql_raw_aggregates_use_canonical_billing_facts() {
     let source = include_str!("../mod.rs");
     assert!(source.contains("FROM usage_billing_facts AS \"usage\""));
-    assert!(super::super::REBUILD_API_KEY_USAGE_STATS_SQL
-        .contains("FROM usage_billing_facts AS \"usage\""));
-    assert!(super::super::REBUILD_PROVIDER_API_KEY_USAGE_STATS_SQL
-        .contains("FROM usage_billing_facts AS \"usage\""));
     assert!(super::super::SUMMARIZE_TOTAL_TOKENS_BY_API_KEY_IDS_SQL
         .contains("FROM usage_billing_facts AS \"usage\""));
     assert!(super::super::SUMMARIZE_USAGE_TOTALS_BY_USER_IDS_SQL

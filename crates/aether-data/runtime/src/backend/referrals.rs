@@ -781,58 +781,6 @@ WHERE ($1::TEXT IS NULL OR inviter_user_id = $1)
         Ok(ReferralAdminStats::default())
     }
 
-    pub async fn bind_referral_invite_code(
-        &self,
-        invitee_user_id: &str,
-        invite_code: Option<&str>,
-        source: Option<serde_json::Value>,
-    ) -> Result<Option<ReferralRelationshipRecord>, DataLayerError> {
-        let Some(code) = invite_code.and_then(normalize_referral_code) else {
-            return Ok(None);
-        };
-        let Some(inviter_user_id) = self.find_referral_inviter_by_code(&code).await? else {
-            return Err(DataLayerError::InvalidInput("邀请码无效".to_string()));
-        };
-        if inviter_user_id == invitee_user_id {
-            return Err(DataLayerError::InvalidInput(
-                "不能使用自己的邀请码注册".to_string(),
-            ));
-        }
-        let referral_id = uuid::Uuid::new_v4().to_string();
-        let source_json = source.map(|value| value.to_string());
-        let inserted = self
-            .insert_referral_relationship(
-                &referral_id,
-                &inviter_user_id,
-                invitee_user_id,
-                &code,
-                source_json.as_deref(),
-            )
-            .await?;
-        if !inserted {
-            return Ok(None);
-        }
-        self.find_referral_relationship(&referral_id).await
-    }
-
-    pub async fn apply_registration_referral_reward(
-        &self,
-        invitee_user_id: &str,
-        _amount_usd: f64,
-        _trigger_point: &str,
-    ) -> Result<Vec<ReferralRewardRecord>, DataLayerError> {
-        self.settle_registration_referral_rewards(invitee_user_id)
-            .await
-    }
-
-    pub async fn apply_paid_order_referral_rewards(
-        &self,
-        order_id: &str,
-        _config: ReferralRewardConfig,
-    ) -> Result<Vec<ReferralRewardRecord>, DataLayerError> {
-        self.settle_paid_order_referral_rewards(order_id).await
-    }
-
     /// Consume only obligations committed by the payment credit transaction.
     /// Legacy orders without a durable obligation are never rewarded on replay.
     pub async fn settle_paid_order_referral_rewards(
@@ -1210,66 +1158,6 @@ ON CONFLICT DO NOTHING
                 .transpose();
         }
         Ok(None)
-    }
-
-    async fn find_referral_inviter_by_code(
-        &self,
-        invite_code: &str,
-    ) -> Result<Option<String>, DataLayerError> {
-        let Some(backends) = self.backends.as_ref() else {
-            return Ok(None);
-        };
-        if let Some(backend) = backends.postgres() {
-            let row = sqlx::query(
-                "SELECT user_id FROM user_invite_codes WHERE invite_code = $1 AND active = TRUE",
-            )
-            .bind(invite_code)
-            .fetch_optional(&backend.pool_clone())
-            .await
-            .map_err(DataLayerError::postgres)?;
-            return row
-                .map(|row| {
-                    row.try_get::<String, _>("user_id")
-                        .map_err(DataLayerError::sql)
-                })
-                .transpose();
-        }
-        Ok(None)
-    }
-
-    async fn insert_referral_relationship(
-        &self,
-        referral_id: &str,
-        inviter_user_id: &str,
-        invitee_user_id: &str,
-        invite_code: &str,
-        source_json: Option<&str>,
-    ) -> Result<bool, DataLayerError> {
-        let Some(backends) = self.backends.as_ref() else {
-            return Ok(false);
-        };
-        if let Some(backend) = backends.postgres() {
-            let affected = sqlx::query(
-                r#"
-INSERT INTO user_referrals (
-  id, inviter_user_id, invitee_user_id, invite_code_snapshot, source_json, created_at, updated_at
-)
-VALUES ($1, $2, $3, $4, $5::jsonb, NOW(), NOW())
-ON CONFLICT (invitee_user_id) DO NOTHING
-"#,
-            )
-            .bind(referral_id)
-            .bind(inviter_user_id)
-            .bind(invitee_user_id)
-            .bind(invite_code)
-            .bind(source_json)
-            .execute(&backend.pool_clone())
-            .await
-            .map_err(DataLayerError::postgres)?
-            .rows_affected();
-            return Ok(affected > 0);
-        }
-        Ok(false)
     }
 
     async fn list_referral_relationships_raw(

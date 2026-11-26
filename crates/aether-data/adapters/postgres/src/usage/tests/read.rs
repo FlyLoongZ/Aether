@@ -105,59 +105,6 @@ fn settled_cost_aggregates_project_the_columns_the_decoder_reads() {
 }
 
 #[test]
-fn usage_sql_rebuilds_provider_key_window_usage_into_status_snapshot() {
-    assert!(
-        super::super::REBUILD_PROVIDER_API_KEY_CODEX_WINDOW_USAGE_STATS_SQL
-            .contains("UPDATE provider_api_keys AS keys")
-    );
-    assert!(
-        super::super::REBUILD_PROVIDER_API_KEY_CODEX_WINDOW_USAGE_STATS_SQL
-            .contains("usage_billing_facts")
-    );
-    assert!(
-        super::super::REBUILD_PROVIDER_API_KEY_CODEX_WINDOW_USAGE_STATS_SQL
-            .contains("provider_type', ''))) = 'codex'")
-    );
-    assert!(
-        super::super::REBUILD_PROVIDER_API_KEY_CODEX_WINDOW_USAGE_STATS_SQL
-            .contains("'{quota,windows}'")
-    );
-    assert!(
-        super::super::REBUILD_PROVIDER_API_KEY_CODEX_WINDOW_USAGE_STATS_SQL.contains("'{usage}'")
-    );
-    assert!(
-        super::super::REBUILD_PROVIDER_API_KEY_CODEX_WINDOW_USAGE_STATS_SQL
-            .contains("WHEN '5h' THEN 300")
-    );
-    assert!(
-        super::super::REBUILD_PROVIDER_API_KEY_CODEX_WINDOW_USAGE_STATS_SQL
-            .contains("WHEN 'weekly' THEN 10080")
-    );
-}
-
-#[test]
-fn usage_sql_rebuild_matches_online_api_key_usage_semantics() {
-    let sql = normalize_newlines(super::super::REBUILD_API_KEY_USAGE_STATS_SQL);
-    assert!(sql.contains("COUNT(*)::BIGINT"));
-    assert!(sql.contains("GREATEST(\n        COALESCE(total_tokens, 0),"));
-    assert!(!sql.contains("COALESCE(input_tokens, 0) + COALESCE(output_tokens, 0)"));
-    assert!(sql.contains("AND BTRIM(api_key_id) <> ''"));
-    assert!(sql.contains("AND status NOT IN ('pending', 'streaming')"));
-}
-
-#[test]
-fn usage_sql_rebuild_matches_online_provider_key_usage_semantics() {
-    let sql = normalize_newlines(super::super::REBUILD_PROVIDER_API_KEY_USAGE_STATS_SQL);
-    assert!(sql.contains("COUNT(*)::BIGINT"));
-    assert!(sql.contains("NULLIF(BTRIM(error_message), '') IS NULL"));
-    assert!(sql.contains("GREATEST(\n          COALESCE(total_tokens, 0),"));
-    assert!(!sql.contains("COALESCE(input_tokens, 0) + COALESCE(output_tokens, 0)"));
-    assert!(sql.contains("AND BTRIM(provider_api_key_id) <> ''"));
-    assert!(sql.contains("WHEN status NOT IN ('pending', 'streaming')"));
-    assert!(sql.contains("WHEN status IN ('pending', 'streaming') THEN 0"));
-}
-
-#[test]
 fn usage_sql_supports_recent_usage_audits_query() {
     assert!(super::super::LIST_RECENT_USAGE_AUDITS_PREFIX.contains("FROM \"usage\""));
 }

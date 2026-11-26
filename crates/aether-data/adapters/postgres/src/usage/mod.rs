@@ -1617,12 +1617,6 @@ const APPLY_API_KEY_USAGE_DELTA_SQL: &str =
 const APPLY_GLOBAL_MODEL_USAGE_DELTA_SQL: &str =
     include_str!("queries/apply_global_model_usage_delta_sql.sql");
 
-const RESET_API_KEY_USAGE_STATS_SQL: &str =
-    include_str!("queries/reset_api_key_usage_stats_sql.sql");
-
-const REBUILD_API_KEY_USAGE_STATS_SQL: &str =
-    include_str!("queries/rebuild_api_key_usage_stats_sql.sql");
-
 const APPLY_PROVIDER_API_KEY_USAGE_DELTA_SQL: &str =
     include_str!("queries/apply_provider_api_key_usage_delta_sql.sql");
 
@@ -1823,15 +1817,6 @@ UPDATE api_keys
 SET last_used_at = GREATEST(COALESCE(last_used_at, TO_TIMESTAMP(0)), $2)
 WHERE id = $1
 "#;
-
-const RESET_PROVIDER_API_KEY_USAGE_STATS_SQL: &str =
-    include_str!("queries/reset_provider_api_key_usage_stats_sql.sql");
-
-const REBUILD_PROVIDER_API_KEY_USAGE_STATS_SQL: &str =
-    include_str!("queries/rebuild_provider_api_key_usage_stats_sql.sql");
-
-const REBUILD_PROVIDER_API_KEY_CODEX_WINDOW_USAGE_STATS_SQL: &str =
-    include_str!("queries/rebuild_provider_api_key_codex_window_usage_stats_sql.sql");
 
 const LIST_USAGE_AUDITS_PREFIX: &str = include_str!("queries/list_usage_audits_prefix.sql");
 fn push_postgres_usage_where(builder: &mut QueryBuilder<Postgres>, has_where: &mut bool) {
@@ -10149,47 +10134,6 @@ RETURNING
         Ok(snapshot)
     }
 
-    pub async fn rebuild_api_key_usage_stats(&self) -> Result<u64, DataLayerError> {
-        self.tx_runner
-            .run(crate::PostgresTransactionOptions::maintenance(), |tx| {
-                Box::pin(async move {
-                    sqlx::query(RESET_API_KEY_USAGE_STATS_SQL)
-                        .execute(&mut **tx)
-                        .await
-                        .map_postgres_err()?;
-                    let rows_affected = sqlx::query(REBUILD_API_KEY_USAGE_STATS_SQL)
-                        .execute(&mut **tx)
-                        .await
-                        .map_postgres_err()?
-                        .rows_affected();
-                    Ok(rows_affected)
-                }) as BoxFuture<'_, Result<u64, DataLayerError>>
-            })
-            .await
-    }
-
-    pub async fn rebuild_provider_api_key_usage_stats(&self) -> Result<u64, DataLayerError> {
-        self.tx_runner
-            .run(crate::PostgresTransactionOptions::maintenance(), |tx| {
-                Box::pin(async move {
-                    sqlx::query(RESET_PROVIDER_API_KEY_USAGE_STATS_SQL)
-                        .execute(&mut **tx)
-                        .await
-                        .map_postgres_err()?;
-                    let rows_affected = sqlx::query(REBUILD_PROVIDER_API_KEY_USAGE_STATS_SQL)
-                        .execute(&mut **tx)
-                        .await
-                        .map_postgres_err()?
-                        .rows_affected();
-                    sqlx::query(REBUILD_PROVIDER_API_KEY_CODEX_WINDOW_USAGE_STATS_SQL)
-                        .execute(&mut **tx)
-                        .await
-                        .map_postgres_err()?;
-                    Ok(rows_affected)
-                }) as BoxFuture<'_, Result<u64, DataLayerError>>
-            })
-            .await
-    }
 }
 
 #[async_trait]
@@ -10527,14 +10471,6 @@ impl UsageWriteRepository for SqlxUsageReadRepository {
         usages: Vec<UpsertUsageRecord>,
     ) -> Result<(), DataLayerError> {
         Self::upsert_pending_many(self, usages).await
-    }
-
-    async fn rebuild_api_key_usage_stats(&self) -> Result<u64, DataLayerError> {
-        Self::rebuild_api_key_usage_stats(self).await
-    }
-
-    async fn rebuild_provider_api_key_usage_stats(&self) -> Result<u64, DataLayerError> {
-        Self::rebuild_provider_api_key_usage_stats(self).await
     }
 
     async fn cleanup_stale_pending_requests(

@@ -77,10 +77,6 @@ use aether_data_contracts::repository::wallet::{
     UpdateWalletRechargeCheckoutInput, WalletLookupKey, WalletMutationOutcome,
     WalletReadRepository, WalletWriteRepository,
 };
-use aether_provider_transport::{
-    read_provider_transport_snapshot, GatewayProviderTransportSnapshot,
-};
-
 use aether_data::{
     DataBackends, DataLayerError, DatabaseMaintenanceSummary, WalletDailyUsageAggregationInput,
     WalletDailyUsageAggregationResult,
@@ -201,6 +197,18 @@ pub struct GatewayDataState {
     settlement_writer: Option<Arc<dyn SettlementWriteRepository>>,
     system_config_values: Option<Arc<RwLock<BTreeMap<String, StoredSystemConfigEntry>>>>,
     billing_model_context_cache: Arc<BillingModelContextCacheState>,
+    /// Testkit fixtures have no Postgres referral read model. This flag states
+    /// that the referral-risk surface is present but empty (no rewards for any
+    /// fixture order), which is the accurate fixture semantics; production
+    /// builds never compile the flag and keep the real backend probe.
+    #[cfg(any(test, feature = "testkit"))]
+    referral_risk_empty_fixture: bool,
+    /// Concrete in-memory wallet repository behind the `Wallet*Repository`
+    /// trait objects above. Fixture builders that keep a shared handle can seed
+    /// refund/order rows in place after installing the data state.
+    #[cfg(any(test, feature = "testkit"))]
+    wallet_fixture_repository:
+        Option<Arc<aether_data_memory::wallet::InMemoryWalletRepository>>,
 }
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]

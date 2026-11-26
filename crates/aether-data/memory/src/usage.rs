@@ -50,8 +50,8 @@ use aether_data_contracts::repository::usage::{
     api_key_usage_contribution, provider_api_key_usage_contribution,
     sanitize_usage_capture_controls_for_persistence, sanitize_usage_for_persistence,
     usage_can_recover_terminal_failure, usage_lifecycle_update_allowed,
-    usage_request_metadata_client_family, ApiKeyUsageContribution, ApiKeyUsageDelta,
-    ProviderApiKeyUsageContribution, ProviderApiKeyUsageDelta, ProviderApiKeyWindowUsageRequest,
+    usage_request_metadata_client_family, ApiKeyUsageDelta, ProviderApiKeyUsageDelta,
+    ProviderApiKeyWindowUsageRequest,
     StoredProviderApiKeyUsageSummary, StoredProviderApiKeyWindowUsageSummary,
     StoredProviderUsageSummary, StoredProviderUsageWindow, StoredRequestUsageAudit,
     StoredUsageDailySummary, UpsertUsageRecord, UsageAuditListQuery, UsageDailyHeatmapQuery,
@@ -69,8 +69,6 @@ pub struct InMemoryUsageReadRepository {
     auth_api_keys: Option<Arc<InMemoryAuthApiKeySnapshotRepository>>,
     provider_catalog: Option<Arc<InMemoryProviderCatalogReadRepository>>,
     analytics_users: RwLock<Vec<aether_data_contracts::repository::users::StoredUserSummary>>,
-    analytics_candidates:
-        RwLock<Vec<aether_data_contracts::repository::candidates::StoredRequestCandidate>>,
     analytics_allocations: RwLock<
         BTreeMap<String, aether_data_contracts::repository::usage::UsageAnalyticsAllocation>,
     >,
@@ -100,7 +98,6 @@ impl InMemoryUsageReadRepository {
             auth_api_keys: None,
             provider_catalog: None,
             analytics_users: Default::default(),
-            analytics_candidates: Default::default(),
             analytics_allocations: Default::default(),
         }
     }
@@ -116,7 +113,6 @@ impl InMemoryUsageReadRepository {
             auth_api_keys: self.auth_api_keys,
             provider_catalog: self.provider_catalog,
             analytics_users: self.analytics_users,
-            analytics_candidates: self.analytics_candidates,
             analytics_allocations: self.analytics_allocations,
         }
     }
@@ -147,57 +143,6 @@ fn merge_usage_timing(existing: Option<u64>, incoming: Option<u64>) -> Option<u6
         Some(0) | None => existing.or(incoming),
         Some(value) => Some(value),
     }
-}
-
-fn accumulate_provider_api_key_usage_contribution(
-    aggregates: &mut BTreeMap<String, ProviderApiKeyUsageContribution>,
-    contribution: ProviderApiKeyUsageContribution,
-) {
-    let entry = aggregates
-        .entry(contribution.key_id.clone())
-        .or_insert_with(|| ProviderApiKeyUsageContribution {
-            key_id: contribution.key_id.clone(),
-            ..ProviderApiKeyUsageContribution::default()
-        });
-    entry.request_count = entry
-        .request_count
-        .saturating_add(contribution.request_count);
-    entry.success_count = entry
-        .success_count
-        .saturating_add(contribution.success_count);
-    entry.error_count = entry.error_count.saturating_add(contribution.error_count);
-    entry.total_tokens = entry.total_tokens.saturating_add(contribution.total_tokens);
-    entry.total_cost_usd += contribution.total_cost_usd;
-    entry.total_response_time_ms = entry
-        .total_response_time_ms
-        .saturating_add(contribution.total_response_time_ms);
-    entry.last_used_at = match (entry.last_used_at, contribution.last_used_at) {
-        (Some(existing), Some(candidate)) => Some(existing.max(candidate)),
-        (None, Some(candidate)) => Some(candidate),
-        (existing, None) => existing,
-    };
-}
-
-fn accumulate_api_key_usage_contribution(
-    aggregates: &mut BTreeMap<String, ApiKeyUsageContribution>,
-    contribution: ApiKeyUsageContribution,
-) {
-    let entry = aggregates
-        .entry(contribution.api_key_id.clone())
-        .or_insert_with(|| ApiKeyUsageContribution {
-            api_key_id: contribution.api_key_id.clone(),
-            ..ApiKeyUsageContribution::default()
-        });
-    entry.total_requests = entry
-        .total_requests
-        .saturating_add(contribution.total_requests);
-    entry.total_tokens = entry.total_tokens.saturating_add(contribution.total_tokens);
-    entry.total_cost_usd += contribution.total_cost_usd;
-    entry.last_used_at = match (entry.last_used_at, contribution.last_used_at) {
-        (Some(existing), Some(candidate)) => Some(existing.max(candidate)),
-        (None, Some(candidate)) => Some(candidate),
-        (existing, None) => existing,
-    };
 }
 
 fn usage_audit_client_family(item: &StoredRequestUsageAudit) -> Option<&str> {
@@ -3408,39 +3353,6 @@ impl UsageWriteRepository for InMemoryUsageReadRepository {
         Ok(stored)
     }
 
-    async fn rebuild_api_key_usage_stats(&self) -> Result<u64, DataLayerError> {
-        let Some(auth_api_keys) = self.auth_api_keys.as_ref() else {
-            return Ok(0);
-        };
-
-        let by_request_id = self.by_request_id.read().expect("usage repository lock");
-        let mut aggregates = BTreeMap::new();
-        for usage in by_request_id.values() {
-            let Some(contribution) = api_key_usage_contribution(usage) else {
-                continue;
-            };
-            accumulate_api_key_usage_contribution(&mut aggregates, contribution);
-        }
-        auth_api_keys.rebuild_usage_stats(&aggregates);
-        Ok(aggregates.len() as u64)
-    }
-
-    async fn rebuild_provider_api_key_usage_stats(&self) -> Result<u64, DataLayerError> {
-        let Some(provider_catalog) = self.provider_catalog.as_ref() else {
-            return Ok(0);
-        };
-
-        let by_request_id = self.by_request_id.read().expect("usage repository lock");
-        let mut aggregates = BTreeMap::new();
-        for usage in by_request_id.values() {
-            let Some(contribution) = provider_api_key_usage_contribution(usage) else {
-                continue;
-            };
-            accumulate_provider_api_key_usage_contribution(&mut aggregates, contribution);
-        }
-        provider_catalog.rebuild_usage_stats(&aggregates);
-        Ok(aggregates.len() as u64)
-    }
 }
 
 #[cfg(test)]

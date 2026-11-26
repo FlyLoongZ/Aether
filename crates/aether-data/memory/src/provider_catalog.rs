@@ -18,9 +18,7 @@ use aether_data_contracts::repository::provider_catalog::{
     StoredProviderCatalogKeyMaintenanceSummary, StoredProviderCatalogKeyPage,
     StoredProviderCatalogKeyStats, StoredProviderCatalogProvider,
 };
-use aether_data_contracts::repository::usage::{
-    ProviderApiKeyUsageContribution, ProviderApiKeyUsageDelta,
-};
+use aether_data_contracts::repository::usage::ProviderApiKeyUsageDelta;
 use aether_data_contracts::DataLayerError;
 
 #[derive(Debug, Default)]
@@ -123,38 +121,6 @@ impl InMemoryProviderCatalogReadRepository {
         apply_codex_window_usage_stats_delta(&mut key.status_snapshot, delta);
     }
 
-    pub(crate) fn rebuild_usage_stats(
-        &self,
-        contributions: &BTreeMap<String, ProviderApiKeyUsageContribution>,
-    ) {
-        let mut index = self
-            .index
-            .write()
-            .expect("provider catalog repository lock");
-        for key in index.keys.values_mut() {
-            key.request_count = Some(0);
-            key.success_count = Some(0);
-            key.error_count = Some(0);
-            key.total_tokens = 0;
-            key.total_cost_usd = 0.0;
-            key.total_response_time_ms = Some(0);
-            key.last_used_at = None;
-        }
-
-        for (key_id, contribution) in contributions {
-            let Some(key) = index.keys.get_mut(key_id) else {
-                continue;
-            };
-            key.request_count = Some(clamp_i64_to_u32(contribution.request_count));
-            key.success_count = Some(clamp_i64_to_u32(contribution.success_count));
-            key.error_count = Some(clamp_i64_to_u32(contribution.error_count));
-            key.total_tokens = clamp_i64_to_u64(contribution.total_tokens);
-            key.total_cost_usd = contribution.total_cost_usd.max(0.0);
-            key.total_response_time_ms =
-                Some(clamp_i64_to_u64(contribution.total_response_time_ms));
-            key.last_used_at = contribution.last_used_at;
-        }
-    }
 }
 
 fn apply_i64_delta_to_u32(current: u32, delta: i64) -> u32 {
@@ -171,10 +137,6 @@ fn apply_i64_delta_to_u64(current: u64, delta: i64) -> u64 {
 
 fn clamp_i64_to_u32(value: i64) -> u32 {
     value.clamp(0, i64::from(u32::MAX)) as u32
-}
-
-fn clamp_i64_to_u64(value: i64) -> u64 {
-    value.max(0) as u64
 }
 
 fn apply_f64_delta(current: f64, delta: f64) -> f64 {

@@ -1,6 +1,5 @@
 use super::InMemoryUsageReadRepository;
 use aether_contracts::{rfc3339_utc, rfc3339_utc_opt};
-use aether_data_contracts::repository::candidates::StoredRequestCandidate;
 use aether_data_contracts::repository::usage::*;
 use aether_data_contracts::repository::users::StoredUserSummary;
 use aether_data_contracts::DataLayerError;
@@ -395,17 +394,6 @@ impl InMemoryUsageReadRepository {
         *self.analytics_users.write().expect("analytics roster lock") = users.into_iter().collect();
         self
     }
-    pub fn with_analytics_candidates(
-        self,
-        candidates: impl IntoIterator<Item = StoredRequestCandidate>,
-    ) -> Self {
-        *self
-            .analytics_candidates
-            .write()
-            .expect("analytics candidates lock") = candidates.into_iter().collect();
-        self
-    }
-
     pub(super) fn analytics_query(
         &self,
         query: &UsageAnalyticsQuery,
