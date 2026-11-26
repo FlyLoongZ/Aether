@@ -681,11 +681,15 @@ async fn data_state_reads_decrypted_provider_transport_snapshot() {
         DEV_ENCRYPTION_KEY.to_string(),
     );
 
-    let snapshot = state
-        .read_provider_transport_snapshot("provider-1", "endpoint-1", "provider-key-1")
-        .await
-        .expect("snapshot read should succeed")
-        .expect("snapshot should exist");
+    let snapshot = aether_provider_transport::read_provider_transport_snapshot(
+        &state,
+        "provider-1",
+        "endpoint-1",
+        "provider-key-1",
+    )
+    .await
+    .expect("snapshot read should succeed")
+    .expect("snapshot should exist");
 
     assert_eq!(snapshot.provider.name, "OpenAI");
     assert_eq!(snapshot.endpoint.base_url, "https://api.openai.com");

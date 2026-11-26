@@ -1,6 +1,6 @@
 use aether_ai_serving::{
-    run_ai_stream_execution_path, AiPlanFallbackReason, AiServingExecutionOutcome,
-    AiStreamExecutionPathPort, AiStreamExecutionStep, OriginalRequestPayload,
+    run_ai_stream_execution_path, AiServingExecutionOutcome, AiStreamExecutionPathPort,
+    AiStreamExecutionStep, OriginalRequestPayload,
 };
 use async_trait::async_trait;
 use axum::body::{Body, Bytes};
@@ -14,7 +14,7 @@ use crate::ai_serving::api::{
     OPENAI_RESPONSES_COMPACT_STREAM_PLAN_KIND, OPENAI_RESPONSES_STREAM_PLAN_KIND,
 };
 use crate::control::GatewayControlDecision;
-use crate::{AppState, GatewayError, GatewayFallbackReason};
+use crate::{AppState, GatewayError};
 use aether_runtime_state::stage_metrics::observe_gateway_stage_ms;
 
 use super::{
@@ -172,7 +172,6 @@ async fn execute_openai_chat_stream_fast_path(
         body_json,
         body_base64,
         plan_kind,
-        GatewayFallbackReason::RemoteDecisionMiss,
         transfer_tracker,
     )
     .await?;
@@ -301,7 +300,6 @@ impl AiStreamExecutionPathPort for GatewayStreamExecutionPathPort<'_> {
 
     async fn execute_stream_plan_fallback(
         &self,
-        reason: AiPlanFallbackReason,
     ) -> Result<AiServingExecutionOutcome<Self::Response, Self::Exhaustion>, Self::Error> {
         let outcome = maybe_execute_stream_via_plan_fallback(
             self.state,
@@ -311,7 +309,6 @@ impl AiStreamExecutionPathPort for GatewayStreamExecutionPathPort<'_> {
             self.body_json,
             self.body_base64.clone(),
             self.plan_kind,
-            gateway_fallback_reason(reason),
             &self.transfer_tracker,
         )
         .await?;
@@ -389,14 +386,5 @@ fn from_ai_serving_outcome(
             LocalExecutionRequestOutcome::Exhausted(Box::new(outcome))
         }
         AiServingExecutionOutcome::NoPath => LocalExecutionRequestOutcome::NoPath,
-    }
-}
-
-fn gateway_fallback_reason(reason: AiPlanFallbackReason) -> GatewayFallbackReason {
-    match reason {
-        AiPlanFallbackReason::RemoteDecisionMiss => GatewayFallbackReason::RemoteDecisionMiss,
-        AiPlanFallbackReason::SchedulerDecisionUnsupported => {
-            GatewayFallbackReason::SchedulerDecisionUnsupported
-        }
     }
 }

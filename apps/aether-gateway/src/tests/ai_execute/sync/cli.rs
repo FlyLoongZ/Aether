@@ -2856,15 +2856,15 @@ async fn gateway_executes_codex_cli_sync_via_local_decision_gate_after_oauth_ref
             provider_catalog_repository.clone(),
             DEV_ENCRYPTION_KEY,
         );
-    let persisted_transport = persisted_transport_state
-        .read_provider_transport_snapshot(
-            "provider-codex-cli-local-1",
-            "endpoint-codex-cli-local-1",
-            "key-codex-cli-local-1",
-        )
-        .await
-        .expect("provider transport should read")
-        .expect("provider transport should exist");
+    let persisted_transport = aether_provider_transport::read_provider_transport_snapshot(
+        &persisted_transport_state,
+        "provider-codex-cli-local-1",
+        "endpoint-codex-cli-local-1",
+        "key-codex-cli-local-1",
+    )
+    .await
+    .expect("provider transport should read")
+    .expect("provider transport should exist");
     assert_eq!(
         persisted_transport.key.decrypted_api_key,
         "refreshed-codex-access-token"

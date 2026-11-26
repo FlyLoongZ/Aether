@@ -7,7 +7,7 @@ use crate::executor::{
     execute_sync_plan_and_reports_with_transfer_tracker, LocalExecutionRequestOutcome,
     ProviderTransferTracker,
 };
-use crate::{AiExecutionPlanPayload, AppState, GatewayError, GatewayFallbackReason};
+use crate::{AiExecutionPlanPayload, AppState, GatewayError};
 
 pub(crate) async fn maybe_execute_sync_via_plan_fallback(
     state: &AppState,
@@ -17,7 +17,6 @@ pub(crate) async fn maybe_execute_sync_via_plan_fallback(
     body_json: &serde_json::Value,
     body_base64: Option<String>,
     _plan_kind: &str,
-    _fallback_reason: GatewayFallbackReason,
     transfer_tracker: &ProviderTransferTracker,
 ) -> Result<LocalExecutionRequestOutcome, GatewayError> {
     let body_is_empty =
@@ -73,7 +72,6 @@ pub(crate) async fn maybe_execute_stream_via_plan_fallback(
     body_json: &serde_json::Value,
     body_base64: Option<String>,
     _plan_kind: &str,
-    _fallback_reason: GatewayFallbackReason,
     transfer_tracker: &ProviderTransferTracker,
 ) -> Result<LocalExecutionRequestOutcome, GatewayError> {
     let Some(payload) = maybe_build_stream_plan_payload(

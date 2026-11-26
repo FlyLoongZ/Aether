@@ -451,10 +451,6 @@ impl AppState {
         })
     }
 
-    pub const fn execution_runtime_configured(&self) -> bool {
-        true
-    }
-
     #[cfg(test)]
     pub(crate) fn execution_runtime_override_base_url(&self) -> Option<&str> {
         self.execution_runtime_override_base_url.as_deref()
