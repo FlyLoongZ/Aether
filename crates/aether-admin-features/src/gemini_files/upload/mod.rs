@@ -66,7 +66,6 @@ pub(super) async fn maybe_build_local_admin_gemini_files_upload_response<
             }
             let response = stage::admin_gemini_files_upload_across_keys(
                 state,
-                "",
                 request_context.trace_id(),
                 &upload,
                 &key_ids,

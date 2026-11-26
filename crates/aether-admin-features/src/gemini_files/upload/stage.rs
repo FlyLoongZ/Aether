@@ -43,7 +43,6 @@ struct AdminGeminiFilesUploadExecutionSuccess {
 
 pub(super) async fn admin_gemini_files_upload_across_keys<H: FeaturesHost + ?Sized>(
     state: &AdminAppState<'_, H>,
-    execution_runtime_base_url: &str,
     trace_id: &str,
     upload: &AdminGeminiFilesUploadRequest,
     requested_key_ids: &[String],
@@ -96,7 +95,6 @@ pub(super) async fn admin_gemini_files_upload_across_keys<H: FeaturesHost + ?Siz
         let key_name = Some(key.name.clone());
         let outcome = admin_gemini_files_upload_single_key(
             state,
-            execution_runtime_base_url,
             trace_id,
             upload,
             key,
@@ -144,7 +142,6 @@ pub(super) async fn admin_gemini_files_upload_across_keys<H: FeaturesHost + ?Siz
 /// envelope, so the route cannot branch on an error type.
 async fn admin_gemini_files_upload_single_key<H: FeaturesHost + ?Sized>(
     state: &AdminAppState<'_, H>,
-    _execution_runtime_base_url: &str,
     trace_id: &str,
     upload: &AdminGeminiFilesUploadRequest,
     key: &StoredProviderCatalogKey,
