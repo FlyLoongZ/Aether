@@ -117,22 +117,6 @@ impl RuntimeStateConfig {
             .or_else(|| env_value("AETHER_GATEWAY_DATA_REDIS_KEY_PREFIX"))
     }
 
-    pub fn from_env_with_backend(backend: RuntimeStateBackendMode) -> Self {
-        let redis = if matches!(backend, RuntimeStateBackendMode::Redis) {
-            Self::redis_url_from_env().map(|url| RedisClientConfig {
-                url,
-                key_prefix: Self::redis_key_prefix_from_env(),
-            })
-        } else {
-            None
-        };
-        Self {
-            backend,
-            redis,
-            ..Self::default()
-        }
-    }
-
     pub fn validate(&self) -> Result<(), DataLayerError> {
         if matches!(self.backend, RuntimeStateBackendMode::Redis) && self.redis.is_none() {
             return Err(DataLayerError::InvalidConfiguration(

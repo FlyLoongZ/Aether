@@ -80,7 +80,6 @@ fn run_scenario(scenario: &str) {
         other => panic!("unknown destination: {other}"),
     };
     let mut config = ServiceRuntimeConfig::new(SERVICE_NAME, "info")
-        .with_node_role("integration")
         .with_instance_id("logging-child")
         .with_log_destination(destination)
         .with_log_format(match *format {
@@ -196,7 +195,6 @@ fn verify_output(output: &str, entrypoint: &str, format: &str, enabled: bool, sc
             let record: serde_json::Value = serde_json::from_str(line)
                 .unwrap_or_else(|error| panic!("incomplete JSON in {scenario}: {error}: {line}"));
             assert_eq!(record["service"], SERVICE_NAME);
-            assert_eq!(record["node_role"], "integration");
             assert_eq!(record["instance_id"], "logging-child");
             let phase = record["fields"]["phase"].as_str().expect("event phase");
             phases.push(phase.to_string());

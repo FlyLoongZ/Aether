@@ -349,39 +349,6 @@ fn split_base_url_query(base_url: &str) -> (&str, Option<&str>) {
         .unwrap_or((trimmed, None))
 }
 
-pub(crate) fn google_openai_compat_base_includes_api_root(base_url: &str) -> bool {
-    let Ok(parsed) = Url::parse(base_url.trim()) else {
-        return false;
-    };
-    let Some(host) = parsed.host_str().map(|value| value.to_ascii_lowercase()) else {
-        return false;
-    };
-    let path = parsed.path().trim_end_matches('/');
-
-    if host == "generativelanguage.googleapis.com" {
-        return path == "/v1beta/openai" || path == "/v1/openai";
-    }
-
-    if looks_like_vertex_ai_host(&host) {
-        return path.ends_with("/endpoints/openapi");
-    }
-
-    false
-}
-
-pub fn openai_compatible_base_includes_api_root(base_url: &str) -> bool {
-    let trimmed = base_url.trim().trim_end_matches('/');
-    trimmed.ends_with("/v1")
-        || google_openai_compat_base_includes_api_root(trimmed)
-        || bigmodel_coding_base_includes_api_root(trimmed)
-        || openai_compatible_base_includes_unversioned_api_root(trimmed)
-}
-
-pub fn v1_compatible_base_includes_api_root(base_url: &str) -> bool {
-    let trimmed = base_url.trim().trim_end_matches('/');
-    trimmed.ends_with("/v1") || openai_compatible_base_includes_unversioned_api_root(trimmed)
-}
-
 pub fn openai_compatible_base_includes_unversioned_api_root(base_url: &str) -> bool {
     let trimmed = base_url.trim().trim_end_matches('/');
     let path = Url::parse(trimmed)
@@ -398,16 +365,6 @@ pub fn openai_compatible_base_includes_unversioned_api_root(base_url: &str) -> b
     !path.is_empty()
 }
 
-fn bigmodel_coding_base_includes_api_root(base_url: &str) -> bool {
-    let Ok(parsed) = Url::parse(base_url.trim()) else {
-        return false;
-    };
-    let Some(host) = parsed.host_str().map(|value| value.to_ascii_lowercase()) else {
-        return false;
-    };
-    host == "open.bigmodel.cn" && parsed.path().trim_end_matches('/') == "/api/coding/paas/v4"
-}
-
 fn bigmodel_coding_models_base_is_supported(base_url: &str) -> bool {
     let Ok(parsed) = Url::parse(base_url.trim()) else {
         return false;
@@ -422,31 +379,6 @@ fn bigmodel_coding_models_base_is_supported(base_url: &str) -> bool {
         parsed.path().trim_end_matches('/'),
         "/api/coding/paas/v4" | "/api/coding/paas/v4/models"
     )
-}
-
-fn looks_like_vertex_ai_host(host: &str) -> bool {
-    const VERTEX_AI_HOST: &str = "aiplatform.googleapis.com";
-    let host = host.trim().to_ascii_lowercase();
-    host == VERTEX_AI_HOST
-        || host
-            .strip_suffix(&format!("-{VERTEX_AI_HOST}"))
-            .is_some_and(is_vertex_region_label)
-}
-
-fn is_vertex_region_label(value: &str) -> bool {
-    !value.is_empty()
-        && value.len() <= 63
-        && value
-            .as_bytes()
-            .first()
-            .is_some_and(u8::is_ascii_alphanumeric)
-        && value
-            .as_bytes()
-            .last()
-            .is_some_and(u8::is_ascii_alphanumeric)
-        && value
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
 }
 
 fn split_path_query(path: &str) -> (&str, Option<&str>) {

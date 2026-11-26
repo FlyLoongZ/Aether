@@ -31,11 +31,6 @@ impl ServiceRuntimeConfig {
         self
     }
 
-    pub fn with_node_role(mut self, node_role: impl Into<String>) -> Self {
-        self.observability.node_role = Some(node_role.into());
-        self
-    }
-
     pub fn with_instance_id(mut self, instance_id: impl Into<String>) -> Self {
         self.observability.instance_id = Some(instance_id.into());
         self

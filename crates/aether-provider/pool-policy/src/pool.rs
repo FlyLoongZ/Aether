@@ -704,23 +704,6 @@ pub fn admin_pool_sanitize_quick_selectors(selectors: Vec<String>) -> Vec<String
     selectors
 }
 
-pub fn build_admin_pool_selection_payload(keys: &[StoredProviderCatalogKey]) -> Value {
-    let items = keys
-        .iter()
-        .map(|key| {
-            json!({
-                "key_id": key.id,
-                "key_name": key.name,
-                "auth_type": key.auth_type,
-            })
-        })
-        .collect::<Vec<_>>();
-    json!({
-        "total": items.len(),
-        "items": items,
-    })
-}
-
 #[cfg(test)]
 #[allow(clippy::items_after_test_module)]
 mod tests {

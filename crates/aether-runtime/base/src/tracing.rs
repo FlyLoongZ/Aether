@@ -39,7 +39,6 @@ pub enum LogFormat {
 #[derive(Debug, Clone)]
 struct RuntimeLogIdentity {
     service: &'static str,
-    node_role: Option<String>,
     instance_id: Option<String>,
 }
 
@@ -47,7 +46,6 @@ impl RuntimeLogIdentity {
     fn from_config(config: &ServiceRuntimeConfig) -> Self {
         Self {
             service: config.service_name,
-            node_role: config.observability.node_role.clone(),
             instance_id: config.observability.instance_id.clone(),
         }
     }
@@ -251,14 +249,6 @@ where
         payload.insert(
             "service".to_string(),
             Value::String(self.identity.service.to_string()),
-        );
-        payload.insert(
-            "node_role".to_string(),
-            self.identity
-                .node_role
-                .as_ref()
-                .map(|value| Value::String(value.clone()))
-                .unwrap_or(Value::Null),
         );
         payload.insert(
             "instance_id".to_string(),
@@ -1390,7 +1380,6 @@ mod tests {
                 .event_format(PrettyRuntimeEventFormatter::new(
                     RuntimeLogIdentity {
                         service: "test-service",
-                        node_role: Some("frontdoor".to_string()),
                         instance_id: Some("gateway-a".to_string()),
                     },
                     false,
@@ -1436,7 +1425,6 @@ mod tests {
                 .event_format(PrettyRuntimeEventFormatter::new(
                     RuntimeLogIdentity {
                         service: "test-service",
-                        node_role: Some("frontdoor".to_string()),
                         instance_id: Some("gateway-a".to_string()),
                     },
                     true,
@@ -1469,7 +1457,6 @@ mod tests {
                 .event_format(PrettyRuntimeEventFormatter::new(
                     RuntimeLogIdentity {
                         service: "test-service",
-                        node_role: Some("frontdoor".to_string()),
                         instance_id: Some("gateway-a".to_string()),
                     },
                     false,
@@ -1500,7 +1487,6 @@ mod tests {
                 .event_format(PrettyRuntimeEventFormatter::new(
                     RuntimeLogIdentity {
                         service: "test-service",
-                        node_role: Some("frontdoor".to_string()),
                         instance_id: Some("gateway-a".to_string()),
                     },
                     false,
@@ -1551,7 +1537,6 @@ mod tests {
                 .with_writer(writer.clone())
                 .event_format(JsonRuntimeEventFormatter::new(RuntimeLogIdentity {
                     service: "test-service",
-                    node_role: Some("proxy".to_string()),
                     instance_id: Some("proxy-01".to_string()),
                 })),
         );
@@ -1569,7 +1554,6 @@ mod tests {
         let payload: serde_json::Value =
             serde_json::from_str(output.trim()).expect("json log line should parse");
         assert_eq!(payload["service"], "test-service");
-        assert_eq!(payload["node_role"], "proxy");
         assert_eq!(payload["instance_id"], "proxy-01");
         assert_eq!(payload["span_depth"], 0);
         assert_eq!(payload["fields"]["event_name"], "test_event");
@@ -1586,7 +1570,6 @@ mod tests {
                 .with_writer(writer.clone())
                 .event_format(JsonRuntimeEventFormatter::new(RuntimeLogIdentity {
                     service: "test-service",
-                    node_role: Some("proxy".to_string()),
                     instance_id: Some("proxy-01".to_string()),
                 })),
         );

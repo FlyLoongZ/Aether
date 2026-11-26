@@ -775,7 +775,6 @@ mod tests {
             let (writer, worker) = NonBlockingLogWriter::new("stdout", buffer.clone()).unwrap();
             let identity = RuntimeLogIdentity {
                 service: "concurrent-log-test",
-                node_role: Some("gateway".to_owned()),
                 instance_id: Some("test-1".to_owned()),
             };
             let dispatch = if json {
@@ -829,7 +828,6 @@ mod tests {
                 let event_id = if json {
                     let payload: serde_json::Value = serde_json::from_str(text).unwrap();
                     assert_eq!(payload["service"], "concurrent-log-test");
-                    assert_eq!(payload["node_role"], "gateway");
                     assert_eq!(payload["instance_id"], "test-1");
                     assert_eq!(payload["fields"]["enabled"], true);
                     assert_eq!(payload["fields"]["ratio"], 1.5);

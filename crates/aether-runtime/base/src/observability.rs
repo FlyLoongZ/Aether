@@ -50,7 +50,6 @@ pub struct ServiceObservabilityConfig {
     pub metrics_namespace: &'static str,
     pub log_destination: LogDestination,
     pub file_logging: Option<FileLoggingConfig>,
-    pub node_role: Option<String>,
     pub instance_id: Option<String>,
 }
 
@@ -61,7 +60,6 @@ impl ServiceObservabilityConfig {
             metrics_namespace,
             log_destination: LogDestination::Stdout,
             file_logging: None,
-            node_role: None,
             instance_id: None,
         }
     }
@@ -73,11 +71,6 @@ impl ServiceObservabilityConfig {
 
     pub fn with_file_logging(mut self, file_logging: FileLoggingConfig) -> Self {
         self.file_logging = Some(file_logging);
-        self
-    }
-
-    pub fn with_node_role(mut self, node_role: impl Into<String>) -> Self {
-        self.node_role = Some(node_role.into());
         self
     }
 

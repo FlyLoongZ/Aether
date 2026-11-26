@@ -47,10 +47,6 @@ pub fn set_xai_client_version(version: &str) -> Result<String, &'static str> {
     Ok(active_client_version().publish(profile).version.clone())
 }
 
-pub fn xai_cli_user_agent() -> String {
-    active_client_version().snapshot().user_agent.clone()
-}
-
 pub fn is_xai_provider_transport(transport: &GatewayProviderTransportSnapshot) -> bool {
     transport
         .provider
