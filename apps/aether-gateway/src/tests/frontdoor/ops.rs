@@ -4,7 +4,7 @@ use super::super::usage::{
 };
 use crate::tests::DEV_ENCRYPTION_KEY;
 use crate::tests::{
-    any, build_router_with_state, build_state_with_execution_runtime_override, json, start_server,
+    any, build_router_with_state, build_state_with_mock_execution_runtime, json, start_server,
     AppState, Arc, Body, FrontdoorCorsConfig, Mutex, Request, Router, StatusCode,
 };
 use aether_data_memory::auth::InMemoryAuthApiKeySnapshotRepository;
@@ -135,7 +135,7 @@ async fn gateway_adds_cors_headers_to_proxied_responses_inner() {
     let usage_repository = Arc::new(InMemoryUsageReadRepository::default());
 
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
-    let state = build_state_with_execution_runtime_override(execution_runtime_url)
+    let state = build_state_with_mock_execution_runtime(execution_runtime_url)
         .with_frontdoor_cors_config(
             FrontdoorCorsConfig::new(vec!["http://localhost:3000".to_string()], true)
                 .expect("cors config should build"),

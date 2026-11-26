@@ -1,5 +1,5 @@
 use super::{
-    any, build_router_with_state, build_state_with_execution_runtime_override, json, start_server,
+    any, build_router_with_state, build_state_with_mock_execution_runtime, json, start_server,
     to_bytes, Arc, Json, Mutex, Request, Router, StatusCode, EXECUTION_PATH_EXECUTION_RUNTIME_SYNC,
     EXECUTION_PATH_HEADER, TRACE_ID_HEADER,
 };
@@ -354,7 +354,7 @@ async fn gateway_executes_codex_search_with_responses_permission_and_search_cont
             crate::system_features::ENABLE_MODEL_DIRECTIVES_CONFIG_KEY.to_string(),
             json!(true),
         )]);
-    let state = build_state_with_execution_runtime_override(execution_runtime_url)
+    let state = build_state_with_mock_execution_runtime(execution_runtime_url)
         .with_data_state_for_tests(data_state);
     let gateway = build_router_with_state(state);
     let (gateway_url, gateway_handle) = start_server(gateway).await;
@@ -629,7 +629,7 @@ fn gateway_executes_codex_memories_with_responses_permission_and_native_json() {
             let data = aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(auth,candidates,catalog,Arc::clone(&request_candidates),DEV_ENCRYPTION_KEY)
             .with_system_config_values_for_tests([(crate::system_features::ENABLE_MODEL_DIRECTIVES_CONFIG_KEY.to_string(),json!(true))]);
             let (runtime_url, runtime_handle) = start_server(runtime).await;
-            let state = build_state_with_execution_runtime_override(runtime_url)
+            let state = build_state_with_mock_execution_runtime(runtime_url)
                 .with_data_state_for_tests(data);
             let (url, gateway_handle) = start_server(build_router_with_state(state)).await;
             let input = json!({"model":"gpt-5.6-sol-max","traces":[{"id":"synthetic-trace","metadata":{"source_path":"/synthetic/trace.json"},"items":[{"type":"message","role":"user","content":[]}]}],"reasoning":{"effort":"low"},"future_request_field":{"enabled":true}});

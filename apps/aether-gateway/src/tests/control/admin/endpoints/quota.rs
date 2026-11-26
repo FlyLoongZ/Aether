@@ -17,9 +17,9 @@ use http::StatusCode;
 use serde_json::json;
 
 use super::super::super::{
-    build_router_with_state, build_state_with_execution_runtime_override,
-    sample_admin_global_model, sample_bound_auth_config, sample_bound_key, sample_endpoint,
-    sample_key, sample_proxy_node, start_server,
+    build_router_with_state, build_state_with_mock_execution_runtime, sample_admin_global_model,
+    sample_bound_auth_config, sample_bound_key, sample_endpoint, sample_key, sample_proxy_node,
+    start_server,
 };
 use crate::tests::{seal_catalog_api_key, seal_catalog_auth_config, DEV_ENCRYPTION_KEY};
 use aether_gateway_data::GatewayDataState;
@@ -187,7 +187,7 @@ async fn gateway_refreshes_admin_provider_quota_locally_for_codex_with_trusted_a
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let gateway = build_router_with_state(
-        build_state_with_execution_runtime_override(execution_runtime_url.clone())
+        build_state_with_mock_execution_runtime(execution_runtime_url.clone())
             .with_data_state_for_tests(
                 GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository.clone(),
@@ -443,7 +443,7 @@ async fn gateway_codex_quota_refresh_persists_after_automatic_oauth_token_refres
             ),
         ]);
     let gateway = build_router_with_state(
-        build_state_with_execution_runtime_override(execution_runtime_url)
+        build_state_with_mock_execution_runtime(execution_runtime_url)
             .with_data_state_for_tests(
                 GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository.clone(),
@@ -681,13 +681,12 @@ async fn gateway_codex_reset_credit_retries_until_same_window_usage_drop_is_auth
 
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let gateway = build_router_with_state(
-        build_state_with_execution_runtime_override(execution_runtime_url)
-            .with_data_state_for_tests(
-                GatewayDataState::with_provider_catalog_repository_for_tests(
-                    provider_catalog_repository.clone(),
-                )
-                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
-            ),
+        build_state_with_mock_execution_runtime(execution_runtime_url).with_data_state_for_tests(
+            GatewayDataState::with_provider_catalog_repository_for_tests(
+                provider_catalog_repository.clone(),
+            )
+            .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
+        ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
@@ -808,7 +807,7 @@ async fn gateway_marks_codex_quota_exhausted_when_wham_usage_returns_payment_req
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let gateway = build_router_with_state(
-        build_state_with_execution_runtime_override(execution_runtime_url.clone())
+        build_state_with_mock_execution_runtime(execution_runtime_url.clone())
             .with_data_state_for_tests(
                 GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository.clone(),
@@ -949,7 +948,7 @@ async fn gateway_auto_removes_codex_key_when_quota_proves_oauth_invalid() {
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let gateway = build_router_with_state(
-        build_state_with_execution_runtime_override(execution_runtime_url.clone())
+        build_state_with_mock_execution_runtime(execution_runtime_url.clone())
             .with_data_state_for_tests(
                 GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository.clone(),
@@ -1093,7 +1092,7 @@ async fn gateway_refreshes_admin_provider_quota_locally_for_requested_codex_keys
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let gateway = build_router_with_state(
-        build_state_with_execution_runtime_override(execution_runtime_url.clone())
+        build_state_with_mock_execution_runtime(execution_runtime_url.clone())
             .with_data_state_for_tests(
                 GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository.clone(),
@@ -1241,7 +1240,7 @@ async fn gateway_refreshes_admin_provider_quota_for_codex_proxy_with_extended_ti
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let gateway = build_router_with_state(
-        build_state_with_execution_runtime_override(execution_runtime_url.clone())
+        build_state_with_mock_execution_runtime(execution_runtime_url.clone())
             .with_data_state_for_tests(
                 GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository,
@@ -1400,7 +1399,7 @@ async fn gateway_refreshes_admin_provider_quota_locally_for_kiro_with_trusted_ad
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let gateway = build_router_with_state(
-        build_state_with_execution_runtime_override(execution_runtime_url.clone())
+        build_state_with_mock_execution_runtime(execution_runtime_url.clone())
             .with_data_state_for_tests(
                 GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository.clone(),
@@ -1643,7 +1642,7 @@ async fn gateway_auto_removes_kiro_quota_refresh_after_terminal_oauth_refresh_fa
                 as Arc<dyn aether_provider_transport::oauth_refresh::LocalOAuthRefreshAdapter>,
         ]);
     let gateway = build_router_with_state(
-        build_state_with_execution_runtime_override(execution_runtime_url.clone())
+        build_state_with_mock_execution_runtime(execution_runtime_url.clone())
             .with_data_state_for_tests(
                 GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository.clone(),
@@ -1757,7 +1756,7 @@ async fn gateway_refresh_kiro_quota_reconciles_missing_fixed_endpoint_before_ref
 
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let gateway = build_router_with_state(
-        build_state_with_execution_runtime_override(execution_runtime_url.clone())
+        build_state_with_mock_execution_runtime(execution_runtime_url.clone())
             .with_data_state_for_tests(
                 GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository.clone(),
@@ -1832,13 +1831,12 @@ async fn gateway_refresh_quota_reconciles_unsupported_fixed_provider_endpoints_b
     ));
 
     let gateway = build_router_with_state(
-        build_state_with_execution_runtime_override("http://127.0.0.1:1")
-            .with_data_state_for_tests(
-                GatewayDataState::with_provider_catalog_repository_for_tests(
-                    provider_catalog_repository.clone(),
-                )
-                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
-            ),
+        build_state_with_mock_execution_runtime("http://127.0.0.1:1").with_data_state_for_tests(
+            GatewayDataState::with_provider_catalog_repository_for_tests(
+                provider_catalog_repository.clone(),
+            )
+            .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
+        ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
     let client = reqwest::Client::new();
@@ -1928,7 +1926,7 @@ async fn gateway_reports_codex_quota_runtime_failures_locally_without_falling_ba
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let gateway = build_router_with_state(
-        build_state_with_execution_runtime_override(execution_runtime_url.clone())
+        build_state_with_mock_execution_runtime(execution_runtime_url.clone())
             .with_data_state_for_tests(
                 GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository.clone(),
@@ -2177,7 +2175,7 @@ async fn gateway_refreshes_admin_provider_quota_locally_for_antigravity_with_tru
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let gateway = build_router_with_state(
-        build_state_with_execution_runtime_override(execution_runtime_url.clone())
+        build_state_with_mock_execution_runtime(execution_runtime_url.clone())
             .with_data_state_for_tests(
                 GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository.clone(),

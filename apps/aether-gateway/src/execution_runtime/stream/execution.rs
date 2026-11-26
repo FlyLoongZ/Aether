@@ -162,7 +162,7 @@ use aether_usage_runtime::{
     submit_stream_report, GatewayStreamReportRequest, GatewaySyncReportRequest,
 };
 #[cfg(test)]
-pub(crate) use runtime::HttpStreamRemoteExecutionRuntime;
+pub(crate) use runtime::MockRouterStreamRemoteExecutionRuntime;
 pub(crate) use runtime::{
     NoopStreamRemoteExecutionRuntime, StreamRemoteExecutionRuntime, StreamRemoteRequest,
 };

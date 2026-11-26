@@ -1,5 +1,5 @@
 use super::{
-    any, build_router, build_router_with_execution_runtime_override, json, start_server, Arc, Body,
+    any, build_router, build_router_with_mock_execution_runtime, json, start_server, Arc, Body,
     HeaderValue, Json, Mutex, Request, Response, Router, StatusCode, DEPENDENCY_REASON_HEADER,
     EXECUTION_PATH_HEADER, TRACE_ID_HEADER,
 };
@@ -82,7 +82,7 @@ async fn gateway_locally_denies_openai_chat_after_repeated_execution_runtime_mis
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
-    let gateway = build_router_with_execution_runtime_override(execution_runtime_url);
+    let gateway = build_router_with_mock_execution_runtime(execution_runtime_url);
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
     let client = reqwest::Client::new();
@@ -293,7 +293,7 @@ async fn gateway_locally_denies_openai_chat_stream_after_execution_runtime_miss_
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
-    let gateway = build_router_with_execution_runtime_override(execution_runtime_url);
+    let gateway = build_router_with_mock_execution_runtime(execution_runtime_url);
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
     let response = reqwest::Client::new()
@@ -440,7 +440,7 @@ async fn assert_ai_route_locally_denied_after_execution_runtime_miss_with_reques
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
-    let gateway = build_router_with_execution_runtime_override(execution_runtime_url);
+    let gateway = build_router_with_mock_execution_runtime(execution_runtime_url);
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
     let is_gemini_files_local_read =

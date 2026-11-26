@@ -6,4 +6,4 @@ pub(crate) use execution::{
     DirectSyncCandidateRuntime, SyncExecutionRuntime,
 };
 #[cfg(test)]
-pub(crate) use execution::{ClosureSyncExecutionRuntime, HttpSyncExecutionRuntime};
+pub(crate) use execution::{ClosureSyncExecutionRuntime, MockRouterSyncExecutionRuntime};

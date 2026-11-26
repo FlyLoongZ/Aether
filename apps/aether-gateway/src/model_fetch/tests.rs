@@ -42,12 +42,12 @@ async fn start_server(app: Router) -> (String, tokio::task::JoinHandle<()>) {
     (format!("http://{addr}"), handle)
 }
 
-fn build_state_with_execution_runtime_override(
+fn build_state_with_mock_execution_runtime(
     execution_runtime_override_base_url: impl Into<String>,
 ) -> AppState {
     AppState::new()
         .expect("gateway should build")
-        .with_execution_runtime_override_base_url(execution_runtime_override_base_url)
+        .with_mock_execution_runtime(execution_runtime_override_base_url)
 }
 
 fn sample_provider(provider_id: &str) -> StoredProviderCatalogProvider {
@@ -254,7 +254,7 @@ async fn gateway_model_fetch_updates_key_and_syncs_provider_model_whitelist_asso
         .attach_provider_catalog_repository_for_tests(Arc::clone(&provider_catalog_repository))
         .with_global_model_repository_for_tests(Arc::clone(&global_model_repository))
         .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY);
-    let state = build_state_with_execution_runtime_override(execution_runtime_url)
+    let state = build_state_with_mock_execution_runtime(execution_runtime_url)
         .with_data_state_for_tests(data_state);
 
     let summary = perform_model_fetch_once(&state)
@@ -572,7 +572,7 @@ async fn gateway_background_model_fetch_updates_key_and_syncs_provider_model_whi
         .attach_provider_catalog_repository_for_tests(Arc::clone(&provider_catalog_repository))
         .with_global_model_repository_for_tests(Arc::clone(&global_model_repository))
         .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY);
-    let gateway_state = build_state_with_execution_runtime_override(execution_runtime_url)
+    let gateway_state = build_state_with_mock_execution_runtime(execution_runtime_url)
         .with_data_state_for_tests(data_state);
 
     let background_tasks = gateway_state.spawn_background_tasks();

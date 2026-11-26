@@ -1,5 +1,5 @@
 use super::{
-    any, build_router_with_state, build_state_with_execution_runtime_override, hash_api_key, json,
+    any, build_router_with_state, build_state_with_mock_execution_runtime, hash_api_key, json,
     sample_local_openai_auth_snapshot, sample_local_openai_candidate_row,
     sample_local_openai_endpoint, sample_local_openai_key, sample_local_openai_provider,
     start_server, Arc, GatewayDataState, InMemoryAuthApiKeySnapshotRepository,
@@ -137,7 +137,7 @@ async fn gateway_settles_wallet_for_completed_execution_runtime_sync_usage_impl(
     .with_settlement_writer_for_tests(Arc::new(
         InMemorySettlementRepository::from_wallet_repository(wallet_repository.clone()),
     ));
-    let gateway_state = build_state_with_execution_runtime_override(execution_runtime_url)
+    let gateway_state = build_state_with_mock_execution_runtime(execution_runtime_url)
         .with_data_state_for_tests(data_state)
         .with_usage_runtime_for_tests(UsageRuntimeConfig {
             enabled: true,

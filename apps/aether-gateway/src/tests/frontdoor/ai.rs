@@ -6,7 +6,7 @@ use super::{
 };
 use crate::image_capabilities::openai_image_gateway_max_generation_count;
 use crate::tests::{
-    any, build_router_with_state, build_state_with_execution_runtime_override, json, start_server,
+    any, build_router_with_state, build_state_with_mock_execution_runtime, json, start_server,
     to_bytes, wait_until, AppState, Arc, Body, Json, Mutex, Request, Router, StatusCode,
     EXECUTION_PATH_HEADER, EXECUTION_PATH_LOCAL_AI_PUBLIC,
     EXECUTION_PATH_LOCAL_EXECUTION_RUNTIME_MISS,
@@ -795,7 +795,7 @@ async fn run_versioned_codex_model_cards_frontdoor_scenario() {
         }),
     );
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
-    let state = build_state_with_execution_runtime_override(execution_runtime_url)
+    let state = build_state_with_mock_execution_runtime(execution_runtime_url)
         .with_data_state_for_tests(
         aether_gateway_data::GatewayDataState::with_minimal_candidate_selection_and_auth_for_tests(
             candidate_repository.clone(),
@@ -1687,7 +1687,7 @@ async fn run_codex_live_oauth_frontdoor_scenario(dialect: CodexLiveWebRtcTestDia
         }),
     );
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
-    let state = build_state_with_execution_runtime_override(execution_runtime_url)
+    let state = build_state_with_mock_execution_runtime(execution_runtime_url)
         .with_data_state_for_tests(
             aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_request_candidates_and_usage_for_tests(
                 auth_repository,
@@ -2290,7 +2290,7 @@ async fn run_codex_live_api_key_sideband_frontdoor_scenario(dialect: CodexLiveWe
         vec![endpoint],
         vec![upstream_key],
     ));
-    let state = build_state_with_execution_runtime_override(execution_runtime_url)
+    let state = build_state_with_mock_execution_runtime(execution_runtime_url)
         .with_data_state_for_tests(
         aether_gateway_data::GatewayDataState::with_minimal_candidate_selection_and_auth_for_tests(
             candidate_repository,

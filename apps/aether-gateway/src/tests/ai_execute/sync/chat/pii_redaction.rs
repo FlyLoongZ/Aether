@@ -835,7 +835,7 @@ async fn ai_execute_pii_redaction_missing_encryption_key_fails_closed_before_pro
         "",
     )
     .with_system_config_values_for_tests(redaction_config(true));
-    let gateway_state = build_state_with_execution_runtime_override(execution_runtime_url.clone())
+    let gateway_state = build_state_with_mock_execution_runtime(execution_runtime_url.clone())
         .with_data_state_for_tests(data_state);
     let gateway = build_router_with_state(gateway_state);
     let (gateway_url, gateway_handle) = start_server(gateway).await;

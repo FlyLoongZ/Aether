@@ -92,7 +92,7 @@ async fn gateway_authorizes_claude_cookie_without_persisting_cookie_impl() {
     let proxy_node_repository = Arc::new(InMemoryProxyNodeRepository::seed(vec![proxy_node]));
 
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
-    let state = build_state_with_execution_runtime_override(execution_runtime_url)
+    let state = build_state_with_mock_execution_runtime(execution_runtime_url)
         .with_data_state_for_tests(
             GatewayDataState::with_provider_catalog_repository_for_tests(
                 provider_catalog_repository.clone(),
@@ -288,7 +288,7 @@ async fn gateway_batch_authorizes_claude_cookies_as_redacted_task_impl() {
     proxy_node.status = "online".to_string();
     let proxy_node_repository = Arc::new(InMemoryProxyNodeRepository::seed(vec![proxy_node]));
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
-    let state = build_state_with_execution_runtime_override(execution_runtime_url)
+    let state = build_state_with_mock_execution_runtime(execution_runtime_url)
         .with_data_state_for_tests(
             GatewayDataState::with_provider_catalog_repository_for_tests(
                 provider_catalog_repository.clone(),

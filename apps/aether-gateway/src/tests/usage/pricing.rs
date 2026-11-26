@@ -1,5 +1,5 @@
 use super::{
-    any, build_router_with_state, build_state_with_execution_runtime_override, hash_api_key, json,
+    any, build_router_with_state, build_state_with_mock_execution_runtime, hash_api_key, json,
     start_server, strip_sse_keepalive_comments, Arc, Body, GatewayDataState, HeaderValue,
     InMemoryAuthApiKeySnapshotRepository, InMemoryMinimalCandidateSelectionReadRepository,
     InMemoryProviderCatalogReadRepository, InMemoryRequestCandidateRepository,
@@ -447,7 +447,7 @@ async fn start_local_billing_gateway(
         wallet_repository,
         DEV_ENCRYPTION_KEY,
     );
-    let gateway_state = build_state_with_execution_runtime_override(execution_runtime_url)
+    let gateway_state = build_state_with_mock_execution_runtime(execution_runtime_url)
         .with_data_state_for_tests(data_state)
         .with_usage_runtime_for_tests(UsageRuntimeConfig {
             enabled: true,

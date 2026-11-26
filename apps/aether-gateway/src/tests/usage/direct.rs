@@ -1,5 +1,5 @@
 use super::{
-    any, build_router_with_state, build_state_with_execution_runtime_override, hash_api_key, json,
+    any, build_router_with_state, build_state_with_mock_execution_runtime, hash_api_key, json,
     sample_local_openai_auth_snapshot, sample_local_openai_candidate_row,
     sample_local_openai_endpoint, sample_local_openai_key, sample_local_openai_provider,
     start_server, Arc, Body, GatewayDataState, HeaderValue, InMemoryAuthApiKeySnapshotRepository,
@@ -88,7 +88,7 @@ async fn gateway_records_usage_for_execution_runtime_sync_when_runtime_enabled_i
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let gateway_state =
-        build_state_with_execution_runtime_override(execution_runtime_url)
+        build_state_with_mock_execution_runtime(execution_runtime_url)
             .with_data_state_for_tests(
                 GatewayDataState::with_auth_candidate_selection_provider_catalog_request_candidates_and_usage_for_tests(
                     auth_repository,
@@ -222,7 +222,7 @@ async fn gateway_records_active_usage_before_execution_runtime_sync_result_arriv
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let gateway_state =
-        build_state_with_execution_runtime_override(execution_runtime_url)
+        build_state_with_mock_execution_runtime(execution_runtime_url)
             .with_data_state_for_tests(
                 GatewayDataState::with_auth_candidate_selection_provider_catalog_request_candidates_and_usage_for_tests(
                     auth_repository,
@@ -383,7 +383,7 @@ async fn gateway_keeps_active_sync_usage_lightweight_for_large_request_body_impl
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
-    let gateway_state = build_state_with_execution_runtime_override(execution_runtime_url)
+    let gateway_state = build_state_with_mock_execution_runtime(execution_runtime_url)
         .with_data_state_for_tests(
             GatewayDataState::with_auth_candidate_selection_provider_catalog_request_candidates_and_usage_for_tests(
                 auth_repository,
@@ -532,7 +532,7 @@ async fn gateway_records_pending_usage_before_execution_runtime_stream_headers_a
         vec![sample_local_openai_endpoint()],
         vec![sample_local_openai_key()],
     ));
-    let gateway_state = build_state_with_execution_runtime_override(execution_runtime_url)
+    let gateway_state = build_state_with_mock_execution_runtime(execution_runtime_url)
         .with_data_state_for_tests(
             GatewayDataState::with_auth_candidate_selection_provider_catalog_request_candidates_and_usage_for_tests(
                 auth_repository,
@@ -688,7 +688,7 @@ async fn gateway_keeps_pending_stream_usage_lightweight_for_large_request_body_i
     ));
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
-    let gateway_state = build_state_with_execution_runtime_override(execution_runtime_url)
+    let gateway_state = build_state_with_mock_execution_runtime(execution_runtime_url)
         .with_data_state_for_tests(
             GatewayDataState::with_auth_candidate_selection_provider_catalog_request_candidates_and_usage_for_tests(
                 auth_repository,

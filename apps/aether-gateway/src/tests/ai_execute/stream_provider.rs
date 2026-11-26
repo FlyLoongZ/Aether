@@ -1,5 +1,5 @@
 use super::{
-    any, build_router_with_state, build_state_with_execution_runtime_override, json,
+    any, build_router_with_state, build_state_with_mock_execution_runtime, json,
     next_non_keepalive_chunk, start_server, strip_sse_keepalive_comments, to_bytes, Arc, Body,
     Bytes, HeaderValue, Json, Mutex, Request, Response, Router, StatusCode, TRACE_ID_HEADER,
 };
@@ -361,7 +361,7 @@ async fn gateway_executes_kiro_claude_cli_stream_via_local_provider_catalog_cand
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
-    let gateway_state = build_state_with_execution_runtime_override(execution_runtime_url.clone())
+    let gateway_state = build_state_with_mock_execution_runtime(execution_runtime_url.clone())
     .with_data_state_for_tests(
         aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
             auth_repository,
@@ -762,7 +762,7 @@ async fn gateway_executes_claude_cli_stream_via_local_decision_gate_without_wait
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
-    let gateway_state = build_state_with_execution_runtime_override(execution_runtime_url.clone())
+    let gateway_state = build_state_with_mock_execution_runtime(execution_runtime_url.clone())
     .with_data_state_for_tests(
         aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
             auth_repository,
@@ -1179,7 +1179,7 @@ async fn gateway_executes_claude_code_cli_stream_via_local_decision_gate_with_lo
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
-    let gateway_state = build_state_with_execution_runtime_override(execution_runtime_url.clone())
+    let gateway_state = build_state_with_mock_execution_runtime(execution_runtime_url.clone())
     .with_data_state_for_tests(
         aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
             auth_repository,
@@ -1600,7 +1600,7 @@ async fn gateway_executes_claude_chat_stream_via_local_decision_gate_with_local_
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
-    let gateway_state = build_state_with_execution_runtime_override(execution_runtime_url.clone())
+    let gateway_state = build_state_with_mock_execution_runtime(execution_runtime_url.clone())
     .with_data_state_for_tests(
         aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
             auth_repository,

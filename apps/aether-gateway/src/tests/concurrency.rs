@@ -6,9 +6,9 @@ use super::usage::{
 };
 use super::{
     any, authenticated_operational_client, build_router_with_state,
-    build_state_with_execution_runtime_override, start_authenticated_operational_server,
-    start_server, wait_until, AppState, Arc, Body, Bytes, GatewayFallbackMetricKind,
-    GatewayFallbackReason, HeaderValue, Infallible, Request, Response, Router, StatusCode,
+    build_state_with_mock_execution_runtime, start_authenticated_operational_server, start_server,
+    wait_until, AppState, Arc, Body, Bytes, GatewayFallbackMetricKind, GatewayFallbackReason,
+    HeaderValue, Infallible, Request, Response, Router, StatusCode,
     EXECUTION_PATH_LOCAL_EXECUTION_RUNTIME_MISS,
 };
 use aether_data_memory::auth::InMemoryAuthApiKeySnapshotRepository;
@@ -151,7 +151,7 @@ fn build_local_openai_gateway_state(
     let request_candidate_repository = Arc::new(InMemoryRequestCandidateRepository::default());
     let usage_repository = Arc::new(InMemoryUsageReadRepository::default());
 
-    build_state_with_execution_runtime_override(execution_runtime_override_base_url)
+    build_state_with_mock_execution_runtime(execution_runtime_override_base_url)
         .with_data_state_for_tests(
             GatewayDataState::with_auth_candidate_selection_provider_catalog_request_candidates_and_usage_for_tests(
                 auth_repository,

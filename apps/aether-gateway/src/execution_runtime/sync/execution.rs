@@ -139,7 +139,7 @@ fn calibrated_sync_candidate_first_byte_elapsed_ms(
 mod runtime;
 
 #[cfg(test)]
-pub(crate) use runtime::{ClosureSyncExecutionRuntime, HttpSyncExecutionRuntime};
+pub(crate) use runtime::{ClosureSyncExecutionRuntime, MockRouterSyncExecutionRuntime};
 pub(crate) use runtime::{
     DirectSyncCandidateRuntime, SyncCandidateRequest, SyncExecutionFailure,
     SyncExecutionFailureFallbackKind, SyncExecutionRuntime,

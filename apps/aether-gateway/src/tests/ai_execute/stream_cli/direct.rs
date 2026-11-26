@@ -1,5 +1,5 @@
 use super::{
-    any, build_router_with_state, build_state_with_execution_runtime_override, json,
+    any, build_router_with_state, build_state_with_mock_execution_runtime, json,
     run_stream_cli_test, start_server, strip_sse_keepalive_comments, to_bytes, Arc, Body, Bytes,
     HeaderValue, Infallible, Json, Mutex, Request, Response, Router, StatusCode,
     UsageRuntimeConfig, TRACE_ID_HEADER,
@@ -453,7 +453,7 @@ async fn gateway_executes_codex_cli_stream_via_local_decision_gate_after_oauth_r
                     .with_token_url_for_tests("codex", format!("{refresh_url}/oauth/token")),
             ),
         ]);
-    let gateway_state = build_state_with_execution_runtime_override(execution_runtime_url.clone())
+    let gateway_state = build_state_with_mock_execution_runtime(execution_runtime_url.clone())
     .with_data_state_for_tests(
         aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_request_candidates_and_usage_for_tests(
             auth_repository,

@@ -15,7 +15,7 @@ use http::StatusCode;
 use serde_json::json;
 
 use super::super::super::{
-    build_router_with_state, build_state_with_execution_runtime_override, sample_bound_auth_config,
+    build_router_with_state, build_state_with_mock_execution_runtime, sample_bound_auth_config,
     sample_bound_key, sample_endpoint, sample_provider, start_server, AppState,
 };
 use crate::tests::DEV_ENCRYPTION_KEY;
@@ -1116,13 +1116,12 @@ async fn gateway_fetches_allowed_models_immediately_when_creating_key_with_auto_
     ));
 
     let gateway = build_router_with_state(
-        build_state_with_execution_runtime_override(execution_runtime_url)
-            .with_data_state_for_tests(
-                GatewayDataState::with_provider_catalog_repository_for_tests(
-                    provider_catalog_repository.clone(),
-                )
-                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
-            ),
+        build_state_with_mock_execution_runtime(execution_runtime_url).with_data_state_for_tests(
+            GatewayDataState::with_provider_catalog_repository_for_tests(
+                provider_catalog_repository.clone(),
+            )
+            .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
+        ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
@@ -2160,13 +2159,12 @@ async fn gateway_overwrites_allowed_models_immediately_when_enabling_auto_fetch_
     ));
 
     let gateway = build_router_with_state(
-        build_state_with_execution_runtime_override(execution_runtime_url)
-            .with_data_state_for_tests(
-                GatewayDataState::with_provider_catalog_repository_for_tests(
-                    provider_catalog_repository.clone(),
-                )
-                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
-            ),
+        build_state_with_mock_execution_runtime(execution_runtime_url).with_data_state_for_tests(
+            GatewayDataState::with_provider_catalog_repository_for_tests(
+                provider_catalog_repository.clone(),
+            )
+            .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
+        ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
@@ -2274,13 +2272,12 @@ async fn gateway_fetches_allowed_models_immediately_when_enabling_auto_fetch_fro
     ));
 
     let gateway = build_router_with_state(
-        build_state_with_execution_runtime_override(execution_runtime_url)
-            .with_data_state_for_tests(
-                GatewayDataState::with_provider_catalog_repository_for_tests(
-                    provider_catalog_repository.clone(),
-                )
-                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
-            ),
+        build_state_with_mock_execution_runtime(execution_runtime_url).with_data_state_for_tests(
+            GatewayDataState::with_provider_catalog_repository_for_tests(
+                provider_catalog_repository.clone(),
+            )
+            .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
+        ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
@@ -2388,13 +2385,12 @@ async fn gateway_refreshes_allowed_models_when_updating_include_patterns_with_au
     ));
 
     let gateway = build_router_with_state(
-        build_state_with_execution_runtime_override(execution_runtime_url)
-            .with_data_state_for_tests(
-                GatewayDataState::with_provider_catalog_repository_for_tests(
-                    provider_catalog_repository.clone(),
-                )
-                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
-            ),
+        build_state_with_mock_execution_runtime(execution_runtime_url).with_data_state_for_tests(
+            GatewayDataState::with_provider_catalog_repository_for_tests(
+                provider_catalog_repository.clone(),
+            )
+            .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
+        ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
@@ -2498,13 +2494,12 @@ async fn gateway_refreshes_allowed_models_when_updating_exclude_patterns_with_au
     ));
 
     let gateway = build_router_with_state(
-        build_state_with_execution_runtime_override(execution_runtime_url)
-            .with_data_state_for_tests(
-                GatewayDataState::with_provider_catalog_repository_for_tests(
-                    provider_catalog_repository.clone(),
-                )
-                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
-            ),
+        build_state_with_mock_execution_runtime(execution_runtime_url).with_data_state_for_tests(
+            GatewayDataState::with_provider_catalog_repository_for_tests(
+                provider_catalog_repository.clone(),
+            )
+            .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
+        ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
