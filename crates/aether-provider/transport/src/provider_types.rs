@@ -352,10 +352,6 @@ pub fn provider_type_allows_auth_channel_mismatch_by_default(provider_type: &str
     provider_runtime_policy(provider_type).allow_auth_channel_mismatch_by_default
 }
 
-pub fn provider_type_oauth_is_bearer_like(provider_type: &str) -> bool {
-    provider_runtime_policy(provider_type).oauth_is_bearer_like
-}
-
 pub fn provider_runtime_policy(provider_type: &str) -> ProviderRuntimePolicy {
     if let Some(template) = fixed_provider_template(provider_type) {
         return template.runtime_policy;
@@ -393,10 +389,6 @@ pub fn fixed_provider_endpoint_template_by_api_format(
         .endpoints
         .iter()
         .find(|item| item.api_format.eq_ignore_ascii_case(&normalized))
-}
-
-pub fn provider_type_supports_model_fetch(provider_type: &str) -> bool {
-    provider_runtime_policy(provider_type).supports_model_fetch
 }
 
 pub fn provider_type_supports_local_openai_chat_transport(provider_type: &str) -> bool {

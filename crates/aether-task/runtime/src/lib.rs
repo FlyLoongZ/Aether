@@ -365,10 +365,6 @@ impl TaskSupervisor {
         self.supervised_task_count == 0
     }
 
-    pub fn task_count(&self) -> usize {
-        self.supervised_task_count
-    }
-
     pub fn cancel(&self) {
         self.cancellation_token.cancel();
     }

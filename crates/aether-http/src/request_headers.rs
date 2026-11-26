@@ -91,15 +91,6 @@ pub fn request_origin_from_headers(headers: &http::HeaderMap) -> RequestOrigin {
     }
 }
 
-#[cfg(test)]
-pub(crate) fn request_origin_from_trusted_headers(headers: &http::HeaderMap) -> RequestOrigin {
-    RequestOrigin {
-        client_ip: client_ip_from_headers(headers),
-        user_agent: header_value_str(headers, http::header::USER_AGENT.as_str())
-            .map(|value| truncate_chars(value.as_str(), 1_000)),
-    }
-}
-
 /// Origin for requests with a known peer address, honoring the trusted-proxy
 /// policy of [`effective_client_ip`].
 pub fn request_origin_from_headers_and_remote_addr(
@@ -219,25 +210,6 @@ pub fn request_origin_from_parts(parts: &http::request::Parts) -> RequestOrigin 
         .get::<RequestOrigin>()
         .cloned()
         .unwrap_or_else(|| request_origin_from_headers(&parts.headers))
-}
-
-#[cfg(test)]
-fn client_ip_from_headers(headers: &http::HeaderMap) -> Option<String> {
-    header_value_str(headers, "x-forwarded-for")
-        .and_then(|value| {
-            value
-                .split(',')
-                .map(str::trim)
-                .find(|segment| !segment.is_empty() && !segment.eq_ignore_ascii_case("unknown"))
-                .map(|segment| truncate_chars(segment, 45))
-        })
-        .or_else(|| {
-            header_value_str(headers, "x-real-ip").and_then(|value| {
-                let value = value.trim();
-                (!value.is_empty() && !value.eq_ignore_ascii_case("unknown"))
-                    .then(|| truncate_chars(value, 45))
-            })
-        })
 }
 
 fn truncate_chars(value: &str, max_chars: usize) -> String {
@@ -717,8 +689,7 @@ fn read_request_decoder_to_end_with_budget(
 mod tests {
     use super::{
         decoded_request_body_bytes, effective_client_ip, normalize_request_body_headers_and_bytes,
-        request_origin_from_headers, request_origin_from_headers_and_remote_addr,
-        request_origin_from_trusted_headers, RequestBodyNormalizationError, RequestOrigin,
+        request_origin_from_headers_and_remote_addr, RequestBodyNormalizationError,
     };
     use bytes::Bytes;
     use flate2::{
@@ -730,29 +701,6 @@ mod tests {
         io::Write,
         net::{IpAddr, Ipv4Addr, SocketAddr},
     };
-
-    #[test]
-    fn trusted_request_origin_prefers_first_forwarded_for_ip() {
-        let mut headers = HeaderMap::new();
-        headers.insert(
-            "x-forwarded-for",
-            HeaderValue::from_static(" 203.0.113.8, 10.0.0.1 "),
-        );
-        headers.insert("x-real-ip", HeaderValue::from_static("198.51.100.4"));
-        headers.insert(
-            http::header::USER_AGENT,
-            HeaderValue::from_static("Claude-Code/1.0"),
-        );
-
-        assert_eq!(
-            request_origin_from_trusted_headers(&headers),
-            RequestOrigin {
-                client_ip: Some("203.0.113.8".to_string()),
-                user_agent: Some("Claude-Code/1.0".to_string()),
-            }
-        );
-        assert_eq!(request_origin_from_headers(&headers).client_ip, None);
-    }
 
     #[test]
     fn effective_client_ip_ignores_forwarded_headers_from_untrusted_peers() {
@@ -1328,20 +1276,6 @@ mod tests {
             HeaderValue::from_static("1024"),
         );
         assert!(super::check_request_content_length(&headers).is_ok());
-    }
-
-    #[test]
-    fn trusted_request_origin_uses_real_ip_after_empty_forwarded_for_segments() {
-        let mut headers = HeaderMap::new();
-        headers.insert("x-forwarded-for", HeaderValue::from_static(" , unknown "));
-        headers.insert("x-real-ip", HeaderValue::from_static("198.51.100.4"));
-
-        assert_eq!(
-            request_origin_from_trusted_headers(&headers)
-                .client_ip
-                .as_deref(),
-            Some("198.51.100.4")
-        );
     }
 
     #[test]

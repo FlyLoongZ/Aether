@@ -22,13 +22,6 @@ use url::Url;
 pub struct ProxyUrl(Url);
 
 impl ProxyUrl {
-    /// 底层 URL。
-    ///
-    /// 序列化结果可能与配置原文不同：`url` 会补出尾随 `/`、并对用户名口令做百分号编码。
-    pub fn as_url(&self) -> &Url {
-        &self.0
-    }
-
     /// 取出底层 URL。
     pub fn into_url(self) -> Url {
         self.0
