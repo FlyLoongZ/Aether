@@ -732,10 +732,6 @@ impl StoredRequestUsageAudit {
             .filter(|value| !value.is_empty())
     }
 
-    pub fn request_metadata_client_family(&self) -> Option<&str> {
-        usage_request_metadata_client_family(self.request_metadata.as_ref())
-    }
-
     pub fn is_websocket(&self) -> bool {
         self.request_metadata_bool(WEBSOCKET_MODE_METADATA_KEY)
             .unwrap_or(false)
@@ -1972,20 +1968,6 @@ impl CapturedBody {
         Ok(Self::from_bytes(bytes, BodyEncoding::Json, false))
     }
 
-    pub fn from_file(
-        encoding: BodyEncoding,
-        truncated: bool,
-        stored_bytes: u64,
-        source_bytes: Option<u64>,
-    ) -> Self {
-        Self::File {
-            encoding,
-            truncated,
-            stored_bytes,
-            source_bytes,
-        }
-    }
-
     pub fn is_present(&self) -> bool {
         matches!(self, Self::Bytes { .. } | Self::File { .. })
     }
@@ -3218,10 +3200,6 @@ pub trait UsageWriteRepository: Send + Sync {
         }
         Ok(())
     }
-
-    async fn rebuild_api_key_usage_stats(&self) -> Result<u64, crate::DataLayerError>;
-
-    async fn rebuild_provider_api_key_usage_stats(&self) -> Result<u64, crate::DataLayerError>;
 
     /// Whether this backend can actually sweep usage rows.
     ///

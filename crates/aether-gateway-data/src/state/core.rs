@@ -58,6 +58,10 @@ impl GatewayDataState {
                 settlement_writer: None,
                 system_config_values: None,
                 billing_model_context_cache: Default::default(),
+                #[cfg(any(test, feature = "testkit"))]
+                referral_risk_empty_fixture: false,
+                #[cfg(any(test, feature = "testkit"))]
+                wallet_fixture_repository: None,
             });
         }
 
@@ -172,6 +176,10 @@ impl GatewayDataState {
             settlement_writer,
             system_config_values: None,
             billing_model_context_cache: Default::default(),
+            #[cfg(any(test, feature = "testkit"))]
+            referral_risk_empty_fixture: false,
+            #[cfg(any(test, feature = "testkit"))]
+            wallet_fixture_repository: None,
         })
     }
 
@@ -287,7 +295,6 @@ impl GatewayDataState {
         self.global_model_writer.is_some()
     }
 
-    #[allow(dead_code)]
     pub fn has_minimal_candidate_selection_reader(&self) -> bool {
         self.minimal_candidate_selection_reader.is_some()
     }
@@ -418,7 +425,6 @@ impl GatewayDataState {
         self.settlement_writer.is_some()
     }
 
-    #[allow(dead_code)]
     pub fn encryption_key(&self) -> Option<&str> {
         self.config.encryption_key()
     }

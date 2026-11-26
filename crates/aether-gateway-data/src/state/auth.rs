@@ -632,7 +632,6 @@ impl GatewayDataState {
             .await
     }
 
-    #[allow(dead_code)]
     pub async fn create_local_auth_user(
         &self,
         email: Option<String>,
@@ -766,7 +765,6 @@ impl GatewayDataState {
         }))
     }
 
-    #[allow(dead_code)]
     pub async fn initialize_auth_user_wallet(
         &self,
         user_id: &str,

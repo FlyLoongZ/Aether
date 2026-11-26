@@ -153,21 +153,6 @@ pub trait AuditLogReadRepository: Send + Sync {
     ) -> Result<usize, crate::DataLayerError>;
 }
 
-pub fn optional_json_from_text(
-    value: Option<String>,
-) -> Result<Option<Value>, crate::DataLayerError> {
-    value
-        .filter(|raw| !raw.trim().is_empty())
-        .map(|raw| {
-            serde_json::from_str(&raw).map_err(|err| {
-                crate::DataLayerError::UnexpectedValue(format!(
-                    "invalid audit log metadata json: {err}"
-                ))
-            })
-        })
-        .transpose()
-}
-
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct RequestAuditBundle {
     pub request_id: String,

@@ -98,41 +98,6 @@ impl ReferralDataState<'_> {
         Ok(())
     }
 
-    pub async fn bind_referral_invite_code_with_reward(
-        &self,
-        invitee: &str,
-        code: Option<&str>,
-        source: Option<serde_json::Value>,
-        _config: Option<ReferralRewardConfig>,
-        email_verified: bool,
-    ) -> Result<Option<ReferralRelationshipRecord>, DataLayerError> {
-        if let Some(backend) = self.backends.and_then(DataBackends::postgres) {
-            let mut tx = backend
-                .pool_clone()
-                .begin()
-                .await
-                .map_err(DataLayerError::postgres)?;
-            let (config, required) = super::settings::capture_registration_config(&mut tx).await?;
-            let record = if config.is_some() {
-                bind_in_transaction(
-                    &mut tx,
-                    invitee,
-                    code,
-                    source,
-                    config,
-                    email_verified,
-                    required,
-                )
-                .await?
-            } else {
-                None
-            };
-            tx.commit().await.map_err(DataLayerError::postgres)?;
-            return Ok(record);
-        }
-        Ok(None)
-    }
-
     pub async fn settle_registration_referral_rewards(
         &self,
         invitee: &str,
@@ -144,57 +109,6 @@ impl ReferralDataState<'_> {
                 .await;
         }
         Ok(Vec::new())
-    }
-
-    pub async fn activate_email_verified_referral_reward(
-        &self,
-        invitee: &str,
-    ) -> Result<(), DataLayerError> {
-        if let Some(backend) = self.backends.and_then(DataBackends::postgres) {
-            let mut tx = backend
-                .pool_clone()
-                .begin()
-                .await
-                .map_err(DataLayerError::postgres)?;
-            let row=sqlx::query("SELECT r.id,r.inviter_user_id,r.source_json FROM user_referrals r JOIN users u ON u.id=r.invitee_user_id WHERE r.invitee_user_id=$1 AND u.email_verified=TRUE FOR UPDATE OF r")
-                .bind(invitee).fetch_optional(&mut *tx).await.map_err(DataLayerError::postgres)?;
-            if let Some(row) = row {
-                let source: Option<serde_json::Value> = row
-                    .try_get("source_json")
-                    .map_err(DataLayerError::postgres)?;
-                let config = source
-                    .as_ref()
-                    .and_then(|v| v.get(REFERRAL_SNAPSHOT_KEY))
-                    .and_then(|v| v.get("config"))
-                    .filter(|v| !v.is_null())
-                    .map(|v| serde_json::from_value::<ReferralRewardConfig>(v.clone()))
-                    .transpose()
-                    .map_err(DataLayerError::sql)?;
-                let required = source
-                    .as_ref()
-                    .and_then(|v| v.get(REFERRAL_SNAPSHOT_KEY))
-                    .and_then(|v| v.get("email_verification_required"))
-                    .and_then(|v| v.as_bool())
-                    .unwrap_or(false);
-                if let Some(config) = config {
-                    if required
-                        && config.headcount_enabled
-                        && config.headcount_trigger == "email_verified"
-                    {
-                        insert_registration_obligation(
-                            &mut tx,
-                            &row_string!(row, "id"),
-                            &row_string!(row, "inviter_user_id"),
-                            invitee,
-                            &config,
-                        )
-                        .await?;
-                    }
-                }
-            }
-            tx.commit().await.map_err(DataLayerError::postgres)?;
-        }
-        Ok(())
     }
 
     /// Account, wallet and obligations become visible in one commit. DTOs are
