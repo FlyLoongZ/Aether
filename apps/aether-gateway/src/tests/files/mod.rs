@@ -1,5 +1,5 @@
 use super::{
-    any, build_router, build_router_with_state, build_state_with_execution_runtime_override, json,
+    any, build_router, build_router_with_state, build_state_with_mock_execution_runtime, json,
     start_server, to_bytes, AppState, Arc, Body, Bytes, HeaderValue, Infallible, Json, Mutex,
     Request, Response, Router, StatusCode, EXECUTION_PATH_HEADER, TRACE_ID_HEADER,
 };
@@ -588,7 +588,7 @@ async fn gateway_rejects_gemini_files_get_key_mismatch_without_fallback_and_allo
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let gateway_state =
-        build_state_with_execution_runtime_override(execution_runtime_url.clone())
+        build_state_with_mock_execution_runtime(execution_runtime_url.clone())
         .with_data_state_for_tests(
             aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_request_candidate_and_gemini_file_mapping_repositories_for_tests(
                 auth_repository,

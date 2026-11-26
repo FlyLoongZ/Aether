@@ -38,7 +38,7 @@ use serde_json::{json, Value};
 
 use super::super::helpers::{hash_api_key, sample_endpoint, sample_key, sample_provider};
 use super::super::{
-    build_router_with_state, build_state_with_execution_runtime_override, start_server, AppState,
+    build_router_with_state, build_state_with_mock_execution_runtime, start_server, AppState,
 };
 use crate::ai_serving::{provider_key_pool_score_id, provider_key_pool_score_scope};
 use crate::backup::apply_restored_backup;
@@ -2723,7 +2723,7 @@ async fn gateway_imports_python_cli_alias_export_and_model_test_smoke_impl() {
         Arc::clone(&global_model_repository),
     );
     let gateway = build_router_with_state(
-        build_state_with_execution_runtime_override(execution_runtime_url)
+        build_state_with_mock_execution_runtime(execution_runtime_url)
             .with_data_state_for_tests(data_state),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;

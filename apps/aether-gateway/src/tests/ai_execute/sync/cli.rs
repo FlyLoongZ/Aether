@@ -1,5 +1,5 @@
 use super::{
-    any, build_router_with_state, build_state_with_execution_runtime_override, json, start_server,
+    any, build_router_with_state, build_state_with_mock_execution_runtime, json, start_server,
     to_bytes, wait_until, Arc, Body, Json, Mutex, Request, Router, StatusCode,
     EXECUTION_PATH_EXECUTION_RUNTIME_SYNC, EXECUTION_PATH_HEADER, TRACE_ID_HEADER,
 };
@@ -373,7 +373,7 @@ async fn gateway_executes_openai_responses_sync_via_local_decision_gate_with_loc
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
-    let gateway_state = build_state_with_execution_runtime_override(execution_runtime_url.clone())
+    let gateway_state = build_state_with_mock_execution_runtime(execution_runtime_url.clone())
     .with_data_state_for_tests(
         aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
             auth_repository,
@@ -732,7 +732,7 @@ async fn gateway_waits_for_api_key_concurrency_slot_then_executes_openai_respons
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
-    let gateway_state = build_state_with_execution_runtime_override(execution_runtime_url)
+    let gateway_state = build_state_with_mock_execution_runtime(execution_runtime_url)
         .with_data_state_for_tests(
             aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
                 auth_repository,
@@ -1033,7 +1033,7 @@ async fn gateway_executes_openai_responses_sync_after_api_key_concurrency_wait_b
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
-    let gateway_state = build_state_with_execution_runtime_override(execution_runtime_url)
+    let gateway_state = build_state_with_mock_execution_runtime(execution_runtime_url)
         .with_data_state_for_tests(
             aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
                 auth_repository,
@@ -1370,7 +1370,7 @@ async fn gateway_returns_openai_responses_error_for_local_cross_format_claude_sy
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let gateway_state =
-        build_state_with_execution_runtime_override(execution_runtime_url.clone())
+        build_state_with_mock_execution_runtime(execution_runtime_url.clone())
     .with_data_state_for_tests(
         aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
             auth_repository,
@@ -1680,7 +1680,7 @@ async fn gateway_returns_openai_responses_to_claude_code_applies_body_mimicry_im
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let gateway_state =
-        build_state_with_execution_runtime_override(execution_runtime_url.clone())
+        build_state_with_mock_execution_runtime(execution_runtime_url.clone())
     .with_data_state_for_tests(
         aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
             auth_repository,
@@ -2021,7 +2021,7 @@ async fn gateway_returns_openai_responses_error_for_local_cross_format_claude_ch
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let gateway_state =
-        build_state_with_execution_runtime_override(execution_runtime_url.clone())
+        build_state_with_mock_execution_runtime(execution_runtime_url.clone())
     .with_data_state_for_tests(
         aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
             auth_repository,
@@ -2341,7 +2341,7 @@ async fn gateway_returns_openai_responses_error_for_local_cross_format_gemini_ch
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let gateway_state =
-        build_state_with_execution_runtime_override(execution_runtime_url.clone())
+        build_state_with_mock_execution_runtime(execution_runtime_url.clone())
     .with_data_state_for_tests(
         aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
             auth_repository,
@@ -2752,7 +2752,7 @@ async fn gateway_executes_codex_cli_sync_via_local_decision_gate_after_oauth_ref
                     .with_token_url_for_tests("codex", format!("{refresh_url}/oauth/token")),
             ),
         ]);
-    let gateway_state = build_state_with_execution_runtime_override(execution_runtime_url.clone())
+    let gateway_state = build_state_with_mock_execution_runtime(execution_runtime_url.clone())
     .with_data_state_for_tests(
         aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
             auth_repository.clone(),
@@ -2899,7 +2899,7 @@ async fn gateway_executes_codex_cli_sync_via_local_decision_gate_after_oauth_ref
                     .with_token_url_for_tests("codex", format!("{refresh_url}/oauth/token")),
             ),
         ]);
-    let gateway_state = build_state_with_execution_runtime_override(execution_runtime_url.clone())
+    let gateway_state = build_state_with_mock_execution_runtime(execution_runtime_url.clone())
     .with_data_state_for_tests(
         aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
             auth_repository,

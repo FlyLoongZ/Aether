@@ -799,7 +799,7 @@ async fn gateway_imports_admin_provider_oauth_refresh_token_via_execution_runtim
 
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let gateway = build_router_with_state(
-        build_state_with_execution_runtime_override(execution_runtime_url)
+        build_state_with_mock_execution_runtime(execution_runtime_url)
             .with_data_state_for_tests(
                 GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository.clone(),
@@ -923,7 +923,7 @@ async fn gateway_imports_admin_provider_oauth_refresh_token_via_execution_runtim
 
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let gateway = build_router_with_state(
-        build_state_with_execution_runtime_override(execution_runtime_url)
+        build_state_with_mock_execution_runtime(execution_runtime_url)
             .with_data_state_for_tests(
                 GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository.clone(),
@@ -1036,7 +1036,7 @@ async fn gateway_imports_admin_provider_oauth_refresh_token_via_execution_runtim
 
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let gateway = build_router_with_state(
-        build_state_with_execution_runtime_override(execution_runtime_url)
+        build_state_with_mock_execution_runtime(execution_runtime_url)
             .with_data_state_for_tests(
                 GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository.clone(),
@@ -1115,7 +1115,7 @@ async fn gateway_import_refresh_token_surfaces_execution_runtime_error_detail_im
 
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let gateway = build_router_with_state(
-        build_state_with_execution_runtime_override(execution_runtime_url)
+        build_state_with_mock_execution_runtime(execution_runtime_url)
             .with_data_state_for_tests(
                 GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository,
@@ -1442,7 +1442,7 @@ async fn gateway_refreshes_admin_provider_oauth_key_locally_with_trusted_admin_p
             ),
         ]);
     let gateway = build_router_with_state(
-        build_state_with_execution_runtime_override(execution_runtime_url)
+        build_state_with_mock_execution_runtime(execution_runtime_url)
             .with_data_state_for_tests(
                 GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository.clone(),
@@ -1756,7 +1756,7 @@ async fn gateway_manual_codex_oauth_refresh_reconciles_missing_fixed_endpoint_im
             ),
         ]);
     let gateway = build_router_with_state(
-        build_state_with_execution_runtime_override(execution_runtime_url)
+        build_state_with_mock_execution_runtime(execution_runtime_url)
             .with_data_state_for_tests(
                 GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository.clone(),
@@ -2295,7 +2295,7 @@ async fn gateway_refreshes_admin_provider_oauth_key_locally_via_execution_runtim
 
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let gateway = build_router_with_state(
-        build_state_with_execution_runtime_override(execution_runtime_url)
+        build_state_with_mock_execution_runtime(execution_runtime_url)
             .with_data_state_for_tests(
                 GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository.clone(),
@@ -2449,7 +2449,7 @@ async fn gateway_refreshes_admin_provider_oauth_key_via_proxy_node_with_direct_r
 
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let gateway = build_router_with_state(
-        build_state_with_execution_runtime_override(execution_runtime_url)
+        build_state_with_mock_execution_runtime(execution_runtime_url)
             .with_data_state_for_tests(
                 GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository,
@@ -2624,7 +2624,7 @@ async fn gateway_consecutive_manual_oauth_refresh_uses_rotated_refresh_token_imp
 
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let gateway = build_router_with_state(
-        build_state_with_execution_runtime_override(execution_runtime_url)
+        build_state_with_mock_execution_runtime(execution_runtime_url)
             .with_data_state_for_tests(
                 GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository.clone(),
@@ -2836,7 +2836,7 @@ async fn gateway_concurrent_manual_oauth_refresh_reuses_winner_after_lock_wait_i
 
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let gateway = build_router_with_state(
-        build_state_with_execution_runtime_override(execution_runtime_url)
+        build_state_with_mock_execution_runtime(execution_runtime_url)
             .with_data_state_for_tests(
                 GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository.clone(),
@@ -3041,7 +3041,7 @@ async fn gateway_manual_oauth_refresh_prefers_fresher_transport_auth_config_over
         ]);
 
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
-    let app_state = build_state_with_execution_runtime_override(execution_runtime_url)
+    let app_state = build_state_with_mock_execution_runtime(execution_runtime_url)
         .with_data_state_for_tests(
             GatewayDataState::with_provider_catalog_repository_for_tests(
                 provider_catalog_repository.clone(),
@@ -3243,7 +3243,7 @@ async fn gateway_refreshes_admin_provider_oauth_key_locally_via_execution_runtim
 
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let gateway = build_router_with_state(
-        build_state_with_execution_runtime_override(execution_runtime_url)
+        build_state_with_mock_execution_runtime(execution_runtime_url)
             .with_data_state_for_tests(
                 GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository.clone(),

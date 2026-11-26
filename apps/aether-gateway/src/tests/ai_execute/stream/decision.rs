@@ -1,5 +1,5 @@
 use super::{
-    any, build_router_with_state, build_state_with_execution_runtime_override, json, start_server,
+    any, build_router_with_state, build_state_with_mock_execution_runtime, json, start_server,
     strip_sse_keepalive_comments, to_bytes, wait_until, AppState, Arc, Body, Bytes, HeaderValue,
     Json, Mutex, Request, Response, Router, StatusCode, EXECUTION_PATH_EXECUTION_RUNTIME_STREAM,
     EXECUTION_PATH_HEADER, TRACE_ID_HEADER,
@@ -680,7 +680,7 @@ async fn gateway_executes_openai_chat_stream_via_local_openai_responses_cross_fo
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let gateway_state =
-        build_state_with_execution_runtime_override(execution_runtime_url.clone())
+        build_state_with_mock_execution_runtime(execution_runtime_url.clone())
     .with_data_state_for_tests(
         aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
             auth_repository,
@@ -1037,7 +1037,7 @@ async fn gateway_executes_openai_chat_stream_via_local_cross_format_gemini_candi
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let gateway_state =
-        build_state_with_execution_runtime_override(execution_runtime_url.clone())
+        build_state_with_mock_execution_runtime(execution_runtime_url.clone())
     .with_data_state_for_tests(
         aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
             auth_repository,
@@ -1437,7 +1437,7 @@ async fn gateway_executes_openai_chat_stream_with_custom_path_via_local_decision
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let gateway_state =
-        build_state_with_execution_runtime_override(execution_runtime_url.clone())
+        build_state_with_mock_execution_runtime(execution_runtime_url.clone())
     .with_data_state_for_tests(
         aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
             auth_repository,
@@ -1913,7 +1913,7 @@ async fn gateway_retries_next_local_openai_chat_stream_candidate_after_retryable
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let gateway_state =
-        build_state_with_execution_runtime_override(execution_runtime_url.clone())
+        build_state_with_mock_execution_runtime(execution_runtime_url.clone())
     .with_data_state_for_tests(
         aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
             auth_repository,

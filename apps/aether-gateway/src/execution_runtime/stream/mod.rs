@@ -8,4 +8,4 @@ pub(crate) use execution::{
     StreamRemoteExecutionRuntime,
 };
 #[cfg(test)]
-pub(crate) use execution::HttpStreamRemoteExecutionRuntime;
+pub(crate) use execution::MockRouterStreamRemoteExecutionRuntime;

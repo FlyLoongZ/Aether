@@ -71,7 +71,7 @@ pub(crate) use runtime::{
     NoopStreamRemoteExecutionRuntime, StreamRemoteExecutionRuntime, StreamRemoteRequest,
 };
 #[cfg(test)]
-pub(crate) use runtime::HttpStreamRemoteExecutionRuntime;
+pub(crate) use runtime::MockRouterStreamRemoteExecutionRuntime;
 use crate::ai_serving::api::maybe_build_stream_response_rewriter;
 use crate::ai_serving::record_local_runtime_candidate_skip_reason;
 use crate::api::response::{attach_control_metadata_headers, build_client_response_from_parts};

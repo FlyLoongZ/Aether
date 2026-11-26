@@ -1,7 +1,7 @@
 use aether_contracts::{StreamFrame, StreamFramePayload, StreamFrameType};
 
 use super::{
-    any, build_router, build_router_with_state, build_state_with_execution_runtime_override,
+    any, build_router, build_router_with_state, build_state_with_mock_execution_runtime,
     hash_api_key, json, sample_auth_snapshot, sample_files_candidate_row,
     sample_files_provider_catalog_endpoint, sample_files_provider_catalog_key,
     sample_files_provider_catalog_provider, sample_files_proxy_node_repository, start_server,
@@ -217,7 +217,7 @@ async fn gateway_executes_gemini_files_download_via_local_decision_gate_with_loc
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let gateway_state =
-        build_state_with_execution_runtime_override(execution_runtime_url.clone())
+        build_state_with_mock_execution_runtime(execution_runtime_url.clone())
         .with_data_state_for_tests(
             aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_request_candidate_and_gemini_file_mapping_repositories_for_tests(
                 auth_repository,

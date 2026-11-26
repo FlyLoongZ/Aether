@@ -237,7 +237,7 @@ impl AppState {
     }
 
     #[cfg(test)]
-    pub(crate) fn with_execution_runtime_override_base_url(
+    pub(crate) fn with_mock_execution_runtime(
         mut self,
         execution_runtime_override_base_url: impl Into<String>,
     ) -> Self {
@@ -248,10 +248,12 @@ impl AppState {
         self.execution_runtime_override_base_url =
             Some(base_url.clone()).filter(|value| !value.is_empty());
         self.sync_execution_runtime = Arc::new(
-            crate::execution_runtime::sync::HttpSyncExecutionRuntime { base_url: base_url.clone() },
+            crate::execution_runtime::sync::MockRouterSyncExecutionRuntime {
+                base_url: base_url.clone(),
+            },
         );
         self.stream_remote_runtime = Arc::new(
-            crate::execution_runtime::stream::HttpStreamRemoteExecutionRuntime { base_url },
+            crate::execution_runtime::stream::MockRouterStreamRemoteExecutionRuntime { base_url },
         );
         self
     }

@@ -27,7 +27,7 @@ use http::{HeaderMap, HeaderValue, StatusCode};
 use serde_json::{json, Value};
 
 use super::super::{
-    build_router_with_state, build_state_with_execution_runtime_override, hash_management_token,
+    build_router_with_state, build_state_with_mock_execution_runtime, hash_management_token,
     sample_bound_key, sample_endpoint, sample_key, sample_management_token,
     sample_oauth_provider_config, sample_provider, sample_proxy_node, start_server, AppState,
 };
@@ -518,7 +518,7 @@ async fn run_gateway_manual_kiro_oauth_refresh_maintenance_endpoint_test(
                 as Arc<dyn aether_provider_transport::oauth_refresh::LocalOAuthRefreshAdapter>,
         ]);
     let gateway = build_router_with_state(
-        build_state_with_execution_runtime_override(execution_runtime_url)
+        build_state_with_mock_execution_runtime(execution_runtime_url)
             .with_data_state_for_tests(
                 GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository.clone(),

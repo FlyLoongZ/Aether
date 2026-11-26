@@ -80,7 +80,7 @@ async fn gateway_handles_admin_provider_query_models_fetches_upstream_for_select
     ));
 
     let gateway = build_router_with_state(
-        build_state_with_execution_runtime_override(execution_runtime_url)
+        build_state_with_mock_execution_runtime(execution_runtime_url)
             .with_data_state_for_tests(GatewayDataState::with_provider_transport_reader_for_tests(
                 provider_catalog_repository,
                 DEV_ENCRYPTION_KEY.to_string(),
@@ -226,7 +226,7 @@ async fn gateway_handles_admin_provider_query_models_respecting_key_api_formats_
     ));
 
     let gateway = build_router_with_state(
-        build_state_with_execution_runtime_override(execution_runtime_url)
+        build_state_with_mock_execution_runtime(execution_runtime_url)
             .with_data_state_for_tests(GatewayDataState::with_provider_transport_reader_for_tests(
                 provider_catalog_repository,
                 DEV_ENCRYPTION_KEY.to_string(),
@@ -367,7 +367,7 @@ async fn gateway_handles_admin_provider_query_models_aggregating_active_keys_imp
     ));
 
     let gateway = build_router_with_state(
-        build_state_with_execution_runtime_override(execution_runtime_url)
+        build_state_with_mock_execution_runtime(execution_runtime_url)
             .with_data_state_for_tests(GatewayDataState::with_provider_transport_reader_for_tests(
                 provider_catalog_repository,
                 DEV_ENCRYPTION_KEY.to_string(),
@@ -453,7 +453,7 @@ async fn gateway_handles_admin_provider_query_models_for_fixed_provider_without_
     ));
 
     let gateway = build_router_with_state(
-        build_state_with_execution_runtime_override(execution_runtime_url)
+        build_state_with_mock_execution_runtime(execution_runtime_url)
             .with_data_state_for_tests(GatewayDataState::with_provider_transport_reader_for_tests(
                 provider_catalog_repository,
                 DEV_ENCRYPTION_KEY.to_string(),
@@ -608,7 +608,7 @@ async fn gateway_maps_admin_provider_model_before_model_list_test_request_impl()
     );
 
     let gateway = build_router_with_state(
-        build_state_with_execution_runtime_override(execution_runtime_url)
+        build_state_with_mock_execution_runtime(execution_runtime_url)
             .with_data_state_for_tests(
                 GatewayDataState::with_provider_transport_reader_for_tests(
                     provider_catalog_repository,
@@ -813,7 +813,7 @@ async fn gateway_tests_selected_key_with_inactive_provider_or_endpoint_impl() {
             ],
         ));
         let gateway = build_router_with_state(
-            build_state_with_execution_runtime_override(execution_runtime_url)
+            build_state_with_mock_execution_runtime(execution_runtime_url)
                 .with_data_state_for_tests(
                     GatewayDataState::with_provider_transport_reader_for_tests(
                         provider_catalog_repository.clone(),
@@ -980,7 +980,7 @@ async fn gateway_tests_selected_keys_without_pool_scheduling_filters_impl() {
         .await
         .expect("cooldown should seed");
     let gateway = build_router_with_state(
-        build_state_with_execution_runtime_override(execution_runtime_url)
+        build_state_with_mock_execution_runtime(execution_runtime_url)
             .with_runtime_state(Arc::new(runtime))
             .with_data_state_for_tests(GatewayDataState::with_provider_transport_reader_for_tests(
                 provider_catalog_repository,

@@ -61,11 +61,45 @@ pub(crate) fn hash_api_key(value: &str) -> String {
     hex::encode(hasher.finalize())
 }
 
+fn mock_router_registry()
+-> &'static Mutex<std::collections::HashMap<String, Router>> {
+    static REGISTRY: std::sync::OnceLock<Mutex<std::collections::HashMap<String, Router>>> =
+        std::sync::OnceLock::new();
+    REGISTRY.get_or_init(|| Mutex::new(std::collections::HashMap::new()))
+}
+
+pub(crate) fn register_mock_router(base_url: &str, router: Router) {
+    mock_router_registry()
+        .lock()
+        .expect("mock router registry should lock")
+        .insert(base_url.to_string(), router);
+}
+
+pub(crate) async fn wait_mock_router(base_url: &str) -> Option<Router> {
+    for _ in 0..1000 {
+        if let Some(router) = mock_router(base_url) {
+            return Some(router);
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+    }
+    mock_router(base_url)
+}
+
+pub(crate) fn mock_router(base_url: &str) -> Option<Router> {
+    mock_router_registry()
+        .lock()
+        .expect("mock router registry should lock")
+        .get(base_url)
+        .cloned()
+}
+
 pub(super) async fn start_server(app: Router) -> (String, tokio::task::JoinHandle<()>) {
     let listener = crate::test_support::bind_loopback_listener()
         .await
         .expect("listener should bind");
     let addr = listener.local_addr().expect("local addr should resolve");
+    let url = format!("http://{addr}");
+    register_mock_router(&url, app.clone());
     let handle = tokio::spawn(async move {
         axum::serve(
             listener,
@@ -74,7 +108,7 @@ pub(super) async fn start_server(app: Router) -> (String, tokio::task::JoinHandl
         .await
         .expect("server should run");
     });
-    (format!("http://{addr}"), handle)
+    (url, handle)
 }
 
 /// 在独立的大栈线程中运行需要深调用栈的异步测试。
@@ -173,19 +207,19 @@ pub(super) async fn send_request(app: Router, mut request: Request) -> Response 
         .expect("router request should complete")
 }
 
-pub(super) fn build_router_with_execution_runtime_override(
+pub(super) fn build_router_with_mock_execution_runtime(
     execution_runtime_override_base_url: impl Into<String>,
 ) -> Router {
-    let state = build_state_with_execution_runtime_override(execution_runtime_override_base_url);
+    let state = build_state_with_mock_execution_runtime(execution_runtime_override_base_url);
     build_router_with_state(state)
 }
 
-pub(super) fn build_state_with_execution_runtime_override(
+pub(super) fn build_state_with_mock_execution_runtime(
     execution_runtime_override_base_url: impl Into<String>,
 ) -> AppState {
     AppState::new()
         .expect("gateway should build")
-        .with_execution_runtime_override_base_url(execution_runtime_override_base_url)
+        .with_mock_execution_runtime(execution_runtime_override_base_url)
 }
 
 pub(super) async fn wait_until(timeout_ms: u64, mut predicate: impl FnMut() -> bool) {

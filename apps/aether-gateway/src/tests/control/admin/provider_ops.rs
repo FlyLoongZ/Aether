@@ -19,7 +19,7 @@ use serde_json::json;
 use std::io::Write;
 
 use super::super::{
-    build_router_with_state, build_state_with_execution_runtime_override,
+    build_router_with_state, build_state_with_mock_execution_runtime,
     issue_test_admin_access_token, sample_endpoint, sample_provider, sample_proxy_node,
     start_server, wait_until, AppState,
 };
@@ -1354,7 +1354,7 @@ async fn gateway_verifies_admin_provider_ops_locally_for_anyrouter_proxy_mode_im
 
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let gateway = build_router_with_state(
-        build_state_with_execution_runtime_override(execution_runtime_url)
+        build_state_with_mock_execution_runtime(execution_runtime_url)
             .with_data_state_for_tests(
                 GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository,
@@ -1499,7 +1499,7 @@ async fn gateway_verifies_admin_provider_ops_sub2api_proxy_mode_via_execution_ru
 
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let gateway = build_router_with_state(
-        build_state_with_execution_runtime_override(execution_runtime_url)
+        build_state_with_mock_execution_runtime(execution_runtime_url)
             .with_data_state_for_tests(
                 GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository,
@@ -1787,7 +1787,7 @@ async fn gateway_verifies_admin_provider_ops_locally_for_new_api_proxy_node_mode
 
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let gateway = build_router_with_state(
-        build_state_with_execution_runtime_override(execution_runtime_url)
+        build_state_with_mock_execution_runtime(execution_runtime_url)
             .with_data_state_for_tests(
                 GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository,
@@ -1900,7 +1900,7 @@ async fn gateway_verifies_admin_provider_ops_locally_for_new_api_without_proxy_v
     ));
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let gateway = build_router_with_state(
-        build_state_with_execution_runtime_override(execution_runtime_url)
+        build_state_with_mock_execution_runtime(execution_runtime_url)
             .with_data_state_for_tests(
                 GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository,
@@ -2878,7 +2878,7 @@ async fn gateway_handles_admin_provider_ops_balance_locally_for_generic_api_prox
 
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let gateway = build_router_with_state(
-        build_state_with_execution_runtime_override(execution_runtime_url)
+        build_state_with_mock_execution_runtime(execution_runtime_url)
             .with_data_state_for_tests(
                 GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository,
@@ -3023,7 +3023,7 @@ async fn gateway_handles_admin_provider_ops_balance_locally_without_proxy_via_ex
 
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let gateway = build_router_with_state(
-        build_state_with_execution_runtime_override(execution_runtime_url)
+        build_state_with_mock_execution_runtime(execution_runtime_url)
             .with_data_state_for_tests(
                 GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository,
@@ -3279,7 +3279,7 @@ async fn gateway_handles_admin_provider_ops_checkin_locally_for_generic_api_prox
 
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let gateway = build_router_with_state(
-        build_state_with_execution_runtime_override(execution_runtime_url)
+        build_state_with_mock_execution_runtime(execution_runtime_url)
             .with_data_state_for_tests(
                 GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository,

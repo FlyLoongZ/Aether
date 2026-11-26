@@ -18,7 +18,7 @@ use http::StatusCode;
 use serde_json::json;
 
 use super::super::{
-    build_router_with_state, build_state_with_execution_runtime_override,
+    build_router_with_state, build_state_with_mock_execution_runtime,
     sample_admin_provider_model, sample_bound_auth_config, sample_bound_key, sample_endpoint,
     sample_provider, start_server, AppState,
 };

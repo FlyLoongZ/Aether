@@ -1,5 +1,5 @@
 use super::{
-    any, build_router_with_state, build_state_with_execution_runtime_override, json, start_server,
+    any, build_router_with_state, build_state_with_mock_execution_runtime, json, start_server,
     to_bytes, Arc, Body, InMemoryAuthApiKeySnapshotRepository,
     InMemoryMinimalCandidateSelectionReadRepository, InMemoryProviderCatalogReadRepository,
     InMemoryRequestCandidateRepository, Json, Mutex, Request, RequestCandidateReadRepository,
@@ -313,7 +313,7 @@ async fn gateway_executes_claude_cli_sync_via_local_decision_gate_with_local_syn
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
-    let gateway_state = build_state_with_execution_runtime_override(execution_runtime_url.clone())
+    let gateway_state = build_state_with_mock_execution_runtime(execution_runtime_url.clone())
     .with_data_state_for_tests(
         aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
             auth_repository,
@@ -602,7 +602,7 @@ async fn gateway_returns_claude_cli_error_for_local_sync_failure_impl() {
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
-    let gateway_state = build_state_with_execution_runtime_override(execution_runtime_url.clone())
+    let gateway_state = build_state_with_mock_execution_runtime(execution_runtime_url.clone())
     .with_data_state_for_tests(
         aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
             auth_repository,
@@ -818,7 +818,7 @@ async fn gateway_marks_claude_cli_cross_format_runtime_miss_when_format_conversi
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
-    let gateway_state = build_state_with_execution_runtime_override(execution_runtime_url.clone())
+    let gateway_state = build_state_with_mock_execution_runtime(execution_runtime_url.clone())
     .with_data_state_for_tests(
         aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
             auth_repository,

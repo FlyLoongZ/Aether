@@ -1905,6 +1905,7 @@ async fn agent_identity_stream_error_prefetch_is_bounded_and_replayed() {
                 async move { (StatusCode::UNAUTHORIZED, body) }
             }),
         );
+        crate::tests::register_mock_router(&format!("http://{addr}"), app.clone());
         axum::serve(listener, app)
             .await
             .expect("server should start");
@@ -1948,6 +1949,7 @@ async fn non_agent_stream_401_is_not_prefetched_and_body_passes_through() {
                 )
             }),
         );
+        crate::tests::register_mock_router(&format!("http://{addr}"), app.clone());
         axum::serve(listener, app)
             .await
             .expect("server should start");
@@ -2008,6 +2010,7 @@ async fn agent_identity_stream_non_task_401_replays_original_body_without_refres
                     }
                 }),
             );
+        crate::tests::register_mock_router(&format!("http://{addr}"), app.clone());
         axum::serve(listener, app)
             .await
             .expect("server should start");
@@ -2112,6 +2115,7 @@ async fn agent_identity_stream_invalid_task_refreshes_and_retries_once() {
                     }
                 }),
             );
+        crate::tests::register_mock_router(&format!("http://{addr}"), app.clone());
         axum::serve(listener, app)
             .await
             .expect("server should start");
@@ -2268,6 +2272,7 @@ async fn native_anthropic_embedded_auth_error_refreshes_oauth_and_retries_once()
                     }
                 }),
             );
+        crate::tests::register_mock_router(&format!("http://{addr}"), app.clone());
         axum::serve(listener, app)
             .await
             .expect("server should start");
@@ -2377,6 +2382,7 @@ async fn native_anthropic_http_permission_error_does_not_refresh_oauth() {
                     }
                 }),
             );
+        crate::tests::register_mock_router(&format!("http://{addr}"), app.clone());
         axum::serve(listener, app)
             .await
             .expect("server should start");
@@ -2574,6 +2580,7 @@ async fn native_anthropic_embedded_auth_error_does_not_refresh_api_key() {
                 }
             }),
         );
+        crate::tests::register_mock_router(&format!("http://{addr}"), app.clone());
         axum::serve(listener, app)
             .await
             .expect("server should start");
@@ -6524,6 +6531,7 @@ async fn execute_execution_runtime_stream_records_first_data_as_streaming_before
                 }
             }),
         );
+        crate::tests::register_mock_router(&format!("http://{addr}"), app.clone());
         axum::serve(listener, app)
             .await
             .expect("server should start");
@@ -6543,7 +6551,7 @@ async fn execute_execution_runtime_stream_records_first_data_as_streaming_before
             enabled: true,
             ..UsageRuntimeConfig::default()
         })
-        .with_execution_runtime_override_base_url(format!("http://{addr}"));
+        .with_mock_execution_runtime(format!("http://{addr}"));
     let plan = ExecutionPlan {
         request_id: "req-live-stream-first-data".into(),
         candidate_id: Some("cand-live-stream-first-data".into()),
@@ -6690,6 +6698,7 @@ async fn execute_execution_runtime_stream_records_first_stream_event_before_visi
                 }
             }),
         );
+        crate::tests::register_mock_router(&format!("http://{addr}"), app.clone());
         axum::serve(listener, app)
             .await
             .expect("server should start");
@@ -6709,7 +6718,7 @@ async fn execute_execution_runtime_stream_records_first_stream_event_before_visi
             enabled: true,
             ..UsageRuntimeConfig::default()
         })
-        .with_execution_runtime_override_base_url(format!("http://{addr}"));
+        .with_mock_execution_runtime(format!("http://{addr}"));
     let plan = ExecutionPlan {
         request_id: "req-live-stream-first-event".into(),
         candidate_id: Some("cand-live-stream-first-event".into()),
@@ -6832,6 +6841,7 @@ async fn execute_execution_runtime_stream_bridges_sync_json_body_from_remote_run
                 response
             }),
         );
+        crate::tests::register_mock_router(&format!("http://{addr}"), app.clone());
         axum::serve(listener, app)
             .await
             .expect("server should start");
@@ -6839,7 +6849,7 @@ async fn execute_execution_runtime_stream_bridges_sync_json_body_from_remote_run
 
     let state = AppState::new()
         .expect("app state should build")
-        .with_execution_runtime_override_base_url(format!("http://{addr}"));
+        .with_mock_execution_runtime(format!("http://{addr}"));
     let plan = ExecutionPlan {
         request_id: "req-remote-runtime-sync-json-stream".into(),
         candidate_id: Some("cand-remote-runtime-sync-json-stream".into()),
@@ -6938,6 +6948,7 @@ async fn execute_execution_runtime_stream_rewrites_redirect_to_structured_failur
                 response
             }),
         );
+        crate::tests::register_mock_router(&format!("http://{addr}"), app.clone());
         axum::serve(listener, app)
             .await
             .expect("server should start");
@@ -6961,7 +6972,7 @@ async fn execute_execution_runtime_stream_rewrites_redirect_to_structured_failur
             enabled: true,
             ..UsageRuntimeConfig::default()
         })
-        .with_execution_runtime_override_base_url(format!("http://{addr}"));
+        .with_mock_execution_runtime(format!("http://{addr}"));
     let plan = ExecutionPlan {
         request_id: "req-remote-runtime-stream-redirect".into(),
         candidate_id: Some("cand-remote-runtime-stream-redirect".into()),
@@ -7133,6 +7144,7 @@ async fn execute_execution_runtime_stream_bridges_openai_image_sync_json_from_re
                 response
             }),
         );
+        crate::tests::register_mock_router(&format!("http://{addr}"), app.clone());
         axum::serve(listener, app)
             .await
             .expect("server should start");
@@ -7140,7 +7152,7 @@ async fn execute_execution_runtime_stream_bridges_openai_image_sync_json_from_re
 
     let state = AppState::new()
         .expect("app state should build")
-        .with_execution_runtime_override_base_url(format!("http://{addr}"));
+        .with_mock_execution_runtime(format!("http://{addr}"));
     let plan = ExecutionPlan {
         request_id: "req-remote-runtime-image-sync-json-stream".into(),
         candidate_id: Some("cand-remote-runtime-image-sync-json-stream".into()),

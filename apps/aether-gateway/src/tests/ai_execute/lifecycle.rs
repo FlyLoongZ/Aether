@@ -1,5 +1,5 @@
 use super::{
-    any, build_router_with_state, build_state_with_execution_runtime_override, json, start_server,
+    any, build_router_with_state, build_state_with_mock_execution_runtime, json, start_server,
     Arc, Body, Bytes, HeaderValue, Infallible, Json, Mutex, Request, Response, Router, StatusCode,
     TRACE_ID_HEADER,
 };
@@ -155,7 +155,7 @@ async fn gateway_completes_sync_response_on_local_execution_runtime_path_impl() 
     ));
     let request_candidate_repository = Arc::new(InMemoryRequestCandidateRepository::default());
     let gateway = build_router_with_state(
-        build_state_with_execution_runtime_override(execution_runtime_url)
+        build_state_with_mock_execution_runtime(execution_runtime_url)
             .with_data_state_for_tests(
                 GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
                     auth_repository,
@@ -278,7 +278,7 @@ async fn gateway_stops_execution_runtime_stream_when_client_disconnects_impl() {
     ));
     let request_candidate_repository = Arc::new(InMemoryRequestCandidateRepository::default());
     let gateway = build_cancelling_gateway(
-        build_state_with_execution_runtime_override(execution_runtime_url)
+        build_state_with_mock_execution_runtime(execution_runtime_url)
             .with_data_state_for_tests(
                 GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
                     auth_repository,
@@ -361,7 +361,7 @@ async fn gateway_settles_stream_attempt_when_client_disconnects_before_first_byt
     ));
     let request_candidate_repository = Arc::new(InMemoryRequestCandidateRepository::default());
     let gateway = build_cancelling_gateway(
-        build_state_with_execution_runtime_override(execution_runtime_url)
+        build_state_with_mock_execution_runtime(execution_runtime_url)
             .with_data_state_for_tests(
                 GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
                     auth_repository,
@@ -495,7 +495,7 @@ async fn gateway_returns_error_body_when_prefetch_detects_embedded_stream_error_
     ));
     let request_candidate_repository = Arc::new(InMemoryRequestCandidateRepository::default());
     let gateway = build_router_with_state(
-        build_state_with_execution_runtime_override(execution_runtime_url)
+        build_state_with_mock_execution_runtime(execution_runtime_url)
             .with_data_state_for_tests(
                 GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
                     auth_repository,

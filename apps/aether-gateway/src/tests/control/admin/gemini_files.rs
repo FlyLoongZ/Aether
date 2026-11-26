@@ -15,7 +15,7 @@ use serde_json::json;
 use std::sync::{Arc, Mutex};
 
 use super::super::{
-    build_router_with_state, build_state_with_execution_runtime_override, sample_provider,
+    build_router_with_state, build_state_with_mock_execution_runtime, sample_provider,
     start_server,
 };
 use crate::constants::TRACE_ID_HEADER;
@@ -232,7 +232,7 @@ async fn gateway_uploads_admin_gemini_file_locally_with_trusted_admin_principal(
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let gateway = build_router_with_state(
-        build_state_with_execution_runtime_override(execution_runtime_url)
+        build_state_with_mock_execution_runtime(execution_runtime_url)
             .with_data_state_for_tests(data_state),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;

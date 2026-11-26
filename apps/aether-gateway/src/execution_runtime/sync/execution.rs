@@ -143,7 +143,7 @@ pub(crate) use runtime::{
     SyncExecutionFailureFallbackKind, SyncExecutionRuntime,
 };
 #[cfg(test)]
-pub(crate) use runtime::{ClosureSyncExecutionRuntime, HttpSyncExecutionRuntime};
+pub(crate) use runtime::{ClosureSyncExecutionRuntime, MockRouterSyncExecutionRuntime};
 
 impl SyncExecutionFailureFallbackKind {
     fn error_type(self) -> &'static str {

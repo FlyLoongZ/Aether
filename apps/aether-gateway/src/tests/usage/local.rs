@@ -1,5 +1,5 @@
 use super::{
-    any, build_router_with_state, build_state_with_execution_runtime_override, hash_api_key, json,
+    any, build_router_with_state, build_state_with_mock_execution_runtime, hash_api_key, json,
     sample_local_openai_auth_snapshot, sample_local_openai_candidate_row,
     sample_local_openai_endpoint, sample_local_openai_key, sample_local_openai_provider,
     send_request, start_server, strip_sse_keepalive_comments, Arc, Body, GatewayDataState,
@@ -241,7 +241,7 @@ async fn gateway_handles_local_openai_chat_sync_report_with_local_reporting_when
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let gateway_state =
-        build_state_with_execution_runtime_override(execution_runtime_url)
+        build_state_with_mock_execution_runtime(execution_runtime_url)
     .with_data_state_for_tests(
         GatewayDataState::with_auth_candidate_selection_provider_catalog_request_candidates_and_usage_for_tests(
             auth_repository,
@@ -383,7 +383,7 @@ async fn gateway_truncates_deep_request_echo_for_local_openai_chat_sync_usage_im
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let gateway_state =
-        build_state_with_execution_runtime_override(execution_runtime_url)
+        build_state_with_mock_execution_runtime(execution_runtime_url)
             .with_data_state_for_tests(
                 GatewayDataState::with_auth_candidate_selection_provider_catalog_request_candidates_and_usage_for_tests(
                     auth_repository,
@@ -542,7 +542,7 @@ async fn gateway_ignores_legacy_max_request_body_size_for_local_openai_chat_sync
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
-    let gateway_state = build_state_with_execution_runtime_override(execution_runtime_url)
+    let gateway_state = build_state_with_mock_execution_runtime(execution_runtime_url)
         .with_data_state_for_tests(
             GatewayDataState::with_auth_candidate_selection_provider_catalog_request_candidates_and_usage_for_tests(
                 auth_repository,
@@ -709,7 +709,7 @@ async fn gateway_honors_request_record_level_impl(record_level: &str) {
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
-    let gateway_state = build_state_with_execution_runtime_override(execution_runtime_url)
+    let gateway_state = build_state_with_mock_execution_runtime(execution_runtime_url)
         .with_data_state_for_tests(
             GatewayDataState::with_auth_candidate_selection_provider_catalog_request_candidates_and_usage_for_tests(
                 auth_repository,
@@ -1321,7 +1321,7 @@ async fn gateway_records_failed_usage_for_claude_runtime_miss_without_execution_
     let (_upstream_url, _upstream_handle) = start_server(upstream).await;
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let gateway_state =
-        build_state_with_execution_runtime_override(execution_runtime_url)
+        build_state_with_mock_execution_runtime(execution_runtime_url)
     .with_data_state_for_tests(
         GatewayDataState::with_auth_candidate_selection_provider_catalog_request_candidates_and_usage_for_tests(
             auth_repository,
@@ -1542,7 +1542,7 @@ async fn gateway_handles_local_openai_chat_stream_report_with_local_reporting_wh
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let gateway_state =
-        build_state_with_execution_runtime_override(execution_runtime_url)
+        build_state_with_mock_execution_runtime(execution_runtime_url)
     .with_data_state_for_tests(
         GatewayDataState::with_auth_candidate_selection_provider_catalog_request_candidates_and_usage_for_tests(
             auth_repository,
@@ -1744,7 +1744,7 @@ async fn gateway_ignores_legacy_max_response_body_size_for_stream_usage_impl() {
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
-    let gateway_state = build_state_with_execution_runtime_override(execution_runtime_url)
+    let gateway_state = build_state_with_mock_execution_runtime(execution_runtime_url)
         .with_data_state_for_tests(
             GatewayDataState::with_auth_candidate_selection_provider_catalog_request_candidates_and_usage_for_tests(
                 auth_repository,
@@ -1993,7 +1993,7 @@ async fn gateway_records_failed_usage_when_all_local_claude_cli_candidates_are_s
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let gateway_state =
-        build_state_with_execution_runtime_override(execution_runtime_url)
+        build_state_with_mock_execution_runtime(execution_runtime_url)
     .with_data_state_for_tests(
         GatewayDataState::with_auth_candidate_selection_provider_catalog_request_candidates_and_usage_for_tests(
             auth_repository,
@@ -2276,7 +2276,7 @@ fn gateway_keeps_failed_usage_request_capture_lightweight_for_large_local_claude
 
         let (execution_runtime_url, execution_runtime_handle) =
             start_server(execution_runtime).await;
-        let gateway_state = build_state_with_execution_runtime_override(execution_runtime_url)
+        let gateway_state = build_state_with_mock_execution_runtime(execution_runtime_url)
                 .with_data_state_for_tests(
                     GatewayDataState::with_auth_candidate_selection_provider_catalog_request_candidates_and_usage_for_tests(
                         auth_repository,
