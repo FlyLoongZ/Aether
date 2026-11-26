@@ -1,7 +1,4 @@
-use crate::{
-    api_format_alias_matches,
-    formats::id::{is_openai_responses_compact_format, normalize_api_format_alias},
-};
+use crate::formats::id::{is_openai_responses_compact_format, normalize_api_format_alias};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RequestConversionKind {
@@ -305,10 +302,6 @@ pub fn api_data_format_id(api_format: &str) -> Option<&'static str> {
         "openai:rerank" | "jina:rerank" => Some("rerank"),
         _ => None,
     }
-}
-
-pub fn normalized_same_standard_api_format(left: &str, right: &str) -> bool {
-    api_format_alias_matches(left, right)
 }
 
 fn standard_api_format_priority(api_format: &str) -> u8 {

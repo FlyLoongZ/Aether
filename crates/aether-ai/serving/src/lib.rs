@@ -116,9 +116,9 @@ pub use dto::{
     AiSyncAttempt, ConversionMode, ExecutionStrategy,
 };
 pub use execution_path::{
-    run_ai_stream_execution_path, run_ai_sync_execution_path, AiPlanFallbackReason,
-    AiServingExecutionOutcome, AiStreamExecutionPathPort, AiStreamExecutionStep,
-    AiSyncExecutionPathPort, AiSyncExecutionStep, DEFAULT_STREAM_EXECUTION_STEPS,
+    run_ai_stream_execution_path, run_ai_sync_execution_path, AiServingExecutionOutcome,
+    AiStreamExecutionPathPort, AiStreamExecutionStep, AiSyncExecutionPathPort, AiSyncExecutionStep,
+    DEFAULT_STREAM_EXECUTION_STEPS,
 };
 pub use failure_diagnostic::{CandidateFailureDiagnostic, CandidateFailureDiagnosticKind};
 pub use payload_fidelity::OriginalRequestPayload;

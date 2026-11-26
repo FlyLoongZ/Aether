@@ -94,10 +94,6 @@ impl ReasoningEffort {
         self.as_str()
     }
 
-    pub fn as_openai_responses_value(self) -> &'static str {
-        self.as_str()
-    }
-
     pub fn as_openai_model_directive_value(self) -> &'static str {
         self.as_str()
     }

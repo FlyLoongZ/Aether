@@ -9,12 +9,6 @@ pub enum AiServingExecutionOutcome<Response, Exhaustion> {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AiPlanFallbackReason {
-    RemoteDecisionMiss,
-    SchedulerDecisionUnsupported,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AiSyncExecutionStep {
     LocalImage,
     LocalOpenAiChat,
@@ -58,7 +52,6 @@ pub trait AiSyncExecutionPathPort: Send + Sync {
 
     async fn execute_sync_plan_fallback(
         &self,
-        reason: AiPlanFallbackReason,
     ) -> Result<AiServingExecutionOutcome<Self::Response, Self::Exhaustion>, Self::Error>;
 }
 
@@ -81,7 +74,6 @@ pub trait AiStreamExecutionPathPort: Send + Sync {
 
     async fn execute_stream_plan_fallback(
         &self,
-        reason: AiPlanFallbackReason,
     ) -> Result<AiServingExecutionOutcome<Self::Response, Self::Exhaustion>, Self::Error>;
 }
 
@@ -119,12 +111,7 @@ where
         return Ok(AiServingExecutionOutcome::Exhausted(outcome));
     }
 
-    let fallback_reason = if port.scheduler_decision_supported() {
-        AiPlanFallbackReason::RemoteDecisionMiss
-    } else {
-        AiPlanFallbackReason::SchedulerDecisionUnsupported
-    };
-    match port.execute_sync_plan_fallback(fallback_reason).await? {
+    match port.execute_sync_plan_fallback().await? {
         AiServingExecutionOutcome::Responded(response) => {
             Ok(AiServingExecutionOutcome::Responded(response))
         }
@@ -166,12 +153,7 @@ where
         return Ok(AiServingExecutionOutcome::Exhausted(outcome));
     }
 
-    let fallback_reason = if port.scheduler_decision_supported() {
-        AiPlanFallbackReason::RemoteDecisionMiss
-    } else {
-        AiPlanFallbackReason::SchedulerDecisionUnsupported
-    };
-    match port.execute_stream_plan_fallback(fallback_reason).await? {
+    match port.execute_stream_plan_fallback().await? {
         AiServingExecutionOutcome::Responded(response) => {
             Ok(AiServingExecutionOutcome::Responded(response))
         }
@@ -274,13 +256,9 @@ mod tests {
 
         async fn execute_sync_plan_fallback(
             &self,
-            reason: AiPlanFallbackReason,
         ) -> Result<AiServingExecutionOutcome<Self::Response, Self::Exhaustion>, Self::Error>
         {
-            self.calls
-                .lock()
-                .unwrap()
-                .push(format!("Fallback:{reason:?}"));
+            self.calls.lock().unwrap().push("Fallback".to_string());
             Ok(self
                 .outcomes
                 .lock()
@@ -329,13 +307,9 @@ mod tests {
 
         async fn execute_stream_plan_fallback(
             &self,
-            reason: AiPlanFallbackReason,
         ) -> Result<AiServingExecutionOutcome<Self::Response, Self::Exhaustion>, Self::Error>
         {
-            self.calls
-                .lock()
-                .unwrap()
-                .push(format!("Fallback:{reason:?}"));
+            self.calls.lock().unwrap().push("Fallback".to_string());
             Ok(self
                 .outcomes
                 .lock()
@@ -364,7 +338,7 @@ mod tests {
                 "LocalStandardFamily",
                 "LocalSameFormatProvider",
                 "LocalGeminiFiles",
-                "Fallback:RemoteDecisionMiss",
+                "Fallback",
             ]
         );
     }
@@ -435,7 +409,7 @@ mod tests {
         assert!(matches!(outcome, AiServingExecutionOutcome::NoPath));
         assert_eq!(
             port.calls.lock().unwrap().as_slice(),
-            ["Fallback:SchedulerDecisionUnsupported"]
+            ["Fallback"]
         );
     }
 

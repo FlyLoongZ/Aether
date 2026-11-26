@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeMap, BTreeSet, HashSet},
+    collections::{BTreeMap, HashSet},
     sync::OnceLock,
 };
 
@@ -191,73 +191,6 @@ pub fn body_rules_have_enabled_rules(rules: Option<&Value>) -> bool {
     rules
         .iter()
         .any(|rule| rule.as_object().is_some_and(body_rule_is_enabled))
-}
-
-/// Returns the normalized request-header names that can affect enabled body
-/// rules.
-///
-/// Callers that persist a body-normalization identity should bind only these
-/// values, rather than every incidental ingress header. Dynamic proxy headers
-/// such as request IDs and forwarding hops do not change the provider body
-/// unless an enabled, locally supported condition actually reads them.
-pub fn body_rules_request_header_dependencies(rules: Option<&Value>) -> BTreeSet<String> {
-    let Some(rules) = rules.and_then(Value::as_array) else {
-        return BTreeSet::new();
-    };
-    let mut dependencies = BTreeSet::new();
-    for rule in rules {
-        let Some(rule) = rule.as_object() else {
-            continue;
-        };
-        if !body_rule_is_enabled(rule) {
-            continue;
-        }
-        let Some(condition) = rule.get("condition").filter(|value| !value.is_null()) else {
-            continue;
-        };
-        if condition_is_locally_supported(condition) {
-            collect_condition_request_header_dependencies(condition, &mut dependencies);
-        }
-    }
-    dependencies
-}
-
-fn collect_condition_request_header_dependencies(
-    condition: &Value,
-    dependencies: &mut BTreeSet<String>,
-) {
-    let Some(condition) = condition.as_object() else {
-        return;
-    };
-    if let Some(children) = condition.get("all").and_then(Value::as_array) {
-        for child in children {
-            collect_condition_request_header_dependencies(child, dependencies);
-        }
-        return;
-    }
-    if let Some(children) = condition.get("any").and_then(Value::as_array) {
-        for child in children {
-            collect_condition_request_header_dependencies(child, dependencies);
-        }
-        return;
-    }
-
-    let source = condition
-        .get("source")
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .unwrap_or("body");
-    if !condition_source_is_headers(source) {
-        return;
-    }
-    if let Some(path) = condition
-        .get("path")
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|path| !path.is_empty())
-    {
-        dependencies.insert(path.to_ascii_lowercase());
-    }
 }
 
 pub fn body_rules_handle_path(rules: Option<&Value>, path: &str) -> bool {
