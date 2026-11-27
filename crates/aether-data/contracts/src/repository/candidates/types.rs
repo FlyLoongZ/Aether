@@ -1707,6 +1707,7 @@ fn sanitize_candidate_execution_path(value: &str) -> Option<&'static str> {
         "local_route_not_found" => Some("local_route_not_found"),
         "local_overloaded" => Some("local_overloaded"),
         "distributed_overloaded" => Some("distributed_overloaded"),
+        "local_plan_concurrency_limited" => Some("local_plan_concurrency_limited"),
         "local_ai_public" => Some("local_ai_public"),
         "local_execution_loop_detected" => Some("local_execution_loop_detected"),
         "responses_websocket_bridge" => Some("responses_websocket_bridge"),

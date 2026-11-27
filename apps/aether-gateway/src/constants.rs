@@ -32,6 +32,11 @@ pub(crate) const EXECUTION_PATH_LOCAL_RATE_LIMITED: &str = "local_rate_limited";
 pub(crate) const EXECUTION_PATH_LOCAL_INVALID_REQUEST: &str = "local_invalid_request";
 pub(crate) const EXECUTION_PATH_LOCAL_ROUTE_NOT_FOUND: &str = "local_route_not_found";
 pub(crate) const EXECUTION_PATH_LOCAL_OVERLOADED: &str = "local_overloaded";
+/// Local plan-usage concurrency saturated. Replaces the historical
+/// `distributed_overloaded` name, which no longer described the code path.
+pub(crate) const EXECUTION_PATH_LOCAL_PLAN_CONCURRENCY_LIMITED: &str =
+    "local_plan_concurrency_limited";
+/// Kept readable for traces produced before the rename.
 pub(crate) const EXECUTION_PATH_DISTRIBUTED_OVERLOADED: &str = "distributed_overloaded";
 pub(crate) const EXECUTION_PATH_LOCAL_AI_PUBLIC: &str = "local_ai_public";
 pub(crate) const CONTROL_CANDIDATE_ID_HEADER: &str = "x-aether-control-candidate-id";

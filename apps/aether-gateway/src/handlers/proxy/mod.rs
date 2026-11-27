@@ -16,7 +16,7 @@ use crate::api::response::{
     build_local_plan_usage_limited_response, build_local_user_rpm_limited_response,
 };
 use crate::constants::{
-    CONTROL_CANDIDATE_ID_HEADER, EXECUTION_PATH_DISTRIBUTED_OVERLOADED,
+    CONTROL_CANDIDATE_ID_HEADER, EXECUTION_PATH_LOCAL_PLAN_CONCURRENCY_LIMITED,
     EXECUTION_PATH_EXECUTION_RUNTIME_STREAM, EXECUTION_PATH_EXECUTION_RUNTIME_SYNC,
     EXECUTION_PATH_LOCAL_AI_PUBLIC, EXECUTION_PATH_LOCAL_API_KEY_CONCURRENCY_LIMITED,
     EXECUTION_PATH_LOCAL_AUTH_DENIED, EXECUTION_PATH_LOCAL_EXECUTION_PLANNING_TIMEOUT,
@@ -1236,7 +1236,7 @@ async fn proxy_request_inner(
                     response,
                     &remote_addr,
                     &request_context,
-                    EXECUTION_PATH_DISTRIBUTED_OVERLOADED,
+                    EXECUTION_PATH_LOCAL_PLAN_CONCURRENCY_LIMITED,
                     &started_at,
                     request_permit.take(),
                 ));
