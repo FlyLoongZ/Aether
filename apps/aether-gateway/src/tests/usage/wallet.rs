@@ -1,13 +1,12 @@
 use super::{
-    any, build_router_with_state, hash_api_key, json, sample_local_openai_auth_snapshot,
+    build_router_with_state, hash_api_key, json, sample_local_openai_auth_snapshot,
     sample_local_openai_candidate_row, sample_local_openai_endpoint, sample_local_openai_key,
     sample_local_openai_provider, start_server, Arc, GatewayDataState,
-    InMemoryAuthApiKeySnapshotRepository,
-    InMemoryBillingReadRepository, InMemoryMinimalCandidateSelectionReadRepository,
-    InMemoryProviderCatalogReadRepository, InMemoryRequestCandidateRepository,
-    InMemoryUsageReadRepository, InMemoryWalletRepository, Json, Request, Router, StatusCode,
-    StoredBillingModelContext, StoredWalletSnapshot, UsageReadRepository, UsageRuntimeConfig,
-    WalletLookupKey, WalletReadRepository, TRACE_ID_HEADER,
+    InMemoryAuthApiKeySnapshotRepository, InMemoryBillingReadRepository,
+    InMemoryMinimalCandidateSelectionReadRepository, InMemoryProviderCatalogReadRepository,
+    InMemoryRequestCandidateRepository, InMemoryUsageReadRepository, InMemoryWalletRepository,
+    StatusCode, StoredBillingModelContext, StoredWalletSnapshot, UsageReadRepository,
+    UsageRuntimeConfig, WalletLookupKey, WalletReadRepository, TRACE_ID_HEADER,
 };
 use crate::tests::DEV_ENCRYPTION_KEY;
 use aether_data_memory::settlement::InMemorySettlementRepository;
@@ -78,12 +77,6 @@ async fn gateway_settles_wallet_for_completed_execution_runtime_sync_usage_impl(
         .expect("wallet should build"),
     ]));
 
-    let upstream = Router::new().route(
-        "/api/internal/gateway/report-sync",
-        any(|_request: Request| async move { Json(json!({"ok": true})) }),
-    );
-
-    let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let auth_repository = Arc::new(InMemoryAuthApiKeySnapshotRepository::seed(vec![(
         Some(hash_api_key("sk-client-openai-wallet-sync")),
         sample_local_openai_auth_snapshot("api-key-usage-sync-123", "user-usage-sync-123"),
@@ -191,5 +184,4 @@ async fn gateway_settles_wallet_for_completed_execution_runtime_sync_usage_impl(
     assert!(wallet.total_consumed > 0.0);
 
     gateway_handle.abort();
-    upstream_handle.abort();
 }

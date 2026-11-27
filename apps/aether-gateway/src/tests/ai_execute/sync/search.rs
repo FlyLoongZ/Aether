@@ -1,6 +1,5 @@
 use super::{
-    any, build_router_with_state, build_state_with_mock_execution_runtime, json, start_server,
-    to_bytes, Arc, Json, Mutex, Request, Router, StatusCode, EXECUTION_PATH_EXECUTION_RUNTIME_SYNC,
+    build_router_with_state, json, start_server, Arc, Mutex, StatusCode, EXECUTION_PATH_EXECUTION_RUNTIME_SYNC,
     EXECUTION_PATH_HEADER, TRACE_ID_HEADER,
 };
 use aether_data_contracts::repository::auth::StoredAuthApiKeySnapshot;
@@ -192,27 +191,15 @@ fn gateway_executes_codex_search_with_responses_permission_and_search_contract()
 async fn gateway_executes_codex_search_with_responses_permission_and_search_contract_impl() {
     let seen_plans = Arc::new(Mutex::new(Vec::<serde_json::Value>::new()));
     let seen_plans_clone = Arc::clone(&seen_plans);
-    let execution_runtime = Router::new().route(
-        "/v1/execute/sync",
-        any(move |request: Request| {
-            let seen_plans_inner = Arc::clone(&seen_plans_clone);
-            async move {
-                let (_, body) = request.into_parts();
-                let bytes = to_bytes(body, usize::MAX).await.expect("body should read");
-                let payload: serde_json::Value =
-                    serde_json::from_slice(&bytes).expect("execution payload should parse");
-                let request_id = payload["request_id"]
-                    .as_str()
-                    .unwrap_or_default()
-                    .to_string();
-                let provider_id = payload["provider_id"]
-                    .as_str()
-                    .unwrap_or_default()
-                    .to_string();
-                seen_plans_inner
-                    .lock()
-                    .expect("mutex should lock")
-                    .push(payload);
+    let state = crate::AppState::new()
+        .expect("gateway should build")
+        .with_execution_runtime_sync_override_for_tests(move |plan| {
+            let request_id = plan.request_id.clone();
+            let provider_id = plan.provider_id.clone();
+            seen_plans_clone
+                .lock()
+                .expect("mutex should lock")
+                .push(serde_json::to_value(plan).expect("plan should serialize"));
                 let execution_result = if request_id == "trace-search-error-1" {
                     json!({
                         "request_id": request_id,
@@ -287,14 +274,12 @@ async fn gateway_executes_codex_search_with_responses_permission_and_search_cont
                         "telemetry": {"elapsed_ms": 42}
                     })
                 };
-                (
-                    StatusCode::OK,
-                    [("x-search-source", "codex-alpha")],
-                    Json(execution_result),
-                )
-            }
-        }),
-    );
+            serde_json::from_value(execution_result).map_err(|error| {
+                crate::GatewayError::Internal(format!(
+                    "search execution result should deserialize: {error}"
+                ))
+            })
+        });
 
     let client_api_key = "sk-client-search";
     let auth_repository = Arc::new(InMemoryAuthApiKeySnapshotRepository::seed(vec![(
@@ -341,7 +326,6 @@ async fn gateway_executes_codex_search_with_responses_permission_and_search_cont
         },
     ));
     let request_candidates = Arc::new(InMemoryRequestCandidateRepository::default());
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let data_state =
         aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
             auth_repository,
@@ -354,8 +338,7 @@ async fn gateway_executes_codex_search_with_responses_permission_and_search_cont
             crate::system_features::ENABLE_MODEL_DIRECTIVES_CONFIG_KEY.to_string(),
             json!(true),
         )]);
-    let state = build_state_with_mock_execution_runtime(execution_runtime_url)
-        .with_data_state_for_tests(data_state);
+    let state = state.with_data_state_for_tests(data_state);
     let gateway = build_router_with_state(state);
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
@@ -582,7 +565,6 @@ async fn gateway_executes_codex_search_with_responses_permission_and_search_cont
     assert_eq!(failover_candidates[2].status_code, Some(200));
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
 }
 
 #[test]
@@ -594,20 +576,18 @@ fn gateway_executes_codex_memories_with_responses_permission_and_native_json() {
             let seen = Arc::new(Mutex::new(None));
             let captured = Arc::clone(&seen);
             let expected = response_body.clone();
-            let runtime = Router::new().route("/v1/execute/sync", any(move |request: Request| {
-            let captured = Arc::clone(&captured);
-            let response_body = expected.clone();
-            async move {
-                let bytes = to_bytes(request.into_body(), usize::MAX).await.expect("read plan");
-                let plan: serde_json::Value = serde_json::from_slice(&bytes).expect("parse plan");
+            let state = crate::AppState::new()
+                .expect("gateway should build")
+                .with_execution_runtime_sync_override_for_tests(move |plan| {
+                let plan = serde_json::to_value(plan).expect("plan should serialize");
                 let request_id = plan["request_id"].clone();
                 *captured.lock().expect("capture lock") = Some(plan);
                 let (status_code, response_body) = if request_id == json!("trace-memory-error") {
                     (400, json!({"error":{"type":"invalid_request_error","message":"synthetic invalid trace","code":"invalid_trace"},"future_error_field":{"enabled":true}}))
-                } else { (200, response_body) };
-                Json(json!({"request_id":request_id,"status_code":status_code,"headers":{"content-type":"application/json"},"body":{"json_body":response_body},"telemetry":{"elapsed_ms":1}}))
-            }
-        }));
+                } else { (200, expected.clone()) };
+                serde_json::from_value(json!({"request_id":request_id,"status_code":status_code,"headers":{"content-type":"application/json"},"body":{"json_body":response_body},"telemetry":{"elapsed_ms":1}}))
+                    .map_err(|error| crate::GatewayError::Internal(error.to_string()))
+            });
             let client_key = "sk-synthetic-memory-client";
             let auth = Arc::new(InMemoryAuthApiKeySnapshotRepository::seed(vec![(
                 Some(hash_api_key(client_key)),
@@ -628,9 +608,7 @@ fn gateway_executes_codex_memories_with_responses_permission_and_native_json() {
             let request_candidates = Arc::new(InMemoryRequestCandidateRepository::default());
             let data = aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(auth,candidates,catalog,Arc::clone(&request_candidates),DEV_ENCRYPTION_KEY)
             .with_system_config_values_for_tests([(crate::system_features::ENABLE_MODEL_DIRECTIVES_CONFIG_KEY.to_string(),json!(true))]);
-            let (runtime_url, runtime_handle) = start_server(runtime).await;
-            let state = build_state_with_mock_execution_runtime(runtime_url)
-                .with_data_state_for_tests(data);
+            let state = state.with_data_state_for_tests(data);
             let (url, gateway_handle) = start_server(build_router_with_state(state)).await;
             let input = json!({"model":"gpt-5.6-sol-max","traces":[{"id":"synthetic-trace","metadata":{"source_path":"/synthetic/trace.json"},"items":[{"type":"message","role":"user","content":[]}]}],"reasoning":{"effort":"low"},"future_request_field":{"enabled":true}});
             let response = reqwest::Client::new()
@@ -697,7 +675,6 @@ fn gateway_executes_codex_memories_with_responses_permission_and_native_json() {
             assert_eq!(error_candidates.len(), 1);
             assert_eq!(error_candidates[0].status, RequestCandidateStatus::Failed);
             gateway_handle.abort();
-            runtime_handle.abort();
         },
     );
 }

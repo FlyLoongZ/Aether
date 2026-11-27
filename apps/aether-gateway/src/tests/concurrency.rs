@@ -5,10 +5,9 @@ use super::usage::{
     sample_local_openai_endpoint, sample_local_openai_key, sample_local_openai_provider,
 };
 use super::{
-    any, authenticated_operational_client, build_router_with_state,
-    build_state_with_mock_execution_runtime, start_authenticated_operational_server,
-    start_server, wait_until, AppState, Arc, Body, Bytes, GatewayFallbackMetricKind,
-    GatewayFallbackReason, HeaderValue, Infallible, Request, Response, Router, StatusCode,
+    authenticated_operational_client, build_router_with_state,
+    start_authenticated_operational_server, start_server, wait_until, AppState, Arc, Body, Bytes,
+    GatewayFallbackMetricKind, GatewayFallbackReason, HeaderValue, Infallible, Response, StatusCode,
     EXECUTION_PATH_LOCAL_EXECUTION_RUNTIME_MISS,
 };
 use aether_data_memory::auth::InMemoryAuthApiKeySnapshotRepository;
@@ -129,9 +128,7 @@ fn sample_decision() -> crate::control::GatewayControlDecision {
     }
 }
 
-fn build_local_openai_gateway_state(
-    execution_runtime_override_base_url: impl Into<String>,
-) -> AppState {
+fn build_local_openai_gateway_state() -> AppState {
     let auth_repository = Arc::new(InMemoryAuthApiKeySnapshotRepository::seed(vec![(
         Some(hash_api_key("sk-client-openai-concurrency")),
         sample_local_openai_auth_snapshot(
@@ -151,7 +148,8 @@ fn build_local_openai_gateway_state(
     let request_candidate_repository = Arc::new(InMemoryRequestCandidateRepository::default());
     let usage_repository = Arc::new(InMemoryUsageReadRepository::default());
 
-    build_state_with_mock_execution_runtime(execution_runtime_override_base_url)
+    AppState::new()
+        .expect("gateway should build")
         .with_data_state_for_tests(
             GatewayDataState::with_auth_candidate_selection_provider_catalog_request_candidates_and_usage_for_tests(
                 auth_repository,
@@ -175,12 +173,10 @@ fn gateway_rejects_second_in_flight_stream_request_with_local_overload() {
 async fn gateway_rejects_second_in_flight_stream_request_with_local_overload_impl() {
     let execution_runtime_hits = Arc::new(AtomicUsize::new(0));
     let execution_runtime_hits_clone = Arc::clone(&execution_runtime_hits);
-    let execution_runtime = Router::new().route(
-        "/v1/execute/stream",
-        any(move |_request: Request| {
-            let execution_runtime_hits = Arc::clone(&execution_runtime_hits_clone);
-            async move {
-                execution_runtime_hits.fetch_add(1, Ordering::SeqCst);
+    let gateway = build_router_with_state(
+        build_local_openai_gateway_state()
+            .with_execution_runtime_stream_override_for_tests(move |_request| {
+                execution_runtime_hits_clone.fetch_add(1, Ordering::SeqCst);
                 let stream = async_stream::stream! {
                     yield Ok::<_, Infallible>(Bytes::from_static(
                         b"{\"type\":\"headers\",\"payload\":{\"kind\":\"headers\",\"status_code\":200,\"headers\":{\"content-type\":\"text/event-stream\"}}}\n",
@@ -198,14 +194,9 @@ async fn gateway_rejects_second_in_flight_stream_request_with_local_overload_imp
                     http::header::CONTENT_TYPE,
                     HeaderValue::from_static("application/x-ndjson"),
                 );
-                response
-            }
-        }),
-    );
-
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
-    let gateway = build_router_with_state(
-        build_local_openai_gateway_state(execution_runtime_url).with_request_concurrency_limit(1),
+                Some(Ok(Some(response)))
+            })
+            .with_request_concurrency_limit(1),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
@@ -248,7 +239,6 @@ async fn gateway_rejects_second_in_flight_stream_request_with_local_overload_imp
 
     drop(first_response);
     gateway_handle.abort();
-    execution_runtime_handle.abort();
 }
 
 #[test]

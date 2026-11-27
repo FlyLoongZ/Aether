@@ -6,18 +6,15 @@ use aether_data_contracts::repository::provider_catalog::{
 use aether_data_memory::candidates::InMemoryRequestCandidateRepository;
 use aether_data_memory::gemini_file_mappings::InMemoryGeminiFileMappingRepository;
 use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
-use axum::body::{to_bytes, Body};
+use axum::body::Body;
 use axum::routing::any;
-use axum::{extract::Request, Json, Router};
+use axum::{extract::Request, Router};
 use base64::{engine::general_purpose::STANDARD as BASE64_STANDARD, Engine as _};
 use http::StatusCode;
 use serde_json::json;
 use std::sync::{Arc, Mutex};
 
-use super::super::{
-    build_router_with_state, build_state_with_mock_execution_runtime, sample_provider,
-    start_server,
-};
+use super::super::{build_router_with_state, sample_provider, start_server, AppState};
 use crate::constants::TRACE_ID_HEADER;
 use crate::tests::DEV_ENCRYPTION_KEY;
 use aether_gateway_data::GatewayDataState;
@@ -128,88 +125,63 @@ async fn gateway_uploads_admin_gemini_file_locally_with_trusted_admin_principal(
 
     let seen_execution_runtime = Arc::new(Mutex::new(Vec::<SeenAdminGeminiUploadExecution>::new()));
     let seen_execution_runtime_clone = Arc::clone(&seen_execution_runtime);
-    let execution_runtime = Router::new().route(
-        "/v1/execute/sync",
-        any(move |request: Request| {
-            let seen_execution_runtime_inner = Arc::clone(&seen_execution_runtime_clone);
-            async move {
-                let (_parts, body) = request.into_parts();
-                let raw_body = to_bytes(body, usize::MAX).await.expect("body should read");
-                let payload: serde_json::Value = serde_json::from_slice(&raw_body)
-                    .expect("execution runtime payload should parse");
-                let key_id = payload
-                    .get("key_id")
-                    .and_then(|value| value.as_str())
-                    .unwrap_or_default()
-                    .to_string();
-                seen_execution_runtime_inner
-                    .lock()
-                    .expect("mutex should lock")
-                    .push(SeenAdminGeminiUploadExecution {
-                        key_id: key_id.clone(),
-                        method: payload
-                            .get("method")
-                            .and_then(|value| value.as_str())
-                            .unwrap_or_default()
-                            .to_string(),
-                        url: payload
-                            .get("url")
-                            .and_then(|value| value.as_str())
-                            .unwrap_or_default()
-                            .to_string(),
-                        auth_header_value: payload
-                            .get("headers")
-                            .and_then(|value| value.get("x-goog-api-key"))
-                            .and_then(|value| value.as_str())
-                            .unwrap_or_default()
-                            .to_string(),
-                        content_type: payload
-                            .get("headers")
-                            .and_then(|value| value.get("content-type"))
-                            .and_then(|value| value.as_str())
-                            .unwrap_or_default()
-                            .to_string(),
-                        body_bytes_b64: payload
-                            .get("body")
-                            .and_then(|value| value.get("body_bytes_b64"))
-                            .and_then(|value| value.as_str())
-                            .unwrap_or_default()
-                            .to_string(),
-                    });
-                match key_id.as_str() {
-                    "key-gemini-admin-ok" => Json(json!({
-                        "request_id": "trace-admin-gemini-upload-123:ok",
-                        "status_code": 200,
-                        "headers": {
-                            "content-type": "application/json"
-                        },
-                        "body": {
-                            "json_body": {
-                                "file": {
-                                    "name": "files/admin-upload-ok"
-                                }
-                            }
+    let scripted_sync_execution = move |plan: &aether_contracts::ExecutionPlan| -> Result<
+        aether_contracts::ExecutionResult,
+        crate::GatewayError,
+    > {
+        seen_execution_runtime_clone
+            .lock()
+            .expect("mutex should lock")
+            .push(SeenAdminGeminiUploadExecution {
+                key_id: plan.key_id.clone(),
+                method: plan.method.clone(),
+                url: plan.url.clone(),
+                auth_header_value: plan
+                    .headers
+                    .get("x-goog-api-key")
+                    .cloned()
+                    .unwrap_or_default(),
+                content_type: plan
+                    .headers
+                    .get("content-type")
+                    .cloned()
+                    .unwrap_or_default(),
+                body_bytes_b64: plan.body.body_bytes_b64.clone().unwrap_or_default(),
+            });
+        match plan.key_id.as_str() {
+            "key-gemini-admin-ok" => Ok(serde_json::from_value(json!({
+                "request_id": "trace-admin-gemini-upload-123:ok",
+                "status_code": 200,
+                "headers": {
+                    "content-type": "application/json"
+                },
+                "body": {
+                    "json_body": {
+                        "file": {
+                            "name": "files/admin-upload-ok"
                         }
-                    })),
-                    "key-gemini-admin-fail" => Json(json!({
-                        "request_id": "trace-admin-gemini-upload-123:fail",
-                        "status_code": 429,
-                        "headers": {
-                            "content-type": "application/json"
-                        },
-                        "body": {
-                            "json_body": {
-                                "error": {
-                                    "message": "quota exceeded"
-                                }
-                            }
-                        }
-                    })),
-                    other => panic!("unexpected key id: {other}"),
+                    }
                 }
-            }
-        }),
-    );
+            }))
+            .expect("scripted execution result should deserialize")),
+            "key-gemini-admin-fail" => Ok(serde_json::from_value(json!({
+                "request_id": "trace-admin-gemini-upload-123:fail",
+                "status_code": 429,
+                "headers": {
+                    "content-type": "application/json"
+                },
+                "body": {
+                    "json_body": {
+                        "error": {
+                            "message": "quota exceeded"
+                        }
+                    }
+                }
+            }))
+            .expect("scripted execution result should deserialize")),
+            other => panic!("unexpected key id: {other}"),
+        }
+    };
 
     let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
         vec![sample_admin_gemini_provider()],
@@ -230,9 +202,10 @@ async fn gateway_uploads_admin_gemini_file_locally_with_trusted_admin_principal(
         .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY);
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let gateway = build_router_with_state(
-        build_state_with_mock_execution_runtime(execution_runtime_url)
+        AppState::new()
+            .expect("gateway should build")
+            .with_execution_runtime_sync_override_for_tests(scripted_sync_execution)
             .with_data_state_for_tests(data_state),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
@@ -338,6 +311,5 @@ async fn gateway_uploads_admin_gemini_file_locally_with_trusted_admin_principal(
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
     upstream_handle.abort();
 }

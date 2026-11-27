@@ -1040,69 +1040,71 @@ async fn gateway_handles_admin_provider_oauth_device_authorize_via_execution_run
 ) {
     let execution_plans = Arc::new(Mutex::new(Vec::<ExecutionPlan>::new()));
     let execution_plans_clone = Arc::clone(&execution_plans);
-    let execution_runtime = Router::new().route(
-        "/v1/execute/sync",
-        any(move |Json(plan): Json<ExecutionPlan>| {
-            let execution_plans_inner = Arc::clone(&execution_plans_clone);
-            async move {
-                execution_plans_inner
-                    .lock()
-                    .expect("mutex should lock")
-                    .push(plan.clone());
-                let proxy = plan.proxy.as_ref().expect("proxy snapshot should exist");
-                assert_eq!(proxy.node_id.as_deref(), Some("proxy-node-kiro"));
-                assert_eq!(
-                    plan.headers.get("host").map(String::as_str),
-                    Some("oidc.us-east-1.amazonaws.com")
-                );
-                assert_eq!(
-                    plan.headers
-                        .get(EXECUTION_REQUEST_FOLLOW_REDIRECTS_HEADER)
-                        .map(String::as_str),
-                    Some("true")
-                );
-                if plan.request_id == "kiro_device_register" {
-                    assert_eq!(plan.url, "https://oidc.us-east-1.amazonaws.com/client/register");
-                    Json(json!({
-                        "request_id": plan.request_id,
-                        "status_code": 200,
-                        "headers": {
-                            "content-type": "application/json"
-                        },
-                        "body": {
-                            "json_body": {
-                                "clientId": "kiro-device-client",
-                                "clientSecret": "kiro-device-secret"
-                            }
-                        }
-                    }))
-                } else {
-                    assert_eq!(plan.request_id, "kiro_device_authorize");
-                    assert_eq!(
-                        plan.url,
-                        "https://oidc.us-east-1.amazonaws.com/device_authorization"
-                    );
-                    Json(json!({
-                        "request_id": plan.request_id,
-                        "status_code": 200,
-                        "headers": {
-                            "content-type": "application/json"
-                        },
-                        "body": {
-                            "json_body": {
-                                "deviceCode": "device-code-123",
-                                "userCode": "USER-CODE",
-                                "verificationUri": "https://device.example.com/verify",
-                                "verificationUriComplete": "https://device.example.com/verify?user_code=USER-CODE",
-                                "expiresIn": 600,
-                                "interval": 5
-                            }
-                        }
-                    }))
+    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
+        aether_contracts::ExecutionResult,
+        crate::GatewayError,
+    > {
+        execution_plans_clone
+            .lock()
+            .expect("mutex should lock")
+            .push(plan.clone());
+        let proxy = plan.proxy.as_ref().expect("proxy snapshot should exist");
+        assert_eq!(proxy.node_id.as_deref(), Some("proxy-node-kiro"));
+        assert_eq!(
+            plan.headers.get("host").map(String::as_str),
+            Some("oidc.us-east-1.amazonaws.com")
+        );
+        assert_eq!(
+            plan.headers
+                .get(EXECUTION_REQUEST_FOLLOW_REDIRECTS_HEADER)
+                .map(String::as_str),
+            Some("true")
+        );
+        if plan.request_id == "kiro_device_register" {
+            assert_eq!(
+                plan.url,
+                "https://oidc.us-east-1.amazonaws.com/client/register"
+            );
+            Ok(serde_json::from_value(json!({
+                "request_id": plan.request_id.clone(),
+                "status_code": 200,
+                "headers": {
+                    "content-type": "application/json"
+                },
+                "body": {
+                    "json_body": {
+                        "clientId": "kiro-device-client",
+                        "clientSecret": "kiro-device-secret"
+                    }
                 }
-            }
-        }),
-    );
+            }))
+            .expect("scripted execution result should deserialize"))
+        } else {
+            assert_eq!(plan.request_id, "kiro_device_authorize");
+            assert_eq!(
+                plan.url,
+                "https://oidc.us-east-1.amazonaws.com/device_authorization"
+            );
+            Ok(serde_json::from_value(json!({
+                    "request_id": plan.request_id.clone(),
+                    "status_code": 200,
+                    "headers": {
+                        "content-type": "application/json"
+                    },
+                    "body": {
+                        "json_body": {
+                            "deviceCode": "device-code-123",
+                            "userCode": "USER-CODE",
+                            "verificationUri": "https://device.example.com/verify",
+                            "verificationUriComplete": "https://device.example.com/verify?user_code=USER-CODE",
+                            "expiresIn": 600,
+                            "interval": 5
+                        }
+                    }
+                }))
+                .expect("scripted execution result should deserialize"))
+        }
+    };
 
     let mut provider = sample_provider("provider-kiro", "kiro", 10);
     provider.provider_type = "kiro".to_string();
@@ -1116,8 +1118,9 @@ async fn gateway_handles_admin_provider_oauth_device_authorize_via_execution_run
     manual_node.proxy_url = Some("http://proxy.example:8080".to_string());
     let proxy_node_repository = Arc::new(InMemoryProxyNodeRepository::seed(vec![manual_node]));
 
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
-    let state = build_state_with_mock_execution_runtime(execution_runtime_url)
+    let state = AppState::new()
+        .expect("gateway should build")
+        .with_execution_runtime_sync_override_for_tests(scripted_sync_execution)
         .with_data_state_for_tests(
             GatewayDataState::with_provider_catalog_reader_for_tests(provider_catalog_repository)
                 .attach_proxy_node_repository_for_tests(proxy_node_repository),
@@ -1174,5 +1177,4 @@ async fn gateway_handles_admin_provider_oauth_device_authorize_via_execution_run
     assert_eq!(plans.len(), 2);
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
 }

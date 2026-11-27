@@ -13,7 +13,7 @@ use crate::constants::{
 };
 
 use super::{
-    build_router_with_state, build_state_with_mock_execution_runtime, start_server, AppState,
+    build_router_with_state, start_server, AppState,
 };
 use aether_data_contracts::repository::auth::StoredAuthApiKeySnapshot;
 use aether_data_contracts::repository::candidate_selection::{

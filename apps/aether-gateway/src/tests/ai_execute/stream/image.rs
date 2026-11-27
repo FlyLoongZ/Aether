@@ -1,6 +1,6 @@
 use super::{
-    any, build_router_with_state, build_state_with_mock_execution_runtime, json, start_server,
-    to_bytes, Arc, Body, Json, Mutex, Request, Router, StatusCode, TRACE_ID_HEADER,
+    any, build_router_with_state, json, start_server, to_bytes, AppState, Arc, Body, Json, Mutex,
+    Request, Router, StatusCode, TRACE_ID_HEADER,
 };
 use crate::tests::DEV_ENCRYPTION_KEY;
 use crate::tests::{hash_api_key, seal_catalog_api_key, seal_catalog_auth_config};
@@ -43,7 +43,7 @@ async fn gateway_executes_codex_image_stream_via_local_decision_gate_after_oauth
         trace_id: String,
         url: String,
         authorization: String,
-        headers: serde_json::Value,
+        headers: std::collections::BTreeMap<String, String>,
         body: serde_json::Value,
         plan_stream: bool,
     }
@@ -188,51 +188,6 @@ async fn gateway_executes_codex_image_stream_via_local_decision_gate_after_oauth
         }),
     );
 
-    let execution_runtime = Router::new().route(
-        "/v1/execute/stream",
-        any(move |request: Request| {
-            let seen_execution_runtime_inner = Arc::clone(&seen_execution_runtime_clone);
-            async move {
-                let (parts, body) = request.into_parts();
-                let raw_body = to_bytes(body, usize::MAX).await.expect("body should read");
-                let payload: serde_json::Value = serde_json::from_slice(&raw_body)
-                    .expect("execution runtime payload should parse");
-                *seen_execution_runtime_inner
-                    .lock()
-                    .expect("mutex should lock") = Some(SeenExecutionRuntimeStreamRequest {
-                    trace_id: crate::tests::support::header_string(&parts.headers, TRACE_ID_HEADER),
-                    url: crate::tests::support::payload_string(&payload, &["url"]),
-                    authorization: crate::tests::support::payload_string(&payload, &["headers", "authorization"]),
-                    headers: payload.get("headers").cloned().unwrap_or_default(),
-                    body: payload
-                        .get("body")
-                        .and_then(|value| value.get("json_body"))
-                        .cloned()
-                        .unwrap_or_default(),
-                    plan_stream: payload
-                        .get("stream")
-                        .and_then(|value| value.as_bool())
-                        .unwrap_or(false),
-                });
-                let frames = concat!(
-                    "{\"type\":\"headers\",\"payload\":{\"kind\":\"headers\",\"status_code\":200,\"headers\":{\"content-type\":\"application/json\"}}}\n",
-                    "{\"type\":\"data\",\"payload\":{\"kind\":\"data\",\"text\":\"{\\\"created\\\":1776991097,\\\"data\\\":[{\\\"b64_json\\\":\\\"aGVsbG8=\\\",\\\"revised_prompt\\\":\\\"水墨视觉海报\\\"}],\\\"usage\\\":{\\\"input_tokens\\\":11,\\\"output_tokens\\\":22,\\\"total_tokens\\\":33}}\"}}\n",
-                    "{\"type\":\"telemetry\",\"payload\":{\"kind\":\"telemetry\",\"telemetry\":{\"elapsed_ms\":41}}}\n",
-                    "{\"type\":\"eof\",\"payload\":{\"kind\":\"eof\"}}\n"
-                );
-                let mut response = http::Response::builder()
-                    .status(StatusCode::OK)
-                    .body(Body::from(frames))
-                    .expect("response should build");
-                response.headers_mut().insert(
-                    http::header::CONTENT_TYPE,
-                    http::HeaderValue::from_static("application/x-ndjson"),
-                );
-                response
-            }
-        }),
-    );
-
     let client_api_key = "sk-client-codex-image-stream-local";
     let auth_repository = Arc::new(InMemoryAuthApiKeySnapshotRepository::seed(vec![(
         Some(hash_api_key(client_api_key)),
@@ -252,7 +207,6 @@ async fn gateway_executes_codex_image_stream_via_local_decision_gate_after_oauth
     ));
 
     let (refresh_url, refresh_handle) = start_server(refresh).await;
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let oauth_refresh =
         aether_provider_transport::LocalOAuthRefreshCoordinator::with_adapters_for_tests(vec![
             Arc::new(
@@ -260,7 +214,39 @@ async fn gateway_executes_codex_image_stream_via_local_decision_gate_after_oauth
                     .with_token_url_for_tests("codex", format!("{refresh_url}/oauth/token")),
             ),
         ]);
-    let gateway_state = build_state_with_mock_execution_runtime(execution_runtime_url.clone())
+    let gateway_state = AppState::new()
+        .expect("gateway should build")
+        .with_execution_runtime_stream_override_for_tests(move |request| {
+            let request_plan = request.plan;
+            let request_json_body = request_plan.body.json_body.as_ref();
+            *seen_execution_runtime_clone
+                .lock()
+                .expect("mutex should lock") = Some(SeenExecutionRuntimeStreamRequest {
+                trace_id: request.trace_id.to_string(),
+                url: request_plan.url.clone(),
+                authorization: request_plan.headers.get("authorization").cloned().unwrap_or_default(),
+                headers: request_plan.headers.clone(),
+                body: request_json_body
+                    .cloned()
+                    .unwrap_or_default(),
+                plan_stream: request_plan.stream,
+            });
+            let frames = concat!(
+                "{\"type\":\"headers\",\"payload\":{\"kind\":\"headers\",\"status_code\":200,\"headers\":{\"content-type\":\"application/json\"}}}\n",
+                "{\"type\":\"data\",\"payload\":{\"kind\":\"data\",\"text\":\"{\\\"created\\\":1776991097,\\\"data\\\":[{\\\"b64_json\\\":\\\"aGVsbG8=\\\",\\\"revised_prompt\\\":\\\"水墨视觉海报\\\"}],\\\"usage\\\":{\\\"input_tokens\\\":11,\\\"output_tokens\\\":22,\\\"total_tokens\\\":33}}\"}}\n",
+                "{\"type\":\"telemetry\",\"payload\":{\"kind\":\"telemetry\",\"telemetry\":{\"elapsed_ms\":41}}}\n",
+                "{\"type\":\"eof\",\"payload\":{\"kind\":\"eof\"}}\n"
+            );
+            let mut response = http::Response::builder()
+                .status(StatusCode::OK)
+                .body(Body::from(frames))
+                .expect("response should build");
+            response.headers_mut().insert(
+                http::header::CONTENT_TYPE,
+                http::HeaderValue::from_static("application/x-ndjson"),
+            );
+            Some(Ok(Some(response)))
+        })
         .with_data_state_for_tests(
             aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
                 auth_repository,
@@ -362,7 +348,6 @@ async fn gateway_executes_codex_image_stream_via_local_decision_gate_after_oauth
     assert!(!seen_execution_runtime_request.plan_stream);
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
     refresh_handle.abort();
 }
 
@@ -500,49 +485,6 @@ async fn gateway_bridges_codex_image_sync_json_to_streaming_image_sse_impl() {
         }),
     );
 
-    let execution_runtime = Router::new().route(
-        "/v1/execute/stream",
-        any(move |request: Request| {
-            let seen_execution_runtime_inner = Arc::clone(&seen_execution_runtime_clone);
-            async move {
-                let (parts, body) = request.into_parts();
-                let raw_body = to_bytes(body, usize::MAX).await.expect("body should read");
-                let payload: serde_json::Value = serde_json::from_slice(&raw_body)
-                    .expect("execution runtime payload should parse");
-                *seen_execution_runtime_inner
-                    .lock()
-                    .expect("mutex should lock") = Some(SeenExecutionRuntimeStreamRequest {
-                    trace_id: crate::tests::support::header_string(&parts.headers, TRACE_ID_HEADER),
-                    request_stream: payload
-                        .get("body")
-                        .and_then(|value| value.get("json_body"))
-                        .and_then(|value| value.get("stream"))
-                        .and_then(|value| value.as_bool())
-                        .unwrap_or(false),
-                    plan_stream: payload
-                        .get("stream")
-                        .and_then(|value| value.as_bool())
-                        .unwrap_or(false),
-                });
-                let frames = concat!(
-                    "{\"type\":\"headers\",\"payload\":{\"kind\":\"headers\",\"status_code\":200,\"headers\":{\"content-type\":\"application/json\"}}}\n",
-                    "{\"type\":\"data\",\"payload\":{\"kind\":\"data\",\"text\":\"{\\\"created\\\":1776991097,\\\"data\\\":[{\\\"b64_json\\\":\\\"aGVsbG8=\\\"}],\\\"usage\\\":{\\\"total_tokens\\\":100,\\\"input_tokens\\\":50,\\\"output_tokens\\\":50,\\\"input_tokens_details\\\":{\\\"text_tokens\\\":10,\\\"image_tokens\\\":40}}}\"}}\n",
-                    "{\"type\":\"telemetry\",\"payload\":{\"kind\":\"telemetry\",\"telemetry\":{\"elapsed_ms\":41}}}\n",
-                    "{\"type\":\"eof\",\"payload\":{\"kind\":\"eof\"}}\n"
-                );
-                let mut response = http::Response::builder()
-                    .status(StatusCode::OK)
-                    .body(Body::from(frames))
-                    .expect("response should build");
-                response.headers_mut().insert(
-                    http::header::CONTENT_TYPE,
-                    http::HeaderValue::from_static("application/x-ndjson"),
-                );
-                response
-            }
-        }),
-    );
-
     let client_api_key = "sk-client-codex-image-stream-local";
     let auth_repository = Arc::new(InMemoryAuthApiKeySnapshotRepository::seed(vec![(
         Some(hash_api_key(client_api_key)),
@@ -562,7 +504,6 @@ async fn gateway_bridges_codex_image_sync_json_to_streaming_image_sse_impl() {
     ));
 
     let (refresh_url, refresh_handle) = start_server(refresh).await;
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let oauth_refresh =
         aether_provider_transport::LocalOAuthRefreshCoordinator::with_adapters_for_tests(vec![
             Arc::new(
@@ -570,7 +511,37 @@ async fn gateway_bridges_codex_image_sync_json_to_streaming_image_sse_impl() {
                     .with_token_url_for_tests("codex", format!("{refresh_url}/oauth/token")),
             ),
         ]);
-    let gateway_state = build_state_with_mock_execution_runtime(execution_runtime_url.clone())
+    let gateway_state = AppState::new()
+        .expect("gateway should build")
+        .with_execution_runtime_stream_override_for_tests(move |request| {
+            let request_plan = request.plan;
+            let request_json_body = request_plan.body.json_body.as_ref();
+            *seen_execution_runtime_clone
+                .lock()
+                .expect("mutex should lock") = Some(SeenExecutionRuntimeStreamRequest {
+                trace_id: request.trace_id.to_string(),
+                request_stream: request_json_body
+                    .and_then(|value| value.get("stream"))
+                    .and_then(|value| value.as_bool())
+                    .unwrap_or(false),
+                plan_stream: request_plan.stream,
+            });
+            let frames = concat!(
+                "{\"type\":\"headers\",\"payload\":{\"kind\":\"headers\",\"status_code\":200,\"headers\":{\"content-type\":\"application/json\"}}}\n",
+                "{\"type\":\"data\",\"payload\":{\"kind\":\"data\",\"text\":\"{\\\"created\\\":1776991097,\\\"data\\\":[{\\\"b64_json\\\":\\\"aGVsbG8=\\\"}],\\\"usage\\\":{\\\"total_tokens\\\":100,\\\"input_tokens\\\":50,\\\"output_tokens\\\":50,\\\"input_tokens_details\\\":{\\\"text_tokens\\\":10,\\\"image_tokens\\\":40}}}\"}}\n",
+                "{\"type\":\"telemetry\",\"payload\":{\"kind\":\"telemetry\",\"telemetry\":{\"elapsed_ms\":41}}}\n",
+                "{\"type\":\"eof\",\"payload\":{\"kind\":\"eof\"}}\n"
+            );
+            let mut response = http::Response::builder()
+                .status(StatusCode::OK)
+                .body(Body::from(frames))
+                .expect("response should build");
+            response.headers_mut().insert(
+                http::header::CONTENT_TYPE,
+                http::HeaderValue::from_static("application/x-ndjson"),
+            );
+            Some(Ok(Some(response)))
+        })
         .with_data_state_for_tests(
             aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
                 auth_repository,
@@ -626,7 +597,6 @@ async fn gateway_bridges_codex_image_sync_json_to_streaming_image_sse_impl() {
     assert!(!seen_execution_runtime_request.plan_stream);
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
     refresh_handle.abort();
 }
 
@@ -817,7 +787,7 @@ async fn start_image_bridge_gateway(
     provider_name: &str,
     provider_type: &str,
     base_url: &str,
-    execution_runtime_url: String,
+    seen_execution_plan: Arc<Mutex<Option<SeenImageBridgeExecutionPlan>>>,
 ) -> (
     String,
     tokio::task::JoinHandle<()>,
@@ -844,7 +814,27 @@ async fn start_image_bridge_gateway(
         vec![image_bridge_provider_catalog_key(prefix)],
     ));
     let request_candidate_repository = Arc::new(InMemoryRequestCandidateRepository::default());
-    let gateway_state = build_state_with_mock_execution_runtime(execution_runtime_url)
+    let gateway_state = AppState::new()
+        .expect("gateway should build")
+        .with_execution_runtime_stream_override_for_tests(move |request| {
+        *seen_execution_plan.lock().expect("mutex should lock") =
+            Some(capture_image_bridge_execution_plan(request.trace_id, request.plan));
+            let frames = concat!(
+                "{\"type\":\"headers\",\"payload\":{\"kind\":\"headers\",\"status_code\":200,\"headers\":{\"content-type\":\"text/event-stream\"}}}\n",
+                "{\"type\":\"data\",\"payload\":{\"kind\":\"data\",\"text\":\"event: response.output_item.done\\ndata: {\\\"type\\\":\\\"response.output_item.done\\\",\\\"output_index\\\":0,\\\"item\\\":{\\\"id\\\":\\\"ig_bridge_123\\\",\\\"type\\\":\\\"image_generation_call\\\",\\\"result\\\":\\\"aGVsbG8=\\\",\\\"output_format\\\":\\\"png\\\"}}\\n\\n\"}}\n",
+                "{\"type\":\"data\",\"payload\":{\"kind\":\"data\",\"text\":\"event: response.completed\\ndata: {\\\"type\\\":\\\"response.completed\\\",\\\"response\\\":{\\\"id\\\":\\\"resp_bridge_123\\\",\\\"object\\\":\\\"response\\\",\\\"model\\\":\\\"gpt-image-2\\\",\\\"status\\\":\\\"completed\\\",\\\"output\\\":[]}}\\n\\n\"}}\n",
+                "{\"type\":\"eof\",\"payload\":{\"kind\":\"eof\"}}\n"
+            );
+        let mut response = http::Response::builder()
+            .status(StatusCode::OK)
+            .body(Body::from(frames))
+            .expect("response should build");
+        response.headers_mut().insert(
+            http::header::CONTENT_TYPE,
+            http::HeaderValue::from_static("application/x-ndjson"),
+        );
+        Some(Ok(Some(response)))
+        })
         .with_data_state_for_tests(
             aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
                 auth_repository,
@@ -865,62 +855,26 @@ async fn start_image_bridge_gateway(
 }
 
 fn capture_image_bridge_execution_plan(
-    parts: http::request::Parts,
-    payload: serde_json::Value,
+    trace_id: &str,
+    plan: &aether_contracts::ExecutionPlan,
 ) -> SeenImageBridgeExecutionPlan {
     SeenImageBridgeExecutionPlan {
-        trace_id: crate::tests::support::header_string(&parts.headers, TRACE_ID_HEADER),
-        client_api_format: crate::tests::support::payload_string(&payload, &["client_api_format"]),
-        provider_api_format: crate::tests::support::payload_string(
-            &payload,
-            &["provider_api_format"],
-        ),
-        url: crate::tests::support::payload_string(&payload, &["url"]),
-        plan_stream: payload
-            .get("stream")
-            .and_then(|value| value.as_bool())
-            .unwrap_or(false),
-        auth_header: crate::tests::support::payload_string(&payload, &["headers", "authorization"]),
-        body_json: payload
-            .get("body")
-            .and_then(|value| value.get("json_body"))
+        trace_id: trace_id.to_string(),
+        client_api_format: plan.client_api_format.clone(),
+        provider_api_format: plan.provider_api_format.clone(),
+        url: plan.url.clone(),
+        plan_stream: plan.stream,
+        auth_header: plan
+            .headers
+            .get("authorization")
             .cloned()
+            .unwrap_or_default(),
+        body_json: plan
+            .body
+            .json_body
+            .clone()
             .unwrap_or(serde_json::Value::Null),
     }
-}
-
-fn image_bridge_execution_runtime(
-    seen_execution_plan: Arc<Mutex<Option<SeenImageBridgeExecutionPlan>>>,
-) -> Router {
-    Router::new().route(
-        "/v1/execute/stream",
-        any(move |request: Request| {
-            let seen_execution_plan_inner = Arc::clone(&seen_execution_plan);
-            async move {
-                let (parts, body) = request.into_parts();
-                let raw_body = to_bytes(body, usize::MAX).await.expect("body should read");
-                let payload: serde_json::Value = serde_json::from_slice(&raw_body)
-                    .expect("execution runtime payload should parse");
-                *seen_execution_plan_inner.lock().expect("mutex should lock") =
-                    Some(capture_image_bridge_execution_plan(parts, payload));
-                let frames = concat!(
-                    "{\"type\":\"headers\",\"payload\":{\"kind\":\"headers\",\"status_code\":200,\"headers\":{\"content-type\":\"text/event-stream\"}}}\n",
-                    "{\"type\":\"data\",\"payload\":{\"kind\":\"data\",\"text\":\"event: response.output_item.done\\ndata: {\\\"type\\\":\\\"response.output_item.done\\\",\\\"output_index\\\":0,\\\"item\\\":{\\\"id\\\":\\\"ig_bridge_123\\\",\\\"type\\\":\\\"image_generation_call\\\",\\\"result\\\":\\\"aGVsbG8=\\\",\\\"output_format\\\":\\\"png\\\"}}\\n\\n\"}}\n",
-                    "{\"type\":\"data\",\"payload\":{\"kind\":\"data\",\"text\":\"event: response.completed\\ndata: {\\\"type\\\":\\\"response.completed\\\",\\\"response\\\":{\\\"id\\\":\\\"resp_bridge_123\\\",\\\"object\\\":\\\"response\\\",\\\"model\\\":\\\"gpt-image-2\\\",\\\"status\\\":\\\"completed\\\",\\\"output\\\":[]}}\\n\\n\"}}\n",
-                    "{\"type\":\"eof\",\"payload\":{\"kind\":\"eof\"}}\n"
-                );
-                let mut response = http::Response::builder()
-                    .status(StatusCode::OK)
-                    .body(Body::from(frames))
-                    .expect("response should build");
-                response.headers_mut().insert(
-                    http::header::CONTENT_TYPE,
-                    http::HeaderValue::from_static("application/x-ndjson"),
-                );
-                response
-            }
-        }),
-    )
 }
 
 #[test]
@@ -935,15 +889,13 @@ fn gateway_routes_openai_responses_stream_image_intent_to_openai_image_plan_with
 async fn gateway_routes_openai_responses_stream_image_intent_to_openai_image_plan_without_streaming_support_impl(
 ) {
     let seen_execution_plan = Arc::new(Mutex::new(None::<SeenImageBridgeExecutionPlan>));
-    let execution_runtime = image_bridge_execution_runtime(Arc::clone(&seen_execution_plan));
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let (gateway_url, gateway_handle, client_api_key, _request_candidate_repository) =
         start_image_bridge_gateway(
             "responses-stream-image-bridge",
             "image-provider",
             "custom",
             "https://images.example.com/v1",
-            execution_runtime_url,
+            Arc::clone(&seen_execution_plan),
         )
         .await;
 
@@ -990,5 +942,4 @@ async fn gateway_routes_openai_responses_stream_image_intent_to_openai_image_pla
     assert!(seen_plan.body_json.get("tools").is_none());
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
 }

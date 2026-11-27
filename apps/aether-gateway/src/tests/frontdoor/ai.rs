@@ -6,9 +6,8 @@ use super::{
 };
 use crate::image_capabilities::openai_image_gateway_max_generation_count;
 use crate::tests::{
-    any, build_router_with_state, build_state_with_mock_execution_runtime, json, start_server,
-    to_bytes, wait_until, AppState, Arc, Body, Json, Mutex, Request, Router, StatusCode,
-    EXECUTION_PATH_HEADER, EXECUTION_PATH_LOCAL_AI_PUBLIC,
+    any, build_router_with_state, json, start_server, wait_until, AppState, Arc, Body, Json, Mutex,
+    Request, Router, StatusCode, EXECUTION_PATH_HEADER, EXECUTION_PATH_LOCAL_AI_PUBLIC,
     EXECUTION_PATH_LOCAL_EXECUTION_RUNTIME_MISS,
 };
 use crate::tests::{seal_catalog_auth_config, DEV_ENCRYPTION_KEY};
@@ -704,98 +703,84 @@ async fn run_versioned_codex_model_cards_frontdoor_scenario() {
     let generation_for_runtime = Arc::clone(&catalog_generation);
     let hits_for_runtime = Arc::clone(&catalog_hits);
     let plans_for_runtime = Arc::clone(&captured_plans);
-    let execution_runtime = Router::new().route(
-        "/v1/execute/sync",
-        any(move |request: Request| {
-            let generation_for_request = Arc::clone(&generation_for_runtime);
-            let hits_for_request = Arc::clone(&hits_for_runtime);
-            let plans_for_request = Arc::clone(&plans_for_runtime);
-            async move {
-                let (_parts, body) = request.into_parts();
-                let raw_body = to_bytes(body, usize::MAX)
-                    .await
-                    .expect("execution runtime request body should read");
-                let plan: aether_contracts::ExecutionPlan =
-                    serde_json::from_slice(&raw_body).expect("execution runtime plan should parse");
-                plans_for_request
-                    .lock()
-                    .expect("plans mutex")
-                    .push((plan.url.clone(), plan.headers.get("user-agent").cloned()));
-                if plan.url.contains("/models?") {
-                    hits_for_request.fetch_add(1, Ordering::SeqCst);
-                    let generation = generation_for_request.load(Ordering::SeqCst);
-                    if generation == 1 {
-                        return Json(codex_catalog_execution_result(
-                            &plan,
-                            503,
-                            json!({"error":{"message":"temporary catalog outage"}}),
-                            None,
-                        ));
-                    }
-
-                    let mut current = complete_codex_model_card("gpt-future-dynamic");
-                    let current_object = current.as_object_mut().expect("current card object");
-                    current_object.remove("base_instructions");
-                    current_object.insert(
-                        "model_messages".to_string(),
-                        json!({"instructions_template":"Use future dynamic instructions."}),
-                    );
-                    current_object.insert(
-                        "future_capability".to_string(),
-                        json!({"mode":"opaque-current"}),
-                    );
-
-                    let mut legacy = complete_codex_model_card("gpt-future-legacy");
-                    legacy["base_instructions"] = json!("Use legacy future instructions.");
-                    legacy["future_capability"] = json!({"mode":"opaque-legacy"});
-
-                    let mut models = vec![current, legacy];
-                    if generation >= 2 {
-                        let mut second = complete_codex_model_card("gpt-future-second");
-                        second
-                            .as_object_mut()
-                            .expect("second card object")
-                            .remove("base_instructions");
-                        second["model_messages"] =
-                            json!({"instructions_template":"Use second future instructions."});
-                        second["future_capability"] = json!({"mode":"added-without-code-change"});
-                        models.push(second);
-                        models.push(complete_codex_model_card("gpt-future-unmapped"));
-                    }
-                    let etag = if generation >= 2 {
-                        "\"catalog-etag-v2\""
-                    } else {
-                        "\"catalog-etag-v1\""
-                    };
-                    return Json(codex_catalog_execution_result(
-                        &plan,
-                        200,
-                        json!({"models": models, "future_top_level": true}),
-                        Some(etag),
+    let state = AppState::new()
+        .expect("gateway should build")
+        .with_execution_runtime_sync_override_for_tests(move |plan| {
+            plans_for_runtime
+                .lock()
+                .expect("plans mutex")
+                .push((plan.url.clone(), plan.headers.get("user-agent").cloned()));
+            if plan.url.contains("/models?") {
+                hits_for_runtime.fetch_add(1, Ordering::SeqCst);
+                let generation = generation_for_runtime.load(Ordering::SeqCst);
+                if generation == 1 {
+                    return Ok(codex_catalog_execution_result(
+                        plan,
+                        503,
+                        json!({"error":{"message":"temporary catalog outage"}}),
+                        None,
                     ));
                 }
 
-                Json(codex_catalog_execution_result(
-                    &plan,
+                let mut current = complete_codex_model_card("gpt-future-dynamic");
+                let current_object = current.as_object_mut().expect("current card object");
+                current_object.remove("base_instructions");
+                current_object.insert(
+                    "model_messages".to_string(),
+                    json!({"instructions_template":"Use future dynamic instructions."}),
+                );
+                current_object.insert(
+                    "future_capability".to_string(),
+                    json!({"mode":"opaque-current"}),
+                );
+
+                let mut legacy = complete_codex_model_card("gpt-future-legacy");
+                legacy["base_instructions"] = json!("Use legacy future instructions.");
+                legacy["future_capability"] = json!({"mode":"opaque-legacy"});
+
+                let mut models = vec![current, legacy];
+                if generation >= 2 {
+                    let mut second = complete_codex_model_card("gpt-future-second");
+                    second
+                        .as_object_mut()
+                        .expect("second card object")
+                        .remove("base_instructions");
+                    second["model_messages"] =
+                        json!({"instructions_template":"Use second future instructions."});
+                    second["future_capability"] = json!({"mode":"added-without-code-change"});
+                    models.push(second);
+                    models.push(complete_codex_model_card("gpt-future-unmapped"));
+                }
+                let etag = if generation >= 2 {
+                    "\"catalog-etag-v2\""
+                } else {
+                    "\"catalog-etag-v1\""
+                };
+                return Ok(codex_catalog_execution_result(
+                    plan,
                     200,
-                    json!({
-                        "id": "resp-future-dynamic",
-                        "object": "response",
-                        "model": "gpt-future-dynamic",
-                        "output": [],
-                        "usage": {
-                            "input_tokens": 1,
-                            "output_tokens": 2,
-                            "total_tokens": 3
-                        }
-                    }),
-                    Some("\"catalog-etag-v2\""),
-                ))
+                    json!({"models": models, "future_top_level": true}),
+                    Some(etag),
+                ));
             }
-        }),
-    );
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
-    let state = build_state_with_mock_execution_runtime(execution_runtime_url)
+
+            Ok(codex_catalog_execution_result(
+                plan,
+                200,
+                json!({
+                    "id": "resp-future-dynamic",
+                    "object": "response",
+                    "model": "gpt-future-dynamic",
+                    "output": [],
+                    "usage": {
+                        "input_tokens": 1,
+                        "output_tokens": 2,
+                        "total_tokens": 3
+                    }
+                }),
+                Some("\"catalog-etag-v2\""),
+            ))
+        })
         .with_data_state_for_tests(
         aether_gateway_data::GatewayDataState::with_minimal_candidate_selection_and_auth_for_tests(
             candidate_repository.clone(),
@@ -1177,7 +1162,6 @@ async fn run_versioned_codex_model_cards_frontdoor_scenario() {
     assert!(standard_payload.get("models").is_none());
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
 }
 
 #[derive(Debug)]
@@ -1643,51 +1627,39 @@ async fn run_codex_live_oauth_frontdoor_scenario(dialect: CodexLiveWebRtcTestDia
 
     let captured_plan = Arc::new(Mutex::new(None::<aether_contracts::ExecutionPlan>));
     let captured_plan_for_runtime = Arc::clone(&captured_plan);
-    let execution_runtime = Router::new().route(
-        "/v1/execute/sync",
-        any(move |request: Request| {
-            let captured_plan_for_request = Arc::clone(&captured_plan_for_runtime);
-            async move {
-                let (_parts, body) = request.into_parts();
-                let raw_body = to_bytes(body, usize::MAX)
-                    .await
-                    .expect("Live execution runtime request body should read");
-                let plan: aether_contracts::ExecutionPlan = serde_json::from_slice(&raw_body)
-                    .expect("Live execution runtime plan should parse");
-                *captured_plan_for_request
-                    .lock()
-                    .expect("Live plan mutex should lock") = Some(plan.clone());
-                Json(ExecutionResult {
-                    request_id: plan.request_id,
-                    candidate_id: plan.candidate_id,
-                    status_code: 201,
-                    headers: std::collections::BTreeMap::from([
-                        ("Content-Type".to_string(), "application/sdp".to_string()),
-                        (
-                            "LOCATION".to_string(),
-                            format!("https://api.openai.com/v1/live/{CALL_ID}"),
-                        ),
-                    ]),
-                    response_observation: None,
-                    body: Some(ResponseBody {
-                        json_body: None,
-                        body_bytes_b64: Some(
-                            base64::engine::general_purpose::STANDARD
-                                .encode(b"v=0\r\no=upstream-answer"),
-                        ),
-                    }),
-                    telemetry: Some(ExecutionTelemetry {
-                        ttfb_ms: Some(1),
-                        elapsed_ms: Some(2),
-                        upstream_bytes: Some(24),
-                    }),
-                    error: None,
-                })
-            }
-        }),
-    );
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
-    let state = build_state_with_mock_execution_runtime(execution_runtime_url)
+    let state = AppState::new()
+        .expect("gateway should build")
+        .with_execution_runtime_sync_override_for_tests(move |plan| {
+            *captured_plan_for_runtime
+                .lock()
+                .expect("Live plan mutex should lock") = Some(plan.clone());
+            Ok(ExecutionResult {
+                request_id: plan.request_id.clone(),
+                candidate_id: plan.candidate_id.clone(),
+                status_code: 201,
+                headers: std::collections::BTreeMap::from([
+                    ("Content-Type".to_string(), "application/sdp".to_string()),
+                    (
+                        "LOCATION".to_string(),
+                        format!("https://api.openai.com/v1/live/{CALL_ID}"),
+                    ),
+                ]),
+                response_observation: None,
+                body: Some(ResponseBody {
+                    json_body: None,
+                    body_bytes_b64: Some(
+                        base64::engine::general_purpose::STANDARD
+                            .encode(b"v=0\r\no=upstream-answer"),
+                    ),
+                }),
+                telemetry: Some(ExecutionTelemetry {
+                    ttfb_ms: Some(1),
+                    elapsed_ms: Some(2),
+                    upstream_bytes: Some(24),
+                }),
+                error: None,
+            })
+        })
         .with_data_state_for_tests(
             aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_request_candidates_and_usage_for_tests(
                 auth_repository,
@@ -1862,7 +1834,6 @@ async fn run_codex_live_oauth_frontdoor_scenario(dialect: CodexLiveWebRtcTestDia
     }
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
 }
 
 #[derive(Debug)]
@@ -2213,49 +2184,6 @@ async fn run_codex_live_api_key_sideband_frontdoor_scenario(dialect: CodexLiveWe
     let captured_plan = Arc::new(Mutex::new(None::<aether_contracts::ExecutionPlan>));
     let captured_plan_for_runtime = Arc::clone(&captured_plan);
     let upstream_location = format!("{upstream_url}{}", dialect.call_location(CALL_ID));
-    let execution_runtime = Router::new().route(
-        "/v1/execute/sync",
-        any(move |request: Request| {
-            let captured_plan_for_request = Arc::clone(&captured_plan_for_runtime);
-            let upstream_location = upstream_location.clone();
-            async move {
-                let (_parts, body) = request.into_parts();
-                let raw_body = to_bytes(body, usize::MAX)
-                    .await
-                    .expect("Live API-key execution runtime body should read");
-                let plan: aether_contracts::ExecutionPlan = serde_json::from_slice(&raw_body)
-                    .expect("Live API-key execution plan should parse");
-                *captured_plan_for_request
-                    .lock()
-                    .expect("Live API-key plan mutex should lock") = Some(plan.clone());
-                Json(ExecutionResult {
-                    request_id: plan.request_id,
-                    candidate_id: plan.candidate_id,
-                    status_code: 201,
-                    headers: std::collections::BTreeMap::from([
-                        ("content-type".to_string(), "application/sdp".to_string()),
-                        ("location".to_string(), upstream_location),
-                        ("x-future-live-header".to_string(), "preserved".to_string()),
-                    ]),
-                    response_observation: None,
-                    body: Some(ResponseBody {
-                        json_body: None,
-                        body_bytes_b64: Some(
-                            base64::engine::general_purpose::STANDARD
-                                .encode(b"v=0\r\no=api-key-upstream-answer"),
-                        ),
-                    }),
-                    telemetry: Some(ExecutionTelemetry {
-                        ttfb_ms: Some(1),
-                        elapsed_ms: Some(2),
-                        upstream_bytes: Some(34),
-                    }),
-                    error: None,
-                })
-            }
-        }),
-    );
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
 
     let mut row = sample_codex_live_candidate_row(PROVIDER_ID, CLIENT_MODEL, PROVIDER_MODEL);
     row.provider_name = "openai".to_string();
@@ -2290,7 +2218,37 @@ async fn run_codex_live_api_key_sideband_frontdoor_scenario(dialect: CodexLiveWe
         vec![endpoint],
         vec![upstream_key],
     ));
-    let state = build_state_with_mock_execution_runtime(execution_runtime_url)
+    let state = AppState::new()
+        .expect("gateway should build")
+        .with_execution_runtime_sync_override_for_tests(move |plan| {
+            *captured_plan_for_runtime
+                .lock()
+                .expect("Live API-key plan mutex should lock") = Some(plan.clone());
+            Ok(ExecutionResult {
+                request_id: plan.request_id.clone(),
+                candidate_id: plan.candidate_id.clone(),
+                status_code: 201,
+                headers: std::collections::BTreeMap::from([
+                    ("content-type".to_string(), "application/sdp".to_string()),
+                    ("location".to_string(), upstream_location.clone()),
+                    ("x-future-live-header".to_string(), "preserved".to_string()),
+                ]),
+                response_observation: None,
+                body: Some(ResponseBody {
+                    json_body: None,
+                    body_bytes_b64: Some(
+                        base64::engine::general_purpose::STANDARD
+                            .encode(b"v=0\r\no=api-key-upstream-answer"),
+                    ),
+                }),
+                telemetry: Some(ExecutionTelemetry {
+                    ttfb_ms: Some(1),
+                    elapsed_ms: Some(2),
+                    upstream_bytes: Some(34),
+                }),
+                error: None,
+            })
+        })
         .with_data_state_for_tests(
         aether_gateway_data::GatewayDataState::with_minimal_candidate_selection_and_auth_for_tests(
             candidate_repository,
@@ -2511,7 +2469,6 @@ async fn run_codex_live_api_key_sideband_frontdoor_scenario(dialect: CodexLiveWe
 
     drop(sideband);
     gateway_handle.abort();
-    execution_runtime_handle.abort();
     upstream_handle.abort();
 }
 

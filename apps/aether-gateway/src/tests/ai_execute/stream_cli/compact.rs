@@ -1,8 +1,7 @@
 use super::{
-    any, build_router_with_state, build_state_with_mock_execution_runtime, json,
-    run_stream_cli_test, start_server, to_bytes, Arc, Body, Bytes, HeaderValue, Infallible, Json,
-    Mutex, Request, Response, Router, StatusCode, EXECUTION_PATH_EXECUTION_RUNTIME_SYNC,
-    EXECUTION_PATH_HEADER, TRACE_ID_HEADER,
+    any, build_router_with_state, json, run_stream_cli_test, start_server, Arc, Body, Bytes,
+    HeaderValue, Infallible, Mutex, Request, Response, Router, StatusCode,
+    EXECUTION_PATH_EXECUTION_RUNTIME_SYNC, EXECUTION_PATH_HEADER, TRACE_ID_HEADER,
 };
 use crate::tests::DEV_ENCRYPTION_KEY;
 use crate::tests::{hash_api_key, seal_catalog_api_key, seal_catalog_auth_config};
@@ -168,215 +167,32 @@ async fn gateway_executes_openai_responses_compact_as_unary_request_impl() {
 
     let seen_execution_runtime = Arc::new(Mutex::new(None::<SeenExecutionRuntimeStreamRequest>));
     let seen_execution_runtime_clone = Arc::clone(&seen_execution_runtime);
-    let seen_report = Arc::new(Mutex::new(false));
-    let seen_report_clone = Arc::clone(&seen_report);
-    let decision_hits = Arc::new(Mutex::new(0usize));
-    let decision_hits_clone = Arc::clone(&decision_hits);
-    let plan_hits = Arc::new(Mutex::new(0usize));
-    let plan_hits_clone = Arc::clone(&plan_hits);
+
     let public_hits = Arc::new(Mutex::new(0usize));
     let public_hits_clone = Arc::clone(&public_hits);
     let request_candidate_repository = Arc::new(InMemoryRequestCandidateRepository::default());
 
-    let upstream = Router::new()
-        .route(
-            "/api/internal/gateway/resolve",
-            any(|_request: Request| async move {
-                Json(json!({
-                    "action": "proxy_public",
-                    "route_class": "ai_public",
-                    "route_family": "openai",
-                    "route_kind": "compact",
-                    "auth_endpoint_signature": "openai:responses:compact",
-                    "execution_runtime_candidate": true,
-                    "auth_context": {
-                        "user_id": "user-openai-compact-local-123",
-                        "api_key_id": "key-openai-compact-local-123",
-                        "access_allowed": true
-                    },
-                    "public_path": "/v1/responses/compact"
-                }))
-            }),
-        )
-        .route(
-            "/api/internal/gateway/decision-sync",
-            any(move |_request: Request| {
-                let decision_hits_inner = Arc::clone(&decision_hits_clone);
-                async move {
-                    *decision_hits_inner.lock().expect("mutex should lock") += 1;
-                    Json(json!({"action": "proxy_public"}))
-                }
-            }),
-        )
-        .route(
-            "/api/internal/gateway/plan-sync",
-            any(move |_request: Request| {
-                let plan_hits_inner = Arc::clone(&plan_hits_clone);
-                async move {
-                    *plan_hits_inner.lock().expect("mutex should lock") += 1;
-                    Json(json!({"action": "proxy_public"}))
-                }
-            }),
-        )
-        .route(
-            "/api/internal/gateway/report-sync",
-            any(move |request: Request| {
-                let seen_report_inner = Arc::clone(&seen_report_clone);
-                async move {
-                    let (_parts, body) = request.into_parts();
-                    let _raw_body = to_bytes(body, usize::MAX).await.expect("body should read");
-                    *seen_report_inner.lock().expect("mutex should lock") = true;
-                    Json(json!({"ok": true}))
-                }
-            }),
-        )
-        .route(
-            "/v1/responses/compact",
-            any(move |_request: Request| {
-                let public_hits_inner = Arc::clone(&public_hits_clone);
-                async move {
-                    *public_hits_inner.lock().expect("mutex should lock") += 1;
-                    let stream = futures_util::stream::iter([
-                        Ok::<_, Infallible>(Bytes::from_static(b"event: response.completed\n")),
-                        Ok::<_, Infallible>(Bytes::from_static(
-                            b"data: {\"type\":\"response.completed\"}\n\n",
-                        )),
-                    ]);
-                    let mut response = Response::builder()
-                        .status(StatusCode::OK)
-                        .body(Body::from_stream(stream))
-                        .expect("response should build");
-                    response.headers_mut().insert(
-                        http::header::CONTENT_TYPE,
-                        HeaderValue::from_static("text/event-stream"),
-                    );
-                    response
-                }
-            }),
-        );
-
-    let execution_runtime = Router::new().route(
-        "/v1/execute/sync",
-        any(move |request: Request| {
-            let seen_execution_runtime_inner = Arc::clone(&seen_execution_runtime_clone);
+    let upstream = Router::new().route(
+        "/v1/responses/compact",
+        any(move |_request: Request| {
+            let public_hits_inner = Arc::clone(&public_hits_clone);
             async move {
-                let (parts, body) = request.into_parts();
-                let raw_body = to_bytes(body, usize::MAX).await.expect("body should read");
-                let payload: serde_json::Value = serde_json::from_slice(&raw_body)
-                    .expect("execution runtime payload should parse");
-                *seen_execution_runtime_inner
-                    .lock()
-                    .expect("mutex should lock") = Some(SeenExecutionRuntimeStreamRequest {
-                    trace_id: crate::tests::support::header_string(&parts.headers, TRACE_ID_HEADER),
-                    url: crate::tests::support::payload_string(&payload, &["url"]),
-                    model: payload
-                        .get("body")
-                        .and_then(|value| value.get("json_body"))
-                        .and_then(|value| value.get("model"))
-                        .and_then(|value| value.as_str())
-                        .unwrap_or_default()
-                        .to_string(),
-                    content_encoding: crate::tests::support::payload_string(
-                        &payload,
-                        &["content_encoding"],
-                    ),
-                    stream: payload
-                        .get("stream")
-                        .and_then(|value| value.as_bool())
-                        .unwrap_or(false),
-                    accept: crate::tests::support::payload_string(&payload, &["headers", "accept"]),
-                    turn_state: crate::tests::support::payload_string(
-                        &payload,
-                        &["headers", "x-codex-turn-state"],
-                    ),
-                    authorization: crate::tests::support::payload_string(
-                        &payload,
-                        &["headers", "authorization"],
-                    ),
-                    chatgpt_account_id: crate::tests::support::payload_string(
-                        &payload,
-                        &["headers", "chatgpt-account-id"],
-                    ),
-                    fedramp: crate::tests::support::payload_string(
-                        &payload,
-                        &["headers", "x-openai-fedramp"],
-                    ),
-                    responses_lite: crate::tests::support::payload_string(
-                        &payload,
-                        &["headers", "x-openai-internal-codex-responses-lite"],
-                    ),
-                    session_id: crate::tests::support::payload_string(
-                        &payload,
-                        &["headers", "session-id"],
-                    ),
-                    thread_id: crate::tests::support::payload_string(
-                        &payload,
-                        &["headers", "thread-id"],
-                    ),
-                    x_client_request_id_present: payload
-                        .get("headers")
-                        .and_then(|value| value.get("x-client-request-id"))
-                        .is_some(),
-                    endpoint_tag: crate::tests::support::payload_string(
-                        &payload,
-                        &["headers", "x-endpoint-tag"],
-                    ),
-                    conditional_header: crate::tests::support::payload_string(
-                        &payload,
-                        &["headers", "x-conditional-tag"],
-                    ),
-                    renamed_header: crate::tests::support::payload_string(
-                        &payload,
-                        &["headers", "x-upstream-rename"],
-                    ),
-                    dropped_header_present: payload
-                        .get("headers")
-                        .and_then(|value| value.get("x-drop-me"))
-                        .is_some(),
-                    instructions: payload
-                        .get("body")
-                        .and_then(|value| value.get("json_body"))
-                        .and_then(|value| value.get("instructions"))
-                        .and_then(|value| value.as_str())
-                        .unwrap_or_default()
-                        .to_string(),
-                    store_present: payload
-                        .get("body")
-                        .and_then(|value| value.get("json_body"))
-                        .and_then(|value| value.get("store"))
-                        .is_some(),
-                    body: payload
-                        .get("body")
-                        .and_then(|value| value.get("json_body"))
-                        .cloned()
-                        .unwrap_or(serde_json::Value::Null),
-                    proxy_node_id: crate::tests::support::payload_string(
-                        &payload,
-                        &["proxy", "node_id"],
-                    ),
-                    transport_profile_id: crate::tests::support::payload_string(
-                        &payload,
-                        &["transport_profile", "profile_id"],
-                    ),
-                });
-                Json(json!({
-                    "request_id": "trace-openai-compact-local-123",
-                    "status_code": 200,
-                    "headers": {
-                        "content-type": "application/json",
-                        "x-codex-turn-state": "turn-state-compact-123"
-                    },
-                    "body": {
-                        "json_body": {
-                            "output": [{
-                                "type": "compaction",
-                                "id": "cmp-compact-local-123",
-                                "encrypted_content": "encrypted-compact-history"
-                            }]
-                        }
-                    },
-                    "telemetry": {"elapsed_ms": 41, "ttfb_ms": 11}
-                }))
+                *public_hits_inner.lock().expect("mutex should lock") += 1;
+                let stream = futures_util::stream::iter([
+                    Ok::<_, Infallible>(Bytes::from_static(b"event: response.completed\n")),
+                    Ok::<_, Infallible>(Bytes::from_static(
+                        b"data: {\"type\":\"response.completed\"}\n\n",
+                    )),
+                ]);
+                let mut response = Response::builder()
+                    .status(StatusCode::OK)
+                    .body(Body::from_stream(stream))
+                    .expect("response should build");
+                response.headers_mut().insert(
+                    http::header::CONTENT_TYPE,
+                    HeaderValue::from_static("text/event-stream"),
+                );
+                response
             }
         }),
     );
@@ -400,8 +216,78 @@ async fn gateway_executes_openai_responses_compact_as_unary_request_impl() {
     ));
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
-    let gateway_state = build_state_with_mock_execution_runtime(execution_runtime_url.clone())
+    let gateway_state = crate::AppState::new()
+        .expect("gateway should build")
+        .with_execution_runtime_sync_override_for_tests(move |plan| {
+            let json_body = plan
+                .body
+                .json_body
+                .clone()
+                .unwrap_or(serde_json::Value::Null);
+            let header = |name: &str| plan.headers.get(name).cloned().unwrap_or_default();
+            *seen_execution_runtime_clone
+                .lock()
+                .expect("mutex should lock") = Some(SeenExecutionRuntimeStreamRequest {
+                trace_id: plan.request_id.clone(),
+                url: plan.url.clone(),
+                model: json_body
+                    .get("model")
+                    .and_then(|value| value.as_str())
+                    .unwrap_or_default()
+                    .to_string(),
+                content_encoding: plan.content_encoding.clone().unwrap_or_default(),
+                stream: plan.stream,
+                accept: header("accept"),
+                turn_state: header("x-codex-turn-state"),
+                authorization: header("authorization"),
+                chatgpt_account_id: header("chatgpt-account-id"),
+                fedramp: header("x-openai-fedramp"),
+                responses_lite: header("x-openai-internal-codex-responses-lite"),
+                session_id: header("session-id"),
+                thread_id: header("thread-id"),
+                x_client_request_id_present: plan.headers.contains_key("x-client-request-id"),
+                endpoint_tag: header("x-endpoint-tag"),
+                conditional_header: header("x-conditional-tag"),
+                renamed_header: header("x-upstream-rename"),
+                dropped_header_present: plan.headers.contains_key("x-drop-me"),
+                instructions: json_body
+                    .get("instructions")
+                    .and_then(|value| value.as_str())
+                    .unwrap_or_default()
+                    .to_string(),
+                store_present: json_body.get("store").is_some(),
+                body: json_body,
+                proxy_node_id: plan
+                    .proxy
+                    .as_ref()
+                    .and_then(|proxy| proxy.node_id.clone())
+                    .unwrap_or_default(),
+                transport_profile_id: plan
+                    .transport_profile
+                    .as_ref()
+                    .map(|profile| profile.profile_id.clone())
+                    .unwrap_or_default(),
+            });
+            Ok(serde_json::from_value(json!({
+                "request_id": "trace-openai-compact-local-123",
+                "status_code": 200,
+                "headers": {
+                    "content-type": "application/json",
+                    "x-codex-turn-state": "turn-state-compact-123"
+                },
+                "body": {
+                    "json_body": {
+                        "output": [{
+                            "type": "compaction",
+                            "id": "cmp-compact-local-123",
+                            "encrypted_content": "encrypted-compact-history"
+                        }]
+                    }
+                },
+                "telemetry": {"elapsed_ms": 41, "ttfb_ms": 11}
+            }))
+            .expect("scripted execution result should deserialize"))
+        })
     .with_data_state_for_tests(
         aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
             auth_repository,
@@ -592,16 +478,9 @@ async fn gateway_executes_openai_responses_compact_as_unary_request_impl() {
     assert_eq!(stored_candidates[0].status, RequestCandidateStatus::Success);
 
     tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-    assert!(
-        !*seen_report.lock().expect("mutex should lock"),
-        "report-sync should stay local when request candidate persistence is available"
-    );
 
-    assert_eq!(*decision_hits.lock().expect("mutex should lock"), 0);
-    assert_eq!(*plan_hits.lock().expect("mutex should lock"), 0);
     assert_eq!(*public_hits.lock().expect("mutex should lock"), 0);
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
     upstream_handle.abort();
 }

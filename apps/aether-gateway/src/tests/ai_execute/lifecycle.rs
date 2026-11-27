@@ -1,7 +1,6 @@
 use super::{
-    any, build_router_with_state, build_state_with_mock_execution_runtime, json, start_server,
-    Arc, Body, Bytes, HeaderValue, Infallible, Json, Mutex, Request, Response, Router, StatusCode,
-    TRACE_ID_HEADER,
+    any, build_router_with_state, json, start_server, Arc, Body, Bytes, HeaderValue, Infallible,
+    Mutex, Request, Response, Router, StatusCode, TRACE_ID_HEADER,
 };
 
 use aether_data_contracts::repository::auth::StoredAuthApiKeySnapshot;
@@ -106,10 +105,28 @@ async fn gateway_completes_sync_response_on_local_execution_runtime_path_impl() 
         }),
     );
 
-    let execution_runtime = Router::new().route(
-        "/v1/execute/sync",
-        any(|_request: Request| async move {
-            Json(json!({
+    let (_upstream_url, upstream_handle) = start_server(upstream).await;
+    let auth_repository = Arc::new(InMemoryAuthApiKeySnapshotRepository::seed(vec![(
+        Some(hash_api_key("sk-client-openai-async-report")),
+        sample_local_openai_auth_snapshot(
+            "api-key-openai-lifecycle-local-1",
+            "user-openai-lifecycle-local-1",
+        ),
+    )]));
+    let candidate_selection_repository =
+        Arc::new(InMemoryMinimalCandidateSelectionReadRepository::seed(vec![
+            sample_local_openai_candidate_row(),
+        ]));
+    let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
+        vec![sample_local_openai_provider()],
+        vec![sample_local_openai_endpoint()],
+        vec![sample_local_openai_key()],
+    ));
+    let request_candidate_repository = Arc::new(InMemoryRequestCandidateRepository::default());
+    let gateway = build_router_with_state(
+        crate::AppState::new()
+            .expect("gateway should build")
+            .with_sync_execution_result_for_tests(json!({
                 "request_id": "req-openai-chat-async-report-123",
                 "status_code": 200,
                 "headers": {
@@ -132,30 +149,6 @@ async fn gateway_completes_sync_response_on_local_execution_runtime_path_impl() 
                     "elapsed_ms": 12
                 }
             }))
-        }),
-    );
-
-    let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
-    let auth_repository = Arc::new(InMemoryAuthApiKeySnapshotRepository::seed(vec![(
-        Some(hash_api_key("sk-client-openai-async-report")),
-        sample_local_openai_auth_snapshot(
-            "api-key-openai-lifecycle-local-1",
-            "user-openai-lifecycle-local-1",
-        ),
-    )]));
-    let candidate_selection_repository =
-        Arc::new(InMemoryMinimalCandidateSelectionReadRepository::seed(vec![
-            sample_local_openai_candidate_row(),
-        ]));
-    let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
-        vec![sample_local_openai_provider()],
-        vec![sample_local_openai_endpoint()],
-        vec![sample_local_openai_key()],
-    ));
-    let request_candidate_repository = Arc::new(InMemoryRequestCandidateRepository::default());
-    let gateway = build_router_with_state(
-        build_state_with_mock_execution_runtime(execution_runtime_url)
             .with_data_state_for_tests(
                 GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
                     auth_repository,
@@ -185,7 +178,6 @@ async fn gateway_completes_sync_response_on_local_execution_runtime_path_impl() 
     assert_eq!(*public_hits.lock().expect("mutex should lock"), 0);
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
     upstream_handle.abort();
 }
 
@@ -198,68 +190,21 @@ fn gateway_stops_execution_runtime_stream_when_client_disconnects() {
 }
 
 async fn gateway_stops_execution_runtime_stream_when_client_disconnects_impl() {
-    let seen_report = Arc::new(Mutex::new(0usize));
-    let seen_report_clone = Arc::clone(&seen_report);
     let public_hits = Arc::new(Mutex::new(0usize));
     let public_hits_clone = Arc::clone(&public_hits);
 
-    let upstream = Router::new()
-        .route(
-            "/api/internal/gateway/report-stream",
-            any(move |_request: Request| {
-                let seen_report_inner = Arc::clone(&seen_report_clone);
-                async move {
-                    *seen_report_inner.lock().expect("mutex should lock") += 1;
-                    Json(json!({"ok": true}))
-                }
-            }),
-        )
-        .route(
-            "/v1/chat/completions",
-            any(move |_request: Request| {
-                let public_hits_inner = Arc::clone(&public_hits_clone);
-                async move {
-                    *public_hits_inner.lock().expect("mutex should lock") += 1;
-                    (StatusCode::IM_A_TEAPOT, Body::from("public-route-hit"))
-                }
-            }),
-        );
-
-    let execution_runtime = Router::new().route(
-        "/v1/execute/stream",
-        any(|_request: Request| async move {
-            let body_stream = async_stream::stream! {
-                yield Ok::<Bytes, Infallible>(Bytes::from_static(
-                    b"{\"type\":\"headers\",\"payload\":{\"kind\":\"headers\",\"status_code\":200,\"headers\":{\"content-type\":\"text/event-stream\"}}}\n"
-                ));
-                yield Ok::<Bytes, Infallible>(Bytes::from_static(
-                    b"{\"type\":\"data\",\"payload\":{\"kind\":\"data\",\"text\":\"data: {\\\"id\\\":\\\"chatcmpl-first\\\"}\\n\\n\"}}\n"
-                ));
-                tokio::time::sleep(std::time::Duration::from_millis(120)).await;
-                yield Ok::<Bytes, Infallible>(Bytes::from_static(
-                    b"{\"type\":\"data\",\"payload\":{\"kind\":\"data\",\"text\":\"data: [DONE]\\n\\n\"}}\n"
-                ));
-                yield Ok::<Bytes, Infallible>(Bytes::from_static(
-                    b"{\"type\":\"telemetry\",\"payload\":{\"kind\":\"telemetry\",\"telemetry\":{\"elapsed_ms\":41,\"ttfb_ms\":12,\"upstream_bytes\":31}}}\n"
-                ));
-                yield Ok::<Bytes, Infallible>(Bytes::from_static(
-                    b"{\"type\":\"eof\",\"payload\":{\"kind\":\"eof\"}}\n"
-                ));
-            };
-            let mut response = Response::builder()
-                .status(StatusCode::OK)
-                .body(Body::from_stream(body_stream))
-                .expect("response should build");
-            response.headers_mut().insert(
-                http::header::CONTENT_TYPE,
-                HeaderValue::from_static("application/x-ndjson"),
-            );
-            response
+    let upstream = Router::new().route(
+        "/v1/chat/completions",
+        any(move |_request: Request| {
+            let public_hits_inner = Arc::clone(&public_hits_clone);
+            async move {
+                *public_hits_inner.lock().expect("mutex should lock") += 1;
+                (StatusCode::IM_A_TEAPOT, Body::from("public-route-hit"))
+            }
         }),
     );
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let auth_repository = Arc::new(InMemoryAuthApiKeySnapshotRepository::seed(vec![(
         Some(hash_api_key("sk-client-openai-stream-disconnect")),
         sample_local_openai_auth_snapshot(
@@ -278,7 +223,37 @@ async fn gateway_stops_execution_runtime_stream_when_client_disconnects_impl() {
     ));
     let request_candidate_repository = Arc::new(InMemoryRequestCandidateRepository::default());
     let gateway = build_cancelling_gateway(
-        build_state_with_mock_execution_runtime(execution_runtime_url)
+        crate::AppState::new()
+            .expect("gateway should build")
+            .with_execution_runtime_stream_override_for_tests(move |_request| {
+                let body_stream = async_stream::stream! {
+                    yield Ok::<Bytes, Infallible>(Bytes::from_static(
+                        b"{\"type\":\"headers\",\"payload\":{\"kind\":\"headers\",\"status_code\":200,\"headers\":{\"content-type\":\"text/event-stream\"}}}\n"
+                    ));
+                    yield Ok::<Bytes, Infallible>(Bytes::from_static(
+                        b"{\"type\":\"data\",\"payload\":{\"kind\":\"data\",\"text\":\"data: {\\\"id\\\":\\\"chatcmpl-first\\\"}\\n\\n\"}}\n"
+                    ));
+                    tokio::time::sleep(std::time::Duration::from_millis(120)).await;
+                    yield Ok::<Bytes, Infallible>(Bytes::from_static(
+                        b"{\"type\":\"data\",\"payload\":{\"kind\":\"data\",\"text\":\"data: [DONE]\\n\\n\"}}\n"
+                    ));
+                    yield Ok::<Bytes, Infallible>(Bytes::from_static(
+                        b"{\"type\":\"telemetry\",\"payload\":{\"kind\":\"telemetry\",\"telemetry\":{\"elapsed_ms\":41,\"ttfb_ms\":12,\"upstream_bytes\":31}}}\n"
+                    ));
+                    yield Ok::<Bytes, Infallible>(Bytes::from_static(
+                        b"{\"type\":\"eof\",\"payload\":{\"kind\":\"eof\"}}\n"
+                    ));
+                };
+                let mut response = Response::builder()
+                    .status(StatusCode::OK)
+                    .body(Body::from_stream(body_stream))
+                    .expect("response should build");
+                response.headers_mut().insert(
+                    http::header::CONTENT_TYPE,
+                    HeaderValue::from_static("application/x-ndjson"),
+                );
+                Some(Ok(Some(response)))
+            })
             .with_data_state_for_tests(
                 GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
                     auth_repository,
@@ -315,11 +290,9 @@ async fn gateway_stops_execution_runtime_stream_when_client_disconnects_impl() {
 
     tokio::time::sleep(std::time::Duration::from_millis(500)).await;
 
-    assert_eq!(*seen_report.lock().expect("mutex should lock"), 0);
     assert_eq!(*public_hits.lock().expect("mutex should lock"), 0);
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
     upstream_handle.abort();
 }
 
@@ -334,15 +307,6 @@ fn gateway_settles_stream_attempt_when_client_disconnects_before_first_byte() {
 async fn gateway_settles_stream_attempt_when_client_disconnects_before_first_byte_impl() {
     // The execution runtime accepts the plan and then goes quiet, so the attempt
     // is parked between its `pending` rows and the first upstream byte.
-    let execution_runtime = Router::new().route(
-        "/v1/execute/stream",
-        any(|_request: Request| async move {
-            tokio::time::sleep(std::time::Duration::from_secs(30)).await;
-            StatusCode::OK
-        }),
-    );
-
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let auth_repository = Arc::new(InMemoryAuthApiKeySnapshotRepository::seed(vec![(
         Some(hash_api_key("sk-client-openai-stream-precommit-disconnect")),
         sample_local_openai_auth_snapshot(
@@ -361,7 +325,28 @@ async fn gateway_settles_stream_attempt_when_client_disconnects_before_first_byt
     ));
     let request_candidate_repository = Arc::new(InMemoryRequestCandidateRepository::default());
     let gateway = build_cancelling_gateway(
-        build_state_with_mock_execution_runtime(execution_runtime_url)
+        crate::AppState::new()
+            .expect("gateway should build")
+            .with_execution_runtime_stream_override_for_tests(move |_request| {
+                let body_stream = async_stream::stream! {
+                    tokio::time::sleep(std::time::Duration::from_secs(30)).await;
+                    yield Ok::<Bytes, Infallible>(Bytes::from_static(
+                        b"{\"type\":\"headers\",\"payload\":{\"kind\":\"headers\",\"status_code\":200,\"headers\":{\"content-type\":\"text/event-stream\"}}}\n"
+                    ));
+                    yield Ok::<Bytes, Infallible>(Bytes::from_static(
+                        b"{\"type\":\"eof\",\"payload\":{\"kind\":\"eof\"}}\n"
+                    ));
+                };
+                let mut response = Response::builder()
+                    .status(StatusCode::OK)
+                    .body(Body::from_stream(body_stream))
+                    .expect("response should build");
+                response.headers_mut().insert(
+                    http::header::CONTENT_TYPE,
+                    HeaderValue::from_static("application/x-ndjson"),
+                );
+                Some(Ok(Some(response)))
+            })
             .with_data_state_for_tests(
                 GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
                     auth_repository,
@@ -426,7 +411,6 @@ async fn gateway_settles_stream_attempt_when_client_disconnects_before_first_byt
     assert!(cancelled.finished_at.is_some());
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
 }
 
 #[test]
@@ -452,31 +436,7 @@ async fn gateway_returns_error_body_when_prefetch_detects_embedded_stream_error_
         }),
     );
 
-    let execution_runtime = Router::new().route(
-        "/v1/execute/stream",
-        any(|_request: Request| async move {
-            let body_stream = async_stream::stream! {
-                yield Ok::<Bytes, Infallible>(Bytes::from_static(
-                    b"{\"type\":\"headers\",\"payload\":{\"kind\":\"headers\",\"status_code\":200,\"headers\":{\"content-type\":\"text/event-stream\"}}}\n"
-                ));
-                yield Ok::<Bytes, Infallible>(Bytes::from_static(
-                    b"{\"type\":\"data\",\"payload\":{\"kind\":\"data\",\"text\":\"data: {\\\"error\\\":{\\\"message\\\":\\\"slow down\\\",\\\"type\\\":\\\"rate_limit_error\\\",\\\"code\\\":\\\"rate_limit\\\"}}\\n\\n\"}}\n"
-                ));
-            };
-            let mut response = Response::builder()
-                .status(StatusCode::OK)
-                .body(Body::from_stream(body_stream))
-                .expect("response should build");
-            response.headers_mut().insert(
-                http::header::CONTENT_TYPE,
-                HeaderValue::from_static("application/x-ndjson"),
-            );
-            response
-        }),
-    );
-
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let auth_repository = Arc::new(InMemoryAuthApiKeySnapshotRepository::seed(vec![(
         Some(hash_api_key("sk-client-openai-stream-prefetch-error")),
         sample_local_openai_auth_snapshot(
@@ -495,7 +455,27 @@ async fn gateway_returns_error_body_when_prefetch_detects_embedded_stream_error_
     ));
     let request_candidate_repository = Arc::new(InMemoryRequestCandidateRepository::default());
     let gateway = build_router_with_state(
-        build_state_with_mock_execution_runtime(execution_runtime_url)
+        crate::AppState::new()
+            .expect("gateway should build")
+            .with_execution_runtime_stream_override_for_tests(move |_request| {
+                let body_stream = async_stream::stream! {
+                    yield Ok::<Bytes, Infallible>(Bytes::from_static(
+                        b"{\"type\":\"headers\",\"payload\":{\"kind\":\"headers\",\"status_code\":200,\"headers\":{\"content-type\":\"text/event-stream\"}}}\n"
+                    ));
+                    yield Ok::<Bytes, Infallible>(Bytes::from_static(
+                        b"{\"type\":\"data\",\"payload\":{\"kind\":\"data\",\"text\":\"data: {\\\"error\\\":{\\\"message\\\":\\\"slow down\\\",\\\"type\\\":\\\"rate_limit_error\\\",\\\"code\\\":\\\"rate_limit\\\"}}\\n\\n\"}}\n"
+                    ));
+                };
+                let mut response = Response::builder()
+                    .status(StatusCode::OK)
+                    .body(Body::from_stream(body_stream))
+                    .expect("response should build");
+                response.headers_mut().insert(
+                    http::header::CONTENT_TYPE,
+                    HeaderValue::from_static("application/x-ndjson"),
+                );
+                Some(Ok(Some(response)))
+            })
             .with_data_state_for_tests(
                 GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
                     auth_repository,
@@ -555,6 +535,5 @@ async fn gateway_returns_error_body_when_prefetch_detects_embedded_stream_error_
     assert_eq!(*public_hits.lock().expect("mutex should lock"), 0);
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
     upstream_handle.abort();
 }

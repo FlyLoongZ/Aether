@@ -4,16 +4,14 @@ use super::super::usage::{
 };
 use crate::tests::DEV_ENCRYPTION_KEY;
 use crate::tests::{
-    any, build_router_with_state, build_state_with_mock_execution_runtime, json, start_server,
-    AppState, Arc, Body, FrontdoorCorsConfig, Mutex, Request, Router, StatusCode,
+    any, build_router_with_state, json, start_server, AppState, Arc, Body, FrontdoorCorsConfig,
+    Mutex, Request, Router, StatusCode,
 };
 use aether_data_memory::auth::InMemoryAuthApiKeySnapshotRepository;
 use aether_data_memory::candidate_selection::InMemoryMinimalCandidateSelectionReadRepository;
 use aether_data_memory::candidates::InMemoryRequestCandidateRepository;
 use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
 use aether_data_memory::usage::InMemoryUsageReadRepository;
-use axum::Json;
-
 use crate::constants::TRACE_ID_HEADER;
 use aether_gateway_data::GatewayDataState;
 
@@ -93,31 +91,6 @@ fn gateway_adds_cors_headers_to_proxied_responses() {
 async fn gateway_adds_cors_headers_to_proxied_responses_inner() {
     let execution_runtime_hits = Arc::new(Mutex::new(0usize));
     let execution_runtime_hits_clone = Arc::clone(&execution_runtime_hits);
-    let execution_runtime = Router::new().route(
-        "/v1/execute/sync",
-        any(move |_request: Request| {
-            let execution_runtime_hits = Arc::clone(&execution_runtime_hits_clone);
-            async move {
-                *execution_runtime_hits.lock().expect("mutex should lock") += 1;
-                Json(json!({
-                    "request_id": "trace-openai-cors-proxy-123",
-                    "status_code": 200,
-                    "headers": {
-                        "content-type": "application/json"
-                    },
-                    "body": {
-                        "json_body": {
-                            "id": "chatcmpl-cors-proxy-123",
-                            "object": "chat.completion",
-                            "model": "gpt-5-upstream",
-                            "choices": []
-                        }
-                    }
-                }))
-            }
-        }),
-    );
-
     let auth_repository = Arc::new(InMemoryAuthApiKeySnapshotRepository::seed(vec![(
         Some(hash_api_key("sk-client-openai-cors")),
         sample_local_openai_auth_snapshot("api-key-openai-cors-1", "user-openai-cors-1"),
@@ -134,8 +107,29 @@ async fn gateway_adds_cors_headers_to_proxied_responses_inner() {
     let request_candidate_repository = Arc::new(InMemoryRequestCandidateRepository::default());
     let usage_repository = Arc::new(InMemoryUsageReadRepository::default());
 
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
-    let state = build_state_with_mock_execution_runtime(execution_runtime_url)
+    let state = AppState::new()
+        .expect("gateway should build")
+        .with_execution_runtime_sync_override_for_tests(move |_plan| {
+            *execution_runtime_hits_clone
+                .lock()
+                .expect("mutex should lock") += 1;
+            serde_json::from_value(json!({
+                "request_id": "trace-openai-cors-proxy-123",
+                "status_code": 200,
+                "headers": {
+                    "content-type": "application/json"
+                },
+                "body": {
+                    "json_body": {
+                        "id": "chatcmpl-cors-proxy-123",
+                        "object": "chat.completion",
+                        "model": "gpt-5-upstream",
+                        "choices": []
+                    }
+                }
+            }))
+            .map_err(|error| crate::GatewayError::Internal(error.to_string()))
+        })
         .with_frontdoor_cors_config(
             FrontdoorCorsConfig::new(vec!["http://localhost:3000".to_string()], true)
                 .expect("cors config should build"),
@@ -212,5 +206,4 @@ async fn gateway_adds_cors_headers_to_proxied_responses_inner() {
     );
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
 }

@@ -19,9 +19,8 @@ use serde_json::json;
 use std::io::Write;
 
 use super::super::{
-    build_router_with_state, build_state_with_mock_execution_runtime,
-    issue_test_admin_access_token, sample_endpoint, sample_provider, sample_proxy_node,
-    start_server, wait_until, AppState,
+    build_router_with_state, issue_test_admin_access_token, sample_endpoint, sample_provider,
+    sample_proxy_node, start_server, wait_until, AppState,
 };
 use crate::handlers::shared::{
     open_provider_ops_credential, provider_ops_credential_binding_from_config,
@@ -1266,62 +1265,61 @@ fn gateway_verifies_admin_provider_ops_locally_for_anyrouter_proxy_mode() {
 async fn gateway_verifies_admin_provider_ops_locally_for_anyrouter_proxy_mode_impl() {
     let execution_plans = Arc::new(Mutex::new(Vec::<ExecutionPlan>::new()));
     let execution_plans_clone = Arc::clone(&execution_plans);
-    let execution_runtime = Router::new().route(
-        "/v1/execute/sync",
-        any(move |Json(plan): Json<ExecutionPlan>| {
-            let execution_plans_inner = Arc::clone(&execution_plans_clone);
-            async move {
-                execution_plans_inner
-                    .lock()
-                    .expect("mutex should lock")
-                    .push(plan.clone());
-                let proxy = plan.proxy.as_ref().expect("proxy snapshot should exist");
-                let proxy_url = proxy
-                    .url
-                    .as_deref()
-                    .expect("manual proxy url should exist");
-                let parsed_proxy = url::Url::parse(proxy_url).expect("proxy url should parse");
-                assert_eq!(parsed_proxy.scheme(), "http");
-                assert_eq!(parsed_proxy.host_str(), Some("proxy.example"));
-                assert_eq!(parsed_proxy.port_or_known_default(), Some(8080));
-                assert_eq!(parsed_proxy.username(), "alice");
-                assert_eq!(parsed_proxy.password(), Some("supersecret"));
+    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
+        aether_contracts::ExecutionResult,
+        crate::GatewayError,
+    > {
+        let execution_plans_inner = Arc::clone(&execution_plans_clone);
 
-                if plan.url.ends_with("/api/user/self") {
-                    assert_eq!(
-                        plan.headers
-                            .get(EXECUTION_REQUEST_FOLLOW_REDIRECTS_HEADER)
-                            .map(String::as_str),
-                        Some("false")
-                    );
-                    Json(json!({
-                        "request_id": plan.request_id,
-                        "status_code": 200,
-                        "headers": {
-                            "content-type": "application/json"
-                        },
-                        "body": {
-                            "json_body": {
-                                "id": 42,
-                                "username": "alice",
-                                "display_name": "Alice",
-                                "quota": 7.5,
-                                "used_quota": 1.25,
-                                "request_count": 8
-                            }
-                        }
-                    }))
-                } else {
-                    assert_eq!(plan.request_id, "provider-ops-acw:anyrouter");
-                    assert_eq!(plan.url, "https://ops.example");
-                    assert_eq!(
-                        plan.headers
-                            .get(EXECUTION_REQUEST_FOLLOW_REDIRECTS_HEADER)
-                            .map(String::as_str),
-                        Some("false")
-                    );
-                    Json(json!({
-                        "request_id": plan.request_id,
+        execution_plans_inner
+            .lock()
+            .expect("mutex should lock")
+            .push(plan.clone());
+        let proxy = plan.proxy.as_ref().expect("proxy snapshot should exist");
+        let proxy_url = proxy.url.as_deref().expect("manual proxy url should exist");
+        let parsed_proxy = url::Url::parse(proxy_url).expect("proxy url should parse");
+        assert_eq!(parsed_proxy.scheme(), "http");
+        assert_eq!(parsed_proxy.host_str(), Some("proxy.example"));
+        assert_eq!(parsed_proxy.port_or_known_default(), Some(8080));
+        assert_eq!(parsed_proxy.username(), "alice");
+        assert_eq!(parsed_proxy.password(), Some("supersecret"));
+
+        if plan.url.ends_with("/api/user/self") {
+            assert_eq!(
+                plan.headers
+                    .get(EXECUTION_REQUEST_FOLLOW_REDIRECTS_HEADER)
+                    .map(String::as_str),
+                Some("false")
+            );
+            Ok(serde_json::from_value(json!({
+                "request_id": plan.request_id.clone(),
+                "status_code": 200,
+                "headers": {
+                    "content-type": "application/json"
+                },
+                "body": {
+                    "json_body": {
+                        "id": 42,
+                        "username": "alice",
+                        "display_name": "Alice",
+                        "quota": 7.5,
+                        "used_quota": 1.25,
+                        "request_count": 8
+                    }
+                }
+            }))
+            .expect("scripted execution result should deserialize"))
+        } else {
+            assert_eq!(plan.request_id, "provider-ops-acw:anyrouter");
+            assert_eq!(plan.url, "https://ops.example");
+            assert_eq!(
+                plan.headers
+                    .get(EXECUTION_REQUEST_FOLLOW_REDIRECTS_HEADER)
+                    .map(String::as_str),
+                Some("false")
+            );
+            Ok(serde_json::from_value(json!({
+                        "request_id": plan.request_id.clone(),
                         "status_code": 200,
                         "headers": {
                             "content-type": "text/html"
@@ -1331,11 +1329,9 @@ async fn gateway_verifies_admin_provider_ops_locally_for_anyrouter_proxy_mode_im
                                 "<html><script>var arg1 = '0123456789abcdef0123456789abcdef01234567';</script></html>"
                             )
                         }
-                    }))
-                }
-            }
-        }),
-    );
+                    })).expect("scripted execution result should deserialize"))
+        }
+    };
 
     let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
         vec![sample_provider("provider-openai", "openai", 10)],
@@ -1352,9 +1348,10 @@ async fn gateway_verifies_admin_provider_ops_locally_for_anyrouter_proxy_mode_im
     manual_node.proxy_password = Some(sealed_password);
     let proxy_node_repository = Arc::new(InMemoryProxyNodeRepository::seed(vec![manual_node]));
 
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let gateway = build_router_with_state(
-        build_state_with_mock_execution_runtime(execution_runtime_url)
+        AppState::new()
+            .expect("gateway should build")
+            .with_execution_runtime_sync_override_for_tests(scripted_sync_execution)
             .with_data_state_for_tests(
                 GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository,
@@ -1406,7 +1403,6 @@ async fn gateway_verifies_admin_provider_ops_locally_for_anyrouter_proxy_mode_im
     assert_eq!(plans[1].url, "https://ops.example/api/user/self");
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
 }
 
 #[test]
@@ -1421,70 +1417,71 @@ async fn gateway_verifies_admin_provider_ops_sub2api_proxy_mode_via_execution_ru
 ) {
     let execution_plans = Arc::new(Mutex::new(Vec::<ExecutionPlan>::new()));
     let execution_plans_clone = Arc::clone(&execution_plans);
-    let execution_runtime = Router::new().route(
-        "/v1/execute/sync",
-        any(move |Json(plan): Json<ExecutionPlan>| {
-            let execution_plans_inner = Arc::clone(&execution_plans_clone);
-            async move {
-                execution_plans_inner
-                    .lock()
-                    .expect("mutex should lock")
-                    .push(plan.clone());
-                let proxy = plan.proxy.as_ref().expect("proxy snapshot should exist");
-                assert_eq!(proxy.node_id.as_deref(), Some("proxy-node-sub2api"));
-                assert_eq!(
-                    plan.headers
-                        .get(EXECUTION_REQUEST_HTTP1_ONLY_HEADER)
-                        .map(String::as_str),
-                    Some("true")
-                );
+    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
+        aether_contracts::ExecutionResult,
+        crate::GatewayError,
+    > {
+        let execution_plans_inner = Arc::clone(&execution_plans_clone);
 
-                if plan.url.ends_with("/api/v1/auth/refresh") {
-                    Json(json!({
-                        "request_id": plan.request_id,
-                        "status_code": 200,
-                        "headers": {
-                            "content-type": "application/json"
-                        },
-                        "body": {
-                            "json_body": {
-                                "code": 0,
-                                "data": {
-                                    "access_token": "sub2api-access-token",
-                                    "refresh_token": "sub2api-refresh-token-new"
-                                }
-                            }
+        execution_plans_inner
+            .lock()
+            .expect("mutex should lock")
+            .push(plan.clone());
+        let proxy = plan.proxy.as_ref().expect("proxy snapshot should exist");
+        assert_eq!(proxy.node_id.as_deref(), Some("proxy-node-sub2api"));
+        assert_eq!(
+            plan.headers
+                .get(EXECUTION_REQUEST_HTTP1_ONLY_HEADER)
+                .map(String::as_str),
+            Some("true")
+        );
+
+        if plan.url.ends_with("/api/v1/auth/refresh") {
+            Ok(serde_json::from_value(json!({
+                "request_id": plan.request_id.clone(),
+                "status_code": 200,
+                "headers": {
+                    "content-type": "application/json"
+                },
+                "body": {
+                    "json_body": {
+                        "code": 0,
+                        "data": {
+                            "access_token": "sub2api-access-token",
+                            "refresh_token": "sub2api-refresh-token-new"
                         }
-                    }))
-                } else {
-                    assert_eq!(
-                        plan.headers.get("authorization").map(String::as_str),
-                        Some("Bearer sub2api-access-token")
-                    );
-                    Json(json!({
-                        "request_id": plan.request_id,
-                        "status_code": 200,
-                        "headers": {
-                            "content-type": "application/json"
-                        },
-                        "body": {
-                            "json_body": {
-                                "code": 0,
-                                "data": {
-                                    "username": "sub2api-user",
-                                    "email": "sub2api@example.com",
-                                    "balance": 8.5,
-                                    "points": 1.5,
-                                    "status": "active",
-                                    "concurrency": 3
-                                }
-                            }
-                        }
-                    }))
+                    }
                 }
-            }
-        }),
-    );
+            }))
+            .expect("scripted execution result should deserialize"))
+        } else {
+            assert_eq!(
+                plan.headers.get("authorization").map(String::as_str),
+                Some("Bearer sub2api-access-token")
+            );
+            Ok(serde_json::from_value(json!({
+                "request_id": plan.request_id.clone(),
+                "status_code": 200,
+                "headers": {
+                    "content-type": "application/json"
+                },
+                "body": {
+                    "json_body": {
+                        "code": 0,
+                        "data": {
+                            "username": "sub2api-user",
+                            "email": "sub2api@example.com",
+                            "balance": 8.5,
+                            "points": 1.5,
+                            "status": "active",
+                            "concurrency": 3
+                        }
+                    }
+                }
+            }))
+            .expect("scripted execution result should deserialize"))
+        }
+    };
 
     let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
         vec![sample_provider("provider-openai", "openai", 10)],
@@ -1497,9 +1494,10 @@ async fn gateway_verifies_admin_provider_ops_sub2api_proxy_mode_via_execution_ru
     manual_node.proxy_url = Some("http://proxy.example:8080".to_string());
     let proxy_node_repository = Arc::new(InMemoryProxyNodeRepository::seed(vec![manual_node]));
 
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let gateway = build_router_with_state(
-        build_state_with_mock_execution_runtime(execution_runtime_url)
+        AppState::new()
+            .expect("gateway should build")
+            .with_execution_runtime_sync_override_for_tests(scripted_sync_execution)
             .with_data_state_for_tests(
                 GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository,
@@ -1557,7 +1555,6 @@ async fn gateway_verifies_admin_provider_ops_sub2api_proxy_mode_via_execution_ru
     );
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
 }
 
 #[test]
@@ -1720,55 +1717,55 @@ fn gateway_verifies_admin_provider_ops_locally_for_new_api_proxy_node_mode() {
 async fn gateway_verifies_admin_provider_ops_locally_for_new_api_proxy_node_mode_impl() {
     let execution_plans = Arc::new(Mutex::new(Vec::<ExecutionPlan>::new()));
     let execution_plans_clone = Arc::clone(&execution_plans);
-    let execution_runtime = Router::new().route(
-        "/v1/execute/sync",
-        any(move |Json(plan): Json<ExecutionPlan>| {
-            let execution_plans_inner = Arc::clone(&execution_plans_clone);
-            async move {
-                execution_plans_inner
-                    .lock()
-                    .expect("mutex should lock")
-                    .push(plan.clone());
-                assert_eq!(plan.request_id, "provider-ops-verify:new_api");
-                assert_eq!(plan.url, "https://ops.example/api/user/self");
-                assert_eq!(
-                    plan.headers.get("authorization").map(String::as_str),
-                    Some("Bearer live-secret-api-key")
-                );
-                assert_eq!(
-                    plan.headers.get("new-api-user").map(String::as_str),
-                    Some("42")
-                );
-                assert!(!plan.headers.contains_key("accept-encoding"));
-                let proxy = plan.proxy.as_ref().expect("proxy snapshot should exist");
-                assert_eq!(proxy.node_id.as_deref(), Some("proxy-node-manual"));
-                let proxy_url = proxy.url.as_deref().expect("manual proxy url should exist");
-                let parsed_proxy = url::Url::parse(proxy_url).expect("proxy url should parse");
-                assert_eq!(parsed_proxy.host_str(), Some("proxy.example"));
-                assert_eq!(parsed_proxy.username(), "alice");
-                assert_eq!(parsed_proxy.password(), Some("supersecret"));
-                Json(json!({
-                    "request_id": plan.request_id,
-                    "status_code": 200,
-                    "headers": {
-                        "content-type": "application/json"
-                    },
-                    "body": {
-                        "json_body": {
-                            "success": true,
-                            "data": {
-                                "username": "alice",
-                                "display_name": "Alice",
-                                "quota": 42.5,
-                                "used_quota": 12.5,
-                                "request_count": 9
-                            }
-                        }
+    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
+        aether_contracts::ExecutionResult,
+        crate::GatewayError,
+    > {
+        let execution_plans_inner = Arc::clone(&execution_plans_clone);
+
+        execution_plans_inner
+            .lock()
+            .expect("mutex should lock")
+            .push(plan.clone());
+        assert_eq!(plan.request_id, "provider-ops-verify:new_api");
+        assert_eq!(plan.url, "https://ops.example/api/user/self");
+        assert_eq!(
+            plan.headers.get("authorization").map(String::as_str),
+            Some("Bearer live-secret-api-key")
+        );
+        assert_eq!(
+            plan.headers.get("new-api-user").map(String::as_str),
+            Some("42")
+        );
+        assert!(!plan.headers.contains_key("accept-encoding"));
+        let proxy = plan.proxy.as_ref().expect("proxy snapshot should exist");
+        assert_eq!(proxy.node_id.as_deref(), Some("proxy-node-manual"));
+        let proxy_url = proxy.url.as_deref().expect("manual proxy url should exist");
+        let parsed_proxy = url::Url::parse(proxy_url).expect("proxy url should parse");
+        assert_eq!(parsed_proxy.host_str(), Some("proxy.example"));
+        assert_eq!(parsed_proxy.username(), "alice");
+        assert_eq!(parsed_proxy.password(), Some("supersecret"));
+        Ok(serde_json::from_value(json!({
+            "request_id": plan.request_id.clone(),
+            "status_code": 200,
+            "headers": {
+                "content-type": "application/json"
+            },
+            "body": {
+                "json_body": {
+                    "success": true,
+                    "data": {
+                        "username": "alice",
+                        "display_name": "Alice",
+                        "quota": 42.5,
+                        "used_quota": 12.5,
+                        "request_count": 9
                     }
-                }))
+                }
             }
-        }),
-    );
+        }))
+        .expect("scripted execution result should deserialize"))
+    };
 
     let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
         vec![sample_provider("provider-openai", "openai", 10)],
@@ -1785,9 +1782,10 @@ async fn gateway_verifies_admin_provider_ops_locally_for_new_api_proxy_node_mode
     manual_node.proxy_password = Some(sealed_password);
     let proxy_node_repository = Arc::new(InMemoryProxyNodeRepository::seed(vec![manual_node]));
 
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let gateway = build_router_with_state(
-        build_state_with_mock_execution_runtime(execution_runtime_url)
+        AppState::new()
+            .expect("gateway should build")
+            .with_execution_runtime_sync_override_for_tests(scripted_sync_execution)
             .with_data_state_for_tests(
                 GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository,
@@ -1835,7 +1833,6 @@ async fn gateway_verifies_admin_provider_ops_locally_for_new_api_proxy_node_mode
     assert_eq!(execution_plans.lock().expect("mutex should lock").len(), 1);
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
 }
 
 #[test]
@@ -1850,57 +1847,58 @@ async fn gateway_verifies_admin_provider_ops_locally_for_new_api_without_proxy_v
 ) {
     let execution_plans = Arc::new(Mutex::new(Vec::<ExecutionPlan>::new()));
     let execution_plans_clone = Arc::clone(&execution_plans);
-    let execution_runtime = Router::new().route(
-        "/v1/execute/sync",
-        any(move |Json(plan): Json<ExecutionPlan>| {
-            let execution_plans_inner = Arc::clone(&execution_plans_clone);
-            async move {
-                execution_plans_inner
-                    .lock()
-                    .expect("mutex should lock")
-                    .push(plan.clone());
-                assert_eq!(plan.request_id, "provider-ops-verify:new_api");
-                assert_eq!(plan.url, "https://ops.example/api/user/self");
-                assert_eq!(
-                    plan.headers.get("authorization").map(String::as_str),
-                    Some("Bearer live-secret-api-key")
-                );
-                assert_eq!(
-                    plan.headers.get("new-api-user").map(String::as_str),
-                    Some("42")
-                );
-                assert!(plan.proxy.is_none());
-                Json(json!({
-                    "request_id": plan.request_id,
-                    "status_code": 200,
-                    "headers": {
-                        "content-type": "application/json"
-                    },
-                    "body": {
-                        "json_body": {
-                            "success": true,
-                            "data": {
-                                "username": "alice",
-                                "display_name": "Alice",
-                                "quota": 42.5,
-                                "used_quota": 12.5,
-                                "request_count": 9
-                            }
-                        }
+    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
+        aether_contracts::ExecutionResult,
+        crate::GatewayError,
+    > {
+        let execution_plans_inner = Arc::clone(&execution_plans_clone);
+
+        execution_plans_inner
+            .lock()
+            .expect("mutex should lock")
+            .push(plan.clone());
+        assert_eq!(plan.request_id, "provider-ops-verify:new_api");
+        assert_eq!(plan.url, "https://ops.example/api/user/self");
+        assert_eq!(
+            plan.headers.get("authorization").map(String::as_str),
+            Some("Bearer live-secret-api-key")
+        );
+        assert_eq!(
+            plan.headers.get("new-api-user").map(String::as_str),
+            Some("42")
+        );
+        assert!(plan.proxy.is_none());
+        Ok(serde_json::from_value(json!({
+            "request_id": plan.request_id.clone(),
+            "status_code": 200,
+            "headers": {
+                "content-type": "application/json"
+            },
+            "body": {
+                "json_body": {
+                    "success": true,
+                    "data": {
+                        "username": "alice",
+                        "display_name": "Alice",
+                        "quota": 42.5,
+                        "used_quota": 12.5,
+                        "request_count": 9
                     }
-                }))
+                }
             }
-        }),
-    );
+        }))
+        .expect("scripted execution result should deserialize"))
+    };
 
     let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
         vec![sample_provider("provider-openai", "openai", 10)],
         vec![],
         vec![],
     ));
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let gateway = build_router_with_state(
-        build_state_with_mock_execution_runtime(execution_runtime_url)
+        AppState::new()
+            .expect("gateway should build")
+            .with_execution_runtime_sync_override_for_tests(scripted_sync_execution)
             .with_data_state_for_tests(
                 GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository,
@@ -1943,7 +1941,6 @@ async fn gateway_verifies_admin_provider_ops_locally_for_new_api_without_proxy_v
     assert_eq!(execution_plans.lock().expect("mutex should lock").len(), 1);
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
 }
 
 #[test]
@@ -2777,58 +2774,59 @@ fn gateway_handles_admin_provider_ops_balance_locally_for_generic_api_proxy_node
 async fn gateway_handles_admin_provider_ops_balance_locally_for_generic_api_proxy_node_mode_impl() {
     let execution_plans = Arc::new(Mutex::new(Vec::<ExecutionPlan>::new()));
     let execution_plans_clone = Arc::clone(&execution_plans);
-    let execution_runtime = Router::new().route(
-        "/v1/execute/sync",
-        any(move |Json(plan): Json<ExecutionPlan>| {
-            let execution_plans_inner = Arc::clone(&execution_plans_clone);
-            async move {
-                execution_plans_inner
-                    .lock()
-                    .expect("mutex should lock")
-                    .push(plan.clone());
-                let proxy = plan.proxy.as_ref().expect("proxy snapshot should exist");
-                assert_eq!(proxy.node_id.as_deref(), Some("proxy-node-manual"));
-                assert_eq!(
-                    plan.headers.get("authorization").map(String::as_str),
-                    Some("Bearer live-secret-api-key")
-                );
+    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
+        aether_contracts::ExecutionResult,
+        crate::GatewayError,
+    > {
+        let execution_plans_inner = Arc::clone(&execution_plans_clone);
 
-                if plan.url.ends_with("/api/user/checkin") {
-                    Json(json!({
-                        "request_id": plan.request_id,
-                        "status_code": 200,
-                        "headers": {
-                            "content-type": "application/json"
-                        },
-                        "body": {
-                            "json_body": {
-                                "success": true,
-                                "message": "代理签到成功"
-                            }
-                        }
-                    }))
-                } else {
-                    assert!(plan.url.ends_with("/api/user/balance"));
-                    Json(json!({
-                        "request_id": plan.request_id,
-                        "status_code": 200,
-                        "headers": {
-                            "content-type": "application/json"
-                        },
-                        "body": {
-                            "json_body": {
-                                "success": true,
-                                "data": {
-                                    "quota": 2500000,
-                                    "used_quota": 500000
-                                }
-                            }
-                        }
-                    }))
+        execution_plans_inner
+            .lock()
+            .expect("mutex should lock")
+            .push(plan.clone());
+        let proxy = plan.proxy.as_ref().expect("proxy snapshot should exist");
+        assert_eq!(proxy.node_id.as_deref(), Some("proxy-node-manual"));
+        assert_eq!(
+            plan.headers.get("authorization").map(String::as_str),
+            Some("Bearer live-secret-api-key")
+        );
+
+        if plan.url.ends_with("/api/user/checkin") {
+            Ok(serde_json::from_value(json!({
+                "request_id": plan.request_id.clone(),
+                "status_code": 200,
+                "headers": {
+                    "content-type": "application/json"
+                },
+                "body": {
+                    "json_body": {
+                        "success": true,
+                        "message": "代理签到成功"
+                    }
                 }
-            }
-        }),
-    );
+            }))
+            .expect("scripted execution result should deserialize"))
+        } else {
+            assert!(plan.url.ends_with("/api/user/balance"));
+            Ok(serde_json::from_value(json!({
+                "request_id": plan.request_id.clone(),
+                "status_code": 200,
+                "headers": {
+                    "content-type": "application/json"
+                },
+                "body": {
+                    "json_body": {
+                        "success": true,
+                        "data": {
+                            "quota": 2500000,
+                            "used_quota": 500000
+                        }
+                    }
+                }
+            }))
+            .expect("scripted execution result should deserialize"))
+        }
+    };
 
     let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
         vec![
@@ -2876,9 +2874,10 @@ async fn gateway_handles_admin_provider_ops_balance_locally_for_generic_api_prox
     manual_node.proxy_password = Some(sealed_password);
     let proxy_node_repository = Arc::new(InMemoryProxyNodeRepository::seed(vec![manual_node]));
 
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let gateway = build_router_with_state(
-        build_state_with_mock_execution_runtime(execution_runtime_url)
+        AppState::new()
+            .expect("gateway should build")
+            .with_execution_runtime_sync_override_for_tests(scripted_sync_execution)
             .with_data_state_for_tests(
                 GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository,
@@ -2918,7 +2917,6 @@ async fn gateway_handles_admin_provider_ops_balance_locally_for_generic_api_prox
     }));
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
 }
 
 #[test]
@@ -2933,57 +2931,58 @@ async fn gateway_handles_admin_provider_ops_balance_locally_without_proxy_via_ex
 ) {
     let execution_plans = Arc::new(Mutex::new(Vec::<ExecutionPlan>::new()));
     let execution_plans_clone = Arc::clone(&execution_plans);
-    let execution_runtime = Router::new().route(
-        "/v1/execute/sync",
-        any(move |Json(plan): Json<ExecutionPlan>| {
-            let execution_plans_inner = Arc::clone(&execution_plans_clone);
-            async move {
-                execution_plans_inner
-                    .lock()
-                    .expect("mutex should lock")
-                    .push(plan.clone());
-                assert!(plan.proxy.is_none());
-                assert_eq!(
-                    plan.headers.get("authorization").map(String::as_str),
-                    Some("Bearer live-secret-api-key")
-                );
+    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
+        aether_contracts::ExecutionResult,
+        crate::GatewayError,
+    > {
+        let execution_plans_inner = Arc::clone(&execution_plans_clone);
 
-                if plan.url.ends_with("/api/user/checkin") {
-                    Json(json!({
-                        "request_id": plan.request_id,
-                        "status_code": 200,
-                        "headers": {
-                            "content-type": "application/json"
-                        },
-                        "body": {
-                            "json_body": {
-                                "success": true,
-                                "message": "执行层签到成功"
-                            }
-                        }
-                    }))
-                } else {
-                    assert!(plan.url.ends_with("/api/user/balance"));
-                    Json(json!({
-                        "request_id": plan.request_id,
-                        "status_code": 200,
-                        "headers": {
-                            "content-type": "application/json"
-                        },
-                        "body": {
-                            "json_body": {
-                                "success": true,
-                                "data": {
-                                    "quota": 2500000,
-                                    "used_quota": 500000
-                                }
-                            }
-                        }
-                    }))
+        execution_plans_inner
+            .lock()
+            .expect("mutex should lock")
+            .push(plan.clone());
+        assert!(plan.proxy.is_none());
+        assert_eq!(
+            plan.headers.get("authorization").map(String::as_str),
+            Some("Bearer live-secret-api-key")
+        );
+
+        if plan.url.ends_with("/api/user/checkin") {
+            Ok(serde_json::from_value(json!({
+                "request_id": plan.request_id.clone(),
+                "status_code": 200,
+                "headers": {
+                    "content-type": "application/json"
+                },
+                "body": {
+                    "json_body": {
+                        "success": true,
+                        "message": "执行层签到成功"
+                    }
                 }
-            }
-        }),
-    );
+            }))
+            .expect("scripted execution result should deserialize"))
+        } else {
+            assert!(plan.url.ends_with("/api/user/balance"));
+            Ok(serde_json::from_value(json!({
+                "request_id": plan.request_id.clone(),
+                "status_code": 200,
+                "headers": {
+                    "content-type": "application/json"
+                },
+                "body": {
+                    "json_body": {
+                        "success": true,
+                        "data": {
+                            "quota": 2500000,
+                            "used_quota": 500000
+                        }
+                    }
+                }
+            }))
+            .expect("scripted execution result should deserialize"))
+        }
+    };
 
     let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
         vec![
@@ -3021,9 +3020,10 @@ async fn gateway_handles_admin_provider_ops_balance_locally_without_proxy_via_ex
         vec![],
     ));
 
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let gateway = build_router_with_state(
-        build_state_with_mock_execution_runtime(execution_runtime_url)
+        AppState::new()
+            .expect("gateway should build")
+            .with_execution_runtime_sync_override_for_tests(scripted_sync_execution)
             .with_data_state_for_tests(
                 GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository,
@@ -3061,7 +3061,6 @@ async fn gateway_handles_admin_provider_ops_balance_locally_without_proxy_via_ex
     }));
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
 }
 
 #[test]
@@ -3193,43 +3192,43 @@ fn gateway_handles_admin_provider_ops_checkin_locally_for_generic_api_proxy_node
 async fn gateway_handles_admin_provider_ops_checkin_locally_for_generic_api_proxy_node_mode_impl() {
     let execution_plans = Arc::new(Mutex::new(Vec::<ExecutionPlan>::new()));
     let execution_plans_clone = Arc::clone(&execution_plans);
-    let execution_runtime = Router::new().route(
-        "/v1/execute/sync",
-        any(move |Json(plan): Json<ExecutionPlan>| {
-            let execution_plans_inner = Arc::clone(&execution_plans_clone);
-            async move {
-                execution_plans_inner
-                    .lock()
-                    .expect("mutex should lock")
-                    .push(plan.clone());
-                let proxy = plan.proxy.as_ref().expect("proxy snapshot should exist");
-                assert_eq!(proxy.node_id.as_deref(), Some("proxy-node-manual"));
-                assert_eq!(plan.request_id, "provider-ops-action:generic_api:checkin");
-                assert_eq!(plan.url, "https://ops.example/api/user/checkin");
-                assert_eq!(
-                    plan.headers.get("authorization").map(String::as_str),
-                    Some("Bearer live-secret-api-key")
-                );
-                Json(json!({
-                    "request_id": plan.request_id,
-                    "status_code": 200,
-                    "headers": {
-                        "content-type": "application/json"
-                    },
-                    "body": {
-                        "json_body": {
-                            "success": true,
-                            "message": "今日签到完成",
-                            "data": {
-                                "reward": 1.5,
-                                "streak_days": 3
-                            }
-                        }
+    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
+        aether_contracts::ExecutionResult,
+        crate::GatewayError,
+    > {
+        let execution_plans_inner = Arc::clone(&execution_plans_clone);
+
+        execution_plans_inner
+            .lock()
+            .expect("mutex should lock")
+            .push(plan.clone());
+        let proxy = plan.proxy.as_ref().expect("proxy snapshot should exist");
+        assert_eq!(proxy.node_id.as_deref(), Some("proxy-node-manual"));
+        assert_eq!(plan.request_id, "provider-ops-action:generic_api:checkin");
+        assert_eq!(plan.url, "https://ops.example/api/user/checkin");
+        assert_eq!(
+            plan.headers.get("authorization").map(String::as_str),
+            Some("Bearer live-secret-api-key")
+        );
+        Ok(serde_json::from_value(json!({
+            "request_id": plan.request_id.clone(),
+            "status_code": 200,
+            "headers": {
+                "content-type": "application/json"
+            },
+            "body": {
+                "json_body": {
+                    "success": true,
+                    "message": "今日签到完成",
+                    "data": {
+                        "reward": 1.5,
+                        "streak_days": 3
                     }
-                }))
+                }
             }
-        }),
-    );
+        }))
+        .expect("scripted execution result should deserialize"))
+    };
 
     let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
         vec![
@@ -3277,9 +3276,10 @@ async fn gateway_handles_admin_provider_ops_checkin_locally_for_generic_api_prox
     manual_node.proxy_password = Some(sealed_password);
     let proxy_node_repository = Arc::new(InMemoryProxyNodeRepository::seed(vec![manual_node]));
 
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let gateway = build_router_with_state(
-        build_state_with_mock_execution_runtime(execution_runtime_url)
+        AppState::new()
+            .expect("gateway should build")
+            .with_execution_runtime_sync_override_for_tests(scripted_sync_execution)
             .with_data_state_for_tests(
                 GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository,
@@ -3309,7 +3309,6 @@ async fn gateway_handles_admin_provider_ops_checkin_locally_for_generic_api_prox
     assert_eq!(execution_plans.lock().expect("mutex should lock").len(), 1);
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
 }
 
 #[test]

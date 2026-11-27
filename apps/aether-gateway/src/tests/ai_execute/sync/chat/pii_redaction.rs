@@ -804,17 +804,6 @@ large_stack_async_test!(
 async fn ai_execute_pii_redaction_missing_encryption_key_fails_closed_before_provider_impl() {
     let execution_runtime_hits = Arc::new(AtomicUsize::new(0));
     let execution_runtime_hits_clone = Arc::clone(&execution_runtime_hits);
-    let execution_runtime = Router::new().route(
-        "/v1/execute/sync",
-        any(move |_request: Request| {
-            let execution_runtime_hits_inner = Arc::clone(&execution_runtime_hits_clone);
-            async move {
-                execution_runtime_hits_inner.fetch_add(1, Ordering::SeqCst);
-                Json(json!({"ok": true}))
-            }
-        }),
-    );
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let test_id = "ai-execute-pii-redaction-missing-encryption-key";
     let auth_repository = auth_repository_with_redaction_feature_settings(test_id, true);
     let candidate_selection_repository =
@@ -835,7 +824,18 @@ async fn ai_execute_pii_redaction_missing_encryption_key_fails_closed_before_pro
         "",
     )
     .with_system_config_values_for_tests(redaction_config(true));
-    let gateway_state = build_state_with_mock_execution_runtime(execution_runtime_url.clone())
+    let gateway_state = crate::AppState::new()
+        .expect("gateway should build")
+        .with_execution_runtime_sync_override_for_tests(move |plan| {
+            execution_runtime_hits_clone.fetch_add(1, Ordering::SeqCst);
+            Ok(serde_json::from_value(json!({
+                "request_id": plan.request_id.clone(),
+                "status_code": 200,
+                "headers": {"content-type": "application/json"},
+                "body": {"json_body": {"ok": true}}
+            }))
+            .expect("scripted execution result should deserialize"))
+        })
         .with_data_state_for_tests(data_state);
     let gateway = build_router_with_state(gateway_state);
     let (gateway_url, gateway_handle) = start_server(gateway).await;
@@ -867,5 +867,4 @@ async fn ai_execute_pii_redaction_missing_encryption_key_fails_closed_before_pro
     assert_eq!(execution_runtime_hits.load(Ordering::SeqCst), 0);
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
 }

@@ -17,9 +17,6 @@ use aether_data_contracts::repository::{
 };
 use aether_data_memory::auth::InMemoryAuthApiKeySnapshotRepository;
 use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
-use axum::routing::any;
-use axum::{Json, Router};
-
 mod admin;
 mod helpers;
 mod proxy;

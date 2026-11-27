@@ -10,13 +10,13 @@ use aether_data_contracts::DataLayerError;
 use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
 use axum::body::Body;
 use axum::routing::any;
-use axum::{extract::Request, Json, Router};
+use axum::{extract::Request, Router};
 use http::StatusCode;
 use serde_json::json;
 
 use super::super::super::{
-    build_router_with_state, build_state_with_mock_execution_runtime, sample_bound_auth_config,
-    sample_bound_key, sample_endpoint, sample_provider, start_server, AppState,
+    build_router_with_state, sample_bound_auth_config, sample_bound_key, sample_endpoint,
+    sample_provider, start_server, AppState,
 };
 use crate::tests::DEV_ENCRYPTION_KEY;
 use aether_gateway_data::GatewayDataState;
@@ -1071,38 +1071,37 @@ fn gateway_fetches_allowed_models_immediately_when_creating_key_with_auto_fetch(
 async fn gateway_fetches_allowed_models_immediately_when_creating_key_with_auto_fetch_impl() {
     let execution_runtime_hits = Arc::new(Mutex::new(0usize));
     let execution_runtime_hits_clone = Arc::clone(&execution_runtime_hits);
-    let execution_runtime = Router::new().route(
-        "/v1/execute/sync",
-        any(move |Json(plan): Json<ExecutionPlan>| {
-            let execution_runtime_hits_inner = Arc::clone(&execution_runtime_hits_clone);
-            async move {
-                *execution_runtime_hits_inner
-                    .lock()
-                    .expect("mutex should lock") += 1;
-                assert_eq!(plan.url, "https://api.openai.example/v1/models");
-                assert_eq!(
-                    plan.headers.get("authorization").map(String::as_str),
-                    Some("Bearer sk-created-openai")
-                );
-                Json(json!({
-                    "request_id": "req-create-key-auto-fetch",
-                    "status_code": 200,
-                    "headers": {
-                        "content-type": "application/json"
-                    },
-                    "body": {
-                        "json_body": {
-                            "data": [
-                                {"id": "gpt-5-mini"},
-                                {"id": "gpt-4.1-mini"}
-                            ]
-                        }
-                    }
-                }))
+    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
+        aether_contracts::ExecutionResult,
+        crate::GatewayError,
+    > {
+        let execution_runtime_hits_inner = Arc::clone(&execution_runtime_hits_clone);
+
+        *execution_runtime_hits_inner
+            .lock()
+            .expect("mutex should lock") += 1;
+        assert_eq!(plan.url, "https://api.openai.example/v1/models");
+        assert_eq!(
+            plan.headers.get("authorization").map(String::as_str),
+            Some("Bearer sk-created-openai")
+        );
+        Ok(serde_json::from_value(json!({
+            "request_id": "req-create-key-auto-fetch",
+            "status_code": 200,
+            "headers": {
+                "content-type": "application/json"
+            },
+            "body": {
+                "json_body": {
+                    "data": [
+                        {"id": "gpt-5-mini"},
+                        {"id": "gpt-4.1-mini"}
+                    ]
+                }
             }
-        }),
-    );
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
+        }))
+        .expect("scripted execution result should deserialize"))
+    };
 
     let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
         vec![sample_provider("provider-openai", "openai", 10)],
@@ -1116,7 +1115,9 @@ async fn gateway_fetches_allowed_models_immediately_when_creating_key_with_auto_
     ));
 
     let gateway = build_router_with_state(
-        build_state_with_mock_execution_runtime(execution_runtime_url)
+        AppState::new()
+            .expect("gateway should build")
+            .with_execution_runtime_sync_override_for_tests(scripted_sync_execution)
             .with_data_state_for_tests(
                 GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository.clone(),
@@ -1170,7 +1171,6 @@ async fn gateway_fetches_allowed_models_immediately_when_creating_key_with_auto_
     );
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
 }
 
 #[tokio::test]
@@ -2105,39 +2105,38 @@ fn gateway_overwrites_allowed_models_immediately_when_enabling_auto_fetch() {
 async fn gateway_overwrites_allowed_models_immediately_when_enabling_auto_fetch_impl() {
     let execution_runtime_hits = Arc::new(Mutex::new(0usize));
     let execution_runtime_hits_clone = Arc::clone(&execution_runtime_hits);
-    let execution_runtime = Router::new().route(
-        "/v1/execute/sync",
-        any(move |Json(plan): Json<ExecutionPlan>| {
-            let execution_runtime_hits_inner = Arc::clone(&execution_runtime_hits_clone);
-            async move {
-                *execution_runtime_hits_inner
-                    .lock()
-                    .expect("mutex should lock") += 1;
-                assert_eq!(plan.url, "https://api.openai.example/v1/models");
-                assert_eq!(
-                    plan.headers.get("authorization").map(String::as_str),
-                    Some("Bearer sk-test-a")
-                );
-                Json(json!({
-                    "request_id": "req-update-key-auto-fetch",
-                    "status_code": 200,
-                    "headers": {
-                        "content-type": "application/json"
-                    },
-                    "body": {
-                        "json_body": {
-                            "data": [
-                                {"id": "gpt-5"},
-                                {"id": "gpt-4.1"},
-                                {"id": "gpt-o1"}
-                            ]
-                        }
-                    }
-                }))
+    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
+        aether_contracts::ExecutionResult,
+        crate::GatewayError,
+    > {
+        let execution_runtime_hits_inner = Arc::clone(&execution_runtime_hits_clone);
+
+        *execution_runtime_hits_inner
+            .lock()
+            .expect("mutex should lock") += 1;
+        assert_eq!(plan.url, "https://api.openai.example/v1/models");
+        assert_eq!(
+            plan.headers.get("authorization").map(String::as_str),
+            Some("Bearer sk-test-a")
+        );
+        Ok(serde_json::from_value(json!({
+            "request_id": "req-update-key-auto-fetch",
+            "status_code": 200,
+            "headers": {
+                "content-type": "application/json"
+            },
+            "body": {
+                "json_body": {
+                    "data": [
+                        {"id": "gpt-5"},
+                        {"id": "gpt-4.1"},
+                        {"id": "gpt-o1"}
+                    ]
+                }
             }
-        }),
-    );
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
+        }))
+        .expect("scripted execution result should deserialize"))
+    };
 
     let mut key = sample_bound_key(
         "key-openai-a",
@@ -2160,7 +2159,9 @@ async fn gateway_overwrites_allowed_models_immediately_when_enabling_auto_fetch_
     ));
 
     let gateway = build_router_with_state(
-        build_state_with_mock_execution_runtime(execution_runtime_url)
+        AppState::new()
+            .expect("gateway should build")
+            .with_execution_runtime_sync_override_for_tests(scripted_sync_execution)
             .with_data_state_for_tests(
                 GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository.clone(),
@@ -2209,7 +2210,6 @@ async fn gateway_overwrites_allowed_models_immediately_when_enabling_auto_fetch_
     assert_eq!(reloaded[0].locked_models, None);
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
 }
 
 #[test]
@@ -2224,34 +2224,33 @@ async fn gateway_fetches_allowed_models_immediately_when_enabling_auto_fetch_fro
 {
     let execution_runtime_hits = Arc::new(Mutex::new(0usize));
     let execution_runtime_hits_clone = Arc::clone(&execution_runtime_hits);
-    let execution_runtime = Router::new().route(
-        "/v1/execute/sync",
-        any(move |Json(plan): Json<ExecutionPlan>| {
-            let execution_runtime_hits_inner = Arc::clone(&execution_runtime_hits_clone);
-            async move {
-                *execution_runtime_hits_inner
-                    .lock()
-                    .expect("mutex should lock") += 1;
-                assert_eq!(plan.url, "https://api.openai.example/v1/models");
-                Json(json!({
-                    "request_id": "req-update-key-auto-fetch-empty",
-                    "status_code": 200,
-                    "headers": {
-                        "content-type": "application/json"
-                    },
-                    "body": {
-                        "json_body": {
-                            "data": [
-                                {"id": "gpt-5-mini"},
-                                {"id": "gpt-4.1-nano"}
-                            ]
-                        }
-                    }
-                }))
+    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
+        aether_contracts::ExecutionResult,
+        crate::GatewayError,
+    > {
+        let execution_runtime_hits_inner = Arc::clone(&execution_runtime_hits_clone);
+
+        *execution_runtime_hits_inner
+            .lock()
+            .expect("mutex should lock") += 1;
+        assert_eq!(plan.url, "https://api.openai.example/v1/models");
+        Ok(serde_json::from_value(json!({
+            "request_id": "req-update-key-auto-fetch-empty",
+            "status_code": 200,
+            "headers": {
+                "content-type": "application/json"
+            },
+            "body": {
+                "json_body": {
+                    "data": [
+                        {"id": "gpt-5-mini"},
+                        {"id": "gpt-4.1-nano"}
+                    ]
+                }
             }
-        }),
-    );
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
+        }))
+        .expect("scripted execution result should deserialize"))
+    };
 
     let mut key = sample_bound_key(
         "key-openai-a",
@@ -2274,7 +2273,9 @@ async fn gateway_fetches_allowed_models_immediately_when_enabling_auto_fetch_fro
     ));
 
     let gateway = build_router_with_state(
-        build_state_with_mock_execution_runtime(execution_runtime_url)
+        AppState::new()
+            .expect("gateway should build")
+            .with_execution_runtime_sync_override_for_tests(scripted_sync_execution)
             .with_data_state_for_tests(
                 GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository.clone(),
@@ -2321,7 +2322,6 @@ async fn gateway_fetches_allowed_models_immediately_when_enabling_auto_fetch_fro
     );
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
 }
 
 #[test]
@@ -2336,35 +2336,34 @@ async fn gateway_refreshes_allowed_models_when_updating_include_patterns_with_au
 ) {
     let execution_runtime_hits = Arc::new(Mutex::new(0usize));
     let execution_runtime_hits_clone = Arc::clone(&execution_runtime_hits);
-    let execution_runtime = Router::new().route(
-        "/v1/execute/sync",
-        any(move |Json(plan): Json<ExecutionPlan>| {
-            let execution_runtime_hits_inner = Arc::clone(&execution_runtime_hits_clone);
-            async move {
-                *execution_runtime_hits_inner
-                    .lock()
-                    .expect("mutex should lock") += 1;
-                assert_eq!(plan.url, "https://api.openai.example/v1/models");
-                Json(json!({
-                    "request_id": "req-update-key-include-patterns",
-                    "status_code": 200,
-                    "headers": {
-                        "content-type": "application/json"
-                    },
-                    "body": {
-                        "json_body": {
-                            "data": [
-                                {"id": "gpt-5"},
-                                {"id": "gpt-4.1"},
-                                {"id": "claude-3.7-sonnet"}
-                            ]
-                        }
-                    }
-                }))
+    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
+        aether_contracts::ExecutionResult,
+        crate::GatewayError,
+    > {
+        let execution_runtime_hits_inner = Arc::clone(&execution_runtime_hits_clone);
+
+        *execution_runtime_hits_inner
+            .lock()
+            .expect("mutex should lock") += 1;
+        assert_eq!(plan.url, "https://api.openai.example/v1/models");
+        Ok(serde_json::from_value(json!({
+            "request_id": "req-update-key-include-patterns",
+            "status_code": 200,
+            "headers": {
+                "content-type": "application/json"
+            },
+            "body": {
+                "json_body": {
+                    "data": [
+                        {"id": "gpt-5"},
+                        {"id": "gpt-4.1"},
+                        {"id": "claude-3.7-sonnet"}
+                    ]
+                }
             }
-        }),
-    );
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
+        }))
+        .expect("scripted execution result should deserialize"))
+    };
 
     let mut key = sample_bound_key(
         "key-openai-a",
@@ -2388,7 +2387,9 @@ async fn gateway_refreshes_allowed_models_when_updating_include_patterns_with_au
     ));
 
     let gateway = build_router_with_state(
-        build_state_with_mock_execution_runtime(execution_runtime_url)
+        AppState::new()
+            .expect("gateway should build")
+            .with_execution_runtime_sync_override_for_tests(scripted_sync_execution)
             .with_data_state_for_tests(
                 GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository.clone(),
@@ -2431,7 +2432,6 @@ async fn gateway_refreshes_allowed_models_when_updating_include_patterns_with_au
     assert_eq!(reloaded[0].allowed_models, Some(json!(["gpt-5"])));
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
 }
 
 #[test]
@@ -2446,35 +2446,34 @@ async fn gateway_refreshes_allowed_models_when_updating_exclude_patterns_with_au
 ) {
     let execution_runtime_hits = Arc::new(Mutex::new(0usize));
     let execution_runtime_hits_clone = Arc::clone(&execution_runtime_hits);
-    let execution_runtime = Router::new().route(
-        "/v1/execute/sync",
-        any(move |Json(plan): Json<ExecutionPlan>| {
-            let execution_runtime_hits_inner = Arc::clone(&execution_runtime_hits_clone);
-            async move {
-                *execution_runtime_hits_inner
-                    .lock()
-                    .expect("mutex should lock") += 1;
-                assert_eq!(plan.url, "https://api.openai.example/v1/models");
-                Json(json!({
-                    "request_id": "req-update-key-exclude-patterns",
-                    "status_code": 200,
-                    "headers": {
-                        "content-type": "application/json"
-                    },
-                    "body": {
-                        "json_body": {
-                            "data": [
-                                {"id": "gpt-5"},
-                                {"id": "gpt-4.1"},
-                                {"id": "claude-3.7-sonnet"}
-                            ]
-                        }
-                    }
-                }))
+    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
+        aether_contracts::ExecutionResult,
+        crate::GatewayError,
+    > {
+        let execution_runtime_hits_inner = Arc::clone(&execution_runtime_hits_clone);
+
+        *execution_runtime_hits_inner
+            .lock()
+            .expect("mutex should lock") += 1;
+        assert_eq!(plan.url, "https://api.openai.example/v1/models");
+        Ok(serde_json::from_value(json!({
+            "request_id": "req-update-key-exclude-patterns",
+            "status_code": 200,
+            "headers": {
+                "content-type": "application/json"
+            },
+            "body": {
+                "json_body": {
+                    "data": [
+                        {"id": "gpt-5"},
+                        {"id": "gpt-4.1"},
+                        {"id": "claude-3.7-sonnet"}
+                    ]
+                }
             }
-        }),
-    );
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
+        }))
+        .expect("scripted execution result should deserialize"))
+    };
 
     let mut key = sample_bound_key(
         "key-openai-a",
@@ -2498,7 +2497,9 @@ async fn gateway_refreshes_allowed_models_when_updating_exclude_patterns_with_au
     ));
 
     let gateway = build_router_with_state(
-        build_state_with_mock_execution_runtime(execution_runtime_url)
+        AppState::new()
+            .expect("gateway should build")
+            .with_execution_runtime_sync_override_for_tests(scripted_sync_execution)
             .with_data_state_for_tests(
                 GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository.clone(),
@@ -2547,7 +2548,6 @@ async fn gateway_refreshes_allowed_models_when_updating_exclude_patterns_with_au
     );
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
 }
 
 #[tokio::test]

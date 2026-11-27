@@ -27,9 +27,9 @@ use http::{HeaderMap, HeaderValue, StatusCode};
 use serde_json::{json, Value};
 
 use super::super::{
-    build_router_with_state, build_state_with_mock_execution_runtime, hash_management_token,
-    sample_bound_key, sample_endpoint, sample_key, sample_management_token,
-    sample_oauth_provider_config, sample_provider, sample_proxy_node, start_server, AppState,
+    build_router_with_state, hash_management_token, sample_bound_key, sample_endpoint, sample_key,
+    sample_management_token, sample_oauth_provider_config, sample_provider, sample_proxy_node,
+    start_server, AppState,
 };
 use crate::ai_serving::{provider_key_pool_score_id, provider_key_pool_score_scope};
 use crate::audit::AdminAuditEvent;
@@ -435,48 +435,37 @@ async fn run_gateway_manual_kiro_oauth_refresh_maintenance_endpoint_test(
 
     let seen_endpoint_id = Arc::new(Mutex::new(None::<String>));
     let seen_endpoint_id_clone = Arc::clone(&seen_endpoint_id);
-    let execution_runtime = Router::new().route(
-        "/v1/execute/sync",
-        any(move |request: Request| {
-            let seen_endpoint_id_inner = Arc::clone(&seen_endpoint_id_clone);
-            async move {
-                let plan: ExecutionPlan = serde_json::from_slice(
-                    &to_bytes(request.into_body(), usize::MAX)
-                        .await
-                        .expect("body should read"),
-                )
-                .expect("plan should parse");
-                *seen_endpoint_id_inner.lock().expect("mutex should lock") =
-                    Some(plan.endpoint_id.clone());
-                let result = aether_contracts::ExecutionResult {
-                    request_id: plan.request_id,
-                    candidate_id: None,
-                    status_code: 200,
-                    headers: std::collections::BTreeMap::new(),
-                    response_observation: None,
-                    body: Some(aether_contracts::ResponseBody {
-                        json_body: Some(json!({
-                            "subscriptionInfo": {
-                                "subscriptionTitle": "KIRO PRO"
-                            },
-                            "usageBreakdownList": [{
-                                "currentUsageWithPrecision": 2.0,
-                                "usageLimitWithPrecision": 10.0,
-                                "nextDateReset": 1_900_000_000u64
-                            }],
-                            "desktopUserInfo": {
-                                "email": "kiro-refresh@example.com"
-                            }
-                        })),
-                        body_bytes_b64: None,
-                    }),
-                    telemetry: None,
-                    error: None,
-                };
-                (StatusCode::OK, Json(result))
-            }
-        }),
-    );
+    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
+        aether_contracts::ExecutionResult,
+        crate::GatewayError,
+    > {
+        *seen_endpoint_id_clone.lock().expect("mutex should lock") = Some(plan.endpoint_id.clone());
+        Ok(aether_contracts::ExecutionResult {
+            request_id: plan.request_id.clone(),
+            candidate_id: None,
+            status_code: 200,
+            headers: std::collections::BTreeMap::new(),
+            response_observation: None,
+            body: Some(aether_contracts::ResponseBody {
+                json_body: Some(json!({
+                    "subscriptionInfo": {
+                        "subscriptionTitle": "KIRO PRO"
+                    },
+                    "usageBreakdownList": [{
+                        "currentUsageWithPrecision": 2.0,
+                        "usageLimitWithPrecision": 10.0,
+                        "nextDateReset": 1_900_000_000u64
+                    }],
+                    "desktopUserInfo": {
+                        "email": "kiro-refresh@example.com"
+                    }
+                })),
+                body_bytes_b64: None,
+            }),
+            telemetry: None,
+            error: None,
+        })
+    };
 
     let mut provider = sample_provider("provider-kiro-oauth-refresh", "kiro", 10);
     provider.provider_type = "kiro".to_string();
@@ -508,7 +497,6 @@ async fn run_gateway_manual_kiro_oauth_refresh_maintenance_endpoint_test(
     ));
 
     let (token_url, token_handle) = start_server(token_server).await;
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let oauth_refresh =
         aether_provider_transport::LocalOAuthRefreshCoordinator::with_adapters_for_tests(vec![
             Arc::new(
@@ -518,7 +506,9 @@ async fn run_gateway_manual_kiro_oauth_refresh_maintenance_endpoint_test(
                 as Arc<dyn aether_provider_transport::oauth_refresh::LocalOAuthRefreshAdapter>,
         ]);
     let gateway = build_router_with_state(
-        build_state_with_mock_execution_runtime(execution_runtime_url)
+        AppState::new()
+            .expect("gateway should build")
+            .with_execution_runtime_sync_override_for_tests(scripted_sync_execution)
             .with_data_state_for_tests(
                 GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository.clone(),
@@ -585,6 +575,5 @@ async fn run_gateway_manual_kiro_oauth_refresh_maintenance_endpoint_test(
     assert_eq!(auth_config["refresh_token"], expected_refresh_token);
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
     token_handle.abort();
 }

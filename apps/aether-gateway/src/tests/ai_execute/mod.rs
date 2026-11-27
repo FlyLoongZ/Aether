@@ -4,10 +4,10 @@ use std::sync::{Arc, Mutex};
 use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogProvider;
 use aether_data_contracts::repository::proxy_nodes::StoredProxyNode;
 use aether_data_memory::proxy_nodes::InMemoryProxyNodeRepository;
-use axum::body::{to_bytes, Body, Bytes};
+use axum::body::{Body, Bytes};
 use axum::response::Response;
 use axum::routing::any;
-use axum::{extract::Request, Json, Router};
+use axum::{extract::Request, Router};
 use http::header::HeaderValue;
 use http::StatusCode;
 use serde_json::json;
@@ -18,8 +18,7 @@ use crate::constants::{
 };
 
 use super::{
-    build_router, build_router_with_mock_execution_runtime, build_router_with_state,
-    build_state_with_mock_execution_runtime, next_non_keepalive_chunk, start_server,
+    build_router, build_router_with_mock_execution_runtime, build_router_with_state, next_non_keepalive_chunk, start_server,
     strip_sse_keepalive_comments, wait_until, AppState, UsageRuntimeConfig,
 };
 

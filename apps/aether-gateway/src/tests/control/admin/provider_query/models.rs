@@ -12,41 +12,40 @@ fn gateway_handles_admin_provider_query_models_fetches_upstream_for_selected_key
 async fn gateway_handles_admin_provider_query_models_fetches_upstream_for_selected_key_impl() {
     let execution_runtime_hits = Arc::new(Mutex::new(0usize));
     let execution_runtime_hits_clone = Arc::clone(&execution_runtime_hits);
-    let execution_runtime = Router::new().route(
-        "/v1/execute/sync",
-        any(move |Json(plan): Json<ExecutionPlan>| {
-            let execution_runtime_hits_inner = Arc::clone(&execution_runtime_hits_clone);
-            async move {
-                *execution_runtime_hits_inner
-                    .lock()
-                    .expect("mutex should lock") += 1;
-                assert_eq!(plan.url, "https://api.openai.example/v1/models");
-                assert_eq!(
-                    plan.headers.get("authorization").map(String::as_str),
-                    Some("Bearer sk-test")
-                );
-                Json(json!({
-                    "request_id": "req-provider-query-selected",
-                    "status_code": 200,
-                    "headers": {
-                        "content-type": "application/json"
-                    },
-                    "body": {
-                        "json_body": {
-                            "data": [{
-                                "id": "LLM-Research/Llama-4-Maverick-17B-128E-Instruct",
-                                "object": "",
-                                "owned_by": "system",
-                                "created": 1732517497u64
-                            }]
-                        }
-                    }
-                }))
-            }
-        }),
-    );
+    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
+        aether_contracts::ExecutionResult,
+        crate::GatewayError,
+    > {
+        let execution_runtime_hits_inner = Arc::clone(&execution_runtime_hits_clone);
 
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
+        *execution_runtime_hits_inner
+            .lock()
+            .expect("mutex should lock") += 1;
+        assert_eq!(plan.url, "https://api.openai.example/v1/models");
+        assert_eq!(
+            plan.headers.get("authorization").map(String::as_str),
+            Some("Bearer sk-test")
+        );
+        Ok(serde_json::from_value(json!({
+            "request_id": "req-provider-query-selected",
+            "status_code": 200,
+            "headers": {
+                "content-type": "application/json"
+            },
+            "body": {
+                "json_body": {
+                    "data": [{
+                        "id": "LLM-Research/Llama-4-Maverick-17B-128E-Instruct",
+                        "object": "",
+                        "owned_by": "system",
+                        "created": 1732517497u64
+                    }]
+                }
+            }
+        }))
+        .expect("scripted execution result should deserialize"))
+    };
+
     let mut provider = sample_provider("provider-openai", "OpenAI", 10);
     provider.provider_type = "openai".to_string();
     let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
@@ -80,7 +79,9 @@ async fn gateway_handles_admin_provider_query_models_fetches_upstream_for_select
     ));
 
     let gateway = build_router_with_state(
-        build_state_with_mock_execution_runtime(execution_runtime_url)
+        AppState::new()
+            .expect("gateway should build")
+            .with_execution_runtime_sync_override_for_tests(scripted_sync_execution)
             .with_data_state_for_tests(GatewayDataState::with_provider_transport_reader_for_tests(
                 provider_catalog_repository,
                 DEV_ENCRYPTION_KEY.to_string(),
@@ -125,7 +126,6 @@ async fn gateway_handles_admin_provider_query_models_fetches_upstream_for_select
     );
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
 }
 
 #[test]
@@ -139,38 +139,37 @@ fn gateway_handles_admin_provider_query_models_respecting_key_api_formats() {
 async fn gateway_handles_admin_provider_query_models_respecting_key_api_formats_impl() {
     let execution_runtime_hits = Arc::new(Mutex::new(0usize));
     let execution_runtime_hits_clone = Arc::clone(&execution_runtime_hits);
-    let execution_runtime = Router::new().route(
-        "/v1/execute/sync",
-        any(move |Json(plan): Json<ExecutionPlan>| {
-            let execution_runtime_hits_inner = Arc::clone(&execution_runtime_hits_clone);
-            async move {
-                *execution_runtime_hits_inner
-                    .lock()
-                    .expect("mutex should lock") += 1;
-                assert_eq!(plan.endpoint_id, "endpoint-openai-cli");
-                assert_eq!(plan.provider_api_format, "openai:responses");
-                Json(json!({
-                    "request_id": "req-provider-query-cli",
-                    "status_code": 200,
-                    "headers": {
-                        "content-type": "application/json"
-                    },
-                    "body": {
-                        "json_body": {
-                            "data": [{
-                                "id": "gpt-5-cli",
-                                "object": "model",
-                                "owned_by": "system",
-                                "created": 1732517497u64
-                            }]
-                        }
-                    }
-                }))
-            }
-        }),
-    );
+    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
+        aether_contracts::ExecutionResult,
+        crate::GatewayError,
+    > {
+        let execution_runtime_hits_inner = Arc::clone(&execution_runtime_hits_clone);
 
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
+        *execution_runtime_hits_inner
+            .lock()
+            .expect("mutex should lock") += 1;
+        assert_eq!(plan.endpoint_id, "endpoint-openai-cli");
+        assert_eq!(plan.provider_api_format, "openai:responses");
+        Ok(serde_json::from_value(json!({
+            "request_id": "req-provider-query-cli",
+            "status_code": 200,
+            "headers": {
+                "content-type": "application/json"
+            },
+            "body": {
+                "json_body": {
+                    "data": [{
+                        "id": "gpt-5-cli",
+                        "object": "model",
+                        "owned_by": "system",
+                        "created": 1732517497u64
+                    }]
+                }
+            }
+        }))
+        .expect("scripted execution result should deserialize"))
+    };
+
     let mut provider = sample_provider("provider-openai", "OpenAI", 10);
     provider.provider_type = "openai".to_string();
     let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
@@ -226,7 +225,9 @@ async fn gateway_handles_admin_provider_query_models_respecting_key_api_formats_
     ));
 
     let gateway = build_router_with_state(
-        build_state_with_mock_execution_runtime(execution_runtime_url)
+        AppState::new()
+            .expect("gateway should build")
+            .with_execution_runtime_sync_override_for_tests(scripted_sync_execution)
             .with_data_state_for_tests(GatewayDataState::with_provider_transport_reader_for_tests(
                 provider_catalog_repository,
                 DEV_ENCRYPTION_KEY.to_string(),
@@ -261,7 +262,6 @@ async fn gateway_handles_admin_provider_query_models_respecting_key_api_formats_
     );
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
 }
 
 #[test]
@@ -275,57 +275,56 @@ fn gateway_handles_admin_provider_query_models_aggregating_active_keys() {
 async fn gateway_handles_admin_provider_query_models_aggregating_active_keys_impl() {
     let execution_runtime_hits = Arc::new(Mutex::new(0usize));
     let execution_runtime_hits_clone = Arc::clone(&execution_runtime_hits);
-    let execution_runtime = Router::new().route(
-        "/v1/execute/sync",
-        any(move |Json(plan): Json<ExecutionPlan>| {
-            let execution_runtime_hits_inner = Arc::clone(&execution_runtime_hits_clone);
-            async move {
-                *execution_runtime_hits_inner
-                    .lock()
-                    .expect("mutex should lock") += 1;
-                assert_eq!(plan.url, "https://api.openai.example/v1/models");
-                let auth = plan
-                    .headers
-                    .get("authorization")
-                    .map(String::as_str)
-                    .unwrap_or_default()
-                    .to_string();
-                let body = if auth == "Bearer sk-test-1" {
-                    json!({
-                        "data": [{
-                            "id": "gpt-5",
-                            "api_formats": ["openai:chat"],
-                            "object": "model",
-                            "owned_by": "system",
-                            "created": 1732517497u64
-                        }]
-                    })
-                } else {
-                    json!({
-                        "data": [{
-                            "id": "gpt-4.1",
-                            "api_formats": ["openai:chat"],
-                            "object": "model",
-                            "owned_by": "system",
-                            "created": 1732517498u64
-                        }]
-                    })
-                };
-                Json(json!({
-                    "request_id": format!("req-provider-query-{auth}"),
-                    "status_code": 200,
-                    "headers": {
-                        "content-type": "application/json"
-                    },
-                    "body": {
-                        "json_body": body
-                    }
-                }))
-            }
-        }),
-    );
+    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
+        aether_contracts::ExecutionResult,
+        crate::GatewayError,
+    > {
+        let execution_runtime_hits_inner = Arc::clone(&execution_runtime_hits_clone);
 
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
+        *execution_runtime_hits_inner
+            .lock()
+            .expect("mutex should lock") += 1;
+        assert_eq!(plan.url, "https://api.openai.example/v1/models");
+        let auth = plan
+            .headers
+            .get("authorization")
+            .map(String::as_str)
+            .unwrap_or_default()
+            .to_string();
+        let body = if auth == "Bearer sk-test-1" {
+            json!({
+                "data": [{
+                    "id": "gpt-5",
+                    "api_formats": ["openai:chat"],
+                    "object": "model",
+                    "owned_by": "system",
+                    "created": 1732517497u64
+                }]
+            })
+        } else {
+            json!({
+                "data": [{
+                    "id": "gpt-4.1",
+                    "api_formats": ["openai:chat"],
+                    "object": "model",
+                    "owned_by": "system",
+                    "created": 1732517498u64
+                }]
+            })
+        };
+        Ok(serde_json::from_value(json!({
+            "request_id": format!("req-provider-query-{auth}"),
+            "status_code": 200,
+            "headers": {
+                "content-type": "application/json"
+            },
+            "body": {
+                "json_body": body
+            }
+        }))
+        .expect("scripted execution result should deserialize"))
+    };
+
     let mut provider = sample_provider("provider-openai", "OpenAI", 10);
     provider.provider_type = "openai".to_string();
     let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
@@ -367,7 +366,9 @@ async fn gateway_handles_admin_provider_query_models_aggregating_active_keys_imp
     ));
 
     let gateway = build_router_with_state(
-        build_state_with_mock_execution_runtime(execution_runtime_url)
+        AppState::new()
+            .expect("gateway should build")
+            .with_execution_runtime_sync_override_for_tests(scripted_sync_execution)
             .with_data_state_for_tests(GatewayDataState::with_provider_transport_reader_for_tests(
                 provider_catalog_repository,
                 DEV_ENCRYPTION_KEY.to_string(),
@@ -408,7 +409,6 @@ async fn gateway_handles_admin_provider_query_models_aggregating_active_keys_imp
     );
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
 }
 
 #[test]
@@ -422,23 +422,20 @@ fn gateway_handles_admin_provider_query_models_for_fixed_provider_without_endpoi
 async fn gateway_handles_admin_provider_query_models_for_fixed_provider_without_endpoint_impl() {
     let execution_runtime_hits = Arc::new(Mutex::new(0usize));
     let execution_runtime_hits_clone = Arc::clone(&execution_runtime_hits);
-    let execution_runtime = Router::new().route(
-        "/v1/execute/sync",
-        any(move |_request: Request| {
-            let execution_runtime_hits_inner = Arc::clone(&execution_runtime_hits_clone);
-            async move {
-                *execution_runtime_hits_inner
-                    .lock()
-                    .expect("mutex should lock") += 1;
-                Json(json!({
-                    "request_id": "unexpected",
-                    "status_code": 500
-                }))
-            }
-        }),
-    );
+    let scripted_sync_execution = move |_plan: &ExecutionPlan| -> Result<
+        aether_contracts::ExecutionResult,
+        crate::GatewayError,
+    > {
+        *execution_runtime_hits_clone
+            .lock()
+            .expect("mutex should lock") += 1;
+        Ok(serde_json::from_value(json!({
+            "request_id": "unexpected",
+            "status_code": 500
+        }))
+        .expect("scripted execution result should deserialize"))
+    };
 
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let mut provider = sample_provider("provider-codex", "Codex", 10);
     provider.provider_type = "codex".to_string();
     let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
@@ -453,7 +450,9 @@ async fn gateway_handles_admin_provider_query_models_for_fixed_provider_without_
     ));
 
     let gateway = build_router_with_state(
-        build_state_with_mock_execution_runtime(execution_runtime_url)
+        AppState::new()
+            .expect("gateway should build")
+            .with_execution_runtime_sync_override_for_tests(scripted_sync_execution)
             .with_data_state_for_tests(GatewayDataState::with_provider_transport_reader_for_tests(
                 provider_catalog_repository,
                 DEV_ENCRYPTION_KEY.to_string(),
@@ -488,7 +487,6 @@ async fn gateway_handles_admin_provider_query_models_for_fixed_provider_without_
     );
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
 }
 
 #[test]
@@ -500,64 +498,64 @@ fn gateway_maps_admin_provider_model_before_model_list_test_request() {
 }
 
 async fn gateway_maps_admin_provider_model_before_model_list_test_request_impl() {
-    let execution_runtime = Router::new().route(
-        "/v1/execute/sync",
-        any(move |Json(plan): Json<ExecutionPlan>| async move {
-            assert_eq!(plan.provider_id, "provider-minimax");
-            assert_eq!(plan.endpoint_id, "endpoint-minimax-chat");
-            assert_eq!(plan.key_id, "key-minimax-primary");
-            assert_eq!(plan.provider_api_format, "openai:chat");
-            let requested_model = plan
-                .model_name
-                .as_deref()
-                .expect("test plan should carry model name");
-            assert!(
-                matches!(
-                    requested_model,
-                    "MiniMax-M2.7-highspeed" | "MiniMax-M2.7-balanced" | "claude-opus-4-6"
-                ),
-                "unexpected requested model: {requested_model}"
-            );
-            assert_eq!(
-                plan.body
-                    .json_body
-                    .as_ref()
-                    .and_then(|body| body.get("model")),
-                Some(&json!(requested_model))
-            );
-            let response_model = if requested_model.starts_with("MiniMax-M2.7") {
-                "MiniMax-M2.7"
-            } else {
-                requested_model
-            };
-            Json(json!({
-                "request_id": plan.request_id,
-                "candidate_id": plan.candidate_id,
-                "status_code": 200,
-                "headers": {
-                    "content-type": "application/json"
-                },
-                "body": {
-                    "json_body": {
-                        "id": "chatcmpl-minimax-mapped-model",
-                        "object": "chat.completion",
-                        "model": response_model,
-                        "choices": [{
-                            "message": {
-                                "role": "assistant",
-                                "content": "Hello from MiniMax"
-                            }
-                        }]
-                    }
-                },
-                "telemetry": {
-                    "elapsed_ms": 22
+    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
+        aether_contracts::ExecutionResult,
+        crate::GatewayError,
+    > {
+        assert_eq!(plan.provider_id, "provider-minimax");
+        assert_eq!(plan.endpoint_id, "endpoint-minimax-chat");
+        assert_eq!(plan.key_id, "key-minimax-primary");
+        assert_eq!(plan.provider_api_format, "openai:chat");
+        let requested_model = plan
+            .model_name
+            .as_deref()
+            .expect("test plan should carry model name");
+        assert!(
+            matches!(
+                requested_model,
+                "MiniMax-M2.7-highspeed" | "MiniMax-M2.7-balanced" | "claude-opus-4-6"
+            ),
+            "unexpected requested model: {requested_model}"
+        );
+        assert_eq!(
+            plan.body
+                .json_body
+                .as_ref()
+                .and_then(|body| body.get("model")),
+            Some(&json!(requested_model))
+        );
+        let response_model = if requested_model.starts_with("MiniMax-M2.7") {
+            "MiniMax-M2.7"
+        } else {
+            requested_model
+        };
+        Ok(serde_json::from_value(json!({
+            "request_id": plan.request_id.clone(),
+            "candidate_id": plan.candidate_id.clone(),
+            "status_code": 200,
+            "headers": {
+                "content-type": "application/json"
+            },
+            "body": {
+                "json_body": {
+                    "id": "chatcmpl-minimax-mapped-model",
+                    "object": "chat.completion",
+                    "model": response_model,
+                    "choices": [{
+                        "message": {
+                            "role": "assistant",
+                            "content": "Hello from MiniMax"
+                        }
+                    }]
                 }
-            }))
-        }),
-    );
+            },
+            "telemetry": {
+                "elapsed_ms": 22
+            }
+        }))
+        .expect("scripted execution result should deserialize"))
+    };
 
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let mut provider = sample_provider("provider-minimax", "MiniMax", 10);
     provider.provider_type = "custom".to_string();
     let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
@@ -608,7 +606,9 @@ async fn gateway_maps_admin_provider_model_before_model_list_test_request_impl()
     );
 
     let gateway = build_router_with_state(
-        build_state_with_mock_execution_runtime(execution_runtime_url)
+        AppState::new()
+            .expect("gateway should build")
+            .with_execution_runtime_sync_override_for_tests(scripted_sync_execution)
             .with_data_state_for_tests(
                 GatewayDataState::with_provider_transport_reader_for_tests(
                     provider_catalog_repository,
@@ -742,7 +742,6 @@ async fn gateway_maps_admin_provider_model_before_model_list_test_request_impl()
     );
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
 }
 
 #[test]
@@ -757,34 +756,32 @@ async fn gateway_tests_selected_key_with_inactive_provider_or_endpoint_impl() {
     for (provider_active, endpoint_active) in [(false, true), (true, false), (false, false)] {
         let executed_keys = Arc::new(Mutex::new(Vec::new()));
         let runtime_executed_keys = Arc::clone(&executed_keys);
-        let execution_runtime = Router::new().route(
-            "/v1/execute/sync",
-            any(move |Json(plan): Json<ExecutionPlan>| {
-                let executed_keys = Arc::clone(&runtime_executed_keys);
-                async move {
-                    executed_keys
-                        .lock()
-                        .expect("mutex should lock")
-                        .push(plan.key_id.clone());
-                    assert_eq!(plan.endpoint_id, "endpoint-direct-chat");
-                    assert_eq!(
-                        plan.headers.get("authorization").map(String::as_str),
-                        Some("Bearer sk-direct-selected")
-                    );
-                    Json(json!({
-                        "request_id": plan.request_id,
-                        "candidate_id": plan.candidate_id,
-                        "status_code": 200,
-                        "headers": { "content-type": "application/json" },
-                        "body": { "json_body": {
-                            "choices": [{ "message": { "role": "assistant", "content": "ok" } }]
-                        } }
-                    }))
-                }
-            }),
-        );
-        let (execution_runtime_url, execution_runtime_handle) =
-            start_server(execution_runtime).await;
+        let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
+            aether_contracts::ExecutionResult,
+            crate::GatewayError,
+        > {
+            let executed_keys = Arc::clone(&runtime_executed_keys);
+
+            executed_keys
+                .lock()
+                .expect("mutex should lock")
+                .push(plan.key_id.clone());
+            assert_eq!(plan.endpoint_id, "endpoint-direct-chat");
+            assert_eq!(
+                plan.headers.get("authorization").map(String::as_str),
+                Some("Bearer sk-direct-selected")
+            );
+            Ok(serde_json::from_value(json!({
+                "request_id": plan.request_id.clone(),
+                "candidate_id": plan.candidate_id.clone(),
+                "status_code": 200,
+                "headers": { "content-type": "application/json" },
+                "body": { "json_body": {
+                    "choices": [{ "message": { "role": "assistant", "content": "ok" } }]
+                } }
+            }))
+            .expect("scripted execution result should deserialize"))
+        };
         let mut provider = sample_provider("provider-direct", "Direct Test", 10);
         provider.is_active = provider_active;
         let mut endpoint = sample_endpoint(
@@ -813,7 +810,9 @@ async fn gateway_tests_selected_key_with_inactive_provider_or_endpoint_impl() {
             ],
         ));
         let gateway = build_router_with_state(
-            build_state_with_mock_execution_runtime(execution_runtime_url)
+            AppState::new()
+                .expect("gateway should build")
+                .with_execution_runtime_sync_override_for_tests(scripted_sync_execution)
                 .with_data_state_for_tests(
                     GatewayDataState::with_provider_transport_reader_for_tests(
                         provider_catalog_repository.clone(),
@@ -903,7 +902,6 @@ async fn gateway_tests_selected_key_with_inactive_provider_or_endpoint_impl() {
         assert_eq!(stored_providers[0].is_active, provider_active);
         assert_eq!(stored_endpoints[0].is_active, endpoint_active);
         gateway_handle.abort();
-        execution_runtime_handle.abort();
     }
 }
 
@@ -918,28 +916,27 @@ fn gateway_tests_selected_keys_without_pool_scheduling_filters() {
 async fn gateway_tests_selected_keys_without_pool_scheduling_filters_impl() {
     let executed_keys = Arc::new(Mutex::new(Vec::new()));
     let runtime_executed_keys = Arc::clone(&executed_keys);
-    let execution_runtime = Router::new().route(
-        "/v1/execute/sync",
-        any(move |Json(plan): Json<ExecutionPlan>| {
-            let executed_keys = Arc::clone(&runtime_executed_keys);
-            async move {
-                executed_keys
-                    .lock()
-                    .expect("mutex should lock")
-                    .push(plan.key_id.clone());
-                Json(json!({
-                    "request_id": plan.request_id,
-                    "candidate_id": plan.candidate_id,
-                    "status_code": 200,
-                    "headers": { "content-type": "application/json" },
-                    "body": { "json_body": {
-                        "choices": [{ "message": { "role": "assistant", "content": "ok" } }]
-                    } }
-                }))
-            }
-        }),
-    );
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
+    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
+        aether_contracts::ExecutionResult,
+        crate::GatewayError,
+    > {
+        let executed_keys = Arc::clone(&runtime_executed_keys);
+
+        executed_keys
+            .lock()
+            .expect("mutex should lock")
+            .push(plan.key_id.clone());
+        Ok(serde_json::from_value(json!({
+            "request_id": plan.request_id.clone(),
+            "candidate_id": plan.candidate_id.clone(),
+            "status_code": 200,
+            "headers": { "content-type": "application/json" },
+            "body": { "json_body": {
+                "choices": [{ "message": { "role": "assistant", "content": "ok" } }]
+            } }
+        }))
+        .expect("scripted execution result should deserialize"))
+    };
     let mut provider = sample_provider("provider-pool-test", "Pool Test", 10);
     provider.config = Some(json!({ "pool_advanced": {} }));
     let mut restricted_key = sample_bound_key(
@@ -980,7 +977,9 @@ async fn gateway_tests_selected_keys_without_pool_scheduling_filters_impl() {
         .await
         .expect("cooldown should seed");
     let gateway = build_router_with_state(
-        build_state_with_mock_execution_runtime(execution_runtime_url)
+        AppState::new()
+            .expect("gateway should build")
+            .with_execution_runtime_sync_override_for_tests(scripted_sync_execution)
             .with_runtime_state(Arc::new(runtime))
             .with_data_state_for_tests(GatewayDataState::with_provider_transport_reader_for_tests(
                 provider_catalog_repository,
@@ -1057,5 +1056,4 @@ async fn gateway_tests_selected_keys_without_pool_scheduling_filters_impl() {
         ]
     );
     gateway_handle.abort();
-    execution_runtime_handle.abort();
 }

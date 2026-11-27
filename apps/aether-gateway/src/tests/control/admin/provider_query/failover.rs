@@ -11,82 +11,81 @@ fn gateway_handles_admin_provider_query_test_model_failover_locally_with_trusted
 
 async fn gateway_handles_admin_provider_query_test_model_failover_locally_with_trusted_admin_principal_impl(
 ) {
-    let execution_runtime = Router::new().route(
-        "/v1/execute/sync",
-        any(move |Json(plan): Json<ExecutionPlan>| async move {
-            let auth = plan
-                .headers
-                .get("authorization")
-                .map(String::as_str)
-                .unwrap_or_default()
-                .to_string();
-            assert_eq!(plan.provider_id, "provider-openai");
-            assert_eq!(plan.endpoint_id, "endpoint-openai-chat");
-            assert_eq!(plan.provider_api_format, "openai:chat");
-            assert_eq!(plan.model_name.as_deref(), Some("gpt-4.1"));
-            assert_eq!(
-                plan.headers.get("x-test-header").map(String::as_str),
-                Some("from-admin")
-            );
-            assert_eq!(
-                plan.body
-                    .json_body
-                    .as_ref()
-                    .and_then(|body| body.get("messages"))
-                    .and_then(|messages| messages.as_array())
-                    .and_then(|messages| messages.first())
-                    .and_then(|message| message.get("content")),
-                Some(&json!("custom prompt"))
-            );
-            let payload = if auth == "Bearer sk-test-first" {
-                json!({
-                    "request_id": plan.request_id,
-                    "candidate_id": plan.candidate_id,
-                    "status_code": 429,
-                    "headers": {
-                        "content-type": "application/json"
-                    },
-                    "body": {
-                        "json_body": {
-                            "error": {
-                                "message": "too many requests"
+    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
+        aether_contracts::ExecutionResult,
+        crate::GatewayError,
+    > {
+        let auth = plan
+            .headers
+            .get("authorization")
+            .map(String::as_str)
+            .unwrap_or_default()
+            .to_string();
+        assert_eq!(plan.provider_id, "provider-openai");
+        assert_eq!(plan.endpoint_id, "endpoint-openai-chat");
+        assert_eq!(plan.provider_api_format, "openai:chat");
+        assert_eq!(plan.model_name.as_deref(), Some("gpt-4.1"));
+        assert_eq!(
+            plan.headers.get("x-test-header").map(String::as_str),
+            Some("from-admin")
+        );
+        assert_eq!(
+            plan.body
+                .json_body
+                .as_ref()
+                .and_then(|body| body.get("messages"))
+                .and_then(|messages| messages.as_array())
+                .and_then(|messages| messages.first())
+                .and_then(|message| message.get("content")),
+            Some(&json!("custom prompt"))
+        );
+        let payload = if auth == "Bearer sk-test-first" {
+            json!({
+                "request_id": plan.request_id.clone(),
+                "candidate_id": plan.candidate_id.clone(),
+                "status_code": 429,
+                "headers": {
+                    "content-type": "application/json"
+                },
+                "body": {
+                    "json_body": {
+                        "error": {
+                            "message": "too many requests"
+                        }
+                    }
+                },
+                "telemetry": {
+                    "elapsed_ms": 11
+                }
+            })
+        } else {
+            json!({
+                "request_id": plan.request_id.clone(),
+                "candidate_id": plan.candidate_id.clone(),
+                "status_code": 200,
+                "headers": {
+                    "content-type": "application/json"
+                },
+                "body": {
+                    "json_body": {
+                        "id": "chatcmpl-failover",
+                        "object": "chat.completion",
+                        "choices": [{
+                            "message": {
+                                "role": "assistant",
+                                "content": "Recovered from OpenAI failover"
                             }
-                        }
-                    },
-                    "telemetry": {
-                        "elapsed_ms": 11
+                        }]
                     }
-                })
-            } else {
-                json!({
-                    "request_id": plan.request_id,
-                    "candidate_id": plan.candidate_id,
-                    "status_code": 200,
-                    "headers": {
-                        "content-type": "application/json"
-                    },
-                    "body": {
-                        "json_body": {
-                            "id": "chatcmpl-failover",
-                            "object": "chat.completion",
-                            "choices": [{
-                                "message": {
-                                    "role": "assistant",
-                                    "content": "Recovered from OpenAI failover"
-                                }
-                            }]
-                        }
-                    },
-                    "telemetry": {
-                        "elapsed_ms": 27
-                    }
-                })
-            };
-            Json(payload)
-        }),
-    );
+                },
+                "telemetry": {
+                    "elapsed_ms": 27
+                }
+            })
+        };
+        Ok(serde_json::from_value(payload).expect("scripted execution result should deserialize"))
+    };
 
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let mut provider = sample_provider("provider-openai", "OpenAI", 10);
     provider.provider_type = "openai".to_string();
     let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
@@ -114,7 +113,9 @@ async fn gateway_handles_admin_provider_query_test_model_failover_locally_with_t
     ));
 
     let gateway = build_router_with_state(
-        build_state_with_mock_execution_runtime(execution_runtime_url)
+        AppState::new()
+            .expect("gateway should build")
+            .with_execution_runtime_sync_override_for_tests(scripted_sync_execution)
             .with_data_state_for_tests(GatewayDataState::with_provider_transport_reader_for_tests(
                 provider_catalog_repository,
                 DEV_ENCRYPTION_KEY.to_string(),
@@ -179,7 +180,6 @@ async fn gateway_handles_admin_provider_query_test_model_failover_locally_with_t
     );
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
 }
 
 #[test]
@@ -191,53 +191,52 @@ fn gateway_handles_admin_provider_query_test_model_failover_for_kiro_locally() {
 }
 
 async fn gateway_handles_admin_provider_query_test_model_failover_for_kiro_locally_impl() {
-    let execution_runtime = Router::new().route(
-        "/v1/execute/sync",
-        any(move |Json(plan): Json<ExecutionPlan>| async move {
-            let payload = if plan.key_id == "key-kiro-first" {
-                json!({
-                    "request_id": plan.request_id,
-                    "candidate_id": plan.candidate_id,
-                    "status_code": 429,
-                    "headers": {
-                        "content-type": "application/json"
-                    },
-                    "body": {
-                        "json_body": {
-                            "message": "too many requests"
-                        }
-                    },
-                    "telemetry": {
-                        "elapsed_ms": 11
+    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
+        aether_contracts::ExecutionResult,
+        crate::GatewayError,
+    > {
+        let payload = if plan.key_id == "key-kiro-first" {
+            json!({
+                "request_id": plan.request_id.clone(),
+                "candidate_id": plan.candidate_id.clone(),
+                "status_code": 429,
+                "headers": {
+                    "content-type": "application/json"
+                },
+                "body": {
+                    "json_body": {
+                        "message": "too many requests"
                     }
-                })
-            } else {
-                json!({
-                    "request_id": plan.request_id,
-                    "candidate_id": plan.candidate_id,
-                    "status_code": 200,
-                    "headers": {
-                        "content-type": "application/vnd.amazon.eventstream"
-                    },
-                    "body": {
-                        "body_bytes_b64": base64::engine::general_purpose::STANDARD.encode(
-                            [
-                                encode_kiro_event_frame("assistantResponseEvent", json!({"content": "Recovered from failover"})),
-                                encode_kiro_exception_frame("ContentLengthExceededException"),
-                            ]
-                            .concat()
-                        )
-                    },
-                    "telemetry": {
-                        "elapsed_ms": 27
-                    }
-                })
-            };
-            Json(payload)
-        }),
-    );
+                },
+                "telemetry": {
+                    "elapsed_ms": 11
+                }
+            })
+        } else {
+            json!({
+                "request_id": plan.request_id.clone(),
+                "candidate_id": plan.candidate_id.clone(),
+                "status_code": 200,
+                "headers": {
+                    "content-type": "application/vnd.amazon.eventstream"
+                },
+                "body": {
+                    "body_bytes_b64": base64::engine::general_purpose::STANDARD.encode(
+                        [
+                            encode_kiro_event_frame("assistantResponseEvent", json!({"content": "Recovered from failover"})),
+                            encode_kiro_exception_frame("ContentLengthExceededException"),
+                        ]
+                        .concat()
+                    )
+                },
+                "telemetry": {
+                    "elapsed_ms": 27
+                }
+            })
+        };
+        Ok(serde_json::from_value(payload).expect("scripted execution result should deserialize"))
+    };
 
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let mut provider = sample_provider("provider-kiro", "Kiro", 10);
     provider.provider_type = "kiro".to_string();
     let build_key = |id: &str| {
@@ -287,7 +286,9 @@ async fn gateway_handles_admin_provider_query_test_model_failover_for_kiro_local
     ));
 
     let gateway = build_router_with_state(
-        build_state_with_mock_execution_runtime(execution_runtime_url)
+        AppState::new()
+            .expect("gateway should build")
+            .with_execution_runtime_sync_override_for_tests(scripted_sync_execution)
             .with_data_state_for_tests(GatewayDataState::with_provider_transport_reader_for_tests(
                 provider_catalog_repository,
                 DEV_ENCRYPTION_KEY.to_string(),
@@ -339,7 +340,6 @@ async fn gateway_handles_admin_provider_query_test_model_failover_for_kiro_local
     );
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
 }
 
 #[test]
@@ -351,51 +351,50 @@ fn gateway_retries_kiro_failover_after_http_error_without_message() {
 }
 
 async fn gateway_retries_kiro_failover_after_http_error_without_message_impl() {
-    let execution_runtime = Router::new().route(
-        "/v1/execute/sync",
-        any(move |Json(plan): Json<ExecutionPlan>| async move {
-            let payload = if plan.key_id == "key-kiro-first" {
-                json!({
-                    "request_id": plan.request_id,
-                    "candidate_id": plan.candidate_id,
-                    "status_code": 500,
-                    "headers": {
-                        "content-type": "application/json"
-                    },
-                    "body": {
-                        "json_body": {}
-                    },
-                    "telemetry": {
-                        "elapsed_ms": 9
-                    }
-                })
-            } else {
-                json!({
-                    "request_id": plan.request_id,
-                    "candidate_id": plan.candidate_id,
-                    "status_code": 200,
-                    "headers": {
-                        "content-type": "application/vnd.amazon.eventstream"
-                    },
-                    "body": {
-                        "body_bytes_b64": base64::engine::general_purpose::STANDARD.encode(
-                            [
-                                encode_kiro_event_frame("assistantResponseEvent", json!({"content": "Recovered from Kiro empty error"})),
-                                encode_kiro_exception_frame("ContentLengthExceededException"),
-                            ]
-                            .concat()
-                        )
-                    },
-                    "telemetry": {
-                        "elapsed_ms": 21
-                    }
-                })
-            };
-            Json(payload)
-        }),
-    );
+    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
+        aether_contracts::ExecutionResult,
+        crate::GatewayError,
+    > {
+        let payload = if plan.key_id == "key-kiro-first" {
+            json!({
+                "request_id": plan.request_id.clone(),
+                "candidate_id": plan.candidate_id.clone(),
+                "status_code": 500,
+                "headers": {
+                    "content-type": "application/json"
+                },
+                "body": {
+                    "json_body": {}
+                },
+                "telemetry": {
+                    "elapsed_ms": 9
+                }
+            })
+        } else {
+            json!({
+                "request_id": plan.request_id.clone(),
+                "candidate_id": plan.candidate_id.clone(),
+                "status_code": 200,
+                "headers": {
+                    "content-type": "application/vnd.amazon.eventstream"
+                },
+                "body": {
+                    "body_bytes_b64": base64::engine::general_purpose::STANDARD.encode(
+                        [
+                            encode_kiro_event_frame("assistantResponseEvent", json!({"content": "Recovered from Kiro empty error"})),
+                            encode_kiro_exception_frame("ContentLengthExceededException"),
+                        ]
+                        .concat()
+                    )
+                },
+                "telemetry": {
+                    "elapsed_ms": 21
+                }
+            })
+        };
+        Ok(serde_json::from_value(payload).expect("scripted execution result should deserialize"))
+    };
 
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let mut provider = sample_provider("provider-kiro", "Kiro", 10);
     provider.provider_type = "kiro".to_string();
     let build_key = |id: &str| {
@@ -445,7 +444,9 @@ async fn gateway_retries_kiro_failover_after_http_error_without_message_impl() {
     ));
 
     let gateway = build_router_with_state(
-        build_state_with_mock_execution_runtime(execution_runtime_url)
+        AppState::new()
+            .expect("gateway should build")
+            .with_execution_runtime_sync_override_for_tests(scripted_sync_execution)
             .with_data_state_for_tests(GatewayDataState::with_provider_transport_reader_for_tests(
                 provider_catalog_repository,
                 DEV_ENCRYPTION_KEY.to_string(),
@@ -487,7 +488,6 @@ async fn gateway_retries_kiro_failover_after_http_error_without_message_impl() {
     );
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
 }
 
 #[test]
@@ -499,57 +499,56 @@ fn gateway_handles_non_kiro_multi_model_failover_locally() {
 }
 
 async fn gateway_handles_non_kiro_multi_model_failover_locally_impl() {
-    let execution_runtime = Router::new().route(
-        "/v1/execute/sync",
-        any(move |Json(plan): Json<ExecutionPlan>| async move {
-            let payload = if plan.model_name.as_deref() == Some("gpt-4.1") {
-                json!({
-                    "request_id": plan.request_id,
-                    "candidate_id": plan.candidate_id,
-                    "status_code": 500,
-                    "headers": {
-                        "content-type": "application/json"
-                    },
-                    "body": {
-                        "json_body": {
-                            "error": {
-                                "message": "primary model failed"
+    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
+        aether_contracts::ExecutionResult,
+        crate::GatewayError,
+    > {
+        let payload = if plan.model_name.as_deref() == Some("gpt-4.1") {
+            json!({
+                "request_id": plan.request_id.clone(),
+                "candidate_id": plan.candidate_id.clone(),
+                "status_code": 500,
+                "headers": {
+                    "content-type": "application/json"
+                },
+                "body": {
+                    "json_body": {
+                        "error": {
+                            "message": "primary model failed"
+                        }
+                    }
+                },
+                "telemetry": {
+                    "elapsed_ms": 8
+                }
+            })
+        } else {
+            json!({
+                "request_id": plan.request_id.clone(),
+                "candidate_id": plan.candidate_id.clone(),
+                "status_code": 200,
+                "headers": {
+                    "content-type": "application/json"
+                },
+                "body": {
+                    "json_body": {
+                        "id": "chatcmpl-multi-model",
+                        "choices": [{
+                            "message": {
+                                "role": "assistant",
+                                "content": "Recovered with fallback model"
                             }
-                        }
-                    },
-                    "telemetry": {
-                        "elapsed_ms": 8
+                        }]
                     }
-                })
-            } else {
-                json!({
-                    "request_id": plan.request_id,
-                    "candidate_id": plan.candidate_id,
-                    "status_code": 200,
-                    "headers": {
-                        "content-type": "application/json"
-                    },
-                    "body": {
-                        "json_body": {
-                            "id": "chatcmpl-multi-model",
-                            "choices": [{
-                                "message": {
-                                    "role": "assistant",
-                                    "content": "Recovered with fallback model"
-                                }
-                            }]
-                        }
-                    },
-                    "telemetry": {
-                        "elapsed_ms": 12
-                    }
-                })
-            };
-            Json(payload)
-        }),
-    );
+                },
+                "telemetry": {
+                    "elapsed_ms": 12
+                }
+            })
+        };
+        Ok(serde_json::from_value(payload).expect("scripted execution result should deserialize"))
+    };
 
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let mut provider = sample_provider("provider-openai", "OpenAI", 10);
     provider.provider_type = "openai".to_string();
     let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
@@ -569,7 +568,9 @@ async fn gateway_handles_non_kiro_multi_model_failover_locally_impl() {
     ));
 
     let gateway = build_router_with_state(
-        build_state_with_mock_execution_runtime(execution_runtime_url)
+        AppState::new()
+            .expect("gateway should build")
+            .with_execution_runtime_sync_override_for_tests(scripted_sync_execution)
             .with_data_state_for_tests(GatewayDataState::with_provider_transport_reader_for_tests(
                 provider_catalog_repository,
                 DEV_ENCRYPTION_KEY.to_string(),
@@ -607,7 +608,6 @@ async fn gateway_handles_non_kiro_multi_model_failover_locally_impl() {
     );
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
 }
 
 #[test]
@@ -620,36 +620,36 @@ fn gateway_handles_admin_provider_query_test_model_failover_with_single_model_na
 
 async fn gateway_handles_admin_provider_query_test_model_failover_with_single_model_name_alias_impl(
 ) {
-    let execution_runtime = Router::new().route(
-        "/v1/execute/sync",
-        any(move |Json(plan): Json<ExecutionPlan>| async move {
-            assert_eq!(plan.model_name.as_deref(), Some("gpt-4.1"));
-            Json(json!({
-                "request_id": plan.request_id,
-                "candidate_id": plan.candidate_id,
-                "status_code": 200,
-                "headers": {
-                    "content-type": "application/json"
-                },
-                "body": {
-                    "json_body": {
-                        "id": "chatcmpl-alias",
-                        "choices": [{
-                            "message": {
-                                "role": "assistant",
-                                "content": "Alias path succeeded"
-                            }
-                        }]
-                    }
-                },
-                "telemetry": {
-                    "elapsed_ms": 9
+    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
+        aether_contracts::ExecutionResult,
+        crate::GatewayError,
+    > {
+        assert_eq!(plan.model_name.as_deref(), Some("gpt-4.1"));
+        Ok(serde_json::from_value(json!({
+            "request_id": plan.request_id.clone(),
+            "candidate_id": plan.candidate_id.clone(),
+            "status_code": 200,
+            "headers": {
+                "content-type": "application/json"
+            },
+            "body": {
+                "json_body": {
+                    "id": "chatcmpl-alias",
+                    "choices": [{
+                        "message": {
+                            "role": "assistant",
+                            "content": "Alias path succeeded"
+                        }
+                    }]
                 }
-            }))
-        }),
-    );
+            },
+            "telemetry": {
+                "elapsed_ms": 9
+            }
+        }))
+        .expect("scripted execution result should deserialize"))
+    };
 
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let mut provider = sample_provider("provider-openai", "OpenAI", 10);
     provider.provider_type = "openai".to_string();
     let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
@@ -669,7 +669,9 @@ async fn gateway_handles_admin_provider_query_test_model_failover_with_single_mo
     ));
 
     let gateway = build_router_with_state(
-        build_state_with_mock_execution_runtime(execution_runtime_url)
+        AppState::new()
+            .expect("gateway should build")
+            .with_execution_runtime_sync_override_for_tests(scripted_sync_execution)
             .with_data_state_for_tests(GatewayDataState::with_provider_transport_reader_for_tests(
                 provider_catalog_repository,
                 DEV_ENCRYPTION_KEY.to_string(),
@@ -703,7 +705,6 @@ async fn gateway_handles_admin_provider_query_test_model_failover_with_single_mo
     );
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
 }
 
 #[test]
@@ -715,59 +716,58 @@ fn gateway_retries_non_kiro_failover_after_http_error_without_message() {
 }
 
 async fn gateway_retries_non_kiro_failover_after_http_error_without_message_impl() {
-    let execution_runtime = Router::new().route(
-        "/v1/execute/sync",
-        any(move |Json(plan): Json<ExecutionPlan>| async move {
-            let auth = plan
-                .headers
-                .get("authorization")
-                .map(String::as_str)
-                .unwrap_or_default()
-                .to_string();
-            let payload = if auth == "Bearer sk-test-first" {
-                json!({
-                    "request_id": plan.request_id,
-                    "candidate_id": plan.candidate_id,
-                    "status_code": 500,
-                    "headers": {
-                        "content-type": "application/json"
-                    },
-                    "body": {
-                        "json_body": {}
-                    },
-                    "telemetry": {
-                        "elapsed_ms": 7
+    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
+        aether_contracts::ExecutionResult,
+        crate::GatewayError,
+    > {
+        let auth = plan
+            .headers
+            .get("authorization")
+            .map(String::as_str)
+            .unwrap_or_default()
+            .to_string();
+        let payload = if auth == "Bearer sk-test-first" {
+            json!({
+                "request_id": plan.request_id.clone(),
+                "candidate_id": plan.candidate_id.clone(),
+                "status_code": 500,
+                "headers": {
+                    "content-type": "application/json"
+                },
+                "body": {
+                    "json_body": {}
+                },
+                "telemetry": {
+                    "elapsed_ms": 7
+                }
+            })
+        } else {
+            json!({
+                "request_id": plan.request_id.clone(),
+                "candidate_id": plan.candidate_id.clone(),
+                "status_code": 200,
+                "headers": {
+                    "content-type": "application/json"
+                },
+                "body": {
+                    "json_body": {
+                        "id": "chatcmpl-retry",
+                        "choices": [{
+                            "message": {
+                                "role": "assistant",
+                                "content": "Recovered after empty error"
+                            }
+                        }]
                     }
-                })
-            } else {
-                json!({
-                    "request_id": plan.request_id,
-                    "candidate_id": plan.candidate_id,
-                    "status_code": 200,
-                    "headers": {
-                        "content-type": "application/json"
-                    },
-                    "body": {
-                        "json_body": {
-                            "id": "chatcmpl-retry",
-                            "choices": [{
-                                "message": {
-                                    "role": "assistant",
-                                    "content": "Recovered after empty error"
-                                }
-                            }]
-                        }
-                    },
-                    "telemetry": {
-                        "elapsed_ms": 13
-                    }
-                })
-            };
-            Json(payload)
-        }),
-    );
+                },
+                "telemetry": {
+                    "elapsed_ms": 13
+                }
+            })
+        };
+        Ok(serde_json::from_value(payload).expect("scripted execution result should deserialize"))
+    };
 
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let mut provider = sample_provider("provider-openai", "OpenAI", 10);
     provider.provider_type = "openai".to_string();
     let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
@@ -795,7 +795,9 @@ async fn gateway_retries_non_kiro_failover_after_http_error_without_message_impl
     ));
 
     let gateway = build_router_with_state(
-        build_state_with_mock_execution_runtime(execution_runtime_url)
+        AppState::new()
+            .expect("gateway should build")
+            .with_execution_runtime_sync_override_for_tests(scripted_sync_execution)
             .with_data_state_for_tests(GatewayDataState::with_provider_transport_reader_for_tests(
                 provider_catalog_repository,
                 DEV_ENCRYPTION_KEY.to_string(),
@@ -830,7 +832,6 @@ async fn gateway_retries_non_kiro_failover_after_http_error_without_message_impl
     assert_eq!(attempts[1]["status"], json!("success"));
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
 }
 
 #[test]
@@ -905,57 +906,56 @@ fn gateway_retries_non_kiro_failover_after_success_status_without_body() {
 }
 
 async fn gateway_retries_non_kiro_failover_after_success_status_without_body_impl() {
-    let execution_runtime = Router::new().route(
-        "/v1/execute/sync",
-        any(move |Json(plan): Json<ExecutionPlan>| async move {
-            let auth = plan
-                .headers
-                .get("authorization")
-                .map(String::as_str)
-                .unwrap_or_default()
-                .to_string();
-            let payload = if auth == "Bearer sk-test-first" {
-                json!({
-                    "request_id": plan.request_id,
-                    "candidate_id": plan.candidate_id,
-                    "status_code": 200,
-                    "headers": {
-                        "content-type": "application/json"
-                    },
-                    "body": {},
-                    "telemetry": {
-                        "elapsed_ms": 6
+    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
+        aether_contracts::ExecutionResult,
+        crate::GatewayError,
+    > {
+        let auth = plan
+            .headers
+            .get("authorization")
+            .map(String::as_str)
+            .unwrap_or_default()
+            .to_string();
+        let payload = if auth == "Bearer sk-test-first" {
+            json!({
+                "request_id": plan.request_id.clone(),
+                "candidate_id": plan.candidate_id.clone(),
+                "status_code": 200,
+                "headers": {
+                    "content-type": "application/json"
+                },
+                "body": {},
+                "telemetry": {
+                    "elapsed_ms": 6
+                }
+            })
+        } else {
+            json!({
+                "request_id": plan.request_id.clone(),
+                "candidate_id": plan.candidate_id.clone(),
+                "status_code": 200,
+                "headers": {
+                    "content-type": "application/json"
+                },
+                "body": {
+                    "json_body": {
+                        "id": "chatcmpl-retry-empty-body",
+                        "choices": [{
+                            "message": {
+                                "role": "assistant",
+                                "content": "Recovered after empty success body"
+                            }
+                        }]
                     }
-                })
-            } else {
-                json!({
-                    "request_id": plan.request_id,
-                    "candidate_id": plan.candidate_id,
-                    "status_code": 200,
-                    "headers": {
-                        "content-type": "application/json"
-                    },
-                    "body": {
-                        "json_body": {
-                            "id": "chatcmpl-retry-empty-body",
-                            "choices": [{
-                                "message": {
-                                    "role": "assistant",
-                                    "content": "Recovered after empty success body"
-                                }
-                            }]
-                        }
-                    },
-                    "telemetry": {
-                        "elapsed_ms": 14
-                    }
-                })
-            };
-            Json(payload)
-        }),
-    );
+                },
+                "telemetry": {
+                    "elapsed_ms": 14
+                }
+            })
+        };
+        Ok(serde_json::from_value(payload).expect("scripted execution result should deserialize"))
+    };
 
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let mut provider = sample_provider("provider-openai", "OpenAI", 10);
     provider.provider_type = "openai".to_string();
     let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
@@ -983,7 +983,9 @@ async fn gateway_retries_non_kiro_failover_after_success_status_without_body_imp
     ));
 
     let gateway = build_router_with_state(
-        build_state_with_mock_execution_runtime(execution_runtime_url)
+        AppState::new()
+            .expect("gateway should build")
+            .with_execution_runtime_sync_override_for_tests(scripted_sync_execution)
             .with_data_state_for_tests(GatewayDataState::with_provider_transport_reader_for_tests(
                 provider_catalog_repository,
                 DEV_ENCRYPTION_KEY.to_string(),
@@ -1028,7 +1030,6 @@ async fn gateway_retries_non_kiro_failover_after_success_status_without_body_imp
     assert_eq!(attempts[1]["status"], json!("success"));
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
 }
 
 #[test]
@@ -1040,40 +1041,40 @@ fn gateway_handles_claude_cli_test_model_failover_locally() {
 }
 
 async fn gateway_handles_claude_cli_test_model_failover_locally_impl() {
-    let execution_runtime = Router::new().route(
-        "/v1/execute/sync",
-        any(move |Json(plan): Json<ExecutionPlan>| async move {
-            assert_eq!(plan.provider_id, "provider-claude");
-            assert_eq!(plan.endpoint_id, "endpoint-claude-cli");
-            assert_eq!(plan.key_id, "key-claude-cli");
-            assert_eq!(plan.provider_api_format, "claude:messages");
-            assert_eq!(plan.model_name.as_deref(), Some("claude-sonnet-4-5"));
-            Json(json!({
-                "request_id": plan.request_id,
-                "candidate_id": plan.candidate_id,
-                "status_code": 200,
-                "headers": {
-                    "content-type": "application/json"
-                },
-                "body": {
-                    "json_body": {
-                        "id": "chatcmpl-claude-cli-failover",
-                        "choices": [{
-                            "message": {
-                                "role": "assistant",
-                                "content": "Claude CLI failover path succeeded"
-                            }
-                        }]
-                    }
-                },
-                "telemetry": {
-                    "elapsed_ms": 16
+    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
+        aether_contracts::ExecutionResult,
+        crate::GatewayError,
+    > {
+        assert_eq!(plan.provider_id, "provider-claude");
+        assert_eq!(plan.endpoint_id, "endpoint-claude-cli");
+        assert_eq!(plan.key_id, "key-claude-cli");
+        assert_eq!(plan.provider_api_format, "claude:messages");
+        assert_eq!(plan.model_name.as_deref(), Some("claude-sonnet-4-5"));
+        Ok(serde_json::from_value(json!({
+            "request_id": plan.request_id.clone(),
+            "candidate_id": plan.candidate_id.clone(),
+            "status_code": 200,
+            "headers": {
+                "content-type": "application/json"
+            },
+            "body": {
+                "json_body": {
+                    "id": "chatcmpl-claude-cli-failover",
+                    "choices": [{
+                        "message": {
+                            "role": "assistant",
+                            "content": "Claude CLI failover path succeeded"
+                        }
+                    }]
                 }
-            }))
-        }),
-    );
+            },
+            "telemetry": {
+                "elapsed_ms": 16
+            }
+        }))
+        .expect("scripted execution result should deserialize"))
+    };
 
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let mut provider = sample_provider("provider-claude", "Claude", 10);
     provider.provider_type = "anthropic".to_string();
     let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
@@ -1093,7 +1094,9 @@ async fn gateway_handles_claude_cli_test_model_failover_locally_impl() {
     ));
 
     let gateway = build_router_with_state(
-        build_state_with_mock_execution_runtime(execution_runtime_url)
+        AppState::new()
+            .expect("gateway should build")
+            .with_execution_runtime_sync_override_for_tests(scripted_sync_execution)
             .with_data_state_for_tests(GatewayDataState::with_provider_transport_reader_for_tests(
                 provider_catalog_repository,
                 DEV_ENCRYPTION_KEY.to_string(),
@@ -1126,7 +1129,6 @@ async fn gateway_handles_claude_cli_test_model_failover_locally_impl() {
     );
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
 }
 
 #[test]
@@ -1138,40 +1140,40 @@ fn gateway_handles_openai_responses_test_model_failover_locally() {
 }
 
 async fn gateway_handles_openai_responses_test_model_failover_locally_impl() {
-    let execution_runtime = Router::new().route(
-        "/v1/execute/sync",
-        any(move |Json(plan): Json<ExecutionPlan>| async move {
-            assert_eq!(plan.provider_id, "provider-openai");
-            assert_eq!(plan.endpoint_id, "endpoint-openai-cli");
-            assert_eq!(plan.key_id, "key-openai-cli");
-            assert_eq!(plan.provider_api_format, "openai:responses");
-            assert_eq!(plan.model_name.as_deref(), Some("gpt-5.4-mini"));
-            Json(json!({
-                "request_id": plan.request_id,
-                "candidate_id": plan.candidate_id,
-                "status_code": 200,
-                "headers": {
-                    "content-type": "application/json"
-                },
-                "body": {
-                    "json_body": {
-                        "id": "chatcmpl-openai-cli-failover",
-                        "choices": [{
-                            "message": {
-                                "role": "assistant",
-                                "content": "OpenAI Responses failover path succeeded"
-                            }
-                        }]
-                    }
-                },
-                "telemetry": {
-                    "elapsed_ms": 15
+    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
+        aether_contracts::ExecutionResult,
+        crate::GatewayError,
+    > {
+        assert_eq!(plan.provider_id, "provider-openai");
+        assert_eq!(plan.endpoint_id, "endpoint-openai-cli");
+        assert_eq!(plan.key_id, "key-openai-cli");
+        assert_eq!(plan.provider_api_format, "openai:responses");
+        assert_eq!(plan.model_name.as_deref(), Some("gpt-5.4-mini"));
+        Ok(serde_json::from_value(json!({
+            "request_id": plan.request_id.clone(),
+            "candidate_id": plan.candidate_id.clone(),
+            "status_code": 200,
+            "headers": {
+                "content-type": "application/json"
+            },
+            "body": {
+                "json_body": {
+                    "id": "chatcmpl-openai-cli-failover",
+                    "choices": [{
+                        "message": {
+                            "role": "assistant",
+                            "content": "OpenAI Responses failover path succeeded"
+                        }
+                    }]
                 }
-            }))
-        }),
-    );
+            },
+            "telemetry": {
+                "elapsed_ms": 15
+            }
+        }))
+        .expect("scripted execution result should deserialize"))
+    };
 
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let mut provider = sample_provider("provider-openai", "OpenAI", 10);
     provider.provider_type = "openai".to_string();
     let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
@@ -1191,7 +1193,9 @@ async fn gateway_handles_openai_responses_test_model_failover_locally_impl() {
     ));
 
     let gateway = build_router_with_state(
-        build_state_with_mock_execution_runtime(execution_runtime_url)
+        AppState::new()
+            .expect("gateway should build")
+            .with_execution_runtime_sync_override_for_tests(scripted_sync_execution)
             .with_data_state_for_tests(GatewayDataState::with_provider_transport_reader_for_tests(
                 provider_catalog_repository,
                 DEV_ENCRYPTION_KEY.to_string(),
@@ -1224,5 +1228,4 @@ async fn gateway_handles_openai_responses_test_model_failover_locally_impl() {
     );
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
 }

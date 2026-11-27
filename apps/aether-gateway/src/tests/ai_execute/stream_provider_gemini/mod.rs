@@ -1,19 +1,17 @@
 use std::sync::{Arc, Mutex};
 
-use axum::body::{to_bytes, Body};
+use axum::body::Body;
 
 use axum::response::Response;
 use axum::routing::any;
-use axum::{extract::Request, Json, Router};
+use axum::{extract::Request, Router};
 use http::header::HeaderValue;
 
-use http::StatusCode;
-use serde_json::json;
-
 use crate::constants::TRACE_ID_HEADER;
+use http::StatusCode;
 
 use super::{
-    build_router_with_state, build_state_with_mock_execution_runtime, start_server,
+    build_router_with_state, start_server,
     strip_sse_keepalive_comments,
 };
 use aether_data_contracts::repository::auth::StoredAuthApiKeySnapshot;

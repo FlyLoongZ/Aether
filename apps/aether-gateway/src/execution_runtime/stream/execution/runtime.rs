@@ -1,13 +1,19 @@
 //! Test-only remote stream execution seam.
 //!
 //! Production always executes in-process. Tests that need a scripted remote
-//! result install `MockRouterStreamRemoteExecutionRuntime` through
-//! `with_mock_execution_runtime`; the in-process path stays in
-//! `execute_execution_runtime_stream_inner`.
+//! result install a scripted runtime through `with_mock_execution_runtime` or
+//! `with_execution_runtime_stream_override_for_tests`; the in-process path
+//! stays in `execute_execution_runtime_stream_inner`. A scripted closure that
+//! returns `application/x-ndjson` frames is fed through the same client-facing
+//! stream pipeline as `MockRouterStreamRemoteExecutionRuntime`; any other
+//! scripted response is returned to the caller unchanged.
 
 #[cfg(test)]
 use std::io::Error as IoError;
 use std::time::Instant;
+
+#[cfg(test)]
+use std::sync::Arc;
 
 #[cfg(test)]
 use aether_contracts::unix_time::current_unix_ms as current_request_candidate_unix_ms;
@@ -110,6 +116,137 @@ impl StreamRemoteExecutionRuntime for NoopStreamRemoteExecutionRuntime {
 #[derive(Debug)]
 pub(crate) struct MockRouterStreamRemoteExecutionRuntime {
     pub(crate) base_url: String,
+}
+
+#[cfg(test)]
+pub(crate) type StreamOverrideFn = dyn for<'a> Fn(
+        StreamRemoteRequest<'a>,
+    ) -> Option<Result<Option<Response<Body>>, GatewayError>>
+    + Send
+    + Sync;
+
+#[cfg(test)]
+pub(crate) struct ClosureStreamExecutionRuntime(pub(crate) Arc<StreamOverrideFn>);
+
+#[cfg(test)]
+impl ClosureStreamExecutionRuntime {
+    pub(crate) fn new<F>(override_fn: F) -> Self
+    where
+        F: for<'a> Fn(
+                StreamRemoteRequest<'a>,
+            ) -> Option<Result<Option<Response<Body>>, GatewayError>>
+            + Send
+            + Sync
+            + 'static,
+    {
+        Self(Arc::new(override_fn))
+    }
+}
+
+#[cfg(test)]
+impl std::fmt::Debug for ClosureStreamExecutionRuntime {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("ClosureStreamExecutionRuntime")
+    }
+}
+
+#[cfg(test)]
+#[async_trait]
+impl StreamRemoteExecutionRuntime for ClosureStreamExecutionRuntime {
+    async fn execute_remote(
+        &self,
+        request: StreamRemoteRequest<'_>,
+    ) -> Option<Result<Option<Response<Body>>, GatewayError>> {
+        let StreamRemoteRequest {
+            state,
+            plan,
+            trace_id,
+            decision,
+            plan_kind,
+            plan_request_id_for_log,
+            report_kind,
+            report_context,
+            candidate_started_unix_secs,
+            stream_started_at,
+            stage_trace,
+            lifecycle_pending_recorded,
+            provider_pool_in_flight_guard,
+            mut retry_scope_out,
+            mut retry_fallback_out,
+        } = request;
+        let Some(scripted) = (self.0)(StreamRemoteRequest {
+            state,
+            plan,
+            trace_id,
+            decision,
+            plan_kind,
+            plan_request_id_for_log,
+            report_kind: &mut *report_kind,
+            report_context: &mut *report_context,
+            candidate_started_unix_secs,
+            stream_started_at,
+            stage_trace: &mut *stage_trace,
+            lifecycle_pending_recorded: &mut *lifecycle_pending_recorded,
+            provider_pool_in_flight_guard: &mut *provider_pool_in_flight_guard,
+            retry_scope_out: retry_scope_out.as_deref_mut(),
+            retry_fallback_out: retry_fallback_out.as_deref_mut(),
+        }) else {
+            return None;
+        };
+        let response = match scripted {
+            Ok(Some(response)) => response,
+            Ok(None) => return Some(Ok(None)),
+            Err(error) => return Some(Err(error)),
+        };
+        // Closures script either the old remote NDJSON frame response or a
+        // final client response. Only the frame form needs the normal stream
+        // pipeline (client SSE conversion, usage lifecycle, candidate status).
+        if response.status() != http::StatusCode::OK || !is_ndjson_frame_response(&response) {
+            return Some(Ok(Some(response)));
+        }
+        let frame_stream = response
+            .into_body()
+            .into_data_stream()
+            .map_err(|error| IoError::other(error.to_string()))
+            .boxed();
+        Some(
+            execute_stream_from_frame_stream_with_retry_scope(
+                state,
+                plan.clone(),
+                trace_id,
+                decision,
+                plan_kind,
+                report_kind.take(),
+                report_context.take(),
+                candidate_started_unix_secs,
+                stream_started_at,
+                stage_trace.clone(),
+                *lifecycle_pending_recorded,
+                frame_stream,
+                false,
+                provider_pool_in_flight_guard.take(),
+                retry_scope_out,
+                retry_fallback_out,
+                None,
+            )
+            .await,
+        )
+    }
+}
+
+#[cfg(test)]
+fn is_ndjson_frame_response(response: &Response<Body>) -> bool {
+    response
+        .headers()
+        .get(http::header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|value| {
+            value.split(';').next().is_some_and(|media_type| {
+                media_type
+                    .trim()
+                    .eq_ignore_ascii_case("application/x-ndjson")
+            })
+        })
 }
 
 #[cfg(test)]

@@ -8,10 +8,9 @@ use http::StatusCode;
 use serde_json::json;
 
 use super::super::{
-    any, build_router_with_state, build_state_with_mock_execution_runtime, hash_api_key,
-    sample_bound_key, sample_currently_usable_auth_snapshot, sample_endpoint, sample_provider,
-    start_server, AppState, GatewayDataState, InMemoryAuthApiKeySnapshotRepository,
-    InMemoryProviderCatalogReadRepository, Json, Router,
+    build_router_with_state, hash_api_key, sample_bound_key, sample_currently_usable_auth_snapshot,
+    sample_endpoint, sample_provider, start_server, AppState, GatewayDataState,
+    InMemoryAuthApiKeySnapshotRepository, InMemoryProviderCatalogReadRepository,
 };
 use crate::constants::CONTROL_ENDPOINT_SIGNATURE_HEADER;
 use crate::tests::DEV_ENCRYPTION_KEY;
@@ -29,7 +28,7 @@ where
     );
 }
 
-fn embedding_success_state(execution_runtime_url: String) -> AppState {
+fn embedding_success_state() -> AppState {
     let mut snapshot =
         sample_currently_usable_auth_snapshot("key-embedding-success", "user-embedding-success");
     snapshot.user_allowed_providers = None;
@@ -73,24 +72,21 @@ fn embedding_success_state(execution_runtime_url: String) -> AppState {
         .with_auth_api_key_reader(auth_repository)
         .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY);
 
-    build_state_with_mock_execution_runtime(execution_runtime_url)
+    AppState::new()
+        .expect("gateway should build")
         .with_data_state_for_tests(data_state)
 }
 
-fn embedding_execution_runtime() -> Router {
-    Router::new().route(
-        "/v1/execute/sync",
-        any(|Json(plan): Json<ExecutionPlan>| async move {
-            assert_embedding_execution_plan(&plan);
-            Json(embedding_execution_result(&plan))
-        }),
-    )
+fn embedding_scripted_sync_execution(
+) -> impl Fn(&ExecutionPlan) -> Result<ExecutionResult, crate::GatewayError> + Send + Sync + 'static
+{
+    |plan| {
+        assert_embedding_execution_plan(plan);
+        Ok(embedding_execution_result(plan))
+    }
 }
 
-fn gemini_embedding_success_state(
-    execution_runtime_url: String,
-    client_api_format: &str,
-) -> AppState {
+fn gemini_embedding_success_state(client_api_format: &str) -> AppState {
     let mut snapshot = sample_currently_usable_auth_snapshot(
         "key-gemini-embedding-success",
         "user-gemini-embedding-success",
@@ -134,11 +130,12 @@ fn gemini_embedding_success_state(
         .with_auth_api_key_reader(auth_repository)
         .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY);
 
-    build_state_with_mock_execution_runtime(execution_runtime_url)
+    AppState::new()
+        .expect("gateway should build")
         .with_data_state_for_tests(data_state)
 }
 
-fn vertex_gemini_embedding_success_state(execution_runtime_url: String) -> AppState {
+fn vertex_gemini_embedding_success_state() -> AppState {
     let mut snapshot = sample_currently_usable_auth_snapshot(
         "key-vertex-gemini-embedding-success",
         "user-vertex-gemini-embedding-success",
@@ -184,11 +181,12 @@ fn vertex_gemini_embedding_success_state(execution_runtime_url: String) -> AppSt
         .with_auth_api_key_reader(auth_repository)
         .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY);
 
-    build_state_with_mock_execution_runtime(execution_runtime_url)
+    AppState::new()
+        .expect("gateway should build")
         .with_data_state_for_tests(data_state)
 }
 
-fn aliyun_embedding_success_state(execution_runtime_url: String) -> AppState {
+fn aliyun_embedding_success_state() -> AppState {
     let mut snapshot = sample_currently_usable_auth_snapshot(
         "key-aliyun-embedding-success",
         "user-aliyun-embedding-success",
@@ -232,11 +230,12 @@ fn aliyun_embedding_success_state(execution_runtime_url: String) -> AppState {
         .with_auth_api_key_reader(auth_repository)
         .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY);
 
-    build_state_with_mock_execution_runtime(execution_runtime_url)
+    AppState::new()
+        .expect("gateway should build")
         .with_data_state_for_tests(data_state)
 }
 
-fn mixed_embedding_success_state(execution_runtime_url: String) -> AppState {
+fn mixed_embedding_success_state() -> AppState {
     let mut snapshot = sample_currently_usable_auth_snapshot(
         "key-mixed-embedding-success",
         "user-mixed-embedding-success",
@@ -307,71 +306,62 @@ fn mixed_embedding_success_state(execution_runtime_url: String) -> AppState {
         .with_auth_api_key_reader(auth_repository)
         .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY);
 
-    build_state_with_mock_execution_runtime(execution_runtime_url)
+    AppState::new()
+        .expect("gateway should build")
         .with_data_state_for_tests(data_state)
 }
 
-fn gemini_embedding_conversion_execution_runtime() -> Router {
-    Router::new().route(
-        "/v1/execute/sync",
-        any(|Json(plan): Json<ExecutionPlan>| async move {
-            assert_openai_to_gemini_embedding_execution_plan(&plan);
-            Json(gemini_embedding_execution_result(&plan))
-        }),
-    )
+fn gemini_embedding_conversion_scripted_sync_execution(
+) -> impl Fn(&ExecutionPlan) -> Result<ExecutionResult, crate::GatewayError> + Send + Sync + 'static
+{
+    |plan| {
+        assert_openai_to_gemini_embedding_execution_plan(plan);
+        Ok(gemini_embedding_execution_result(plan))
+    }
 }
 
-fn aliyun_embedding_conversion_execution_runtime(
+fn aliyun_embedding_conversion_scripted_sync_execution(
     expected_contents: serde_json::Value,
     expected_parameters: Option<serde_json::Value>,
-) -> Router {
+) -> impl Fn(&ExecutionPlan) -> Result<ExecutionResult, crate::GatewayError> + Send + Sync + 'static
+{
     let expected_contents = Arc::new(expected_contents);
     let expected_parameters = Arc::new(expected_parameters);
-    Router::new().route(
-        "/v1/execute/sync",
-        any(move |Json(plan): Json<ExecutionPlan>| {
-            let expected_contents = Arc::clone(&expected_contents);
-            let expected_parameters = Arc::clone(&expected_parameters);
-            async move {
-                assert_openai_to_aliyun_embedding_execution_plan(
-                    &plan,
-                    &expected_contents,
-                    expected_parameters.as_ref().as_ref(),
-                );
-                Json(aliyun_embedding_execution_result(&plan))
-            }
-        }),
-    )
+    move |plan| {
+        assert_openai_to_aliyun_embedding_execution_plan(
+            plan,
+            &expected_contents,
+            expected_parameters.as_ref().as_ref(),
+        );
+        Ok(aliyun_embedding_execution_result(plan))
+    }
 }
 
-fn vertex_gemini_embedding_conversion_execution_runtime() -> Router {
-    Router::new().route(
-        "/v1/execute/sync",
-        any(|Json(plan): Json<ExecutionPlan>| async move {
-            assert_openai_to_vertex_gemini_embedding_execution_plan(&plan);
-            Json(vertex_gemini_embedding_execution_result(&plan))
-        }),
-    )
+fn vertex_gemini_embedding_conversion_scripted_sync_execution(
+) -> impl Fn(&ExecutionPlan) -> Result<ExecutionResult, crate::GatewayError> + Send + Sync + 'static
+{
+    |plan| {
+        assert_openai_to_vertex_gemini_embedding_execution_plan(plan);
+        Ok(vertex_gemini_embedding_execution_result(plan))
+    }
 }
 
-fn gemini_embedding_batch_conversion_execution_runtime() -> Router {
-    Router::new().route(
-        "/v1/execute/sync",
-        any(|Json(plan): Json<ExecutionPlan>| async move {
-            assert_openai_to_gemini_batch_embedding_execution_plan(&plan);
-            Json(gemini_batch_embedding_execution_result(&plan))
-        }),
-    )
+fn gemini_embedding_batch_conversion_scripted_sync_execution(
+) -> impl Fn(&ExecutionPlan) -> Result<ExecutionResult, crate::GatewayError> + Send + Sync + 'static
+{
+    |plan| {
+        assert_openai_to_gemini_batch_embedding_execution_plan(plan);
+        Ok(gemini_batch_embedding_execution_result(plan))
+    }
 }
 
-fn gemini_embedding_native_execution_runtime() -> Router {
-    Router::new().route(
-        "/v1/execute/sync",
-        any(|Json(plan): Json<ExecutionPlan>| async move {
-            assert_native_gemini_embedding_execution_plan(&plan);
-            Json(gemini_embedding_execution_result(&plan))
-        }),
-    )
+fn gemini_embedding_native_scripted_sync_execution(
+) -> impl Fn(&ExecutionPlan) -> Result<ExecutionResult, crate::GatewayError> + Send + Sync + 'static
+{
+    |plan| {
+        assert_native_gemini_embedding_execution_plan(plan);
+        Ok(gemini_embedding_execution_result(plan))
+    }
 }
 
 fn embedding_candidate_row() -> StoredMinimalCandidateSelectionRow {
@@ -779,9 +769,10 @@ fn embeddings_route_accepts_openai_payload() {
 }
 
 async fn embeddings_route_accepts_openai_payload_impl() {
-    let (execution_runtime_url, execution_runtime_handle) =
-        start_server(embedding_execution_runtime()).await;
-    let gateway = build_router_with_state(embedding_success_state(execution_runtime_url));
+    let gateway = build_router_with_state(
+        embedding_success_state()
+            .with_execution_runtime_sync_override_for_tests(embedding_scripted_sync_execution()),
+    );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
     let response = reqwest::Client::new()
@@ -809,7 +800,6 @@ async fn embeddings_route_accepts_openai_payload_impl() {
     assert_eq!(payload["data"][0]["embedding"], json!([0.1, 0.2, 0.3]));
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
 }
 
 #[test]
@@ -821,12 +811,12 @@ fn embeddings_route_converts_openai_payload_to_gemini_embedding_provider() {
 }
 
 async fn embeddings_route_converts_openai_payload_to_gemini_embedding_provider_impl() {
-    let (execution_runtime_url, execution_runtime_handle) =
-        start_server(gemini_embedding_conversion_execution_runtime()).await;
-    let gateway = build_router_with_state(gemini_embedding_success_state(
-        execution_runtime_url,
-        "openai:embedding",
-    ));
+    let gateway = build_router_with_state(
+        gemini_embedding_success_state("openai:embedding")
+            .with_execution_runtime_sync_override_for_tests(
+                gemini_embedding_conversion_scripted_sync_execution(),
+            ),
+    );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
     let response = reqwest::Client::new()
@@ -860,7 +850,6 @@ async fn embeddings_route_converts_openai_payload_to_gemini_embedding_provider_i
     assert_eq!(payload["usage"]["total_tokens"], json!(4));
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
 }
 
 #[test]
@@ -872,10 +861,11 @@ fn embeddings_route_converts_openai_payload_to_vertex_gemini_embedding_provider(
 }
 
 async fn embeddings_route_converts_openai_payload_to_vertex_gemini_embedding_provider_impl() {
-    let (execution_runtime_url, execution_runtime_handle) =
-        start_server(vertex_gemini_embedding_conversion_execution_runtime()).await;
-    let gateway =
-        build_router_with_state(vertex_gemini_embedding_success_state(execution_runtime_url));
+    let gateway = build_router_with_state(
+        vertex_gemini_embedding_success_state().with_execution_runtime_sync_override_for_tests(
+            vertex_gemini_embedding_conversion_scripted_sync_execution(),
+        ),
+    );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
     let response = reqwest::Client::new()
@@ -911,7 +901,6 @@ async fn embeddings_route_converts_openai_payload_to_vertex_gemini_embedding_pro
     assert_eq!(payload["data"][0]["embedding"], json!([0.1, 0.2, 0.3]));
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
 }
 
 #[test]
@@ -923,12 +912,12 @@ fn embeddings_route_converts_openai_batch_payload_to_gemini_batch_endpoint() {
 }
 
 async fn embeddings_route_converts_openai_batch_payload_to_gemini_batch_endpoint_impl() {
-    let (execution_runtime_url, execution_runtime_handle) =
-        start_server(gemini_embedding_batch_conversion_execution_runtime()).await;
-    let gateway = build_router_with_state(gemini_embedding_success_state(
-        execution_runtime_url,
-        "openai:embedding",
-    ));
+    let gateway = build_router_with_state(
+        gemini_embedding_success_state("openai:embedding")
+            .with_execution_runtime_sync_override_for_tests(
+                gemini_embedding_batch_conversion_scripted_sync_execution(),
+            ),
+    );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
     let response = reqwest::Client::new()
@@ -964,7 +953,6 @@ async fn embeddings_route_converts_openai_batch_payload_to_gemini_batch_endpoint
     assert_eq!(payload["usage"]["total_tokens"], json!(8));
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
 }
 
 #[test]
@@ -976,13 +964,14 @@ fn embeddings_route_converts_text_payload_to_aliyun_embedding_provider() {
 }
 
 async fn embeddings_route_converts_text_payload_to_aliyun_embedding_provider_impl() {
-    let (execution_runtime_url, execution_runtime_handle) =
-        start_server(aliyun_embedding_conversion_execution_runtime(
-            json!([{ "text": "hello" }]),
-            Some(json!({ "dimension": 1024 })),
-        ))
-        .await;
-    let gateway = build_router_with_state(aliyun_embedding_success_state(execution_runtime_url));
+    let gateway = build_router_with_state(
+        aliyun_embedding_success_state().with_execution_runtime_sync_override_for_tests(
+            aliyun_embedding_conversion_scripted_sync_execution(
+                json!([{ "text": "hello" }]),
+                Some(json!({ "dimension": 1024 })),
+            ),
+        ),
+    );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
     let response = reqwest::Client::new()
@@ -1020,7 +1009,6 @@ async fn embeddings_route_converts_text_payload_to_aliyun_embedding_provider_imp
     assert_eq!(payload["usage"]["total_tokens"], json!(433));
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
 }
 
 #[test]
@@ -1037,13 +1025,14 @@ async fn embeddings_route_converts_multimodal_payload_to_aliyun_embedding_provid
         { "image": "https://example.com/shoe.png" },
         { "multi_images": ["https://example.com/a.png", "https://example.com/b.png"] }
     ]);
-    let (execution_runtime_url, execution_runtime_handle) =
-        start_server(aliyun_embedding_conversion_execution_runtime(
-            expected_contents.clone(),
-            Some(json!({ "res_level": 2, "max_video_frames": 64 })),
-        ))
-        .await;
-    let gateway = build_router_with_state(aliyun_embedding_success_state(execution_runtime_url));
+    let gateway = build_router_with_state(
+        aliyun_embedding_success_state().with_execution_runtime_sync_override_for_tests(
+            aliyun_embedding_conversion_scripted_sync_execution(
+                expected_contents.clone(),
+                Some(json!({ "res_level": 2, "max_video_frames": 64 })),
+            ),
+        ),
+    );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
     let response = reqwest::Client::new()
@@ -1070,7 +1059,6 @@ async fn embeddings_route_converts_multimodal_payload_to_aliyun_embedding_provid
     assert_eq!(payload["data"][0]["type"], "fusion");
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
 }
 
 #[test]
@@ -1086,13 +1074,14 @@ async fn embeddings_route_skips_openai_candidate_for_multimodal_payload_impl() {
         { "text": "white running shoes" },
         { "image": "https://example.com/shoe.png" }
     ]);
-    let (execution_runtime_url, execution_runtime_handle) =
-        start_server(aliyun_embedding_conversion_execution_runtime(
-            expected_contents.clone(),
-            Some(json!({ "enable_fusion": true })),
-        ))
-        .await;
-    let gateway = build_router_with_state(mixed_embedding_success_state(execution_runtime_url));
+    let gateway = build_router_with_state(
+        mixed_embedding_success_state().with_execution_runtime_sync_override_for_tests(
+            aliyun_embedding_conversion_scripted_sync_execution(
+                expected_contents.clone(),
+                Some(json!({ "enable_fusion": true })),
+            ),
+        ),
+    );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
     let response = reqwest::Client::new()
@@ -1118,7 +1107,6 @@ async fn embeddings_route_skips_openai_candidate_for_multimodal_payload_impl() {
     assert_eq!(payload["data"][0]["type"], "fusion");
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
 }
 
 #[test]
@@ -1137,13 +1125,14 @@ async fn embeddings_route_converts_fusion_payload_to_aliyun_embedding_provider_i
         },
         { "video": "https://example.com/demo.mp4" }
     ]);
-    let (execution_runtime_url, execution_runtime_handle) =
-        start_server(aliyun_embedding_conversion_execution_runtime(
-            expected_contents.clone(),
-            Some(json!({ "enable_fusion": true })),
-        ))
-        .await;
-    let gateway = build_router_with_state(aliyun_embedding_success_state(execution_runtime_url));
+    let gateway = build_router_with_state(
+        aliyun_embedding_success_state().with_execution_runtime_sync_override_for_tests(
+            aliyun_embedding_conversion_scripted_sync_execution(
+                expected_contents.clone(),
+                Some(json!({ "enable_fusion": true })),
+            ),
+        ),
+    );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
     let response = reqwest::Client::new()
@@ -1169,7 +1158,6 @@ async fn embeddings_route_converts_fusion_payload_to_aliyun_embedding_provider_i
     assert_eq!(payload["data"][0]["type"], "fusion");
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
 }
 
 #[test]
@@ -1181,12 +1169,12 @@ fn gemini_embed_content_route_uses_native_gemini_embedding_provider() {
 }
 
 async fn gemini_embed_content_route_uses_native_gemini_embedding_provider_impl() {
-    let (execution_runtime_url, execution_runtime_handle) =
-        start_server(gemini_embedding_native_execution_runtime()).await;
-    let gateway = build_router_with_state(gemini_embedding_success_state(
-        execution_runtime_url,
-        "gemini:embedding",
-    ));
+    let gateway = build_router_with_state(
+        gemini_embedding_success_state("gemini:embedding")
+            .with_execution_runtime_sync_override_for_tests(
+                gemini_embedding_native_scripted_sync_execution(),
+            ),
+    );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
     let response = reqwest::Client::new()
@@ -1216,7 +1204,6 @@ async fn gemini_embed_content_route_uses_native_gemini_embedding_provider_impl()
     assert_eq!(payload["model"], "gemini-embedding-2-preview");
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
 }
 
 #[test]
@@ -1228,9 +1215,10 @@ fn embeddings_route_accepts_all_canonical_input_shapes() {
 }
 
 async fn embeddings_route_accepts_all_canonical_input_shapes_impl() {
-    let (execution_runtime_url, execution_runtime_handle) =
-        start_server(embedding_execution_runtime()).await;
-    let gateway = build_router_with_state(embedding_success_state(execution_runtime_url));
+    let gateway = build_router_with_state(
+        embedding_success_state()
+            .with_execution_runtime_sync_override_for_tests(embedding_scripted_sync_execution()),
+    );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
     let client = reqwest::Client::new();
 
@@ -1264,7 +1252,6 @@ async fn embeddings_route_accepts_all_canonical_input_shapes_impl() {
     }
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
 }
 
 #[test]

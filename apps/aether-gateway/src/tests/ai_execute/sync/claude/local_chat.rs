@@ -1,11 +1,10 @@
 use super::{
-    any, build_router_with_state, build_state_with_mock_execution_runtime, json, start_server,
-    to_bytes, Arc, Body, InMemoryAuthApiKeySnapshotRepository,
-    InMemoryMinimalCandidateSelectionReadRepository, InMemoryProviderCatalogReadRepository,
-    InMemoryRequestCandidateRepository, Json, Mutex, Request, RequestCandidateReadRepository,
-    RequestCandidateStatus, Router, StatusCode, StoredMinimalCandidateSelectionRow,
-    StoredProviderCatalogEndpoint, StoredProviderCatalogKey, StoredProviderCatalogProvider,
-    EXECUTION_PATH_EXECUTION_RUNTIME_SYNC, EXECUTION_PATH_HEADER,
+    any, build_router_with_state, json, start_server, Arc, Body,
+    InMemoryAuthApiKeySnapshotRepository, InMemoryMinimalCandidateSelectionReadRepository,
+    InMemoryProviderCatalogReadRepository, InMemoryRequestCandidateRepository, Mutex, Request,
+    RequestCandidateReadRepository, RequestCandidateStatus, Router, StatusCode,
+    StoredMinimalCandidateSelectionRow, StoredProviderCatalogEndpoint, StoredProviderCatalogKey,
+    StoredProviderCatalogProvider, EXECUTION_PATH_EXECUTION_RUNTIME_SYNC, EXECUTION_PATH_HEADER,
     EXECUTION_PATH_LOCAL_EXECUTION_RUNTIME_MISS, LOCAL_EXECUTION_RUNTIME_MISS_REASON_HEADER,
     TRACE_ID_HEADER,
 };
@@ -144,162 +143,17 @@ async fn gateway_executes_claude_chat_sync_via_local_decision_gate_with_local_sy
 
     let seen_execution_runtime = Arc::new(Mutex::new(None::<SeenExecutionRuntimeSyncRequest>));
     let seen_execution_runtime_clone = Arc::clone(&seen_execution_runtime);
-    let seen_report = Arc::new(Mutex::new(false));
-    let seen_report_clone = Arc::clone(&seen_report);
-    let decision_hits = Arc::new(Mutex::new(0usize));
-    let decision_hits_clone = Arc::clone(&decision_hits);
-    let plan_hits = Arc::new(Mutex::new(0usize));
-    let plan_hits_clone = Arc::clone(&plan_hits);
+
     let public_hits = Arc::new(Mutex::new(0usize));
     let public_hits_clone = Arc::clone(&public_hits);
 
-    let upstream = Router::new()
-        .route(
-            "/api/internal/gateway/decision-sync",
-            any(move |_request: Request| {
-                let decision_hits_inner = Arc::clone(&decision_hits_clone);
-                async move {
-                    *decision_hits_inner.lock().expect("mutex should lock") += 1;
-                    Json(json!({"action": "proxy_public"}))
-                }
-            }),
-        )
-        .route(
-            "/api/internal/gateway/plan-sync",
-            any(move |_request: Request| {
-                let plan_hits_inner = Arc::clone(&plan_hits_clone);
-                async move {
-                    *plan_hits_inner.lock().expect("mutex should lock") += 1;
-                    Json(json!({"action": "proxy_public"}))
-                }
-            }),
-        )
-        .route(
-            "/api/internal/gateway/report-sync",
-            any(move |request: Request| {
-                let seen_report_inner = Arc::clone(&seen_report_clone);
-                async move {
-                    let (_parts, body) = request.into_parts();
-                    let _raw_body = to_bytes(body, usize::MAX).await.expect("body should read");
-                    *seen_report_inner.lock().expect("mutex should lock") = true;
-                    Json(json!({"ok": true}))
-                }
-            }),
-        )
-        .route(
-            "/v1/messages",
-            any(move |_request: Request| {
-                let public_hits_inner = Arc::clone(&public_hits_clone);
-                async move {
-                    *public_hits_inner.lock().expect("mutex should lock") += 1;
-                    (StatusCode::IM_A_TEAPOT, Body::from("public-route-hit"))
-                }
-            }),
-        );
-
-    let execution_runtime = Router::new().route(
-        "/v1/execute/sync",
-        any(move |request: Request| {
-            let seen_execution_runtime_inner = Arc::clone(&seen_execution_runtime_clone);
+    let upstream = Router::new().route(
+        "/v1/messages",
+        any(move |_request: Request| {
+            let public_hits_inner = Arc::clone(&public_hits_clone);
             async move {
-                let (parts, body) = request.into_parts();
-                let raw_body = to_bytes(body, usize::MAX).await.expect("body should read");
-                let payload: serde_json::Value = serde_json::from_slice(&raw_body)
-                    .expect("execution runtime payload should parse");
-                let upstream_url = crate::tests::support::payload_string(&payload, &["url"]);
-                let is_count_tokens = upstream_url.ends_with("/v1/messages/count_tokens");
-                *seen_execution_runtime_inner
-                    .lock()
-                    .expect("mutex should lock") = Some(SeenExecutionRuntimeSyncRequest {
-                    trace_id: crate::tests::support::header_string(&parts.headers, TRACE_ID_HEADER),
-                    url: upstream_url,
-                    model: payload
-                        .get("body")
-                        .and_then(|value| value.get("json_body"))
-                        .and_then(|value| value.get("model"))
-                        .and_then(|value| value.as_str())
-                        .unwrap_or_default()
-                        .to_string(),
-                    stream: payload
-                        .get("body")
-                        .and_then(|value| value.get("json_body"))
-                        .and_then(|value| value.get("stream"))
-                        .and_then(|value| value.as_bool()),
-                    auth_header_value: crate::tests::support::payload_string(
-                        &payload,
-                        &["headers", "x-api-key"],
-                    ),
-                    accept: crate::tests::support::payload_string(&payload, &["headers", "accept"]),
-                    anthropic_version: crate::tests::support::payload_string(
-                        &payload,
-                        &["headers", "anthropic-version"],
-                    ),
-                    anthropic_beta: crate::tests::support::payload_string(
-                        &payload,
-                        &["headers", "anthropic-beta"],
-                    ),
-                    endpoint_tag: crate::tests::support::payload_string(
-                        &payload,
-                        &["headers", "x-endpoint-tag"],
-                    ),
-                    metadata_mode: payload
-                        .get("body")
-                        .and_then(|value| value.get("json_body"))
-                        .and_then(|value| value.get("metadata"))
-                        .and_then(|value| value.get("mode"))
-                        .and_then(|value| value.as_str())
-                        .unwrap_or_default()
-                        .to_string(),
-                    metadata_source: payload
-                        .get("body")
-                        .and_then(|value| value.get("json_body"))
-                        .and_then(|value| value.get("metadata"))
-                        .and_then(|value| value.get("source"))
-                        .and_then(|value| value.as_str())
-                        .unwrap_or_default()
-                        .to_string(),
-                    proxy_node_id: crate::tests::support::payload_string(
-                        &payload,
-                        &["proxy", "node_id"],
-                    ),
-                    transport_profile_id: crate::tests::support::payload_string(
-                        &payload,
-                        &["transport_profile", "profile_id"],
-                    ),
-                });
-                if is_count_tokens {
-                    Json(json!({
-                        "request_id": "trace-claude-count-tokens-local-123",
-                        "status_code": 200,
-                        "headers": {"content-type": "application/json"},
-                        "body": {"json_body": {"input_tokens": 17}},
-                        "telemetry": {"elapsed_ms": 11}
-                    }))
-                } else {
-                    Json(json!({
-                        "request_id": "trace-claude-chat-local-123",
-                        "status_code": 200,
-                        "headers": {
-                            "content-type": "application/json"
-                        },
-                        "body": {
-                            "json_body": {
-                                "id": "msg-local-claude-123",
-                                "type": "message",
-                                "model": "claude-sonnet-4-5-upstream",
-                                "role": "assistant",
-                                "content": [],
-                                "usage": {
-                                    "input_tokens": 2,
-                                    "output_tokens": 3
-                                }
-                            }
-                        },
-                        "telemetry": {
-                            "elapsed_ms": 29
-                        }
-                    }))
-                }
+                *public_hits_inner.lock().expect("mutex should lock") += 1;
+                (StatusCode::IM_A_TEAPOT, Body::from("public-route-hit"))
             }
         }),
     );
@@ -320,10 +174,117 @@ async fn gateway_executes_claude_chat_sync_via_local_decision_gate_with_local_sy
     ));
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
-    let gateway_state =
-        build_state_with_mock_execution_runtime(execution_runtime_url.clone())
-    .with_data_state_for_tests(
+    let gateway_state = crate::AppState::new()
+        .expect("gateway should build")
+        .with_execution_runtime_sync_override_for_tests(move |plan| {
+            let upstream_url = plan.url.clone();
+            let is_count_tokens = upstream_url.ends_with("/v1/messages/count_tokens");
+            *seen_execution_runtime_clone
+                .lock()
+                .expect("mutex should lock") = Some(SeenExecutionRuntimeSyncRequest {
+                trace_id: plan.request_id.clone(),
+                url: upstream_url,
+                model: plan
+                    .body
+                    .json_body
+                    .as_ref()
+                    .and_then(|value| value.get("model"))
+                    .and_then(|value| value.as_str())
+                    .unwrap_or_default()
+                    .to_string(),
+                stream: plan
+                    .body
+                    .json_body
+                    .as_ref()
+                    .and_then(|value| value.get("stream"))
+                    .and_then(|value| value.as_bool()),
+                auth_header_value: plan
+                    .headers
+                    .get("x-api-key")
+                    .cloned()
+                    .unwrap_or_default(),
+                accept: plan.headers.get("accept").cloned().unwrap_or_default(),
+                anthropic_version: plan
+                    .headers
+                    .get("anthropic-version")
+                    .cloned()
+                    .unwrap_or_default(),
+                anthropic_beta: plan
+                    .headers
+                    .get("anthropic-beta")
+                    .cloned()
+                    .unwrap_or_default(),
+                endpoint_tag: plan
+                    .headers
+                    .get("x-endpoint-tag")
+                    .cloned()
+                    .unwrap_or_default(),
+                metadata_mode: plan
+                    .body
+                    .json_body
+                    .as_ref()
+                    .and_then(|value| value.get("metadata"))
+                    .and_then(|value| value.get("mode"))
+                    .and_then(|value| value.as_str())
+                    .unwrap_or_default()
+                    .to_string(),
+                metadata_source: plan
+                    .body
+                    .json_body
+                    .as_ref()
+                    .and_then(|value| value.get("metadata"))
+                    .and_then(|value| value.get("source"))
+                    .and_then(|value| value.as_str())
+                    .unwrap_or_default()
+                    .to_string(),
+                proxy_node_id: plan
+                    .proxy
+                    .as_ref()
+                    .and_then(|proxy| proxy.node_id.clone())
+                    .unwrap_or_default(),
+                transport_profile_id: plan
+                    .transport_profile
+                    .as_ref()
+                    .map(|profile| profile.profile_id.clone())
+                    .unwrap_or_default(),
+            });
+            if is_count_tokens {
+                Ok(serde_json::from_value(json!({
+                    "request_id": "trace-claude-count-tokens-local-123",
+                    "status_code": 200,
+                    "headers": {"content-type": "application/json"},
+                    "body": {"json_body": {"input_tokens": 17}},
+                    "telemetry": {"elapsed_ms": 11}
+                }))
+                .expect("scripted execution result should deserialize"))
+            } else {
+                Ok(serde_json::from_value(json!({
+                    "request_id": "trace-claude-chat-local-123",
+                    "status_code": 200,
+                    "headers": {
+                        "content-type": "application/json"
+                    },
+                    "body": {
+                        "json_body": {
+                            "id": "msg-local-claude-123",
+                            "type": "message",
+                            "model": "claude-sonnet-4-5-upstream",
+                            "role": "assistant",
+                            "content": [],
+                            "usage": {
+                                "input_tokens": 2,
+                                "output_tokens": 3
+                            }
+                        }
+                    },
+                    "telemetry": {
+                        "elapsed_ms": 29
+                    }
+                }))
+                .expect("scripted execution result should deserialize"))
+            }
+        })
+        .with_data_state_for_tests(
         aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
             auth_repository,
             candidate_selection_repository,
@@ -413,13 +374,7 @@ async fn gateway_executes_claude_chat_sync_via_local_decision_gate_with_local_sy
     assert_eq!(stored_candidates[0].status, RequestCandidateStatus::Success);
 
     tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-    assert!(
-        !*seen_report.lock().expect("mutex should lock"),
-        "report-sync should stay local when request candidate persistence is available"
-    );
 
-    assert_eq!(*decision_hits.lock().expect("mutex should lock"), 0);
-    assert_eq!(*plan_hits.lock().expect("mutex should lock"), 0);
     assert_eq!(*public_hits.lock().expect("mutex should lock"), 0);
 
     for (case, body, expected_message) in [
@@ -542,7 +497,6 @@ async fn gateway_executes_claude_chat_sync_via_local_decision_gate_with_local_sy
     assert_eq!(gzip_count_tokens_json["input_tokens"], 17);
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
     upstream_handle.abort();
 }
 
@@ -568,8 +522,6 @@ async fn gateway_surfaces_candidate_list_empty_reason_for_claude_chat_runtime_mi
             }
         }),
     );
-    let execution_runtime = Router::new();
-
     let auth_repository = Arc::new(InMemoryAuthApiKeySnapshotRepository::seed(vec![(
         Some(hash_api_key("sk-client-claude-chat-empty")),
         sample_auth_snapshot("api-key-claude-empty-1", "user-claude-empty-1"),
@@ -585,10 +537,9 @@ async fn gateway_surfaces_candidate_list_empty_reason_for_claude_chat_runtime_mi
     ));
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
-    let gateway_state =
-        build_state_with_mock_execution_runtime(execution_runtime_url.clone())
-            .with_data_state_for_tests(
+    let gateway_state = crate::AppState::new()
+        .expect("gateway should build")
+        .with_data_state_for_tests(
                 aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
                     auth_repository,
                     candidate_selection_repository,
@@ -642,7 +593,6 @@ async fn gateway_surfaces_candidate_list_empty_reason_for_claude_chat_runtime_mi
     assert_eq!(*public_hits.lock().expect("mutex should lock"), 0);
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
     upstream_handle.abort();
 }
 
@@ -747,81 +697,17 @@ async fn gateway_returns_claude_chat_error_for_local_sync_failure_impl() {
         .expect("key transport should build")
     }
 
-    let seen_report = Arc::new(Mutex::new(false));
-    let seen_report_clone = Arc::clone(&seen_report);
-    let decision_hits = Arc::new(Mutex::new(0usize));
-    let decision_hits_clone = Arc::clone(&decision_hits);
-    let plan_hits = Arc::new(Mutex::new(0usize));
-    let plan_hits_clone = Arc::clone(&plan_hits);
     let public_hits = Arc::new(Mutex::new(0usize));
     let public_hits_clone = Arc::clone(&public_hits);
 
-    let upstream = Router::new()
-        .route(
-            "/api/internal/gateway/decision-sync",
-            any(move |_request: Request| {
-                let decision_hits_inner = Arc::clone(&decision_hits_clone);
-                async move {
-                    *decision_hits_inner.lock().expect("mutex should lock") += 1;
-                    Json(json!({"action": "proxy_public"}))
-                }
-            }),
-        )
-        .route(
-            "/api/internal/gateway/plan-sync",
-            any(move |_request: Request| {
-                let plan_hits_inner = Arc::clone(&plan_hits_clone);
-                async move {
-                    *plan_hits_inner.lock().expect("mutex should lock") += 1;
-                    Json(json!({"action": "proxy_public"}))
-                }
-            }),
-        )
-        .route(
-            "/api/internal/gateway/report-sync",
-            any(move |request: Request| {
-                let seen_report_inner = Arc::clone(&seen_report_clone);
-                async move {
-                    let (_parts, body) = request.into_parts();
-                    let _raw_body = to_bytes(body, usize::MAX).await.expect("body should read");
-                    *seen_report_inner.lock().expect("mutex should lock") = true;
-                    Json(json!({"ok": true}))
-                }
-            }),
-        )
-        .route(
-            "/v1/messages",
-            any(move |_request: Request| {
-                let public_hits_inner = Arc::clone(&public_hits_clone);
-                async move {
-                    *public_hits_inner.lock().expect("mutex should lock") += 1;
-                    (StatusCode::IM_A_TEAPOT, Body::from("public-route-hit"))
-                }
-            }),
-        );
-
-    let execution_runtime = Router::new().route(
-        "/v1/execute/sync",
-        any(move |_request: Request| async move {
-            Json(json!({
-                "request_id": "trace-claude-chat-local-error-123",
-                "status_code": 429,
-                "headers": {
-                    "content-type": "application/json"
-                },
-                "body": {
-                    "json_body": {
-                        "type": "error",
-                        "error": {
-                            "type": "rate_limit_error",
-                            "message": "slow down"
-                        }
-                    }
-                },
-                "telemetry": {
-                    "elapsed_ms": 29
-                }
-            }))
+    let upstream = Router::new().route(
+        "/v1/messages",
+        any(move |_request: Request| {
+            let public_hits_inner = Arc::clone(&public_hits_clone);
+            async move {
+                *public_hits_inner.lock().expect("mutex should lock") += 1;
+                (StatusCode::IM_A_TEAPOT, Body::from("public-route-hit"))
+            }
         }),
     );
 
@@ -841,9 +727,27 @@ async fn gateway_returns_claude_chat_error_for_local_sync_failure_impl() {
     ));
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
-    let gateway_state =
-        build_state_with_mock_execution_runtime(execution_runtime_url.clone())
+    let gateway_state = crate::AppState::new()
+        .expect("gateway should build")
+        .with_sync_execution_result_for_tests(json!({
+            "request_id": "trace-claude-chat-local-error-123",
+            "status_code": 429,
+            "headers": {
+                "content-type": "application/json"
+            },
+            "body": {
+                "json_body": {
+                    "type": "error",
+                    "error": {
+                        "type": "rate_limit_error",
+                        "message": "slow down"
+                    }
+                }
+            },
+            "telemetry": {
+                "elapsed_ms": 29
+            }
+        }))
     .with_data_state_for_tests(
         aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
             auth_repository,
@@ -901,16 +805,9 @@ async fn gateway_returns_claude_chat_error_for_local_sync_failure_impl() {
     assert_eq!(stored_candidates[0].status, RequestCandidateStatus::Failed);
 
     tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-    assert!(
-        !*seen_report.lock().expect("mutex should lock"),
-        "report-sync should stay local when request candidate persistence is available"
-    );
 
-    assert_eq!(*decision_hits.lock().expect("mutex should lock"), 0);
-    assert_eq!(*plan_hits.lock().expect("mutex should lock"), 0);
     assert_eq!(*public_hits.lock().expect("mutex should lock"), 0);
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
     upstream_handle.abort();
 }

@@ -1,7 +1,7 @@
 use super::{
-    any, build_router_with_state, build_state_with_mock_execution_runtime, json,
-    next_non_keepalive_chunk, start_server, strip_sse_keepalive_comments, to_bytes, Arc, Body,
-    Bytes, HeaderValue, Json, Mutex, Request, Response, Router, StatusCode, TRACE_ID_HEADER,
+    any, build_router_with_state, json, next_non_keepalive_chunk, start_server,
+    strip_sse_keepalive_comments, AppState, Arc, Body, Bytes, HeaderValue, Mutex, Request,
+    Response, Router, StatusCode, TRACE_ID_HEADER,
 };
 use crate::tests::support::encode_event_frame;
 use crate::tests::DEV_ENCRYPTION_KEY;
@@ -181,162 +181,17 @@ async fn gateway_executes_kiro_claude_cli_stream_via_local_provider_catalog_cand
 
     let seen_execution_runtime = Arc::new(Mutex::new(None::<SeenExecutionRuntimeStreamRequest>));
     let seen_execution_runtime_clone = Arc::clone(&seen_execution_runtime);
-    let seen_report = Arc::new(Mutex::new(false));
-    let seen_report_clone = Arc::clone(&seen_report);
-    let decision_hits = Arc::new(Mutex::new(0usize));
-    let decision_hits_clone = Arc::clone(&decision_hits);
-    let plan_hits = Arc::new(Mutex::new(0usize));
-    let plan_hits_clone = Arc::clone(&plan_hits);
+
     let public_hits = Arc::new(Mutex::new(0usize));
     let public_hits_clone = Arc::clone(&public_hits);
 
-    let upstream = Router::new()
-        .route(
-            "/api/internal/gateway/resolve",
-            any(|_request: Request| async move {
-                Json(json!({
-                    "action": "proxy_public",
-                    "route_class": "ai_public",
-                    "route_family": "claude",
-                    "route_kind": "messages",
-                    "request_auth_channel": "bearer_like",
-                    "auth_endpoint_signature": "claude:messages",
-                    "execution_runtime_candidate": true,
-                    "auth_context": {
-                        "user_id": "user-kiro-cli-local-stream-123",
-                        "api_key_id": "key-kiro-cli-local-stream-123",
-                        "access_allowed": true
-                    },
-                    "public_path": "/v1/messages"
-                }))
-            }),
-        )
-        .route(
-            "/api/internal/gateway/decision-stream",
-            any(move |_request: Request| {
-                let decision_hits_inner = Arc::clone(&decision_hits_clone);
-                async move {
-                    *decision_hits_inner.lock().expect("mutex should lock") += 1;
-                    Json(json!({"action": "proxy_public"}))
-                }
-            }),
-        )
-        .route(
-            "/api/internal/gateway/plan-stream",
-            any(move |_request: Request| {
-                let plan_hits_inner = Arc::clone(&plan_hits_clone);
-                async move {
-                    *plan_hits_inner.lock().expect("mutex should lock") += 1;
-                    Json(json!({"action": "proxy_public"}))
-                }
-            }),
-        )
-        .route(
-            "/api/internal/gateway/report-stream",
-            any(move |request: Request| {
-                let seen_report_inner = Arc::clone(&seen_report_clone);
-                async move {
-                    let (_parts, body) = request.into_parts();
-                    let _raw_body = to_bytes(body, usize::MAX).await.expect("body should read");
-                    *seen_report_inner.lock().expect("mutex should lock") = true;
-                    Json(json!({"ok": true}))
-                }
-            }),
-        )
-        .route(
-            "/v1/messages",
-            any(move |_request: Request| {
-                let public_hits_inner = Arc::clone(&public_hits_clone);
-                async move {
-                    *public_hits_inner.lock().expect("mutex should lock") += 1;
-                    (StatusCode::IM_A_TEAPOT, Body::from("public-route-hit"))
-                }
-            }),
-        );
-
-    let execution_runtime = Router::new().route(
-        "/v1/execute/stream",
-        any(move |request: Request| {
-            let seen_execution_runtime_inner = Arc::clone(&seen_execution_runtime_clone);
+    let upstream = Router::new().route(
+        "/v1/messages",
+        any(move |_request: Request| {
+            let public_hits_inner = Arc::clone(&public_hits_clone);
             async move {
-                let (parts, body) = request.into_parts();
-                let raw_body = to_bytes(body, usize::MAX).await.expect("body should read");
-                let payload: serde_json::Value =
-                    serde_json::from_slice(&raw_body).expect("execution runtime payload should parse");
-                *seen_execution_runtime_inner.lock().expect("mutex should lock") =
-                    Some(SeenExecutionRuntimeStreamRequest {
-                        trace_id: crate::tests::support::header_string(&parts.headers, TRACE_ID_HEADER),
-                        url: crate::tests::support::payload_string(&payload, &["url"]),
-                        authorization: crate::tests::support::payload_string(&payload, &["headers", "authorization"]),
-                        accept: crate::tests::support::payload_string(&payload, &["headers", "accept"]),
-                        host: crate::tests::support::payload_string(&payload, &["headers", "host"]),
-                        endpoint_tag: crate::tests::support::payload_string(&payload, &["headers", "x-endpoint-tag"]),
-                        mapped_model: payload
-                            .get("body")
-                            .and_then(|value| value.get("json_body"))
-                            .and_then(|value| value.get("conversationState"))
-                            .and_then(|value| value.get("currentMessage"))
-                            .and_then(|value| value.get("userInputMessage"))
-                            .and_then(|value| value.get("modelId"))
-                            .and_then(|value| value.as_str())
-                            .unwrap_or_default()
-                            .to_string(),
-                        current_content: payload
-                            .get("body")
-                            .and_then(|value| value.get("json_body"))
-                            .and_then(|value| value.get("conversationState"))
-                            .and_then(|value| value.get("currentMessage"))
-                            .and_then(|value| value.get("userInputMessage"))
-                            .and_then(|value| value.get("content"))
-                            .and_then(|value| value.as_str())
-                            .unwrap_or_default()
-                            .to_string(),
-                        debug_tag: payload
-                            .get("body")
-                            .and_then(|value| value.get("json_body"))
-                            .and_then(|value| value.get("debugTag"))
-                            .and_then(|value| value.as_str())
-                            .unwrap_or_default()
-                            .to_string(),
-                        proxy_node_id: crate::tests::support::payload_string(&payload, &["proxy", "node_id"]),
-                        transport_profile_id: payload
-                            .get("transport_profile").and_then(|value| value.get("profile_id"))
-                            .and_then(|value| value.as_str())
-                            .unwrap_or_default()
-                            .to_string(),
-                    });
-
-                let kiro_frames = [
-                    encode_event_frame(
-                        "event",
-                        Some("assistantResponseEvent"),
-                        json!({"content": "Hello from Kiro stream"}),
-                    ),
-                    encode_event_frame(
-                        "event",
-                        Some("contextUsageEvent"),
-                        json!({"contextUsagePercentage": 1.0}),
-                    ),
-                ]
-                .concat();
-                let frames = format!(
-                    concat!(
-                        "{{\"type\":\"headers\",\"payload\":{{\"kind\":\"headers\",\"status_code\":200,\"headers\":{{\"content-type\":\"application/vnd.amazon.eventstream\"}}}}}}\n",
-                        "{{\"type\":\"data\",\"payload\":{{\"kind\":\"data\",\"chunk_b64\":\"{}\"}}}}\n",
-                        "{{\"type\":\"telemetry\",\"payload\":{{\"kind\":\"telemetry\",\"telemetry\":{{\"elapsed_ms\":27,\"upstream_bytes\":64}}}}}}\n",
-                        "{{\"type\":\"eof\",\"payload\":{{\"kind\":\"eof\"}}}}\n"
-                    ),
-                    base64::engine::general_purpose::STANDARD.encode(kiro_frames)
-                );
-                let mut response = Response::builder()
-                    .status(StatusCode::OK)
-                    .body(Body::from(frames))
-                    .expect("response should build");
-                response.headers_mut().insert(
-                    http::header::CONTENT_TYPE,
-                    HeaderValue::from_static("application/x-ndjson"),
-                );
-                response
+                *public_hits_inner.lock().expect("mutex should lock") += 1;
+                (StatusCode::IM_A_TEAPOT, Body::from("public-route-hit"))
             }
         }),
     );
@@ -360,8 +215,76 @@ async fn gateway_executes_kiro_claude_cli_stream_via_local_provider_catalog_cand
     ));
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
-    let gateway_state = build_state_with_mock_execution_runtime(execution_runtime_url.clone())
+    let gateway_state = AppState::new()
+        .expect("gateway should build")
+        .with_execution_runtime_stream_override_for_tests(move |request| {
+            let request_plan = request.plan;
+            let request_json_body = request_plan.body.json_body.as_ref();
+            *seen_execution_runtime_clone.lock().expect("mutex should lock") =
+                Some(SeenExecutionRuntimeStreamRequest {
+                    trace_id: request.trace_id.to_string(),
+                    url: request_plan.url.clone(),
+                    authorization: request_plan.headers.get("authorization").cloned().unwrap_or_default(),
+                    accept: request_plan.headers.get("accept").cloned().unwrap_or_default(),
+                    host: request_plan.headers.get("host").cloned().unwrap_or_default(),
+                    endpoint_tag: request_plan.headers.get("x-endpoint-tag").cloned().unwrap_or_default(),
+                    mapped_model: request_json_body
+                        .and_then(|value| value.get("conversationState"))
+                        .and_then(|value| value.get("currentMessage"))
+                        .and_then(|value| value.get("userInputMessage"))
+                        .and_then(|value| value.get("modelId"))
+                        .and_then(|value| value.as_str())
+                        .unwrap_or_default()
+                        .to_string(),
+                    current_content: request_json_body
+                        .and_then(|value| value.get("conversationState"))
+                        .and_then(|value| value.get("currentMessage"))
+                        .and_then(|value| value.get("userInputMessage"))
+                        .and_then(|value| value.get("content"))
+                        .and_then(|value| value.as_str())
+                        .unwrap_or_default()
+                        .to_string(),
+                    debug_tag: request_json_body
+                        .and_then(|value| value.get("debugTag"))
+                        .and_then(|value| value.as_str())
+                        .unwrap_or_default()
+                        .to_string(),
+                    proxy_node_id: request_plan.proxy.as_ref().and_then(|proxy| proxy.node_id.clone()).unwrap_or_default(),
+                    transport_profile_id: request_plan.transport_profile.as_ref().map(|profile| profile.profile_id.clone()).unwrap_or_default(),
+                });
+
+            let kiro_frames = [
+                encode_event_frame(
+                    "event",
+                    Some("assistantResponseEvent"),
+                    json!({"content": "Hello from Kiro stream"}),
+                ),
+                encode_event_frame(
+                    "event",
+                    Some("contextUsageEvent"),
+                    json!({"contextUsagePercentage": 1.0}),
+                ),
+            ]
+            .concat();
+            let frames = format!(
+                concat!(
+                    "{{\"type\":\"headers\",\"payload\":{{\"kind\":\"headers\",\"status_code\":200,\"headers\":{{\"content-type\":\"application/vnd.amazon.eventstream\"}}}}}}\n",
+                    "{{\"type\":\"data\",\"payload\":{{\"kind\":\"data\",\"chunk_b64\":\"{}\"}}}}\n",
+                    "{{\"type\":\"telemetry\",\"payload\":{{\"kind\":\"telemetry\",\"telemetry\":{{\"elapsed_ms\":27,\"upstream_bytes\":64}}}}}}\n",
+                    "{{\"type\":\"eof\",\"payload\":{{\"kind\":\"eof\"}}}}\n"
+                ),
+                base64::engine::general_purpose::STANDARD.encode(kiro_frames)
+            );
+            let mut response = Response::builder()
+                .status(StatusCode::OK)
+                .body(Body::from(frames))
+                .expect("response should build");
+            response.headers_mut().insert(
+                http::header::CONTENT_TYPE,
+                HeaderValue::from_static("application/x-ndjson"),
+            );
+            Some(Ok(Some(response)))
+        })
     .with_data_state_for_tests(
         aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
             auth_repository,
@@ -463,17 +386,10 @@ async fn gateway_executes_kiro_claude_cli_stream_via_local_provider_catalog_cand
     assert_eq!(stored_candidates[0].status, RequestCandidateStatus::Success);
 
     tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-    assert!(
-        !*seen_report.lock().expect("mutex should lock"),
-        "report-stream should stay local when request candidate persistence is available"
-    );
 
-    assert_eq!(*decision_hits.lock().expect("mutex should lock"), 0);
-    assert_eq!(*plan_hits.lock().expect("mutex should lock"), 0);
     assert_eq!(*public_hits.lock().expect("mutex should lock"), 0);
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
     upstream_handle.abort();
 }
 
@@ -609,138 +525,17 @@ async fn gateway_executes_claude_cli_stream_via_local_decision_gate_without_wait
 
     let seen_execution_runtime = Arc::new(Mutex::new(None::<SeenExecutionRuntimeStreamRequest>));
     let seen_execution_runtime_clone = Arc::clone(&seen_execution_runtime);
-    let seen_report = Arc::new(Mutex::new(false));
-    let seen_report_clone = Arc::clone(&seen_report);
-    let decision_hits = Arc::new(Mutex::new(0usize));
-    let decision_hits_clone = Arc::clone(&decision_hits);
-    let plan_hits = Arc::new(Mutex::new(0usize));
-    let plan_hits_clone = Arc::clone(&plan_hits);
+
     let public_hits = Arc::new(Mutex::new(0usize));
     let public_hits_clone = Arc::clone(&public_hits);
 
-    let upstream = Router::new()
-        .route(
-            "/api/internal/gateway/decision-stream",
-            any(move |_request: Request| {
-                let decision_hits_inner = Arc::clone(&decision_hits_clone);
-                async move {
-                    *decision_hits_inner.lock().expect("mutex should lock") += 1;
-                    Json(json!({"action": "proxy_public"}))
-                }
-            }),
-        )
-        .route(
-            "/api/internal/gateway/plan-stream",
-            any(move |_request: Request| {
-                let plan_hits_inner = Arc::clone(&plan_hits_clone);
-                async move {
-                    *plan_hits_inner.lock().expect("mutex should lock") += 1;
-                    Json(json!({"action": "proxy_public"}))
-                }
-            }),
-        )
-        .route(
-            "/api/internal/gateway/report-stream",
-            any(move |request: Request| {
-                let seen_report_inner = Arc::clone(&seen_report_clone);
-                async move {
-                    let (_parts, body) = request.into_parts();
-                    let _raw_body = to_bytes(body, usize::MAX).await.expect("body should read");
-                    *seen_report_inner.lock().expect("mutex should lock") = true;
-                    Json(json!({"ok": true}))
-                }
-            }),
-        )
-        .route(
-            "/v1/messages",
-            any(move |_request: Request| {
-                let public_hits_inner = Arc::clone(&public_hits_clone);
-                async move {
-                    *public_hits_inner.lock().expect("mutex should lock") += 1;
-                    (StatusCode::IM_A_TEAPOT, Body::from("public-route-hit"))
-                }
-            }),
-        );
-
-    let execution_runtime = Router::new().route(
-        "/v1/execute/stream",
-        any(move |request: Request| {
-            let seen_execution_runtime_inner = Arc::clone(&seen_execution_runtime_clone);
+    let upstream = Router::new().route(
+        "/v1/messages",
+        any(move |_request: Request| {
+            let public_hits_inner = Arc::clone(&public_hits_clone);
             async move {
-                let (parts, body) = request.into_parts();
-                let raw_body = to_bytes(body, usize::MAX).await.expect("body should read");
-                let payload: serde_json::Value =
-                    serde_json::from_slice(&raw_body).expect("execution runtime payload should parse");
-                *seen_execution_runtime_inner.lock().expect("mutex should lock") =
-                    Some(SeenExecutionRuntimeStreamRequest {
-                        trace_id: crate::tests::support::header_string(&parts.headers, TRACE_ID_HEADER),
-                        url: crate::tests::support::payload_string(&payload, &["url"]),
-                        model: payload
-                            .get("body")
-                            .and_then(|value| value.get("json_body"))
-                            .and_then(|value| value.get("model"))
-                            .and_then(|value| value.as_str())
-                            .unwrap_or_default()
-                            .to_string(),
-                        stream: payload
-                            .get("body")
-                            .and_then(|value| value.get("json_body"))
-                            .and_then(|value| value.get("stream"))
-                            .and_then(|value| value.as_bool())
-                            .unwrap_or(false),
-                        accept: crate::tests::support::payload_string(&payload, &["headers", "accept"]),
-                        authorization: crate::tests::support::payload_string(&payload, &["headers", "authorization"]),
-                        endpoint_tag: crate::tests::support::payload_string(&payload, &["headers", "x-endpoint-tag"]),
-                        metadata_mode: payload
-                            .get("body")
-                            .and_then(|value| value.get("json_body"))
-                            .and_then(|value| value.get("metadata"))
-                            .and_then(|value| value.get("mode"))
-                            .and_then(|value| value.as_str())
-                            .unwrap_or_default()
-                            .to_string(),
-                        metadata_source: payload
-                            .get("body")
-                            .and_then(|value| value.get("json_body"))
-                            .and_then(|value| value.get("metadata"))
-                            .and_then(|value| value.get("source"))
-                            .and_then(|value| value.as_str())
-                            .unwrap_or_default()
-                            .to_string(),
-                        proxy_node_id: crate::tests::support::payload_string(&payload, &["proxy", "node_id"]),
-                        transport_profile_id: payload
-                            .get("transport_profile").and_then(|value| value.get("profile_id"))
-                            .and_then(|value| value.as_str())
-                            .unwrap_or_default()
-                            .to_string(),
-                    });
-                let body_stream = async_stream::stream! {
-                    yield Ok::<Bytes, std::convert::Infallible>(Bytes::from_static(
-                        b"{\"type\":\"headers\",\"payload\":{\"kind\":\"headers\",\"status_code\":200,\"headers\":{\"content-type\":\"text/event-stream\"}}}\n"
-                    ));
-                    yield Ok::<Bytes, std::convert::Infallible>(Bytes::from_static(
-                        b"{\"type\":\"data\",\"payload\":{\"kind\":\"data\",\"text\":\"event: message_start\\ndata: {\\\"type\\\":\\\"message_start\\\"}\\n\\n\"}}\n"
-                    ));
-                    tokio::time::sleep(std::time::Duration::from_millis(250)).await;
-                    yield Ok::<Bytes, std::convert::Infallible>(Bytes::from_static(
-                        b"{\"type\":\"data\",\"payload\":{\"kind\":\"data\",\"text\":\"event: message_stop\\ndata: {\\\"type\\\":\\\"message_stop\\\"}\\n\\n\"}}\n"
-                    ));
-                    yield Ok::<Bytes, std::convert::Infallible>(Bytes::from_static(
-                        b"{\"type\":\"telemetry\",\"payload\":{\"kind\":\"telemetry\",\"telemetry\":{\"elapsed_ms\":31,\"ttfb_ms\":11,\"upstream_bytes\":37}}}\n"
-                    ));
-                    yield Ok::<Bytes, std::convert::Infallible>(Bytes::from_static(
-                        b"{\"type\":\"eof\",\"payload\":{\"kind\":\"eof\"}}\n"
-                    ));
-                };
-                let mut response = Response::builder()
-                    .status(StatusCode::OK)
-                    .body(Body::from_stream(body_stream))
-                    .expect("response should build");
-                response.headers_mut().insert(
-                    http::header::CONTENT_TYPE,
-                    HeaderValue::from_static("application/x-ndjson"),
-                );
-                response
+                *public_hits_inner.lock().expect("mutex should lock") += 1;
+                (StatusCode::IM_A_TEAPOT, Body::from("public-route-hit"))
             }
         }),
     );
@@ -761,8 +556,70 @@ async fn gateway_executes_claude_cli_stream_via_local_decision_gate_without_wait
     ));
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
-    let gateway_state = build_state_with_mock_execution_runtime(execution_runtime_url.clone())
+    let gateway_state = AppState::new()
+        .expect("gateway should build")
+        .with_execution_runtime_stream_override_for_tests(move |request| {
+            let request_plan = request.plan;
+            let request_json_body = request_plan.body.json_body.as_ref();
+            *seen_execution_runtime_clone.lock().expect("mutex should lock") =
+                Some(SeenExecutionRuntimeStreamRequest {
+                    trace_id: request.trace_id.to_string(),
+                    url: request_plan.url.clone(),
+                    model: request_json_body
+                        .and_then(|value| value.get("model"))
+                        .and_then(|value| value.as_str())
+                        .unwrap_or_default()
+                        .to_string(),
+                    stream: request_json_body
+                        .and_then(|value| value.get("stream"))
+                        .and_then(|value| value.as_bool())
+                        .unwrap_or(false),
+                    accept: request_plan.headers.get("accept").cloned().unwrap_or_default(),
+                    authorization: request_plan.headers.get("authorization").cloned().unwrap_or_default(),
+                    endpoint_tag: request_plan.headers.get("x-endpoint-tag").cloned().unwrap_or_default(),
+                    metadata_mode: request_json_body
+                        .and_then(|value| value.get("metadata"))
+                        .and_then(|value| value.get("mode"))
+                        .and_then(|value| value.as_str())
+                        .unwrap_or_default()
+                        .to_string(),
+                    metadata_source: request_json_body
+                        .and_then(|value| value.get("metadata"))
+                        .and_then(|value| value.get("source"))
+                        .and_then(|value| value.as_str())
+                        .unwrap_or_default()
+                        .to_string(),
+                    proxy_node_id: request_plan.proxy.as_ref().and_then(|proxy| proxy.node_id.clone()).unwrap_or_default(),
+                    transport_profile_id: request_plan.transport_profile.as_ref().map(|profile| profile.profile_id.clone()).unwrap_or_default(),
+                });
+            let body_stream = async_stream::stream! {
+                yield Ok::<Bytes, std::convert::Infallible>(Bytes::from_static(
+                    b"{\"type\":\"headers\",\"payload\":{\"kind\":\"headers\",\"status_code\":200,\"headers\":{\"content-type\":\"text/event-stream\"}}}\n"
+                ));
+                yield Ok::<Bytes, std::convert::Infallible>(Bytes::from_static(
+                    b"{\"type\":\"data\",\"payload\":{\"kind\":\"data\",\"text\":\"event: message_start\\ndata: {\\\"type\\\":\\\"message_start\\\"}\\n\\n\"}}\n"
+                ));
+                tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+                yield Ok::<Bytes, std::convert::Infallible>(Bytes::from_static(
+                    b"{\"type\":\"data\",\"payload\":{\"kind\":\"data\",\"text\":\"event: message_stop\\ndata: {\\\"type\\\":\\\"message_stop\\\"}\\n\\n\"}}\n"
+                ));
+                yield Ok::<Bytes, std::convert::Infallible>(Bytes::from_static(
+                    b"{\"type\":\"telemetry\",\"payload\":{\"kind\":\"telemetry\",\"telemetry\":{\"elapsed_ms\":31,\"ttfb_ms\":11,\"upstream_bytes\":37}}}\n"
+                ));
+                yield Ok::<Bytes, std::convert::Infallible>(Bytes::from_static(
+                    b"{\"type\":\"eof\",\"payload\":{\"kind\":\"eof\"}}\n"
+                ));
+            };
+            let mut response = Response::builder()
+                .status(StatusCode::OK)
+                .body(Body::from_stream(body_stream))
+                .expect("response should build");
+            response.headers_mut().insert(
+                http::header::CONTENT_TYPE,
+                HeaderValue::from_static("application/x-ndjson"),
+            );
+            Some(Ok(Some(response)))
+        })
     .with_data_state_for_tests(
         aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
             auth_repository,
@@ -857,17 +714,10 @@ async fn gateway_executes_claude_cli_stream_via_local_decision_gate_without_wait
     assert_eq!(stored_candidates[0].status, RequestCandidateStatus::Success);
 
     tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-    assert!(
-        !*seen_report.lock().expect("mutex should lock"),
-        "report-stream should stay local when request candidate persistence is available"
-    );
 
-    assert_eq!(*decision_hits.lock().expect("mutex should lock"), 0);
-    assert_eq!(*plan_hits.lock().expect("mutex should lock"), 0);
     assert_eq!(*public_hits.lock().expect("mutex should lock"), 0);
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
     upstream_handle.abort();
 }
 
@@ -1021,140 +871,17 @@ async fn gateway_executes_claude_code_cli_stream_via_local_decision_gate_with_lo
 
     let seen_execution_runtime = Arc::new(Mutex::new(None::<SeenExecutionRuntimeStreamRequest>));
     let seen_execution_runtime_clone = Arc::clone(&seen_execution_runtime);
-    let seen_report = Arc::new(Mutex::new(false));
-    let seen_report_clone = Arc::clone(&seen_report);
-    let decision_hits = Arc::new(Mutex::new(0usize));
-    let decision_hits_clone = Arc::clone(&decision_hits);
-    let plan_hits = Arc::new(Mutex::new(0usize));
-    let plan_hits_clone = Arc::clone(&plan_hits);
+
     let public_hits = Arc::new(Mutex::new(0usize));
     let public_hits_clone = Arc::clone(&public_hits);
 
-    let upstream = Router::new()
-        .route(
-            "/api/internal/gateway/decision-stream",
-            any(move |_request: Request| {
-                let decision_hits_inner = Arc::clone(&decision_hits_clone);
-                async move {
-                    *decision_hits_inner.lock().expect("mutex should lock") += 1;
-                    Json(json!({"action": "proxy_public"}))
-                }
-            }),
-        )
-        .route(
-            "/api/internal/gateway/plan-stream",
-            any(move |_request: Request| {
-                let plan_hits_inner = Arc::clone(&plan_hits_clone);
-                async move {
-                    *plan_hits_inner.lock().expect("mutex should lock") += 1;
-                    Json(json!({"action": "proxy_public"}))
-                }
-            }),
-        )
-        .route(
-            "/api/internal/gateway/report-stream",
-            any(move |request: Request| {
-                let seen_report_inner = Arc::clone(&seen_report_clone);
-                async move {
-                    let (_parts, body) = request.into_parts();
-                    let _raw_body = to_bytes(body, usize::MAX).await.expect("body should read");
-                    *seen_report_inner.lock().expect("mutex should lock") = true;
-                    Json(json!({"ok": true}))
-                }
-            }),
-        )
-        .route(
-            "/v1/messages",
-            any(move |_request: Request| {
-                let public_hits_inner = Arc::clone(&public_hits_clone);
-                async move {
-                    *public_hits_inner.lock().expect("mutex should lock") += 1;
-                    (StatusCode::IM_A_TEAPOT, Body::from("public-route-hit"))
-                }
-            }),
-        );
-
-    let execution_runtime = Router::new().route(
-        "/v1/execute/stream",
-        any(move |request: Request| {
-            let seen_execution_runtime_inner = Arc::clone(&seen_execution_runtime_clone);
+    let upstream = Router::new().route(
+        "/v1/messages",
+        any(move |_request: Request| {
+            let public_hits_inner = Arc::clone(&public_hits_clone);
             async move {
-                let (parts, body) = request.into_parts();
-                let raw_body = to_bytes(body, usize::MAX).await.expect("body should read");
-                let payload: serde_json::Value =
-                    serde_json::from_slice(&raw_body).expect("execution runtime payload should parse");
-                *seen_execution_runtime_inner.lock().expect("mutex should lock") =
-                    Some(SeenExecutionRuntimeStreamRequest {
-                        trace_id: crate::tests::support::header_string(&parts.headers, TRACE_ID_HEADER),
-                        url: crate::tests::support::payload_string(&payload, &["url"]),
-                        model: payload
-                            .get("body")
-                            .and_then(|value| value.get("json_body"))
-                            .and_then(|value| value.get("model"))
-                            .and_then(|value| value.as_str())
-                            .unwrap_or_default()
-                            .to_string(),
-                        stream: payload
-                            .get("body")
-                            .and_then(|value| value.get("json_body"))
-                            .and_then(|value| value.get("stream"))
-                            .and_then(|value| value.as_bool())
-                            .unwrap_or(false),
-                        accept: crate::tests::support::payload_string(&payload, &["headers", "accept"]),
-                        authorization: crate::tests::support::payload_string(&payload, &["headers", "authorization"]),
-                        anthropic_version: crate::tests::support::payload_string(&payload, &["headers", "anthropic-version"]),
-                        anthropic_beta: crate::tests::support::payload_string(&payload, &["headers", "anthropic-beta"]),
-                        x_app: crate::tests::support::payload_string(&payload, &["headers", "x-app"]),
-                        x_stainless_helper_method: crate::tests::support::payload_string(&payload, &["headers", "x-stainless-helper-method"]),
-                        user_agent: crate::tests::support::payload_string(&payload, &["headers", "user-agent"]),
-                        endpoint_tag: crate::tests::support::payload_string(&payload, &["headers", "x-endpoint-tag"]),
-                        metadata_mode: payload
-                            .get("body")
-                            .and_then(|value| value.get("json_body"))
-                            .and_then(|value| value.get("metadata"))
-                            .and_then(|value| value.get("mode"))
-                            .and_then(|value| value.as_str())
-                            .unwrap_or_default()
-                            .to_string(),
-                        metadata_source: payload
-                            .get("body")
-                            .and_then(|value| value.get("json_body"))
-                            .and_then(|value| value.get("metadata"))
-                            .and_then(|value| value.get("source"))
-                            .and_then(|value| value.as_str())
-                            .unwrap_or_default()
-                            .to_string(),
-                        assistant_content: payload
-                            .get("body")
-                            .and_then(|value| value.get("json_body"))
-                            .and_then(|value| value.get("messages"))
-                            .and_then(|value| value.get(0))
-                            .and_then(|value| value.get("content"))
-                            .cloned()
-                            .unwrap_or(serde_json::Value::Null),
-                        proxy_node_id: crate::tests::support::payload_string(&payload, &["proxy", "node_id"]),
-                        transport_profile_id: payload
-                            .get("transport_profile").and_then(|value| value.get("profile_id"))
-                            .and_then(|value| value.as_str())
-                            .unwrap_or_default()
-                            .to_string(),
-                    });
-                let frames = concat!(
-                    "{\"type\":\"headers\",\"payload\":{\"kind\":\"headers\",\"status_code\":200,\"headers\":{\"content-type\":\"text/event-stream\"}}}\n",
-                    "{\"type\":\"data\",\"payload\":{\"kind\":\"data\",\"text\":\"event: message_start\\ndata: {\\\"type\\\":\\\"message_start\\\"}\\n\\n\"}}\n",
-                    "{\"type\":\"data\",\"payload\":{\"kind\":\"data\",\"text\":\"event: message_stop\\ndata: {\\\"type\\\":\\\"message_stop\\\"}\\n\\n\"}}\n",
-                    "{\"type\":\"telemetry\",\"payload\":{\"kind\":\"telemetry\",\"telemetry\":{\"elapsed_ms\":31,\"ttfb_ms\":11,\"upstream_bytes\":37}}}\n",
-                    "{\"type\":\"eof\",\"payload\":{\"kind\":\"eof\"}}\n"
-                );
-                let mut response = Response::builder()
-                    .status(StatusCode::OK)
-                    .body(Body::from(frames))
-                    .expect("response should build");
-                response.headers_mut().insert(
-                    http::header::CONTENT_TYPE,
-                    HeaderValue::from_static("application/x-ndjson"),
-                );
-                response
+                *public_hits_inner.lock().expect("mutex should lock") += 1;
+                (StatusCode::IM_A_TEAPOT, Body::from("public-route-hit"))
             }
         }),
     );
@@ -1178,8 +905,70 @@ async fn gateway_executes_claude_code_cli_stream_via_local_decision_gate_with_lo
     ));
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
-    let gateway_state = build_state_with_mock_execution_runtime(execution_runtime_url.clone())
+    let gateway_state = AppState::new()
+        .expect("gateway should build")
+        .with_execution_runtime_stream_override_for_tests(move |request| {
+            let request_plan = request.plan;
+            let request_json_body = request_plan.body.json_body.as_ref();
+            *seen_execution_runtime_clone.lock().expect("mutex should lock") =
+                Some(SeenExecutionRuntimeStreamRequest {
+                    trace_id: request.trace_id.to_string(),
+                    url: request_plan.url.clone(),
+                    model: request_json_body
+                        .and_then(|value| value.get("model"))
+                        .and_then(|value| value.as_str())
+                        .unwrap_or_default()
+                        .to_string(),
+                    stream: request_json_body
+                        .and_then(|value| value.get("stream"))
+                        .and_then(|value| value.as_bool())
+                        .unwrap_or(false),
+                    accept: request_plan.headers.get("accept").cloned().unwrap_or_default(),
+                    authorization: request_plan.headers.get("authorization").cloned().unwrap_or_default(),
+                    anthropic_version: request_plan.headers.get("anthropic-version").cloned().unwrap_or_default(),
+                    anthropic_beta: request_plan.headers.get("anthropic-beta").cloned().unwrap_or_default(),
+                    x_app: request_plan.headers.get("x-app").cloned().unwrap_or_default(),
+                    x_stainless_helper_method: request_plan.headers.get("x-stainless-helper-method").cloned().unwrap_or_default(),
+                    user_agent: request_plan.headers.get("user-agent").cloned().unwrap_or_default(),
+                    endpoint_tag: request_plan.headers.get("x-endpoint-tag").cloned().unwrap_or_default(),
+                    metadata_mode: request_json_body
+                        .and_then(|value| value.get("metadata"))
+                        .and_then(|value| value.get("mode"))
+                        .and_then(|value| value.as_str())
+                        .unwrap_or_default()
+                        .to_string(),
+                    metadata_source: request_json_body
+                        .and_then(|value| value.get("metadata"))
+                        .and_then(|value| value.get("source"))
+                        .and_then(|value| value.as_str())
+                        .unwrap_or_default()
+                        .to_string(),
+                    assistant_content: request_json_body
+                        .and_then(|value| value.get("messages"))
+                        .and_then(|value| value.get(0))
+                        .and_then(|value| value.get("content"))
+                        .cloned()
+                        .unwrap_or(serde_json::Value::Null),
+                    proxy_node_id: request_plan.proxy.as_ref().and_then(|proxy| proxy.node_id.clone()).unwrap_or_default(),
+                    transport_profile_id: request_plan.transport_profile.as_ref().map(|profile| profile.profile_id.clone()).unwrap_or_default(),
+                });
+            let frames = concat!(
+                "{\"type\":\"headers\",\"payload\":{\"kind\":\"headers\",\"status_code\":200,\"headers\":{\"content-type\":\"text/event-stream\"}}}\n",
+                "{\"type\":\"data\",\"payload\":{\"kind\":\"data\",\"text\":\"event: message_start\\ndata: {\\\"type\\\":\\\"message_start\\\"}\\n\\n\"}}\n",
+                "{\"type\":\"data\",\"payload\":{\"kind\":\"data\",\"text\":\"event: message_stop\\ndata: {\\\"type\\\":\\\"message_stop\\\"}\\n\\n\"}}\n",
+                "{\"type\":\"telemetry\",\"payload\":{\"kind\":\"telemetry\",\"telemetry\":{\"elapsed_ms\":31,\"ttfb_ms\":11,\"upstream_bytes\":37}}}\n",
+                "{\"type\":\"eof\",\"payload\":{\"kind\":\"eof\"}}\n"
+            );
+            let mut response = Response::builder()
+                .status(StatusCode::OK)
+                .body(Body::from(frames))
+                .expect("response should build");
+            response.headers_mut().insert(
+                http::header::CONTENT_TYPE,
+                HeaderValue::from_static("application/x-ndjson"),
+            );
+            Some(Ok(Some(response)))
+        })
     .with_data_state_for_tests(
         aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
             auth_repository,
@@ -1310,17 +1099,10 @@ async fn gateway_executes_claude_code_cli_stream_via_local_decision_gate_with_lo
     assert_eq!(stored_candidates[0].status, RequestCandidateStatus::Success);
 
     tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-    assert!(
-        !*seen_report.lock().expect("mutex should lock"),
-        "report-stream should stay local when request candidate persistence is available"
-    );
 
-    assert_eq!(*decision_hits.lock().expect("mutex should lock"), 0);
-    assert_eq!(*plan_hits.lock().expect("mutex should lock"), 0);
     assert_eq!(*public_hits.lock().expect("mutex should lock"), 0);
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
     upstream_handle.abort();
 }
 
@@ -1455,127 +1237,17 @@ async fn gateway_executes_claude_chat_stream_via_local_decision_gate_with_local_
 
     let seen_execution_runtime = Arc::new(Mutex::new(None::<SeenExecutionRuntimeStreamRequest>));
     let seen_execution_runtime_clone = Arc::clone(&seen_execution_runtime);
-    let seen_report = Arc::new(Mutex::new(false));
-    let seen_report_clone = Arc::clone(&seen_report);
-    let decision_hits = Arc::new(Mutex::new(0usize));
-    let decision_hits_clone = Arc::clone(&decision_hits);
-    let plan_hits = Arc::new(Mutex::new(0usize));
-    let plan_hits_clone = Arc::clone(&plan_hits);
+
     let public_hits = Arc::new(Mutex::new(0usize));
     let public_hits_clone = Arc::clone(&public_hits);
 
-    let upstream = Router::new()
-        .route(
-            "/api/internal/gateway/decision-stream",
-            any(move |_request: Request| {
-                let decision_hits_inner = Arc::clone(&decision_hits_clone);
-                async move {
-                    *decision_hits_inner.lock().expect("mutex should lock") += 1;
-                    Json(json!({"action": "proxy_public"}))
-                }
-            }),
-        )
-        .route(
-            "/api/internal/gateway/plan-stream",
-            any(move |_request: Request| {
-                let plan_hits_inner = Arc::clone(&plan_hits_clone);
-                async move {
-                    *plan_hits_inner.lock().expect("mutex should lock") += 1;
-                    Json(json!({"action": "proxy_public"}))
-                }
-            }),
-        )
-        .route(
-            "/api/internal/gateway/report-stream",
-            any(move |request: Request| {
-                let seen_report_inner = Arc::clone(&seen_report_clone);
-                async move {
-                    let (_parts, body) = request.into_parts();
-                    let _raw_body = to_bytes(body, usize::MAX).await.expect("body should read");
-                    *seen_report_inner.lock().expect("mutex should lock") = true;
-                    Json(json!({"ok": true}))
-                }
-            }),
-        )
-        .route(
-            "/v1/messages",
-            any(move |_request: Request| {
-                let public_hits_inner = Arc::clone(&public_hits_clone);
-                async move {
-                    *public_hits_inner.lock().expect("mutex should lock") += 1;
-                    (StatusCode::IM_A_TEAPOT, Body::from("public-route-hit"))
-                }
-            }),
-        );
-
-    let execution_runtime = Router::new().route(
-        "/v1/execute/stream",
-        any(move |request: Request| {
-            let seen_execution_runtime_inner = Arc::clone(&seen_execution_runtime_clone);
+    let upstream = Router::new().route(
+        "/v1/messages",
+        any(move |_request: Request| {
+            let public_hits_inner = Arc::clone(&public_hits_clone);
             async move {
-                let (parts, body) = request.into_parts();
-                let raw_body = to_bytes(body, usize::MAX).await.expect("body should read");
-                let payload: serde_json::Value =
-                    serde_json::from_slice(&raw_body).expect("execution runtime payload should parse");
-                *seen_execution_runtime_inner.lock().expect("mutex should lock") =
-                    Some(SeenExecutionRuntimeStreamRequest {
-                        trace_id: crate::tests::support::header_string(&parts.headers, TRACE_ID_HEADER),
-                        url: crate::tests::support::payload_string(&payload, &["url"]),
-                        model: payload
-                            .get("body")
-                            .and_then(|value| value.get("json_body"))
-                            .and_then(|value| value.get("model"))
-                            .and_then(|value| value.as_str())
-                            .unwrap_or_default()
-                            .to_string(),
-                        stream: payload
-                            .get("body")
-                            .and_then(|value| value.get("json_body"))
-                            .and_then(|value| value.get("stream"))
-                            .and_then(|value| value.as_bool())
-                            .unwrap_or(false),
-                        accept: crate::tests::support::payload_string(&payload, &["headers", "accept"]),
-                        auth_header_value: crate::tests::support::payload_string(&payload, &["headers", "x-api-key"]),
-                        endpoint_tag: crate::tests::support::payload_string(&payload, &["headers", "x-endpoint-tag"]),
-                        metadata_mode: payload
-                            .get("body")
-                            .and_then(|value| value.get("json_body"))
-                            .and_then(|value| value.get("metadata"))
-                            .and_then(|value| value.get("mode"))
-                            .and_then(|value| value.as_str())
-                            .unwrap_or_default()
-                            .to_string(),
-                        metadata_source: payload
-                            .get("body")
-                            .and_then(|value| value.get("json_body"))
-                            .and_then(|value| value.get("metadata"))
-                            .and_then(|value| value.get("source"))
-                            .and_then(|value| value.as_str())
-                            .unwrap_or_default()
-                            .to_string(),
-                        proxy_node_id: crate::tests::support::payload_string(&payload, &["proxy", "node_id"]),
-                        transport_profile_id: payload
-                            .get("transport_profile").and_then(|value| value.get("profile_id"))
-                            .and_then(|value| value.as_str())
-                            .unwrap_or_default()
-                            .to_string(),
-                    });
-                let frames = concat!(
-                    "{\"type\":\"headers\",\"payload\":{\"kind\":\"headers\",\"status_code\":200,\"headers\":{\"content-type\":\"text/event-stream\"}}}\n",
-                    "{\"type\":\"data\",\"payload\":{\"kind\":\"data\",\"text\":\"event: message_start\\ndata: {\\\"type\\\":\\\"message_start\\\"}\\n\\n\"}}\n",
-                    "{\"type\":\"data\",\"payload\":{\"kind\":\"data\",\"text\":\"event: message_stop\\ndata: {\\\"type\\\":\\\"message_stop\\\"}\\n\\n\"}}\n",
-                    "{\"type\":\"telemetry\",\"payload\":{\"kind\":\"telemetry\",\"telemetry\":{\"elapsed_ms\":31,\"ttfb_ms\":11,\"upstream_bytes\":37}}}\n",
-                    "{\"type\":\"eof\",\"payload\":{\"kind\":\"eof\"}}\n"
-                );
-                let mut response = Response::builder()
-                    .status(StatusCode::OK)
-                    .body(Body::from(frames))
-                    .expect("response should build");
-                response.headers_mut().insert(
-                    http::header::CONTENT_TYPE,
-                    HeaderValue::from_static("application/x-ndjson"),
-                );
-                response
+                *public_hits_inner.lock().expect("mutex should lock") += 1;
+                (StatusCode::IM_A_TEAPOT, Body::from("public-route-hit"))
             }
         }),
     );
@@ -1599,8 +1271,59 @@ async fn gateway_executes_claude_chat_stream_via_local_decision_gate_with_local_
     ));
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
-    let gateway_state = build_state_with_mock_execution_runtime(execution_runtime_url.clone())
+    let gateway_state = AppState::new()
+        .expect("gateway should build")
+        .with_execution_runtime_stream_override_for_tests(move |request| {
+            let request_plan = request.plan;
+            let request_json_body = request_plan.body.json_body.as_ref();
+            *seen_execution_runtime_clone.lock().expect("mutex should lock") =
+                Some(SeenExecutionRuntimeStreamRequest {
+                    trace_id: request.trace_id.to_string(),
+                    url: request_plan.url.clone(),
+                    model: request_json_body
+                        .and_then(|value| value.get("model"))
+                        .and_then(|value| value.as_str())
+                        .unwrap_or_default()
+                        .to_string(),
+                    stream: request_json_body
+                        .and_then(|value| value.get("stream"))
+                        .and_then(|value| value.as_bool())
+                        .unwrap_or(false),
+                    accept: request_plan.headers.get("accept").cloned().unwrap_or_default(),
+                    auth_header_value: request_plan.headers.get("x-api-key").cloned().unwrap_or_default(),
+                    endpoint_tag: request_plan.headers.get("x-endpoint-tag").cloned().unwrap_or_default(),
+                    metadata_mode: request_json_body
+                        .and_then(|value| value.get("metadata"))
+                        .and_then(|value| value.get("mode"))
+                        .and_then(|value| value.as_str())
+                        .unwrap_or_default()
+                        .to_string(),
+                    metadata_source: request_json_body
+                        .and_then(|value| value.get("metadata"))
+                        .and_then(|value| value.get("source"))
+                        .and_then(|value| value.as_str())
+                        .unwrap_or_default()
+                        .to_string(),
+                    proxy_node_id: request_plan.proxy.as_ref().and_then(|proxy| proxy.node_id.clone()).unwrap_or_default(),
+                    transport_profile_id: request_plan.transport_profile.as_ref().map(|profile| profile.profile_id.clone()).unwrap_or_default(),
+                });
+            let frames = concat!(
+                "{\"type\":\"headers\",\"payload\":{\"kind\":\"headers\",\"status_code\":200,\"headers\":{\"content-type\":\"text/event-stream\"}}}\n",
+                "{\"type\":\"data\",\"payload\":{\"kind\":\"data\",\"text\":\"event: message_start\\ndata: {\\\"type\\\":\\\"message_start\\\"}\\n\\n\"}}\n",
+                "{\"type\":\"data\",\"payload\":{\"kind\":\"data\",\"text\":\"event: message_stop\\ndata: {\\\"type\\\":\\\"message_stop\\\"}\\n\\n\"}}\n",
+                "{\"type\":\"telemetry\",\"payload\":{\"kind\":\"telemetry\",\"telemetry\":{\"elapsed_ms\":31,\"ttfb_ms\":11,\"upstream_bytes\":37}}}\n",
+                "{\"type\":\"eof\",\"payload\":{\"kind\":\"eof\"}}\n"
+            );
+            let mut response = Response::builder()
+                .status(StatusCode::OK)
+                .body(Body::from(frames))
+                .expect("response should build");
+            response.headers_mut().insert(
+                http::header::CONTENT_TYPE,
+                HeaderValue::from_static("application/x-ndjson"),
+            );
+            Some(Ok(Some(response)))
+        })
     .with_data_state_for_tests(
         aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
             auth_repository,
@@ -1688,16 +1411,9 @@ async fn gateway_executes_claude_chat_stream_via_local_decision_gate_with_local_
     assert_eq!(stored_candidates[0].status, RequestCandidateStatus::Success);
 
     tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-    assert!(
-        !*seen_report.lock().expect("mutex should lock"),
-        "report-stream should stay local when request candidate persistence is available"
-    );
 
-    assert_eq!(*decision_hits.lock().expect("mutex should lock"), 0);
-    assert_eq!(*plan_hits.lock().expect("mutex should lock"), 0);
     assert_eq!(*public_hits.lock().expect("mutex should lock"), 0);
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
     upstream_handle.abort();
 }

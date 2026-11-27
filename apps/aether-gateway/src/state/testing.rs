@@ -194,6 +194,33 @@ impl AppState {
         })
     }
 
+    pub(crate) fn with_execution_runtime_stream_override_for_tests<F>(
+        mut self,
+        override_fn: F,
+    ) -> Self
+    where
+        F: for<'a> Fn(
+                crate::execution_runtime::stream::StreamRemoteRequest<'a>,
+            ) -> Option<
+                Result<
+                    Option<axum::http::Response<axum::body::Body>>,
+                    crate::GatewayError,
+                >,
+            > + Send
+            + Sync
+            + 'static,
+    {
+        // The legacy remote-runtime mock also toggled the test-only execution
+        // runtime override marker, which keeps non-POST local execution paths
+        // routable and records pending usage eagerly. Scripted stream runtimes
+        // need the same test-mode behavior without an HTTP server.
+        self.execution_runtime_override_base_url = Some("scripted-execution-runtime".to_string());
+        self.stream_remote_runtime = Arc::new(
+            crate::execution_runtime::stream::ClosureStreamExecutionRuntime::new(override_fn),
+        );
+        self
+    }
+
     pub(crate) fn with_oauth_refresh_coordinator_for_tests(
         mut self,
         coordinator: aether_provider_transport::LocalOAuthRefreshCoordinator,

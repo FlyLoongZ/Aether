@@ -1,8 +1,8 @@
 use std::sync::{Arc, Mutex};
 
-use axum::body::{to_bytes, Body};
+use axum::body::Body;
 use axum::routing::any;
-use axum::{extract::Request, Json, Router};
+use axum::{extract::Request, Router};
 use http::StatusCode;
 use serde_json::json;
 
@@ -10,7 +10,7 @@ use crate::constants::{
     EXECUTION_PATH_EXECUTION_RUNTIME_SYNC, EXECUTION_PATH_HEADER, TRACE_ID_HEADER,
 };
 
-use super::{build_router_with_state, build_state_with_mock_execution_runtime, start_server};
+use super::{build_router_with_state, start_server};
 use aether_data_contracts::repository::auth::StoredAuthApiKeySnapshot;
 use aether_data_contracts::repository::candidate_selection::StoredMinimalCandidateSelectionRow;
 use aether_data_contracts::repository::candidates::{
