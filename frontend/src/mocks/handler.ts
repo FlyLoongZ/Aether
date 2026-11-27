@@ -5175,10 +5175,6 @@ mockHandlers['GET /api/admin/monitoring/system-status'] = async () => {
       tokens: 48751234,
       cost_usd: '$182.4631'
     },
-    internal_gateway: {
-      status: 'disabled',
-      path_prefixes: ['/api/', '/v1/', '/v1beta/', '/_gateway/']
-    },
     recent_errors: 9
   })
 }
