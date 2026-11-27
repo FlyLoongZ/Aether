@@ -278,14 +278,14 @@ impl AppState {
         .build()?;
         let frontdoor_runtime_guards = Arc::new(FrontdoorRuntimeGuardConfig::from_env());
         Ok(Self {
-            #[cfg(test)]
+            #[cfg(any(test, feature = "testkit"))]
             execution_runtime_override_base_url: _execution_runtime_override_base_url
                 .map(|value| value.trim_end_matches('/').to_string())
                 .filter(|value| !value.is_empty()),
             sync_execution_runtime: Arc::new(
                 crate::execution_runtime::sync::DirectSyncCandidateRuntime,
             ),
-            #[cfg(test)]
+            #[cfg(any(test, feature = "testkit"))]
             stream_remote_runtime: Arc::new(
                 crate::execution_runtime::stream::NoopStreamRemoteExecutionRuntime,
             ),
@@ -452,7 +452,7 @@ impl AppState {
         })
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testkit"))]
     pub(crate) fn execution_runtime_override_base_url(&self) -> Option<&str> {
         self.execution_runtime_override_base_url.as_deref()
     }

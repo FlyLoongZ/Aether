@@ -6,8 +6,9 @@ pub(crate) use aether_gateway_execution::stream::{
 pub(crate) use execution::execute_execution_runtime_stream_with_retry_scope;
 #[cfg(test)]
 pub(crate) use execution::MockRouterStreamRemoteExecutionRuntime;
+#[cfg(any(test, feature = "testkit"))]
+pub(crate) use execution::NoopStreamRemoteExecutionRuntime;
 #[cfg(test)]
-pub(crate) use execution::{
-    ClosureStreamExecutionRuntime, NoopStreamRemoteExecutionRuntime, StreamRemoteExecutionRuntime,
-    StreamRemoteRequest,
-};
+pub(crate) use execution::StreamRemoteRequest;
+#[cfg(any(test, feature = "testkit"))]
+pub(crate) use execution::{ClosureStreamExecutionRuntime, StreamRemoteExecutionRuntime};

@@ -160,5 +160,4 @@ fn sample_public_catalog_model(
 mod ai;
 mod core;
 mod oauth;
-mod ops;
 mod public_support;

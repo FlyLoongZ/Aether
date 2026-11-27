@@ -20,6 +20,8 @@ mod runtime;
 mod secrets_rotation;
 #[cfg(test)]
 mod testing;
+#[cfg(feature = "testkit")]
+mod testkit;
 mod types;
 
 pub(crate) use self::admin_types::{
