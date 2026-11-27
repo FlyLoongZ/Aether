@@ -333,9 +333,6 @@ pub enum ExecutionRuntimeTransportError {
     BrowserClientBuild(#[source] wreq::Error),
     #[error("browser impersonation response body failed: {}", sanitize_error_detail(.0))]
     BrowserBody(String),
-    #[error("{}", sanitize_error_detail(message))]
-    #[allow(dead_code)]
-    UpstreamHttpStatus { status_code: u16, message: String },
     #[error("failed to execute upstream request: {}", sanitize_error_detail(.0))]
     UpstreamRequest(String),
     #[error("upstream response {phase} body exceeds {limit_bytes} bytes")]
@@ -414,14 +411,6 @@ impl std::fmt::Debug for ExecutionRuntimeTransportError {
             Self::BrowserBody(detail) => formatter
                 .debug_tuple("BrowserBody")
                 .field(&sanitize_error_detail(detail))
-                .finish(),
-            Self::UpstreamHttpStatus {
-                status_code,
-                message,
-            } => formatter
-                .debug_struct("UpstreamHttpStatus")
-                .field("status_code", status_code)
-                .field("message", &sanitize_error_detail(message))
                 .finish(),
             Self::UpstreamRequest(detail) => formatter
                 .debug_tuple("UpstreamRequest")

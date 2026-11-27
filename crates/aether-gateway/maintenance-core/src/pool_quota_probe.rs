@@ -74,9 +74,6 @@ impl PoolQuotaProbeMode {
 }
 
 pub struct PoolQuotaProbeRunSummary {
-    // Counted on every run; retained for summary consumers.
-    #[allow(dead_code)]
-    pub providers_checked: usize,
     pub providers_probed: usize,
     pub providers_skipped: usize,
     pub providers_busy: usize,
@@ -89,7 +86,6 @@ pub struct PoolQuotaProbeRunSummary {
 impl PoolQuotaProbeRunSummary {
     pub const fn empty() -> Self {
         Self {
-            providers_checked: 0,
             providers_probed: 0,
             providers_skipped: 0,
             providers_busy: 0,
@@ -1004,7 +1000,6 @@ async fn refresh_provider_probe_keys<H: ProviderHost + ?Sized>(
 ) -> Result<Option<Value>, ContractError> {
     refresh_provider_pool_quota_locally(admin_state, provider, endpoint, provider_type, keys, None)
         .await
-        .map_err(ContractError::from)
 }
 
 pub fn pool_quota_probe_worker_error_score_reason(_error: &ContractError) -> Value {
@@ -1515,7 +1510,6 @@ pub async fn perform_pool_quota_probe_once_with_config<
     let admin_state = AdminAppState::new(state);
     let now_ts = now_unix_secs();
     let mut summary = PoolQuotaProbeRunSummary {
-        providers_checked: providers.len(),
         ..PoolQuotaProbeRunSummary::empty()
     };
 
@@ -1566,14 +1560,12 @@ pub async fn perform_pool_quota_probe_once_for_provider_with_mode<
     };
     if !provider.is_active {
         return Ok(PoolQuotaProbeRunSummary {
-            providers_checked: 1,
             ..PoolQuotaProbeRunSummary::empty()
         });
     }
     let provider_type = provider.provider_type.trim().to_ascii_lowercase();
     if !provider_supports_quota_probe(&provider_type) {
         return Ok(PoolQuotaProbeRunSummary {
-            providers_checked: 1,
             ..PoolQuotaProbeRunSummary::empty()
         });
     }
@@ -1581,7 +1573,6 @@ pub async fn perform_pool_quota_probe_once_for_provider_with_mode<
         admin_provider_pool_config(&provider).filter(|config| config.probing_enabled)
     else {
         return Ok(PoolQuotaProbeRunSummary {
-            providers_checked: 1,
             ..PoolQuotaProbeRunSummary::empty()
         });
     };
@@ -1611,7 +1602,6 @@ pub async fn perform_pool_quota_probe_once_for_provider_with_mode<
     )
     .await?;
     Ok(PoolQuotaProbeRunSummary {
-        providers_checked: 1,
         providers_probed: provider_summary.providers_probed,
         providers_skipped: provider_summary.providers_skipped,
         providers_busy: provider_summary.providers_busy,

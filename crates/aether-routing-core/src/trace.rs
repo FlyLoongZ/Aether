@@ -1,5 +1,4 @@
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
 use crate::actions::{RoutingSchedulingMode, RoutingSetPriorityMode};
 use crate::ranking::{CandidateKind, RoutingCandidateRankVector};
@@ -82,12 +81,6 @@ pub struct RoutingDecisionTrace {
     pub pool_expansion: Vec<RoutingPoolExpansionTrace>,
     #[serde(default)]
     pub runtime_facts: RoutingRuntimeFacts,
-}
-
-impl RoutingDecisionTrace {
-    pub fn to_extra_data_value(&self) -> Value {
-        serde_json::json!({ "routing_trace": self })
-    }
 }
 
 pub fn build_routing_trace_seed(
