@@ -1,8 +1,7 @@
 use super::{
-    any, build_router_with_state, build_state_with_mock_execution_runtime, json,
-    run_stream_cli_test, start_server, strip_sse_keepalive_comments, to_bytes, Arc, Body, Bytes,
-    HeaderValue, Infallible, Json, Mutex, Request, Response, Router, StatusCode,
-    UsageRuntimeConfig, TRACE_ID_HEADER,
+    any, build_router_with_state, json, run_stream_cli_test, start_server,
+    strip_sse_keepalive_comments, to_bytes, Arc, Body, Bytes, HeaderValue, Infallible, Json, Mutex,
+    Request, Response, Router, StatusCode, UsageRuntimeConfig, TRACE_ID_HEADER,
 };
 use crate::tests::DEV_ENCRYPTION_KEY;
 use crate::tests::{hash_api_key, seal_catalog_api_key, seal_catalog_auth_config};
@@ -56,9 +55,6 @@ async fn gateway_executes_codex_cli_stream_via_local_decision_gate_after_oauth_r
         has_compaction_trigger: bool,
         has_context_management: bool,
     }
-
-    #[derive(Debug, Clone)]
-    struct SeenReportStreamRequest {}
 
     #[derive(Debug, Clone)]
     struct SeenRefreshRequest {
@@ -172,91 +168,34 @@ async fn gateway_executes_codex_cli_stream_via_local_decision_gate_after_oauth_r
 
     let seen_execution_runtime = Arc::new(Mutex::new(None::<SeenExecutionRuntimeStreamRequest>));
     let seen_execution_runtime_clone = Arc::clone(&seen_execution_runtime);
-    let seen_report = Arc::new(Mutex::new(None::<SeenReportStreamRequest>));
-    let seen_report_clone = Arc::clone(&seen_report);
+
     let seen_refresh = Arc::new(Mutex::new(None::<SeenRefreshRequest>));
     let seen_refresh_clone = Arc::clone(&seen_refresh);
-    let decision_hits = Arc::new(Mutex::new(0usize));
-    let decision_hits_clone = Arc::clone(&decision_hits);
-    let plan_hits = Arc::new(Mutex::new(0usize));
-    let plan_hits_clone = Arc::clone(&plan_hits);
+
     let public_hits = Arc::new(Mutex::new(0usize));
     let public_hits_clone = Arc::clone(&public_hits);
 
-    let upstream = Router::new()
-        .route(
-            "/api/internal/gateway/resolve",
-            any(|_request: Request| async move {
-                Json(json!({
-                    "action": "proxy_public",
-                    "route_class": "ai_public",
-                    "route_family": "openai",
-                    "route_kind": "cli",
-                    "auth_endpoint_signature": "openai:responses",
-                    "execution_runtime_candidate": true,
-                    "auth_context": {
-                        "user_id": "user-codex-cli-stream-local-123",
-                        "api_key_id": "key-codex-cli-stream-local-123",
-                        "access_allowed": true
-                    },
-                    "public_path": "/v1/responses"
-                }))
-            }),
-        )
-        .route(
-            "/api/internal/gateway/decision-stream",
-            any(move |_request: Request| {
-                let decision_hits_inner = Arc::clone(&decision_hits_clone);
-                async move {
-                    *decision_hits_inner.lock().expect("mutex should lock") += 1;
-                    Json(json!({"action": "proxy_public"}))
-                }
-            }),
-        )
-        .route(
-            "/api/internal/gateway/plan-stream",
-            any(move |_request: Request| {
-                let plan_hits_inner = Arc::clone(&plan_hits_clone);
-                async move {
-                    *plan_hits_inner.lock().expect("mutex should lock") += 1;
-                    Json(json!({"action": "proxy_public"}))
-                }
-            }),
-        )
-        .route(
-            "/api/internal/gateway/report-stream",
-            any(move |request: Request| {
-                let seen_report_inner = Arc::clone(&seen_report_clone);
-                async move {
-                    let (_parts, body) = request.into_parts();
-                    let _ = to_bytes(body, usize::MAX).await.expect("body should read");
-                    *seen_report_inner.lock().expect("mutex should lock") =
-                        Some(SeenReportStreamRequest {});
-                    Json(json!({"ok": true}))
-                }
-            }),
-        )
-        .route(
-            "/v1/responses",
-            any(move |_request: Request| {
-                let public_hits_inner = Arc::clone(&public_hits_clone);
-                async move {
-                    *public_hits_inner.lock().expect("mutex should lock") += 1;
-                    let stream = futures_util::stream::iter([Ok::<_, Infallible>(
-                        Bytes::from_static(b"unexpected"),
-                    )]);
-                    let mut response = Response::builder()
-                        .status(StatusCode::OK)
-                        .body(Body::from_stream(stream))
-                        .expect("response should build");
-                    response.headers_mut().insert(
-                        http::header::CONTENT_TYPE,
-                        HeaderValue::from_static("text/plain"),
-                    );
-                    response
-                }
-            }),
-        );
+    let upstream = Router::new().route(
+        "/v1/responses",
+        any(move |_request: Request| {
+            let public_hits_inner = Arc::clone(&public_hits_clone);
+            async move {
+                *public_hits_inner.lock().expect("mutex should lock") += 1;
+                let stream = futures_util::stream::iter([Ok::<_, Infallible>(Bytes::from_static(
+                    b"unexpected",
+                ))]);
+                let mut response = Response::builder()
+                    .status(StatusCode::OK)
+                    .body(Body::from_stream(stream))
+                    .expect("response should build");
+                response.headers_mut().insert(
+                    http::header::CONTENT_TYPE,
+                    HeaderValue::from_static("text/plain"),
+                );
+                response
+            }
+        }),
+    );
 
     let refresh = Router::new().route(
         "/oauth/token",
@@ -283,146 +222,6 @@ async fn gateway_executes_codex_cli_stream_via_local_decision_gate_after_oauth_r
         }),
     );
 
-    let execution_runtime = Router::new().route(
-        "/v1/execute/stream",
-        any(move |request: Request| {
-            let seen_execution_runtime_inner = Arc::clone(&seen_execution_runtime_clone);
-            async move {
-                let (parts, body) = request.into_parts();
-                let raw_body = to_bytes(body, usize::MAX).await.expect("body should read");
-                let payload: serde_json::Value =
-                    serde_json::from_slice(&raw_body).expect("execution runtime payload should parse");
-                *seen_execution_runtime_inner.lock().expect("mutex should lock") =
-                    Some(SeenExecutionRuntimeStreamRequest {
-                        trace_id: crate::tests::support::header_string(&parts.headers, TRACE_ID_HEADER),
-                        url: crate::tests::support::payload_string(&payload, &["url"]),
-                        model: payload
-                            .get("body")
-                            .and_then(|value| value.get("json_body"))
-                            .and_then(|value| value.get("model"))
-                            .and_then(|value| value.as_str())
-                            .unwrap_or_default()
-                            .to_string(),
-                        service_tier: payload
-                            .get("body")
-                            .and_then(|value| value.get("json_body"))
-                            .and_then(|value| value.get("service_tier"))
-                            .and_then(|value| value.as_str())
-                            .unwrap_or_default()
-                            .to_string(),
-                        content_encoding: crate::tests::support::payload_string(&payload, &["content_encoding"]),
-                        stream: payload
-                            .get("stream")
-                            .and_then(|value| value.as_bool())
-                            .unwrap_or(false),
-                        accept: crate::tests::support::payload_string(&payload, &["headers", "accept"]),
-                        authorization: crate::tests::support::payload_string(&payload, &["headers", "authorization"]),
-                        chatgpt_account_id: crate::tests::support::payload_string(&payload, &["headers", "chatgpt-account-id"]),
-                        fedramp: crate::tests::support::payload_string(&payload, &["headers", "x-openai-fedramp"]),
-                        x_client_request_id: crate::tests::support::payload_string(&payload, &["headers", "x-client-request-id"]),
-                        session_id: crate::tests::support::payload_string(&payload, &["headers", "session-id"]),
-                        thread_id: crate::tests::support::payload_string(&payload, &["headers", "thread-id"]),
-                        prompt_cache_key: payload
-                            .get("body")
-                            .and_then(|value| value.get("json_body"))
-                            .and_then(|value| value.get("prompt_cache_key"))
-                            .and_then(|value| value.as_str())
-                            .unwrap_or_default()
-                            .to_string(),
-                        responses_lite: payload
-                            .get("headers")
-                            .and_then(|value| {
-                                value.get("x-openai-internal-codex-responses-lite")
-                            })
-                            .and_then(|value| value.as_str())
-                            .unwrap_or_default()
-                            .to_string(),
-                        has_top_level_tools: payload
-                            .get("body")
-                            .and_then(|value| value.get("json_body"))
-                            .is_some_and(|body| body.get("tools").is_some()),
-                        has_top_level_instructions: payload
-                            .get("body")
-                            .and_then(|value| value.get("json_body"))
-                            .is_some_and(|body| body.get("instructions").is_some()),
-                        has_additional_tools: payload
-                            .get("body")
-                            .and_then(|value| value.get("json_body"))
-                            .and_then(|value| value.get("input"))
-                            .and_then(|value| value.as_array())
-                            .and_then(|input| input.first())
-                            .and_then(|item| item.get("type"))
-                            .and_then(|value| value.as_str())
-                            == Some("additional_tools"),
-                        parallel_tool_calls: payload
-                            .get("body")
-                            .and_then(|value| value.get("json_body"))
-                            .and_then(|value| value.get("parallel_tool_calls"))
-                            .and_then(|value| value.as_bool())
-                            .unwrap_or(true),
-                        reasoning_effort: payload
-                            .get("body")
-                            .and_then(|value| value.get("json_body"))
-                            .and_then(|value| value.get("reasoning"))
-                            .and_then(|value| value.get("effort"))
-                            .and_then(|value| value.as_str())
-                            .unwrap_or_default()
-                            .to_string(),
-                        reasoning_context: payload
-                            .get("body")
-                            .and_then(|value| value.get("json_body"))
-                            .and_then(|value| value.get("reasoning"))
-                            .and_then(|value| value.get("context"))
-                            .and_then(|value| value.as_str())
-                            .unwrap_or_default()
-                            .to_string(),
-                        has_compaction_trigger: payload
-                            .get("body")
-                            .and_then(|value| value.get("json_body"))
-                            .and_then(|value| value.get("input"))
-                            .and_then(|value| value.as_array())
-                            .is_some_and(|input| {
-                                input.iter().any(|item| {
-                                    item.get("type").and_then(|value| value.as_str())
-                                        == Some("compaction_trigger")
-                                })
-                            }),
-                        has_context_management: payload
-                            .get("body")
-                            .and_then(|value| value.get("json_body"))
-                            .is_some_and(|body| body.get("context_management").is_some()),
-                    });
-                let frames = async_stream::stream! {
-                    yield Ok::<Bytes, Infallible>(Bytes::from_static(
-                        b"{\"type\":\"headers\",\"payload\":{\"kind\":\"headers\",\"status_code\":200,\"headers\":{\"content-type\":\"application/octet-stream\"}}}\n",
-                    ));
-                    yield Ok::<Bytes, Infallible>(Bytes::from_static(
-                        b"{\"type\":\"data\",\"payload\":{\"kind\":\"data\",\"text\":\"event: response.output_item.done\\ndata: {\\\"type\\\":\\\"response.output_item.done\\\",\\\"item\\\":{\\\"type\\\":\\\"compaction\\\",\\\"encrypted_content\\\":\\\"ENCRYPTED_CONTEXT_COMPACTION_SUMMARY\\\"}}\\n\\n\"}}\n",
-                    ));
-                    tokio::time::sleep(std::time::Duration::from_millis(250)).await;
-                    yield Ok::<Bytes, Infallible>(Bytes::from_static(
-                        b"{\"type\":\"data\",\"payload\":{\"kind\":\"data\",\"text\":\"event: response.completed\\ndata: {\\\"type\\\":\\\"response.completed\\\",\\\"response\\\":{\\\"id\\\":\\\"resp_codex_cli_stream_local_123\\\",\\\"object\\\":\\\"response\\\",\\\"model\\\":\\\"gpt-5.6-sol\\\",\\\"status\\\":\\\"completed\\\",\\\"usage\\\":{\\\"input_tokens\\\":1,\\\"output_tokens\\\":2,\\\"total_tokens\\\":3}}}\\n\\n\"}}\n",
-                    ));
-                    yield Ok::<Bytes, Infallible>(Bytes::from_static(
-                        b"{\"type\":\"telemetry\",\"payload\":{\"kind\":\"telemetry\",\"telemetry\":{\"elapsed_ms\":41}}}\n",
-                    ));
-                    yield Ok::<Bytes, Infallible>(Bytes::from_static(
-                        b"{\"type\":\"eof\",\"payload\":{\"kind\":\"eof\"}}\n",
-                    ));
-                };
-                let mut response = Response::builder()
-                    .status(StatusCode::OK)
-                    .body(Body::from_stream(frames))
-                    .expect("response should build");
-                response.headers_mut().insert(
-                    http::header::CONTENT_TYPE,
-                    HeaderValue::from_static("application/x-ndjson"),
-                );
-                response
-            }
-        }),
-    );
-
     let client_api_key = "sk-client-codex-cli-stream-local";
     let auth_repository = Arc::new(InMemoryAuthApiKeySnapshotRepository::seed(vec![(
         Some(hash_api_key(client_api_key)),
@@ -445,7 +244,6 @@ async fn gateway_executes_codex_cli_stream_via_local_decision_gate_after_oauth_r
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let (refresh_url, refresh_handle) = start_server(refresh).await;
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let oauth_refresh =
         aether_provider_transport::LocalOAuthRefreshCoordinator::with_adapters_for_tests(vec![
             Arc::new(
@@ -453,7 +251,146 @@ async fn gateway_executes_codex_cli_stream_via_local_decision_gate_after_oauth_r
                     .with_token_url_for_tests("codex", format!("{refresh_url}/oauth/token")),
             ),
         ]);
-    let gateway_state = build_state_with_mock_execution_runtime(execution_runtime_url.clone())
+    let gateway_state = crate::AppState::new()
+    .expect("gateway should build")
+    .with_execution_runtime_stream_override_for_tests(move |request| {
+        let json_body = request.plan.body.json_body.as_ref();
+        *seen_execution_runtime_clone.lock().expect("mutex should lock") =
+            Some(SeenExecutionRuntimeStreamRequest {
+                trace_id: request.trace_id.to_string(),
+                url: request.plan.url.clone(),
+                model: json_body
+                    .and_then(|value| value.get("model"))
+                    .and_then(|value| value.as_str())
+                    .unwrap_or_default()
+                    .to_string(),
+                service_tier: json_body
+                    .and_then(|value| value.get("service_tier"))
+                    .and_then(|value| value.as_str())
+                    .unwrap_or_default()
+                    .to_string(),
+                content_encoding: request.plan.content_encoding.clone().unwrap_or_default(),
+                stream: request.plan.stream,
+                accept: request
+                    .plan
+                    .headers
+                    .get("accept")
+                    .cloned()
+                    .unwrap_or_default(),
+                authorization: request
+                    .plan
+                    .headers
+                    .get("authorization")
+                    .cloned()
+                    .unwrap_or_default(),
+                chatgpt_account_id: request
+                    .plan
+                    .headers
+                    .get("chatgpt-account-id")
+                    .cloned()
+                    .unwrap_or_default(),
+                fedramp: request
+                    .plan
+                    .headers
+                    .get("x-openai-fedramp")
+                    .cloned()
+                    .unwrap_or_default(),
+                x_client_request_id: request
+                    .plan
+                    .headers
+                    .get("x-client-request-id")
+                    .cloned()
+                    .unwrap_or_default(),
+                session_id: request
+                    .plan
+                    .headers
+                    .get("session-id")
+                    .cloned()
+                    .unwrap_or_default(),
+                thread_id: request
+                    .plan
+                    .headers
+                    .get("thread-id")
+                    .cloned()
+                    .unwrap_or_default(),
+                prompt_cache_key: json_body
+                    .and_then(|value| value.get("prompt_cache_key"))
+                    .and_then(|value| value.as_str())
+                    .unwrap_or_default()
+                    .to_string(),
+                responses_lite: request
+                    .plan
+                    .headers
+                    .get("x-openai-internal-codex-responses-lite")
+                    .cloned()
+                    .unwrap_or_default(),
+                has_top_level_tools: json_body
+                    .is_some_and(|body| body.get("tools").is_some()),
+                has_top_level_instructions: json_body
+                    .is_some_and(|body| body.get("instructions").is_some()),
+                has_additional_tools: json_body
+                    .and_then(|value| value.get("input"))
+                    .and_then(|value| value.as_array())
+                    .and_then(|input| input.first())
+                    .and_then(|item| item.get("type"))
+                    .and_then(|value| value.as_str())
+                    == Some("additional_tools"),
+                parallel_tool_calls: json_body
+                    .and_then(|value| value.get("parallel_tool_calls"))
+                    .and_then(|value| value.as_bool())
+                    .unwrap_or(true),
+                reasoning_effort: json_body
+                    .and_then(|value| value.get("reasoning"))
+                    .and_then(|value| value.get("effort"))
+                    .and_then(|value| value.as_str())
+                    .unwrap_or_default()
+                    .to_string(),
+                reasoning_context: json_body
+                    .and_then(|value| value.get("reasoning"))
+                    .and_then(|value| value.get("context"))
+                    .and_then(|value| value.as_str())
+                    .unwrap_or_default()
+                    .to_string(),
+                has_compaction_trigger: json_body
+                    .and_then(|value| value.get("input"))
+                    .and_then(|value| value.as_array())
+                    .is_some_and(|input| {
+                        input.iter().any(|item| {
+                            item.get("type").and_then(|value| value.as_str())
+                                == Some("compaction_trigger")
+                        })
+                    }),
+                has_context_management: json_body
+                    .is_some_and(|body| body.get("context_management").is_some()),
+            });
+        let frames = async_stream::stream! {
+            yield Ok::<Bytes, Infallible>(Bytes::from_static(
+                b"{\"type\":\"headers\",\"payload\":{\"kind\":\"headers\",\"status_code\":200,\"headers\":{\"content-type\":\"application/octet-stream\"}}}\n",
+            ));
+            yield Ok::<Bytes, Infallible>(Bytes::from_static(
+                b"{\"type\":\"data\",\"payload\":{\"kind\":\"data\",\"text\":\"event: response.output_item.done\\ndata: {\\\"type\\\":\\\"response.output_item.done\\\",\\\"item\\\":{\\\"type\\\":\\\"compaction\\\",\\\"encrypted_content\\\":\\\"ENCRYPTED_CONTEXT_COMPACTION_SUMMARY\\\"}}\\n\\n\"}}\n",
+            ));
+            tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+            yield Ok::<Bytes, Infallible>(Bytes::from_static(
+                b"{\"type\":\"data\",\"payload\":{\"kind\":\"data\",\"text\":\"event: response.completed\\ndata: {\\\"type\\\":\\\"response.completed\\\",\\\"response\\\":{\\\"id\\\":\\\"resp_codex_cli_stream_local_123\\\",\\\"object\\\":\\\"response\\\",\\\"model\\\":\\\"gpt-5.6-sol\\\",\\\"status\\\":\\\"completed\\\",\\\"usage\\\":{\\\"input_tokens\\\":1,\\\"output_tokens\\\":2,\\\"total_tokens\\\":3}}}\\n\\n\"}}\n",
+            ));
+            yield Ok::<Bytes, Infallible>(Bytes::from_static(
+                b"{\"type\":\"telemetry\",\"payload\":{\"kind\":\"telemetry\",\"telemetry\":{\"elapsed_ms\":41}}}\n",
+            ));
+            yield Ok::<Bytes, Infallible>(Bytes::from_static(
+                b"{\"type\":\"eof\",\"payload\":{\"kind\":\"eof\"}}\n",
+            ));
+        };
+        let mut response = Response::builder()
+            .status(StatusCode::OK)
+            .body(Body::from_stream(frames))
+            .expect("response should build");
+        response.headers_mut().insert(
+            http::header::CONTENT_TYPE,
+            HeaderValue::from_static("application/x-ndjson"),
+        );
+        Some(Ok(Some(response)))
+    })
     .with_data_state_for_tests(
         aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_request_candidates_and_usage_for_tests(
             auth_repository,
@@ -691,17 +628,10 @@ async fn gateway_executes_codex_cli_stream_via_local_decision_gate_after_oauth_r
         .is_some_and(|body| body.is_present()));
 
     tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-    assert!(
-        seen_report.lock().expect("mutex should lock").is_none(),
-        "report-stream should stay local when request candidate persistence is available"
-    );
 
-    assert_eq!(*decision_hits.lock().expect("mutex should lock"), 0);
-    assert_eq!(*plan_hits.lock().expect("mutex should lock"), 0);
     assert_eq!(*public_hits.lock().expect("mutex should lock"), 0);
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
     refresh_handle.abort();
     upstream_handle.abort();
 }

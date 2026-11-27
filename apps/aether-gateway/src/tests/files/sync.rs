@@ -1,14 +1,13 @@
 use base64::{engine::general_purpose::STANDARD as BASE64_STANDARD, Engine as _};
 
 use super::{
-    any, build_router_with_state, build_state_with_mock_execution_runtime, hash_api_key, json,
-    sample_auth_snapshot, sample_files_candidate_row, sample_files_provider_catalog_endpoint,
+    any, build_router_with_state, hash_api_key, json, sample_auth_snapshot,
+    sample_files_candidate_row, sample_files_provider_catalog_endpoint,
     sample_files_provider_catalog_key, sample_files_provider_catalog_provider,
-    sample_files_proxy_node_repository, start_server, to_bytes, Arc, Body,
+    sample_files_proxy_node_repository, start_server, AppState, Arc, Body,
     InMemoryAuthApiKeySnapshotRepository, InMemoryMinimalCandidateSelectionReadRepository,
-    InMemoryProviderCatalogReadRepository, InMemoryRequestCandidateRepository, Json, Mutex,
-    Request, RequestCandidateReadRepository, RequestCandidateStatus, Router, StatusCode,
-    TRACE_ID_HEADER,
+    InMemoryProviderCatalogReadRepository, InMemoryRequestCandidateRepository, Mutex, Request,
+    RequestCandidateReadRepository, RequestCandidateStatus, Router, StatusCode, TRACE_ID_HEADER,
 };
 use crate::tests::DEV_ENCRYPTION_KEY;
 
@@ -34,160 +33,19 @@ async fn gateway_executes_gemini_files_upload_via_local_decision_gate_with_local
         transport_profile_id: String,
     }
 
-    let decision_hits = Arc::new(Mutex::new(0usize));
-    let decision_hits_clone = Arc::clone(&decision_hits);
-    let plan_hits = Arc::new(Mutex::new(0usize));
-    let plan_hits_clone = Arc::clone(&plan_hits);
     let seen_execution_runtime = Arc::new(Mutex::new(None::<SeenExecutionRuntimeSyncRequest>));
     let seen_execution_runtime_clone = Arc::clone(&seen_execution_runtime);
-    let report_hits = Arc::new(Mutex::new(0usize));
-    let report_hits_clone = Arc::clone(&report_hits);
+
     let public_hits = Arc::new(Mutex::new(0usize));
     let public_hits_clone = Arc::clone(&public_hits);
 
-    let upstream = Router::new()
-        .route(
-            "/api/internal/gateway/resolve",
-            any(|_request: Request| async move {
-                Json(json!({
-                    "action": "proxy_public",
-                    "route_class": "ai_public",
-                    "route_family": "gemini",
-                    "route_kind": "files",
-                    "auth_endpoint_signature": "gemini:generate_content",
-                    "execution_runtime_candidate": true,
-                    "auth_context": {
-                        "user_id": "user-files-upload-local-123",
-                        "api_key_id": "key-files-upload-local-123",
-                        "access_allowed": true
-                    },
-                    "public_path": "/upload/v1beta/files"
-                }))
-            }),
-        )
-        .route(
-            "/api/internal/gateway/decision-sync",
-            any(move |_request: Request| {
-                let decision_hits_inner = Arc::clone(&decision_hits_clone);
-                async move {
-                    *decision_hits_inner.lock().expect("mutex should lock") += 1;
-                    Json(json!({
-                        "action": "execution_runtime_sync_decision",
-                        "decision_kind": "unexpected_remote_decision"
-                    }))
-                }
-            }),
-        )
-        .route(
-            "/api/internal/gateway/plan-sync",
-            any(move |_request: Request| {
-                let plan_hits_inner = Arc::clone(&plan_hits_clone);
-                async move {
-                    *plan_hits_inner.lock().expect("mutex should lock") += 1;
-                    Json(json!({
-                        "action": "execution_runtime_sync",
-                        "plan_kind": "unexpected_plan_fallback"
-                    }))
-                }
-            }),
-        )
-        .route(
-            "/api/internal/gateway/report-sync",
-            any(move |_request: Request| {
-                let report_hits_inner = Arc::clone(&report_hits_clone);
-                async move {
-                    *report_hits_inner.lock().expect("mutex should lock") += 1;
-                    Json(json!({"ok": true}))
-                }
-            }),
-        )
-        .route(
-            "/upload/v1beta/files",
-            any(move |_request: Request| {
-                let public_hits_inner = Arc::clone(&public_hits_clone);
-                async move {
-                    *public_hits_inner.lock().expect("mutex should lock") += 1;
-                    (StatusCode::IM_A_TEAPOT, Body::from("public-route-hit"))
-                }
-            }),
-        );
-
-    let execution_runtime = Router::new().route(
-        "/v1/execute/sync",
-        any(move |request: Request| {
-            let seen_execution_runtime_inner = Arc::clone(&seen_execution_runtime_clone);
+    let upstream = Router::new().route(
+        "/upload/v1beta/files",
+        any(move |_request: Request| {
+            let public_hits_inner = Arc::clone(&public_hits_clone);
             async move {
-                let (_parts, body) = request.into_parts();
-                let raw_body = to_bytes(body, usize::MAX).await.expect("body should read");
-                let payload: serde_json::Value = serde_json::from_slice(&raw_body)
-                    .expect("execution runtime payload should parse");
-                *seen_execution_runtime_inner
-                    .lock()
-                    .expect("mutex should lock") = Some(SeenExecutionRuntimeSyncRequest {
-                    method: payload
-                        .get("method")
-                        .and_then(|value| value.as_str())
-                        .unwrap_or_default()
-                        .to_string(),
-                    url: payload
-                        .get("url")
-                        .and_then(|value| value.as_str())
-                        .unwrap_or_default()
-                        .to_string(),
-                    auth_header_value: payload
-                        .get("headers")
-                        .and_then(|value| value.get("x-goog-api-key"))
-                        .and_then(|value| value.as_str())
-                        .unwrap_or_default()
-                        .to_string(),
-                    content_type: payload
-                        .get("headers")
-                        .and_then(|value| value.get("content-type"))
-                        .and_then(|value| value.as_str())
-                        .unwrap_or_default()
-                        .to_string(),
-                    body_bytes_b64: payload
-                        .get("body")
-                        .and_then(|value| value.get("body_bytes_b64"))
-                        .and_then(|value| value.as_str())
-                        .unwrap_or_default()
-                        .to_string(),
-                    endpoint_tag: payload
-                        .get("headers")
-                        .and_then(|value| value.get("x-endpoint-tag"))
-                        .and_then(|value| value.as_str())
-                        .unwrap_or_default()
-                        .to_string(),
-                    proxy_node_id: payload
-                        .get("proxy")
-                        .and_then(|value| value.get("node_id"))
-                        .and_then(|value| value.as_str())
-                        .unwrap_or_default()
-                        .to_string(),
-                    transport_profile_id: payload
-                        .get("transport_profile")
-                        .and_then(|value| value.get("profile_id"))
-                        .and_then(|value| value.as_str())
-                        .unwrap_or_default()
-                        .to_string(),
-                });
-                Json(json!({
-                    "request_id": "trace-gemini-files-upload-local-123",
-                    "status_code": 200,
-                    "headers": {
-                        "content-type": "application/json"
-                    },
-                    "body": {
-                        "json_body": {
-                            "file": {
-                                "name": "files/uploaded-local-123"
-                            }
-                        }
-                    },
-                    "telemetry": {
-                        "elapsed_ms": 19
-                    }
-                }))
+                *public_hits_inner.lock().expect("mutex should lock") += 1;
+                (StatusCode::IM_A_TEAPOT, Body::from("public-route-hit"))
             }
         }),
     );
@@ -220,9 +78,60 @@ async fn gateway_executes_gemini_files_upload_via_local_decision_gate_with_local
     ));
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
-    let gateway_state =
-        build_state_with_mock_execution_runtime(execution_runtime_url.clone())
+    let gateway_state = AppState::new()
+        .expect("gateway should build")
+        .with_execution_runtime_sync_override_for_tests(move |plan| {
+            *seen_execution_runtime_clone
+                .lock()
+                .expect("mutex should lock") = Some(SeenExecutionRuntimeSyncRequest {
+                method: plan.method.clone(),
+                url: plan.url.clone(),
+                auth_header_value: plan
+                    .headers
+                    .get("x-goog-api-key")
+                    .cloned()
+                    .unwrap_or_default(),
+                content_type: plan
+                    .headers
+                    .get("content-type")
+                    .cloned()
+                    .unwrap_or_default(),
+                body_bytes_b64: plan.body.body_bytes_b64.clone().unwrap_or_default(),
+                endpoint_tag: plan
+                    .headers
+                    .get("x-endpoint-tag")
+                    .cloned()
+                    .unwrap_or_default(),
+                proxy_node_id: plan
+                    .proxy
+                    .as_ref()
+                    .and_then(|proxy| proxy.node_id.clone())
+                    .unwrap_or_default(),
+                transport_profile_id: plan
+                    .transport_profile
+                    .as_ref()
+                    .map(|profile| profile.profile_id.clone())
+                    .unwrap_or_default(),
+            });
+            serde_json::from_value(json!({
+                "request_id": "trace-gemini-files-upload-local-123",
+                "status_code": 200,
+                "headers": {
+                    "content-type": "application/json"
+                },
+                "body": {
+                    "json_body": {
+                        "file": {
+                            "name": "files/uploaded-local-123"
+                        }
+                    }
+                },
+                "telemetry": {
+                    "elapsed_ms": 19
+                }
+            }))
+            .map_err(|error| crate::GatewayError::Internal(error.to_string()))
+        })
         .with_data_state_for_tests(
             aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
                 auth_repository,
@@ -303,13 +212,9 @@ async fn gateway_executes_gemini_files_upload_via_local_decision_gate_with_local
     assert_eq!(stored_candidates.len(), 1);
     assert_eq!(stored_candidates[0].status, RequestCandidateStatus::Success);
 
-    assert_eq!(*report_hits.lock().expect("mutex should lock"), 0);
-    assert_eq!(*decision_hits.lock().expect("mutex should lock"), 0);
-    assert_eq!(*plan_hits.lock().expect("mutex should lock"), 0);
     assert_eq!(*public_hits.lock().expect("mutex should lock"), 0);
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
     upstream_handle.abort();
 }
 
@@ -323,87 +228,19 @@ fn gateway_executes_gemini_files_list_via_local_decision_gate_with_local_plannin
 
 async fn gateway_executes_gemini_files_list_via_local_decision_gate_with_local_planning_only_impl()
 {
-    let decision_hits = Arc::new(Mutex::new(0usize));
-    let decision_hits_clone = Arc::clone(&decision_hits);
-    let plan_hits = Arc::new(Mutex::new(0usize));
-    let plan_hits_clone = Arc::clone(&plan_hits);
     let execution_runtime_hits = Arc::new(Mutex::new(0usize));
     let execution_runtime_hits_clone = Arc::clone(&execution_runtime_hits);
-    let report_hits = Arc::new(Mutex::new(0usize));
-    let report_hits_clone = Arc::clone(&report_hits);
+
     let public_hits = Arc::new(Mutex::new(0usize));
     let public_hits_clone = Arc::clone(&public_hits);
 
-    let upstream = Router::new()
-        .route(
-            "/api/internal/gateway/resolve",
-            any(|_request: Request| async move {
-                Json(json!({
-                    "action": "proxy_public",
-                    "route_class": "ai_public",
-                    "route_family": "gemini",
-                    "route_kind": "files",
-                    "auth_endpoint_signature": "gemini:generate_content",
-                    "execution_runtime_candidate": true,
-                    "auth_context": {
-                        "user_id": "user-files-list-local-123",
-                        "api_key_id": "key-files-list-local-123",
-                        "access_allowed": true
-                    },
-                    "public_path": "/v1beta/files"
-                }))
-            }),
-        )
-        .route(
-            "/api/internal/gateway/decision-sync",
-            any(move |_request: Request| {
-                let decision_hits_inner = Arc::clone(&decision_hits_clone);
-                async move {
-                    *decision_hits_inner.lock().expect("mutex should lock") += 1;
-                    Json(json!({"action": "proxy_public"}))
-                }
-            }),
-        )
-        .route(
-            "/api/internal/gateway/plan-sync",
-            any(move |_request: Request| {
-                let plan_hits_inner = Arc::clone(&plan_hits_clone);
-                async move {
-                    *plan_hits_inner.lock().expect("mutex should lock") += 1;
-                    Json(json!({"action": "proxy_public"}))
-                }
-            }),
-        )
-        .route(
-            "/api/internal/gateway/report-sync",
-            any(move |_request: Request| {
-                let report_hits_inner = Arc::clone(&report_hits_clone);
-                async move {
-                    *report_hits_inner.lock().expect("mutex should lock") += 1;
-                    StatusCode::NO_CONTENT
-                }
-            }),
-        )
-        .route(
-            "/v1beta/files",
-            any(move |_request: Request| {
-                let public_hits_inner = Arc::clone(&public_hits_clone);
-                async move {
-                    *public_hits_inner.lock().expect("mutex should lock") += 1;
-                    (StatusCode::IM_A_TEAPOT, Body::from("public-route-hit"))
-                }
-            }),
-        );
-
-    let execution_runtime = Router::new().route(
-        "/v1/execute/sync",
+    let upstream = Router::new().route(
+        "/v1beta/files",
         any(move |_request: Request| {
-            let execution_runtime_hits_inner = Arc::clone(&execution_runtime_hits_clone);
+            let public_hits_inner = Arc::clone(&public_hits_clone);
             async move {
-                *execution_runtime_hits_inner
-                    .lock()
-                    .expect("mutex should lock") += 1;
-                StatusCode::IM_A_TEAPOT
+                *public_hits_inner.lock().expect("mutex should lock") += 1;
+                (StatusCode::IM_A_TEAPOT, Body::from("public-route-hit"))
             }
         }),
     );
@@ -429,9 +266,16 @@ async fn gateway_executes_gemini_files_list_via_local_decision_gate_with_local_p
     ));
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
-    let gateway_state =
-        build_state_with_mock_execution_runtime(execution_runtime_url.clone())
+    let gateway_state = AppState::new()
+        .expect("gateway should build")
+        .with_execution_runtime_sync_override_for_tests(move |_plan| {
+            *execution_runtime_hits_clone
+                .lock()
+                .expect("mutex should lock") += 1;
+            Err(crate::GatewayError::Internal(
+                "local files listing must not execute upstream".to_string(),
+            ))
+        })
         .with_data_state_for_tests(
             aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_request_candidate_and_gemini_file_mapping_repositories_for_tests(
                 auth_repository,
@@ -470,13 +314,9 @@ async fn gateway_executes_gemini_files_list_via_local_decision_gate_with_local_p
         .expect("request candidate trace should read");
     assert!(stored_candidates.is_empty());
 
-    assert_eq!(*report_hits.lock().expect("mutex should lock"), 0);
-    assert_eq!(*decision_hits.lock().expect("mutex should lock"), 0);
-    assert_eq!(*plan_hits.lock().expect("mutex should lock"), 0);
     assert_eq!(*public_hits.lock().expect("mutex should lock"), 0);
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
     upstream_handle.abort();
 }
 
@@ -497,120 +337,19 @@ async fn gateway_executes_gemini_files_delete_via_local_decision_gate_with_local
         auth_header_value: String,
     }
 
-    let decision_hits = Arc::new(Mutex::new(0usize));
-    let decision_hits_clone = Arc::clone(&decision_hits);
-    let plan_hits = Arc::new(Mutex::new(0usize));
-    let plan_hits_clone = Arc::clone(&plan_hits);
     let seen_execution_runtime = Arc::new(Mutex::new(None::<SeenExecutionRuntimeSyncRequest>));
     let seen_execution_runtime_clone = Arc::clone(&seen_execution_runtime);
-    let report_hits = Arc::new(Mutex::new(0usize));
-    let report_hits_clone = Arc::clone(&report_hits);
+
     let public_hits = Arc::new(Mutex::new(0usize));
     let public_hits_clone = Arc::clone(&public_hits);
 
-    let upstream = Router::new()
-        .route(
-            "/api/internal/gateway/resolve",
-            any(|_request: Request| async move {
-                Json(json!({
-                    "action": "proxy_public",
-                    "route_class": "ai_public",
-                    "route_family": "gemini",
-                    "route_kind": "files",
-                    "auth_endpoint_signature": "gemini:generate_content",
-                    "execution_runtime_candidate": true,
-                    "auth_context": {
-                        "user_id": "user-files-delete-local-123",
-                        "api_key_id": "key-files-delete-local-123",
-                        "access_allowed": true
-                    },
-                    "public_path": "/v1beta/files/files/abc-123"
-                }))
-            }),
-        )
-        .route(
-            "/api/internal/gateway/decision-sync",
-            any(move |_request: Request| {
-                let decision_hits_inner = Arc::clone(&decision_hits_clone);
-                async move {
-                    *decision_hits_inner.lock().expect("mutex should lock") += 1;
-                    Json(json!({"action": "proxy_public"}))
-                }
-            }),
-        )
-        .route(
-            "/api/internal/gateway/plan-sync",
-            any(move |_request: Request| {
-                let plan_hits_inner = Arc::clone(&plan_hits_clone);
-                async move {
-                    *plan_hits_inner.lock().expect("mutex should lock") += 1;
-                    Json(json!({"action": "proxy_public"}))
-                }
-            }),
-        )
-        .route(
-            "/api/internal/gateway/report-sync",
-            any(move |_request: Request| {
-                let report_hits_inner = Arc::clone(&report_hits_clone);
-                async move {
-                    *report_hits_inner.lock().expect("mutex should lock") += 1;
-                    StatusCode::NO_CONTENT
-                }
-            }),
-        )
-        .route(
-            "/v1beta/files/files/abc-123",
-            any(move |_request: Request| {
-                let public_hits_inner = Arc::clone(&public_hits_clone);
-                async move {
-                    *public_hits_inner.lock().expect("mutex should lock") += 1;
-                    (StatusCode::IM_A_TEAPOT, Body::from("public-route-hit"))
-                }
-            }),
-        );
-
-    let execution_runtime = Router::new().route(
-        "/v1/execute/sync",
-        any(move |request: Request| {
-            let seen_execution_runtime_inner = Arc::clone(&seen_execution_runtime_clone);
+    let upstream = Router::new().route(
+        "/v1beta/files/files/abc-123",
+        any(move |_request: Request| {
+            let public_hits_inner = Arc::clone(&public_hits_clone);
             async move {
-                let (_parts, body) = request.into_parts();
-                let raw_body = to_bytes(body, usize::MAX).await.expect("body should read");
-                let payload: serde_json::Value = serde_json::from_slice(&raw_body)
-                    .expect("execution runtime payload should parse");
-                *seen_execution_runtime_inner
-                    .lock()
-                    .expect("mutex should lock") = Some(SeenExecutionRuntimeSyncRequest {
-                    method: payload
-                        .get("method")
-                        .and_then(|value| value.as_str())
-                        .unwrap_or_default()
-                        .to_string(),
-                    url: payload
-                        .get("url")
-                        .and_then(|value| value.as_str())
-                        .unwrap_or_default()
-                        .to_string(),
-                    auth_header_value: payload
-                        .get("headers")
-                        .and_then(|value| value.get("x-goog-api-key"))
-                        .and_then(|value| value.as_str())
-                        .unwrap_or_default()
-                        .to_string(),
-                });
-                Json(json!({
-                    "request_id": "trace-gemini-files-delete-local-123",
-                    "status_code": 200,
-                    "headers": {
-                        "content-type": "application/json"
-                    },
-                    "body": {
-                        "json_body": {}
-                    },
-                    "telemetry": {
-                        "elapsed_ms": 17
-                    }
-                }))
+                *public_hits_inner.lock().expect("mutex should lock") += 1;
+                (StatusCode::IM_A_TEAPOT, Body::from("public-route-hit"))
             }
         }),
     );
@@ -635,9 +374,39 @@ async fn gateway_executes_gemini_files_delete_via_local_decision_gate_with_local
     ));
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
-    let gateway_state =
-        build_state_with_mock_execution_runtime(execution_runtime_url.clone())
+    let gateway_state = AppState::new()
+        .expect("gateway should build")
+        // Test builds only route non-POST requests to local execution when an
+        // execution-runtime override is configured. The runtime itself is the
+        // in-process closure below, so this marker starts no server.
+        .with_mock_execution_runtime("in-process-sync-execution-runtime")
+        .with_execution_runtime_sync_override_for_tests(move |plan| {
+            *seen_execution_runtime_clone
+                .lock()
+                .expect("mutex should lock") = Some(SeenExecutionRuntimeSyncRequest {
+                method: plan.method.clone(),
+                url: plan.url.clone(),
+                auth_header_value: plan
+                    .headers
+                    .get("x-goog-api-key")
+                    .cloned()
+                    .unwrap_or_default(),
+            });
+            serde_json::from_value(json!({
+                "request_id": "trace-gemini-files-delete-local-123",
+                "status_code": 200,
+                "headers": {
+                    "content-type": "application/json"
+                },
+                "body": {
+                    "json_body": {}
+                },
+                "telemetry": {
+                    "elapsed_ms": 17
+                }
+            }))
+            .map_err(|error| crate::GatewayError::Internal(error.to_string()))
+        })
         .with_data_state_for_tests(
             aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_request_candidate_and_gemini_file_mapping_repositories_for_tests(
                 auth_repository,
@@ -692,12 +461,8 @@ async fn gateway_executes_gemini_files_delete_via_local_decision_gate_with_local
     assert_eq!(stored_candidates.len(), 1);
     assert_eq!(stored_candidates[0].status, RequestCandidateStatus::Success);
 
-    assert_eq!(*report_hits.lock().expect("mutex should lock"), 0);
-    assert_eq!(*decision_hits.lock().expect("mutex should lock"), 0);
-    assert_eq!(*plan_hits.lock().expect("mutex should lock"), 0);
     assert_eq!(*public_hits.lock().expect("mutex should lock"), 0);
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
     upstream_handle.abort();
 }

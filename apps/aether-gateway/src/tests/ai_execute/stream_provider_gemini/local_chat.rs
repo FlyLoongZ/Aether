@@ -1,9 +1,12 @@
+use std::convert::Infallible;
+
+use axum::body::Bytes;
+
 use super::{
-    any, build_router_with_state, build_state_with_mock_execution_runtime, json,
-    run_stream_provider_gemini_test, start_server, strip_sse_keepalive_comments, to_bytes, Arc,
-    Body, HeaderValue, InMemoryAuthApiKeySnapshotRepository,
+    any, build_router_with_state, run_stream_provider_gemini_test, start_server,
+    strip_sse_keepalive_comments, Arc, Body, HeaderValue, InMemoryAuthApiKeySnapshotRepository,
     InMemoryMinimalCandidateSelectionReadRepository, InMemoryProviderCatalogReadRepository,
-    InMemoryRequestCandidateRepository, Json, Mutex, Request, RequestCandidateReadRepository,
+    InMemoryRequestCandidateRepository, Mutex, Request, RequestCandidateReadRepository,
     RequestCandidateStatus, Response, Router, StatusCode, StoredAuthApiKeySnapshot,
     StoredMinimalCandidateSelectionRow, StoredProviderCatalogEndpoint, StoredProviderCatalogKey,
     StoredProviderCatalogProvider, TRACE_ID_HEADER,
@@ -144,151 +147,19 @@ async fn gateway_executes_gemini_chat_stream_via_local_decision_gate_with_local_
 
     let seen_execution_runtime = Arc::new(Mutex::new(None::<SeenExecutionRuntimeStreamRequest>));
     let seen_execution_runtime_clone = Arc::clone(&seen_execution_runtime);
-    let seen_report = Arc::new(Mutex::new(false));
-    let seen_report_clone = Arc::clone(&seen_report);
-    let decision_hits = Arc::new(Mutex::new(0usize));
-    let decision_hits_clone = Arc::clone(&decision_hits);
-    let plan_hits = Arc::new(Mutex::new(0usize));
-    let plan_hits_clone = Arc::clone(&plan_hits);
+
     let public_hits = Arc::new(Mutex::new(0usize));
     let public_hits_clone = Arc::clone(&public_hits);
     let request_candidate_repository = Arc::new(InMemoryRequestCandidateRepository::default());
 
-    let upstream = Router::new()
-        .route(
-            "/api/internal/gateway/resolve",
-            any(|_request: Request| async move {
-                Json(json!({
-                    "action": "proxy_public",
-                    "route_class": "ai_public",
-                    "route_family": "gemini",
-                    "route_kind": "chat",
-                    "auth_endpoint_signature": "gemini:generate_content",
-                    "execution_runtime_candidate": true,
-                    "auth_context": {
-                        "user_id": "user-gemini-chat-local-stream-1",
-                        "api_key_id": "api-key-gemini-chat-local-stream-1",
-                        "access_allowed": true
-                    },
-                    "public_path": "/v1beta/models/gemini-2.5-pro:streamGenerateContent"
-                }))
-            }),
-        )
-        .route(
-            "/api/internal/gateway/decision-stream",
-            any(move |_request: Request| {
-                let decision_hits_inner = Arc::clone(&decision_hits_clone);
-                async move {
-                    *decision_hits_inner.lock().expect("mutex should lock") += 1;
-                    Json(json!({"action": "proxy_public"}))
-                }
-            }),
-        )
-        .route(
-            "/api/internal/gateway/plan-stream",
-            any(move |_request: Request| {
-                let plan_hits_inner = Arc::clone(&plan_hits_clone);
-                async move {
-                    *plan_hits_inner.lock().expect("mutex should lock") += 1;
-                    Json(json!({"action": "proxy_public"}))
-                }
-            }),
-        )
-        .route(
-            "/api/internal/gateway/report-stream",
-            any(move |request: Request| {
-                let seen_report_inner = Arc::clone(&seen_report_clone);
-                async move {
-                    let (_parts, body) = request.into_parts();
-                    let _raw_body = to_bytes(body, usize::MAX).await.expect("body should read");
-                    *seen_report_inner.lock().expect("mutex should lock") = true;
-                    Json(json!({"ok": true}))
-                }
-            }),
-        )
-        .route(
-            "/v1beta/models/gemini-2.5-pro:streamGenerateContent",
-            any(move |_request: Request| {
-                let public_hits_inner = Arc::clone(&public_hits_clone);
-                async move {
-                    *public_hits_inner.lock().expect("mutex should lock") += 1;
-                    (StatusCode::IM_A_TEAPOT, Body::from("public-route-hit"))
-                }
-            }),
-        );
-
-    let execution_runtime = Router::new().route(
-        "/v1/execute/stream",
-        any(move |request: Request| {
-            let seen_execution_runtime_inner = Arc::clone(&seen_execution_runtime_clone);
+    let upstream = Router::new().route(
+        "/v1beta/models/gemini-2.5-pro:streamGenerateContent",
+        any(move |_request: Request| {
+            let public_hits_inner = Arc::clone(&public_hits_clone);
             async move {
-                let (parts, body) = request.into_parts();
-                let raw_body = to_bytes(body, usize::MAX).await.expect("body should read");
-                let payload: serde_json::Value =
-                    serde_json::from_slice(&raw_body).expect("execution runtime payload should parse");
-                *seen_execution_runtime_inner.lock().expect("mutex should lock") =
-                    Some(SeenExecutionRuntimeStreamRequest {
-                        trace_id: crate::tests::support::header_string(&parts.headers, TRACE_ID_HEADER),
-                        url: crate::tests::support::payload_string(&payload, &["url"]),
-                        has_model_field: payload
-                            .get("body")
-                            .and_then(|value| value.get("json_body"))
-                            .and_then(|value| value.get("model"))
-                            .is_some(),
-                        accept: crate::tests::support::payload_string(&payload, &["headers", "accept"]),
-                        auth_header_value: crate::tests::support::payload_string(&payload, &["headers", "x-goog-api-key"]),
-                        exact_temperature: payload
-                            .get("body")
-                            .and_then(|value| value.get("json_body"))
-                            .and_then(|value| value.get("generationConfig"))
-                            .and_then(|value| value.get("temperature"))
-                            .and_then(|value| value.as_f64())
-                            .unwrap_or_default(),
-                        endpoint_tag: crate::tests::support::payload_string(&payload, &["headers", "x-endpoint-tag"]),
-                        metadata_mode: payload
-                            .get("body")
-                            .and_then(|value| value.get("json_body"))
-                            .and_then(|value| value.get("metadata"))
-                            .and_then(|value| value.get("mode"))
-                            .and_then(|value| value.as_str())
-                            .unwrap_or_default()
-                            .to_string(),
-                        metadata_source: payload
-                            .get("body")
-                            .and_then(|value| value.get("json_body"))
-                            .and_then(|value| value.get("metadata"))
-                            .and_then(|value| value.get("source"))
-                            .and_then(|value| value.as_str())
-                            .unwrap_or_default()
-                            .to_string(),
-                        tool_config_present: payload
-                            .get("body")
-                            .and_then(|value| value.get("json_body"))
-                            .and_then(|value| value.get("toolConfig"))
-                            .is_some(),
-                        proxy_node_id: crate::tests::support::payload_string(&payload, &["proxy", "node_id"]),
-                        transport_profile_id: payload
-                            .get("transport_profile").and_then(|value| value.get("profile_id"))
-                            .and_then(|value| value.as_str())
-                            .unwrap_or_default()
-                            .to_string(),
-                    });
-                    let frames = concat!(
-                        "{\"type\":\"headers\",\"payload\":{\"kind\":\"headers\",\"status_code\":200,\"headers\":{\"content-type\":\"text/event-stream\"}}}\n",
-                        "{\"type\":\"data\",\"payload\":{\"kind\":\"data\",\"text\":\"data: {\\\"candidates\\\":[{\\\"content\\\":{\\\"parts\\\":[{\\\"text\\\":\\\"ok\\\"}]},\\\"finishReason\\\":\\\"STOP\\\"}]}\\n\\n\"}}\n",
-                        "{\"type\":\"telemetry\",\"payload\":{\"kind\":\"telemetry\",\"telemetry\":{\"elapsed_ms\":33,\"upstream_bytes\":26}}}\n",
-                        "{\"type\":\"eof\",\"payload\":{\"kind\":\"eof\"}}\n"
-                    );
-                    let mut response = Response::builder()
-                        .status(StatusCode::OK)
-                        .body(Body::from(frames))
-                        .expect("response should build");
-                    response.headers_mut().insert(
-                        http::header::CONTENT_TYPE,
-                        HeaderValue::from_static("application/x-ndjson"),
-                    );
-                    response
-                }
+                *public_hits_inner.lock().expect("mutex should lock") += 1;
+                (StatusCode::IM_A_TEAPOT, Body::from("public-route-hit"))
+            }
         }),
     );
 
@@ -310,8 +181,87 @@ async fn gateway_executes_gemini_chat_stream_via_local_decision_gate_with_local_
     ));
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
-    let gateway_state = build_state_with_mock_execution_runtime(execution_runtime_url.clone())
+    let gateway_state = crate::AppState::new()
+    .expect("gateway should build")
+    .with_execution_runtime_stream_override_for_tests(move |request| {
+        let json_body = request.plan.body.json_body.as_ref();
+        *seen_execution_runtime_clone.lock().expect("mutex should lock") =
+            Some(SeenExecutionRuntimeStreamRequest {
+                trace_id: request.trace_id.to_string(),
+                url: request.plan.url.clone(),
+                has_model_field: json_body
+                    .and_then(|body| body.get("model"))
+                    .is_some(),
+                accept: request
+                    .plan
+                    .headers
+                    .get("accept")
+                    .cloned()
+                    .unwrap_or_default(),
+                auth_header_value: request
+                    .plan
+                    .headers
+                    .get("x-goog-api-key")
+                    .cloned()
+                    .unwrap_or_default(),
+                exact_temperature: json_body
+                    .and_then(|body| body.get("generationConfig"))
+                    .and_then(|value| value.get("temperature"))
+                    .and_then(|value| value.as_f64())
+                    .unwrap_or_default(),
+                endpoint_tag: request
+                    .plan
+                    .headers
+                    .get("x-endpoint-tag")
+                    .cloned()
+                    .unwrap_or_default(),
+                metadata_mode: json_body
+                    .and_then(|body| body.get("metadata"))
+                    .and_then(|value| value.get("mode"))
+                    .and_then(|value| value.as_str())
+                    .unwrap_or_default()
+                    .to_string(),
+                metadata_source: json_body
+                    .and_then(|body| body.get("metadata"))
+                    .and_then(|value| value.get("source"))
+                    .and_then(|value| value.as_str())
+                    .unwrap_or_default()
+                    .to_string(),
+                tool_config_present: json_body
+                    .and_then(|body| body.get("toolConfig"))
+                    .is_some(),
+                proxy_node_id: request
+                    .plan
+                    .proxy
+                    .as_ref()
+                    .and_then(|proxy| proxy.node_id.clone())
+                    .unwrap_or_default(),
+                transport_profile_id: request
+                    .plan
+                    .transport_profile
+                    .as_ref()
+                    .map(|profile| profile.profile_id.clone())
+                    .unwrap_or_default(),
+            });
+        let frames = [
+            "{\"type\":\"headers\",\"payload\":{\"kind\":\"headers\",\"status_code\":200,\"headers\":{\"content-type\":\"text/event-stream\"}}}\n",
+            "{\"type\":\"data\",\"payload\":{\"kind\":\"data\",\"text\":\"data: {\\\"candidates\\\":[{\\\"content\\\":{\\\"parts\\\":[{\\\"text\\\":\\\"ok\\\"}]},\\\"finishReason\\\":\\\"STOP\\\"}]}\\n\\n\"}}\n",
+            "{\"type\":\"telemetry\",\"payload\":{\"kind\":\"telemetry\",\"telemetry\":{\"elapsed_ms\":33,\"upstream_bytes\":26}}}\n",
+            "{\"type\":\"eof\",\"payload\":{\"kind\":\"eof\"}}\n",
+        ];
+        let body = frames.into_iter().map(|line| {
+            Ok::<_, Infallible>(Bytes::from_static(line.as_bytes()))
+        });
+        let mut response = Response::builder()
+            .status(StatusCode::OK)
+            .body(Body::from_stream(futures_util::stream::iter(body)))
+            .expect("response should build");
+        response.headers_mut().insert(
+            http::header::CONTENT_TYPE,
+            HeaderValue::from_static("application/x-ndjson"),
+        );
+        Some(Ok(Some(response)))
+    })
     .with_data_state_for_tests(
         aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
             auth_repository,
@@ -395,16 +345,9 @@ async fn gateway_executes_gemini_chat_stream_via_local_decision_gate_with_local_
     assert_eq!(stored_candidates[0].status, RequestCandidateStatus::Success);
 
     tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-    assert!(
-        !*seen_report.lock().expect("mutex should lock"),
-        "report-stream should stay local when request candidate persistence is available"
-    );
 
-    assert_eq!(*decision_hits.lock().expect("mutex should lock"), 0);
-    assert_eq!(*plan_hits.lock().expect("mutex should lock"), 0);
     assert_eq!(*public_hits.lock().expect("mutex should lock"), 0);
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
     upstream_handle.abort();
 }

@@ -10,7 +10,7 @@ use serde_json::json;
 
 use crate::constants::TRACE_ID_HEADER;
 
-use super::{build_router_with_state, build_state_with_mock_execution_runtime, start_server};
+use super::{build_router_with_state, start_server};
 
 fn run_finalize_local_cli_test<F, Fut>(test_name: &'static str, make_future: F)
 where

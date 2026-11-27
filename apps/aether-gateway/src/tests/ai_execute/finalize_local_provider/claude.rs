@@ -1,6 +1,6 @@
 use super::{
-    any, build_router_with_state, build_state_with_mock_execution_runtime, json, start_server,
-    to_bytes, Arc, Body, Json, Mutex, Request, Router, StatusCode, TRACE_ID_HEADER,
+    any, build_router_with_state, json, start_server, Arc, Body, Mutex, Request, Router,
+    StatusCode, TRACE_ID_HEADER,
 };
 use crate::tests::hash_api_key;
 use crate::tests::DEV_ENCRYPTION_KEY;
@@ -136,134 +136,19 @@ async fn gateway_executes_claude_chat_sync_same_format_via_local_finalize_respon
     let seen_remote_execution_runtime =
         Arc::new(Mutex::new(None::<SeenRemoteExecutionRuntimeRequest>));
     let seen_remote_execution_runtime_clone = Arc::clone(&seen_remote_execution_runtime);
-    let report_hits = Arc::new(Mutex::new(0usize));
-    let report_hits_clone = Arc::clone(&report_hits);
-    let finalize_hits = Arc::new(Mutex::new(0usize));
-    let finalize_hits_clone = Arc::clone(&finalize_hits);
-    let decision_hits = Arc::new(Mutex::new(0usize));
-    let decision_hits_clone = Arc::clone(&decision_hits);
-    let plan_hits = Arc::new(Mutex::new(0usize));
-    let plan_hits_clone = Arc::clone(&plan_hits);
+
     let public_hits = Arc::new(Mutex::new(0usize));
     let public_hits_clone = Arc::clone(&public_hits);
     let request_candidate_repository = Arc::new(InMemoryRequestCandidateRepository::default());
     let usage_repository = Arc::new(InMemoryUsageReadRepository::default());
 
-    let upstream = Router::new()
-        .route(
-            "/api/internal/gateway/decision-sync",
-            any(move |_request: Request| {
-                let decision_hits_inner = Arc::clone(&decision_hits_clone);
-                async move {
-                    *decision_hits_inner.lock().expect("mutex should lock") += 1;
-                    Json(json!({"action": "proxy_public"}))
-                }
-            }),
-        )
-        .route(
-            "/api/internal/gateway/plan-sync",
-            any(move |_request: Request| {
-                let plan_hits_inner = Arc::clone(&plan_hits_clone);
-                async move {
-                    *plan_hits_inner.lock().expect("mutex should lock") += 1;
-                    Json(json!({"action": "proxy_public"}))
-                }
-            }),
-        )
-        .route(
-            "/api/internal/gateway/finalize-sync",
-            any(move |_request: Request| {
-                let finalize_hits_inner = Arc::clone(&finalize_hits_clone);
-                async move {
-                    *finalize_hits_inner.lock().expect("mutex should lock") += 1;
-                    (
-                        StatusCode::IM_A_TEAPOT,
-                        Body::from("finalize-sync-should-not-be-hit"),
-                    )
-                }
-            }),
-        )
-        .route(
-            "/api/internal/gateway/report-sync",
-            any(move |_request: Request| {
-                let report_hits_inner = Arc::clone(&report_hits_clone);
-                async move {
-                    *report_hits_inner.lock().expect("mutex should lock") += 1;
-                    Json(json!({"ok": true}))
-                }
-            }),
-        )
-        .route(
-            "/v1/messages",
-            any(move |_request: Request| {
-                let public_hits_inner = Arc::clone(&public_hits_clone);
-                async move {
-                    *public_hits_inner.lock().expect("mutex should lock") += 1;
-                    (StatusCode::IM_A_TEAPOT, Body::from("public-route-hit"))
-                }
-            }),
-        );
-
-    let execution_runtime = Router::new().route(
-        "/v1/execute/sync",
-        any(move |request: Request| {
-            let seen_remote_execution_runtime_inner =
-                Arc::clone(&seen_remote_execution_runtime_clone);
+    let upstream = Router::new().route(
+        "/v1/messages",
+        any(move |_request: Request| {
+            let public_hits_inner = Arc::clone(&public_hits_clone);
             async move {
-                let (parts, body) = request.into_parts();
-                let raw_body = to_bytes(body, usize::MAX).await.expect("body should read");
-                let payload: serde_json::Value = serde_json::from_slice(&raw_body)
-                    .expect("execution runtime payload should parse");
-                *seen_remote_execution_runtime_inner
-                    .lock()
-                    .expect("mutex should lock") = Some(SeenRemoteExecutionRuntimeRequest {
-                    trace_id: crate::tests::support::header_string(&parts.headers, TRACE_ID_HEADER),
-                    request_id: crate::tests::support::payload_string(&payload, &["request_id"]),
-                    url: crate::tests::support::payload_string(&payload, &["url"]),
-                    model: payload
-                        .get("body")
-                        .and_then(|value| value.get("json_body"))
-                        .and_then(|value| value.get("model"))
-                        .and_then(|value| value.as_str())
-                        .unwrap_or_default()
-                        .to_string(),
-                    auth_header_value: crate::tests::support::payload_string(
-                        &payload,
-                        &["headers", "x-api-key"],
-                    ),
-                    endpoint_tag: crate::tests::support::payload_string(
-                        &payload,
-                        &["headers", "x-endpoint-tag"],
-                    ),
-                });
-                Json(json!({
-                    "request_id": "trace-claude-chat-sync-local-123",
-                    "status_code": 200,
-                    "headers": {
-                        "content-type": "application/json"
-                    },
-                    "body": {
-                        "json_body": {
-                            "id": "msg_claude_sync_local_123",
-                            "type": "message",
-                            "role": "assistant",
-                            "model": "claude-sonnet-4-upstream",
-                            "content": [{
-                                "type": "text",
-                                "text": "Hello Claude"
-                            }],
-                            "stop_reason": "end_turn",
-                            "stop_sequence": null,
-                            "usage": {
-                                "input_tokens": 5,
-                                "output_tokens": 7
-                            }
-                        }
-                    },
-                    "telemetry": {
-                        "elapsed_ms": 35
-                    }
-                }))
+                *public_hits_inner.lock().expect("mutex should lock") += 1;
+                (StatusCode::IM_A_TEAPOT, Body::from("public-route-hit"))
             }
         }),
     );
@@ -286,9 +171,59 @@ async fn gateway_executes_claude_chat_sync_same_format_via_local_finalize_respon
     ));
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
-    let gateway_state =
-        build_state_with_mock_execution_runtime(execution_runtime_url.clone())
+    let gateway_state = crate::AppState::new()
+        .expect("gateway should build")
+        .with_execution_runtime_sync_override_for_tests(move |plan| {
+            let json_body = plan
+                .body
+                .json_body
+                .clone()
+                .unwrap_or(serde_json::Value::Null);
+            let header = |name: &str| plan.headers.get(name).cloned().unwrap_or_default();
+            *seen_remote_execution_runtime_clone
+                .lock()
+                .expect("mutex should lock") = Some(SeenRemoteExecutionRuntimeRequest {
+                trace_id: plan.request_id.clone(),
+                request_id: plan.request_id.clone(),
+                url: plan.url.clone(),
+                model: json_body
+                    .get("model")
+                    .and_then(|value| value.as_str())
+                    .unwrap_or_default()
+                    .to_string(),
+                auth_header_value: header("x-api-key"),
+                endpoint_tag: header("x-endpoint-tag"),
+            });
+            Ok(serde_json::from_value(json!({
+                "request_id": "trace-claude-chat-sync-local-123",
+                "status_code": 200,
+                "headers": {
+                    "content-type": "application/json"
+                },
+                "body": {
+                    "json_body": {
+                        "id": "msg_claude_sync_local_123",
+                        "type": "message",
+                        "role": "assistant",
+                        "model": "claude-sonnet-4-upstream",
+                        "content": [{
+                            "type": "text",
+                            "text": "Hello Claude"
+                        }],
+                        "stop_reason": "end_turn",
+                        "stop_sequence": null,
+                        "usage": {
+                            "input_tokens": 5,
+                            "output_tokens": 7
+                        }
+                    }
+                },
+                "telemetry": {
+                    "elapsed_ms": 35
+                }
+            }))
+            .expect("scripted execution result should deserialize"))
+        })
             .with_data_state_for_tests(
                 GatewayDataState::with_auth_candidate_selection_provider_catalog_request_candidates_and_usage_for_tests(
                     auth_repository,
@@ -337,9 +272,7 @@ async fn gateway_executes_claude_chat_sync_same_format_via_local_finalize_respon
     );
     assert!(
         elapsed < std::time::Duration::from_millis(10_000),
-        "response took unexpectedly long for local finalize path: elapsed={elapsed:?} finalize_hits={} report_hits={}",
-        *finalize_hits.lock().expect("mutex should lock"),
-        *report_hits.lock().expect("mutex should lock"),
+        "response took unexpectedly long for local finalize path: elapsed={elapsed:?}",
     );
 
     let seen_remote_execution_runtime_request = seen_remote_execution_runtime
@@ -389,18 +322,10 @@ async fn gateway_executes_claude_chat_sync_same_format_via_local_finalize_respon
     assert_eq!(stored_candidates[0].status, RequestCandidateStatus::Success);
 
     tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-    assert_eq!(
-        *report_hits.lock().expect("mutex should lock"),
-        0,
-        "report-sync should stay local when request candidate persistence is available"
-    );
-    assert_eq!(*finalize_hits.lock().expect("mutex should lock"), 0);
-    assert_eq!(*decision_hits.lock().expect("mutex should lock"), 0);
-    assert_eq!(*plan_hits.lock().expect("mutex should lock"), 0);
+
     assert_eq!(*public_hits.lock().expect("mutex should lock"), 0);
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
     upstream_handle.abort();
 }
 
@@ -512,99 +437,66 @@ async fn gateway_executes_claude_chat_sync_upstream_stream_via_local_finalize_re
     let seen_remote_execution_runtime =
         Arc::new(Mutex::new(None::<SeenRemoteExecutionRuntimeRequest>));
     let seen_remote_execution_runtime_clone = Arc::clone(&seen_remote_execution_runtime);
-    let report_hits = Arc::new(Mutex::new(0usize));
-    let report_hits_clone = Arc::clone(&report_hits);
-    let finalize_hits = Arc::new(Mutex::new(0usize));
-    let finalize_hits_clone = Arc::clone(&finalize_hits);
-    let decision_hits = Arc::new(Mutex::new(0usize));
-    let decision_hits_clone = Arc::clone(&decision_hits);
-    let plan_hits = Arc::new(Mutex::new(0usize));
-    let plan_hits_clone = Arc::clone(&plan_hits);
+
     let public_hits = Arc::new(Mutex::new(0usize));
     let public_hits_clone = Arc::clone(&public_hits);
     let request_candidate_repository = Arc::new(InMemoryRequestCandidateRepository::default());
     let usage_repository = Arc::new(InMemoryUsageReadRepository::default());
 
-    let upstream = Router::new()
-        .route(
-            "/api/internal/gateway/decision-sync",
-            any(move |_request: Request| {
-                let decision_hits_inner = Arc::clone(&decision_hits_clone);
-                async move {
-                    *decision_hits_inner.lock().expect("mutex should lock") += 1;
-                    Json(json!({"action": "proxy_public"}))
-                }
-            }),
-        )
-        .route(
-            "/api/internal/gateway/plan-sync",
-            any(move |_request: Request| {
-                let plan_hits_inner = Arc::clone(&plan_hits_clone);
-                async move {
-                    *plan_hits_inner.lock().expect("mutex should lock") += 1;
-                    Json(json!({"action": "proxy_public"}))
-                }
-            }),
-        )
-        .route(
-            "/api/internal/gateway/finalize-sync",
-            any(move |_request: Request| {
-                let finalize_hits_inner = Arc::clone(&finalize_hits_clone);
-                async move {
-                    *finalize_hits_inner.lock().expect("mutex should lock") += 1;
-                    (
-                        StatusCode::IM_A_TEAPOT,
-                        Body::from("finalize-sync-should-not-be-hit"),
-                    )
-                }
-            }),
-        )
-        .route(
-            "/api/internal/gateway/report-sync",
-            any(move |_request: Request| {
-                let report_hits_inner = Arc::clone(&report_hits_clone);
-                async move {
-                    *report_hits_inner.lock().expect("mutex should lock") += 1;
-                    Json(json!({"ok": true}))
-                }
-            }),
-        )
-        .route(
-            "/v1/messages",
-            any(move |_request: Request| {
-                let public_hits_inner = Arc::clone(&public_hits_clone);
-                async move {
-                    *public_hits_inner.lock().expect("mutex should lock") += 1;
-                    (StatusCode::IM_A_TEAPOT, Body::from("public-route-hit"))
-                }
-            }),
-        );
+    let upstream = Router::new().route(
+        "/v1/messages",
+        any(move |_request: Request| {
+            let public_hits_inner = Arc::clone(&public_hits_clone);
+            async move {
+                *public_hits_inner.lock().expect("mutex should lock") += 1;
+                (StatusCode::IM_A_TEAPOT, Body::from("public-route-hit"))
+            }
+        }),
+    );
 
-    let execution_runtime = Router::new().route(
-        "/v1/execute/sync",
-        any(move |request: Request| async move {
-            let (parts, body) = request.into_parts();
-            let raw_body = to_bytes(body, usize::MAX).await.expect("body should read");
-            let payload: serde_json::Value =
-                serde_json::from_slice(&raw_body).expect("execution runtime payload should parse");
+    let auth_repository = Arc::new(InMemoryAuthApiKeySnapshotRepository::seed(vec![(
+        Some(hash_api_key("sk-client-claude-chat-stream-sync-local")),
+        sample_auth_snapshot(
+            "api-key-claude-chat-stream-sync-local-1",
+            "user-claude-chat-stream-sync-local-1",
+        ),
+    )]));
+    let candidate_selection_repository =
+        Arc::new(InMemoryMinimalCandidateSelectionReadRepository::seed(vec![
+            sample_candidate_row(),
+        ]));
+    let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
+        vec![sample_provider_catalog_provider()],
+        vec![sample_provider_catalog_endpoint()],
+        vec![sample_provider_catalog_key()],
+    ));
+
+    let (_upstream_url, upstream_handle) = start_server(upstream).await;
+    let gateway_state = crate::AppState::new()
+        .expect("gateway should build")
+        .with_execution_runtime_sync_override_for_tests(move |plan| {
+            let json_body = plan
+                .body
+                .json_body
+                .clone()
+                .unwrap_or(serde_json::Value::Null);
+            let header = |name: &str| plan.headers.get(name).cloned().unwrap_or_default();
             *seen_remote_execution_runtime_clone
                 .lock()
                 .expect("mutex should lock") = Some(SeenRemoteExecutionRuntimeRequest {
-                trace_id: crate::tests::support::header_string(&parts.headers, TRACE_ID_HEADER),
-                request_id: crate::tests::support::payload_string(&payload, &["request_id"]),
-                url: crate::tests::support::payload_string(&payload, &["url"]),
-                model: payload
-                    .get("body")
-                    .and_then(|value| value.get("json_body"))
-                    .and_then(|value| value.get("model"))
+                trace_id: plan.request_id.clone(),
+                request_id: plan.request_id.clone(),
+                url: plan.url.clone(),
+                model: json_body
+                    .get("model")
                     .and_then(|value| value.as_str())
                     .unwrap_or_default()
                     .to_string(),
-                auth_header_value: crate::tests::support::payload_string(&payload, &["headers", "x-api-key"]),
-                endpoint_tag: crate::tests::support::payload_string(&payload, &["headers", "x-endpoint-tag"]),
-                accept: crate::tests::support::payload_string(&payload, &["headers", "accept"]),
+                auth_header_value: header("x-api-key"),
+                endpoint_tag: header("x-endpoint-tag"),
+                accept: header("accept"),
             });
-            Json(json!({
+            Ok(serde_json::from_value(json!({
                 "request_id": "trace-claude-chat-stream-sync-direct-123",
                 "status_code": 200,
                 "headers": {
@@ -634,30 +526,8 @@ async fn gateway_executes_claude_chat_sync_upstream_stream_via_local_finalize_re
                     "elapsed_ms": 34
                 }
             }))
-        }),
-    );
-
-    let auth_repository = Arc::new(InMemoryAuthApiKeySnapshotRepository::seed(vec![(
-        Some(hash_api_key("sk-client-claude-chat-stream-sync-local")),
-        sample_auth_snapshot(
-            "api-key-claude-chat-stream-sync-local-1",
-            "user-claude-chat-stream-sync-local-1",
-        ),
-    )]));
-    let candidate_selection_repository =
-        Arc::new(InMemoryMinimalCandidateSelectionReadRepository::seed(vec![
-            sample_candidate_row(),
-        ]));
-    let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
-        vec![sample_provider_catalog_provider()],
-        vec![sample_provider_catalog_endpoint()],
-        vec![sample_provider_catalog_key()],
-    ));
-
-    let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
-    let gateway_state =
-        build_state_with_mock_execution_runtime(execution_runtime_url.clone())
+            .expect("scripted execution result should deserialize"))
+        })
             .with_data_state_for_tests(
                 GatewayDataState::with_auth_candidate_selection_provider_catalog_request_candidates_and_usage_for_tests(
                     auth_repository,
@@ -706,9 +576,7 @@ async fn gateway_executes_claude_chat_sync_upstream_stream_via_local_finalize_re
     );
     assert!(
         elapsed < std::time::Duration::from_millis(10_000),
-        "response took unexpectedly long for local finalize path: elapsed={elapsed:?} finalize_hits={} report_hits={}",
-        *finalize_hits.lock().expect("mutex should lock"),
-        *report_hits.lock().expect("mutex should lock"),
+        "response took unexpectedly long for local finalize path: elapsed={elapsed:?}",
     );
 
     let seen_remote_execution_runtime_request = seen_remote_execution_runtime
@@ -759,18 +627,10 @@ async fn gateway_executes_claude_chat_sync_upstream_stream_via_local_finalize_re
     assert_eq!(stored_candidates[0].status, RequestCandidateStatus::Success);
 
     tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-    assert_eq!(
-        *report_hits.lock().expect("mutex should lock"),
-        0,
-        "report-sync should stay local when request candidate persistence is available"
-    );
-    assert_eq!(*finalize_hits.lock().expect("mutex should lock"), 0);
-    assert_eq!(*decision_hits.lock().expect("mutex should lock"), 0);
-    assert_eq!(*plan_hits.lock().expect("mutex should lock"), 0);
+
     assert_eq!(*public_hits.lock().expect("mutex should lock"), 0);
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
     upstream_handle.abort();
 }
 
@@ -882,99 +742,66 @@ async fn gateway_executes_claude_cli_sync_upstream_stream_via_local_finalize_res
     let seen_remote_execution_runtime =
         Arc::new(Mutex::new(None::<SeenRemoteExecutionRuntimeRequest>));
     let seen_remote_execution_runtime_clone = Arc::clone(&seen_remote_execution_runtime);
-    let report_hits = Arc::new(Mutex::new(0usize));
-    let report_hits_clone = Arc::clone(&report_hits);
-    let finalize_hits = Arc::new(Mutex::new(0usize));
-    let finalize_hits_clone = Arc::clone(&finalize_hits);
-    let decision_hits = Arc::new(Mutex::new(0usize));
-    let decision_hits_clone = Arc::clone(&decision_hits);
-    let plan_hits = Arc::new(Mutex::new(0usize));
-    let plan_hits_clone = Arc::clone(&plan_hits);
+
     let public_hits = Arc::new(Mutex::new(0usize));
     let public_hits_clone = Arc::clone(&public_hits);
     let request_candidate_repository = Arc::new(InMemoryRequestCandidateRepository::default());
     let usage_repository = Arc::new(InMemoryUsageReadRepository::default());
 
-    let upstream = Router::new()
-        .route(
-            "/api/internal/gateway/decision-sync",
-            any(move |_request: Request| {
-                let decision_hits_inner = Arc::clone(&decision_hits_clone);
-                async move {
-                    *decision_hits_inner.lock().expect("mutex should lock") += 1;
-                    Json(json!({"action": "proxy_public"}))
-                }
-            }),
-        )
-        .route(
-            "/api/internal/gateway/plan-sync",
-            any(move |_request: Request| {
-                let plan_hits_inner = Arc::clone(&plan_hits_clone);
-                async move {
-                    *plan_hits_inner.lock().expect("mutex should lock") += 1;
-                    Json(json!({"action": "proxy_public"}))
-                }
-            }),
-        )
-        .route(
-            "/api/internal/gateway/finalize-sync",
-            any(move |_request: Request| {
-                let finalize_hits_inner = Arc::clone(&finalize_hits_clone);
-                async move {
-                    *finalize_hits_inner.lock().expect("mutex should lock") += 1;
-                    (
-                        StatusCode::IM_A_TEAPOT,
-                        Body::from("finalize-sync-should-not-be-hit"),
-                    )
-                }
-            }),
-        )
-        .route(
-            "/api/internal/gateway/report-sync",
-            any(move |_request: Request| {
-                let report_hits_inner = Arc::clone(&report_hits_clone);
-                async move {
-                    *report_hits_inner.lock().expect("mutex should lock") += 1;
-                    Json(json!({"ok": true}))
-                }
-            }),
-        )
-        .route(
-            "/v1/messages",
-            any(move |_request: Request| {
-                let public_hits_inner = Arc::clone(&public_hits_clone);
-                async move {
-                    *public_hits_inner.lock().expect("mutex should lock") += 1;
-                    (StatusCode::IM_A_TEAPOT, Body::from("public-route-hit"))
-                }
-            }),
-        );
+    let upstream = Router::new().route(
+        "/v1/messages",
+        any(move |_request: Request| {
+            let public_hits_inner = Arc::clone(&public_hits_clone);
+            async move {
+                *public_hits_inner.lock().expect("mutex should lock") += 1;
+                (StatusCode::IM_A_TEAPOT, Body::from("public-route-hit"))
+            }
+        }),
+    );
 
-    let execution_runtime = Router::new().route(
-        "/v1/execute/sync",
-        any(move |request: Request| async move {
-            let (parts, body) = request.into_parts();
-            let raw_body = to_bytes(body, usize::MAX).await.expect("body should read");
-            let payload: serde_json::Value =
-                serde_json::from_slice(&raw_body).expect("execution runtime payload should parse");
+    let auth_repository = Arc::new(InMemoryAuthApiKeySnapshotRepository::seed(vec![(
+        Some(hash_api_key("sk-client-claude-cli-stream-sync-local")),
+        sample_auth_snapshot(
+            "api-key-claude-cli-stream-sync-local-1",
+            "user-claude-cli-stream-sync-local-1",
+        ),
+    )]));
+    let candidate_selection_repository =
+        Arc::new(InMemoryMinimalCandidateSelectionReadRepository::seed(vec![
+            sample_candidate_row(),
+        ]));
+    let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
+        vec![sample_provider_catalog_provider()],
+        vec![sample_provider_catalog_endpoint()],
+        vec![sample_provider_catalog_key()],
+    ));
+
+    let (_upstream_url, upstream_handle) = start_server(upstream).await;
+    let gateway_state = crate::AppState::new()
+        .expect("gateway should build")
+        .with_execution_runtime_sync_override_for_tests(move |plan| {
+            let json_body = plan
+                .body
+                .json_body
+                .clone()
+                .unwrap_or(serde_json::Value::Null);
+            let header = |name: &str| plan.headers.get(name).cloned().unwrap_or_default();
             *seen_remote_execution_runtime_clone
                 .lock()
                 .expect("mutex should lock") = Some(SeenRemoteExecutionRuntimeRequest {
-                trace_id: crate::tests::support::header_string(&parts.headers, TRACE_ID_HEADER),
-                request_id: crate::tests::support::payload_string(&payload, &["request_id"]),
-                url: crate::tests::support::payload_string(&payload, &["url"]),
-                model: payload
-                    .get("body")
-                    .and_then(|value| value.get("json_body"))
-                    .and_then(|value| value.get("model"))
+                trace_id: plan.request_id.clone(),
+                request_id: plan.request_id.clone(),
+                url: plan.url.clone(),
+                model: json_body
+                    .get("model")
                     .and_then(|value| value.as_str())
                     .unwrap_or_default()
                     .to_string(),
-                authorization: crate::tests::support::payload_string(&payload, &["headers", "authorization"]),
-                endpoint_tag: crate::tests::support::payload_string(&payload, &["headers", "x-endpoint-tag"]),
-                accept: crate::tests::support::payload_string(&payload, &["headers", "accept"]),
+                authorization: header("authorization"),
+                endpoint_tag: header("x-endpoint-tag"),
+                accept: header("accept"),
             });
-            Json(json!({
+            Ok(serde_json::from_value(json!({
                 "request_id": "trace-claude-cli-stream-sync-direct-123",
                 "status_code": 200,
                 "headers": {
@@ -1004,30 +831,8 @@ async fn gateway_executes_claude_cli_sync_upstream_stream_via_local_finalize_res
                     "elapsed_ms": 32
                 }
             }))
-        }),
-    );
-
-    let auth_repository = Arc::new(InMemoryAuthApiKeySnapshotRepository::seed(vec![(
-        Some(hash_api_key("sk-client-claude-cli-stream-sync-local")),
-        sample_auth_snapshot(
-            "api-key-claude-cli-stream-sync-local-1",
-            "user-claude-cli-stream-sync-local-1",
-        ),
-    )]));
-    let candidate_selection_repository =
-        Arc::new(InMemoryMinimalCandidateSelectionReadRepository::seed(vec![
-            sample_candidate_row(),
-        ]));
-    let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
-        vec![sample_provider_catalog_provider()],
-        vec![sample_provider_catalog_endpoint()],
-        vec![sample_provider_catalog_key()],
-    ));
-
-    let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
-    let gateway_state =
-        build_state_with_mock_execution_runtime(execution_runtime_url.clone())
+            .expect("scripted execution result should deserialize"))
+        })
             .with_data_state_for_tests(
                 GatewayDataState::with_auth_candidate_selection_provider_catalog_request_candidates_and_usage_for_tests(
                     auth_repository,
@@ -1080,9 +885,7 @@ async fn gateway_executes_claude_cli_sync_upstream_stream_via_local_finalize_res
     );
     assert!(
         elapsed < std::time::Duration::from_millis(10_000),
-        "response took unexpectedly long for local finalize path: elapsed={elapsed:?} finalize_hits={} report_hits={}",
-        *finalize_hits.lock().expect("mutex should lock"),
-        *report_hits.lock().expect("mutex should lock"),
+        "response took unexpectedly long for local finalize path: elapsed={elapsed:?}",
     );
 
     let seen_remote_execution_runtime_request = seen_remote_execution_runtime
@@ -1133,17 +936,9 @@ async fn gateway_executes_claude_cli_sync_upstream_stream_via_local_finalize_res
     assert_eq!(stored_candidates[0].status, RequestCandidateStatus::Success);
 
     tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-    assert_eq!(
-        *report_hits.lock().expect("mutex should lock"),
-        0,
-        "report-sync should stay local when request candidate persistence is available"
-    );
-    assert_eq!(*finalize_hits.lock().expect("mutex should lock"), 0);
-    assert_eq!(*decision_hits.lock().expect("mutex should lock"), 0);
-    assert_eq!(*plan_hits.lock().expect("mutex should lock"), 0);
+
     assert_eq!(*public_hits.lock().expect("mutex should lock"), 0);
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
     upstream_handle.abort();
 }

@@ -12,62 +12,60 @@ fn gateway_authorizes_claude_cookie_without_persisting_cookie() {
 async fn gateway_authorizes_claude_cookie_without_persisting_cookie_impl() {
     let execution_plans = Arc::new(Mutex::new(Vec::<ExecutionPlan>::new()));
     let execution_plans_clone = Arc::clone(&execution_plans);
-    let execution_runtime = Router::new().route(
-        "/v1/execute/sync",
-        any(move |Json(plan): Json<ExecutionPlan>| {
-            let execution_plans_inner = Arc::clone(&execution_plans_clone);
-            async move {
-                execution_plans_inner
-                    .lock()
-                    .expect("mutex should lock")
-                    .push(plan.clone());
-                let json_body = match plan.request_id.as_str() {
-                    "provider-oauth:claude-cookie-organizations" => json!([
-                        {"uuid": "org-personal", "raven_type": "personal"},
-                        {"uuid": "org-team", "raven_type": "team"}
-                    ]),
-                    "provider-oauth:claude-cookie-authorize" => {
-                        let state = plan
-                            .body
-                            .json_body
-                            .as_ref()
-                            .and_then(|body| body.get("state"))
-                            .and_then(serde_json::Value::as_str)
-                            .expect("authorize plan should contain state");
-                        let mut redirect =
-                            url::Url::parse("https://platform.claude.com/oauth/code/callback")
-                                .expect("redirect URL should parse");
-                        redirect
-                            .query_pairs_mut()
-                            .append_pair("code", "claude-authorization-code")
-                            .append_pair("state", state);
-                        json!({"redirect_uri": redirect.to_string()})
-                    }
-                    "provider-oauth:exchange-code" => json!({
-                        "access_token": "sk-ant-oat01-created",
-                        "refresh_token": "sk-ant-ort01-created",
-                        "expires_in": 3600,
-                        "organization": {"uuid": "org-team"},
-                        "account": {
-                            "uuid": "account-claude-123",
-                            "email_address": "claude@example.com"
-                        }
-                    }),
-                    // Newly authorized accounts get their 5H/weekly quota fetched right away.
-                    quota if quota.starts_with("claude-code-quota:") => {
-                        json!({"five_hour": {"utilization": 10.0}})
-                    }
-                    unexpected => panic!("unexpected execution plan: {unexpected}"),
-                };
-                Json(json!({
-                    "request_id": plan.request_id,
-                    "status_code": 200,
-                    "headers": {"content-type": "application/json"},
-                    "body": {"json_body": json_body}
-                }))
+    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
+        aether_contracts::ExecutionResult,
+        crate::GatewayError,
+    > {
+        execution_plans_clone
+            .lock()
+            .expect("mutex should lock")
+            .push(plan.clone());
+        let json_body = match plan.request_id.as_str() {
+            "provider-oauth:claude-cookie-organizations" => json!([
+                {"uuid": "org-personal", "raven_type": "personal"},
+                {"uuid": "org-team", "raven_type": "team"}
+            ]),
+            "provider-oauth:claude-cookie-authorize" => {
+                let state = plan
+                    .body
+                    .json_body
+                    .as_ref()
+                    .and_then(|body| body.get("state"))
+                    .and_then(serde_json::Value::as_str)
+                    .expect("authorize plan should contain state");
+                let mut redirect =
+                    url::Url::parse("https://platform.claude.com/oauth/code/callback")
+                        .expect("redirect URL should parse");
+                redirect
+                    .query_pairs_mut()
+                    .append_pair("code", "claude-authorization-code")
+                    .append_pair("state", state);
+                json!({"redirect_uri": redirect.to_string()})
             }
-        }),
-    );
+            "provider-oauth:exchange-code" => json!({
+                "access_token": "sk-ant-oat01-created",
+                "refresh_token": "sk-ant-ort01-created",
+                "expires_in": 3600,
+                "organization": {"uuid": "org-team"},
+                "account": {
+                    "uuid": "account-claude-123",
+                    "email_address": "claude@example.com"
+                }
+            }),
+            // Newly authorized accounts get their 5H/weekly quota fetched right away.
+            quota if quota.starts_with("claude-code-quota:") => {
+                json!({"five_hour": {"utilization": 10.0}})
+            }
+            unexpected => panic!("unexpected execution plan: {unexpected}"),
+        };
+        Ok(serde_json::from_value(json!({
+            "request_id": plan.request_id.clone(),
+            "status_code": 200,
+            "headers": {"content-type": "application/json"},
+            "body": {"json_body": json_body}
+        }))
+        .expect("scripted execution result should deserialize"))
+    };
 
     let mut provider = sample_provider("provider-claude", "claude", 10);
     provider.provider_type = "claude_code".to_string();
@@ -91,8 +89,9 @@ async fn gateway_authorizes_claude_cookie_without_persisting_cookie_impl() {
     proxy_node.status = "online".to_string();
     let proxy_node_repository = Arc::new(InMemoryProxyNodeRepository::seed(vec![proxy_node]));
 
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
-    let state = build_state_with_mock_execution_runtime(execution_runtime_url)
+    let state = AppState::new()
+        .expect("gateway should build")
+        .with_execution_runtime_sync_override_for_tests(scripted_sync_execution)
         .with_data_state_for_tests(
             GatewayDataState::with_provider_catalog_repository_for_tests(
                 provider_catalog_repository.clone(),
@@ -176,8 +175,6 @@ async fn gateway_authorizes_claude_cookie_without_persisting_cookie_impl() {
         .json_body
         .as_ref()
         .is_some_and(|body| body.get("scope").is_none()));
-
-    execution_runtime_handle.abort();
 }
 
 #[test]
@@ -191,79 +188,77 @@ fn gateway_batch_authorizes_claude_cookies_as_redacted_task() {
 async fn gateway_batch_authorizes_claude_cookies_as_redacted_task_impl() {
     let execution_plans = Arc::new(Mutex::new(Vec::<ExecutionPlan>::new()));
     let execution_plans_clone = Arc::clone(&execution_plans);
-    let execution_runtime = Router::new().route(
-        "/v1/execute/sync",
-        any(move |Json(plan): Json<ExecutionPlan>| {
-            let execution_plans_inner = Arc::clone(&execution_plans_clone);
-            async move {
-                execution_plans_inner
-                    .lock()
-                    .expect("mutex should lock")
-                    .push(plan.clone());
-                let json_body = match plan.request_id.as_str() {
-                    "provider-oauth:claude-cookie-organizations" => {
-                        json!([{"uuid": "org-team", "raven_type": "team"}])
-                    }
-                    "provider-oauth:claude-cookie-authorize" => {
-                        let cookie = plan
-                            .headers
-                            .get("cookie")
-                            .map(String::as_str)
-                            .expect("authorize plan should contain cookie");
-                        let label = if cookie.contains("batch-sid-one") {
-                            "one"
-                        } else if cookie.contains("batch-sid-two") {
-                            "two"
-                        } else {
-                            panic!("unexpected Cookie authorization input")
-                        };
-                        let state = plan
-                            .body
-                            .json_body
-                            .as_ref()
-                            .and_then(|body| body.get("state"))
-                            .and_then(serde_json::Value::as_str)
-                            .expect("authorize plan should contain state");
-                        let mut redirect =
-                            url::Url::parse("https://platform.claude.com/oauth/code/callback")
-                                .expect("redirect URL should parse");
-                        redirect
-                            .query_pairs_mut()
-                            .append_pair("code", format!("code-{label}").as_str())
-                            .append_pair("state", state);
-                        json!({"redirect_uri": redirect.to_string()})
-                    }
-                    "provider-oauth:exchange-code" => {
-                        let code = plan
-                            .body
-                            .json_body
-                            .as_ref()
-                            .and_then(|body| body.get("code"))
-                            .and_then(serde_json::Value::as_str)
-                            .expect("token plan should contain code");
-                        let label = code.strip_prefix("code-").expect("code should be tagged");
-                        json!({
-                            "access_token": format!("sk-ant-oat01-{label}"),
-                            "refresh_token": format!("sk-ant-ort01-{label}"),
-                            "expires_in": 3600,
-                            "organization": {"uuid": "org-team"},
-                            "account": {
-                                "uuid": format!("account-{label}"),
-                                "email_address": format!("{label}@example.com")
-                            }
-                        })
-                    }
-                    unexpected => panic!("unexpected execution plan: {unexpected}"),
-                };
-                Json(json!({
-                    "request_id": plan.request_id,
-                    "status_code": 200,
-                    "headers": {"content-type": "application/json"},
-                    "body": {"json_body": json_body}
-                }))
+    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
+        aether_contracts::ExecutionResult,
+        crate::GatewayError,
+    > {
+        execution_plans_clone
+            .lock()
+            .expect("mutex should lock")
+            .push(plan.clone());
+        let json_body = match plan.request_id.as_str() {
+            "provider-oauth:claude-cookie-organizations" => {
+                json!([{"uuid": "org-team", "raven_type": "team"}])
             }
-        }),
-    );
+            "provider-oauth:claude-cookie-authorize" => {
+                let cookie = plan
+                    .headers
+                    .get("cookie")
+                    .map(String::as_str)
+                    .expect("authorize plan should contain cookie");
+                let label = if cookie.contains("batch-sid-one") {
+                    "one"
+                } else if cookie.contains("batch-sid-two") {
+                    "two"
+                } else {
+                    panic!("unexpected Cookie authorization input")
+                };
+                let state = plan
+                    .body
+                    .json_body
+                    .as_ref()
+                    .and_then(|body| body.get("state"))
+                    .and_then(serde_json::Value::as_str)
+                    .expect("authorize plan should contain state");
+                let mut redirect =
+                    url::Url::parse("https://platform.claude.com/oauth/code/callback")
+                        .expect("redirect URL should parse");
+                redirect
+                    .query_pairs_mut()
+                    .append_pair("code", format!("code-{label}").as_str())
+                    .append_pair("state", state);
+                json!({"redirect_uri": redirect.to_string()})
+            }
+            "provider-oauth:exchange-code" => {
+                let code = plan
+                    .body
+                    .json_body
+                    .as_ref()
+                    .and_then(|body| body.get("code"))
+                    .and_then(serde_json::Value::as_str)
+                    .expect("token plan should contain code");
+                let label = code.strip_prefix("code-").expect("code should be tagged");
+                json!({
+                    "access_token": format!("sk-ant-oat01-{label}"),
+                    "refresh_token": format!("sk-ant-ort01-{label}"),
+                    "expires_in": 3600,
+                    "organization": {"uuid": "org-team"},
+                    "account": {
+                        "uuid": format!("account-{label}"),
+                        "email_address": format!("{label}@example.com")
+                    }
+                })
+            }
+            unexpected => panic!("unexpected execution plan: {unexpected}"),
+        };
+        Ok(serde_json::from_value(json!({
+            "request_id": plan.request_id.clone(),
+            "status_code": 200,
+            "headers": {"content-type": "application/json"},
+            "body": {"json_body": json_body}
+        }))
+        .expect("scripted execution result should deserialize"))
+    };
 
     let mut provider = sample_provider("provider-claude", "claude", 10);
     provider.provider_type = "claude_code".to_string();
@@ -287,8 +282,9 @@ async fn gateway_batch_authorizes_claude_cookies_as_redacted_task_impl() {
     let mut proxy_node = sample_proxy_node("proxy-node-claude");
     proxy_node.status = "online".to_string();
     let proxy_node_repository = Arc::new(InMemoryProxyNodeRepository::seed(vec![proxy_node]));
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
-    let state = build_state_with_mock_execution_runtime(execution_runtime_url)
+    let state = AppState::new()
+        .expect("gateway should build")
+        .with_execution_runtime_sync_override_for_tests(scripted_sync_execution)
         .with_data_state_for_tests(
             GatewayDataState::with_provider_catalog_repository_for_tests(
                 provider_catalog_repository.clone(),
@@ -464,8 +460,6 @@ async fn gateway_batch_authorizes_claude_cookies_as_redacted_task_impl() {
     assert!(plans.iter().all(|plan| {
         plan.proxy.as_ref().and_then(|proxy| proxy.mode.as_deref()) == Some("http")
     }));
-
-    execution_runtime_handle.abort();
 }
 
 #[test]

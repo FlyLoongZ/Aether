@@ -1,7 +1,6 @@
 use super::{
-    any, build_router_with_state, build_state_with_mock_execution_runtime, json, start_server,
-    to_bytes, Arc, Json, Mutex, Request, Router, StatusCode, EXECUTION_PATH_EXECUTION_RUNTIME_SYNC,
-    EXECUTION_PATH_HEADER, TRACE_ID_HEADER,
+    build_router_with_state, json, start_server, Arc, Mutex, StatusCode,
+    EXECUTION_PATH_EXECUTION_RUNTIME_SYNC, EXECUTION_PATH_HEADER, TRACE_ID_HEADER,
 };
 use crate::tests::{seal_catalog_api_key, DEV_ENCRYPTION_KEY};
 use aether_data_contracts::repository::auth::{
@@ -334,54 +333,6 @@ async fn run_redaction_format_case(
     let provider_format = case.provider_format;
     let trace_id = case.trace_id.to_string();
 
-    let execution_runtime = Router::new().route(
-        "/v1/execute/sync",
-        any(move |request: Request| {
-            let seen_execution_runtime_inner = Arc::clone(&seen_execution_runtime_clone);
-            let trace_id = trace_id.clone();
-            async move {
-                let (_parts, body) = request.into_parts();
-                let raw_body = to_bytes(body, usize::MAX).await.expect("body should read");
-                let payload: serde_json::Value = serde_json::from_slice(&raw_body)
-                    .expect("execution runtime payload should parse");
-                let provider_body = payload
-                    .get("body")
-                    .and_then(|value| value.get("json_body"))
-                    .cloned()
-                    .expect("json body should exist");
-                let provider_body_text =
-                    serde_json::to_string(&provider_body).expect("json body should serialize");
-                let email_sentinel = collect_sentinels(&provider_body_text, "EMAIL")
-                    .into_iter()
-                    .next()
-                    .expect("email sentinel should exist in provider body");
-                let headers = payload.get("headers").cloned().unwrap_or_else(|| json!({}));
-                let url = crate::tests::support::payload_string(&payload, &["url"]);
-                *seen_execution_runtime_inner
-                    .lock()
-                    .expect("mutex should lock") = Some(SeenExecutionRuntimeSyncRequest {
-                    body: provider_body,
-                    headers,
-                    url,
-                });
-
-                Json(json!({
-                    "request_id": trace_id,
-                    "status_code": 200,
-                    "headers": {
-                        "content-type": "application/json"
-                    },
-                    "body": {
-                        "json_body": provider_format.execution_runtime_response_body(&email_sentinel)
-                    },
-                    "telemetry": {
-                        "elapsed_ms": 19
-                    }
-                }))
-            }
-        }),
-    );
-
     let request_candidate_repository = Arc::new(InMemoryRequestCandidateRepository::default());
     let auth_repository = auth_repository(&case);
     let candidate_selection_repository =
@@ -394,8 +345,42 @@ async fn run_redaction_format_case(
         vec![key(&case)],
     ));
 
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
-    let gateway_state = build_state_with_mock_execution_runtime(execution_runtime_url.clone())
+    let gateway_state = crate::AppState::new()
+        .expect("gateway should build")
+        .with_execution_runtime_sync_override_for_tests(move |plan| {
+            let provider_body = plan
+                .body
+                .json_body
+                .clone()
+                .expect("json body should exist");
+            let provider_body_text =
+                serde_json::to_string(&provider_body).expect("json body should serialize");
+            let email_sentinel = collect_sentinels(&provider_body_text, "EMAIL")
+                .into_iter()
+                .next()
+                .expect("email sentinel should exist in provider body");
+            *seen_execution_runtime_clone
+                .lock()
+                .expect("mutex should lock") = Some(SeenExecutionRuntimeSyncRequest {
+                body: provider_body,
+                headers: json!(plan.headers),
+                url: plan.url.clone(),
+            });
+            Ok(serde_json::from_value(json!({
+                "request_id": trace_id.clone(),
+                "status_code": 200,
+                "headers": {
+                    "content-type": "application/json"
+                },
+                "body": {
+                    "json_body": provider_format.execution_runtime_response_body(&email_sentinel)
+                },
+                "telemetry": {
+                    "elapsed_ms": 19
+                }
+            }))
+            .expect("scripted execution result should deserialize"))
+        })
         .with_data_state_for_tests(
             GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
                 auth_repository,
@@ -464,7 +449,6 @@ async fn run_redaction_format_case(
         .expect("execution runtime request should be captured");
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
 
     (response_json, seen)
 }

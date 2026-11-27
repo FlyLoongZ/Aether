@@ -8,10 +8,9 @@ use http::StatusCode;
 use serde_json::json;
 
 use super::super::{
-    any, build_router_with_state, build_state_with_mock_execution_runtime, hash_api_key,
-    sample_bound_key, sample_currently_usable_auth_snapshot, sample_endpoint, sample_provider,
-    start_server, AppState, GatewayDataState, InMemoryAuthApiKeySnapshotRepository,
-    InMemoryProviderCatalogReadRepository, Json, Router,
+    build_router_with_state, hash_api_key, sample_bound_key, sample_currently_usable_auth_snapshot,
+    sample_endpoint, sample_provider, start_server, AppState, GatewayDataState,
+    InMemoryAuthApiKeySnapshotRepository, InMemoryProviderCatalogReadRepository,
 };
 use crate::constants::CONTROL_ENDPOINT_SIGNATURE_HEADER;
 use crate::tests::DEV_ENCRYPTION_KEY;
@@ -28,7 +27,7 @@ where
     );
 }
 
-fn rerank_success_state(execution_runtime_url: String) -> AppState {
+fn rerank_success_state() -> AppState {
     let mut snapshot =
         sample_currently_usable_auth_snapshot("key-rerank-success", "user-rerank-success");
     snapshot.user_allowed_providers = None;
@@ -68,18 +67,9 @@ fn rerank_success_state(execution_runtime_url: String) -> AppState {
         .with_auth_api_key_reader(auth_repository)
         .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY);
 
-    build_state_with_mock_execution_runtime(execution_runtime_url)
+    AppState::new()
+        .expect("gateway should build")
         .with_data_state_for_tests(data_state)
-}
-
-fn rerank_execution_runtime() -> Router {
-    Router::new().route(
-        "/v1/execute/sync",
-        any(|Json(plan): Json<ExecutionPlan>| async move {
-            assert_rerank_execution_plan(&plan);
-            Json(rerank_execution_result(&plan))
-        }),
-    )
 }
 
 fn rerank_candidate_row() -> StoredMinimalCandidateSelectionRow {
@@ -160,9 +150,12 @@ fn rerank_route_accepts_openai_payload() {
 }
 
 async fn rerank_route_accepts_openai_payload_impl() {
-    let (execution_runtime_url, execution_runtime_handle) =
-        start_server(rerank_execution_runtime()).await;
-    let gateway = build_router_with_state(rerank_success_state(execution_runtime_url));
+    let gateway = build_router_with_state(
+        rerank_success_state().with_execution_runtime_sync_override_for_tests(|plan| {
+            assert_rerank_execution_plan(plan);
+            Ok(rerank_execution_result(plan))
+        }),
+    );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
     let response = reqwest::Client::new()
@@ -192,7 +185,6 @@ async fn rerank_route_accepts_openai_payload_impl() {
     assert_eq!(payload["results"][0]["relevance_score"], 0.98);
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
 }
 
 #[test]

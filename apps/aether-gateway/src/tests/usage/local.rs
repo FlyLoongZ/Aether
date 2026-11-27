@@ -5,7 +5,7 @@ use super::{
     send_request, start_server, strip_sse_keepalive_comments, Arc, Body, GatewayDataState,
     HeaderValue, InMemoryAuthApiKeySnapshotRepository,
     InMemoryMinimalCandidateSelectionReadRepository, InMemoryProviderCatalogReadRepository,
-    InMemoryRequestCandidateRepository, InMemoryUsageReadRepository, Json, Mutex, Request,
+    InMemoryRequestCandidateRepository, InMemoryUsageReadRepository, Mutex, Request,
     RequestCandidateReadRepository, RequestCandidateStatus, Response, Router, StatusCode,
     StoredAuthApiKeySnapshot, StoredMinimalCandidateSelectionRow, StoredProviderCatalogEndpoint,
     StoredProviderCatalogKey, StoredProviderCatalogProvider, StoredProviderModelMapping,
@@ -140,84 +140,18 @@ async fn gateway_handles_local_openai_chat_sync_report_with_local_reporting_when
 ) {
     let usage_repository = Arc::new(InMemoryUsageReadRepository::default());
     let request_candidate_repository = Arc::new(InMemoryRequestCandidateRepository::default());
-    let report_hits = Arc::new(Mutex::new(0usize));
-    let report_hits_clone = Arc::clone(&report_hits);
-    let decision_hits = Arc::new(Mutex::new(0usize));
-    let decision_hits_clone = Arc::clone(&decision_hits);
-    let plan_hits = Arc::new(Mutex::new(0usize));
-    let plan_hits_clone = Arc::clone(&plan_hits);
+
     let public_hits = Arc::new(Mutex::new(0usize));
     let public_hits_clone = Arc::clone(&public_hits);
 
-    let upstream = Router::new()
-        .route(
-            "/api/internal/gateway/decision-sync",
-            any(move |_request: Request| {
-                let decision_hits_inner = Arc::clone(&decision_hits_clone);
-                async move {
-                    *decision_hits_inner.lock().expect("mutex should lock") += 1;
-                    Json(json!({"action": "proxy_public"}))
-                }
-            }),
-        )
-        .route(
-            "/api/internal/gateway/plan-sync",
-            any(move |_request: Request| {
-                let plan_hits_inner = Arc::clone(&plan_hits_clone);
-                async move {
-                    *plan_hits_inner.lock().expect("mutex should lock") += 1;
-                    Json(json!({"action": "proxy_public"}))
-                }
-            }),
-        )
-        .route(
-            "/api/internal/gateway/report-sync",
-            any(move |_request: Request| {
-                let report_hits_inner = Arc::clone(&report_hits_clone);
-                async move {
-                    *report_hits_inner.lock().expect("mutex should lock") += 1;
-                    Json(json!({"ok": true}))
-                }
-            }),
-        )
-        .route(
-            "/v1/chat/completions",
-            any(move |_request: Request| {
-                let public_hits_inner = Arc::clone(&public_hits_clone);
-                async move {
-                    *public_hits_inner.lock().expect("mutex should lock") += 1;
-                    (StatusCode::IM_A_TEAPOT, Body::from("public-route-hit"))
-                }
-            }),
-        );
-
-    let execution_runtime = Router::new().route(
-        "/v1/execute/sync",
-        any(|_request: Request| async move {
-            Json(json!({
-                "request_id": "trace-openai-chat-local-report-sync-123",
-                "status_code": 200,
-                "headers": {
-                    "content-type": "application/json"
-                },
-                "body": {
-                    "json_body": {
-                        "id": "chatcmpl-local-report-sync-123",
-                        "object": "chat.completion",
-                        "model": "gpt-5-upstream",
-                        "choices": [],
-                        "usage": {
-                            "prompt_tokens": 2,
-                            "completion_tokens": 3,
-                            "total_tokens": 5
-                        }
-                    }
-                },
-                "telemetry": {
-                    "ttfb_ms": 10,
-                    "elapsed_ms": 25
-                }
-            }))
+    let upstream = Router::new().route(
+        "/v1/chat/completions",
+        any(move |_request: Request| {
+            let public_hits_inner = Arc::clone(&public_hits_clone);
+            async move {
+                *public_hits_inner.lock().expect("mutex should lock") += 1;
+                (StatusCode::IM_A_TEAPOT, Body::from("public-route-hit"))
+            }
         }),
     );
 
@@ -239,9 +173,32 @@ async fn gateway_handles_local_openai_chat_sync_report_with_local_reporting_when
     ));
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
-    let gateway_state =
-        build_state_with_mock_execution_runtime(execution_runtime_url)
+    let gateway_state = crate::AppState::new()
+        .expect("gateway should build")
+        .with_sync_execution_result_for_tests(json!({
+            "request_id": "trace-openai-chat-local-report-sync-123",
+            "status_code": 200,
+            "headers": {
+                "content-type": "application/json"
+            },
+            "body": {
+                "json_body": {
+                    "id": "chatcmpl-local-report-sync-123",
+                    "object": "chat.completion",
+                    "model": "gpt-5-upstream",
+                    "choices": [],
+                    "usage": {
+                        "prompt_tokens": 2,
+                        "completion_tokens": 3,
+                        "total_tokens": 5
+                    }
+                }
+            },
+            "telemetry": {
+                "ttfb_ms": 10,
+                "elapsed_ms": 25
+            }
+        }))
     .with_data_state_for_tests(
         GatewayDataState::with_auth_candidate_selection_provider_catalog_request_candidates_and_usage_for_tests(
             auth_repository,
@@ -307,13 +264,10 @@ async fn gateway_handles_local_openai_chat_sync_report_with_local_reporting_when
     assert_eq!(stored_candidates[0].status, RequestCandidateStatus::Success);
 
     tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-    assert_eq!(*report_hits.lock().expect("mutex should lock"), 0);
-    assert_eq!(*decision_hits.lock().expect("mutex should lock"), 0);
-    assert_eq!(*plan_hits.lock().expect("mutex should lock"), 0);
+
     assert_eq!(*public_hits.lock().expect("mutex should lock"), 0);
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
     upstream_handle.abort();
 }
 
@@ -329,39 +283,7 @@ async fn gateway_truncates_deep_request_echo_for_local_openai_chat_sync_usage_im
     let usage_repository = Arc::new(InMemoryUsageReadRepository::default());
     let request_candidate_repository = Arc::new(InMemoryRequestCandidateRepository::default());
 
-    let upstream = Router::new().route(
-        "/api/internal/gateway/report-sync",
-        any(|_request: Request| async move { Json(json!({"ok": true})) }),
-    );
-
-    let execution_runtime = Router::new().route(
-        "/v1/execute/sync",
-        any(|_request: Request| async move {
-            Json(json!({
-                "request_id": "trace-openai-chat-local-report-sync-deep-123",
-                "status_code": 200,
-                "headers": {
-                    "content-type": "application/json"
-                },
-                "body": {
-                    "json_body": {
-                        "id": "chatcmpl-local-report-sync-deep-123",
-                        "object": "chat.completion",
-                        "model": "gpt-5-upstream",
-                        "choices": [],
-                        "usage": {
-                            "prompt_tokens": 2,
-                            "completion_tokens": 3,
-                            "total_tokens": 5
-                        }
-                    }
-                },
-                "telemetry": {
-                    "elapsed_ms": 25
-                }
-            }))
-        }),
-    );
+    let upstream = Router::new();
 
     let auth_repository = Arc::new(InMemoryAuthApiKeySnapshotRepository::seed(vec![(
         Some(hash_api_key("sk-client-openai-local-report-sync-deep")),
@@ -381,10 +303,32 @@ async fn gateway_truncates_deep_request_echo_for_local_openai_chat_sync_usage_im
     ));
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
-    let gateway_state =
-        build_state_with_mock_execution_runtime(execution_runtime_url)
-            .with_data_state_for_tests(
+    let gateway_state = crate::AppState::new()
+        .expect("gateway should build")
+        .with_sync_execution_result_for_tests(json!({
+            "request_id": "trace-openai-chat-local-report-sync-deep-123",
+            "status_code": 200,
+            "headers": {
+                "content-type": "application/json"
+            },
+            "body": {
+                "json_body": {
+                    "id": "chatcmpl-local-report-sync-deep-123",
+                    "object": "chat.completion",
+                    "model": "gpt-5-upstream",
+                    "choices": [],
+                    "usage": {
+                        "prompt_tokens": 2,
+                        "completion_tokens": 3,
+                        "total_tokens": 5
+                    }
+                }
+            },
+            "telemetry": {
+                "elapsed_ms": 25
+            }
+        }))
+        .with_data_state_for_tests(
                 GatewayDataState::with_auth_candidate_selection_provider_catalog_request_candidates_and_usage_for_tests(
                     auth_repository,
                     candidate_selection_repository,
@@ -471,7 +415,6 @@ async fn gateway_truncates_deep_request_echo_for_local_openai_chat_sync_usage_im
     );
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
     upstream_handle.abort();
 }
 
@@ -487,39 +430,7 @@ async fn gateway_ignores_legacy_max_request_body_size_for_local_openai_chat_sync
     let usage_repository = Arc::new(InMemoryUsageReadRepository::default());
     let request_candidate_repository = Arc::new(InMemoryRequestCandidateRepository::default());
 
-    let upstream = Router::new().route(
-        "/api/internal/gateway/report-sync",
-        any(|_request: Request| async move { Json(json!({"ok": true})) }),
-    );
-
-    let execution_runtime = Router::new().route(
-        "/v1/execute/sync",
-        any(|_request: Request| async move {
-            Json(json!({
-                "request_id": "trace-openai-chat-local-report-sync-request-limit-123",
-                "status_code": 200,
-                "headers": {
-                    "content-type": "application/json"
-                },
-                "body": {
-                    "json_body": {
-                        "id": "chatcmpl-local-report-sync-request-limit-123",
-                        "object": "chat.completion",
-                        "model": "gpt-5-upstream",
-                        "choices": [],
-                        "usage": {
-                            "prompt_tokens": 2,
-                            "completion_tokens": 3,
-                            "total_tokens": 5
-                        }
-                    }
-                },
-                "telemetry": {
-                    "elapsed_ms": 25
-                }
-            }))
-        }),
-    );
+    let upstream = Router::new();
 
     let auth_repository = Arc::new(InMemoryAuthApiKeySnapshotRepository::seed(vec![(
         Some(hash_api_key(
@@ -541,8 +452,31 @@ async fn gateway_ignores_legacy_max_request_body_size_for_local_openai_chat_sync
     ));
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
-    let gateway_state = build_state_with_mock_execution_runtime(execution_runtime_url)
+    let gateway_state = crate::AppState::new()
+        .expect("gateway should build")
+        .with_sync_execution_result_for_tests(json!({
+            "request_id": "trace-openai-chat-local-report-sync-request-limit-123",
+            "status_code": 200,
+            "headers": {
+                "content-type": "application/json"
+            },
+            "body": {
+                "json_body": {
+                    "id": "chatcmpl-local-report-sync-request-limit-123",
+                    "object": "chat.completion",
+                    "model": "gpt-5-upstream",
+                    "choices": [],
+                    "usage": {
+                        "prompt_tokens": 2,
+                        "completion_tokens": 3,
+                        "total_tokens": 5
+                    }
+                }
+            },
+            "telemetry": {
+                "elapsed_ms": 25
+            }
+        }))
         .with_data_state_for_tests(
             GatewayDataState::with_auth_candidate_selection_provider_catalog_request_candidates_and_usage_for_tests(
                 auth_repository,
@@ -626,7 +560,6 @@ async fn gateway_ignores_legacy_max_request_body_size_for_local_openai_chat_sync
     );
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
     upstream_handle.abort();
 }
 
@@ -650,45 +583,7 @@ async fn gateway_honors_request_record_level_impl(record_level: &str) {
     let usage_repository = Arc::new(InMemoryUsageReadRepository::default());
     let request_candidate_repository = Arc::new(InMemoryRequestCandidateRepository::default());
 
-    let upstream = Router::new().route(
-        "/api/internal/gateway/report-sync",
-        any(|_request: Request| async move { Json(json!({"ok": true})) }),
-    );
-
-    let execution_runtime = Router::new().route(
-        "/v1/execute/sync",
-        any(|_request: Request| async move {
-            Json(json!({
-                "request_id": "trace-openai-chat-local-report-sync-base-123",
-                "status_code": 200,
-                "headers": {
-                    "content-type": "application/json"
-                },
-                "body": {
-                    "json_body": {
-                        "id": "chatcmpl-local-report-sync-base-123",
-                        "object": "chat.completion",
-                        "model": "gpt-5-upstream",
-                        "choices": [{
-                            "index": 0,
-                            "message": {
-                                "role": "assistant",
-                                "content": "body should not be persisted"
-                            }
-                        }],
-                        "usage": {
-                            "prompt_tokens": 2,
-                            "completion_tokens": 3,
-                            "total_tokens": 5
-                        }
-                    }
-                },
-                "telemetry": {
-                    "elapsed_ms": 25
-                }
-            }))
-        }),
-    );
+    let upstream = Router::new();
 
     let auth_repository = Arc::new(InMemoryAuthApiKeySnapshotRepository::seed(vec![(
         Some(hash_api_key("sk-client-openai-local-report-sync-base")),
@@ -708,8 +603,37 @@ async fn gateway_honors_request_record_level_impl(record_level: &str) {
     ));
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
-    let gateway_state = build_state_with_mock_execution_runtime(execution_runtime_url)
+    let gateway_state = crate::AppState::new()
+        .expect("gateway should build")
+        .with_sync_execution_result_for_tests(json!({
+            "request_id": "trace-openai-chat-local-report-sync-base-123",
+            "status_code": 200,
+            "headers": {
+                "content-type": "application/json"
+            },
+            "body": {
+                "json_body": {
+                    "id": "chatcmpl-local-report-sync-base-123",
+                    "object": "chat.completion",
+                    "model": "gpt-5-upstream",
+                    "choices": [{
+                        "index": 0,
+                        "message": {
+                            "role": "assistant",
+                            "content": "body should not be persisted"
+                        }
+                    }],
+                    "usage": {
+                        "prompt_tokens": 2,
+                        "completion_tokens": 3,
+                        "total_tokens": 5
+                    }
+                }
+            },
+            "telemetry": {
+                "elapsed_ms": 25
+            }
+        }))
         .with_data_state_for_tests(
             GatewayDataState::with_auth_candidate_selection_provider_catalog_request_candidates_and_usage_for_tests(
                 auth_repository,
@@ -811,7 +735,6 @@ async fn gateway_honors_request_record_level_impl(record_level: &str) {
     assert_eq!(stored_candidates[0].status, RequestCandidateStatus::Success);
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
     upstream_handle.abort();
 }
 
@@ -1250,56 +1173,20 @@ async fn gateway_records_failed_usage_for_claude_runtime_miss_without_execution_
 
     let usage_repository = Arc::new(InMemoryUsageReadRepository::default());
     let request_candidate_repository = Arc::new(InMemoryRequestCandidateRepository::default());
-    let report_hits = Arc::new(Mutex::new(0usize));
-    let report_hits_clone = Arc::clone(&report_hits);
-    let decision_hits = Arc::new(Mutex::new(0usize));
-    let decision_hits_clone = Arc::clone(&decision_hits);
-    let plan_hits = Arc::new(Mutex::new(0usize));
-    let plan_hits_clone = Arc::clone(&plan_hits);
+
     let public_hits = Arc::new(Mutex::new(0usize));
     let public_hits_clone = Arc::clone(&public_hits);
 
-    let upstream = Router::new()
-        .route(
-            "/api/internal/gateway/decision-sync",
-            any(move |_request: Request| {
-                let decision_hits_inner = Arc::clone(&decision_hits_clone);
-                async move {
-                    *decision_hits_inner.lock().expect("mutex should lock") += 1;
-                    Json(json!({"action": "proxy_public"}))
-                }
-            }),
-        )
-        .route(
-            "/api/internal/gateway/plan-sync",
-            any(move |_request: Request| {
-                let plan_hits_inner = Arc::clone(&plan_hits_clone);
-                async move {
-                    *plan_hits_inner.lock().expect("mutex should lock") += 1;
-                    Json(json!({"action": "proxy_public"}))
-                }
-            }),
-        )
-        .route(
-            "/api/internal/gateway/report-sync",
-            any(move |_request: Request| {
-                let report_hits_inner = Arc::clone(&report_hits_clone);
-                async move {
-                    *report_hits_inner.lock().expect("mutex should lock") += 1;
-                    Json(json!({"ok": true}))
-                }
-            }),
-        )
-        .route(
-            "/v1/messages",
-            any(move |_request: Request| {
-                let public_hits_inner = Arc::clone(&public_hits_clone);
-                async move {
-                    *public_hits_inner.lock().expect("mutex should lock") += 1;
-                    (StatusCode::IM_A_TEAPOT, Body::from("public-route-hit"))
-                }
-            }),
-        );
+    let upstream = Router::new().route(
+        "/v1/messages",
+        any(move |_request: Request| {
+            let public_hits_inner = Arc::clone(&public_hits_clone);
+            async move {
+                *public_hits_inner.lock().expect("mutex should lock") += 1;
+                (StatusCode::IM_A_TEAPOT, Body::from("public-route-hit"))
+            }
+        }),
+    );
 
     let execution_runtime = Router::new();
     let auth_repository = Arc::new(InMemoryAuthApiKeySnapshotRepository::seed(vec![(
@@ -1418,9 +1305,7 @@ async fn gateway_records_failed_usage_for_claude_runtime_miss_without_execution_
     assert!(stored_candidates.is_empty());
 
     tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-    assert_eq!(*report_hits.lock().expect("mutex should lock"), 0);
-    assert_eq!(*decision_hits.lock().expect("mutex should lock"), 0);
-    assert_eq!(*plan_hits.lock().expect("mutex should lock"), 0);
+
     assert_eq!(*public_hits.lock().expect("mutex should lock"), 0);
 
     gateway_handle.abort();
@@ -1449,76 +1334,18 @@ async fn gateway_handles_local_openai_chat_stream_report_with_local_reporting_wh
 ) {
     let usage_repository = Arc::new(InMemoryUsageReadRepository::default());
     let request_candidate_repository = Arc::new(InMemoryRequestCandidateRepository::default());
-    let report_hits = Arc::new(Mutex::new(0usize));
-    let report_hits_clone = Arc::clone(&report_hits);
-    let decision_hits = Arc::new(Mutex::new(0usize));
-    let decision_hits_clone = Arc::clone(&decision_hits);
-    let plan_hits = Arc::new(Mutex::new(0usize));
-    let plan_hits_clone = Arc::clone(&plan_hits);
+
     let public_hits = Arc::new(Mutex::new(0usize));
     let public_hits_clone = Arc::clone(&public_hits);
 
-    let upstream = Router::new()
-        .route(
-            "/api/internal/gateway/decision-stream",
-            any(move |_request: Request| {
-                let decision_hits_inner = Arc::clone(&decision_hits_clone);
-                async move {
-                    *decision_hits_inner.lock().expect("mutex should lock") += 1;
-                    Json(json!({"action": "proxy_public"}))
-                }
-            }),
-        )
-        .route(
-            "/api/internal/gateway/plan-stream",
-            any(move |_request: Request| {
-                let plan_hits_inner = Arc::clone(&plan_hits_clone);
-                async move {
-                    *plan_hits_inner.lock().expect("mutex should lock") += 1;
-                    Json(json!({"action": "proxy_public"}))
-                }
-            }),
-        )
-        .route(
-            "/api/internal/gateway/report-stream",
-            any(move |_request: Request| {
-                let report_hits_inner = Arc::clone(&report_hits_clone);
-                async move {
-                    *report_hits_inner.lock().expect("mutex should lock") += 1;
-                    Json(json!({"ok": true}))
-                }
-            }),
-        )
-        .route(
-            "/v1/chat/completions",
-            any(move |_request: Request| {
-                let public_hits_inner = Arc::clone(&public_hits_clone);
-                async move {
-                    *public_hits_inner.lock().expect("mutex should lock") += 1;
-                    (StatusCode::IM_A_TEAPOT, Body::from("public-route-hit"))
-                }
-            }),
-        );
-
-    let execution_runtime = Router::new().route(
-        "/v1/execute/stream",
-        any(|_request: Request| async move {
-            let frames = concat!(
-                "{\"type\":\"headers\",\"payload\":{\"kind\":\"headers\",\"status_code\":200,\"headers\":{\"content-type\":\"text/event-stream\"}}}\n",
-                "{\"type\":\"data\",\"payload\":{\"kind\":\"data\",\"text\":\"data: {\\\"id\\\":\\\"chatcmpl-local-report-stream-123\\\",\\\"choices\\\":[{\\\"index\\\":0,\\\"delta\\\":{\\\"content\\\":\\\"hello\\\"}}],\\\"usage\\\":{\\\"input_tokens\\\":2,\\\"output_tokens\\\":4,\\\"total_tokens\\\":6}}\\n\\n\"}}\n",
-                "{\"type\":\"data\",\"payload\":{\"kind\":\"data\",\"text\":\"data: [DONE]\\n\\n\"}}\n",
-                "{\"type\":\"telemetry\",\"payload\":{\"kind\":\"telemetry\",\"telemetry\":{\"elapsed_ms\":31,\"ttfb_ms\":11}}}\n",
-                "{\"type\":\"eof\",\"payload\":{\"kind\":\"eof\"}}\n"
-            );
-            let mut response = Response::builder()
-                .status(StatusCode::OK)
-                .body(Body::from(frames))
-                .expect("response should build");
-            response.headers_mut().insert(
-                http::header::CONTENT_TYPE,
-                HeaderValue::from_static("application/x-ndjson"),
-            );
-            response
+    let upstream = Router::new().route(
+        "/v1/chat/completions",
+        any(move |_request: Request| {
+            let public_hits_inner = Arc::clone(&public_hits_clone);
+            async move {
+                *public_hits_inner.lock().expect("mutex should lock") += 1;
+                (StatusCode::IM_A_TEAPOT, Body::from("public-route-hit"))
+            }
         }),
     );
 
@@ -1540,9 +1367,26 @@ async fn gateway_handles_local_openai_chat_stream_report_with_local_reporting_wh
     ));
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
-    let gateway_state =
-        build_state_with_mock_execution_runtime(execution_runtime_url)
+    let gateway_state = crate::AppState::new()
+        .expect("gateway should build")
+        .with_execution_runtime_stream_override_for_tests(move |_request| {
+            let frames = concat!(
+                "{\"type\":\"headers\",\"payload\":{\"kind\":\"headers\",\"status_code\":200,\"headers\":{\"content-type\":\"text/event-stream\"}}}\n",
+                "{\"type\":\"data\",\"payload\":{\"kind\":\"data\",\"text\":\"data: {\\\"id\\\":\\\"chatcmpl-local-report-stream-123\\\",\\\"choices\\\":[{\\\"index\\\":0,\\\"delta\\\":{\\\"content\\\":\\\"hello\\\"}}],\\\"usage\\\":{\\\"input_tokens\\\":2,\\\"output_tokens\\\":4,\\\"total_tokens\\\":6}}\\n\\n\"}}\n",
+                "{\"type\":\"data\",\"payload\":{\"kind\":\"data\",\"text\":\"data: [DONE]\\n\\n\"}}\n",
+                "{\"type\":\"telemetry\",\"payload\":{\"kind\":\"telemetry\",\"telemetry\":{\"elapsed_ms\":31,\"ttfb_ms\":11}}}\n",
+                "{\"type\":\"eof\",\"payload\":{\"kind\":\"eof\"}}\n"
+            );
+            let mut response = Response::builder()
+                .status(StatusCode::OK)
+                .body(Body::from(frames))
+                .expect("response should build");
+            response.headers_mut().insert(
+                http::header::CONTENT_TYPE,
+                HeaderValue::from_static("application/x-ndjson"),
+            );
+            Some(Ok(Some(response)))
+        })
     .with_data_state_for_tests(
         GatewayDataState::with_auth_candidate_selection_provider_catalog_request_candidates_and_usage_for_tests(
             auth_repository,
@@ -1625,13 +1469,10 @@ async fn gateway_handles_local_openai_chat_stream_report_with_local_reporting_wh
     assert_eq!(stored_candidates[0].status, RequestCandidateStatus::Success);
 
     tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-    assert_eq!(*report_hits.lock().expect("mutex should lock"), 0);
-    assert_eq!(*decision_hits.lock().expect("mutex should lock"), 0);
-    assert_eq!(*plan_hits.lock().expect("mutex should lock"), 0);
+
     assert_eq!(*public_hits.lock().expect("mutex should lock"), 0);
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
     upstream_handle.abort();
 }
 
@@ -1647,14 +1488,31 @@ async fn gateway_ignores_legacy_max_response_body_size_for_stream_usage_impl() {
     let usage_repository = Arc::new(InMemoryUsageReadRepository::default());
     let request_candidate_repository = Arc::new(InMemoryRequestCandidateRepository::default());
 
-    let upstream = Router::new().route(
-        "/api/internal/gateway/report-stream",
-        any(|_request: Request| async move { Json(json!({"ok": true})) }),
-    );
+    let upstream = Router::new();
 
-    let execution_runtime = Router::new().route(
-        "/v1/execute/stream",
-        any(|_request: Request| async move {
+    let auth_repository = Arc::new(InMemoryAuthApiKeySnapshotRepository::seed(vec![(
+        Some(hash_api_key(
+            "sk-client-openai-local-report-stream-truncated",
+        )),
+        sample_local_openai_auth_snapshot(
+            "api-key-openai-usage-local-stream-truncated-1",
+            "user-openai-usage-local-stream-truncated-1",
+        ),
+    )]));
+    let candidate_selection_repository =
+        Arc::new(InMemoryMinimalCandidateSelectionReadRepository::seed(vec![
+            sample_local_openai_candidate_row(),
+        ]));
+    let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
+        vec![sample_local_openai_provider()],
+        vec![sample_local_openai_endpoint()],
+        vec![sample_local_openai_key()],
+    ));
+
+    let (_upstream_url, upstream_handle) = start_server(upstream).await;
+    let gateway_state = crate::AppState::new()
+        .expect("gateway should build")
+        .with_execution_runtime_stream_override_for_tests(move |_request| {
             let delta_chunk = format!(
                 "data: {{\"id\":\"chatcmpl-local-report-stream-truncated-123\",\"choices\":[{{\"index\":0,\"delta\":{{\"content\":\"{}\"}}}}]}}\n\n",
                 "x".repeat(2048)
@@ -1719,32 +1577,8 @@ async fn gateway_ignores_legacy_max_response_body_size_for_stream_usage_impl() {
                 http::header::CONTENT_TYPE,
                 HeaderValue::from_static("application/x-ndjson"),
             );
-            response
-        }),
-    );
-
-    let auth_repository = Arc::new(InMemoryAuthApiKeySnapshotRepository::seed(vec![(
-        Some(hash_api_key(
-            "sk-client-openai-local-report-stream-truncated",
-        )),
-        sample_local_openai_auth_snapshot(
-            "api-key-openai-usage-local-stream-truncated-1",
-            "user-openai-usage-local-stream-truncated-1",
-        ),
-    )]));
-    let candidate_selection_repository =
-        Arc::new(InMemoryMinimalCandidateSelectionReadRepository::seed(vec![
-            sample_local_openai_candidate_row(),
-        ]));
-    let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
-        vec![sample_local_openai_provider()],
-        vec![sample_local_openai_endpoint()],
-        vec![sample_local_openai_key()],
-    ));
-
-    let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
-    let gateway_state = build_state_with_mock_execution_runtime(execution_runtime_url)
+            Some(Ok(Some(response)))
+        })
         .with_data_state_for_tests(
             GatewayDataState::with_auth_candidate_selection_provider_catalog_request_candidates_and_usage_for_tests(
                 auth_repository,
@@ -1819,7 +1653,6 @@ async fn gateway_ignores_legacy_max_response_body_size_for_stream_usage_impl() {
     );
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
     upstream_handle.abort();
 }
 

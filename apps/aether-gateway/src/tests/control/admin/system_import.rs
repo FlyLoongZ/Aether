@@ -32,14 +32,12 @@ use aether_data_contracts::repository::wallet::{StoredWalletSnapshot, WalletLook
 use axum::body::{Body, Bytes};
 use axum::http::HeaderMap;
 use axum::routing::{any, post};
-use axum::{extract::Request, Json, Router};
+use axum::{extract::Request, Router};
 use http::StatusCode;
 use serde_json::{json, Value};
 
 use super::super::helpers::{hash_api_key, sample_endpoint, sample_key, sample_provider};
-use super::super::{
-    build_router_with_state, build_state_with_mock_execution_runtime, start_server, AppState,
-};
+use super::super::{build_router_with_state, start_server, AppState};
 use crate::ai_serving::{provider_key_pool_score_id, provider_key_pool_score_scope};
 use crate::backup::apply_restored_backup;
 use crate::handlers::shared::{
@@ -2668,47 +2666,44 @@ fn gateway_imports_python_cli_alias_export_and_model_test_smoke() {
 async fn gateway_imports_python_cli_alias_export_and_model_test_smoke_impl() {
     let seen_plan = Arc::new(Mutex::new(None::<ExecutionPlan>));
     let seen_plan_clone = Arc::clone(&seen_plan);
-    let execution_runtime = Router::new().route(
-        "/v1/execute/sync",
-        any(move |Json(plan): Json<ExecutionPlan>| {
-            let seen_plan_inner = Arc::clone(&seen_plan_clone);
-            async move {
-                assert_eq!(plan.provider_api_format, "claude:messages");
-                assert_eq!(plan.model_name.as_deref(), Some("claude-sonnet-python"));
-                assert_eq!(
-                    plan.body
-                        .json_body
-                        .as_ref()
-                        .and_then(|body| body.get("model")),
-                    Some(&json!("claude-sonnet-python"))
-                );
-                *seen_plan_inner.lock().expect("mutex should lock") = Some(plan.clone());
-                Json(json!({
-                    "request_id": plan.request_id,
-                    "candidate_id": plan.candidate_id,
-                    "status_code": 200,
-                    "headers": {
-                        "content-type": "application/json"
-                    },
-                    "body": {
-                        "json_body": {
-                            "id": "msg_python_alias_smoke",
-                            "type": "message",
-                            "model": "claude-sonnet-python",
-                            "content": [{
-                                "type": "text",
-                                "text": "ok"
-                            }]
-                        }
-                    },
-                    "telemetry": {
-                        "elapsed_ms": 17
-                    }
-                }))
+    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
+        aether_contracts::ExecutionResult,
+        crate::GatewayError,
+    > {
+        assert_eq!(plan.provider_api_format, "claude:messages");
+        assert_eq!(plan.model_name.as_deref(), Some("claude-sonnet-python"));
+        assert_eq!(
+            plan.body
+                .json_body
+                .as_ref()
+                .and_then(|body| body.get("model")),
+            Some(&json!("claude-sonnet-python"))
+        );
+        *seen_plan_clone.lock().expect("mutex should lock") = Some(plan.clone());
+        Ok(serde_json::from_value(json!({
+            "request_id": plan.request_id.clone(),
+            "candidate_id": plan.candidate_id.clone(),
+            "status_code": 200,
+            "headers": {
+                "content-type": "application/json"
+            },
+            "body": {
+                "json_body": {
+                    "id": "msg_python_alias_smoke",
+                    "type": "message",
+                    "model": "claude-sonnet-python",
+                    "content": [{
+                        "type": "text",
+                        "text": "ok"
+                    }]
+                }
+            },
+            "telemetry": {
+                "elapsed_ms": 17
             }
-        }),
-    );
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
+        }))
+        .expect("scripted execution result should deserialize"))
+    };
 
     let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
         Vec::new(),
@@ -2723,7 +2718,9 @@ async fn gateway_imports_python_cli_alias_export_and_model_test_smoke_impl() {
         Arc::clone(&global_model_repository),
     );
     let gateway = build_router_with_state(
-        build_state_with_mock_execution_runtime(execution_runtime_url)
+        AppState::new()
+            .expect("gateway should build")
+            .with_execution_runtime_sync_override_for_tests(scripted_sync_execution)
             .with_data_state_for_tests(data_state),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
@@ -2809,7 +2806,6 @@ async fn gateway_imports_python_cli_alias_export_and_model_test_smoke_impl() {
     );
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
 }
 
 #[test]

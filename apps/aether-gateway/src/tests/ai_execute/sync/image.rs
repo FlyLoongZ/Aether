@@ -1,6 +1,6 @@
 use super::{
-    any, build_router_with_state, build_state_with_mock_execution_runtime, json, start_server,
-    to_bytes, Arc, Json, Mutex, Request, Router, StatusCode, TRACE_ID_HEADER,
+    any, build_router_with_state, json, start_server, to_bytes, Arc, Json, Mutex, Request, Router,
+    StatusCode, TRACE_ID_HEADER,
 };
 use crate::tests::DEV_ENCRYPTION_KEY;
 use crate::tests::{hash_api_key, seal_catalog_api_key, seal_catalog_auth_config};
@@ -150,88 +150,6 @@ async fn gateway_converts_openai_image_sync_to_gemini_image_provider_impl() {
 
     let seen_execution_runtime = Arc::new(Mutex::new(None::<SeenExecutionRuntimeSyncRequest>));
     let seen_execution_runtime_clone = Arc::clone(&seen_execution_runtime);
-    let execution_runtime = Router::new().route(
-        "/v1/execute/sync",
-        any(move |request: Request| {
-            let seen_execution_runtime_inner = Arc::clone(&seen_execution_runtime_clone);
-            async move {
-                let (parts, body) = request.into_parts();
-                let raw_body = to_bytes(body, usize::MAX).await.expect("body should read");
-                let payload: serde_json::Value = serde_json::from_slice(&raw_body)
-                    .expect("execution runtime payload should parse");
-                let body_json = payload
-                    .get("body")
-                    .and_then(|value| value.get("json_body"))
-                    .cloned()
-                    .unwrap_or_else(|| json!({}));
-                *seen_execution_runtime_inner
-                    .lock()
-                    .expect("mutex should lock") = Some(SeenExecutionRuntimeSyncRequest {
-                    trace_id: crate::tests::support::header_string(&parts.headers, TRACE_ID_HEADER),
-                    url: crate::tests::support::payload_string(&payload, &["url"]),
-                    auth_header_value: crate::tests::support::payload_string(&payload, &["headers", "x-goog-api-key"]),
-                    has_model_field: body_json.get("model").is_some(),
-                    prompt: body_json
-                        .get("contents")
-                        .and_then(|value| value.get(0))
-                        .and_then(|value| value.get("parts"))
-                        .and_then(|value| value.get(0))
-                        .and_then(|value| value.get("text"))
-                        .and_then(|value| value.as_str())
-                        .unwrap_or_default()
-                        .to_string(),
-                    response_modalities: body_json
-                        .get("generationConfig")
-                        .and_then(|value| value.get("responseModalities"))
-                        .and_then(|value| value.as_array())
-                        .map(|items| {
-                            items
-                                .iter()
-                                .filter_map(|item| item.as_str().map(ToOwned::to_owned))
-                                .collect()
-                        })
-                        .unwrap_or_default(),
-                    image_size: body_json
-                        .get("generationConfig")
-                        .and_then(|value| value.get("imageSize"))
-                        .and_then(|value| value.as_str())
-                        .unwrap_or_default()
-                        .to_string(),
-                });
-                Json(json!({
-                    "request_id": "trace-openai-image-to-gemini-123",
-                    "status_code": 200,
-                    "headers": {
-                        "content-type": "application/json"
-                    },
-                    "body": {
-                        "json_body": {
-                            "modelVersion": "gemini-2.5-flash-image-upstream",
-                            "usageMetadata": {
-                                "promptTokenCount": 11,
-                                "candidatesTokenCount": 22,
-                                "totalTokenCount": 33
-                            },
-                            "candidates": [{
-                                "content": {
-                                    "role": "model",
-                                    "parts": [
-                                        {"text": "revised kite prompt"},
-                                        {"inlineData": {"mimeType": "image/png", "data": "aGVsbG8="}}
-                                    ]
-                                },
-                                "finishReason": "STOP"
-                            }]
-                        }
-                    },
-                    "telemetry": {
-                        "elapsed_ms": 37
-                    }
-                }))
-            }
-        }),
-    );
-
     let client_api_key = "sk-client-openai-image-to-gemini";
     let auth_repository = Arc::new(InMemoryAuthApiKeySnapshotRepository::seed(vec![(
         Some(hash_api_key(client_api_key)),
@@ -250,8 +168,80 @@ async fn gateway_converts_openai_image_sync_to_gemini_image_provider_impl() {
         vec![sample_provider_catalog_key()],
     ));
 
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
-    let gateway_state = build_state_with_mock_execution_runtime(execution_runtime_url)
+    let gateway_state = crate::AppState::new()
+        .expect("gateway should build")
+        .with_execution_runtime_sync_override_for_tests(move |plan| {
+            let body_json = plan.body.json_body.clone().unwrap_or_else(|| json!({}));
+            *seen_execution_runtime_clone
+                .lock()
+                .expect("mutex should lock") = Some(SeenExecutionRuntimeSyncRequest {
+                trace_id: plan.request_id.clone(),
+                url: plan.url.clone(),
+                auth_header_value: plan
+                    .headers
+                    .get("x-goog-api-key")
+                    .cloned()
+                    .unwrap_or_default(),
+                has_model_field: body_json.get("model").is_some(),
+                prompt: body_json
+                    .get("contents")
+                    .and_then(|value| value.get(0))
+                    .and_then(|value| value.get("parts"))
+                    .and_then(|value| value.get(0))
+                    .and_then(|value| value.get("text"))
+                    .and_then(|value| value.as_str())
+                    .unwrap_or_default()
+                    .to_string(),
+                response_modalities: body_json
+                    .get("generationConfig")
+                    .and_then(|value| value.get("responseModalities"))
+                    .and_then(|value| value.as_array())
+                    .map(|items| {
+                        items
+                            .iter()
+                            .filter_map(|item| item.as_str().map(ToOwned::to_owned))
+                            .collect()
+                    })
+                    .unwrap_or_default(),
+                image_size: body_json
+                    .get("generationConfig")
+                    .and_then(|value| value.get("imageSize"))
+                    .and_then(|value| value.as_str())
+                    .unwrap_or_default()
+                    .to_string(),
+            });
+            Ok(serde_json::from_value(json!({
+                "request_id": "trace-openai-image-to-gemini-123",
+                "status_code": 200,
+                "headers": {
+                    "content-type": "application/json"
+                },
+                "body": {
+                    "json_body": {
+                        "modelVersion": "gemini-2.5-flash-image-upstream",
+                        "usageMetadata": {
+                            "promptTokenCount": 11,
+                            "candidatesTokenCount": 22,
+                            "totalTokenCount": 33
+                        },
+                        "candidates": [{
+                            "content": {
+                                "role": "model",
+                                "parts": [
+                                    {"text": "revised kite prompt"},
+                                    {"inlineData": {"mimeType": "image/png", "data": "aGVsbG8="}}
+                                ]
+                            },
+                            "finishReason": "STOP"
+                        }]
+                    }
+                },
+                "telemetry": {
+                    "elapsed_ms": 37
+                }
+            }))
+            .expect("scripted execution result should deserialize"))
+        })
         .with_data_state_for_tests(
             aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
                 auth_repository,
@@ -319,7 +309,6 @@ async fn gateway_converts_openai_image_sync_to_gemini_image_provider_impl() {
     assert_eq!(seen_execution_runtime_request.image_size, "1024x1024");
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
 }
 
 #[test]
@@ -445,76 +434,6 @@ async fn gateway_converts_gemini_image_sync_to_openai_image_provider_impl() {
 
     let seen_execution_runtime = Arc::new(Mutex::new(None::<SeenExecutionRuntimeSyncRequest>));
     let seen_execution_runtime_clone = Arc::clone(&seen_execution_runtime);
-    let execution_runtime = Router::new().route(
-        "/v1/execute/sync",
-        any(move |request: Request| {
-            let seen_execution_runtime_inner = Arc::clone(&seen_execution_runtime_clone);
-            async move {
-                let (parts, body) = request.into_parts();
-                let raw_body = to_bytes(body, usize::MAX).await.expect("body should read");
-                let payload: serde_json::Value = serde_json::from_slice(&raw_body)
-                    .expect("execution runtime payload should parse");
-                let body_json = payload
-                    .get("body")
-                    .and_then(|value| value.get("json_body"))
-                    .cloned()
-                    .unwrap_or_else(|| json!({}));
-                *seen_execution_runtime_inner
-                    .lock()
-                    .expect("mutex should lock") = Some(SeenExecutionRuntimeSyncRequest {
-                    trace_id: crate::tests::support::header_string(&parts.headers, TRACE_ID_HEADER),
-                    url: crate::tests::support::payload_string(&payload, &["url"]),
-                    authorization: crate::tests::support::payload_string(
-                        &payload,
-                        &["headers", "authorization"],
-                    ),
-                    model: body_json
-                        .get("model")
-                        .and_then(|value| value.as_str())
-                        .unwrap_or_default()
-                        .to_string(),
-                    prompt: body_json
-                        .get("prompt")
-                        .and_then(|value| value.as_str())
-                        .unwrap_or_default()
-                        .to_string(),
-                    images: body_json.get("images").cloned().unwrap_or_default(),
-                    has_legacy_image_field: body_json.get("image").is_some(),
-                    request_stream: payload
-                        .get("stream")
-                        .and_then(|value| value.as_bool())
-                        .unwrap_or(true),
-                    body_stream: body_json.get("stream").and_then(serde_json::Value::as_bool),
-                });
-                Json(json!({
-                    "request_id": "trace-gemini-image-to-openai-123",
-                    "status_code": 200,
-                    "headers": {
-                        "content-type": "application/json"
-                    },
-                    "body": {
-                        "json_body": {
-                            "created": 1776839946,
-                            "model": "gpt-image-2-upstream",
-                            "usage": {
-                                "input_tokens": 3,
-                                "output_tokens": 4,
-                                "total_tokens": 7
-                            },
-                            "data": [{
-                                "revised_prompt": "converted gemini prompt",
-                                "b64_json": "aGVsbG8="
-                            }]
-                        }
-                    },
-                    "telemetry": {
-                        "elapsed_ms": 43
-                    }
-                }))
-            }
-        }),
-    );
-
     let client_api_key = "client-gemini-image-to-openai";
     let auth_repository = Arc::new(InMemoryAuthApiKeySnapshotRepository::seed(vec![(
         Some(hash_api_key(client_api_key)),
@@ -533,8 +452,64 @@ async fn gateway_converts_gemini_image_sync_to_openai_image_provider_impl() {
         vec![sample_provider_catalog_key()],
     ));
 
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
-    let gateway_state = build_state_with_mock_execution_runtime(execution_runtime_url)
+    let gateway_state = crate::AppState::new()
+        .expect("gateway should build")
+        .with_execution_runtime_sync_override_for_tests(move |plan| {
+            let body_json = plan.body.json_body.clone().unwrap_or_else(|| json!({}));
+            *seen_execution_runtime_clone
+                .lock()
+                .expect("mutex should lock") = Some(SeenExecutionRuntimeSyncRequest {
+                trace_id: plan.request_id.clone(),
+                url: plan.url.clone(),
+                authorization: plan
+                    .headers
+                    .get("authorization")
+                    .cloned()
+                    .unwrap_or_default(),
+                model: body_json
+                    .get("model")
+                    .and_then(|value| value.as_str())
+                    .unwrap_or_default()
+                    .to_string(),
+                prompt: body_json
+                    .get("prompt")
+                    .and_then(|value| value.as_str())
+                    .unwrap_or_default()
+                    .to_string(),
+                images: body_json.get("images").cloned().unwrap_or_default(),
+                has_legacy_image_field: body_json.get("image").is_some(),
+                request_stream: plan.stream,
+                body_stream: body_json
+                    .get("stream")
+                    .and_then(serde_json::Value::as_bool),
+            });
+            Ok(serde_json::from_value(json!({
+                "request_id": "trace-gemini-image-to-openai-123",
+                "status_code": 200,
+                "headers": {
+                    "content-type": "application/json"
+                },
+                "body": {
+                    "json_body": {
+                        "created": 1776839946,
+                        "model": "gpt-image-2-upstream",
+                        "usage": {
+                            "input_tokens": 3,
+                            "output_tokens": 4,
+                            "total_tokens": 7
+                        },
+                        "data": [{
+                            "revised_prompt": "converted gemini prompt",
+                            "b64_json": "aGVsbG8="
+                        }]
+                    }
+                },
+                "telemetry": {
+                    "elapsed_ms": 43
+                }
+            }))
+            .expect("scripted execution result should deserialize"))
+        })
         .with_data_state_for_tests(
             aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
                 auth_repository,
@@ -612,7 +587,6 @@ async fn gateway_converts_gemini_image_sync_to_openai_image_provider_impl() {
     assert_eq!(seen_execution_runtime_request.body_stream, None);
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
 }
 
 #[test]
@@ -778,51 +752,6 @@ async fn gateway_executes_codex_image_sync_via_local_decision_gate_after_oauth_r
         }),
     );
 
-    let execution_runtime = Router::new().route(
-        "/v1/execute/sync",
-        any(move |request: Request| {
-            let seen_execution_runtime_inner = Arc::clone(&seen_execution_runtime_clone);
-            async move {
-                let (parts, body) = request.into_parts();
-                let raw_body = to_bytes(body, usize::MAX).await.expect("body should read");
-                let payload: serde_json::Value = serde_json::from_slice(&raw_body)
-                    .expect("execution runtime payload should parse");
-                *seen_execution_runtime_inner
-                    .lock()
-                    .expect("mutex should lock") = Some(SeenExecutionRuntimeSyncRequest {
-                    trace_id: crate::tests::support::header_string(&parts.headers, TRACE_ID_HEADER),
-                    url: crate::tests::support::payload_string(&payload, &["url"]),
-                    authorization: crate::tests::support::payload_string(&payload, &["headers", "authorization"]),
-                    headers: payload.get("headers").cloned().unwrap_or_default(),
-                    body: payload
-                        .get("body")
-                        .and_then(|value| value.get("json_body"))
-                        .cloned()
-                        .unwrap_or_default(),
-                    plan_stream: payload
-                        .get("stream")
-                        .and_then(|value| value.as_bool())
-                        .unwrap_or(false),
-                });
-                Json(json!({
-                    "request_id": "trace-codex-image-local-123",
-                    "status_code": 200,
-                    "headers": {
-                        "content-type": "application/json"
-                    },
-                    "body": {
-                        "body_bytes_b64": base64::engine::general_purpose::STANDARD.encode(
-                            r#"{"created":1776839946,"data":[{"b64_json":"aGVsbG8=","revised_prompt":"水墨视觉海报"}],"usage":{"input_tokens":171,"output_tokens":1372,"total_tokens":1543}}"#
-                        )
-                    },
-                    "telemetry": {
-                        "elapsed_ms": 41
-                    }
-                }))
-            }
-        }),
-    );
-
     let client_api_key = "sk-client-codex-image-local";
     let auth_repository = Arc::new(InMemoryAuthApiKeySnapshotRepository::seed(vec![(
         Some(hash_api_key(client_api_key)),
@@ -839,7 +768,6 @@ async fn gateway_executes_codex_image_sync_via_local_decision_gate_after_oauth_r
     ));
 
     let (refresh_url, refresh_handle) = start_server(refresh).await;
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let oauth_refresh =
         aether_provider_transport::LocalOAuthRefreshCoordinator::with_adapters_for_tests(vec![
             Arc::new(
@@ -847,7 +775,40 @@ async fn gateway_executes_codex_image_sync_via_local_decision_gate_after_oauth_r
                     .with_token_url_for_tests("codex", format!("{refresh_url}/oauth/token")),
             ),
         ]);
-    let gateway_state = build_state_with_mock_execution_runtime(execution_runtime_url.clone())
+    let gateway_state = crate::AppState::new()
+        .expect("gateway should build")
+        .with_execution_runtime_sync_override_for_tests(move |plan| {
+            *seen_execution_runtime_clone
+                .lock()
+                .expect("mutex should lock") = Some(SeenExecutionRuntimeSyncRequest {
+                trace_id: plan.request_id.clone(),
+                url: plan.url.clone(),
+                authorization: plan
+                    .headers
+                    .get("authorization")
+                    .cloned()
+                    .unwrap_or_default(),
+                headers: json!(plan.headers),
+                body: plan.body.json_body.clone().unwrap_or_default(),
+                plan_stream: plan.stream,
+            });
+            Ok(serde_json::from_value(json!({
+                "request_id": "trace-codex-image-local-123",
+                "status_code": 200,
+                "headers": {
+                    "content-type": "application/json"
+                },
+                "body": {
+                    "body_bytes_b64": base64::engine::general_purpose::STANDARD.encode(
+                        r#"{"created":1776839946,"data":[{"b64_json":"aGVsbG8=","revised_prompt":"水墨视觉海报"}],"usage":{"input_tokens":171,"output_tokens":1372,"total_tokens":1543}}"#
+                    )
+                },
+                "telemetry": {
+                    "elapsed_ms": 41
+                }
+            }))
+            .expect("scripted execution result should deserialize"))
+        })
         .with_data_state_for_tests(
             aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
                 auth_repository,
@@ -964,6 +925,5 @@ async fn gateway_executes_codex_image_sync_via_local_decision_gate_after_oauth_r
     assert!(persisted_transport.key.expires_at_unix_secs.is_some());
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
     refresh_handle.abort();
 }

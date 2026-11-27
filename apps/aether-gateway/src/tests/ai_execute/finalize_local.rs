@@ -1,7 +1,6 @@
 use super::{
-    any, build_router_with_state, build_state_with_mock_execution_runtime, json, start_server,
-    to_bytes, Arc, Body, HeaderValue, Json, Mutex, Request, Response, Router, StatusCode,
-    EXECUTION_PATH_HEADER, LOCAL_EXECUTION_RUNTIME_MISS_REASON_HEADER, TRACE_ID_HEADER,
+    any, build_router_with_state, json, start_server, Arc, Body, Mutex, Request, Router,
+    StatusCode, EXECUTION_PATH_HEADER, LOCAL_EXECUTION_RUNTIME_MISS_REASON_HEADER, TRACE_ID_HEADER,
 };
 use crate::tests::support::sample_auth_snapshot;
 use crate::tests::DEV_ENCRYPTION_KEY;
@@ -52,9 +51,6 @@ async fn gateway_executes_openai_chat_sync_upstream_stream_via_local_finalize_re
         model: String,
         authorization: String,
     }
-
-    #[derive(Debug, Clone)]
-    struct SeenReportSyncRequest {}
 
     fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
         crate::tests::support::minimal_candidate_row(&crate::tests::support::CandidateRowSpec {
@@ -146,137 +142,18 @@ async fn gateway_executes_openai_chat_sync_upstream_stream_via_local_finalize_re
     let seen_remote_execution_runtime =
         Arc::new(Mutex::new(None::<SeenRemoteExecutionRuntimeRequest>));
     let seen_remote_execution_runtime_clone = Arc::clone(&seen_remote_execution_runtime);
-    let seen_report = Arc::new(Mutex::new(None::<SeenReportSyncRequest>));
-    let seen_report_clone = Arc::clone(&seen_report);
-    let finalize_hits = Arc::new(Mutex::new(0usize));
-    let finalize_hits_clone = Arc::clone(&finalize_hits);
-    let report_hits = Arc::new(Mutex::new(0usize));
-    let report_hits_clone = Arc::clone(&report_hits);
-    let decision_hits = Arc::new(Mutex::new(0usize));
-    let decision_hits_clone = Arc::clone(&decision_hits);
-    let plan_hits = Arc::new(Mutex::new(0usize));
-    let plan_hits_clone = Arc::clone(&plan_hits);
+
     let public_hits = Arc::new(Mutex::new(0usize));
     let public_hits_clone = Arc::clone(&public_hits);
     let request_candidate_repository = Arc::new(InMemoryRequestCandidateRepository::default());
 
-    let upstream = Router::new()
-        .route(
-            "/api/internal/gateway/decision-sync",
-            any(move |_request: Request| {
-                let decision_hits_inner = Arc::clone(&decision_hits_clone);
-                async move {
-                    *decision_hits_inner.lock().expect("mutex should lock") += 1;
-                    Json(json!({"action": "proxy_public"}))
-                }
-            }),
-        )
-        .route(
-            "/api/internal/gateway/plan-sync",
-            any(move |_request: Request| {
-                let plan_hits_inner = Arc::clone(&plan_hits_clone);
-                async move {
-                    *plan_hits_inner.lock().expect("mutex should lock") += 1;
-                    Json(json!({"action": "proxy_public"}))
-                }
-            }),
-        )
-        .route(
-            "/api/internal/gateway/finalize-sync",
-            any(move |_request: Request| {
-                let finalize_hits_inner = Arc::clone(&finalize_hits_clone);
-                async move {
-                    *finalize_hits_inner.lock().expect("mutex should lock") += 1;
-                    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-                    let mut response = Response::builder()
-                        .status(StatusCode::OK)
-                        .body(Body::from(
-                            "{\"id\":\"ignored-finalize-response\",\"object\":\"chat.completion\",\"choices\":[]}",
-                        ))
-                        .expect("response should build");
-                    response.headers_mut().insert(
-                        http::header::CONTENT_TYPE,
-                        HeaderValue::from_static("application/json"),
-                    );
-                    response
-                }
-            }),
-        )
-        .route(
-            "/api/internal/gateway/report-sync",
-            any(move |request: Request| {
-                let report_hits_inner = Arc::clone(&report_hits_clone);
-                let seen_report_inner = Arc::clone(&seen_report_clone);
-                async move {
-                    let (_parts, body) = request.into_parts();
-                    let _ = to_bytes(body, usize::MAX).await.expect("body should read");
-                    *report_hits_inner.lock().expect("mutex should lock") += 1;
-                    *seen_report_inner.lock().expect("mutex should lock") =
-                        Some(SeenReportSyncRequest {});
-                    Json(json!({"ok": true}))
-                }
-            }),
-        )
-        .route(
-            "/v1/chat/completions",
-            any(move |_request: Request| {
-                let public_hits_inner = Arc::clone(&public_hits_clone);
-                async move {
-                    *public_hits_inner.lock().expect("mutex should lock") += 1;
-                    (StatusCode::IM_A_TEAPOT, Body::from("public-route-hit"))
-                }
-            }),
-        );
-
-    let execution_runtime = Router::new().route(
-        "/v1/execute/sync",
-        any(move |request: Request| {
-            let seen_remote_execution_runtime_inner = Arc::clone(&seen_remote_execution_runtime_clone);
+    let upstream = Router::new().route(
+        "/v1/chat/completions",
+        any(move |_request: Request| {
+            let public_hits_inner = Arc::clone(&public_hits_clone);
             async move {
-                let (parts, body) = request.into_parts();
-                let raw_body = to_bytes(body, usize::MAX).await.expect("body should read");
-                let payload: serde_json::Value =
-                    serde_json::from_slice(&raw_body).expect("execution runtime payload should parse");
-                *seen_remote_execution_runtime_inner
-                    .lock()
-                    .expect("mutex should lock") = Some(SeenRemoteExecutionRuntimeRequest {
-                    trace_id: crate::tests::support::header_string(&parts.headers, TRACE_ID_HEADER),
-                    request_id: crate::tests::support::payload_string(&payload, &["request_id"]),
-                    url: crate::tests::support::payload_string(&payload, &["url"]),
-                    model: payload
-                        .get("body")
-                        .and_then(|value| value.get("json_body"))
-                        .and_then(|value| value.get("model"))
-                        .and_then(|value| value.as_str())
-                        .unwrap_or_default()
-                        .to_string(),
-                    authorization: crate::tests::support::payload_string(&payload, &["headers", "authorization"]),
-                });
-                Json(json!({
-                    "request_id": "trace-openai-chat-stream-sync-direct-123",
-                    "status_code": 200,
-                    "headers": {
-                        "content-type": "text/event-stream"
-                    },
-                    "body": {
-                        "body_bytes_b64": base64::engine::general_purpose::STANDARD.encode(
-                            concat!(
-                                "data: {\"id\":\"chatcmpl-stream-sync-upstream-123\",\"object\":\"chat.completion.chunk\",",
-                                "\"created\":1,\"model\":\"gpt-5\",\"choices\":[{\"index\":0,",
-                                "\"delta\":{\"role\":\"assistant\",\"content\":\"Hello\"},\"finish_reason\":null}]}\n\n",
-                                "data: {\"id\":\"chatcmpl-stream-sync-upstream-123\",\"object\":\"chat.completion.chunk\",",
-                                "\"model\":\"gpt-5\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\" world\"},",
-                                "\"finish_reason\":null}]}\n\n",
-                                "data: {\"id\":\"chatcmpl-stream-sync-upstream-123\",\"object\":\"chat.completion.chunk\",",
-                                "\"model\":\"gpt-5\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n",
-                                "data: [DONE]\n\n"
-                            )
-                        )
-                    },
-                    "telemetry": {
-                        "elapsed_ms": 31
-                    }
-                }))
+                *public_hits_inner.lock().expect("mutex should lock") += 1;
+                (StatusCode::IM_A_TEAPOT, Body::from("public-route-hit"))
             }
         }),
     );
@@ -301,9 +178,58 @@ async fn gateway_executes_openai_chat_sync_upstream_stream_via_local_finalize_re
     ));
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
-    let gateway_state =
-        build_state_with_mock_execution_runtime(execution_runtime_url.clone())
+    let gateway_state = crate::AppState::new()
+        .expect("gateway should build")
+        .with_execution_runtime_sync_override_for_tests(move |plan| {
+            let json_body = plan
+                .body
+                .json_body
+                .clone()
+                .unwrap_or(serde_json::Value::Null);
+            *seen_remote_execution_runtime_clone
+                .lock()
+                .expect("mutex should lock") = Some(SeenRemoteExecutionRuntimeRequest {
+                trace_id: plan.request_id.clone(),
+                request_id: plan.request_id.clone(),
+                url: plan.url.clone(),
+                model: json_body
+                    .get("model")
+                    .and_then(|value| value.as_str())
+                    .unwrap_or_default()
+                    .to_string(),
+                authorization: plan
+                    .headers
+                    .get("authorization")
+                    .cloned()
+                    .unwrap_or_default(),
+            });
+            Ok(serde_json::from_value(json!({
+                "request_id": "trace-openai-chat-stream-sync-direct-123",
+                "status_code": 200,
+                "headers": {
+                    "content-type": "text/event-stream"
+                },
+                "body": {
+                    "body_bytes_b64": base64::engine::general_purpose::STANDARD.encode(
+                        concat!(
+                            "data: {\"id\":\"chatcmpl-stream-sync-upstream-123\",\"object\":\"chat.completion.chunk\",",
+                            "\"created\":1,\"model\":\"gpt-5\",\"choices\":[{\"index\":0,",
+                            "\"delta\":{\"role\":\"assistant\",\"content\":\"Hello\"},\"finish_reason\":null}]}\n\n",
+                            "data: {\"id\":\"chatcmpl-stream-sync-upstream-123\",\"object\":\"chat.completion.chunk\",",
+                            "\"model\":\"gpt-5\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\" world\"},",
+                            "\"finish_reason\":null}]}\n\n",
+                            "data: {\"id\":\"chatcmpl-stream-sync-upstream-123\",\"object\":\"chat.completion.chunk\",",
+                            "\"model\":\"gpt-5\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n",
+                            "data: [DONE]\n\n"
+                        )
+                    )
+                },
+                "telemetry": {
+                    "elapsed_ms": 31
+                }
+            }))
+            .expect("scripted execution result should deserialize"))
+        })
             .with_data_state_for_tests(
                 GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
                     auth_repository,
@@ -379,9 +305,7 @@ async fn gateway_executes_openai_chat_sync_upstream_stream_via_local_finalize_re
     );
     assert!(
         elapsed < std::time::Duration::from_millis(3_000),
-        "response took unexpectedly long for local finalize path: elapsed={elapsed:?} finalize_hits={} report_hits={}",
-        *finalize_hits.lock().expect("mutex should lock"),
-        *report_hits.lock().expect("mutex should lock"),
+        "response took unexpectedly long for local finalize path: elapsed={elapsed:?}",
     );
 
     let mut stored_candidates = Vec::new();
@@ -401,15 +325,6 @@ async fn gateway_executes_openai_chat_sync_upstream_stream_via_local_finalize_re
     assert_eq!(stored_candidates[0].status, RequestCandidateStatus::Success);
 
     tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-    assert_eq!(
-        *report_hits.lock().expect("mutex should lock"),
-        0,
-        "report-sync should stay local when request candidate persistence is available"
-    );
-    assert!(
-        seen_report.lock().expect("mutex should lock").is_none(),
-        "remote report payload should not be emitted when local persistence is available"
-    );
 
     let seen_remote_execution_runtime_request = seen_remote_execution_runtime
         .lock()
@@ -437,17 +352,9 @@ async fn gateway_executes_openai_chat_sync_upstream_stream_via_local_finalize_re
         "Bearer sk-upstream-openai"
     );
 
-    assert_eq!(
-        *finalize_hits.lock().expect("mutex should lock"),
-        0,
-        "finalize-sync should not be called when local finalize can downgrade to success report"
-    );
-    assert_eq!(*decision_hits.lock().expect("mutex should lock"), 0);
-    assert_eq!(*plan_hits.lock().expect("mutex should lock"), 0);
     assert_eq!(*public_hits.lock().expect("mutex should lock"), 0);
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
     upstream_handle.abort();
 }
 
@@ -557,116 +464,19 @@ async fn gateway_executes_openai_chat_cross_format_upstream_stream_via_local_fin
     let seen_remote_execution_runtime =
         Arc::new(Mutex::new(None::<SeenRemoteExecutionRuntimeRequest>));
     let seen_remote_execution_runtime_clone = Arc::clone(&seen_remote_execution_runtime);
-    let report_hits = Arc::new(Mutex::new(0usize));
-    let report_hits_clone = Arc::clone(&report_hits);
-    let finalize_hits = Arc::new(Mutex::new(0usize));
-    let finalize_hits_clone = Arc::clone(&finalize_hits);
-    let decision_hits = Arc::new(Mutex::new(0usize));
-    let decision_hits_clone = Arc::clone(&decision_hits);
-    let plan_hits = Arc::new(Mutex::new(0usize));
-    let plan_hits_clone = Arc::clone(&plan_hits);
+
     let public_hits = Arc::new(Mutex::new(0usize));
     let public_hits_clone = Arc::clone(&public_hits);
     let request_candidate_repository = Arc::new(InMemoryRequestCandidateRepository::default());
     let usage_repository = Arc::new(InMemoryUsageReadRepository::default());
 
-    let upstream = Router::new()
-        .route(
-            "/api/internal/gateway/decision-sync",
-            any(move |_request: Request| {
-                let decision_hits_inner = Arc::clone(&decision_hits_clone);
-                async move {
-                    *decision_hits_inner.lock().expect("mutex should lock") += 1;
-                    Json(json!({"action": "proxy_public"}))
-                }
-            }),
-        )
-        .route(
-            "/api/internal/gateway/plan-sync",
-            any(move |_request: Request| {
-                let plan_hits_inner = Arc::clone(&plan_hits_clone);
-                async move {
-                    *plan_hits_inner.lock().expect("mutex should lock") += 1;
-                    Json(json!({"action": "proxy_public"}))
-                }
-            }),
-        )
-        .route(
-            "/api/internal/gateway/finalize-sync",
-            any(move |_request: Request| {
-                let finalize_hits_inner = Arc::clone(&finalize_hits_clone);
-                async move {
-                    *finalize_hits_inner.lock().expect("mutex should lock") += 1;
-                    (
-                        StatusCode::IM_A_TEAPOT,
-                        Body::from("finalize-sync-should-not-be-hit"),
-                    )
-                }
-            }),
-        )
-        .route(
-            "/api/internal/gateway/report-sync",
-            any(move |_request: Request| {
-                let report_hits_inner = Arc::clone(&report_hits_clone);
-                async move {
-                    *report_hits_inner.lock().expect("mutex should lock") += 1;
-                    Json(json!({"ok": true}))
-                }
-            }),
-        )
-        .route(
-            "/v1/chat/completions",
-            any(move |_request: Request| {
-                let public_hits_inner = Arc::clone(&public_hits_clone);
-                async move {
-                    *public_hits_inner.lock().expect("mutex should lock") += 1;
-                    (StatusCode::IM_A_TEAPOT, Body::from("public-route-hit"))
-                }
-            }),
-        );
-
-    let execution_runtime = Router::new().route(
-        "/v1/execute/sync",
-        any(move |request: Request| {
-            let seen_remote_execution_runtime_inner = Arc::clone(&seen_remote_execution_runtime_clone);
+    let upstream = Router::new().route(
+        "/v1/chat/completions",
+        any(move |_request: Request| {
+            let public_hits_inner = Arc::clone(&public_hits_clone);
             async move {
-                let (parts, body) = request.into_parts();
-                let raw_body = to_bytes(body, usize::MAX).await.expect("body should read");
-                let payload: serde_json::Value =
-                    serde_json::from_slice(&raw_body).expect("execution runtime payload should parse");
-                *seen_remote_execution_runtime_inner
-                    .lock()
-                    .expect("mutex should lock") = Some(SeenRemoteExecutionRuntimeRequest {
-                    trace_id: crate::tests::support::header_string(&parts.headers, TRACE_ID_HEADER),
-                    url: crate::tests::support::payload_string(&payload, &["url"]),
-                    provider_model: payload
-                        .get("body")
-                        .and_then(|value| value.get("json_body"))
-                        .and_then(|value| value.get("model"))
-                        .and_then(|value| value.as_str())
-                        .unwrap_or_default()
-                        .to_string(),
-                    auth_header_value: crate::tests::support::payload_string(&payload, &["headers", "x-goog-api-key"]),
-                    endpoint_tag: crate::tests::support::payload_string(&payload, &["headers", "x-endpoint-tag"]),
-                });
-                Json(json!({
-                    "request_id": "trace-openai-chat-xfmt-stream-123",
-                    "status_code": 200,
-                    "headers": {
-                        "content-type": "text/event-stream"
-                    },
-                    "body": {
-                        "body_bytes_b64": base64::engine::general_purpose::STANDARD.encode(
-                            concat!(
-                                "data: {\"responseId\":\"resp-gemini-chat-stream-123\",\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Hello \"}],\"role\":\"model\"},\"index\":0}],\"modelVersion\":\"gemini-2.5-pro-upstream\"}\n\n",
-                                "data: {\"responseId\":\"resp-gemini-chat-stream-123\",\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Gemini Chat\"}],\"role\":\"model\"},\"finishReason\":\"STOP\",\"index\":0}],\"modelVersion\":\"gemini-2.5-pro-upstream\",\"usageMetadata\":{\"promptTokenCount\":1,\"candidatesTokenCount\":2,\"totalTokenCount\":3}}\n\n"
-                            )
-                        )
-                    },
-                    "telemetry": {
-                        "elapsed_ms": 33
-                    }
-                }))
+                *public_hits_inner.lock().expect("mutex should lock") += 1;
+                (StatusCode::IM_A_TEAPOT, Body::from("public-route-hit"))
             }
         }),
     );
@@ -689,9 +499,48 @@ async fn gateway_executes_openai_chat_cross_format_upstream_stream_via_local_fin
     ));
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
-    let gateway_state =
-        build_state_with_mock_execution_runtime(execution_runtime_url.clone())
+    let gateway_state = crate::AppState::new()
+        .expect("gateway should build")
+        .with_execution_runtime_sync_override_for_tests(move |plan| {
+            let json_body = plan
+                .body
+                .json_body
+                .clone()
+                .unwrap_or(serde_json::Value::Null);
+            let header = |name: &str| plan.headers.get(name).cloned().unwrap_or_default();
+            *seen_remote_execution_runtime_clone
+                .lock()
+                .expect("mutex should lock") = Some(SeenRemoteExecutionRuntimeRequest {
+                trace_id: plan.request_id.clone(),
+                url: plan.url.clone(),
+                provider_model: json_body
+                    .get("model")
+                    .and_then(|value| value.as_str())
+                    .unwrap_or_default()
+                    .to_string(),
+                auth_header_value: header("x-goog-api-key"),
+                endpoint_tag: header("x-endpoint-tag"),
+            });
+            Ok(serde_json::from_value(json!({
+                "request_id": "trace-openai-chat-xfmt-stream-123",
+                "status_code": 200,
+                "headers": {
+                    "content-type": "text/event-stream"
+                },
+                "body": {
+                    "body_bytes_b64": base64::engine::general_purpose::STANDARD.encode(
+                        concat!(
+                            "data: {\"responseId\":\"resp-gemini-chat-stream-123\",\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Hello \"}],\"role\":\"model\"},\"index\":0}],\"modelVersion\":\"gemini-2.5-pro-upstream\"}\n\n",
+                            "data: {\"responseId\":\"resp-gemini-chat-stream-123\",\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Gemini Chat\"}],\"role\":\"model\"},\"finishReason\":\"STOP\",\"index\":0}],\"modelVersion\":\"gemini-2.5-pro-upstream\",\"usageMetadata\":{\"promptTokenCount\":1,\"candidatesTokenCount\":2,\"totalTokenCount\":3}}\n\n"
+                        )
+                    )
+                },
+                "telemetry": {
+                    "elapsed_ms": 33
+                }
+            }))
+            .expect("scripted execution result should deserialize"))
+        })
             .with_data_state_for_tests(
                 GatewayDataState::with_auth_candidate_selection_provider_catalog_request_candidates_and_usage_for_tests(
                     auth_repository,
@@ -748,9 +597,7 @@ async fn gateway_executes_openai_chat_cross_format_upstream_stream_via_local_fin
     );
     assert!(
         elapsed < std::time::Duration::from_millis(3_500),
-        "response took unexpectedly long for local finalize path: elapsed={elapsed:?} finalize_hits={} report_hits={}",
-        *finalize_hits.lock().expect("mutex should lock"),
-        *report_hits.lock().expect("mutex should lock"),
+        "response took unexpectedly long for local finalize path: elapsed={elapsed:?}",
     );
 
     let seen_remote_execution_runtime_request = seen_remote_execution_runtime
@@ -796,18 +643,10 @@ async fn gateway_executes_openai_chat_cross_format_upstream_stream_via_local_fin
     assert_eq!(stored_candidates[0].status, RequestCandidateStatus::Success);
 
     tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-    assert_eq!(
-        *report_hits.lock().expect("mutex should lock"),
-        0,
-        "report-sync should stay local when request candidate persistence is available"
-    );
-    assert_eq!(*finalize_hits.lock().expect("mutex should lock"), 0);
-    assert_eq!(*decision_hits.lock().expect("mutex should lock"), 0);
-    assert_eq!(*plan_hits.lock().expect("mutex should lock"), 0);
+
     assert_eq!(*public_hits.lock().expect("mutex should lock"), 0);
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
     upstream_handle.abort();
 }
 
@@ -920,129 +759,19 @@ async fn gateway_executes_openai_chat_cross_format_tool_use_upstream_stream_via_
     let seen_remote_execution_runtime =
         Arc::new(Mutex::new(None::<SeenRemoteExecutionRuntimeRequest>));
     let seen_remote_execution_runtime_clone = Arc::clone(&seen_remote_execution_runtime);
-    let report_hits = Arc::new(Mutex::new(0usize));
-    let report_hits_clone = Arc::clone(&report_hits);
-    let finalize_hits = Arc::new(Mutex::new(0usize));
-    let finalize_hits_clone = Arc::clone(&finalize_hits);
-    let decision_hits = Arc::new(Mutex::new(0usize));
-    let decision_hits_clone = Arc::clone(&decision_hits);
-    let plan_hits = Arc::new(Mutex::new(0usize));
-    let plan_hits_clone = Arc::clone(&plan_hits);
+
     let public_hits = Arc::new(Mutex::new(0usize));
     let public_hits_clone = Arc::clone(&public_hits);
     let request_candidate_repository = Arc::new(InMemoryRequestCandidateRepository::default());
     let usage_repository = Arc::new(InMemoryUsageReadRepository::default());
 
-    let upstream = Router::new()
-        .route(
-            "/api/internal/gateway/decision-sync",
-            any(move |_request: Request| {
-                let decision_hits_inner = Arc::clone(&decision_hits_clone);
-                async move {
-                    *decision_hits_inner.lock().expect("mutex should lock") += 1;
-                    Json(json!({"action": "proxy_public"}))
-                }
-            }),
-        )
-        .route(
-            "/api/internal/gateway/plan-sync",
-            any(move |_request: Request| {
-                let plan_hits_inner = Arc::clone(&plan_hits_clone);
-                async move {
-                    *plan_hits_inner.lock().expect("mutex should lock") += 1;
-                    Json(json!({"action": "proxy_public"}))
-                }
-            }),
-        )
-        .route(
-            "/api/internal/gateway/finalize-sync",
-            any(move |_request: Request| {
-                let finalize_hits_inner = Arc::clone(&finalize_hits_clone);
-                async move {
-                    *finalize_hits_inner.lock().expect("mutex should lock") += 1;
-                    (
-                        StatusCode::IM_A_TEAPOT,
-                        Body::from("finalize-sync-should-not-be-hit"),
-                    )
-                }
-            }),
-        )
-        .route(
-            "/api/internal/gateway/report-sync",
-            any(move |_request: Request| {
-                let report_hits_inner = Arc::clone(&report_hits_clone);
-                async move {
-                    *report_hits_inner.lock().expect("mutex should lock") += 1;
-                    Json(json!({"ok": true}))
-                }
-            }),
-        )
-        .route(
-            "/v1/chat/completions",
-            any(move |_request: Request| {
-                let public_hits_inner = Arc::clone(&public_hits_clone);
-                async move {
-                    *public_hits_inner.lock().expect("mutex should lock") += 1;
-                    (StatusCode::IM_A_TEAPOT, Body::from("public-route-hit"))
-                }
-            }),
-        );
-
-    let execution_runtime = Router::new().route(
-        "/v1/execute/sync",
-        any(move |request: Request| {
-            let seen_remote_execution_runtime_inner = Arc::clone(&seen_remote_execution_runtime_clone);
+    let upstream = Router::new().route(
+        "/v1/chat/completions",
+        any(move |_request: Request| {
+            let public_hits_inner = Arc::clone(&public_hits_clone);
             async move {
-                let (parts, body) = request.into_parts();
-                let raw_body = to_bytes(body, usize::MAX).await.expect("body should read");
-                let payload: serde_json::Value =
-                    serde_json::from_slice(&raw_body).expect("execution runtime payload should parse");
-                *seen_remote_execution_runtime_inner
-                    .lock()
-                    .expect("mutex should lock") = Some(SeenRemoteExecutionRuntimeRequest {
-                    trace_id: crate::tests::support::header_string(&parts.headers, TRACE_ID_HEADER),
-                    request_id: crate::tests::support::payload_string(&payload, &["request_id"]),
-                    url: crate::tests::support::payload_string(&payload, &["url"]),
-                    provider_model: payload
-                        .get("body")
-                        .and_then(|value| value.get("json_body"))
-                        .and_then(|value| value.get("model"))
-                        .and_then(|value| value.as_str())
-                        .unwrap_or_default()
-                        .to_string(),
-                    auth_header_value: crate::tests::support::payload_string(&payload, &["headers", "x-api-key"]),
-                    endpoint_tag: crate::tests::support::payload_string(&payload, &["headers", "x-endpoint-tag"]),
-                });
-                Json(json!({
-                    "request_id": "trace-openai-chat-xfmt-tool-stream-123",
-                    "status_code": 200,
-                    "headers": {
-                        "content-type": "text/event-stream"
-                    },
-                    "body": {
-                        "body_bytes_b64": base64::engine::general_purpose::STANDARD.encode(
-                            concat!(
-                                "event: message_start\n",
-                                "data: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_tool_claude_123\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"claude-sonnet-4-upstream\",\"content\":[],\"stop_reason\":null,\"stop_sequence\":null}}\n\n",
-                                "event: content_block_start\n",
-                                "data: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"Checking.\"}}\n\n",
-                                "event: content_block_stop\n",
-                                "data: {\"type\":\"content_block_stop\",\"index\":0}\n\n",
-                                "event: content_block_start\n",
-                                "data: {\"type\":\"content_block_start\",\"index\":1,\"content_block\":{\"type\":\"tool_use\",\"id\":\"toolu_123\",\"name\":\"get_weather\",\"input\":{\"location\":\"Tokyo\"}}}\n\n",
-                                "event: content_block_stop\n",
-                                "data: {\"type\":\"content_block_stop\",\"index\":1}\n\n",
-                                "event: message_delta\n",
-                                "data: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"tool_use\"},\"usage\":{\"input_tokens\":5,\"output_tokens\":7}}\n\n",
-                                "event: message_stop\n",
-                                "data: {\"type\":\"message_stop\"}\n\n"
-                            )
-                        )
-                    },
-                    "telemetry": {
-                        "elapsed_ms": 31
-                    }
-                }))
+                *public_hits_inner.lock().expect("mutex should lock") += 1;
+                (StatusCode::IM_A_TEAPOT, Body::from("public-route-hit"))
             }
         }),
     );
@@ -1065,9 +794,61 @@ async fn gateway_executes_openai_chat_cross_format_tool_use_upstream_stream_via_
     ));
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
-    let gateway_state =
-        build_state_with_mock_execution_runtime(execution_runtime_url.clone())
+    let gateway_state = crate::AppState::new()
+        .expect("gateway should build")
+        .with_execution_runtime_sync_override_for_tests(move |plan| {
+            let json_body = plan
+                .body
+                .json_body
+                .clone()
+                .unwrap_or(serde_json::Value::Null);
+            let header = |name: &str| plan.headers.get(name).cloned().unwrap_or_default();
+            *seen_remote_execution_runtime_clone
+                .lock()
+                .expect("mutex should lock") = Some(SeenRemoteExecutionRuntimeRequest {
+                trace_id: plan.request_id.clone(),
+                request_id: plan.request_id.clone(),
+                url: plan.url.clone(),
+                provider_model: json_body
+                    .get("model")
+                    .and_then(|value| value.as_str())
+                    .unwrap_or_default()
+                    .to_string(),
+                auth_header_value: header("x-api-key"),
+                endpoint_tag: header("x-endpoint-tag"),
+            });
+            Ok(serde_json::from_value(json!({
+                "request_id": "trace-openai-chat-xfmt-tool-stream-123",
+                "status_code": 200,
+                "headers": {
+                    "content-type": "text/event-stream"
+                },
+                "body": {
+                    "body_bytes_b64": base64::engine::general_purpose::STANDARD.encode(
+                        concat!(
+                            "event: message_start\n",
+                            "data: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_tool_claude_123\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"claude-sonnet-4-upstream\",\"content\":[],\"stop_reason\":null,\"stop_sequence\":null}}\n\n",
+                            "event: content_block_start\n",
+                            "data: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"Checking.\"}}\n\n",
+                            "event: content_block_stop\n",
+                            "data: {\"type\":\"content_block_stop\",\"index\":0}\n\n",
+                            "event: content_block_start\n",
+                            "data: {\"type\":\"content_block_start\",\"index\":1,\"content_block\":{\"type\":\"tool_use\",\"id\":\"toolu_123\",\"name\":\"get_weather\",\"input\":{\"location\":\"Tokyo\"}}}\n\n",
+                            "event: content_block_stop\n",
+                            "data: {\"type\":\"content_block_stop\",\"index\":1}\n\n",
+                            "event: message_delta\n",
+                            "data: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"tool_use\"},\"usage\":{\"input_tokens\":5,\"output_tokens\":7}}\n\n",
+                            "event: message_stop\n",
+                            "data: {\"type\":\"message_stop\"}\n\n"
+                        )
+                    )
+                },
+                "telemetry": {
+                    "elapsed_ms": 31
+                }
+            }))
+            .expect("scripted execution result should deserialize"))
+        })
             .with_data_state_for_tests(
                 GatewayDataState::with_auth_candidate_selection_provider_catalog_request_candidates_and_usage_for_tests(
                     auth_repository,
@@ -1132,9 +913,7 @@ async fn gateway_executes_openai_chat_cross_format_tool_use_upstream_stream_via_
     );
     assert!(
         elapsed < std::time::Duration::from_millis(3_500),
-        "response took unexpectedly long for local finalize path: elapsed={elapsed:?} finalize_hits={} report_hits={}",
-        *finalize_hits.lock().expect("mutex should lock"),
-        *report_hits.lock().expect("mutex should lock"),
+        "response took unexpectedly long for local finalize path: elapsed={elapsed:?}",
     );
 
     let seen_remote_execution_runtime_request = seen_remote_execution_runtime
@@ -1184,18 +963,10 @@ async fn gateway_executes_openai_chat_cross_format_tool_use_upstream_stream_via_
     assert_eq!(stored_candidates[0].status, RequestCandidateStatus::Success);
 
     tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-    assert_eq!(
-        *report_hits.lock().expect("mutex should lock"),
-        0,
-        "report-sync should stay local when request candidate persistence is available"
-    );
-    assert_eq!(*finalize_hits.lock().expect("mutex should lock"), 0);
-    assert_eq!(*decision_hits.lock().expect("mutex should lock"), 0);
-    assert_eq!(*plan_hits.lock().expect("mutex should lock"), 0);
+
     assert_eq!(*public_hits.lock().expect("mutex should lock"), 0);
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
     upstream_handle.abort();
 }
 
@@ -1334,14 +1105,6 @@ async fn gateway_executes_openai_chat_antigravity_cross_format_sync_via_local_fi
         .expect("key transport should build")
     }
 
-    let report_hits = Arc::new(Mutex::new(0usize));
-    let report_hits_clone = Arc::clone(&report_hits);
-    let finalize_hits = Arc::new(Mutex::new(0usize));
-    let finalize_hits_clone = Arc::clone(&finalize_hits);
-    let decision_hits = Arc::new(Mutex::new(0usize));
-    let decision_hits_clone = Arc::clone(&decision_hits);
-    let plan_hits = Arc::new(Mutex::new(0usize));
-    let plan_hits_clone = Arc::clone(&plan_hits);
     let public_hits = Arc::new(Mutex::new(0usize));
     let public_hits_clone = Arc::clone(&public_hits);
     let seen_execution_runtime = Arc::new(Mutex::new(None::<SeenExecutionRuntimeSyncRequest>));
@@ -1349,145 +1112,13 @@ async fn gateway_executes_openai_chat_antigravity_cross_format_sync_via_local_fi
     let request_candidate_repository = Arc::new(InMemoryRequestCandidateRepository::default());
     let usage_repository = Arc::new(InMemoryUsageReadRepository::default());
 
-    let upstream = Router::new()
-        .route(
-            "/api/internal/gateway/decision-sync",
-            any(move |_request: Request| {
-                let decision_hits_inner = Arc::clone(&decision_hits_clone);
-                async move {
-                    *decision_hits_inner.lock().expect("mutex should lock") += 1;
-                    Json(json!({"action": "proxy_public"}))
-                }
-            }),
-        )
-        .route(
-            "/api/internal/gateway/plan-sync",
-            any(move |_request: Request| {
-                let plan_hits_inner = Arc::clone(&plan_hits_clone);
-                async move {
-                    *plan_hits_inner.lock().expect("mutex should lock") += 1;
-                    Json(json!({"action": "proxy_public"}))
-                }
-            }),
-        )
-        .route(
-            "/api/internal/gateway/finalize-sync",
-            any(move |_request: Request| {
-                let finalize_hits_inner = Arc::clone(&finalize_hits_clone);
-                async move {
-                    *finalize_hits_inner.lock().expect("mutex should lock") += 1;
-                    (
-                        StatusCode::IM_A_TEAPOT,
-                        Body::from("finalize-sync-should-not-be-hit"),
-                    )
-                }
-            }),
-        )
-        .route(
-            "/api/internal/gateway/report-sync",
-            any(move |_request: Request| {
-                let report_hits_inner = Arc::clone(&report_hits_clone);
-                async move {
-                    *report_hits_inner.lock().expect("mutex should lock") += 1;
-                    Json(json!({"ok": true}))
-                }
-            }),
-        )
-        .route(
-            "/v1/chat/completions",
-            any(move |_request: Request| {
-                let public_hits_inner = Arc::clone(&public_hits_clone);
-                async move {
-                    *public_hits_inner.lock().expect("mutex should lock") += 1;
-                    (StatusCode::IM_A_TEAPOT, Body::from("public-route-hit"))
-                }
-            }),
-        );
-
-    let execution_runtime = Router::new().route(
-        "/v1/execute/sync",
-        any(move |request: Request| {
-            let seen_execution_runtime_inner = Arc::clone(&seen_execution_runtime_clone);
+    let upstream = Router::new().route(
+        "/v1/chat/completions",
+        any(move |_request: Request| {
+            let public_hits_inner = Arc::clone(&public_hits_clone);
             async move {
-                let (parts, body) = request.into_parts();
-                let raw_body = to_bytes(body, usize::MAX).await.expect("body should read");
-                let payload: serde_json::Value =
-                    serde_json::from_slice(&raw_body).expect("execution runtime payload should parse");
-                *seen_execution_runtime_inner.lock().expect("mutex should lock") =
-                    Some(SeenExecutionRuntimeSyncRequest {
-                        trace_id: crate::tests::support::header_string(&parts.headers, TRACE_ID_HEADER),
-                        url: crate::tests::support::payload_string(&payload, &["url"]),
-                        accept: crate::tests::support::payload_string(&payload, &["headers", "accept"]),
-                        authorization: crate::tests::support::payload_string(&payload, &["headers", "authorization"]),
-                        x_client_name: crate::tests::support::payload_string(&payload, &["headers", "x-client-name"]),
-                        x_client_version: crate::tests::support::payload_string(&payload, &["headers", "x-client-version"]),
-                        x_vscode_sessionid: crate::tests::support::payload_string(&payload, &["headers", "x-vscode-sessionid"]),
-                        x_goog_api_client: crate::tests::support::payload_string(&payload, &["headers", "x-goog-api-client"]),
-                        project: payload
-                            .get("body")
-                            .and_then(|value| value.get("json_body"))
-                            .and_then(|value| value.get("project"))
-                            .and_then(|value| value.as_str())
-                            .unwrap_or_default()
-                            .to_string(),
-                        request_id: payload
-                            .get("body")
-                            .and_then(|value| value.get("json_body"))
-                            .and_then(|value| value.get("requestId"))
-                            .and_then(|value| value.as_str())
-                            .unwrap_or_default()
-                            .to_string(),
-                        model: payload
-                            .get("body")
-                            .and_then(|value| value.get("json_body"))
-                            .and_then(|value| value.get("model"))
-                            .and_then(|value| value.as_str())
-                            .unwrap_or_default()
-                            .to_string(),
-                        user_agent: payload
-                            .get("body")
-                            .and_then(|value| value.get("json_body"))
-                            .and_then(|value| value.get("userAgent"))
-                            .and_then(|value| value.as_str())
-                            .unwrap_or_default()
-                            .to_string(),
-                        request_type: payload
-                            .get("body")
-                            .and_then(|value| value.get("json_body"))
-                            .and_then(|value| value.get("requestType"))
-                            .and_then(|value| value.as_str())
-                            .unwrap_or_default()
-                            .to_string(),
-                        contents_len: payload
-                            .get("body")
-                            .and_then(|value| value.get("json_body"))
-                            .and_then(|value| value.get("request"))
-                            .and_then(|value| value.get("contents"))
-                            .and_then(|value| value.as_array())
-                            .map(Vec::len)
-                            .unwrap_or_default(),
-                        request_has_model: payload
-                            .get("body")
-                            .and_then(|value| value.get("json_body"))
-                            .and_then(|value| value.get("request"))
-                            .and_then(|value| value.get("model"))
-                            .is_some(),
-                    });
-                Json(json!({
-                    "request_id": "trace-openai-chat-antigravity-sync-123",
-                    "status_code": 200,
-                    "headers": {
-                        "content-type": "text/event-stream"
-                    },
-                    "body": {
-                        "body_bytes_b64": base64::engine::general_purpose::STANDARD.encode(
-                            "data: {\"response\":{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Hello Antigravity Chat\"}],\"role\":\"model\"},\"finishReason\":\"STOP\",\"index\":0}],\"modelVersion\":\"claude-sonnet-4-5\",\"usageMetadata\":{\"promptTokenCount\":2,\"candidatesTokenCount\":3,\"totalTokenCount\":5}},\"responseId\":\"resp-antigravity-chat-sync-123\"}\n\n"
-                        )
-                    },
-                    "telemetry": {
-                        "elapsed_ms": 29
-                    }
-                }))
+                *public_hits_inner.lock().expect("mutex should lock") += 1;
+                (StatusCode::IM_A_TEAPOT, Body::from("public-route-hit"))
             }
         }),
     );
@@ -1510,9 +1141,79 @@ async fn gateway_executes_openai_chat_antigravity_cross_format_sync_via_local_fi
     ));
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
-    let gateway_state =
-        build_state_with_mock_execution_runtime(execution_runtime_url.clone())
+    let gateway_state = crate::AppState::new()
+        .expect("gateway should build")
+        .with_execution_runtime_sync_override_for_tests(move |plan| {
+            let json_body = plan
+                .body
+                .json_body
+                .clone()
+                .unwrap_or(serde_json::Value::Null);
+            let header = |name: &str| plan.headers.get(name).cloned().unwrap_or_default();
+            *seen_execution_runtime_clone
+                .lock()
+                .expect("mutex should lock") = Some(SeenExecutionRuntimeSyncRequest {
+                trace_id: plan.request_id.clone(),
+                url: plan.url.clone(),
+                accept: header("accept"),
+                authorization: header("authorization"),
+                x_client_name: header("x-client-name"),
+                x_client_version: header("x-client-version"),
+                x_vscode_sessionid: header("x-vscode-sessionid"),
+                x_goog_api_client: header("x-goog-api-client"),
+                project: json_body
+                    .get("project")
+                    .and_then(|value| value.as_str())
+                    .unwrap_or_default()
+                    .to_string(),
+                request_id: json_body
+                    .get("requestId")
+                    .and_then(|value| value.as_str())
+                    .unwrap_or_default()
+                    .to_string(),
+                model: json_body
+                    .get("model")
+                    .and_then(|value| value.as_str())
+                    .unwrap_or_default()
+                    .to_string(),
+                user_agent: json_body
+                    .get("userAgent")
+                    .and_then(|value| value.as_str())
+                    .unwrap_or_default()
+                    .to_string(),
+                request_type: json_body
+                    .get("requestType")
+                    .and_then(|value| value.as_str())
+                    .unwrap_or_default()
+                    .to_string(),
+                contents_len: json_body
+                    .get("request")
+                    .and_then(|value| value.get("contents"))
+                    .and_then(|value| value.as_array())
+                    .map(Vec::len)
+                    .unwrap_or_default(),
+                request_has_model: json_body
+                    .get("request")
+                    .and_then(|value| value.get("model"))
+                    .is_some(),
+            });
+            Ok(serde_json::from_value(json!({
+                "request_id": "trace-openai-chat-antigravity-sync-123",
+                "status_code": 200,
+                "headers": {
+                    "content-type": "text/event-stream"
+                },
+                "body": {
+                    "body_bytes_b64": base64::engine::general_purpose::STANDARD.encode(
+                        "data: {\"response\":{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Hello Antigravity Chat\"}],\"role\":\"model\"},\"finishReason\":\"STOP\",\"index\":0}],\"modelVersion\":\"claude-sonnet-4-5\",\"usageMetadata\":{\"promptTokenCount\":2,\"candidatesTokenCount\":3,\"totalTokenCount\":5}},\"responseId\":\"resp-antigravity-chat-sync-123\"}\n\n"
+                    )
+                },
+                "telemetry": {
+                    "elapsed_ms": 29
+                }
+            }))
+            .expect("scripted execution result should deserialize"))
+        })
             .with_data_state_for_tests(
                 GatewayDataState::with_auth_candidate_selection_provider_catalog_request_candidates_and_usage_for_tests(
                     auth_repository,
@@ -1570,9 +1271,7 @@ async fn gateway_executes_openai_chat_antigravity_cross_format_sync_via_local_fi
     );
     assert!(
         elapsed < std::time::Duration::from_millis(3_500),
-        "response took unexpectedly long for local finalize path: elapsed={elapsed:?} finalize_hits={} report_hits={}",
-        *finalize_hits.lock().expect("mutex should lock"),
-        *report_hits.lock().expect("mutex should lock"),
+        "response took unexpectedly long for local finalize path: elapsed={elapsed:?}",
     );
 
     let seen_execution_runtime_request = seen_execution_runtime
@@ -1637,14 +1336,10 @@ async fn gateway_executes_openai_chat_antigravity_cross_format_sync_via_local_fi
     assert_eq!(stored_candidates[0].status, RequestCandidateStatus::Success);
     assert_eq!(stored_candidates[0].skip_reason.as_deref(), None);
     tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-    assert_eq!(*report_hits.lock().expect("mutex should lock"), 0);
-    assert_eq!(*finalize_hits.lock().expect("mutex should lock"), 0);
-    assert_eq!(*decision_hits.lock().expect("mutex should lock"), 0);
-    assert_eq!(*plan_hits.lock().expect("mutex should lock"), 0);
+
     assert_eq!(*public_hits.lock().expect("mutex should lock"), 0);
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
     upstream_handle.abort();
 }
 
@@ -1739,101 +1434,19 @@ async fn gateway_executes_openai_chat_cross_format_claude_upstream_sync_via_loca
         })
     }
 
-    let report_hits = Arc::new(Mutex::new(0usize));
-    let report_hits_clone = Arc::clone(&report_hits);
-    let finalize_hits = Arc::new(Mutex::new(0usize));
-    let finalize_hits_clone = Arc::clone(&finalize_hits);
-    let decision_hits = Arc::new(Mutex::new(0usize));
-    let decision_hits_clone = Arc::clone(&decision_hits);
-    let plan_hits = Arc::new(Mutex::new(0usize));
-    let plan_hits_clone = Arc::clone(&plan_hits);
     let public_hits = Arc::new(Mutex::new(0usize));
     let public_hits_clone = Arc::clone(&public_hits);
     let request_candidate_repository = Arc::new(InMemoryRequestCandidateRepository::default());
     let usage_repository = Arc::new(InMemoryUsageReadRepository::default());
 
-    let upstream = Router::new()
-        .route(
-            "/api/internal/gateway/decision-sync",
-            any(move |_request: Request| {
-                let decision_hits_inner = Arc::clone(&decision_hits_clone);
-                async move {
-                    *decision_hits_inner.lock().expect("mutex should lock") += 1;
-                    Json(json!({"action": "proxy_public"}))
-                }
-            }),
-        )
-        .route(
-            "/api/internal/gateway/plan-sync",
-            any(move |_request: Request| {
-                let plan_hits_inner = Arc::clone(&plan_hits_clone);
-                async move {
-                    *plan_hits_inner.lock().expect("mutex should lock") += 1;
-                    Json(json!({"action": "proxy_public"}))
-                }
-            }),
-        )
-        .route(
-            "/api/internal/gateway/finalize-sync",
-            any(move |_request: Request| {
-                let finalize_hits_inner = Arc::clone(&finalize_hits_clone);
-                async move {
-                    *finalize_hits_inner.lock().expect("mutex should lock") += 1;
-                    (
-                        StatusCode::IM_A_TEAPOT,
-                        Body::from("finalize-sync-should-not-be-hit"),
-                    )
-                }
-            }),
-        )
-        .route(
-            "/api/internal/gateway/report-sync",
-            any(move |_request: Request| {
-                let report_hits_inner = Arc::clone(&report_hits_clone);
-                async move {
-                    *report_hits_inner.lock().expect("mutex should lock") += 1;
-                    Json(json!({"ok": true}))
-                }
-            }),
-        )
-        .route(
-            "/v1/chat/completions",
-            any(move |_request: Request| {
-                let public_hits_inner = Arc::clone(&public_hits_clone);
-                async move {
-                    *public_hits_inner.lock().expect("mutex should lock") += 1;
-                    (StatusCode::IM_A_TEAPOT, Body::from("public-route-hit"))
-                }
-            }),
-        );
-
-    let execution_runtime = Router::new().route(
-        "/v1/execute/sync",
-        any(|_request: Request| async move {
-            Json(json!({
-                "request_id": "trace-openai-chat-claude-direct-sync-123",
-                "status_code": 200,
-                "headers": {
-                    "content-type": "application/json"
-                },
-                "body": {
-                    "json_body": {
-                        "id": "msg_claude_direct_sync_123",
-                        "type": "message",
-                        "model": "claude-sonnet-4-upstream",
-                        "role": "assistant",
-                        "content": [{"type": "text", "text": "Hello Claude direct"}],
-                        "stop_reason": "end_turn",
-                        "usage": {
-                            "input_tokens": 2,
-                            "output_tokens": 3
-                        }
-                    }
-                },
-                "telemetry": {
-                    "elapsed_ms": 27
-                }
-            }))
+    let upstream = Router::new().route(
+        "/v1/chat/completions",
+        any(move |_request: Request| {
+            let public_hits_inner = Arc::clone(&public_hits_clone);
+            async move {
+                *public_hits_inner.lock().expect("mutex should lock") += 1;
+                (StatusCode::IM_A_TEAPOT, Body::from("public-route-hit"))
+            }
         }),
     );
 
@@ -1855,9 +1468,32 @@ async fn gateway_executes_openai_chat_cross_format_claude_upstream_sync_via_loca
     ));
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
-    let gateway_state =
-        build_state_with_mock_execution_runtime(execution_runtime_url.clone())
+    let gateway_state = crate::AppState::new()
+        .expect("gateway should build")
+        .with_sync_execution_result_for_tests(json!({
+            "request_id": "trace-openai-chat-claude-direct-sync-123",
+            "status_code": 200,
+            "headers": {
+                "content-type": "application/json"
+            },
+            "body": {
+                "json_body": {
+                    "id": "msg_claude_direct_sync_123",
+                    "type": "message",
+                    "model": "claude-sonnet-4-upstream",
+                    "role": "assistant",
+                    "content": [{"type": "text", "text": "Hello Claude direct"}],
+                    "stop_reason": "end_turn",
+                    "usage": {
+                        "input_tokens": 2,
+                        "output_tokens": 3
+                    }
+                }
+            },
+            "telemetry": {
+                "elapsed_ms": 27
+            }
+        }))
             .with_data_state_for_tests(
                 GatewayDataState::with_auth_candidate_selection_provider_catalog_request_candidates_and_usage_for_tests(
                     auth_repository,
@@ -1933,14 +1569,10 @@ async fn gateway_executes_openai_chat_cross_format_claude_upstream_sync_via_loca
     assert_eq!(stored_candidates.len(), 1);
     assert_eq!(stored_candidates[0].status, RequestCandidateStatus::Success);
     tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-    assert_eq!(*report_hits.lock().expect("mutex should lock"), 0);
-    assert_eq!(*finalize_hits.lock().expect("mutex should lock"), 0);
-    assert_eq!(*decision_hits.lock().expect("mutex should lock"), 0);
-    assert_eq!(*plan_hits.lock().expect("mutex should lock"), 0);
+
     assert_eq!(*public_hits.lock().expect("mutex should lock"), 0);
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
     upstream_handle.abort();
 }
 
@@ -2035,106 +1667,19 @@ async fn gateway_executes_openai_chat_cross_format_gemini_upstream_sync_via_loca
         })
     }
 
-    let report_hits = Arc::new(Mutex::new(0usize));
-    let report_hits_clone = Arc::clone(&report_hits);
-    let finalize_hits = Arc::new(Mutex::new(0usize));
-    let finalize_hits_clone = Arc::clone(&finalize_hits);
-    let decision_hits = Arc::new(Mutex::new(0usize));
-    let decision_hits_clone = Arc::clone(&decision_hits);
-    let plan_hits = Arc::new(Mutex::new(0usize));
-    let plan_hits_clone = Arc::clone(&plan_hits);
     let public_hits = Arc::new(Mutex::new(0usize));
     let public_hits_clone = Arc::clone(&public_hits);
     let request_candidate_repository = Arc::new(InMemoryRequestCandidateRepository::default());
     let usage_repository = Arc::new(InMemoryUsageReadRepository::default());
 
-    let upstream = Router::new()
-        .route(
-            "/api/internal/gateway/decision-sync",
-            any(move |_request: Request| {
-                let decision_hits_inner = Arc::clone(&decision_hits_clone);
-                async move {
-                    *decision_hits_inner.lock().expect("mutex should lock") += 1;
-                    Json(json!({"action": "proxy_public"}))
-                }
-            }),
-        )
-        .route(
-            "/api/internal/gateway/plan-sync",
-            any(move |_request: Request| {
-                let plan_hits_inner = Arc::clone(&plan_hits_clone);
-                async move {
-                    *plan_hits_inner.lock().expect("mutex should lock") += 1;
-                    Json(json!({"action": "proxy_public"}))
-                }
-            }),
-        )
-        .route(
-            "/api/internal/gateway/finalize-sync",
-            any(move |_request: Request| {
-                let finalize_hits_inner = Arc::clone(&finalize_hits_clone);
-                async move {
-                    *finalize_hits_inner.lock().expect("mutex should lock") += 1;
-                    (
-                        StatusCode::IM_A_TEAPOT,
-                        Body::from("finalize-sync-should-not-be-hit"),
-                    )
-                }
-            }),
-        )
-        .route(
-            "/api/internal/gateway/report-sync",
-            any(move |_request: Request| {
-                let report_hits_inner = Arc::clone(&report_hits_clone);
-                async move {
-                    *report_hits_inner.lock().expect("mutex should lock") += 1;
-                    Json(json!({"ok": true}))
-                }
-            }),
-        )
-        .route(
-            "/v1/chat/completions",
-            any(move |_request: Request| {
-                let public_hits_inner = Arc::clone(&public_hits_clone);
-                async move {
-                    *public_hits_inner.lock().expect("mutex should lock") += 1;
-                    (StatusCode::IM_A_TEAPOT, Body::from("public-route-hit"))
-                }
-            }),
-        );
-
-    let execution_runtime = Router::new().route(
-        "/v1/execute/sync",
-        any(|_request: Request| async move {
-            Json(json!({
-                "request_id": "trace-openai-chat-gemini-direct-sync-123",
-                "status_code": 200,
-                "headers": {
-                    "content-type": "application/json"
-                },
-                "body": {
-                    "json_body": {
-                        "responseId": "resp_gemini_direct_sync_123",
-                        "candidates": [{
-                            "content": {
-                                "parts": [{"text": "Hello Gemini direct"}],
-                                "role": "model"
-                            },
-                            "finishReason": "STOP",
-                            "index": 0
-                        }],
-                        "modelVersion": "gemini-2.5-pro-upstream",
-                        "usageMetadata": {
-                            "promptTokenCount": 1,
-                            "candidatesTokenCount": 2,
-                            "totalTokenCount": 3
-                        }
-                    }
-                },
-                "telemetry": {
-                    "elapsed_ms": 25
-                }
-            }))
+    let upstream = Router::new().route(
+        "/v1/chat/completions",
+        any(move |_request: Request| {
+            let public_hits_inner = Arc::clone(&public_hits_clone);
+            async move {
+                *public_hits_inner.lock().expect("mutex should lock") += 1;
+                (StatusCode::IM_A_TEAPOT, Body::from("public-route-hit"))
+            }
         }),
     );
 
@@ -2156,9 +1701,37 @@ async fn gateway_executes_openai_chat_cross_format_gemini_upstream_sync_via_loca
     ));
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
-    let gateway_state =
-        build_state_with_mock_execution_runtime(execution_runtime_url.clone())
+    let gateway_state = crate::AppState::new()
+        .expect("gateway should build")
+        .with_sync_execution_result_for_tests(json!({
+            "request_id": "trace-openai-chat-gemini-direct-sync-123",
+            "status_code": 200,
+            "headers": {
+                "content-type": "application/json"
+            },
+            "body": {
+                "json_body": {
+                    "responseId": "resp_gemini_direct_sync_123",
+                    "candidates": [{
+                        "content": {
+                            "parts": [{"text": "Hello Gemini direct"}],
+                            "role": "model"
+                        },
+                        "finishReason": "STOP",
+                        "index": 0
+                    }],
+                    "modelVersion": "gemini-2.5-pro-upstream",
+                    "usageMetadata": {
+                        "promptTokenCount": 1,
+                        "candidatesTokenCount": 2,
+                        "totalTokenCount": 3
+                    }
+                }
+            },
+            "telemetry": {
+                "elapsed_ms": 25
+            }
+        }))
             .with_data_state_for_tests(
                 GatewayDataState::with_auth_candidate_selection_provider_catalog_request_candidates_and_usage_for_tests(
                     auth_repository,
@@ -2231,13 +1804,9 @@ async fn gateway_executes_openai_chat_cross_format_gemini_upstream_sync_via_loca
     assert_eq!(stored_candidates.len(), 1);
     assert_eq!(stored_candidates[0].status, RequestCandidateStatus::Success);
     tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-    assert_eq!(*report_hits.lock().expect("mutex should lock"), 0);
-    assert_eq!(*finalize_hits.lock().expect("mutex should lock"), 0);
-    assert_eq!(*decision_hits.lock().expect("mutex should lock"), 0);
-    assert_eq!(*plan_hits.lock().expect("mutex should lock"), 0);
+
     assert_eq!(*public_hits.lock().expect("mutex should lock"), 0);
 
     gateway_handle.abort();
-    execution_runtime_handle.abort();
     upstream_handle.abort();
 }

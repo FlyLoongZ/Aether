@@ -1,82 +1,47 @@
 use super::{
     any, build_router, build_router_with_mock_execution_runtime, json, start_server, Arc, Body,
-    HeaderValue, Json, Mutex, Request, Response, Router, StatusCode, DEPENDENCY_REASON_HEADER,
+    HeaderValue, Mutex, Request, Response, Router, StatusCode, DEPENDENCY_REASON_HEADER,
     EXECUTION_PATH_HEADER, TRACE_ID_HEADER,
 };
 
 #[tokio::test]
 async fn gateway_locally_denies_openai_chat_after_repeated_execution_runtime_misses_without_control_execute_opt_in(
 ) {
-    let execute_hits = Arc::new(Mutex::new(0usize));
-    let execute_hits_clone = Arc::clone(&execute_hits);
     let public_hits = Arc::new(Mutex::new(0usize));
     let public_hits_clone = Arc::clone(&public_hits);
     let public_execution_paths = Arc::new(Mutex::new(Vec::<String>::new()));
     let public_execution_paths_clone = Arc::clone(&public_execution_paths);
 
-    let upstream = Router::new()
-        .route(
-            "/api/internal/gateway/resolve",
-            any(|_request: Request| async move {
-                Json(json!({
-                    "action": "proxy_public",
-                    "route_class": "ai_public",
-                    "route_family": "openai",
-                    "route_kind": "chat",
-                    "auth_endpoint_signature": "openai:chat",
-                    "execution_runtime_candidate": true,
-                    "public_path": "/v1/chat/completions"
-                }))
-            }),
-        )
-        .route(
-            "/api/internal/gateway/execute-sync",
-            any(move |_request: Request| {
-                let execute_hits_inner = Arc::clone(&execute_hits_clone);
-                async move {
-                    *execute_hits_inner.lock().expect("mutex should lock") += 1;
-                    let mut response = Response::builder()
-                        .status(StatusCode::OK)
-                        .body(Body::from("{\"fallback\":true}"))
-                        .expect("response should build");
-                    response.headers_mut().insert(
-                        http::header::CONTENT_TYPE,
-                        HeaderValue::from_static("application/json"),
+    let upstream = Router::new().route(
+        "/v1/chat/completions",
+        any(move |request: Request| {
+            let public_hits_inner = Arc::clone(&public_hits_clone);
+            let public_execution_paths_inner = Arc::clone(&public_execution_paths_clone);
+            async move {
+                *public_hits_inner.lock().expect("mutex should lock") += 1;
+                public_execution_paths_inner
+                    .lock()
+                    .expect("mutex should lock")
+                    .push(
+                        request
+                            .headers()
+                            .get(EXECUTION_PATH_HEADER)
+                            .and_then(|value| value.to_str().ok())
+                            .unwrap_or_default()
+                            .to_string(),
                     );
-                    response
-                }
-            }),
-        )
-        .route(
-            "/v1/chat/completions",
-            any(move |request: Request| {
-                let public_hits_inner = Arc::clone(&public_hits_clone);
-                let public_execution_paths_inner = Arc::clone(&public_execution_paths_clone);
-                async move {
-                    *public_hits_inner.lock().expect("mutex should lock") += 1;
-                    public_execution_paths_inner
-                        .lock()
-                        .expect("mutex should lock")
-                        .push(
-                            request
-                                .headers()
-                                .get(EXECUTION_PATH_HEADER)
-                                .and_then(|value| value.to_str().ok())
-                                .unwrap_or_default()
-                                .to_string(),
-                        );
-                    let mut response = Response::builder()
-                        .status(StatusCode::ACCEPTED)
-                        .body(Body::from("{\"proxied\":true}"))
-                        .expect("response should build");
-                    response.headers_mut().insert(
-                        http::header::CONTENT_TYPE,
-                        HeaderValue::from_static("application/json"),
-                    );
-                    response
-                }
-            }),
-        );
+                let mut response = Response::builder()
+                    .status(StatusCode::ACCEPTED)
+                    .body(Body::from("{\"proxied\":true}"))
+                    .expect("response should build");
+                response.headers_mut().insert(
+                    http::header::CONTENT_TYPE,
+                    HeaderValue::from_static("application/json"),
+                );
+                response
+            }
+        }),
+    );
 
     let execution_runtime = Router::new();
 
@@ -111,7 +76,6 @@ async fn gateway_locally_denies_openai_chat_after_repeated_execution_runtime_mis
         );
     }
 
-    assert_eq!(*execute_hits.lock().expect("mutex should lock"), 0);
     assert_eq!(*public_hits.lock().expect("mutex should lock"), 0);
     assert_eq!(
         *public_execution_paths.lock().expect("mutex should lock"),
@@ -125,75 +89,40 @@ async fn gateway_locally_denies_openai_chat_after_repeated_execution_runtime_mis
 
 #[tokio::test]
 async fn gateway_locally_denies_openai_chat_when_control_api_is_configured_without_opt_in() {
-    let execute_hits = Arc::new(Mutex::new(0usize));
-    let execute_hits_clone = Arc::clone(&execute_hits);
     let public_hits = Arc::new(Mutex::new(0usize));
     let public_hits_clone = Arc::clone(&public_hits);
     let public_execution_path = Arc::new(Mutex::new(None::<String>));
     let public_execution_path_clone = Arc::clone(&public_execution_path);
 
-    let upstream = Router::new()
-        .route(
-            "/api/internal/gateway/resolve",
-            any(|_request: Request| async move {
-                Json(json!({
-                    "action": "proxy_public",
-                    "route_class": "ai_public",
-                    "route_family": "openai",
-                    "route_kind": "chat",
-                    "auth_endpoint_signature": "openai:chat",
-                    "execution_runtime_candidate": true,
-                    "public_path": "/v1/chat/completions"
-                }))
-            }),
-        )
-        .route(
-            "/api/internal/gateway/execute-sync",
-            any(move |_request: Request| {
-                let execute_hits_inner = Arc::clone(&execute_hits_clone);
-                async move {
-                    *execute_hits_inner.lock().expect("mutex should lock") += 1;
-                    let mut response = Response::builder()
-                        .status(StatusCode::OK)
-                        .body(Body::from("{\"fallback\":true}"))
-                        .expect("response should build");
-                    response.headers_mut().insert(
-                        http::header::CONTENT_TYPE,
-                        HeaderValue::from_static("application/json"),
-                    );
-                    response
-                }
-            }),
-        )
-        .route(
-            "/v1/chat/completions",
-            any(move |request: Request| {
-                let public_hits_inner = Arc::clone(&public_hits_clone);
-                let public_execution_path_inner = Arc::clone(&public_execution_path_clone);
-                async move {
-                    *public_hits_inner.lock().expect("mutex should lock") += 1;
-                    *public_execution_path_inner
-                        .lock()
-                        .expect("mutex should lock") = Some(
-                        request
-                            .headers()
-                            .get(EXECUTION_PATH_HEADER)
-                            .and_then(|value| value.to_str().ok())
-                            .unwrap_or_default()
-                            .to_string(),
-                    );
-                    let mut response = Response::builder()
-                        .status(StatusCode::ACCEPTED)
-                        .body(Body::from("{\"proxied\":true}"))
-                        .expect("response should build");
-                    response.headers_mut().insert(
-                        http::header::CONTENT_TYPE,
-                        HeaderValue::from_static("application/json"),
-                    );
-                    response
-                }
-            }),
-        );
+    let upstream = Router::new().route(
+        "/v1/chat/completions",
+        any(move |request: Request| {
+            let public_hits_inner = Arc::clone(&public_hits_clone);
+            let public_execution_path_inner = Arc::clone(&public_execution_path_clone);
+            async move {
+                *public_hits_inner.lock().expect("mutex should lock") += 1;
+                *public_execution_path_inner
+                    .lock()
+                    .expect("mutex should lock") = Some(
+                    request
+                        .headers()
+                        .get(EXECUTION_PATH_HEADER)
+                        .and_then(|value| value.to_str().ok())
+                        .unwrap_or_default()
+                        .to_string(),
+                );
+                let mut response = Response::builder()
+                    .status(StatusCode::ACCEPTED)
+                    .body(Body::from("{\"proxied\":true}"))
+                    .expect("response should build");
+                response.headers_mut().insert(
+                    http::header::CONTENT_TYPE,
+                    HeaderValue::from_static("application/json"),
+                );
+                response
+            }
+        }),
+    );
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let gateway = build_router().expect("gateway should build");
@@ -221,7 +150,7 @@ async fn gateway_locally_denies_openai_chat_when_control_api_is_configured_witho
         payload["error"]["message"],
         "请求缺少有效的用户或 API Key 认证上下文，无法选择上游提供商"
     );
-    assert_eq!(*execute_hits.lock().expect("mutex should lock"), 0);
+
     assert_eq!(*public_hits.lock().expect("mutex should lock"), 0);
     assert_eq!(
         public_execution_path
@@ -238,56 +167,40 @@ async fn gateway_locally_denies_openai_chat_when_control_api_is_configured_witho
 #[tokio::test]
 async fn gateway_locally_denies_openai_chat_stream_after_execution_runtime_miss_without_control_execute_opt_in(
 ) {
-    let execute_hits = Arc::new(Mutex::new(0usize));
     let public_hits = Arc::new(Mutex::new(0usize));
     let public_hits_clone = Arc::clone(&public_hits);
     let public_execution_path = Arc::new(Mutex::new(None::<String>));
     let public_execution_path_clone = Arc::clone(&public_execution_path);
 
-    let upstream = Router::new()
-        .route(
-            "/api/internal/gateway/resolve",
-            any(|_request: Request| async move {
-                Json(json!({
-                    "action": "proxy_public",
-                    "route_class": "ai_public",
-                    "route_family": "openai",
-                    "route_kind": "chat",
-                    "auth_endpoint_signature": "openai:chat",
-                    "execution_runtime_candidate": true,
-                    "public_path": "/v1/chat/completions"
-                }))
-            }),
-        )
-        .route(
-            "/v1/chat/completions",
-            any(move |request: Request| {
-                let public_hits_inner = Arc::clone(&public_hits_clone);
-                let public_execution_path_inner = Arc::clone(&public_execution_path_clone);
-                async move {
-                    *public_hits_inner.lock().expect("mutex should lock") += 1;
-                    *public_execution_path_inner
-                        .lock()
-                        .expect("mutex should lock") = Some(
-                        request
-                            .headers()
-                            .get(EXECUTION_PATH_HEADER)
-                            .and_then(|value| value.to_str().ok())
-                            .unwrap_or_default()
-                            .to_string(),
-                    );
-                    let mut response = Response::builder()
-                        .status(StatusCode::ACCEPTED)
-                        .body(Body::from("{\"proxied\":true}"))
-                        .expect("response should build");
-                    response.headers_mut().insert(
-                        http::header::CONTENT_TYPE,
-                        HeaderValue::from_static("application/json"),
-                    );
-                    response
-                }
-            }),
-        );
+    let upstream = Router::new().route(
+        "/v1/chat/completions",
+        any(move |request: Request| {
+            let public_hits_inner = Arc::clone(&public_hits_clone);
+            let public_execution_path_inner = Arc::clone(&public_execution_path_clone);
+            async move {
+                *public_hits_inner.lock().expect("mutex should lock") += 1;
+                *public_execution_path_inner
+                    .lock()
+                    .expect("mutex should lock") = Some(
+                    request
+                        .headers()
+                        .get(EXECUTION_PATH_HEADER)
+                        .and_then(|value| value.to_str().ok())
+                        .unwrap_or_default()
+                        .to_string(),
+                );
+                let mut response = Response::builder()
+                    .status(StatusCode::ACCEPTED)
+                    .body(Body::from("{\"proxied\":true}"))
+                    .expect("response should build");
+                response.headers_mut().insert(
+                    http::header::CONTENT_TYPE,
+                    HeaderValue::from_static("application/json"),
+                );
+                response
+            }
+        }),
+    );
 
     let execution_runtime = Router::new();
 
@@ -318,7 +231,7 @@ async fn gateway_locally_denies_openai_chat_stream_after_execution_runtime_miss_
         payload["error"]["message"],
         "请求缺少有效的用户或 API Key 认证上下文，无法选择上游提供商"
     );
-    assert_eq!(*execute_hits.lock().expect("mutex should lock"), 0);
+
     assert_eq!(*public_hits.lock().expect("mutex should lock"), 0);
     assert_eq!(
         public_execution_path
@@ -337,7 +250,6 @@ async fn assert_ai_route_locally_denied_after_execution_runtime_miss(
     public_path: &'static str,
     route_family: &'static str,
     route_kind: &'static str,
-    endpoint_signature: &'static str,
     request_body: &'static str,
     expected_message: &'static str,
 ) {
@@ -347,7 +259,6 @@ async fn assert_ai_route_locally_denied_after_execution_runtime_miss(
         public_path,
         route_family,
         route_kind,
-        endpoint_signature,
         Some(request_body),
         expected_message,
     )
@@ -360,81 +271,43 @@ async fn assert_ai_route_locally_denied_after_execution_runtime_miss_with_reques
     request_path: &'static str,
     route_family: &'static str,
     route_kind: &'static str,
-    endpoint_signature: &'static str,
     request_body: Option<&'static str>,
     expected_message: &'static str,
 ) {
-    let control_execute_hits = Arc::new(Mutex::new(0usize));
-    let control_execute_hits_clone = Arc::clone(&control_execute_hits);
     let public_hits = Arc::new(Mutex::new(0usize));
     let public_hits_clone = Arc::clone(&public_hits);
     let public_execution_path = Arc::new(Mutex::new(None::<String>));
     let public_execution_path_clone = Arc::clone(&public_execution_path);
 
-    let upstream = Router::new()
-        .route(
-            "/api/internal/gateway/resolve",
-            any(move |_request: Request| async move {
-                Json(json!({
-                    "action": "proxy_public",
-                    "route_class": "ai_public",
-                    "route_family": route_family,
-                    "route_kind": route_kind,
-                    "auth_endpoint_signature": endpoint_signature,
-                    "execution_runtime_candidate": true,
-                    "public_path": route_path
-                }))
-            }),
-        )
-        .route(
-            "/api/internal/gateway/execute-sync",
-            any(move |_request: Request| {
-                let control_execute_hits_inner = Arc::clone(&control_execute_hits_clone);
-                async move {
-                    *control_execute_hits_inner
-                        .lock()
-                        .expect("mutex should lock") += 1;
-                    let mut response = Response::builder()
-                        .status(StatusCode::OK)
-                        .body(Body::from("{\"fallback\":true}"))
-                        .expect("response should build");
-                    response.headers_mut().insert(
-                        http::header::CONTENT_TYPE,
-                        HeaderValue::from_static("application/json"),
-                    );
-                    response
-                }
-            }),
-        )
-        .route(
-            route_path,
-            any(move |request: Request| {
-                let public_hits_inner = Arc::clone(&public_hits_clone);
-                let public_execution_path_inner = Arc::clone(&public_execution_path_clone);
-                async move {
-                    *public_hits_inner.lock().expect("mutex should lock") += 1;
-                    *public_execution_path_inner
-                        .lock()
-                        .expect("mutex should lock") = Some(
-                        request
-                            .headers()
-                            .get(EXECUTION_PATH_HEADER)
-                            .and_then(|value| value.to_str().ok())
-                            .unwrap_or_default()
-                            .to_string(),
-                    );
-                    let mut response = Response::builder()
-                        .status(StatusCode::ACCEPTED)
-                        .body(Body::from("{\"proxied\":true}"))
-                        .expect("response should build");
-                    response.headers_mut().insert(
-                        http::header::CONTENT_TYPE,
-                        HeaderValue::from_static("application/json"),
-                    );
-                    response
-                }
-            }),
-        );
+    let upstream = Router::new().route(
+        route_path,
+        any(move |request: Request| {
+            let public_hits_inner = Arc::clone(&public_hits_clone);
+            let public_execution_path_inner = Arc::clone(&public_execution_path_clone);
+            async move {
+                *public_hits_inner.lock().expect("mutex should lock") += 1;
+                *public_execution_path_inner
+                    .lock()
+                    .expect("mutex should lock") = Some(
+                    request
+                        .headers()
+                        .get(EXECUTION_PATH_HEADER)
+                        .and_then(|value| value.to_str().ok())
+                        .unwrap_or_default()
+                        .to_string(),
+                );
+                let mut response = Response::builder()
+                    .status(StatusCode::ACCEPTED)
+                    .body(Body::from("{\"proxied\":true}"))
+                    .expect("response should build");
+                response.headers_mut().insert(
+                    http::header::CONTENT_TYPE,
+                    HeaderValue::from_static("application/json"),
+                );
+                response
+            }
+        }),
+    );
 
     let execution_runtime = Router::new();
 
@@ -472,7 +345,7 @@ async fn assert_ai_route_locally_denied_after_execution_runtime_miss_with_reques
         );
         let payload: serde_json::Value = response.json().await.expect("body should parse");
         assert_eq!(payload, json!({"detail": "File not found"}));
-        assert_eq!(*control_execute_hits.lock().expect("mutex should lock"), 0);
+
         assert_eq!(*public_hits.lock().expect("mutex should lock"), 0);
         assert_eq!(
             public_execution_path
@@ -503,7 +376,7 @@ async fn assert_ai_route_locally_denied_after_execution_runtime_miss_with_reques
         assert_eq!(payload["error"]["type"], "http_error");
     }
     assert_eq!(payload["error"]["message"], expected_message);
-    assert_eq!(*control_execute_hits.lock().expect("mutex should lock"), 0);
+
     assert_eq!(*public_hits.lock().expect("mutex should lock"), 0);
     assert_eq!(
         public_execution_path
@@ -525,7 +398,6 @@ async fn gateway_locally_denies_openai_responses_after_execution_runtime_miss_wi
         "/v1/responses",
         "openai",
         "responses",
-        "openai:responses",
         "{\"model\":\"gpt-5\",\"input\":\"hello\"}",
         "请求缺少有效的用户或 API Key 认证上下文，无法选择上游提供商",
     )
@@ -539,7 +411,6 @@ async fn gateway_locally_denies_claude_messages_after_execution_runtime_miss_wit
         "/v1/messages",
         "claude",
         "chat",
-        "claude:messages",
         "{\"model\":\"claude-sonnet-4-5\",\"messages\":[]}",
         "请求缺少本地执行所需的认证、模型或配置上下文，无法选择上游提供商",
     )
@@ -553,7 +424,6 @@ async fn gateway_locally_denies_openai_responses_stream_after_execution_runtime_
         "/v1/responses",
         "openai",
         "responses",
-        "openai:responses",
         "{\"model\":\"gpt-5\",\"input\":\"hello\",\"stream\":true}",
         "请求缺少有效的用户或 API Key 认证上下文，无法选择上游提供商",
     )
@@ -567,7 +437,6 @@ async fn gateway_locally_denies_claude_messages_stream_after_execution_runtime_m
         "/v1/messages",
         "claude",
         "chat",
-        "claude:messages",
         "{\"model\":\"claude-sonnet-4-5\",\"messages\":[],\"stream\":true}",
         "请求缺少本地执行所需的认证、模型或配置上下文，无法选择上游提供商",
     )
@@ -581,7 +450,6 @@ async fn gateway_locally_denies_openai_responses_compact_after_execution_runtime
         "/v1/responses/compact",
         "openai",
         "responses:compact",
-        "openai:responses:compact",
         "{\"model\":\"gpt-5\",\"input\":\"hello\"}",
         "请求缺少有效的用户或 API Key 认证上下文，无法选择上游提供商",
     )
@@ -595,7 +463,6 @@ async fn gateway_locally_denies_openai_responses_compact_stream_after_execution_
         "/v1/responses/compact",
         "openai",
         "responses:compact",
-        "openai:responses:compact",
         "{\"model\":\"gpt-5\",\"input\":\"hello\",\"stream\":true}",
         "请求缺少有效的用户或 API Key 认证上下文，无法选择上游提供商",
     )
@@ -609,7 +476,6 @@ async fn gateway_locally_denies_gemini_generate_after_execution_runtime_miss_wit
         "/v1beta/models/gemini-2.5-pro:generateContent",
         "gemini",
         "chat",
-        "gemini:generate_content",
         "{\"contents\":[]}",
         "请求缺少本地执行所需的认证、模型或配置上下文，无法选择上游提供商",
     )
@@ -623,7 +489,6 @@ async fn gateway_locally_denies_gemini_v1_generate_after_execution_runtime_miss_
         "/v1/models/gemini-2.5-pro:generateContent",
         "gemini",
         "chat",
-        "gemini:generate_content",
         "{\"contents\":[]}",
         "请求缺少本地执行所需的认证、模型或配置上下文，无法选择上游提供商",
     )
@@ -637,7 +502,6 @@ async fn gateway_locally_denies_gemini_stream_after_execution_runtime_miss_witho
         "/v1beta/models/gemini-2.5-pro:streamGenerateContent",
         "gemini",
         "chat",
-        "gemini:generate_content",
         "{\"contents\":[]}",
         "请求缺少本地执行所需的认证、模型或配置上下文，无法选择上游提供商",
     )
@@ -653,7 +517,6 @@ async fn gateway_locally_denies_gemini_files_root_after_execution_runtime_miss_w
         "/v1beta/files?view=BASIC",
         "gemini",
         "files",
-        "gemini:generate_content",
         None,
         "当前 Gemini Files 请求无法在本地执行：没有匹配到可用的执行路径",
     )
@@ -669,7 +532,6 @@ async fn gateway_locally_denies_gemini_files_download_after_execution_runtime_mi
         "/v1beta/files/file-123:download?alt=media",
         "gemini",
         "files",
-        "gemini:generate_content",
         None,
         "当前 Gemini Files 请求无法在本地执行：没有匹配到可用的执行路径",
     )
@@ -685,7 +547,6 @@ async fn gateway_locally_denies_gemini_files_upload_after_execution_runtime_miss
         "/upload/v1beta/files?uploadType=resumable",
         "gemini",
         "files",
-        "gemini:generate_content",
         Some("{\"file\":{}}"),
         "当前 Gemini Files 请求无法在本地执行：没有匹配到可用的执行路径",
     )

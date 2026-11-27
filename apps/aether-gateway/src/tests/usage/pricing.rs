@@ -1,13 +1,12 @@
 use super::{
-    any, build_router_with_state, build_state_with_mock_execution_runtime, hash_api_key, json,
-    start_server, strip_sse_keepalive_comments, Arc, Body, GatewayDataState, HeaderValue,
-    InMemoryAuthApiKeySnapshotRepository, InMemoryMinimalCandidateSelectionReadRepository,
-    InMemoryProviderCatalogReadRepository, InMemoryRequestCandidateRepository,
-    InMemoryUsageReadRepository, Json, Request, RequestCandidateReadRepository,
-    RequestCandidateStatus, Response, Router, StatusCode, StoredAuthApiKeySnapshot,
-    StoredMinimalCandidateSelectionRow, StoredProviderCatalogEndpoint, StoredProviderCatalogKey,
-    StoredProviderCatalogProvider, StoredProviderModelMapping, UsageReadRepository,
-    UsageRuntimeConfig, TRACE_ID_HEADER,
+    build_router_with_state, hash_api_key, json, start_server, strip_sse_keepalive_comments, Arc,
+    Body, GatewayDataState, HeaderValue, InMemoryAuthApiKeySnapshotRepository,
+    InMemoryMinimalCandidateSelectionReadRepository, InMemoryProviderCatalogReadRepository,
+    InMemoryRequestCandidateRepository, InMemoryUsageReadRepository,
+    RequestCandidateReadRepository, RequestCandidateStatus, Response, StatusCode,
+    StoredAuthApiKeySnapshot, StoredMinimalCandidateSelectionRow, StoredProviderCatalogEndpoint,
+    StoredProviderCatalogKey, StoredProviderCatalogProvider, StoredProviderModelMapping,
+    UsageReadRepository, UsageRuntimeConfig, TRACE_ID_HEADER,
 };
 use crate::tests::{seal_catalog_api_key, DEV_ENCRYPTION_KEY};
 use aether_data_contracts::repository::billing::StoredBillingModelContext;
@@ -169,13 +168,11 @@ struct StartedGateway {
     usage_repository: Arc<InMemoryUsageReadRepository>,
     request_candidate_repository: Arc<InMemoryRequestCandidateRepository>,
     gateway_handle: JoinHandle<()>,
-    execution_runtime_handle: JoinHandle<()>,
 }
 
 impl StartedGateway {
     fn shutdown(self) {
         self.gateway_handle.abort();
-        self.execution_runtime_handle.abort();
     }
 }
 
@@ -407,12 +404,19 @@ fn sample_wallet_snapshot(user_id: &str) -> StoredWalletSnapshot {
     .expect("wallet should build")
 }
 
+/// Execution runtime stub for a billing fixture. Sync results and stream
+/// NDJSON frames are both scripted in process.
+enum TestExecutionRuntime {
+    Sync(Value),
+    Stream(String),
+}
+
 async fn start_local_billing_gateway(
     spec: ProviderSpec,
     client_api_key: &str,
     auth_api_key_id: &str,
     user_id: &str,
-    execution_runtime: Router,
+    execution_runtime: TestExecutionRuntime,
 ) -> StartedGateway {
     let usage_repository = Arc::new(InMemoryUsageReadRepository::default());
     let request_candidate_repository = Arc::new(InMemoryRequestCandidateRepository::default());
@@ -436,7 +440,6 @@ async fn start_local_billing_gateway(
         sample_wallet_snapshot(user_id),
     ]));
 
-    let (execution_runtime_url, execution_runtime_handle) = start_server(execution_runtime).await;
     let data_state = GatewayDataState::with_auth_candidate_selection_provider_catalog_request_candidates_usage_billing_and_wallet_for_tests(
         auth_repository,
         candidate_selection_repository,
@@ -447,7 +450,25 @@ async fn start_local_billing_gateway(
         wallet_repository,
         DEV_ENCRYPTION_KEY,
     );
-    let gateway_state = build_state_with_mock_execution_runtime(execution_runtime_url)
+    let gateway_state = match execution_runtime {
+        TestExecutionRuntime::Sync(result) => crate::AppState::new()
+            .expect("gateway should build")
+            .with_sync_execution_result_for_tests(result),
+        TestExecutionRuntime::Stream(frames) => crate::AppState::new()
+            .expect("gateway should build")
+            .with_execution_runtime_stream_override_for_tests(move |_request| {
+                let mut response = Response::builder()
+                    .status(StatusCode::OK)
+                    .body(Body::from(frames.clone()))
+                    .expect("response should build");
+                response.headers_mut().insert(
+                    http::header::CONTENT_TYPE,
+                    HeaderValue::from_static("application/x-ndjson"),
+                );
+                Some(Ok(Some(response)))
+            }),
+    };
+    let gateway_state = gateway_state
         .with_data_state_for_tests(data_state)
         .with_usage_runtime_for_tests(UsageRuntimeConfig {
             enabled: true,
@@ -461,7 +482,6 @@ async fn start_local_billing_gateway(
         usage_repository,
         request_candidate_repository,
         gateway_handle,
-        execution_runtime_handle,
     }
 }
 
@@ -831,19 +851,12 @@ async fn gateway_records_openai_sync_usage_and_pricing_with_cache_tokens_impl() 
             "elapsed_ms": 25
         }
     });
-    let execution_runtime = Router::new().route(
-        "/v1/execute/sync",
-        any(move |_request: Request| {
-            let payload = payload.clone();
-            async move { Json(payload) }
-        }),
-    );
     let gateway = start_local_billing_gateway(
         OPENAI_SPEC,
         "sk-client-openai-usage-pricing-sync",
         "api-key-openai-usage-pricing-sync-1",
         "user-openai-usage-pricing-sync-1",
-        execution_runtime,
+        TestExecutionRuntime::Sync(payload),
     )
     .await;
 
@@ -913,29 +926,12 @@ async fn gateway_records_openai_stream_usage_and_pricing_with_cache_tokens_impl(
         31,
         11,
     );
-    let execution_runtime = Router::new().route(
-        "/v1/execute/stream",
-        any(move |_request: Request| {
-            let frames = frames.clone();
-            async move {
-                let mut response = Response::builder()
-                    .status(StatusCode::OK)
-                    .body(Body::from(frames))
-                    .expect("response should build");
-                response.headers_mut().insert(
-                    http::header::CONTENT_TYPE,
-                    HeaderValue::from_static("application/x-ndjson"),
-                );
-                response
-            }
-        }),
-    );
     let gateway = start_local_billing_gateway(
         OPENAI_SPEC,
         "sk-client-openai-usage-pricing-stream",
         "api-key-openai-usage-pricing-stream-1",
         "user-openai-usage-pricing-stream-1",
-        execution_runtime,
+        TestExecutionRuntime::Stream(frames),
     )
     .await;
 
@@ -1022,19 +1018,12 @@ async fn gateway_records_claude_sync_usage_and_pricing_with_cache_breakdown_impl
             "elapsed_ms": 29
         }
     });
-    let execution_runtime = Router::new().route(
-        "/v1/execute/sync",
-        any(move |_request: Request| {
-            let payload = payload.clone();
-            async move { Json(payload) }
-        }),
-    );
     let gateway = start_local_billing_gateway(
         CLAUDE_SPEC,
         "sk-client-claude-usage-pricing-sync",
         "api-key-claude-usage-pricing-sync-1",
         "user-claude-usage-pricing-sync-1",
-        execution_runtime,
+        TestExecutionRuntime::Sync(payload),
     )
     .await;
 
@@ -1104,29 +1093,12 @@ async fn gateway_records_claude_stream_usage_and_pricing_with_cache_breakdown_im
         37,
         13,
     );
-    let execution_runtime = Router::new().route(
-        "/v1/execute/stream",
-        any(move |_request: Request| {
-            let frames = frames.clone();
-            async move {
-                let mut response = Response::builder()
-                    .status(StatusCode::OK)
-                    .body(Body::from(frames))
-                    .expect("response should build");
-                response.headers_mut().insert(
-                    http::header::CONTENT_TYPE,
-                    HeaderValue::from_static("application/x-ndjson"),
-                );
-                response
-            }
-        }),
-    );
     let gateway = start_local_billing_gateway(
         CLAUDE_SPEC,
         "sk-client-claude-usage-pricing-stream",
         "api-key-claude-usage-pricing-stream-1",
         "user-claude-usage-pricing-stream-1",
-        execution_runtime,
+        TestExecutionRuntime::Stream(frames),
     )
     .await;
 
@@ -1212,19 +1184,12 @@ async fn gateway_records_gemini_sync_usage_and_pricing_with_cache_read_tokens_im
             "elapsed_ms": 27
         }
     });
-    let execution_runtime = Router::new().route(
-        "/v1/execute/sync",
-        any(move |_request: Request| {
-            let payload = payload.clone();
-            async move { Json(payload) }
-        }),
-    );
     let gateway = start_local_billing_gateway(
         GEMINI_SPEC,
         "client-gemini-usage-pricing-sync-key",
         "api-key-gemini-usage-pricing-sync-1",
         "user-gemini-usage-pricing-sync-1",
-        execution_runtime,
+        TestExecutionRuntime::Sync(payload),
     )
     .await;
 
@@ -1292,29 +1257,12 @@ async fn gateway_records_gemini_stream_usage_and_pricing_with_cache_read_tokens_
         33,
         17,
     );
-    let execution_runtime = Router::new().route(
-        "/v1/execute/stream",
-        any(move |_request: Request| {
-            let frames = frames.clone();
-            async move {
-                let mut response = Response::builder()
-                    .status(StatusCode::OK)
-                    .body(Body::from(frames))
-                    .expect("response should build");
-                response.headers_mut().insert(
-                    http::header::CONTENT_TYPE,
-                    HeaderValue::from_static("application/x-ndjson"),
-                );
-                response
-            }
-        }),
-    );
     let gateway = start_local_billing_gateway(
         GEMINI_SPEC,
         "client-gemini-usage-pricing-stream-key",
         "api-key-gemini-usage-pricing-stream-1",
         "user-gemini-usage-pricing-stream-1",
-        execution_runtime,
+        TestExecutionRuntime::Stream(frames),
     )
     .await;
 
