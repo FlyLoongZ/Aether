@@ -285,6 +285,7 @@ impl AppState {
             sync_execution_runtime: Arc::new(
                 crate::execution_runtime::sync::DirectSyncCandidateRuntime,
             ),
+            #[cfg(test)]
             stream_remote_runtime: Arc::new(
                 crate::execution_runtime::stream::NoopStreamRemoteExecutionRuntime,
             ),

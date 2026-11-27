@@ -66,6 +66,7 @@ use self::execution_failures::{
     submit_midstream_stream_failure, StreamFailureReport,
 };
 #[path = "execution/runtime.rs"]
+#[cfg(test)]
 mod runtime;
 use crate::ai_serving::api::maybe_build_stream_response_rewriter;
 use crate::ai_serving::record_local_runtime_candidate_skip_reason;
@@ -163,8 +164,10 @@ use aether_usage_runtime::{
 };
 #[cfg(test)]
 pub(crate) use runtime::MockRouterStreamRemoteExecutionRuntime;
+#[cfg(test)]
 pub(crate) use runtime::{
-    NoopStreamRemoteExecutionRuntime, StreamRemoteExecutionRuntime, StreamRemoteRequest,
+    ClosureStreamExecutionRuntime, NoopStreamRemoteExecutionRuntime, StreamRemoteExecutionRuntime,
+    StreamRemoteRequest,
 };
 
 /// Settlement labels for a stream attempt whose future is dropped before the
@@ -3204,7 +3207,8 @@ async fn execute_execution_runtime_stream_inner(
     trace_id: &str,
     decision: &GatewayControlDecision,
     plan_kind: &str,
-    mut report_kind: Option<String>,
+    // Mutated only by the test-only remote seam below.
+    #[allow(unused_mut)] mut report_kind: Option<String>,
     mut report_context: Option<serde_json::Value>,
     mut retry_scope_out: Option<&mut AiAttemptRetryScope>,
     mut retry_fallback_out: Option<&mut Option<Response<Body>>>,
@@ -3392,28 +3396,31 @@ async fn execute_execution_runtime_stream_inner(
             return Ok(None);
         }
     }
-    if let Some(result) = state
-        .stream_remote_runtime
-        .execute_remote(StreamRemoteRequest {
-            state,
-            plan: &plan,
-            trace_id,
-            decision,
-            plan_kind,
-            plan_request_id_for_log: plan_request_id_for_log.as_str(),
-            report_kind: &mut report_kind,
-            report_context: &mut report_context,
-            candidate_started_unix_secs,
-            stream_started_at,
-            stage_trace: &mut stage_trace,
-            lifecycle_pending_recorded: &mut lifecycle_pending_recorded,
-            provider_pool_in_flight_guard: &mut provider_pool_in_flight_guard,
-            retry_scope_out: retry_scope_out.as_deref_mut(),
-            retry_fallback_out: retry_fallback_out.as_deref_mut(),
-        })
-        .await
+    #[cfg(test)]
     {
-        return result;
+        if let Some(result) = state
+            .stream_remote_runtime
+            .execute_remote(StreamRemoteRequest {
+                state,
+                plan: &plan,
+                trace_id,
+                decision,
+                plan_kind,
+                plan_request_id_for_log: plan_request_id_for_log.as_str(),
+                report_kind: &mut report_kind,
+                report_context: &mut report_context,
+                candidate_started_unix_secs,
+                stream_started_at,
+                stage_trace: &mut stage_trace,
+                lifecycle_pending_recorded: &mut lifecycle_pending_recorded,
+                provider_pool_in_flight_guard: &mut provider_pool_in_flight_guard,
+                retry_scope_out: retry_scope_out.as_deref_mut(),
+                retry_fallback_out: retry_fallback_out.as_deref_mut(),
+            })
+            .await
+        {
+            return result;
+        }
     }
     {
         let upstream_headers_started_at = Instant::now();
