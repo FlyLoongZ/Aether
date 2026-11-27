@@ -245,10 +245,6 @@ impl UsageQueue {
         Ok(ReservedUsageReclaimPage { page, reservation })
     }
 
-    pub async fn ack_and_delete(&self, ids: &[String]) -> Result<(), DataLayerError> {
-        self.ack_and_delete_counted(ids).await.map(|_| ())
-    }
-
     pub(crate) async fn ack_and_delete_counted(
         &self,
         ids: &[String],

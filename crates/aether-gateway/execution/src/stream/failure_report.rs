@@ -21,7 +21,6 @@ pub enum StreamFailureKind {
     UpstreamHttp,
     TransportTimeout,
     TransportOther,
-    InternalGateway,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -161,7 +160,7 @@ pub fn build_stream_failure_report(
         status_code,
         error_type,
         error_message,
-        kind: StreamFailureKind::InternalGateway,
+        kind: StreamFailureKind::TransportOther,
         upstream_status_code: Some(status_code),
         transport_error: false,
         honor_http_failover: false,

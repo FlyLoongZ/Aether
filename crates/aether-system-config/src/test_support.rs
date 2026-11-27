@@ -38,11 +38,6 @@ pub struct TestHost {
 }
 
 impl TestHost {
-    /// A host with no root key at all: every sealing and opening attempt fails.
-    pub fn without_key() -> Self {
-        Self::default()
-    }
-
     /// A host whose current root key is `encryption_key`.
     pub fn with_key(encryption_key: &str) -> Self {
         Self {
@@ -83,15 +78,6 @@ impl TestHost {
         self
     }
 
-    /// Seeds one API-key export record.
-    pub fn with_api_key_record(self, record: StoredAuthApiKeyExportRecord) -> Self {
-        self.api_keys
-            .lock()
-            .expect("API-key fixture store should lock")
-            .insert(record.api_key_id.clone(), record);
-        self
-    }
-
     fn set_config_now(&self, key: &str, value: Value) {
         self.config
             .lock()
@@ -127,15 +113,6 @@ impl TestHost {
             .lock()
             .expect("OAuth fixture store should lock")
             .get(provider_type)
-            .cloned()
-    }
-
-    /// Reads one API-key export record as the fixture stored it.
-    pub fn stored_api_key_record(&self, api_key_id: &str) -> Option<StoredAuthApiKeyExportRecord> {
-        self.api_keys
-            .lock()
-            .expect("API-key fixture store should lock")
-            .get(api_key_id)
             .cloned()
     }
 
