@@ -714,8 +714,6 @@ export interface PoolScoreRules {
 
 export interface PoolAdvancedConfig {
   // deprecated: hidden from pool advanced dialog, retained for backward-compatible reads
-  global_priority?: number | null
-  // deprecated: hidden from pool advanced dialog, retained for backward-compatible reads
   sticky_session_ttl_seconds?: number | null
   load_threshold_percent?: number | null
   skip_exhausted_accounts?: boolean | null
