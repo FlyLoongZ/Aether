@@ -355,11 +355,13 @@ fn soft_fd_limit() -> Option<usize> {
 
 #[derive(Debug, Clone)]
 pub struct AppState {
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testkit"))]
+    #[cfg_attr(feature = "testkit", allow(dead_code))]
     pub(crate) execution_runtime_override_base_url: Option<String>,
     pub(crate) sync_execution_runtime:
         Arc<dyn crate::execution_runtime::sync::SyncExecutionRuntime>,
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testkit"))]
+    #[cfg_attr(feature = "testkit", allow(dead_code))]
     pub(crate) stream_remote_runtime:
         Arc<dyn crate::execution_runtime::stream::StreamRemoteExecutionRuntime>,
     /// Route dispatchers installed by the composition root. Empty means "no

@@ -8,11 +8,11 @@
 //! stream pipeline as `MockRouterStreamRemoteExecutionRuntime`; any other
 //! scripted response is returned to the caller unchanged.
 
-#[cfg(test)]
+#[cfg(any(test, feature = "testkit"))]
 use std::io::Error as IoError;
 use std::time::Instant;
 
-#[cfg(test)]
+#[cfg(any(test, feature = "testkit"))]
 use std::sync::Arc;
 
 #[cfg(test)]
@@ -35,17 +35,16 @@ use crate::provider_pool_demand::ProviderPoolInFlightGuard;
 #[cfg(test)]
 use crate::request_candidate_runtime::record_local_request_candidate_status;
 use crate::{AppState, GatewayError};
-#[cfg(test)]
+#[cfg(any(test, feature = "testkit"))]
 use futures_util::{StreamExt, TryStreamExt};
 #[cfg(test)]
 use tracing::warn;
 #[cfg(test)]
 use crate::api::response::{attach_control_metadata_headers, build_client_response_from_parts};
+#[cfg(any(test, feature = "testkit"))]
+use super::execute_stream_from_frame_stream_with_retry_scope;
 #[cfg(test)]
-use super::{
-    execute_stream_from_frame_stream_with_retry_scope,
-    maybe_build_stream_transport_error_stop_response, stream_elapsed_ms_since,
-};
+use super::{maybe_build_stream_transport_error_stop_response, stream_elapsed_ms_since};
 
 #[allow(dead_code)] // fields are read by the test-only Http implementation
 pub(crate) struct StreamRemoteRequest<'a> {
@@ -97,11 +96,11 @@ async fn post_stream_in_process(
         .map_err(|error| GatewayError::Internal(format!("mock execution runtime failed: {error}")))
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "testkit"))]
 #[derive(Debug)]
 pub(crate) struct NoopStreamRemoteExecutionRuntime;
 
-#[cfg(test)]
+#[cfg(any(test, feature = "testkit"))]
 #[async_trait]
 impl StreamRemoteExecutionRuntime for NoopStreamRemoteExecutionRuntime {
     async fn execute_remote(
@@ -118,17 +117,17 @@ pub(crate) struct MockRouterStreamRemoteExecutionRuntime {
     pub(crate) base_url: String,
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "testkit"))]
 pub(crate) type StreamOverrideFn = dyn for<'a> Fn(
         StreamRemoteRequest<'a>,
     ) -> Option<Result<Option<Response<Body>>, GatewayError>>
     + Send
     + Sync;
 
-#[cfg(test)]
+#[cfg(any(test, feature = "testkit"))]
 pub(crate) struct ClosureStreamExecutionRuntime(pub(crate) Arc<StreamOverrideFn>);
 
-#[cfg(test)]
+#[cfg(any(test, feature = "testkit"))]
 impl ClosureStreamExecutionRuntime {
     pub(crate) fn new<F>(override_fn: F) -> Self
     where
@@ -143,14 +142,14 @@ impl ClosureStreamExecutionRuntime {
     }
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "testkit"))]
 impl std::fmt::Debug for ClosureStreamExecutionRuntime {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter.write_str("ClosureStreamExecutionRuntime")
     }
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "testkit"))]
 #[async_trait]
 impl StreamRemoteExecutionRuntime for ClosureStreamExecutionRuntime {
     async fn execute_remote(
@@ -234,7 +233,7 @@ impl StreamRemoteExecutionRuntime for ClosureStreamExecutionRuntime {
     }
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "testkit"))]
 fn is_ndjson_frame_response(response: &Response<Body>) -> bool {
     response
         .headers()

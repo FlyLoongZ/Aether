@@ -28,7 +28,7 @@ pub(crate) fn maybe_execute_sync_request<'a>(
         let Some(decision) = decision else {
             return Ok(LocalExecutionRequestOutcome::NoPath);
         };
-        #[cfg(not(test))]
+        #[cfg(not(any(test, feature = "testkit")))]
         {
             if parts.method != http::Method::POST {
                 return Ok(LocalExecutionRequestOutcome::NoPath);
@@ -38,7 +38,7 @@ pub(crate) fn maybe_execute_sync_request<'a>(
             )
             .await;
         }
-        #[cfg(test)]
+        #[cfg(any(test, feature = "testkit"))]
         {
             if state
                 .execution_runtime_override_base_url()
@@ -64,7 +64,7 @@ pub(crate) fn maybe_execute_stream_request<'a>(
         let Some(decision) = decision else {
             return Ok(LocalExecutionRequestOutcome::NoPath);
         };
-        #[cfg(not(test))]
+        #[cfg(not(any(test, feature = "testkit")))]
         {
             if parts.method != http::Method::POST {
                 return Ok(LocalExecutionRequestOutcome::NoPath);
@@ -74,7 +74,7 @@ pub(crate) fn maybe_execute_stream_request<'a>(
             )
             .await;
         }
-        #[cfg(test)]
+        #[cfg(any(test, feature = "testkit"))]
         {
             if state
                 .execution_runtime_override_base_url()

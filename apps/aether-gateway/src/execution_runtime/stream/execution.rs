@@ -66,13 +66,15 @@ use self::execution_failures::{
     submit_midstream_stream_failure, StreamFailureReport,
 };
 #[path = "execution/runtime.rs"]
-#[cfg(test)]
+#[cfg(any(test, feature = "testkit"))]
+#[cfg_attr(feature = "testkit", allow(dead_code))]
 mod runtime;
-#[cfg(test)]
+#[cfg(any(test, feature = "testkit"))]
 pub(crate) use runtime::{
-    ClosureStreamExecutionRuntime, NoopStreamRemoteExecutionRuntime, StreamRemoteExecutionRuntime,
-    StreamRemoteRequest,
+    ClosureStreamExecutionRuntime, StreamRemoteExecutionRuntime, StreamRemoteRequest,
 };
+#[cfg(any(test, feature = "testkit"))]
+pub(crate) use runtime::NoopStreamRemoteExecutionRuntime;
 #[cfg(test)]
 pub(crate) use runtime::MockRouterStreamRemoteExecutionRuntime;
 use crate::ai_serving::api::maybe_build_stream_response_rewriter;
@@ -2855,7 +2857,7 @@ fn should_defer_stream_pending_for_direct_inline(
     plan_kind: &str,
     report_context: Option<&Value>,
 ) -> bool {
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testkit"))]
     if _state
         .execution_runtime_override_base_url()
         .is_some_and(|value| !value.trim().is_empty())
@@ -3397,7 +3399,7 @@ async fn execute_execution_runtime_stream_inner(
             return Ok(None);
         }
     }
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testkit"))]
     {
         if let Some(result) = state
             .stream_remote_runtime

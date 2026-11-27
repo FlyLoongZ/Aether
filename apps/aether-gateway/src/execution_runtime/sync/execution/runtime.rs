@@ -14,7 +14,7 @@ use serde_json::Value;
 use tokio::sync::Mutex;
 
 use crate::AppState;
-#[cfg(test)]
+#[cfg(any(test, feature = "testkit"))]
 use crate::GatewayError;
 
 #[derive(Debug)]
@@ -91,21 +91,21 @@ impl SyncExecutionRuntime for DirectSyncCandidateRuntime {
     }
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "testkit"))]
 type SyncOverrideFn =
     dyn Fn(&ExecutionPlan) -> Result<ExecutionResult, GatewayError> + Send + Sync;
 
-#[cfg(test)]
+#[cfg(any(test, feature = "testkit"))]
 pub(crate) struct ClosureSyncExecutionRuntime(pub(crate) Arc<SyncOverrideFn>);
 
-#[cfg(test)]
+#[cfg(any(test, feature = "testkit"))]
 impl std::fmt::Debug for ClosureSyncExecutionRuntime {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter.write_str("ClosureSyncExecutionRuntime")
     }
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "testkit"))]
 #[async_trait]
 impl SyncExecutionRuntime for ClosureSyncExecutionRuntime {
     async fn execute_candidate(

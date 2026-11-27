@@ -142,8 +142,10 @@ pub(crate) use runtime::{
     DirectSyncCandidateRuntime, SyncCandidateRequest, SyncExecutionFailure,
     SyncExecutionFailureFallbackKind, SyncExecutionRuntime,
 };
+#[cfg(any(test, feature = "testkit"))]
+pub(crate) use runtime::ClosureSyncExecutionRuntime;
 #[cfg(test)]
-pub(crate) use runtime::{ClosureSyncExecutionRuntime, MockRouterSyncExecutionRuntime};
+pub(crate) use runtime::MockRouterSyncExecutionRuntime;
 
 impl SyncExecutionFailureFallbackKind {
     fn error_type(self) -> &'static str {
