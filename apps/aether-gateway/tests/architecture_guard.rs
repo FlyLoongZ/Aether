@@ -117,6 +117,14 @@ fn assert_no_patterns(root: &Path, patterns: &[&str], label: &str) {
     assert!(violations.is_empty(), "{label}:\n{}", violations.join("\n"));
 }
 
+fn find_forbidden_patterns(source: &str, patterns: &[&str]) -> Vec<String> {
+    patterns
+        .iter()
+        .filter(|pattern| source.contains(**pattern))
+        .map(|pattern| pattern.to_string())
+        .collect()
+}
+
 fn contains_identifier(source: &str, needle: &str) -> bool {
     source
         .split(|character: char| !character.is_ascii_alphanumeric() && character != '_')
@@ -983,6 +991,40 @@ fn legacy_ai_pipeline_identifiers_are_removed() {
     let gateway_manifest = read_workspace_file("apps/aether-gateway/Cargo.toml");
     assert!(!workspace.contains("aether-ai-pipeline"));
     assert!(!gateway_manifest.contains("aether-ai-pipeline"));
+}
+
+#[test]
+fn internal_gateway_control_plane_is_removed() {
+    let forbidden = [
+        "/api/internal/gateway",
+        "AETHER_INTERNAL_GATEWAY_AUTH_SECRET",
+        "x-internal-gateway",
+    ];
+    let violations = ["apps/aether-gateway/src", "crates"]
+        .into_iter()
+        .flat_map(|root| source_files(&workspace_root().join(root)))
+        .filter(|(path, _)| !is_test_source(path))
+        .filter_map(|(path, source)| {
+            let hits = find_forbidden_patterns(&source, &forbidden);
+            (!hits.is_empty()).then(|| format!("{path} -> {}", hits.join(", ")))
+        })
+        .collect::<Vec<_>>();
+
+    assert!(
+        violations.is_empty(),
+        "removed internal gateway control-plane identifiers must not return to production code:\n{}",
+        violations.join("\n")
+    );
+
+    assert_eq!(
+        find_forbidden_patterns(
+            "const REMOVED: &str = \"/api/internal/gateway/resolve\";",
+            &forbidden
+        ),
+        vec!["/api/internal/gateway".to_string()],
+        "the detector must still flag a reintroduced control-plane path"
+    );
+    assert!(find_forbidden_patterns("const OK: &str = \"/v1/chat\";", &forbidden).is_empty());
 }
 
 /// PostgreSQL's `EXTRACT(EPOCH FROM ts)` returns seconds, yet the Postgres adapter

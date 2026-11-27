@@ -178,6 +178,22 @@ impl AppState {
         self
     }
 
+    /// Script one sync execution result for tests that only need a fixed
+    /// provider response. The JSON is the same shape the old
+    /// `/v1/execute/sync` mock returned.
+    pub(crate) fn with_sync_execution_result_for_tests(
+        self,
+        result: serde_json::Value,
+    ) -> Self {
+        self.with_execution_runtime_sync_override_for_tests(move |_| {
+            serde_json::from_value(result.clone()).map_err(|error| {
+                crate::GatewayError::Internal(format!(
+                    "test execution result should deserialize: {error}"
+                ))
+            })
+        })
+    }
+
     pub(crate) fn with_oauth_refresh_coordinator_for_tests(
         mut self,
         coordinator: aether_provider_transport::LocalOAuthRefreshCoordinator,

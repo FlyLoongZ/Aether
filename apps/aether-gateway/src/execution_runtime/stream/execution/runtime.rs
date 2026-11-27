@@ -1,8 +1,8 @@
-//! Remote stream execution seam.
+//! Test-only remote stream execution seam.
 //!
-//! Production installs `NoopStreamRemoteExecutionRuntime`; tests that need a
-//! remote execution runtime install `MockRouterStreamRemoteExecutionRuntime` via
-//! `with_mock_execution_runtime`. The in-process path stays in
+//! Production always executes in-process. Tests that need a scripted remote
+//! result install `MockRouterStreamRemoteExecutionRuntime` through
+//! `with_mock_execution_runtime`; the in-process path stays in
 //! `execute_execution_runtime_stream_inner`.
 
 #[cfg(test)]
@@ -68,19 +68,6 @@ pub(crate) trait StreamRemoteExecutionRuntime: Send + Sync + std::fmt::Debug {
     ) -> Option<Result<Option<Response<Body>>, GatewayError>>;
 }
 
-#[derive(Debug)]
-pub(crate) struct NoopStreamRemoteExecutionRuntime;
-
-#[async_trait]
-impl StreamRemoteExecutionRuntime for NoopStreamRemoteExecutionRuntime {
-    async fn execute_remote(
-        &self,
-        _request: StreamRemoteRequest<'_>,
-    ) -> Option<Result<Option<Response<Body>>, GatewayError>> {
-        None
-    }
-}
-
 #[cfg(test)]
 async fn post_stream_in_process(
     base_url: &str,
@@ -102,6 +89,21 @@ async fn post_stream_in_process(
     tower::ServiceExt::oneshot(router, request)
         .await
         .map_err(|error| GatewayError::Internal(format!("mock execution runtime failed: {error}")))
+}
+
+#[cfg(test)]
+#[derive(Debug)]
+pub(crate) struct NoopStreamRemoteExecutionRuntime;
+
+#[cfg(test)]
+#[async_trait]
+impl StreamRemoteExecutionRuntime for NoopStreamRemoteExecutionRuntime {
+    async fn execute_remote(
+        &self,
+        _request: StreamRemoteRequest<'_>,
+    ) -> Option<Result<Option<Response<Body>>, GatewayError>> {
+        None
+    }
 }
 
 #[cfg(test)]
