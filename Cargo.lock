@@ -1166,6 +1166,7 @@ dependencies = [
 name = "aether-integration-tests"
 version = "0.1.0"
 dependencies = [
+ "aether-ai-formats",
  "aether-contracts",
  "aether-crypto",
  "aether-data",
@@ -1175,6 +1176,7 @@ dependencies = [
  "aether-gateway-data",
  "aether-gateway-fixtures",
  "aether-oauth",
+ "aether-provider-transport",
  "aether-public-auth",
  "aether-system-config",
  "aether-testkit",
@@ -1183,6 +1185,7 @@ dependencies = [
  "axum",
  "base64 0.23.1",
  "chrono",
+ "flate2",
  "futures-util",
  "hex",
  "hmac",
@@ -1193,6 +1196,7 @@ dependencies = [
  "sqlx",
  "tokio",
  "tokio-tungstenite 0.30.0",
+ "tower-http 0.7.1",
  "uuid",
  "wreq",
 ]

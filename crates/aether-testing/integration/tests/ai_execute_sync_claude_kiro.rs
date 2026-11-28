@@ -1,0 +1,832 @@
+//! Kiro Claude CLI sync execution scenarios migrated out of the gateway
+//! crate's `tests/ai_execute/sync/claude`.
+//!
+//! Kiro speaks the AWS EventStream wire protocol; the framing fixtures come
+//! from `aether_gateway_fixtures` through the support prelude.
+
+mod ai_execute_sync_support;
+
+use ai_execute_sync_support::*;
+
+use sample_auth_snapshot_kiro as sample_auth_snapshot;
+
+async fn wait_for_completed_usage<T>(repository: &T, request_id: &str) -> StoredRequestUsageAudit
+where
+    T: UsageReadRepository + ?Sized,
+{
+    let timeout = std::time::Duration::from_secs(60);
+    let deadline = tokio::time::Instant::now() + timeout;
+    loop {
+        if let Some(usage) = repository
+            .find_by_request_id(request_id)
+            .await
+            .expect("usage should read")
+        {
+            if usage.status == "completed" {
+                return usage;
+            }
+        }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "usage {request_id} should complete within {timeout:?}"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gateway_executes_kiro_claude_cli_sync_via_local_provider_catalog_candidate() {
+    gateway_executes_kiro_claude_cli_sync_via_local_provider_catalog_candidate_impl().await
+}
+
+async fn gateway_executes_kiro_claude_cli_sync_via_local_provider_catalog_candidate_impl() {
+    use base64::Engine as _;
+
+    #[derive(Debug, Clone)]
+    struct SeenExecutionRuntimeSyncRequest {
+        trace_id: String,
+        url: String,
+        authorization: String,
+        accept: String,
+        host: String,
+        endpoint_tag: String,
+        mapped_model: String,
+        current_content: String,
+        profile_arn: String,
+        debug_tag: String,
+        proxy_node_id: String,
+        transport_profile_id: String,
+    }
+
+    fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
+        minimal_candidate_row(&CandidateRowSpec {
+            id_suffix: "kiro-cli-local-sync-1",
+            provider_name: "kiro",
+            provider_type: "kiro",
+            api_format: "claude:messages",
+            api_family: "claude",
+            endpoint_kind: Some("cli"),
+            key_name: "prod",
+            key_auth_type: "bearer",
+            global_model_name: "claude-sonnet-4",
+            upstream_model: "claude-sonnet-4-upstream",
+        })
+    }
+
+    fn sample_provider_catalog_provider() -> StoredProviderCatalogProvider {
+        StoredProviderCatalogProvider::new(
+            "provider-kiro-cli-local-sync-1".to_string(),
+            "kiro".to_string(),
+            Some("https://example.com".to_string()),
+            "kiro".to_string(),
+        )
+        .expect("provider should build")
+        .with_transport_fields(
+            true,
+            false,
+            false,
+            None,
+            Some(2),
+            Some(serde_json::json!({"url":"http://provider-proxy.internal:8080"})),
+            Some(20.0),
+            None,
+            Some(serde_json::json!({"kiro": {"simulated_cache_enabled": true}})),
+        )
+    }
+
+    fn sample_provider_catalog_endpoint() -> StoredProviderCatalogEndpoint {
+        StoredProviderCatalogEndpoint::new(
+            "endpoint-kiro-cli-local-sync-1".to_string(),
+            "provider-kiro-cli-local-sync-1".to_string(),
+            "claude:messages".to_string(),
+            Some("claude".to_string()),
+            Some("cli".to_string()),
+            true,
+        )
+        .expect("endpoint should build")
+        .with_transport_fields(
+            "https://kiro.{region}.example?tenant=demo".to_string(),
+            Some(serde_json::json!([
+                {"action":"set","key":"accept","value":"text/plain"},
+                {"action":"set","key":"x-endpoint-tag","value":"kiro-cli-local"}
+            ])),
+            Some(serde_json::json!([
+                {"action":"set","path":"debugTag","value":"kiro-local-sync"}
+            ])),
+            Some(2),
+            None,
+            None,
+            None,
+            None,
+        )
+        .expect("endpoint transport should build")
+    }
+
+    fn sample_provider_catalog_key() -> StoredProviderCatalogKey {
+        let auth_config = serde_json::json!({
+            "provider_type": "kiro",
+            "access_token": "cached-kiro-access-token",
+            "expires_at": 4102444800_u64,
+            "refresh_token": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+            "machine_id": "123e4567-e89b-12d3-a456-426614174000",
+            "api_region": "us-east-1",
+            "kiro_version": "0.8.0",
+            "system_version": "darwin#24.6.0",
+            "node_version": "22.21.1",
+            "profile_arn": "arn:aws:bedrock:us-east-1:123456789012:inference-profile/demo"
+        });
+
+        StoredProviderCatalogKey::new(
+            "key-kiro-cli-local-sync-1".to_string(),
+            "provider-kiro-cli-local-sync-1".to_string(),
+            "prod".to_string(),
+            "bearer".to_string(),
+            None,
+            true,
+        )
+        .expect("key should build")
+        .with_transport_fields(
+            Some(serde_json::json!(["claude:messages"])),
+            seal_catalog_api_key(
+                "provider-kiro-cli-local-sync-1",
+                "key-kiro-cli-local-sync-1",
+                "__placeholder__",
+            ),
+            Some(seal_catalog_auth_config(
+                "provider-kiro-cli-local-sync-1",
+                "key-kiro-cli-local-sync-1",
+                auth_config.to_string().as_str(),
+            )),
+            None,
+            Some(serde_json::json!({"claude:messages": 1})),
+            None,
+            None,
+            Some(serde_json::json!({"enabled": true, "node_id":"proxy-node-kiro-cli-local-sync"})),
+            Some(serde_json::json!({"transport_profile":"chrome_136"})),
+        )
+        .expect("key transport should build")
+    }
+
+    let seen_execution_runtime = Arc::new(Mutex::new(None::<SeenExecutionRuntimeSyncRequest>));
+    let seen_execution_runtime_clone = Arc::clone(&seen_execution_runtime);
+
+    let public_hits = Arc::new(Mutex::new(0usize));
+    let public_hits_clone = Arc::clone(&public_hits);
+
+    let upstream = Router::new().route(
+        "/v1/messages",
+        any(move |_request: Request| {
+            let public_hits_inner = Arc::clone(&public_hits_clone);
+            async move {
+                *public_hits_inner.lock().expect("mutex should lock") += 1;
+                (StatusCode::IM_A_TEAPOT, Body::from("public-route-hit"))
+            }
+        }),
+    );
+
+    let auth_repository = Arc::new(InMemoryAuthApiKeySnapshotRepository::seed(vec![(
+        Some(hash_api_key("sk-client-kiro-cli-local-sync")),
+        sample_auth_snapshot(
+            "key-kiro-cli-local-sync-123",
+            "user-kiro-cli-local-sync-123",
+        ),
+    )]));
+    let candidate_selection_repository =
+        Arc::new(InMemoryMinimalCandidateSelectionReadRepository::seed(vec![
+            sample_candidate_row(),
+        ]));
+    let request_candidate_repository = Arc::new(InMemoryRequestCandidateRepository::default());
+    let usage_repository = Arc::new(InMemoryUsageReadRepository::default());
+    let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
+        vec![sample_provider_catalog_provider()],
+        vec![sample_provider_catalog_endpoint()],
+        vec![sample_provider_catalog_key()],
+    ));
+
+    let (_upstream_url, _upstream_handle) = start_server(upstream).await;
+    let gateway_state = AppState::new()
+        .expect("gateway should build")
+        .with_execution_runtime_sync_override_for_testkit(move |plan| {
+            let trace_id = plan.request_id.clone();
+            *seen_execution_runtime_clone
+                .lock()
+                .expect("mutex should lock") = Some(SeenExecutionRuntimeSyncRequest {
+                trace_id: trace_id.clone(),
+                url: plan.url.clone(),
+                authorization: plan
+                    .headers
+                    .get("authorization")
+                    .cloned()
+                    .unwrap_or_default(),
+                accept: plan.headers.get("accept").cloned().unwrap_or_default(),
+                host: plan.headers.get("host").cloned().unwrap_or_default(),
+                endpoint_tag: plan
+                    .headers
+                    .get("x-endpoint-tag")
+                    .cloned()
+                    .unwrap_or_default(),
+                mapped_model: plan
+                    .body
+                    .json_body
+                    .as_ref()
+                    .and_then(|value| value.get("conversationState"))
+                    .and_then(|value| value.get("currentMessage"))
+                    .and_then(|value| value.get("userInputMessage"))
+                    .and_then(|value| value.get("modelId"))
+                    .and_then(|value| value.as_str())
+                    .unwrap_or_default()
+                    .to_string(),
+                current_content: plan
+                    .body
+                    .json_body
+                    .as_ref()
+                    .and_then(|value| value.get("conversationState"))
+                    .and_then(|value| value.get("currentMessage"))
+                    .and_then(|value| value.get("userInputMessage"))
+                    .and_then(|value| value.get("content"))
+                    .and_then(|value| value.as_str())
+                    .unwrap_or_default()
+                    .to_string(),
+                profile_arn: plan
+                    .body
+                    .json_body
+                    .as_ref()
+                    .and_then(|value| value.get("profileArn"))
+                    .and_then(|value| value.as_str())
+                    .unwrap_or_default()
+                    .to_string(),
+                debug_tag: plan
+                    .body
+                    .json_body
+                    .as_ref()
+                    .and_then(|value| value.get("debugTag"))
+                    .and_then(|value| value.as_str())
+                    .unwrap_or_default()
+                    .to_string(),
+                proxy_node_id: plan
+                    .proxy
+                    .as_ref()
+                    .and_then(|proxy| proxy.node_id.clone())
+                    .unwrap_or_default(),
+                transport_profile_id: plan
+                    .transport_profile
+                    .as_ref()
+                    .map(|profile| profile.profile_id.clone())
+                    .unwrap_or_default(),
+            });
+
+            let kiro_frames = [
+                encode_event_frame(
+                    "event",
+                    Some("assistantResponseEvent"),
+                    json!({"content": "Hello from Kiro local"}),
+                ),
+                encode_event_frame(
+                    "event",
+                    Some("contextUsageEvent"),
+                    json!({"contextUsagePercentage": 1.0}),
+                ),
+            ]
+            .concat();
+
+            Ok(serde_json::from_value(json!({
+                "request_id": trace_id,
+                "status_code": 200,
+                "headers": {
+                    "content-type": "application/vnd.amazon.eventstream"
+                },
+                "body": {
+                    "body_bytes_b64": base64::engine::general_purpose::STANDARD.encode(kiro_frames)
+                },
+                "telemetry": {
+                    "elapsed_ms": 29
+                }
+            }))
+            .expect("scripted execution result should deserialize"))
+        })
+        .with_data_state_for_testkit(
+        aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_request_candidates_and_usage_for_tests(
+            auth_repository,
+            candidate_selection_repository,
+            provider_catalog_repository,
+            Arc::clone(&request_candidate_repository),
+            Arc::clone(&usage_repository),
+            DEV_ENCRYPTION_KEY,
+        )
+        .attach_proxy_node_repository_for_tests(
+            ai_execute_proxy_node_repository([
+                "proxy-node-kiro-cli-local-sync",
+            ]),
+        ),
+    )
+    .with_usage_runtime_for_testkit(UsageRuntimeConfig {
+        enabled: true,
+        ..UsageRuntimeConfig::default()
+    });
+    let gateway = build_router_with_state(gateway_state);
+    let (gateway_url, _gateway_handle) = start_server(gateway).await;
+
+    async fn send_kiro_request(
+        gateway_url: &str,
+        trace_id: &str,
+        body: String,
+    ) -> (StatusCode, String) {
+        let response = reqwest::Client::new()
+            .post(format!("{gateway_url}/v1/messages"))
+            .header(http::header::CONTENT_TYPE, "application/json")
+            .header(http::header::USER_AGENT, "Claude-Code/2.1.0")
+            .header(
+                http::header::AUTHORIZATION,
+                "Bearer sk-client-kiro-cli-local-sync",
+            )
+            .header(TRACE_ID_HEADER, trace_id)
+            .body(body)
+            .send()
+            .await
+            .expect("request should succeed");
+
+        let status = response.status();
+        let response_body = response.text().await.expect("body should read");
+        (status, response_body)
+    }
+
+    let (status, response_body) = send_kiro_request(
+        &gateway_url,
+        "trace-kiro-cli-local-sync-123",
+        "{\"model\":\"claude-sonnet-4\",\"messages\":[{\"role\":\"user\",\"content\":\"hello kiro\"}],\"thinking\":{\"type\":\"enabled\",\"budget_tokens\":64}}".to_string(),
+    )
+    .await;
+    assert!(
+        status == StatusCode::OK,
+        "unexpected status={status} body={response_body} public_hits={}",
+        *public_hits.lock().expect("mutex should lock"),
+    );
+    let response_json: serde_json::Value =
+        serde_json::from_str(&response_body).expect("body should parse");
+    assert_eq!(response_json["model"], "claude-sonnet-4-upstream");
+    assert_eq!(
+        response_json["content"][0]["text"],
+        json!("Hello from Kiro local")
+    );
+
+    let seen_execution_runtime_request = seen_execution_runtime
+        .lock()
+        .expect("mutex should lock")
+        .clone()
+        .expect("execution runtime sync should be captured");
+    assert_eq!(
+        seen_execution_runtime_request.trace_id,
+        "trace-kiro-cli-local-sync-123"
+    );
+    assert_eq!(
+        seen_execution_runtime_request.url,
+        "https://kiro.us-east-1.example/generateAssistantResponse?tenant=demo"
+    );
+    assert_eq!(
+        seen_execution_runtime_request.authorization,
+        "Bearer cached-kiro-access-token"
+    );
+    assert_eq!(
+        seen_execution_runtime_request.accept,
+        "application/vnd.amazon.eventstream"
+    );
+    assert_eq!(
+        seen_execution_runtime_request.host,
+        "q.us-east-1.amazonaws.com"
+    );
+    assert_eq!(
+        seen_execution_runtime_request.endpoint_tag,
+        "kiro-cli-local"
+    );
+    assert_eq!(
+        seen_execution_runtime_request.mapped_model,
+        "claude-sonnet-4-upstream"
+    );
+    assert_eq!(
+        seen_execution_runtime_request.current_content,
+        "<thinking_mode>enabled</thinking_mode><max_thinking_length>64</max_thinking_length>\nhello kiro"
+    );
+    assert_eq!(
+        seen_execution_runtime_request.profile_arn,
+        "arn:aws:bedrock:us-east-1:123456789012:inference-profile/demo"
+    );
+    assert_eq!(seen_execution_runtime_request.debug_tag, "kiro-local-sync");
+    assert_eq!(
+        seen_execution_runtime_request.proxy_node_id,
+        "proxy-node-kiro-cli-local-sync"
+    );
+    assert_eq!(
+        seen_execution_runtime_request.transport_profile_id,
+        "chrome_136"
+    );
+
+    let stored_candidates = request_candidate_repository
+        .list_by_request_id("trace-kiro-cli-local-sync-123")
+        .await
+        .expect("request candidate trace should read");
+    assert_eq!(stored_candidates.len(), 1);
+    assert_eq!(stored_candidates[0].status, RequestCandidateStatus::Success);
+
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+
+    let cacheable_request_body = serde_json::json!({
+        "model": "claude-sonnet-4",
+        "system": [{
+            "type": "text",
+            "text": format!("sync cacheable prompt {}", "cacheable prompt chunk ".repeat(300)),
+            "cache_control": {"type": "ephemeral"}
+        }],
+        "messages": [{"role": "user", "content": "reuse this Kiro prompt"}]
+    })
+    .to_string();
+    let (first_cache_status, first_cache_body) = send_kiro_request(
+        &gateway_url,
+        "trace-kiro-cli-local-sync-cache-1",
+        cacheable_request_body.clone(),
+    )
+    .await;
+    assert!(
+        first_cache_status == StatusCode::OK,
+        "unexpected first cache status={first_cache_status} body={first_cache_body}"
+    );
+    let first_usage = wait_for_completed_usage(
+        usage_repository.as_ref(),
+        "trace-kiro-cli-local-sync-cache-1",
+    )
+    .await;
+    assert!(
+        first_usage.cache_creation_input_tokens > 0,
+        "first Kiro sync cacheable request should create simulated cache"
+    );
+    assert_eq!(first_usage.cache_read_input_tokens, 0);
+
+    let (second_cache_status, second_cache_body) = send_kiro_request(
+        &gateway_url,
+        "trace-kiro-cli-local-sync-cache-2",
+        cacheable_request_body,
+    )
+    .await;
+    assert!(
+        second_cache_status == StatusCode::OK,
+        "unexpected second cache status={second_cache_status} body={second_cache_body}"
+    );
+    let second_usage = wait_for_completed_usage(
+        usage_repository.as_ref(),
+        "trace-kiro-cli-local-sync-cache-2",
+    )
+    .await;
+    assert!(
+        second_usage.cache_read_input_tokens > 0,
+        "second Kiro sync cacheable request should read simulated cache"
+    );
+    assert_eq!(second_usage.cache_creation_input_tokens, 0);
+
+    assert_eq!(*public_hits.lock().expect("mutex should lock"), 0);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gateway_executes_kiro_claude_cli_sync_via_local_provider_catalog_candidate_after_refresh()
+{
+    gateway_executes_kiro_claude_cli_sync_via_local_provider_catalog_candidate_after_refresh_impl()
+        .await
+}
+
+async fn gateway_executes_kiro_claude_cli_sync_via_local_provider_catalog_candidate_after_refresh_impl(
+) {
+    use base64::Engine as _;
+
+    #[derive(Debug, Clone)]
+    struct SeenExecutionRuntimeSyncRequest {
+        trace_id: String,
+        authorization: String,
+        mapped_model: String,
+        current_content: String,
+    }
+
+    fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
+        minimal_candidate_row(&CandidateRowSpec {
+            id_suffix: "kiro-cli-local-refresh-1",
+            provider_name: "kiro",
+            provider_type: "kiro",
+            api_format: "claude:messages",
+            api_family: "claude",
+            endpoint_kind: Some("cli"),
+            key_name: "prod",
+            key_auth_type: "bearer",
+            global_model_name: "claude-sonnet-4",
+            upstream_model: "claude-sonnet-4-upstream",
+        })
+    }
+
+    fn sample_provider_catalog_provider() -> StoredProviderCatalogProvider {
+        StoredProviderCatalogProvider::new(
+            "provider-kiro-cli-local-refresh-1".to_string(),
+            "kiro".to_string(),
+            Some("https://example.com".to_string()),
+            "kiro".to_string(),
+        )
+        .expect("provider should build")
+        .with_transport_fields(
+            true,
+            false,
+            false,
+            None,
+            Some(2),
+            None,
+            Some(20.0),
+            None,
+            None,
+        )
+    }
+
+    fn sample_provider_catalog_endpoint() -> StoredProviderCatalogEndpoint {
+        StoredProviderCatalogEndpoint::new(
+            "endpoint-kiro-cli-local-refresh-1".to_string(),
+            "provider-kiro-cli-local-refresh-1".to_string(),
+            "claude:messages".to_string(),
+            Some("claude".to_string()),
+            Some("cli".to_string()),
+            true,
+        )
+        .expect("endpoint should build")
+        .with_transport_fields(
+            "https://kiro.{region}.example?tenant=demo".to_string(),
+            Some(serde_json::json!([
+                {"action":"set","key":"x-endpoint-tag","value":"kiro-cli-local"}
+            ])),
+            Some(serde_json::json!([
+                {"action":"set","path":"debugTag","value":"kiro-local-refresh"}
+            ])),
+            Some(2),
+            None,
+            None,
+            None,
+            None,
+        )
+        .expect("endpoint transport should build")
+    }
+
+    fn sample_provider_catalog_key() -> StoredProviderCatalogKey {
+        let auth_config = serde_json::json!({
+            "provider_type": "kiro",
+            "access_token": "stale-kiro-access-token",
+            "expires_at": 4102444800_u64,
+            "refresh_token": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+            "machine_id": "123e4567-e89b-12d3-a456-426614174000",
+            "api_region": "us-east-1",
+            "kiro_version": "0.8.0",
+            "system_version": "darwin#24.6.0",
+            "node_version": "22.21.1",
+            "profile_arn": "arn:aws:bedrock:us-east-1:123456789012:inference-profile/demo"
+        });
+
+        StoredProviderCatalogKey::new(
+            "key-kiro-cli-local-refresh-1".to_string(),
+            "provider-kiro-cli-local-refresh-1".to_string(),
+            "prod".to_string(),
+            "bearer".to_string(),
+            None,
+            true,
+        )
+        .expect("key should build")
+        .with_transport_fields(
+            Some(serde_json::json!(["claude:messages"])),
+            seal_catalog_api_key(
+                "provider-kiro-cli-local-refresh-1",
+                "key-kiro-cli-local-refresh-1",
+                "__placeholder__",
+            ),
+            Some(seal_catalog_auth_config(
+                "provider-kiro-cli-local-refresh-1",
+                "key-kiro-cli-local-refresh-1",
+                auth_config.to_string().as_str(),
+            )),
+            None,
+            Some(serde_json::json!({"claude:messages": 1})),
+            None,
+            None,
+            None,
+            None,
+        )
+        .expect("key transport should build")
+    }
+
+    let seen_execution_runtime = Arc::new(Mutex::new(None::<SeenExecutionRuntimeSyncRequest>));
+    let seen_execution_runtime_clone = Arc::clone(&seen_execution_runtime);
+    let execution_hits = Arc::new(Mutex::new(0usize));
+    let execution_hits_clone = Arc::clone(&execution_hits);
+    let refresh_hits = Arc::new(Mutex::new(0usize));
+    let refresh_hits_clone = Arc::clone(&refresh_hits);
+
+    let refresh_server = Router::new().route(
+        "/refreshToken",
+        any(move |request: Request| {
+            let refresh_hits_inner = Arc::clone(&refresh_hits_clone);
+            async move {
+                *refresh_hits_inner.lock().expect("mutex should lock") += 1;
+                let raw_body = to_bytes(request.into_body(), usize::MAX)
+                    .await
+                    .expect("body should read");
+                let payload: serde_json::Value =
+                    serde_json::from_slice(&raw_body).expect("refresh payload should parse");
+                assert_eq!(
+                    payload.get("refreshToken").and_then(|value| value.as_str()),
+                    Some(
+                        "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+                    )
+                );
+                Json(json!({
+                    "accessToken": "refreshed-kiro-access-token",
+                    "refreshToken": "ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss",
+                    "expiresIn": 3600,
+                    "profileArn": "arn:aws:bedrock:us-east-1:123456789012:inference-profile/demo"
+                }))
+            }
+        }),
+    );
+
+    let upstream = Router::new().route(
+        "/v1/messages",
+        any(|_request: Request| async move {
+            (StatusCode::IM_A_TEAPOT, Body::from("public-route-hit"))
+        }),
+    );
+
+    let auth_repository = Arc::new(InMemoryAuthApiKeySnapshotRepository::seed(vec![(
+        Some(hash_api_key("sk-client-kiro-cli-local-refresh")),
+        sample_auth_snapshot(
+            "key-kiro-cli-local-refresh-123",
+            "user-kiro-cli-local-refresh-123",
+        ),
+    )]));
+    let candidate_selection_repository =
+        Arc::new(InMemoryMinimalCandidateSelectionReadRepository::seed(vec![
+            sample_candidate_row(),
+        ]));
+    let request_candidate_repository = Arc::new(InMemoryRequestCandidateRepository::default());
+    let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
+        vec![sample_provider_catalog_provider()],
+        vec![sample_provider_catalog_endpoint()],
+        vec![sample_provider_catalog_key()],
+    ));
+
+    let (refresh_url, _refresh_handle) = start_server(refresh_server).await;
+    let (_upstream_url, _upstream_handle) = start_server(upstream).await;
+    let oauth_refresh =
+        aether_provider_transport::LocalOAuthRefreshCoordinator::with_adapters_for_tests(vec![
+            Arc::new(
+                aether_provider_transport::kiro::KiroOAuthRefreshAdapter::default()
+                    .with_refresh_base_urls(Some(refresh_url), None),
+            )
+                as Arc<dyn aether_provider_transport::oauth_refresh::LocalOAuthRefreshAdapter>,
+        ]);
+    let gateway_state = AppState::new()
+        .expect("gateway should build")
+        .with_execution_runtime_sync_override_for_testkit(move |plan| {
+            *execution_hits_clone.lock().expect("mutex should lock") += 1;
+            let authorization = plan
+                .headers
+                .get("authorization")
+                .cloned()
+                .unwrap_or_default();
+            *seen_execution_runtime_clone
+                .lock()
+                .expect("mutex should lock") = Some(SeenExecutionRuntimeSyncRequest {
+                trace_id: plan.request_id.clone(),
+                authorization: authorization.clone(),
+                mapped_model: plan
+                    .body
+                    .json_body
+                    .as_ref()
+                    .and_then(|value| value.get("conversationState"))
+                    .and_then(|value| value.get("currentMessage"))
+                    .and_then(|value| value.get("userInputMessage"))
+                    .and_then(|value| value.get("modelId"))
+                    .and_then(|value| value.as_str())
+                    .unwrap_or_default()
+                    .to_string(),
+                current_content: plan
+                    .body
+                    .json_body
+                    .as_ref()
+                    .and_then(|value| value.get("conversationState"))
+                    .and_then(|value| value.get("currentMessage"))
+                    .and_then(|value| value.get("userInputMessage"))
+                    .and_then(|value| value.get("content"))
+                    .and_then(|value| value.as_str())
+                    .unwrap_or_default()
+                    .to_string(),
+            });
+
+            if authorization == "Bearer stale-kiro-access-token" {
+                return Ok(serde_json::from_value(json!({
+                    "request_id": "trace-kiro-cli-local-refresh-123",
+                    "status_code": 401,
+                    "headers": {
+                        "content-type": "application/json"
+                    },
+                    "body": {
+                        "json_body": {
+                            "message": "The security token included in the request is expired"
+                        }
+                    },
+                    "telemetry": {
+                        "elapsed_ms": 7
+                    }
+                }))
+                .expect("scripted execution result should deserialize"));
+            }
+
+            let kiro_frames = [
+                encode_event_frame(
+                    "event",
+                    Some("assistantResponseEvent"),
+                    json!({"content": "Hello from Kiro refresh"}),
+                ),
+                encode_event_frame(
+                    "event",
+                    Some("contextUsageEvent"),
+                    json!({"contextUsagePercentage": 1.0}),
+                ),
+            ]
+            .concat();
+
+            Ok(serde_json::from_value(json!({
+                "request_id": "trace-kiro-cli-local-refresh-123",
+                "status_code": 200,
+                "headers": {
+                    "content-type": "application/vnd.amazon.eventstream"
+                },
+                "body": {
+                    "body_bytes_b64": base64::engine::general_purpose::STANDARD.encode(kiro_frames)
+                },
+                "telemetry": {
+                    "elapsed_ms": 31
+                }
+            }))
+            .expect("scripted execution result should deserialize"))
+        })
+        .with_data_state_for_testkit(
+        aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
+            auth_repository,
+            candidate_selection_repository,
+            provider_catalog_repository,
+            Arc::clone(&request_candidate_repository),
+            DEV_ENCRYPTION_KEY,
+        )
+        .attach_proxy_node_repository_for_tests(
+            ai_execute_proxy_node_repository([
+                "proxy-node-kiro-cli-local-sync",
+            ]),
+        ),
+    )
+    .with_oauth_refresh_coordinator_for_testkit(oauth_refresh);
+    let gateway = build_router_with_state(gateway_state);
+    let (gateway_url, _gateway_handle) = start_server(gateway).await;
+
+    let response = reqwest::Client::new()
+        .post(format!("{gateway_url}/v1/messages"))
+        .header(http::header::CONTENT_TYPE, "application/json")
+        .header(http::header::USER_AGENT, "Claude-Code/2.1.0")
+        .header(
+            http::header::AUTHORIZATION,
+            "Bearer sk-client-kiro-cli-local-refresh",
+        )
+        .header(TRACE_ID_HEADER, "trace-kiro-cli-local-refresh-123")
+        .body("{\"model\":\"claude-sonnet-4\",\"messages\":[{\"role\":\"user\",\"content\":\"hello refresh\"}]}")
+        .send()
+        .await
+        .expect("request should succeed");
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let response_json: serde_json::Value = response.json().await.expect("body should parse");
+    assert_eq!(response_json["model"], "claude-sonnet-4-upstream");
+    assert_eq!(
+        response_json["content"][0]["text"],
+        json!("Hello from Kiro refresh")
+    );
+
+    assert_eq!(*refresh_hits.lock().expect("mutex should lock"), 1);
+    assert_eq!(*execution_hits.lock().expect("mutex should lock"), 2);
+    let seen_execution_runtime_request = seen_execution_runtime
+        .lock()
+        .expect("mutex should lock")
+        .clone()
+        .expect("execution runtime sync should be captured");
+    assert_eq!(
+        seen_execution_runtime_request.trace_id,
+        "trace-kiro-cli-local-refresh-123"
+    );
+    assert_eq!(
+        seen_execution_runtime_request.authorization,
+        "Bearer refreshed-kiro-access-token"
+    );
+    assert_eq!(
+        seen_execution_runtime_request.mapped_model,
+        "claude-sonnet-4-upstream"
+    );
+    assert_eq!(
+        seen_execution_runtime_request.current_content,
+        "hello refresh"
+    );
+}
