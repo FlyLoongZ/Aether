@@ -2,11 +2,13 @@ use super::InMemoryWalletRepository;
 use aether_data_contracts::repository::wallet::WalletReadSeed;
 use aether_data_contracts::repository::wallet::{
     AdminWalletListQuery, CompareAndSwapPaymentOrderStripeClientSecretInput,
-    CreatePlanPurchaseOrderInput, CreatePlanPurchaseOrderOutcome, CreateWalletRechargeOrderInput,
+    CompleteAdminWalletRefundInput, CreatePlanPurchaseOrderInput,
+    CreatePlanPurchaseOrderOutcome, CreateWalletRechargeOrderInput,
     CreateWalletRechargeOrderOutcome, CreateWalletRefundRequestInput,
-    CreateWalletRefundRequestOutcome, FailWalletRechargeCheckoutInput, StoredAdminPaymentOrder,
-    StoredAdminWalletRefund, StoredWalletSnapshot, UpdateWalletRechargeCheckoutInput,
-    WalletLookupKey, WalletMutationOutcome, WalletReadRepository, WalletWriteRepository,
+    CreateWalletRefundRequestOutcome, FailAdminWalletRefundInput, FailWalletRechargeCheckoutInput,
+    ProcessAdminWalletRefundInput, StoredAdminPaymentOrder, StoredAdminWalletRefund,
+    StoredWalletSnapshot, UpdateWalletRechargeCheckoutInput, WalletLookupKey,
+    WalletMutationOutcome, WalletReadRepository, WalletWriteRepository,
 };
 use aether_data_contracts::DataLayerError;
 use chrono::{DateTime, Utc};
@@ -1454,4 +1456,178 @@ async fn refund_reservation_rejects_invalid_active_amounts_in_memory() {
         outcome,
         CreateWalletRefundRequestOutcome::Created(_)
     ));
+}
+
+fn sample_reserved_wallet(balance: f64, total_refunded: f64) -> StoredWalletSnapshot {
+    StoredWalletSnapshot::new(
+        "wallet-1".to_string(),
+        Some("user-1".to_string()),
+        None,
+        balance,
+        2.0,
+        "finite".to_string(),
+        "USD".to_string(),
+        "active".to_string(),
+        0.0,
+        0.0,
+        total_refunded,
+        0.0,
+        ts(100),
+    )
+    .expect("wallet should build")
+}
+
+#[tokio::test]
+async fn process_admin_wallet_refund_reserves_wallet_and_order_in_memory() {
+    let mut refund = sample_refund("refund-process", Some("user-1"), "pending_approval");
+    refund.payment_order_id = Some("order-1".to_string());
+    let repository = InMemoryWalletRepository::seed_read_model(WalletReadSeed {
+        wallets: vec![sample_wallet()],
+        payment_orders: vec![sample_payment_order("order-1", Some("user-1"), "credited")],
+        refunds: vec![refund],
+        ..WalletReadSeed::default()
+    });
+
+    let outcome = repository
+        .process_admin_wallet_refund(ProcessAdminWalletRefundInput {
+            wallet_id: "wallet-1".to_string(),
+            refund_id: "refund-process".to_string(),
+            operator_id: Some("admin-1".to_string()),
+        })
+        .await
+        .expect("process should succeed");
+    let WalletMutationOutcome::Applied((wallet, refund, transaction)) = outcome else {
+        panic!("expected applied outcome, got {outcome:?}");
+    };
+    assert_eq!(wallet.balance, 7.0);
+    assert_eq!(wallet.total_refunded, 3.0);
+    assert_eq!(refund.status, "processing");
+    assert_eq!(refund.approved_by.as_deref(), Some("admin-1"));
+    assert_eq!(refund.processed_by.as_deref(), Some("admin-1"));
+    assert!(refund.processed_at.is_some());
+    assert_eq!(transaction.category, "refund");
+    assert_eq!(transaction.reason_code, "refund_out");
+    assert_eq!(transaction.amount, -3.0);
+    assert_eq!(transaction.description.as_deref(), Some("退款占款"));
+
+    let order = repository
+        .find_admin_payment_order("order-1")
+        .await
+        .expect("order lookup should succeed")
+        .expect("order should exist");
+    assert_eq!(order.refunded_amount_usd, 3.0);
+    assert_eq!(order.refundable_amount_usd, 7.0);
+
+    let ledger = repository
+        .list_admin_wallet_transactions("wallet-1", 10, 0)
+        .await
+        .expect("ledger should load");
+    assert_eq!(ledger.total, 1);
+    assert_eq!(ledger.items[0].amount, -3.0);
+}
+
+#[tokio::test]
+async fn complete_admin_wallet_refund_records_gateway_evidence_in_memory() {
+    let repository = InMemoryWalletRepository::seed_read_model(WalletReadSeed {
+        wallets: vec![sample_reserved_wallet(7.0, 3.0)],
+        refunds: vec![sample_refund("refund-complete", Some("user-1"), "processing")],
+        ..WalletReadSeed::default()
+    });
+
+    let outcome = repository
+        .complete_admin_wallet_refund(CompleteAdminWalletRefundInput {
+            wallet_id: "wallet-1".to_string(),
+            refund_id: "refund-complete".to_string(),
+            gateway_refund_id: Some("gw-refund-1".to_string()),
+            payout_reference: Some("bank-slip-1".to_string()),
+            payout_proof: Some(json!({"channel": "manual"})),
+        })
+        .await
+        .expect("complete should succeed");
+    let WalletMutationOutcome::Applied(refund) = outcome else {
+        panic!("expected applied outcome, got {outcome:?}");
+    };
+    assert_eq!(refund.status, "succeeded");
+    assert_eq!(refund.gateway_refund_id.as_deref(), Some("gw-refund-1"));
+    assert_eq!(refund.payout_reference.as_deref(), Some("bank-slip-1"));
+    assert_eq!(refund.payout_proof, Some(json!({"channel": "manual"})));
+    assert!(refund.completed_at.is_some());
+
+    // A replay is idempotent and keeps the recorded evidence.
+    let replay = repository
+        .complete_admin_wallet_refund(CompleteAdminWalletRefundInput {
+            wallet_id: "wallet-1".to_string(),
+            refund_id: "refund-complete".to_string(),
+            gateway_refund_id: Some("gw-refund-1".to_string()),
+            payout_reference: None,
+            payout_proof: None,
+        })
+        .await
+        .expect("replay should succeed");
+    assert!(matches!(
+        replay,
+        WalletMutationOutcome::Applied(refund) if refund.status == "succeeded"
+    ));
+}
+
+#[tokio::test]
+async fn fail_admin_wallet_refund_guards_and_reverts_reservation_in_memory() {
+    // A refund that may still be settling at the gateway must not be released.
+    let mut original_channel = sample_refund("refund-guard", Some("user-1"), "processing");
+    original_channel.refund_mode = "original_channel".to_string();
+    let guarded = InMemoryWalletRepository::seed_read_model(WalletReadSeed {
+        wallets: vec![sample_reserved_wallet(7.0, 3.0)],
+        refunds: vec![original_channel],
+        ..WalletReadSeed::default()
+    });
+    let blocked = guarded
+        .fail_admin_wallet_refund(FailAdminWalletRefundInput {
+            wallet_id: "wallet-1".to_string(),
+            refund_id: "refund-guard".to_string(),
+            reason: "原路退款失败".to_string(),
+            operator_id: None,
+        })
+        .await
+        .expect("guard should be a business outcome");
+    let WalletMutationOutcome::Invalid(detail) = blocked else {
+        panic!("expected invalid outcome, got {blocked:?}");
+    };
+    assert_eq!(detail, "cannot fail refund while gateway settlement is processing");
+    assert_eq!(
+        guarded
+            .find(WalletLookupKey::WalletId("wallet-1"))
+            .await
+            .expect("wallet lookup should succeed")
+            .expect("wallet should exist")
+            .balance,
+        7.0
+    );
+
+    // An offline payout with no gateway evidence releases the reserved amount.
+    let offline = InMemoryWalletRepository::seed_read_model(WalletReadSeed {
+        wallets: vec![sample_reserved_wallet(7.0, 3.0)],
+        refunds: vec![sample_refund("refund-offline", Some("user-1"), "processing")],
+        ..WalletReadSeed::default()
+    });
+    let outcome = offline
+        .fail_admin_wallet_refund(FailAdminWalletRefundInput {
+            wallet_id: "wallet-1".to_string(),
+            refund_id: "refund-offline".to_string(),
+            reason: "线下退款未打款".to_string(),
+            operator_id: Some("admin-1".to_string()),
+        })
+        .await
+        .expect("release should succeed");
+    let WalletMutationOutcome::Applied((wallet, refund, transaction)) = outcome else {
+        panic!("expected applied outcome, got {outcome:?}");
+    };
+    assert_eq!(wallet.balance, 10.0);
+    assert_eq!(wallet.total_refunded, 0.0);
+    assert_eq!(refund.status, "failed");
+    assert_eq!(refund.failure_reason.as_deref(), Some("线下退款未打款"));
+    let transaction = transaction.expect("release should write a ledger entry");
+    assert_eq!(transaction.reason_code, "refund_revert");
+    assert_eq!(transaction.amount, 3.0);
+    assert_eq!(transaction.balance_before, 9.0);
+    assert_eq!(transaction.balance_after, 12.0);
 }
