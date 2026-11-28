@@ -1,5 +1,5 @@
-use crate::tests::seal_catalog_auth_config;
-use crate::tests::DEV_ENCRYPTION_KEY;
+use crate::test_support::seal_catalog_auth_config;
+use crate::test_support::DEV_ENCRYPTION_KEY;
 use std::collections::BTreeMap;
 use std::convert::Infallible;
 use std::sync::{
@@ -84,7 +84,7 @@ fn provider_catalog_for_plan(
     plan: &ExecutionPlan,
     provider_config: Option<Value>,
 ) -> InMemoryProviderCatalogReadRepository {
-    let credential_state = crate::tests::support::credential_fixture_state();
+    let credential_state = crate::test_support::credential_fixture_state();
     let encrypted_api_key = credential_state
         .seal_provider_catalog_key_api_key(&plan.provider_id, &plan.key_id, "plain-upstream-key")
         .expect("api key should encrypt");
@@ -1905,7 +1905,7 @@ async fn agent_identity_stream_error_prefetch_is_bounded_and_replayed() {
                 async move { (StatusCode::UNAUTHORIZED, body) }
             }),
         );
-        crate::tests::register_mock_router(&format!("http://{addr}"), app.clone());
+        crate::test_support::register_mock_router(&format!("http://{addr}"), app.clone());
         axum::serve(listener, app)
             .await
             .expect("server should start");
@@ -1949,7 +1949,7 @@ async fn non_agent_stream_401_is_not_prefetched_and_body_passes_through() {
                 )
             }),
         );
-        crate::tests::register_mock_router(&format!("http://{addr}"), app.clone());
+        crate::test_support::register_mock_router(&format!("http://{addr}"), app.clone());
         axum::serve(listener, app)
             .await
             .expect("server should start");
@@ -2010,7 +2010,7 @@ async fn agent_identity_stream_non_task_401_replays_original_body_without_refres
                     }
                 }),
             );
-        crate::tests::register_mock_router(&format!("http://{addr}"), app.clone());
+        crate::test_support::register_mock_router(&format!("http://{addr}"), app.clone());
         axum::serve(listener, app)
             .await
             .expect("server should start");
@@ -2115,7 +2115,7 @@ async fn agent_identity_stream_invalid_task_refreshes_and_retries_once() {
                     }
                 }),
             );
-        crate::tests::register_mock_router(&format!("http://{addr}"), app.clone());
+        crate::test_support::register_mock_router(&format!("http://{addr}"), app.clone());
         axum::serve(listener, app)
             .await
             .expect("server should start");
@@ -2272,7 +2272,7 @@ async fn native_anthropic_embedded_auth_error_refreshes_oauth_and_retries_once()
                     }
                 }),
             );
-        crate::tests::register_mock_router(&format!("http://{addr}"), app.clone());
+        crate::test_support::register_mock_router(&format!("http://{addr}"), app.clone());
         axum::serve(listener, app)
             .await
             .expect("server should start");
@@ -2382,7 +2382,7 @@ async fn native_anthropic_http_permission_error_does_not_refresh_oauth() {
                     }
                 }),
             );
-        crate::tests::register_mock_router(&format!("http://{addr}"), app.clone());
+        crate::test_support::register_mock_router(&format!("http://{addr}"), app.clone());
         axum::serve(listener, app)
             .await
             .expect("server should start");
@@ -2580,7 +2580,7 @@ async fn native_anthropic_embedded_auth_error_does_not_refresh_api_key() {
                 }
             }),
         );
-        crate::tests::register_mock_router(&format!("http://{addr}"), app.clone());
+        crate::test_support::register_mock_router(&format!("http://{addr}"), app.clone());
         axum::serve(listener, app)
             .await
             .expect("server should start");
@@ -6531,7 +6531,7 @@ async fn execute_execution_runtime_stream_records_first_data_as_streaming_before
                 }
             }),
         );
-        crate::tests::register_mock_router(&format!("http://{addr}"), app.clone());
+        crate::test_support::register_mock_router(&format!("http://{addr}"), app.clone());
         axum::serve(listener, app)
             .await
             .expect("server should start");
@@ -6698,7 +6698,7 @@ async fn execute_execution_runtime_stream_records_first_stream_event_before_visi
                 }
             }),
         );
-        crate::tests::register_mock_router(&format!("http://{addr}"), app.clone());
+        crate::test_support::register_mock_router(&format!("http://{addr}"), app.clone());
         axum::serve(listener, app)
             .await
             .expect("server should start");
@@ -6841,7 +6841,7 @@ async fn execute_execution_runtime_stream_bridges_sync_json_body_from_remote_run
                 response
             }),
         );
-        crate::tests::register_mock_router(&format!("http://{addr}"), app.clone());
+        crate::test_support::register_mock_router(&format!("http://{addr}"), app.clone());
         axum::serve(listener, app)
             .await
             .expect("server should start");
@@ -6948,7 +6948,7 @@ async fn execute_execution_runtime_stream_rewrites_redirect_to_structured_failur
                 response
             }),
         );
-        crate::tests::register_mock_router(&format!("http://{addr}"), app.clone());
+        crate::test_support::register_mock_router(&format!("http://{addr}"), app.clone());
         axum::serve(listener, app)
             .await
             .expect("server should start");
@@ -7144,7 +7144,7 @@ async fn execute_execution_runtime_stream_bridges_openai_image_sync_json_from_re
                 response
             }),
         );
-        crate::tests::register_mock_router(&format!("http://{addr}"), app.clone());
+        crate::test_support::register_mock_router(&format!("http://{addr}"), app.clone());
         axum::serve(listener, app)
             .await
             .expect("server should start");

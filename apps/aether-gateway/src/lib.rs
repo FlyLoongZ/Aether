@@ -125,9 +125,6 @@ mod execution_runtime_contract_tests;
 #[cfg(test)]
 pub(crate) mod test_support;
 
-#[cfg(test)]
-pub(crate) mod tests;
-
 impl AppState {
     pub(crate) fn today_concurrency(&self, timezone: &str) -> Result<serde_json::Value, String> {
         self.request_activity.today(timezone)

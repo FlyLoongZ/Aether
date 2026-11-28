@@ -21,7 +21,7 @@ use crate::ai_serving::{
     convert_openai_responses_response_to_openai_chat, GatewayControlDecision,
 };
 use crate::execution_runtime::ResponseHeaderContext;
-use crate::tests::support::{
+use crate::test_support::{
     encode_kiro_error_frame, encode_kiro_event_frame, encode_kiro_exception_frame,
 };
 use aether_usage_runtime::GatewaySyncReportRequest;

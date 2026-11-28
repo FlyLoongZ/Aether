@@ -15,13 +15,12 @@ use aether_data_contracts::repository::candidates::RequestCandidateStatus;
 use aether_data_contracts::repository::global_models::GlobalModelReadRepository;
 use aether_data_contracts::repository::provider_catalog::{
     ProviderCatalogReadRepository, StoredProviderCatalogEndpoint, StoredProviderCatalogKey,
-    StoredProviderCatalogProvider,
 };
 use aether_data_memory::candidates::InMemoryRequestCandidateRepository;
 use aether_data_memory::global_models::InMemoryGlobalModelReadRepository;
 use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
 use aether_data_memory::quota::InMemoryProviderQuotaRepository;
-use axum::body::{Body, Bytes};
+use axum::body::Body;
 use axum::routing::any;
 use axum::{extract::Request, Router};
 use http::StatusCode;

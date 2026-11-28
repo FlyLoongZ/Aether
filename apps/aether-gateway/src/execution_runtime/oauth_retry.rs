@@ -259,7 +259,7 @@ mod tests {
         refresh_oauth_plan_auth_for_retry, status_may_be_oauth_invalid,
         status_proves_access_token_invalid,
     };
-    use crate::tests::{seal_catalog_api_key, seal_catalog_auth_config, DEV_ENCRYPTION_KEY};
+    use crate::test_support::{seal_catalog_api_key, seal_catalog_auth_config, DEV_ENCRYPTION_KEY};
     use std::collections::BTreeMap;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{Arc, Mutex};

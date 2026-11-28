@@ -23,7 +23,7 @@ pub(crate) async fn run_admin_provider_delete_task(
 #[cfg(test)]
 mod tests {
     use crate::admin_api::AdminAppState;
-    use crate::tests::{seal_catalog_api_key, seal_catalog_auth_config};
+    use crate::test_support::{seal_catalog_api_key, seal_catalog_auth_config};
     use crate::AppState;
     use aether_domain_provider::delete_task::mapping_preview_masked_catalog_api_key;
     use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogKey;

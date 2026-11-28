@@ -1,23 +1,35 @@
-use std::sync::atomic::{AtomicUsize, Ordering};
+//! Concurrency and operational-metrics scenarios migrated out of the gateway
+//! crate's `tests/concurrency.rs`.
+//!
+//! Admission-gate assertions go through the public testkit probes that wrap the
+//! same `AppState` gates the router uses; the metrics scenarios drive the real
+//! `/_gateway/metrics` endpoint. Status codes and Prometheus samples are
+//! preserved.
 
-use super::{
-    authenticated_operational_client, build_router_with_state,
-    start_authenticated_operational_server, start_server, wait_until, AppState, Arc, Body, Bytes,
-    GatewayFallbackMetricKind, GatewayFallbackReason, HeaderValue, Infallible, Response,
-    StatusCode, EXECUTION_PATH_LOCAL_EXECUTION_RUNTIME_MISS,
-};
-use crate::tests::support::{
-    local_openai_auth_snapshot, local_openai_candidate_row, local_openai_endpoint,
-    local_openai_key, local_openai_provider, LocalOpenAiSpec,
-};
+use std::convert::Infallible;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
+
 use aether_data_memory::auth::InMemoryAuthApiKeySnapshotRepository;
 use aether_data_memory::candidate_selection::InMemoryMinimalCandidateSelectionReadRepository;
 use aether_data_memory::candidates::InMemoryRequestCandidateRepository;
 use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
 use aether_data_memory::usage::InMemoryUsageReadRepository;
-
-use crate::tests::DEV_ENCRYPTION_KEY;
+use aether_gateway::testkit::{TestkitAdmissionError, EXECUTION_PATH_LOCAL_EXECUTION_RUNTIME_MISS};
+use aether_gateway::{build_router_with_state, AppState};
 use aether_gateway_data::GatewayDataState;
+use aether_testkit::SpawnedServer;
+use axum::body::{Body, Bytes};
+use axum::response::Response;
+use http::header::HeaderValue;
+
+mod misc_support;
+
+use misc_support::{
+    authenticated_operational_client, hash_api_key, local_openai_auth_snapshot,
+    local_openai_candidate_row, local_openai_endpoint, local_openai_key, local_openai_provider,
+    start_authenticated_operational_server, wait_until, LocalOpenAiSpec, DEV_ENCRYPTION_KEY,
+};
 
 const LOCAL_OPENAI_SPEC: LocalOpenAiSpec<'_> = LocalOpenAiSpec {
     id_suffix: "openai-usage-local-1",
@@ -26,118 +38,9 @@ const LOCAL_OPENAI_SPEC: LocalOpenAiSpec<'_> = LocalOpenAiSpec {
     secret: "sk-upstream-openai",
 };
 
-fn run_concurrency_test<F, Fut>(test_name: &'static str, make_future: F)
-where
-    F: FnOnce() -> Fut + Send + 'static,
-    Fut: std::future::Future<Output = ()> + 'static,
-{
-    crate::tests::run_async_test_on_large_stack(
-        test_name,
-        crate::tests::LARGE_TEST_STACK_BYTES,
-        make_future,
-    );
-}
-
-#[test]
-fn gateway_websocket_connections_use_independent_admission() {
-    run_concurrency_test(
-        "gateway_websocket_connections_use_independent_admission",
-        gateway_websocket_connections_use_independent_admission_impl,
-    );
-}
-
-async fn gateway_websocket_connections_use_independent_admission_impl() {
-    let state = AppState::new()
-        .expect("gateway state should build")
-        .with_request_concurrency_limit(1)
-        .with_websocket_connection_limit(1);
-
-    let request_permit = state
-        .try_acquire_request_permit()
-        .await
-        .expect("request admission should succeed")
-        .expect("request gate should return a permit");
-    let websocket_permit = state
-        .try_acquire_websocket_connection_permit()
-        .await
-        .expect("WebSocket admission should be independent from request admission")
-        .expect("WebSocket connection gate should return a permit");
-
-    assert_eq!(
-        state
-            .request_concurrency_snapshot()
-            .expect("request gate should be configured")
-            .in_flight,
-        1
-    );
-    assert_eq!(
-        state
-            .websocket_connection_concurrency_snapshot()
-            .expect("WebSocket connection gate should be configured")
-            .in_flight,
-        1
-    );
-
-    let websocket_error = state
-        .try_acquire_websocket_connection_permit()
-        .await
-        .expect_err("second WebSocket connection should be rejected");
-    assert!(matches!(
-        websocket_error,
-        crate::router::RequestAdmissionError::Local(aether_runtime::ConcurrencyError::Saturated {
-            gate: "gateway_websocket_connections",
-            limit: 1,
-        })
-    ));
-
-    drop(request_permit);
-    let replacement_request_permit = state
-        .try_acquire_request_permit()
-        .await
-        .expect("request admission should remain available independently")
-        .expect("request gate should return a replacement permit");
-    assert_eq!(
-        state
-            .websocket_connection_concurrency_snapshot()
-            .expect("WebSocket connection gate should be configured")
-            .in_flight,
-        1
-    );
-
-    drop(websocket_permit);
-    let replacement_websocket_permit = state
-        .try_acquire_websocket_connection_permit()
-        .await
-        .expect("WebSocket admission should recover after release")
-        .expect("WebSocket connection gate should return a replacement permit");
-
-    drop(replacement_request_permit);
-    drop(replacement_websocket_permit);
-}
-
-fn sample_decision() -> crate::control::GatewayControlDecision {
-    crate::control::GatewayControlDecision {
-        public_path: "/v1/chat/completions".to_string(),
-        public_query_string: None,
-        route_class: Some("ai_public".to_string()),
-        route_family: Some("openai".to_string()),
-        route_kind: Some("chat".to_string()),
-        client_surface: None,
-        api_operation: None,
-        gateway_credential_carrier: None,
-        request_auth_channel: None,
-        auth_endpoint_signature: None,
-        execution_runtime_candidate: true,
-        auth_context: None,
-        admin_principal: None,
-        local_auth_rejection: None,
-        model_directive_policy: Default::default(),
-    }
-}
-
 fn build_local_openai_gateway_state() -> AppState {
     let auth_repository = Arc::new(InMemoryAuthApiKeySnapshotRepository::seed(vec![(
-        Some(crate::tests::hash_api_key("sk-client-openai-concurrency")),
+        Some(hash_api_key("sk-client-openai-concurrency")),
         local_openai_auth_snapshot("api-key-openai-concurrency-1", "user-openai-concurrency-1"),
     )]));
     let candidate_selection_repository =
@@ -157,7 +60,7 @@ fn build_local_openai_gateway_state() -> AppState {
 
     AppState::new()
         .expect("gateway should build")
-        .with_data_state_for_tests(
+        .with_data_state_for_testkit(
             GatewayDataState::with_auth_candidate_selection_provider_catalog_request_candidates_and_usage_for_tests(
                 auth_repository,
                 candidate_selection_repository,
@@ -169,20 +72,83 @@ fn build_local_openai_gateway_state() -> AppState {
         )
 }
 
-#[test]
-fn gateway_rejects_second_in_flight_stream_request_with_local_overload() {
-    run_concurrency_test(
-        "gateway_rejects_second_in_flight_stream_request_with_local_overload",
-        gateway_rejects_second_in_flight_stream_request_with_local_overload_impl,
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gateway_websocket_connections_use_independent_admission() {
+    let state = AppState::new()
+        .expect("gateway state should build")
+        .with_request_concurrency_limit(1)
+        .with_websocket_connection_limit(1);
+
+    let request_permit = state
+        .try_acquire_request_permit_for_testkit()
+        .await
+        .expect("request admission should succeed")
+        .expect("request gate should return a permit");
+    let websocket_permit = state
+        .try_acquire_websocket_connection_permit_for_testkit()
+        .await
+        .expect("WebSocket admission should be independent from request admission")
+        .expect("WebSocket connection gate should return a permit");
+
+    assert_eq!(
+        state
+            .request_concurrency_snapshot_for_testkit()
+            .expect("request gate should be configured")
+            .in_flight,
+        1
     );
+    assert_eq!(
+        state
+            .websocket_connection_concurrency_snapshot_for_testkit()
+            .expect("WebSocket connection gate should be configured")
+            .in_flight,
+        1
+    );
+
+    let websocket_error = state
+        .try_acquire_websocket_connection_permit_for_testkit()
+        .await
+        .expect_err("second WebSocket connection should be rejected");
+    assert!(matches!(
+        websocket_error,
+        TestkitAdmissionError::Saturated {
+            gate: "gateway_websocket_connections",
+            limit: 1,
+        }
+    ));
+
+    drop(request_permit);
+    let replacement_request_permit = state
+        .try_acquire_request_permit_for_testkit()
+        .await
+        .expect("request admission should remain available independently")
+        .expect("request gate should return a replacement permit");
+    assert_eq!(
+        state
+            .websocket_connection_concurrency_snapshot_for_testkit()
+            .expect("WebSocket connection gate should be configured")
+            .in_flight,
+        1
+    );
+
+    drop(websocket_permit);
+    let replacement_websocket_permit = state
+        .try_acquire_websocket_connection_permit_for_testkit()
+        .await
+        .expect("WebSocket admission should recover after release")
+        .expect("WebSocket connection gate should return a replacement permit");
+
+    drop(replacement_request_permit);
+    drop(replacement_websocket_permit);
 }
 
-async fn gateway_rejects_second_in_flight_stream_request_with_local_overload_impl() {
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gateway_rejects_second_in_flight_stream_request_with_local_overload() {
     let execution_runtime_hits = Arc::new(AtomicUsize::new(0));
     let execution_runtime_hits_clone = Arc::clone(&execution_runtime_hits);
     let gateway = build_router_with_state(
         build_local_openai_gateway_state()
-            .with_execution_runtime_stream_override_for_tests(move |_request| {
+            .with_execution_runtime_stream_override_for_testkit(move |_plan| {
                 execution_runtime_hits_clone.fetch_add(1, Ordering::SeqCst);
                 let stream = async_stream::stream! {
                     yield Ok::<_, Infallible>(Bytes::from_static(
@@ -194,7 +160,7 @@ async fn gateway_rejects_second_in_flight_stream_request_with_local_overload_imp
                     futures_util::future::pending::<()>().await;
                 };
                 let mut response = Response::builder()
-                    .status(StatusCode::OK)
+                    .status(http::StatusCode::OK)
                     .body(Body::from_stream(stream))
                     .expect("response should build");
                 response.headers_mut().insert(
@@ -205,11 +171,13 @@ async fn gateway_rejects_second_in_flight_stream_request_with_local_overload_imp
             })
             .with_request_concurrency_limit(1),
     );
-    let (gateway_url, gateway_handle) = start_server(gateway).await;
+    let gateway = SpawnedServer::start(gateway)
+        .await
+        .expect("gateway should start");
 
     let client = reqwest::Client::new();
     let first_response = client
-        .post(format!("{gateway_url}/v1/chat/completions"))
+        .post(format!("{}/v1/chat/completions", gateway.base_url()))
         .header(
             http::header::AUTHORIZATION,
             "Bearer sk-client-openai-concurrency",
@@ -223,7 +191,7 @@ async fn gateway_rejects_second_in_flight_stream_request_with_local_overload_imp
     wait_until(500, || execution_runtime_hits.load(Ordering::SeqCst) == 1).await;
 
     let second_response = client
-        .post(format!("{gateway_url}/v1/chat/completions"))
+        .post(format!("{}/v1/chat/completions", gateway.base_url()))
         .header(
             http::header::AUTHORIZATION,
             "Bearer sk-client-openai-concurrency",
@@ -234,7 +202,10 @@ async fn gateway_rejects_second_in_flight_stream_request_with_local_overload_imp
         .await
         .expect("second request should complete");
 
-    assert_eq!(second_response.status(), StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(
+        second_response.status(),
+        http::StatusCode::SERVICE_UNAVAILABLE
+    );
     assert_eq!(
         second_response
             .json::<serde_json::Value>()
@@ -245,36 +216,22 @@ async fn gateway_rejects_second_in_flight_stream_request_with_local_overload_imp
     assert_eq!(execution_runtime_hits.load(Ordering::SeqCst), 1);
 
     drop(first_response);
-    gateway_handle.abort();
 }
 
-#[test]
-fn gateway_exposes_request_concurrency_metrics() {
-    run_concurrency_test(
-        "gateway_exposes_request_concurrency_metrics",
-        gateway_exposes_request_concurrency_metrics_impl,
-    );
-}
-
-#[test]
-fn gateway_rejects_anonymous_operational_metrics() {
-    run_concurrency_test(
-        "gateway_rejects_anonymous_operational_metrics",
-        gateway_rejects_anonymous_operational_metrics_impl,
-    );
-}
-
-async fn gateway_rejects_anonymous_operational_metrics_impl() {
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gateway_rejects_anonymous_operational_metrics() {
     let gateway = build_router_with_state(AppState::new().expect("gateway state should build"));
-    let (gateway_url, gateway_handle) = start_server(gateway).await;
+    let gateway = SpawnedServer::start(gateway)
+        .await
+        .expect("gateway should start");
 
     let response = reqwest::Client::new()
-        .get(format!("{gateway_url}/_gateway/metrics"))
+        .get(format!("{}/_gateway/metrics", gateway.base_url()))
         .send()
         .await
         .expect("request should succeed");
 
-    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(response.status(), http::StatusCode::UNAUTHORIZED);
     assert_eq!(
         response
             .headers()
@@ -289,27 +246,25 @@ async fn gateway_rejects_anonymous_operational_metrics_impl() {
             .and_then(|value| value.to_str().ok()),
         Some("Bearer")
     );
-
-    gateway_handle.abort();
 }
 
-async fn gateway_exposes_request_concurrency_metrics_impl() {
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gateway_exposes_request_concurrency_metrics() {
     let state = AppState::new()
         .expect("gateway state should build")
         .with_request_concurrency_limit(3)
         .with_websocket_connection_limit(7);
     assert!(state.prewarm_metric_snapshot().await);
-    let (gateway_url, gateway_handle, access_token) =
-        start_authenticated_operational_server(state).await;
+    let (gateway, access_token) = start_authenticated_operational_server(state).await;
     let operational_client = authenticated_operational_client(&access_token);
 
     let response = operational_client
-        .get(format!("{gateway_url}/_gateway/metrics"))
+        .get(format!("{}/_gateway/metrics", gateway.base_url()))
         .send()
         .await
         .expect("request should succeed");
 
-    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.status(), http::StatusCode::OK);
     assert_eq!(
         response
             .headers()
@@ -382,40 +337,23 @@ async fn gateway_exposes_request_concurrency_metrics_impl() {
     assert!(body.contains("gateway_tokio_runtime_workers "));
     assert!(body.contains("gateway_tokio_runtime_alive_tasks "));
     assert!(body.contains("gateway_tokio_runtime_global_queue_depth "));
-
-    gateway_handle.abort();
 }
 
-#[test]
-fn gateway_exposes_fallback_metrics() {
-    run_concurrency_test(
-        "gateway_exposes_fallback_metrics",
-        gateway_exposes_fallback_metrics_impl,
-    );
-}
-
-async fn gateway_exposes_fallback_metrics_impl() {
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gateway_exposes_fallback_metrics() {
     let state = AppState::new().expect("gateway state should build");
-    let decision = sample_decision();
-    state.record_fallback_metric(
-        GatewayFallbackMetricKind::LocalExecutionRuntimeMiss,
-        Some(&decision),
-        None,
-        Some(EXECUTION_PATH_LOCAL_EXECUTION_RUNTIME_MISS),
-        GatewayFallbackReason::LocalExecutionPathRequired,
-    );
+    state.record_local_execution_runtime_miss_fallback_for_testkit();
     assert!(state.prewarm_metric_snapshot().await);
-    let (gateway_url, gateway_handle, access_token) =
-        start_authenticated_operational_server(state).await;
+    let (gateway, access_token) = start_authenticated_operational_server(state).await;
     let operational_client = authenticated_operational_client(&access_token);
 
     let response = operational_client
-        .get(format!("{gateway_url}/_gateway/metrics"))
+        .get(format!("{}/_gateway/metrics", gateway.base_url()))
         .send()
         .await
         .expect("request should succeed");
 
-    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.status(), http::StatusCode::OK);
     let body = response.text().await.expect("body should read");
     let local_execution_runtime_miss = body
         .lines()
@@ -431,6 +369,4 @@ async fn gateway_exposes_fallback_metrics_impl() {
     )));
     assert!(local_execution_runtime_miss.contains("reason=\"local_execution_path_required\""));
     assert!(local_execution_runtime_miss.ends_with(" 1"));
-
-    gateway_handle.abort();
 }

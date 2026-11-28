@@ -1,5 +1,5 @@
-use crate::tests::seal_catalog_api_key;
-use crate::tests::DEV_ENCRYPTION_KEY;
+use crate::test_support::seal_catalog_api_key;
+use crate::test_support::DEV_ENCRYPTION_KEY;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 

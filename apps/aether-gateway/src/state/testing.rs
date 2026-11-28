@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex as StdMutex};
 use aether_contracts::{ExecutionPlan, ExecutionResult};
 use aether_data_contracts::repository::candidates::RequestCandidateReadRepository;
 use aether_data_contracts::repository::provider_catalog::ProviderCatalogReadRepository;
-use aether_data_contracts::repository::usage::{UsageReadRepository, UsageRepository};
+use aether_data_contracts::repository::usage::UsageRepository;
 
 use super::{AppState, FrontdoorRuntimeGuardConfig, GatewayDataState};
 
@@ -66,26 +66,6 @@ impl AppState {
         self
     }
 
-    pub(crate) fn with_request_audit_data_readers_for_tests(
-        mut self,
-        auth_api_key_repository: Arc<
-            dyn aether_data_contracts::repository::auth::AuthApiKeyReadRepository,
-        >,
-        request_candidate_repository: Arc<dyn RequestCandidateReadRepository>,
-        provider_catalog_repository: Arc<dyn ProviderCatalogReadRepository>,
-        usage_repository: Arc<dyn UsageReadRepository>,
-    ) -> Self {
-        self.replace_data_state(Arc::new(
-            GatewayDataState::with_request_audit_readers_for_tests(
-                auth_api_key_repository,
-                request_candidate_repository,
-                provider_catalog_repository,
-                usage_repository,
-            ),
-        ));
-        self
-    }
-
     pub(crate) fn with_auth_api_key_data_reader_for_tests(
         mut self,
         repository: Arc<dyn aether_data_contracts::repository::auth::AuthApiKeyReadRepository>,
@@ -93,16 +73,6 @@ impl AppState {
         self.replace_data_state(Arc::new(
             GatewayDataState::with_auth_api_key_reader_for_tests(repository),
         ));
-        self
-    }
-
-    pub(crate) fn with_usage_data_reader_for_tests(
-        mut self,
-        repository: Arc<dyn UsageReadRepository>,
-    ) -> Self {
-        self.replace_data_state(Arc::new(GatewayDataState::with_usage_reader_for_tests(
-            repository,
-        )));
         self
     }
 
@@ -143,33 +113,6 @@ impl AppState {
         self
     }
 
-    pub(crate) fn with_execution_runtime_stream_override_for_tests<F>(
-        mut self,
-        override_fn: F,
-    ) -> Self
-    where
-        F: for<'a> Fn(
-                crate::execution_runtime::stream::StreamRemoteRequest<'a>,
-            ) -> Option<
-                Result<
-                    Option<axum::http::Response<axum::body::Body>>,
-                    crate::GatewayError,
-                >,
-            > + Send
-            + Sync
-            + 'static,
-    {
-        // The legacy remote-runtime mock also toggled the test-only execution
-        // runtime override marker, which keeps non-POST local execution paths
-        // routable and records pending usage eagerly. Scripted stream runtimes
-        // need the same test-mode behavior without an HTTP server.
-        self.execution_runtime_override_base_url = Some("scripted-execution-runtime".to_string());
-        self.stream_remote_runtime = Arc::new(
-            crate::execution_runtime::stream::ClosureStreamExecutionRuntime::new(override_fn),
-        );
-        self
-    }
-
     pub(crate) fn with_oauth_refresh_coordinator_for_tests(
         mut self,
         coordinator: aether_provider_transport::LocalOAuthRefreshCoordinator,
@@ -177,8 +120,6 @@ impl AppState {
         self.oauth_refresh = Arc::new(coordinator);
         self
     }
-
-
 
     pub(crate) fn with_auth_users_for_tests<I>(mut self, users: I) -> Self
     where
@@ -195,7 +136,6 @@ impl AppState {
         self
     }
 
-
     pub(crate) fn with_auth_wallets_for_tests<I>(mut self, wallets: I) -> Self
     where
         I: IntoIterator<Item = aether_data_contracts::repository::wallet::StoredWalletSnapshot>,
@@ -211,12 +151,6 @@ impl AppState {
         self
     }
 
-
-
-
-
-
-
     pub(crate) fn with_admin_wallet_refunds_for_tests<I>(mut self, refunds: I) -> Self
     where
         I: IntoIterator<Item = crate::AdminWalletRefundRecord>,
@@ -231,10 +165,6 @@ impl AppState {
         drop(guard);
         self
     }
-
-
-
-
 
     pub(crate) fn with_admin_monitoring_cache_affinity_entry_for_tests(
         mut self,

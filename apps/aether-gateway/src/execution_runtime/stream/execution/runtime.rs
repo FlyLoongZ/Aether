@@ -2,7 +2,7 @@
 //!
 //! Production always executes in-process. Tests that need a scripted remote
 //! result install a scripted runtime through `with_mock_execution_runtime` or
-//! `with_execution_runtime_stream_override_for_tests`; the in-process path
+//! the testkit `with_execution_runtime_stream_override_for_testkit`; the in-process path
 //! stays in `execute_execution_runtime_stream_inner`. A scripted closure that
 //! returns `application/x-ndjson` frames is fed through the same client-facing
 //! stream pipeline as `MockRouterStreamRemoteExecutionRuntime`; any other
@@ -12,7 +12,7 @@
 use std::io::Error as IoError;
 use std::time::Instant;
 
-#[cfg(any(test, feature = "testkit"))]
+#[cfg(feature = "testkit")]
 use std::sync::Arc;
 
 #[cfg(test)]
@@ -79,7 +79,7 @@ async fn post_stream_in_process(
     trace_id: &str,
     plan: &ExecutionPlan,
 ) -> Result<axum::http::Response<axum::body::Body>, GatewayError> {
-    let router = crate::tests::wait_mock_router(base_url).await.ok_or_else(|| {
+    let router = crate::test_support::wait_mock_router(base_url).await.ok_or_else(|| {
         GatewayError::Internal("mock execution runtime router not found".to_string())
     })?;
     let body = serde_json::to_vec(plan)
@@ -117,17 +117,17 @@ pub(crate) struct MockRouterStreamRemoteExecutionRuntime {
     pub(crate) base_url: String,
 }
 
-#[cfg(any(test, feature = "testkit"))]
+#[cfg(feature = "testkit")]
 pub(crate) type StreamOverrideFn = dyn for<'a> Fn(
         StreamRemoteRequest<'a>,
     ) -> Option<Result<Option<Response<Body>>, GatewayError>>
     + Send
     + Sync;
 
-#[cfg(any(test, feature = "testkit"))]
+#[cfg(feature = "testkit")]
 pub(crate) struct ClosureStreamExecutionRuntime(pub(crate) Arc<StreamOverrideFn>);
 
-#[cfg(any(test, feature = "testkit"))]
+#[cfg(feature = "testkit")]
 impl ClosureStreamExecutionRuntime {
     pub(crate) fn new<F>(override_fn: F) -> Self
     where
@@ -142,14 +142,14 @@ impl ClosureStreamExecutionRuntime {
     }
 }
 
-#[cfg(any(test, feature = "testkit"))]
+#[cfg(feature = "testkit")]
 impl std::fmt::Debug for ClosureStreamExecutionRuntime {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter.write_str("ClosureStreamExecutionRuntime")
     }
 }
 
-#[cfg(any(test, feature = "testkit"))]
+#[cfg(feature = "testkit")]
 #[async_trait]
 impl StreamRemoteExecutionRuntime for ClosureStreamExecutionRuntime {
     async fn execute_remote(
@@ -233,7 +233,7 @@ impl StreamRemoteExecutionRuntime for ClosureStreamExecutionRuntime {
     }
 }
 
-#[cfg(any(test, feature = "testkit"))]
+#[cfg(feature = "testkit")]
 fn is_ndjson_frame_response(response: &Response<Body>) -> bool {
     response
         .headers()

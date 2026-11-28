@@ -7,17 +7,17 @@ impl AppState {
         session_id: &str,
     ) -> Result<Option<GatewayUserSessionView>, GatewayError> {
         #[cfg(test)]
-        if user_id == crate::tests::TEST_ADMIN_USER_ID
-            && (session_id == crate::tests::TEST_ADMIN_SESSION_ID
-                || session_id == crate::tests::TEST_ADMIN_ALT_SESSION_ID)
+        if user_id == crate::test_support::TEST_ADMIN_USER_ID
+            && (session_id == crate::test_support::TEST_ADMIN_SESSION_ID
+                || session_id == crate::test_support::TEST_ADMIN_ALT_SESSION_ID)
         {
-            let device_id = if session_id == crate::tests::TEST_ADMIN_SESSION_ID {
-                crate::tests::TEST_ADMIN_DEVICE_ID
+            let device_id = if session_id == crate::test_support::TEST_ADMIN_SESSION_ID {
+                crate::test_support::TEST_ADMIN_DEVICE_ID
             } else {
-                crate::tests::TEST_ADMIN_ALT_DEVICE_ID
+                crate::test_support::TEST_ADMIN_ALT_DEVICE_ID
             };
             return Ok(Some(
-                crate::tests::test_admin_session_record(session_id, device_id).into(),
+                crate::test_support::test_admin_session_record(session_id, device_id).into(),
             ));
         }
         #[cfg(test)]

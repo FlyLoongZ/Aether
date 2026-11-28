@@ -142,7 +142,7 @@ impl SyncExecutionRuntime for MockRouterSyncExecutionRuntime {
             latency_ms: None,
             fallback_kind: None,
         };
-        let router = crate::tests::wait_mock_router(&self.base_url).await
+        let router = crate::test_support::wait_mock_router(&self.base_url).await
             .ok_or_else(|| failure("mock execution runtime router not found".to_string()))?;
         let body = serde_json::to_vec(request.plan)
             .map_err(|error| failure(format!("mock plan serialize failed: {error}")))?;

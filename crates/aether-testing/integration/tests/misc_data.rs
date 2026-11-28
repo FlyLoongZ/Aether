@@ -1,18 +1,22 @@
-use crate::tests::{seal_catalog_api_key, seal_catalog_auth_config, DEV_ENCRYPTION_KEY};
+//! Data-state facade scenarios migrated out of the gateway crate's
+//! `tests/data.rs`.
+//!
+//! These drive `GatewayDataState` through the public testkit builders and the
+//! in-memory repositories; fixture seeds, assertions and the data-flow they
+//! cover are preserved. The credential-fixture round trip that lived in
+//! `tests/support.rs` moved here with the other data-credential coverage.
+
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use aether_data_contracts::repository::auth::StoredAuthApiKeySnapshot;
+use aether_data::DatabasePoolSummary;
 use aether_data_contracts::repository::candidate_selection::{
     StoredMinimalCandidateSelectionRow, StoredProviderModelMapping,
 };
 use aether_data_contracts::repository::candidates::{
     RequestCandidateStatus, StoredRequestCandidate,
 };
-use aether_data_contracts::repository::provider_catalog::{
-    StoredProviderCatalogEndpoint, StoredProviderCatalogKey, StoredProviderCatalogProvider,
-};
-use aether_data_contracts::repository::usage::StoredRequestUsageAudit;
+use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogProvider;
 use aether_data_contracts::repository::users::{StoredUserAuthRecord, StoredUserPreferenceRecord};
 use aether_data_memory::auth::InMemoryAuthApiKeySnapshotRepository;
 use aether_data_memory::candidate_selection::InMemoryMinimalCandidateSelectionReadRepository;
@@ -20,20 +24,20 @@ use aether_data_memory::candidates::InMemoryRequestCandidateRepository;
 use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
 use aether_data_memory::usage::InMemoryUsageReadRepository;
 use aether_data_memory::users::InMemoryUserReadRepository;
-use aether_scheduler_core::{
-    enumerate_minimal_candidate_selection, EnumerateMinimalCandidateSelectionInput,
-    SchedulerAuthConstraints,
-};
+use aether_gateway::AppState;
+use aether_gateway_data::candidate_selection::enumerate_minimal_candidate_selection_with_required_capabilities;
+use aether_gateway_data::{GatewayDataConfig, GatewayDataState};
 use chrono::{DateTime, Utc};
 
-use crate::AppState;
-use aether_gateway_data::{GatewayDataConfig, GatewayDataState};
+mod misc_support;
+
+use misc_support::{
+    sample_auth_snapshot, sample_provider_catalog_endpoint, sample_provider_catalog_key,
+    sample_provider_catalog_provider, sample_request_usage, seal_catalog_api_key,
+    seal_catalog_auth_config, ts, FixtureKeyRing, DEV_ENCRYPTION_KEY,
+};
 
 /// These fixtures still spell their request-candidate instants as milliseconds.
-fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
-    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
-}
-
 fn ts_ms(ms: i64) -> DateTime<Utc> {
     DateTime::<Utc>::from_timestamp_millis(ms).expect("test instant should be representable")
 }
@@ -55,7 +59,7 @@ fn disabled_gateway_data_state_has_no_backends() {
 
 #[test]
 fn maintenance_pool_pressure_keeps_idle_reserve_for_foreground_work() {
-    let pool_can_still_grow = aether_data::DatabasePoolSummary {
+    let pool_can_still_grow = DatabasePoolSummary {
         checked_out: 6,
         pool_size: 6,
         idle: 0,
@@ -66,7 +70,7 @@ fn maintenance_pool_pressure_keeps_idle_reserve_for_foreground_work() {
         !GatewayDataState::database_pool_summary_under_maintenance_pressure(&pool_can_still_grow)
     );
 
-    let reserve_idle_left = aether_data::DatabasePoolSummary {
+    let reserve_idle_left = DatabasePoolSummary {
         checked_out: 18,
         pool_size: 20,
         idle: 2,
@@ -75,7 +79,7 @@ fn maintenance_pool_pressure_keeps_idle_reserve_for_foreground_work() {
     };
     assert!(GatewayDataState::database_pool_summary_under_maintenance_pressure(&reserve_idle_left));
 
-    let above_idle_reserve = aether_data::DatabasePoolSummary {
+    let above_idle_reserve = DatabasePoolSummary {
         checked_out: 17,
         pool_size: 20,
         idle: 3,
@@ -86,7 +90,7 @@ fn maintenance_pool_pressure_keeps_idle_reserve_for_foreground_work() {
         !GatewayDataState::database_pool_summary_under_maintenance_pressure(&above_idle_reserve)
     );
 
-    let idle = aether_data::DatabasePoolSummary {
+    let idle = DatabasePoolSummary {
         checked_out: 0,
         pool_size: 4,
         idle: 4,
@@ -98,7 +102,7 @@ fn maintenance_pool_pressure_keeps_idle_reserve_for_foreground_work() {
 
 #[test]
 fn usage_worker_pool_pressure_only_defers_near_pool_exhaustion() {
-    let comfortable = aether_data::DatabasePoolSummary {
+    let comfortable = DatabasePoolSummary {
         checked_out: 56,
         pool_size: 64,
         idle: 8,
@@ -107,7 +111,7 @@ fn usage_worker_pool_pressure_only_defers_near_pool_exhaustion() {
     };
     assert!(!GatewayDataState::database_pool_summary_under_usage_worker_pressure(&comfortable));
 
-    let last_idle_left = aether_data::DatabasePoolSummary {
+    let last_idle_left = DatabasePoolSummary {
         checked_out: 63,
         pool_size: 64,
         idle: 1,
@@ -116,7 +120,7 @@ fn usage_worker_pool_pressure_only_defers_near_pool_exhaustion() {
     };
     assert!(GatewayDataState::database_pool_summary_under_usage_worker_pressure(&last_idle_left));
 
-    let exhausted = aether_data::DatabasePoolSummary {
+    let exhausted = DatabasePoolSummary {
         checked_out: 64,
         pool_size: 64,
         idle: 0,
@@ -161,15 +165,16 @@ async fn app_state_wires_gateway_data_state_from_config() {
             false,
         ))
         .expect("data config should wire");
+    let data = state.data_state_for_testkit();
 
-    assert!(state.data.has_backends());
-    assert!(state.data.has_auth_api_key_reader());
-    assert!(state.data.has_minimal_candidate_selection_reader());
-    assert!(state.data.has_request_candidate_reader());
-    assert!(state.data.has_provider_catalog_reader());
-    assert!(state.data.has_proxy_node_reader());
-    assert!(state.data.has_proxy_node_writer());
-    assert!(state.data.has_usage_reader());
+    assert!(data.has_backends());
+    assert!(data.has_auth_api_key_reader());
+    assert!(data.has_minimal_candidate_selection_reader());
+    assert!(data.has_request_candidate_reader());
+    assert!(data.has_provider_catalog_reader());
+    assert!(data.has_proxy_node_reader());
+    assert!(data.has_proxy_node_writer());
+    assert!(data.has_usage_reader());
 }
 
 #[tokio::test]
@@ -303,18 +308,6 @@ async fn data_state_finds_active_provider_name_through_catalog_reader() {
     );
 }
 
-fn sample_auth_snapshot(api_key_id: &str, user_id: &str) -> StoredAuthApiKeySnapshot {
-    crate::tests::support::sample_auth_snapshot_with(
-        api_key_id,
-        user_id,
-        "alice",
-        "alice@example.com",
-        serde_json::json!(["openai"]),
-        serde_json::json!(["openai:chat"]),
-        serde_json::json!(["gpt-4.1"]),
-    )
-}
-
 #[tokio::test]
 async fn data_state_reads_auth_api_key_snapshot_from_reader() {
     let repository = Arc::new(InMemoryAuthApiKeySnapshotRepository::seed(vec![(
@@ -337,82 +330,6 @@ async fn data_state_reads_auth_api_key_snapshot_from_reader() {
         Some(vec!["gpt-4.1".to_string()])
     );
     assert!(snapshot.currently_usable);
-}
-
-fn sample_provider_catalog_provider() -> StoredProviderCatalogProvider {
-    StoredProviderCatalogProvider::new(
-        "provider-1".to_string(),
-        "OpenAI".to_string(),
-        Some("https://openai.com".to_string()),
-        "custom".to_string(),
-    )
-    .expect("provider should build")
-}
-
-fn sample_provider_catalog_endpoint() -> StoredProviderCatalogEndpoint {
-    StoredProviderCatalogEndpoint::new(
-        "endpoint-1".to_string(),
-        "provider-1".to_string(),
-        "openai:chat".to_string(),
-        Some("openai".to_string()),
-        Some("chat".to_string()),
-        true,
-    )
-    .expect("endpoint should build")
-}
-
-fn sample_provider_catalog_key() -> StoredProviderCatalogKey {
-    StoredProviderCatalogKey::new(
-        "provider-key-1".to_string(),
-        "provider-1".to_string(),
-        "prod-key".to_string(),
-        "api_key".to_string(),
-        Some(serde_json::json!({"cache_1h": true})),
-        true,
-    )
-    .expect("key should build")
-}
-
-fn sample_request_usage(request_id: &str) -> StoredRequestUsageAudit {
-    StoredRequestUsageAudit::new(
-        "usage-1".to_string(),
-        request_id.to_string(),
-        Some("user-1".to_string()),
-        Some("api-key-1".to_string()),
-        Some("alice".to_string()),
-        Some("default".to_string()),
-        "OpenAI".to_string(),
-        "gpt-4.1".to_string(),
-        Some("gpt-4.1-mini".to_string()),
-        Some("provider-1".to_string()),
-        Some("endpoint-1".to_string()),
-        Some("provider-key-1".to_string()),
-        Some("chat".to_string()),
-        Some("openai:chat".to_string()),
-        Some("openai".to_string()),
-        Some("chat".to_string()),
-        Some("openai:chat".to_string()),
-        Some("openai".to_string()),
-        Some("chat".to_string()),
-        true,
-        false,
-        120,
-        40,
-        160,
-        0.24,
-        0.36,
-        Some(200),
-        None,
-        None,
-        Some(450),
-        Some(120),
-        "completed".to_string(),
-        "settled".to_string(),
-        ts(100),
-        ts(101),
-        Some(ts(102)),
-    )
-    .expect("usage should build")
 }
 
 fn sample_minimal_candidate_selection_row(
@@ -754,34 +671,21 @@ async fn data_state_reads_minimal_candidate_selection_with_auth_filters() {
         .expect("auth snapshot should read")
         .expect("auth snapshot should exist");
 
-    let rows = state
-        .list_minimal_candidate_selection_rows("openai:chat", "gpt-4.1")
-        .await
-        .expect("minimal candidate selection rows should read");
-    let auth_constraints = SchedulerAuthConstraints {
-        allowed_providers: auth_snapshot
-            .effective_allowed_providers()
-            .map(|items| items.to_vec()),
-        allowed_api_formats: auth_snapshot
-            .effective_allowed_api_formats()
-            .map(|items| items.to_vec()),
-        allowed_models: auth_snapshot
-            .effective_allowed_models()
-            .map(|items| items.to_vec()),
-    };
-
-    let selection =
-        enumerate_minimal_candidate_selection(EnumerateMinimalCandidateSelectionInput {
-            rows,
-            normalized_api_format: "openai:chat",
-            request_operation: None,
-            requested_model_name: "gpt-4.1",
-            resolved_global_model_name: "gpt-4.1",
-            require_streaming: false,
-            required_capabilities: None,
-            auth_constraints: Some(&auth_constraints),
-        })
-        .expect("selection should read");
+    // The scheduler's public enumeration is async and reads the same pinned
+    // rows the app's synchronous fixture passed in; passing the resolved
+    // snapshot yields the same auth constraints the old `SchedulerAuthConstraints`
+    // literal built by hand.
+    let selection = enumerate_minimal_candidate_selection_with_required_capabilities(
+        &state,
+        "openai:chat",
+        "gpt-4.1",
+        false,
+        Some(&auth_snapshot),
+        None,
+        false,
+    )
+    .await
+    .expect("selection should read");
 
     assert_eq!(selection.len(), 2);
     assert_eq!(selection[0].provider_id, "provider-1");
@@ -874,4 +778,22 @@ async fn data_state_reads_request_candidate_trace_from_reader() {
     );
     assert_eq!(trace.total_latency_ms, 42);
     assert_eq!(trace.candidates[0].id, "cand-2");
+}
+
+#[test]
+fn credential_fixture_seals_with_the_state_key() {
+    let sealed = seal_catalog_api_key("provider-1", "key-1", "fixture-round-trip");
+    assert!(aether_crypto::SecretKey::matches_envelope(&sealed));
+    assert_eq!(
+        aether_system_config::open_provider_catalog_credential(
+            &FixtureKeyRing,
+            "provider-1",
+            "key-1",
+            aether_system_config::ProviderCatalogCredentialField::ApiKey,
+            &sealed,
+        )
+        .expect("fixture credential should open")
+        .plaintext,
+        "fixture-round-trip"
+    );
 }

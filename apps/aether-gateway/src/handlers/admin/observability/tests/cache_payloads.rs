@@ -2,11 +2,11 @@
 //!
 //! They did not move with the code they cover: both open a real secret through
 //! the host's key ring, so they need `AppState`. `AppState::new()` already
-//! carries the development fernet key, which is why `crate::tests::DEV_ENCRYPTION_KEY`
+//! carries the development fernet key, which is why `crate::test_support::DEV_ENCRYPTION_KEY`
 //! is a valid fixture here.
 
 use crate::admin_api::AdminAppState;
-use crate::tests::{seal_catalog_api_key, seal_catalog_auth_config};
+use crate::test_support::{seal_catalog_api_key, seal_catalog_auth_config};
 use crate::AppState;
 use aether_admin_observability::monitoring::cache_payloads::{
     admin_monitoring_masked_provider_key_prefix, admin_monitoring_masked_user_api_key_prefix,

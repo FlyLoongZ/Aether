@@ -320,7 +320,7 @@ mod host_adapter_tests {
     async fn failed_compare_and_set_invalidates_cached_system_config_value() {
         let data = Arc::new(
             GatewayDataState::disabled()
-                .with_encryption_key_for_tests(crate::tests::DEV_ENCRYPTION_KEY)
+                .with_encryption_key_for_tests(crate::test_support::DEV_ENCRYPTION_KEY)
                 .with_system_config_values_for_tests([(
                     TEST_KEY.to_string(),
                     json!("value-cached-on-this-node"),

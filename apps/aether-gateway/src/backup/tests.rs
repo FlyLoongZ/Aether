@@ -26,7 +26,7 @@ use serde_json::json;
 use crate::backup::apply_restored_backup;
 use crate::handlers::shared::decrypt_system_config_secret;
 use crate::state::AppState;
-use crate::tests::DEV_ENCRYPTION_KEY;
+use crate::test_support::DEV_ENCRYPTION_KEY;
 use aether_gateway_backup::executor::encrypt_backup_bytes;
 use aether_gateway_backup::task::{
     build_s3_backup_payload_exclusively, has_active_s3_backup_task, load_s3_backup_config_values,
@@ -42,7 +42,7 @@ use aether_task_runtime::registry::TASK_KEY_SYSTEM_S3_BACKUP;
 /// Seals a system-config secret the way an administrator's save would.
 fn seal_system_config_secret(plaintext: &str) -> String {
     aether_system_config::encrypt_system_config_secret(
-        &crate::tests::FixtureKeyRing,
+        &crate::test_support::FixtureKeyRing,
         "backup_s3_secret_access_key",
         plaintext,
     )

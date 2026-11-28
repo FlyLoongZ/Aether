@@ -69,10 +69,10 @@ use self::execution_failures::{
 #[cfg(any(test, feature = "testkit"))]
 #[cfg_attr(feature = "testkit", allow(dead_code))]
 mod runtime;
+#[cfg(feature = "testkit")]
+pub(crate) use runtime::ClosureStreamExecutionRuntime;
 #[cfg(any(test, feature = "testkit"))]
-pub(crate) use runtime::{
-    ClosureStreamExecutionRuntime, StreamRemoteExecutionRuntime, StreamRemoteRequest,
-};
+pub(crate) use runtime::{StreamRemoteExecutionRuntime, StreamRemoteRequest};
 #[cfg(any(test, feature = "testkit"))]
 pub(crate) use runtime::NoopStreamRemoteExecutionRuntime;
 #[cfg(test)]
