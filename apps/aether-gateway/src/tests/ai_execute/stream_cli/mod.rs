@@ -15,8 +15,7 @@ use crate::constants::{
 };
 
 use super::{
-    build_router_with_state, start_server,
-    strip_sse_keepalive_comments, UsageRuntimeConfig,
+    build_router_with_state, start_server, strip_sse_keepalive_comments, UsageRuntimeConfig,
 };
 
 fn run_stream_cli_test<F, Fut>(test_name: &'static str, make_future: F)

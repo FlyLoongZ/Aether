@@ -1,19 +1,18 @@
-use super::{AppState, Arc, InMemoryRequestCandidateRepository};
+//! Background Gemini file-mapping cleanup scenario migrated out of the gateway
+//! crate.
+
+use std::sync::Arc;
+
 use aether_data_contracts::repository::gemini_file_mappings::{
     GeminiFileMappingReadRepository, StoredGeminiFileMapping,
 };
+use aether_data_memory::candidates::InMemoryRequestCandidateRepository;
 use aether_data_memory::gemini_file_mappings::InMemoryGeminiFileMappingRepository;
+use aether_gateway::AppState;
+use aether_gateway_data::GatewayDataState;
 
-#[test]
-
-fn gateway_background_gemini_file_mapping_cleanup_deletes_expired_entries() {
-    super::run_files_test(
-        "gateway_background_gemini_file_mapping_cleanup_deletes_expired_entries",
-        gateway_background_gemini_file_mapping_cleanup_deletes_expired_entries_impl,
-    );
-}
-
-async fn gateway_background_gemini_file_mapping_cleanup_deletes_expired_entries_impl() {
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gateway_background_gemini_file_mapping_cleanup_deletes_expired_entries() {
     fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
         chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0)
             .expect("test timestamp should be in range")
@@ -41,13 +40,13 @@ async fn gateway_background_gemini_file_mapping_cleanup_deletes_expired_entries_
     ]));
 
     let gateway_state = AppState::new()
-    .expect("gateway state should build")
-    .with_data_state_for_tests(
-        aether_gateway_data::GatewayDataState::with_request_candidate_and_gemini_file_mapping_repository_for_tests(
-            request_candidate_repository,
-            Arc::clone(&gemini_file_mapping_repository),
-        ),
-    );
+        .expect("gateway state should build")
+        .with_data_state_for_testkit(
+            GatewayDataState::with_request_candidate_and_gemini_file_mapping_repository_for_tests(
+                request_candidate_repository,
+                Arc::clone(&gemini_file_mapping_repository),
+            ),
+        );
     let background_tasks = gateway_state.spawn_background_tasks();
     assert!(!background_tasks.is_empty(), "cleanup worker should spawn");
 

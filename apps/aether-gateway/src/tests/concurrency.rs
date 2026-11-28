@@ -1,14 +1,14 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use super::usage::{
-    hash_api_key, sample_local_openai_auth_snapshot, sample_local_openai_candidate_row,
-    sample_local_openai_endpoint, sample_local_openai_key, sample_local_openai_provider,
-};
 use super::{
     authenticated_operational_client, build_router_with_state,
     start_authenticated_operational_server, start_server, wait_until, AppState, Arc, Body, Bytes,
-    GatewayFallbackMetricKind, GatewayFallbackReason, HeaderValue, Infallible, Response, StatusCode,
-    EXECUTION_PATH_LOCAL_EXECUTION_RUNTIME_MISS,
+    GatewayFallbackMetricKind, GatewayFallbackReason, HeaderValue, Infallible, Response,
+    StatusCode, EXECUTION_PATH_LOCAL_EXECUTION_RUNTIME_MISS,
+};
+use crate::tests::support::{
+    local_openai_auth_snapshot, local_openai_candidate_row, local_openai_endpoint,
+    local_openai_key, local_openai_provider, LocalOpenAiSpec,
 };
 use aether_data_memory::auth::InMemoryAuthApiKeySnapshotRepository;
 use aether_data_memory::candidate_selection::InMemoryMinimalCandidateSelectionReadRepository;
@@ -18,6 +18,13 @@ use aether_data_memory::usage::InMemoryUsageReadRepository;
 
 use crate::tests::DEV_ENCRYPTION_KEY;
 use aether_gateway_data::GatewayDataState;
+
+const LOCAL_OPENAI_SPEC: LocalOpenAiSpec<'_> = LocalOpenAiSpec {
+    id_suffix: "openai-usage-local-1",
+    provider_name: "openai",
+    provider_priority: 1,
+    secret: "sk-upstream-openai",
+};
 
 fn run_concurrency_test<F, Fut>(test_name: &'static str, make_future: F)
 where
@@ -130,20 +137,20 @@ fn sample_decision() -> crate::control::GatewayControlDecision {
 
 fn build_local_openai_gateway_state() -> AppState {
     let auth_repository = Arc::new(InMemoryAuthApiKeySnapshotRepository::seed(vec![(
-        Some(hash_api_key("sk-client-openai-concurrency")),
-        sample_local_openai_auth_snapshot(
-            "api-key-openai-concurrency-1",
-            "user-openai-concurrency-1",
-        ),
+        Some(crate::tests::hash_api_key("sk-client-openai-concurrency")),
+        local_openai_auth_snapshot("api-key-openai-concurrency-1", "user-openai-concurrency-1"),
     )]));
     let candidate_selection_repository =
         Arc::new(InMemoryMinimalCandidateSelectionReadRepository::seed(vec![
-            sample_local_openai_candidate_row(),
+            local_openai_candidate_row(&LOCAL_OPENAI_SPEC),
         ]));
     let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
-        vec![sample_local_openai_provider()],
-        vec![sample_local_openai_endpoint()],
-        vec![sample_local_openai_key()],
+        vec![local_openai_provider(&LOCAL_OPENAI_SPEC)],
+        vec![local_openai_endpoint(
+            &LOCAL_OPENAI_SPEC,
+            "https://api.openai.example/v1",
+        )],
+        vec![local_openai_key(&LOCAL_OPENAI_SPEC)],
     ));
     let request_candidate_repository = Arc::new(InMemoryRequestCandidateRepository::default());
     let usage_repository = Arc::new(InMemoryUsageReadRepository::default());

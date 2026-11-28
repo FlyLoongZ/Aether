@@ -1,26 +1,40 @@
-use base64::{engine::general_purpose::STANDARD as BASE64_STANDARD, Engine as _};
+//! Gemini Files synchronous execution scenarios migrated out of the gateway
+//! crate. These cover upload, list and delete against the real gateway router
+//! with a scripted in-process sync execution runtime.
 
-use super::{
-    any, build_router_with_state, hash_api_key, json, sample_auth_snapshot,
-    sample_files_candidate_row, sample_files_provider_catalog_endpoint,
-    sample_files_provider_catalog_key, sample_files_provider_catalog_provider,
-    sample_files_proxy_node_repository, start_server, AppState, Arc, Body,
-    InMemoryAuthApiKeySnapshotRepository, InMemoryMinimalCandidateSelectionReadRepository,
-    InMemoryProviderCatalogReadRepository, InMemoryRequestCandidateRepository, Mutex, Request,
-    RequestCandidateReadRepository, RequestCandidateStatus, Router, StatusCode, TRACE_ID_HEADER,
+use std::sync::{Arc, Mutex};
+
+use aether_contracts::headers::TRACE_ID_HEADER;
+use aether_crypto::DEVELOPMENT_ENCRYPTION_KEY;
+use aether_data_contracts::repository::candidates::{
+    RequestCandidateReadRepository, RequestCandidateStatus,
 };
-use crate::tests::DEV_ENCRYPTION_KEY;
+use aether_data_memory::auth::InMemoryAuthApiKeySnapshotRepository;
+use aether_data_memory::candidate_selection::InMemoryMinimalCandidateSelectionReadRepository;
+use aether_data_memory::candidates::InMemoryRequestCandidateRepository;
+use aether_data_memory::gemini_file_mappings::InMemoryGeminiFileMappingRepository;
+use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
+use aether_gateway::{build_router_with_state, AppState};
+use aether_gateway_data::GatewayDataState;
+use aether_testkit::SpawnedServer;
+use axum::body::Body;
+use axum::extract::Request;
+use axum::http::StatusCode;
+use axum::routing::any;
+use axum::Router;
+use serde_json::json;
 
-#[test]
-fn gateway_executes_gemini_files_upload_via_local_decision_gate_with_local_planning_only() {
-    super::run_files_test(
-        "gateway_executes_gemini_files_upload_via_local_decision_gate_with_local_planning_only",
-        gateway_executes_gemini_files_upload_via_local_decision_gate_with_local_planning_only_impl,
-    );
-}
+mod files_support;
 
-async fn gateway_executes_gemini_files_upload_via_local_decision_gate_with_local_planning_only_impl(
-) {
+use files_support::{
+    hash_api_key, sample_files_auth_snapshot, sample_files_candidate_row,
+    sample_files_provider_catalog_endpoint, sample_files_provider_catalog_key,
+    sample_files_provider_catalog_provider, sample_files_proxy_node_repository,
+    sample_owned_file_mapping,
+};
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gateway_executes_gemini_files_upload_via_local_decision_gate_with_local_planning_only() {
     #[derive(Debug, Clone)]
     struct SeenExecutionRuntimeSyncRequest {
         method: String,
@@ -52,7 +66,7 @@ async fn gateway_executes_gemini_files_upload_via_local_decision_gate_with_local
 
     let auth_repository = Arc::new(InMemoryAuthApiKeySnapshotRepository::seed(vec![(
         Some(hash_api_key("client-files-upload-local-key")),
-        sample_auth_snapshot("key-files-upload-local-123", "user-files-upload-local-123"),
+        sample_files_auth_snapshot("key-files-upload-local-123", "user-files-upload-local-123"),
     )]));
     let candidate_selection_repository =
         Arc::new(InMemoryMinimalCandidateSelectionReadRepository::seed(vec![
@@ -60,27 +74,26 @@ async fn gateway_executes_gemini_files_upload_via_local_decision_gate_with_local
         ]));
     let request_candidate_repository = Arc::new(InMemoryRequestCandidateRepository::default());
     let mut provider = sample_files_provider_catalog_provider();
-    provider.proxy = Some(serde_json::json!({"url":"http://provider-proxy.internal:8080"}));
+    provider.proxy = Some(json!({"url":"http://provider-proxy.internal:8080"}));
     let mut endpoint = sample_files_provider_catalog_endpoint();
     endpoint.custom_path = Some("/custom/upload/v1beta/files".to_string());
-    endpoint.header_rules = Some(
-        serde_json::json!([{"action":"set","key":"x-endpoint-tag","value":"gemini-files-upload-local"}]),
-    );
+    endpoint.header_rules =
+        Some(json!([{"action":"set","key":"x-endpoint-tag","value":"gemini-files-upload-local"}]));
     let mut key = sample_files_provider_catalog_key();
-    key.proxy = Some(
-        serde_json::json!({"enabled": true, "node_id":"proxy-node-gemini-files-upload-local"}),
-    );
-    key.fingerprint = Some(serde_json::json!({"transport_profile":"chrome_136"}));
+    key.proxy = Some(json!({"enabled": true, "node_id":"proxy-node-gemini-files-upload-local"}));
+    key.fingerprint = Some(json!({"transport_profile":"chrome_136"}));
     let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
         vec![provider],
         vec![endpoint],
         vec![key],
     ));
 
-    let (_upstream_url, upstream_handle) = start_server(upstream).await;
+    let _upstream = SpawnedServer::start(upstream)
+        .await
+        .expect("upstream should start");
     let gateway_state = AppState::new()
         .expect("gateway should build")
-        .with_execution_runtime_sync_override_for_tests(move |plan| {
+        .with_execution_runtime_sync_override_for_testkit(move |plan| {
             *seen_execution_runtime_clone
                 .lock()
                 .expect("mutex should lock") = Some(SeenExecutionRuntimeSyncRequest {
@@ -130,26 +143,28 @@ async fn gateway_executes_gemini_files_upload_via_local_decision_gate_with_local
                     "elapsed_ms": 19
                 }
             }))
-            .map_err(|error| crate::GatewayError::Internal(error.to_string()))
+            .map_err(|error| error.to_string())
         })
-        .with_data_state_for_tests(
-            aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
+        .with_data_state_for_testkit(
+            GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
                 auth_repository,
                 candidate_selection_repository,
                 provider_catalog_repository,
                 Arc::clone(&request_candidate_repository),
-                DEV_ENCRYPTION_KEY,
+                DEVELOPMENT_ENCRYPTION_KEY,
             )
             .attach_proxy_node_repository_for_tests(sample_files_proxy_node_repository([
                 "proxy-node-gemini-files-upload-local",
             ])),
         );
-    let gateway = build_router_with_state(gateway_state);
-    let (gateway_url, gateway_handle) = start_server(gateway).await;
+    let gateway = SpawnedServer::start(build_router_with_state(gateway_state))
+        .await
+        .expect("gateway should start");
 
     let response = reqwest::Client::new()
         .post(format!(
-            "{gateway_url}/upload/v1beta/files?uploadType=resumable&key=client-files-upload-local-key"
+            "{}/upload/v1beta/files?uploadType=resumable&key=client-files-upload-local-key",
+            gateway.base_url()
         ))
         .header("x-goog-api-key", "client-header-key")
         .header(http::header::CONTENT_TYPE, "application/octet-stream")
@@ -190,11 +205,10 @@ async fn gateway_executes_gemini_files_upload_via_local_decision_gate_with_local
         seen_execution_runtime_request.endpoint_tag,
         "gemini-files-upload-local"
     );
+    // Standard base64 of the UTF-8 bytes `upload-local-bytes`.
     assert_eq!(
-        BASE64_STANDARD
-            .decode(seen_execution_runtime_request.body_bytes_b64)
-            .expect("execution runtime body should decode"),
-        b"upload-local-bytes"
+        seen_execution_runtime_request.body_bytes_b64,
+        "dXBsb2FkLWxvY2FsLWJ5dGVz"
     );
     assert_eq!(
         seen_execution_runtime_request.proxy_node_id,
@@ -213,21 +227,10 @@ async fn gateway_executes_gemini_files_upload_via_local_decision_gate_with_local
     assert_eq!(stored_candidates[0].status, RequestCandidateStatus::Success);
 
     assert_eq!(*public_hits.lock().expect("mutex should lock"), 0);
-
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[test]
-fn gateway_executes_gemini_files_list_via_local_decision_gate_with_local_planning_only() {
-    super::run_files_test(
-        "gateway_executes_gemini_files_list_via_local_decision_gate_with_local_planning_only",
-        gateway_executes_gemini_files_list_via_local_decision_gate_with_local_planning_only_impl,
-    );
-}
-
-async fn gateway_executes_gemini_files_list_via_local_decision_gate_with_local_planning_only_impl()
-{
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gateway_executes_gemini_files_list_via_local_decision_gate_with_local_planning_only() {
     let execution_runtime_hits = Arc::new(Mutex::new(0usize));
     let execution_runtime_hits_clone = Arc::clone(&execution_runtime_hits);
 
@@ -247,51 +250,52 @@ async fn gateway_executes_gemini_files_list_via_local_decision_gate_with_local_p
 
     let auth_repository = Arc::new(InMemoryAuthApiKeySnapshotRepository::seed(vec![(
         Some(hash_api_key("client-files-list-local-key")),
-        sample_auth_snapshot("key-files-list-local-123", "user-files-list-local-123"),
+        sample_files_auth_snapshot("key-files-list-local-123", "user-files-list-local-123"),
     )]));
     let candidate_selection_repository =
         Arc::new(InMemoryMinimalCandidateSelectionReadRepository::seed(vec![
             sample_files_candidate_row(),
         ]));
     let request_candidate_repository = Arc::new(InMemoryRequestCandidateRepository::default());
-    let gemini_file_mapping_repository =
-        Arc::new(super::InMemoryGeminiFileMappingRepository::seed([
-            super::sample_owned_file_mapping("files/owned-list-file", "user-files-list-local-123"),
-            super::sample_owned_file_mapping("files/other-list-file", "user-other"),
-        ]));
+    let gemini_file_mapping_repository = Arc::new(InMemoryGeminiFileMappingRepository::seed([
+        sample_owned_file_mapping("files/owned-list-file", "user-files-list-local-123"),
+        sample_owned_file_mapping("files/other-list-file", "user-other"),
+    ]));
     let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
         vec![sample_files_provider_catalog_provider()],
         vec![sample_files_provider_catalog_endpoint()],
         vec![sample_files_provider_catalog_key()],
     ));
 
-    let (_upstream_url, upstream_handle) = start_server(upstream).await;
+    let _upstream = SpawnedServer::start(upstream)
+        .await
+        .expect("upstream should start");
     let gateway_state = AppState::new()
         .expect("gateway should build")
-        .with_execution_runtime_sync_override_for_tests(move |_plan| {
+        .with_execution_runtime_sync_override_for_testkit(move |_plan| {
             *execution_runtime_hits_clone
                 .lock()
                 .expect("mutex should lock") += 1;
-            Err(crate::GatewayError::Internal(
-                "local files listing must not execute upstream".to_string(),
-            ))
+            Err("local files listing must not execute upstream".to_string())
         })
-        .with_data_state_for_tests(
-            aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_request_candidate_and_gemini_file_mapping_repositories_for_tests(
+        .with_data_state_for_testkit(
+            GatewayDataState::with_auth_candidate_selection_provider_catalog_request_candidate_and_gemini_file_mapping_repositories_for_tests(
                 auth_repository,
                 candidate_selection_repository,
                 provider_catalog_repository,
                 Arc::clone(&request_candidate_repository),
                 gemini_file_mapping_repository,
-                DEV_ENCRYPTION_KEY,
+                DEVELOPMENT_ENCRYPTION_KEY,
             ),
         );
-    let gateway = build_router_with_state(gateway_state);
-    let (gateway_url, gateway_handle) = start_server(gateway).await;
+    let gateway = SpawnedServer::start(build_router_with_state(gateway_state))
+        .await
+        .expect("gateway should start");
 
     let response = reqwest::Client::new()
         .get(format!(
-            "{gateway_url}/v1beta/files?pageSize=20&key=client-files-list-local-key"
+            "{}/v1beta/files?pageSize=20&key=client-files-list-local-key",
+            gateway.base_url()
         ))
         .header("x-goog-api-key", "client-header-key")
         .header(TRACE_ID_HEADER, "trace-gemini-files-list-local-123")
@@ -315,21 +319,10 @@ async fn gateway_executes_gemini_files_list_via_local_decision_gate_with_local_p
     assert!(stored_candidates.is_empty());
 
     assert_eq!(*public_hits.lock().expect("mutex should lock"), 0);
-
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[test]
-fn gateway_executes_gemini_files_delete_via_local_decision_gate_with_local_planning_only() {
-    super::run_files_test(
-        "gateway_executes_gemini_files_delete_via_local_decision_gate_with_local_planning_only",
-        gateway_executes_gemini_files_delete_via_local_decision_gate_with_local_planning_only_impl,
-    );
-}
-
-async fn gateway_executes_gemini_files_delete_via_local_decision_gate_with_local_planning_only_impl(
-) {
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gateway_executes_gemini_files_delete_via_local_decision_gate_with_local_planning_only() {
     #[derive(Debug, Clone)]
     struct SeenExecutionRuntimeSyncRequest {
         method: String,
@@ -356,31 +349,28 @@ async fn gateway_executes_gemini_files_delete_via_local_decision_gate_with_local
 
     let auth_repository = Arc::new(InMemoryAuthApiKeySnapshotRepository::seed(vec![(
         Some(hash_api_key("client-files-delete-local-key")),
-        sample_auth_snapshot("key-files-delete-local-123", "user-files-delete-local-123"),
+        sample_files_auth_snapshot("key-files-delete-local-123", "user-files-delete-local-123"),
     )]));
     let candidate_selection_repository =
         Arc::new(InMemoryMinimalCandidateSelectionReadRepository::seed(vec![
             sample_files_candidate_row(),
         ]));
     let request_candidate_repository = Arc::new(InMemoryRequestCandidateRepository::default());
-    let gemini_file_mapping_repository =
-        Arc::new(super::InMemoryGeminiFileMappingRepository::seed([
-            super::sample_owned_file_mapping("files/abc-123", "user-files-delete-local-123"),
-        ]));
+    let gemini_file_mapping_repository = Arc::new(InMemoryGeminiFileMappingRepository::seed([
+        sample_owned_file_mapping("files/abc-123", "user-files-delete-local-123"),
+    ]));
     let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
         vec![sample_files_provider_catalog_provider()],
         vec![sample_files_provider_catalog_endpoint()],
         vec![sample_files_provider_catalog_key()],
     ));
 
-    let (_upstream_url, upstream_handle) = start_server(upstream).await;
+    let _upstream = SpawnedServer::start(upstream)
+        .await
+        .expect("upstream should start");
     let gateway_state = AppState::new()
         .expect("gateway should build")
-        // Test builds only route non-POST requests to local execution when an
-        // execution-runtime override is configured. The runtime itself is the
-        // in-process closure below, so this marker starts no server.
-        .with_mock_execution_runtime("in-process-sync-execution-runtime")
-        .with_execution_runtime_sync_override_for_tests(move |plan| {
+        .with_execution_runtime_sync_override_for_testkit(move |plan| {
             *seen_execution_runtime_clone
                 .lock()
                 .expect("mutex should lock") = Some(SeenExecutionRuntimeSyncRequest {
@@ -405,24 +395,26 @@ async fn gateway_executes_gemini_files_delete_via_local_decision_gate_with_local
                     "elapsed_ms": 17
                 }
             }))
-            .map_err(|error| crate::GatewayError::Internal(error.to_string()))
+            .map_err(|error| error.to_string())
         })
-        .with_data_state_for_tests(
-            aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_request_candidate_and_gemini_file_mapping_repositories_for_tests(
+        .with_data_state_for_testkit(
+            GatewayDataState::with_auth_candidate_selection_provider_catalog_request_candidate_and_gemini_file_mapping_repositories_for_tests(
                 auth_repository,
                 candidate_selection_repository,
                 provider_catalog_repository,
                 Arc::clone(&request_candidate_repository),
                 gemini_file_mapping_repository,
-                DEV_ENCRYPTION_KEY,
+                DEVELOPMENT_ENCRYPTION_KEY,
             ),
         );
-    let gateway = build_router_with_state(gateway_state);
-    let (gateway_url, gateway_handle) = start_server(gateway).await;
+    let gateway = SpawnedServer::start(build_router_with_state(gateway_state))
+        .await
+        .expect("gateway should start");
 
     let response = reqwest::Client::new()
         .delete(format!(
-            "{gateway_url}/v1beta/files/files/abc-123?key=client-files-delete-local-key"
+            "{}/v1beta/files/files/abc-123?key=client-files-delete-local-key",
+            gateway.base_url()
         ))
         .header("x-goog-api-key", "client-header-key")
         .header(TRACE_ID_HEADER, "trace-gemini-files-delete-local-123")
@@ -462,7 +454,4 @@ async fn gateway_executes_gemini_files_delete_via_local_decision_gate_with_local
     assert_eq!(stored_candidates[0].status, RequestCandidateStatus::Success);
 
     assert_eq!(*public_hits.lock().expect("mutex should lock"), 0);
-
-    gateway_handle.abort();
-    upstream_handle.abort();
 }

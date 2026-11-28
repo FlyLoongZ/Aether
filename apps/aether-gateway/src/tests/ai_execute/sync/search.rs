@@ -1,6 +1,6 @@
 use super::{
-    build_router_with_state, json, start_server, Arc, Mutex, StatusCode, EXECUTION_PATH_EXECUTION_RUNTIME_SYNC,
-    EXECUTION_PATH_HEADER, TRACE_ID_HEADER,
+    build_router_with_state, json, start_server, Arc, Mutex, StatusCode,
+    EXECUTION_PATH_EXECUTION_RUNTIME_SYNC, EXECUTION_PATH_HEADER, TRACE_ID_HEADER,
 };
 use aether_data_contracts::repository::auth::StoredAuthApiKeySnapshot;
 use aether_data_contracts::repository::candidate_selection::{
@@ -200,80 +200,80 @@ async fn gateway_executes_codex_search_with_responses_permission_and_search_cont
                 .lock()
                 .expect("mutex should lock")
                 .push(serde_json::to_value(plan).expect("plan should serialize"));
-                let execution_result = if request_id == "trace-search-error-1" {
-                    json!({
-                        "request_id": request_id,
-                        "status_code": 400,
-                        "headers": {
-                            "content-type": "application/json",
-                            "x-search-upstream": "rate-limited"
-                        },
-                        "body": {
-                            "json_body": {
-                                "error": {
-                                    "type": "rate_limit_error",
-                                    "message": "Search capacity reached",
-                                    "param": null,
-                                    "code": "rate_limit_exceeded"
-                                },
-                                "future_error_field": {"retryable": true}
+            let execution_result = if request_id == "trace-search-error-1" {
+                json!({
+                    "request_id": request_id,
+                    "status_code": 400,
+                    "headers": {
+                        "content-type": "application/json",
+                        "x-search-upstream": "rate-limited"
+                    },
+                    "body": {
+                        "json_body": {
+                            "error": {
+                                "type": "rate_limit_error",
+                                "message": "Search capacity reached",
+                                "param": null,
+                                "code": "rate_limit_exceeded"
+                            },
+                            "future_error_field": {"retryable": true}
+                        }
+                    },
+                    "telemetry": {"elapsed_ms": 17}
+                })
+            } else if request_id == "trace-search-failover-1"
+                && provider_id == "provider-codex-search-1"
+            {
+                json!({
+                    "request_id": request_id,
+                    "status_code": 500,
+                    "headers": {
+                        "content-type": "application/json",
+                        "x-search-upstream": "primary"
+                    },
+                    "body": {
+                        "json_body": {
+                            "error": {
+                                "type": "server_error",
+                                "message": "Search backend unavailable"
                             }
-                        },
-                        "telemetry": {"elapsed_ms": 17}
-                    })
-                } else if request_id == "trace-search-failover-1"
-                    && provider_id == "provider-codex-search-1"
-                {
-                    json!({
-                        "request_id": request_id,
-                        "status_code": 500,
-                        "headers": {
-                            "content-type": "application/json",
-                            "x-search-upstream": "primary"
-                        },
-                        "body": {
-                            "json_body": {
-                                "error": {
-                                    "type": "server_error",
-                                    "message": "Search backend unavailable"
-                                }
-                            }
-                        },
-                        "telemetry": {"elapsed_ms": 11}
-                    })
-                } else if request_id == "trace-search-failover-1" {
-                    json!({
-                        "request_id": request_id,
-                        "status_code": 200,
-                        "headers": {
-                            "content-type": "application/json",
-                            "x-search-upstream": "backup"
-                        },
-                        "body": {
-                            "json_body": {
-                                "output": "search fallback result"
-                            }
-                        },
-                        "telemetry": {"elapsed_ms": 23}
-                    })
-                } else {
-                    json!({
-                        "request_id": request_id,
-                        "status_code": 201,
-                        "headers": {
-                            "content-type": "application/json",
-                            "x-search-upstream": "alpha"
-                        },
-                        "body": {
-                            "json_body": {
-                                "output": "search result",
-                                "encrypted_output": "encrypted-search-result",
-                                "future_response_field": {"enabled": true}
-                            }
-                        },
-                        "telemetry": {"elapsed_ms": 42}
-                    })
-                };
+                        }
+                    },
+                    "telemetry": {"elapsed_ms": 11}
+                })
+            } else if request_id == "trace-search-failover-1" {
+                json!({
+                    "request_id": request_id,
+                    "status_code": 200,
+                    "headers": {
+                        "content-type": "application/json",
+                        "x-search-upstream": "backup"
+                    },
+                    "body": {
+                        "json_body": {
+                            "output": "search fallback result"
+                        }
+                    },
+                    "telemetry": {"elapsed_ms": 23}
+                })
+            } else {
+                json!({
+                    "request_id": request_id,
+                    "status_code": 201,
+                    "headers": {
+                        "content-type": "application/json",
+                        "x-search-upstream": "alpha"
+                    },
+                    "body": {
+                        "json_body": {
+                            "output": "search result",
+                            "encrypted_output": "encrypted-search-result",
+                            "future_response_field": {"enabled": true}
+                        }
+                    },
+                    "telemetry": {"elapsed_ms": 42}
+                })
+            };
             serde_json::from_value(execution_result).map_err(|error| {
                 crate::GatewayError::Internal(format!(
                     "search execution result should deserialize: {error}"

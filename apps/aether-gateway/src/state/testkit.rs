@@ -84,4 +84,40 @@ impl AppState {
             Some("testkit-execution-runtime".to_string());
         self
     }
+
+    /// Install an execution runtime that always reports a transport failure.
+    /// Useful for exercising local miss/failure paths without an HTTP mock.
+    pub fn with_unavailable_execution_runtime_for_testkit(mut self) -> Self {
+        self.sync_execution_runtime = Arc::new(
+            crate::execution_runtime::sync::ClosureSyncExecutionRuntime(Arc::new(
+                |_plan: &ExecutionPlan| {
+                    Err(crate::GatewayError::Internal(
+                        "test execution runtime unavailable".to_string(),
+                    ))
+                },
+            )),
+        );
+        self.stream_remote_runtime = Arc::new(
+            crate::execution_runtime::stream::ClosureStreamExecutionRuntime::new(|_request| {
+                Some(Err(crate::GatewayError::Internal(
+                    "test stream execution runtime unavailable".to_string(),
+                )))
+            }),
+        );
+        self.execution_runtime_override_base_url =
+            Some("testkit-execution-runtime-unavailable".to_string());
+        self
+    }
+
+    /// Enable the usage runtime for integration scenarios.
+    pub fn with_usage_runtime_for_testkit(
+        mut self,
+        config: aether_usage_runtime::UsageRuntimeConfig,
+    ) -> Self {
+        self.usage_runtime = Arc::new(
+            aether_usage_runtime::UsageRuntime::new(config)
+                .expect("usage runtime config should build"),
+        );
+        self
+    }
 }

@@ -43,11 +43,9 @@ mod audit;
 mod concurrency;
 mod control;
 mod data;
-mod files;
 mod frontdoor;
 pub(crate) mod operational_auth;
 pub(crate) mod support;
-mod usage;
 
 pub(super) use super::constants::*;
 pub(super) use super::fallback_metrics::{GatewayFallbackMetricKind, GatewayFallbackReason};
@@ -61,8 +59,7 @@ pub(crate) fn hash_api_key(value: &str) -> String {
     hex::encode(hasher.finalize())
 }
 
-fn mock_router_registry()
--> &'static Mutex<std::collections::HashMap<String, Router>> {
+fn mock_router_registry() -> &'static Mutex<std::collections::HashMap<String, Router>> {
     static REGISTRY: std::sync::OnceLock<Mutex<std::collections::HashMap<String, Router>>> =
         std::sync::OnceLock::new();
     REGISTRY.get_or_init(|| Mutex::new(std::collections::HashMap::new()))

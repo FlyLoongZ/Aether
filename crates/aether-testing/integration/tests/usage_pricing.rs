@@ -1,42 +1,51 @@
-use super::{
-    build_router_with_state, hash_api_key, json, start_server, strip_sse_keepalive_comments, Arc,
-    Body, GatewayDataState, HeaderValue, InMemoryAuthApiKeySnapshotRepository,
-    InMemoryMinimalCandidateSelectionReadRepository, InMemoryProviderCatalogReadRepository,
-    InMemoryRequestCandidateRepository, InMemoryUsageReadRepository,
-    RequestCandidateReadRepository, RequestCandidateStatus, Response, StatusCode,
-    StoredAuthApiKeySnapshot, StoredMinimalCandidateSelectionRow, StoredProviderCatalogEndpoint,
-    StoredProviderCatalogKey, StoredProviderCatalogProvider, StoredProviderModelMapping,
-    UsageReadRepository, UsageRuntimeConfig, TRACE_ID_HEADER,
-};
-use crate::tests::{seal_catalog_api_key, DEV_ENCRYPTION_KEY};
-use aether_data_contracts::repository::billing::StoredBillingModelContext;
-use aether_data_contracts::repository::usage::StoredRequestUsageAudit;
-use aether_data_contracts::repository::wallet::StoredWalletSnapshot;
-use aether_data_memory::billing::InMemoryBillingReadRepository;
-use aether_data_memory::wallet::InMemoryWalletRepository;
-use serde_json::Value;
-use tokio::task::JoinHandle;
+//! Usage pricing integration scenarios migrated out of the gateway crate.
+//!
+//! Each scenario scripts one sync result or stream frame set in process, lets
+//! the real gateway record usage, and asserts the resolved billing snapshot,
+//! per-token prices and wallet-facing totals.
 
-/// Fixtures spell instants as epoch seconds because that is how they read as
-/// data; the fields they build hold real instants.
-fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
-    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0)
-        .expect("test timestamp should be in range")
-}
+use std::sync::Arc;
+
+use aether_contracts::headers::TRACE_ID_HEADER;
+use aether_crypto::DEVELOPMENT_ENCRYPTION_KEY;
+use aether_data_contracts::repository::auth::StoredAuthApiKeySnapshot;
+use aether_data_contracts::repository::billing::StoredBillingModelContext;
+use aether_data_contracts::repository::candidate_selection::{
+    StoredMinimalCandidateSelectionRow, StoredProviderModelMapping,
+};
+use aether_data_contracts::repository::candidates::{
+    RequestCandidateReadRepository, RequestCandidateStatus,
+};
+use aether_data_contracts::repository::provider_catalog::{
+    StoredProviderCatalogEndpoint, StoredProviderCatalogKey, StoredProviderCatalogProvider,
+};
+use aether_data_contracts::repository::usage::{StoredRequestUsageAudit, UsageReadRepository};
+use aether_data_contracts::repository::wallet::StoredWalletSnapshot;
+use aether_data_memory::auth::InMemoryAuthApiKeySnapshotRepository;
+use aether_data_memory::billing::InMemoryBillingReadRepository;
+use aether_data_memory::candidate_selection::InMemoryMinimalCandidateSelectionReadRepository;
+use aether_data_memory::candidates::InMemoryRequestCandidateRepository;
+use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
+use aether_data_memory::usage::InMemoryUsageReadRepository;
+use aether_data_memory::wallet::InMemoryWalletRepository;
+use aether_gateway::{build_router_with_state, AppState, UsageRuntimeConfig};
+use aether_gateway_data::GatewayDataState;
+use aether_gateway_fixtures::{seal_catalog_api_key, ts};
+use aether_testkit::SpawnedServer;
+use axum::body::Body;
+use axum::response::Response;
+use http::header::HeaderValue;
+use http::StatusCode;
+use serde_json::{json, Value};
+
+mod usage_support;
+
+use usage_support::{hash_api_key, strip_sse_keepalive_comments};
 
 const INPUT_PRICE_PER_1M: f64 = 3.0;
 const OUTPUT_PRICE_PER_1M: f64 = 15.0;
 const CACHE_CREATION_PRICE_PER_1M: f64 = 3.75;
 const CACHE_READ_PRICE_PER_1M: f64 = 0.30;
-
-fn run_async_test_on_large_stack<F>(name: &'static str, future: F)
-where
-    F: std::future::Future<Output = ()> + Send + 'static,
-{
-    crate::tests::run_async_test_on_large_stack(name, crate::tests::LARGE_TEST_STACK_BYTES, || {
-        future
-    });
-}
 
 #[derive(Clone, Copy)]
 struct ProviderSpec {
@@ -167,12 +176,12 @@ struct StartedGateway {
     gateway_url: String,
     usage_repository: Arc<InMemoryUsageReadRepository>,
     request_candidate_repository: Arc<InMemoryRequestCandidateRepository>,
-    gateway_handle: JoinHandle<()>,
+    server: SpawnedServer,
 }
 
 impl StartedGateway {
     fn shutdown(self) {
-        self.gateway_handle.abort();
+        drop(self.server);
     }
 }
 
@@ -448,15 +457,15 @@ async fn start_local_billing_gateway(
         Arc::clone(&usage_repository),
         billing_repository,
         wallet_repository,
-        DEV_ENCRYPTION_KEY,
+        DEVELOPMENT_ENCRYPTION_KEY,
     );
     let gateway_state = match execution_runtime {
-        TestExecutionRuntime::Sync(result) => crate::AppState::new()
+        TestExecutionRuntime::Sync(result) => AppState::new()
             .expect("gateway should build")
-            .with_sync_execution_result_for_tests(result),
-        TestExecutionRuntime::Stream(frames) => crate::AppState::new()
+            .with_sync_execution_result_for_testkit(result),
+        TestExecutionRuntime::Stream(frames) => AppState::new()
             .expect("gateway should build")
-            .with_execution_runtime_stream_override_for_tests(move |_request| {
+            .with_execution_runtime_stream_override_for_testkit(move |_request| {
                 let mut response = Response::builder()
                     .status(StatusCode::OK)
                     .body(Body::from(frames.clone()))
@@ -469,19 +478,21 @@ async fn start_local_billing_gateway(
             }),
     };
     let gateway_state = gateway_state
-        .with_data_state_for_tests(data_state)
-        .with_usage_runtime_for_tests(UsageRuntimeConfig {
+        .with_data_state_for_testkit(data_state)
+        .with_usage_runtime_for_testkit(UsageRuntimeConfig {
             enabled: true,
             ..UsageRuntimeConfig::default()
         });
-    let gateway = build_router_with_state(gateway_state);
-    let (gateway_url, gateway_handle) = start_server(gateway).await;
+    let server = SpawnedServer::start(build_router_with_state(gateway_state))
+        .await
+        .expect("gateway should start");
+    let gateway_url = server.base_url().to_string();
 
     StartedGateway {
         gateway_url,
         usage_repository,
         request_candidate_repository,
-        gateway_handle,
+        server,
     }
 }
 
@@ -809,15 +820,8 @@ async fn assert_candidate_success(
     assert_eq!(stored_candidates[0].status, RequestCandidateStatus::Success);
 }
 
-#[test]
-fn gateway_records_openai_sync_usage_and_pricing_with_cache_tokens() {
-    run_async_test_on_large_stack(
-        "gateway_records_openai_sync_usage_and_pricing_with_cache_tokens",
-        gateway_records_openai_sync_usage_and_pricing_with_cache_tokens_impl(),
-    );
-}
-
-async fn gateway_records_openai_sync_usage_and_pricing_with_cache_tokens_impl() {
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gateway_records_openai_sync_usage_and_pricing_with_cache_tokens() {
     let expected = ExpectedUsagePricing {
         input_tokens: 120,
         billed_input_tokens: 20,
@@ -896,15 +900,8 @@ async fn gateway_records_openai_sync_usage_and_pricing_with_cache_tokens_impl() 
     gateway.shutdown();
 }
 
-#[test]
-fn gateway_records_openai_stream_usage_and_pricing_with_cache_tokens() {
-    run_async_test_on_large_stack(
-        "gateway_records_openai_stream_usage_and_pricing_with_cache_tokens",
-        gateway_records_openai_stream_usage_and_pricing_with_cache_tokens_impl(),
-    );
-}
-
-async fn gateway_records_openai_stream_usage_and_pricing_with_cache_tokens_impl() {
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gateway_records_openai_stream_usage_and_pricing_with_cache_tokens() {
     let expected = ExpectedUsagePricing {
         input_tokens: 240,
         billed_input_tokens: 120,
@@ -971,15 +968,8 @@ async fn gateway_records_openai_stream_usage_and_pricing_with_cache_tokens_impl(
     gateway.shutdown();
 }
 
-#[test]
-fn gateway_records_claude_sync_usage_and_pricing_with_cache_breakdown() {
-    run_async_test_on_large_stack(
-        "gateway_records_claude_sync_usage_and_pricing_with_cache_breakdown",
-        gateway_records_claude_sync_usage_and_pricing_with_cache_breakdown_impl(),
-    );
-}
-
-async fn gateway_records_claude_sync_usage_and_pricing_with_cache_breakdown_impl() {
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gateway_records_claude_sync_usage_and_pricing_with_cache_breakdown() {
     let expected = ExpectedUsagePricing {
         input_tokens: 50,
         billed_input_tokens: 50,
@@ -1063,15 +1053,8 @@ async fn gateway_records_claude_sync_usage_and_pricing_with_cache_breakdown_impl
     gateway.shutdown();
 }
 
-#[test]
-fn gateway_records_claude_stream_usage_and_pricing_with_cache_breakdown() {
-    run_async_test_on_large_stack(
-        "gateway_records_claude_stream_usage_and_pricing_with_cache_breakdown",
-        gateway_records_claude_stream_usage_and_pricing_with_cache_breakdown_impl(),
-    );
-}
-
-async fn gateway_records_claude_stream_usage_and_pricing_with_cache_breakdown_impl() {
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gateway_records_claude_stream_usage_and_pricing_with_cache_breakdown() {
     let expected = ExpectedUsagePricing {
         input_tokens: 90,
         billed_input_tokens: 90,
@@ -1140,15 +1123,8 @@ async fn gateway_records_claude_stream_usage_and_pricing_with_cache_breakdown_im
     gateway.shutdown();
 }
 
-#[test]
-fn gateway_records_gemini_sync_usage_and_pricing_with_cache_read_tokens() {
-    run_async_test_on_large_stack(
-        "gateway_records_gemini_sync_usage_and_pricing_with_cache_read_tokens",
-        gateway_records_gemini_sync_usage_and_pricing_with_cache_read_tokens_impl(),
-    );
-}
-
-async fn gateway_records_gemini_sync_usage_and_pricing_with_cache_read_tokens_impl() {
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gateway_records_gemini_sync_usage_and_pricing_with_cache_read_tokens() {
     let expected = ExpectedUsagePricing {
         input_tokens: 70,
         billed_input_tokens: 60,
@@ -1229,15 +1205,8 @@ async fn gateway_records_gemini_sync_usage_and_pricing_with_cache_read_tokens_im
     gateway.shutdown();
 }
 
-#[test]
-fn gateway_records_gemini_stream_usage_and_pricing_with_cache_read_tokens() {
-    run_async_test_on_large_stack(
-        "gateway_records_gemini_stream_usage_and_pricing_with_cache_read_tokens",
-        gateway_records_gemini_stream_usage_and_pricing_with_cache_read_tokens_impl(),
-    );
-}
-
-async fn gateway_records_gemini_stream_usage_and_pricing_with_cache_read_tokens_impl() {
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gateway_records_gemini_stream_usage_and_pricing_with_cache_read_tokens() {
     let expected = ExpectedUsagePricing {
         input_tokens: 110,
         billed_input_tokens: 80,

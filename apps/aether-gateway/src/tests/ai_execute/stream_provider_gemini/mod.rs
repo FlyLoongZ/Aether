@@ -10,10 +10,7 @@ use http::header::HeaderValue;
 use crate::constants::TRACE_ID_HEADER;
 use http::StatusCode;
 
-use super::{
-    build_router_with_state, start_server,
-    strip_sse_keepalive_comments,
-};
+use super::{build_router_with_state, start_server, strip_sse_keepalive_comments};
 use aether_data_contracts::repository::auth::StoredAuthApiKeySnapshot;
 use aether_data_contracts::repository::candidate_selection::StoredMinimalCandidateSelectionRow;
 use aether_data_contracts::repository::candidates::{

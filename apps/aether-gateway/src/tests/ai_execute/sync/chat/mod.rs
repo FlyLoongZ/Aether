@@ -12,9 +12,7 @@ use crate::constants::{
     TRACE_ID_HEADER,
 };
 
-use super::{
-    build_router_with_state, start_server, AppState,
-};
+use super::{build_router_with_state, start_server, AppState};
 use aether_data_contracts::repository::auth::StoredAuthApiKeySnapshot;
 use aether_data_contracts::repository::candidate_selection::{
     StoredMinimalCandidateSelectionRow, StoredProviderModelMapping,

@@ -15,8 +15,7 @@ use crate::constants::{
 };
 
 use super::{
-    build_router_with_state, start_server,
-    strip_sse_keepalive_comments, wait_until, AppState,
+    build_router_with_state, start_server, strip_sse_keepalive_comments, wait_until, AppState,
 };
 
 mod decision;

@@ -1,15 +1,36 @@
-use super::{
-    build_router_with_state, hash_api_key, json, sample_local_openai_auth_snapshot,
-    sample_local_openai_candidate_row, sample_local_openai_endpoint, sample_local_openai_key,
-    sample_local_openai_provider, start_server, Arc, Body, GatewayDataState, HeaderValue,
-    InMemoryAuthApiKeySnapshotRepository, InMemoryMinimalCandidateSelectionReadRepository,
-    InMemoryProviderCatalogReadRepository, InMemoryRequestCandidateRepository,
-    InMemoryUsageReadRepository, Response, Router, StatusCode, UsageReadRepository,
-    UsageRuntimeConfig, TRACE_ID_HEADER,
-};
-use crate::tests::DEV_ENCRYPTION_KEY;
-use axum::body::Bytes;
+//! Usage-direct integration scenarios migrated out of the gateway crate.
+//!
+//! These cover the eagerly-persisted active/pending usage rows the direct
+//! (non-proxy) decision path writes, with the execution runtime scripted in
+//! process through the public testkit surface.
+
 use std::convert::Infallible;
+use std::sync::Arc;
+
+use aether_contracts::headers::TRACE_ID_HEADER;
+use aether_crypto::DEVELOPMENT_ENCRYPTION_KEY;
+use aether_data_contracts::repository::usage::UsageReadRepository;
+use aether_data_memory::auth::InMemoryAuthApiKeySnapshotRepository;
+use aether_data_memory::candidate_selection::InMemoryMinimalCandidateSelectionReadRepository;
+use aether_data_memory::candidates::InMemoryRequestCandidateRepository;
+use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
+use aether_data_memory::usage::InMemoryUsageReadRepository;
+use aether_gateway::{build_router_with_state, AppState, UsageRuntimeConfig};
+use aether_gateway_data::GatewayDataState;
+use aether_testkit::SpawnedServer;
+use axum::body::Body;
+use axum::body::Bytes;
+use axum::response::Response;
+use http::header::HeaderValue;
+use http::StatusCode;
+use serde_json::json;
+
+mod usage_support;
+
+use usage_support::{
+    hash_api_key, sample_local_openai_auth_snapshot, sample_local_openai_candidate_row,
+    sample_local_openai_endpoint, sample_local_openai_key, sample_local_openai_provider,
+};
 
 fn large_request_body(stream: bool) -> String {
     let large_message = "x".repeat(128 * 1024);
@@ -43,15 +64,6 @@ fn scripted_stream_body_with_held_data(
     })
 }
 
-fn run_async_test_on_large_stack<F>(name: &'static str, future: F)
-where
-    F: std::future::Future<Output = ()> + Send + 'static,
-{
-    crate::tests::run_async_test_on_large_stack(name, crate::tests::LARGE_TEST_STACK_BYTES, || {
-        future
-    });
-}
-
 /// Active ("streaming") usage is persisted on the shared usage background
 /// runtime, so a scripted sync runtime can wait for it while the execution
 /// result is still pending. This replaces the HTTP round-trip the old mock
@@ -82,19 +94,10 @@ fn wait_for_active_usage_for_override(
     }
 }
 
-#[test]
-fn gateway_records_usage_for_execution_runtime_sync_when_runtime_enabled() {
-    run_async_test_on_large_stack(
-        "gateway_records_usage_for_execution_runtime_sync_when_runtime_enabled",
-        gateway_records_usage_for_execution_runtime_sync_when_runtime_enabled_impl(),
-    );
-}
-
-async fn gateway_records_usage_for_execution_runtime_sync_when_runtime_enabled_impl() {
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gateway_records_usage_for_execution_runtime_sync_when_runtime_enabled() {
     let usage_repository = Arc::new(InMemoryUsageReadRepository::default());
     let request_candidate_repository = Arc::new(InMemoryRequestCandidateRepository::default());
-
-    let upstream = Router::new();
 
     let auth_repository = Arc::new(InMemoryAuthApiKeySnapshotRepository::seed(vec![(
         Some(hash_api_key("sk-client-openai-usage-sync")),
@@ -110,10 +113,9 @@ async fn gateway_records_usage_for_execution_runtime_sync_when_runtime_enabled_i
         vec![sample_local_openai_key()],
     ));
 
-    let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let gateway_state = crate::AppState::new()
+    let gateway_state = AppState::new()
         .expect("gateway should build")
-        .with_sync_execution_result_for_tests(json!({
+        .with_sync_execution_result_for_testkit(json!({
             "request_id": "req-usage-sync-123",
             "status_code": 200,
             "headers": {
@@ -133,22 +135,24 @@ async fn gateway_records_usage_for_execution_runtime_sync_when_runtime_enabled_i
                 "elapsed_ms": 45
             }
         }))
-        .with_data_state_for_tests(
+        .with_data_state_for_testkit(
                 GatewayDataState::with_auth_candidate_selection_provider_catalog_request_candidates_and_usage_for_tests(
                     auth_repository,
                     candidate_selection_repository,
                     provider_catalog_repository,
                     Arc::clone(&request_candidate_repository),
                     Arc::clone(&usage_repository),
-                    DEV_ENCRYPTION_KEY,
+                    DEVELOPMENT_ENCRYPTION_KEY,
                 ),
             )
-            .with_usage_runtime_for_tests(UsageRuntimeConfig {
+            .with_usage_runtime_for_testkit(UsageRuntimeConfig {
                 enabled: true,
                 ..UsageRuntimeConfig::default()
             });
-    let gateway = build_router_with_state(gateway_state);
-    let (gateway_url, gateway_handle) = start_server(gateway).await;
+    let gateway = SpawnedServer::start(build_router_with_state(gateway_state))
+        .await
+        .expect("gateway should start");
+    let gateway_url = gateway.base_url().to_string();
 
     let response = reqwest::Client::new()
         .post(format!("{gateway_url}/v1/chat/completions"))
@@ -185,20 +189,10 @@ async fn gateway_records_usage_for_execution_runtime_sync_when_runtime_enabled_i
     assert_eq!(stored.total_tokens, 8);
     assert_eq!(stored.response_time_ms, Some(45));
     assert_eq!(stored.user_id.as_deref(), Some("user-usage-sync-123"));
-
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[test]
-fn gateway_records_active_usage_before_execution_runtime_sync_result_arrives() {
-    run_async_test_on_large_stack(
-        "gateway_records_active_usage_before_execution_runtime_sync_result_arrives",
-        gateway_records_active_usage_before_execution_runtime_sync_result_arrives_impl(),
-    );
-}
-
-async fn gateway_records_active_usage_before_execution_runtime_sync_result_arrives_impl() {
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gateway_records_active_usage_before_execution_runtime_sync_result_arrives() {
     let usage_repository = Arc::new(InMemoryUsageReadRepository::default());
     let request_candidate_repository = Arc::new(InMemoryRequestCandidateRepository::default());
     let execution_hits = Arc::new(std::sync::Mutex::new(0usize));
@@ -206,8 +200,6 @@ async fn gateway_records_active_usage_before_execution_runtime_sync_result_arriv
     let execution_hits_for_override = Arc::clone(&execution_hits);
     let active_usage_for_override = Arc::clone(&active_usage);
     let usage_repository_for_override = Arc::clone(&usage_repository);
-
-    let upstream = Router::new();
 
     let auth_repository = Arc::new(InMemoryAuthApiKeySnapshotRepository::seed(vec![(
         Some(hash_api_key("sk-client-openai-usage-sync-pending")),
@@ -226,10 +218,9 @@ async fn gateway_records_active_usage_before_execution_runtime_sync_result_arriv
         vec![sample_local_openai_key()],
     ));
 
-    let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let gateway_state = crate::AppState::new()
+    let gateway_state = AppState::new()
         .expect("gateway should build")
-        .with_execution_runtime_sync_override_for_tests(move |plan| {
+        .with_execution_runtime_sync_override_for_testkit(move |plan| {
             *execution_hits_for_override
                 .lock()
                 .expect("mutex should lock") += 1;
@@ -241,12 +232,7 @@ async fn gateway_records_active_usage_before_execution_runtime_sync_result_arriv
                 usage_repository_for_override.as_ref(),
                 &plan.request_id,
             )
-            .ok_or_else(|| {
-                crate::GatewayError::Internal(
-                    "active usage should be recorded before the sync result resolves"
-                        .to_string(),
-                )
-            })?;
+            .ok_or_else(|| "active usage should be recorded before the sync result resolves".to_string())?;
             *active_usage_for_override
                 .lock()
                 .expect("mutex should lock") = Some(active);
@@ -272,22 +258,24 @@ async fn gateway_records_active_usage_before_execution_runtime_sync_result_arriv
             }))
             .expect("scripted sync execution result should deserialize"))
         })
-        .with_data_state_for_tests(
+        .with_data_state_for_testkit(
                 GatewayDataState::with_auth_candidate_selection_provider_catalog_request_candidates_and_usage_for_tests(
                     auth_repository,
                     candidate_selection_repository,
                     provider_catalog_repository,
                     Arc::clone(&request_candidate_repository),
                     Arc::clone(&usage_repository),
-                    DEV_ENCRYPTION_KEY,
+                    DEVELOPMENT_ENCRYPTION_KEY,
                 ),
             )
-            .with_usage_runtime_for_tests(UsageRuntimeConfig {
+            .with_usage_runtime_for_testkit(UsageRuntimeConfig {
                 enabled: true,
                 ..UsageRuntimeConfig::default()
             });
-    let gateway = build_router_with_state(gateway_state);
-    let (gateway_url, gateway_handle) = start_server(gateway).await;
+    let gateway = SpawnedServer::start(build_router_with_state(gateway_state))
+        .await
+        .expect("gateway should start");
+    let gateway_url = gateway.base_url().to_string();
 
     let response = reqwest::Client::new()
         .post(format!("{gateway_url}/v1/chat/completions"))
@@ -330,20 +318,10 @@ async fn gateway_records_active_usage_before_execution_runtime_sync_result_arriv
     let stored = stored.expect("usage should be finalized");
     assert_eq!(stored.status, "completed");
     assert_eq!(stored.response_time_ms, Some(45));
-
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[test]
-fn gateway_keeps_active_sync_usage_lightweight_for_large_request_body() {
-    run_async_test_on_large_stack(
-        "gateway_keeps_active_sync_usage_lightweight_for_large_request_body",
-        gateway_keeps_active_sync_usage_lightweight_for_large_request_body_impl(),
-    );
-}
-
-async fn gateway_keeps_active_sync_usage_lightweight_for_large_request_body_impl() {
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gateway_keeps_active_sync_usage_lightweight_for_large_request_body() {
     let usage_repository = Arc::new(InMemoryUsageReadRepository::default());
     let request_candidate_repository = Arc::new(InMemoryRequestCandidateRepository::default());
     let execution_hits = Arc::new(std::sync::Mutex::new(0usize));
@@ -351,8 +329,6 @@ async fn gateway_keeps_active_sync_usage_lightweight_for_large_request_body_impl
     let execution_hits_for_override = Arc::clone(&execution_hits);
     let active_usage_for_override = Arc::clone(&active_usage);
     let usage_repository_for_override = Arc::clone(&usage_repository);
-
-    let upstream = Router::new();
 
     let auth_repository = Arc::new(InMemoryAuthApiKeySnapshotRepository::seed(vec![(
         Some(hash_api_key("sk-client-openai-usage-sync-large-pending")),
@@ -371,10 +347,9 @@ async fn gateway_keeps_active_sync_usage_lightweight_for_large_request_body_impl
         vec![sample_local_openai_key()],
     ));
 
-    let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let gateway_state = crate::AppState::new()
+    let gateway_state = AppState::new()
         .expect("gateway should build")
-        .with_execution_runtime_sync_override_for_tests(move |plan| {
+        .with_execution_runtime_sync_override_for_testkit(move |plan| {
             *execution_hits_for_override
                 .lock()
                 .expect("mutex should lock") += 1;
@@ -384,12 +359,7 @@ async fn gateway_keeps_active_sync_usage_lightweight_for_large_request_body_impl
                 usage_repository_for_override.as_ref(),
                 &plan.request_id,
             )
-            .ok_or_else(|| {
-                crate::GatewayError::Internal(
-                    "active usage should be recorded before the sync result resolves"
-                        .to_string(),
-                )
-            })?;
+            .ok_or_else(|| "active usage should be recorded before the sync result resolves".to_string())?;
             *active_usage_for_override
                 .lock()
                 .expect("mutex should lock") = Some(active);
@@ -415,22 +385,24 @@ async fn gateway_keeps_active_sync_usage_lightweight_for_large_request_body_impl
             }))
             .expect("scripted sync execution result should deserialize"))
         })
-        .with_data_state_for_tests(
+        .with_data_state_for_testkit(
                 GatewayDataState::with_auth_candidate_selection_provider_catalog_request_candidates_and_usage_for_tests(
                     auth_repository,
                     candidate_selection_repository,
                     provider_catalog_repository,
                     Arc::clone(&request_candidate_repository),
                     Arc::clone(&usage_repository),
-                    DEV_ENCRYPTION_KEY,
+                    DEVELOPMENT_ENCRYPTION_KEY,
                 ),
             )
-            .with_usage_runtime_for_tests(UsageRuntimeConfig {
+            .with_usage_runtime_for_testkit(UsageRuntimeConfig {
                 enabled: true,
                 ..UsageRuntimeConfig::default()
             });
-    let gateway = build_router_with_state(gateway_state);
-    let (gateway_url, gateway_handle) = start_server(gateway).await;
+    let gateway = SpawnedServer::start(build_router_with_state(gateway_state))
+        .await
+        .expect("gateway should start");
+    let gateway_url = gateway.base_url().to_string();
 
     let response = reqwest::Client::new()
         .post(format!("{gateway_url}/v1/chat/completions"))
@@ -466,28 +438,15 @@ async fn gateway_keeps_active_sync_usage_lightweight_for_large_request_body_impl
     assert!(active.response_headers.is_none());
     assert!(active.client_response_headers.is_none());
     assert_eq!(*execution_hits.lock().expect("mutex should lock"), 1);
-
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[test]
-fn gateway_records_pending_usage_before_execution_runtime_stream_headers_arrive() {
-    run_async_test_on_large_stack(
-        "gateway_records_pending_usage_before_execution_runtime_stream_headers_arrive",
-        gateway_records_pending_usage_before_execution_runtime_stream_headers_arrive_impl(),
-    );
-}
-
-async fn gateway_records_pending_usage_before_execution_runtime_stream_headers_arrive_impl() {
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gateway_records_pending_usage_before_execution_runtime_stream_headers_arrive() {
     let usage_repository = Arc::new(InMemoryUsageReadRepository::default());
     let request_candidate_repository = Arc::new(InMemoryRequestCandidateRepository::default());
     let allow_execution_response = Arc::new(tokio::sync::Notify::new());
     let allow_execution_response_for_override = Arc::clone(&allow_execution_response);
 
-    let upstream = Router::new();
-
-    let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let auth_repository = Arc::new(InMemoryAuthApiKeySnapshotRepository::seed(vec![(
         Some(hash_api_key("sk-client-openai-stream-pending")),
         sample_local_openai_auth_snapshot(
@@ -504,9 +463,9 @@ async fn gateway_records_pending_usage_before_execution_runtime_stream_headers_a
         vec![sample_local_openai_endpoint()],
         vec![sample_local_openai_key()],
     ));
-    let gateway_state = crate::AppState::new()
+    let gateway_state = AppState::new()
         .expect("gateway should build")
-        .with_execution_runtime_stream_override_for_tests(move |_request| {
+        .with_execution_runtime_stream_override_for_testkit(move |_request| {
             let body = scripted_stream_body_with_held_data(
                 concat!(
                     "{\"type\":\"headers\",\"payload\":{\"kind\":\"headers\",\"status_code\":200,\"headers\":{\"content-type\":\"text/event-stream\"}}}\n",
@@ -527,22 +486,24 @@ async fn gateway_records_pending_usage_before_execution_runtime_stream_headers_a
             );
             Some(Ok(Some(response)))
         })
-        .with_data_state_for_tests(
+        .with_data_state_for_testkit(
             GatewayDataState::with_auth_candidate_selection_provider_catalog_request_candidates_and_usage_for_tests(
                 auth_repository,
                 candidate_selection_repository,
                 provider_catalog_repository,
                 Arc::clone(&request_candidate_repository),
                 usage_repository.clone(),
-                DEV_ENCRYPTION_KEY,
+                DEVELOPMENT_ENCRYPTION_KEY,
             ),
         )
-        .with_usage_runtime_for_tests(UsageRuntimeConfig {
+        .with_usage_runtime_for_testkit(UsageRuntimeConfig {
             enabled: true,
             ..UsageRuntimeConfig::default()
         });
-    let gateway = build_router_with_state(gateway_state);
-    let (gateway_url, gateway_handle) = start_server(gateway).await;
+    let gateway = SpawnedServer::start(build_router_with_state(gateway_state))
+        .await
+        .expect("gateway should start");
+    let gateway_url = gateway.base_url().to_string();
 
     let request_task = tokio::spawn({
         let gateway_url = gateway_url.clone();
@@ -605,26 +566,14 @@ async fn gateway_records_pending_usage_before_execution_runtime_stream_headers_a
     assert_eq!(stored.status, "completed");
     assert!(stored.first_byte_time_ms.is_some());
     assert!(stored.response_time_ms >= stored.first_byte_time_ms);
-
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[test]
-fn gateway_keeps_pending_stream_usage_lightweight_for_large_request_body() {
-    run_async_test_on_large_stack(
-        "gateway_keeps_pending_stream_usage_lightweight_for_large_request_body",
-        gateway_keeps_pending_stream_usage_lightweight_for_large_request_body_impl(),
-    );
-}
-
-async fn gateway_keeps_pending_stream_usage_lightweight_for_large_request_body_impl() {
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gateway_keeps_pending_stream_usage_lightweight_for_large_request_body() {
     let usage_repository = Arc::new(InMemoryUsageReadRepository::default());
     let request_candidate_repository = Arc::new(InMemoryRequestCandidateRepository::default());
     let allow_execution_response = Arc::new(tokio::sync::Notify::new());
     let allow_execution_response_for_override = Arc::clone(&allow_execution_response);
-
-    let upstream = Router::new();
 
     let auth_repository = Arc::new(InMemoryAuthApiKeySnapshotRepository::seed(vec![(
         Some(hash_api_key("sk-client-openai-stream-large-pending")),
@@ -642,10 +591,9 @@ async fn gateway_keeps_pending_stream_usage_lightweight_for_large_request_body_i
         vec![sample_local_openai_endpoint()],
         vec![sample_local_openai_key()],
     ));
-    let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let gateway_state = crate::AppState::new()
+    let gateway_state = AppState::new()
         .expect("gateway should build")
-        .with_execution_runtime_stream_override_for_tests(move |_request| {
+        .with_execution_runtime_stream_override_for_testkit(move |_request| {
             let body = scripted_stream_body_with_held_data(
                 concat!(
                     "{\"type\":\"headers\",\"payload\":{\"kind\":\"headers\",\"status_code\":200,\"headers\":{\"content-type\":\"text/event-stream\"}}}\n",
@@ -666,22 +614,24 @@ async fn gateway_keeps_pending_stream_usage_lightweight_for_large_request_body_i
             );
             Some(Ok(Some(response)))
         })
-        .with_data_state_for_tests(
+        .with_data_state_for_testkit(
             GatewayDataState::with_auth_candidate_selection_provider_catalog_request_candidates_and_usage_for_tests(
                 auth_repository,
                 candidate_selection_repository,
                 provider_catalog_repository,
                 Arc::clone(&request_candidate_repository),
                 usage_repository.clone(),
-                DEV_ENCRYPTION_KEY,
+                DEVELOPMENT_ENCRYPTION_KEY,
             ),
         )
-        .with_usage_runtime_for_tests(UsageRuntimeConfig {
+        .with_usage_runtime_for_testkit(UsageRuntimeConfig {
             enabled: true,
             ..UsageRuntimeConfig::default()
         });
-    let gateway = build_router_with_state(gateway_state);
-    let (gateway_url, gateway_handle) = start_server(gateway).await;
+    let gateway = SpawnedServer::start(build_router_with_state(gateway_state))
+        .await
+        .expect("gateway should start");
+    let gateway_url = gateway.base_url().to_string();
 
     let request_task = tokio::spawn({
         let gateway_url = gateway_url.clone();
@@ -737,7 +687,4 @@ async fn gateway_keeps_pending_stream_usage_lightweight_for_large_request_body_i
 
     let (status, _body) = request_task.await.expect("request task should join");
     assert_eq!(status, StatusCode::OK);
-
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
