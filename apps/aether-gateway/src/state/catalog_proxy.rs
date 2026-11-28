@@ -30,7 +30,7 @@ use serde_json::{Map, Value};
 /// the two purpose strings the helper reads.
 #[cfg(test)]
 use aether_catalog_proxy::catalog_proxy::{
-    catalog_proxy_bound_purpose, ENDPOINT_PROXY_PASSWORD_PURPOSE, PROVIDER_PROXY_PASSWORD_PURPOSE,
+    ENDPOINT_PROXY_PASSWORD_PURPOSE, PROVIDER_PROXY_PASSWORD_PURPOSE,
 };
 
 use super::AppState;
@@ -512,25 +512,31 @@ impl AppState {
         }
 
         if source == CatalogProxySource::Stored && catalog_proxy_secret_is_v2(value) {
-            let plaintext = open_catalog_proxy_secret_v2(self, scope, record_id, field, value)
-                .ok_or_else(|| catalog_proxy_storage_error(scope))?;
-            // Bound purpose, current format: nothing to rewrite unless the
-            // previous root key sealed it.
-            if runtime_secret_uses_previous_key(self.encryption_key(), value) {
-                let protected =
-                    seal_catalog_proxy_secret_v2(self, scope, record_id, field, &plaintext)
-                        .ok_or_else(|| catalog_proxy_encryption_error(scope))?;
+            // A current envelope can still be the older purpose-bound shape: the
+            // bound purpose is authenticated data, so a failed open is the only
+            // way to tell the two apart. Fall through to the legacy-purpose read
+            // instead of reporting a storage error.
+            if let Some(plaintext) =
+                open_catalog_proxy_secret_v2(self, scope, record_id, field, value)
+            {
+                // Bound purpose, current format: nothing to rewrite unless the
+                // previous root key sealed it.
+                if runtime_secret_uses_previous_key(self.encryption_key(), value) {
+                    let protected =
+                        seal_catalog_proxy_secret_v2(self, scope, record_id, field, &plaintext)
+                            .ok_or_else(|| catalog_proxy_encryption_error(scope))?;
+                    return Ok(Some(CatalogProxyCredential {
+                        plaintext,
+                        protected,
+                        migration_required: true,
+                    }));
+                }
                 return Ok(Some(CatalogProxyCredential {
                     plaintext,
-                    protected,
-                    migration_required: true,
+                    protected: value.to_string(),
+                    migration_required: false,
                 }));
             }
-            return Ok(Some(CatalogProxyCredential {
-                plaintext,
-                protected: value.to_string(),
-                migration_required: false,
-            }));
         }
         if source == CatalogProxySource::Stored && runtime_secret_payload_is_sealed(value) {
             let plaintext = open_runtime_secret_payload(self, legacy_purpose, value)
@@ -572,24 +578,6 @@ impl AppState {
             migration_required: false,
         }))
     }
-}
-
-/// Seals an endpoint proxy password the way the gateway stores it.
-///
-/// Fixtures used to seed the password in clear text and rely on the reader's
-/// plaintext fallback, which is gone: a stored value that is not recognised
-/// ciphertext is now rejected instead of being used as the password.
-#[cfg(test)]
-pub(crate) fn seal_endpoint_proxy_password_for_tests(
-    record_id: &str,
-    plaintext: &str,
-) -> Option<String> {
-    let purpose = catalog_proxy_bound_purpose(CatalogProxyScope::Endpoint, record_id, "password");
-    aether_system_config::seal_runtime_secret_payload_with_encryption_key(
-        Some(crate::tests::DEV_ENCRYPTION_KEY),
-        &purpose,
-        plaintext,
-    )
 }
 
 #[cfg(test)]

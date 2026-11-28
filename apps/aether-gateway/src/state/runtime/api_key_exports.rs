@@ -58,20 +58,6 @@ impl AppState {
             .map_err(GatewayError::from)
     }
 
-    #[cfg(test)]
-    pub(crate) async fn list_auth_api_key_export_records_by_user_ids(
-        &self,
-        user_ids: &[String],
-    ) -> Result<
-        Vec<aether_data_contracts::repository::auth::StoredAuthApiKeyExportRecord>,
-        GatewayError,
-    > {
-        self.data
-            .list_auth_api_key_export_records_by_user_ids(user_ids)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
     pub(crate) async fn list_auth_api_key_export_records_by_ids(
         &self,
         api_key_ids: &[String],
@@ -81,19 +67,6 @@ impl AppState {
     > {
         self.data
             .list_auth_api_key_export_records_by_ids(api_key_ids)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    #[cfg(test)]
-    pub(crate) async fn list_auth_api_key_export_standalone_records(
-        &self,
-    ) -> Result<
-        Vec<aether_data_contracts::repository::auth::StoredAuthApiKeyExportRecord>,
-        GatewayError,
-    > {
-        self.data
-            .list_auth_api_key_export_standalone_records()
             .await
             .map_err(|err| GatewayError::Internal(err.to_string()))
     }
@@ -115,11 +88,12 @@ impl AppState {
         Option<aether_data_contracts::repository::auth::StoredAuthApiKeyExportRecord>,
         GatewayError,
     > {
-        #[cfg(test)]
+        // Unit-test and testkit integration AppState instances keep users and API keys in
+        // separate in-memory repositories. Bridge them with the authoritative user record
+        // only; an unknown, inactive, or deleted user must never be synthesized from the
+        // key request.
+        #[cfg(any(test, feature = "testkit"))]
         {
-            // Unit-test AppState instances keep users and API keys in separate in-memory
-            // repositories.  Bridge them with the authoritative user record only; an unknown,
-            // inactive, or deleted user must never be synthesized from the key request.
             let Some(user) = self.find_user_auth_by_id(&record.user_id).await? else {
                 return Ok(None);
             };

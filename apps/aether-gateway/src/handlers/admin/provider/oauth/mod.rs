@@ -13,6 +13,3 @@
 
 pub(crate) mod quota;
 pub(crate) mod runtime;
-
-#[cfg(test)]
-pub(crate) use aether_domain_provider::oauth::dispatch;

@@ -39,5 +39,5 @@ pub(crate) use aether_gateway_maintenance_core::{
 };
 #[cfg(test)]
 pub(crate) use aether_gateway_maintenance_core::{
-    perform_provider_checkin_once, perform_provider_quota_alert_once, ProviderCheckinRunSummary,
+    perform_provider_checkin_once, ProviderCheckinRunSummary,
 };

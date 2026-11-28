@@ -1167,23 +1167,30 @@ name = "aether-integration-tests"
 version = "0.1.0"
 dependencies = [
  "aether-ai-formats",
+ "aether-ai-planner",
  "aether-contracts",
  "aether-crypto",
  "aether-data",
  "aether-data-contracts",
  "aether-data-memory",
+ "aether-domain-values",
  "aether-gateway",
+ "aether-gateway-backup",
  "aether-gateway-data",
  "aether-gateway-fixtures",
  "aether-oauth",
+ "aether-pool-core",
  "aether-provider-transport",
  "aether-public-auth",
+ "aether-runtime-state",
  "aether-system-config",
+ "aether-task-runtime",
  "aether-testkit",
  "async-stream",
  "async-trait",
  "axum",
  "base64 0.23.1",
+ "bcrypt",
  "chrono",
  "flate2",
  "futures-util",
@@ -1199,6 +1206,7 @@ dependencies = [
  "tower-http 0.7.1",
  "uuid",
  "wreq",
+ "zstd 0.14.3",
 ]
 
 [[package]]

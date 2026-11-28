@@ -18,7 +18,7 @@ pub(crate) mod routing_profiles;
 mod runtime;
 
 mod secrets_rotation;
-#[cfg(test)]
+#[cfg(any(test, feature = "testkit"))]
 mod testing;
 #[cfg(feature = "testkit")]
 mod testkit;
@@ -36,6 +36,8 @@ pub(crate) use self::admin_types::{
 pub(crate) use aether_data_contracts::repository::wallet::AdminPaymentCallbackRecord;
 
 pub use self::app::AppState;
+#[cfg(any(test, feature = "testkit"))]
+pub(crate) use self::app::SyncPlanOverride;
 pub(crate) use self::app::{
     upstream_target_gate_auto_limit, upstream_target_gate_limit_from_env,
     FrontdoorRuntimeGuardConfig, REQUEST_BODY_BUFFER_PERMIT_BYTES,
@@ -43,13 +45,9 @@ pub(crate) use self::app::{
 #[cfg(test)]
 pub(crate) use self::cache::PROVIDER_TRANSPORT_SNAPSHOT_CACHE_TTL;
 pub(crate) use self::cache::{ProviderTransportSnapshotCache, AUTH_API_KEY_LAST_USED_TTL};
-#[cfg(test)]
-pub(crate) use self::catalog_proxy::seal_endpoint_proxy_password_for_tests;
 pub use self::cors::FrontdoorCorsConfig;
 pub(crate) use self::instance::resolve_gateway_instance_id;
 pub(crate) use self::oauth::{AgentIdentityAuthConfigFence, CodexRuntimeOAuthObservation};
-#[cfg(test)]
-pub(crate) use self::proxy::seal_proxy_node_password_for_tests;
 pub(crate) use self::types::{
     AdminWalletMutationOutcome, GatewayAdminPaymentCallbackView, GatewayUserPreferenceView,
     GatewayUserSessionView, LocalExecutionRuntimeMissDiagnostic, LocalMutationOutcome,

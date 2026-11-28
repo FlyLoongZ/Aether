@@ -4,7 +4,9 @@
 //! integration crate can assemble the real gateway state with the `testkit`
 //! feature.
 
+use std::collections::HashMap;
 use std::sync::Arc;
+use std::sync::Mutex as StdMutex;
 use std::time::Duration;
 
 use aether_contracts::{ExecutionPlan, ExecutionResult};
@@ -22,6 +24,47 @@ impl AppState {
         Arc::clone(&self.data)
     }
 
+    /// Seed a provider-delete task so admin status/audit endpoints can be
+    /// exercised without racing a real background deletion.
+    pub fn put_provider_delete_task_for_testkit(
+        &self,
+        task: aether_task_runtime::ProviderDeleteTaskState,
+    ) {
+        self.provider_delete_tasks
+            .lock()
+            .expect("provider delete tasks cache should lock")
+            .insert(task.task_id.clone(), task);
+    }
+
+    pub async fn read_provider_transport_snapshot_for_testkit(
+        &self,
+        provider_id: &str,
+        endpoint_id: &str,
+        key_id: &str,
+    ) -> Result<Option<aether_provider_transport::GatewayProviderTransportSnapshot>, String> {
+        self.read_provider_transport_snapshot(provider_id, endpoint_id, key_id)
+            .await
+            .map_err(|error| error.to_string())
+    }
+
+    pub async fn force_local_oauth_refresh_entry_for_testkit(
+        &self,
+        transport: &aether_provider_transport::GatewayProviderTransportSnapshot,
+    ) -> Result<Option<aether_provider_transport::CachedOAuthEntry>, String> {
+        self.force_local_oauth_refresh_entry(transport)
+            .await
+            .map_err(|error| error.to_string())
+    }
+
+    pub async fn resolve_local_oauth_request_auth_for_testkit(
+        &self,
+        transport: &aether_provider_transport::GatewayProviderTransportSnapshot,
+    ) -> Result<Option<aether_provider_transport::LocalResolvedOAuthRequestAuth>, String> {
+        self.resolve_local_oauth_request_auth(transport)
+            .await
+            .map_err(|error| error.to_string())
+    }
+
     /// Install a fully-built data state. Callers are responsible for providing
     /// the repositories that the scenario needs.
     pub fn with_data_state_for_testkit(mut self, data: GatewayDataState) -> Self {
@@ -37,6 +80,14 @@ impl AppState {
         } else {
             data
         };
+        // The admin audit sink is process-global and configured by the app's
+        // own state constructors. A testkit-built state does not go through
+        // them, so mirror that wiring here when the fixture installs a writer;
+        // states without one leave any already-installed writer untouched so
+        // concurrently running scenarios cannot clear each other's sink.
+        if let Some(writer) = data.audit_log_writer() {
+            crate::audit::configure_global_audit_writer(Some(writer));
+        }
         self.data = Arc::new(data);
         self.request_candidate_queue = None;
         self
@@ -55,12 +106,18 @@ impl AppState {
     where
         F: Fn(&ExecutionPlan) -> Result<ExecutionResult, String> + Send + Sync + 'static,
     {
+        let plan_override = Arc::new(override_fn);
+        let candidate_override = Arc::clone(&plan_override);
         self.sync_execution_runtime =
             Arc::new(crate::execution_runtime::sync::ClosureSyncExecutionRuntime(
                 Arc::new(move |plan: &ExecutionPlan| {
-                    override_fn(plan).map_err(crate::GatewayError::Internal)
+                    candidate_override(plan).map_err(crate::GatewayError::Internal)
                 }),
             ));
+        self.testkit_sync_execution_plan_override =
+            Some(crate::state::SyncPlanOverride(Arc::new(move |plan| {
+                plan_override(plan).map_err(crate::GatewayError::Internal)
+            })));
         self.execution_runtime_override_base_url = Some("testkit-execution-runtime".to_string());
         self
     }
@@ -107,6 +164,27 @@ impl AppState {
         );
         self.execution_runtime_override_base_url =
             Some("testkit-execution-runtime-unavailable".to_string());
+        self
+    }
+
+    /// Force auth-wallet adjustment to fail for one user.
+    pub fn with_auth_wallet_adjustment_error_for_testkit(mut self, user_id: &str) -> Self {
+        self.auth_wallet_adjustment_error_for_tests = Some(user_id.to_string());
+        self
+    }
+
+    /// Force auth-wallet lookup to fail for one user.
+    pub fn with_auth_wallet_lookup_error_for_testkit(mut self, user_id: &str) -> Self {
+        self.auth_wallet_lookup_error_for_tests = Some(user_id.to_string());
+        self
+    }
+
+    /// Force batch failure-record writes to fail for one user.
+    pub fn with_auth_wallet_batch_failure_record_error_for_testkit(
+        mut self,
+        user_id: &str,
+    ) -> Self {
+        self.auth_wallet_batch_failure_record_error_for_tests = Some(user_id.to_string());
         self
     }
 
@@ -207,6 +285,97 @@ impl AppState {
         coordinator: aether_provider_transport::LocalOAuthRefreshCoordinator,
     ) -> Self {
         self.oauth_refresh = Arc::new(coordinator);
+        self
+    }
+
+    /// Register a loopback provider-token URL for integration fixtures.
+    ///
+    /// The app's own suite uses the `#[cfg(test)]`-only
+    /// `with_provider_oauth_token_url_for_tests`; an integration build needs an
+    /// explicit setter because the field is private.
+    pub fn with_provider_oauth_token_url_for_testkit(
+        self,
+        provider_type: &str,
+        token_url: impl Into<String>,
+    ) -> Self {
+        self.provider_oauth_token_url_overrides
+            .lock()
+            .expect("provider oauth token url overrides should lock")
+            .insert(provider_type.trim().to_ascii_lowercase(), token_url.into());
+        self
+    }
+
+    /// Seed the process-local admin-monitoring cache-affinity store.
+    ///
+    /// The app's own suite seeds `#[cfg(test)]`-only
+    /// `with_admin_monitoring_cache_affinity_entry_for_tests`; an integration
+    /// build reaches the same store through this public setter.
+    pub fn with_admin_monitoring_cache_affinity_entry_for_testkit(
+        self,
+        cache_key: &str,
+        payload: serde_json::Value,
+    ) -> Self {
+        self.with_admin_monitoring_cache_affinity_entry_for_tests(cache_key, payload)
+    }
+
+    /// Seed the process-local admin-monitoring Redis keyspace stand-in.
+    ///
+    /// The app's own suite seeds `#[cfg(test)]`-only
+    /// `with_admin_monitoring_redis_key_for_tests`; an integration build
+    /// reaches the same store through this public setter.
+    pub fn with_admin_monitoring_redis_key_for_testkit(
+        self,
+        cache_key: &str,
+        payload: serde_json::Value,
+    ) -> Self {
+        self.with_admin_monitoring_redis_key_for_tests(cache_key, payload)
+    }
+
+    /// Read the seeded admin-monitoring cache-affinity store, as
+    /// `(raw_key, raw_value)` pairs.
+    pub fn list_admin_monitoring_cache_affinity_entries_for_testkit(
+        &self,
+    ) -> Vec<(String, String)> {
+        self.list_admin_monitoring_cache_affinity_entries_for_tests()
+    }
+
+    /// Read the seeded admin-monitoring Redis keyspace stand-in.
+    pub fn list_admin_monitoring_redis_keys_for_testkit(&self) -> Vec<String> {
+        self.list_admin_monitoring_redis_keys_for_tests()
+    }
+
+    /// Seed users into the testkit auth-user store.
+    ///
+    /// The unit-test build keeps a `#[cfg(test)]` auth-user store that its
+    /// `with_auth_users_for_tests` seeding writes to, and the active-admin
+    /// count reads from that store rather than the data layer. An integration
+    /// build has no such store, so this setter is its public equivalent: user
+    /// lookups and [`AppState::count_active_admin_users`] consult it first,
+    /// while the data layer still supplies the administrator identity and
+    /// sessions that the production admin gate resolves.
+    pub fn with_auth_users_for_testkit<I>(mut self, users: I) -> Self
+    where
+        I: IntoIterator<Item = aether_data_contracts::repository::users::StoredUserAuthRecord>,
+    {
+        let store = self
+            .auth_user_store
+            .get_or_insert_with(|| Arc::new(StdMutex::new(HashMap::new())));
+        let mut guard = store.lock().expect("auth user store should lock");
+        for user in users {
+            guard.insert(user.id.clone(), user);
+        }
+        drop(guard);
+        self
+    }
+
+    /// Declare that auth-user writes are unavailable on this fixture.
+    ///
+    /// Production derives the write capability from the configured data
+    /// backends; an in-memory user reader always answers the read capability
+    /// and has no equivalent probe. Scenarios exercising the read-only admin
+    /// response therefore state the write capability explicitly.
+    pub fn without_auth_user_write_capability_for_testkit(mut self) -> Self {
+        self.auth_user_write_capability_override = Some(false);
         self
     }
 }

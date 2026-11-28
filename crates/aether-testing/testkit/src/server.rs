@@ -40,6 +40,11 @@ impl SpawnedServer {
     pub fn port(&self) -> u16 {
         self.port
     }
+
+    /// Stop the server task early; dropping the handle does the same.
+    pub fn abort(&self) {
+        self.handle.abort();
+    }
 }
 
 impl fmt::Debug for SpawnedServer {

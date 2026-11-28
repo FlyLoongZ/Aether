@@ -1,0 +1,3647 @@
+//! Admin system config/user import scenarios migrated out of the gateway crate's
+//! private `tests/control/admin` module.
+//!
+//! These drive the real gateway router over HTTP against testkit data states and
+//! keep the backup-encryption round trips that the import endpoints accept.
+
+mod control_support;
+
+use control_support::*;
+
+use std::sync::{Arc, Mutex};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use aether_ai_planner::pool_scores::build_provider_key_pool_score_upsert;
+use aether_contracts::ExecutionPlan;
+use aether_data_contracts::repository::auth::{
+    StoredAuthApiKeyExportRecord, StoredAuthApiKeySnapshot,
+};
+use aether_data_contracts::repository::auth_modules::{
+    AuthModuleReadRepository, StoredOAuthProviderModuleConfig,
+};
+use aether_data_contracts::repository::global_models::{
+    AdminGlobalModelListQuery, AdminProviderModelListQuery, GlobalModelReadRepository,
+    StoredPublicGlobalModel,
+};
+use aether_data_contracts::repository::oauth_providers::{
+    OAuthProviderReadRepository, StoredOAuthProviderConfig,
+};
+use aether_data_contracts::repository::pool_scores::{
+    GetPoolMemberScoresByIdsQuery, PoolMemberHardState, PoolMemberIdentity, PoolMemberProbeStatus,
+    PoolScoreReadRepository,
+};
+use aether_data_contracts::repository::provider_catalog::ProviderCatalogReadRepository;
+use aether_data_contracts::repository::users::StoredUserAuthRecord;
+use aether_data_contracts::repository::wallet::WalletLookupKey;
+use aether_data_memory::auth::InMemoryAuthApiKeySnapshotRepository;
+use aether_data_memory::auth_modules::InMemoryAuthModuleReadRepository;
+use aether_data_memory::global_models::InMemoryGlobalModelReadRepository;
+use aether_data_memory::oauth_providers::InMemoryOAuthProviderRepository;
+use aether_data_memory::pool_scores::InMemoryPoolMemberScoreRepository;
+use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
+use aether_gateway::{
+    apply_restored_backup, build_router_with_state, restore_backup_json, BackupDecryptionKey,
+    BackupRestoreLimits, BackupRestoreScope,
+};
+use aether_gateway_backup::executor::encrypt_backup_bytes;
+use aether_gateway_data::GatewayDataState;
+use aether_pool_core::{provider_key_pool_score_id, provider_key_pool_score_scope};
+use aether_system_config::{
+    decrypt_or_migrate_identity_oauth_provider_client_secret,
+    decrypt_or_migrate_ldap_bind_password, open_auth_api_key_secret,
+    open_provider_catalog_credential, ProviderCatalogCredentialField,
+};
+use axum::body::{Body, Bytes};
+use axum::http::HeaderMap;
+use axum::routing::{any, post};
+use axum::{extract::Request, Router};
+use http::StatusCode;
+use serde_json::{json, Value};
+
+fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
+}
+
+fn decrypt_test_provider_catalog_credential(
+    key: &aether_data_contracts::repository::provider_catalog::StoredProviderCatalogKey,
+    field: ProviderCatalogCredentialField,
+) -> String {
+    let ciphertext = match field {
+        ProviderCatalogCredentialField::ApiKey => key.encrypted_api_key.as_deref(),
+        ProviderCatalogCredentialField::AuthConfig => key.encrypted_auth_config.as_deref(),
+    }
+    .expect("provider credential should be present");
+    open_provider_catalog_credential(
+        &FixtureKeyRing,
+        &key.provider_id,
+        &key.id,
+        field,
+        ciphertext,
+    )
+    .expect("provider credential should decrypt with its record binding")
+    .plaintext
+}
+
+fn build_admin_system_data_state_with_repositories(
+    provider_catalog_repository: Arc<InMemoryProviderCatalogReadRepository>,
+    global_model_repository: Arc<InMemoryGlobalModelReadRepository>,
+) -> GatewayDataState {
+    let auth_module_repository = Arc::new(InMemoryAuthModuleReadRepository::seed(
+        Vec::<StoredOAuthProviderModuleConfig>::new(),
+        None,
+    ));
+    let oauth_provider_repository = Arc::new(InMemoryOAuthProviderRepository::seed(Vec::<
+        StoredOAuthProviderConfig,
+    >::new()));
+
+    GatewayDataState::with_provider_catalog_repository_for_tests(provider_catalog_repository)
+        .with_global_model_repository_for_tests(global_model_repository)
+        .attach_auth_module_repository_for_tests(auth_module_repository)
+        .attach_oauth_provider_repository_for_tests(oauth_provider_repository)
+        .with_system_config_values_for_tests(Vec::<(String, Value)>::new())
+        .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY)
+}
+
+fn build_empty_admin_system_data_state() -> GatewayDataState {
+    let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+    ));
+    let global_model_repository = Arc::new(InMemoryGlobalModelReadRepository::seed(Vec::<
+        StoredPublicGlobalModel,
+    >::new()));
+    build_admin_system_data_state_with_repositories(
+        provider_catalog_repository,
+        global_model_repository,
+    )
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn referral_system_import_applies_valid_rule_groups_independent_of_item_order() {
+    let data = build_empty_admin_system_data_state().with_system_config_values_for_tests(vec![
+        ("referral_enabled".to_string(), json!(true)),
+        (
+            "referral_reward_mode".to_string(),
+            json!("recharge_percent"),
+        ),
+        (
+            "referral_headcount_trigger".to_string(),
+            json!("email_verified"),
+        ),
+        ("require_email_verification".to_string(), json!(false)),
+    ]);
+    let state = admin_state().with_control_data_state(data);
+    let (gateway_url, handle) = start_server(build_router_with_state(state.clone())).await;
+    let client = reqwest::Client::new();
+    let import = |configs: Value| {
+        let client = client.clone();
+        let url = format!("{gateway_url}/api/admin/system/config/import");
+        async move {
+            client.post(url)
+                .bearer_auth(admin_access_token())
+                .header("x-client-device-id", TEST_ADMIN_DEVICE_ID)
+                .json(&json!({"version":"2.3","merge_mode":"overwrite","global_models":[],"providers":[],"oauth_providers":[],"system_configs":configs}))
+                .send().await.expect("import request")
+        }
+    };
+    let response = import(json!([
+        {"key":"referral_reward_mode","value":"headcount"},
+        {"key":"require_email_verification","value":true}
+    ]))
+    .await;
+    let status = response.status();
+    let body: Value = response.json().await.expect("json");
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["stats"]["system_configs"]["updated"], json!(2));
+    assert_eq!(
+        state
+            .data_state_for_testkit()
+            .find_system_config_value("referral_reward_mode")
+            .await
+            .expect("read"),
+        Some(json!("headcount"))
+    );
+
+    let response = import(json!([
+        {"key":"require_email_verification","value":false},
+        {"key":"referral_enabled","value":false}
+    ]))
+    .await;
+    let status = response.status();
+    let body: Value = response.json().await.expect("json");
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        state
+            .data_state_for_testkit()
+            .find_system_config_value("require_email_verification")
+            .await
+            .expect("read"),
+        Some(json!(false))
+    );
+    let response = import(json!([{ "key":"referral_enabled","value":true }])).await;
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(
+        state
+            .data_state_for_testkit()
+            .find_system_config_value("referral_enabled")
+            .await
+            .expect("read"),
+        Some(json!(false))
+    );
+    drop(handle);
+}
+
+fn sample_system_import_payload() -> Value {
+    json!({
+        "version": "2.3",
+        "merge_mode": "overwrite",
+        "global_models": [{
+            "name": "gpt-5",
+            "display_name": "GPT 5",
+            "usage_count": 123,
+            "default_price_per_request": 0.03,
+            "default_tiered_pricing": {
+                "tiers": [{
+                    "up_to": null,
+                    "input_price_per_1m": 4.0,
+                    "output_price_per_1m": 20.0,
+                }]
+            },
+            "supported_capabilities": ["streaming", "vision"],
+            "config": { "quality": "high" },
+            "is_active": true
+        }],
+        "providers": [{
+            "name": "import-openai",
+            "provider_type": "custom",
+            "website": "https://example.com",
+            "billing_type": "pay_as_you_go",
+            "provider_priority": 10,
+            "keep_priority_on_conversion": false,
+            "enable_format_conversion": true,
+            "is_active": true,
+            "max_retries": 2,
+            "request_timeout": 30.0,
+            "stream_first_byte_timeout": 15.0,
+            "config": {
+                "provider_ops": {
+                    "connector": {
+                        "credentials": {
+                            "api_key": "ops-secret"
+                        }
+                    }
+                }
+            },
+            "endpoints": [{
+                "api_format": "openai:chat",
+                "base_url": "https://api.example.com",
+                "max_retries": 2,
+                "is_active": true
+            }],
+            "api_keys": [{
+                "name": "primary",
+                "api_formats": ["openai:chat"],
+                "auth_type": "api_key",
+                "auth_type_by_format": {
+                    "openai:chat": "api_key",
+                    "openai:embedding": "bearer"
+                },
+                "allow_auth_channel_mismatch_formats": [
+                    "openai:chat",
+                    "openai:embedding"
+                ],
+                "api_key": "sk-import-123",
+                "internal_priority": 5,
+                "is_active": true
+            }],
+            "models": [{
+                "global_model_name": "gpt-5",
+                "provider_model_name": "gpt-5",
+                "price_per_request": 0.03,
+                "tiered_pricing": {
+                    "tiers": [{
+                        "up_to": null,
+                        "input_price_per_1m": 4.0,
+                        "output_price_per_1m": 20.0,
+                    }]
+                },
+                "supports_vision": true,
+                "supports_function_calling": true,
+                "supports_streaming": true,
+                "supports_extended_thinking": false,
+                "supports_image_generation": false,
+                "is_active": true,
+                "config": {
+                    "kind": "chat"
+                }
+            }]
+        }],
+        "ldap_config": {
+            "server_url": "ldaps://ldap.example.com",
+            "bind_dn": "cn=admin,dc=example,dc=com",
+            "bind_password": "bind-secret",
+            "base_dn": "dc=example,dc=com",
+            "user_search_filter": "(uid={username})",
+            "username_attr": "uid",
+            "email_attr": "mail",
+            "display_name_attr": "displayName",
+            "is_enabled": false,
+            "is_exclusive": false,
+            "use_starttls": true,
+            "connect_timeout": 10
+        },
+        "oauth_providers": [{
+            "provider_type": "linuxdo",
+            "display_name": "Linux Do",
+            "client_id": "linuxdo-client",
+            "client_secret": "linuxdo-secret",
+            "authorization_url_override": "https://connect.linux.do/oauth2/authorize",
+            "token_url_override": "https://connect.linux.do/oauth2/token",
+            "userinfo_url_override": "https://connect.linux.do/api/user",
+            "scopes": ["openid", "profile"],
+            "redirect_uri": "https://backend.example.com/oauth/callback",
+            "frontend_callback_url": "https://frontend.example.com/auth/callback",
+            "attribute_mapping": { "email": "email" },
+            "extra_config": { "team": true },
+            "is_enabled": true
+        }],
+        "system_configs": [
+            {
+                "key": "site_name",
+                "value": "Imported Aether",
+                "description": "Site name"
+            },
+            {
+                "key": "smtp_host",
+                "value": "smtp.example.com",
+                "description": "SMTP host"
+            },
+            {
+                "key": "smtp_user",
+                "value": "smtp-user",
+                "description": "SMTP user"
+            },
+            {
+                "key": "smtp_password",
+                "value": "smtp-secret",
+                "description": "SMTP secret"
+            }
+        ]
+    })
+}
+
+fn sample_oauth_system_import_payload(access_token: &str, refresh_token: &str) -> Value {
+    json!({
+        "version": "2.3",
+        "merge_mode": "overwrite",
+        "global_models": [],
+        "providers": [{
+            "name": "oauth-import-provider",
+            "provider_type": "codex",
+            "website": "https://example.com",
+            "is_active": true,
+            "endpoints": [{
+                "api_format": "openai:responses",
+                "base_url": "https://chatgpt.com",
+                "is_active": true
+            }],
+            "api_keys": [{
+                "name": "oauth-primary",
+                "auth_type": "oauth",
+                "api_key": access_token,
+                "auth_config": format!(
+                    "{{\"provider_type\":\"codex\",\"refresh_token\":\"{}\",\"email\":\"alice@example.com\",\"account_id\":\"acct-codex-123\",\"plan_type\":\"plus\"}}",
+                    refresh_token
+                ),
+                "api_formats": ["openai:responses"],
+                "rpm_limit": null,
+                "is_active": true
+            }],
+            "models": []
+        }]
+    })
+}
+
+fn sample_import_admin_user(user_id: &str) -> StoredUserAuthRecord {
+    StoredUserAuthRecord::new(
+        user_id.to_string(),
+        Some("admin@example.com".to_string()),
+        true,
+        "admin".to_string(),
+        Some("admin-hash".to_string()),
+        "admin".to_string(),
+        "local".to_string(),
+        true,
+        false,
+        Some(chrono::Utc::now()),
+        Some(chrono::Utc::now()),
+    )
+    .expect("admin user should build")
+}
+
+fn sample_import_user_session(
+    user_id: &str,
+    session_id: &str,
+) -> aether_gateway_data::state::StoredUserSessionRecord {
+    let now = chrono::Utc::now();
+    aether_gateway_data::state::StoredUserSessionRecord::new(
+        session_id.to_string(),
+        user_id.to_string(),
+        format!("device-{session_id}"),
+        None,
+        format!("refresh-{session_id}"),
+        None,
+        None,
+        Some(now),
+        Some(now + chrono::Duration::days(7)),
+        None,
+        None,
+        Some("127.0.0.1".to_string()),
+        Some("system-import-test".to_string()),
+        Some(now),
+        Some(now),
+    )
+    .expect("session should build")
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gateway_imports_admin_system_config_locally_and_persists_data() {
+    ensure_test_jwt_secret();
+    gateway_imports_admin_system_config_locally_and_persists_data_impl().await
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gateway_rejects_ldap_filter_and_attribute_injection_before_system_import() {
+    ensure_test_jwt_secret();
+    gateway_rejects_ldap_filter_and_attribute_injection_before_system_import_impl().await
+}
+
+async fn gateway_rejects_ldap_filter_and_attribute_injection_before_system_import_impl() {
+    let gateway = build_router_with_state(
+        admin_state().with_control_data_state(build_empty_admin_system_data_state()),
+    );
+    let (gateway_url, gateway_handle) = start_server(gateway).await;
+    let client = reqwest::Client::new();
+
+    for (field, value, expected_detail) in [
+        (
+            "user_search_filter",
+            "(uid={username})(objectClass=*)",
+            "LDAP 搜索过滤器格式无效",
+        ),
+        (
+            "username_attr",
+            "uid)(|(objectClass=*)",
+            "LDAP 用户名、邮箱或显示名称属性格式无效",
+        ),
+    ] {
+        let mut import_payload = sample_system_import_payload();
+        import_payload["ldap_config"][field] = json!(value);
+        let response = client
+            .post(format!("{gateway_url}/api/admin/system/config/import"))
+            .bearer_auth(admin_access_token())
+            .header("x-client-device-id", TEST_ADMIN_DEVICE_ID)
+            .json(&import_payload)
+            .send()
+            .await
+            .expect("invalid LDAP import should complete locally");
+
+        let status = response.status();
+        let payload: Value = response.json().await.expect("json body should parse");
+        assert_eq!(status, StatusCode::BAD_REQUEST, "payload={payload}");
+        assert!(
+            payload["detail"]
+                .as_str()
+                .is_some_and(|detail| detail.contains(expected_detail)),
+            "payload={payload}"
+        );
+    }
+
+    drop(gateway_handle);
+}
+
+async fn gateway_imports_admin_system_config_locally_and_persists_data_impl() {
+    let upstream_hits = Arc::new(Mutex::new(0usize));
+    let upstream_hits_clone = Arc::clone(&upstream_hits);
+    let upstream = Router::new().fallback(any(move |_request: Request| {
+        let upstream_hits_inner = Arc::clone(&upstream_hits_clone);
+        async move {
+            *upstream_hits_inner.lock().expect("mutex should lock") += 1;
+            (StatusCode::OK, Body::from("unexpected upstream hit"))
+        }
+    }));
+
+    let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+    ));
+    let global_model_repository = Arc::new(InMemoryGlobalModelReadRepository::seed(Vec::<
+        StoredPublicGlobalModel,
+    >::new()));
+    let auth_module_repository = Arc::new(InMemoryAuthModuleReadRepository::seed(
+        Vec::<StoredOAuthProviderModuleConfig>::new(),
+        None,
+    ));
+    let oauth_provider_repository = Arc::new(InMemoryOAuthProviderRepository::seed(Vec::<
+        StoredOAuthProviderConfig,
+    >::new()));
+
+    let data_state = GatewayDataState::with_provider_catalog_repository_for_tests(Arc::clone(
+        &provider_catalog_repository,
+    ))
+    .with_global_model_repository_for_tests(Arc::clone(&global_model_repository))
+    .attach_auth_module_repository_for_tests(Arc::clone(&auth_module_repository))
+    .attach_oauth_provider_repository_for_tests(Arc::clone(&oauth_provider_repository))
+    .with_system_config_values_for_tests(Vec::<(String, Value)>::new())
+    .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY);
+
+    let (upstream_url, upstream_handle) = start_server(upstream).await;
+    let state = admin_state().with_control_data_state(data_state);
+    let gateway = build_router_with_state(state.clone());
+    let (gateway_url, gateway_handle) = start_server(gateway).await;
+
+    let client = reqwest::Client::new();
+    let mut import_payload = sample_system_import_payload();
+    import_payload["system_configs"]
+        .as_array_mut()
+        .expect("system configs should be an array")
+        .push(json!({
+            "key": "external_models_proxy_node_id",
+            "value": null,
+            "description": "External models proxy"
+        }));
+    let response = client
+        .post(format!("{gateway_url}/api/admin/system/config/import"))
+        .bearer_auth(admin_access_token())
+        .header("x-client-device-id", TEST_ADMIN_DEVICE_ID)
+        .json(&import_payload)
+        .send()
+        .await
+        .expect("request should succeed");
+
+    let status = response.status();
+    let payload: Value = response.json().await.expect("json body should parse");
+    assert_eq!(status, StatusCode::OK, "payload={payload}");
+    assert_eq!(payload["message"], "配置导入成功");
+    assert_eq!(payload["stats"]["global_models"]["created"], json!(1));
+    assert_eq!(payload["stats"]["providers"]["created"], json!(1));
+    assert_eq!(payload["stats"]["endpoints"]["created"], json!(1));
+    assert_eq!(payload["stats"]["keys"]["created"], json!(1));
+    assert_eq!(payload["stats"]["models"]["created"], json!(1));
+    assert_eq!(payload["stats"]["ldap"]["created"], json!(1));
+    assert_eq!(payload["stats"]["oauth"]["created"], json!(1));
+    assert_eq!(payload["stats"]["system_configs"]["created"], json!(5));
+    assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
+
+    let global_models = global_model_repository
+        .list_admin_global_models(&AdminGlobalModelListQuery {
+            offset: 0,
+            limit: 10_000,
+            is_active: None,
+            search: None,
+        })
+        .await
+        .expect("global models should load");
+    assert_eq!(global_models.items.len(), 1);
+    assert_eq!(global_models.items[0].name, "gpt-5");
+    assert_eq!(global_models.items[0].usage_count, 123);
+
+    let providers = provider_catalog_repository
+        .list_providers(false)
+        .await
+        .expect("providers should load");
+    assert_eq!(providers.len(), 1);
+    assert_eq!(providers[0].name, "import-openai");
+    assert!(providers[0].enable_format_conversion);
+
+    let provider_ids = providers
+        .iter()
+        .map(|provider| provider.id.clone())
+        .collect::<Vec<_>>();
+    let endpoints = provider_catalog_repository
+        .list_endpoints_by_provider_ids(&provider_ids)
+        .await
+        .expect("endpoints should load");
+    assert_eq!(endpoints.len(), 1);
+    assert_eq!(endpoints[0].api_format, "openai:chat");
+
+    let keys = provider_catalog_repository
+        .list_keys_by_provider_ids(&provider_ids)
+        .await
+        .expect("keys should load");
+    assert_eq!(keys.len(), 1);
+    assert_eq!(
+        decrypt_test_provider_catalog_credential(&keys[0], ProviderCatalogCredentialField::ApiKey,),
+        "sk-import-123"
+    );
+    assert!(open_provider_catalog_credential(
+        &state,
+        &keys[0].provider_id,
+        "different-destination-key-id",
+        ProviderCatalogCredentialField::ApiKey,
+        keys[0]
+            .encrypted_api_key
+            .as_deref()
+            .expect("api key should be present"),
+    )
+    .is_err());
+    assert_eq!(keys[0].api_formats, Some(json!(["openai:chat"])));
+    assert_eq!(
+        keys[0].auth_type_by_format,
+        Some(json!({ "openai:chat": "api_key" }))
+    );
+    assert_eq!(
+        keys[0].allow_auth_channel_mismatch_formats,
+        Some(json!(["openai:chat"]))
+    );
+
+    let provider_models = global_model_repository
+        .list_admin_provider_models(&AdminProviderModelListQuery {
+            provider_id: providers[0].id.clone(),
+            is_active: None,
+            offset: 0,
+            limit: 10_000,
+        })
+        .await
+        .expect("provider models should load");
+    assert_eq!(provider_models.len(), 1);
+    assert_eq!(provider_models[0].provider_model_name, "gpt-5");
+    assert_eq!(
+        provider_models[0].global_model_id,
+        global_models.items[0].id
+    );
+
+    let ldap_config = auth_module_repository
+        .get_ldap_config()
+        .await
+        .expect("ldap config should load")
+        .expect("ldap config should exist");
+    assert_eq!(ldap_config.server_url, "ldaps://ldap.example.com");
+    assert_eq!(
+        decrypt_or_migrate_ldap_bind_password(&state, &ldap_config)
+            .await
+            .expect("ldap password should decrypt")
+            .expect("ldap password should exist"),
+        "bind-secret"
+    );
+
+    let oauth_provider = oauth_provider_repository
+        .get_oauth_provider_config("linuxdo")
+        .await
+        .expect("oauth config should load")
+        .expect("oauth config should exist");
+    assert_eq!(oauth_provider.client_id, "linuxdo-client");
+    assert_eq!(
+        decrypt_or_migrate_identity_oauth_provider_client_secret(&state, &oauth_provider)
+            .await
+            .expect("oauth secret should decrypt")
+            .expect("oauth secret should exist"),
+        "linuxdo-secret"
+    );
+
+    let export_response = client
+        .get(format!("{gateway_url}/api/admin/system/config/export"))
+        .bearer_auth(admin_access_token())
+        .header("x-client-device-id", TEST_ADMIN_DEVICE_ID)
+        .send()
+        .await
+        .expect("export request should succeed");
+    assert_eq!(export_response.status(), StatusCode::OK);
+    let export_payload: Value = export_response
+        .json()
+        .await
+        .expect("export json should parse");
+
+    let exported_provider = export_payload["providers"]
+        .as_array()
+        .and_then(|items| items.first())
+        .expect("provider export should exist");
+    assert_eq!(
+        exported_provider["config"]["provider_ops"]["connector"]["credentials"],
+        "***"
+    );
+
+    let exported_ldap = export_payload["ldap_config"]
+        .as_object()
+        .expect("ldap export should exist");
+    assert!(exported_ldap.get("bind_password").is_none());
+    assert_eq!(exported_ldap["is_enabled"], false);
+
+    let exported_oauth = export_payload["oauth_providers"]
+        .as_array()
+        .and_then(|items| items.first())
+        .expect("oauth export should exist");
+    assert!(exported_oauth.get("client_secret").is_none());
+    assert_eq!(exported_oauth["is_enabled"], false);
+
+    let exported_system_configs = export_payload["system_configs"]
+        .as_array()
+        .expect("system configs export should exist");
+    let exported_site_name = exported_system_configs
+        .iter()
+        .find(|entry| entry["key"] == "site_name")
+        .expect("site_name should exist");
+    let exported_smtp_password = exported_system_configs
+        .iter()
+        .find(|entry| entry["key"] == "smtp_password");
+    let exported_external_models_proxy = exported_system_configs
+        .iter()
+        .find(|entry| entry["key"] == "external_models_proxy_node_id")
+        .expect("external models proxy should exist");
+    assert_eq!(exported_site_name["value"], "Imported Aether");
+    assert!(exported_smtp_password.is_none());
+    assert_eq!(
+        exported_external_models_proxy["value"],
+        serde_json::Value::Null
+    );
+    let serialized = export_payload.to_string();
+    for secret in ["ops-secret", "bind-secret", "linuxdo-secret", "smtp-secret"] {
+        assert!(!serialized.contains(secret), "leaked secret: {secret}");
+    }
+
+    drop(gateway_handle);
+    drop(upstream_handle);
+    let _ = upstream_url;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gateway_imports_admin_system_config_openai_image_aliases() {
+    ensure_test_jwt_secret();
+    gateway_imports_admin_system_config_openai_image_aliases_impl().await
+}
+
+async fn gateway_imports_admin_system_config_openai_image_aliases_impl() {
+    let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+    ));
+    let global_model_repository = Arc::new(InMemoryGlobalModelReadRepository::seed(Vec::<
+        StoredPublicGlobalModel,
+    >::new()));
+    let data_state = build_admin_system_data_state_with_repositories(
+        Arc::clone(&provider_catalog_repository),
+        Arc::clone(&global_model_repository),
+    );
+    let gateway = build_router_with_state(admin_state().with_control_data_state(data_state));
+    let (gateway_url, gateway_handle) = start_server(gateway).await;
+
+    let mut payload = sample_system_import_payload();
+    payload["providers"][0]["endpoints"][0]["api_format"] = json!("openai_image");
+    payload["providers"][0]["api_keys"][0]["api_formats"] = json!(["images"]);
+    payload["providers"][0]["api_keys"][0]["supported_endpoints"] = json!(["openai:image"]);
+    payload["providers"][0]["models"][0]["supports_image_generation"] = json!(true);
+
+    let response = reqwest::Client::new()
+        .post(format!("{gateway_url}/api/admin/system/config/import"))
+        .bearer_auth(admin_access_token())
+        .header("x-client-device-id", TEST_ADMIN_DEVICE_ID)
+        .json(&payload)
+        .send()
+        .await
+        .expect("request should succeed");
+
+    let status = response.status();
+    let body: Value = response.json().await.expect("json body should parse");
+    assert_eq!(status, StatusCode::OK, "payload={body}");
+    assert_eq!(body["stats"]["endpoints"]["created"], json!(1));
+    assert_eq!(body["stats"]["keys"]["created"], json!(1));
+
+    let providers = provider_catalog_repository
+        .list_providers(false)
+        .await
+        .expect("providers should load");
+    let provider_ids = providers
+        .iter()
+        .map(|provider| provider.id.clone())
+        .collect::<Vec<_>>();
+    let endpoints = provider_catalog_repository
+        .list_endpoints_by_provider_ids(&provider_ids)
+        .await
+        .expect("endpoints should load");
+    assert_eq!(endpoints[0].api_format, "openai:image");
+
+    let keys = provider_catalog_repository
+        .list_keys_by_provider_ids(&provider_ids)
+        .await
+        .expect("keys should load");
+    assert_eq!(keys[0].api_formats, Some(json!(["openai:image"])));
+
+    drop(gateway_handle);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gateway_returns_503_for_admin_system_config_import_when_local_data_is_unavailable() {
+    ensure_test_jwt_secret();
+    gateway_returns_503_for_admin_system_config_import_when_local_data_is_unavailable_impl().await
+}
+
+async fn gateway_returns_503_for_admin_system_config_import_when_local_data_is_unavailable_impl() {
+    let upstream_hits = Arc::new(Mutex::new(0usize));
+    let upstream_hits_clone = Arc::clone(&upstream_hits);
+    let upstream = Router::new().fallback(any(move |_request: Request| {
+        let upstream_hits_inner = Arc::clone(&upstream_hits_clone);
+        async move {
+            *upstream_hits_inner.lock().expect("mutex should lock") += 1;
+            (StatusCode::OK, Body::from("unexpected upstream hit"))
+        }
+    }));
+
+    let (upstream_url, upstream_handle) = start_server(upstream).await;
+    let gateway = build_router_with_state(admin_state());
+    let (gateway_url, gateway_handle) = start_server(gateway).await;
+
+    let response = reqwest::Client::new()
+        .post(format!("{gateway_url}/api/admin/system/config/import"))
+        .bearer_auth(admin_access_token())
+        .header("x-client-device-id", TEST_ADMIN_DEVICE_ID)
+        .json(&json!({ "version": "2.3" }))
+        .send()
+        .await
+        .expect("request should succeed");
+
+    assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+    let payload: Value = response.json().await.expect("json body should parse");
+    assert_eq!(payload["detail"], "Admin system data unavailable");
+    assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
+
+    drop(gateway_handle);
+    drop(upstream_handle);
+    let _ = upstream_url;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gateway_rejects_unknown_admin_system_config_import_versions() {
+    ensure_test_jwt_secret();
+    gateway_rejects_unknown_admin_system_config_import_versions_impl().await
+}
+
+async fn gateway_rejects_unknown_admin_system_config_import_versions_impl() {
+    let gateway = build_router_with_state(
+        admin_state().with_control_data_state(build_empty_admin_system_data_state()),
+    );
+    let (gateway_url, gateway_handle) = start_server(gateway).await;
+    let client = reqwest::Client::new();
+
+    for version in ["1.9", "2.4"] {
+        let response = client
+            .post(format!("{gateway_url}/api/admin/system/config/import"))
+            .bearer_auth(admin_access_token())
+            .header("x-client-device-id", TEST_ADMIN_DEVICE_ID)
+            .json(&json!({
+                "version": version,
+                "merge_mode": "skip",
+                "global_models": [],
+                "providers": []
+            }))
+            .send()
+            .await
+            .expect("request should succeed");
+
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        let payload: Value = response.json().await.expect("json body should parse");
+        let detail = payload["detail"]
+            .as_str()
+            .expect("detail should be a string");
+        assert!(detail.contains(&format!("不支持的配置版本: {version}")));
+        assert!(detail.contains("支持的版本: 2.3"));
+    }
+
+    drop(gateway_handle);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gateway_rejects_unsafe_oauth_targets_before_system_import_mutates_data() {
+    ensure_test_jwt_secret();
+    gateway_rejects_unsafe_oauth_targets_before_system_import_mutates_data_impl().await
+}
+
+async fn gateway_rejects_unsafe_oauth_targets_before_system_import_mutates_data_impl() {
+    let oauth_repository = Arc::new(InMemoryOAuthProviderRepository::default());
+    let data = build_empty_admin_system_data_state()
+        .attach_oauth_provider_repository_for_tests(Arc::clone(&oauth_repository));
+    let gateway = build_router_with_state(admin_state().with_control_data_state(data));
+    let (gateway_url, gateway_handle) = start_server(gateway).await;
+
+    for (field, value) in [
+        (
+            "frontend_callback_url",
+            "http://attacker.example/auth/callback",
+        ),
+        ("token_url_override", "https://attacker.example/oauth/token"),
+    ] {
+        let mut payload = sample_system_import_payload();
+        payload["oauth_providers"][0][field] = json!(value);
+        let response = reqwest::Client::new()
+            .post(format!("{gateway_url}/api/admin/system/config/import"))
+            .bearer_auth(admin_access_token())
+            .header("x-client-device-id", TEST_ADMIN_DEVICE_ID)
+            .json(&payload)
+            .send()
+            .await
+            .expect("unsafe OAuth import should complete locally");
+
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST, "field={field}");
+        assert!(oauth_repository
+            .list_oauth_provider_configs()
+            .await
+            .expect("OAuth provider list should load")
+            .is_empty());
+    }
+
+    drop(gateway_handle);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gateway_prevalidates_aggregate_user_data_before_config_mutation() {
+    ensure_test_jwt_secret();
+    gateway_prevalidates_aggregate_user_data_before_config_mutation_impl().await
+}
+
+async fn gateway_prevalidates_aggregate_user_data_before_config_mutation_impl() {
+    let auth_repository = Arc::new(InMemoryAuthApiKeySnapshotRepository::default());
+    let user_repository = control_user_repository([sample_import_admin_user("admin-user-123")]);
+    let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+    ));
+    let global_model_repository = Arc::new(InMemoryGlobalModelReadRepository::seed(Vec::<
+        StoredPublicGlobalModel,
+    >::new()));
+    let data = GatewayDataState::with_user_and_wallet_for_tests(
+        user_repository,
+        empty_wallet_repository(),
+    )
+    .attach_auth_api_key_repository_for_tests(Arc::clone(&auth_repository))
+    .attach_provider_catalog_repository_for_tests(provider_catalog_repository)
+    .with_global_model_repository_for_tests(global_model_repository)
+    .with_system_config_values_for_tests(Vec::<(String, Value)>::new())
+    .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY);
+    let state = admin_state().with_data_state_for_testkit(data);
+    let gateway = build_router_with_state(state.clone());
+    let (gateway_url, gateway_handle) = start_server(gateway).await;
+
+    let response = reqwest::Client::new()
+        .post(format!("{gateway_url}/api/admin/system/data/import"))
+        .bearer_auth(admin_access_token())
+        .header("x-client-device-id", TEST_ADMIN_DEVICE_ID)
+        .json(&json!({
+            "version": "1.0",
+            "merge_mode": "overwrite",
+            "config_data": {
+                "version": "2.3",
+                "global_models": [],
+                "providers": [],
+                "system_configs": [{
+                    "key": "site_name",
+                    "value": "must-not-be-written"
+                }]
+            },
+            "user_data": {
+                "version": "9.9",
+                "users": [],
+                "standalone_keys": []
+            }
+        }))
+        .send()
+        .await
+        .expect("aggregate import should complete locally");
+
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(
+        state
+            .data_state_for_testkit()
+            .find_system_config_value_strong("site_name")
+            .await
+            .expect("system config lookup should succeed"),
+        None
+    );
+
+    drop(gateway_handle);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gateway_prevalidates_provider_key_duplicates_before_config_mutation() {
+    ensure_test_jwt_secret();
+    gateway_prevalidates_provider_key_duplicates_before_config_mutation_impl().await
+}
+
+async fn gateway_prevalidates_provider_key_duplicates_before_config_mutation_impl() {
+    let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+    ));
+    let global_model_repository = Arc::new(InMemoryGlobalModelReadRepository::seed(Vec::<
+        StoredPublicGlobalModel,
+    >::new()));
+    let gateway = build_router_with_state(admin_state().with_control_data_state(
+        build_admin_system_data_state_with_repositories(
+            Arc::clone(&provider_catalog_repository),
+            Arc::clone(&global_model_repository),
+        ),
+    ));
+    let (gateway_url, gateway_handle) = start_server(gateway).await;
+
+    let response = reqwest::Client::new()
+        .post(format!("{gateway_url}/api/admin/system/config/import"))
+        .bearer_auth(admin_access_token())
+        .header("x-client-device-id", TEST_ADMIN_DEVICE_ID)
+        .json(&json!({
+            "version": "2.3",
+            "merge_mode": "overwrite",
+            "global_models": [{
+                "name": "must-not-exist",
+                "display_name": "Must Not Exist",
+                "is_active": true
+            }],
+            "providers": [{
+                "name": "must-not-exist-provider",
+                "provider_type": "custom",
+                "is_active": true,
+                "endpoints": [{
+                    "api_format": "openai:chat",
+                    "base_url": "https://api.example.com",
+                    "is_active": true
+                }],
+                "api_keys": [{
+                    "name": "first",
+                    "auth_type": "api_key",
+                    "api_key": "duplicate-secret",
+                    "api_formats": ["openai:chat"],
+                    "is_active": true
+                }, {
+                    "name": "second",
+                    "auth_type": "bearer",
+                    "api_key": "duplicate-secret",
+                    "api_formats": ["openai:chat"],
+                    "is_active": true
+                }],
+                "models": []
+            }]
+        }))
+        .send()
+        .await
+        .expect("config import should complete locally");
+
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    assert!(provider_catalog_repository
+        .list_providers(false)
+        .await
+        .expect("providers should load")
+        .is_empty());
+    assert!(global_model_repository
+        .list_admin_global_models(&AdminGlobalModelListQuery {
+            offset: 0,
+            limit: 10_000,
+            is_active: None,
+            search: None,
+        })
+        .await
+        .expect("global models should load")
+        .items
+        .is_empty());
+
+    drop(gateway_handle);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gateway_prevalidates_nested_user_key_before_user_mutation() {
+    ensure_test_jwt_secret();
+    gateway_prevalidates_nested_user_key_before_user_mutation_impl().await
+}
+
+async fn gateway_prevalidates_nested_user_key_before_user_mutation_impl() {
+    let auth_repository = Arc::new(InMemoryAuthApiKeySnapshotRepository::default());
+    let user_repository = control_user_repository([sample_import_admin_user("admin-user-123")]);
+    let state = admin_state().with_data_state_for_testkit(
+        GatewayDataState::with_user_and_wallet_for_tests(
+            user_repository,
+            empty_wallet_repository(),
+        )
+        .attach_auth_api_key_repository_for_tests(auth_repository)
+        .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
+    );
+    let gateway = build_router_with_state(state.clone());
+    let (gateway_url, gateway_handle) = start_server(gateway).await;
+
+    let response = reqwest::Client::new()
+        .post(format!("{gateway_url}/api/admin/system/users/import"))
+        .bearer_auth(admin_access_token())
+        .header("x-client-device-id", TEST_ADMIN_DEVICE_ID)
+        .json(&json!({
+            "version": "1.7",
+            "merge_mode": "overwrite",
+            "users": [{
+                "email": "must-not-exist@example.com",
+                "username": "must-not-exist",
+                "role": "user",
+                "is_active": true,
+                "api_keys": [{
+                    "key": "sk-invalid-concurrency",
+                    "concurrent_limit": -1
+                }]
+            }],
+            "standalone_keys": []
+        }))
+        .send()
+        .await
+        .expect("user import should complete locally");
+
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    assert!(state
+        .data_state_for_testkit()
+        .find_user_auth_by_identifier("must-not-exist@example.com")
+        .await
+        .expect("user lookup should succeed")
+        .is_none());
+
+    drop(gateway_handle);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gateway_user_import_accepts_backup_credentials_with_validation() {
+    ensure_test_jwt_secret();
+    gateway_user_import_accepts_backup_credentials_with_validation_impl().await
+}
+
+async fn gateway_user_import_accepts_backup_credentials_with_validation_impl() {
+    let auth_repository = Arc::new(InMemoryAuthApiKeySnapshotRepository::default());
+    let user_repository = control_user_repository([sample_import_admin_user("admin-user-123")]);
+    let state = admin_state().with_data_state_for_testkit(
+        GatewayDataState::with_user_and_wallet_for_tests(
+            user_repository,
+            empty_wallet_repository(),
+        )
+        .attach_auth_api_key_repository_for_tests(Arc::clone(&auth_repository))
+        .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
+    );
+    let gateway = build_router_with_state(state.clone());
+    let (gateway_url, gateway_handle) = start_server(gateway).await;
+    let client = reqwest::Client::new();
+
+    let password = "imported-password-123";
+    let password_hash = bcrypt::hash(password, 4).expect("password should hash");
+    let plaintext_key = "sk-imported-key-1234567890";
+    let key_hash = hash_api_key(plaintext_key);
+
+    let response = client
+        .post(format!("{gateway_url}/api/admin/system/users/import"))
+        .bearer_auth(admin_access_token())
+        .header("x-client-device-id", TEST_ADMIN_DEVICE_ID)
+        .json(&json!({
+            "version": "1.7",
+            "merge_mode": "overwrite",
+            "users": [{
+                "id": "source-credential-user",
+                "email": "credential@example.com",
+                "email_verified": true,
+                "username": "credential",
+                "password_hash": password_hash,
+                "role": "user",
+                "is_active": true,
+                "api_keys": [{
+                    "api_key_id": "source-credential-key",
+                    "key": plaintext_key,
+                    "key_hash": key_hash,
+                    "name": "Imported Key",
+                    "is_active": true
+                }]
+            }],
+            "standalone_keys": []
+        }))
+        .send()
+        .await
+        .expect("user import should complete locally");
+    assert_eq!(response.status(), StatusCode::OK);
+
+    let user = state
+        .data_state_for_testkit()
+        .find_user_auth_by_identifier("credential@example.com")
+        .await
+        .expect("user lookup should succeed")
+        .expect("imported user should exist");
+    assert_eq!(user.password_hash.as_deref(), Some(password_hash.as_str()));
+    assert!(bcrypt::verify(password, password_hash.as_str()).expect("hash should verify"));
+
+    let keys = state
+        .data_state_for_testkit()
+        .list_auth_api_key_export_records_by_user_ids(std::slice::from_ref(&user.id))
+        .await
+        .expect("keys should load");
+    assert_eq!(keys.len(), 1);
+    assert_eq!(keys[0].key_hash, key_hash);
+    assert!(keys[0]
+        .key_encrypted
+        .as_deref()
+        .is_some_and(|value| value.starts_with("aether-secret:v1:")));
+    let decrypted = open_auth_api_key_secret(&state, &keys[0])
+        .ok()
+        .map(|projection| projection.plaintext);
+    assert_eq!(decrypted.as_deref(), Some(plaintext_key));
+
+    let invalid_bcrypt = "not-a-bcrypt-hash";
+    let mismatched_key_hash = hash_api_key("sk-some-other-key");
+    let cases = [
+        (
+            "invalid-bcrypt",
+            json!({ "password_hash": invalid_bcrypt }),
+            json!({}),
+        ),
+        (
+            "mismatched-key",
+            json!({}),
+            json!({ "key": "sk-imported-plaintext", "key_hash": mismatched_key_hash }),
+        ),
+        (
+            "credential-state-contradiction",
+            json!({}),
+            json!({
+                "credential_state": "not_exported",
+                "key": plaintext_key,
+                "key_hash": key_hash
+            }),
+        ),
+    ];
+    for (case_name, user_extra, key_extra) in cases {
+        let email = format!("{case_name}@example.com");
+        let mut api_key = serde_json::Map::from_iter([
+            (
+                "api_key_id".to_string(),
+                json!(format!("source-{case_name}")),
+            ),
+            ("name".to_string(), json!(case_name)),
+        ]);
+        api_key.extend(
+            key_extra
+                .as_object()
+                .expect("key extra should be an object")
+                .clone(),
+        );
+        let mut user = serde_json::Map::from_iter([
+            ("id".to_string(), json!(format!("source-user-{case_name}"))),
+            ("email".to_string(), json!(email.clone())),
+            ("username".to_string(), json!(case_name)),
+            ("role".to_string(), json!("user")),
+            ("is_active".to_string(), json!(true)),
+            (
+                "api_keys".to_string(),
+                Value::Array(vec![Value::Object(api_key)]),
+            ),
+        ]);
+        user.extend(
+            user_extra
+                .as_object()
+                .expect("user extra should be an object")
+                .clone(),
+        );
+        let response = client
+            .post(format!("{gateway_url}/api/admin/system/users/import"))
+            .bearer_auth(admin_access_token())
+            .header("x-client-device-id", TEST_ADMIN_DEVICE_ID)
+            .json(&json!({
+                "version": "1.7",
+                "merge_mode": "overwrite",
+                "users": [Value::Object(user)],
+                "standalone_keys": []
+            }))
+            .send()
+            .await
+            .expect("user import should complete locally");
+        assert_eq!(
+            response.status(),
+            StatusCode::BAD_REQUEST,
+            "case={case_name}"
+        );
+        assert!(state
+            .data_state_for_testkit()
+            .find_user_auth_by_identifier(&email)
+            .await
+            .expect("user lookup should succeed")
+            .is_none());
+    }
+
+    drop(gateway_handle);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gateway_prevalidates_usage_integer_storage_before_user_mutation() {
+    ensure_test_jwt_secret();
+    gateway_prevalidates_usage_integer_storage_before_user_mutation_impl().await
+}
+
+async fn gateway_prevalidates_usage_integer_storage_before_user_mutation_impl() {
+    let auth_repository = Arc::new(InMemoryAuthApiKeySnapshotRepository::default());
+    let user_repository = control_user_repository([sample_import_admin_user("admin-user-123")]);
+    let state = admin_state().with_data_state_for_testkit(
+        GatewayDataState::with_user_and_wallet_for_tests(
+            user_repository,
+            empty_wallet_repository(),
+        )
+        .attach_auth_api_key_repository_for_tests(auth_repository)
+        .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
+    );
+    let gateway = build_router_with_state(state.clone());
+    let (gateway_url, gateway_handle) = start_server(gateway).await;
+
+    let response = reqwest::Client::new()
+        .post(format!("{gateway_url}/api/admin/system/users/import"))
+        .bearer_auth(admin_access_token())
+        .header("x-client-device-id", TEST_ADMIN_DEVICE_ID)
+        .json(&json!({
+            "version": "1.7",
+            "merge_mode": "overwrite",
+            "users": [{
+                "id": "source-overflow-user",
+                "email": "must-not-exist@example.com",
+                "username": "must-not-exist",
+                "role": "user",
+                "is_active": true,
+                "api_keys": []
+            }],
+            "standalone_keys": [],
+            "usage_aggregates": {
+                "stats_daily": [{
+                    "date_unix_secs": 86400,
+                    "total_requests": 1,
+                    "success_requests": 1,
+                    "error_requests": 0,
+                    "input_tokens": 9223372036854775808_u64,
+                    "output_tokens": 0,
+                    "cache_creation_tokens": 0,
+                    "cache_read_tokens": 0,
+                    "total_cost": 0.0,
+                    "actual_total_cost": 0.0,
+                    "is_complete": true,
+                    "aggregated_at": "1970-01-02T00:00:00Z"
+                }],
+                "stats_user_daily": [],
+                "stats_daily_api_key": []
+            }
+        }))
+        .send()
+        .await
+        .expect("user import should complete locally");
+
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    assert!(state
+        .data_state_for_testkit()
+        .find_user_auth_by_identifier("must-not-exist@example.com")
+        .await
+        .expect("user lookup should succeed")
+        .is_none());
+
+    drop(gateway_handle);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gateway_prevalidates_duplicate_usage_dimensions_before_user_mutation() {
+    ensure_test_jwt_secret();
+    gateway_prevalidates_duplicate_usage_dimensions_before_user_mutation_impl().await
+}
+
+async fn gateway_prevalidates_duplicate_usage_dimensions_before_user_mutation_impl() {
+    let auth_repository = Arc::new(InMemoryAuthApiKeySnapshotRepository::default());
+    let user_repository = control_user_repository([sample_import_admin_user("admin-user-123")]);
+    let state = admin_state().with_data_state_for_testkit(
+        GatewayDataState::with_user_and_wallet_for_tests(
+            user_repository,
+            empty_wallet_repository(),
+        )
+        .attach_auth_api_key_repository_for_tests(auth_repository)
+        .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
+    );
+    let gateway = build_router_with_state(state.clone());
+    let (gateway_url, gateway_handle) = start_server(gateway).await;
+
+    let daily = json!({
+        "date_unix_secs": 86400,
+        "total_requests": 1,
+        "success_requests": 1,
+        "error_requests": 0,
+        "input_tokens": 1,
+        "output_tokens": 0,
+        "cache_creation_tokens": 0,
+        "cache_read_tokens": 0,
+        "total_cost": 0.0,
+        "actual_total_cost": 0.0,
+        "is_complete": true,
+        "aggregated_at": "1970-01-02T00:00:00Z"
+    });
+    let response = reqwest::Client::new()
+        .post(format!("{gateway_url}/api/admin/system/users/import"))
+        .bearer_auth(admin_access_token())
+        .header("x-client-device-id", TEST_ADMIN_DEVICE_ID)
+        .json(&json!({
+            "version": "1.7",
+            "merge_mode": "error",
+            "users": [{
+                "id": "source-duplicate-user",
+                "email": "must-not-exist@example.com",
+                "username": "must-not-exist",
+                "role": "user",
+                "is_active": true,
+                "api_keys": []
+            }],
+            "standalone_keys": [],
+            "usage_aggregates": {
+                "stats_daily": [daily.clone(), daily],
+                "stats_user_daily": [],
+                "stats_daily_api_key": []
+            }
+        }))
+        .send()
+        .await
+        .expect("user import should complete locally");
+
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    assert!(state
+        .data_state_for_testkit()
+        .find_user_auth_by_identifier("must-not-exist@example.com")
+        .await
+        .expect("user lookup should succeed")
+        .is_none());
+
+    drop(gateway_handle);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gateway_user_import_allows_chained_username_release() {
+    ensure_test_jwt_secret();
+    gateway_user_import_allows_chained_username_release_impl().await
+}
+
+async fn gateway_user_import_allows_chained_username_release_impl() {
+    let first = StoredUserAuthRecord::new(
+        "user-a".to_string(),
+        Some("a@example.com".to_string()),
+        true,
+        "a".to_string(),
+        Some("hash-a".to_string()),
+        "user".to_string(),
+        "local".to_string(),
+        true,
+        false,
+        Some(chrono::Utc::now()),
+        None,
+    )
+    .expect("first user should build");
+    let second = StoredUserAuthRecord::new(
+        "user-b".to_string(),
+        Some("b@example.com".to_string()),
+        true,
+        "b".to_string(),
+        Some("hash-b".to_string()),
+        "user".to_string(),
+        "local".to_string(),
+        true,
+        false,
+        Some(chrono::Utc::now()),
+        None,
+    )
+    .expect("second user should build");
+    let auth_repository = Arc::new(InMemoryAuthApiKeySnapshotRepository::default());
+    let user_repository =
+        control_user_repository([sample_import_admin_user("admin-user-123"), first, second]);
+    let state = admin_state().with_data_state_for_testkit(
+        GatewayDataState::with_user_and_wallet_for_tests(
+            user_repository,
+            empty_wallet_repository(),
+        )
+        .attach_auth_api_key_repository_for_tests(auth_repository)
+        .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
+    );
+    let gateway = build_router_with_state(state.clone());
+    let (gateway_url, gateway_handle) = start_server(gateway).await;
+
+    let response = reqwest::Client::new()
+        .post(format!("{gateway_url}/api/admin/system/users/import"))
+        .bearer_auth(admin_access_token())
+        .header("x-client-device-id", TEST_ADMIN_DEVICE_ID)
+        .json(&json!({
+            "version": "1.7",
+            "merge_mode": "overwrite",
+            "users": [{
+                "email": "b@example.com",
+                "username": "c",
+                "role": "user",
+                "is_active": true,
+                "api_keys": []
+            }, {
+                "email": "a@example.com",
+                "username": "b",
+                "role": "user",
+                "is_active": true,
+                "api_keys": []
+            }],
+            "standalone_keys": []
+        }))
+        .send()
+        .await
+        .expect("user import should complete locally");
+
+    let status = response.status();
+    let payload: Value = response.json().await.expect("json body should parse");
+    assert_eq!(status, StatusCode::OK, "payload={payload}");
+    assert_eq!(
+        state
+            .data_state_for_testkit()
+            .find_user_auth_by_identifier("b")
+            .await
+            .expect("user lookup should succeed")
+            .expect("released username should be reassigned")
+            .id,
+        "user-a"
+    );
+    assert_eq!(
+        state
+            .data_state_for_testkit()
+            .find_user_auth_by_identifier("c")
+            .await
+            .expect("user lookup should succeed")
+            .expect("second user should be renamed")
+            .id,
+        "user-b"
+    );
+
+    drop(gateway_handle);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gateway_user_import_preserves_omitted_email_in_simulated_state() {
+    ensure_test_jwt_secret();
+    gateway_user_import_preserves_omitted_email_in_simulated_state_impl().await
+}
+
+async fn gateway_user_import_preserves_omitted_email_in_simulated_state_impl() {
+    let existing = StoredUserAuthRecord::new(
+        "user-existing".to_string(),
+        Some("existing@example.com".to_string()),
+        true,
+        "existing".to_string(),
+        Some("existing-hash".to_string()),
+        "user".to_string(),
+        "local".to_string(),
+        true,
+        false,
+        Some(chrono::Utc::now()),
+        None,
+    )
+    .expect("existing user should build");
+    let auth_repository = Arc::new(InMemoryAuthApiKeySnapshotRepository::default());
+    let user_repository =
+        control_user_repository([sample_import_admin_user("admin-user-123"), existing]);
+    let state = admin_state().with_data_state_for_testkit(
+        GatewayDataState::with_user_and_wallet_for_tests(
+            user_repository,
+            empty_wallet_repository(),
+        )
+        .attach_auth_api_key_repository_for_tests(auth_repository)
+        .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
+    );
+    let gateway = build_router_with_state(state.clone());
+    let (gateway_url, gateway_handle) = start_server(gateway).await;
+
+    let response = reqwest::Client::new()
+        .post(format!("{gateway_url}/api/admin/system/users/import"))
+        .bearer_auth(admin_access_token())
+        .header("x-client-device-id", TEST_ADMIN_DEVICE_ID)
+        .json(&json!({
+            "version": "1.7",
+            "merge_mode": "overwrite",
+            "users": [{
+                "username": "existing",
+                "role": "user",
+                "is_active": true,
+                "api_keys": []
+            }, {
+                "email": "existing@example.com",
+                "username": "renamed",
+                "role": "user",
+                "is_active": true,
+                "api_keys": []
+            }],
+            "standalone_keys": []
+        }))
+        .send()
+        .await
+        .expect("user import should complete locally");
+
+    let status = response.status();
+    let payload: Value = response.json().await.expect("json body should parse");
+    assert_eq!(status, StatusCode::OK, "payload={payload}");
+    let updated = state
+        .data_state_for_testkit()
+        .find_user_auth_by_identifier("existing@example.com")
+        .await
+        .expect("user lookup should succeed")
+        .expect("existing email should remain attached");
+    assert_eq!(updated.id, "user-existing");
+    assert_eq!(updated.username, "renamed");
+
+    drop(gateway_handle);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gateway_user_import_password_hash_overwrite_revokes_existing_sessions() {
+    ensure_test_jwt_secret();
+    gateway_user_import_password_hash_overwrite_revokes_existing_sessions_impl().await
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn authenticated_recovery_restores_password_and_api_key_login_material() {
+    ensure_test_jwt_secret();
+    authenticated_recovery_restores_password_and_api_key_login_material_impl().await
+}
+
+async fn authenticated_recovery_restores_password_and_api_key_login_material_impl() {
+    let password = "recovered-password-123";
+    let password_hash = bcrypt::hash(password, 4).expect("password should hash");
+    let plaintext_key = "sk-recovered-user-key";
+    let key_hash = hash_api_key(plaintext_key);
+    let payload = json!({
+        "version": "1.7",
+        "exported_at": "2026-08-22T12:00:00Z",
+        "merge_mode": "overwrite",
+        "user_groups": [],
+        "users": [{
+            "id": "source-recovered-user",
+            "email": "recovered@example.com",
+            "email_verified": true,
+            "username": "recovered",
+            "password_hash": password_hash,
+            "role": "user",
+            "is_active": true,
+            "api_keys": [{
+                "api_key_id": "source-recovered-key",
+                "key": plaintext_key,
+                "key_hash": key_hash,
+                "name": "Recovered Key",
+                "is_active": true
+            }]
+        }],
+        "standalone_keys": [],
+        "usage_aggregates": {}
+    });
+    let object_key = "prod/aether-users-backup-20260822-120000.json.zst.aes256gcm";
+    let compressed = zstd::stream::encode_all(
+        serde_json::to_vec(&payload)
+            .expect("payload should serialize")
+            .as_slice(),
+        0,
+    )
+    .expect("payload should compress");
+    let (envelope, _) = encrypt_backup_bytes(DEV_ENCRYPTION_KEY, object_key, &compressed)
+        .expect("backup should encrypt");
+    let restored = restore_backup_json(
+        object_key,
+        &envelope,
+        &[BackupDecryptionKey::current(DEV_ENCRYPTION_KEY).expect("restore key should build")],
+        BackupRestoreLimits::default(),
+    )
+    .expect("backup should authenticate");
+    let auth_repository = Arc::new(InMemoryAuthApiKeySnapshotRepository::default());
+    let user_repository = control_user_repository([sample_import_admin_user("admin-user-123")]);
+    let state = admin_state().with_data_state_for_testkit(
+        GatewayDataState::with_user_and_wallet_for_tests(
+            user_repository,
+            empty_wallet_repository(),
+        )
+        .attach_auth_api_key_repository_for_tests(Arc::clone(&auth_repository))
+        .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
+    );
+    let result = apply_restored_backup(
+        &state,
+        restored,
+        BackupRestoreScope::Users,
+        Some("admin-user-123"),
+    )
+    .await
+    .expect("restore should execute")
+    .expect("restore payload should be valid");
+    assert_eq!(result["stats"]["users"]["created"], json!(1));
+    assert_eq!(result["stats"]["api_keys"]["created"], json!(1));
+
+    let user = state
+        .data_state_for_testkit()
+        .find_user_auth_by_identifier("recovered@example.com")
+        .await
+        .expect("user lookup should succeed")
+        .expect("recovered user should exist");
+    assert!(bcrypt::verify(
+        password,
+        user.password_hash
+            .as_deref()
+            .expect("password hash should be restored")
+    )
+    .expect("bcrypt hash should verify"));
+    let keys = state
+        .data_state_for_testkit()
+        .list_auth_api_key_export_records_by_user_ids(std::slice::from_ref(&user.id))
+        .await
+        .expect("keys should load");
+    assert_eq!(keys.len(), 1);
+    assert_eq!(keys[0].key_hash, key_hash);
+    assert!(keys[0].is_active);
+    assert!(keys[0]
+        .key_encrypted
+        .as_deref()
+        .is_some_and(|value| value.starts_with("aether-secret:v1:")));
+    let decrypted = open_auth_api_key_secret(&state, &keys[0])
+        .ok()
+        .map(|projection| projection.plaintext);
+    assert_eq!(decrypted.as_deref(), Some(plaintext_key));
+    let mut copied_record = keys[0].clone();
+    copied_record.api_key_id = "different-destination-record".to_string();
+    assert!(open_auth_api_key_secret(&state, &copied_record).is_err());
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .expect("system time should be valid")
+        .as_secs();
+    let authenticated = state
+        .data_state_for_testkit()
+        .read_auth_api_key_snapshot_by_key_hash_strong(&hash_api_key(plaintext_key), now)
+        .await
+        .expect("API Key lookup should succeed")
+        .expect("restored API Key should authenticate");
+    assert!(authenticated.api_key_is_active);
+    assert_eq!(authenticated.user_id, user.id);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn authenticated_recovery_reencrypts_existing_api_key() {
+    ensure_test_jwt_secret();
+    authenticated_recovery_reencrypts_existing_api_key_impl().await
+}
+
+async fn authenticated_recovery_reencrypts_existing_api_key_impl() {
+    let plaintext_key = "sk-recovered-existing-key";
+    let key_hash = hash_api_key(plaintext_key);
+    let password_hash =
+        bcrypt::hash("recovered-existing-password", 4).expect("password should hash");
+    let existing_user = StoredUserAuthRecord::new(
+        "user-recovered-existing".to_string(),
+        Some("recovered-existing@example.com".to_string()),
+        true,
+        "recovered-existing".to_string(),
+        Some(bcrypt::hash("old-password", 4).expect("old password should hash")),
+        "user".to_string(),
+        "local".to_string(),
+        true,
+        false,
+        Some(chrono::Utc::now()),
+        None,
+    )
+    .expect("existing user should build");
+    let existing_snapshot = StoredAuthApiKeySnapshot::new(
+        existing_user.id.clone(),
+        existing_user.username.clone(),
+        existing_user.email.clone(),
+        existing_user.role.clone(),
+        existing_user.auth_source.clone(),
+        true,
+        false,
+        None,
+        None,
+        None,
+        "key-recovered-existing".to_string(),
+        Some("Old Key".to_string()),
+        false,
+        false,
+        false,
+        None,
+        None,
+        None,
+        None,
+        None,
+        None,
+    )
+    .expect("existing key snapshot should build");
+    let auth_repository = Arc::new(
+        InMemoryAuthApiKeySnapshotRepository::seed([(Some(key_hash.clone()), existing_snapshot)])
+            .with_export_records([StoredAuthApiKeyExportRecord::new(
+                existing_user.id.clone(),
+                "key-recovered-existing".to_string(),
+                key_hash.clone(),
+                Some("old-unusable-ciphertext".to_string()),
+                Some("Old Key".to_string()),
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                false,
+                None,
+                false,
+                0,
+                0,
+                0.0,
+                false,
+            )
+            .expect("existing key export should build")]),
+    );
+    let user_repository = control_user_repository([
+        sample_import_admin_user("admin-user-123"),
+        existing_user.clone(),
+    ]);
+    let state = admin_state().with_data_state_for_testkit(
+        GatewayDataState::with_user_and_wallet_for_tests(
+            user_repository,
+            empty_wallet_repository(),
+        )
+        .attach_auth_api_key_repository_for_tests(Arc::clone(&auth_repository))
+        .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
+    );
+    let payload = json!({
+        "version": "1.7",
+        "exported_at": "2026-08-22T12:00:00Z",
+        "merge_mode": "overwrite",
+        "user_groups": [],
+        "users": [{
+            "id": "source-recovered-existing",
+            "email": existing_user.email,
+            "email_verified": true,
+            "username": existing_user.username,
+            "password_hash": password_hash,
+            "role": "user",
+            "is_active": true,
+            "api_keys": [{
+                "api_key_id": "source-recovered-existing-key",
+                "key": plaintext_key,
+                "key_hash": key_hash,
+                "name": "Recovered Existing Key",
+                "is_active": true
+            }]
+        }],
+        "standalone_keys": [],
+        "usage_aggregates": {}
+    });
+    let object_key = "prod/aether-users-backup-20260822-120001.json.zst.aes256gcm";
+    let compressed = zstd::stream::encode_all(
+        serde_json::to_vec(&payload)
+            .expect("payload should serialize")
+            .as_slice(),
+        0,
+    )
+    .expect("payload should compress");
+    let (envelope, _) = encrypt_backup_bytes(DEV_ENCRYPTION_KEY, object_key, &compressed)
+        .expect("backup should encrypt");
+    let restored = restore_backup_json(
+        object_key,
+        &envelope,
+        &[BackupDecryptionKey::current(DEV_ENCRYPTION_KEY).expect("restore key should build")],
+        BackupRestoreLimits::default(),
+    )
+    .expect("backup should authenticate");
+
+    let result = apply_restored_backup(
+        &state,
+        restored,
+        BackupRestoreScope::Users,
+        Some("admin-user-123"),
+    )
+    .await
+    .expect("restore should execute")
+    .expect("restore payload should be valid");
+    assert_eq!(result["stats"]["users"]["updated"], json!(1));
+    assert_eq!(result["stats"]["api_keys"]["updated"], json!(1));
+
+    let restored_key = state
+        .data_state_for_testkit()
+        .list_auth_api_key_export_records_by_ids(&["key-recovered-existing".to_string()])
+        .await
+        .expect("existing key should reload")
+        .into_iter()
+        .next()
+        .expect("existing key should remain");
+    assert!(restored_key.is_active);
+    assert_ne!(
+        restored_key.key_encrypted.as_deref(),
+        Some("old-unusable-ciphertext")
+    );
+    let decrypted = open_auth_api_key_secret(&state, &restored_key)
+        .ok()
+        .map(|projection| projection.plaintext);
+    assert_eq!(decrypted.as_deref(), Some(plaintext_key));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn authenticated_recovery_rejects_proxy_nodes_before_config_mutation() {
+    ensure_test_jwt_secret();
+    authenticated_recovery_rejects_proxy_nodes_before_config_mutation_impl().await
+}
+
+async fn authenticated_recovery_rejects_proxy_nodes_before_config_mutation_impl() {
+    let payload = json!({
+        "version": "2.3",
+        "exported_at": "2026-08-22T12:00:00Z",
+        "merge_mode": "overwrite",
+        "global_models": [],
+        "providers": [],
+        "proxy_nodes": [{
+            "id": "deployment-local-node",
+            "name": "Local Node",
+            "ip": "127.0.0.1",
+            "port": 8080,
+            "proxy_username": "proxy-user",
+            "proxy_password": "proxy-password"
+        }],
+        "oauth_providers": [],
+        "system_configs": [{
+            "key": "site_name",
+            "value": "must-not-be-written"
+        }]
+    });
+    let object_key = "prod/aether-config-backup-20260822-120000.json.zst.aes256gcm";
+    let compressed = zstd::stream::encode_all(
+        serde_json::to_vec(&payload)
+            .expect("payload should serialize")
+            .as_slice(),
+        0,
+    )
+    .expect("payload should compress");
+    let (envelope, _) = encrypt_backup_bytes(DEV_ENCRYPTION_KEY, object_key, &compressed)
+        .expect("backup should encrypt");
+    let restored = restore_backup_json(
+        object_key,
+        &envelope,
+        &[BackupDecryptionKey::current(DEV_ENCRYPTION_KEY).expect("restore key should build")],
+        BackupRestoreLimits::default(),
+    )
+    .expect("backup should authenticate");
+    let state = admin_state().with_control_data_state(build_empty_admin_system_data_state());
+    let error = apply_restored_backup(&state, restored, BackupRestoreScope::Config, None)
+        .await
+        .expect("restore should execute")
+        .expect_err("proxy nodes must fail closed");
+    assert_eq!(error.0, StatusCode::BAD_REQUEST);
+    assert!(error.1["detail"]
+        .as_str()
+        .is_some_and(|detail| detail.contains("不支持安全恢复代理节点")));
+    assert!(state
+        .data_state_for_testkit()
+        .find_system_config_value_strong("site_name")
+        .await
+        .expect("config lookup should succeed")
+        .is_none());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn authenticated_recovery_rejects_ldap_filter_injection_before_config_mutation() {
+    ensure_test_jwt_secret();
+    authenticated_recovery_rejects_ldap_filter_injection_before_config_mutation_impl().await
+}
+
+async fn authenticated_recovery_rejects_ldap_filter_injection_before_config_mutation_impl() {
+    let payload = json!({
+        "version": "2.3",
+        "exported_at": "2026-08-31T12:00:00Z",
+        "merge_mode": "overwrite",
+        "global_models": [],
+        "providers": [],
+        "proxy_nodes": [],
+        "ldap_config": {
+            "server_url": "ldaps://ldap.example.com",
+            "bind_dn": "cn=admin,dc=example,dc=com",
+            "bind_password": "bind-secret",
+            "base_dn": "dc=example,dc=com",
+            "user_search_filter": "(uid={username})(objectClass=*)",
+            "username_attr": "uid",
+            "email_attr": "mail",
+            "display_name_attr": "displayName",
+            "is_enabled": true,
+            "is_exclusive": false,
+            "use_starttls": false,
+            "connect_timeout": 10
+        },
+        "oauth_providers": [],
+        "system_configs": [{
+            "key": "site_name",
+            "value": "must-not-be-written"
+        }]
+    });
+    let object_key = "prod/aether-config-backup-20260831-120000.json.zst.aes256gcm";
+    let compressed = zstd::stream::encode_all(
+        serde_json::to_vec(&payload)
+            .expect("payload should serialize")
+            .as_slice(),
+        0,
+    )
+    .expect("payload should compress");
+    let (envelope, _) = encrypt_backup_bytes(DEV_ENCRYPTION_KEY, object_key, &compressed)
+        .expect("backup should encrypt");
+    let restored = restore_backup_json(
+        object_key,
+        &envelope,
+        &[BackupDecryptionKey::current(DEV_ENCRYPTION_KEY).expect("restore key should build")],
+        BackupRestoreLimits::default(),
+    )
+    .expect("backup should authenticate");
+    let state = admin_state().with_control_data_state(build_empty_admin_system_data_state());
+
+    let error = apply_restored_backup(&state, restored, BackupRestoreScope::Config, None)
+        .await
+        .expect("restore should execute")
+        .expect_err("LDAP filter injection must fail closed");
+    assert_eq!(error.0, StatusCode::BAD_REQUEST);
+    assert!(error.1["detail"]
+        .as_str()
+        .is_some_and(|detail| detail.contains("LDAP 搜索过滤器格式无效")));
+    assert!(state
+        .data_state_for_testkit()
+        .find_system_config_value_strong("site_name")
+        .await
+        .expect("config lookup should succeed")
+        .is_none());
+}
+
+async fn gateway_user_import_password_hash_overwrite_revokes_existing_sessions_impl() {
+    let existing_user = StoredUserAuthRecord::new(
+        "user-existing".to_string(),
+        Some("existing@example.com".to_string()),
+        true,
+        "existing".to_string(),
+        Some("old-password-hash".to_string()),
+        "user".to_string(),
+        "local".to_string(),
+        true,
+        false,
+        Some(chrono::Utc::now()),
+        None,
+    )
+    .expect("existing user should build");
+    let old_session = sample_import_user_session("user-existing", "old-session");
+    let auth_repository = Arc::new(InMemoryAuthApiKeySnapshotRepository::default());
+    let user_repository = control_user_repository_with_sessions(
+        [sample_import_admin_user("admin-user-123"), existing_user],
+        [old_session],
+    );
+    let state = admin_state().with_data_state_for_testkit(
+        GatewayDataState::with_user_and_wallet_for_tests(
+            user_repository,
+            empty_wallet_repository(),
+        )
+        .attach_auth_api_key_repository_for_tests(auth_repository)
+        .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
+    );
+    let gateway = build_router_with_state(state.clone());
+    let (gateway_url, gateway_handle) = start_server(gateway).await;
+
+    let imported_password_hash = bcrypt::hash("new-password", 4).expect("password should hash");
+    let response = reqwest::Client::new()
+        .post(format!("{gateway_url}/api/admin/system/users/import"))
+        .bearer_auth(admin_access_token())
+        .header("x-client-device-id", TEST_ADMIN_DEVICE_ID)
+        .json(&json!({
+            "version": "1.7",
+            "merge_mode": "overwrite",
+            "users": [{
+                "email": "existing@example.com",
+                "username": "existing",
+                "password_hash": imported_password_hash,
+                "role": "user",
+                "is_active": true,
+                "api_keys": []
+            }],
+            "standalone_keys": []
+        }))
+        .send()
+        .await
+        .expect("user import should complete locally");
+
+    let status = response.status();
+    let payload: Value = response.json().await.expect("json body should parse");
+    assert_eq!(status, StatusCode::OK, "payload={payload}");
+    let updated = state
+        .data_state_for_testkit()
+        .find_user_auth_by_identifier("existing@example.com")
+        .await
+        .expect("user lookup should succeed")
+        .expect("user should exist");
+    assert_eq!(
+        updated.password_hash.as_deref(),
+        Some(imported_password_hash.as_str())
+    );
+    assert!(
+        bcrypt::verify("new-password", imported_password_hash.as_str())
+            .expect("imported hash should verify")
+    );
+    let session = state
+        .data_state_for_testkit()
+        .find_user_session("user-existing", "old-session")
+        .await
+        .expect("session lookup should succeed")
+        .expect("session should remain auditable");
+    assert!(session.is_revoked());
+    assert_eq!(
+        session.revoke_reason.as_deref(),
+        Some("admin_password_reset")
+    );
+
+    drop(gateway_handle);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gateway_imports_admin_system_users_locally_and_persists_data() {
+    ensure_test_jwt_secret();
+    gateway_imports_admin_system_users_locally_and_persists_data_impl().await
+}
+
+async fn gateway_imports_admin_system_users_locally_and_persists_data_impl() {
+    let user_wallet_updated_at = "2024-05-06T07:08:09Z";
+    let standalone_wallet_updated_at = "2024-06-07T08:09:10Z";
+    let upstream_hits = Arc::new(Mutex::new(0usize));
+    let upstream_hits_clone = Arc::clone(&upstream_hits);
+    let upstream = Router::new().fallback(any(move |_request: Request| {
+        let upstream_hits_inner = Arc::clone(&upstream_hits_clone);
+        async move {
+            *upstream_hits_inner.lock().expect("mutex should lock") += 1;
+            (StatusCode::OK, Body::from("unexpected upstream hit"))
+        }
+    }));
+
+    let auth_repository = Arc::new(InMemoryAuthApiKeySnapshotRepository::default());
+    let user_repository = control_user_repository([sample_import_admin_user("admin-user-123")]);
+    let (upstream_url, upstream_handle) = start_server(upstream).await;
+    let state = admin_state().with_data_state_for_testkit(
+        GatewayDataState::with_user_and_wallet_for_tests(
+            user_repository,
+            empty_wallet_repository(),
+        )
+        .attach_auth_api_key_repository_for_tests(Arc::clone(&auth_repository))
+        .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
+    );
+    let gateway = build_router_with_state(state.clone());
+    let (gateway_url, gateway_handle) = start_server(gateway).await;
+
+    let imported_password_hash = bcrypt::hash("imported-user", 4).expect("password should hash");
+    let response = reqwest::Client::new()
+        .post(format!("{gateway_url}/api/admin/system/users/import"))
+        .bearer_auth(admin_access_token())
+        .header("x-client-device-id", TEST_ADMIN_DEVICE_ID)
+        .json(&json!({
+            "version": "1.7",
+            "merge_mode": "overwrite",
+            "user_groups": [{
+                "id": "source-group-1",
+                "name": "GPT Import",
+                "description": "Imported group",
+                "allowed_providers": ["openai"],
+                "allowed_providers_mode": "specific",
+                "allowed_api_formats": ["openai:chat"],
+                "allowed_api_formats_mode": "specific",
+                "allowed_models": ["gpt-5"],
+                "allowed_models_mode": "specific",
+                "rate_limit": 44,
+                "rate_limit_mode": "custom"
+            }],
+            "users": [{
+                "email": "alice@example.com",
+                "email_verified": true,
+                "username": "alice",
+                "password_hash": imported_password_hash,
+                "role": "user",
+                "allowed_providers": ["openai"],
+                "allowed_api_formats": ["openai:chat"],
+                "allowed_models": ["gpt-5"],
+                "rate_limit": 77,
+                "allowed_models_mode": "specific",
+                "rate_limit_mode": "custom",
+                "group_ids": ["source-group-1"],
+                "group_names": ["GPT Import"],
+                "is_active": true,
+                "wallet": {
+                    "balance": 20.0,
+                    "recharge_balance": 15.0,
+                    "gift_balance": 5.0,
+                    "limit_mode": "finite",
+                    "currency": "CNY",
+                    "status": "locked",
+                    "total_recharged": 48.5,
+                    "total_consumed": 31.25,
+                    "total_refunded": 2.5,
+                    "total_adjusted": 7.75,
+                    "updated_at": user_wallet_updated_at
+                },
+                "api_keys": [{
+                    "key": "sk-user-import-1",
+                    "name": "Alice CLI",
+                    "allowed_providers": ["openai"],
+                    "allowed_api_formats": ["openai:chat"],
+                    "allowed_models": ["gpt-5"],
+                    "rate_limit": 60,
+                    "concurrent_limit": 3,
+                    "is_active": true,
+                    "expires_at": "2099-01-01T00:00:00Z",
+                    "auto_delete_on_expiry": false,
+                    "total_requests": 12,
+                    "total_tokens": 3456,
+                    "total_cost_usd": "1.25000000"
+                }]
+            }],
+            "standalone_keys": [{
+                "key": "sk-standalone-import-1",
+                "name": "Imported Standalone",
+                "allowed_providers": ["openai"],
+                "allowed_api_formats": ["openai:chat"],
+                "allowed_models": ["gpt-5"],
+                "rate_limit": 90,
+                "concurrent_limit": 4,
+                "is_active": true,
+                "expires_at": "2099-02-01T00:00:00Z",
+                "auto_delete_on_expiry": false,
+                "total_requests": 3,
+                "total_tokens": 789,
+                "total_cost_usd": "0.75000000",
+                "wallet": {
+                    "balance": 30.0,
+                    "recharge_balance": 20.0,
+                    "gift_balance": 10.0,
+                    "limit_mode": "finite",
+                    "currency": "EUR",
+                    "status": "disabled",
+                    "total_recharged": 91.0,
+                    "total_consumed": 63.25,
+                    "total_refunded": 4.5,
+                    "total_adjusted": 13.0,
+                    "updated_at": standalone_wallet_updated_at
+                }
+            }]
+        }))
+        .send()
+        .await
+        .expect("request should succeed");
+
+    let status = response.status();
+    let payload: Value = response.json().await.expect("json body should parse");
+    assert_eq!(status, StatusCode::OK, "payload={payload}");
+    assert_eq!(payload["message"], "用户数据导入成功");
+    assert_eq!(payload["stats"]["user_groups"]["created"], json!(1));
+    assert_eq!(payload["stats"]["users"]["created"], json!(1));
+    assert_eq!(payload["stats"]["api_keys"]["created"], json!(1));
+    assert_eq!(payload["stats"]["standalone_keys"]["created"], json!(1));
+    assert_eq!(payload["stats"]["errors"], json!([]));
+    assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
+
+    let imported_user = state
+        .data_state_for_testkit()
+        .find_user_auth_by_identifier("alice@example.com")
+        .await
+        .expect("user lookup should succeed")
+        .expect("imported user should exist");
+    assert_eq!(imported_user.username, "alice");
+    assert_eq!(
+        imported_user.password_hash.as_deref(),
+        Some(imported_password_hash.as_str())
+    );
+    assert_eq!(imported_user.role, "user");
+    assert!(imported_user.is_active);
+
+    let imported_groups = state
+        .data_state_for_testkit()
+        .list_user_groups_for_user(&imported_user.id)
+        .await
+        .expect("user groups should load");
+    assert_eq!(imported_groups.len(), 1);
+    assert_eq!(imported_groups[0].name, "GPT Import");
+    assert_eq!(imported_groups[0].allowed_models_mode, "specific");
+    assert_eq!(
+        imported_groups[0].allowed_models,
+        Some(vec!["gpt-5".to_string()])
+    );
+    assert_eq!(imported_groups[0].rate_limit, Some(44));
+
+    let user_wallet = state
+        .data_state_for_testkit()
+        .find_wallet(WalletLookupKey::UserId(&imported_user.id))
+        .await
+        .expect("user wallet lookup should succeed")
+        .expect("user wallet should exist");
+    assert_eq!(user_wallet.balance, 15.0);
+    assert_eq!(user_wallet.gift_balance, 5.0);
+    assert_eq!(user_wallet.limit_mode, "finite");
+    assert_eq!(user_wallet.currency, "CNY");
+    assert_eq!(user_wallet.status, "locked");
+    assert_eq!(user_wallet.total_recharged, 48.5);
+    assert_eq!(user_wallet.total_consumed, 31.25);
+    assert_eq!(user_wallet.total_refunded, 2.5);
+    assert_eq!(user_wallet.total_adjusted, 7.75);
+    assert_eq!(
+        user_wallet.updated_at,
+        chrono::DateTime::parse_from_rfc3339(user_wallet_updated_at)
+            .expect("user wallet updated_at should parse")
+            .with_timezone(&chrono::Utc)
+    );
+
+    let user_api_keys = state
+        .data_state_for_testkit()
+        .list_auth_api_key_export_records_by_user_ids(std::slice::from_ref(&imported_user.id))
+        .await
+        .expect("user api keys should load");
+    assert_eq!(user_api_keys.len(), 1);
+    assert_eq!(user_api_keys[0].name.as_deref(), Some("Alice CLI"));
+    assert_eq!(user_api_keys[0].total_requests, 12);
+    assert_eq!(user_api_keys[0].total_tokens, 3456);
+    assert_eq!(user_api_keys[0].total_cost_usd, 1.25);
+    assert_eq!(
+        user_api_keys[0].allowed_api_formats,
+        Some(vec!["openai:chat".to_string()])
+    );
+    assert!(user_api_keys[0].is_active);
+    assert!(user_api_keys[0].key_encrypted.is_some());
+    assert_eq!(user_api_keys[0].key_hash, hash_api_key("sk-user-import-1"));
+
+    let standalone_keys = state
+        .data_state_for_testkit()
+        .list_auth_api_key_export_standalone_records()
+        .await
+        .expect("standalone api keys should load");
+    assert_eq!(standalone_keys.len(), 1);
+    assert_eq!(
+        standalone_keys[0].name.as_deref(),
+        Some("Imported Standalone")
+    );
+    assert_eq!(standalone_keys[0].total_requests, 3);
+    assert_eq!(standalone_keys[0].total_tokens, 789);
+    assert_eq!(standalone_keys[0].total_cost_usd, 0.75);
+    assert!(standalone_keys[0].is_active);
+    assert!(standalone_keys[0].key_encrypted.is_some());
+    assert_eq!(
+        standalone_keys[0].key_hash,
+        hash_api_key("sk-standalone-import-1")
+    );
+
+    let standalone_wallet = state
+        .data_state_for_testkit()
+        .find_wallet(WalletLookupKey::ApiKeyId(&standalone_keys[0].api_key_id))
+        .await
+        .expect("standalone wallet lookup should succeed")
+        .expect("standalone wallet should exist");
+    assert_eq!(standalone_wallet.balance, 20.0);
+    assert_eq!(standalone_wallet.gift_balance, 10.0);
+    assert_eq!(standalone_wallet.limit_mode, "finite");
+    assert_eq!(standalone_wallet.currency, "EUR");
+    assert_eq!(standalone_wallet.status, "disabled");
+    assert_eq!(standalone_wallet.total_recharged, 91.0);
+    assert_eq!(standalone_wallet.total_consumed, 63.25);
+    assert_eq!(standalone_wallet.total_refunded, 4.5);
+    assert_eq!(standalone_wallet.total_adjusted, 13.0);
+    assert_eq!(
+        standalone_wallet.updated_at,
+        chrono::DateTime::parse_from_rfc3339(standalone_wallet_updated_at)
+            .expect("standalone wallet updated_at should parse")
+            .with_timezone(&chrono::Utc)
+    );
+
+    drop(gateway_handle);
+    drop(upstream_handle);
+    let _ = upstream_url;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gateway_exported_hash_import_restores_matched_keys() {
+    ensure_test_jwt_secret();
+    gateway_exported_hash_import_restores_matched_keys_impl().await
+}
+
+async fn gateway_exported_hash_import_restores_matched_keys_impl() {
+    let user_key_hash = hash_api_key("sk-existing-user-key");
+    let standalone_key_hash = hash_api_key("sk-existing-standalone-key");
+    let existing_user = StoredUserAuthRecord::new(
+        "user-existing".to_string(),
+        Some("existing@example.com".to_string()),
+        true,
+        "existing".to_string(),
+        Some("existing-hash".to_string()),
+        "user".to_string(),
+        "local".to_string(),
+        true,
+        false,
+        Some(chrono::Utc::now()),
+        Some(chrono::Utc::now()),
+    )
+    .expect("existing user should build");
+    let user_key_snapshot = StoredAuthApiKeySnapshot::new(
+        "user-existing".to_string(),
+        "existing".to_string(),
+        Some("existing@example.com".to_string()),
+        "user".to_string(),
+        "local".to_string(),
+        true,
+        false,
+        None,
+        None,
+        None,
+        "key-user-existing".to_string(),
+        Some("Existing User Key".to_string()),
+        true,
+        false,
+        false,
+        Some(10),
+        None,
+        None,
+        None,
+        None,
+        None,
+    )
+    .expect("user key snapshot should build");
+    let standalone_key_snapshot = StoredAuthApiKeySnapshot::new(
+        "admin-user-123".to_string(),
+        "admin".to_string(),
+        Some("admin@example.com".to_string()),
+        "admin".to_string(),
+        "local".to_string(),
+        true,
+        false,
+        None,
+        None,
+        None,
+        "key-standalone-existing".to_string(),
+        Some("Existing Standalone Key".to_string()),
+        true,
+        false,
+        true,
+        Some(20),
+        None,
+        None,
+        None,
+        None,
+        None,
+    )
+    .expect("standalone key snapshot should build");
+    let auth_repository = Arc::new(
+        InMemoryAuthApiKeySnapshotRepository::seed(vec![
+            (Some(user_key_hash.clone()), user_key_snapshot),
+            (Some(standalone_key_hash.clone()), standalone_key_snapshot),
+        ])
+        .with_export_records(vec![
+            StoredAuthApiKeyExportRecord::new(
+                "user-existing".to_string(),
+                "key-user-existing".to_string(),
+                user_key_hash.clone(),
+                None,
+                Some("Existing User Key".to_string()),
+                None,
+                None,
+                None,
+                Some(10),
+                None,
+                None,
+                true,
+                None,
+                false,
+                1,
+                2,
+                0.03,
+                false,
+            )
+            .expect("existing user key export should build"),
+            StoredAuthApiKeyExportRecord::new(
+                "admin-user-123".to_string(),
+                "key-standalone-existing".to_string(),
+                standalone_key_hash.clone(),
+                None,
+                Some("Existing Standalone Key".to_string()),
+                None,
+                None,
+                None,
+                Some(20),
+                None,
+                None,
+                true,
+                None,
+                false,
+                4,
+                5,
+                0.06,
+                true,
+            )
+            .expect("existing standalone key export should build"),
+        ]),
+    );
+    let user_repository =
+        control_user_repository([sample_import_admin_user("admin-user-123"), existing_user]);
+    let state = admin_state().with_data_state_for_testkit(
+        GatewayDataState::with_user_and_wallet_for_tests(
+            user_repository,
+            empty_wallet_repository(),
+        )
+        .attach_auth_api_key_repository_for_tests(Arc::clone(&auth_repository))
+        .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
+    );
+    let gateway = build_router_with_state(state.clone());
+    let (gateway_url, gateway_handle) = start_server(gateway).await;
+
+    let import_payload = json!({
+        "version": "1.7",
+        "merge_mode": "overwrite",
+        "users": [{
+            "id": "source-user-existing",
+            "email": "existing@example.com",
+            "username": "existing",
+            "password_hash": bcrypt::hash("existing-user", 4)
+                .expect("password should hash"),
+            "role": "user",
+            "is_active": true,
+            "api_keys": [{
+                "api_key_id": "source-user-key",
+                "key_hash": user_key_hash,
+                "name": "Imported User Key",
+                "is_active": true,
+                "total_requests": 222,
+                "total_tokens": 3333,
+                "total_cost_usd": 4.56
+            }]
+        }],
+        "standalone_keys": [{
+            "api_key_id": "source-standalone-key",
+            "key_hash": standalone_key_hash,
+            "name": "Imported Standalone Key",
+            "is_active": true,
+            "total_requests": 444,
+            "total_tokens": 5555,
+            "total_cost_usd": 6.78
+        }]
+    });
+    let client = reqwest::Client::new();
+    let response = client
+        .post(format!("{gateway_url}/api/admin/system/users/import"))
+        .bearer_auth(admin_access_token())
+        .header("x-client-device-id", TEST_ADMIN_DEVICE_ID)
+        .json(&import_payload)
+        .send()
+        .await
+        .expect("request should succeed");
+
+    let status = response.status();
+    let payload: Value = response.json().await.expect("json body should parse");
+    assert_eq!(status, StatusCode::OK, "payload={payload}");
+    assert_eq!(payload["stats"]["users"]["updated"], json!(1));
+    // The exported hashes belong to live keys, so the import updates those
+    // records instead of minting tombstoned duplicates.
+    assert_eq!(payload["stats"]["api_keys"]["created"], json!(0));
+    assert_eq!(payload["stats"]["api_keys"]["updated"], json!(1));
+    assert_eq!(payload["stats"]["standalone_keys"]["created"], json!(0));
+    assert_eq!(payload["stats"]["standalone_keys"]["updated"], json!(1));
+
+    let response = client
+        .post(format!("{gateway_url}/api/admin/system/users/import"))
+        .bearer_auth(admin_access_token())
+        .header("x-client-device-id", TEST_ADMIN_DEVICE_ID)
+        .json(&import_payload)
+        .send()
+        .await
+        .expect("repeated request should succeed");
+    let status = response.status();
+    let repeated_payload: Value = response.json().await.expect("json body should parse");
+    assert_eq!(status, StatusCode::OK, "payload={repeated_payload}");
+    assert_eq!(repeated_payload["stats"]["api_keys"]["updated"], json!(1));
+    assert_eq!(
+        repeated_payload["stats"]["standalone_keys"]["updated"],
+        json!(1)
+    );
+
+    let updated_records = state
+        .data_state_for_testkit()
+        .list_auth_api_key_export_records_by_ids(&[
+            "key-user-existing".to_string(),
+            "key-standalone-existing".to_string(),
+        ])
+        .await
+        .expect("api key export records should load");
+    let user_key = updated_records
+        .iter()
+        .find(|record| record.api_key_id == "key-user-existing")
+        .expect("updated user key should exist");
+    assert!(user_key.is_active);
+    assert_eq!(user_key.total_requests, 222);
+    assert_eq!(user_key.total_tokens, 3333);
+    assert_eq!(user_key.total_cost_usd, 4.56);
+    let standalone_key = updated_records
+        .iter()
+        .find(|record| record.api_key_id == "key-standalone-existing")
+        .expect("updated standalone key should exist");
+    assert!(standalone_key.is_active);
+    assert_eq!(standalone_key.total_requests, 444);
+    assert_eq!(standalone_key.total_tokens, 5555);
+    assert_eq!(standalone_key.total_cost_usd, 6.78);
+
+    let user_keys = state
+        .data_state_for_testkit()
+        .list_auth_api_key_export_records_by_user_ids(&["user-existing".to_string()])
+        .await
+        .expect("user key export records should load");
+    assert_eq!(user_keys.len(), 1);
+    assert_eq!(user_keys[0].api_key_id, "key-user-existing");
+    assert!(user_keys[0].is_active);
+    assert_eq!(user_keys[0].total_requests, 222);
+    assert_eq!(user_keys[0].total_tokens, 3333);
+    assert_eq!(user_keys[0].total_cost_usd, 4.56);
+
+    let standalone_keys = state
+        .data_state_for_testkit()
+        .list_auth_api_key_export_standalone_records()
+        .await
+        .expect("standalone key export records should load");
+    assert_eq!(standalone_keys.len(), 1);
+    assert_eq!(standalone_keys[0].api_key_id, "key-standalone-existing");
+    assert!(standalone_keys[0].is_active);
+    assert_eq!(standalone_keys[0].total_requests, 444);
+    assert_eq!(standalone_keys[0].total_tokens, 5555);
+    assert_eq!(standalone_keys[0].total_cost_usd, 6.78);
+
+    drop(gateway_handle);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gateway_imports_python_cli_alias_export_and_model_test_smoke() {
+    ensure_test_jwt_secret();
+    gateway_imports_python_cli_alias_export_and_model_test_smoke_impl().await
+}
+
+async fn gateway_imports_python_cli_alias_export_and_model_test_smoke_impl() {
+    let seen_plan = Arc::new(Mutex::new(None::<ExecutionPlan>));
+    let seen_plan_clone = Arc::clone(&seen_plan);
+    let scripted_sync_execution =
+        move |plan: &ExecutionPlan| -> Result<aether_contracts::ExecutionResult, String> {
+            assert_eq!(plan.provider_api_format, "claude:messages");
+            assert_eq!(plan.model_name.as_deref(), Some("claude-sonnet-python"));
+            assert_eq!(
+                plan.body
+                    .json_body
+                    .as_ref()
+                    .and_then(|body| body.get("model")),
+                Some(&json!("claude-sonnet-python"))
+            );
+            *seen_plan_clone.lock().expect("mutex should lock") = Some(plan.clone());
+            Ok(serde_json::from_value(json!({
+                "request_id": plan.request_id.clone(),
+                "candidate_id": plan.candidate_id.clone(),
+                "status_code": 200,
+                "headers": {
+                    "content-type": "application/json"
+                },
+                "body": {
+                    "json_body": {
+                        "id": "msg_python_alias_smoke",
+                        "type": "message",
+                        "model": "claude-sonnet-python",
+                        "content": [{
+                            "type": "text",
+                            "text": "ok"
+                        }]
+                    }
+                },
+                "telemetry": {
+                    "elapsed_ms": 17
+                }
+            }))
+            .expect("scripted execution result should deserialize"))
+        };
+
+    let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+    ));
+    let global_model_repository = Arc::new(InMemoryGlobalModelReadRepository::seed(Vec::<
+        StoredPublicGlobalModel,
+    >::new()));
+    let data_state = build_admin_system_data_state_with_repositories(
+        Arc::clone(&provider_catalog_repository),
+        Arc::clone(&global_model_repository),
+    );
+    let gateway = build_router_with_state(
+        admin_state()
+            .with_execution_runtime_sync_override_for_testkit(scripted_sync_execution)
+            .with_control_data_state(data_state),
+    );
+    let (gateway_url, gateway_handle) = start_server(gateway).await;
+
+    let mut import_payload = sample_system_import_payload();
+    import_payload["global_models"][0]["name"] = json!("claude-sonnet-python");
+    import_payload["global_models"][0]["display_name"] = json!("Claude Sonnet Python");
+    import_payload["providers"][0]["name"] = json!("python-export-claude");
+    import_payload["providers"][0]["provider_type"] = json!("custom");
+    import_payload["providers"][0]["endpoints"][0]["api_format"] = json!("claude:cli");
+    import_payload["providers"][0]["endpoints"][0]["base_url"] =
+        json!("https://python-export-claude.example.com");
+    import_payload["providers"][0]["api_keys"][0]["name"] = json!("python-alias-key");
+    import_payload["providers"][0]["api_keys"][0]["api_formats"] = json!(["claude:cli"]);
+    import_payload["providers"][0]["api_keys"][0]["api_key"] = json!("sk-python-alias");
+    import_payload["providers"][0]["models"][0]["global_model_name"] =
+        json!("claude-sonnet-python");
+    import_payload["providers"][0]["models"][0]["provider_model_name"] =
+        json!("claude-sonnet-python");
+
+    let client = reqwest::Client::new();
+    let response = client
+        .post(format!("{gateway_url}/api/admin/system/config/import"))
+        .bearer_auth(admin_access_token())
+        .header("x-client-device-id", TEST_ADMIN_DEVICE_ID)
+        .json(&import_payload)
+        .send()
+        .await
+        .expect("request should succeed");
+
+    let status = response.status();
+    let payload: Value = response.json().await.expect("json body should parse");
+    assert_eq!(status, StatusCode::OK, "payload={payload}");
+
+    let providers = provider_catalog_repository
+        .list_providers(false)
+        .await
+        .expect("providers should load");
+    assert_eq!(providers.len(), 1);
+    let provider_id = providers[0].id.clone();
+    let endpoints = provider_catalog_repository
+        .list_endpoints_by_provider_ids(std::slice::from_ref(&provider_id))
+        .await
+        .expect("endpoints should load");
+    assert_eq!(endpoints.len(), 1);
+    assert_eq!(endpoints[0].api_format, "claude:messages");
+    let keys = provider_catalog_repository
+        .list_keys_by_provider_ids(std::slice::from_ref(&provider_id))
+        .await
+        .expect("keys should load");
+    assert_eq!(keys.len(), 1);
+    assert_eq!(keys[0].api_formats, Some(json!(["claude:messages"])));
+
+    let response = client
+        .post(format!("{gateway_url}/api/admin/provider-query/test-model"))
+        .bearer_auth(admin_access_token())
+        .header("x-client-device-id", TEST_ADMIN_DEVICE_ID)
+        .json(&json!({
+            "provider_id": provider_id,
+            "model": "claude-sonnet-python",
+            "endpoint_id": endpoints[0].id,
+            "api_format": "claude:messages"
+        }))
+        .send()
+        .await
+        .expect("model test request should succeed");
+
+    let status = response.status();
+    let payload: Value = response.json().await.expect("json body should parse");
+    assert_eq!(status, StatusCode::OK, "payload={payload}");
+    assert_eq!(payload["success"], json!(true));
+    assert_eq!(
+        payload["attempts"][0]["endpoint_api_format"],
+        json!("claude:messages")
+    );
+    assert_eq!(
+        payload["attempts"][0]["request_body"]["model"],
+        json!("claude-sonnet-python")
+    );
+    assert!(
+        seen_plan.lock().expect("mutex should lock").is_some(),
+        "post-import model test should execute through runtime"
+    );
+
+    drop(gateway_handle);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gateway_rejects_legacy_user_import_string_bool_field() {
+    ensure_test_jwt_secret();
+    gateway_rejects_legacy_user_import_string_bool_field_impl().await
+}
+
+async fn gateway_rejects_legacy_user_import_string_bool_field_impl() {
+    let auth_repository = Arc::new(InMemoryAuthApiKeySnapshotRepository::default());
+    let user_repository = control_user_repository([sample_import_admin_user("admin-user-123")]);
+    let state = admin_state().with_data_state_for_testkit(
+        GatewayDataState::with_user_and_wallet_for_tests(
+            user_repository,
+            empty_wallet_repository(),
+        )
+        .attach_auth_api_key_repository_for_tests(Arc::clone(&auth_repository))
+        .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
+    );
+    let gateway = build_router_with_state(state);
+    let (gateway_url, gateway_handle) = start_server(gateway).await;
+
+    let response = reqwest::Client::new()
+        .post(format!("{gateway_url}/api/admin/system/users/import"))
+        .bearer_auth(admin_access_token())
+        .header("x-client-device-id", TEST_ADMIN_DEVICE_ID)
+        .json(&json!({
+            "version": "1.7",
+            "merge_mode": "overwrite",
+            "users": [{
+                "email": "legacy@example.com",
+                "email_verified": "true"
+            }]
+        }))
+        .send()
+        .await
+        .expect("request should succeed");
+
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    let payload: Value = response.json().await.expect("json body should parse");
+    assert_eq!(payload["detail"], "字段必须是布尔值");
+
+    drop(gateway_handle);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gateway_reports_field_path_for_invalid_admin_system_config_import_shape() {
+    ensure_test_jwt_secret();
+    gateway_reports_field_path_for_invalid_admin_system_config_import_shape_impl().await
+}
+
+async fn gateway_reports_field_path_for_invalid_admin_system_config_import_shape_impl() {
+    let gateway = build_router_with_state(
+        admin_state().with_control_data_state(build_empty_admin_system_data_state()),
+    );
+    let (gateway_url, gateway_handle) = start_server(gateway).await;
+
+    let response = reqwest::Client::new()
+        .post(format!("{gateway_url}/api/admin/system/config/import"))
+        .bearer_auth(admin_access_token())
+        .header("x-client-device-id", TEST_ADMIN_DEVICE_ID)
+        .json(&json!({
+            "version": "2.3",
+            "providers": [{
+                "name": "import-openai",
+                "endpoints": [{
+                    "api_format": "openai:chat",
+                    "base_url": "https://api.example.com",
+                    "is_active": "yes"
+                }]
+            }]
+        }))
+        .send()
+        .await
+        .expect("request should succeed");
+
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    let payload: Value = response.json().await.expect("json body should parse");
+    let detail = payload["detail"]
+        .as_str()
+        .expect("detail should be a string");
+    assert!(detail.contains("配置文件格式无效"));
+    assert!(detail.contains("providers[0].endpoints[0].is_active"));
+
+    drop(gateway_handle);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gateway_rejects_invalid_anthropic_profiles_during_admin_system_config_import() {
+    ensure_test_jwt_secret();
+    gateway_rejects_invalid_anthropic_profiles_during_admin_system_config_import_impl().await
+}
+
+async fn gateway_rejects_invalid_anthropic_profiles_during_admin_system_config_import_impl() {
+    let gateway = build_router_with_state(
+        admin_state().with_control_data_state(build_empty_admin_system_data_state()),
+    );
+    let (gateway_url, gateway_handle) = start_server(gateway).await;
+    let client = reqwest::Client::new();
+
+    for config_scope in ["provider", "endpoint"] {
+        let mut payload = sample_system_import_payload();
+        let invalid_config = json!({
+            "anthropic": {"compatibility_profile": "claude_cod_typo"}
+        });
+        if config_scope == "provider" {
+            payload["providers"][0]["config"] = invalid_config;
+        } else {
+            payload["providers"][0]["endpoints"][0]["config"] = invalid_config;
+        }
+
+        let response = client
+            .post(format!("{gateway_url}/api/admin/system/config/import"))
+            .bearer_auth(admin_access_token())
+            .header("x-client-device-id", TEST_ADMIN_DEVICE_ID)
+            .json(&payload)
+            .send()
+            .await
+            .expect("invalid Anthropic profile import should complete locally");
+
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        let body: Value = response.json().await.expect("json body should parse");
+        assert_eq!(
+            body["detail"], "无效的 Anthropic compatibility profile",
+            "unexpected {config_scope} validation response: {body}"
+        );
+    }
+
+    drop(gateway_handle);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gateway_does_not_restore_retired_vertex_claude_endpoint_from_system_import() {
+    ensure_test_jwt_secret();
+    gateway_does_not_restore_retired_vertex_claude_endpoint_from_system_import_impl().await
+}
+
+async fn gateway_does_not_restore_retired_vertex_claude_endpoint_from_system_import_impl() {
+    let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+    ));
+    let global_model_repository = Arc::new(InMemoryGlobalModelReadRepository::seed(Vec::<
+        StoredPublicGlobalModel,
+    >::new()));
+    let data_state = build_admin_system_data_state_with_repositories(
+        Arc::clone(&provider_catalog_repository),
+        Arc::clone(&global_model_repository),
+    );
+    let gateway = build_router_with_state(admin_state().with_control_data_state(data_state));
+    let (gateway_url, gateway_handle) = start_server(gateway).await;
+
+    let mut payload = sample_system_import_payload();
+    payload["providers"][0]["name"] = json!("legacy-vertex-backup");
+    payload["providers"][0]["provider_type"] = json!("vertex_ai");
+    payload["providers"][0]["endpoints"] = json!([
+        {
+            "api_format": "gemini:generate_content",
+            "base_url": "https://aiplatform.googleapis.com",
+            "max_retries": 2,
+            "is_active": true
+        },
+        {
+            "api_format": "claude:messages",
+            "base_url": "https://aiplatform.googleapis.com",
+            "max_retries": 2,
+            "is_active": true
+        }
+    ]);
+    payload["providers"][0]["api_keys"] = json!([]);
+    payload["providers"][0]["models"] = json!([]);
+
+    let response = reqwest::Client::new()
+        .post(format!("{gateway_url}/api/admin/system/config/import"))
+        .bearer_auth(admin_access_token())
+        .header("x-client-device-id", TEST_ADMIN_DEVICE_ID)
+        .json(&payload)
+        .send()
+        .await
+        .expect("legacy Vertex import should complete");
+
+    let status = response.status();
+    let response_body: Value = response.json().await.expect("json body should parse");
+    assert_eq!(status, StatusCode::OK, "payload={response_body}");
+    assert_eq!(response_body["stats"]["endpoints"]["created"], json!(1));
+    assert_eq!(response_body["stats"]["endpoints"]["skipped"], json!(1));
+    assert!(response_body["stats"]["errors"]
+        .as_array()
+        .is_some_and(|errors| errors.iter().any(|error| {
+            error
+                .as_str()
+                .is_some_and(|error| error.contains("claude:messages"))
+        })));
+
+    let providers = provider_catalog_repository
+        .list_providers(false)
+        .await
+        .expect("providers should load");
+    assert_eq!(providers.len(), 1);
+    let endpoints = provider_catalog_repository
+        .list_endpoints_by_provider_ids(std::slice::from_ref(&providers[0].id))
+        .await
+        .expect("endpoints should load");
+    assert_eq!(endpoints.len(), 1, "unexpected endpoints: {endpoints:?}");
+    assert_eq!(endpoints[0].api_format, "gemini:generate_content");
+    assert!(endpoints[0].is_active);
+
+    drop(gateway_handle);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gateway_imports_admin_system_config_with_numeric_string_prices() {
+    ensure_test_jwt_secret();
+    gateway_imports_admin_system_config_with_numeric_string_prices_impl().await
+}
+
+async fn gateway_imports_admin_system_config_with_numeric_string_prices_impl() {
+    let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+    ));
+    let global_model_repository = Arc::new(InMemoryGlobalModelReadRepository::seed(Vec::<
+        StoredPublicGlobalModel,
+    >::new()));
+    let data_state = build_admin_system_data_state_with_repositories(
+        Arc::clone(&provider_catalog_repository),
+        Arc::clone(&global_model_repository),
+    );
+    let gateway = build_router_with_state(admin_state().with_control_data_state(data_state));
+    let (gateway_url, gateway_handle) = start_server(gateway).await;
+
+    let mut payload = sample_system_import_payload();
+    payload["global_models"][0]["default_price_per_request"] = json!("1.80000000");
+    payload["providers"][0]["request_timeout"] = json!("30");
+    payload["providers"][0]["stream_first_byte_timeout"] = json!("15");
+    payload["providers"][0]["models"][0]["price_per_request"] = json!("0.70000000");
+
+    let response = reqwest::Client::new()
+        .post(format!("{gateway_url}/api/admin/system/config/import"))
+        .bearer_auth(admin_access_token())
+        .header("x-client-device-id", TEST_ADMIN_DEVICE_ID)
+        .json(&payload)
+        .send()
+        .await
+        .expect("request should succeed");
+
+    let status = response.status();
+    let body: Value = response.json().await.expect("json body should parse");
+    assert_eq!(status, StatusCode::OK, "payload={body}");
+
+    let global_models = global_model_repository
+        .list_admin_global_models(&AdminGlobalModelListQuery {
+            offset: 0,
+            limit: 10_000,
+            is_active: None,
+            search: None,
+        })
+        .await
+        .expect("global models should load");
+    assert_eq!(global_models.items[0].default_price_per_request, Some(1.8));
+
+    let providers = provider_catalog_repository
+        .list_providers(false)
+        .await
+        .expect("providers should load");
+    let provider_models = global_model_repository
+        .list_admin_provider_models(&AdminProviderModelListQuery {
+            provider_id: providers[0].id.clone(),
+            is_active: None,
+            offset: 0,
+            limit: 10_000,
+        })
+        .await
+        .expect("provider models should load");
+    assert_eq!(provider_models[0].price_per_request, Some(0.7));
+    assert_eq!(providers[0].request_timeout_secs, Some(30.0));
+    assert_eq!(providers[0].stream_first_byte_timeout_secs, Some(15.0));
+
+    drop(gateway_handle);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gateway_imports_oauth_provider_key_credentials_from_admin_system_config() {
+    ensure_test_jwt_secret();
+    gateway_imports_oauth_provider_key_credentials_from_admin_system_config_impl().await
+}
+
+async fn gateway_imports_oauth_provider_key_credentials_from_admin_system_config_impl() {
+    let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+    ));
+    let global_model_repository = Arc::new(InMemoryGlobalModelReadRepository::seed(Vec::<
+        StoredPublicGlobalModel,
+    >::new()));
+    let auth_module_repository = Arc::new(InMemoryAuthModuleReadRepository::seed(
+        Vec::<StoredOAuthProviderModuleConfig>::new(),
+        None,
+    ));
+    let oauth_provider_repository = Arc::new(InMemoryOAuthProviderRepository::seed(Vec::<
+        StoredOAuthProviderConfig,
+    >::new()));
+
+    let data_state = GatewayDataState::with_provider_catalog_repository_for_tests(Arc::clone(
+        &provider_catalog_repository,
+    ))
+    .with_global_model_repository_for_tests(Arc::clone(&global_model_repository))
+    .attach_auth_module_repository_for_tests(Arc::clone(&auth_module_repository))
+    .attach_oauth_provider_repository_for_tests(Arc::clone(&oauth_provider_repository))
+    .with_system_config_values_for_tests(Vec::<(String, Value)>::new())
+    .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY);
+
+    let gateway = build_router_with_state(admin_state().with_control_data_state(data_state));
+    let (gateway_url, gateway_handle) = start_server(gateway).await;
+
+    let response = reqwest::Client::new()
+        .post(format!("{gateway_url}/api/admin/system/config/import"))
+        .bearer_auth(admin_access_token())
+        .header("x-client-device-id", TEST_ADMIN_DEVICE_ID)
+        .json(&sample_oauth_system_import_payload(
+            "oauth-access-token-1",
+            "oauth-refresh-token-1",
+        ))
+        .send()
+        .await
+        .expect("request should succeed");
+
+    assert_eq!(response.status(), StatusCode::OK);
+
+    let providers = provider_catalog_repository
+        .list_providers(false)
+        .await
+        .expect("providers should load");
+    assert_eq!(providers.len(), 1);
+
+    let keys = provider_catalog_repository
+        .list_keys_by_provider_ids(std::slice::from_ref(&providers[0].id))
+        .await
+        .expect("keys should load");
+    assert_eq!(keys.len(), 1);
+    assert_eq!(keys[0].auth_type, "oauth");
+    assert_eq!(
+        decrypt_test_provider_catalog_credential(&keys[0], ProviderCatalogCredentialField::ApiKey,),
+        "oauth-access-token-1"
+    );
+    let auth_config = decrypt_test_provider_catalog_credential(
+        &keys[0],
+        ProviderCatalogCredentialField::AuthConfig,
+    );
+    let auth_config: Value =
+        serde_json::from_str(&auth_config).expect("oauth auth config json should parse");
+    assert_eq!(auth_config["provider_type"], "codex");
+    assert_eq!(auth_config["refresh_token"], "oauth-refresh-token-1");
+    assert_eq!(auth_config["email"], "alice@example.com");
+
+    drop(gateway_handle);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gateway_overwrites_oauth_provider_key_credentials_from_admin_system_import() {
+    ensure_test_jwt_secret();
+    gateway_overwrites_oauth_provider_key_credentials_from_admin_system_import_impl().await
+}
+
+async fn gateway_overwrites_oauth_provider_key_credentials_from_admin_system_import_impl() {
+    let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+    ));
+    let global_model_repository = Arc::new(InMemoryGlobalModelReadRepository::seed(Vec::<
+        StoredPublicGlobalModel,
+    >::new()));
+    let auth_module_repository = Arc::new(InMemoryAuthModuleReadRepository::seed(
+        Vec::<StoredOAuthProviderModuleConfig>::new(),
+        None,
+    ));
+    let oauth_provider_repository = Arc::new(InMemoryOAuthProviderRepository::seed(Vec::<
+        StoredOAuthProviderConfig,
+    >::new()));
+
+    let data_state = GatewayDataState::with_provider_catalog_repository_for_tests(Arc::clone(
+        &provider_catalog_repository,
+    ))
+    .with_global_model_repository_for_tests(Arc::clone(&global_model_repository))
+    .attach_auth_module_repository_for_tests(Arc::clone(&auth_module_repository))
+    .attach_oauth_provider_repository_for_tests(Arc::clone(&oauth_provider_repository))
+    .with_system_config_values_for_tests(Vec::<(String, Value)>::new())
+    .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY);
+
+    let state = admin_state().with_control_data_state(data_state);
+    let gateway = build_router_with_state(state.clone());
+    let (gateway_url, gateway_handle) = start_server(gateway).await;
+    let client = reqwest::Client::new();
+
+    for (access_token, refresh_token) in [
+        ("oauth-access-token-old", "oauth-refresh-token-old"),
+        ("oauth-access-token-new", "oauth-refresh-token-new"),
+    ] {
+        let response = client
+            .post(format!("{gateway_url}/api/admin/system/config/import"))
+            .bearer_auth(admin_access_token())
+            .header("x-client-device-id", TEST_ADMIN_DEVICE_ID)
+            .json(&sample_oauth_system_import_payload(
+                access_token,
+                refresh_token,
+            ))
+            .send()
+            .await
+            .expect("request should succeed");
+
+        assert_eq!(response.status(), StatusCode::OK);
+    }
+
+    let providers = provider_catalog_repository
+        .list_providers(false)
+        .await
+        .expect("providers should load");
+    assert_eq!(providers.len(), 1);
+
+    let keys = provider_catalog_repository
+        .list_keys_by_provider_ids(std::slice::from_ref(&providers[0].id))
+        .await
+        .expect("keys should load");
+    assert_eq!(keys.len(), 1);
+    assert_eq!(keys[0].name, "oauth-primary");
+    assert_eq!(
+        decrypt_test_provider_catalog_credential(&keys[0], ProviderCatalogCredentialField::ApiKey,),
+        "oauth-access-token-new"
+    );
+    let auth_config = decrypt_test_provider_catalog_credential(
+        &keys[0],
+        ProviderCatalogCredentialField::AuthConfig,
+    );
+    let auth_config: Value =
+        serde_json::from_str(&auth_config).expect("oauth auth config json should parse");
+    assert_eq!(auth_config["refresh_token"], "oauth-refresh-token-new");
+
+    assert!(state
+        .data_state_for_testkit()
+        .update_provider_catalog_key_oauth_runtime_state(
+            &keys[0].id,
+            Some(1_700_000_001_u64),
+            Some("[REFRESH_FAILED] imported token remains invalid"),
+            Some(1_700_000_001_u64),
+        )
+        .await
+        .expect("invalid marker should be seeded"));
+    let mut metadata_only_payload = sample_oauth_system_import_payload("unused", "unused");
+    let key_payload = metadata_only_payload["providers"][0]["api_keys"][0]
+        .as_object_mut()
+        .expect("OAuth key payload should be an object");
+    key_payload.remove("api_key");
+    key_payload.remove("auth_config");
+    key_payload.insert("internal_priority".to_string(), json!(71));
+
+    let response = client
+        .post(format!("{gateway_url}/api/admin/system/config/import"))
+        .bearer_auth(admin_access_token())
+        .header("x-client-device-id", TEST_ADMIN_DEVICE_ID)
+        .json(&metadata_only_payload)
+        .send()
+        .await
+        .expect("metadata-only import should succeed");
+    assert_eq!(response.status(), StatusCode::OK);
+
+    let keys = provider_catalog_repository
+        .list_keys_by_provider_ids(std::slice::from_ref(&providers[0].id))
+        .await
+        .expect("keys should reload");
+    assert_eq!(keys[0].internal_priority, 71);
+    assert_eq!(keys[0].oauth_invalid_at, Some(ts(1_700_000_001)));
+    assert_eq!(
+        keys[0].oauth_invalid_reason.as_deref(),
+        Some("[REFRESH_FAILED] imported token remains invalid")
+    );
+
+    let response = client
+        .post(format!("{gateway_url}/api/admin/system/config/import"))
+        .bearer_auth(admin_access_token())
+        .header("x-client-device-id", TEST_ADMIN_DEVICE_ID)
+        .json(&sample_oauth_system_import_payload(
+            "oauth-access-token-new",
+            "oauth-refresh-token-new",
+        ))
+        .send()
+        .await
+        .expect("same valid credentials should be accepted as recovery input");
+    assert_eq!(response.status(), StatusCode::OK);
+    let keys = provider_catalog_repository
+        .list_keys_by_provider_ids(std::slice::from_ref(&providers[0].id))
+        .await
+        .expect("keys should reload after credential recovery");
+    assert_eq!(keys[0].oauth_invalid_at, None);
+    assert_eq!(keys[0].oauth_invalid_reason, None);
+
+    drop(gateway_handle);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gateway_overwrites_oauth_provider_key_credentials_from_admin_system_import_without_refresh(
+) {
+    ensure_test_jwt_secret();
+    gateway_overwrites_oauth_provider_key_credentials_from_admin_system_import_without_refresh_impl(
+    )
+    .await
+}
+
+async fn gateway_overwrites_oauth_provider_key_credentials_from_admin_system_import_without_refresh_impl(
+) {
+    let seen_refresh = Arc::new(Mutex::new(false));
+    let seen_refresh_clone = Arc::clone(&seen_refresh);
+    let refresh_hits = Arc::new(Mutex::new(0usize));
+    let refresh_hits_clone = Arc::clone(&refresh_hits);
+    let refresh_server = Router::new().route(
+        "/oauth/token",
+        post(move |_headers: HeaderMap, _body: Bytes| {
+            let seen_refresh_inner = Arc::clone(&seen_refresh_clone);
+            let refresh_hits_inner = Arc::clone(&refresh_hits_clone);
+            async move {
+                *refresh_hits_inner.lock().expect("mutex should lock") += 1;
+                *seen_refresh_inner.lock().expect("mutex should lock") = true;
+                axum::Json(json!({
+                    "access_token": "oauth-access-token-refreshed",
+                    "refresh_token": "oauth-refresh-token-refreshed",
+                    "token_type": "Bearer",
+                    "expires_in": 3600
+                }))
+            }
+        }),
+    );
+
+    let mut provider = sample_provider("provider-codex-existing", "oauth-import-provider", 10);
+    provider.provider_type = "codex".to_string();
+    provider.config = Some(json!({"pool_advanced": {}}));
+    let endpoint = sample_endpoint(
+        "endpoint-codex-existing",
+        "provider-codex-existing",
+        "openai:responses",
+        "https://chatgpt.com/backend-api/codex",
+    );
+    let mut existing_key = sample_key(
+        "key-codex-existing",
+        "provider-codex-existing",
+        "openai:responses",
+        "oauth-access-token-old",
+    );
+    existing_key.name = "oauth-primary".to_string();
+    existing_key.auth_type = "oauth".to_string();
+    existing_key.expires_at = Some(ts(1));
+    existing_key.learned_rpm_limit = Some(31);
+    existing_key.oauth_invalid_at = Some(ts(1_700_000_000));
+    existing_key.oauth_invalid_reason =
+        Some("[REFRESH_FAILED] refresh_token 无效、已过期或已撤销，请重新登录授权".to_string());
+    existing_key.error_count = Some(7);
+    existing_key.health_by_format = Some(json!({
+        "openai:responses": {"consecutive_failures": 3}
+    }));
+    existing_key.circuit_breaker_by_format = Some(json!({
+        "openai:responses": {"state": "open"}
+    }));
+    existing_key.encrypted_auth_config = Some(seal_catalog_auth_config(
+        "provider-codex-existing",
+        "key-codex-existing",
+        r#"{"provider_type":"codex","refresh_token":"oauth-refresh-token-old","email":"alice@example.com","account_id":"acct-codex-123","plan_type":"plus","expires_at":1}"#,
+    ));
+    existing_key.upstream_metadata = Some(json!({
+        "codex": {
+            "credential_generation": "generation-before-import",
+            "primary_used_percent": 90.0,
+        },
+        "unrelated": {"preserved": true},
+    }));
+    existing_key.status_snapshot = Some(json!({
+        "oauth": {"status": "invalid"},
+        "quota": {"used_ratio": 0.9},
+    }));
+
+    let score_identity =
+        PoolMemberIdentity::provider_api_key("provider-codex-existing", "key-codex-existing");
+    let score_scope = provider_key_pool_score_scope();
+    let mut invalid_score = build_provider_key_pool_score_upsert(
+        &existing_key,
+        "codex",
+        None,
+        1_700_000_000,
+        aether_pool_core::PoolMemberScoreRules::default(),
+    )
+    .into_stored();
+    invalid_score.last_failure_at = Some(ts(1_700_000_000));
+    invalid_score.failure_count = 9;
+    invalid_score.last_probe_failure_at = Some(ts(1_700_000_000));
+    invalid_score.probe_failure_count = 4;
+    invalid_score.probe_status = PoolMemberProbeStatus::Failed;
+    assert_eq!(invalid_score.hard_state, PoolMemberHardState::AuthInvalid);
+    let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
+        vec![provider],
+        vec![endpoint],
+        vec![existing_key],
+    ));
+    let pool_score_repository =
+        Arc::new(InMemoryPoolMemberScoreRepository::seed(vec![invalid_score]));
+    let global_model_repository = Arc::new(InMemoryGlobalModelReadRepository::seed(Vec::<
+        StoredPublicGlobalModel,
+    >::new()));
+    let auth_module_repository = Arc::new(InMemoryAuthModuleReadRepository::seed(
+        Vec::<StoredOAuthProviderModuleConfig>::new(),
+        None,
+    ));
+    let oauth_provider_repository = Arc::new(InMemoryOAuthProviderRepository::seed(Vec::<
+        StoredOAuthProviderConfig,
+    >::new()));
+
+    let (refresh_url, refresh_handle) = start_server(refresh_server).await;
+    let oauth_refresh =
+        aether_provider_transport::LocalOAuthRefreshCoordinator::with_adapters_for_tests(vec![
+            Arc::new(
+                aether_provider_transport::oauth_refresh::GenericOAuthRefreshAdapter::default()
+                    .with_token_url_for_tests("codex", format!("{refresh_url}/oauth/token")),
+            ),
+        ]);
+    let data_state = GatewayDataState::with_provider_catalog_repository_for_tests(Arc::clone(
+        &provider_catalog_repository,
+    ))
+    .with_global_model_repository_for_tests(Arc::clone(&global_model_repository))
+    .attach_auth_module_repository_for_tests(Arc::clone(&auth_module_repository))
+    .attach_oauth_provider_repository_for_tests(Arc::clone(&oauth_provider_repository))
+    .with_pool_score_repository_for_tests(Arc::clone(&pool_score_repository))
+    .with_system_config_values_for_tests(Vec::<(String, Value)>::new())
+    .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY);
+
+    let gateway = build_router_with_state(
+        admin_state()
+            .with_control_data_state(data_state)
+            .with_oauth_refresh_coordinator_for_testkit(oauth_refresh),
+    );
+    let (gateway_url, gateway_handle) = start_server(gateway).await;
+
+    let mut import_payload =
+        sample_oauth_system_import_payload("oauth-access-token-new", "oauth-refresh-token-new");
+    import_payload["providers"][0]["config"] = json!({"pool_advanced": {}});
+    let response = reqwest::Client::new()
+        .post(format!("{gateway_url}/api/admin/system/config/import"))
+        .bearer_auth(admin_access_token())
+        .header("x-client-device-id", TEST_ADMIN_DEVICE_ID)
+        .json(&import_payload)
+        .send()
+        .await
+        .expect("request should succeed");
+
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(*refresh_hits.lock().expect("mutex should lock"), 0);
+    assert!(!*seen_refresh.lock().expect("mutex should lock"));
+
+    let providers = provider_catalog_repository
+        .list_providers(false)
+        .await
+        .expect("providers should load");
+    assert_eq!(providers.len(), 1);
+
+    let keys = provider_catalog_repository
+        .list_keys_by_provider_ids(std::slice::from_ref(&providers[0].id))
+        .await
+        .expect("keys should load");
+    assert_eq!(keys.len(), 1);
+    let key = &keys[0];
+    assert_eq!(key.name, "oauth-primary");
+    assert_eq!(key.oauth_invalid_at, None);
+    assert_eq!(key.oauth_invalid_reason, None);
+    assert_eq!(key.expires_at, None);
+    assert_eq!(key.learned_rpm_limit, None);
+    assert_eq!(key.error_count, Some(0));
+    assert_eq!(key.health_by_format, Some(json!({})));
+    assert_eq!(key.circuit_breaker_by_format, Some(json!({})));
+    let codex = key
+        .upstream_metadata
+        .as_ref()
+        .and_then(|metadata| metadata.get("codex"))
+        .and_then(Value::as_object)
+        .expect("Codex metadata should exist");
+    assert_eq!(codex.len(), 1);
+    assert_ne!(
+        codex
+            .get(aether_domain_values::provider::quota::CODEX_CREDENTIAL_GENERATION_KEY)
+            .and_then(Value::as_str),
+        Some("generation-before-import")
+    );
+    assert_eq!(
+        key.upstream_metadata
+            .as_ref()
+            .and_then(|metadata| metadata.pointer("/unrelated/preserved")),
+        Some(&json!(true))
+    );
+    assert_eq!(
+        key.status_snapshot
+            .as_ref()
+            .and_then(|snapshot| snapshot.get("quota")),
+        Some(&Value::Null)
+    );
+    assert_eq!(
+        decrypt_test_provider_catalog_credential(key, ProviderCatalogCredentialField::ApiKey,),
+        "oauth-access-token-new"
+    );
+
+    let auth_config =
+        decrypt_test_provider_catalog_credential(key, ProviderCatalogCredentialField::AuthConfig);
+    let auth_config: Value =
+        serde_json::from_str(&auth_config).expect("oauth auth config json should parse");
+    assert_eq!(auth_config["provider_type"], "codex");
+    assert_eq!(auth_config["refresh_token"], "oauth-refresh-token-new");
+    assert_eq!(auth_config["email"], "alice@example.com");
+    assert_eq!(auth_config["account_id"], "acct-codex-123");
+    assert_eq!(auth_config["plan_type"], "plus");
+    assert!(auth_config.get("token_type").is_none());
+    assert!(auth_config.get("expires_at").is_none());
+
+    let scores = pool_score_repository
+        .get_pool_member_scores_by_ids(&GetPoolMemberScoresByIdsQuery {
+            ids: vec![provider_key_pool_score_id(&score_identity, &score_scope)],
+        })
+        .await
+        .expect("pool score should load");
+    assert_eq!(scores.len(), 1);
+    assert!(
+        scores[0].hard_state.schedulable(),
+        "OAuth credential import should reset the pool score: {:?}",
+        scores[0]
+    );
+    assert_eq!(scores[0].last_failure_at, None);
+    assert_eq!(scores[0].failure_count, 0);
+    assert_eq!(scores[0].last_probe_failure_at, None);
+    assert_eq!(scores[0].probe_failure_count, 0);
+    assert_eq!(scores[0].probe_status, PoolMemberProbeStatus::Never);
+
+    drop(gateway_handle);
+    drop(refresh_handle);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gateway_skips_proxy_nodes_during_admin_system_config_import() {
+    ensure_test_jwt_secret();
+    gateway_skips_proxy_nodes_during_admin_system_config_import_impl().await
+}
+
+async fn gateway_skips_proxy_nodes_during_admin_system_config_import_impl() {
+    let data_state = build_empty_admin_system_data_state();
+    let gateway =
+        build_router_with_state(admin_state().with_control_data_state(data_state.clone()));
+    let (gateway_url, gateway_handle) = start_server(gateway).await;
+
+    let response = reqwest::Client::new()
+        .post(format!("{gateway_url}/api/admin/system/config/import"))
+        .bearer_auth(admin_access_token())
+        .header("x-client-device-id", TEST_ADMIN_DEVICE_ID)
+        .json(&json!({
+            "version": "2.3",
+            "merge_mode": "overwrite",
+            "global_models": [],
+            "providers": [],
+            "proxy_nodes": [{
+                "id": "legacy-node-1",
+                "name": "Legacy Node",
+                "ip": "127.0.0.1",
+                "port": 8080
+            }],
+            "system_configs": [{
+                "key": "external_models_proxy_node_id",
+                "value": "legacy-node-1",
+                "description": "External models proxy"
+            }]
+        }))
+        .send()
+        .await
+        .expect("request should succeed");
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let payload: Value = response.json().await.expect("json body should parse");
+    assert_eq!(payload["stats"]["proxy_nodes"]["skipped"], json!(1));
+    assert_eq!(payload["stats"]["system_configs"]["created"], json!(1));
+    assert!(payload["stats"]["errors"]
+        .as_array()
+        .expect("errors should be an array")
+        .iter()
+        .any(|item| item
+            .as_str()
+            .is_some_and(|value| value.contains("暂不支持导入代理节点"))));
+    assert!(payload["stats"]["errors"]
+        .as_array()
+        .expect("errors should be an array")
+        .iter()
+        .any(|item| item
+            .as_str()
+            .is_some_and(|value| value.contains("已切换为直连"))));
+    assert_eq!(
+        data_state
+            .find_system_config_value("external_models_proxy_node_id")
+            .await
+            .expect("external models proxy config lookup should succeed"),
+        Some(Value::Null)
+    );
+
+    drop(gateway_handle);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gateway_preserves_manual_proxy_configs_while_skipping_proxy_nodes_during_import() {
+    ensure_test_jwt_secret();
+    gateway_preserves_manual_proxy_configs_while_skipping_proxy_nodes_during_import_impl().await
+}
+
+async fn gateway_preserves_manual_proxy_configs_while_skipping_proxy_nodes_during_import_impl() {
+    let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+    ));
+    let global_model_repository = Arc::new(InMemoryGlobalModelReadRepository::seed(Vec::<
+        StoredPublicGlobalModel,
+    >::new()));
+    let auth_module_repository = Arc::new(InMemoryAuthModuleReadRepository::seed(
+        Vec::<StoredOAuthProviderModuleConfig>::new(),
+        None,
+    ));
+    let oauth_provider_repository = Arc::new(InMemoryOAuthProviderRepository::seed(Vec::<
+        StoredOAuthProviderConfig,
+    >::new()));
+
+    let data_state = GatewayDataState::with_provider_catalog_repository_for_tests(Arc::clone(
+        &provider_catalog_repository,
+    ))
+    .with_global_model_repository_for_tests(Arc::clone(&global_model_repository))
+    .attach_auth_module_repository_for_tests(Arc::clone(&auth_module_repository))
+    .attach_oauth_provider_repository_for_tests(Arc::clone(&oauth_provider_repository))
+    .with_system_config_values_for_tests(Vec::<(String, Value)>::new())
+    .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY);
+
+    let gateway = build_router_with_state(admin_state().with_control_data_state(data_state));
+    let (gateway_url, gateway_handle) = start_server(gateway).await;
+
+    let response = reqwest::Client::new()
+        .post(format!("{gateway_url}/api/admin/system/config/import"))
+        .bearer_auth(admin_access_token())
+        .header("x-client-device-id", TEST_ADMIN_DEVICE_ID)
+        .json(&json!({
+            "version": "2.3",
+            "merge_mode": "overwrite",
+            "global_models": [],
+            "providers": [{
+                "name": "manual-proxy-provider",
+                "provider_type": "custom",
+                "is_active": true,
+                "proxy": {
+                    "enabled": true,
+                    "url": "https://proxy.example"
+                },
+                "endpoints": [{
+                    "api_format": "openai:chat",
+                    "base_url": "https://api.example.com",
+                    "is_active": true
+                }],
+                "api_keys": [],
+                "models": []
+            }],
+            "proxy_nodes": [{
+                "id": "legacy-node-1",
+                "name": "Legacy Node",
+                "ip": "127.0.0.1",
+                "port": 8080
+            }]
+        }))
+        .send()
+        .await
+        .expect("request should succeed");
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let payload: Value = response.json().await.expect("json body should parse");
+    assert!(payload["stats"]["errors"]
+        .as_array()
+        .expect("errors should be an array")
+        .iter()
+        .any(|item| item
+            .as_str()
+            .is_some_and(|value| value.contains("手动 URL 代理配置会保留"))));
+
+    let providers = provider_catalog_repository
+        .list_providers(false)
+        .await
+        .expect("providers should load");
+    assert_eq!(providers.len(), 1);
+    assert_eq!(
+        providers[0].proxy,
+        Some(json!({
+            "enabled": true,
+            "url": "https://proxy.example/"
+        }))
+    );
+
+    drop(gateway_handle);
+}

@@ -17,6 +17,4 @@ pub(crate) use runtime::{
     start_manual_usage_cleanup_task, ManualUsageCleanupError, UsageCounterFlushRuntimeMetrics,
 };
 #[cfg(test)]
-pub(crate) use runtime::{
-    perform_provider_checkin_once, perform_provider_quota_alert_once, ProviderCheckinRunSummary,
-};
+pub(crate) use runtime::{perform_provider_checkin_once, ProviderCheckinRunSummary};

@@ -30,12 +30,6 @@ use crate::{AppState, GatewayError};
 // exports are internal.
 pub(crate) use aether_admin_observability::maybe_build_local_admin_observability_response;
 
-/// The usage route entry point, kept at its old path for the control tests.
-pub(crate) mod usage {
-    #[cfg(test)]
-    pub(crate) use aether_admin_observability::usage::maybe_build_local_admin_usage_response;
-}
-
 #[cfg(test)]
 mod tests;
 
@@ -339,29 +333,29 @@ impl aether_admin_observability::ObservabilityHost for AppState {
 
     // --- testkit seams ----------------------------------------------------
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testkit"))]
     fn list_admin_monitoring_cache_affinity_entries_for_tests(&self) -> Vec<(String, String)> {
         AppState::list_admin_monitoring_cache_affinity_entries_for_tests(self)
     }
 
-    #[cfg(not(test))]
+    #[cfg(not(any(test, feature = "testkit")))]
     fn list_admin_monitoring_cache_affinity_entries_for_tests(&self) -> Vec<(String, String)> {
         // The process keeps no such store outside test builds; nothing in the
         // family asks for it there either.
         Vec::new()
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testkit"))]
     fn list_admin_monitoring_redis_keys_for_tests(&self) -> Vec<String> {
         AppState::list_admin_monitoring_redis_keys_for_tests(self)
     }
 
-    #[cfg(not(test))]
+    #[cfg(not(any(test, feature = "testkit")))]
     fn list_admin_monitoring_redis_keys_for_tests(&self) -> Vec<String> {
         Vec::new()
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testkit"))]
     fn remove_admin_monitoring_cache_affinity_entries_for_tests(
         &self,
         raw_keys: &[String],
@@ -369,7 +363,7 @@ impl aether_admin_observability::ObservabilityHost for AppState {
         AppState::remove_admin_monitoring_cache_affinity_entries_for_tests(self, raw_keys)
     }
 
-    #[cfg(not(test))]
+    #[cfg(not(any(test, feature = "testkit")))]
     fn remove_admin_monitoring_cache_affinity_entries_for_tests(
         &self,
         _raw_keys: &[String],
@@ -377,12 +371,12 @@ impl aether_admin_observability::ObservabilityHost for AppState {
         0
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testkit"))]
     fn remove_admin_monitoring_redis_keys_for_tests(&self, raw_keys: &[String]) -> usize {
         AppState::remove_admin_monitoring_redis_keys_for_tests(self, raw_keys)
     }
 
-    #[cfg(not(test))]
+    #[cfg(not(any(test, feature = "testkit")))]
     fn remove_admin_monitoring_redis_keys_for_tests(&self, _raw_keys: &[String]) -> usize {
         0
     }

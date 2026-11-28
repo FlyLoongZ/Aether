@@ -13,9 +13,6 @@
 
 pub(super) use aether_admin_auth::maybe_build_local_admin_auth_response;
 pub(super) use aether_admin_auth::maybe_build_local_admin_oauth_response;
-#[cfg(test)]
-pub(crate) use aether_admin_auth::security;
-
 mod host;
 
 #[cfg(test)]

@@ -18,8 +18,4 @@ pub(super) use aether_admin_model::external_cache::{
     acquire_admin_external_models_config_mutation_lock,
     release_admin_external_models_config_mutation_lock,
 };
-#[cfg(test)]
-pub(crate) use aether_admin_model::external_cache::{
-    set_admin_external_models_source_url_for_tests, ADMIN_EXTERNAL_MODELS_CONFIG_MUTATION_LOCK_KEY,
-};
 pub(super) use aether_admin_model::routes::maybe_build_local_admin_model_response;
