@@ -26,6 +26,68 @@ fn hash_token(value: &str) -> String {
     hex::encode(hasher.finalize())
 }
 
+/// Issue a local admin access token for `client_device_id` plus the matching
+/// user and session records.
+///
+/// Moved here from the migrated control-test helpers (`control/helpers.rs`):
+/// the operational-auth scenarios and `start_authenticated_operational_server`
+/// are the remaining app-side users of this fixture.
+pub(crate) async fn issue_test_admin_access_token(
+    state: &AppState,
+    client_device_id: &str,
+) -> String {
+    let user = state
+        .create_local_auth_user_with_settings(
+            Some("admin@example.com".to_string()),
+            true,
+            "admin".to_string(),
+            "hash".to_string(),
+            "admin".to_string(),
+        )
+        .await
+        .expect("admin user should be created")
+        .expect("admin user should exist");
+    let now = chrono::Utc::now();
+    let session_id = "session-admin-token".to_string();
+    let refresh_token = "refresh-session-admin-token".to_string();
+    let session = aether_gateway_data::state::StoredUserSessionRecord::new(
+        session_id.clone(),
+        user.id.clone(),
+        client_device_id.to_string(),
+        None,
+        aether_gateway_data::state::StoredUserSessionRecord::hash_refresh_token(&refresh_token),
+        None,
+        None,
+        Some(now),
+        Some(now + chrono::Duration::days(7)),
+        None,
+        None,
+        Some("127.0.0.1".to_string()),
+        Some("admin-test".to_string()),
+        Some(now),
+        Some(now),
+    )
+    .expect("session should build");
+    state
+        .create_user_session(session)
+        .await
+        .expect("session should persist")
+        .expect("session should exist");
+    super::support::build_test_auth_token(
+        "access",
+        serde_json::Map::from_iter([
+            ("user_id".to_string(), serde_json::json!(user.id)),
+            ("role".to_string(), serde_json::json!("admin")),
+            (
+                "created_at".to_string(),
+                serde_json::json!(user.created_at.map(|value| value.to_rfc3339())),
+            ),
+            ("session_id".to_string(), serde_json::json!(session_id)),
+        ]),
+        now + chrono::Duration::hours(12),
+    )
+}
+
 pub(crate) async fn issue_operational_session_access_token(
     state: &AppState,
     client_device_id: &str,
@@ -191,8 +253,7 @@ async fn state_with_management_tokens_for_role(
 async fn operational_session_requires_matching_device_id() {
     let state = AppState::new().expect("gateway state should build");
     let access_token =
-        super::control::issue_shared_test_admin_access_token(&state, OPERATIONAL_ADMIN_DEVICE_ID)
-            .await;
+        issue_test_admin_access_token(&state, OPERATIONAL_ADMIN_DEVICE_ID).await;
     let gateway = build_router_with_state(state);
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 

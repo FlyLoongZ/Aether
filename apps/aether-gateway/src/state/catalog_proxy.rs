@@ -30,7 +30,7 @@ use serde_json::{Map, Value};
 /// the two purpose strings the helper reads.
 #[cfg(test)]
 use aether_catalog_proxy::catalog_proxy::{
-    catalog_proxy_bound_purpose, ENDPOINT_PROXY_PASSWORD_PURPOSE, PROVIDER_PROXY_PASSWORD_PURPOSE,
+    ENDPOINT_PROXY_PASSWORD_PURPOSE, PROVIDER_PROXY_PASSWORD_PURPOSE,
 };
 
 use super::AppState;
@@ -572,24 +572,6 @@ impl AppState {
             migration_required: false,
         }))
     }
-}
-
-/// Seals an endpoint proxy password the way the gateway stores it.
-///
-/// Fixtures used to seed the password in clear text and rely on the reader's
-/// plaintext fallback, which is gone: a stored value that is not recognised
-/// ciphertext is now rejected instead of being used as the password.
-#[cfg(test)]
-pub(crate) fn seal_endpoint_proxy_password_for_tests(
-    record_id: &str,
-    plaintext: &str,
-) -> Option<String> {
-    let purpose = catalog_proxy_bound_purpose(CatalogProxyScope::Endpoint, record_id, "password");
-    aether_system_config::seal_runtime_secret_payload_with_encryption_key(
-        Some(crate::tests::DEV_ENCRYPTION_KEY),
-        &purpose,
-        plaintext,
-    )
 }
 
 #[cfg(test)]

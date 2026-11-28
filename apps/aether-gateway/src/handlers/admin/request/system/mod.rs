@@ -226,31 +226,6 @@ impl SystemTransferHost for AppState {
     }
 }
 
-/// The two export builders a test file outside this module names.
-///
-/// `tests/control/admin/system.rs` does not import `SystemHost`, so an inherent method has
-/// to answer both names. Test-only: the routes go through the `SystemHost` impl above.
-#[cfg(test)]
-impl AppState {
-    pub(crate) async fn build_admin_system_config_export_payload(
-        &self,
-        mode: aether_admin_system_transfer::SystemExportMode,
-    ) -> Result<Value, GatewayError> {
-        aether_admin_system_transfer::build_admin_system_config_export_payload(self, mode)
-            .await
-            .map_err(GatewayError::from)
-    }
-
-    pub(crate) async fn build_admin_system_users_export_payload(
-        &self,
-        mode: aether_admin_system_transfer::SystemExportMode,
-    ) -> Result<Value, GatewayError> {
-        aether_admin_system_transfer::build_admin_system_users_export_payload(self, mode)
-            .await
-            .map_err(GatewayError::from)
-    }
-}
-
 impl AppState {
     /// Restore a config document from an authenticated backup.
     pub(crate) async fn restore_admin_system_config_backup(

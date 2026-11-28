@@ -30,12 +30,6 @@ use crate::{AppState, GatewayError};
 // exports are internal.
 pub(crate) use aether_admin_observability::maybe_build_local_admin_observability_response;
 
-/// The usage route entry point, kept at its old path for the control tests.
-pub(crate) mod usage {
-    #[cfg(test)]
-    pub(crate) use aether_admin_observability::usage::maybe_build_local_admin_usage_response;
-}
-
 #[cfg(test)]
 mod tests;
 

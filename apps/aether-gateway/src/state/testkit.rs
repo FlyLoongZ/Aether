@@ -22,6 +22,50 @@ impl AppState {
         Arc::clone(&self.data)
     }
 
+    /// Seed a provider-delete task so admin status/audit endpoints can be
+    /// exercised without racing a real background deletion.
+    pub fn put_provider_delete_task_for_testkit(
+        &self,
+        task: aether_task_runtime::ProviderDeleteTaskState,
+    ) {
+        self.provider_delete_tasks
+            .lock()
+            .expect("provider delete tasks cache should lock")
+            .insert(task.task_id.clone(), task);
+    }
+
+    pub async fn read_provider_transport_snapshot_for_testkit(
+        &self,
+        provider_id: &str,
+        endpoint_id: &str,
+        key_id: &str,
+    ) -> Result<
+        Option<aether_provider_transport::GatewayProviderTransportSnapshot>,
+        String,
+    > {
+        self.read_provider_transport_snapshot(provider_id, endpoint_id, key_id)
+            .await
+            .map_err(|error| error.to_string())
+    }
+
+    pub async fn force_local_oauth_refresh_entry_for_testkit(
+        &self,
+        transport: &aether_provider_transport::GatewayProviderTransportSnapshot,
+    ) -> Result<Option<aether_provider_transport::CachedOAuthEntry>, String> {
+        self.force_local_oauth_refresh_entry(transport)
+            .await
+            .map_err(|error| error.to_string())
+    }
+
+    pub async fn resolve_local_oauth_request_auth_for_testkit(
+        &self,
+        transport: &aether_provider_transport::GatewayProviderTransportSnapshot,
+    ) -> Result<Option<aether_provider_transport::LocalResolvedOAuthRequestAuth>, String> {
+        self.resolve_local_oauth_request_auth(transport)
+            .await
+            .map_err(|error| error.to_string())
+    }
+
     /// Install a fully-built data state. Callers are responsible for providing
     /// the repositories that the scenario needs.
     pub fn with_data_state_for_testkit(mut self, data: GatewayDataState) -> Self {
@@ -207,6 +251,23 @@ impl AppState {
         coordinator: aether_provider_transport::LocalOAuthRefreshCoordinator,
     ) -> Self {
         self.oauth_refresh = Arc::new(coordinator);
+        self
+    }
+
+    /// Register a loopback provider-token URL for integration fixtures.
+    ///
+    /// The app's own suite uses the `#[cfg(test)]`-only
+    /// `with_provider_oauth_token_url_for_tests`; an integration build needs an
+    /// explicit setter because the field is private.
+    pub fn with_provider_oauth_token_url_for_testkit(
+        self,
+        provider_type: &str,
+        token_url: impl Into<String>,
+    ) -> Self {
+        self.provider_oauth_token_url_overrides
+            .lock()
+            .expect("provider oauth token url overrides should lock")
+            .insert(provider_type.trim().to_ascii_lowercase(), token_url.into());
         self
     }
 }

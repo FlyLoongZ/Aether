@@ -524,16 +524,11 @@ pub struct AppState {
     pub(crate) admin_billing_collector_store:
         Option<Arc<StdMutex<HashMap<String, AdminBillingCollectorRecord>>>>,
     #[cfg(test)]
-    pub(crate) admin_security_blacklist_store: Option<Arc<StdMutex<HashMap<String, String>>>>,
-    #[cfg(test)]
-    pub(crate) admin_security_whitelist_store:
-        Option<Arc<StdMutex<std::collections::BTreeSet<String>>>>,
-    #[cfg(test)]
     pub(crate) admin_monitoring_cache_affinity_store:
         Option<Arc<StdMutex<HashMap<String, String>>>>,
     #[cfg(test)]
     pub(crate) admin_monitoring_redis_key_store: Option<Arc<StdMutex<HashMap<String, String>>>>,
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testkit"))]
     pub(crate) provider_oauth_token_url_overrides: Arc<StdMutex<HashMap<String, String>>>,
 }
 

@@ -440,16 +440,10 @@ impl AppState {
             #[cfg(test)]
             admin_billing_collector_store: Some(Arc::new(StdMutex::new(HashMap::new()))),
             #[cfg(test)]
-            admin_security_blacklist_store: Some(Arc::new(StdMutex::new(HashMap::new()))),
-            #[cfg(test)]
-            admin_security_whitelist_store: Some(Arc::new(StdMutex::new(
-                std::collections::BTreeSet::new(),
-            ))),
-            #[cfg(test)]
             admin_monitoring_cache_affinity_store: Some(Arc::new(StdMutex::new(HashMap::new()))),
             #[cfg(test)]
             admin_monitoring_redis_key_store: Some(Arc::new(StdMutex::new(HashMap::new()))),
-            #[cfg(test)]
+            #[cfg(any(test, feature = "testkit"))]
             provider_oauth_token_url_overrides: Arc::new(StdMutex::new(HashMap::new())),
         })
     }

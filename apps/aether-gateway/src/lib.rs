@@ -15,7 +15,6 @@ mod clock;
 mod constants;
 mod control;
 mod dispatch;
-mod email_delivery;
 mod error;
 mod execution_activity;
 mod execution_runtime;
@@ -92,10 +91,6 @@ pub(crate) use self::state::{
     GatewayUserSessionView, LocalExecutionRuntimeMissDiagnostic, LocalProviderDeleteTaskState,
 };
 pub use self::state::{AppState, FrontdoorCorsConfig};
-#[cfg(test)]
-pub(crate) use aether_data_contracts::repository::billing::{
-    AdminBillingCollectorRecord, AdminBillingRuleRecord,
-};
 pub use aether_gateway_backup::{
     restore_backup_json, BackupDecryptionKey, BackupRestoreError, BackupRestoreLimits,
     BackupRestoreScope, RestoredBackupJson, DEFAULT_BACKUP_MAX_ENCRYPTED_BYTES,

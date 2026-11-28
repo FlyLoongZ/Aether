@@ -1,12 +1,10 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex as StdMutex};
-use std::time::Duration;
 
 use aether_contracts::{ExecutionPlan, ExecutionResult};
 use aether_data_contracts::repository::candidates::RequestCandidateReadRepository;
 use aether_data_contracts::repository::provider_catalog::ProviderCatalogReadRepository;
 use aether_data_contracts::repository::usage::{UsageReadRepository, UsageRepository};
-use serde_json::json;
 
 use super::{AppState, FrontdoorRuntimeGuardConfig, GatewayDataState};
 
@@ -180,118 +178,7 @@ impl AppState {
         self
     }
 
-    pub(crate) fn with_provider_oauth_state_entry_for_tests(
-        mut self,
-        nonce: &str,
-        payload: serde_json::Value,
-    ) -> Self {
-        let key = crate::provider_oauth::provider_oauth_state_storage_key(nonce);
-        let plaintext = payload.to_string();
-        let purpose = format!("provider-oauth-state:{key}");
-        let sealed = aether_system_config::seal_runtime_secret_payload(&self, &purpose, &plaintext)
-            .expect("test provider OAuth state should seal");
-        let store = self
-            .provider_oauth_state_store
-            .get_or_insert_with(|| Arc::new(StdMutex::new(HashMap::new())));
-        store
-            .lock()
-            .expect("provider oauth state store should lock")
-            .insert(key.clone(), plaintext);
-        self.runtime_state.kv_set_local_nowait(
-            &key,
-            sealed,
-            Some(Duration::from_secs(
-                crate::provider_oauth::PROVIDER_OAUTH_STATE_TTL_SECS,
-            )),
-        );
-        self
-    }
 
-    pub(crate) fn with_provider_oauth_device_session_entry_for_tests(
-        mut self,
-        session_id: &str,
-        mut payload: serde_json::Value,
-    ) -> Self {
-        if let Some(payload) = payload.as_object_mut() {
-            payload
-                .entry("session_id".to_string())
-                .or_insert_with(|| json!(session_id));
-            payload
-                .entry("initiated_by_user_id".to_string())
-                .or_insert_with(|| json!(crate::tests::TEST_ADMIN_USER_ID));
-            payload
-                .entry("initiated_by_session_id".to_string())
-                .or_insert_with(|| json!(crate::tests::TEST_ADMIN_SESSION_ID));
-            payload
-                .entry("initiated_by_management_token_id".to_string())
-                .or_insert_with(|| serde_json::Value::Null);
-        }
-        let key = crate::provider_oauth::provider_oauth_device_session_storage_key(session_id);
-        let plaintext = payload.to_string();
-        let purpose =
-            crate::provider_oauth::provider_oauth_device_session_secret_purpose(session_id);
-        let sealed = aether_system_config::seal_runtime_secret_payload(&self, &purpose, &plaintext)
-            .expect("test provider OAuth device session should seal");
-        let store = self
-            .provider_oauth_device_session_store
-            .get_or_insert_with(|| Arc::new(StdMutex::new(HashMap::new())));
-        store
-            .lock()
-            .expect("provider oauth device session store should lock")
-            .insert(key.clone(), plaintext);
-        self.runtime_state
-            .kv_set_local_nowait(&key, sealed, Some(Duration::from_secs(3600)));
-        self
-    }
-
-    pub(crate) fn with_provider_oauth_batch_task_entry_for_tests(
-        mut self,
-        task_id: &str,
-        payload: serde_json::Value,
-    ) -> Self {
-        let key = crate::provider_oauth::provider_oauth_batch_task_storage_key(task_id);
-        let plaintext = payload.to_string();
-        let purpose = crate::provider_oauth::provider_oauth_batch_task_secret_purpose(task_id);
-        let sealed = aether_system_config::seal_runtime_secret_payload(&self, &purpose, &plaintext)
-            .expect("test provider OAuth batch task should seal");
-        let store = self
-            .provider_oauth_batch_task_store
-            .get_or_insert_with(|| Arc::new(StdMutex::new(HashMap::new())));
-        store
-            .lock()
-            .expect("provider oauth batch task store should lock")
-            .insert(key.clone(), plaintext);
-        self.runtime_state.kv_set_local_nowait(
-            &key,
-            sealed,
-            Some(Duration::from_secs(
-                crate::provider_oauth::PROVIDER_OAUTH_BATCH_TASK_TTL_SECS,
-            )),
-        );
-        self
-    }
-
-    pub(crate) fn with_auth_session_for_tests(
-        self,
-        session: aether_gateway_data::state::StoredUserSessionRecord,
-    ) -> Self {
-        self.with_auth_sessions_for_tests([session])
-    }
-
-    pub(crate) fn with_auth_sessions_for_tests<I>(mut self, sessions: I) -> Self
-    where
-        I: IntoIterator<Item = aether_gateway_data::state::StoredUserSessionRecord>,
-    {
-        let store = self
-            .auth_session_store
-            .get_or_insert_with(|| Arc::new(StdMutex::new(HashMap::new())));
-        let mut guard = store.lock().expect("auth session store should lock");
-        for session in sessions {
-            guard.insert(format!("{}:{}", session.user_id, session.id), session);
-        }
-        drop(guard);
-        self
-    }
 
     pub(crate) fn with_auth_users_for_tests<I>(mut self, users: I) -> Self
     where
@@ -308,10 +195,6 @@ impl AppState {
         self
     }
 
-    pub(crate) fn without_auth_user_store_for_tests(mut self) -> Self {
-        self.auth_user_store = None;
-        self
-    }
 
     pub(crate) fn with_auth_wallets_for_tests<I>(mut self, wallets: I) -> Self
     where
@@ -328,77 +211,11 @@ impl AppState {
         self
     }
 
-    pub(crate) fn fail_auth_wallet_adjustment_for_tests(
-        mut self,
-        wallet_id: impl Into<String>,
-    ) -> Self {
-        self.auth_wallet_adjustment_error_for_tests = Some(wallet_id.into());
-        self
-    }
 
-    pub(crate) fn fail_auth_wallet_lookup_for_tests(mut self, user_id: impl Into<String>) -> Self {
-        self.auth_wallet_lookup_error_for_tests = Some(user_id.into());
-        self
-    }
 
-    pub(crate) fn fail_auth_wallet_batch_failure_record_for_tests(
-        mut self,
-        user_id: impl Into<String>,
-    ) -> Self {
-        self.auth_wallet_batch_failure_record_error_for_tests = Some(user_id.into());
-        self
-    }
 
-    pub(crate) fn with_admin_wallet_payment_orders_for_tests<I>(mut self, orders: I) -> Self
-    where
-        I: IntoIterator<Item = crate::AdminWalletPaymentOrderRecord>,
-    {
-        let store = self
-            .admin_wallet_payment_order_store
-            .get_or_insert_with(|| Arc::new(StdMutex::new(HashMap::new())));
-        let mut guard = store
-            .lock()
-            .expect("admin wallet payment order store should lock");
-        for order in orders {
-            guard.insert(order.id.clone(), order);
-        }
-        drop(guard);
-        self
-    }
 
-    pub(crate) fn with_admin_payment_callbacks_for_tests<I>(mut self, callbacks: I) -> Self
-    where
-        I: IntoIterator<Item = crate::state::AdminPaymentCallbackRecord>,
-    {
-        let store = self
-            .admin_payment_callback_store
-            .get_or_insert_with(|| Arc::new(StdMutex::new(HashMap::new())));
-        let mut guard = store
-            .lock()
-            .expect("admin payment callback store should lock");
-        for callback in callbacks {
-            guard.insert(callback.id.clone(), callback);
-        }
-        drop(guard);
-        self
-    }
 
-    pub(crate) fn with_admin_wallet_transactions_for_tests<I>(mut self, transactions: I) -> Self
-    where
-        I: IntoIterator<Item = crate::AdminWalletTransactionRecord>,
-    {
-        let store = self
-            .admin_wallet_transaction_store
-            .get_or_insert_with(|| Arc::new(StdMutex::new(HashMap::new())));
-        let mut guard = store
-            .lock()
-            .expect("admin wallet transaction store should lock");
-        for transaction in transactions {
-            guard.insert(transaction.id.clone(), transaction);
-        }
-        drop(guard);
-        self
-    }
 
     pub(crate) fn with_admin_wallet_refunds_for_tests<I>(mut self, refunds: I) -> Self
     where
@@ -415,78 +232,9 @@ impl AppState {
         self
     }
 
-    pub(crate) fn with_admin_billing_rules_for_tests<I>(mut self, rules: I) -> Self
-    where
-        I: IntoIterator<Item = crate::AdminBillingRuleRecord>,
-    {
-        let store = self
-            .admin_billing_rule_store
-            .get_or_insert_with(|| Arc::new(StdMutex::new(HashMap::new())));
-        let mut guard = store.lock().expect("admin billing rule store should lock");
-        for rule in rules {
-            guard.insert(rule.id.clone(), rule);
-        }
-        drop(guard);
-        self
-    }
 
-    pub(crate) fn with_admin_billing_collectors_for_tests<I>(mut self, collectors: I) -> Self
-    where
-        I: IntoIterator<Item = crate::AdminBillingCollectorRecord>,
-    {
-        let store = self
-            .admin_billing_collector_store
-            .get_or_insert_with(|| Arc::new(StdMutex::new(HashMap::new())));
-        let mut guard = store
-            .lock()
-            .expect("admin billing collector store should lock");
-        for collector in collectors {
-            guard.insert(collector.id.clone(), collector);
-        }
-        drop(guard);
-        self
-    }
 
-    pub(crate) fn with_admin_security_blacklist_for_tests<I>(mut self, entries: I) -> Self
-    where
-        I: IntoIterator<Item = (String, String)>,
-    {
-        let store = self
-            .admin_security_blacklist_store
-            .get_or_insert_with(|| Arc::new(StdMutex::new(HashMap::new())));
-        let mut guard = store
-            .lock()
-            .expect("admin security blacklist store should lock");
-        for (ip_address, reason) in entries {
-            self.runtime_state.kv_set_local_nowait(
-                &format!("ip:blacklist:{ip_address}"),
-                reason.clone(),
-                None,
-            );
-            guard.insert(ip_address, reason);
-        }
-        drop(guard);
-        self
-    }
 
-    pub(crate) fn with_admin_security_whitelist_for_tests<I>(mut self, entries: I) -> Self
-    where
-        I: IntoIterator<Item = String>,
-    {
-        let store = self
-            .admin_security_whitelist_store
-            .get_or_insert_with(|| Arc::new(StdMutex::new(std::collections::BTreeSet::new())));
-        let mut guard = store
-            .lock()
-            .expect("admin security whitelist store should lock");
-        for ip_address in entries {
-            self.runtime_state
-                .set_add_local_nowait("ip:whitelist", &ip_address);
-            guard.insert(ip_address);
-        }
-        drop(guard);
-        self
-    }
 
     pub(crate) fn with_admin_monitoring_cache_affinity_entry_for_tests(
         mut self,

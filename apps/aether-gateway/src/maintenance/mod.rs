@@ -18,5 +18,5 @@ pub(crate) use runtime::{
 };
 #[cfg(test)]
 pub(crate) use runtime::{
-    perform_provider_checkin_once, perform_provider_quota_alert_once, ProviderCheckinRunSummary,
+    perform_provider_checkin_once, ProviderCheckinRunSummary,
 };

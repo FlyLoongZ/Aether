@@ -3,8 +3,8 @@ use aether_gateway_data::state::{
     ReferralRelationshipListQuery, ReferralRelationshipRecord, ReferralRewardListQuery,
     ReferralRewardRecord,
 };
-// Named only by the `#[cfg(test)]` referral-settings overlay below.
-#[cfg(test)]
+// Named only by the unit-suite/testkit referral-settings overlay below.
+#[cfg(any(test, feature = "testkit"))]
 use aether_system_config::system_config_bool;
 use axum::http::StatusCode;
 use tracing::warn;
@@ -53,7 +53,7 @@ fn referral_data_error(err: aether_data::DataLayerError) -> GatewayError {
     }
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "testkit"))]
 fn config_string(value: Option<&serde_json::Value>) -> Option<String> {
     match value {
         Some(serde_json::Value::String(value)) => {
@@ -66,7 +66,7 @@ fn config_string(value: Option<&serde_json::Value>) -> Option<String> {
 }
 
 impl AppState {
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testkit"))]
     pub(crate) async fn validate_referral_settings_overlay(
         &self,
         values: &serde_json::Map<String, serde_json::Value>,
@@ -102,7 +102,9 @@ impl AppState {
         &self,
         values: serde_json::Map<String, serde_json::Value>,
     ) -> Result<(), GatewayError> {
-        #[cfg(test)]
+        // AppState built by the unit suite or a testkit integration fixture has no Postgres
+        // backend; keep the referral settings in the fixture system-config map instead.
+        #[cfg(any(test, feature = "testkit"))]
         if !self.has_referral_data_backend() {
             self.validate_referral_settings_overlay(&values).await?;
             for (key, value) in values {
@@ -123,6 +125,11 @@ impl AppState {
 
     pub(crate) fn has_referral_data_backend(&self) -> bool {
         self.data.has_referral_data_backend()
+    }
+
+    /// Refund risk gate: testkit fixtures model an empty referral read model.
+    pub(crate) fn has_referral_risk_data_backend(&self) -> bool {
+        self.data.has_referral_risk_data_backend()
     }
 
     pub(crate) async fn list_admin_referral_relationships(

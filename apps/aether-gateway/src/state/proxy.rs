@@ -84,25 +84,6 @@ fn incoming_proxy_node_secret_is_ciphertext(value: &str) -> bool {
         || looks_like_python_fernet_ciphertext(value)
 }
 
-/// Seals a proxy node password the way the gateway stores it.
-///
-/// Test fixtures used to write the password in clear text, which the reader
-/// accepted through a plaintext fallback. That fallback is gone (a value that is
-/// not ciphertext is now rejected), so fixtures have to store what production
-/// stores: a bare `aether-secret:v1` envelope bound to the node.
-#[cfg(test)]
-pub(crate) fn seal_proxy_node_password_for_tests(node_id: &str, plaintext: &str) -> String {
-    seal_proxy_node_secret_v2_with_encryption_key(
-        // Same fallback the runtime uses when no key is configured.
-        Some(crate::tests::DEV_ENCRYPTION_KEY),
-        PROXY_NODE_PASSWORD_SCOPE,
-        PROXY_NODE_PASSWORD_FIELD,
-        node_id,
-        plaintext,
-    )
-    .expect("proxy node password should seal for tests")
-}
-
 impl AppState {
     pub(super) fn protect_proxy_node_password(
         &self,

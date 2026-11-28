@@ -45,11 +45,11 @@ impl ExecutionRuntimeHost for AppState {
     /// would otherwise have to reach the in-process test server. Production hosts
     /// never bypass the pipeline, hence the `false` default.
     fn is_trusted_local_endpoint(&self, url: &str) -> bool {
-        #[cfg(test)]
+        #[cfg(any(test, feature = "testkit"))]
         {
             trusted_local_endpoint_override(self, url)
         }
-        #[cfg(not(test))]
+        #[cfg(not(any(test, feature = "testkit")))]
         {
             let _ = url;
             false
@@ -58,11 +58,8 @@ impl ExecutionRuntimeHost for AppState {
 }
 
 /// The test-build body of [`ExecutionRuntimeHost::is_trusted_local_endpoint`].
-#[cfg(test)]
+#[cfg(any(test, feature = "testkit"))]
 fn trusted_local_endpoint_override(state: &AppState, url: &str) -> bool {
-    if state.execution_runtime_override_base_url().is_some() {
-        return false;
-    }
     let Ok(target) = reqwest::Url::parse(url) else {
         return false;
     };
@@ -103,7 +100,7 @@ impl OAuthHttpExecutor for GatewayOAuthHttpExecutor {
 /// extends its path with a further segment. Credentials, a query, and a fragment
 /// in the override mean "exact URL only", because a prefix match over those
 /// would accept a broader URL than the test registered.
-#[cfg(test)]
+#[cfg(any(test, feature = "testkit"))]
 fn test_loopback_override_allows_url(override_url: &str, target: &reqwest::Url) -> bool {
     use std::net::IpAddr;
 

@@ -17,16 +17,14 @@ use sha2::{Digest, Sha256};
 pub(crate) const LARGE_TEST_STACK_BYTES: usize = 16 * 1024 * 1024;
 
 pub(crate) use support::{
-    issue_access_token_for_user, seal_auth_api_key, seal_catalog_api_key, seal_catalog_auth_config,
-    seal_provider_ops_config, test_admin_access_token, test_admin_alt_access_token,
-    test_admin_session_record, test_admin_user_record, FixtureKeyRing,
-    DEV_ENCRYPTION_KEY, TEST_ADMIN_ALT_DEVICE_ID, TEST_ADMIN_ALT_SESSION_ID, TEST_ADMIN_DEVICE_ID,
+    seal_auth_api_key, seal_catalog_api_key, seal_catalog_auth_config, seal_provider_ops_config,
+    test_admin_session_record, test_admin_user_record, FixtureKeyRing, DEV_ENCRYPTION_KEY,
+    TEST_ADMIN_ALT_DEVICE_ID, TEST_ADMIN_ALT_SESSION_ID, TEST_ADMIN_DEVICE_ID,
     TEST_ADMIN_SESSION_ID, TEST_ADMIN_USER_ID,
 };
 
 mod audit;
 mod concurrency;
-mod control;
 mod data;
 pub(crate) mod operational_auth;
 pub(crate) mod support;
@@ -142,7 +140,7 @@ pub(super) async fn start_authenticated_operational_server(
     state: AppState,
 ) -> (String, tokio::task::JoinHandle<()>, String) {
     let access_token =
-        control::issue_shared_test_admin_access_token(&state, OPERATIONAL_ADMIN_DEVICE_ID).await;
+        operational_auth::issue_test_admin_access_token(&state, OPERATIONAL_ADMIN_DEVICE_ID).await;
     let (url, handle) = start_server(build_router_with_state(state)).await;
     (url, handle, access_token)
 }
@@ -186,14 +184,6 @@ pub(super) async fn send_request(app: Router, mut request: Request) -> Response 
     app.oneshot(request)
         .await
         .expect("router request should complete")
-}
-
-pub(super) fn build_state_with_mock_execution_runtime(
-    execution_runtime_override_base_url: impl Into<String>,
-) -> AppState {
-    AppState::new()
-        .expect("gateway should build")
-        .with_mock_execution_runtime(execution_runtime_override_base_url)
 }
 
 pub(super) async fn wait_until(timeout_ms: u64, mut predicate: impl FnMut() -> bool) {

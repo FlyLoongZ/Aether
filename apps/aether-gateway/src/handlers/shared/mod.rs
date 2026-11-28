@@ -27,8 +27,6 @@ pub(crate) use aether_gateway_handler_support::admin_proxy::{
 };
 pub(crate) use aether_gateway_handler_support::catalog::provider_key_health_summary;
 pub(crate) use aether_gateway_handler_support::normalize::{ip_rules_allow, json_ip_rules_allow};
-#[cfg(test)]
-pub(crate) use aether_gateway_handler_support::payment_direct::set_refund_failure_stub_for_tests;
 pub(crate) use aether_gateway_handler_support::request_utils::{
     local_proxy_route_requires_buffered_body, query_param_value, security_log_url_origin,
 };
@@ -44,27 +42,15 @@ pub(crate) use aether_gateway_handler_support::stateless_policy::{
 #[cfg(test)]
 pub(crate) use aether_system_config::decrypt_system_config_secret;
 #[cfg(test)]
-pub(crate) use aether_system_config::open_auth_api_key_secret;
-#[cfg(test)]
-pub(crate) use aether_system_config::open_provider_ops_credential;
-#[cfg(test)]
 pub(crate) use aether_system_config::seal_runtime_secret_payload;
 pub(crate) use aether_system_config::stored_secret_uses_known_envelope_family;
 // Only the app's integration tests reach the seal/open helpers through this
 // facade; production code calls `aether-system-config` (or the host traits) directly.
-#[cfg(test)]
-pub(crate) use aether_system_config::{
-    open_provider_catalog_credential, runtime_secret_payload_is_sealed,
-    ProviderCatalogCredentialField,
-};
 // The seal/encrypt half is only reached from tests that build an import document
 // by hand; production seals through the host traits of the family that owns the
 // secret.
 #[cfg(test)]
-pub(crate) use aether_system_config::{
-    encrypt_system_config_secret, provider_ops_credential_binding_from_config,
-    seal_auth_api_key_secret,
-};
+pub(crate) use aether_system_config::encrypt_system_config_secret;
 
 // ---------------------------------------------------------------------------
 // The host adapters
@@ -298,10 +284,6 @@ impl PaymentDirectHost for AppState {
 // `GatewayError`-shaped wrappers over the crate's migration entry points
 // ---------------------------------------------------------------------------
 
-#[cfg(test)]
-pub(crate) use crate::secrets_gateway::{
-    decrypt_or_migrate_identity_oauth_provider_client_secret, decrypt_or_migrate_ldap_bind_password,
-};
 
 // ---------------------------------------------------------------------------
 // Host-shaped wrappers over the helper crate's entry points
