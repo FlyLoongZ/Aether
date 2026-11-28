@@ -5,6 +5,7 @@
 //! feature.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use aether_contracts::{ExecutionPlan, ExecutionResult};
 use aether_gateway_data::GatewayDataState;
@@ -33,14 +34,10 @@ impl AppState {
     }
 
     /// Script a fixed sync execution result for integration tests.
-    pub fn with_sync_execution_result_for_testkit(
-        self,
-        result: serde_json::Value,
-    ) -> Self {
+    pub fn with_sync_execution_result_for_testkit(self, result: serde_json::Value) -> Self {
         self.with_execution_runtime_sync_override_for_testkit(move |_| {
-            serde_json::from_value(result.clone()).map_err(|error| {
-                format!("test execution result should deserialize: {error}")
-            })
+            serde_json::from_value(result.clone())
+                .map_err(|error| format!("test execution result should deserialize: {error}"))
         })
     }
 
@@ -49,13 +46,13 @@ impl AppState {
     where
         F: Fn(&ExecutionPlan) -> Result<ExecutionResult, String> + Send + Sync + 'static,
     {
-        self.sync_execution_runtime = Arc::new(crate::execution_runtime::sync::ClosureSyncExecutionRuntime(
-            Arc::new(move |plan: &ExecutionPlan| {
-                override_fn(plan).map_err(crate::GatewayError::Internal)
-            }),
-        ));
-        self.execution_runtime_override_base_url =
-            Some("testkit-execution-runtime".to_string());
+        self.sync_execution_runtime =
+            Arc::new(crate::execution_runtime::sync::ClosureSyncExecutionRuntime(
+                Arc::new(move |plan: &ExecutionPlan| {
+                    override_fn(plan).map_err(crate::GatewayError::Internal)
+                }),
+            ));
+        self.execution_runtime_override_base_url = Some("testkit-execution-runtime".to_string());
         self
     }
 
@@ -65,38 +62,33 @@ impl AppState {
     where
         F: for<'a> Fn(
                 &'a ExecutionPlan,
-            ) -> Option<
-                Result<Option<axum::http::Response<axum::body::Body>>, String>,
-            > + Send
+            )
+                -> Option<Result<Option<axum::http::Response<axum::body::Body>>, String>>
+            + Send
             + Sync
             + 'static,
     {
         self.stream_remote_runtime = Arc::new(
-            crate::execution_runtime::stream::ClosureStreamExecutionRuntime::new(
-                move |request| {
-                    override_fn(request.plan).map(|result| {
-                        result.map_err(crate::GatewayError::Internal)
-                    })
-                },
-            ),
+            crate::execution_runtime::stream::ClosureStreamExecutionRuntime::new(move |request| {
+                override_fn(request.plan)
+                    .map(|result| result.map_err(crate::GatewayError::Internal))
+            }),
         );
-        self.execution_runtime_override_base_url =
-            Some("testkit-execution-runtime".to_string());
+        self.execution_runtime_override_base_url = Some("testkit-execution-runtime".to_string());
         self
     }
 
     /// Install an execution runtime that always reports a transport failure.
     /// Useful for exercising local miss/failure paths without an HTTP mock.
     pub fn with_unavailable_execution_runtime_for_testkit(mut self) -> Self {
-        self.sync_execution_runtime = Arc::new(
-            crate::execution_runtime::sync::ClosureSyncExecutionRuntime(Arc::new(
-                |_plan: &ExecutionPlan| {
+        self.sync_execution_runtime =
+            Arc::new(crate::execution_runtime::sync::ClosureSyncExecutionRuntime(
+                Arc::new(|_plan: &ExecutionPlan| {
                     Err(crate::GatewayError::Internal(
                         "test execution runtime unavailable".to_string(),
                     ))
-                },
-            )),
-        );
+                }),
+            ));
         self.stream_remote_runtime = Arc::new(
             crate::execution_runtime::stream::ClosureStreamExecutionRuntime::new(|_request| {
                 Some(Err(crate::GatewayError::Internal(
@@ -118,6 +110,81 @@ impl AppState {
             aether_usage_runtime::UsageRuntime::new(config)
                 .expect("usage runtime config should build"),
         );
+        self
+    }
+
+    /// Use the compressed Codex catalog freshness/retry windows the app's own
+    /// `cfg(test)` scenarios use.
+    ///
+    /// Integration builds do not set `cfg(test)`, so without this opt-in the
+    /// catalog serves from the production five-minute freshness window and a
+    /// scenario that waits for a stale refresh would hang instead of exchanging
+    /// an ETag.
+    pub fn with_compressed_codex_catalog_timings_for_testkit(mut self) -> Self {
+        self.codex_catalog_timings_override =
+            Some(aether_model_fetch::CodexCatalogTimings::for_tests());
+        self
+    }
+
+    /// Use the compressed local `/v1/models` read deadlines the app's own
+    /// `cfg(test)` scenarios use.
+    ///
+    /// Integration builds do not set `cfg(test)`, so a scenario that stalls a
+    /// repository and expects the local models route to fall back would wait
+    /// for the production deadline instead of the compressed one.
+    pub fn with_compressed_models_route_timings_for_testkit(mut self) -> Self {
+        self.models_route_timings_override =
+            Some(aether_public_catalog::models::ModelsRouteTimings::for_tests());
+        self
+    }
+
+    /// Whether the Codex catalog runtime can resolve a transport snapshot for
+    /// the given provider/endpoint/key triple.
+    ///
+    /// The transport snapshot type is private to the app, so integration
+    /// scenarios assert reachability through this boolean probe.
+    pub async fn has_codex_catalog_transport_snapshot_for_testkit(
+        &self,
+        provider_id: &str,
+        endpoint_id: &str,
+        key_id: &str,
+    ) -> Result<bool, String> {
+        <Self as crate::model_fetch::CodexCatalogRuntime>::read_codex_catalog_transport_snapshot(
+            self,
+            provider_id,
+            endpoint_id,
+            key_id,
+        )
+        .await
+        .map(|snapshot| snapshot.is_some())
+    }
+
+    /// Admin global-model update through the gateway state so the same routing
+    /// cache invalidation the admin API performs is applied.
+    pub async fn update_admin_global_model_for_testkit(
+        &self,
+        record: &aether_data_contracts::repository::global_models::UpdateAdminGlobalModelRecord,
+    ) -> Result<bool, String> {
+        self.update_admin_global_model(record)
+            .await
+            .map(|updated| updated.is_some())
+            .map_err(|error| error.to_string())
+    }
+
+    /// Point Turnstile siteverify at an in-process endpoint.
+    ///
+    /// Production hardcodes Cloudflare's URL; the app's own `cfg(test)` build
+    /// overrides it the same way so siteverify behavior can be exercised
+    /// without network access.
+    pub fn with_turnstile_siteverify_url_for_testkit(mut self, url: &str) -> Self {
+        self.turnstile_siteverify_url_override = Some(url.trim().to_string());
+        self
+    }
+
+    /// Compress the Turnstile siteverify timeout so a stalled in-process
+    /// endpoint trips the production timeout branch deterministically.
+    pub fn with_turnstile_siteverify_timeout_for_testkit(mut self, timeout: Duration) -> Self {
+        self.turnstile_siteverify_timeout_override = Some(timeout);
         self
     }
 }

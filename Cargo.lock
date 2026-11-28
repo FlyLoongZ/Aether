@@ -1174,13 +1174,18 @@ dependencies = [
  "aether-gateway",
  "aether-gateway-data",
  "aether-gateway-fixtures",
+ "aether-oauth",
+ "aether-public-auth",
  "aether-system-config",
  "aether-testkit",
  "async-stream",
+ "async-trait",
  "axum",
+ "base64 0.23.1",
  "chrono",
  "futures-util",
  "hex",
+ "hmac",
  "http",
  "reqwest",
  "serde_json",
@@ -1189,6 +1194,7 @@ dependencies = [
  "tokio",
  "tokio-tungstenite 0.30.0",
  "uuid",
+ "wreq",
 ]
 
 [[package]]

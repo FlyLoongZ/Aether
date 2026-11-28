@@ -1,7 +1,28 @@
-use super::*;
+//! Migrated from the gateway crate's private `public_support::management_tokens`
+//! scenarios: users/me management-token CRUD, read-only and unavailable paths.
 
-#[tokio::test]
+mod frontdoor_support;
+mod public_support_support;
+#[path = "public_support_support/crud.rs"]
+mod crud_support;
+
+use std::sync::Arc;
+
+use aether_data_contracts::repository::management_tokens::ManagementTokenReadRepository;
+use aether_data_memory::management_tokens::InMemoryManagementTokenRepository;
+use aether_gateway::AppState;
+use aether_gateway_fixtures::build_test_auth_token;
+use axum::http::StatusCode;
+use chrono::Utc;
+use serde_json::json;
+
+use crud_support::*;
+use frontdoor_support::*;
+use public_support_support::*;
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_handles_users_me_management_token_reads_locally_without_proxying_upstream() {
+    ensure_test_jwt_secret();
     let now = Utc::now();
     let user = sample_auth_user(now);
     let access_token = build_test_auth_token(
@@ -24,9 +45,18 @@ async fn gateway_handles_users_me_management_token_reads_locally_without_proxyin
         sample_users_me_management_token("mt-user-1", "user-auth-1", "alice", true),
         sample_users_me_management_token("mt-user-2", "user-auth-2", "bob", true),
     ]));
-    let user_repository = Arc::new(InMemoryUserReadRepository::seed_auth_users(vec![user]));
+    let user_repository = user_repository_with_sessions(
+        user,
+        [sample_auth_session(
+            "user-auth-1",
+            "session-users-me-management-token-reads",
+            "device-users-me-management-token-reads",
+            "refresh-token-users-me-management-token-reads",
+            now,
+        )],
+    );
 
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
+    let (gateway_url, upstream_hits, _gateway, _upstream) =
         start_auth_gateway_with_builder(|| {
             let data_state =
                 aether_gateway_data::GatewayDataState::with_management_token_repository_for_tests(
@@ -35,14 +65,7 @@ async fn gateway_handles_users_me_management_token_reads_locally_without_proxyin
                 .with_user_reader(user_repository);
             AppState::new()
                 .expect("gateway should build")
-                .with_data_state_for_tests(data_state)
-                .with_auth_sessions_for_tests([sample_auth_session(
-                    "user-auth-1",
-                    "session-users-me-management-token-reads",
-                    "device-users-me-management-token-reads",
-                    "refresh-token-users-me-management-token-reads",
-                    now,
-                )])
+                .with_data_state_for_testkit(data_state)
         })
         .await;
 
@@ -176,13 +199,12 @@ async fn gateway_handles_users_me_management_token_reads_locally_without_proxyin
     assert_eq!(foreign_after, foreign_before);
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
 
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_rejects_users_me_management_token_nested_get_path_as_local_not_found_without_hitting_upstream(
 ) {
+    ensure_test_jwt_secret();
     let now = Utc::now();
     let user = sample_auth_user(now);
     let access_token = build_test_auth_token(
@@ -204,9 +226,18 @@ async fn gateway_rejects_users_me_management_token_nested_get_path_as_local_not_
     let repository = Arc::new(InMemoryManagementTokenRepository::seed(vec![
         sample_users_me_management_token("mt-user-1", "user-auth-1", "alice", true),
     ]));
-    let user_repository = Arc::new(InMemoryUserReadRepository::seed_auth_users(vec![user]));
+    let user_repository = user_repository_with_sessions(
+        user,
+        [sample_auth_session(
+            "user-auth-1",
+            "session-users-me-management-token-reads",
+            "device-users-me-management-token-reads",
+            "refresh-token-users-me-management-token-reads",
+            now,
+        )],
+    );
 
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
+    let (gateway_url, upstream_hits, _gateway, _upstream) =
         start_auth_gateway_with_builder(|| {
             let data_state =
                 aether_gateway_data::GatewayDataState::with_management_token_repository_for_tests(
@@ -215,14 +246,7 @@ async fn gateway_rejects_users_me_management_token_nested_get_path_as_local_not_
                 .with_user_reader(user_repository);
             AppState::new()
                 .expect("gateway should build")
-                .with_data_state_for_tests(data_state)
-                .with_auth_sessions_for_tests([sample_auth_session(
-                    "user-auth-1",
-                    "session-users-me-management-token-reads",
-                    "device-users-me-management-token-reads",
-                    "refresh-token-users-me-management-token-reads",
-                    now,
-                )])
+                .with_data_state_for_testkit(data_state)
         })
         .await;
 
@@ -243,12 +267,11 @@ async fn gateway_rejects_users_me_management_token_nested_get_path_as_local_not_
     assert_local_route_not_found_response(response).await;
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
 
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_handles_users_me_management_token_writes_locally_without_proxying_upstream() {
+    ensure_test_jwt_secret();
     let now = Utc::now();
     let mut user = sample_auth_user(now);
     user.role = "admin".to_string();
@@ -271,9 +294,18 @@ async fn gateway_handles_users_me_management_token_writes_locally_without_proxyi
     let repository = Arc::new(InMemoryManagementTokenRepository::seed(vec![
         sample_users_me_management_token("mt-existing-1", "user-auth-1", "alice", true),
     ]));
-    let user_repository = Arc::new(InMemoryUserReadRepository::seed_auth_users(vec![user]));
+    let user_repository = user_repository_with_sessions(
+        user,
+        [sample_auth_session(
+            "user-auth-1",
+            "session-users-me-management-token-writes",
+            "device-users-me-management-token-writes",
+            "refresh-token-users-me-management-token-writes",
+            now,
+        )],
+    );
 
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
+    let (gateway_url, upstream_hits, _gateway, _upstream) =
         start_auth_gateway_with_builder(|| {
             let data_state =
                 aether_gateway_data::GatewayDataState::with_management_token_repository_for_tests(
@@ -282,14 +314,7 @@ async fn gateway_handles_users_me_management_token_writes_locally_without_proxyi
                 .with_user_reader(user_repository);
             AppState::new()
                 .expect("gateway should build")
-                .with_data_state_for_tests(data_state)
-                .with_auth_sessions_for_tests([sample_auth_session(
-                    "user-auth-1",
-                    "session-users-me-management-token-writes",
-                    "device-users-me-management-token-writes",
-                    "refresh-token-users-me-management-token-writes",
-                    now,
-                )])
+                .with_data_state_for_testkit(data_state)
         })
         .await;
 
@@ -454,13 +479,12 @@ async fn gateway_handles_users_me_management_token_writes_locally_without_proxyi
     assert_eq!(missing_response.status(), StatusCode::NOT_FOUND);
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
 
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_rejects_users_me_management_token_writes_for_non_admin_user_without_proxying_upstream(
 ) {
+    ensure_test_jwt_secret();
     let now = Utc::now();
     let user = sample_auth_user(now);
     let access_token = build_test_auth_token(
@@ -480,9 +504,18 @@ async fn gateway_rejects_users_me_management_token_writes_for_non_admin_user_wit
         now + chrono::Duration::hours(1),
     );
     let repository = Arc::new(InMemoryManagementTokenRepository::default());
-    let user_repository = Arc::new(InMemoryUserReadRepository::seed_auth_users(vec![user]));
+    let user_repository = user_repository_with_sessions(
+        user,
+        [sample_auth_session(
+            "user-auth-1",
+            "session-users-me-management-token-create-denied",
+            "device-users-me-management-token-create-denied",
+            "refresh-token-users-me-management-token-create-denied",
+            now,
+        )],
+    );
 
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
+    let (gateway_url, upstream_hits, _gateway, _upstream) =
         start_auth_gateway_with_builder(|| {
             let data_state =
                 aether_gateway_data::GatewayDataState::with_management_token_repository_for_tests(
@@ -491,14 +524,7 @@ async fn gateway_rejects_users_me_management_token_writes_for_non_admin_user_wit
                 .with_user_reader(user_repository);
             AppState::new()
                 .expect("gateway should build")
-                .with_data_state_for_tests(data_state)
-                .with_auth_sessions_for_tests([sample_auth_session(
-                    "user-auth-1",
-                    "session-users-me-management-token-create-denied",
-                    "device-users-me-management-token-create-denied",
-                    "refresh-token-users-me-management-token-create-denied",
-                    now,
-                )])
+                .with_data_state_for_testkit(data_state)
         })
         .await;
 
@@ -564,12 +590,11 @@ async fn gateway_rejects_users_me_management_token_writes_for_non_admin_user_wit
     }
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
 
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_returns_service_unavailable_for_users_me_management_token_reads_without_reader() {
+    ensure_test_jwt_secret();
     let now = Utc::now();
     let user = sample_auth_user(now);
     let access_token = build_test_auth_token(
@@ -588,22 +613,24 @@ async fn gateway_returns_service_unavailable_for_users_me_management_token_reads
         ]),
         now + chrono::Duration::hours(1),
     );
-    let user_repository = Arc::new(InMemoryUserReadRepository::seed_auth_users(vec![user]));
+    let user_repository = user_repository_with_sessions(
+        user,
+        [sample_auth_session(
+            "user-auth-1",
+            "session-users-me-management-token-read-unavailable",
+            "device-users-me-management-token-read-unavailable",
+            "refresh-token-users-me-management-token-read-unavailable",
+            now,
+        )],
+    );
 
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
+    let (gateway_url, upstream_hits, _gateway, _upstream) =
         start_auth_gateway_with_builder(|| {
             let data_state =
                 aether_gateway_data::GatewayDataState::with_user_reader_for_tests(user_repository);
             AppState::new()
                 .expect("gateway should build")
-                .with_data_state_for_tests(data_state)
-                .with_auth_sessions_for_tests([sample_auth_session(
-                    "user-auth-1",
-                    "session-users-me-management-token-read-unavailable",
-                    "device-users-me-management-token-read-unavailable",
-                    "refresh-token-users-me-management-token-read-unavailable",
-                    now,
-                )])
+                .with_data_state_for_testkit(data_state)
         })
         .await;
 
@@ -643,12 +670,11 @@ async fn gateway_returns_service_unavailable_for_users_me_management_token_reads
     assert_eq!(detail_payload["detail"], "服务暂不可用，请稍后重试");
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
 
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_returns_service_unavailable_for_users_me_management_token_writes_without_writer() {
+    ensure_test_jwt_secret();
     let now = Utc::now();
     let user = sample_auth_user(now);
     let access_token = build_test_auth_token(
@@ -670,9 +696,18 @@ async fn gateway_returns_service_unavailable_for_users_me_management_token_write
     let repository = Arc::new(InMemoryManagementTokenRepository::seed(vec![
         sample_users_me_management_token("mt-existing-1", "user-auth-1", "alice", true),
     ]));
-    let user_repository = Arc::new(InMemoryUserReadRepository::seed_auth_users(vec![user]));
+    let user_repository = user_repository_with_sessions(
+        user,
+        [sample_auth_session(
+            "user-auth-1",
+            "session-users-me-management-token-write-unavailable",
+            "device-users-me-management-token-write-unavailable",
+            "refresh-token-users-me-management-token-write-unavailable",
+            now,
+        )],
+    );
 
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
+    let (gateway_url, upstream_hits, _gateway, _upstream) =
         start_auth_gateway_with_builder(|| {
             let data_state =
                 aether_gateway_data::GatewayDataState::with_management_token_reader_for_tests(
@@ -681,14 +716,7 @@ async fn gateway_returns_service_unavailable_for_users_me_management_token_write
                 .with_user_reader(user_repository);
             AppState::new()
                 .expect("gateway should build")
-                .with_data_state_for_tests(data_state)
-                .with_auth_sessions_for_tests([sample_auth_session(
-                    "user-auth-1",
-                    "session-users-me-management-token-write-unavailable",
-                    "device-users-me-management-token-write-unavailable",
-                    "refresh-token-users-me-management-token-write-unavailable",
-                    now,
-                )])
+                .with_data_state_for_testkit(data_state)
         })
         .await;
 
@@ -804,6 +832,4 @@ async fn gateway_returns_service_unavailable_for_users_me_management_token_write
     assert_eq!(delete_payload["detail"], "服务暂不可用，请稍后重试");
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
 
-    gateway_handle.abort();
-    upstream_handle.abort();
 }

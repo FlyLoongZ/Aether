@@ -220,7 +220,7 @@ impl PublicAuthHost for AppState {
         // The siteverify tests stand an in-process endpoint up and cannot reach
         // Cloudflare. Kept here rather than in the crate because `cfg(test)` does
         // not cross a crate boundary.
-        #[cfg(test)]
+        #[cfg(any(test, feature = "testkit"))]
         if let Some(url) = self.turnstile_siteverify_url_override.as_deref() {
             return Some(url);
         }
@@ -228,7 +228,7 @@ impl PublicAuthHost for AppState {
     }
 
     fn turnstile_siteverify_timeout_override(&self) -> Option<std::time::Duration> {
-        #[cfg(test)]
+        #[cfg(any(test, feature = "testkit"))]
         if let Some(timeout) = self.turnstile_siteverify_timeout_override {
             return Some(timeout);
         }
@@ -244,7 +244,7 @@ impl PublicAuthHost for AppState {
         // Unit and integration fixtures stand the directory up in-process, so the
         // bind must not dial. The two fixture identities and the password are the
         // ones the auth and front-door tests spell.
-        #[cfg(test)]
+        #[cfg(any(test, feature = "testkit"))]
         if server_url.starts_with("mockldap://") && password == "secret123" {
             let normalized =
                 aether_public_auth::auth_helpers::normalize_auth_login_identifier(identifier);

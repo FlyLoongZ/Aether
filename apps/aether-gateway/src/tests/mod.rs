@@ -1,7 +1,7 @@
 pub(super) use std::convert::Infallible;
 pub(super) use std::sync::{Arc, Mutex};
 
-pub(super) use axum::body::{to_bytes, Body, Bytes};
+pub(super) use axum::body::{Body, Bytes};
 pub(super) use axum::response::Response;
 pub(super) use axum::routing::any;
 pub(super) use axum::{extract::Request, Json, Router};
@@ -18,8 +18,8 @@ pub(crate) const LARGE_TEST_STACK_BYTES: usize = 16 * 1024 * 1024;
 
 pub(crate) use support::{
     issue_access_token_for_user, seal_auth_api_key, seal_catalog_api_key, seal_catalog_auth_config,
-    seal_payment_gateway_secret, seal_provider_ops_config, test_admin_access_token,
-    test_admin_alt_access_token, test_admin_session_record, test_admin_user_record, FixtureKeyRing,
+    seal_provider_ops_config, test_admin_access_token, test_admin_alt_access_token,
+    test_admin_session_record, test_admin_user_record, FixtureKeyRing,
     DEV_ENCRYPTION_KEY, TEST_ADMIN_ALT_DEVICE_ID, TEST_ADMIN_ALT_SESSION_ID, TEST_ADMIN_DEVICE_ID,
     TEST_ADMIN_SESSION_ID, TEST_ADMIN_USER_ID,
 };
@@ -43,13 +43,12 @@ mod audit;
 mod concurrency;
 mod control;
 mod data;
-mod frontdoor;
 pub(crate) mod operational_auth;
 pub(crate) mod support;
 
 pub(super) use super::constants::*;
 pub(super) use super::fallback_metrics::{GatewayFallbackMetricKind, GatewayFallbackReason};
-pub(super) use super::router::{attach_static_frontend, build_router, build_router_with_state};
+pub(super) use super::router::{build_router, build_router_with_state};
 pub(super) use super::state::AppState;
 pub(super) use aether_usage_runtime::UsageRuntimeConfig;
 

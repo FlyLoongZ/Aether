@@ -1,8 +1,56 @@
-use super::*;
-use crate::tests::DEV_ENCRYPTION_KEY;
+//! Public auth support scenarios migrated out of the gateway crate.
+//!
+//! These drive the real router through HTTP: module status, password/session
+//! management, login/registration, Turnstile and email verification, refresh
+//! rotation and logout. Sessions are seeded through the in-memory user
+//! repository, which is the data lane the production runtime reads.
 
-#[tokio::test]
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use aether_data_contracts::repository::auth_modules::{
+    StoredLdapModuleConfig, StoredOAuthProviderModuleConfig,
+};
+use aether_data_memory::auth::InMemoryAuthApiKeySnapshotRepository;
+use aether_data_memory::auth_modules::InMemoryAuthModuleReadRepository;
+use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
+use aether_data_memory::usage::InMemoryUsageReadRepository;
+use aether_data_memory::users::InMemoryUserReadRepository;
+use aether_data_memory::wallet::InMemoryWalletRepository;
+use aether_gateway::{build_router_with_state, AppState};
+use aether_gateway_data::GatewayDataState;
+use aether_gateway_fixtures::{
+    build_test_auth_token, sample_endpoint, sample_key, sample_provider, FixtureKeyRing,
+};
+use axum::body::{to_bytes, Body};
+use axum::extract::Request;
+use axum::http::StatusCode;
+use axum::response::IntoResponse;
+use axum::routing::any;
+use axum::Router;
+use axum::Json;
+use chrono::Utc;
+use serde_json::json;
+
+mod frontdoor_support;
+mod public_support_support;
+
+use frontdoor_support::{
+    ensure_test_jwt_secret, sample_auth_session, sample_auth_user, sample_auth_wallet,
+};
+use public_support_support::{
+    assert_local_route_not_found_response, sample_user_usage_audit, seed_pending_email_code,
+    seed_verified_email, start_auth_gateway_with_builder,
+    start_auth_gateway_with_builder_and_state, start_auth_gateway_with_state, start_server,
+    start_turnstile_siteverify_server, start_turnstile_siteverify_server_with_delay,
+    turnstile_enabled_data_state, turnstile_enabled_system_config, turnstile_secret_value, CapturedSmtpServer,
+    TEST_EMAIL_VERIFICATION_TOKEN,
+};
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_handles_public_auth_modules_status_without_proxying_upstream() {
+    ensure_test_jwt_secret();
+
     let upstream_hits = Arc::new(Mutex::new(0usize));
     let upstream_hits_clone = Arc::clone(&upstream_hits);
     let upstream = Router::new().route(
@@ -41,17 +89,17 @@ async fn gateway_handles_public_auth_modules_status_without_proxying_upstream() 
         }),
     ));
 
-    let (_upstream_url, upstream_handle) = start_server(upstream).await;
+    let (_upstream_url, _upstream_handle) = start_server(upstream).await;
     let gateway = build_router_with_state(
         AppState::new()
             .expect("gateway should build")
-            .with_data_state_for_tests(
+            .with_data_state_for_testkit(
                 aether_gateway_data::GatewayDataState::with_auth_module_reader_for_tests(
                     auth_module_repository,
                 ),
             ),
     );
-    let (gateway_url, gateway_handle) = start_server(gateway).await;
+    let (gateway_url, _gateway_handle) = start_server(gateway).await;
 
     let response = reqwest::Client::new()
         .get(format!("{gateway_url}/api/modules/auth-status"))
@@ -77,13 +125,12 @@ async fn gateway_handles_public_auth_modules_status_without_proxying_upstream() 
         ])
     );
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_handles_auth_registration_settings_without_proxying_upstream() {
+    ensure_test_jwt_secret();
+
     let upstream_hits = Arc::new(Mutex::new(0usize));
     let upstream_hits_clone = Arc::clone(&upstream_hits);
     let upstream = Router::new().route(
@@ -110,7 +157,7 @@ async fn gateway_handles_auth_registration_settings_without_proxying_upstream() 
         ("turnstile_site_key".to_string(), json!("site-public-key")),
         (
             "turnstile_secret_key".to_string(),
-            json!("secret-private-key"),
+            turnstile_secret_value("secret-private-key"),
         ),
         (
             "registration_privacy_policy_enabled".to_string(),
@@ -130,13 +177,13 @@ async fn gateway_handles_auth_registration_settings_without_proxying_upstream() 
         ),
     ]);
 
-    let (_upstream_url, upstream_handle) = start_server(upstream).await;
+    let (_upstream_url, _upstream_handle) = start_server(upstream).await;
     let gateway = build_router_with_state(
         AppState::new()
             .expect("gateway should build")
-            .with_data_state_for_tests(data_state),
+            .with_data_state_for_testkit(data_state),
     );
-    let (gateway_url, gateway_handle) = start_server(gateway).await;
+    let (gateway_url, _gateway_handle) = start_server(gateway).await;
 
     let response = reqwest::Client::new()
         .get(format!("{gateway_url}/api/auth/registration-settings"))
@@ -165,13 +212,12 @@ async fn gateway_handles_auth_registration_settings_without_proxying_upstream() 
         })
     );
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_handles_auth_settings_without_proxying_upstream() {
+    ensure_test_jwt_secret();
+
     let upstream_hits = Arc::new(Mutex::new(0usize));
     let upstream_hits_clone = Arc::clone(&upstream_hits);
     let upstream = Router::new().route(
@@ -207,13 +253,13 @@ async fn gateway_handles_auth_settings_without_proxying_upstream() {
     )
     .with_system_config_values_for_tests(vec![("module.ldap.enabled".to_string(), json!(true))]);
 
-    let (_upstream_url, upstream_handle) = start_server(upstream).await;
+    let (_upstream_url, _upstream_handle) = start_server(upstream).await;
     let gateway = build_router_with_state(
         AppState::new()
             .expect("gateway should build")
-            .with_data_state_for_tests(data_state),
+            .with_data_state_for_testkit(data_state),
     );
-    let (gateway_url, gateway_handle) = start_server(gateway).await;
+    let (gateway_url, _gateway_handle) = start_server(gateway).await;
 
     let response = reqwest::Client::new()
         .get(format!("{gateway_url}/api/auth/settings"))
@@ -232,13 +278,12 @@ async fn gateway_handles_auth_settings_without_proxying_upstream() {
         })
     );
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_handles_authenticated_test_connection_without_hitting_fallback_probe() {
+    ensure_test_jwt_secret();
+
     let fallback_probe_hits = Arc::new(Mutex::new(0usize));
     let fallback_probe_hits_clone = Arc::clone(&fallback_probe_hits);
     let fallback_probe = Router::new().route(
@@ -283,7 +328,7 @@ async fn gateway_handles_authenticated_test_connection_without_hitting_fallback_
         }),
     );
 
-    let (provider_url, provider_handle) = start_server(provider).await;
+    let (provider_url, _provider_handle) = start_server(provider).await;
     let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
         vec![sample_provider("provider-1", "openai", 10)],
         vec![sample_endpoint(
@@ -300,7 +345,7 @@ async fn gateway_handles_authenticated_test_connection_without_hitting_fallback_
         )],
     ));
 
-    let (_unused_fallback_probe_url, fallback_probe_handle) = start_server(fallback_probe).await;
+    let (_unused_fallback_probe_url, _fallback_probe_handle) = start_server(fallback_probe).await;
     let now = Utc::now();
     let mut user = sample_auth_user(now);
     user.role = "admin".to_string();
@@ -320,26 +365,29 @@ async fn gateway_handles_authenticated_test_connection_without_hitting_fallback_
         ]),
         now + chrono::Duration::hours(1),
     );
-    let user_repository = Arc::new(InMemoryUserReadRepository::seed_auth_users(vec![user]));
-    let gateway = build_router_with_state(
-        AppState::new()
-            .expect("gateway should build")
-            .with_data_state_for_tests(
-                aether_gateway_data::GatewayDataState::with_provider_catalog_repository_for_tests(
-                    provider_catalog_repository,
-                )
-                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY)
-                .with_user_reader(user_repository),
-            )
-            .with_auth_session_for_tests(sample_auth_session(
+    let user_repository = Arc::new(
+        InMemoryUserReadRepository::seed_auth_users(vec![user]).with_user_sessions([
+            sample_auth_session(
                 "user-auth-1",
                 "session-test-connection-openai",
                 "device-test-connection-openai",
                 "refresh-token-placeholder",
                 now,
-            )),
+            ),
+        ]),
     );
-    let (gateway_url, gateway_handle) = start_server(gateway).await;
+    let gateway = build_router_with_state(
+        AppState::new()
+            .expect("gateway should build")
+            .with_data_state_for_testkit(
+                aether_gateway_data::GatewayDataState::with_provider_catalog_repository_for_tests(
+                    provider_catalog_repository,
+                )
+                .with_encryption_key_for_tests(aether_crypto::DEVELOPMENT_ENCRYPTION_KEY)
+                .with_user_reader(user_repository),
+            ),
+    );
+    let (gateway_url, _gateway_handle) = start_server(gateway).await;
 
     let response = reqwest::Client::new()
         .get(format!(
@@ -361,14 +409,12 @@ async fn gateway_handles_authenticated_test_connection_without_hitting_fallback_
     assert_eq!(payload["response_id"], "resp_local_test");
     assert_eq!(*provider_hits.lock().expect("mutex should lock"), 1);
     assert_eq!(*fallback_probe_hits.lock().expect("mutex should lock"), 0);
-
-    gateway_handle.abort();
-    fallback_probe_handle.abort();
-    provider_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_changes_users_me_password_locally_without_proxying_upstream() {
+    ensure_test_jwt_secret();
+
     let now = Utc::now();
     let user = sample_auth_user(now);
     let access_token = build_test_auth_token(
@@ -401,7 +447,7 @@ async fn gateway_changes_users_me_password_locally_without_proxying_upstream() {
         "refresh-token-other",
         now - chrono::Duration::hours(6),
     );
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
+    let (gateway_url, upstream_hits, _gateway_handle, _upstream_handle) =
         start_auth_gateway_with_state(
             user,
             sample_auth_wallet("user-auth-1", now),
@@ -454,14 +500,12 @@ async fn gateway_changes_users_me_password_locally_without_proxying_upstream() {
         .expect("json body should parse");
     assert_eq!(sessions_payload["detail"], "登录会话已失效，请重新登录");
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_returns_service_unavailable_for_users_me_password_change_without_credential_storage(
 ) {
+    ensure_test_jwt_secret();
     let now = Utc::now();
     let user = sample_auth_user(now);
     let access_token = build_test_auth_token(
@@ -480,23 +524,24 @@ async fn gateway_returns_service_unavailable_for_users_me_password_change_withou
         ]),
         now + chrono::Duration::hours(1),
     );
-    let user_repository =
-        Arc::new(InMemoryUserReadRepository::seed_auth_users(vec![user]).read_only());
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
+    let user_repository = Arc::new(
+        InMemoryUserReadRepository::seed_auth_users(vec![user])
+            .with_user_sessions([sample_auth_session(
+                "user-auth-1",
+                "session-users-me-password-unavailable",
+                "device-users-me-password-unavailable",
+                "refresh-token-placeholder",
+                now,
+            )])
+            .read_only(),
+    );
+    let (gateway_url, upstream_hits, _gateway_handle, _upstream_handle) =
         start_auth_gateway_with_builder(|| {
             let data_state =
                 aether_gateway_data::GatewayDataState::with_user_reader_for_tests(user_repository);
             AppState::new()
                 .expect("gateway should build")
-                .with_data_state_for_tests(data_state)
-                .without_auth_user_store_for_tests()
-                .with_auth_sessions_for_tests([sample_auth_session(
-                    "user-auth-1",
-                    "session-users-me-password-unavailable",
-                    "device-users-me-password-unavailable",
-                    "refresh-token-placeholder",
-                    now,
-                )])
+                .with_data_state_for_testkit(data_state)
         })
         .await;
 
@@ -517,14 +562,12 @@ async fn gateway_returns_service_unavailable_for_users_me_password_change_withou
     let payload: serde_json::Value = response.json().await.expect("json body should parse");
     assert_eq!(payload["detail"], "服务暂不可用，请稍后重试");
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_handles_users_me_usage_without_legacy_api_key_name_fallback_when_auth_reader_exists(
 ) {
+    ensure_test_jwt_secret();
     let now = Utc::now();
     let user = sample_auth_user(now);
     let access_token = build_test_auth_token(
@@ -554,13 +597,20 @@ async fn gateway_handles_users_me_usage_without_legacy_api_key_name_fallback_whe
             now - chrono::Duration::minutes(20),
         ),
     ]));
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
+    let (gateway_url, upstream_hits, _gateway_handle, _upstream_handle) =
         start_auth_gateway_with_builder(|| {
             let data_state =
                 aether_gateway_data::GatewayDataState::with_user_wallet_and_usage_for_tests(
-                    Arc::new(InMemoryUserReadRepository::seed_auth_users(vec![
-                        user.clone()
-                    ])),
+                    Arc::new(
+                        InMemoryUserReadRepository::seed_auth_users(vec![user.clone()])
+                            .with_user_sessions([sample_auth_session(
+                                "user-auth-1",
+                                "session-users-me-usage-no-legacy-fallback",
+                                "device-users-me-usage-no-legacy-fallback",
+                                "refresh-token-users-me-usage-no-legacy-fallback",
+                                now,
+                            )]),
+                    ),
                     Arc::new(InMemoryWalletRepository::seed(vec![sample_auth_wallet(
                         "user-auth-1",
                         now,
@@ -572,14 +622,7 @@ async fn gateway_handles_users_me_usage_without_legacy_api_key_name_fallback_whe
                 ));
             AppState::new()
                 .expect("gateway should build")
-                .with_data_state_for_tests(data_state)
-                .with_auth_sessions_for_tests([sample_auth_session(
-                    "user-auth-1",
-                    "session-users-me-usage-no-legacy-fallback",
-                    "device-users-me-usage-no-legacy-fallback",
-                    "refresh-token-users-me-usage-no-legacy-fallback",
-                    now,
-                )])
+                .with_data_state_for_testkit(data_state)
         })
         .await;
 
@@ -605,13 +648,12 @@ async fn gateway_handles_users_me_usage_without_legacy_api_key_name_fallback_whe
         0
     );
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_handles_users_me_sessions_locally_without_proxying_upstream() {
+    ensure_test_jwt_secret();
+
     let now = Utc::now();
     let user = sample_auth_user(now);
     let access_token = build_test_auth_token(
@@ -659,7 +701,7 @@ async fn gateway_handles_users_me_sessions_locally_without_proxying_upstream() {
     );
     expired.expires_at = Some(now - chrono::Duration::minutes(1));
 
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
+    let (gateway_url, upstream_hits, _gateway_handle, _upstream_handle) =
         start_auth_gateway_with_state(
             user,
             sample_auth_wallet("user-auth-1", now),
@@ -694,13 +736,12 @@ async fn gateway_handles_users_me_sessions_locally_without_proxying_upstream() {
     assert_eq!(sessions[1]["is_current"], false);
     assert_eq!(sessions[1]["ip_address"], "10.0.0.2");
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_revokes_other_users_me_sessions_locally_without_proxying_upstream() {
+    ensure_test_jwt_secret();
+
     let now = Utc::now();
     let user = sample_auth_user(now);
     let access_token = build_test_auth_token(
@@ -731,7 +772,7 @@ async fn gateway_revokes_other_users_me_sessions_locally_without_proxying_upstre
         now - chrono::Duration::hours(6),
     );
 
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
+    let (gateway_url, upstream_hits, _gateway_handle, _upstream_handle) =
         start_auth_gateway_with_state(
             user,
             sample_auth_wallet("user-auth-1", now),
@@ -772,13 +813,12 @@ async fn gateway_revokes_other_users_me_sessions_locally_without_proxying_upstre
     assert_eq!(sessions.len(), 1);
     assert_eq!(sessions[0]["id"], "session-users-me-current");
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_revokes_users_me_session_locally_without_proxying_upstream() {
+    ensure_test_jwt_secret();
+
     let now = Utc::now();
     let user = sample_auth_user(now);
     let access_token = build_test_auth_token(
@@ -809,7 +849,7 @@ async fn gateway_revokes_users_me_session_locally_without_proxying_upstream() {
         now - chrono::Duration::hours(6),
     );
 
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
+    let (gateway_url, upstream_hits, _gateway_handle, _upstream_handle) =
         start_auth_gateway_with_state(
             user,
             sample_auth_wallet("user-auth-1", now),
@@ -851,13 +891,12 @@ async fn gateway_revokes_users_me_session_locally_without_proxying_upstream() {
     assert_eq!(sessions.len(), 1);
     assert_eq!(sessions[0]["id"], "session-users-me-current");
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_updates_users_me_session_label_locally_without_proxying_upstream() {
+    ensure_test_jwt_secret();
+
     let now = Utc::now();
     let user = sample_auth_user(now);
     let access_token = build_test_auth_token(
@@ -880,7 +919,7 @@ async fn gateway_updates_users_me_session_label_locally_without_proxying_upstrea
         "refresh-token-current",
         now,
     );
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
+    let (gateway_url, upstream_hits, _gateway_handle, _upstream_handle) =
         start_auth_gateway_with_state(user, sample_auth_wallet("user-auth-1", now), [current])
             .await;
 
@@ -921,13 +960,12 @@ async fn gateway_updates_users_me_session_label_locally_without_proxying_upstrea
         .as_array()
         .expect("sessions should be array");
     assert_eq!(sessions[0]["device_label"], "我的 MacBook");
-
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_cannot_update_or_revoke_another_users_session() {
+    ensure_test_jwt_secret();
+
     let now = Utc::now();
     let user = sample_auth_user(now);
     let mut foreign_user = user.clone();
@@ -978,19 +1016,18 @@ async fn gateway_cannot_update_or_revoke_another_users_session() {
         now,
     );
     foreign_session.device_label = Some("Bob phone".to_string());
-    let user_repository = Arc::new(InMemoryUserReadRepository::seed_auth_users(vec![
-        user,
-        foreign_user,
-    ]));
+    let user_repository = Arc::new(
+        InMemoryUserReadRepository::seed_auth_users(vec![user, foreign_user])
+            .with_user_sessions([owner_session, foreign_session]),
+    );
 
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
+    let (gateway_url, upstream_hits, _gateway_handle, _upstream_handle) =
         start_auth_gateway_with_builder(|| {
             AppState::new()
                 .expect("gateway should build")
-                .with_data_state_for_tests(GatewayDataState::with_user_reader_for_tests(
+                .with_data_state_for_testkit(GatewayDataState::with_user_reader_for_tests(
                     user_repository,
                 ))
-                .with_auth_sessions_for_tests([owner_session, foreign_session])
         })
         .await;
     let client = reqwest::Client::new();
@@ -1040,14 +1077,12 @@ async fn gateway_cannot_update_or_revoke_another_users_session() {
     assert_eq!(foreign_sessions[0]["id"], "session-users-me-foreign");
     assert_eq!(foreign_sessions[0]["device_label"], "Bob phone");
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_rejects_invalid_users_me_session_delete_path_as_local_not_found_without_hitting_upstream(
 ) {
+    ensure_test_jwt_secret();
     let now = Utc::now();
     let user = sample_auth_user(now);
     let access_token = build_test_auth_token(
@@ -1071,7 +1106,7 @@ async fn gateway_rejects_invalid_users_me_session_delete_path_as_local_not_found
         now,
     );
 
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
+    let (gateway_url, upstream_hits, _gateway_handle, _upstream_handle) =
         start_auth_gateway_with_state(user, sample_auth_wallet("user-auth-1", now), [current])
             .await;
 
@@ -1086,14 +1121,12 @@ async fn gateway_rejects_invalid_users_me_session_delete_path_as_local_not_found
 
     assert_local_route_not_found_response(response).await;
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_rejects_invalid_users_me_session_update_path_as_local_not_found_without_hitting_upstream(
 ) {
+    ensure_test_jwt_secret();
     let now = Utc::now();
     let user = sample_auth_user(now);
     let access_token = build_test_auth_token(
@@ -1117,7 +1150,7 @@ async fn gateway_rejects_invalid_users_me_session_update_path_as_local_not_found
         now,
     );
 
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
+    let (gateway_url, upstream_hits, _gateway_handle, _upstream_handle) =
         start_auth_gateway_with_state(user, sample_auth_wallet("user-auth-1", now), [current])
             .await;
 
@@ -1133,16 +1166,15 @@ async fn gateway_rejects_invalid_users_me_session_update_path_as_local_not_found
 
     assert_local_route_not_found_response(response).await;
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_handles_auth_login_locally_without_proxying_upstream() {
+    ensure_test_jwt_secret();
+
     let now = Utc::now();
     let user = sample_auth_user(now);
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
+    let (gateway_url, upstream_hits, _gateway_handle, _upstream_handle) =
         start_auth_gateway_with_state(user, sample_auth_wallet("user-auth-1", now), []).await;
 
     let client = reqwest::Client::new();
@@ -1195,16 +1227,15 @@ async fn gateway_handles_auth_login_locally_without_proxying_upstream() {
 
     assert_eq!(me_response.status(), StatusCode::OK);
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_auth_login_rejects_query_only_device_binding_without_creating_session() {
+    ensure_test_jwt_secret();
+
     let now = Utc::now();
     let user = sample_auth_user(now);
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
+    let (gateway_url, upstream_hits, _gateway_handle, _upstream_handle) =
         start_auth_gateway_with_state(user, sample_auth_wallet("user-auth-1", now), []).await;
 
     let client = reqwest::Client::new();
@@ -1240,16 +1271,15 @@ async fn gateway_auth_login_rejects_query_only_device_binding_without_creating_s
     assert_eq!(legitimate.status(), StatusCode::OK);
     assert!(legitimate.headers().contains_key(http::header::SET_COOKIE));
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_rejects_unsupported_auth_login_type_locally_without_proxying_upstream() {
+    ensure_test_jwt_secret();
+
     let now = Utc::now();
     let user = sample_auth_user(now);
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
+    let (gateway_url, upstream_hits, _gateway_handle, _upstream_handle) =
         start_auth_gateway_with_state(user, sample_auth_wallet("user-auth-1", now), []).await;
 
     let response = reqwest::Client::new()
@@ -1269,13 +1299,12 @@ async fn gateway_rejects_unsupported_auth_login_type_locally_without_proxying_up
     let payload: serde_json::Value = response.json().await.expect("json body should parse");
     assert_eq!(payload["detail"], "不支持的认证类型");
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_handles_auth_ldap_login_locally_without_proxying_upstream() {
+    ensure_test_jwt_secret();
+
     // The stored bind password is sealed against the same LDAP destination the
     // reader authenticates: server URL, bind DN, base DN and STARTTLS flag.
     let ldap_config = {
@@ -1295,7 +1324,7 @@ async fn gateway_handles_auth_ldap_login_locally_without_proxying_upstream() {
         };
         config.bind_password_encrypted = Some(
             aether_system_config::encrypt_ldap_bind_password(
-                &crate::tests::FixtureKeyRing,
+                &FixtureKeyRing,
                 &config,
                 "bind-secret",
             )
@@ -1303,14 +1332,17 @@ async fn gateway_handles_auth_ldap_login_locally_without_proxying_upstream() {
         );
         config
     };
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
+    let (gateway_url, upstream_hits, _gateway_handle, _upstream_handle) =
         start_auth_gateway_with_builder(move || {
             let auth_module_repository = Arc::new(InMemoryAuthModuleReadRepository::seed(
                 Vec::<StoredOAuthProviderModuleConfig>::new(),
                 Some(ldap_config),
             ));
-            let data_state = aether_gateway_data::GatewayDataState::disabled()
-                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY)
+            let data_state = aether_gateway_data::GatewayDataState::with_user_and_wallet_for_tests(
+                Arc::new(InMemoryUserReadRepository::seed_auth_users([])),
+                Arc::new(InMemoryWalletRepository::seed([])),
+            )
+                .with_encryption_key_for_tests(aether_crypto::DEVELOPMENT_ENCRYPTION_KEY)
                 .attach_auth_module_repository_for_tests(auth_module_repository)
                 .with_system_config_values_for_tests(vec![
                     ("module.ldap.enabled".to_string(), json!(true)),
@@ -1318,7 +1350,7 @@ async fn gateway_handles_auth_ldap_login_locally_without_proxying_upstream() {
                 ]);
             AppState::new()
                 .expect("gateway should build")
-                .with_data_state_for_tests(data_state)
+                .with_data_state_for_testkit(data_state)
         })
         .await;
 
@@ -1373,32 +1405,33 @@ async fn gateway_handles_auth_ldap_login_locally_without_proxying_upstream() {
     assert_eq!(me_payload["username"], "alice");
     assert_eq!(me_payload["billing"]["balance"], 9.5);
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_handles_auth_register_locally_without_proxying_upstream() {
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
-        start_auth_gateway_with_builder(|| {
-            let data_state = aether_gateway_data::GatewayDataState::disabled()
-                .with_system_config_values_for_tests(vec![
-                    ("enable_registration".to_string(), json!(true)),
-                    ("require_email_verification".to_string(), json!(true)),
-                    ("smtp_host".to_string(), json!("smtp.example.com")),
-                    ("smtp_from_email".to_string(), json!("ops@example.com")),
-                    ("default_user_initial_gift_usd".to_string(), json!(12.5)),
-                ]);
-            AppState::new()
-                .expect("gateway should build")
-                .with_data_state_for_tests(data_state)
-                .with_auth_email_verified_for_tests(
-                    "alice@example.com",
-                    TEST_EMAIL_VERIFICATION_TOKEN,
-                )
-        })
+    ensure_test_jwt_secret();
+
+    let started = start_auth_gateway_with_builder_and_state(|| {
+        let data_state = GatewayDataState::with_user_and_wallet_for_tests(
+            Arc::new(InMemoryUserReadRepository::seed_auth_users([])),
+            Arc::new(InMemoryWalletRepository::seed([])),
+        )
+        .with_system_config_values_for_tests(vec![
+            ("enable_registration".to_string(), json!(true)),
+            ("require_email_verification".to_string(), json!(true)),
+            ("smtp_host".to_string(), json!("smtp.example.com")),
+            ("smtp_from_email".to_string(), json!("ops@example.com")),
+            ("default_user_initial_gift_usd".to_string(), json!(12.5)),
+        ]);
+        AppState::new()
+            .expect("gateway should build")
+            .with_data_state_for_testkit(data_state)
+    })
+    .await;
+    seed_verified_email(&started.state, "alice@example.com", TEST_EMAIL_VERIFICATION_TOKEN)
         .await;
+    let gateway_url = started.gateway_url.clone();
+    let upstream_hits = Arc::clone(&started.upstream_hits);
 
     let client = reqwest::Client::new();
     let register_response = client
@@ -1459,14 +1492,13 @@ async fn gateway_handles_auth_register_locally_without_proxying_upstream() {
     assert_eq!(me_payload["billing"]["gift_balance"], 12.5);
     assert_eq!(me_payload["billing"]["total_adjusted"], 12.5);
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_rejects_auth_register_without_current_privacy_policy_acceptance() {
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
+    ensure_test_jwt_secret();
+
+    let (gateway_url, upstream_hits, _gateway_handle, _upstream_handle) =
         start_auth_gateway_with_builder(|| {
             let data_state = aether_gateway_data::GatewayDataState::disabled()
                 .with_system_config_values_for_tests(vec![
@@ -1485,11 +1517,7 @@ async fn gateway_rejects_auth_register_without_current_privacy_policy_acceptance
                 ]);
             AppState::new()
                 .expect("gateway should build")
-                .with_data_state_for_tests(data_state)
-                .with_auth_email_verified_for_tests(
-                    "alice@example.com",
-                    TEST_EMAIL_VERIFICATION_TOKEN,
-                )
+                .with_data_state_for_testkit(data_state)
         })
         .await;
 
@@ -1510,22 +1538,17 @@ async fn gateway_rejects_auth_register_without_current_privacy_policy_acceptance
     let payload: serde_json::Value = response.json().await.expect("json body should parse");
     assert_eq!(payload["detail"], "请先阅读并同意当前版本的隐私政策");
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_rejects_auth_register_without_turnstile_token_when_enabled() {
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
+    ensure_test_jwt_secret();
+
+    let (gateway_url, upstream_hits, _gateway_handle, _upstream_handle) =
         start_auth_gateway_with_builder(|| {
             AppState::new()
                 .expect("gateway should build")
-                .with_data_state_for_tests(turnstile_enabled_data_state())
-                .with_auth_email_verified_for_tests(
-                    "alice@example.com",
-                    TEST_EMAIL_VERIFICATION_TOKEN,
-                )
+                .with_data_state_for_testkit(turnstile_enabled_data_state())
         })
         .await;
 
@@ -1545,18 +1568,17 @@ async fn gateway_rejects_auth_register_without_turnstile_token_when_enabled() {
     let payload: serde_json::Value = response.json().await.expect("json body should parse");
     assert_eq!(payload["detail"], "请先完成人机验证");
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_rejects_auth_send_verification_code_without_turnstile_token_when_enabled() {
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
+    ensure_test_jwt_secret();
+
+    let (gateway_url, upstream_hits, _gateway_handle, _upstream_handle) =
         start_auth_gateway_with_builder(|| {
             AppState::new()
                 .expect("gateway should build")
-                .with_data_state_for_tests(turnstile_enabled_data_state())
+                .with_data_state_for_testkit(turnstile_enabled_data_state())
         })
         .await;
 
@@ -1571,22 +1593,17 @@ async fn gateway_rejects_auth_send_verification_code_without_turnstile_token_whe
     let payload: serde_json::Value = response.json().await.expect("json body should parse");
     assert_eq!(payload["detail"], "请先完成人机验证");
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_rejects_auth_register_with_oversized_turnstile_token() {
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
+    ensure_test_jwt_secret();
+
+    let (gateway_url, upstream_hits, _gateway_handle, _upstream_handle) =
         start_auth_gateway_with_builder(|| {
             AppState::new()
                 .expect("gateway should build")
-                .with_data_state_for_tests(turnstile_enabled_data_state())
-                .with_auth_email_verified_for_tests(
-                    "alice@example.com",
-                    TEST_EMAIL_VERIFICATION_TOKEN,
-                )
+                .with_data_state_for_testkit(turnstile_enabled_data_state())
         })
         .await;
 
@@ -1606,14 +1623,13 @@ async fn gateway_rejects_auth_register_with_oversized_turnstile_token() {
     let payload: serde_json::Value = response.json().await.expect("json body should parse");
     assert_eq!(payload["detail"], "人机验证失败，请重试");
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_returns_service_unavailable_when_turnstile_keys_are_incomplete() {
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
+    ensure_test_jwt_secret();
+
+    let (gateway_url, upstream_hits, _gateway_handle, _upstream_handle) =
         start_auth_gateway_with_builder(|| {
             let data_state =
                 turnstile_enabled_data_state().with_system_config_values_for_tests(vec![
@@ -1627,11 +1643,7 @@ async fn gateway_returns_service_unavailable_when_turnstile_keys_are_incomplete(
                 ]);
             AppState::new()
                 .expect("gateway should build")
-                .with_data_state_for_tests(data_state)
-                .with_auth_email_verified_for_tests(
-                    "alice@example.com",
-                    TEST_EMAIL_VERIFICATION_TOKEN,
-                )
+                .with_data_state_for_testkit(data_state)
         })
         .await;
 
@@ -1651,14 +1663,13 @@ async fn gateway_returns_service_unavailable_when_turnstile_keys_are_incomplete(
     let payload: serde_json::Value = response.json().await.expect("json body should parse");
     assert_eq!(payload["detail"], "服务暂不可用，请稍后重试");
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_ignores_spoofed_cf_ip_during_successful_turnstile_verification() {
-    let (siteverify_url, turnstile_requests, turnstile_handle) = start_turnstile_siteverify_server(
+    ensure_test_jwt_secret();
+
+    let (siteverify_url, turnstile_requests, _turnstile_handle) = start_turnstile_siteverify_server(
         json!({
             "success": true,
             "action": "register",
@@ -1667,21 +1678,26 @@ async fn gateway_ignores_spoofed_cf_ip_during_successful_turnstile_verification(
         StatusCode::OK,
     )
     .await;
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
-        start_auth_gateway_with_builder({
-            let siteverify_url = siteverify_url.clone();
-            move || {
-                AppState::new()
-                    .expect("gateway should build")
-                    .with_data_state_for_tests(turnstile_enabled_data_state())
-                    .with_auth_email_verified_for_tests(
-                        "alice@example.com",
-                        TEST_EMAIL_VERIFICATION_TOKEN,
-                    )
-                    .with_turnstile_siteverify_url_for_tests(&siteverify_url)
-            }
-        })
+    let started = start_auth_gateway_with_builder_and_state({
+        let siteverify_url = siteverify_url.clone();
+        move || {
+            let data_state = GatewayDataState::with_user_and_wallet_for_tests(
+                Arc::new(InMemoryUserReadRepository::seed_auth_users([])),
+                Arc::new(InMemoryWalletRepository::seed([])),
+            )
+            .with_encryption_key_for_tests(aether_gateway_fixtures::DEV_ENCRYPTION_KEY)
+            .with_system_config_values_for_tests(turnstile_enabled_system_config());
+            AppState::new()
+                .expect("gateway should build")
+                .with_data_state_for_testkit(data_state)
+                .with_turnstile_siteverify_url_for_testkit(&siteverify_url)
+        }
+    })
+    .await;
+    seed_verified_email(&started.state, "alice@example.com", TEST_EMAIL_VERIFICATION_TOKEN)
         .await;
+    let gateway_url = started.gateway_url.clone();
+    let upstream_hits = Arc::clone(&started.upstream_hits);
 
     let register_response = reqwest::Client::new()
         .post(format!("{gateway_url}/api/auth/register"))
@@ -1723,15 +1739,13 @@ async fn gateway_ignores_spoofed_cf_ip_during_successful_turnstile_verification(
     assert!(requests[0].contains_key("idempotency_key"));
     drop(requests);
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
-    gateway_handle.abort();
-    upstream_handle.abort();
-    turnstile_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_rejects_auth_register_when_turnstile_action_mismatches() {
-    let (siteverify_url, _turnstile_requests, turnstile_handle) =
+    ensure_test_jwt_secret();
+
+    let (siteverify_url, _turnstile_requests, _turnstile_handle) =
         start_turnstile_siteverify_server(
             json!({
                 "success": true,
@@ -1741,18 +1755,14 @@ async fn gateway_rejects_auth_register_when_turnstile_action_mismatches() {
             StatusCode::OK,
         )
         .await;
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
+    let (gateway_url, upstream_hits, _gateway_handle, _upstream_handle) =
         start_auth_gateway_with_builder({
             let siteverify_url = siteverify_url.clone();
             move || {
                 AppState::new()
                     .expect("gateway should build")
-                    .with_data_state_for_tests(turnstile_enabled_data_state())
-                    .with_auth_email_verified_for_tests(
-                        "alice@example.com",
-                        TEST_EMAIL_VERIFICATION_TOKEN,
-                    )
-                    .with_turnstile_siteverify_url_for_tests(&siteverify_url)
+                    .with_data_state_for_testkit(turnstile_enabled_data_state())
+                    .with_turnstile_siteverify_url_for_testkit(&siteverify_url)
             }
         })
         .await;
@@ -1773,15 +1783,13 @@ async fn gateway_rejects_auth_register_when_turnstile_action_mismatches() {
     let payload: serde_json::Value = response.json().await.expect("json body should parse");
     assert_eq!(payload["detail"], "人机验证失败，请重试");
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
-    gateway_handle.abort();
-    upstream_handle.abort();
-    turnstile_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_rejects_auth_register_when_turnstile_siteverify_rejects_token() {
-    let (siteverify_url, _turnstile_requests, turnstile_handle) =
+    ensure_test_jwt_secret();
+
+    let (siteverify_url, _turnstile_requests, _turnstile_handle) =
         start_turnstile_siteverify_server(
             json!({
                 "success": false,
@@ -1790,18 +1798,14 @@ async fn gateway_rejects_auth_register_when_turnstile_siteverify_rejects_token()
             StatusCode::OK,
         )
         .await;
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
+    let (gateway_url, upstream_hits, _gateway_handle, _upstream_handle) =
         start_auth_gateway_with_builder({
             let siteverify_url = siteverify_url.clone();
             move || {
                 AppState::new()
                     .expect("gateway should build")
-                    .with_data_state_for_tests(turnstile_enabled_data_state())
-                    .with_auth_email_verified_for_tests(
-                        "alice@example.com",
-                        TEST_EMAIL_VERIFICATION_TOKEN,
-                    )
-                    .with_turnstile_siteverify_url_for_tests(&siteverify_url)
+                    .with_data_state_for_testkit(turnstile_enabled_data_state())
+                    .with_turnstile_siteverify_url_for_testkit(&siteverify_url)
             }
         })
         .await;
@@ -1822,15 +1826,13 @@ async fn gateway_rejects_auth_register_when_turnstile_siteverify_rejects_token()
     let payload: serde_json::Value = response.json().await.expect("json body should parse");
     assert_eq!(payload["detail"], "人机验证失败，请重试");
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
-    gateway_handle.abort();
-    upstream_handle.abort();
-    turnstile_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_returns_service_unavailable_when_turnstile_siteverify_reports_secret_error() {
-    let (siteverify_url, _turnstile_requests, turnstile_handle) =
+    ensure_test_jwt_secret();
+
+    let (siteverify_url, _turnstile_requests, _turnstile_handle) =
         start_turnstile_siteverify_server(
             json!({
                 "success": false,
@@ -1839,18 +1841,14 @@ async fn gateway_returns_service_unavailable_when_turnstile_siteverify_reports_s
             StatusCode::OK,
         )
         .await;
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
+    let (gateway_url, upstream_hits, _gateway_handle, _upstream_handle) =
         start_auth_gateway_with_builder({
             let siteverify_url = siteverify_url.clone();
             move || {
                 AppState::new()
                     .expect("gateway should build")
-                    .with_data_state_for_tests(turnstile_enabled_data_state())
-                    .with_auth_email_verified_for_tests(
-                        "alice@example.com",
-                        TEST_EMAIL_VERIFICATION_TOKEN,
-                    )
-                    .with_turnstile_siteverify_url_for_tests(&siteverify_url)
+                    .with_data_state_for_testkit(turnstile_enabled_data_state())
+                    .with_turnstile_siteverify_url_for_testkit(&siteverify_url)
             }
         })
         .await;
@@ -1871,15 +1869,13 @@ async fn gateway_returns_service_unavailable_when_turnstile_siteverify_reports_s
     let payload: serde_json::Value = response.json().await.expect("json body should parse");
     assert_eq!(payload["detail"], "服务暂不可用，请稍后重试");
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
-    gateway_handle.abort();
-    upstream_handle.abort();
-    turnstile_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_rejects_auth_register_when_turnstile_hostname_mismatches() {
-    let (siteverify_url, _turnstile_requests, turnstile_handle) =
+    ensure_test_jwt_secret();
+
+    let (siteverify_url, _turnstile_requests, _turnstile_handle) =
         start_turnstile_siteverify_server(
             json!({
                 "success": true,
@@ -1889,18 +1885,14 @@ async fn gateway_rejects_auth_register_when_turnstile_hostname_mismatches() {
             StatusCode::OK,
         )
         .await;
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
+    let (gateway_url, upstream_hits, _gateway_handle, _upstream_handle) =
         start_auth_gateway_with_builder({
             let siteverify_url = siteverify_url.clone();
             move || {
                 AppState::new()
                     .expect("gateway should build")
-                    .with_data_state_for_tests(turnstile_enabled_data_state())
-                    .with_auth_email_verified_for_tests(
-                        "alice@example.com",
-                        TEST_EMAIL_VERIFICATION_TOKEN,
-                    )
-                    .with_turnstile_siteverify_url_for_tests(&siteverify_url)
+                    .with_data_state_for_testkit(turnstile_enabled_data_state())
+                    .with_turnstile_siteverify_url_for_testkit(&siteverify_url)
             }
         })
         .await;
@@ -1921,32 +1913,26 @@ async fn gateway_rejects_auth_register_when_turnstile_hostname_mismatches() {
     let payload: serde_json::Value = response.json().await.expect("json body should parse");
     assert_eq!(payload["detail"], "人机验证失败，请重试");
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
-    gateway_handle.abort();
-    upstream_handle.abort();
-    turnstile_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_returns_service_unavailable_when_turnstile_siteverify_fails() {
-    let (siteverify_url, _turnstile_requests, turnstile_handle) =
+    ensure_test_jwt_secret();
+
+    let (siteverify_url, _turnstile_requests, _turnstile_handle) =
         start_turnstile_siteverify_server(
             json!({ "error": "unavailable" }),
             StatusCode::BAD_GATEWAY,
         )
         .await;
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
+    let (gateway_url, upstream_hits, _gateway_handle, _upstream_handle) =
         start_auth_gateway_with_builder({
             let siteverify_url = siteverify_url.clone();
             move || {
                 AppState::new()
                     .expect("gateway should build")
-                    .with_data_state_for_tests(turnstile_enabled_data_state())
-                    .with_auth_email_verified_for_tests(
-                        "alice@example.com",
-                        TEST_EMAIL_VERIFICATION_TOKEN,
-                    )
-                    .with_turnstile_siteverify_url_for_tests(&siteverify_url)
+                    .with_data_state_for_testkit(turnstile_enabled_data_state())
+                    .with_turnstile_siteverify_url_for_testkit(&siteverify_url)
             }
         })
         .await;
@@ -1967,15 +1953,13 @@ async fn gateway_returns_service_unavailable_when_turnstile_siteverify_fails() {
     let payload: serde_json::Value = response.json().await.expect("json body should parse");
     assert_eq!(payload["detail"], "服务暂不可用，请稍后重试");
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
-    gateway_handle.abort();
-    upstream_handle.abort();
-    turnstile_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_returns_service_unavailable_when_turnstile_siteverify_times_out() {
-    let (siteverify_url, _turnstile_requests, turnstile_handle) =
+    ensure_test_jwt_secret();
+
+    let (siteverify_url, _turnstile_requests, _turnstile_handle) =
         start_turnstile_siteverify_server_with_delay(
             json!({
                 "success": true,
@@ -1986,19 +1970,15 @@ async fn gateway_returns_service_unavailable_when_turnstile_siteverify_times_out
             Some(Duration::from_millis(250)),
         )
         .await;
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
+    let (gateway_url, upstream_hits, _gateway_handle, _upstream_handle) =
         start_auth_gateway_with_builder({
             let siteverify_url = siteverify_url.clone();
             move || {
                 AppState::new()
                     .expect("gateway should build")
-                    .with_data_state_for_tests(turnstile_enabled_data_state())
-                    .with_auth_email_verified_for_tests(
-                        "alice@example.com",
-                        TEST_EMAIL_VERIFICATION_TOKEN,
-                    )
-                    .with_turnstile_siteverify_url_for_tests(&siteverify_url)
-                    .with_turnstile_siteverify_timeout_for_tests(Duration::from_millis(20))
+                    .with_data_state_for_testkit(turnstile_enabled_data_state())
+                    .with_turnstile_siteverify_url_for_testkit(&siteverify_url)
+                    .with_turnstile_siteverify_timeout_for_testkit(Duration::from_millis(20))
             }
         })
         .await;
@@ -2019,34 +1999,29 @@ async fn gateway_returns_service_unavailable_when_turnstile_siteverify_times_out
     let payload: serde_json::Value = response.json().await.expect("json body should parse");
     assert_eq!(payload["detail"], "服务暂不可用，请稍后重试");
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
-    gateway_handle.abort();
-    upstream_handle.abort();
-    turnstile_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_returns_service_unavailable_for_auth_register_without_storage() {
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
-        start_auth_gateway_with_builder(|| {
-            let data_state = aether_gateway_data::GatewayDataState::disabled()
-                .with_system_config_values_for_tests(vec![
-                    ("enable_registration".to_string(), json!(true)),
-                    ("require_email_verification".to_string(), json!(true)),
-                    ("smtp_host".to_string(), json!("smtp.example.com")),
-                    ("smtp_from_email".to_string(), json!("ops@example.com")),
-                    ("default_user_initial_gift_usd".to_string(), json!(12.5)),
-                ]);
-            AppState::new()
-                .expect("gateway should build")
-                .with_data_state_for_tests(data_state)
-                .with_auth_email_verified_for_tests(
-                    "alice@example.com",
-                    TEST_EMAIL_VERIFICATION_TOKEN,
-                )
-                .without_auth_user_store_for_tests()
-        })
+    ensure_test_jwt_secret();
+
+    let started = start_auth_gateway_with_builder_and_state(|| {
+        let data_state = GatewayDataState::disabled().with_system_config_values_for_tests(vec![
+            ("enable_registration".to_string(), json!(true)),
+            ("require_email_verification".to_string(), json!(true)),
+            ("smtp_host".to_string(), json!("smtp.example.com")),
+            ("smtp_from_email".to_string(), json!("ops@example.com")),
+            ("default_user_initial_gift_usd".to_string(), json!(12.5)),
+        ]);
+        AppState::new()
+            .expect("gateway should build")
+            .with_data_state_for_testkit(data_state)
+    })
+    .await;
+    seed_verified_email(&started.state, "alice@example.com", TEST_EMAIL_VERIFICATION_TOKEN)
         .await;
+    let gateway_url = started.gateway_url.clone();
+    let upstream_hits = Arc::clone(&started.upstream_hits);
 
     let response = reqwest::Client::new()
         .post(format!("{gateway_url}/api/auth/register"))
@@ -2064,18 +2039,17 @@ async fn gateway_returns_service_unavailable_for_auth_register_without_storage()
     let payload: serde_json::Value = response.json().await.expect("json body should parse");
     assert_eq!(payload["detail"], "服务暂不可用，请稍后重试");
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_reports_service_unavailable_when_email_verification_has_no_smtp_config() {
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
+    ensure_test_jwt_secret();
+
+    let (gateway_url, upstream_hits, _gateway_handle, _upstream_handle) =
         start_auth_gateway_with_builder(|| {
             AppState::new()
                 .expect("gateway should build")
-                .with_data_state_for_tests(aether_gateway_data::GatewayDataState::disabled())
+                .with_data_state_for_testkit(aether_gateway_data::GatewayDataState::disabled())
         })
         .await;
 
@@ -2094,24 +2068,22 @@ async fn gateway_reports_service_unavailable_when_email_verification_has_no_smtp
     let payload: serde_json::Value = response.json().await.expect("json body should parse");
     assert_eq!(payload["detail"], "服务暂不可用，请稍后重试");
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_handles_auth_send_verification_code_locally_without_proxying_upstream() {
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
+    ensure_test_jwt_secret();
+
+    // `record_auth_email_delivery` is a `cfg(test)` shortcut, so the
+    // integration build drives the real SMTP client against a local sink.
+    let smtp = CapturedSmtpServer::start();
+    let (gateway_url, upstream_hits, _gateway_handle, _upstream_handle) =
         start_auth_gateway_with_builder(|| {
             AppState::new()
                 .expect("gateway should build")
-                .with_data_state_for_tests(
+                .with_data_state_for_testkit(
                     aether_gateway_data::GatewayDataState::disabled()
-                        .with_system_config_values_for_tests(vec![
-                            ("smtp_host".to_string(), json!("smtp.example.com")),
-                            ("smtp_from_email".to_string(), json!("noreply@example.com")),
-                            ("smtp_from_name".to_string(), json!("Aether Mail")),
-                        ]),
+                        .with_system_config_values_for_tests(smtp.system_config_entries()),
                 )
         })
         .await;
@@ -2182,25 +2154,28 @@ async fn gateway_handles_auth_send_verification_code_locally_without_proxying_up
         .unwrap_or_default()
         .contains("请在"));
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_requires_turnstile_token_before_auth_send_verification_code() {
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
+    ensure_test_jwt_secret();
+
+    let (gateway_url, upstream_hits, _gateway_handle, _upstream_handle) =
         start_auth_gateway_with_builder(|| {
             AppState::new()
                 .expect("gateway should build")
-                .with_data_state_for_tests(
+                .with_data_state_for_testkit(
                     aether_gateway_data::GatewayDataState::disabled()
+                        .with_encryption_key_for_tests(aether_gateway_fixtures::DEV_ENCRYPTION_KEY)
                         .with_system_config_values_for_tests(vec![
                             ("smtp_host".to_string(), json!("smtp.example.com")),
                             ("smtp_from_email".to_string(), json!("noreply@example.com")),
                             ("turnstile_enabled".to_string(), json!(true)),
                             ("turnstile_site_key".to_string(), json!("site-key-123")),
-                            ("turnstile_secret_key".to_string(), json!("secret-key-123")),
+                            (
+                                "turnstile_secret_key".to_string(),
+                                turnstile_secret_value("secret-key-123"),
+                            ),
                         ]),
                 )
         })
@@ -2217,14 +2192,13 @@ async fn gateway_requires_turnstile_token_before_auth_send_verification_code() {
     let payload: serde_json::Value = response.json().await.expect("json body should parse");
     assert_eq!(payload["detail"], "请先完成人机验证");
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_verifies_turnstile_token_before_auth_send_verification_code() {
-    let (siteverify_url, turnstile_requests, siteverify_handle) =
+    ensure_test_jwt_secret();
+
+    let (siteverify_url, turnstile_requests, _siteverify_handle) =
         start_turnstile_siteverify_server(
             json!({
                 "success": true,
@@ -2235,28 +2209,32 @@ async fn gateway_verifies_turnstile_token_before_auth_send_verification_code() {
         )
         .await;
 
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
+    let smtp = CapturedSmtpServer::start();
+    let mut smtp_entries = smtp.system_config_entries();
+    smtp_entries.extend([
+        ("turnstile_enabled".to_string(), json!(true)),
+        ("turnstile_site_key".to_string(), json!("site-key-123")),
+        (
+                                "turnstile_secret_key".to_string(),
+                                turnstile_secret_value("secret-key-123"),
+                            ),
+        (
+            "turnstile_allowed_hostnames".to_string(),
+            json!(["localhost"]),
+        ),
+    ]);
+    let (gateway_url, upstream_hits, _gateway_handle, _upstream_handle) =
         start_auth_gateway_with_builder({
             let siteverify_url = siteverify_url.clone();
             move || {
                 AppState::new()
                     .expect("gateway should build")
-                    .with_data_state_for_tests(
+                    .with_data_state_for_testkit(
                         aether_gateway_data::GatewayDataState::disabled()
-                            .with_system_config_values_for_tests(vec![
-                                ("smtp_host".to_string(), json!("smtp.example.com")),
-                                ("smtp_from_email".to_string(), json!("noreply@example.com")),
-                                ("smtp_from_name".to_string(), json!("Aether Mail")),
-                                ("turnstile_enabled".to_string(), json!(true)),
-                                ("turnstile_site_key".to_string(), json!("site-key-123")),
-                                ("turnstile_secret_key".to_string(), json!("secret-key-123")),
-                                (
-                                    "turnstile_allowed_hostnames".to_string(),
-                                    json!(["localhost"]),
-                                ),
-                            ]),
+                            .with_encryption_key_for_tests(aether_gateway_fixtures::DEV_ENCRYPTION_KEY)
+                            .with_system_config_values_for_tests(smtp_entries),
                     )
-                    .with_turnstile_siteverify_url_for_tests(&siteverify_url)
+                    .with_turnstile_siteverify_url_for_testkit(&siteverify_url)
             }
         })
         .await;
@@ -2289,27 +2267,27 @@ async fn gateway_verifies_turnstile_token_before_auth_send_verification_code() {
     assert!(requests[0].contains_key("idempotency_key"));
     drop(requests);
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
-    gateway_handle.abort();
-    siteverify_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_handles_auth_verification_status_locally_without_proxying_upstream() {
-    let now = Utc::now() - chrono::Duration::seconds(10);
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
-        start_auth_gateway_with_builder(|| {
-            AppState::new()
-                .expect("gateway should build")
-                .with_auth_email_verification_pending_for_tests(
-                    "alice@example.com",
-                    "123456",
-                    TEST_EMAIL_VERIFICATION_TOKEN,
-                    now,
-                )
-        })
-        .await;
+    ensure_test_jwt_secret();
+
+    let created_at = Utc::now() - chrono::Duration::seconds(10);
+    let started = start_auth_gateway_with_builder_and_state(|| {
+        AppState::new().expect("gateway should build")
+    })
+    .await;
+    seed_pending_email_code(
+        &started.state,
+        "alice@example.com",
+        "123456",
+        TEST_EMAIL_VERIFICATION_TOKEN,
+        created_at,
+    )
+    .await;
+    let gateway_url = started.gateway_url.clone();
+    let upstream_hits = Arc::clone(&started.upstream_hits);
 
     let response = reqwest::Client::new()
         .post(format!("{gateway_url}/api/auth/verification-status"))
@@ -2329,26 +2307,27 @@ async fn gateway_handles_auth_verification_status_locally_without_proxying_upstr
     assert!(payload["cooldown_remaining"].as_i64().unwrap_or_default() > 0);
     assert!(payload["code_expires_in"].as_i64().unwrap_or_default() > 0);
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_handles_auth_verify_email_locally_without_proxying_upstream() {
-    let now = Utc::now();
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
-        start_auth_gateway_with_builder(|| {
-            AppState::new()
-                .expect("gateway should build")
-                .with_auth_email_verification_pending_for_tests(
-                    "alice@example.com",
-                    "123456",
-                    TEST_EMAIL_VERIFICATION_TOKEN,
-                    now,
-                )
-        })
-        .await;
+    ensure_test_jwt_secret();
+
+    let created_at = Utc::now();
+    let started = start_auth_gateway_with_builder_and_state(|| {
+        AppState::new().expect("gateway should build")
+    })
+    .await;
+    seed_pending_email_code(
+        &started.state,
+        "alice@example.com",
+        "123456",
+        TEST_EMAIL_VERIFICATION_TOKEN,
+        created_at,
+    )
+    .await;
+    let gateway_url = started.gateway_url.clone();
+    let upstream_hits = Arc::clone(&started.upstream_hits);
 
     let client = reqwest::Client::new();
     let verify_response = client
@@ -2387,26 +2366,27 @@ async fn gateway_handles_auth_verify_email_locally_without_proxying_upstream() {
     assert_eq!(status_payload["has_pending_code"], false);
     assert_eq!(status_payload["is_verified"], true);
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_invalidates_email_verification_after_five_incorrect_codes() {
-    let now = Utc::now();
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
-        start_auth_gateway_with_builder(|| {
-            AppState::new()
-                .expect("gateway should build")
-                .with_auth_email_verification_pending_for_tests(
-                    "locked@example.com",
-                    "123456",
-                    TEST_EMAIL_VERIFICATION_TOKEN,
-                    now,
-                )
-        })
-        .await;
+    ensure_test_jwt_secret();
+
+    let created_at = Utc::now();
+    let started = start_auth_gateway_with_builder_and_state(|| {
+        AppState::new().expect("gateway should build")
+    })
+    .await;
+    seed_pending_email_code(
+        &started.state,
+        "locked@example.com",
+        "123456",
+        TEST_EMAIL_VERIFICATION_TOKEN,
+        created_at,
+    )
+    .await;
+    let gateway_url = started.gateway_url.clone();
+    let upstream_hits = Arc::clone(&started.upstream_hits);
 
     let client = reqwest::Client::new();
     for attempt in 1..=4 {
@@ -2467,13 +2447,12 @@ async fn gateway_invalidates_email_verification_after_five_incorrect_codes() {
         .expect("json body should parse");
     assert_eq!(payload["detail"], "验证会话无效或已过期");
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_handles_auth_me_locally_without_proxying_upstream() {
+    ensure_test_jwt_secret();
+
     let now = Utc::now();
     let user = sample_auth_user(now);
     let access_token = build_test_auth_token(
@@ -2489,7 +2468,7 @@ async fn gateway_handles_auth_me_locally_without_proxying_upstream() {
         ]),
         now + chrono::Duration::hours(1),
     );
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
+    let (gateway_url, upstream_hits, _gateway_handle, _upstream_handle) =
         start_auth_gateway_with_state(
             user,
             sample_auth_wallet("user-auth-1", now),
@@ -2527,13 +2506,12 @@ async fn gateway_handles_auth_me_locally_without_proxying_upstream() {
     assert_eq!(payload["billing"]["id"], "wallet-auth-1");
     assert_eq!(payload["billing"]["balance"], 15.5);
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_handles_auth_refresh_locally_without_proxying_upstream() {
+    ensure_test_jwt_secret();
+
     let now = Utc::now();
     let user = sample_auth_user(now);
     let refresh_token = build_test_auth_token(
@@ -2549,7 +2527,7 @@ async fn gateway_handles_auth_refresh_locally_without_proxying_upstream() {
         ]),
         now + chrono::Duration::days(7),
     );
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
+    let (gateway_url, upstream_hits, _gateway_handle, _upstream_handle) =
         start_auth_gateway_with_state(
             user,
             sample_auth_wallet("user-auth-1", now),
@@ -2597,13 +2575,12 @@ async fn gateway_handles_auth_refresh_locally_without_proxying_upstream() {
     assert!(set_cookie.contains("HttpOnly"));
     assert!(set_cookie.contains("Path=/api/auth"));
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_auth_refresh_rejects_query_only_device_binding_without_rotating_session() {
+    ensure_test_jwt_secret();
+
     let now = Utc::now();
     let user = sample_auth_user(now);
     let refresh_token = build_test_auth_token(
@@ -2619,7 +2596,7 @@ async fn gateway_auth_refresh_rejects_query_only_device_binding_without_rotating
         ]),
         now + chrono::Duration::days(7),
     );
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
+    let (gateway_url, upstream_hits, _gateway_handle, _upstream_handle) =
         start_auth_gateway_with_state(
             user,
             sample_auth_wallet("user-auth-1", now),
@@ -2656,13 +2633,12 @@ async fn gateway_auth_refresh_rejects_query_only_device_binding_without_rotating
     assert_eq!(legitimate.status(), StatusCode::OK);
     assert!(legitimate.headers().contains_key(http::header::SET_COOKIE));
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_handles_auth_logout_locally_without_proxying_upstream() {
+    ensure_test_jwt_secret();
+
     let now = Utc::now();
     let user = sample_auth_user(now);
     let access_token = build_test_auth_token(
@@ -2688,7 +2664,7 @@ async fn gateway_handles_auth_logout_locally_without_proxying_upstream() {
         ]),
         now + chrono::Duration::days(7),
     );
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
+    let (gateway_url, upstream_hits, _gateway_handle, _upstream_handle) =
         start_auth_gateway_with_state(
             user,
             sample_auth_wallet("user-auth-1", now),
@@ -2724,13 +2700,12 @@ async fn gateway_handles_auth_logout_locally_without_proxying_upstream() {
     assert!(set_cookie.contains("aether_refresh_token="));
     assert!(set_cookie.contains("Max-Age=0"));
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_logout_rejects_tokens_bound_to_a_replaced_user_identity() {
+    ensure_test_jwt_secret();
+
     let now = Utc::now();
     let mut user = sample_auth_user(now);
     let original_created_at = user
@@ -2772,7 +2747,7 @@ async fn gateway_logout_rejects_tokens_bound_to_a_replaced_user_identity() {
         ]),
         now + chrono::Duration::days(7),
     );
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
+    let (gateway_url, upstream_hits, _gateway_handle, _upstream_handle) =
         start_auth_gateway_with_state(
             user,
             sample_auth_wallet("user-auth-1", now),
@@ -2809,13 +2784,12 @@ async fn gateway_logout_rejects_tokens_bound_to_a_replaced_user_identity() {
         .expect("current logout request should complete");
     assert_eq!(current_response.status(), StatusCode::OK);
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_cookie_logout_rejects_query_only_device_binding_without_revoking_session() {
+    ensure_test_jwt_secret();
+
     let now = Utc::now();
     let user = sample_auth_user(now);
     let refresh_token = build_test_auth_token(
@@ -2831,7 +2805,7 @@ async fn gateway_cookie_logout_rejects_query_only_device_binding_without_revokin
         ]),
         now + chrono::Duration::days(7),
     );
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
+    let (gateway_url, upstream_hits, _gateway_handle, _upstream_handle) =
         start_auth_gateway_with_state(
             user,
             sample_auth_wallet("user-auth-1", now),
@@ -2873,13 +2847,12 @@ async fn gateway_cookie_logout_rejects_query_only_device_binding_without_revokin
         .expect("legitimate logout should clear refresh cookie");
     assert!(clear_cookie.contains("Max-Age=0"));
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_does_not_report_logout_success_when_session_revoke_is_rejected() {
+    ensure_test_jwt_secret();
+
     let now = Utc::now();
     let user = sample_auth_user(now);
     let access_token = build_test_auth_token(
@@ -2907,12 +2880,11 @@ async fn gateway_does_not_report_logout_success_when_session_revoke_is_rejected(
             .with_user_sessions([session])
             .read_only(),
     );
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
+    let (gateway_url, upstream_hits, _gateway_handle, _upstream_handle) =
         start_auth_gateway_with_builder(|| {
             AppState::new()
                 .expect("gateway should build")
-                .with_data_state_for_tests(GatewayDataState::with_user_reader_for_tests(repository))
-                .without_auth_session_store_for_tests()
+                .with_data_state_for_testkit(GatewayDataState::with_user_reader_for_tests(repository))
         })
         .await;
 
@@ -2929,7 +2901,4 @@ async fn gateway_does_not_report_logout_success_when_session_revoke_is_rejected(
     let payload: serde_json::Value = response.json().await.expect("json body should parse");
     assert_eq!(payload["detail"], "服务暂不可用，请稍后重试");
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
-    gateway_handle.abort();
-    upstream_handle.abort();
 }

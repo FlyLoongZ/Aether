@@ -31,6 +31,10 @@ impl CatalogHost for AppState {
     /// crate cannot do it itself — it is a dependency, always compiled without
     /// `cfg(test)` — which is why the deadline is injected rather than gated.
     fn models_route_timings(&self) -> aether_public_catalog::models::ModelsRouteTimings {
+        #[cfg(any(test, feature = "testkit"))]
+        if let Some(timings) = self.models_route_timings_override {
+            return timings;
+        }
         #[cfg(test)]
         {
             aether_public_catalog::models::ModelsRouteTimings::for_tests()

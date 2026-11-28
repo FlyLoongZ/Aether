@@ -18,6 +18,22 @@ use sha2::{Digest, Sha256};
 use crate::AppState;
 use aether_gateway_data::GatewayDataState;
 
+/// Eligibility policy the public models routes apply to candidate rows.
+///
+/// Re-exported so integration scenarios can assert that their fixtures survive
+/// the same provider/model/key filters as the route without depending on the
+/// private `handlers::public` module.
+pub use aether_public_catalog::models::filter_eligible_model_rows;
+
+/// The gateway's OpenAI image generation cap, shared with the image proxy so
+/// the limit assertion cannot drift to a second literal.
+pub use aether_ai_formats::formats::openai::image::capabilities::openai_image_gateway_max_generation_count;
+
+/// `x-aether-execution-path` values asserted by integration scenarios.
+pub const EXECUTION_PATH_LOCAL_AI_PUBLIC: &str = crate::constants::EXECUTION_PATH_LOCAL_AI_PUBLIC;
+pub const EXECUTION_PATH_LOCAL_EXECUTION_RUNTIME_MISS: &str =
+    crate::constants::EXECUTION_PATH_LOCAL_EXECUTION_RUNTIME_MISS;
+
 /// The root key the pressure harness seals its provider credentials with.
 ///
 /// It is the same key the harness configures on the data state below, because a

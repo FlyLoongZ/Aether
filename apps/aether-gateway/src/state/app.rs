@@ -358,6 +358,23 @@ pub struct AppState {
     #[cfg(any(test, feature = "testkit"))]
     #[cfg_attr(feature = "testkit", allow(dead_code))]
     pub(crate) execution_runtime_override_base_url: Option<String>,
+    /// Compressed Codex catalog freshness/retry windows for integration
+    /// scenarios that exercise stale-while-revalidate behavior. `cfg(test)`
+    /// builds default to [`aether_model_fetch::CodexCatalogTimings::for_tests`];
+    /// external `testkit` harnesses opt in through
+    /// [`AppState::with_compressed_codex_catalog_timings_for_testkit`].
+    #[cfg(any(test, feature = "testkit"))]
+    #[cfg_attr(feature = "testkit", allow(dead_code))]
+    pub(crate) codex_catalog_timings_override: Option<aether_model_fetch::CodexCatalogTimings>,
+    /// Compressed `/v1/models` read deadlines for integration scenarios that
+    /// stall a repository and expect the local route to fall back. `cfg(test)`
+    /// builds use the compressed deadlines automatically; external `testkit`
+    /// harnesses opt in through
+    /// [`AppState::with_compressed_models_route_timings_for_testkit`].
+    #[cfg(any(test, feature = "testkit"))]
+    #[cfg_attr(feature = "testkit", allow(dead_code))]
+    pub(crate) models_route_timings_override:
+        Option<aether_public_catalog::models::ModelsRouteTimings>,
     pub(crate) sync_execution_runtime:
         Arc<dyn crate::execution_runtime::sync::SyncExecutionRuntime>,
     #[cfg(any(test, feature = "testkit"))]
@@ -444,9 +461,9 @@ pub struct AppState {
     pub(crate) provider_delete_tasks: Arc<StdMutex<HashMap<String, LocalProviderDeleteTaskState>>>,
     pub(crate) pool_quota_probe_replenish:
         Arc<aether_gateway_maintenance_core::PoolQuotaProbeReplenishCoordinator>,
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testkit"))]
     pub(crate) turnstile_siteverify_url_override: Option<String>,
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testkit"))]
     pub(crate) turnstile_siteverify_timeout_override: Option<Duration>,
     #[cfg(test)]
     pub(crate) provider_oauth_state_store: Option<Arc<StdMutex<HashMap<String, String>>>>,
@@ -457,8 +474,6 @@ pub struct AppState {
     #[cfg(test)]
     pub(crate) auth_session_store:
         Option<Arc<StdMutex<HashMap<String, aether_gateway_data::state::StoredUserSessionRecord>>>>,
-    #[cfg(test)]
-    pub(crate) auth_email_verification_store: Option<Arc<StdMutex<HashMap<String, String>>>>,
     #[cfg(test)]
     pub(crate) auth_email_delivery_store: Option<Arc<StdMutex<Vec<serde_json::Value>>>>,
     #[cfg(test)]

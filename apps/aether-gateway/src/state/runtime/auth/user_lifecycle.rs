@@ -297,21 +297,6 @@ impl AppState {
             .map_err(GatewayError::from)
     }
 
-    #[cfg(test)]
-    pub(crate) async fn replace_user_groups_for_user(
-        &self,
-        user_id: &str,
-        group_ids: &[String],
-    ) -> Result<Vec<aether_data_contracts::repository::users::StoredUserGroup>, GatewayError> {
-        let groups = self
-            .data
-            .replace_user_groups_for_user(user_id, group_ids)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))?;
-        self.invalidate_auth_context_cache();
-        Ok(groups)
-    }
-
     pub(crate) async fn add_user_to_group(
         &self,
         group_id: &str,

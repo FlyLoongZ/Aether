@@ -282,6 +282,10 @@ impl AppState {
             execution_runtime_override_base_url: _execution_runtime_override_base_url
                 .map(|value| value.trim_end_matches('/').to_string())
                 .filter(|value| !value.is_empty()),
+            #[cfg(any(test, feature = "testkit"))]
+            codex_catalog_timings_override: None,
+            #[cfg(any(test, feature = "testkit"))]
+            models_route_timings_override: None,
             sync_execution_runtime: Arc::new(
                 crate::execution_runtime::sync::DirectSyncCandidateRuntime,
             ),
@@ -393,9 +397,9 @@ impl AppState {
             pool_quota_probe_replenish: Arc::new(
                 aether_gateway_maintenance_core::PoolQuotaProbeReplenishCoordinator::default(),
             ),
-            #[cfg(test)]
+            #[cfg(any(test, feature = "testkit"))]
             turnstile_siteverify_url_override: None,
-            #[cfg(test)]
+            #[cfg(any(test, feature = "testkit"))]
             turnstile_siteverify_timeout_override: None,
             #[cfg(test)]
             provider_oauth_state_store: None,
@@ -405,8 +409,6 @@ impl AppState {
             provider_oauth_batch_task_store: Some(Arc::new(StdMutex::new(HashMap::new()))),
             #[cfg(test)]
             auth_session_store: Some(Arc::new(StdMutex::new(HashMap::new()))),
-            #[cfg(test)]
-            auth_email_verification_store: Some(Arc::new(StdMutex::new(HashMap::new()))),
             #[cfg(test)]
             auth_email_delivery_store: Some(Arc::new(StdMutex::new(Vec::new()))),
             #[cfg(test)]

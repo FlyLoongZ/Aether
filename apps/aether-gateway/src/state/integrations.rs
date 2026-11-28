@@ -251,7 +251,14 @@ impl CodexCatalogRuntime for AppState {
     /// do this itself — it is a dependency, and dependencies are always compiled
     /// without `cfg(test)`. That asymmetry is exactly why the timings are
     /// injected instead of being constants gated on `cfg(test)`.
+    ///
+    /// External `testkit` harnesses are not `cfg(test)`, so they opt in through
+    /// [`crate::AppState::with_compressed_codex_catalog_timings_for_testkit`].
     fn codex_catalog_timings(&self) -> aether_model_fetch::CodexCatalogTimings {
+        #[cfg(any(test, feature = "testkit"))]
+        if let Some(timings) = self.codex_catalog_timings_override {
+            return timings;
+        }
         #[cfg(test)]
         {
             aether_model_fetch::CodexCatalogTimings::for_tests()

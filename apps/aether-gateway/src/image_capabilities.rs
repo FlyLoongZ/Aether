@@ -7,7 +7,3 @@ pub(crate) use aether_ai_formats::formats::openai::image::capabilities::{
     openai_image_normalize_options_for_provider,
     openai_image_provider_max_generation_count_for_model,
 };
-
-/// 只有 frontdoor 图片测试读这个上限：用它构造「多一张」的请求体。
-#[cfg(test)]
-pub(crate) use aether_ai_formats::formats::openai::image::capabilities::openai_image_gateway_max_generation_count;

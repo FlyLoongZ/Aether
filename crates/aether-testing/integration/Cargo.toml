@@ -26,12 +26,18 @@ aether-crypto.workspace = true
 aether-gateway = { workspace = true, features = ["testkit"] }
 aether-gateway-data = { workspace = true, features = ["testkit"] }
 aether-gateway-fixtures.workspace = true
+aether-oauth.workspace = true
+aether-public-auth.workspace = true
 aether-data-memory.workspace = true
+async-trait.workspace = true
+base64.workspace = true
 # 契约里的 `updated_at` 已是 `DateTime<Utc>`；夹具要构造「晚一秒」需要直接用它。
 chrono.workspace = true
 aether-testkit = { workspace = true, features = ["gateway", "postgres"] }
 futures-util.workspace = true
+hmac.workspace = true
 http.workspace = true
 reqwest.workspace = true
 sqlx = { workspace = true, features = ["postgres"] }
 tokio-tungstenite.workspace = true
+wreq.workspace = true

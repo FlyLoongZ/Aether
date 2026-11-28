@@ -1,4 +1,23 @@
-use super::*;
+//! Per-user announcement read-state scenarios migrated out of the gateway
+//! crate's private `public_support::announcement_user_list` module.
+
+mod frontdoor_support;
+mod public_support_support;
+#[path = "public_support_support/crud.rs"]
+mod crud_support;
+
+use std::sync::{Arc, Mutex};
+
+use aether_data_contracts::repository::announcements::StoredAnnouncement;
+use aether_data_memory::announcements::InMemoryAnnouncementReadRepository;
+use aether_gateway_fixtures::build_test_auth_token;
+use aether_testkit::SpawnedServer;
+use axum::http::StatusCode;
+use chrono::Utc;
+use serde_json::json;
+
+use crud_support::*;
+use frontdoor_support::*;
 
 struct AnnouncementUserFixture {
     url: String,
@@ -6,8 +25,8 @@ struct AnnouncementUserFixture {
     device: String,
     client: reqwest::Client,
     upstream_hits: Arc<Mutex<usize>>,
-    gateway: tokio::task::JoinHandle<()>,
-    upstream: tokio::task::JoinHandle<()>,
+    _gateway: SpawnedServer,
+    _upstream: SpawnedServer,
 }
 
 impl AnnouncementUserFixture {
@@ -54,8 +73,8 @@ impl AnnouncementUserFixture {
             device,
             client: reqwest::Client::new(),
             upstream_hits,
-            gateway,
-            upstream,
+            _gateway: gateway,
+            _upstream: upstream,
         }
     }
 
@@ -105,13 +124,6 @@ impl AnnouncementUserFixture {
     }
 }
 
-impl Drop for AnnouncementUserFixture {
-    fn drop(&mut self) {
-        self.gateway.abort();
-        self.upstream.abort();
-    }
-}
-
 fn announcement(id: &str, pinned: bool, priority: i32, created_at: i64) -> StoredAnnouncement {
     StoredAnnouncement::new(
         id.into(),
@@ -141,8 +153,9 @@ fn ids(payload: &serde_json::Value) -> Vec<&str> {
         .collect()
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn announcement_user_list_keeps_visible_order_and_global_unread_counts_across_pages() {
+    ensure_test_jwt_secret();
     let now = Utc::now().timestamp();
     let mut draft = announcement("draft", true, 999, now);
     draft.is_active = false;
@@ -233,8 +246,9 @@ async fn announcement_user_list_keeps_visible_order_and_global_unread_counts_acr
     assert_eq!(*fixture.upstream_hits.lock().unwrap(), 0);
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn announcement_user_list_is_personal_for_user_admin_and_audit_admin() {
+    ensure_test_jwt_secret();
     let now = Utc::now().timestamp();
     let repository = Arc::new(InMemoryAnnouncementReadRepository::seed(vec![
         announcement("shared-notice", false, 1, now),
@@ -268,8 +282,9 @@ async fn announcement_user_list_is_personal_for_user_admin_and_audit_admin() {
     }
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn announcement_user_list_requires_auth_and_rejects_invalid_filters() {
+    ensure_test_jwt_secret();
     let fixture = AnnouncementUserFixture::start(
         "announcement-validation",
         "user",
