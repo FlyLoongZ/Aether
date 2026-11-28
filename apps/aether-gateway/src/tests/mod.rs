@@ -43,11 +43,9 @@ mod audit;
 mod concurrency;
 mod control;
 mod data;
-mod files;
 mod frontdoor;
 pub(crate) mod operational_auth;
 pub(crate) mod support;
-mod usage;
 
 pub(super) use super::constants::*;
 pub(super) use super::fallback_metrics::{GatewayFallbackMetricKind, GatewayFallbackReason};

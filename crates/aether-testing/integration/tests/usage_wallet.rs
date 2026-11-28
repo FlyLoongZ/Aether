@@ -1,39 +1,41 @@
-use super::{
-    build_router_with_state, hash_api_key, json, sample_local_openai_auth_snapshot,
-    sample_local_openai_candidate_row, sample_local_openai_endpoint, sample_local_openai_key,
-    sample_local_openai_provider, start_server, Arc, GatewayDataState,
-    InMemoryAuthApiKeySnapshotRepository, InMemoryBillingReadRepository,
-    InMemoryMinimalCandidateSelectionReadRepository, InMemoryProviderCatalogReadRepository,
-    InMemoryRequestCandidateRepository, InMemoryUsageReadRepository, InMemoryWalletRepository,
-    StatusCode, StoredBillingModelContext, StoredWalletSnapshot, UsageReadRepository,
-    UsageRuntimeConfig, WalletLookupKey, WalletReadRepository, TRACE_ID_HEADER,
+//! Wallet settlement integration scenario migrated out of the gateway crate.
+//!
+//! A scripted sync execution result lets the real gateway record usage and
+//! settle the wallet through the public testkit surface.
+
+use std::sync::Arc;
+
+use aether_contracts::headers::TRACE_ID_HEADER;
+use aether_crypto::DEVELOPMENT_ENCRYPTION_KEY;
+use aether_data_contracts::repository::billing::StoredBillingModelContext;
+use aether_data_contracts::repository::usage::UsageReadRepository;
+use aether_data_contracts::repository::wallet::{
+    StoredWalletSnapshot, WalletLookupKey, WalletReadRepository,
 };
-use crate::tests::DEV_ENCRYPTION_KEY;
+use aether_data_memory::auth::InMemoryAuthApiKeySnapshotRepository;
+use aether_data_memory::billing::InMemoryBillingReadRepository;
+use aether_data_memory::candidate_selection::InMemoryMinimalCandidateSelectionReadRepository;
+use aether_data_memory::candidates::InMemoryRequestCandidateRepository;
+use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
 use aether_data_memory::settlement::InMemorySettlementRepository;
+use aether_data_memory::usage::InMemoryUsageReadRepository;
+use aether_data_memory::wallet::InMemoryWalletRepository;
+use aether_gateway::{build_router_with_state, AppState, UsageRuntimeConfig};
+use aether_gateway_data::GatewayDataState;
+use aether_gateway_fixtures::ts;
+use aether_testkit::SpawnedServer;
+use http::StatusCode;
+use serde_json::json;
 
-/// Fixtures spell instants as epoch seconds because that is how they read as
-/// data; the fields they build hold real instants.
-fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
-    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0)
-        .expect("test timestamp should be in range")
-}
+mod usage_support;
 
-fn run_async_test_on_large_stack<F>(name: &'static str, future: F)
-where
-    F: std::future::Future<Output = ()> + Send + 'static,
-{
-    crate::tests::run_async_test_on_large_stack(name, 8 * 1024 * 1024, || future);
-}
+use usage_support::{
+    hash_api_key, sample_local_openai_auth_snapshot, sample_local_openai_candidate_row,
+    sample_local_openai_endpoint, sample_local_openai_key, sample_local_openai_provider,
+};
 
-#[test]
-fn gateway_settles_wallet_for_completed_execution_runtime_sync_usage() {
-    run_async_test_on_large_stack(
-        "gateway_settles_wallet_for_completed_execution_runtime_sync_usage",
-        gateway_settles_wallet_for_completed_execution_runtime_sync_usage_impl(),
-    );
-}
-
-async fn gateway_settles_wallet_for_completed_execution_runtime_sync_usage_impl() {
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gateway_settles_wallet_for_completed_execution_runtime_sync_usage() {
     let usage_repository = Arc::new(InMemoryUsageReadRepository::default());
     let request_candidate_repository = Arc::new(InMemoryRequestCandidateRepository::default());
     let billing_repository = Arc::new(InMemoryBillingReadRepository::seed(vec![
@@ -98,14 +100,14 @@ async fn gateway_settles_wallet_for_completed_execution_runtime_sync_usage_impl(
         usage_repository.clone(),
         billing_repository,
         wallet_repository.clone(),
-        DEV_ENCRYPTION_KEY,
+        DEVELOPMENT_ENCRYPTION_KEY,
     )
     .with_settlement_writer_for_tests(Arc::new(
         InMemorySettlementRepository::from_wallet_repository(wallet_repository.clone()),
     ));
-    let gateway_state = crate::AppState::new()
+    let gateway_state = AppState::new()
         .expect("gateway should build")
-        .with_sync_execution_result_for_tests(json!({
+        .with_sync_execution_result_for_testkit(json!({
             "request_id": "req-usage-wallet-sync-123",
             "status_code": 200,
             "headers": {
@@ -125,13 +127,15 @@ async fn gateway_settles_wallet_for_completed_execution_runtime_sync_usage_impl(
                 "elapsed_ms": 45
             }
         }))
-        .with_data_state_for_tests(data_state)
-        .with_usage_runtime_for_tests(UsageRuntimeConfig {
+        .with_data_state_for_testkit(data_state)
+        .with_usage_runtime_for_testkit(UsageRuntimeConfig {
             enabled: true,
             ..UsageRuntimeConfig::default()
         });
-    let gateway = build_router_with_state(gateway_state);
-    let (gateway_url, gateway_handle) = start_server(gateway).await;
+    let gateway = SpawnedServer::start(build_router_with_state(gateway_state))
+        .await
+        .expect("gateway should start");
+    let gateway_url = gateway.base_url().to_string();
 
     let response = reqwest::Client::new()
         .post(format!("{gateway_url}/v1/chat/completions"))
@@ -182,6 +186,4 @@ async fn gateway_settles_wallet_for_completed_execution_runtime_sync_usage_impl(
     let wallet = wallet.expect("wallet should exist");
     assert!(wallet.balance < 10.0 || wallet.gift_balance < 2.0);
     assert!(wallet.total_consumed > 0.0);
-
-    gateway_handle.abort();
 }
