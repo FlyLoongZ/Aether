@@ -8,108 +8,97 @@ mod control_provider_query_support;
 
 use control_provider_query_support::*;
 
-use std::sync::{Arc, Mutex};
 use aether_contracts::ExecutionPlan;
-use aether_data_contracts::repository::candidates::{
-    RequestCandidateReadRepository, RequestCandidateStatus,
-};
-use aether_data_contracts::repository::provider_catalog::{
-    ProviderCatalogReadRepository, StoredProviderCatalogEndpoint,
-};
-use aether_data_memory::candidates::InMemoryRequestCandidateRepository;
-use aether_data_memory::global_models::InMemoryGlobalModelReadRepository;
+use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogEndpoint;
 use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
-use axum::body::Body;
-use axum::routing::any;
-use axum::{extract::Request, Router};
+use aether_gateway_data::GatewayDataState;
 use base64::Engine as _;
 use http::StatusCode;
 use serde_json::json;
-use aether_gateway_data::GatewayDataState;
-
+use std::sync::Arc;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn gateway_handles_admin_provider_query_test_model_failover_locally_with_trusted_admin_principal() {
+async fn gateway_handles_admin_provider_query_test_model_failover_locally_with_trusted_admin_principal(
+) {
     ensure_test_jwt_secret();
     gateway_handles_admin_provider_query_test_model_failover_locally_with_trusted_admin_principal_impl().await
 }
 
 async fn gateway_handles_admin_provider_query_test_model_failover_locally_with_trusted_admin_principal_impl(
 ) {
-    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
-        aether_contracts::ExecutionResult,
-        String,
-    > {
-        let auth = plan
-            .headers
-            .get("authorization")
-            .map(String::as_str)
-            .unwrap_or_default()
-            .to_string();
-        assert_eq!(plan.provider_id, "provider-openai");
-        assert_eq!(plan.endpoint_id, "endpoint-openai-chat");
-        assert_eq!(plan.provider_api_format, "openai:chat");
-        assert_eq!(plan.model_name.as_deref(), Some("gpt-4.1"));
-        assert_eq!(
-            plan.headers.get("x-test-header").map(String::as_str),
-            Some("from-admin")
-        );
-        assert_eq!(
-            plan.body
-                .json_body
-                .as_ref()
-                .and_then(|body| body.get("messages"))
-                .and_then(|messages| messages.as_array())
-                .and_then(|messages| messages.first())
-                .and_then(|message| message.get("content")),
-            Some(&json!("custom prompt"))
-        );
-        let payload = if auth == "Bearer sk-test-first" {
-            json!({
-                "request_id": plan.request_id.clone(),
-                "candidate_id": plan.candidate_id.clone(),
-                "status_code": 429,
-                "headers": {
-                    "content-type": "application/json"
-                },
-                "body": {
-                    "json_body": {
-                        "error": {
-                            "message": "too many requests"
-                        }
-                    }
-                },
-                "telemetry": {
-                    "elapsed_ms": 11
-                }
-            })
-        } else {
-            json!({
-                "request_id": plan.request_id.clone(),
-                "candidate_id": plan.candidate_id.clone(),
-                "status_code": 200,
-                "headers": {
-                    "content-type": "application/json"
-                },
-                "body": {
-                    "json_body": {
-                        "id": "chatcmpl-failover",
-                        "object": "chat.completion",
-                        "choices": [{
-                            "message": {
-                                "role": "assistant",
-                                "content": "Recovered from OpenAI failover"
+    let scripted_sync_execution =
+        move |plan: &ExecutionPlan| -> Result<aether_contracts::ExecutionResult, String> {
+            let auth = plan
+                .headers
+                .get("authorization")
+                .map(String::as_str)
+                .unwrap_or_default()
+                .to_string();
+            assert_eq!(plan.provider_id, "provider-openai");
+            assert_eq!(plan.endpoint_id, "endpoint-openai-chat");
+            assert_eq!(plan.provider_api_format, "openai:chat");
+            assert_eq!(plan.model_name.as_deref(), Some("gpt-4.1"));
+            assert_eq!(
+                plan.headers.get("x-test-header").map(String::as_str),
+                Some("from-admin")
+            );
+            assert_eq!(
+                plan.body
+                    .json_body
+                    .as_ref()
+                    .and_then(|body| body.get("messages"))
+                    .and_then(|messages| messages.as_array())
+                    .and_then(|messages| messages.first())
+                    .and_then(|message| message.get("content")),
+                Some(&json!("custom prompt"))
+            );
+            let payload = if auth == "Bearer sk-test-first" {
+                json!({
+                    "request_id": plan.request_id.clone(),
+                    "candidate_id": plan.candidate_id.clone(),
+                    "status_code": 429,
+                    "headers": {
+                        "content-type": "application/json"
+                    },
+                    "body": {
+                        "json_body": {
+                            "error": {
+                                "message": "too many requests"
                             }
-                        }]
+                        }
+                    },
+                    "telemetry": {
+                        "elapsed_ms": 11
                     }
-                },
-                "telemetry": {
-                    "elapsed_ms": 27
-                }
-            })
+                })
+            } else {
+                json!({
+                    "request_id": plan.request_id.clone(),
+                    "candidate_id": plan.candidate_id.clone(),
+                    "status_code": 200,
+                    "headers": {
+                        "content-type": "application/json"
+                    },
+                    "body": {
+                        "json_body": {
+                            "id": "chatcmpl-failover",
+                            "object": "chat.completion",
+                            "choices": [{
+                                "message": {
+                                    "role": "assistant",
+                                    "content": "Recovered from OpenAI failover"
+                                }
+                            }]
+                        }
+                    },
+                    "telemetry": {
+                        "elapsed_ms": 27
+                    }
+                })
+            };
+            Ok(serde_json::from_value(payload)
+                .expect("scripted execution result should deserialize"))
         };
-        Ok(serde_json::from_value(payload).expect("scripted execution result should deserialize"))
-    };
 
     let mut provider = sample_provider("provider-openai", "OpenAI", 10);
     provider.provider_type = "openai".to_string();
@@ -213,51 +202,50 @@ async fn gateway_handles_admin_provider_query_test_model_failover_for_kiro_local
 }
 
 async fn gateway_handles_admin_provider_query_test_model_failover_for_kiro_locally_impl() {
-    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
-        aether_contracts::ExecutionResult,
-        String,
-    > {
-        let payload = if plan.key_id == "key-kiro-first" {
-            json!({
-                "request_id": plan.request_id.clone(),
-                "candidate_id": plan.candidate_id.clone(),
-                "status_code": 429,
-                "headers": {
-                    "content-type": "application/json"
-                },
-                "body": {
-                    "json_body": {
-                        "message": "too many requests"
+    let scripted_sync_execution =
+        move |plan: &ExecutionPlan| -> Result<aether_contracts::ExecutionResult, String> {
+            let payload = if plan.key_id == "key-kiro-first" {
+                json!({
+                    "request_id": plan.request_id.clone(),
+                    "candidate_id": plan.candidate_id.clone(),
+                    "status_code": 429,
+                    "headers": {
+                        "content-type": "application/json"
+                    },
+                    "body": {
+                        "json_body": {
+                            "message": "too many requests"
+                        }
+                    },
+                    "telemetry": {
+                        "elapsed_ms": 11
                     }
-                },
-                "telemetry": {
-                    "elapsed_ms": 11
-                }
-            })
-        } else {
-            json!({
-                "request_id": plan.request_id.clone(),
-                "candidate_id": plan.candidate_id.clone(),
-                "status_code": 200,
-                "headers": {
-                    "content-type": "application/vnd.amazon.eventstream"
-                },
-                "body": {
-                    "body_bytes_b64": base64::engine::general_purpose::STANDARD.encode(
-                        [
-                            encode_kiro_event_frame("assistantResponseEvent", json!({"content": "Recovered from failover"})),
-                            encode_kiro_exception_frame("ContentLengthExceededException"),
-                        ]
-                        .concat()
-                    )
-                },
-                "telemetry": {
-                    "elapsed_ms": 27
-                }
-            })
+                })
+            } else {
+                json!({
+                    "request_id": plan.request_id.clone(),
+                    "candidate_id": plan.candidate_id.clone(),
+                    "status_code": 200,
+                    "headers": {
+                        "content-type": "application/vnd.amazon.eventstream"
+                    },
+                    "body": {
+                        "body_bytes_b64": base64::engine::general_purpose::STANDARD.encode(
+                            [
+                                encode_kiro_event_frame("assistantResponseEvent", json!({"content": "Recovered from failover"})),
+                                encode_kiro_exception_frame("ContentLengthExceededException"),
+                            ]
+                            .concat()
+                        )
+                    },
+                    "telemetry": {
+                        "elapsed_ms": 27
+                    }
+                })
+            };
+            Ok(serde_json::from_value(payload)
+                .expect("scripted execution result should deserialize"))
         };
-        Ok(serde_json::from_value(payload).expect("scripted execution result should deserialize"))
-    };
 
     let mut provider = sample_provider("provider-kiro", "Kiro", 10);
     provider.provider_type = "kiro".to_string();
@@ -370,49 +358,48 @@ async fn gateway_retries_kiro_failover_after_http_error_without_message() {
 }
 
 async fn gateway_retries_kiro_failover_after_http_error_without_message_impl() {
-    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
-        aether_contracts::ExecutionResult,
-        String,
-    > {
-        let payload = if plan.key_id == "key-kiro-first" {
-            json!({
-                "request_id": plan.request_id.clone(),
-                "candidate_id": plan.candidate_id.clone(),
-                "status_code": 500,
-                "headers": {
-                    "content-type": "application/json"
-                },
-                "body": {
-                    "json_body": {}
-                },
-                "telemetry": {
-                    "elapsed_ms": 9
-                }
-            })
-        } else {
-            json!({
-                "request_id": plan.request_id.clone(),
-                "candidate_id": plan.candidate_id.clone(),
-                "status_code": 200,
-                "headers": {
-                    "content-type": "application/vnd.amazon.eventstream"
-                },
-                "body": {
-                    "body_bytes_b64": base64::engine::general_purpose::STANDARD.encode(
-                        [
-                            encode_kiro_event_frame("assistantResponseEvent", json!({"content": "Recovered from Kiro empty error"})),
-                            encode_kiro_exception_frame("ContentLengthExceededException"),
-                        ]
-                        .concat()
-                    )
-                },
-                "telemetry": {
-                    "elapsed_ms": 21
-                }
-            })
+    let scripted_sync_execution =
+        move |plan: &ExecutionPlan| -> Result<aether_contracts::ExecutionResult, String> {
+            let payload = if plan.key_id == "key-kiro-first" {
+                json!({
+                    "request_id": plan.request_id.clone(),
+                    "candidate_id": plan.candidate_id.clone(),
+                    "status_code": 500,
+                    "headers": {
+                        "content-type": "application/json"
+                    },
+                    "body": {
+                        "json_body": {}
+                    },
+                    "telemetry": {
+                        "elapsed_ms": 9
+                    }
+                })
+            } else {
+                json!({
+                    "request_id": plan.request_id.clone(),
+                    "candidate_id": plan.candidate_id.clone(),
+                    "status_code": 200,
+                    "headers": {
+                        "content-type": "application/vnd.amazon.eventstream"
+                    },
+                    "body": {
+                        "body_bytes_b64": base64::engine::general_purpose::STANDARD.encode(
+                            [
+                                encode_kiro_event_frame("assistantResponseEvent", json!({"content": "Recovered from Kiro empty error"})),
+                                encode_kiro_exception_frame("ContentLengthExceededException"),
+                            ]
+                            .concat()
+                        )
+                    },
+                    "telemetry": {
+                        "elapsed_ms": 21
+                    }
+                })
+            };
+            Ok(serde_json::from_value(payload)
+                .expect("scripted execution result should deserialize"))
         };
-        Ok(serde_json::from_value(payload).expect("scripted execution result should deserialize"))
-    };
 
     let mut provider = sample_provider("provider-kiro", "Kiro", 10);
     provider.provider_type = "kiro".to_string();
@@ -515,55 +502,54 @@ async fn gateway_handles_non_kiro_multi_model_failover_locally() {
 }
 
 async fn gateway_handles_non_kiro_multi_model_failover_locally_impl() {
-    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
-        aether_contracts::ExecutionResult,
-        String,
-    > {
-        let payload = if plan.model_name.as_deref() == Some("gpt-4.1") {
-            json!({
-                "request_id": plan.request_id.clone(),
-                "candidate_id": plan.candidate_id.clone(),
-                "status_code": 500,
-                "headers": {
-                    "content-type": "application/json"
-                },
-                "body": {
-                    "json_body": {
-                        "error": {
-                            "message": "primary model failed"
-                        }
-                    }
-                },
-                "telemetry": {
-                    "elapsed_ms": 8
-                }
-            })
-        } else {
-            json!({
-                "request_id": plan.request_id.clone(),
-                "candidate_id": plan.candidate_id.clone(),
-                "status_code": 200,
-                "headers": {
-                    "content-type": "application/json"
-                },
-                "body": {
-                    "json_body": {
-                        "id": "chatcmpl-multi-model",
-                        "choices": [{
-                            "message": {
-                                "role": "assistant",
-                                "content": "Recovered with fallback model"
+    let scripted_sync_execution =
+        move |plan: &ExecutionPlan| -> Result<aether_contracts::ExecutionResult, String> {
+            let payload = if plan.model_name.as_deref() == Some("gpt-4.1") {
+                json!({
+                    "request_id": plan.request_id.clone(),
+                    "candidate_id": plan.candidate_id.clone(),
+                    "status_code": 500,
+                    "headers": {
+                        "content-type": "application/json"
+                    },
+                    "body": {
+                        "json_body": {
+                            "error": {
+                                "message": "primary model failed"
                             }
-                        }]
+                        }
+                    },
+                    "telemetry": {
+                        "elapsed_ms": 8
                     }
-                },
-                "telemetry": {
-                    "elapsed_ms": 12
-                }
-            })
+                })
+            } else {
+                json!({
+                    "request_id": plan.request_id.clone(),
+                    "candidate_id": plan.candidate_id.clone(),
+                    "status_code": 200,
+                    "headers": {
+                        "content-type": "application/json"
+                    },
+                    "body": {
+                        "json_body": {
+                            "id": "chatcmpl-multi-model",
+                            "choices": [{
+                                "message": {
+                                    "role": "assistant",
+                                    "content": "Recovered with fallback model"
+                                }
+                            }]
+                        }
+                    },
+                    "telemetry": {
+                        "elapsed_ms": 12
+                    }
+                })
+            };
+            Ok(serde_json::from_value(payload)
+                .expect("scripted execution result should deserialize"))
         };
-        Ok(serde_json::from_value(payload).expect("scripted execution result should deserialize"))
-    };
 
     let mut provider = sample_provider("provider-openai", "OpenAI", 10);
     provider.provider_type = "openai".to_string();
@@ -628,40 +614,39 @@ async fn gateway_handles_non_kiro_multi_model_failover_locally_impl() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_handles_admin_provider_query_test_model_failover_with_single_model_name_alias() {
     ensure_test_jwt_secret();
-    gateway_handles_admin_provider_query_test_model_failover_with_single_model_name_alias_impl().await
+    gateway_handles_admin_provider_query_test_model_failover_with_single_model_name_alias_impl()
+        .await
 }
 
 async fn gateway_handles_admin_provider_query_test_model_failover_with_single_model_name_alias_impl(
 ) {
-    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
-        aether_contracts::ExecutionResult,
-        String,
-    > {
-        assert_eq!(plan.model_name.as_deref(), Some("gpt-4.1"));
-        Ok(serde_json::from_value(json!({
-            "request_id": plan.request_id.clone(),
-            "candidate_id": plan.candidate_id.clone(),
-            "status_code": 200,
-            "headers": {
-                "content-type": "application/json"
-            },
-            "body": {
-                "json_body": {
-                    "id": "chatcmpl-alias",
-                    "choices": [{
-                        "message": {
-                            "role": "assistant",
-                            "content": "Alias path succeeded"
-                        }
-                    }]
+    let scripted_sync_execution =
+        move |plan: &ExecutionPlan| -> Result<aether_contracts::ExecutionResult, String> {
+            assert_eq!(plan.model_name.as_deref(), Some("gpt-4.1"));
+            Ok(serde_json::from_value(json!({
+                "request_id": plan.request_id.clone(),
+                "candidate_id": plan.candidate_id.clone(),
+                "status_code": 200,
+                "headers": {
+                    "content-type": "application/json"
+                },
+                "body": {
+                    "json_body": {
+                        "id": "chatcmpl-alias",
+                        "choices": [{
+                            "message": {
+                                "role": "assistant",
+                                "content": "Alias path succeeded"
+                            }
+                        }]
+                    }
+                },
+                "telemetry": {
+                    "elapsed_ms": 9
                 }
-            },
-            "telemetry": {
-                "elapsed_ms": 9
-            }
-        }))
-        .expect("scripted execution result should deserialize"))
-    };
+            }))
+            .expect("scripted execution result should deserialize"))
+        };
 
     let mut provider = sample_provider("provider-openai", "OpenAI", 10);
     provider.provider_type = "openai".to_string();
@@ -726,57 +711,56 @@ async fn gateway_retries_non_kiro_failover_after_http_error_without_message() {
 }
 
 async fn gateway_retries_non_kiro_failover_after_http_error_without_message_impl() {
-    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
-        aether_contracts::ExecutionResult,
-        String,
-    > {
-        let auth = plan
-            .headers
-            .get("authorization")
-            .map(String::as_str)
-            .unwrap_or_default()
-            .to_string();
-        let payload = if auth == "Bearer sk-test-first" {
-            json!({
-                "request_id": plan.request_id.clone(),
-                "candidate_id": plan.candidate_id.clone(),
-                "status_code": 500,
-                "headers": {
-                    "content-type": "application/json"
-                },
-                "body": {
-                    "json_body": {}
-                },
-                "telemetry": {
-                    "elapsed_ms": 7
-                }
-            })
-        } else {
-            json!({
-                "request_id": plan.request_id.clone(),
-                "candidate_id": plan.candidate_id.clone(),
-                "status_code": 200,
-                "headers": {
-                    "content-type": "application/json"
-                },
-                "body": {
-                    "json_body": {
-                        "id": "chatcmpl-retry",
-                        "choices": [{
-                            "message": {
-                                "role": "assistant",
-                                "content": "Recovered after empty error"
-                            }
-                        }]
+    let scripted_sync_execution =
+        move |plan: &ExecutionPlan| -> Result<aether_contracts::ExecutionResult, String> {
+            let auth = plan
+                .headers
+                .get("authorization")
+                .map(String::as_str)
+                .unwrap_or_default()
+                .to_string();
+            let payload = if auth == "Bearer sk-test-first" {
+                json!({
+                    "request_id": plan.request_id.clone(),
+                    "candidate_id": plan.candidate_id.clone(),
+                    "status_code": 500,
+                    "headers": {
+                        "content-type": "application/json"
+                    },
+                    "body": {
+                        "json_body": {}
+                    },
+                    "telemetry": {
+                        "elapsed_ms": 7
                     }
-                },
-                "telemetry": {
-                    "elapsed_ms": 13
-                }
-            })
+                })
+            } else {
+                json!({
+                    "request_id": plan.request_id.clone(),
+                    "candidate_id": plan.candidate_id.clone(),
+                    "status_code": 200,
+                    "headers": {
+                        "content-type": "application/json"
+                    },
+                    "body": {
+                        "json_body": {
+                            "id": "chatcmpl-retry",
+                            "choices": [{
+                                "message": {
+                                    "role": "assistant",
+                                    "content": "Recovered after empty error"
+                                }
+                            }]
+                        }
+                    },
+                    "telemetry": {
+                        "elapsed_ms": 13
+                    }
+                })
+            };
+            Ok(serde_json::from_value(payload)
+                .expect("scripted execution result should deserialize"))
         };
-        Ok(serde_json::from_value(payload).expect("scripted execution result should deserialize"))
-    };
 
     let mut provider = sample_provider("provider-openai", "OpenAI", 10);
     provider.provider_type = "openai".to_string();
@@ -907,55 +891,54 @@ async fn gateway_retries_non_kiro_failover_after_success_status_without_body() {
 }
 
 async fn gateway_retries_non_kiro_failover_after_success_status_without_body_impl() {
-    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
-        aether_contracts::ExecutionResult,
-        String,
-    > {
-        let auth = plan
-            .headers
-            .get("authorization")
-            .map(String::as_str)
-            .unwrap_or_default()
-            .to_string();
-        let payload = if auth == "Bearer sk-test-first" {
-            json!({
-                "request_id": plan.request_id.clone(),
-                "candidate_id": plan.candidate_id.clone(),
-                "status_code": 200,
-                "headers": {
-                    "content-type": "application/json"
-                },
-                "body": {},
-                "telemetry": {
-                    "elapsed_ms": 6
-                }
-            })
-        } else {
-            json!({
-                "request_id": plan.request_id.clone(),
-                "candidate_id": plan.candidate_id.clone(),
-                "status_code": 200,
-                "headers": {
-                    "content-type": "application/json"
-                },
-                "body": {
-                    "json_body": {
-                        "id": "chatcmpl-retry-empty-body",
-                        "choices": [{
-                            "message": {
-                                "role": "assistant",
-                                "content": "Recovered after empty success body"
-                            }
-                        }]
+    let scripted_sync_execution =
+        move |plan: &ExecutionPlan| -> Result<aether_contracts::ExecutionResult, String> {
+            let auth = plan
+                .headers
+                .get("authorization")
+                .map(String::as_str)
+                .unwrap_or_default()
+                .to_string();
+            let payload = if auth == "Bearer sk-test-first" {
+                json!({
+                    "request_id": plan.request_id.clone(),
+                    "candidate_id": plan.candidate_id.clone(),
+                    "status_code": 200,
+                    "headers": {
+                        "content-type": "application/json"
+                    },
+                    "body": {},
+                    "telemetry": {
+                        "elapsed_ms": 6
                     }
-                },
-                "telemetry": {
-                    "elapsed_ms": 14
-                }
-            })
+                })
+            } else {
+                json!({
+                    "request_id": plan.request_id.clone(),
+                    "candidate_id": plan.candidate_id.clone(),
+                    "status_code": 200,
+                    "headers": {
+                        "content-type": "application/json"
+                    },
+                    "body": {
+                        "json_body": {
+                            "id": "chatcmpl-retry-empty-body",
+                            "choices": [{
+                                "message": {
+                                    "role": "assistant",
+                                    "content": "Recovered after empty success body"
+                                }
+                            }]
+                        }
+                    },
+                    "telemetry": {
+                        "elapsed_ms": 14
+                    }
+                })
+            };
+            Ok(serde_json::from_value(payload)
+                .expect("scripted execution result should deserialize"))
         };
-        Ok(serde_json::from_value(payload).expect("scripted execution result should deserialize"))
-    };
 
     let mut provider = sample_provider("provider-openai", "OpenAI", 10);
     provider.provider_type = "openai".to_string();
@@ -1039,39 +1022,37 @@ async fn gateway_handles_claude_cli_test_model_failover_locally() {
 }
 
 async fn gateway_handles_claude_cli_test_model_failover_locally_impl() {
-    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
-        aether_contracts::ExecutionResult,
-        String,
-    > {
-        assert_eq!(plan.provider_id, "provider-claude");
-        assert_eq!(plan.endpoint_id, "endpoint-claude-cli");
-        assert_eq!(plan.key_id, "key-claude-cli");
-        assert_eq!(plan.provider_api_format, "claude:messages");
-        assert_eq!(plan.model_name.as_deref(), Some("claude-sonnet-4-5"));
-        Ok(serde_json::from_value(json!({
-            "request_id": plan.request_id.clone(),
-            "candidate_id": plan.candidate_id.clone(),
-            "status_code": 200,
-            "headers": {
-                "content-type": "application/json"
-            },
-            "body": {
-                "json_body": {
-                    "id": "chatcmpl-claude-cli-failover",
-                    "choices": [{
-                        "message": {
-                            "role": "assistant",
-                            "content": "Claude CLI failover path succeeded"
-                        }
-                    }]
+    let scripted_sync_execution =
+        move |plan: &ExecutionPlan| -> Result<aether_contracts::ExecutionResult, String> {
+            assert_eq!(plan.provider_id, "provider-claude");
+            assert_eq!(plan.endpoint_id, "endpoint-claude-cli");
+            assert_eq!(plan.key_id, "key-claude-cli");
+            assert_eq!(plan.provider_api_format, "claude:messages");
+            assert_eq!(plan.model_name.as_deref(), Some("claude-sonnet-4-5"));
+            Ok(serde_json::from_value(json!({
+                "request_id": plan.request_id.clone(),
+                "candidate_id": plan.candidate_id.clone(),
+                "status_code": 200,
+                "headers": {
+                    "content-type": "application/json"
+                },
+                "body": {
+                    "json_body": {
+                        "id": "chatcmpl-claude-cli-failover",
+                        "choices": [{
+                            "message": {
+                                "role": "assistant",
+                                "content": "Claude CLI failover path succeeded"
+                            }
+                        }]
+                    }
+                },
+                "telemetry": {
+                    "elapsed_ms": 16
                 }
-            },
-            "telemetry": {
-                "elapsed_ms": 16
-            }
-        }))
-        .expect("scripted execution result should deserialize"))
-    };
+            }))
+            .expect("scripted execution result should deserialize"))
+        };
 
     let mut provider = sample_provider("provider-claude", "Claude", 10);
     provider.provider_type = "anthropic".to_string();
@@ -1135,39 +1116,37 @@ async fn gateway_handles_openai_responses_test_model_failover_locally() {
 }
 
 async fn gateway_handles_openai_responses_test_model_failover_locally_impl() {
-    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
-        aether_contracts::ExecutionResult,
-        String,
-    > {
-        assert_eq!(plan.provider_id, "provider-openai");
-        assert_eq!(plan.endpoint_id, "endpoint-openai-cli");
-        assert_eq!(plan.key_id, "key-openai-cli");
-        assert_eq!(plan.provider_api_format, "openai:responses");
-        assert_eq!(plan.model_name.as_deref(), Some("gpt-5.4-mini"));
-        Ok(serde_json::from_value(json!({
-            "request_id": plan.request_id.clone(),
-            "candidate_id": plan.candidate_id.clone(),
-            "status_code": 200,
-            "headers": {
-                "content-type": "application/json"
-            },
-            "body": {
-                "json_body": {
-                    "id": "chatcmpl-openai-cli-failover",
-                    "choices": [{
-                        "message": {
-                            "role": "assistant",
-                            "content": "OpenAI Responses failover path succeeded"
-                        }
-                    }]
+    let scripted_sync_execution =
+        move |plan: &ExecutionPlan| -> Result<aether_contracts::ExecutionResult, String> {
+            assert_eq!(plan.provider_id, "provider-openai");
+            assert_eq!(plan.endpoint_id, "endpoint-openai-cli");
+            assert_eq!(plan.key_id, "key-openai-cli");
+            assert_eq!(plan.provider_api_format, "openai:responses");
+            assert_eq!(plan.model_name.as_deref(), Some("gpt-5.4-mini"));
+            Ok(serde_json::from_value(json!({
+                "request_id": plan.request_id.clone(),
+                "candidate_id": plan.candidate_id.clone(),
+                "status_code": 200,
+                "headers": {
+                    "content-type": "application/json"
+                },
+                "body": {
+                    "json_body": {
+                        "id": "chatcmpl-openai-cli-failover",
+                        "choices": [{
+                            "message": {
+                                "role": "assistant",
+                                "content": "OpenAI Responses failover path succeeded"
+                            }
+                        }]
+                    }
+                },
+                "telemetry": {
+                    "elapsed_ms": 15
                 }
-            },
-            "telemetry": {
-                "elapsed_ms": 15
-            }
-        }))
-        .expect("scripted execution result should deserialize"))
-    };
+            }))
+            .expect("scripted execution result should deserialize"))
+        };
 
     let mut provider = sample_provider("provider-openai", "OpenAI", 10);
     provider.provider_type = "openai".to_string();

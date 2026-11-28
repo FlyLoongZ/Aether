@@ -1,5 +1,5 @@
 use crate::control::GatewayPublicRequestContext;
-use crate::tests::{seal_auth_api_key, seal_catalog_api_key};
+use crate::test_support::{seal_auth_api_key, seal_catalog_api_key};
 use aether_data_contracts::repository::{
     candidates::{RequestCandidateStatus, StoredRequestCandidate},
     provider_catalog::{

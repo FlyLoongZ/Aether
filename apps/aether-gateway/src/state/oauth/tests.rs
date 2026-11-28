@@ -1,4 +1,4 @@
-use crate::tests::{seal_catalog_api_key, seal_catalog_auth_config, DEV_ENCRYPTION_KEY};
+use crate::test_support::{seal_catalog_api_key, seal_catalog_auth_config, DEV_ENCRYPTION_KEY};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};

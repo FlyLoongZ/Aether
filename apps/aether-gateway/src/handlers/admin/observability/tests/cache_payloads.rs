@@ -1,13 +1,11 @@
 //! The masking tests for `monitoring/cache_payloads.rs`.
 //!
 //! They did not move with the code they cover: both open a real secret through
-//! the host's key ring, so they need `AppState`. `AppState::new()` already
-//! carries the development fernet key, which is why `crate::tests::DEV_ENCRYPTION_KEY`
-//! is a valid fixture here.
+//! the host's key ring, so they need a state whose data layer carries the
+//! development key the fixtures seal with.
 
 use crate::admin_api::AdminAppState;
-use crate::tests::{seal_catalog_api_key, seal_catalog_auth_config};
-use crate::AppState;
+use crate::test_support::{seal_auth_api_key, seal_catalog_api_key, seal_catalog_auth_config};
 use aether_admin_observability::monitoring::cache_payloads::{
     admin_monitoring_masked_provider_key_prefix, admin_monitoring_masked_user_api_key_prefix,
 };
@@ -16,7 +14,7 @@ use sha2::{Digest, Sha256};
 
 #[test]
 fn monitoring_labels_agent_identity_instead_of_oauth_token() {
-    let app = AppState::new().expect("gateway should build");
+    let app = crate::test_support::development_credential_fixture_state();
     let state = AdminAppState::new(&app);
     let encrypted_placeholder =
         seal_catalog_api_key("provider-codex", "key-agent", "__placeholder__");
@@ -55,10 +53,10 @@ fn monitoring_labels_agent_identity_instead_of_oauth_token() {
 
 #[test]
 fn monitoring_never_exposes_complete_short_credentials() {
-    let app = AppState::new().expect("gateway should build");
+    let app = crate::test_support::development_credential_fixture_state();
     let state = AdminAppState::new(&app);
     let plaintext = "short-key";
-    let ciphertext = seal_catalog_api_key("provider-codex", "key-agent", plaintext);
+    let ciphertext = seal_auth_api_key("owner-1", "key-1", false, plaintext);
     let mut hasher = Sha256::new();
     hasher.update(plaintext.as_bytes());
     let record = aether_data_contracts::repository::auth::StoredAuthApiKeyExportRecord::new(

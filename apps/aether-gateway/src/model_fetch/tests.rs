@@ -1,9 +1,8 @@
-use crate::tests::seal_catalog_api_key;
-use crate::tests::DEV_ENCRYPTION_KEY;
+use crate::test_support::seal_catalog_api_key;
+use crate::test_support::DEV_ENCRYPTION_KEY;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use aether_contracts::ExecutionPlan;
 use aether_data_contracts::repository::global_models::{
     AdminProviderModelListQuery, GlobalModelReadRepository, StoredAdminGlobalModel,
     StoredAdminProviderModel,
@@ -183,121 +182,6 @@ fn set_test_env_var(key: &'static str, value: &str) -> TestEnvVarGuard {
     let previous = std::env::var(key).ok();
     std::env::set_var(key, value);
     TestEnvVarGuard { key, previous }
-}
-
-#[tokio::test]
-async fn gateway_model_fetch_updates_key_and_syncs_provider_model_whitelist_associations() {
-    let seen_execution_runtime_plan = Arc::new(Mutex::new(None::<ExecutionPlan>));
-    let seen_execution_runtime_plan_clone = Arc::clone(&seen_execution_runtime_plan);
-
-    let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
-        vec![sample_provider("provider-openai")],
-        vec![sample_endpoint(
-            "provider-openai",
-            "endpoint-openai",
-            "https://api.openai.example",
-        )],
-        vec![sample_key("provider-openai", "key-openai")],
-    ));
-    let global_model_repository = Arc::new(
-        InMemoryGlobalModelReadRepository::seed(Vec::new())
-            .with_admin_global_models(vec![
-                sample_global_model("global-model-gpt5", "gpt-5", &["gpt-5"]),
-                sample_global_model("global-model-gpt4", "gpt-4.1", &["gpt-4\\.1"]),
-            ])
-            .with_admin_provider_models(vec![sample_provider_model(
-                "provider-model-gpt4",
-                "provider-openai",
-                "global-model-gpt4",
-                "gpt-4.1",
-                "gpt-4.1",
-                &["gpt-4\\.1"],
-            )]),
-    );
-    let data_state = aether_gateway_data::GatewayDataState::disabled()
-        .attach_provider_catalog_repository_for_tests(Arc::clone(&provider_catalog_repository))
-        .with_global_model_repository_for_tests(Arc::clone(&global_model_repository))
-        .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY);
-    let state = AppState::new()
-        .expect("gateway should build")
-        .with_execution_runtime_sync_override_for_tests(move |plan| {
-            *seen_execution_runtime_plan_clone
-                .lock()
-                .expect("mutex should lock") = Some(plan.clone());
-            Ok(serde_json::from_value(json!({
-                "request_id": "req-model-fetch-key-1",
-                "status_code": 200,
-                "headers": {
-                    "content-type": "application/json"
-                },
-                "body": {
-                    "json_body": {
-                        "data": [
-                            {"id": "gpt-5"},
-                            {"id": "gpt-beta"},
-                            {"id": "other-model"}
-                        ]
-                    }
-                }
-            }))
-            .expect("scripted execution result should deserialize"))
-        })
-        .with_data_state_for_tests(data_state);
-
-    let summary = perform_model_fetch_once(&state)
-        .await
-        .expect("model fetch should succeed");
-    assert_eq!(
-        summary,
-        ModelFetchRunSummary {
-            attempted: 1,
-            succeeded: 1,
-            failed: 0,
-            skipped: 0,
-        }
-    );
-
-    let seen_plan = seen_execution_runtime_plan
-        .lock()
-        .expect("mutex should lock")
-        .clone()
-        .expect("execution runtime plan should be captured");
-    assert_eq!(seen_plan.method, "GET");
-    assert_eq!(seen_plan.url, "https://api.openai.example/models");
-    assert_eq!(
-        seen_plan.headers.get("authorization").map(String::as_str),
-        Some("Bearer live-secret-api-key")
-    );
-
-    let updated_key = provider_catalog_repository
-        .list_keys_by_ids(&["key-openai".to_string()])
-        .await
-        .expect("keys should load")
-        .into_iter()
-        .next()
-        .expect("updated key should exist");
-    assert_eq!(
-        updated_key.allowed_models,
-        Some(json!(["gpt-5", "locked-model"]))
-    );
-    assert_eq!(updated_key.last_models_fetch_error, None);
-    assert!(updated_key.last_models_fetch_at.is_some());
-
-    let provider_models = global_model_repository
-        .list_admin_provider_models(&AdminProviderModelListQuery {
-            provider_id: "provider-openai".to_string(),
-            is_active: None,
-            offset: 0,
-            limit: 10_000,
-        })
-        .await
-        .expect("provider models should load");
-    let mut provider_model_names = provider_models
-        .iter()
-        .map(|model| model.provider_model_name.as_str())
-        .collect::<Vec<_>>();
-    provider_model_names.sort_unstable();
-    assert_eq!(provider_model_names, vec!["gpt-4.1", "gpt-5"]);
 }
 
 #[tokio::test]
@@ -498,15 +382,26 @@ async fn gateway_background_model_fetch_updates_key_and_syncs_provider_model_whi
     let _startup_enabled = set_test_env_var("MODEL_FETCH_STARTUP_ENABLED", "true");
     let _startup_delay = set_test_env_var("MODEL_FETCH_STARTUP_DELAY_SECONDS", "0");
 
-    let seen_execution_runtime_plan = Arc::new(Mutex::new(None::<ExecutionPlan>));
-    let seen_execution_runtime_plan_clone = Arc::clone(&seen_execution_runtime_plan);
+    let upstream = Router::new().route(
+        "/models",
+        any(|_request: Request| async move {
+            Json(json!({
+                "data": [
+                    {"id": "gpt-5"},
+                    {"id": "gpt-beta"},
+                    {"id": "other-model"}
+                ]
+            }))
+        }),
+    );
+    let (upstream_url, upstream_handle) = start_server(upstream).await;
 
     let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
         vec![sample_provider("provider-openai")],
         vec![sample_endpoint(
             "provider-openai",
             "endpoint-openai",
-            "https://api.openai.example",
+            &upstream_url,
         )],
         vec![sample_key("provider-openai", "key-openai")],
     ));
@@ -531,28 +426,6 @@ async fn gateway_background_model_fetch_updates_key_and_syncs_provider_model_whi
         .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY);
     let gateway_state = AppState::new()
         .expect("gateway should build")
-        .with_execution_runtime_sync_override_for_tests(move |plan| {
-            *seen_execution_runtime_plan_clone
-                .lock()
-                .expect("mutex should lock") = Some(plan.clone());
-            Ok(serde_json::from_value(json!({
-                "request_id": "req-model-fetch-key-1",
-                "status_code": 200,
-                "headers": {
-                    "content-type": "application/json"
-                },
-                "body": {
-                    "json_body": {
-                        "data": [
-                            {"id": "gpt-5"},
-                            {"id": "gpt-beta"},
-                            {"id": "other-model"}
-                        ]
-                    }
-                }
-            }))
-            .expect("scripted execution result should deserialize"))
-        })
         .with_data_state_for_tests(data_state);
 
     let background_tasks = gateway_state.spawn_background_tasks();
@@ -601,12 +474,6 @@ async fn gateway_background_model_fetch_updates_key_and_syncs_provider_model_whi
     provider_model_names.sort_unstable();
     assert_eq!(provider_model_names, vec!["gpt-4.1", "gpt-5"]);
 
-    let seen_plan = seen_execution_runtime_plan
-        .lock()
-        .expect("mutex should lock")
-        .clone()
-        .expect("execution runtime plan should be captured");
-    assert_eq!(seen_plan.url, "https://api.openai.example/models");
-
+    upstream_handle.abort();
     background_tasks.shutdown().await;
 }

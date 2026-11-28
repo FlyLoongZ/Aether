@@ -91,7 +91,7 @@ impl ModelHost for AppState {
     }
 
     fn external_models_source_allows_insecure_target(&self) -> bool {
-        cfg!(test)
+        cfg!(any(test, feature = "testkit"))
     }
 }
 
@@ -108,7 +108,8 @@ mod external_models_tests {
     use serde_json::json;
 
     use crate::admin_api::AdminAppState;
-    use crate::tests::{start_server, AppState};
+    use crate::test_support::start_server;
+    use crate::AppState;
 
     #[tokio::test]
     async fn read_external_models_fetches_remote_payload_when_cache_missing() {

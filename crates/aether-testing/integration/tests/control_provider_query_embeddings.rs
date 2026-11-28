@@ -8,25 +8,12 @@ mod control_provider_query_support;
 
 use control_provider_query_support::*;
 
-use std::sync::{Arc, Mutex};
 use aether_contracts::ExecutionPlan;
-use aether_data_contracts::repository::candidates::{
-    RequestCandidateReadRepository, RequestCandidateStatus,
-};
-use aether_data_contracts::repository::provider_catalog::{
-    ProviderCatalogReadRepository, StoredProviderCatalogEndpoint,
-};
-use aether_data_memory::candidates::InMemoryRequestCandidateRepository;
-use aether_data_memory::global_models::InMemoryGlobalModelReadRepository;
 use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
-use axum::body::Body;
-use axum::routing::any;
-use axum::{extract::Request, Router};
-use base64::Engine as _;
+use aether_gateway_data::GatewayDataState;
 use http::StatusCode;
 use serde_json::json;
-use aether_gateway_data::GatewayDataState;
-
+use std::sync::Arc;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_handles_admin_provider_query_embedding_model_test() {
@@ -35,53 +22,51 @@ async fn gateway_handles_admin_provider_query_embedding_model_test() {
 }
 
 async fn gateway_handles_admin_provider_query_embedding_model_test_impl() {
-    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
-        aether_contracts::ExecutionResult,
-        String,
-    > {
-        assert_eq!(plan.provider_id, "provider-siliconflow");
-        assert_eq!(plan.endpoint_id, "endpoint-siliconflow-embedding");
-        assert_eq!(plan.key_id, "key-siliconflow-embedding");
-        assert_eq!(plan.client_api_format, "openai:embedding");
-        assert_eq!(plan.provider_api_format, "openai:embedding");
-        assert_eq!(plan.url, "https://api.siliconflow.example/embeddings");
-        assert_eq!(plan.model_name.as_deref(), Some("Qwen/Qwen3-Embedding-4B"));
-        assert!(!plan.stream);
-        assert_eq!(
-            plan.headers.get("authorization").map(String::as_str),
-            Some("Bearer sk-siliconflow-embedding")
-        );
-        let body = plan.body.json_body.as_ref().expect("json body");
-        assert_eq!(body["model"], json!("Qwen/Qwen3-Embedding-4B"));
-        assert_eq!(body["input"], json!("This is a test embedding input."));
-        assert!(
-            body.get("stream").is_none(),
-            "embedding provider body must not carry stream"
-        );
-        Ok(serde_json::from_value(json!({
-            "request_id": plan.request_id.clone(),
-            "candidate_id": plan.candidate_id.clone(),
-            "status_code": 200,
-            "headers": {
-                "content-type": "application/json"
-            },
-            "body": {
-                "json_body": {
-                    "object": "list",
-                    "model": "Qwen/Qwen3-Embedding-4B",
-                    "data": [{
-                        "object": "embedding",
-                        "index": 0,
-                        "embedding": [0.1, 0.2, 0.3]
-                    }]
+    let scripted_sync_execution =
+        move |plan: &ExecutionPlan| -> Result<aether_contracts::ExecutionResult, String> {
+            assert_eq!(plan.provider_id, "provider-siliconflow");
+            assert_eq!(plan.endpoint_id, "endpoint-siliconflow-embedding");
+            assert_eq!(plan.key_id, "key-siliconflow-embedding");
+            assert_eq!(plan.client_api_format, "openai:embedding");
+            assert_eq!(plan.provider_api_format, "openai:embedding");
+            assert_eq!(plan.url, "https://api.siliconflow.example/embeddings");
+            assert_eq!(plan.model_name.as_deref(), Some("Qwen/Qwen3-Embedding-4B"));
+            assert!(!plan.stream);
+            assert_eq!(
+                plan.headers.get("authorization").map(String::as_str),
+                Some("Bearer sk-siliconflow-embedding")
+            );
+            let body = plan.body.json_body.as_ref().expect("json body");
+            assert_eq!(body["model"], json!("Qwen/Qwen3-Embedding-4B"));
+            assert_eq!(body["input"], json!("This is a test embedding input."));
+            assert!(
+                body.get("stream").is_none(),
+                "embedding provider body must not carry stream"
+            );
+            Ok(serde_json::from_value(json!({
+                "request_id": plan.request_id.clone(),
+                "candidate_id": plan.candidate_id.clone(),
+                "status_code": 200,
+                "headers": {
+                    "content-type": "application/json"
+                },
+                "body": {
+                    "json_body": {
+                        "object": "list",
+                        "model": "Qwen/Qwen3-Embedding-4B",
+                        "data": [{
+                            "object": "embedding",
+                            "index": 0,
+                            "embedding": [0.1, 0.2, 0.3]
+                        }]
+                    }
+                },
+                "telemetry": {
+                    "elapsed_ms": 24
                 }
-            },
-            "telemetry": {
-                "elapsed_ms": 24
-            }
-        }))
-        .expect("scripted execution result should deserialize"))
-    };
+            }))
+            .expect("scripted execution result should deserialize"))
+        };
 
     let mut provider = sample_provider("provider-siliconflow", "SiliconFlow", 10);
     provider.provider_type = "custom".to_string();
@@ -149,56 +134,54 @@ async fn gateway_handles_admin_provider_query_doubao_text_embedding_model_test()
 }
 
 async fn gateway_handles_admin_provider_query_doubao_text_embedding_model_test_impl() {
-    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
-        aether_contracts::ExecutionResult,
-        String,
-    > {
-        assert_eq!(plan.provider_id, "provider-doubao");
-        assert_eq!(plan.endpoint_id, "endpoint-doubao-embedding");
-        assert_eq!(plan.key_id, "key-doubao-embedding");
-        assert_eq!(plan.client_api_format, "openai:embedding");
-        assert_eq!(plan.provider_api_format, "doubao:embedding");
-        assert_eq!(plan.url, "https://ark.volces.example/api/v3/embeddings");
-        assert_eq!(
-            plan.model_name.as_deref(),
-            Some("doubao-embedding-text-240515")
-        );
-        assert!(!plan.stream);
-        assert_eq!(
-            plan.headers.get("authorization").map(String::as_str),
-            Some("Bearer sk-doubao-embedding")
-        );
-        let body = plan.body.json_body.as_ref().expect("json body");
-        assert_eq!(body["model"], json!("doubao-embedding-text-240515"));
-        assert_eq!(body["input"], json!(["This is a test embedding input."]));
-        assert!(
-            body.get("stream").is_none(),
-            "doubao embedding provider body must not carry stream"
-        );
-        Ok(serde_json::from_value(json!({
-            "request_id": plan.request_id.clone(),
-            "candidate_id": plan.candidate_id.clone(),
-            "status_code": 200,
-            "headers": {
-                "content-type": "application/json"
-            },
-            "body": {
-                "json_body": {
-                    "object": "list",
-                    "model": "doubao-embedding-text-240515",
-                    "data": [{
-                        "object": "embedding",
-                        "index": 0,
-                        "embedding": [0.1, 0.2, 0.3]
-                    }]
+    let scripted_sync_execution =
+        move |plan: &ExecutionPlan| -> Result<aether_contracts::ExecutionResult, String> {
+            assert_eq!(plan.provider_id, "provider-doubao");
+            assert_eq!(plan.endpoint_id, "endpoint-doubao-embedding");
+            assert_eq!(plan.key_id, "key-doubao-embedding");
+            assert_eq!(plan.client_api_format, "openai:embedding");
+            assert_eq!(plan.provider_api_format, "doubao:embedding");
+            assert_eq!(plan.url, "https://ark.volces.example/api/v3/embeddings");
+            assert_eq!(
+                plan.model_name.as_deref(),
+                Some("doubao-embedding-text-240515")
+            );
+            assert!(!plan.stream);
+            assert_eq!(
+                plan.headers.get("authorization").map(String::as_str),
+                Some("Bearer sk-doubao-embedding")
+            );
+            let body = plan.body.json_body.as_ref().expect("json body");
+            assert_eq!(body["model"], json!("doubao-embedding-text-240515"));
+            assert_eq!(body["input"], json!(["This is a test embedding input."]));
+            assert!(
+                body.get("stream").is_none(),
+                "doubao embedding provider body must not carry stream"
+            );
+            Ok(serde_json::from_value(json!({
+                "request_id": plan.request_id.clone(),
+                "candidate_id": plan.candidate_id.clone(),
+                "status_code": 200,
+                "headers": {
+                    "content-type": "application/json"
+                },
+                "body": {
+                    "json_body": {
+                        "object": "list",
+                        "model": "doubao-embedding-text-240515",
+                        "data": [{
+                            "object": "embedding",
+                            "index": 0,
+                            "embedding": [0.1, 0.2, 0.3]
+                        }]
+                    }
+                },
+                "telemetry": {
+                    "elapsed_ms": 28
                 }
-            },
-            "telemetry": {
-                "elapsed_ms": 28
-            }
-        }))
-        .expect("scripted execution result should deserialize"))
-    };
+            }))
+            .expect("scripted execution result should deserialize"))
+        };
 
     let mut provider = sample_provider("provider-doubao", "Doubao", 10);
     provider.provider_type = "doubao".to_string();
@@ -266,57 +249,55 @@ async fn gateway_handles_admin_provider_query_gemini_embedding_model_test() {
 }
 
 async fn gateway_handles_admin_provider_query_gemini_embedding_model_test_impl() {
-    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
-        aether_contracts::ExecutionResult,
-        String,
-    > {
-        assert_eq!(plan.provider_id, "provider-gemini");
-        assert_eq!(plan.endpoint_id, "endpoint-gemini-embedding");
-        assert_eq!(plan.key_id, "key-gemini-embedding");
-        assert_eq!(plan.client_api_format, "openai:embedding");
-        assert_eq!(plan.provider_api_format, "gemini:embedding");
-        assert_eq!(
+    let scripted_sync_execution =
+        move |plan: &ExecutionPlan| -> Result<aether_contracts::ExecutionResult, String> {
+            assert_eq!(plan.provider_id, "provider-gemini");
+            assert_eq!(plan.endpoint_id, "endpoint-gemini-embedding");
+            assert_eq!(plan.key_id, "key-gemini-embedding");
+            assert_eq!(plan.client_api_format, "openai:embedding");
+            assert_eq!(plan.provider_api_format, "gemini:embedding");
+            assert_eq!(
                 plan.url,
                 "https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-001:embedContent"
             );
-        assert_eq!(plan.model_name.as_deref(), Some("gemini-embedding-001"));
-        assert!(!plan.stream);
-        assert_eq!(
-            plan.headers.get("x-goog-api-key").map(String::as_str),
-            Some("sk-gemini-embedding")
-        );
-        let body = plan.body.json_body.as_ref().expect("json body");
-        assert_eq!(body["model"], json!("gemini-embedding-001"));
-        assert_eq!(
-            body["content"]["parts"][0]["text"],
-            json!("This is a test embedding input.")
-        );
-        assert!(body.get("requests").is_none());
-        assert!(
-            body.get("stream").is_none(),
-            "gemini embedding provider body must not carry stream"
-        );
-        Ok(serde_json::from_value(json!({
-            "request_id": plan.request_id.clone(),
-            "candidate_id": plan.candidate_id.clone(),
-            "status_code": 200,
-            "headers": {
-                "content-type": "application/json"
-            },
-            "body": {
-                "json_body": {
-                    "model": "gemini-embedding-001",
-                    "embedding": {
-                        "values": [0.1, 0.2, 0.3]
+            assert_eq!(plan.model_name.as_deref(), Some("gemini-embedding-001"));
+            assert!(!plan.stream);
+            assert_eq!(
+                plan.headers.get("x-goog-api-key").map(String::as_str),
+                Some("sk-gemini-embedding")
+            );
+            let body = plan.body.json_body.as_ref().expect("json body");
+            assert_eq!(body["model"], json!("gemini-embedding-001"));
+            assert_eq!(
+                body["content"]["parts"][0]["text"],
+                json!("This is a test embedding input.")
+            );
+            assert!(body.get("requests").is_none());
+            assert!(
+                body.get("stream").is_none(),
+                "gemini embedding provider body must not carry stream"
+            );
+            Ok(serde_json::from_value(json!({
+                "request_id": plan.request_id.clone(),
+                "candidate_id": plan.candidate_id.clone(),
+                "status_code": 200,
+                "headers": {
+                    "content-type": "application/json"
+                },
+                "body": {
+                    "json_body": {
+                        "model": "gemini-embedding-001",
+                        "embedding": {
+                            "values": [0.1, 0.2, 0.3]
+                        }
                     }
+                },
+                "telemetry": {
+                    "elapsed_ms": 27
                 }
-            },
-            "telemetry": {
-                "elapsed_ms": 27
-            }
-        }))
-        .expect("scripted execution result should deserialize"))
-    };
+            }))
+            .expect("scripted execution result should deserialize"))
+        };
 
     let mut provider = sample_provider("provider-gemini", "Gemini", 10);
     provider.provider_type = "gemini".to_string();
@@ -384,61 +365,59 @@ async fn gateway_handles_admin_provider_query_vertex_gemini_embedding_model_test
 }
 
 async fn gateway_handles_admin_provider_query_vertex_gemini_embedding_model_test_impl() {
-    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
-        aether_contracts::ExecutionResult,
-        String,
-    > {
-        assert_eq!(plan.provider_id, "provider-vertex-ai");
-        assert_eq!(plan.endpoint_id, "endpoint-vertex-gemini-embedding");
-        assert_eq!(plan.key_id, "key-vertex-gemini-embedding");
-        assert_eq!(plan.client_api_format, "openai:embedding");
-        assert_eq!(plan.provider_api_format, "gemini:embedding");
-        assert_eq!(
+    let scripted_sync_execution =
+        move |plan: &ExecutionPlan| -> Result<aether_contracts::ExecutionResult, String> {
+            assert_eq!(plan.provider_id, "provider-vertex-ai");
+            assert_eq!(plan.endpoint_id, "endpoint-vertex-gemini-embedding");
+            assert_eq!(plan.key_id, "key-vertex-gemini-embedding");
+            assert_eq!(plan.client_api_format, "openai:embedding");
+            assert_eq!(plan.provider_api_format, "gemini:embedding");
+            assert_eq!(
                 plan.url,
                 "https://aiplatform.googleapis.com/v1/publishers/google/models/gemini-embedding-2:predict?key=sk-vertex-gemini-embedding"
             );
-        assert_eq!(plan.model_name.as_deref(), Some("gemini-embedding-2"));
-        assert!(!plan.stream);
-        let body = plan.body.json_body.as_ref().expect("json body");
-        assert!(
+            assert_eq!(plan.model_name.as_deref(), Some("gemini-embedding-2"));
+            assert!(!plan.stream);
+            let body = plan.body.json_body.as_ref().expect("json body");
+            assert!(
             body.get("model").is_none(),
             "Vertex predict carries the model in the URL path; the test body must not repeat it"
         );
-        assert_eq!(
-            body["instances"][0]["content"],
-            json!("This is a test embedding input.")
-        );
-        assert!(body.get("content").is_none());
-        assert!(body.get("requests").is_none());
-        assert!(
-            body.get("stream").is_none(),
-            "gemini embedding provider body must not carry stream"
-        );
-        Ok(serde_json::from_value(json!({
-            "request_id": plan.request_id.clone(),
-            "candidate_id": plan.candidate_id.clone(),
-            "status_code": 200,
-            "headers": {
-                "content-type": "application/json"
-            },
-            "body": {
-                "json_body": {
-                    "predictions": [
-                        {
-                            "embeddings": {
-                                "values": [0.1, 0.2, 0.3]
+            assert_eq!(
+                body["instances"][0]["content"],
+                json!("This is a test embedding input.")
+            );
+            assert!(body.get("content").is_none());
+            assert!(body.get("requests").is_none());
+            assert!(
+                body.get("stream").is_none(),
+                "gemini embedding provider body must not carry stream"
+            );
+            Ok(serde_json::from_value(json!({
+                "request_id": plan.request_id.clone(),
+                "candidate_id": plan.candidate_id.clone(),
+                "status_code": 200,
+                "headers": {
+                    "content-type": "application/json"
+                },
+                "body": {
+                    "json_body": {
+                        "predictions": [
+                            {
+                                "embeddings": {
+                                    "values": [0.1, 0.2, 0.3]
+                                }
                             }
-                        }
-                    ],
-                    "deployedModelId": "gemini-embedding-2"
+                        ],
+                        "deployedModelId": "gemini-embedding-2"
+                    }
+                },
+                "telemetry": {
+                    "elapsed_ms": 27
                 }
-            },
-            "telemetry": {
-                "elapsed_ms": 27
-            }
-        }))
-        .expect("scripted execution result should deserialize"))
-    };
+            }))
+            .expect("scripted execution result should deserialize"))
+        };
 
     let mut provider = sample_provider("provider-vertex-ai", "Vertex AI", 10);
     provider.provider_type = "vertex_ai".to_string();
@@ -527,53 +506,51 @@ async fn gateway_handles_admin_provider_query_jina_embedding_model_test() {
 }
 
 async fn gateway_handles_admin_provider_query_jina_embedding_model_test_impl() {
-    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
-        aether_contracts::ExecutionResult,
-        String,
-    > {
-        assert_eq!(plan.provider_id, "provider-jina-embedding");
-        assert_eq!(plan.endpoint_id, "endpoint-jina-embedding");
-        assert_eq!(plan.key_id, "key-jina-embedding");
-        assert_eq!(plan.client_api_format, "openai:embedding");
-        assert_eq!(plan.provider_api_format, "jina:embedding");
-        assert_eq!(plan.url, "https://api.jina.example/embeddings");
-        assert_eq!(plan.model_name.as_deref(), Some("jina-embeddings-v3"));
-        assert!(!plan.stream);
-        assert_eq!(
-            plan.headers.get("authorization").map(String::as_str),
-            Some("Bearer sk-jina-embedding")
-        );
-        let body = plan.body.json_body.as_ref().expect("json body");
-        assert_eq!(body["model"], json!("jina-embeddings-v3"));
-        assert_eq!(body["task"], json!("text-matching"));
-        assert_eq!(body["input"], json!("This is a test embedding input."));
-        assert!(
-            body.get("stream").is_none(),
-            "jina embedding provider body must not carry stream"
-        );
-        Ok(serde_json::from_value(json!({
-            "request_id": plan.request_id.clone(),
-            "candidate_id": plan.candidate_id.clone(),
-            "status_code": 200,
-            "headers": {
-                "content-type": "application/json"
-            },
-            "body": {
-                "json_body": {
-                    "model": "jina-embeddings-v3",
-                    "data": [{
-                        "object": "embedding",
-                        "index": 0,
-                        "embedding": [0.1, 0.2, 0.3]
-                    }]
+    let scripted_sync_execution =
+        move |plan: &ExecutionPlan| -> Result<aether_contracts::ExecutionResult, String> {
+            assert_eq!(plan.provider_id, "provider-jina-embedding");
+            assert_eq!(plan.endpoint_id, "endpoint-jina-embedding");
+            assert_eq!(plan.key_id, "key-jina-embedding");
+            assert_eq!(plan.client_api_format, "openai:embedding");
+            assert_eq!(plan.provider_api_format, "jina:embedding");
+            assert_eq!(plan.url, "https://api.jina.example/embeddings");
+            assert_eq!(plan.model_name.as_deref(), Some("jina-embeddings-v3"));
+            assert!(!plan.stream);
+            assert_eq!(
+                plan.headers.get("authorization").map(String::as_str),
+                Some("Bearer sk-jina-embedding")
+            );
+            let body = plan.body.json_body.as_ref().expect("json body");
+            assert_eq!(body["model"], json!("jina-embeddings-v3"));
+            assert_eq!(body["task"], json!("text-matching"));
+            assert_eq!(body["input"], json!("This is a test embedding input."));
+            assert!(
+                body.get("stream").is_none(),
+                "jina embedding provider body must not carry stream"
+            );
+            Ok(serde_json::from_value(json!({
+                "request_id": plan.request_id.clone(),
+                "candidate_id": plan.candidate_id.clone(),
+                "status_code": 200,
+                "headers": {
+                    "content-type": "application/json"
+                },
+                "body": {
+                    "json_body": {
+                        "model": "jina-embeddings-v3",
+                        "data": [{
+                            "object": "embedding",
+                            "index": 0,
+                            "embedding": [0.1, 0.2, 0.3]
+                        }]
+                    }
+                },
+                "telemetry": {
+                    "elapsed_ms": 29
                 }
-            },
-            "telemetry": {
-                "elapsed_ms": 29
-            }
-        }))
-        .expect("scripted execution result should deserialize"))
-    };
+            }))
+            .expect("scripted execution result should deserialize"))
+        };
 
     let mut provider = sample_provider("provider-jina-embedding", "Jina", 10);
     provider.provider_type = "jina".to_string();
@@ -641,57 +618,55 @@ async fn gateway_handles_admin_provider_query_openai_rerank_model_test() {
 }
 
 async fn gateway_handles_admin_provider_query_openai_rerank_model_test_impl() {
-    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
-        aether_contracts::ExecutionResult,
-        String,
-    > {
-        assert_eq!(plan.provider_id, "provider-openai-rerank");
-        assert_eq!(plan.endpoint_id, "endpoint-openai-rerank");
-        assert_eq!(plan.key_id, "key-openai-rerank");
-        assert_eq!(plan.client_api_format, "openai:rerank");
-        assert_eq!(plan.provider_api_format, "openai:rerank");
-        assert_eq!(plan.url, "https://api.openai.example/v1/rerank");
-        assert_eq!(plan.model_name.as_deref(), Some("bge-reranker-base"));
-        assert!(!plan.stream);
-        assert_eq!(
-            plan.headers.get("authorization").map(String::as_str),
-            Some("Bearer sk-openai-rerank")
-        );
-        let body = plan.body.json_body.as_ref().expect("json body");
-        assert_eq!(body["model"], json!("bge-reranker-base"));
-        assert_eq!(body["query"], json!("Apple"));
-        assert_eq!(
-            body["documents"],
-            json!(["apple", "banana", "fruit", "vegetable"])
-        );
-        assert_eq!(body["return_documents"], json!(true));
-        assert_eq!(body["top_n"], json!(4));
-        assert!(
-            body.get("stream").is_none(),
-            "openai rerank provider body must not carry stream"
-        );
-        Ok(serde_json::from_value(json!({
-            "request_id": plan.request_id.clone(),
-            "candidate_id": plan.candidate_id.clone(),
-            "status_code": 200,
-            "headers": {
-                "content-type": "application/json"
-            },
-            "body": {
-                "json_body": {
-                    "model": "bge-reranker-base",
-                    "results": [{
-                        "index": 0,
-                        "relevance_score": 0.91
-                    }]
+    let scripted_sync_execution =
+        move |plan: &ExecutionPlan| -> Result<aether_contracts::ExecutionResult, String> {
+            assert_eq!(plan.provider_id, "provider-openai-rerank");
+            assert_eq!(plan.endpoint_id, "endpoint-openai-rerank");
+            assert_eq!(plan.key_id, "key-openai-rerank");
+            assert_eq!(plan.client_api_format, "openai:rerank");
+            assert_eq!(plan.provider_api_format, "openai:rerank");
+            assert_eq!(plan.url, "https://api.openai.example/v1/rerank");
+            assert_eq!(plan.model_name.as_deref(), Some("bge-reranker-base"));
+            assert!(!plan.stream);
+            assert_eq!(
+                plan.headers.get("authorization").map(String::as_str),
+                Some("Bearer sk-openai-rerank")
+            );
+            let body = plan.body.json_body.as_ref().expect("json body");
+            assert_eq!(body["model"], json!("bge-reranker-base"));
+            assert_eq!(body["query"], json!("Apple"));
+            assert_eq!(
+                body["documents"],
+                json!(["apple", "banana", "fruit", "vegetable"])
+            );
+            assert_eq!(body["return_documents"], json!(true));
+            assert_eq!(body["top_n"], json!(4));
+            assert!(
+                body.get("stream").is_none(),
+                "openai rerank provider body must not carry stream"
+            );
+            Ok(serde_json::from_value(json!({
+                "request_id": plan.request_id.clone(),
+                "candidate_id": plan.candidate_id.clone(),
+                "status_code": 200,
+                "headers": {
+                    "content-type": "application/json"
+                },
+                "body": {
+                    "json_body": {
+                        "model": "bge-reranker-base",
+                        "results": [{
+                            "index": 0,
+                            "relevance_score": 0.91
+                        }]
+                    }
+                },
+                "telemetry": {
+                    "elapsed_ms": 32
                 }
-            },
-            "telemetry": {
-                "elapsed_ms": 32
-            }
-        }))
-        .expect("scripted execution result should deserialize"))
-    };
+            }))
+            .expect("scripted execution result should deserialize"))
+        };
 
     let mut provider = sample_provider("provider-openai-rerank", "OpenAI Rerank", 10);
     provider.provider_type = "openai".to_string();
@@ -762,60 +737,58 @@ async fn gateway_handles_admin_provider_query_rerank_model_test() {
 }
 
 async fn gateway_handles_admin_provider_query_rerank_model_test_impl() {
-    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
-        aether_contracts::ExecutionResult,
-        String,
-    > {
-        assert_eq!(plan.provider_id, "provider-jina");
-        assert_eq!(plan.endpoint_id, "endpoint-jina-rerank");
-        assert_eq!(plan.key_id, "key-jina-rerank");
-        assert_eq!(plan.client_api_format, "openai:rerank");
-        assert_eq!(plan.provider_api_format, "jina:rerank");
-        assert_eq!(plan.url, "https://api.jina.example/rerank");
-        assert_eq!(
-            plan.model_name.as_deref(),
-            Some("jina-reranker-v2-base-multilingual")
-        );
-        assert!(!plan.stream);
-        assert_eq!(
-            plan.headers.get("authorization").map(String::as_str),
-            Some("Bearer sk-jina-rerank")
-        );
-        let body = plan.body.json_body.as_ref().expect("json body");
-        assert_eq!(body["model"], json!("jina-reranker-v2-base-multilingual"));
-        assert_eq!(body["query"], json!("Apple"));
-        assert_eq!(
-            body["documents"],
-            json!(["apple", "banana", "fruit", "vegetable"])
-        );
-        assert_eq!(body["return_documents"], json!(true));
-        assert_eq!(body["top_n"], json!(4));
-        assert!(
-            body.get("stream").is_none(),
-            "rerank provider body must not carry stream"
-        );
-        Ok(serde_json::from_value(json!({
-            "request_id": plan.request_id.clone(),
-            "candidate_id": plan.candidate_id.clone(),
-            "status_code": 200,
-            "headers": {
-                "content-type": "application/json"
-            },
-            "body": {
-                "json_body": {
-                    "model": "jina-reranker-v2-base-multilingual",
-                    "results": [{
-                        "index": 0,
-                        "relevance_score": 0.93
-                    }]
+    let scripted_sync_execution =
+        move |plan: &ExecutionPlan| -> Result<aether_contracts::ExecutionResult, String> {
+            assert_eq!(plan.provider_id, "provider-jina");
+            assert_eq!(plan.endpoint_id, "endpoint-jina-rerank");
+            assert_eq!(plan.key_id, "key-jina-rerank");
+            assert_eq!(plan.client_api_format, "openai:rerank");
+            assert_eq!(plan.provider_api_format, "jina:rerank");
+            assert_eq!(plan.url, "https://api.jina.example/rerank");
+            assert_eq!(
+                plan.model_name.as_deref(),
+                Some("jina-reranker-v2-base-multilingual")
+            );
+            assert!(!plan.stream);
+            assert_eq!(
+                plan.headers.get("authorization").map(String::as_str),
+                Some("Bearer sk-jina-rerank")
+            );
+            let body = plan.body.json_body.as_ref().expect("json body");
+            assert_eq!(body["model"], json!("jina-reranker-v2-base-multilingual"));
+            assert_eq!(body["query"], json!("Apple"));
+            assert_eq!(
+                body["documents"],
+                json!(["apple", "banana", "fruit", "vegetable"])
+            );
+            assert_eq!(body["return_documents"], json!(true));
+            assert_eq!(body["top_n"], json!(4));
+            assert!(
+                body.get("stream").is_none(),
+                "rerank provider body must not carry stream"
+            );
+            Ok(serde_json::from_value(json!({
+                "request_id": plan.request_id.clone(),
+                "candidate_id": plan.candidate_id.clone(),
+                "status_code": 200,
+                "headers": {
+                    "content-type": "application/json"
+                },
+                "body": {
+                    "json_body": {
+                        "model": "jina-reranker-v2-base-multilingual",
+                        "results": [{
+                            "index": 0,
+                            "relevance_score": 0.93
+                        }]
+                    }
+                },
+                "telemetry": {
+                    "elapsed_ms": 31
                 }
-            },
-            "telemetry": {
-                "elapsed_ms": 31
-            }
-        }))
-        .expect("scripted execution result should deserialize"))
-    };
+            }))
+            .expect("scripted execution result should deserialize"))
+        };
 
     let mut provider = sample_provider("provider-jina", "Jina", 10);
     provider.provider_type = "jina".to_string();

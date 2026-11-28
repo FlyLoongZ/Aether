@@ -181,10 +181,10 @@ impl AppState {
     ) -> Result<Option<aether_data_contracts::repository::users::StoredUserAuthRecord>, GatewayError>
     {
         #[cfg(test)]
-        if user_id == crate::tests::TEST_ADMIN_USER_ID {
-            return Ok(Some(crate::tests::test_admin_user_record()));
+        if user_id == crate::test_support::TEST_ADMIN_USER_ID {
+            return Ok(Some(crate::test_support::test_admin_user_record()));
         }
-        #[cfg(test)]
+        #[cfg(any(test, feature = "testkit"))]
         if let Some(store) = self.auth_user_store.as_ref() {
             if let Some(user) = store
                 .lock()
@@ -206,7 +206,7 @@ impl AppState {
         identifier: &str,
     ) -> Result<Option<aether_data_contracts::repository::users::StoredUserAuthRecord>, GatewayError>
     {
-        #[cfg(test)]
+        #[cfg(any(test, feature = "testkit"))]
         if let Some(store) = self.auth_user_store.as_ref() {
             let identifier = identifier.trim();
             if !identifier.is_empty() {

@@ -8,30 +8,18 @@ mod control_provider_query_support;
 
 use control_provider_query_support::*;
 
-use std::sync::{Arc, Mutex};
 use aether_contracts::ExecutionPlan;
-use aether_data_contracts::repository::candidates::{
-    RequestCandidateReadRepository, RequestCandidateStatus,
-};
-use aether_data_contracts::repository::provider_catalog::{
-    ProviderCatalogReadRepository, StoredProviderCatalogEndpoint,
-};
-use aether_data_memory::candidates::InMemoryRequestCandidateRepository;
-use aether_data_memory::global_models::InMemoryGlobalModelReadRepository;
 use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
-use axum::body::Body;
-use axum::routing::any;
-use axum::{extract::Request, Router};
-use base64::Engine as _;
+use aether_gateway_data::GatewayDataState;
 use http::StatusCode;
 use serde_json::json;
-use aether_gateway_data::GatewayDataState;
-
+use std::sync::Arc;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_handles_admin_provider_query_test_model_locally_with_trusted_admin_principal() {
     ensure_test_jwt_secret();
-    gateway_handles_admin_provider_query_test_model_locally_with_trusted_admin_principal_impl().await
+    gateway_handles_admin_provider_query_test_model_locally_with_trusted_admin_principal_impl()
+        .await
 }
 
 async fn gateway_handles_admin_provider_query_test_model_locally_with_trusted_admin_principal_impl()
@@ -148,112 +136,110 @@ async fn gateway_handles_openai_responses_test_model_locally() {
 
 async fn gateway_handles_openai_responses_test_model_locally_impl() {
     let prompt = "Tell me whether the CLI request preserved this prompt.";
-    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
-        aether_contracts::ExecutionResult,
-        String,
-    > {
-        assert_eq!(plan.provider_id, "provider-openai");
-        assert_eq!(plan.endpoint_id, "endpoint-openai-cli");
-        assert_eq!(plan.key_id, "key-openai-cli");
-        assert_eq!(plan.provider_api_format, "openai:responses");
-        assert_eq!(plan.url, "https://tiger.bookapi.cc/codex/responses");
-        assert!(plan.stream);
-        assert_eq!(
-            plan.headers.get("authorization").map(String::as_str),
-            Some("Bearer sk-test-cli")
-        );
-        assert_eq!(
-            plan.headers.get("x-stainless-runtime").map(String::as_str),
-            Some("node")
-        );
-        assert_eq!(
-            plan.body
-                .json_body
-                .as_ref()
-                .and_then(|body| body.get("model")),
-            Some(&json!("gpt-5.4-mini"))
-        );
-        assert_eq!(
-            plan.body
-                .json_body
-                .as_ref()
-                .and_then(|body| body.get("stream")),
-            Some(&json!(true))
-        );
-        assert!(plan
-            .body
-            .json_body
-            .as_ref()
-            .and_then(|body| body.get("input"))
-            .is_some());
-        assert_eq!(
-            plan.body
+    let scripted_sync_execution =
+        move |plan: &ExecutionPlan| -> Result<aether_contracts::ExecutionResult, String> {
+            assert_eq!(plan.provider_id, "provider-openai");
+            assert_eq!(plan.endpoint_id, "endpoint-openai-cli");
+            assert_eq!(plan.key_id, "key-openai-cli");
+            assert_eq!(plan.provider_api_format, "openai:responses");
+            assert_eq!(plan.url, "https://tiger.bookapi.cc/codex/responses");
+            assert!(plan.stream);
+            assert_eq!(
+                plan.headers.get("authorization").map(String::as_str),
+                Some("Bearer sk-test-cli")
+            );
+            assert_eq!(
+                plan.headers.get("x-stainless-runtime").map(String::as_str),
+                Some("node")
+            );
+            assert_eq!(
+                plan.body
+                    .json_body
+                    .as_ref()
+                    .and_then(|body| body.get("model")),
+                Some(&json!("gpt-5.4-mini"))
+            );
+            assert_eq!(
+                plan.body
+                    .json_body
+                    .as_ref()
+                    .and_then(|body| body.get("stream")),
+                Some(&json!(true))
+            );
+            assert!(plan
+                .body
                 .json_body
                 .as_ref()
                 .and_then(|body| body.get("input"))
-                .and_then(|input| input.as_array())
-                .and_then(|items| items.first())
-                .and_then(|item| item.get("type"))
-                .and_then(|value| value.as_str()),
-            Some("message")
-        );
-        assert_eq!(
-            plan.body
+                .is_some());
+            assert_eq!(
+                plan.body
+                    .json_body
+                    .as_ref()
+                    .and_then(|body| body.get("input"))
+                    .and_then(|input| input.as_array())
+                    .and_then(|items| items.first())
+                    .and_then(|item| item.get("type"))
+                    .and_then(|value| value.as_str()),
+                Some("message")
+            );
+            assert_eq!(
+                plan.body
+                    .json_body
+                    .as_ref()
+                    .and_then(|body| body.get("input"))
+                    .and_then(|input| input.as_array())
+                    .and_then(|items| items.first())
+                    .and_then(|item| item.get("content"))
+                    .and_then(|content| content.as_array())
+                    .and_then(|parts| parts.first())
+                    .and_then(|part| part.get("text"))
+                    .and_then(|value| value.as_str()),
+                Some(prompt)
+            );
+            assert!(plan
+                .body
                 .json_body
                 .as_ref()
-                .and_then(|body| body.get("input"))
-                .and_then(|input| input.as_array())
-                .and_then(|items| items.first())
-                .and_then(|item| item.get("content"))
-                .and_then(|content| content.as_array())
-                .and_then(|parts| parts.first())
-                .and_then(|part| part.get("text"))
-                .and_then(|value| value.as_str()),
-            Some(prompt)
-        );
-        assert!(plan
-            .body
-            .json_body
-            .as_ref()
-            .and_then(|body| body.get("instructions"))
-            .is_none());
-        assert!(plan
-            .body
-            .json_body
-            .as_ref()
-            .and_then(|body| body.get("store"))
-            .is_none());
-        assert!(plan
-            .body
-            .json_body
-            .as_ref()
-            .and_then(|body| body.get("prompt_cache_key"))
-            .is_none());
-        Ok(serde_json::from_value(json!({
-            "request_id": plan.request_id.clone(),
-            "candidate_id": plan.candidate_id.clone(),
-            "status_code": 200,
-            "headers": {
-                "content-type": "application/json"
-            },
-            "body": {
-                "json_body": {
-                    "id": "chatcmpl-openai-cli-test-model",
-                    "object": "chat.completion",
-                    "choices": [{
-                        "message": {
-                            "role": "assistant",
-                            "content": "Hello from OpenAI Responses"
-                        }
-                    }]
+                .and_then(|body| body.get("instructions"))
+                .is_none());
+            assert!(plan
+                .body
+                .json_body
+                .as_ref()
+                .and_then(|body| body.get("store"))
+                .is_none());
+            assert!(plan
+                .body
+                .json_body
+                .as_ref()
+                .and_then(|body| body.get("prompt_cache_key"))
+                .is_none());
+            Ok(serde_json::from_value(json!({
+                "request_id": plan.request_id.clone(),
+                "candidate_id": plan.candidate_id.clone(),
+                "status_code": 200,
+                "headers": {
+                    "content-type": "application/json"
+                },
+                "body": {
+                    "json_body": {
+                        "id": "chatcmpl-openai-cli-test-model",
+                        "object": "chat.completion",
+                        "choices": [{
+                            "message": {
+                                "role": "assistant",
+                                "content": "Hello from OpenAI Responses"
+                            }
+                        }]
+                    }
+                },
+                "telemetry": {
+                    "elapsed_ms": 17
                 }
-            },
-            "telemetry": {
-                "elapsed_ms": 17
-            }
-        }))
-        .expect("scripted execution result should deserialize"))
-    };
+            }))
+            .expect("scripted execution result should deserialize"))
+        };
 
     let mut provider = sample_provider("provider-openai", "OpenAI", 10);
     provider.provider_type = "codex".to_string();

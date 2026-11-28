@@ -15,13 +15,12 @@ use aether_data_contracts::repository::candidates::RequestCandidateStatus;
 use aether_data_contracts::repository::global_models::GlobalModelReadRepository;
 use aether_data_contracts::repository::provider_catalog::{
     ProviderCatalogReadRepository, StoredProviderCatalogEndpoint, StoredProviderCatalogKey,
-    StoredProviderCatalogProvider,
 };
 use aether_data_memory::candidates::InMemoryRequestCandidateRepository;
 use aether_data_memory::global_models::InMemoryGlobalModelReadRepository;
 use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
 use aether_data_memory::quota::InMemoryProviderQuotaRepository;
-use axum::body::{Body, Bytes};
+use axum::body::Body;
 use axum::routing::any;
 use axum::{extract::Request, Router};
 use http::StatusCode;
@@ -124,9 +123,9 @@ async fn provider_health_summary(
         endpoints.to_vec(),
         keys.to_vec(),
     ));
-    let state = admin_state().with_control_data_state(GatewayDataState::with_provider_catalog_reader_for_tests(
-            repository,
-        ));
+    let state = admin_state().with_control_data_state(
+        GatewayDataState::with_provider_catalog_reader_for_tests(repository),
+    );
     let response = local_admin_providers_response(
         &state,
         http::Method::GET,
@@ -170,9 +169,9 @@ async fn admin_provider_summary_health_preserves_redacted_key_summaries() {
         vec![endpoint],
         keys,
     ));
-    let state = admin_state().with_control_data_state(GatewayDataState::with_provider_catalog_reader_for_tests(
-            repository,
-        ));
+    let state = admin_state().with_control_data_state(
+        GatewayDataState::with_provider_catalog_reader_for_tests(repository),
+    );
 
     for uri in [
         "/api/admin/providers/summary",
@@ -428,13 +427,11 @@ async fn gateway_handles_admin_providers_locally_with_trusted_admin_principal() 
     ));
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let gateway = build_router_with_state(
-        admin_state().with_control_data_state(
-                GatewayDataState::with_provider_catalog_repository_for_tests(
-                    provider_catalog_repository.clone(),
-                ),
-            ),
-    );
+    let gateway = build_router_with_state(admin_state().with_control_data_state(
+        GatewayDataState::with_provider_catalog_repository_for_tests(
+            provider_catalog_repository.clone(),
+        ),
+    ));
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
     let response = reqwest::Client::new()
@@ -594,15 +591,13 @@ async fn gateway_handles_admin_provider_summary_locally_with_trusted_admin_princ
     ]));
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let gateway = build_router_with_state(
-        admin_state().with_control_data_state(
-                GatewayDataState::with_provider_catalog_global_model_and_quota_readers_for_tests(
-                    provider_catalog_repository,
-                    global_model_repository,
-                    quota_repository,
-                ),
-            ),
-    );
+    let gateway = build_router_with_state(admin_state().with_control_data_state(
+        GatewayDataState::with_provider_catalog_global_model_and_quota_readers_for_tests(
+            provider_catalog_repository,
+            global_model_repository,
+            quota_repository,
+        ),
+    ));
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
     let response = reqwest::Client::new()
@@ -817,10 +812,8 @@ async fn gateway_handles_admin_providers_summary_list_locally_with_local_503_whe
     );
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let (data_state, access_token) = admin_data_with_device_session(
-        GatewayDataState::disabled(),
-        "device-admin-providers-503",
-    );
+    let (data_state, access_token) =
+        admin_data_with_device_session(GatewayDataState::disabled(), "device-admin-providers-503");
     let state = AppState::new()
         .expect("gateway should build")
         .with_data_state_for_testkit(data_state);
@@ -910,15 +903,13 @@ async fn gateway_handles_admin_providers_summary_list_locally_with_trusted_admin
     ]));
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let gateway = build_router_with_state(
-        admin_state().with_control_data_state(
-                GatewayDataState::with_provider_catalog_global_model_and_quota_readers_for_tests(
-                    provider_catalog_repository,
-                    global_model_repository,
-                    quota_repository,
-                ),
-            ),
-    );
+    let gateway = build_router_with_state(admin_state().with_control_data_state(
+        GatewayDataState::with_provider_catalog_global_model_and_quota_readers_for_tests(
+            provider_catalog_repository,
+            global_model_repository,
+            quota_repository,
+        ),
+    ));
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
     let response = reqwest::Client::new()
@@ -1013,11 +1004,9 @@ async fn gateway_returns_service_unavailable_for_admin_provider_create_without_p
     ));
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let gateway = build_router_with_state(
-        admin_state().with_control_data_state(GatewayDataState::with_provider_catalog_reader_for_tests(
-                provider_catalog_repository,
-            )),
-    );
+    let gateway = build_router_with_state(admin_state().with_control_data_state(
+        GatewayDataState::with_provider_catalog_reader_for_tests(provider_catalog_repository),
+    ));
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
     let response = reqwest::Client::new()
@@ -1095,13 +1084,11 @@ async fn gateway_updates_admin_provider_locally_with_trusted_admin_principal() {
     ));
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let gateway = build_router_with_state(
-        admin_state().with_control_data_state(
-                GatewayDataState::with_provider_catalog_repository_for_tests(
-                    provider_catalog_repository.clone(),
-                ),
-            ),
-    );
+    let gateway = build_router_with_state(admin_state().with_control_data_state(
+        GatewayDataState::with_provider_catalog_repository_for_tests(
+            provider_catalog_repository.clone(),
+        ),
+    ));
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
     let response = reqwest::Client::new()
@@ -1323,13 +1310,11 @@ async fn gateway_creates_admin_provider_locally_with_trusted_admin_principal() {
     ));
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let gateway = build_router_with_state(
-        admin_state().with_control_data_state(
-                GatewayDataState::with_provider_catalog_repository_for_tests(
-                    provider_catalog_repository.clone(),
-                ),
-            ),
-    );
+    let gateway = build_router_with_state(admin_state().with_control_data_state(
+        GatewayDataState::with_provider_catalog_repository_for_tests(
+            provider_catalog_repository.clone(),
+        ),
+    ));
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
     let response = reqwest::Client::new()
@@ -1606,13 +1591,11 @@ async fn gateway_updates_fixed_provider_and_reconciles_template_managed_endpoint
     ));
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let gateway = build_router_with_state(
-        admin_state().with_control_data_state(
-                GatewayDataState::with_provider_catalog_repository_for_tests(
-                    provider_catalog_repository.clone(),
-                ),
-            ),
-    );
+    let gateway = build_router_with_state(admin_state().with_control_data_state(
+        GatewayDataState::with_provider_catalog_repository_for_tests(
+            provider_catalog_repository.clone(),
+        ),
+    ));
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
     let response = reqwest::Client::new()
@@ -1772,11 +1755,9 @@ async fn gateway_lists_effective_api_formats_for_fixed_oauth_provider_keys() {
         ],
         vec![key],
     ));
-    let gateway = build_router_with_state(
-        admin_state().with_control_data_state(GatewayDataState::with_provider_catalog_reader_for_tests(
-                provider_catalog_repository,
-            )),
-    );
+    let gateway = build_router_with_state(admin_state().with_control_data_state(
+        GatewayDataState::with_provider_catalog_reader_for_tests(provider_catalog_repository),
+    ));
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
     let response = reqwest::Client::new()
@@ -1867,14 +1848,12 @@ async fn gateway_handles_admin_provider_health_monitor_locally_with_trusted_admi
     ]));
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let gateway = build_router_with_state(
-        admin_state().with_control_data_state(
-                GatewayDataState::with_provider_catalog_and_request_candidate_reader_for_tests(
-                    provider_catalog_repository,
-                    request_candidate_repository,
-                ),
-            ),
-    );
+    let gateway = build_router_with_state(admin_state().with_control_data_state(
+        GatewayDataState::with_provider_catalog_and_request_candidate_reader_for_tests(
+            provider_catalog_repository,
+            request_candidate_repository,
+        ),
+    ));
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
     let response = reqwest::Client::new()
@@ -1972,11 +1951,9 @@ async fn gateway_handles_admin_provider_mapping_preview_locally_with_trusted_adm
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let gateway = build_router_with_state(
         admin_state().with_control_data_state(
-                GatewayDataState::with_provider_catalog_reader_for_tests(
-                    provider_catalog_repository,
-                )
+            GatewayDataState::with_provider_catalog_reader_for_tests(provider_catalog_repository)
                 .with_global_model_repository_for_tests(global_model_repository),
-            ),
+        ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
@@ -2080,11 +2057,11 @@ async fn gateway_submits_admin_provider_delete_task_locally_with_trusted_admin_p
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let gateway = build_router_with_state(
         admin_state().with_control_data_state(
-                GatewayDataState::with_provider_catalog_repository_for_tests(
-                    provider_catalog_repository.clone(),
-                )
-                .with_global_model_repository_for_tests(global_model_repository.clone()),
-            ),
+            GatewayDataState::with_provider_catalog_repository_for_tests(
+                provider_catalog_repository.clone(),
+            )
+            .with_global_model_repository_for_tests(global_model_repository.clone()),
+        ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
@@ -2176,7 +2153,9 @@ async fn provider_delete_task_reservation_reuses_active_provider_task() {
         Vec::new(),
     ));
     let active_state = admin_state().with_control_data_state(
-        GatewayDataState::with_provider_catalog_reader_for_tests(provider_catalog_repository.clone()),
+        GatewayDataState::with_provider_catalog_reader_for_tests(
+            provider_catalog_repository.clone(),
+        ),
     );
     active_state.put_provider_delete_task_for_testkit(ProviderDeleteTaskState {
         task_id: "task-first".to_string(),
@@ -2339,11 +2318,9 @@ async fn gateway_handles_admin_provider_pool_status_locally_with_trusted_admin_p
     ));
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let gateway = build_router_with_state(
-        admin_state().with_control_data_state(GatewayDataState::with_provider_catalog_reader_for_tests(
-                provider_catalog_repository,
-            )),
-    );
+    let gateway = build_router_with_state(admin_state().with_control_data_state(
+        GatewayDataState::with_provider_catalog_reader_for_tests(provider_catalog_repository),
+    ));
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
     let response = reqwest::Client::new()
@@ -2411,11 +2388,9 @@ async fn gateway_clears_admin_provider_pool_cooldown_locally_with_trusted_admin_
     ));
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let gateway = build_router_with_state(
-        admin_state().with_control_data_state(GatewayDataState::with_provider_catalog_reader_for_tests(
-                provider_catalog_repository,
-            )),
-    );
+    let gateway = build_router_with_state(admin_state().with_control_data_state(
+        GatewayDataState::with_provider_catalog_reader_for_tests(provider_catalog_repository),
+    ));
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
     let response = reqwest::Client::new()
@@ -2464,11 +2439,9 @@ async fn gateway_resets_admin_provider_pool_cost_locally_with_trusted_admin_prin
     ));
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let gateway = build_router_with_state(
-        admin_state().with_control_data_state(GatewayDataState::with_provider_catalog_reader_for_tests(
-                provider_catalog_repository,
-            )),
-    );
+    let gateway = build_router_with_state(admin_state().with_control_data_state(
+        GatewayDataState::with_provider_catalog_reader_for_tests(provider_catalog_repository),
+    ));
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
     let response = reqwest::Client::new()

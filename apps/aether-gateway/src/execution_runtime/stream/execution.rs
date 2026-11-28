@@ -163,14 +163,14 @@ use aether_usage_runtime::{
     report_failure::{stream_analytics_context, sync_analytics_context},
     submit_stream_report, GatewayStreamReportRequest, GatewaySyncReportRequest,
 };
+#[cfg(feature = "testkit")]
+pub(crate) use runtime::ClosureStreamExecutionRuntime;
 #[cfg(test)]
 pub(crate) use runtime::MockRouterStreamRemoteExecutionRuntime;
 #[cfg(any(test, feature = "testkit"))]
 pub(crate) use runtime::NoopStreamRemoteExecutionRuntime;
 #[cfg(any(test, feature = "testkit"))]
-pub(crate) use runtime::{
-    ClosureStreamExecutionRuntime, StreamRemoteExecutionRuntime, StreamRemoteRequest,
-};
+pub(crate) use runtime::{StreamRemoteExecutionRuntime, StreamRemoteRequest};
 
 /// Settlement labels for a stream attempt whose future is dropped before the
 /// transport reaches a terminal state.

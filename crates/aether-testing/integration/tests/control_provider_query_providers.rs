@@ -8,7 +8,6 @@ mod control_provider_query_support;
 
 use control_provider_query_support::*;
 
-use std::sync::{Arc, Mutex};
 use aether_contracts::ExecutionPlan;
 use aether_data_contracts::repository::candidates::{
     RequestCandidateReadRepository, RequestCandidateStatus,
@@ -19,14 +18,11 @@ use aether_data_contracts::repository::provider_catalog::{
 use aether_data_memory::candidates::InMemoryRequestCandidateRepository;
 use aether_data_memory::global_models::InMemoryGlobalModelReadRepository;
 use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
-use axum::body::Body;
-use axum::routing::any;
-use axum::{extract::Request, Router};
+use aether_gateway_data::GatewayDataState;
 use base64::Engine as _;
 use http::StatusCode;
 use serde_json::json;
-use aether_gateway_data::GatewayDataState;
-
+use std::sync::{Arc, Mutex};
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_handles_admin_provider_query_models_with_openai_responses_endpoint() {
@@ -37,36 +33,34 @@ async fn gateway_handles_admin_provider_query_models_with_openai_responses_endpo
 async fn gateway_handles_admin_provider_query_models_with_openai_responses_endpoint_impl() {
     let execution_runtime_hits = Arc::new(Mutex::new(0usize));
     let execution_runtime_hits_clone = Arc::clone(&execution_runtime_hits);
-    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
-        aether_contracts::ExecutionResult,
-        String,
-    > {
-        let execution_runtime_hits_inner = Arc::clone(&execution_runtime_hits_clone);
+    let scripted_sync_execution =
+        move |plan: &ExecutionPlan| -> Result<aether_contracts::ExecutionResult, String> {
+            let execution_runtime_hits_inner = Arc::clone(&execution_runtime_hits_clone);
 
-        *execution_runtime_hits_inner
-            .lock()
-            .expect("mutex should lock") += 1;
-        assert_eq!(plan.endpoint_id, "endpoint-openai-responses");
-        assert_eq!(plan.provider_api_format, "openai:responses");
-        Ok(serde_json::from_value(json!({
-            "request_id": "req-provider-query-responses",
-            "status_code": 200,
-            "headers": {
-                "content-type": "application/json"
-            },
-            "body": {
-                "json_body": {
-                    "data": [{
-                        "id": "gpt-4.1",
-                        "object": "model",
-                        "owned_by": "system",
-                        "created": 1732517497u64
-                    }]
+            *execution_runtime_hits_inner
+                .lock()
+                .expect("mutex should lock") += 1;
+            assert_eq!(plan.endpoint_id, "endpoint-openai-responses");
+            assert_eq!(plan.provider_api_format, "openai:responses");
+            Ok(serde_json::from_value(json!({
+                "request_id": "req-provider-query-responses",
+                "status_code": 200,
+                "headers": {
+                    "content-type": "application/json"
+                },
+                "body": {
+                    "json_body": {
+                        "data": [{
+                            "id": "gpt-4.1",
+                            "object": "model",
+                            "owned_by": "system",
+                            "created": 1732517497u64
+                        }]
+                    }
                 }
-            }
-        }))
-        .expect("scripted execution result should deserialize"))
-    };
+            }))
+            .expect("scripted execution result should deserialize"))
+        };
 
     let mut provider = sample_provider("provider-openai", "OpenAI", 10);
     provider.provider_type = "openai".to_string();
@@ -149,53 +143,51 @@ async fn gateway_recovers_codex_slug_only_models_from_a_stale_legacy_cache() {
 async fn gateway_recovers_codex_slug_only_models_from_a_stale_legacy_cache_impl() {
     let execution_runtime_hits = Arc::new(Mutex::new(0usize));
     let execution_runtime_hits_clone = Arc::clone(&execution_runtime_hits);
-    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
-        aether_contracts::ExecutionResult,
-        String,
-    > {
-        let execution_runtime_hits_inner = Arc::clone(&execution_runtime_hits_clone);
+    let scripted_sync_execution =
+        move |plan: &ExecutionPlan| -> Result<aether_contracts::ExecutionResult, String> {
+            let execution_runtime_hits_inner = Arc::clone(&execution_runtime_hits_clone);
 
-        *execution_runtime_hits_inner
-            .lock()
-            .expect("mutex should lock") += 1;
-        assert_eq!(
-            plan.url,
-            format!(
-                "https://chatgpt.com/backend-api/codex/models?client_version={}",
-                aether_ai_formats::codex_client_version()
-            )
-        );
-        assert_eq!(
-            plan.headers.get("user-agent").map(String::as_str),
-            Some(aether_ai_formats::codex_client_user_agent().as_str())
-        );
-        assert_eq!(plan.provider_api_format, "openai:responses");
-        Ok(serde_json::from_value(json!({
-            "request_id": "req-provider-query-codex-slug-only",
-            "status_code": 200,
-            "headers": {
-                "content-type": "application/json"
-            },
-            "body": {
-                "json_body": {
-                    "models": [{
-                        "slug": "gpt-future-dynamic",
-                        "display_name": "Future Dynamic",
-                        "description": "A model unknown to this Aether build",
-                        "model_messages": {
-                            "instructions_template": "Follow the dynamic instructions."
-                        },
-                        "api_format": "opaque-upstream-protocol",
-                        "future_capability": {
-                            "opaque": true,
-                            "schema_version": 7
-                        }
-                    }]
+            *execution_runtime_hits_inner
+                .lock()
+                .expect("mutex should lock") += 1;
+            assert_eq!(
+                plan.url,
+                format!(
+                    "https://chatgpt.com/backend-api/codex/models?client_version={}",
+                    aether_ai_formats::codex_client_version()
+                )
+            );
+            assert_eq!(
+                plan.headers.get("user-agent").map(String::as_str),
+                Some(aether_ai_formats::codex_client_user_agent().as_str())
+            );
+            assert_eq!(plan.provider_api_format, "openai:responses");
+            Ok(serde_json::from_value(json!({
+                "request_id": "req-provider-query-codex-slug-only",
+                "status_code": 200,
+                "headers": {
+                    "content-type": "application/json"
+                },
+                "body": {
+                    "json_body": {
+                        "models": [{
+                            "slug": "gpt-future-dynamic",
+                            "display_name": "Future Dynamic",
+                            "description": "A model unknown to this Aether build",
+                            "model_messages": {
+                                "instructions_template": "Follow the dynamic instructions."
+                            },
+                            "api_format": "opaque-upstream-protocol",
+                            "future_capability": {
+                                "opaque": true,
+                                "schema_version": 7
+                            }
+                        }]
+                    }
                 }
-            }
-        }))
-        .expect("scripted execution result should deserialize"))
-    };
+            }))
+            .expect("scripted execution result should deserialize"))
+        };
 
     let mut provider = sample_provider("provider-codex-dynamic", "Codex Dynamic", 10);
     provider.provider_type = "codex".to_string();
@@ -216,7 +208,7 @@ async fn gateway_recovers_codex_slug_only_models_from_a_stale_legacy_cache_impl(
     ));
 
     let state = admin_state()
-            .with_execution_runtime_sync_override_for_testkit(scripted_sync_execution)
+        .with_execution_runtime_sync_override_for_testkit(scripted_sync_execution)
         .with_control_data_state(GatewayDataState::with_provider_transport_reader_for_tests(
             provider_catalog_repository,
             DEV_ENCRYPTION_KEY.to_string(),
@@ -301,7 +293,8 @@ async fn gateway_recovers_codex_slug_only_models_from_a_stale_legacy_cache_impl(
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn gateway_handles_admin_provider_query_models_falls_back_to_codex_preset_when_token_invalidated() {
+async fn gateway_handles_admin_provider_query_models_falls_back_to_codex_preset_when_token_invalidated(
+) {
     ensure_test_jwt_secret();
     gateway_handles_admin_provider_query_models_falls_back_to_codex_preset_when_token_invalidated_impl().await
 }
@@ -310,23 +303,21 @@ async fn gateway_handles_admin_provider_query_models_falls_back_to_codex_preset_
 ) {
     let execution_runtime_hits = Arc::new(Mutex::new(0usize));
     let execution_runtime_hits_clone = Arc::clone(&execution_runtime_hits);
-    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
-        aether_contracts::ExecutionResult,
-        String,
-    > {
-        let execution_runtime_hits_inner = Arc::clone(&execution_runtime_hits_clone);
+    let scripted_sync_execution =
+        move |plan: &ExecutionPlan| -> Result<aether_contracts::ExecutionResult, String> {
+            let execution_runtime_hits_inner = Arc::clone(&execution_runtime_hits_clone);
 
-        *execution_runtime_hits_inner
-            .lock()
-            .expect("mutex should lock") += 1;
-        assert_eq!(
-            plan.url,
-            format!(
-                "https://chatgpt.com/backend-api/codex/models?client_version={}",
-                aether_ai_formats::codex_client_version()
-            )
-        );
-        Ok(serde_json::from_value(json!({
+            *execution_runtime_hits_inner
+                .lock()
+                .expect("mutex should lock") += 1;
+            assert_eq!(
+                plan.url,
+                format!(
+                    "https://chatgpt.com/backend-api/codex/models?client_version={}",
+                    aether_ai_formats::codex_client_version()
+                )
+            );
+            Ok(serde_json::from_value(json!({
                     "request_id": "req-provider-query-codex-invalidated",
                     "status_code": 403,
                     "headers": {
@@ -340,7 +331,7 @@ async fn gateway_handles_admin_provider_query_models_falls_back_to_codex_preset_
                         }
                     }
                 })).expect("scripted execution result should deserialize"))
-    };
+        };
 
     let mut provider = sample_provider("provider-codex", "Codex", 10);
     provider.provider_type = "codex".to_string();
@@ -437,43 +428,41 @@ async fn gateway_streams_codex_openai_responses_upstream_for_admin_pool_model_te
 }
 
 async fn gateway_streams_codex_openai_responses_upstream_for_admin_pool_model_test_impl() {
-    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
-        aether_contracts::ExecutionResult,
-        String,
-    > {
-        assert_eq!(plan.provider_id, "provider-codex");
-        assert_eq!(plan.endpoint_id, "endpoint-codex-responses");
-        assert_eq!(plan.key_id, "key-codex-primary");
-        assert_eq!(plan.provider_api_format, "openai:responses");
-        assert_eq!(plan.model_name.as_deref(), Some("gpt-5.3-codex-spark"));
-        assert!(plan.stream, "Codex openai:responses must stream upstream");
-        assert_eq!(
-            plan.body
-                .json_body
-                .as_ref()
-                .and_then(|body| body.get("stream")),
-            Some(&json!(true))
-        );
-        Ok(serde_json::from_value(json!({
-            "request_id": plan.request_id.clone(),
-            "candidate_id": plan.candidate_id.clone(),
-            "status_code": 200,
-            "headers": {
-                "content-type": "application/json"
-            },
-            "body": {
-                "json_body": {
-                    "id": "resp-codex-model-test",
-                    "model": "gpt-5.3-codex-spark",
-                    "output_text": "ok"
+    let scripted_sync_execution =
+        move |plan: &ExecutionPlan| -> Result<aether_contracts::ExecutionResult, String> {
+            assert_eq!(plan.provider_id, "provider-codex");
+            assert_eq!(plan.endpoint_id, "endpoint-codex-responses");
+            assert_eq!(plan.key_id, "key-codex-primary");
+            assert_eq!(plan.provider_api_format, "openai:responses");
+            assert_eq!(plan.model_name.as_deref(), Some("gpt-5.3-codex-spark"));
+            assert!(plan.stream, "Codex openai:responses must stream upstream");
+            assert_eq!(
+                plan.body
+                    .json_body
+                    .as_ref()
+                    .and_then(|body| body.get("stream")),
+                Some(&json!(true))
+            );
+            Ok(serde_json::from_value(json!({
+                "request_id": plan.request_id.clone(),
+                "candidate_id": plan.candidate_id.clone(),
+                "status_code": 200,
+                "headers": {
+                    "content-type": "application/json"
+                },
+                "body": {
+                    "json_body": {
+                        "id": "resp-codex-model-test",
+                        "model": "gpt-5.3-codex-spark",
+                        "output_text": "ok"
+                    }
+                },
+                "telemetry": {
+                    "elapsed_ms": 18
                 }
-            },
-            "telemetry": {
-                "elapsed_ms": 18
-            }
-        }))
-        .expect("scripted execution result should deserialize"))
-    };
+            }))
+            .expect("scripted execution result should deserialize"))
+        };
 
     let mut provider = sample_provider("provider-codex", "Codex", 10);
     provider.provider_type = "codex".to_string();
@@ -546,90 +535,88 @@ async fn gateway_executes_codex_search_admin_pool_model_test_with_search_contrac
 }
 
 async fn gateway_executes_codex_search_admin_pool_model_test_with_search_contract_impl() {
-    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
-        aether_contracts::ExecutionResult,
-        String,
-    > {
-        assert_eq!(plan.provider_id, "provider-codex-search");
-        assert_eq!(plan.endpoint_id, "endpoint-codex-search");
-        assert_eq!(plan.key_id, "key-codex-search");
-        assert_eq!(plan.client_api_format, "openai:search");
-        assert_eq!(plan.provider_api_format, "openai:search");
-        assert_eq!(
-            plan.url,
-            "https://chatgpt.com/backend-api/codex/alpha/search"
-        );
-        assert_eq!(plan.model_name.as_deref(), Some("gpt-5.6-sol"));
-        assert!(!plan.stream, "Codex Search is a synchronous JSON protocol");
-        assert_eq!(
-            plan.timeouts
-                .as_ref()
-                .and_then(|timeouts| timeouts.total_ms),
-            Some(900_000)
-        );
-        assert_eq!(
-            plan.headers.get("authorization").map(String::as_str),
-            Some("Bearer codex-search-access-token")
-        );
-        assert_eq!(
-            plan.headers.get("chatgpt-account-id").map(String::as_str),
-            Some("account-search-admin")
-        );
-        assert_eq!(
-            plan.headers.get("x-openai-fedramp").map(String::as_str),
-            Some("true")
-        );
-        assert_eq!(
-            plan.headers.get("originator").map(String::as_str),
-            Some("codex_cli_rs")
-        );
-        assert!(plan
-            .headers
-            .get("user-agent")
-            .is_some_and(|value| value.starts_with("codex_cli_rs/")));
-        assert!(!plan.headers.contains_key("openai-beta"));
-        assert!(!plan
-            .headers
-            .contains_key("x-openai-internal-codex-responses-lite"));
-        assert_ne!(
-            plan.headers.get("accept").map(String::as_str),
-            Some("text/event-stream")
-        );
+    let scripted_sync_execution =
+        move |plan: &ExecutionPlan| -> Result<aether_contracts::ExecutionResult, String> {
+            assert_eq!(plan.provider_id, "provider-codex-search");
+            assert_eq!(plan.endpoint_id, "endpoint-codex-search");
+            assert_eq!(plan.key_id, "key-codex-search");
+            assert_eq!(plan.client_api_format, "openai:search");
+            assert_eq!(plan.provider_api_format, "openai:search");
+            assert_eq!(
+                plan.url,
+                "https://chatgpt.com/backend-api/codex/alpha/search"
+            );
+            assert_eq!(plan.model_name.as_deref(), Some("gpt-5.6-sol"));
+            assert!(!plan.stream, "Codex Search is a synchronous JSON protocol");
+            assert_eq!(
+                plan.timeouts
+                    .as_ref()
+                    .and_then(|timeouts| timeouts.total_ms),
+                Some(900_000)
+            );
+            assert_eq!(
+                plan.headers.get("authorization").map(String::as_str),
+                Some("Bearer codex-search-access-token")
+            );
+            assert_eq!(
+                plan.headers.get("chatgpt-account-id").map(String::as_str),
+                Some("account-search-admin")
+            );
+            assert_eq!(
+                plan.headers.get("x-openai-fedramp").map(String::as_str),
+                Some("true")
+            );
+            assert_eq!(
+                plan.headers.get("originator").map(String::as_str),
+                Some("codex_cli_rs")
+            );
+            assert!(plan
+                .headers
+                .get("user-agent")
+                .is_some_and(|value| value.starts_with("codex_cli_rs/")));
+            assert!(!plan.headers.contains_key("openai-beta"));
+            assert!(!plan
+                .headers
+                .contains_key("x-openai-internal-codex-responses-lite"));
+            assert_ne!(
+                plan.headers.get("accept").map(String::as_str),
+                Some("text/event-stream")
+            );
 
-        let body = plan.body.json_body.as_ref().expect("search json body");
-        assert_eq!(
-            body["id"],
-            json!("aether-model-test-provider-query-search-trace")
-        );
-        assert_eq!(body["model"], json!("gpt-5.6-sol"));
-        assert_eq!(body["input"], json!("find current OpenAI documentation"));
-        assert_eq!(
-            body["commands"]["search_query"][0]["q"],
-            json!("OpenAI Codex Search")
-        );
-        assert!(body.get("stream").is_none());
-        assert!(body.get("store").is_none());
-        assert!(body.get("service_tier").is_none());
-        assert!(body.get("unknown_field").is_none());
+            let body = plan.body.json_body.as_ref().expect("search json body");
+            assert_eq!(
+                body["id"],
+                json!("aether-model-test-provider-query-search-trace")
+            );
+            assert_eq!(body["model"], json!("gpt-5.6-sol"));
+            assert_eq!(body["input"], json!("find current OpenAI documentation"));
+            assert_eq!(
+                body["commands"]["search_query"][0]["q"],
+                json!("OpenAI Codex Search")
+            );
+            assert!(body.get("stream").is_none());
+            assert!(body.get("store").is_none());
+            assert!(body.get("service_tier").is_none());
+            assert!(body.get("unknown_field").is_none());
 
-        Ok(serde_json::from_value(json!({
-            "request_id": plan.request_id.clone(),
-            "candidate_id": plan.candidate_id.clone(),
-            "status_code": 200,
-            "headers": {
-                "content-type": "application/json"
-            },
-            "body": {
-                "json_body": {
-                    "output": "search result"
+            Ok(serde_json::from_value(json!({
+                "request_id": plan.request_id.clone(),
+                "candidate_id": plan.candidate_id.clone(),
+                "status_code": 200,
+                "headers": {
+                    "content-type": "application/json"
+                },
+                "body": {
+                    "json_body": {
+                        "output": "search result"
+                    }
+                },
+                "telemetry": {
+                    "elapsed_ms": 21
                 }
-            },
-            "telemetry": {
-                "elapsed_ms": 21
-            }
-        }))
-        .expect("scripted execution result should deserialize"))
-    };
+            }))
+            .expect("scripted execution result should deserialize"))
+        };
 
     let mut provider = sample_provider("provider-codex-search", "Codex Search", 10);
     provider.provider_type = "codex".to_string();
@@ -722,31 +709,29 @@ async fn gateway_uses_pool_scheduler_order_for_admin_pool_model_test() {
 }
 
 async fn gateway_uses_pool_scheduler_order_for_admin_pool_model_test_impl() {
-    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
-        aether_contracts::ExecutionResult,
-        String,
-    > {
-        assert_eq!(plan.key_id, "key-codex-plus");
-        Ok(serde_json::from_value(json!({
-            "request_id": plan.request_id.clone(),
-            "candidate_id": plan.candidate_id.clone(),
-            "status_code": 200,
-            "headers": {
-                "content-type": "application/json"
-            },
-            "body": {
-                "json_body": {
-                    "id": "resp-codex-plus",
-                    "model": "gpt-5.4-mini",
-                    "output_text": "ok"
+    let scripted_sync_execution =
+        move |plan: &ExecutionPlan| -> Result<aether_contracts::ExecutionResult, String> {
+            assert_eq!(plan.key_id, "key-codex-plus");
+            Ok(serde_json::from_value(json!({
+                "request_id": plan.request_id.clone(),
+                "candidate_id": plan.candidate_id.clone(),
+                "status_code": 200,
+                "headers": {
+                    "content-type": "application/json"
+                },
+                "body": {
+                    "json_body": {
+                        "id": "resp-codex-plus",
+                        "model": "gpt-5.4-mini",
+                        "output_text": "ok"
+                    }
+                },
+                "telemetry": {
+                    "elapsed_ms": 21
                 }
-            },
-            "telemetry": {
-                "elapsed_ms": 21
-            }
-        }))
-        .expect("scripted execution result should deserialize"))
-    };
+            }))
+            .expect("scripted execution result should deserialize"))
+        };
 
     let mut provider = sample_provider("provider-codex", "Codex", 10);
     provider.provider_type = "codex".to_string();
@@ -873,16 +858,14 @@ async fn gateway_handles_admin_provider_query_test_model_for_kiro_locally() {
 }
 
 async fn gateway_handles_admin_provider_query_test_model_for_kiro_locally_impl() {
-    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
-        aether_contracts::ExecutionResult,
-        String,
-    > {
-        assert_eq!(plan.provider_id, "provider-kiro");
-        assert_eq!(plan.endpoint_id, "endpoint-kiro-cli");
-        assert_eq!(plan.key_id, "key-kiro-primary");
-        assert_eq!(plan.provider_api_format, "claude:messages");
-        assert_eq!(plan.model_name.as_deref(), Some("claude-sonnet-4-upstream"));
-        Ok(serde_json::from_value(json!({
+    let scripted_sync_execution =
+        move |plan: &ExecutionPlan| -> Result<aether_contracts::ExecutionResult, String> {
+            assert_eq!(plan.provider_id, "provider-kiro");
+            assert_eq!(plan.endpoint_id, "endpoint-kiro-cli");
+            assert_eq!(plan.key_id, "key-kiro-primary");
+            assert_eq!(plan.provider_api_format, "claude:messages");
+            assert_eq!(plan.model_name.as_deref(), Some("claude-sonnet-4-upstream"));
+            Ok(serde_json::from_value(json!({
                 "request_id": plan.request_id.clone(),
                 "candidate_id": plan.candidate_id.clone(),
                 "status_code": 200,
@@ -902,7 +885,7 @@ async fn gateway_handles_admin_provider_query_test_model_for_kiro_locally_impl()
                     "elapsed_ms": 42
                 }
             })).expect("scripted execution result should deserialize"))
-    };
+        };
 
     let mut provider = sample_provider("provider-kiro", "Kiro", 10);
     provider.provider_type = "kiro".to_string();
@@ -997,21 +980,19 @@ async fn gateway_uses_kiro_mapped_model_name_for_explicit_model_mapping_test() {
 }
 
 async fn gateway_uses_kiro_mapped_model_name_for_explicit_model_mapping_test_impl() {
-    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
-        aether_contracts::ExecutionResult,
-        String,
-    > {
-        assert_eq!(plan.provider_id, "provider-kiro");
-        assert_eq!(plan.endpoint_id, "endpoint-kiro-cli");
-        assert_eq!(plan.key_id, "key-kiro-primary");
-        assert_eq!(plan.provider_api_format, "claude:messages");
-        assert_eq!(plan.model_name.as_deref(), Some("claude-haiku-4.5"));
-        let body = plan.body.json_body.as_ref().expect("json body");
-        assert_eq!(
-            body.pointer("/conversationState/currentMessage/userInputMessage/modelId"),
-            Some(&json!("claude-haiku-4.5"))
-        );
-        Ok(serde_json::from_value(json!({
+    let scripted_sync_execution =
+        move |plan: &ExecutionPlan| -> Result<aether_contracts::ExecutionResult, String> {
+            assert_eq!(plan.provider_id, "provider-kiro");
+            assert_eq!(plan.endpoint_id, "endpoint-kiro-cli");
+            assert_eq!(plan.key_id, "key-kiro-primary");
+            assert_eq!(plan.provider_api_format, "claude:messages");
+            assert_eq!(plan.model_name.as_deref(), Some("claude-haiku-4.5"));
+            let body = plan.body.json_body.as_ref().expect("json body");
+            assert_eq!(
+                body.pointer("/conversationState/currentMessage/userInputMessage/modelId"),
+                Some(&json!("claude-haiku-4.5"))
+            );
+            Ok(serde_json::from_value(json!({
                 "request_id": plan.request_id.clone(),
                 "candidate_id": plan.candidate_id.clone(),
                 "status_code": 200,
@@ -1031,7 +1012,7 @@ async fn gateway_uses_kiro_mapped_model_name_for_explicit_model_mapping_test_imp
                     "elapsed_ms": 42
                 }
             })).expect("scripted execution result should deserialize"))
-    };
+        };
 
     let mut provider = sample_provider("provider-kiro", "Kiro", 10);
     provider.provider_type = "kiro".to_string();
@@ -1187,70 +1168,68 @@ async fn gateway_handles_openai_image_test_model_locally() {
 }
 
 async fn gateway_handles_openai_image_test_model_locally_impl() {
-    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
-        aether_contracts::ExecutionResult,
-        String,
-    > {
-        assert_eq!(plan.provider_id, "provider-openai");
-        assert_eq!(plan.endpoint_id, "endpoint-openai-image");
-        assert_eq!(plan.key_id, "key-openai-image");
-        assert_eq!(plan.client_api_format, "openai:image");
-        assert_eq!(plan.provider_api_format, "openai:image");
-        assert_eq!(plan.model_name.as_deref(), Some("gpt-image-1"));
-        assert_eq!(plan.url, "https://api.openai.example/v1/images/generations");
-        assert!(!plan.stream);
-        assert_eq!(
-            plan.headers.get("authorization").map(String::as_str),
-            Some("Bearer sk-test-image")
-        );
-        assert_eq!(
-            plan.body
+    let scripted_sync_execution =
+        move |plan: &ExecutionPlan| -> Result<aether_contracts::ExecutionResult, String> {
+            assert_eq!(plan.provider_id, "provider-openai");
+            assert_eq!(plan.endpoint_id, "endpoint-openai-image");
+            assert_eq!(plan.key_id, "key-openai-image");
+            assert_eq!(plan.client_api_format, "openai:image");
+            assert_eq!(plan.provider_api_format, "openai:image");
+            assert_eq!(plan.model_name.as_deref(), Some("gpt-image-1"));
+            assert_eq!(plan.url, "https://api.openai.example/v1/images/generations");
+            assert!(!plan.stream);
+            assert_eq!(
+                plan.headers.get("authorization").map(String::as_str),
+                Some("Bearer sk-test-image")
+            );
+            assert_eq!(
+                plan.body
+                    .json_body
+                    .as_ref()
+                    .and_then(|body| body.get("model")),
+                Some(&json!("gpt-image-1"))
+            );
+            assert_eq!(
+                plan.body
+                    .json_body
+                    .as_ref()
+                    .and_then(|body| body.get("prompt"))
+                    .and_then(|value| value.as_str()),
+                Some("Draw a small blue square")
+            );
+            assert!(plan
+                .body
                 .json_body
                 .as_ref()
-                .and_then(|body| body.get("model")),
-            Some(&json!("gpt-image-1"))
-        );
-        assert_eq!(
-            plan.body
-                .json_body
-                .as_ref()
-                .and_then(|body| body.get("prompt"))
-                .and_then(|value| value.as_str()),
-            Some("Draw a small blue square")
-        );
-        assert!(plan
-            .body
-            .json_body
-            .as_ref()
-            .is_some_and(|body| body.get("stream").is_none()));
-        Ok(serde_json::from_value(json!({
-            "request_id": plan.request_id.clone(),
-            "candidate_id": plan.candidate_id.clone(),
-            "status_code": 200,
-            "headers": {
-                "content-type": "application/json"
-            },
-            "body": {
-                "json_body": {
-                    "created": 1776839946,
-                    "model": "gpt-image-1",
-                    "data": [{
-                        "b64_json": "aGVsbG8=",
-                        "revised_prompt": "revised prompt"
-                    }],
-                    "usage": {
-                        "input_tokens": 171,
-                        "output_tokens": 1372,
-                        "total_tokens": 1543
+                .is_some_and(|body| body.get("stream").is_none()));
+            Ok(serde_json::from_value(json!({
+                "request_id": plan.request_id.clone(),
+                "candidate_id": plan.candidate_id.clone(),
+                "status_code": 200,
+                "headers": {
+                    "content-type": "application/json"
+                },
+                "body": {
+                    "json_body": {
+                        "created": 1776839946,
+                        "model": "gpt-image-1",
+                        "data": [{
+                            "b64_json": "aGVsbG8=",
+                            "revised_prompt": "revised prompt"
+                        }],
+                        "usage": {
+                            "input_tokens": 171,
+                            "output_tokens": 1372,
+                            "total_tokens": 1543
+                        }
                     }
+                },
+                "telemetry": {
+                    "elapsed_ms": 19
                 }
-            },
-            "telemetry": {
-                "elapsed_ms": 19
-            }
-        }))
-        .expect("scripted execution result should deserialize"))
-    };
+            }))
+            .expect("scripted execution result should deserialize"))
+        };
 
     let mut provider = sample_provider("provider-openai", "OpenAI", 10);
     provider.provider_type = "codex".to_string();
@@ -1330,12 +1309,12 @@ async fn gateway_reports_transport_unsupported_reason_for_non_kiro_provider_impl
         )],
     ));
 
-    let gateway = build_router_with_state(
-        admin_state().with_control_data_state(GatewayDataState::with_provider_transport_reader_for_tests(
-                provider_catalog_repository,
-                DEV_ENCRYPTION_KEY.to_string(),
-            )),
-    );
+    let gateway = build_router_with_state(admin_state().with_control_data_state(
+        GatewayDataState::with_provider_transport_reader_for_tests(
+            provider_catalog_repository,
+            DEV_ENCRYPTION_KEY.to_string(),
+        ),
+    ));
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
     let response = reqwest::Client::new()
@@ -1371,99 +1350,97 @@ async fn gateway_handles_antigravity_endpoint_test_model_locally() {
 }
 
 async fn gateway_handles_antigravity_endpoint_test_model_locally_impl() {
-    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
-        aether_contracts::ExecutionResult,
-        String,
-    > {
-        assert_eq!(plan.provider_id, "provider-antigravity");
-        assert_eq!(plan.endpoint_id, "endpoint-antigravity-gemini");
-        assert_eq!(plan.key_id, "key-antigravity-gemini");
-        assert_eq!(plan.provider_api_format, "gemini:generate_content");
-        assert_eq!(
-            plan.url,
-            "https://antigravity.googleapis.com/v1internal:generateContent"
-        );
-        assert!(!plan.stream);
-        assert_eq!(
-            plan.body
-                .json_body
-                .as_ref()
-                .and_then(|body| body.get("project"))
-                .and_then(|value| value.as_str()),
-            Some("project-ant-123")
-        );
-        assert_eq!(
-            plan.body
-                .json_body
-                .as_ref()
-                .and_then(|body| body.get("requestType"))
-                .and_then(|value| value.as_str()),
-            Some("endpoint_test")
-        );
-        assert_eq!(
-            plan.body
-                .json_body
-                .as_ref()
-                .and_then(|body| body.get("model"))
-                .and_then(|value| value.as_str()),
-            Some("gemini-2.5-pro")
-        );
-        assert_eq!(
-            plan.body
-                .json_body
-                .as_ref()
-                .and_then(|body| body.get("request"))
-                .and_then(|request| request.get("contents"))
-                .and_then(|contents| contents.as_array())
-                .and_then(|items| items.first())
-                .and_then(|item| item.get("parts"))
-                .and_then(|parts| parts.as_array())
-                .and_then(|parts| parts.first())
-                .and_then(|part| part.get("text"))
-                .and_then(|value| value.as_str()),
-            Some("Say hello")
-        );
-        assert_eq!(
-            plan.headers.get("x-client-name").map(String::as_str),
-            Some("antigravity")
-        );
-        assert!(plan.headers.contains_key("x-goog-api-client"));
-        Ok(serde_json::from_value(json!({
-            "request_id": plan.request_id.clone(),
-            "candidate_id": plan.candidate_id.clone(),
-            "status_code": 200,
-            "headers": {
-                "content-type": "application/json"
-            },
-            "body": {
-                "json_body": {
-                    "response": {
-                        "candidates": [{
-                            "content": {
-                                "parts": [
-                                    {"text": "Hello from Antigravity EndpointTest"}
-                                ],
-                                "role": "model"
-                            },
-                            "finishReason": "STOP",
-                            "index": 0
-                        }],
-                        "modelVersion": "claude-sonnet-4-5",
-                        "usageMetadata": {
-                            "promptTokenCount": 2,
-                            "candidatesTokenCount": 3,
-                            "totalTokenCount": 5
-                        }
-                    },
-                    "responseId": "resp-antigravity-test-123"
+    let scripted_sync_execution =
+        move |plan: &ExecutionPlan| -> Result<aether_contracts::ExecutionResult, String> {
+            assert_eq!(plan.provider_id, "provider-antigravity");
+            assert_eq!(plan.endpoint_id, "endpoint-antigravity-gemini");
+            assert_eq!(plan.key_id, "key-antigravity-gemini");
+            assert_eq!(plan.provider_api_format, "gemini:generate_content");
+            assert_eq!(
+                plan.url,
+                "https://antigravity.googleapis.com/v1internal:generateContent"
+            );
+            assert!(!plan.stream);
+            assert_eq!(
+                plan.body
+                    .json_body
+                    .as_ref()
+                    .and_then(|body| body.get("project"))
+                    .and_then(|value| value.as_str()),
+                Some("project-ant-123")
+            );
+            assert_eq!(
+                plan.body
+                    .json_body
+                    .as_ref()
+                    .and_then(|body| body.get("requestType"))
+                    .and_then(|value| value.as_str()),
+                Some("endpoint_test")
+            );
+            assert_eq!(
+                plan.body
+                    .json_body
+                    .as_ref()
+                    .and_then(|body| body.get("model"))
+                    .and_then(|value| value.as_str()),
+                Some("gemini-2.5-pro")
+            );
+            assert_eq!(
+                plan.body
+                    .json_body
+                    .as_ref()
+                    .and_then(|body| body.get("request"))
+                    .and_then(|request| request.get("contents"))
+                    .and_then(|contents| contents.as_array())
+                    .and_then(|items| items.first())
+                    .and_then(|item| item.get("parts"))
+                    .and_then(|parts| parts.as_array())
+                    .and_then(|parts| parts.first())
+                    .and_then(|part| part.get("text"))
+                    .and_then(|value| value.as_str()),
+                Some("Say hello")
+            );
+            assert_eq!(
+                plan.headers.get("x-client-name").map(String::as_str),
+                Some("antigravity")
+            );
+            assert!(plan.headers.contains_key("x-goog-api-client"));
+            Ok(serde_json::from_value(json!({
+                "request_id": plan.request_id.clone(),
+                "candidate_id": plan.candidate_id.clone(),
+                "status_code": 200,
+                "headers": {
+                    "content-type": "application/json"
+                },
+                "body": {
+                    "json_body": {
+                        "response": {
+                            "candidates": [{
+                                "content": {
+                                    "parts": [
+                                        {"text": "Hello from Antigravity EndpointTest"}
+                                    ],
+                                    "role": "model"
+                                },
+                                "finishReason": "STOP",
+                                "index": 0
+                            }],
+                            "modelVersion": "claude-sonnet-4-5",
+                            "usageMetadata": {
+                                "promptTokenCount": 2,
+                                "candidatesTokenCount": 3,
+                                "totalTokenCount": 5
+                            }
+                        },
+                        "responseId": "resp-antigravity-test-123"
+                    }
+                },
+                "telemetry": {
+                    "elapsed_ms": 23
                 }
-            },
-            "telemetry": {
-                "elapsed_ms": 23
-            }
-        }))
-        .expect("scripted execution result should deserialize"))
-    };
+            }))
+            .expect("scripted execution result should deserialize"))
+        };
 
     let mut provider = sample_provider("provider-antigravity", "Antigravity", 10);
     provider.provider_type = "antigravity".to_string();
@@ -1540,29 +1517,69 @@ async fn gateway_hydrates_antigravity_project_id_from_load_code_assist_for_test_
 async fn gateway_hydrates_antigravity_project_id_from_load_code_assist_for_test_model_impl() {
     let seen_urls = Arc::new(Mutex::new(Vec::<String>::new()));
     let seen_urls_clone = Arc::clone(&seen_urls);
-    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
-        aether_contracts::ExecutionResult,
-        String,
-    > {
-        let seen_urls_inner = Arc::clone(&seen_urls_clone);
+    let scripted_sync_execution =
+        move |plan: &ExecutionPlan| -> Result<aether_contracts::ExecutionResult, String> {
+            let seen_urls_inner = Arc::clone(&seen_urls_clone);
 
-        seen_urls_inner
-            .lock()
-            .expect("mutex should lock")
-            .push(plan.url.clone());
-        if plan.url == "https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist" {
-            assert_eq!(plan.model_name.as_deref(), Some("loadCodeAssist"));
+            seen_urls_inner
+                .lock()
+                .expect("mutex should lock")
+                .push(plan.url.clone());
+            if plan.url == "https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist" {
+                assert_eq!(plan.model_name.as_deref(), Some("loadCodeAssist"));
+                assert_eq!(
+                    plan.headers.get("authorization").map(String::as_str),
+                    Some("Bearer cached-antigravity-token")
+                );
+                assert_eq!(
+                    plan.body.json_body.as_ref().and_then(|body| body
+                        .get("metadata")
+                        .and_then(|metadata| metadata.get("pluginType"))),
+                    Some(&json!("GEMINI"))
+                );
+                return Ok(serde_json::from_value(json!({
+                    "request_id": plan.request_id.clone(),
+                    "candidate_id": plan.candidate_id.clone(),
+                    "status_code": 200,
+                    "headers": {
+                        "content-type": "application/json"
+                    },
+                    "body": {
+                        "json_body": {
+                            "cloudaicompanionProject": {
+                                "id": "project-from-antigravity-load-code-assist"
+                            },
+                            "currentTier": {
+                                "id": "free"
+                            }
+                        }
+                    }
+                }))
+                .expect("scripted execution result should deserialize"));
+            }
+
             assert_eq!(
-                plan.headers.get("authorization").map(String::as_str),
-                Some("Bearer cached-antigravity-token")
+                plan.url,
+                "https://daily-cloudcode-pa.googleapis.com/v1internal:generateContent"
+            );
+            assert_eq!(plan.provider_id, "provider-antigravity");
+            assert_eq!(plan.endpoint_id, "endpoint-antigravity-gemini");
+            assert_eq!(plan.key_id, "key-antigravity-gemini");
+            assert_eq!(plan.provider_api_format, "gemini:generate_content");
+            assert!(!plan.stream);
+            assert_eq!(
+                plan.body.json_body.as_ref().unwrap()["project"],
+                json!("project-from-antigravity-load-code-assist")
             );
             assert_eq!(
-                plan.body.json_body.as_ref().and_then(|body| body
-                    .get("metadata")
-                    .and_then(|metadata| metadata.get("pluginType"))),
-                Some(&json!("GEMINI"))
+                plan.body.json_body.as_ref().unwrap()["requestType"],
+                json!("endpoint_test")
             );
-            return Ok(serde_json::from_value(json!({
+            assert_eq!(
+                plan.body.json_body.as_ref().unwrap()["model"],
+                json!("gemini-3.1-flash-lite")
+            );
+            Ok(serde_json::from_value(json!({
                 "request_id": plan.request_id.clone(),
                 "candidate_id": plan.candidate_id.clone(),
                 "status_code": 200,
@@ -1571,75 +1588,33 @@ async fn gateway_hydrates_antigravity_project_id_from_load_code_assist_for_test_
                 },
                 "body": {
                     "json_body": {
-                        "cloudaicompanionProject": {
-                            "id": "project-from-antigravity-load-code-assist"
+                        "response": {
+                            "candidates": [{
+                                "content": {
+                                    "parts": [
+                                        {"text": "Hello from hydrated Antigravity"}
+                                    ],
+                                    "role": "model"
+                                },
+                                "finishReason": "STOP",
+                                "index": 0
+                            }],
+                            "modelVersion": "gemini-3.1-flash-lite",
+                            "usageMetadata": {
+                                "promptTokenCount": 2,
+                                "candidatesTokenCount": 4,
+                                "totalTokenCount": 6
+                            }
                         },
-                        "currentTier": {
-                            "id": "free"
-                        }
+                        "responseId": "resp-antigravity-hydrated-test-123"
                     }
+                },
+                "telemetry": {
+                    "elapsed_ms": 23
                 }
             }))
-            .expect("scripted execution result should deserialize"));
-        }
-
-        assert_eq!(
-            plan.url,
-            "https://daily-cloudcode-pa.googleapis.com/v1internal:generateContent"
-        );
-        assert_eq!(plan.provider_id, "provider-antigravity");
-        assert_eq!(plan.endpoint_id, "endpoint-antigravity-gemini");
-        assert_eq!(plan.key_id, "key-antigravity-gemini");
-        assert_eq!(plan.provider_api_format, "gemini:generate_content");
-        assert!(!plan.stream);
-        assert_eq!(
-            plan.body.json_body.as_ref().unwrap()["project"],
-            json!("project-from-antigravity-load-code-assist")
-        );
-        assert_eq!(
-            plan.body.json_body.as_ref().unwrap()["requestType"],
-            json!("endpoint_test")
-        );
-        assert_eq!(
-            plan.body.json_body.as_ref().unwrap()["model"],
-            json!("gemini-3.1-flash-lite")
-        );
-        Ok(serde_json::from_value(json!({
-            "request_id": plan.request_id.clone(),
-            "candidate_id": plan.candidate_id.clone(),
-            "status_code": 200,
-            "headers": {
-                "content-type": "application/json"
-            },
-            "body": {
-                "json_body": {
-                    "response": {
-                        "candidates": [{
-                            "content": {
-                                "parts": [
-                                    {"text": "Hello from hydrated Antigravity"}
-                                ],
-                                "role": "model"
-                            },
-                            "finishReason": "STOP",
-                            "index": 0
-                        }],
-                        "modelVersion": "gemini-3.1-flash-lite",
-                        "usageMetadata": {
-                            "promptTokenCount": 2,
-                            "candidatesTokenCount": 4,
-                            "totalTokenCount": 6
-                        }
-                    },
-                    "responseId": "resp-antigravity-hydrated-test-123"
-                }
-            },
-            "telemetry": {
-                "elapsed_ms": 23
-            }
-        }))
-        .expect("scripted execution result should deserialize"))
-    };
+            .expect("scripted execution result should deserialize"))
+        };
 
     let mut provider = sample_provider("provider-antigravity", "Antigravity", 10);
     provider.provider_type = "antigravity".to_string();
@@ -1729,36 +1704,34 @@ async fn gateway_prefers_supported_non_kiro_endpoint_when_api_format_is_omitted(
 }
 
 async fn gateway_prefers_supported_non_kiro_endpoint_when_api_format_is_omitted_impl() {
-    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
-        aether_contracts::ExecutionResult,
-        String,
-    > {
-        assert_eq!(plan.endpoint_id, "endpoint-openai-chat");
-        assert_eq!(plan.provider_api_format, "openai:chat");
-        Ok(serde_json::from_value(json!({
-            "request_id": plan.request_id.clone(),
-            "candidate_id": plan.candidate_id.clone(),
-            "status_code": 200,
-            "headers": {
-                "content-type": "application/json"
-            },
-            "body": {
-                "json_body": {
-                    "id": "chatcmpl-preferred-endpoint",
-                    "choices": [{
-                        "message": {
-                            "role": "assistant",
-                            "content": "Selected supported endpoint"
-                        }
-                    }]
+    let scripted_sync_execution =
+        move |plan: &ExecutionPlan| -> Result<aether_contracts::ExecutionResult, String> {
+            assert_eq!(plan.endpoint_id, "endpoint-openai-chat");
+            assert_eq!(plan.provider_api_format, "openai:chat");
+            Ok(serde_json::from_value(json!({
+                "request_id": plan.request_id.clone(),
+                "candidate_id": plan.candidate_id.clone(),
+                "status_code": 200,
+                "headers": {
+                    "content-type": "application/json"
+                },
+                "body": {
+                    "json_body": {
+                        "id": "chatcmpl-preferred-endpoint",
+                        "choices": [{
+                            "message": {
+                                "role": "assistant",
+                                "content": "Selected supported endpoint"
+                            }
+                        }]
+                    }
+                },
+                "telemetry": {
+                    "elapsed_ms": 10
                 }
-            },
-            "telemetry": {
-                "elapsed_ms": 10
-            }
-        }))
-        .expect("scripted execution result should deserialize"))
-    };
+            }))
+            .expect("scripted execution result should deserialize"))
+        };
 
     let mut provider = sample_provider("provider-openai", "OpenAI", 10);
     provider.provider_type = "openai".to_string();
@@ -1834,40 +1807,38 @@ async fn gateway_prefers_transport_supported_non_kiro_endpoint_when_api_format_i
 }
 
 async fn gateway_prefers_transport_supported_non_kiro_endpoint_when_api_format_is_omitted_impl() {
-    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
-        aether_contracts::ExecutionResult,
-        String,
-    > {
-        assert_eq!(plan.endpoint_id, "endpoint-openai-chat-supported");
-        assert_eq!(plan.provider_api_format, "openai:chat");
-        assert_eq!(
-            plan.headers.get("content-type").map(String::as_str),
-            Some("application/json")
-        );
-        Ok(serde_json::from_value(json!({
-            "request_id": plan.request_id.clone(),
-            "candidate_id": plan.candidate_id.clone(),
-            "status_code": 200,
-            "headers": {
-                "content-type": "application/json"
-            },
-            "body": {
-                "json_body": {
-                    "id": "chatcmpl-supported-transport",
-                    "choices": [{
-                        "message": {
-                            "role": "assistant",
-                            "content": "Selected locally supported endpoint"
-                        }
-                    }]
+    let scripted_sync_execution =
+        move |plan: &ExecutionPlan| -> Result<aether_contracts::ExecutionResult, String> {
+            assert_eq!(plan.endpoint_id, "endpoint-openai-chat-supported");
+            assert_eq!(plan.provider_api_format, "openai:chat");
+            assert_eq!(
+                plan.headers.get("content-type").map(String::as_str),
+                Some("application/json")
+            );
+            Ok(serde_json::from_value(json!({
+                "request_id": plan.request_id.clone(),
+                "candidate_id": plan.candidate_id.clone(),
+                "status_code": 200,
+                "headers": {
+                    "content-type": "application/json"
+                },
+                "body": {
+                    "json_body": {
+                        "id": "chatcmpl-supported-transport",
+                        "choices": [{
+                            "message": {
+                                "role": "assistant",
+                                "content": "Selected locally supported endpoint"
+                            }
+                        }]
+                    }
+                },
+                "telemetry": {
+                    "elapsed_ms": 12
                 }
-            },
-            "telemetry": {
-                "elapsed_ms": 12
-            }
-        }))
-        .expect("scripted execution result should deserialize"))
-    };
+            }))
+            .expect("scripted execution result should deserialize"))
+        };
 
     let mut provider = sample_provider("provider-openai", "OpenAI", 10);
     provider.provider_type = "openai".to_string();
@@ -1931,44 +1902,45 @@ async fn gateway_prefers_transport_supported_non_kiro_endpoint_when_api_format_i
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn gateway_prefers_supported_non_kiro_endpoint_with_compatible_key_when_api_format_is_omitted() {
+async fn gateway_prefers_supported_non_kiro_endpoint_with_compatible_key_when_api_format_is_omitted(
+) {
     ensure_test_jwt_secret();
-    gateway_prefers_supported_non_kiro_endpoint_with_compatible_key_when_api_format_is_omitted_impl().await
+    gateway_prefers_supported_non_kiro_endpoint_with_compatible_key_when_api_format_is_omitted_impl(
+    )
+    .await
 }
 
 async fn gateway_prefers_supported_non_kiro_endpoint_with_compatible_key_when_api_format_is_omitted_impl(
 ) {
-    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
-        aether_contracts::ExecutionResult,
-        String,
-    > {
-        assert_eq!(plan.endpoint_id, "endpoint-openai-chat");
-        assert_eq!(plan.provider_api_format, "openai:chat");
-        assert_eq!(plan.key_id, "key-openai-chat");
-        Ok(serde_json::from_value(json!({
-            "request_id": plan.request_id.clone(),
-            "candidate_id": plan.candidate_id.clone(),
-            "status_code": 200,
-            "headers": {
-                "content-type": "application/json"
-            },
-            "body": {
-                "json_body": {
-                    "id": "chatcmpl-key-compatible-endpoint",
-                    "choices": [{
-                        "message": {
-                            "role": "assistant",
-                            "content": "Selected endpoint with compatible key"
-                        }
-                    }]
+    let scripted_sync_execution =
+        move |plan: &ExecutionPlan| -> Result<aether_contracts::ExecutionResult, String> {
+            assert_eq!(plan.endpoint_id, "endpoint-openai-chat");
+            assert_eq!(plan.provider_api_format, "openai:chat");
+            assert_eq!(plan.key_id, "key-openai-chat");
+            Ok(serde_json::from_value(json!({
+                "request_id": plan.request_id.clone(),
+                "candidate_id": plan.candidate_id.clone(),
+                "status_code": 200,
+                "headers": {
+                    "content-type": "application/json"
+                },
+                "body": {
+                    "json_body": {
+                        "id": "chatcmpl-key-compatible-endpoint",
+                        "choices": [{
+                            "message": {
+                                "role": "assistant",
+                                "content": "Selected endpoint with compatible key"
+                            }
+                        }]
+                    }
+                },
+                "telemetry": {
+                    "elapsed_ms": 11
                 }
-            },
-            "telemetry": {
-                "elapsed_ms": 11
-            }
-        }))
-        .expect("scripted execution result should deserialize"))
-    };
+            }))
+            .expect("scripted execution result should deserialize"))
+        };
 
     let mut provider = sample_provider("provider-openai", "OpenAI", 10);
     provider.provider_type = "openai".to_string();
@@ -2036,37 +2008,35 @@ async fn gateway_uses_compatible_cli_endpoint_when_api_format_is_omitted() {
 }
 
 async fn gateway_uses_compatible_cli_endpoint_when_api_format_is_omitted_impl() {
-    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
-        aether_contracts::ExecutionResult,
-        String,
-    > {
-        assert_eq!(plan.endpoint_id, "endpoint-openai-cli");
-        assert_eq!(plan.provider_api_format, "openai:responses");
-        assert_eq!(plan.key_id, "key-openai-cli");
-        Ok(serde_json::from_value(json!({
-            "request_id": plan.request_id.clone(),
-            "candidate_id": plan.candidate_id.clone(),
-            "status_code": 200,
-            "headers": {
-                "content-type": "application/json"
-            },
-            "body": {
-                "json_body": {
-                    "id": "chatcmpl-cli-only-endpoint",
-                    "choices": [{
-                        "message": {
-                            "role": "assistant",
-                            "content": "Selected compatible CLI endpoint"
-                        }
-                    }]
+    let scripted_sync_execution =
+        move |plan: &ExecutionPlan| -> Result<aether_contracts::ExecutionResult, String> {
+            assert_eq!(plan.endpoint_id, "endpoint-openai-cli");
+            assert_eq!(plan.provider_api_format, "openai:responses");
+            assert_eq!(plan.key_id, "key-openai-cli");
+            Ok(serde_json::from_value(json!({
+                "request_id": plan.request_id.clone(),
+                "candidate_id": plan.candidate_id.clone(),
+                "status_code": 200,
+                "headers": {
+                    "content-type": "application/json"
+                },
+                "body": {
+                    "json_body": {
+                        "id": "chatcmpl-cli-only-endpoint",
+                        "choices": [{
+                            "message": {
+                                "role": "assistant",
+                                "content": "Selected compatible CLI endpoint"
+                            }
+                        }]
+                    }
+                },
+                "telemetry": {
+                    "elapsed_ms": 13
                 }
-            },
-            "telemetry": {
-                "elapsed_ms": 13
-            }
-        }))
-        .expect("scripted execution result should deserialize"))
-    };
+            }))
+            .expect("scripted execution result should deserialize"))
+        };
 
     let mut provider = sample_provider("provider-openai", "OpenAI", 10);
     provider.provider_type = "openai".to_string();
@@ -2135,37 +2105,35 @@ async fn gateway_uses_runnable_cli_endpoint_after_chat_preference_when_api_forma
 
 async fn gateway_uses_runnable_cli_endpoint_after_chat_preference_when_api_format_is_omitted_impl()
 {
-    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
-        aether_contracts::ExecutionResult,
-        String,
-    > {
-        assert_eq!(plan.endpoint_id, "endpoint-openai-cli-runnable");
-        assert_eq!(plan.provider_api_format, "openai:responses");
-        assert_eq!(plan.key_id, "key-openai-shared");
-        Ok(serde_json::from_value(json!({
-            "request_id": plan.request_id.clone(),
-            "candidate_id": plan.candidate_id.clone(),
-            "status_code": 200,
-            "headers": {
-                "content-type": "application/json"
-            },
-            "body": {
-                "json_body": {
-                    "id": "chatcmpl-cli-runnable-after-chat-preference",
-                    "choices": [{
-                        "message": {
-                            "role": "assistant",
-                            "content": "Selected runnable CLI endpoint after unsupported chat"
-                        }
-                    }]
+    let scripted_sync_execution =
+        move |plan: &ExecutionPlan| -> Result<aether_contracts::ExecutionResult, String> {
+            assert_eq!(plan.endpoint_id, "endpoint-openai-cli-runnable");
+            assert_eq!(plan.provider_api_format, "openai:responses");
+            assert_eq!(plan.key_id, "key-openai-shared");
+            Ok(serde_json::from_value(json!({
+                "request_id": plan.request_id.clone(),
+                "candidate_id": plan.candidate_id.clone(),
+                "status_code": 200,
+                "headers": {
+                    "content-type": "application/json"
+                },
+                "body": {
+                    "json_body": {
+                        "id": "chatcmpl-cli-runnable-after-chat-preference",
+                        "choices": [{
+                            "message": {
+                                "role": "assistant",
+                                "content": "Selected runnable CLI endpoint after unsupported chat"
+                            }
+                        }]
+                    }
+                },
+                "telemetry": {
+                    "elapsed_ms": 18
                 }
-            },
-            "telemetry": {
-                "elapsed_ms": 18
-            }
-        }))
-        .expect("scripted execution result should deserialize"))
-    };
+            }))
+            .expect("scripted execution result should deserialize"))
+        };
 
     let mut provider = sample_provider("provider-openai", "OpenAI", 10);
     provider.provider_type = "openai".to_string();
@@ -2235,40 +2203,38 @@ async fn gateway_handles_claude_cli_test_model_locally() {
 }
 
 async fn gateway_handles_claude_cli_test_model_locally_impl() {
-    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
-        aether_contracts::ExecutionResult,
-        String,
-    > {
-        assert_eq!(plan.provider_id, "provider-claude");
-        assert_eq!(plan.endpoint_id, "endpoint-claude-cli");
-        assert_eq!(plan.key_id, "key-claude-cli");
-        assert_eq!(plan.provider_api_format, "claude:messages");
-        assert_eq!(plan.url, "https://api.anthropic.example/v1/messages");
-        assert_eq!(plan.model_name.as_deref(), Some("claude-sonnet-4-5"));
-        Ok(serde_json::from_value(json!({
-            "request_id": plan.request_id.clone(),
-            "candidate_id": plan.candidate_id.clone(),
-            "status_code": 200,
-            "headers": {
-                "content-type": "application/json"
-            },
-            "body": {
-                "json_body": {
-                    "id": "chatcmpl-claude-cli-test-model",
-                    "choices": [{
-                        "message": {
-                            "role": "assistant",
-                            "content": "Hello from Claude CLI"
-                        }
-                    }]
+    let scripted_sync_execution =
+        move |plan: &ExecutionPlan| -> Result<aether_contracts::ExecutionResult, String> {
+            assert_eq!(plan.provider_id, "provider-claude");
+            assert_eq!(plan.endpoint_id, "endpoint-claude-cli");
+            assert_eq!(plan.key_id, "key-claude-cli");
+            assert_eq!(plan.provider_api_format, "claude:messages");
+            assert_eq!(plan.url, "https://api.anthropic.example/v1/messages");
+            assert_eq!(plan.model_name.as_deref(), Some("claude-sonnet-4-5"));
+            Ok(serde_json::from_value(json!({
+                "request_id": plan.request_id.clone(),
+                "candidate_id": plan.candidate_id.clone(),
+                "status_code": 200,
+                "headers": {
+                    "content-type": "application/json"
+                },
+                "body": {
+                    "json_body": {
+                        "id": "chatcmpl-claude-cli-test-model",
+                        "choices": [{
+                            "message": {
+                                "role": "assistant",
+                                "content": "Hello from Claude CLI"
+                            }
+                        }]
+                    }
+                },
+                "telemetry": {
+                    "elapsed_ms": 14
                 }
-            },
-            "telemetry": {
-                "elapsed_ms": 14
-            }
-        }))
-        .expect("scripted execution result should deserialize"))
-    };
+            }))
+            .expect("scripted execution result should deserialize"))
+        };
 
     let mut provider = sample_provider("provider-claude", "Claude", 10);
     provider.provider_type = "anthropic".to_string();
@@ -2329,37 +2295,35 @@ async fn gateway_uses_compatible_claude_cli_endpoint_when_api_format_is_omitted(
 }
 
 async fn gateway_uses_compatible_claude_cli_endpoint_when_api_format_is_omitted_impl() {
-    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
-        aether_contracts::ExecutionResult,
-        String,
-    > {
-        assert_eq!(plan.endpoint_id, "endpoint-claude-cli");
-        assert_eq!(plan.provider_api_format, "claude:messages");
-        assert_eq!(plan.key_id, "key-claude-cli");
-        Ok(serde_json::from_value(json!({
-            "request_id": plan.request_id.clone(),
-            "candidate_id": plan.candidate_id.clone(),
-            "status_code": 200,
-            "headers": {
-                "content-type": "application/json"
-            },
-            "body": {
-                "json_body": {
-                    "id": "chatcmpl-claude-cli-only-endpoint",
-                    "choices": [{
-                        "message": {
-                            "role": "assistant",
-                            "content": "Selected compatible Claude CLI endpoint"
-                        }
-                    }]
+    let scripted_sync_execution =
+        move |plan: &ExecutionPlan| -> Result<aether_contracts::ExecutionResult, String> {
+            assert_eq!(plan.endpoint_id, "endpoint-claude-cli");
+            assert_eq!(plan.provider_api_format, "claude:messages");
+            assert_eq!(plan.key_id, "key-claude-cli");
+            Ok(serde_json::from_value(json!({
+                "request_id": plan.request_id.clone(),
+                "candidate_id": plan.candidate_id.clone(),
+                "status_code": 200,
+                "headers": {
+                    "content-type": "application/json"
+                },
+                "body": {
+                    "json_body": {
+                        "id": "chatcmpl-claude-cli-only-endpoint",
+                        "choices": [{
+                            "message": {
+                                "role": "assistant",
+                                "content": "Selected compatible Claude CLI endpoint"
+                            }
+                        }]
+                    }
+                },
+                "telemetry": {
+                    "elapsed_ms": 12
                 }
-            },
-            "telemetry": {
-                "elapsed_ms": 12
-            }
-        }))
-        .expect("scripted execution result should deserialize"))
-    };
+            }))
+            .expect("scripted execution result should deserialize"))
+        };
 
     let mut provider = sample_provider("provider-claude", "Claude", 10);
     provider.provider_type = "anthropic".to_string();

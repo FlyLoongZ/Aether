@@ -1,4 +1,4 @@
-use crate::tests::{seal_catalog_api_key, seal_catalog_auth_config, DEV_ENCRYPTION_KEY};
+use crate::test_support::{seal_catalog_api_key, seal_catalog_auth_config, DEV_ENCRYPTION_KEY};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -309,7 +309,7 @@ fn sample_codex_endpoint() -> StoredProviderCatalogEndpoint {
 fn sample_codex_key() -> StoredProviderCatalogKey {
     let provider_id = "provider-codex-cli-local-1";
     let key_id = "key-codex-cli-local-1";
-    let credential_state = crate::tests::support::credential_fixture_state();
+    let credential_state = crate::test_support::credential_fixture_state();
     let encrypted_api_key = credential_state
         .seal_provider_catalog_key_api_key(provider_id, key_id, "codex-access-token")
         .expect("access token should encrypt");

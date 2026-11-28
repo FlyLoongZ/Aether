@@ -65,7 +65,7 @@ mod tests {
     #[tokio::test]
     async fn cleanup_removes_existing_hard_invalid_codex_key() {
         let provider = provider("codex");
-        let credential_state = crate::tests::support::development_credential_fixture_state();
+        let credential_state = crate::test_support::development_credential_fixture_state();
         let key_id = "key-codex-invalid";
         let encrypted_api_key = seal_provider_catalog_credential(
             &credential_state,
@@ -158,7 +158,7 @@ mod tests {
 
         #[test]
         fn admin_provider_oauth_state_ciphertext_is_bound_to_its_nonce() {
-            let app = crate::tests::support::credential_fixture_state();
+            let app = crate::test_support::credential_fixture_state();
             let record = StoredAdminProviderOAuthState {
                 nonce: "a".repeat(64),
                 key_id: "key-1".to_string(),
@@ -197,7 +197,7 @@ mod tests {
 
         #[test]
         fn admin_provider_oauth_device_session_ciphertext_is_bound_to_session_and_principal() {
-            let app = crate::tests::support::credential_fixture_state();
+            let app = crate::test_support::credential_fixture_state();
             let now = aether_domain_values::provider::state::current_unix_secs();
             let record = StoredAdminProviderOAuthDeviceSession {
                 session_id: "session-123".to_string(),
@@ -273,7 +273,7 @@ mod tests {
 
         #[test]
         fn admin_provider_oauth_batch_task_ciphertext_is_bound_to_task_id() {
-            let app = crate::tests::support::credential_fixture_state();
+            let app = crate::test_support::credential_fixture_state();
             let task = json!({
                 "task_id": "task-123",
                 "provider_id": "provider-1",

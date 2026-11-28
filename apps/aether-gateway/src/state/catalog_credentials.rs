@@ -213,7 +213,7 @@ fn provider_catalog_credential_error(message: &'static str) -> GatewayError {
 
 #[cfg(test)]
 mod tests {
-    use crate::tests::DEV_ENCRYPTION_KEY;
+    use crate::test_support::DEV_ENCRYPTION_KEY;
     use aether_data_contracts::repository::provider_catalog::{
         ProviderCatalogKeyCredentialsCasUpdate, ProviderCatalogReadRepository,
         ProviderCatalogWriteRepository, StoredProviderCatalogKey, StoredProviderCatalogProvider,

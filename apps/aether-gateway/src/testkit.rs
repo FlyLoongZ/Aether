@@ -29,6 +29,14 @@ pub use aether_public_catalog::models::filter_eligible_model_rows;
 /// the limit assertion cannot drift to a second literal.
 pub use aether_ai_formats::formats::openai::image::capabilities::openai_image_gateway_max_generation_count;
 
+/// Install or clear a deterministic payment-gateway refund failure for one
+/// refund number.
+///
+/// Re-exported from `aether-gateway-handler-support` so integration scenarios
+/// can drive the gateway-refund retry path across the crate boundary, where
+/// that crate's `cfg(test)` build is invisible.
+pub use aether_gateway_handler_support::payment_direct::set_refund_failure_stub_for_tests;
+
 /// `x-aether-execution-path` values asserted by integration scenarios.
 pub const EXECUTION_PATH_LOCAL_AI_PUBLIC: &str = crate::constants::EXECUTION_PATH_LOCAL_AI_PUBLIC;
 pub const EXECUTION_PATH_LOCAL_EXECUTION_RUNTIME_MISS: &str =
@@ -313,4 +321,75 @@ fn pressure_key_id(index: usize) -> String {
 
 fn pressure_model_id(index: usize) -> String {
     format!("model-openai-chat-pressure-{index}")
+}
+
+/// Errors the request/WebSocket admission gates return, re-exported so
+/// integration scenarios can still assert *which* gate saturated and at what
+/// limit.
+///
+/// The app's own suite matched the private `router::RequestAdmissionError`
+/// wrapper; the wrapper carries nothing but this type, so the public testkit
+/// surface exposes the inner error directly.
+pub use aether_runtime::ConcurrencyError as TestkitAdmissionError;
+
+impl AppState {
+    /// Acquire a request-admission permit the way the router does for one
+    /// in-flight HTTP request.
+    pub async fn try_acquire_request_permit_for_testkit(
+        &self,
+    ) -> Result<Option<aether_runtime::AdmissionPermit>, TestkitAdmissionError> {
+        self.try_acquire_request_permit()
+            .await
+            .map_err(|error| match error {
+                crate::router::RequestAdmissionError::Local(error) => error,
+            })
+    }
+
+    /// Acquire a WebSocket-connection permit the way the front door does per
+    /// upgraded connection.
+    pub async fn try_acquire_websocket_connection_permit_for_testkit(
+        &self,
+    ) -> Result<Option<aether_runtime::AdmissionPermit>, TestkitAdmissionError> {
+        self.try_acquire_websocket_connection_permit()
+            .await
+            .map_err(|error| match error {
+                crate::router::RequestAdmissionError::Local(error) => error,
+            })
+    }
+
+    pub fn request_concurrency_snapshot_for_testkit(
+        &self,
+    ) -> Option<aether_runtime::ConcurrencySnapshot> {
+        self.request_concurrency_snapshot()
+    }
+
+    pub fn websocket_connection_concurrency_snapshot_for_testkit(
+        &self,
+    ) -> Option<aether_runtime::ConcurrencySnapshot> {
+        self.websocket_connection_concurrency_snapshot()
+    }
+
+    /// Record the `local_execution_runtime_miss_total` fallback metric for an
+    /// AI-public OpenAI chat decision, exactly like the proxy path does when a
+    /// locally-required execution path is missing.
+    ///
+    /// The fallback decision type is app-private; the metric only keys on the
+    /// route class/family/kind, plan kind and execution path, so the testkit
+    /// entry point supplies the same decision the app's own scenario built.
+    pub fn record_local_execution_runtime_miss_fallback_for_testkit(&self) {
+        let decision = crate::control::GatewayControlDecision::synthetic(
+            "/v1/chat/completions",
+            Some("ai_public".to_string()),
+            Some("openai".to_string()),
+            Some("chat".to_string()),
+            None,
+        );
+        self.record_fallback_metric(
+            crate::fallback_metrics::GatewayFallbackMetricKind::LocalExecutionRuntimeMiss,
+            Some(&decision),
+            None,
+            Some(crate::constants::EXECUTION_PATH_LOCAL_EXECUTION_RUNTIME_MISS),
+            crate::fallback_metrics::GatewayFallbackReason::LocalExecutionPathRequired,
+        );
+    }
 }

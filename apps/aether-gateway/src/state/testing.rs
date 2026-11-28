@@ -1,13 +1,20 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex as StdMutex};
 
+#[cfg(test)]
 use aether_contracts::{ExecutionPlan, ExecutionResult};
+#[cfg(test)]
 use aether_data_contracts::repository::candidates::RequestCandidateReadRepository;
+#[cfg(test)]
 use aether_data_contracts::repository::provider_catalog::ProviderCatalogReadRepository;
-use aether_data_contracts::repository::usage::{UsageReadRepository, UsageRepository};
+#[cfg(test)]
+use aether_data_contracts::repository::usage::UsageRepository;
 
-use super::{AppState, FrontdoorRuntimeGuardConfig, GatewayDataState};
+use super::AppState;
+#[cfg(test)]
+use super::{FrontdoorRuntimeGuardConfig, GatewayDataState};
 
+#[cfg(test)]
 impl AppState {
     pub(crate) fn with_data_state_for_tests(mut self, data_state: GatewayDataState) -> Self {
         // Request-execution fixtures provide candidate and provider data but
@@ -66,26 +73,6 @@ impl AppState {
         self
     }
 
-    pub(crate) fn with_request_audit_data_readers_for_tests(
-        mut self,
-        auth_api_key_repository: Arc<
-            dyn aether_data_contracts::repository::auth::AuthApiKeyReadRepository,
-        >,
-        request_candidate_repository: Arc<dyn RequestCandidateReadRepository>,
-        provider_catalog_repository: Arc<dyn ProviderCatalogReadRepository>,
-        usage_repository: Arc<dyn UsageReadRepository>,
-    ) -> Self {
-        self.replace_data_state(Arc::new(
-            GatewayDataState::with_request_audit_readers_for_tests(
-                auth_api_key_repository,
-                request_candidate_repository,
-                provider_catalog_repository,
-                usage_repository,
-            ),
-        ));
-        self
-    }
-
     pub(crate) fn with_auth_api_key_data_reader_for_tests(
         mut self,
         repository: Arc<dyn aether_data_contracts::repository::auth::AuthApiKeyReadRepository>,
@@ -93,16 +80,6 @@ impl AppState {
         self.replace_data_state(Arc::new(
             GatewayDataState::with_auth_api_key_reader_for_tests(repository),
         ));
-        self
-    }
-
-    pub(crate) fn with_usage_data_reader_for_tests(
-        mut self,
-        repository: Arc<dyn UsageReadRepository>,
-    ) -> Self {
-        self.replace_data_state(Arc::new(GatewayDataState::with_usage_reader_for_tests(
-            repository,
-        )));
         self
     }
 
@@ -139,30 +116,6 @@ impl AppState {
     {
         self.sync_execution_runtime = Arc::new(
             crate::execution_runtime::sync::ClosureSyncExecutionRuntime(Arc::new(override_fn)),
-        );
-        self
-    }
-
-    pub(crate) fn with_execution_runtime_stream_override_for_tests<F>(
-        mut self,
-        override_fn: F,
-    ) -> Self
-    where
-        F: for<'a> Fn(
-                crate::execution_runtime::stream::StreamRemoteRequest<'a>,
-            ) -> Option<
-                Result<Option<axum::http::Response<axum::body::Body>>, crate::GatewayError>,
-            > + Send
-            + Sync
-            + 'static,
-    {
-        // The legacy remote-runtime mock also toggled the test-only execution
-        // runtime override marker, which keeps non-POST local execution paths
-        // routable and records pending usage eagerly. Scripted stream runtimes
-        // need the same test-mode behavior without an HTTP server.
-        self.execution_runtime_override_base_url = Some("scripted-execution-runtime".to_string());
-        self.stream_remote_runtime = Arc::new(
-            crate::execution_runtime::stream::ClosureStreamExecutionRuntime::new(override_fn),
         );
         self
     }
@@ -219,7 +172,9 @@ impl AppState {
         drop(guard);
         self
     }
+}
 
+impl AppState {
     pub(crate) fn with_admin_monitoring_cache_affinity_entry_for_tests(
         mut self,
         cache_key: &str,
@@ -311,7 +266,10 @@ impl AppState {
             .filter(|raw_key| guard.remove(raw_key.as_str()).is_some())
             .count()
     }
+}
 
+#[cfg(test)]
+impl AppState {
     pub(crate) fn with_auth_user_model_capability_settings_for_tests(
         mut self,
         user_id: &str,

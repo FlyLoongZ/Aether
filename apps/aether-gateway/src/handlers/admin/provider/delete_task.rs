@@ -23,14 +23,13 @@ pub(crate) async fn run_admin_provider_delete_task(
 #[cfg(test)]
 mod tests {
     use crate::admin_api::AdminAppState;
-    use crate::tests::{seal_catalog_api_key, seal_catalog_auth_config};
-    use crate::AppState;
+    use crate::test_support::{seal_catalog_api_key, seal_catalog_auth_config};
     use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogKey;
     use aether_domain_provider::delete_task::mapping_preview_masked_catalog_api_key;
 
     #[test]
     fn delete_preview_never_masks_internal_agent_identity_placeholder() {
-        let app = AppState::new().expect("gateway should build");
+        let app = crate::test_support::development_credential_fixture_state();
         let state = AdminAppState::new(&app);
         let encrypted_placeholder =
             seal_catalog_api_key("provider-codex", "key-agent", "__placeholder__");

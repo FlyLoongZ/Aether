@@ -26,7 +26,7 @@ mod tests {
     };
 
     use crate::admin_api::AdminAppState;
-    use crate::tests::DEV_ENCRYPTION_KEY;
+    use crate::test_support::DEV_ENCRYPTION_KEY;
     use crate::AppState;
     use aether_domain_provider::ops::providers::admin_provider_ops_credential_snapshot;
 
@@ -59,7 +59,7 @@ mod tests {
     /// Seals `TEST_API_KEY` against the fixture provider's own binding.
     fn seal_api_key(provider: &StoredProviderCatalogProvider, plaintext: &str) -> String {
         seal_provider_ops_credential(
-            &crate::tests::FixtureKeyRing,
+            &crate::test_support::FixtureKeyRing,
             &provider_ops_binding(provider),
             "api_key",
             plaintext,

@@ -8,28 +8,15 @@ mod control_providers_support;
 
 use control_providers_support::*;
 
-use std::sync::{Arc, Mutex};
-use std::time::{SystemTime, UNIX_EPOCH};
-use aether_data_contracts::repository::candidates::RequestCandidateStatus;
-use aether_data_contracts::repository::global_models::GlobalModelReadRepository;
 use aether_data_contracts::repository::provider_catalog::{
     ProviderCatalogReadRepository, StoredProviderCatalogEndpoint, StoredProviderCatalogKey,
     StoredProviderCatalogProvider,
 };
-use aether_data_memory::candidates::InMemoryRequestCandidateRepository;
-use aether_data_memory::global_models::InMemoryGlobalModelReadRepository;
 use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
-use aether_data_memory::quota::InMemoryProviderQuotaRepository;
-use axum::body::{Body, Bytes};
-use axum::routing::any;
-use axum::{extract::Request, Router};
+use aether_gateway_data::GatewayDataState;
 use http::StatusCode;
 use serde_json::json;
-use aether_gateway_data::GatewayDataState;
-    use aether_data_contracts::repository::routing_profiles::{
-        CreateRoutingGroupRecord, RoutingGroupReadRepository, RoutingGroupWriteRepository,
-    };
-    use aether_data_memory::routing_profiles::InMemoryRoutingGroupRepository;
+use std::sync::Arc;
 
 use aether_data_contracts::repository::provider_catalog::{
     ProviderCatalogKeyListQuery, StoredProviderCatalogKeyMaintenanceSummary,
@@ -171,9 +158,9 @@ async fn admin_provider_summary_health_read_errors_do_not_look_like_empty_accoun
             ),
             failed_read,
         });
-        let state = admin_state().with_control_data_state(GatewayDataState::with_provider_catalog_reader_for_tests(
-                repository,
-            ));
+        let state = admin_state().with_control_data_state(
+            GatewayDataState::with_provider_catalog_reader_for_tests(repository),
+        );
 
         for uri in [
             "/api/admin/providers/summary",
@@ -206,9 +193,9 @@ async fn admin_provider_summary_health_missing_provider_remains_not_found() {
         vec![],
         vec![],
     ));
-    let state = admin_state().with_control_data_state(GatewayDataState::with_provider_catalog_reader_for_tests(
-            repository,
-        ));
+    let state = admin_state().with_control_data_state(
+        GatewayDataState::with_provider_catalog_reader_for_tests(repository),
+    );
 
     let response = local_admin_providers_response(
         &state,
@@ -252,8 +239,8 @@ async fn admin_provider_summary_health_counts_inherited_reverse_proxy_accounts()
                     vec![key],
                 ));
                 let state = admin_state().with_control_data_state(
-                        GatewayDataState::with_provider_catalog_reader_for_tests(repository),
-                    );
+                    GatewayDataState::with_provider_catalog_reader_for_tests(repository),
+                );
 
                 for uri in [
                     "/api/admin/providers/summary",

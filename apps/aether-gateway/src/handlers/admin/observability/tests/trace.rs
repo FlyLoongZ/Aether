@@ -4,7 +4,7 @@ use super::support::{
 };
 use crate::constants::REQUEST_ID_HEADER;
 use crate::constants::TRACE_ID_HEADER;
-use crate::tests::{seal_catalog_api_key, seal_catalog_auth_config, DEV_ENCRYPTION_KEY};
+use crate::test_support::{seal_catalog_api_key, seal_catalog_auth_config, DEV_ENCRYPTION_KEY};
 use crate::AppState;
 use aether_data_contracts::repository::{candidates::RequestCandidateStatus, usage::CapturedBody};
 use aether_gateway_data::GatewayDataState;

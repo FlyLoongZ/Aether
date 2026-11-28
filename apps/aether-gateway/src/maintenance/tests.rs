@@ -1,4 +1,4 @@
-use crate::tests::{seal_provider_ops_config, DEV_ENCRYPTION_KEY};
+use crate::test_support::{seal_provider_ops_config, DEV_ENCRYPTION_KEY};
 use std::sync::{Arc, Mutex};
 
 use aether_data_contracts::repository::candidates::{
