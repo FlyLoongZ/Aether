@@ -13,6 +13,15 @@ use aether_gateway_data::GatewayDataState;
 use crate::AppState;
 
 impl AppState {
+    /// Borrow the data state installed on this app state.
+    ///
+    /// Integration scenarios need the same `GatewayDataState` handle the app's
+    /// own `cfg(test)` scenarios reach through the private `data` field, e.g.
+    /// to update the default routing group before the router is built.
+    pub fn data_state_for_testkit(&self) -> Arc<GatewayDataState> {
+        Arc::clone(&self.data)
+    }
+
     /// Install a fully-built data state. Callers are responsible for providing
     /// the repositories that the scenario needs.
     pub fn with_data_state_for_testkit(mut self, data: GatewayDataState) -> Self {
@@ -185,6 +194,19 @@ impl AppState {
     /// endpoint trips the production timeout branch deterministically.
     pub fn with_turnstile_siteverify_timeout_for_testkit(mut self, timeout: Duration) -> Self {
         self.turnstile_siteverify_timeout_override = Some(timeout);
+        self
+    }
+
+    /// Install a scripted OAuth refresh coordinator for integration fixtures.
+    ///
+    /// The gateway's own suite builds a coordinator with
+    /// `LocalOAuthRefreshCoordinator::with_adapters_for_tests`; integration
+    /// builds need an explicit setter because the field is private.
+    pub fn with_oauth_refresh_coordinator_for_testkit(
+        mut self,
+        coordinator: aether_provider_transport::LocalOAuthRefreshCoordinator,
+    ) -> Self {
+        self.oauth_refresh = Arc::new(coordinator);
         self
     }
 }

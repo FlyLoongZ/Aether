@@ -1,0 +1,774 @@
+//! Claude CLI sync execution scenarios migrated out of the gateway crate's
+//! `tests/ai_execute/sync/claude`.
+
+mod ai_execute_sync_support;
+
+use ai_execute_sync_support::*;
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gateway_executes_claude_cli_sync_via_local_decision_gate_with_local_sync_decision() {
+    gateway_executes_claude_cli_sync_via_local_decision_gate_with_local_sync_decision_impl().await
+}
+
+async fn gateway_executes_claude_cli_sync_via_local_decision_gate_with_local_sync_decision_impl() {
+    #[derive(Debug, Clone)]
+    struct SeenExecutionRuntimeSyncRequest {
+        trace_id: String,
+        url: String,
+        model: String,
+        authorization: String,
+        anthropic_version: String,
+        anthropic_beta: String,
+        endpoint_tag: String,
+        metadata_mode: String,
+        metadata_source: String,
+        proxy_node_id: String,
+        transport_profile_id: String,
+    }
+
+    fn sample_auth_snapshot(api_key_id: &str, user_id: &str) -> StoredAuthApiKeySnapshot {
+        sample_auth_snapshot_with(
+            api_key_id,
+            user_id,
+            "alice",
+            "alice@example.com",
+            serde_json::json!(["claude"]),
+            serde_json::json!(["claude:messages"]),
+            serde_json::json!(["claude-code"]),
+        )
+    }
+
+    fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
+        minimal_candidate_row(&CandidateRowSpec {
+            id_suffix: "claude-cli-local-1",
+            provider_name: "claude",
+            provider_type: "custom",
+            api_format: "claude:messages",
+            api_family: "claude",
+            endpoint_kind: Some("cli"),
+            key_name: "prod",
+            key_auth_type: "bearer",
+            global_model_name: "claude-code",
+            upstream_model: "claude-code-upstream",
+        })
+    }
+
+    fn sample_provider_catalog_provider() -> StoredProviderCatalogProvider {
+        StoredProviderCatalogProvider::new(
+            "provider-claude-cli-local-1".to_string(),
+            "claude".to_string(),
+            Some("https://example.com".to_string()),
+            "custom".to_string(),
+        )
+        .expect("provider should build")
+        .with_transport_fields(
+            true,
+            false,
+            false,
+            None,
+            Some(2),
+            Some(serde_json::json!({"url":"http://provider-proxy.internal:8080"})),
+            Some(20.0),
+            None,
+            None,
+        )
+    }
+
+    fn sample_provider_catalog_endpoint() -> StoredProviderCatalogEndpoint {
+        StoredProviderCatalogEndpoint::new(
+            "endpoint-claude-cli-local-1".to_string(),
+            "provider-claude-cli-local-1".to_string(),
+            "claude:messages".to_string(),
+            Some("claude".to_string()),
+            Some("cli".to_string()),
+            true,
+        )
+        .expect("endpoint should build")
+        .with_transport_fields(
+            "https://api.anthropic.example".to_string(),
+            Some(serde_json::json!([
+                {"action":"set","key":"x-endpoint-tag","value":"claude-cli-local"}
+            ])),
+            Some(serde_json::json!([
+                {"action":"set","path":"metadata.mode","value":"safe"},
+                {"action":"rename","from":"metadata.client","to":"metadata.source"}
+            ])),
+            Some(2),
+            Some("/custom/v1/messages".to_string()),
+            None,
+            None,
+            None,
+        )
+        .expect("endpoint transport should build")
+    }
+
+    fn sample_provider_catalog_key() -> StoredProviderCatalogKey {
+        StoredProviderCatalogKey::new(
+            "key-claude-cli-local-1".to_string(),
+            "provider-claude-cli-local-1".to_string(),
+            "prod".to_string(),
+            "bearer".to_string(),
+            None,
+            true,
+        )
+        .expect("key should build")
+        .with_transport_fields(
+            Some(serde_json::json!(["claude:messages"])),
+            seal_catalog_api_key(
+                "provider-claude-cli-local-1",
+                "key-claude-cli-local-1",
+                "sk-upstream-claude-cli",
+            ),
+            None,
+            None,
+            Some(serde_json::json!({"claude:messages": 1})),
+            None,
+            None,
+            Some(serde_json::json!({"enabled": true, "node_id":"proxy-node-claude-cli-local"})),
+            Some(serde_json::json!({"transport_profile":"chrome_136"})),
+        )
+        .expect("key transport should build")
+    }
+
+    let seen_execution_runtime = Arc::new(Mutex::new(None::<SeenExecutionRuntimeSyncRequest>));
+    let seen_execution_runtime_clone = Arc::clone(&seen_execution_runtime);
+
+    let public_hits = Arc::new(Mutex::new(0usize));
+    let public_hits_clone = Arc::clone(&public_hits);
+
+    let upstream = Router::new().route(
+        "/v1/messages",
+        any(move |_request: Request| {
+            let public_hits_inner = Arc::clone(&public_hits_clone);
+            async move {
+                *public_hits_inner.lock().expect("mutex should lock") += 1;
+                (StatusCode::IM_A_TEAPOT, Body::from("public-route-hit"))
+            }
+        }),
+    );
+
+    let auth_repository = Arc::new(InMemoryAuthApiKeySnapshotRepository::seed(vec![(
+        Some(hash_api_key("sk-client-claude-cli-local")),
+        sample_auth_snapshot("api-key-claude-cli-local-1", "user-claude-cli-local-1"),
+    )]));
+    let candidate_selection_repository =
+        Arc::new(InMemoryMinimalCandidateSelectionReadRepository::seed(vec![
+            sample_candidate_row(),
+        ]));
+    let request_candidate_repository = Arc::new(InMemoryRequestCandidateRepository::default());
+    let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
+        vec![sample_provider_catalog_provider()],
+        vec![sample_provider_catalog_endpoint()],
+        vec![sample_provider_catalog_key()],
+    ));
+
+    let (_upstream_url, _upstream_handle) = start_server(upstream).await;
+    let gateway_state = AppState::new()
+        .expect("gateway should build")
+        .with_execution_runtime_sync_override_for_testkit(move |plan| {
+            *seen_execution_runtime_clone
+                .lock()
+                .expect("mutex should lock") = Some(SeenExecutionRuntimeSyncRequest {
+                trace_id: plan.request_id.clone(),
+                url: plan.url.clone(),
+                model: plan
+                    .body
+                    .json_body
+                    .as_ref()
+                    .and_then(|value| value.get("model"))
+                    .and_then(|value| value.as_str())
+                    .unwrap_or_default()
+                    .to_string(),
+                authorization: plan
+                    .headers
+                    .get("authorization")
+                    .cloned()
+                    .unwrap_or_default(),
+                anthropic_version: plan
+                    .headers
+                    .get("anthropic-version")
+                    .cloned()
+                    .unwrap_or_default(),
+                anthropic_beta: plan
+                    .headers
+                    .get("anthropic-beta")
+                    .cloned()
+                    .unwrap_or_default(),
+                endpoint_tag: plan
+                    .headers
+                    .get("x-endpoint-tag")
+                    .cloned()
+                    .unwrap_or_default(),
+                metadata_mode: plan
+                    .body
+                    .json_body
+                    .as_ref()
+                    .and_then(|value| value.get("metadata"))
+                    .and_then(|value| value.get("mode"))
+                    .and_then(|value| value.as_str())
+                    .unwrap_or_default()
+                    .to_string(),
+                metadata_source: plan
+                    .body
+                    .json_body
+                    .as_ref()
+                    .and_then(|value| value.get("metadata"))
+                    .and_then(|value| value.get("source"))
+                    .and_then(|value| value.as_str())
+                    .unwrap_or_default()
+                    .to_string(),
+                proxy_node_id: plan
+                    .proxy
+                    .as_ref()
+                    .and_then(|proxy| proxy.node_id.clone())
+                    .unwrap_or_default(),
+                transport_profile_id: plan
+                    .transport_profile
+                    .as_ref()
+                    .map(|profile| profile.profile_id.clone())
+                    .unwrap_or_default(),
+            });
+            Ok(serde_json::from_value(json!({
+                "request_id": "trace-claude-cli-local-sync-123",
+                "status_code": 200,
+                "headers": {
+                    "content-type": "application/json"
+                },
+                "body": {
+                    "json_body": {
+                        "id": "msg-local-claude-cli-123",
+                        "type": "message",
+                        "model": "claude-code-upstream",
+                        "role": "assistant",
+                        "content": [],
+                        "usage": {
+                            "input_tokens": 2,
+                            "output_tokens": 3
+                        }
+                    }
+                },
+                "telemetry": {
+                    "elapsed_ms": 29
+                }
+            }))
+            .expect("scripted execution result should deserialize"))
+        })
+    .with_data_state_for_testkit(
+        aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
+            auth_repository,
+            candidate_selection_repository,
+            provider_catalog_repository,
+            Arc::clone(&request_candidate_repository),
+            DEV_ENCRYPTION_KEY,
+        )
+        .attach_proxy_node_repository_for_tests(
+            ai_execute_proxy_node_repository([
+                "proxy-node-claude-cli-local",
+            ]),
+        ),
+    );
+    let gateway = build_router_with_state(gateway_state);
+    let (gateway_url, _gateway_handle) = start_server(gateway).await;
+
+    let response = reqwest::Client::new()
+        .post(format!("{gateway_url}/v1/messages"))
+        .header(http::header::CONTENT_TYPE, "application/json")
+        .header(http::header::USER_AGENT, "Claude-Code/2.1.0")
+        .header(
+            http::header::AUTHORIZATION,
+            "Bearer sk-client-claude-cli-local",
+        )
+        .header("anthropic-version", "2023-06-01")
+        .header("anthropic-beta", "prompt-caching-2024-07-31")
+        .header(TRACE_ID_HEADER, "trace-claude-cli-local-sync-123")
+        .body(
+            "{\"model\":\"claude-code\",\"messages\":[],\"metadata\":{\"client\":\"desktop-claude-cli\"}}",
+        )
+        .send()
+        .await
+        .expect("request should succeed");
+
+    let status = response.status();
+    let response_body = response.text().await.expect("body should read");
+    assert!(
+        status == StatusCode::OK,
+        "unexpected status={status} body={response_body} public_hits={}",
+        *public_hits.lock().expect("mutex should lock"),
+    );
+    let response_json: serde_json::Value =
+        serde_json::from_str(&response_body).expect("body should parse");
+    assert_eq!(response_json["model"], "claude-code-upstream");
+
+    let seen_execution_runtime_request = seen_execution_runtime
+        .lock()
+        .expect("mutex should lock")
+        .clone()
+        .expect("execution runtime sync should be captured");
+    assert_eq!(
+        seen_execution_runtime_request.trace_id,
+        "trace-claude-cli-local-sync-123"
+    );
+    assert_eq!(
+        seen_execution_runtime_request.url,
+        "https://api.anthropic.example/custom/v1/messages"
+    );
+    assert_eq!(seen_execution_runtime_request.model, "claude-code-upstream");
+    assert_eq!(
+        seen_execution_runtime_request.authorization,
+        "Bearer sk-upstream-claude-cli"
+    );
+    assert_eq!(
+        seen_execution_runtime_request.anthropic_version,
+        "2023-06-01"
+    );
+    assert_eq!(
+        seen_execution_runtime_request.anthropic_beta,
+        "prompt-caching-2024-07-31"
+    );
+    assert_eq!(
+        seen_execution_runtime_request.endpoint_tag,
+        "claude-cli-local"
+    );
+    assert_eq!(seen_execution_runtime_request.metadata_mode, "safe");
+    assert_eq!(
+        seen_execution_runtime_request.metadata_source,
+        "desktop-claude-cli"
+    );
+    assert_eq!(
+        seen_execution_runtime_request.proxy_node_id,
+        "proxy-node-claude-cli-local"
+    );
+    assert_eq!(
+        seen_execution_runtime_request.transport_profile_id,
+        "chrome_136"
+    );
+
+    let stored_candidates = request_candidate_repository
+        .list_by_request_id("trace-claude-cli-local-sync-123")
+        .await
+        .expect("request candidate trace should read");
+    assert_eq!(stored_candidates.len(), 1);
+    assert_eq!(stored_candidates[0].status, RequestCandidateStatus::Success);
+
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+
+    assert_eq!(*public_hits.lock().expect("mutex should lock"), 0);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gateway_returns_claude_cli_error_for_local_sync_failure() {
+    gateway_returns_claude_cli_error_for_local_sync_failure_impl().await
+}
+
+async fn gateway_returns_claude_cli_error_for_local_sync_failure_impl() {
+    fn sample_auth_snapshot(api_key_id: &str, user_id: &str) -> StoredAuthApiKeySnapshot {
+        sample_auth_snapshot_with(
+            api_key_id,
+            user_id,
+            "alice",
+            "alice@example.com",
+            serde_json::json!(["claude"]),
+            serde_json::json!(["claude:messages"]),
+            serde_json::json!(["claude-code"]),
+        )
+    }
+
+    fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
+        minimal_candidate_row(&CandidateRowSpec {
+            id_suffix: "claude-cli-local-1",
+            provider_name: "claude",
+            provider_type: "custom",
+            api_format: "claude:messages",
+            api_family: "claude",
+            endpoint_kind: Some("cli"),
+            key_name: "prod",
+            key_auth_type: "bearer",
+            global_model_name: "claude-code",
+            upstream_model: "claude-code-upstream",
+        })
+    }
+
+    fn sample_provider_catalog_provider() -> StoredProviderCatalogProvider {
+        StoredProviderCatalogProvider::new(
+            "provider-claude-cli-local-1".to_string(),
+            "claude".to_string(),
+            Some("https://example.com".to_string()),
+            "custom".to_string(),
+        )
+        .expect("provider should build")
+        .with_transport_fields(
+            true,
+            false,
+            false,
+            None,
+            Some(2),
+            Some(serde_json::json!({"url":"http://provider-proxy.internal:8080"})),
+            Some(20.0),
+            None,
+            None,
+        )
+    }
+
+    fn sample_provider_catalog_endpoint() -> StoredProviderCatalogEndpoint {
+        StoredProviderCatalogEndpoint::new(
+            "endpoint-claude-cli-local-1".to_string(),
+            "provider-claude-cli-local-1".to_string(),
+            "claude:messages".to_string(),
+            Some("claude".to_string()),
+            Some("cli".to_string()),
+            true,
+        )
+        .expect("endpoint should build")
+        .with_transport_fields(
+            "https://api.anthropic.example".to_string(),
+            Some(serde_json::json!([
+                {"action":"set","key":"x-endpoint-tag","value":"claude-cli-local"}
+            ])),
+            Some(serde_json::json!([
+                {"action":"set","path":"metadata.mode","value":"safe"},
+                {"action":"rename","from":"metadata.client","to":"metadata.source"}
+            ])),
+            Some(2),
+            Some("/custom/v1/messages".to_string()),
+            None,
+            None,
+            None,
+        )
+        .expect("endpoint transport should build")
+    }
+
+    fn sample_provider_catalog_key() -> StoredProviderCatalogKey {
+        StoredProviderCatalogKey::new(
+            "key-claude-cli-local-1".to_string(),
+            "provider-claude-cli-local-1".to_string(),
+            "prod".to_string(),
+            "bearer".to_string(),
+            None,
+            true,
+        )
+        .expect("key should build")
+        .with_transport_fields(
+            Some(serde_json::json!(["claude:messages"])),
+            seal_catalog_api_key(
+                "provider-claude-cli-local-1",
+                "key-claude-cli-local-1",
+                "sk-upstream-claude-cli",
+            ),
+            None,
+            None,
+            Some(serde_json::json!({"claude:messages": 1})),
+            None,
+            None,
+            Some(serde_json::json!({"enabled": true, "node_id":"proxy-node-claude-cli-local"})),
+            Some(serde_json::json!({"transport_profile":"chrome_136"})),
+        )
+        .expect("key transport should build")
+    }
+
+    let upstream = Router::new();
+
+    let auth_repository = Arc::new(InMemoryAuthApiKeySnapshotRepository::seed(vec![(
+        Some(hash_api_key("sk-client-claude-cli-local-error")),
+        sample_auth_snapshot(
+            "api-key-claude-cli-local-error-1",
+            "user-claude-cli-local-error-1",
+        ),
+    )]));
+    let candidate_selection_repository =
+        Arc::new(InMemoryMinimalCandidateSelectionReadRepository::seed(vec![
+            sample_candidate_row(),
+        ]));
+    let request_candidate_repository = Arc::new(InMemoryRequestCandidateRepository::default());
+    let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
+        vec![sample_provider_catalog_provider()],
+        vec![sample_provider_catalog_endpoint()],
+        vec![sample_provider_catalog_key()],
+    ));
+
+    let (_upstream_url, _upstream_handle) = start_server(upstream).await;
+    let gateway_state = AppState::new()
+        .expect("gateway should build")
+        .with_sync_execution_result_for_testkit(json!({
+            "request_id": "trace-claude-cli-local-error-123",
+            "status_code": 429,
+            "headers": {
+                "content-type": "application/json"
+            },
+            "body": {
+                "json_body": {
+                    "type": "error",
+                    "error": {
+                        "type": "rate_limit_error",
+                        "message": "slow down"
+                    }
+                }
+            },
+            "telemetry": {
+                "elapsed_ms": 29
+            }
+        }))
+    .with_data_state_for_testkit(
+        aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
+            auth_repository,
+            candidate_selection_repository,
+            provider_catalog_repository,
+            Arc::clone(&request_candidate_repository),
+            DEV_ENCRYPTION_KEY,
+        )
+        .attach_proxy_node_repository_for_tests(
+            ai_execute_proxy_node_repository([
+                "proxy-node-claude-cli-local",
+            ]),
+        ),
+    );
+    let gateway = build_router_with_state(gateway_state);
+    let (gateway_url, _gateway_handle) = start_server(gateway).await;
+
+    let response = reqwest::Client::new()
+        .post(format!("{gateway_url}/v1/messages"))
+        .header(http::header::CONTENT_TYPE, "application/json")
+        .header(http::header::USER_AGENT, "Claude-Code/2.1.0")
+        .header(
+            http::header::AUTHORIZATION,
+            "Bearer sk-client-claude-cli-local-error",
+        )
+        .header(TRACE_ID_HEADER, "trace-claude-cli-local-error-123")
+        .body(
+            "{\"model\":\"claude-code\",\"messages\":[],\"metadata\":{\"client\":\"desktop-claude-cli\"}}",
+        )
+        .send()
+        .await
+        .expect("request should succeed");
+
+    assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(
+        response
+            .headers()
+            .get(EXECUTION_PATH_HEADER)
+            .and_then(|value| value.to_str().ok()),
+        Some(EXECUTION_PATH_EXECUTION_RUNTIME_SYNC)
+    );
+    let response_json: serde_json::Value = response.json().await.expect("body should parse");
+    assert_eq!(
+        response_json,
+        json!({
+            "type": "error",
+            "error": {
+                "type": "rate_limit_error",
+                "message": "slow down"
+            }
+        })
+    );
+
+    let stored_candidates = request_candidate_repository
+        .list_by_request_id("trace-claude-cli-local-error-123")
+        .await
+        .expect("request candidate trace should read");
+    assert_eq!(stored_candidates.len(), 1);
+    assert_eq!(stored_candidates[0].status, RequestCandidateStatus::Failed);
+
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gateway_marks_claude_cli_cross_format_runtime_miss_when_format_conversion_is_disabled() {
+    gateway_marks_claude_cli_cross_format_runtime_miss_when_format_conversion_is_disabled_impl()
+        .await
+}
+
+fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
+}
+
+async fn gateway_marks_claude_cli_cross_format_runtime_miss_when_format_conversion_is_disabled_impl(
+) {
+    fn sample_auth_snapshot(api_key_id: &str, user_id: &str) -> StoredAuthApiKeySnapshot {
+        StoredAuthApiKeySnapshot::new(
+            user_id.to_string(),
+            "alice".to_string(),
+            Some("alice@example.com".to_string()),
+            "user".to_string(),
+            "local".to_string(),
+            true,
+            false,
+            None,
+            Some(serde_json::json!(["claude:messages"])),
+            Some(serde_json::json!(["gpt-5.4"])),
+            api_key_id.to_string(),
+            Some("default".to_string()),
+            true,
+            false,
+            false,
+            Some(60),
+            Some(5),
+            Some(ts(4_102_444_800)),
+            None,
+            Some(serde_json::json!(["claude:messages"])),
+            Some(serde_json::json!(["gpt-5.4"])),
+        )
+        .expect("auth snapshot should build")
+    }
+
+    fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
+        minimal_candidate_row(&CandidateRowSpec {
+            id_suffix: "claude-cli-openai-local-miss-1",
+            provider_name: "RightCode",
+            provider_type: "custom",
+            api_format: "openai:responses",
+            api_family: "openai",
+            endpoint_kind: Some("cli"),
+            key_name: "codex",
+            key_auth_type: "bearer",
+            global_model_name: "gpt-5.4",
+            upstream_model: "gpt-5.4",
+        })
+    }
+
+    fn sample_provider_catalog_provider() -> StoredProviderCatalogProvider {
+        StoredProviderCatalogProvider::new(
+            "provider-claude-cli-openai-local-miss-1".to_string(),
+            "RightCode".to_string(),
+            Some("https://right.codes".to_string()),
+            "custom".to_string(),
+        )
+        .expect("provider should build")
+        .with_transport_fields(
+            true,
+            false,
+            false,
+            None,
+            Some(2),
+            None,
+            Some(20.0),
+            None,
+            None,
+        )
+    }
+
+    fn sample_provider_catalog_endpoint() -> StoredProviderCatalogEndpoint {
+        StoredProviderCatalogEndpoint::new(
+            "endpoint-claude-cli-openai-local-miss-1".to_string(),
+            "provider-claude-cli-openai-local-miss-1".to_string(),
+            "openai:responses".to_string(),
+            Some("openai".to_string()),
+            Some("cli".to_string()),
+            true,
+        )
+        .expect("endpoint should build")
+        .with_transport_fields(
+            "https://right.codes/codex".to_string(),
+            None,
+            None,
+            Some(2),
+            Some("/v1/messages".to_string()),
+            None,
+            None,
+            None,
+        )
+        .expect("endpoint transport should build")
+    }
+
+    fn sample_provider_catalog_key() -> StoredProviderCatalogKey {
+        provider_catalog_key(&CatalogKeySpec {
+            id_suffix: "claude-cli-openai-local-miss-1",
+            key_name: "codex",
+            auth_type: "bearer",
+            api_format: "openai:responses",
+            secret: "sk-upstream-openai-cli-local-miss",
+        })
+    }
+
+    let public_hits = Arc::new(Mutex::new(0usize));
+    let public_hits_clone = Arc::clone(&public_hits);
+    let upstream = Router::new().route(
+        "/v1/messages",
+        any(move |_request: Request| {
+            let public_hits_inner = Arc::clone(&public_hits_clone);
+            async move {
+                *public_hits_inner.lock().expect("mutex should lock") += 1;
+                (StatusCode::IM_A_TEAPOT, Body::from("public-route-hit"))
+            }
+        }),
+    );
+    let auth_repository = Arc::new(InMemoryAuthApiKeySnapshotRepository::seed(vec![(
+        Some(hash_api_key("sk-client-claude-cli-openai-local-miss")),
+        sample_auth_snapshot(
+            "api-key-claude-cli-openai-local-miss-1",
+            "user-claude-cli-openai-local-miss-1",
+        ),
+    )]));
+    let candidate_selection_repository =
+        Arc::new(InMemoryMinimalCandidateSelectionReadRepository::seed(vec![
+            sample_candidate_row(),
+        ]));
+    let request_candidate_repository = Arc::new(InMemoryRequestCandidateRepository::default());
+    let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
+        vec![sample_provider_catalog_provider()],
+        vec![sample_provider_catalog_endpoint()],
+        vec![sample_provider_catalog_key()],
+    ));
+
+    let (_upstream_url, _upstream_handle) = start_server(upstream).await;
+    let gateway_state = AppState::new()
+        .expect("gateway should build")
+    .with_data_state_for_testkit(
+        aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
+            auth_repository,
+            candidate_selection_repository,
+            provider_catalog_repository,
+            Arc::clone(&request_candidate_repository),
+            DEV_ENCRYPTION_KEY,
+        ),
+    );
+    let gateway = build_router_with_state(gateway_state);
+    let (gateway_url, _gateway_handle) = start_server(gateway).await;
+
+    let response = reqwest::Client::new()
+        .post(format!("{gateway_url}/v1/messages?beta=true"))
+        .header(http::header::CONTENT_TYPE, "application/json")
+        .header(http::header::USER_AGENT, "Claude-Code/2.1.0")
+        .header(
+            http::header::AUTHORIZATION,
+            "Bearer sk-client-claude-cli-openai-local-miss",
+        )
+        .header(TRACE_ID_HEADER, "trace-claude-cli-openai-local-miss-123")
+        .body("{\"model\":\"gpt-5.4\",\"messages\":[]}")
+        .send()
+        .await
+        .expect("request should succeed");
+
+    assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(
+        response
+            .headers()
+            .get(EXECUTION_PATH_HEADER)
+            .and_then(|value| value.to_str().ok()),
+        Some(EXECUTION_PATH_LOCAL_EXECUTION_RUNTIME_MISS)
+    );
+    assert_eq!(
+        response
+            .headers()
+            .get(LOCAL_EXECUTION_RUNTIME_MISS_REASON_HEADER)
+            .and_then(|value| value.to_str().ok()),
+        Some("all_candidates_skipped")
+    );
+    let response_json: serde_json::Value = response.json().await.expect("body should parse");
+    assert_eq!(response_json["type"], "error");
+    assert_eq!(response_json["error"]["type"], "overloaded_error");
+    assert_eq!(
+        response_json["error"]["message"],
+        "没有可用提供商支持模型 gpt-5.4 的同步请求"
+    );
+
+    let stored_candidates = request_candidate_repository
+        .list_by_request_id("trace-claude-cli-openai-local-miss-123")
+        .await
+        .expect("request candidate trace should read");
+    assert_eq!(stored_candidates.len(), 1);
+    assert_eq!(stored_candidates[0].status, RequestCandidateStatus::Skipped);
+    assert_eq!(
+        stored_candidates[0].skip_reason.as_deref(),
+        Some("format_conversion_disabled")
+    );
+    assert_eq!(*public_hits.lock().expect("mutex should lock"), 0);
+}

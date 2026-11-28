@@ -14,9 +14,7 @@ pub(crate) use aether_contracts::headers::{
 };
 // Named only by the response assertions in the test tree.
 #[cfg(test)]
-pub(crate) use aether_contracts::headers::{
-    CONTROL_ENDPOINT_SIGNATURE_HEADER, DEPENDENCY_REASON_HEADER,
-};
+pub(crate) use aether_contracts::headers::CONTROL_ENDPOINT_SIGNATURE_HEADER;
 pub(crate) const EXECUTION_PATH_PUBLIC_PROXY_PASSTHROUGH: &str = "public_proxy_passthrough";
 pub(crate) const EXECUTION_PATH_EXECUTION_RUNTIME_SYNC: &str = "execution_runtime_sync";
 pub(crate) const EXECUTION_PATH_EXECUTION_RUNTIME_STREAM: &str = "execution_runtime_stream";

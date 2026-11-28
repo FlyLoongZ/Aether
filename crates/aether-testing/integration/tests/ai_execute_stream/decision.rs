@@ -1,0 +1,1657 @@
+use super::{
+    any, build_router_with_state, json, start_server, strip_sse_keepalive_comments, to_bytes,
+    wait_until, AppState, Arc, Body, Bytes, HeaderValue, Mutex, Request, Response, Router,
+    StatusCode, EXECUTION_PATH_EXECUTION_RUNTIME_STREAM, EXECUTION_PATH_HEADER, TRACE_ID_HEADER,
+};
+use crate::ai_execute_support::sample_auth_snapshot;
+use aether_crypto::DEVELOPMENT_ENCRYPTION_KEY;
+use crate::ai_execute_support::{hash_api_key, seal_catalog_api_key};
+use aether_data_contracts::repository::auth::StoredAuthApiKeySnapshot;
+use aether_data_contracts::repository::candidate_selection::{
+    StoredMinimalCandidateSelectionRow, StoredProviderModelMapping,
+};
+use aether_data_contracts::repository::candidates::{
+    RequestCandidateReadRepository, RequestCandidateStatus,
+};
+use aether_data_contracts::repository::provider_catalog::{
+    StoredProviderCatalogEndpoint, StoredProviderCatalogKey, StoredProviderCatalogProvider,
+};
+use aether_data_memory::auth::InMemoryAuthApiKeySnapshotRepository;
+use aether_data_memory::candidate_selection::InMemoryMinimalCandidateSelectionReadRepository;
+use aether_data_memory::candidates::InMemoryRequestCandidateRepository;
+use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gateway_executes_openai_chat_stream_via_local_decision_gate_without_execution_runtime_override() {
+    #[derive(Debug, Clone)]
+    struct SeenUpstreamStreamRequest {
+        model: String,
+        stream: bool,
+        accept: String,
+        authorization: String,
+        content_type: String,
+    }
+
+    fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
+        crate::ai_execute_support::minimal_candidate_row(&crate::ai_execute_support::CandidateRowSpec {
+            id_suffix: "openai-local-stream-1",
+            provider_name: "openai",
+            provider_type: "custom",
+            api_format: "openai:chat",
+            api_family: "openai",
+            endpoint_kind: Some("chat"),
+            key_name: "prod",
+            key_auth_type: "api_key",
+            global_model_name: "gpt-5",
+            upstream_model: "gpt-5-upstream",
+        })
+    }
+
+    fn sample_provider_catalog_provider() -> StoredProviderCatalogProvider {
+        StoredProviderCatalogProvider::new(
+            "provider-openai-local-stream-1".to_string(),
+            "openai".to_string(),
+            Some("https://example.com".to_string()),
+            "custom".to_string(),
+        )
+        .expect("provider should build")
+        .with_transport_fields(
+            true,
+            false,
+            true,
+            None,
+            Some(2),
+            None,
+            Some(20.0),
+            None,
+            None,
+        )
+    }
+
+    fn sample_provider_catalog_endpoint() -> StoredProviderCatalogEndpoint {
+        StoredProviderCatalogEndpoint::new(
+            "endpoint-openai-local-stream-1".to_string(),
+            "provider-openai-local-stream-1".to_string(),
+            "openai:chat".to_string(),
+            Some("openai".to_string()),
+            Some("chat".to_string()),
+            true,
+        )
+        .expect("endpoint should build")
+        .with_transport_fields(
+            "https://api.openai.example".to_string(),
+            None,
+            None,
+            Some(2),
+            None,
+            None,
+            None,
+            None,
+        )
+        .expect("endpoint transport should build")
+    }
+
+    fn sample_provider_catalog_key() -> StoredProviderCatalogKey {
+        StoredProviderCatalogKey::new(
+            "key-openai-local-stream-1".to_string(),
+            "provider-openai-local-stream-1".to_string(),
+            "prod".to_string(),
+            "api_key".to_string(),
+            None,
+            true,
+        )
+        .expect("key should build")
+        .with_transport_fields(
+            Some(serde_json::json!(["openai:chat"])),
+            seal_catalog_api_key(
+                "provider-openai-local-stream-1",
+                "key-openai-local-stream-1",
+                "sk-upstream-openai",
+            ),
+            None,
+            None,
+            Some(serde_json::json!({"openai:chat": 1})),
+            None,
+            None,
+            None,
+            None,
+        )
+        .expect("key transport should build")
+    }
+
+    let seen_upstream = Arc::new(Mutex::new(None::<SeenUpstreamStreamRequest>));
+    let seen_upstream_clone = Arc::clone(&seen_upstream);
+
+    let public_hits = Arc::new(Mutex::new(0usize));
+    let public_hits_clone = Arc::clone(&public_hits);
+
+    let upstream = Router::new().route(
+        "/v1/chat/completions",
+        any(move |_request: Request| {
+            let public_hits_inner = Arc::clone(&public_hits_clone);
+            async move {
+                *public_hits_inner.lock().expect("mutex should lock") += 1;
+                (StatusCode::IM_A_TEAPOT, Body::from("public-route-hit"))
+            }
+        }),
+    );
+
+    let provider = Router::new().route(
+        "/v1/chat/completions",
+        any(move |request: Request| {
+            let seen_upstream_inner = Arc::clone(&seen_upstream_clone);
+            async move {
+                let (parts, body) = request.into_parts();
+                let raw_body = to_bytes(body, usize::MAX).await.expect("body should read");
+                let payload: serde_json::Value =
+                    serde_json::from_slice(&raw_body).expect("upstream payload should parse");
+                *seen_upstream_inner.lock().expect("mutex should lock") =
+                    Some(SeenUpstreamStreamRequest {
+                        model: crate::ai_execute_support::payload_string(&payload, &["model"]),
+                        stream: payload
+                            .get("stream")
+                            .and_then(|value| value.as_bool())
+                            .unwrap_or(false),
+                        accept: crate::ai_execute_support::header_string(
+                            &parts.headers,
+                            http::header::ACCEPT,
+                        ),
+                        authorization: crate::ai_execute_support::header_string(
+                            &parts.headers,
+                            http::header::AUTHORIZATION,
+                        ),
+                        content_type: crate::ai_execute_support::header_string(
+                            &parts.headers,
+                            http::header::CONTENT_TYPE,
+                        ),
+                    });
+                let response_body = Body::from_stream(async_stream::stream! {
+                    yield Ok::<Bytes, std::convert::Infallible>(Bytes::from_static(
+                        b"data: {\"id\":\"chatcmpl-local-123\"}\n\n",
+                    ));
+                    tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+                    yield Ok::<Bytes, std::convert::Infallible>(Bytes::from_static(
+                        b"data: [DONE]\n\n",
+                    ));
+                });
+                let mut response = Response::builder()
+                    .status(StatusCode::OK)
+                    .body(response_body)
+                    .expect("response should build");
+                response.headers_mut().insert(
+                    http::header::CONTENT_TYPE,
+                    HeaderValue::from_static("application/octet-stream"),
+                );
+                response
+            }
+        }),
+    );
+
+    let auth_repository = Arc::new(InMemoryAuthApiKeySnapshotRepository::seed(vec![(
+        Some(hash_api_key("sk-client-openai-local-stream")),
+        sample_auth_snapshot(
+            "api-key-openai-local-stream-1",
+            "user-openai-local-stream-1",
+        ),
+    )]));
+    let candidate_selection_repository =
+        Arc::new(InMemoryMinimalCandidateSelectionReadRepository::seed(vec![
+            sample_candidate_row(),
+        ]));
+    let request_candidate_repository = Arc::new(InMemoryRequestCandidateRepository::default());
+    let (_upstream_url, upstream_handle) = start_server(upstream).await;
+    let (provider_url, provider_handle) = start_server(provider).await;
+    let mut primary_endpoint = sample_provider_catalog_endpoint();
+    primary_endpoint.base_url = format!("{provider_url}/v1");
+    let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
+        vec![sample_provider_catalog_provider()],
+        vec![primary_endpoint],
+        vec![sample_provider_catalog_key()],
+    ));
+    let gateway_state = AppState::new()
+        .expect("gateway state should build")
+        .with_data_state_for_testkit(
+            aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
+                auth_repository,
+                candidate_selection_repository,
+                provider_catalog_repository,
+                Arc::clone(&request_candidate_repository),
+                DEVELOPMENT_ENCRYPTION_KEY,
+            ),
+        );
+    let gateway = build_router_with_state(gateway_state)
+        .layer(tower_http::compression::CompressionLayer::new());
+    let (gateway_url, gateway_handle) = start_server(gateway).await;
+
+    let mut response = reqwest::Client::new()
+        .post(format!("{gateway_url}/v1/chat/completions"))
+        .header(http::header::CONTENT_TYPE, "application/json")
+        .header(http::header::ACCEPT_ENCODING, "gzip")
+        .header(
+            http::header::AUTHORIZATION,
+            "Bearer sk-client-openai-local-stream",
+        )
+        .header(TRACE_ID_HEADER, "trace-openai-chat-local-stream-123")
+        .body("{\"model\":\"gpt-5\",\"messages\":[],\"stream\":true}")
+        .send()
+        .await
+        .expect("request should succeed");
+
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        response
+            .headers()
+            .get(EXECUTION_PATH_HEADER)
+            .and_then(|value| value.to_str().ok()),
+        Some(EXECUTION_PATH_EXECUTION_RUNTIME_STREAM)
+    );
+    assert_eq!(
+        response
+            .headers()
+            .get(http::header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok()),
+        Some("text/event-stream")
+    );
+    assert!(
+        response
+            .headers()
+            .get(http::header::CONTENT_ENCODING)
+            .is_none(),
+        "SSE responses must not be gzip-buffered"
+    );
+    assert_eq!(
+        tokio::time::timeout(
+            std::time::Duration::from_millis(100),
+            crate::ai_execute_support::next_non_keepalive_chunk(&mut response),
+        )
+        .await
+        .expect("first upstream SSE event should reach the client before completion"),
+        Bytes::from_static(b"data: {\"id\":\"chatcmpl-local-123\"}\n\n")
+    );
+    assert_eq!(
+        strip_sse_keepalive_comments(&response.text().await.expect("body should read")),
+        "data: [DONE]\n\n"
+    );
+
+    let seen_upstream_request = seen_upstream
+        .lock()
+        .expect("mutex should lock")
+        .clone()
+        .expect("upstream stream should be captured");
+    assert_eq!(seen_upstream_request.model, "gpt-5-upstream");
+    assert!(seen_upstream_request.stream);
+    assert_eq!(seen_upstream_request.accept, "text/event-stream");
+    assert_eq!(
+        seen_upstream_request.authorization,
+        "Bearer sk-upstream-openai"
+    );
+    assert_eq!(seen_upstream_request.content_type, "application/json");
+    let stored_candidates = crate::ai_execute_support::wait_for_request_candidate_status(
+        request_candidate_repository.as_ref(),
+        "trace-openai-chat-local-stream-123",
+        RequestCandidateStatus::Success,
+    )
+    .await;
+    assert_eq!(stored_candidates.len(), 1);
+    assert_eq!(
+        stored_candidates
+            .iter()
+            .filter(|candidate| candidate.status == RequestCandidateStatus::Success)
+            .count(),
+        1
+    );
+    assert_eq!(
+        stored_candidates
+            .iter()
+            .filter(|candidate| candidate.status == RequestCandidateStatus::Failed)
+            .count(),
+        0
+    );
+
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+
+    assert_eq!(*public_hits.lock().expect("mutex should lock"), 0);
+
+    drop(gateway_handle);
+    drop(provider_handle);
+    drop(upstream_handle);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gateway_executes_openai_chat_stream_via_local_openai_responses_cross_format_candidate() {
+    #[derive(Debug, Clone)]
+    struct SeenExecutionRuntimeStreamRequest {
+        trace_id: String,
+        url: String,
+        model: String,
+        stream: bool,
+        accept: String,
+        authorization: String,
+        x_client_request_id: String,
+        codex_session_id: String,
+        codex_thread_id: String,
+        instructions: String,
+        user_text: String,
+        prompt_cache_key: String,
+    }
+
+    fn sample_auth_snapshot(api_key_id: &str, user_id: &str) -> StoredAuthApiKeySnapshot {
+        crate::ai_execute_support::sample_auth_snapshot_with(
+            api_key_id,
+            user_id,
+            "alice",
+            "alice@example.com",
+            serde_json::json!(["openai", "codex"]),
+            serde_json::json!(["openai:chat"]),
+            serde_json::json!(["gpt-5.4"]),
+        )
+    }
+
+    fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
+        crate::ai_execute_support::minimal_candidate_row(&crate::ai_execute_support::CandidateRowSpec {
+            id_suffix: "openai-chat-cli-local-1",
+            provider_name: "codex",
+            provider_type: "codex",
+            api_format: "openai:responses",
+            api_family: "openai",
+            endpoint_kind: Some("cli"),
+            key_name: "prod",
+            key_auth_type: "oauth",
+            global_model_name: "gpt-5.4",
+            upstream_model: "gpt-5.4",
+        })
+    }
+
+    fn sample_provider_catalog_provider() -> StoredProviderCatalogProvider {
+        StoredProviderCatalogProvider::new(
+            "provider-openai-chat-cli-local-1".to_string(),
+            "codex".to_string(),
+            Some("https://chatgpt.com".to_string()),
+            "codex".to_string(),
+        )
+        .expect("provider should build")
+        .with_transport_fields(
+            true,
+            false,
+            true,
+            None,
+            Some(2),
+            None,
+            Some(20.0),
+            None,
+            None,
+        )
+    }
+
+    fn sample_provider_catalog_endpoint() -> StoredProviderCatalogEndpoint {
+        StoredProviderCatalogEndpoint::new(
+            "endpoint-openai-chat-cli-local-1".to_string(),
+            "provider-openai-chat-cli-local-1".to_string(),
+            "openai:responses".to_string(),
+            Some("openai".to_string()),
+            Some("cli".to_string()),
+            true,
+        )
+        .expect("endpoint should build")
+        .with_transport_fields(
+            "https://chatgpt.com/backend-api/codex".to_string(),
+            None,
+            None,
+            Some(2),
+            None,
+            None,
+            None,
+            None,
+        )
+        .expect("endpoint transport should build")
+    }
+
+    fn sample_provider_catalog_key() -> StoredProviderCatalogKey {
+        crate::ai_execute_support::provider_catalog_key(&crate::ai_execute_support::CatalogKeySpec {
+            id_suffix: "openai-chat-cli-local-1",
+            key_name: "prod",
+            auth_type: "oauth",
+            api_format: "openai:responses",
+            secret: "sk-upstream-openai-chat-cli",
+        })
+    }
+
+    let seen_execution_runtime = Arc::new(Mutex::new(None::<SeenExecutionRuntimeStreamRequest>));
+    let seen_execution_runtime_clone = Arc::clone(&seen_execution_runtime);
+
+    let public_hits = Arc::new(Mutex::new(0usize));
+    let public_hits_clone = Arc::clone(&public_hits);
+    let request_candidate_repository = Arc::new(InMemoryRequestCandidateRepository::default());
+
+    let upstream = Router::new().route(
+        "/v1/chat/completions",
+        any(move |_request: Request| {
+            let public_hits_inner = Arc::clone(&public_hits_clone);
+            async move {
+                *public_hits_inner.lock().expect("mutex should lock") += 1;
+                (StatusCode::IM_A_TEAPOT, Body::from("public-route-hit"))
+            }
+        }),
+    );
+
+    let auth_repository = Arc::new(InMemoryAuthApiKeySnapshotRepository::seed(vec![(
+        Some(hash_api_key("sk-client-openai-chat-cli")),
+        sample_auth_snapshot(
+            "api-key-openai-chat-cli-local-1",
+            "user-openai-chat-cli-local-1",
+        ),
+    )]));
+    let candidate_selection_repository =
+        Arc::new(InMemoryMinimalCandidateSelectionReadRepository::seed(vec![
+            sample_candidate_row(),
+        ]));
+    let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
+        vec![sample_provider_catalog_provider()],
+        vec![sample_provider_catalog_endpoint()],
+        vec![sample_provider_catalog_key()],
+    ));
+
+    let (_upstream_url, upstream_handle) = start_server(upstream).await;
+    let gateway_state = AppState::new()
+        .expect("gateway should build")
+        .with_execution_runtime_stream_override_for_testkit(move |plan| {
+            let request_plan = plan;
+            let request_json_body = request_plan.body.json_body.as_ref();
+            *seen_execution_runtime_clone.lock().expect("mutex should lock") =
+                Some(SeenExecutionRuntimeStreamRequest {
+                    trace_id: plan.request_id.as_str().to_string(),
+                    url: request_plan.url.clone(),
+                    model: request_json_body
+                        .and_then(|value| value.get("model"))
+                        .and_then(|value| value.as_str())
+                        .unwrap_or_default()
+                        .to_string(),
+                    stream: request_json_body
+                        .and_then(|value| value.get("stream"))
+                        .and_then(|value| value.as_bool())
+                        .unwrap_or(false),
+                    accept: request_plan.headers.get("accept").cloned().unwrap_or_default(),
+                    authorization: request_plan.headers.get("authorization").cloned().unwrap_or_default(),
+                    x_client_request_id: request_plan.headers.get("x-client-request-id").cloned().unwrap_or_default(),
+                    codex_session_id: request_plan.headers.get("session-id").cloned().unwrap_or_default(),
+                    codex_thread_id: request_plan.headers.get("thread-id").cloned().unwrap_or_default(),
+                    instructions: request_json_body
+                        .and_then(|value| value.get("instructions"))
+                        .and_then(|value| value.as_str())
+                        .unwrap_or_default()
+                        .to_string(),
+                    user_text: request_json_body
+                        .and_then(|value| value.get("input"))
+                        .and_then(|value| value.as_array())
+                        .and_then(|value| value.first())
+                        .and_then(|value| value.get("content"))
+                        .and_then(|value| value.as_array())
+                        .and_then(|value| value.first())
+                        .and_then(|value| value.get("text"))
+                        .and_then(|value| value.as_str())
+                        .unwrap_or_default()
+                        .to_string(),
+                    prompt_cache_key: request_json_body
+                        .and_then(|value| value.get("prompt_cache_key"))
+                        .and_then(|value| value.as_str())
+                        .unwrap_or_default()
+                        .to_string(),
+                });
+            let frames = concat!(
+                "{\"type\":\"headers\",\"payload\":{\"kind\":\"headers\",\"status_code\":200,\"headers\":{\"content-type\":\"text/event-stream\"}}}\n",
+                "{\"type\":\"data\",\"payload\":{\"kind\":\"data\",\"text\":\"event: response.completed\\ndata: {\\\"type\\\":\\\"response.completed\\\",\\\"response\\\":{\\\"id\\\":\\\"resp_cli_chat_local_123\\\",\\\"object\\\":\\\"response\\\",\\\"model\\\":\\\"gpt-5.4\\\",\\\"status\\\":\\\"completed\\\",\\\"output\\\":[{\\\"type\\\":\\\"message\\\",\\\"id\\\":\\\"msg_cli_chat_local_123\\\",\\\"role\\\":\\\"assistant\\\",\\\"status\\\":\\\"completed\\\",\\\"content\\\":[{\\\"type\\\":\\\"output_text\\\",\\\"text\\\":\\\"Hello Codex\\\",\\\"annotations\\\":[]}]}],\\\"usage\\\":{\\\"input_tokens\\\":1,\\\"output_tokens\\\":2,\\\"total_tokens\\\":3}}}\\n\\n\"}}\n",
+                "{\"type\":\"telemetry\",\"payload\":{\"kind\":\"telemetry\",\"telemetry\":{\"elapsed_ms\":31,\"ttfb_ms\":11,\"upstream_bytes\":197}}}\n",
+                "{\"type\":\"eof\",\"payload\":{\"kind\":\"eof\"}}\n"
+            );
+            let mut response = Response::builder()
+                .status(StatusCode::OK)
+                .body(Body::from(frames))
+                .expect("response should build");
+            response.headers_mut().insert(
+                http::header::CONTENT_TYPE,
+                HeaderValue::from_static("application/x-ndjson"),
+            );
+            Some(Ok(Some(response)))
+        })
+    .with_data_state_for_testkit(
+        aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
+            auth_repository,
+            candidate_selection_repository,
+            provider_catalog_repository,
+            Arc::clone(&request_candidate_repository),
+            DEVELOPMENT_ENCRYPTION_KEY,
+        )
+        .with_system_config_values_for_tests(vec![
+            ("scheduling_mode".to_string(), json!("fixed_order")),
+            ("provider_priority_mode".to_string(), json!("global_key")),
+        ]),
+    );
+    let gateway = build_router_with_state(gateway_state);
+    let (gateway_url, gateway_handle) = start_server(gateway).await;
+
+    let response = reqwest::Client::new()
+        .post(format!("{gateway_url}/v1/chat/completions"))
+        .header(http::header::CONTENT_TYPE, "application/json")
+        .header(
+            http::header::AUTHORIZATION,
+            "Bearer sk-client-openai-chat-cli",
+        )
+        .header(TRACE_ID_HEADER, "trace-openai-chat-cli-local-123")
+        .body(
+            "{\"model\":\"gpt-5.4\",\"messages\":[{\"role\":\"system\",\"content\":\"You are terse.\"},{\"role\":\"user\",\"content\":\"Say hello\"}],\"stream\":true}",
+        )
+        .send()
+        .await
+        .expect("request should succeed");
+
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        response
+            .headers()
+            .get(EXECUTION_PATH_HEADER)
+            .and_then(|value| value.to_str().ok()),
+        Some(EXECUTION_PATH_EXECUTION_RUNTIME_STREAM)
+    );
+    let response_text = response.text().await.expect("body should read");
+    assert!(response_text.contains("\"object\":\"chat.completion.chunk\""));
+    assert!(response_text.contains("\"content\":\"Hello Codex\""));
+    assert!(response_text.contains("\"finish_reason\":\"stop\""));
+    assert!(response_text.contains("data: [DONE]"));
+
+    let seen_execution_runtime_request = seen_execution_runtime
+        .lock()
+        .expect("mutex should lock")
+        .clone()
+        .expect("execution runtime stream should be captured");
+    assert_eq!(
+        seen_execution_runtime_request.trace_id,
+        "trace-openai-chat-cli-local-123"
+    );
+    assert_eq!(
+        seen_execution_runtime_request.url,
+        "https://chatgpt.com/backend-api/codex/responses"
+    );
+    assert_eq!(seen_execution_runtime_request.model, "gpt-5.4");
+    assert!(seen_execution_runtime_request.stream);
+    assert_eq!(seen_execution_runtime_request.accept, "text/event-stream");
+    assert_eq!(
+        seen_execution_runtime_request.authorization,
+        "Bearer sk-upstream-openai-chat-cli"
+    );
+    assert_eq!(
+        seen_execution_runtime_request.x_client_request_id,
+        seen_execution_runtime_request.codex_thread_id
+    );
+    assert_eq!(
+        seen_execution_runtime_request.codex_session_id,
+        seen_execution_runtime_request.codex_thread_id
+    );
+    assert!(seen_execution_runtime_request.prompt_cache_key.is_empty());
+    assert_ne!(
+        seen_execution_runtime_request.codex_thread_id,
+        seen_execution_runtime_request.trace_id
+    );
+    assert_eq!(
+        seen_execution_runtime_request.instructions,
+        "You are terse."
+    );
+    assert_eq!(seen_execution_runtime_request.user_text, "Say hello");
+
+    let stored_candidates = crate::ai_execute_support::wait_for_request_candidate_status(
+        request_candidate_repository.as_ref(),
+        "trace-openai-chat-cli-local-123",
+        RequestCandidateStatus::Success,
+    )
+    .await;
+    assert_eq!(stored_candidates.len(), 1);
+    assert_eq!(stored_candidates[0].status, RequestCandidateStatus::Success);
+    let extra_data = stored_candidates[0]
+        .extra_data
+        .as_ref()
+        .expect("request candidate extra_data should exist");
+    assert_eq!(extra_data["client_api_format"], "openai:chat");
+    assert_eq!(extra_data["provider_api_format"], "openai:responses");
+
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+
+    assert_eq!(*public_hits.lock().expect("mutex should lock"), 0);
+
+    drop(gateway_handle);
+    drop(upstream_handle);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gateway_executes_openai_chat_stream_via_local_cross_format_gemini_candidate_with_stream_path_rewrite() {
+    #[derive(Debug, Clone)]
+    struct SeenExecutionRuntimeStreamRequest {
+        trace_id: String,
+        url: String,
+        provider_model: String,
+        auth_header_value: String,
+        accept: String,
+        endpoint_tag: String,
+    }
+
+    fn sample_auth_snapshot(api_key_id: &str, user_id: &str) -> StoredAuthApiKeySnapshot {
+        crate::ai_execute_support::sample_auth_snapshot_with(
+            api_key_id,
+            user_id,
+            "alice",
+            "alice@example.com",
+            serde_json::json!(["openai", "gemini"]),
+            serde_json::json!(["openai:chat"]),
+            serde_json::json!(["gpt-5"]),
+        )
+    }
+
+    fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
+        crate::ai_execute_support::minimal_candidate_row(&crate::ai_execute_support::CandidateRowSpec {
+            id_suffix: "openai-chat-gemini-stream-local-1",
+            provider_name: "gemini",
+            provider_type: "custom",
+            api_format: "gemini:generate_content",
+            api_family: "gemini",
+            endpoint_kind: Some("chat"),
+            key_name: "prod",
+            key_auth_type: "api_key",
+            global_model_name: "gpt-5",
+            upstream_model: "gemini-2.5-pro-upstream",
+        })
+    }
+
+    fn sample_provider_catalog_provider() -> StoredProviderCatalogProvider {
+        StoredProviderCatalogProvider::new(
+            "provider-openai-chat-gemini-stream-local-1".to_string(),
+            "gemini".to_string(),
+            Some("https://example.com".to_string()),
+            "custom".to_string(),
+        )
+        .expect("provider should build")
+        .with_transport_fields(
+            true,
+            false,
+            true,
+            None,
+            Some(2),
+            None,
+            Some(20.0),
+            None,
+            None,
+        )
+    }
+
+    fn sample_provider_catalog_endpoint() -> StoredProviderCatalogEndpoint {
+        StoredProviderCatalogEndpoint::new(
+            "endpoint-openai-chat-gemini-stream-local-1".to_string(),
+            "provider-openai-chat-gemini-stream-local-1".to_string(),
+            "gemini:generate_content".to_string(),
+            Some("gemini".to_string()),
+            Some("chat".to_string()),
+            true,
+        )
+        .expect("endpoint should build")
+        .with_transport_fields(
+            "https://generativelanguage.googleapis.com".to_string(),
+            Some(serde_json::json!([
+                {"action":"set","key":"x-endpoint-tag","value":"openai-chat-gemini-cross-format-stream"}
+            ])),
+            None,
+            Some(2),
+            Some("/custom/v1beta/models/gemini-2.5-pro-upstream:generateContent".to_string()),
+            None,
+            None,
+            None,
+        )
+        .expect("endpoint transport should build")
+    }
+
+    fn sample_provider_catalog_key() -> StoredProviderCatalogKey {
+        crate::ai_execute_support::provider_catalog_key(&crate::ai_execute_support::CatalogKeySpec {
+            id_suffix: "openai-chat-gemini-stream-local-1",
+            key_name: "prod",
+            auth_type: "api_key",
+            api_format: "gemini:generate_content",
+            secret: "sk-upstream-openai-chat-gemini-stream",
+        })
+    }
+
+    let seen_execution_runtime = Arc::new(Mutex::new(None::<SeenExecutionRuntimeStreamRequest>));
+    let seen_execution_runtime_clone = Arc::clone(&seen_execution_runtime);
+
+    let public_hits = Arc::new(Mutex::new(0usize));
+    let public_hits_clone = Arc::clone(&public_hits);
+    let request_candidate_repository = Arc::new(InMemoryRequestCandidateRepository::default());
+
+    let upstream = Router::new().route(
+        "/v1/chat/completions",
+        any(move |_request: Request| {
+            let public_hits_inner = Arc::clone(&public_hits_clone);
+            async move {
+                *public_hits_inner.lock().expect("mutex should lock") += 1;
+                (StatusCode::IM_A_TEAPOT, Body::from("public-route-hit"))
+            }
+        }),
+    );
+
+    let auth_repository = Arc::new(InMemoryAuthApiKeySnapshotRepository::seed(vec![(
+        Some(hash_api_key("sk-client-openai-chat-gemini-stream")),
+        sample_auth_snapshot(
+            "api-key-openai-chat-gemini-stream-local-1",
+            "user-openai-chat-gemini-stream-local-1",
+        ),
+    )]));
+    let candidate_selection_repository =
+        Arc::new(InMemoryMinimalCandidateSelectionReadRepository::seed(vec![
+            sample_candidate_row(),
+        ]));
+    let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
+        vec![sample_provider_catalog_provider()],
+        vec![sample_provider_catalog_endpoint()],
+        vec![sample_provider_catalog_key()],
+    ));
+
+    let (_upstream_url, upstream_handle) = start_server(upstream).await;
+    let gateway_state = AppState::new()
+        .expect("gateway should build")
+        .with_execution_runtime_stream_override_for_testkit(move |plan| {
+            let request_plan = plan;
+            let request_json_body = request_plan.body.json_body.as_ref();
+            *seen_execution_runtime_clone
+                .lock()
+                .expect("mutex should lock") = Some(SeenExecutionRuntimeStreamRequest {
+                trace_id: plan.request_id.as_str().to_string(),
+                url: request_plan.url.clone(),
+                provider_model: request_json_body
+                    .and_then(|value| value.get("model"))
+                    .and_then(|value| value.as_str())
+                    .unwrap_or_default()
+                    .to_string(),
+                auth_header_value: request_plan.headers.get("x-goog-api-key").cloned().unwrap_or_default(),
+                accept: request_plan.headers.get("accept").cloned().unwrap_or_default(),
+                endpoint_tag: request_plan.headers.get("x-endpoint-tag").cloned().unwrap_or_default(),
+            });
+            let frames = concat!(
+                "{\"type\":\"headers\",\"payload\":{\"kind\":\"headers\",\"status_code\":200,\"headers\":{\"content-type\":\"text/event-stream\"}}}\n",
+                "{\"type\":\"data\",\"payload\":{\"kind\":\"data\",\"text\":\"data: {\\\"responseId\\\":\\\"resp_openai_chat_gemini_stream_123\\\",\\\"candidates\\\":[{\\\"content\\\":{\\\"parts\\\":[{\\\"text\\\":\\\"Hello \\\"}],\\\"role\\\":\\\"model\\\"},\\\"index\\\":0}],\\\"modelVersion\\\":\\\"gemini-2.5-pro-upstream\\\"}\\n\\n\"}}\n",
+                "{\"type\":\"data\",\"payload\":{\"kind\":\"data\",\"text\":\"data: {\\\"responseId\\\":\\\"resp_openai_chat_gemini_stream_123\\\",\\\"candidates\\\":[{\\\"content\\\":{\\\"parts\\\":[{\\\"text\\\":\\\"Hello Gemini stream\\\"}],\\\"role\\\":\\\"model\\\"},\\\"finishReason\\\":\\\"STOP\\\",\\\"index\\\":0}],\\\"modelVersion\\\":\\\"gemini-2.5-pro-upstream\\\",\\\"usageMetadata\\\":{\\\"promptTokenCount\\\":1,\\\"candidatesTokenCount\\\":2,\\\"totalTokenCount\\\":3}}\\n\\n\"}}\n",
+                "{\"type\":\"telemetry\",\"payload\":{\"kind\":\"telemetry\",\"telemetry\":{\"elapsed_ms\":31,\"ttfb_ms\":11,\"upstream_bytes\":37}}}\n",
+                "{\"type\":\"eof\",\"payload\":{\"kind\":\"eof\"}}\n"
+            );
+            let mut response = Response::builder()
+                .status(StatusCode::OK)
+                .body(Body::from(frames))
+                .expect("response should build");
+            response.headers_mut().insert(
+                http::header::CONTENT_TYPE,
+                HeaderValue::from_static("application/x-ndjson"),
+            );
+            Some(Ok(Some(response)))
+        })
+    .with_data_state_for_testkit(
+        aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
+            auth_repository,
+            candidate_selection_repository,
+            provider_catalog_repository,
+            Arc::clone(&request_candidate_repository),
+            DEVELOPMENT_ENCRYPTION_KEY,
+        )
+        .with_system_config_values_for_tests(vec![(
+            "provider_priority_mode".to_string(),
+            json!("global_key"),
+        )]),
+    );
+    let gateway = build_router_with_state(gateway_state);
+    let (gateway_url, gateway_handle) = start_server(gateway).await;
+
+    let response = reqwest::Client::new()
+        .post(format!("{gateway_url}/v1/chat/completions"))
+        .header(http::header::CONTENT_TYPE, "application/json")
+        .header(
+            http::header::AUTHORIZATION,
+            "Bearer sk-client-openai-chat-gemini-stream",
+        )
+        .header(TRACE_ID_HEADER, "trace-openai-chat-gemini-stream-123")
+        .body(
+            "{\"model\":\"gpt-5\",\"messages\":[{\"role\":\"system\",\"content\":\"You are terse.\"},{\"role\":\"user\",\"content\":\"Say hello\"}],\"stream\":true}",
+        )
+        .send()
+        .await
+        .expect("request should succeed");
+
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        response
+            .headers()
+            .get(EXECUTION_PATH_HEADER)
+            .and_then(|value| value.to_str().ok()),
+        Some(EXECUTION_PATH_EXECUTION_RUNTIME_STREAM)
+    );
+    let response_text = response.text().await.expect("body should read");
+    assert!(response_text.contains("\"object\":\"chat.completion.chunk\""));
+    assert!(response_text.contains("data: [DONE]"));
+
+    let seen_execution_runtime_request = seen_execution_runtime
+        .lock()
+        .expect("mutex should lock")
+        .clone()
+        .expect("execution runtime stream should be captured");
+    assert_eq!(
+        seen_execution_runtime_request.trace_id,
+        "trace-openai-chat-gemini-stream-123"
+    );
+    assert_eq!(
+        seen_execution_runtime_request.url,
+        "https://generativelanguage.googleapis.com/custom/v1beta/models/gemini-2.5-pro-upstream:streamGenerateContent?alt=sse"
+    );
+    assert_eq!(
+        seen_execution_runtime_request.provider_model,
+        "gemini-2.5-pro-upstream"
+    );
+    assert_eq!(
+        seen_execution_runtime_request.auth_header_value,
+        "sk-upstream-openai-chat-gemini-stream"
+    );
+    assert_eq!(seen_execution_runtime_request.accept, "text/event-stream");
+    assert_eq!(
+        seen_execution_runtime_request.endpoint_tag,
+        "openai-chat-gemini-cross-format-stream"
+    );
+
+    let stored_candidates = crate::ai_execute_support::wait_for_request_candidate_status(
+        request_candidate_repository.as_ref(),
+        "trace-openai-chat-gemini-stream-123",
+        RequestCandidateStatus::Success,
+    )
+    .await;
+    assert_eq!(stored_candidates.len(), 1);
+    assert_eq!(stored_candidates[0].status, RequestCandidateStatus::Success);
+    let extra_data = stored_candidates[0]
+        .extra_data
+        .as_ref()
+        .expect("request candidate extra_data should exist");
+    assert_eq!(extra_data["client_api_format"], "openai:chat");
+    assert_eq!(extra_data["provider_api_format"], "gemini:generate_content");
+
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+
+    assert_eq!(*public_hits.lock().expect("mutex should lock"), 0);
+
+    drop(gateway_handle);
+    drop(upstream_handle);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gateway_executes_openai_chat_stream_with_custom_path_via_local_decision_gate_with_local_stream_decision() {
+    #[derive(Debug, Clone)]
+    struct SeenExecutionRuntimeStreamRequest {
+        trace_id: String,
+        url: String,
+        model: String,
+        stream: bool,
+        accept: String,
+        authorization: String,
+        endpoint_tag: String,
+        renamed_header: String,
+        dropped_header_present: bool,
+        metadata_mode: String,
+        metadata_source: String,
+        temperature_present: bool,
+        proxy_node_id: String,
+        transport_profile_id: String,
+    }
+
+    fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
+        crate::ai_execute_support::minimal_candidate_row(&crate::ai_execute_support::CandidateRowSpec {
+            id_suffix: "openai-custom-stream-1",
+            provider_name: "openai",
+            provider_type: "custom",
+            api_format: "openai:chat",
+            api_family: "openai",
+            endpoint_kind: Some("chat"),
+            key_name: "prod",
+            key_auth_type: "api_key",
+            global_model_name: "gpt-5",
+            upstream_model: "gpt-5-upstream",
+        })
+    }
+
+    fn sample_provider_catalog_provider() -> StoredProviderCatalogProvider {
+        StoredProviderCatalogProvider::new(
+            "provider-openai-custom-stream-1".to_string(),
+            "openai".to_string(),
+            Some("https://example.com".to_string()),
+            "custom".to_string(),
+        )
+        .expect("provider should build")
+        .with_transport_fields(
+            true,
+            false,
+            false,
+            None,
+            Some(2),
+            Some(serde_json::json!({"url":"http://provider-proxy.internal:8080"})),
+            Some(20.0),
+            None,
+            None,
+        )
+    }
+
+    fn sample_provider_catalog_endpoint() -> StoredProviderCatalogEndpoint {
+        StoredProviderCatalogEndpoint::new(
+            "endpoint-openai-custom-stream-1".to_string(),
+            "provider-openai-custom-stream-1".to_string(),
+            "openai:chat".to_string(),
+            Some("openai".to_string()),
+            Some("chat".to_string()),
+            true,
+        )
+        .expect("endpoint should build")
+        .with_transport_fields(
+            "https://api.openai.example".to_string(),
+            Some(serde_json::json!([
+                {"action":"set","key":"x-endpoint-tag","value":"openai-chat-local-stream"},
+                {"action":"rename","from":"x-client-rename","to":"x-upstream-rename"},
+                {"action":"drop","key":"x-drop-me"}
+            ])),
+            Some(serde_json::json!([
+                {"action":"set","path":"metadata.mode","value":"safe"},
+                {"action":"rename","from":"metadata.client","to":"metadata.source"},
+                {"action":"drop","path":"temperature"}
+            ])),
+            Some(2),
+            Some("/custom/v1/chat/completions".to_string()),
+            None,
+            None,
+            None,
+        )
+        .expect("endpoint transport should build")
+    }
+
+    fn sample_provider_catalog_key() -> StoredProviderCatalogKey {
+        StoredProviderCatalogKey::new(
+            "key-openai-custom-stream-1".to_string(),
+            "provider-openai-custom-stream-1".to_string(),
+            "prod".to_string(),
+            "api_key".to_string(),
+            None,
+            true,
+        )
+        .expect("key should build")
+        .with_transport_fields(
+            Some(serde_json::json!(["openai:chat"])),
+            seal_catalog_api_key(
+                "provider-openai-custom-stream-1",
+                "key-openai-custom-stream-1",
+                "sk-upstream-openai",
+            ),
+            None,
+            None,
+            Some(serde_json::json!({"openai:chat": 1})),
+            None,
+            None,
+            Some(serde_json::json!({"enabled": true, "node_id":"proxy-node-openai-custom-stream"})),
+            Some(serde_json::json!({"transport_profile":"chrome_136"})),
+        )
+        .expect("key transport should build")
+    }
+
+    let seen_execution_runtime = Arc::new(Mutex::new(None::<SeenExecutionRuntimeStreamRequest>));
+    let seen_execution_runtime_clone = Arc::clone(&seen_execution_runtime);
+
+    let public_hits = Arc::new(Mutex::new(0usize));
+    let public_hits_clone = Arc::clone(&public_hits);
+
+    let upstream = Router::new().route(
+        "/v1/chat/completions",
+        any(move |_request: Request| {
+            let public_hits_inner = Arc::clone(&public_hits_clone);
+            async move {
+                *public_hits_inner.lock().expect("mutex should lock") += 1;
+                (StatusCode::IM_A_TEAPOT, Body::from("public-route-hit"))
+            }
+        }),
+    );
+
+    let auth_repository = Arc::new(InMemoryAuthApiKeySnapshotRepository::seed(vec![(
+        Some(hash_api_key("sk-client-openai-custom-stream")),
+        sample_auth_snapshot(
+            "api-key-openai-custom-stream-1",
+            "user-openai-custom-stream-1",
+        ),
+    )]));
+    let candidate_selection_repository =
+        Arc::new(InMemoryMinimalCandidateSelectionReadRepository::seed(vec![
+            sample_candidate_row(),
+        ]));
+    let request_candidate_repository = Arc::new(InMemoryRequestCandidateRepository::default());
+    let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
+        vec![sample_provider_catalog_provider()],
+        vec![sample_provider_catalog_endpoint()],
+        vec![sample_provider_catalog_key()],
+    ));
+
+    let (_upstream_url, upstream_handle) = start_server(upstream).await;
+    let gateway_state = AppState::new()
+        .expect("gateway should build")
+        .with_execution_runtime_stream_override_for_testkit(move |plan| {
+            let request_plan = plan;
+            let request_json_body = request_plan.body.json_body.as_ref();
+            *seen_execution_runtime_clone.lock().expect("mutex should lock") =
+                Some(SeenExecutionRuntimeStreamRequest {
+                    trace_id: plan.request_id.as_str().to_string(),
+                    url: request_plan.url.clone(),
+                    model: request_json_body
+                        .and_then(|value| value.get("model"))
+                        .and_then(|value| value.as_str())
+                        .unwrap_or_default()
+                        .to_string(),
+                    stream: request_json_body
+                        .and_then(|value| value.get("stream"))
+                        .and_then(|value| value.as_bool())
+                        .unwrap_or(false),
+                    accept: request_plan.headers.get("accept").cloned().unwrap_or_default(),
+                    authorization: request_plan.headers.get("authorization").cloned().unwrap_or_default(),
+                    endpoint_tag: request_plan.headers.get("x-endpoint-tag").cloned().unwrap_or_default(),
+                    renamed_header: request_plan.headers.get("x-upstream-rename").cloned().unwrap_or_default(),
+                    dropped_header_present: request_plan.headers.contains_key("x-drop-me"),
+                    metadata_mode: request_json_body
+                        .and_then(|value| value.get("metadata"))
+                        .and_then(|value| value.get("mode"))
+                        .and_then(|value| value.as_str())
+                        .unwrap_or_default()
+                        .to_string(),
+                    metadata_source: request_json_body
+                        .and_then(|value| value.get("metadata"))
+                        .and_then(|value| value.get("source"))
+                        .and_then(|value| value.as_str())
+                        .unwrap_or_default()
+                        .to_string(),
+                    temperature_present: request_json_body
+                        .and_then(|value| value.get("temperature"))
+                        .is_some(),
+                    proxy_node_id: request_plan.proxy.as_ref().and_then(|proxy| proxy.node_id.clone()).unwrap_or_default(),
+                    transport_profile_id: request_plan.transport_profile.as_ref().map(|profile| profile.profile_id.clone()).unwrap_or_default(),
+                });
+            let frames = concat!(
+                "{\"type\":\"headers\",\"payload\":{\"kind\":\"headers\",\"status_code\":200,\"headers\":{\"content-type\":\"text/event-stream\"}}}\n",
+                "{\"type\":\"data\",\"payload\":{\"kind\":\"data\",\"text\":\"data: {\\\"id\\\":\\\"chatcmpl-local-custom-path-123\\\"}\\n\\n\"}}\n",
+                "{\"type\":\"data\",\"payload\":{\"kind\":\"data\",\"text\":\"data: [DONE]\\n\\n\"}}\n",
+                "{\"type\":\"telemetry\",\"payload\":{\"kind\":\"telemetry\",\"telemetry\":{\"elapsed_ms\":31,\"ttfb_ms\":11,\"upstream_bytes\":37}}}\n",
+                "{\"type\":\"eof\",\"payload\":{\"kind\":\"eof\"}}\n"
+            );
+            let mut response = Response::builder()
+                .status(StatusCode::OK)
+                .body(Body::from(frames))
+                .expect("response should build");
+            response.headers_mut().insert(
+                http::header::CONTENT_TYPE,
+                HeaderValue::from_static("application/x-ndjson"),
+            );
+            Some(Ok(Some(response)))
+        })
+    .with_data_state_for_testkit(
+        aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
+            auth_repository,
+            candidate_selection_repository,
+            provider_catalog_repository,
+            Arc::clone(&request_candidate_repository),
+            DEVELOPMENT_ENCRYPTION_KEY,
+        )
+        .with_system_config_values_for_tests(vec![(
+            "provider_priority_mode".to_string(),
+            json!("global_key"),
+        )])
+        .attach_proxy_node_repository_for_tests(
+            crate::ai_execute_support::ai_execute_proxy_node_repository([
+                "proxy-node-openai-custom-stream",
+            ]),
+        ),
+    );
+    let gateway = build_router_with_state(gateway_state);
+    let (gateway_url, gateway_handle) = start_server(gateway).await;
+
+    let response = reqwest::Client::new()
+        .post(format!("{gateway_url}/v1/chat/completions"))
+        .header(http::header::CONTENT_TYPE, "application/json")
+        .header(
+            http::header::AUTHORIZATION,
+            "Bearer sk-client-openai-custom-stream",
+        )
+        .header("x-client-rename", "rename-openai-stream")
+        .header("x-drop-me", "drop-openai-stream")
+        .header(TRACE_ID_HEADER, "trace-openai-chat-custom-stream-123")
+        .body(
+            "{\"model\":\"gpt-5\",\"messages\":[],\"stream\":true,\"metadata\":{\"client\":\"desktop-openai-stream\"},\"temperature\":0.3}",
+        )
+        .send()
+        .await
+        .expect("request should succeed");
+
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        response
+            .headers()
+            .get(EXECUTION_PATH_HEADER)
+            .and_then(|value| value.to_str().ok()),
+        Some(EXECUTION_PATH_EXECUTION_RUNTIME_STREAM)
+    );
+    assert_eq!(
+        strip_sse_keepalive_comments(&response.text().await.expect("body should read")),
+        "data: {\"id\":\"chatcmpl-local-custom-path-123\"}\n\ndata: [DONE]\n\n"
+    );
+
+    let seen_execution_runtime_request = seen_execution_runtime
+        .lock()
+        .expect("mutex should lock")
+        .clone()
+        .expect("execution runtime stream should be captured");
+    assert_eq!(
+        seen_execution_runtime_request.trace_id,
+        "trace-openai-chat-custom-stream-123"
+    );
+    assert_eq!(
+        seen_execution_runtime_request.url,
+        "https://api.openai.example/custom/v1/chat/completions"
+    );
+    assert_eq!(seen_execution_runtime_request.model, "gpt-5-upstream");
+    assert!(seen_execution_runtime_request.stream);
+    assert_eq!(seen_execution_runtime_request.accept, "text/event-stream");
+    assert_eq!(
+        seen_execution_runtime_request.authorization,
+        "Bearer sk-upstream-openai"
+    );
+    assert_eq!(
+        seen_execution_runtime_request.endpoint_tag,
+        "openai-chat-local-stream"
+    );
+    assert_eq!(
+        seen_execution_runtime_request.renamed_header,
+        "rename-openai-stream"
+    );
+    assert!(!seen_execution_runtime_request.dropped_header_present);
+    assert_eq!(seen_execution_runtime_request.metadata_mode, "safe");
+    assert_eq!(
+        seen_execution_runtime_request.metadata_source,
+        "desktop-openai-stream"
+    );
+    assert!(!seen_execution_runtime_request.temperature_present);
+    assert_eq!(
+        seen_execution_runtime_request.proxy_node_id,
+        "proxy-node-openai-custom-stream"
+    );
+    assert_eq!(
+        seen_execution_runtime_request.transport_profile_id,
+        "chrome_136"
+    );
+
+    let stored_candidates = crate::ai_execute_support::wait_for_request_candidate_status(
+        request_candidate_repository.as_ref(),
+        "trace-openai-chat-custom-stream-123",
+        RequestCandidateStatus::Success,
+    )
+    .await;
+    assert_eq!(stored_candidates.len(), 1);
+    assert_eq!(stored_candidates[0].status, RequestCandidateStatus::Success);
+
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+
+    assert_eq!(*public_hits.lock().expect("mutex should lock"), 0);
+
+    drop(gateway_handle);
+    drop(upstream_handle);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gateway_retries_next_local_openai_chat_stream_candidate_after_retryable_429_execution_runtime_status() {
+    #[derive(Debug, Clone)]
+    struct SeenExecutionRuntimeStreamRequest {
+        trace_id: String,
+        url: String,
+        model: String,
+        stream: bool,
+        accept: String,
+        authorization: String,
+    }
+
+    fn sample_candidate_row(
+        provider_id: &str,
+        endpoint_id: &str,
+        key_id: &str,
+        provider_priority: i32,
+        global_priority: i32,
+        mapped_model: &str,
+    ) -> StoredMinimalCandidateSelectionRow {
+        StoredMinimalCandidateSelectionRow {
+            provider_id: provider_id.to_string(),
+            provider_name: "openai".to_string(),
+            provider_type: "custom".to_string(),
+            provider_priority,
+            provider_is_active: true,
+            endpoint_id: endpoint_id.to_string(),
+            endpoint_api_format: "openai:chat".to_string(),
+            endpoint_api_family: Some("openai".to_string()),
+            endpoint_kind: Some("chat".to_string()),
+            endpoint_is_active: true,
+            key_id: key_id.to_string(),
+            key_name: "prod".to_string(),
+            key_auth_type: "api_key".to_string(),
+            key_is_active: true,
+            key_api_formats: Some(vec!["openai:chat".to_string()]),
+            key_allowed_models: None,
+            key_capabilities: None,
+            key_internal_priority: 5,
+            key_global_priority_by_format: Some(
+                serde_json::json!({"openai:chat": global_priority}),
+            ),
+            model_id: format!("model-{provider_id}"),
+            global_model_id: "global-model-openai-stream-failover".to_string(),
+            global_model_name: "gpt-5".to_string(),
+            global_model_mappings: None,
+            global_model_supports_streaming: Some(true),
+            model_provider_model_name: mapped_model.to_string(),
+            model_provider_model_mappings: Some(vec![StoredProviderModelMapping {
+                name: mapped_model.to_string(),
+                priority: 1,
+                api_formats: Some(vec!["openai:chat".to_string()]),
+                endpoint_ids: None,
+                operations: None,
+            }]),
+            model_supports_streaming: Some(true),
+            model_is_active: true,
+            model_is_available: true,
+        }
+    }
+
+    fn sample_provider_catalog_provider(
+        provider_id: &str,
+        provider_name: &str,
+    ) -> StoredProviderCatalogProvider {
+        StoredProviderCatalogProvider::new(
+            provider_id.to_string(),
+            provider_name.to_string(),
+            Some("https://example.com".to_string()),
+            "custom".to_string(),
+        )
+        .expect("provider should build")
+        .with_transport_fields(
+            true,
+            false,
+            false,
+            None,
+            Some(2),
+            None,
+            Some(20.0),
+            None,
+            None,
+        )
+    }
+
+    fn sample_provider_catalog_endpoint(
+        endpoint_id: &str,
+        provider_id: &str,
+        base_url: &str,
+    ) -> StoredProviderCatalogEndpoint {
+        StoredProviderCatalogEndpoint::new(
+            endpoint_id.to_string(),
+            provider_id.to_string(),
+            "openai:chat".to_string(),
+            Some("openai".to_string()),
+            Some("chat".to_string()),
+            true,
+        )
+        .expect("endpoint should build")
+        .with_transport_fields(
+            base_url.to_string(),
+            None,
+            None,
+            Some(2),
+            None,
+            None,
+            None,
+            None,
+        )
+        .expect("endpoint transport should build")
+    }
+
+    fn sample_provider_catalog_key(
+        key_id: &str,
+        provider_id: &str,
+        secret: &str,
+        global_priority: i32,
+    ) -> StoredProviderCatalogKey {
+        StoredProviderCatalogKey::new(
+            key_id.to_string(),
+            provider_id.to_string(),
+            "prod".to_string(),
+            "api_key".to_string(),
+            None,
+            true,
+        )
+        .expect("key should build")
+        .with_transport_fields(
+            Some(serde_json::json!(["openai:chat"])),
+            seal_catalog_api_key(&provider_id, &key_id, &secret),
+            None,
+            None,
+            Some(serde_json::json!({"openai:chat": global_priority})),
+            None,
+            None,
+            None,
+            None,
+        )
+        .expect("key transport should build")
+    }
+
+    let seen_execution_runtime =
+        Arc::new(Mutex::new(Vec::<SeenExecutionRuntimeStreamRequest>::new()));
+    let seen_execution_runtime_clone = Arc::clone(&seen_execution_runtime);
+
+    let execution_runtime_hits = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let execution_runtime_hits_clone = Arc::clone(&execution_runtime_hits);
+
+    let public_hits = Arc::new(Mutex::new(0usize));
+    let public_hits_clone = Arc::clone(&public_hits);
+
+    let upstream = Router::new().route(
+        "/v1/chat/completions",
+        any(move |_request: Request| {
+            let public_hits_inner = Arc::clone(&public_hits_clone);
+            async move {
+                *public_hits_inner.lock().expect("mutex should lock") += 1;
+                (StatusCode::IM_A_TEAPOT, Body::from("public-route-hit"))
+            }
+        }),
+    );
+
+    let auth_repository = Arc::new(InMemoryAuthApiKeySnapshotRepository::seed(vec![(
+        Some(hash_api_key("sk-client-openai-local-stream-failover")),
+        sample_auth_snapshot(
+            "api-key-openai-local-stream-failover-1",
+            "user-openai-local-stream-failover-1",
+        ),
+    )]));
+    let candidate_selection_repository =
+        Arc::new(InMemoryMinimalCandidateSelectionReadRepository::seed(vec![
+            sample_candidate_row(
+                "provider-openai-local-stream-primary",
+                "endpoint-openai-local-stream-primary",
+                "key-openai-local-stream-primary",
+                10,
+                1,
+                "gpt-5-upstream-primary",
+            ),
+            sample_candidate_row(
+                "provider-openai-local-stream-backup",
+                "endpoint-openai-local-stream-backup",
+                "key-openai-local-stream-backup",
+                20,
+                2,
+                "gpt-5-upstream-backup",
+            ),
+        ]));
+    let request_candidate_repository = Arc::new(InMemoryRequestCandidateRepository::default());
+    let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
+        vec![
+            sample_provider_catalog_provider("provider-openai-local-stream-primary", "openai"),
+            sample_provider_catalog_provider("provider-openai-local-stream-backup", "openai"),
+        ],
+        vec![
+            sample_provider_catalog_endpoint(
+                "endpoint-openai-local-stream-primary",
+                "provider-openai-local-stream-primary",
+                "https://api.openai.primary.example",
+            ),
+            sample_provider_catalog_endpoint(
+                "endpoint-openai-local-stream-backup",
+                "provider-openai-local-stream-backup",
+                "https://api.openai.backup.example",
+            ),
+        ],
+        vec![
+            sample_provider_catalog_key(
+                "key-openai-local-stream-primary",
+                "provider-openai-local-stream-primary",
+                "sk-upstream-openai-primary",
+                1,
+            ),
+            sample_provider_catalog_key(
+                "key-openai-local-stream-backup",
+                "provider-openai-local-stream-backup",
+                "sk-upstream-openai-backup",
+                2,
+            ),
+        ],
+    ));
+
+    let (_upstream_url, upstream_handle) = start_server(upstream).await;
+    let gateway_state = AppState::new()
+        .expect("gateway should build")
+        .with_execution_runtime_stream_override_for_testkit(move |plan| {
+            let request_plan = plan;
+            let request_json_body = request_plan.body.json_body.as_ref();
+            let request_url = request_plan.url.clone();
+            let attempt = execution_runtime_hits_clone
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+                + 1;
+
+            seen_execution_runtime_clone
+                .lock()
+                .expect("mutex should lock")
+                .push(SeenExecutionRuntimeStreamRequest {
+                    trace_id: plan.request_id.as_str().to_string(),
+                    url: request_url.clone(),
+                    model: request_json_body
+                        .and_then(|value| value.get("model"))
+                        .and_then(|value| value.as_str())
+                        .unwrap_or_default()
+                        .to_string(),
+                    stream: request_json_body
+                        .and_then(|value| value.get("stream"))
+                        .and_then(|value| value.as_bool())
+                        .unwrap_or(false),
+                    accept: request_plan.headers.get("accept").cloned().unwrap_or_default(),
+                    authorization: request_plan.headers.get("authorization").cloned().unwrap_or_default(),
+                });
+
+            // The primary key gets two attempts under the default
+            // sticky_key_attempts; both must fail to reach the backup.
+            let frames = if attempt <= 2 {
+                concat!(
+                    "{\"type\":\"headers\",\"payload\":{\"kind\":\"headers\",\"status_code\":429,\"headers\":{\"content-type\":\"application/json\"}}}\n",
+                    "{\"type\":\"data\",\"payload\":{\"kind\":\"data\",\"text\":\"{\\\"error\\\":{\\\"message\\\":\\\"rate limited\\\",\\\"type\\\":\\\"rate_limit_error\\\"}}\"}}\n",
+                    "{\"type\":\"eof\",\"payload\":{\"kind\":\"eof\"}}\n"
+                )
+            } else {
+                concat!(
+                    "{\"type\":\"headers\",\"payload\":{\"kind\":\"headers\",\"status_code\":200,\"headers\":{\"content-type\":\"text/event-stream\"}}}\n",
+                    "{\"type\":\"data\",\"payload\":{\"kind\":\"data\",\"text\":\"data: {\\\"id\\\":\\\"chatcmpl-local-stream-failover-123\\\"}\\n\\n\"}}\n",
+                    "{\"type\":\"data\",\"payload\":{\"kind\":\"data\",\"text\":\"data: [DONE]\\n\\n\"}}\n",
+                    "{\"type\":\"telemetry\",\"payload\":{\"kind\":\"telemetry\",\"telemetry\":{\"elapsed_ms\":33,\"ttfb_ms\":12,\"upstream_bytes\":48}}}\n",
+                    "{\"type\":\"eof\",\"payload\":{\"kind\":\"eof\"}}\n"
+                )
+            };
+            let mut response = Response::builder()
+                .status(StatusCode::OK)
+                .body(Body::from(frames))
+                .expect("response should build");
+            response.headers_mut().insert(
+                http::header::CONTENT_TYPE,
+                HeaderValue::from_static("application/x-ndjson"),
+            );
+            Some(Ok(Some(response)))
+        })
+    .with_data_state_for_testkit(
+        aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
+            auth_repository,
+            candidate_selection_repository,
+            provider_catalog_repository,
+            Arc::clone(&request_candidate_repository),
+            DEVELOPMENT_ENCRYPTION_KEY,
+        )
+        .with_system_config_values_for_tests(vec![(
+            "provider_priority_mode".to_string(),
+            json!("global_key"),
+        )]),
+    );
+    let gateway = build_router_with_state(gateway_state);
+    let (gateway_url, gateway_handle) = start_server(gateway).await;
+
+    let response = reqwest::Client::new()
+        .post(format!("{gateway_url}/v1/chat/completions"))
+        .header(http::header::CONTENT_TYPE, "application/json")
+        .header(
+            http::header::AUTHORIZATION,
+            "Bearer sk-client-openai-local-stream-failover",
+        )
+        .header(
+            TRACE_ID_HEADER,
+            "trace-openai-chat-local-stream-failover-123",
+        )
+        .body("{\"model\":\"gpt-5\",\"messages\":[],\"stream\":true}")
+        .send()
+        .await
+        .expect("request should succeed");
+
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        response
+            .headers()
+            .get(EXECUTION_PATH_HEADER)
+            .and_then(|value| value.to_str().ok()),
+        Some(EXECUTION_PATH_EXECUTION_RUNTIME_STREAM)
+    );
+    assert_eq!(
+        strip_sse_keepalive_comments(&response.text().await.expect("body should read")),
+        "data: {\"id\":\"chatcmpl-local-stream-failover-123\"}\n\ndata: [DONE]\n\n"
+    );
+
+    wait_until(5_000, || {
+        seen_execution_runtime
+            .lock()
+            .expect("mutex should lock")
+            .len()
+            >= 3
+    })
+    .await;
+    let seen_execution_runtime_requests = seen_execution_runtime
+        .lock()
+        .expect("mutex should lock")
+        .clone();
+    // Default sticky_key_attempts is 2: the primary key is retried once on
+    // the same key, then failover moves to the backup with a single attempt.
+    assert_eq!(seen_execution_runtime_requests.len(), 3);
+    assert_eq!(
+        seen_execution_runtime_requests
+            .iter()
+            .filter(|request| {
+                request.url == "https://api.openai.primary.example/chat/completions"
+            })
+            .count(),
+        2
+    );
+    let primary_request = seen_execution_runtime_requests
+        .iter()
+        .find(|request| request.url == "https://api.openai.primary.example/chat/completions")
+        .expect("primary execution runtime request should be captured");
+    let backup_request = seen_execution_runtime_requests
+        .iter()
+        .find(|request| request.url == "https://api.openai.backup.example/chat/completions")
+        .expect("backup execution runtime request should be captured");
+    assert_eq!(
+        primary_request.trace_id,
+        "trace-openai-chat-local-stream-failover-123"
+    );
+    assert_eq!(primary_request.model, "gpt-5-upstream-primary");
+    assert!(primary_request.stream);
+    assert_eq!(primary_request.accept, "text/event-stream");
+    assert_eq!(
+        primary_request.authorization,
+        "Bearer sk-upstream-openai-primary"
+    );
+    assert_eq!(
+        backup_request.trace_id,
+        "trace-openai-chat-local-stream-failover-123"
+    );
+    assert_eq!(backup_request.model, "gpt-5-upstream-backup");
+    assert!(backup_request.stream);
+    assert_eq!(backup_request.accept, "text/event-stream");
+    assert_eq!(
+        backup_request.authorization,
+        "Bearer sk-upstream-openai-backup"
+    );
+    let stored_candidates = crate::ai_execute_support::wait_for_request_candidate_success(
+        request_candidate_repository.as_ref(),
+        "trace-openai-chat-local-stream-failover-123",
+        3,
+    )
+    .await;
+    assert_eq!(stored_candidates.len(), 3);
+    assert_eq!(
+        stored_candidates
+            .iter()
+            .filter(|candidate| candidate.status == RequestCandidateStatus::Failed)
+            .count(),
+        2,
+        "both sticky-key attempts on the primary should be recorded as failed"
+    );
+    let failed_candidate = stored_candidates
+        .iter()
+        .find(|candidate| {
+            candidate.status == RequestCandidateStatus::Failed && candidate.status_code == Some(429)
+        })
+        .expect("retryable 429 failed candidate should be stored");
+    let success_candidate = stored_candidates
+        .iter()
+        .find(|candidate| {
+            candidate.status == RequestCandidateStatus::Success
+                && candidate.status_code == Some(200)
+        })
+        .expect("backup success candidate should be stored");
+    assert_ne!(
+        (
+            failed_candidate.candidate_index,
+            failed_candidate.retry_index
+        ),
+        (
+            success_candidate.candidate_index,
+            success_candidate.retry_index
+        )
+    );
+    assert_eq!(failed_candidate.status, RequestCandidateStatus::Failed);
+    assert_eq!(failed_candidate.status_code, Some(429));
+    assert_eq!(
+        failed_candidate.error_type.as_deref(),
+        Some("retryable_upstream_status")
+    );
+    assert!(failed_candidate.error_message.is_some());
+    let failed_upstream_response = failed_candidate
+        .extra_data
+        .as_ref()
+        .and_then(|value| value.get("upstream_response"))
+        .expect("failed stream candidate should keep its upstream response");
+    assert_eq!(failed_upstream_response["status_code"], json!(429));
+    assert_eq!(
+        failed_upstream_response["headers"]["content-type"],
+        "application/json"
+    );
+    assert_eq!(
+        failed_upstream_response["body"]["error"]["message"],
+        "rate limited"
+    );
+    assert_eq!(success_candidate.status, RequestCandidateStatus::Success);
+    assert_eq!(success_candidate.status_code, Some(200));
+    assert!(success_candidate.started_at.is_some());
+    assert!(success_candidate.finished_at.is_some());
+
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+
+    assert_eq!(
+        execution_runtime_hits.load(std::sync::atomic::Ordering::SeqCst),
+        3
+    );
+
+    assert_eq!(*public_hits.lock().expect("mutex should lock"), 0);
+
+    drop(gateway_handle);
+    drop(upstream_handle);
+}

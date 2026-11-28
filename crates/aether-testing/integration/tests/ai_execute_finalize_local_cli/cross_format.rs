@@ -1,0 +1,1093 @@
+use super::{
+    any, build_router_with_state, json, start_server, to_bytes, Arc,
+    Body, Json, Mutex, Request, Router, StatusCode, TRACE_ID_HEADER,
+};
+use aether_crypto::DEVELOPMENT_ENCRYPTION_KEY;
+use crate::ai_execute_support::{hash_api_key, seal_catalog_api_key, seal_catalog_auth_config};
+use aether_ai_formats::openai_responses_message_item_id;
+use aether_data_contracts::repository::auth::StoredAuthApiKeySnapshot;
+use aether_data_contracts::repository::candidate_selection::StoredMinimalCandidateSelectionRow;
+use aether_data_contracts::repository::candidates::{
+    RequestCandidateReadRepository, RequestCandidateStatus,
+};
+use aether_data_contracts::repository::provider_catalog::{
+    StoredProviderCatalogEndpoint, StoredProviderCatalogKey, StoredProviderCatalogProvider,
+};
+use aether_data_memory::auth::InMemoryAuthApiKeySnapshotRepository;
+use aether_data_memory::candidate_selection::InMemoryMinimalCandidateSelectionReadRepository;
+use aether_data_memory::candidates::InMemoryRequestCandidateRepository;
+use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
+use aether_data_memory::usage::InMemoryUsageReadRepository;
+use aether_gateway_data::GatewayDataState;
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gateway_executes_openai_responses_cross_format_upstream_stream_via_local_finalize_response() {
+    use base64::Engine as _;
+
+    #[derive(Debug, Clone)]
+    struct SeenRemoteExecutionRuntimeRequest {
+        trace_id: String,
+        request_id: String,
+        url: String,
+        authorization: String,
+        endpoint_tag: String,
+        provider_model: String,
+        has_model_field: bool,
+    }
+
+    fn sample_auth_snapshot(api_key_id: &str, user_id: &str) -> StoredAuthApiKeySnapshot {
+        crate::ai_execute_support::sample_auth_snapshot_with(
+            api_key_id,
+            user_id,
+            "alice",
+            "alice@example.com",
+            serde_json::json!(["openai", "gemini"]),
+            serde_json::json!(["openai:responses"]),
+            serde_json::json!(["gpt-5"]),
+        )
+    }
+
+    fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
+        crate::ai_execute_support::minimal_candidate_row(&crate::ai_execute_support::CandidateRowSpec {
+            id_suffix: "openai-cli-gemini-finalize-local-1",
+            provider_name: "gemini",
+            provider_type: "custom",
+            api_format: "gemini:generate_content",
+            api_family: "gemini",
+            endpoint_kind: Some("cli"),
+            key_name: "prod",
+            key_auth_type: "bearer",
+            global_model_name: "gpt-5",
+            upstream_model: "gemini-2.5-pro-upstream",
+        })
+    }
+
+    fn sample_provider_catalog_provider() -> StoredProviderCatalogProvider {
+        StoredProviderCatalogProvider::new(
+            "provider-openai-cli-gemini-finalize-local-1".to_string(),
+            "gemini".to_string(),
+            Some("https://example.com".to_string()),
+            "custom".to_string(),
+        )
+        .expect("provider should build")
+        .with_transport_fields(
+            true,
+            false,
+            true,
+            None,
+            Some(2),
+            None,
+            Some(20.0),
+            None,
+            None,
+        )
+    }
+
+    fn sample_provider_catalog_endpoint() -> StoredProviderCatalogEndpoint {
+        StoredProviderCatalogEndpoint::new(
+            "endpoint-openai-cli-gemini-finalize-local-1".to_string(),
+            "provider-openai-cli-gemini-finalize-local-1".to_string(),
+            "gemini:generate_content".to_string(),
+            Some("gemini".to_string()),
+            Some("cli".to_string()),
+            true,
+        )
+        .expect("endpoint should build")
+        .with_transport_fields(
+            "https://generativelanguage.googleapis.com".to_string(),
+            Some(serde_json::json!([
+                {"action":"set","key":"x-endpoint-tag","value":"openai-cli-gemini-finalize-cross-format"}
+            ])),
+            None,
+            Some(2),
+            Some("/custom/v1beta/models/gemini-2.5-pro-upstream:generateContent".to_string()),
+            None,
+            None,
+            None,
+        )
+        .expect("endpoint transport should build")
+    }
+
+    fn sample_provider_catalog_key() -> StoredProviderCatalogKey {
+        crate::ai_execute_support::provider_catalog_key(&crate::ai_execute_support::CatalogKeySpec {
+            id_suffix: "openai-cli-gemini-finalize-local-1",
+            key_name: "prod",
+            auth_type: "bearer",
+            api_format: "gemini:generate_content",
+            secret: "sk-upstream-openai-cli-gemini-finalize",
+        })
+    }
+
+    let seen_remote_execution_runtime =
+        Arc::new(Mutex::new(None::<SeenRemoteExecutionRuntimeRequest>));
+    let seen_remote_execution_runtime_clone = Arc::clone(&seen_remote_execution_runtime);
+
+    let public_hits = Arc::new(Mutex::new(0usize));
+    let public_hits_clone = Arc::clone(&public_hits);
+    let request_candidate_repository = Arc::new(InMemoryRequestCandidateRepository::default());
+    let usage_repository = Arc::new(InMemoryUsageReadRepository::default());
+
+    let upstream = Router::new().route(
+        "/v1/responses",
+        any(move |_request: Request| {
+            let public_hits_inner = Arc::clone(&public_hits_clone);
+            async move {
+                *public_hits_inner.lock().expect("mutex should lock") += 1;
+                (StatusCode::IM_A_TEAPOT, Body::from("public-route-hit"))
+            }
+        }),
+    );
+
+    let auth_repository = Arc::new(InMemoryAuthApiKeySnapshotRepository::seed(vec![(
+        Some(hash_api_key("sk-client-openai-cli-xfmt-stream")),
+        sample_auth_snapshot(
+            "api-key-openai-cli-xfmt-stream-1",
+            "user-openai-cli-xfmt-stream-1",
+        ),
+    )]));
+    let candidate_selection_repository =
+        Arc::new(InMemoryMinimalCandidateSelectionReadRepository::seed(vec![
+            sample_candidate_row(),
+        ]));
+    let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
+        vec![sample_provider_catalog_provider()],
+        vec![sample_provider_catalog_endpoint()],
+        vec![sample_provider_catalog_key()],
+    ));
+
+    let (_upstream_url, upstream_handle) = start_server(upstream).await;
+    let gateway_state = aether_gateway::AppState::new()
+        .expect("gateway should build")
+        .with_execution_runtime_sync_override_for_testkit(move |plan| {
+            let json_body = plan
+                .body
+                .json_body
+                .clone()
+                .unwrap_or(serde_json::Value::Null);
+            let header = |name: &str| plan.headers.get(name).cloned().unwrap_or_default();
+            *seen_remote_execution_runtime_clone
+                .lock()
+                .expect("mutex should lock") = Some(SeenRemoteExecutionRuntimeRequest {
+                trace_id: plan.request_id.clone(),
+                request_id: plan.request_id.clone(),
+                url: plan.url.clone(),
+                authorization: header("authorization"),
+                endpoint_tag: header("x-endpoint-tag"),
+                provider_model: json_body
+                    .get("model")
+                    .and_then(|value| value.as_str())
+                    .unwrap_or_default()
+                    .to_string(),
+                has_model_field: json_body.get("model").is_some(),
+            });
+            Ok(serde_json::from_value(json!({
+                "request_id": "trace-openai-cli-xfmt-stream-123",
+                "status_code": 200,
+                "headers": {
+                    "content-type": "text/event-stream"
+                },
+                "body": {
+                    "body_bytes_b64": base64::engine::general_purpose::STANDARD.encode(
+                        concat!(
+                            "data: {\"responseId\":\"upstream-cli-stream-123\",\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Hello \"}],\"role\":\"model\"},\"index\":0}],\"modelVersion\":\"gemini-2.5-pro-upstream\"}\n\n",
+                            "data: {\"responseId\":\"upstream-cli-stream-123\",\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Hello Gemini\"}],\"role\":\"model\"},\"finishReason\":\"STOP\",\"index\":0}],\"modelVersion\":\"gemini-2.5-pro-upstream\",\"usageMetadata\":{\"promptTokenCount\":2,\"candidatesTokenCount\":3,\"totalTokenCount\":5}}\n\n"
+                        )
+                    )
+                },
+                "telemetry": {
+                    "elapsed_ms": 31
+                }
+            }))
+            .expect("scripted execution result should deserialize"))
+        })
+            .with_data_state_for_testkit(
+                GatewayDataState::with_auth_candidate_selection_provider_catalog_request_candidates_and_usage_for_tests(
+                    auth_repository,
+                    candidate_selection_repository,
+                    provider_catalog_repository,
+                    Arc::clone(&request_candidate_repository),
+                    Arc::clone(&usage_repository),
+                    DEVELOPMENT_ENCRYPTION_KEY,
+                ),
+            );
+    let gateway = build_router_with_state(gateway_state);
+    let (gateway_url, gateway_handle) = start_server(gateway).await;
+
+    let started_at = std::time::Instant::now();
+    let response = reqwest::Client::new()
+        .post(format!("{gateway_url}/v1/responses"))
+        .header(http::header::CONTENT_TYPE, "application/json")
+        .header(
+            http::header::AUTHORIZATION,
+            "Bearer sk-client-openai-cli-xfmt-stream",
+        )
+        .header(TRACE_ID_HEADER, "trace-openai-cli-xfmt-stream-123")
+        .body("{\"model\":\"gpt-5\",\"input\":\"hello\"}")
+        .send()
+        .await
+        .expect("request should succeed");
+    let elapsed = started_at.elapsed();
+    let response_status = response.status();
+    let response_body = response.text().await.expect("body should read");
+
+    assert_eq!(response_status, StatusCode::OK);
+    let response_json: serde_json::Value =
+        serde_json::from_str(&response_body).expect("body should parse");
+    let created_at = response_json["created_at"]
+        .as_i64()
+        .expect("created_at should be a unix timestamp");
+    assert_eq!(
+        response_json,
+        json!({
+            "id": "upstream-cli-stream-123",
+            "object": "response",
+            "status": "completed",
+            "model": "gemini-2.5-pro-upstream",
+            "created_at": created_at,
+            "completed_at": created_at,
+            "output_text": "Hello Gemini",
+            "output": [{
+                "type": "message",
+                "id": openai_responses_message_item_id("upstream-cli-stream-123", 0),
+                "role": "assistant",
+                "status": "completed",
+                "content": [{
+                    "type": "output_text",
+                    "text": "Hello Gemini",
+                    "annotations": []
+                }]
+            }],
+            "usage": {
+                "input_tokens": 2,
+                "output_tokens": 3,
+                "total_tokens": 5
+            }
+        })
+    );
+    assert!(
+        elapsed < std::time::Duration::from_millis(10_000),
+        "response took unexpectedly long for local finalize path: elapsed={elapsed:?}",
+    );
+
+    let seen_remote_execution_runtime_request = seen_remote_execution_runtime
+        .lock()
+        .expect("mutex should lock")
+        .clone()
+        .expect("remote execution runtime plan should be captured");
+    assert_eq!(
+        seen_remote_execution_runtime_request.trace_id,
+        "trace-openai-cli-xfmt-stream-123"
+    );
+    assert_eq!(
+        seen_remote_execution_runtime_request.request_id,
+        "trace-openai-cli-xfmt-stream-123"
+    );
+    assert_eq!(
+        seen_remote_execution_runtime_request.url,
+        "https://generativelanguage.googleapis.com/custom/v1beta/models/gemini-2.5-pro-upstream:generateContent"
+    );
+    assert_eq!(
+        seen_remote_execution_runtime_request.authorization,
+        "Bearer sk-upstream-openai-cli-gemini-finalize"
+    );
+    assert_eq!(
+        seen_remote_execution_runtime_request.endpoint_tag,
+        "openai-cli-gemini-finalize-cross-format"
+    );
+    assert_eq!(
+        seen_remote_execution_runtime_request.provider_model,
+        "gemini-2.5-pro-upstream"
+    );
+    assert!(seen_remote_execution_runtime_request.has_model_field);
+
+    let mut stored_candidates = Vec::new();
+    for _ in 0..50 {
+        stored_candidates = request_candidate_repository
+            .list_by_request_id("trace-openai-cli-xfmt-stream-123")
+            .await
+            .expect("request candidate trace should read");
+        if stored_candidates.len() == 1
+            && stored_candidates[0].status == RequestCandidateStatus::Success
+        {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    assert_eq!(stored_candidates.len(), 1);
+    assert_eq!(stored_candidates[0].status, RequestCandidateStatus::Success);
+
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+
+    assert_eq!(*public_hits.lock().expect("mutex should lock"), 0);
+
+    drop(gateway_handle);
+    drop(upstream_handle);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gateway_executes_openai_responses_cross_format_function_call_upstream_stream_via_local_finalize_response() {
+    use base64::Engine as _;
+
+    #[derive(Debug, Clone)]
+    struct SeenRemoteExecutionRuntimeRequest {
+        trace_id: String,
+        request_id: String,
+        url: String,
+        authorization: String,
+        endpoint_tag: String,
+        provider_model: String,
+        has_model_field: bool,
+    }
+
+    fn sample_auth_snapshot(api_key_id: &str, user_id: &str) -> StoredAuthApiKeySnapshot {
+        crate::ai_execute_support::sample_auth_snapshot_with(
+            api_key_id,
+            user_id,
+            "alice",
+            "alice@example.com",
+            serde_json::json!(["openai", "gemini"]),
+            serde_json::json!(["openai:responses"]),
+            serde_json::json!(["gpt-5"]),
+        )
+    }
+
+    fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
+        crate::ai_execute_support::minimal_candidate_row(&crate::ai_execute_support::CandidateRowSpec {
+            id_suffix: "openai-cli-gemini-tool-finalize-local-1",
+            provider_name: "gemini",
+            provider_type: "custom",
+            api_format: "gemini:generate_content",
+            api_family: "gemini",
+            endpoint_kind: Some("cli"),
+            key_name: "prod",
+            key_auth_type: "bearer",
+            global_model_name: "gpt-5",
+            upstream_model: "gemini-2.5-pro-upstream",
+        })
+    }
+
+    fn sample_provider_catalog_provider() -> StoredProviderCatalogProvider {
+        StoredProviderCatalogProvider::new(
+            "provider-openai-cli-gemini-tool-finalize-local-1".to_string(),
+            "gemini".to_string(),
+            Some("https://example.com".to_string()),
+            "custom".to_string(),
+        )
+        .expect("provider should build")
+        .with_transport_fields(
+            true,
+            false,
+            true,
+            None,
+            Some(2),
+            None,
+            Some(20.0),
+            None,
+            None,
+        )
+    }
+
+    fn sample_provider_catalog_endpoint() -> StoredProviderCatalogEndpoint {
+        StoredProviderCatalogEndpoint::new(
+            "endpoint-openai-cli-gemini-tool-finalize-local-1".to_string(),
+            "provider-openai-cli-gemini-tool-finalize-local-1".to_string(),
+            "gemini:generate_content".to_string(),
+            Some("gemini".to_string()),
+            Some("cli".to_string()),
+            true,
+        )
+        .expect("endpoint should build")
+        .with_transport_fields(
+            "https://generativelanguage.googleapis.com".to_string(),
+            Some(serde_json::json!([
+                {"action":"set","key":"x-endpoint-tag","value":"openai-cli-gemini-tool-finalize-cross-format"}
+            ])),
+            None,
+            Some(2),
+            Some("/custom/v1beta/models/gemini-2.5-pro-upstream:generateContent".to_string()),
+            None,
+            None,
+            None,
+        )
+        .expect("endpoint transport should build")
+    }
+
+    fn sample_provider_catalog_key() -> StoredProviderCatalogKey {
+        crate::ai_execute_support::provider_catalog_key(&crate::ai_execute_support::CatalogKeySpec {
+            id_suffix: "openai-cli-gemini-tool-finalize-local-1",
+            key_name: "prod",
+            auth_type: "bearer",
+            api_format: "gemini:generate_content",
+            secret: "sk-upstream-openai-cli-gemini-tool-finalize",
+        })
+    }
+
+    let seen_remote_execution_runtime =
+        Arc::new(Mutex::new(None::<SeenRemoteExecutionRuntimeRequest>));
+    let seen_remote_execution_runtime_clone = Arc::clone(&seen_remote_execution_runtime);
+
+    let public_hits = Arc::new(Mutex::new(0usize));
+    let public_hits_clone = Arc::clone(&public_hits);
+    let request_candidate_repository = Arc::new(InMemoryRequestCandidateRepository::default());
+    let usage_repository = Arc::new(InMemoryUsageReadRepository::default());
+
+    let upstream = Router::new().route(
+        "/v1/responses",
+        any(move |_request: Request| {
+            let public_hits_inner = Arc::clone(&public_hits_clone);
+            async move {
+                *public_hits_inner.lock().expect("mutex should lock") += 1;
+                (StatusCode::IM_A_TEAPOT, Body::from("public-route-hit"))
+            }
+        }),
+    );
+
+    let auth_repository = Arc::new(InMemoryAuthApiKeySnapshotRepository::seed(vec![(
+        Some(hash_api_key("sk-client-openai-cli-xfmt-tool-stream")),
+        sample_auth_snapshot(
+            "api-key-openai-cli-xfmt-tool-stream-1",
+            "user-openai-cli-xfmt-tool-stream-1",
+        ),
+    )]));
+    let candidate_selection_repository =
+        Arc::new(InMemoryMinimalCandidateSelectionReadRepository::seed(vec![
+            sample_candidate_row(),
+        ]));
+    let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
+        vec![sample_provider_catalog_provider()],
+        vec![sample_provider_catalog_endpoint()],
+        vec![sample_provider_catalog_key()],
+    ));
+
+    let (_upstream_url, upstream_handle) = start_server(upstream).await;
+    let gateway_state = aether_gateway::AppState::new()
+        .expect("gateway should build")
+        .with_execution_runtime_sync_override_for_testkit(move |plan| {
+            let json_body = plan
+                .body
+                .json_body
+                .clone()
+                .unwrap_or(serde_json::Value::Null);
+            let header = |name: &str| plan.headers.get(name).cloned().unwrap_or_default();
+            *seen_remote_execution_runtime_clone
+                .lock()
+                .expect("mutex should lock") = Some(SeenRemoteExecutionRuntimeRequest {
+                trace_id: plan.request_id.clone(),
+                request_id: plan.request_id.clone(),
+                url: plan.url.clone(),
+                authorization: header("authorization"),
+                endpoint_tag: header("x-endpoint-tag"),
+                provider_model: json_body
+                    .get("model")
+                    .and_then(|value| value.as_str())
+                    .unwrap_or_default()
+                    .to_string(),
+                has_model_field: json_body.get("model").is_some(),
+            });
+            Ok(serde_json::from_value(json!({
+                "request_id": "trace-openai-cli-xfmt-tool-stream-123",
+                "status_code": 200,
+                "headers": {
+                    "content-type": "text/event-stream"
+                },
+                "body": {
+                    "body_bytes_b64": base64::engine::general_purpose::STANDARD.encode(
+                        "data: {\"responseId\":\"upstream-cli-tool-123\",\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Need a tool.\"},{\"functionCall\":{\"name\":\"get_weather\",\"args\":{\"location\":\"Tokyo\"}}}],\"role\":\"model\"},\"finishReason\":\"STOP\",\"index\":0}],\"modelVersion\":\"gemini-2.5-pro-upstream\",\"usageMetadata\":{\"promptTokenCount\":2,\"candidatesTokenCount\":3,\"totalTokenCount\":5}}\n\n"
+                    )
+                },
+                "telemetry": {
+                    "elapsed_ms": 31
+                }
+            }))
+            .expect("scripted execution result should deserialize"))
+        })
+            .with_data_state_for_testkit(
+                GatewayDataState::with_auth_candidate_selection_provider_catalog_request_candidates_and_usage_for_tests(
+                    auth_repository,
+                    candidate_selection_repository,
+                    provider_catalog_repository,
+                    Arc::clone(&request_candidate_repository),
+                    Arc::clone(&usage_repository),
+                    DEVELOPMENT_ENCRYPTION_KEY,
+                ),
+            );
+    let gateway = build_router_with_state(gateway_state);
+    let (gateway_url, gateway_handle) = start_server(gateway).await;
+
+    let started_at = std::time::Instant::now();
+    let response = reqwest::Client::new()
+        .post(format!("{gateway_url}/v1/responses"))
+        .header(http::header::CONTENT_TYPE, "application/json")
+        .header(
+            http::header::AUTHORIZATION,
+            "Bearer sk-client-openai-cli-xfmt-tool-stream",
+        )
+        .header(TRACE_ID_HEADER, "trace-openai-cli-xfmt-tool-stream-123")
+        .body("{\"model\":\"gpt-5\",\"input\":\"weather\"}")
+        .send()
+        .await
+        .expect("request should succeed");
+    let elapsed = started_at.elapsed();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let response_json: serde_json::Value = response.json().await.expect("body should parse");
+    let created_at = response_json["created_at"]
+        .as_i64()
+        .expect("created_at should be a unix timestamp");
+    assert_eq!(
+        response_json,
+        json!({
+            "id": "upstream-cli-tool-123",
+            "object": "response",
+            "status": "completed",
+            "model": "gemini-2.5-pro-upstream",
+            "created_at": created_at,
+            "completed_at": created_at,
+            "output_text": "Need a tool.",
+            "output": [
+                {
+                    "type": "message",
+                    "id": openai_responses_message_item_id("upstream-cli-tool-123", 0),
+                    "role": "assistant",
+                    "status": "completed",
+                    "content": [{
+                        "type": "output_text",
+                        "text": "Need a tool.",
+                        "annotations": []
+                    }]
+                },
+                {
+                    "type": "function_call",
+                    "id": "call_auto_0",
+                    "call_id": "call_auto_0",
+                    "name": "get_weather",
+                    "arguments": "{\"location\":\"Tokyo\"}"
+                }
+            ],
+            "usage": {
+                "input_tokens": 2,
+                "output_tokens": 3,
+                "total_tokens": 5
+            }
+        })
+    );
+    assert!(
+        elapsed < std::time::Duration::from_millis(10_000),
+        "response took unexpectedly long for local finalize path: elapsed={elapsed:?}",
+    );
+
+    let seen_remote_execution_runtime_request = seen_remote_execution_runtime
+        .lock()
+        .expect("mutex should lock")
+        .clone()
+        .expect("remote execution runtime plan should be captured");
+    assert_eq!(
+        seen_remote_execution_runtime_request.trace_id,
+        "trace-openai-cli-xfmt-tool-stream-123"
+    );
+    assert_eq!(
+        seen_remote_execution_runtime_request.request_id,
+        "trace-openai-cli-xfmt-tool-stream-123"
+    );
+    assert_eq!(
+        seen_remote_execution_runtime_request.url,
+        "https://generativelanguage.googleapis.com/custom/v1beta/models/gemini-2.5-pro-upstream:generateContent"
+    );
+    assert_eq!(
+        seen_remote_execution_runtime_request.authorization,
+        "Bearer sk-upstream-openai-cli-gemini-tool-finalize"
+    );
+    assert_eq!(
+        seen_remote_execution_runtime_request.endpoint_tag,
+        "openai-cli-gemini-tool-finalize-cross-format"
+    );
+    assert_eq!(
+        seen_remote_execution_runtime_request.provider_model,
+        "gemini-2.5-pro-upstream"
+    );
+    assert!(seen_remote_execution_runtime_request.has_model_field);
+
+    let mut stored_candidates = Vec::new();
+    for _ in 0..50 {
+        stored_candidates = request_candidate_repository
+            .list_by_request_id("trace-openai-cli-xfmt-tool-stream-123")
+            .await
+            .expect("request candidate trace should read");
+        if stored_candidates.len() == 1
+            && stored_candidates[0].status == RequestCandidateStatus::Success
+        {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    assert_eq!(stored_candidates.len(), 1);
+    assert_eq!(stored_candidates[0].status, RequestCandidateStatus::Success);
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+
+    assert_eq!(*public_hits.lock().expect("mutex should lock"), 0);
+
+    drop(gateway_handle);
+    drop(upstream_handle);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gateway_executes_openai_responses_antigravity_cross_format_upstream_stream_via_local_finalize_response() {
+    use base64::Engine as _;
+
+    #[derive(Debug, Clone)]
+    struct SeenRefreshRequest {
+        content_type: String,
+        body: String,
+    }
+
+    #[derive(Debug, Clone)]
+    struct SeenRemoteExecutionRuntimeRequest {
+        trace_id: String,
+        url: String,
+        accept: String,
+        authorization: String,
+        x_client_name: String,
+        x_client_version: String,
+        x_vscode_sessionid: String,
+        x_goog_api_client: String,
+        project: String,
+        request_id: String,
+        model: String,
+        user_agent: String,
+        request_type: String,
+        contents_len: usize,
+        request_has_model: bool,
+    }
+
+    fn sample_auth_snapshot(api_key_id: &str, user_id: &str) -> StoredAuthApiKeySnapshot {
+        crate::ai_execute_support::sample_auth_snapshot_with(
+            api_key_id,
+            user_id,
+            "alice",
+            "alice@example.com",
+            serde_json::json!(["openai", "antigravity"]),
+            serde_json::json!(["openai:responses"]),
+            serde_json::json!(["gpt-5"]),
+        )
+    }
+
+    fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
+        crate::ai_execute_support::minimal_candidate_row(&crate::ai_execute_support::CandidateRowSpec {
+            id_suffix: "openai-cli-antigravity-finalize-local-1",
+            provider_name: "antigravity",
+            provider_type: "antigravity",
+            api_format: "gemini:generate_content",
+            api_family: "gemini",
+            endpoint_kind: Some("cli"),
+            key_name: "oauth",
+            key_auth_type: "oauth",
+            global_model_name: "gpt-5",
+            upstream_model: "claude-sonnet-4-5",
+        })
+    }
+
+    fn sample_provider_catalog_provider() -> StoredProviderCatalogProvider {
+        StoredProviderCatalogProvider::new(
+            "provider-openai-cli-antigravity-finalize-local-1".to_string(),
+            "antigravity".to_string(),
+            Some("https://example.com".to_string()),
+            "antigravity".to_string(),
+        )
+        .expect("provider should build")
+        .with_transport_fields(
+            true,
+            false,
+            true,
+            None,
+            Some(2),
+            None,
+            Some(20.0),
+            None,
+            None,
+        )
+    }
+
+    fn sample_provider_catalog_endpoint() -> StoredProviderCatalogEndpoint {
+        StoredProviderCatalogEndpoint::new(
+            "endpoint-openai-cli-antigravity-finalize-local-1".to_string(),
+            "provider-openai-cli-antigravity-finalize-local-1".to_string(),
+            "gemini:generate_content".to_string(),
+            Some("gemini".to_string()),
+            Some("cli".to_string()),
+            true,
+        )
+        .expect("endpoint should build")
+        .with_transport_fields(
+            "https://antigravity.googleapis.com".to_string(),
+            None,
+            None,
+            Some(2),
+            None,
+            None,
+            None,
+            None,
+        )
+        .expect("endpoint transport should build")
+    }
+
+    fn sample_provider_catalog_key() -> StoredProviderCatalogKey {
+        let encrypted_auth_config = seal_catalog_auth_config(
+            "provider-openai-cli-antigravity-finalize-local-1",
+            "key-openai-cli-antigravity-finalize-local-1",
+            r#"{"provider_type":"antigravity","project_id":"project-antigravity-local-1","client_version":"1.2.3","session_id":"sess-antigravity-local-123","refresh_token":"rt-antigravity-cli-local-123"}"#,
+        );
+        StoredProviderCatalogKey::new(
+            "key-openai-cli-antigravity-finalize-local-1".to_string(),
+            "provider-openai-cli-antigravity-finalize-local-1".to_string(),
+            "oauth".to_string(),
+            "oauth".to_string(),
+            None,
+            true,
+        )
+        .expect("key should build")
+        .with_transport_fields(
+            Some(serde_json::json!(["gemini:generate_content"])),
+            seal_catalog_api_key(
+                "provider-openai-cli-antigravity-finalize-local-1",
+                "key-openai-cli-antigravity-finalize-local-1",
+                "__placeholder__",
+            ),
+            Some(encrypted_auth_config),
+            None,
+            Some(serde_json::json!({"gemini:generate_content": 1})),
+            None,
+            None,
+            None,
+            None,
+        )
+        .expect("key transport should build")
+    }
+
+    let seen_remote_execution_runtime =
+        Arc::new(Mutex::new(None::<SeenRemoteExecutionRuntimeRequest>));
+    let seen_remote_execution_runtime_clone = Arc::clone(&seen_remote_execution_runtime);
+    let seen_refresh = Arc::new(Mutex::new(None::<SeenRefreshRequest>));
+    let seen_refresh_clone = Arc::clone(&seen_refresh);
+
+    let public_hits = Arc::new(Mutex::new(0usize));
+    let public_hits_clone = Arc::clone(&public_hits);
+    let request_candidate_repository = Arc::new(InMemoryRequestCandidateRepository::default());
+    let usage_repository = Arc::new(InMemoryUsageReadRepository::default());
+
+    let upstream = Router::new().route(
+        "/v1/responses",
+        any(move |_request: Request| {
+            let public_hits_inner = Arc::clone(&public_hits_clone);
+            async move {
+                *public_hits_inner.lock().expect("mutex should lock") += 1;
+                (StatusCode::IM_A_TEAPOT, Body::from("public-route-hit"))
+            }
+        }),
+    );
+
+    let refresh = Router::new().route(
+        "/oauth/token",
+        any(move |request: Request| {
+            let seen_refresh_inner = Arc::clone(&seen_refresh_clone);
+            async move {
+                let (parts, body) = request.into_parts();
+                let raw_body = to_bytes(body, usize::MAX).await.expect("body should read");
+                *seen_refresh_inner.lock().expect("mutex should lock") = Some(SeenRefreshRequest {
+                    content_type: crate::ai_execute_support::header_string(
+                        &parts.headers,
+                        http::header::CONTENT_TYPE,
+                    ),
+                    body: String::from_utf8(raw_body.to_vec())
+                        .expect("refresh body should be utf8"),
+                });
+                Json(json!({
+                    "access_token": "refreshed-antigravity-cli-access-token",
+                    "refresh_token": "rt-antigravity-cli-local-456",
+                    "token_type": "Bearer",
+                    "expires_in": 3600
+                }))
+            }
+        }),
+    );
+
+    let client_api_key = "client-antigravity-cli-oauth-local";
+    let auth_repository = Arc::new(InMemoryAuthApiKeySnapshotRepository::seed(vec![(
+        Some(hash_api_key(client_api_key)),
+        sample_auth_snapshot(
+            "api-key-openai-cli-antigravity-finalize-local-1",
+            "user-openai-cli-antigravity-finalize-local-1",
+        ),
+    )]));
+    let candidate_selection_repository =
+        Arc::new(InMemoryMinimalCandidateSelectionReadRepository::seed(vec![
+            sample_candidate_row(),
+        ]));
+    let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
+        vec![sample_provider_catalog_provider()],
+        vec![sample_provider_catalog_endpoint()],
+        vec![sample_provider_catalog_key()],
+    ));
+
+    let (_upstream_url, upstream_handle) = start_server(upstream).await;
+    let (refresh_url, refresh_handle) = start_server(refresh).await;
+    let oauth_refresh =
+        aether_provider_transport::LocalOAuthRefreshCoordinator::with_adapters_for_tests(vec![
+            Arc::new(
+                aether_provider_transport::oauth_refresh::GenericOAuthRefreshAdapter::default()
+                    .with_token_url_for_tests("antigravity", format!("{refresh_url}/oauth/token"))
+                    .with_oauth_credentials_for_tests(
+                        "antigravity",
+                        "test-antigravity-client-id",
+                        "test-antigravity-client-secret",
+                    ),
+            ),
+        ]);
+    let gateway_state = aether_gateway::AppState::new()
+        .expect("gateway should build")
+        .with_execution_runtime_sync_override_for_testkit(move |plan| {
+            let json_body = plan
+                .body
+                .json_body
+                .clone()
+                .unwrap_or(serde_json::Value::Null);
+            let header = |name: &str| plan.headers.get(name).cloned().unwrap_or_default();
+            *seen_remote_execution_runtime_clone
+                .lock()
+                .expect("mutex should lock") = Some(SeenRemoteExecutionRuntimeRequest {
+                trace_id: plan.request_id.clone(),
+                url: plan.url.clone(),
+                accept: header("accept"),
+                authorization: header("authorization"),
+                x_client_name: header("x-client-name"),
+                x_client_version: header("x-client-version"),
+                x_vscode_sessionid: header("x-vscode-sessionid"),
+                x_goog_api_client: header("x-goog-api-client"),
+                project: json_body
+                    .get("project")
+                    .and_then(|value| value.as_str())
+                    .unwrap_or_default()
+                    .to_string(),
+                request_id: json_body
+                    .get("requestId")
+                    .and_then(|value| value.as_str())
+                    .unwrap_or_default()
+                    .to_string(),
+                model: json_body
+                    .get("model")
+                    .and_then(|value| value.as_str())
+                    .unwrap_or_default()
+                    .to_string(),
+                user_agent: json_body
+                    .get("userAgent")
+                    .and_then(|value| value.as_str())
+                    .unwrap_or_default()
+                    .to_string(),
+                request_type: json_body
+                    .get("requestType")
+                    .and_then(|value| value.as_str())
+                    .unwrap_or_default()
+                    .to_string(),
+                contents_len: json_body
+                    .get("request")
+                    .and_then(|value| value.get("contents"))
+                    .and_then(|value| value.as_array())
+                    .map(Vec::len)
+                    .unwrap_or_default(),
+                request_has_model: json_body
+                    .get("request")
+                    .and_then(|value| value.get("model"))
+                    .is_some(),
+            });
+            Ok(serde_json::from_value(json!({
+                "request_id": "trace-openai-cli-antigravity-xfmt-stream-123",
+                "status_code": 200,
+                "headers": {
+                    "content-type": "text/event-stream"
+                },
+                "body": {
+                    "body_bytes_b64": base64::engine::general_purpose::STANDARD.encode(
+                        concat!(
+                            "data: {\"response\":{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Hello \"}],\"role\":\"model\"},\"index\":0}],\"modelVersion\":\"claude-sonnet-4-5\"},\"responseId\":\"resp_antigravity_cli_xfmt_123\"}\n\n",
+                            "data: {\"response\":{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Hello Antigravity\"}],\"role\":\"model\"},\"finishReason\":\"STOP\",\"index\":0}],\"modelVersion\":\"claude-sonnet-4-5\",\"usageMetadata\":{\"promptTokenCount\":2,\"candidatesTokenCount\":3,\"totalTokenCount\":5}},\"responseId\":\"resp_antigravity_cli_xfmt_123\"}\n\n"
+                        )
+                    )
+                },
+                "telemetry": {
+                    "elapsed_ms": 31
+                }
+            }))
+            .expect("scripted execution result should deserialize"))
+        })
+            .with_data_state_for_testkit(
+                GatewayDataState::with_auth_candidate_selection_provider_catalog_request_candidates_and_usage_for_tests(
+                    auth_repository,
+                    candidate_selection_repository,
+                    provider_catalog_repository,
+                    Arc::clone(&request_candidate_repository),
+                    Arc::clone(&usage_repository),
+                    DEVELOPMENT_ENCRYPTION_KEY,
+                )
+                .with_system_default_routing_group_for_tests(),
+            )
+            .with_oauth_refresh_coordinator_for_testkit(oauth_refresh);
+    let gateway = build_router_with_state(gateway_state);
+    let (gateway_url, gateway_handle) = start_server(gateway).await;
+
+    let started_at = std::time::Instant::now();
+    let response = reqwest::Client::new()
+        .post(format!("{gateway_url}/v1/responses"))
+        .header(http::header::CONTENT_TYPE, "application/json")
+        .header(
+            http::header::AUTHORIZATION,
+            format!("Bearer {client_api_key}"),
+        )
+        .header(
+            TRACE_ID_HEADER,
+            "trace-openai-cli-antigravity-xfmt-stream-123",
+        )
+        .body("{\"model\":\"gpt-5\",\"input\":\"hello\"}")
+        .send()
+        .await
+        .expect("request should succeed");
+    let elapsed = started_at.elapsed();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let response_json: serde_json::Value = response.json().await.expect("body should parse");
+    let created_at = response_json["created_at"]
+        .as_i64()
+        .expect("created_at should be a unix timestamp");
+    assert_eq!(
+        response_json,
+        json!({
+            "id": "resp-local-stream",
+            "object": "response",
+            "status": "completed",
+            "model": "claude-sonnet-4-5",
+            "created_at": created_at,
+            "completed_at": created_at,
+            "output_text": "Hello Antigravity",
+            "output": [{
+                "type": "message",
+                "id": openai_responses_message_item_id("resp-local-stream", 0),
+                "role": "assistant",
+                "status": "completed",
+                "content": [{
+                    "type": "output_text",
+                    "text": "Hello Antigravity",
+                    "annotations": []
+                }]
+            }],
+            "usage": {
+                "input_tokens": 2,
+                "output_tokens": 3,
+                "total_tokens": 5
+            }
+        })
+    );
+    assert!(
+        elapsed < std::time::Duration::from_millis(10_000),
+        "response took unexpectedly long for local finalize path: elapsed={elapsed:?}",
+    );
+
+    let seen_refresh_request = seen_refresh
+        .lock()
+        .expect("mutex should lock")
+        .clone()
+        .expect("refresh request should be captured");
+    assert_eq!(
+        seen_refresh_request.content_type,
+        "application/x-www-form-urlencoded"
+    );
+    assert!(seen_refresh_request
+        .body
+        .contains("grant_type=refresh_token"));
+    assert!(seen_refresh_request
+        .body
+        .contains("client_id=test-antigravity-client-id"));
+    assert!(seen_refresh_request
+        .body
+        .contains("client_secret=test-antigravity-client-secret"));
+    assert!(seen_refresh_request
+        .body
+        .contains("refresh_token=rt-antigravity-cli-local-123"));
+
+    let seen_remote_execution_runtime_request = seen_remote_execution_runtime
+        .lock()
+        .expect("mutex should lock")
+        .clone()
+        .expect("remote execution runtime plan should be captured");
+    assert_eq!(
+        seen_remote_execution_runtime_request.trace_id,
+        "trace-openai-cli-antigravity-xfmt-stream-123"
+    );
+    assert_eq!(
+        seen_remote_execution_runtime_request.url,
+        "https://antigravity.googleapis.com/v1internal:streamGenerateContent?alt=sse"
+    );
+    assert_eq!(
+        seen_remote_execution_runtime_request.accept,
+        "text/event-stream"
+    );
+    assert_eq!(
+        seen_remote_execution_runtime_request.authorization,
+        "Bearer refreshed-antigravity-cli-access-token"
+    );
+    assert_eq!(
+        seen_remote_execution_runtime_request.x_client_name,
+        "antigravity"
+    );
+    assert_eq!(
+        seen_remote_execution_runtime_request.x_client_version,
+        "4.3.0"
+    );
+    assert_eq!(
+        seen_remote_execution_runtime_request.x_vscode_sessionid,
+        "sess-antigravity-local-123"
+    );
+    assert_eq!(
+        seen_remote_execution_runtime_request.x_goog_api_client,
+        "gl-node/18.18.2 fire/0.8.6 grpc/1.10.x"
+    );
+    assert_eq!(
+        seen_remote_execution_runtime_request.project,
+        "project-antigravity-local-1"
+    );
+    assert_eq!(
+        seen_remote_execution_runtime_request.request_id,
+        "trace-openai-cli-antigravity-xfmt-stream-123"
+    );
+    assert_eq!(
+        seen_remote_execution_runtime_request.model,
+        "claude-sonnet-4-5"
+    );
+    assert_eq!(
+        seen_remote_execution_runtime_request.user_agent,
+        aether_provider_transport::antigravity::ANTIGRAVITY_REQUEST_USER_AGENT
+    );
+    assert_eq!(seen_remote_execution_runtime_request.request_type, "");
+    assert_eq!(seen_remote_execution_runtime_request.contents_len, 1);
+    assert!(!seen_remote_execution_runtime_request.request_has_model);
+
+    let mut stored_candidates = Vec::new();
+    for _ in 0..50 {
+        stored_candidates = request_candidate_repository
+            .list_by_request_id("trace-openai-cli-antigravity-xfmt-stream-123")
+            .await
+            .expect("request candidate trace should read");
+        if stored_candidates.len() == 1
+            && stored_candidates[0].status == RequestCandidateStatus::Success
+        {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    assert_eq!(stored_candidates.len(), 1);
+    assert_eq!(stored_candidates[0].status, RequestCandidateStatus::Success);
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+
+    assert_eq!(*public_hits.lock().expect("mutex should lock"), 0);
+
+    drop(gateway_handle);
+    drop(upstream_handle);
+    drop(refresh_handle);
+}

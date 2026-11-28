@@ -24,21 +24,6 @@ pub(crate) use support::{
     TEST_ADMIN_SESSION_ID, TEST_ADMIN_USER_ID,
 };
 
-/// Wrap an async impl future in a deep-stack thread and a plain #[test].
-macro_rules! large_stack_async_test {
-    ($test_name:ident, $impl_name:ident) => {
-        #[test]
-        fn $test_name() {
-            crate::tests::run_async_test_on_large_stack(
-                stringify!($test_name),
-                crate::tests::LARGE_TEST_STACK_BYTES,
-                || $impl_name(),
-            );
-        }
-    };
-}
-
-mod ai_execute;
 mod audit;
 mod concurrency;
 mod control;
@@ -48,7 +33,7 @@ pub(crate) mod support;
 
 pub(super) use super::constants::*;
 pub(super) use super::fallback_metrics::{GatewayFallbackMetricKind, GatewayFallbackReason};
-pub(super) use super::router::{build_router, build_router_with_state};
+pub(super) use super::router::build_router_with_state;
 pub(super) use super::state::AppState;
 pub(super) use aether_usage_runtime::UsageRuntimeConfig;
 
@@ -203,13 +188,6 @@ pub(super) async fn send_request(app: Router, mut request: Request) -> Response 
         .expect("router request should complete")
 }
 
-pub(super) fn build_router_with_mock_execution_runtime(
-    execution_runtime_override_base_url: impl Into<String>,
-) -> Router {
-    let state = build_state_with_mock_execution_runtime(execution_runtime_override_base_url);
-    build_router_with_state(state)
-}
-
 pub(super) fn build_state_with_mock_execution_runtime(
     execution_runtime_override_base_url: impl Into<String>,
 ) -> AppState {
@@ -230,22 +208,5 @@ pub(super) async fn wait_until(timeout_ms: u64, mut predicate: impl FnMut() -> b
             timeout_ms
         );
         tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-    }
-}
-
-pub(crate) fn strip_sse_keepalive_comments(body: &str) -> String {
-    body.replace(": aether-keepalive\n\n", "")
-}
-
-pub(crate) async fn next_non_keepalive_chunk(response: &mut reqwest::Response) -> Bytes {
-    loop {
-        let chunk = response
-            .chunk()
-            .await
-            .expect("chunk should read")
-            .expect("chunk should exist");
-        if chunk.as_ref() != b": aether-keepalive\n\n" {
-            return chunk;
-        }
     }
 }
