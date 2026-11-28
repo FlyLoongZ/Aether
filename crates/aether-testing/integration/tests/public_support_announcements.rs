@@ -1,20 +1,33 @@
-use super::*;
+//! Public announcement scenarios migrated out of the gateway crate's private
+//! `public_support::announcements` module: public reads, admin writes and the
+//! per-user read-state routes.
 
-#[tokio::test]
+mod frontdoor_support;
+mod public_support_support;
+#[path = "public_support_support/crud.rs"]
+mod crud_support;
+
+use std::sync::Arc;
+
+use aether_data_contracts::repository::announcements::{
+    AnnouncementListQuery, AnnouncementReadRepository, StoredAnnouncement,
+};
+use aether_data_memory::announcements::InMemoryAnnouncementReadRepository;
+use aether_gateway::{build_router_with_state, AppState};
+use aether_gateway_fixtures::{
+    build_test_auth_token, test_admin_access_token, TEST_ADMIN_DEVICE_ID, TEST_ADMIN_USER_ID,
+};
+use axum::http::StatusCode;
+use chrono::Utc;
+use serde_json::json;
+
+use crud_support::*;
+use frontdoor_support::*;
+use public_support_support::*;
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_handles_public_announcements_list_without_proxying_upstream() {
-    let upstream_hits = Arc::new(Mutex::new(0usize));
-    let upstream_hits_clone = Arc::clone(&upstream_hits);
-    let upstream = Router::new().route(
-        "/{*path}",
-        any(move |_request: Request| {
-            let upstream_hits_inner = Arc::clone(&upstream_hits_clone);
-            async move {
-                *upstream_hits_inner.lock().expect("mutex should lock") += 1;
-                (StatusCode::OK, Body::from("proxied"))
-            }
-        }),
-    );
-
+    ensure_test_jwt_secret();
     let announcement_repository = Arc::new(InMemoryAnnouncementReadRepository::seed(vec![
         StoredAnnouncement::new(
             "announcement-pinned".to_string(),
@@ -69,17 +82,17 @@ async fn gateway_handles_public_announcements_list_without_proxying_upstream() {
         .expect("announcement should build"),
     ]));
 
-    let (_upstream_url, upstream_handle) = start_server(upstream).await;
+    let (_upstream, upstream_hits) = start_unproxied_upstream().await;
     let gateway = build_router_with_state(
         AppState::new()
             .expect("gateway should build")
-            .with_data_state_for_tests(
+            .with_data_state_for_testkit(
                 aether_gateway_data::GatewayDataState::with_announcement_reader_for_tests(
                     announcement_repository,
                 ),
             ),
     );
-    let (gateway_url, gateway_handle) = start_server(gateway).await;
+    let (gateway_url, _gateway) = start_server(gateway).await;
 
     let response = reqwest::Client::new()
         .get(format!(
@@ -99,25 +112,11 @@ async fn gateway_handles_public_announcements_list_without_proxying_upstream() {
     assert_eq!(items[1]["id"], "announcement-normal");
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
 
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_handles_public_active_announcements_without_proxying_upstream() {
-    let upstream_hits = Arc::new(Mutex::new(0usize));
-    let upstream_hits_clone = Arc::clone(&upstream_hits);
-    let upstream = Router::new().route(
-        "/{*path}",
-        any(move |_request: Request| {
-            let upstream_hits_inner = Arc::clone(&upstream_hits_clone);
-            async move {
-                *upstream_hits_inner.lock().expect("mutex should lock") += 1;
-                (StatusCode::OK, Body::from("proxied"))
-            }
-        }),
-    );
-
+    ensure_test_jwt_secret();
     let now = Utc::now().timestamp().max(0) as u64;
     let announcement_repository = Arc::new(InMemoryAnnouncementReadRepository::seed(vec![
         StoredAnnouncement::new(
@@ -156,17 +155,17 @@ async fn gateway_handles_public_active_announcements_without_proxying_upstream()
         .expect("announcement should build"),
     ]));
 
-    let (_upstream_url, upstream_handle) = start_server(upstream).await;
+    let (_upstream, upstream_hits) = start_unproxied_upstream().await;
     let gateway = build_router_with_state(
         AppState::new()
             .expect("gateway should build")
-            .with_data_state_for_tests(
+            .with_data_state_for_testkit(
                 aether_gateway_data::GatewayDataState::with_announcement_reader_for_tests(
                     announcement_repository,
                 ),
             ),
     );
-    let (gateway_url, gateway_handle) = start_server(gateway).await;
+    let (gateway_url, _gateway) = start_server(gateway).await;
 
     let response = reqwest::Client::new()
         .get(format!("{gateway_url}/api/announcements/active"))
@@ -183,25 +182,11 @@ async fn gateway_handles_public_active_announcements_without_proxying_upstream()
     assert_eq!(items[0]["type"], "important");
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
 
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_handles_public_announcement_detail_without_proxying_upstream() {
-    let upstream_hits = Arc::new(Mutex::new(0usize));
-    let upstream_hits_clone = Arc::clone(&upstream_hits);
-    let upstream = Router::new().route(
-        "/{*path}",
-        any(move |_request: Request| {
-            let upstream_hits_inner = Arc::clone(&upstream_hits_clone);
-            async move {
-                *upstream_hits_inner.lock().expect("mutex should lock") += 1;
-                (StatusCode::OK, Body::from("proxied"))
-            }
-        }),
-    );
-
+    ensure_test_jwt_secret();
     let now = Utc::now().timestamp().max(0) as u64;
     let announcement_repository = Arc::new(InMemoryAnnouncementReadRepository::seed(vec![
         StoredAnnouncement::new(
@@ -223,17 +208,17 @@ async fn gateway_handles_public_announcement_detail_without_proxying_upstream() 
         .expect("announcement should build"),
     ]));
 
-    let (_upstream_url, upstream_handle) = start_server(upstream).await;
+    let (_upstream, upstream_hits) = start_unproxied_upstream().await;
     let gateway = build_router_with_state(
         AppState::new()
             .expect("gateway should build")
-            .with_data_state_for_tests(
+            .with_data_state_for_testkit(
                 aether_gateway_data::GatewayDataState::with_announcement_reader_for_tests(
                     announcement_repository,
                 ),
             ),
     );
-    let (gateway_url, gateway_handle) = start_server(gateway).await;
+    let (gateway_url, _gateway) = start_server(gateway).await;
 
     let response = reqwest::Client::new()
         .get(format!("{gateway_url}/api/announcements/announcement-1"))
@@ -251,12 +236,11 @@ async fn gateway_handles_public_announcement_detail_without_proxying_upstream() 
     assert_eq!(payload["created_at"], "2024-03-21T05:46:40Z");
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
 
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_hides_non_public_announcement_details() {
+    ensure_test_jwt_secret();
     let now = Utc::now().timestamp().max(0) as u64;
     let announcements = [
         ("inactive", false, None, None),
@@ -288,13 +272,13 @@ async fn gateway_hides_non_public_announcement_details() {
     let gateway = build_router_with_state(
         AppState::new()
             .expect("gateway should build")
-            .with_data_state_for_tests(
+            .with_data_state_for_testkit(
                 aether_gateway_data::GatewayDataState::with_announcement_reader_for_tests(
                     announcement_repository,
                 ),
             ),
     );
-    let (gateway_url, gateway_handle) = start_server(gateway).await;
+    let (gateway_url, _gateway) = start_server(gateway).await;
 
     let client = reqwest::Client::new();
     for id in ["inactive", "future", "expired"] {
@@ -308,42 +292,30 @@ async fn gateway_hides_non_public_announcement_details() {
         assert_eq!(payload["detail"], "Announcement not found", "{id}");
     }
 
-    gateway_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_creates_announcement_locally_with_trusted_admin_principal() {
-    let upstream_hits = Arc::new(Mutex::new(0usize));
-    let upstream_hits_clone = Arc::clone(&upstream_hits);
-    let upstream = Router::new().route(
-        "/api/announcements",
-        any(move |_request: Request| {
-            let upstream_hits_inner = Arc::clone(&upstream_hits_clone);
-            async move {
-                *upstream_hits_inner.lock().expect("mutex should lock") += 1;
-                (StatusCode::OK, Body::from("unexpected upstream hit"))
-            }
-        }),
-    );
-
+    ensure_test_jwt_secret();
     let announcement_repository = Arc::new(InMemoryAnnouncementReadRepository::seed(vec![]));
 
-    let (_upstream_url, upstream_handle) = start_server(upstream).await;
+    let (_upstream, upstream_hits) = start_unproxied_upstream().await;
     let gateway = build_router_with_state(
         AppState::new()
             .expect("gateway should build")
-            .with_data_state_for_tests(
+            .with_data_state_for_testkit(
                 aether_gateway_data::GatewayDataState::with_announcement_repository_for_tests(
                     Arc::clone(&announcement_repository),
-                ),
+                )
+                .with_user_reader(test_admin_user_repository()),
             ),
     );
-    let (gateway_url, gateway_handle) = start_server(gateway).await;
+    let (gateway_url, _gateway) = start_server(gateway).await;
 
     let response = reqwest::Client::new()
         .post(format!("{gateway_url}/api/announcements"))
-        .bearer_auth(crate::tests::test_admin_access_token())
-        .header("x-client-device-id", crate::tests::TEST_ADMIN_DEVICE_ID)
+        .bearer_auth(test_admin_access_token())
+        .header("x-client-device-id", TEST_ADMIN_DEVICE_ID)
         .json(&json!({
             "title": "系统维护",
             "content": "今晚维护",
@@ -375,31 +347,17 @@ async fn gateway_creates_announcement_locally_with_trusted_admin_principal() {
     assert!(created.is_pinned);
     assert_eq!(
         created.author_id.as_deref(),
-        Some(crate::tests::TEST_ADMIN_USER_ID)
+        Some(TEST_ADMIN_USER_ID)
     );
     assert_eq!(created.start_time, Some(ts(1_774_828_800)));
     assert_eq!(created.end_time, Some(ts(1_774_915_200)));
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
 
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_updates_announcement_locally_with_trusted_admin_principal() {
-    let upstream_hits = Arc::new(Mutex::new(0usize));
-    let upstream_hits_clone = Arc::clone(&upstream_hits);
-    let upstream = Router::new().route(
-        "/api/announcements/{announcement_id}",
-        any(move |_request: Request| {
-            let upstream_hits_inner = Arc::clone(&upstream_hits_clone);
-            async move {
-                *upstream_hits_inner.lock().expect("mutex should lock") += 1;
-                (StatusCode::OK, Body::from("unexpected upstream hit"))
-            }
-        }),
-    );
-
+    ensure_test_jwt_secret();
     let announcement_repository = Arc::new(InMemoryAnnouncementReadRepository::seed(vec![
         StoredAnnouncement::new(
             "announcement-1".to_string(),
@@ -420,22 +378,23 @@ async fn gateway_updates_announcement_locally_with_trusted_admin_principal() {
         .expect("announcement should build"),
     ]));
 
-    let (_upstream_url, upstream_handle) = start_server(upstream).await;
+    let (_upstream, upstream_hits) = start_unproxied_upstream().await;
     let gateway = build_router_with_state(
         AppState::new()
             .expect("gateway should build")
-            .with_data_state_for_tests(
+            .with_data_state_for_testkit(
                 aether_gateway_data::GatewayDataState::with_announcement_repository_for_tests(
                     Arc::clone(&announcement_repository),
-                ),
+                )
+                .with_user_reader(test_admin_user_repository()),
             ),
     );
-    let (gateway_url, gateway_handle) = start_server(gateway).await;
+    let (gateway_url, _gateway) = start_server(gateway).await;
 
     let response = reqwest::Client::new()
         .put(format!("{gateway_url}/api/announcements/announcement-1"))
-        .bearer_auth(crate::tests::test_admin_access_token())
-        .header("x-client-device-id", crate::tests::TEST_ADMIN_DEVICE_ID)
+        .bearer_auth(test_admin_access_token())
+        .header("x-client-device-id", TEST_ADMIN_DEVICE_ID)
         .json(&json!({
             "title": "系统升级",
             "content": "维护延长",
@@ -469,25 +428,11 @@ async fn gateway_updates_announcement_locally_with_trusted_admin_principal() {
     assert_eq!(updated.end_time, Some(ts(1_774_958_400)));
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
 
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_deletes_announcement_locally_with_trusted_admin_principal() {
-    let upstream_hits = Arc::new(Mutex::new(0usize));
-    let upstream_hits_clone = Arc::clone(&upstream_hits);
-    let upstream = Router::new().route(
-        "/api/announcements/{announcement_id}",
-        any(move |_request: Request| {
-            let upstream_hits_inner = Arc::clone(&upstream_hits_clone);
-            async move {
-                *upstream_hits_inner.lock().expect("mutex should lock") += 1;
-                (StatusCode::OK, Body::from("unexpected upstream hit"))
-            }
-        }),
-    );
-
+    ensure_test_jwt_secret();
     let announcement_repository = Arc::new(InMemoryAnnouncementReadRepository::seed(vec![
         StoredAnnouncement::new(
             "announcement-1".to_string(),
@@ -508,22 +453,23 @@ async fn gateway_deletes_announcement_locally_with_trusted_admin_principal() {
         .expect("announcement should build"),
     ]));
 
-    let (_upstream_url, upstream_handle) = start_server(upstream).await;
+    let (_upstream, upstream_hits) = start_unproxied_upstream().await;
     let gateway = build_router_with_state(
         AppState::new()
             .expect("gateway should build")
-            .with_data_state_for_tests(
+            .with_data_state_for_testkit(
                 aether_gateway_data::GatewayDataState::with_announcement_repository_for_tests(
                     Arc::clone(&announcement_repository),
-                ),
+                )
+                .with_user_reader(test_admin_user_repository()),
             ),
     );
-    let (gateway_url, gateway_handle) = start_server(gateway).await;
+    let (gateway_url, _gateway) = start_server(gateway).await;
 
     let response = reqwest::Client::new()
         .delete(format!("{gateway_url}/api/announcements/announcement-1"))
-        .bearer_auth(crate::tests::test_admin_access_token())
-        .header("x-client-device-id", crate::tests::TEST_ADMIN_DEVICE_ID)
+        .bearer_auth(test_admin_access_token())
+        .header("x-client-device-id", TEST_ADMIN_DEVICE_ID)
         .send()
         .await
         .expect("request should succeed");
@@ -550,25 +496,11 @@ async fn gateway_deletes_announcement_locally_with_trusted_admin_principal() {
     assert_eq!(page.total, 0);
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
 
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_returns_service_unavailable_for_admin_announcement_writes_without_writer() {
-    let upstream_hits = Arc::new(Mutex::new(0usize));
-    let upstream_hits_clone = Arc::clone(&upstream_hits);
-    let upstream = Router::new().route(
-        "/api/announcements/{*path}",
-        any(move |_request: Request| {
-            let upstream_hits_inner = Arc::clone(&upstream_hits_clone);
-            async move {
-                *upstream_hits_inner.lock().expect("mutex should lock") += 1;
-                (StatusCode::OK, Body::from("unexpected upstream hit"))
-            }
-        }),
-    );
-
+    ensure_test_jwt_secret();
     let announcement_repository = Arc::new(InMemoryAnnouncementReadRepository::seed(vec![
         StoredAnnouncement::new(
             "announcement-1".to_string(),
@@ -589,23 +521,24 @@ async fn gateway_returns_service_unavailable_for_admin_announcement_writes_witho
         .expect("announcement should build"),
     ]));
 
-    let (_fallback_probe_url, upstream_handle) = start_server(upstream).await;
+    let (_upstream, upstream_hits) = start_unproxied_upstream().await;
     let gateway = build_router_with_state(
         AppState::new()
             .expect("gateway should build")
-            .with_data_state_for_tests(
+            .with_data_state_for_testkit(
                 aether_gateway_data::GatewayDataState::with_announcement_reader_for_tests(
                     announcement_repository,
-                ),
+                )
+                .with_user_reader(test_admin_user_repository()),
             ),
     );
-    let (gateway_url, gateway_handle) = start_server(gateway).await;
+    let (gateway_url, _gateway) = start_server(gateway).await;
     let client = reqwest::Client::new();
 
     let create_response = client
         .post(format!("{gateway_url}/api/announcements"))
-        .bearer_auth(crate::tests::test_admin_access_token())
-        .header("x-client-device-id", crate::tests::TEST_ADMIN_DEVICE_ID)
+        .bearer_auth(test_admin_access_token())
+        .header("x-client-device-id", TEST_ADMIN_DEVICE_ID)
         .json(&json!({
             "title": "系统维护",
             "content": "今晚维护",
@@ -623,8 +556,8 @@ async fn gateway_returns_service_unavailable_for_admin_announcement_writes_witho
 
     let update_response = client
         .put(format!("{gateway_url}/api/announcements/announcement-1"))
-        .bearer_auth(crate::tests::test_admin_access_token())
-        .header("x-client-device-id", crate::tests::TEST_ADMIN_DEVICE_ID)
+        .bearer_auth(test_admin_access_token())
+        .header("x-client-device-id", TEST_ADMIN_DEVICE_ID)
         .json(&json!({
             "title": "系统升级"
         }))
@@ -640,8 +573,8 @@ async fn gateway_returns_service_unavailable_for_admin_announcement_writes_witho
 
     let delete_response = client
         .delete(format!("{gateway_url}/api/announcements/announcement-1"))
-        .bearer_auth(crate::tests::test_admin_access_token())
-        .header("x-client-device-id", crate::tests::TEST_ADMIN_DEVICE_ID)
+        .bearer_auth(test_admin_access_token())
+        .header("x-client-device-id", TEST_ADMIN_DEVICE_ID)
         .send()
         .await
         .expect("request should succeed");
@@ -653,12 +586,11 @@ async fn gateway_returns_service_unavailable_for_admin_announcement_writes_witho
     assert_eq!(delete_payload["detail"], "公告写入暂不可用");
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
 
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_reads_announcement_unread_count_locally_without_proxying_upstream() {
+    ensure_test_jwt_secret();
     let now = Utc::now();
     let user = sample_auth_user(now);
     let access_token = build_test_auth_token(
@@ -733,7 +665,7 @@ async fn gateway_reads_announcement_unread_count_locally_without_proxying_upstre
         ],
         [("user-auth-1".to_string(), "announcement-read".to_string())],
     ));
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
+    let (gateway_url, upstream_hits, _gateway, _upstream) =
         start_auth_announcement_gateway_with_state(
             user,
             sample_auth_wallet("user-auth-1", now),
@@ -764,12 +696,11 @@ async fn gateway_reads_announcement_unread_count_locally_without_proxying_upstre
     assert_eq!(payload["unread_count"], 1);
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
 
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_lists_required_unread_announcements_locally_without_proxying_upstream() {
+    ensure_test_jwt_secret();
     let now = Utc::now();
     let user = sample_auth_user(now);
     let access_token = build_test_auth_token(
@@ -847,7 +778,7 @@ async fn gateway_lists_required_unread_announcements_locally_without_proxying_up
             "announcement-read-required".to_string(),
         )],
     ));
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
+    let (gateway_url, upstream_hits, _gateway, _upstream) =
         start_auth_announcement_gateway_with_state(
             user,
             sample_auth_wallet("user-auth-1", now),
@@ -880,12 +811,11 @@ async fn gateway_lists_required_unread_announcements_locally_without_proxying_up
     assert_eq!(payload["items"][0]["requires_ack"], true);
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
 
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_marks_announcement_read_status_locally_without_proxying_upstream() {
+    ensure_test_jwt_secret();
     let now = Utc::now();
     let user = sample_auth_user(now);
     let access_token = build_test_auth_token(
@@ -923,7 +853,7 @@ async fn gateway_marks_announcement_read_status_locally_without_proxying_upstrea
         )
         .expect("announcement should build"),
     ]));
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
+    let (gateway_url, upstream_hits, _gateway, _upstream) =
         start_auth_announcement_gateway_with_state(
             user,
             sample_auth_wallet("user-auth-1", now),
@@ -975,12 +905,11 @@ async fn gateway_marks_announcement_read_status_locally_without_proxying_upstrea
     assert_eq!(unread_payload["unread_count"], 0);
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
 
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_marks_all_announcements_read_locally_without_proxying_upstream() {
+    ensure_test_jwt_secret();
     let now = Utc::now();
     let user = sample_auth_user(now);
     let access_token = build_test_auth_token(
@@ -1052,7 +981,7 @@ async fn gateway_marks_all_announcements_read_locally_without_proxying_upstream(
         )
         .expect("announcement should build"),
     ]));
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
+    let (gateway_url, upstream_hits, _gateway, _upstream) =
         start_auth_announcement_gateway_with_state(
             user,
             sample_auth_wallet("user-auth-1", now),
@@ -1101,12 +1030,11 @@ async fn gateway_marks_all_announcements_read_locally_without_proxying_upstream(
     assert_eq!(unread_payload["unread_count"], 0);
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
 
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_handles_announcement_user_routes_with_trailing_slash_locally() {
+    ensure_test_jwt_secret();
     let now = Utc::now();
     let user = sample_auth_user(now);
     let access_token = build_test_auth_token(
@@ -1144,7 +1072,7 @@ async fn gateway_handles_announcement_user_routes_with_trailing_slash_locally() 
         )
         .expect("announcement should build"),
     ]));
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
+    let (gateway_url, upstream_hits, _gateway, _upstream) =
         start_auth_announcement_gateway_with_state(
             user,
             sample_auth_wallet("user-auth-1", now),
@@ -1204,12 +1132,11 @@ async fn gateway_handles_announcement_user_routes_with_trailing_slash_locally() 
     assert_eq!(unread_after_payload["unread_count"], 0);
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
 
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_returns_not_found_for_missing_announcement_read_status_locally() {
+    ensure_test_jwt_secret();
     let now = Utc::now();
     let user = sample_auth_user(now);
     let access_token = build_test_auth_token(
@@ -1229,7 +1156,7 @@ async fn gateway_returns_not_found_for_missing_announcement_read_status_locally(
         now + chrono::Duration::hours(1),
     );
     let announcement_repository = Arc::new(InMemoryAnnouncementReadRepository::seed(vec![]));
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
+    let (gateway_url, upstream_hits, _gateway, _upstream) =
         start_auth_announcement_gateway_with_state(
             user,
             sample_auth_wallet("user-auth-1", now),
@@ -1261,12 +1188,11 @@ async fn gateway_returns_not_found_for_missing_announcement_read_status_locally(
     assert_eq!(payload["detail"], "Announcement not found");
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
 
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_cannot_mark_future_required_announcement_as_read() {
+    ensure_test_jwt_secret();
     let now = Utc::now();
     let user = sample_auth_user(now);
     let access_token = build_test_auth_token(
@@ -1305,7 +1231,7 @@ async fn gateway_cannot_mark_future_required_announcement_as_read() {
         )
         .expect("announcement should build"),
     ]));
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
+    let (gateway_url, upstream_hits, _gateway, _upstream) =
         start_auth_announcement_gateway_with_state(
             user,
             sample_auth_wallet("user-auth-1", now),
@@ -1344,13 +1270,12 @@ async fn gateway_cannot_mark_future_required_announcement_as_read() {
     );
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
 
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_rejects_invalid_nested_announcement_paths_as_local_not_found_without_hitting_upstream(
 ) {
+    ensure_test_jwt_secret();
     let now = Utc::now();
     let user = sample_auth_user(now);
     let access_token = build_test_auth_token(
@@ -1388,7 +1313,7 @@ async fn gateway_rejects_invalid_nested_announcement_paths_as_local_not_found_wi
         )
         .expect("announcement should build"),
     ]));
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
+    let (gateway_url, upstream_hits, _gateway, _upstream) =
         start_auth_announcement_gateway_with_state(
             user,
             sample_auth_wallet("user-auth-1", now),
@@ -1432,6 +1357,4 @@ async fn gateway_rejects_invalid_nested_announcement_paths_as_local_not_found_wi
     assert_local_route_not_found_response(read_status_response).await;
 
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-    gateway_handle.abort();
-    upstream_handle.abort();
 }

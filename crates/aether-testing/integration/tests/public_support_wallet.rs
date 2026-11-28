@@ -1,7 +1,37 @@
-use super::*;
+//! Wallet scenarios migrated out of the gateway crate's private
+//! `public_support::wallet` module: redeem, recharge/refund orders, balance,
+//! today cost and the payment callback routes.
 
-#[tokio::test]
+mod frontdoor_support;
+mod public_support_support;
+#[path = "public_support_support/crud.rs"]
+mod crud_support;
+
+use std::sync::Arc;
+
+use aether_data_contracts::repository::billing::{
+    AdminBillingMutationOutcome, BillingPlanWriteInput, BillingReadRepository,
+    PaymentGatewayConfigWriteInput,
+};
+use aether_data_contracts::repository::users::StoredUserAuthRecord;
+use aether_data_contracts::repository::wallet::{StoredWalletSnapshot, WalletWriteRepository};
+use aether_data_memory::billing::InMemoryBillingReadRepository;
+use aether_data_memory::usage::InMemoryUsageReadRepository;
+use aether_data_memory::wallet::InMemoryWalletRepository;
+use aether_gateway::{build_router_with_state, AppState};
+use aether_gateway_data::GatewayDataState;
+use aether_gateway_fixtures::{build_test_auth_token, seal_payment_gateway_secret};
+use axum::http::StatusCode;
+use chrono::Utc;
+use serde_json::json;
+
+use crud_support::*;
+use frontdoor_support::*;
+use public_support_support::*;
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_redeems_wallet_code_locally() {
+    ensure_test_jwt_secret();
     let now = Utc::now();
     let user = sample_auth_user(now);
     let access_token = build_test_auth_token(
@@ -39,24 +69,26 @@ async fn gateway_redeems_wallet_code_locally() {
         .expect("batch should create");
     let redeem_code = batch.codes[0].code.clone();
 
-    let user_repository = Arc::new(InMemoryUserReadRepository::seed_auth_users(vec![user]));
-    let state = AppState::new()
-        .expect("gateway should build")
-        .with_data_state_for_tests(
-            aether_gateway_data::GatewayDataState::with_user_and_wallet_for_tests(
-                user_repository,
-                wallet_repository,
-            ),
-        )
-        .with_auth_sessions_for_tests([sample_auth_session(
+    let user_repository = user_repository_with_sessions(
+        user,
+        [sample_auth_session(
             "user-auth-1",
             "session-wallet-redeem-1",
             "device-wallet-redeem-1",
             "refresh-token-wallet-redeem-1",
             now,
-        )]);
+        )],
+    );
+    let state = AppState::new()
+        .expect("gateway should build")
+        .with_data_state_for_testkit(
+            aether_gateway_data::GatewayDataState::with_user_and_wallet_for_tests(
+                user_repository,
+                wallet_repository,
+            ),
+        );
     let gateway = build_router_with_state(state);
-    let (gateway_url, gateway_handle) = start_server(gateway).await;
+    let (gateway_url, _gateway) = start_server(gateway).await;
 
     let response = reqwest::Client::new()
         .post(format!("{gateway_url}/api/wallet/redeem"))
@@ -79,11 +111,11 @@ async fn gateway_redeems_wallet_code_locally() {
     assert_eq!(payload["wallet"]["gift_balance"], 9.5);
     assert_eq!(payload["wallet"]["refundable_balance"], 12.5);
 
-    gateway_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_creates_wallet_recharge_orders_locally_without_proxying_upstream() {
+    ensure_test_jwt_secret();
     let now = Utc::now();
     let user = StoredUserAuthRecord::new(
         "user-wallet-recharge-create".to_string(),
@@ -131,7 +163,7 @@ async fn gateway_creates_wallet_recharge_orders_locally_without_proxying_upstrea
         ]),
         now + chrono::Duration::hours(1),
     );
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
+    let (gateway_url, upstream_hits, _gateway, _upstream) =
         start_auth_gateway_with_state(
             user,
             wallet,
@@ -245,12 +277,11 @@ async fn gateway_creates_wallet_recharge_orders_locally_without_proxying_upstrea
     );
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
 
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_reuses_pending_billing_plan_checkout_order_without_proxying_upstream() {
+    ensure_test_jwt_secret();
     let now = Utc::now();
     let user = StoredUserAuthRecord::new(
         "user-billing-checkout-reuse".to_string(),
@@ -300,7 +331,7 @@ async fn gateway_reuses_pending_billing_plan_checkout_order_without_proxying_ups
     );
     let billing_repository = Arc::new(InMemoryBillingReadRepository::seed(Vec::new()));
     // Sealed against the gateway destination the reader authenticates.
-    let encrypted_key = crate::tests::seal_payment_gateway_secret(
+    let encrypted_key = seal_payment_gateway_secret(
         "epay",
         "https://pay.example.com/",
         "merchant-1",
@@ -358,38 +389,30 @@ async fn gateway_reuses_pending_billing_plan_checkout_order_without_proxying_ups
         other => panic!("billing plan should apply, got {other:?}"),
     };
 
-    let upstream_hits = Arc::new(Mutex::new(0usize));
-    let upstream_hits_clone = Arc::clone(&upstream_hits);
-    let upstream = Router::new().route(
-        "/{*path}",
-        any(move |_request: Request| {
-            let upstream_hits_inner = Arc::clone(&upstream_hits_clone);
-            async move {
-                *upstream_hits_inner.lock().expect("mutex should lock") += 1;
-                (StatusCode::OK, Body::from("proxied"))
-            }
-        }),
-    );
-
-    let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let user_repository = Arc::new(InMemoryUserReadRepository::seed_auth_users(vec![user]));
-    let wallet_repository = Arc::new(InMemoryWalletRepository::seed(vec![wallet]));
-    let state = AppState::new()
-        .expect("gateway should build")
-        .with_data_state_for_tests(GatewayDataState::with_user_billing_and_wallet_for_tests(
-            user_repository,
-            billing_repository,
-            wallet_repository,
-        ))
-        .with_auth_sessions_for_tests([sample_auth_session(
+    let (_upstream, upstream_hits) = start_unproxied_upstream().await;
+    let user_repository = user_repository_with_sessions(
+        user,
+        [sample_auth_session(
             "user-billing-checkout-reuse",
             "session-billing-checkout-reuse",
             "device-billing-checkout-reuse",
             "refresh-token-placeholder",
             now,
-        )]);
+        )],
+    );
+    let wallet_repository = Arc::new(InMemoryWalletRepository::seed(vec![wallet]));
+    let state = AppState::new()
+        .expect("gateway should build")
+        .with_data_state_for_testkit(
+            GatewayDataState::with_user_billing_and_wallet_for_tests(
+                user_repository,
+                billing_repository,
+                wallet_repository,
+            )
+            .with_encryption_key_for_tests(aether_gateway_fixtures::DEV_ENCRYPTION_KEY),
+        );
     let gateway = build_router_with_state(state);
-    let (gateway_url, gateway_handle) = start_server(gateway).await;
+    let (gateway_url, _gateway) = start_server(gateway).await;
 
     let client = reqwest::Client::new();
     let checkout_body = json!({
@@ -464,12 +487,11 @@ async fn gateway_reuses_pending_billing_plan_checkout_order_without_proxying_ups
     );
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
 
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_creates_wallet_refunds_locally_without_proxying_upstream() {
+    ensure_test_jwt_secret();
     let now = Utc::now();
     let user = StoredUserAuthRecord::new(
         "user-wallet-refund-create".to_string(),
@@ -517,7 +539,7 @@ async fn gateway_creates_wallet_refunds_locally_without_proxying_upstream() {
         ]),
         now + chrono::Duration::hours(1),
     );
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
+    let (gateway_url, upstream_hits, _gateway, _upstream) =
         start_auth_gateway_with_state(
             user,
             wallet,
@@ -581,12 +603,11 @@ async fn gateway_creates_wallet_refunds_locally_without_proxying_upstream() {
     assert_eq!(idempotent_payload["id"], refund_id);
 
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_rejects_wallet_refunds_that_exceed_available_balance_locally() {
+    ensure_test_jwt_secret();
     let now = Utc::now();
     let user = StoredUserAuthRecord::new(
         "user-wallet-refund-overdraft".to_string(),
@@ -634,7 +655,7 @@ async fn gateway_rejects_wallet_refunds_that_exceed_available_balance_locally() 
         ]),
         now + chrono::Duration::hours(1),
     );
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
+    let (gateway_url, upstream_hits, _gateway, _upstream) =
         start_auth_gateway_with_state(
             user,
             wallet,
@@ -665,12 +686,11 @@ async fn gateway_rejects_wallet_refunds_that_exceed_available_balance_locally() 
     );
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
 
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_handles_wallet_read_routes_locally_without_proxying_upstream() {
+    ensure_test_jwt_secret();
     let now = Utc::now();
     let user = sample_auth_user(now);
     let access_token = build_test_auth_token(
@@ -686,7 +706,7 @@ async fn gateway_handles_wallet_read_routes_locally_without_proxying_upstream() 
         ]),
         now + chrono::Duration::hours(1),
     );
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
+    let (gateway_url, upstream_hits, _gateway, _upstream) =
         start_auth_gateway_with_state(
             user,
             sample_auth_wallet("user-auth-1", now),
@@ -776,12 +796,11 @@ async fn gateway_handles_wallet_read_routes_locally_without_proxying_upstream() 
     assert_eq!(refund_detail_payload["detail"], "Refund request not found");
 
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_handles_wallet_recharge_read_routes_locally_without_proxying_upstream() {
+    ensure_test_jwt_secret();
     let now = Utc::now();
     let user = sample_auth_user(now);
     let access_token = build_test_auth_token(
@@ -800,7 +819,7 @@ async fn gateway_handles_wallet_recharge_read_routes_locally_without_proxying_up
         ]),
         now + chrono::Duration::hours(1),
     );
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
+    let (gateway_url, upstream_hits, _gateway, _upstream) =
         start_auth_gateway_with_state(
             user,
             sample_auth_wallet("user-auth-1", now),
@@ -848,13 +867,12 @@ async fn gateway_handles_wallet_recharge_read_routes_locally_without_proxying_up
     assert_eq!(detail_payload["detail"], "Payment order not found");
 
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_rejects_invalid_wallet_nested_detail_paths_as_local_not_found_without_hitting_upstream(
 ) {
+    ensure_test_jwt_secret();
     let now = Utc::now();
     let user = sample_auth_user(now);
     let access_token = build_test_auth_token(
@@ -873,7 +891,7 @@ async fn gateway_rejects_invalid_wallet_nested_detail_paths_as_local_not_found_w
         ]),
         now + chrono::Duration::hours(1),
     );
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
+    let (gateway_url, upstream_hits, _gateway, _upstream) =
         start_auth_gateway_with_state(
             user,
             sample_auth_wallet("user-auth-1", now),
@@ -910,12 +928,11 @@ async fn gateway_rejects_invalid_wallet_nested_detail_paths_as_local_not_found_w
     assert_local_route_not_found_response(refund_response).await;
 
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_handles_wallet_balance_locally_without_proxying_upstream() {
+    ensure_test_jwt_secret();
     let now = Utc::now();
     let user = sample_auth_user(now);
     let access_token = build_test_auth_token(
@@ -931,7 +948,7 @@ async fn gateway_handles_wallet_balance_locally_without_proxying_upstream() {
         ]),
         now + chrono::Duration::hours(1),
     );
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
+    let (gateway_url, upstream_hits, _gateway, _upstream) =
         start_auth_gateway_with_state(
             user,
             sample_auth_wallet("user-auth-1", now),
@@ -968,12 +985,11 @@ async fn gateway_handles_wallet_balance_locally_without_proxying_upstream() {
     assert_eq!(payload["wallet"]["status"], "active");
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
 
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_handles_wallet_today_cost_locally_without_proxying_upstream() {
+    ensure_test_jwt_secret();
     let auth_now = Utc::now();
     let usage_now = wallet_today_usage_test_time();
     let user = sample_auth_user(auth_now);
@@ -1010,7 +1026,7 @@ async fn gateway_handles_wallet_today_cost_locally_without_proxying_upstream() {
             usage_now - chrono::Duration::days(1),
         ),
     ]));
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
+    let (gateway_url, upstream_hits, _gateway, _upstream) =
         start_auth_gateway_with_usage_state(
             user,
             sample_auth_wallet("user-auth-1", auth_now),
@@ -1043,12 +1059,11 @@ async fn gateway_handles_wallet_today_cost_locally_without_proxying_upstream() {
     assert_eq!(payload["total_cost"], 1.25);
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
 
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_wallet_flow_today_entry_uses_live_settled_usage() {
+    ensure_test_jwt_secret();
     let auth_now = Utc::now();
     let usage_now = wallet_today_usage_test_time();
     let user = sample_auth_user(auth_now);
@@ -1076,7 +1091,7 @@ async fn gateway_wallet_flow_today_entry_uses_live_settled_usage() {
             usage_now,
         ),
     ]));
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
+    let (gateway_url, upstream_hits, _gateway, _upstream) =
         start_auth_gateway_with_usage_state(
             user,
             sample_auth_wallet("user-auth-1", auth_now),
@@ -1110,12 +1125,11 @@ async fn gateway_wallet_flow_today_entry_uses_live_settled_usage() {
     assert_eq!(payload["today_entry"]["total_cost"], 1.25);
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
 
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_returns_service_unavailable_for_wallet_today_cost_without_usage_reader() {
+    ensure_test_jwt_secret();
     let now = Utc::now();
     let user = sample_auth_user(now);
     let access_token = build_test_auth_token(
@@ -1134,7 +1148,7 @@ async fn gateway_returns_service_unavailable_for_wallet_today_cost_without_usage
         ]),
         now + chrono::Duration::hours(1),
     );
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
+    let (gateway_url, upstream_hits, _gateway, _upstream) =
         start_auth_gateway_with_state(
             user,
             sample_auth_wallet("user-auth-1", now),
@@ -1162,12 +1176,11 @@ async fn gateway_returns_service_unavailable_for_wallet_today_cost_without_usage
     assert_eq!(payload["detail"], "服务暂不可用，请稍后重试");
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
 
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_handles_payment_callback_route_locally_without_proxying_upstream() {
+    ensure_test_jwt_secret();
     let _env_lock = payment_callback_env_lock().lock().await;
     let _secret_guard = set_test_env_var("PAYMENT_CALLBACK_SECRET", TEST_PAYMENT_CALLBACK_SECRET);
     let now = Utc::now();
@@ -1214,7 +1227,7 @@ async fn gateway_handles_payment_callback_route_locally_without_proxying_upstrea
         ]),
         now + chrono::Duration::hours(1),
     );
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
+    let (gateway_url, upstream_hits, _gateway, _upstream) =
         start_auth_gateway_with_state(
             user,
             wallet,
@@ -1302,12 +1315,11 @@ async fn gateway_handles_payment_callback_route_locally_without_proxying_upstrea
     assert_eq!(detail_payload["order"]["refundable_amount_usd"], 10.0);
 
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_rejects_payment_callback_with_mismatched_payment_method_locally() {
+    ensure_test_jwt_secret();
     let _env_lock = payment_callback_env_lock().lock().await;
     let _secret_guard = set_test_env_var("PAYMENT_CALLBACK_SECRET", TEST_PAYMENT_CALLBACK_SECRET);
     let now = Utc::now();
@@ -1357,7 +1369,7 @@ async fn gateway_rejects_payment_callback_with_mismatched_payment_method_locally
         ]),
         now + chrono::Duration::hours(1),
     );
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
+    let (gateway_url, upstream_hits, _gateway, _upstream) =
         start_auth_gateway_with_state(
             user,
             wallet,
@@ -1450,6 +1462,4 @@ async fn gateway_rejects_payment_callback_with_mismatched_payment_method_locally
     assert_eq!(detail_payload["order"]["refundable_amount_usd"], 0.0);
 
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-    gateway_handle.abort();
-    upstream_handle.abort();
 }

@@ -1,32 +1,37 @@
+//! Front-door health and static-frontend scenarios migrated out of the gateway
+//! crate. These assert the gateway answers its own public endpoints without
+//! proxying to the fallback upstream.
+
 use std::fs;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use crate::tests::{
-    any, attach_static_frontend, build_router, json, start_server, Arc, Body, Mutex, Request,
-    Router, StatusCode, READYZ_PATH,
-};
+use aether_gateway::{attach_static_frontend, build_router_with_state, AppState};
+use aether_testkit::SpawnedServer;
+use axum::http::StatusCode;
+use serde_json::json;
+
+mod frontdoor_support;
+
+use frontdoor_support::{assert_no_upstream_hits, start_unproxied_upstream};
+
+/// Public readiness path served by the gateway itself.
+const READYZ_PATH: &str = "/readyz";
+
+async fn spawn_gateway() -> SpawnedServer {
+    SpawnedServer::start(build_router_with_state(
+        AppState::new().expect("gateway should build"),
+    ))
+    .await
+    .expect("gateway should start")
+}
 
 #[tokio::test]
 async fn gateway_exposes_readyz_without_proxying_upstream() {
-    let upstream_hits = Arc::new(Mutex::new(0usize));
-    let upstream_hits_clone = Arc::clone(&upstream_hits);
-    let upstream = Router::new().route(
-        "/{*path}",
-        any(move |_request: Request| {
-            let upstream_hits_inner = Arc::clone(&upstream_hits_clone);
-            async move {
-                *upstream_hits_inner.lock().expect("mutex should lock") += 1;
-                (StatusCode::OK, Body::from("proxied"))
-            }
-        }),
-    );
-
-    let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let gateway = build_router().expect("gateway should build");
-    let (gateway_url, gateway_handle) = start_server(gateway).await;
+    let (_upstream, upstream_hits) = start_unproxied_upstream().await;
+    let gateway = spawn_gateway().await;
 
     let response = reqwest::Client::new()
-        .get(format!("{gateway_url}{READYZ_PATH}"))
+        .get(format!("{}{READYZ_PATH}", gateway.base_url()))
         .send()
         .await
         .expect("request should succeed");
@@ -34,33 +39,16 @@ async fn gateway_exposes_readyz_without_proxying_upstream() {
     assert_eq!(response.status(), StatusCode::OK);
     let payload: serde_json::Value = response.json().await.expect("json body should parse");
     assert_eq!(payload, json!({ "status": "ready" }));
-    assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
-    gateway_handle.abort();
-    upstream_handle.abort();
+    assert_no_upstream_hits(&upstream_hits);
 }
 
 #[tokio::test]
 async fn gateway_handles_public_health_without_proxying_upstream() {
-    let upstream_hits = Arc::new(Mutex::new(0usize));
-    let upstream_hits_clone = Arc::clone(&upstream_hits);
-    let upstream = Router::new().route(
-        "/{*path}",
-        any(move |_request: Request| {
-            let upstream_hits_inner = Arc::clone(&upstream_hits_clone);
-            async move {
-                *upstream_hits_inner.lock().expect("mutex should lock") += 1;
-                (StatusCode::OK, Body::from("proxied"))
-            }
-        }),
-    );
-
-    let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let gateway = build_router().expect("gateway should build");
-    let (gateway_url, gateway_handle) = start_server(gateway).await;
+    let (_upstream, upstream_hits) = start_unproxied_upstream().await;
+    let gateway = spawn_gateway().await;
 
     let response = reqwest::Client::new()
-        .get(format!("{gateway_url}/health"))
+        .get(format!("{}/health", gateway.base_url()))
         .send()
         .await
         .expect("request should succeed");
@@ -68,33 +56,16 @@ async fn gateway_handles_public_health_without_proxying_upstream() {
     assert_eq!(response.status(), StatusCode::OK);
     let payload: serde_json::Value = response.json().await.expect("json body should parse");
     assert_eq!(payload, json!({ "status": "healthy" }));
-    assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
-    gateway_handle.abort();
-    upstream_handle.abort();
+    assert_no_upstream_hits(&upstream_hits);
 }
 
 #[tokio::test]
 async fn gateway_handles_public_service_health_without_proxying_upstream() {
-    let upstream_hits = Arc::new(Mutex::new(0usize));
-    let upstream_hits_clone = Arc::clone(&upstream_hits);
-    let upstream = Router::new().route(
-        "/{*path}",
-        any(move |_request: Request| {
-            let upstream_hits_inner = Arc::clone(&upstream_hits_clone);
-            async move {
-                *upstream_hits_inner.lock().expect("mutex should lock") += 1;
-                (StatusCode::OK, Body::from("proxied"))
-            }
-        }),
-    );
-
-    let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let gateway = build_router().expect("gateway should build");
-    let (gateway_url, gateway_handle) = start_server(gateway).await;
+    let (_upstream, upstream_hits) = start_unproxied_upstream().await;
+    let gateway = spawn_gateway().await;
 
     let response = reqwest::Client::new()
-        .get(format!("{gateway_url}/v1/health"))
+        .get(format!("{}/v1/health", gateway.base_url()))
         .send()
         .await
         .expect("request should succeed");
@@ -102,10 +73,7 @@ async fn gateway_handles_public_service_health_without_proxying_upstream() {
     assert_eq!(response.status(), StatusCode::OK);
     let payload: serde_json::Value = response.json().await.expect("json body should parse");
     assert_eq!(payload, json!({ "status": "ok" }));
-    assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
-    gateway_handle.abort();
-    upstream_handle.abort();
+    assert_no_upstream_hits(&upstream_hits);
 }
 
 #[tokio::test]
@@ -126,10 +94,14 @@ async fn gateway_serves_frontend_routes_and_assets_without_shadowing_public_api(
     fs::write(assets_dir.join("app.js"), "console.log('frontend asset');")
         .expect("asset file should be written");
 
-    let gateway =
-        attach_static_frontend(build_router().expect("gateway should build"), &static_dir);
-    let (gateway_url, gateway_handle) = start_server(gateway).await;
+    let gateway = SpawnedServer::start(attach_static_frontend(
+        build_router_with_state(AppState::new().expect("gateway should build")),
+        &static_dir,
+    ))
+    .await
+    .expect("gateway should start");
     let client = reqwest::Client::new();
+    let gateway_url = gateway.base_url();
 
     let response = client
         .get(format!("{gateway_url}/"))
@@ -196,6 +168,5 @@ async fn gateway_serves_frontend_routes_and_assets_without_shadowing_public_api(
     assert_eq!(payload["site_name"], "Aether");
     assert_eq!(payload["site_subtitle"], "AI Gateway");
 
-    gateway_handle.abort();
     let _ = fs::remove_dir_all(&static_dir);
 }

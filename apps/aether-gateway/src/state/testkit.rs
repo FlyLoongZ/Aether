@@ -5,6 +5,7 @@
 //! feature.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use aether_contracts::{ExecutionPlan, ExecutionResult};
 use aether_gateway_data::GatewayDataState;
@@ -109,6 +110,81 @@ impl AppState {
             aether_usage_runtime::UsageRuntime::new(config)
                 .expect("usage runtime config should build"),
         );
+        self
+    }
+
+    /// Use the compressed Codex catalog freshness/retry windows the app's own
+    /// `cfg(test)` scenarios use.
+    ///
+    /// Integration builds do not set `cfg(test)`, so without this opt-in the
+    /// catalog serves from the production five-minute freshness window and a
+    /// scenario that waits for a stale refresh would hang instead of exchanging
+    /// an ETag.
+    pub fn with_compressed_codex_catalog_timings_for_testkit(mut self) -> Self {
+        self.codex_catalog_timings_override =
+            Some(aether_model_fetch::CodexCatalogTimings::for_tests());
+        self
+    }
+
+    /// Use the compressed local `/v1/models` read deadlines the app's own
+    /// `cfg(test)` scenarios use.
+    ///
+    /// Integration builds do not set `cfg(test)`, so a scenario that stalls a
+    /// repository and expects the local models route to fall back would wait
+    /// for the production deadline instead of the compressed one.
+    pub fn with_compressed_models_route_timings_for_testkit(mut self) -> Self {
+        self.models_route_timings_override =
+            Some(aether_public_catalog::models::ModelsRouteTimings::for_tests());
+        self
+    }
+
+    /// Whether the Codex catalog runtime can resolve a transport snapshot for
+    /// the given provider/endpoint/key triple.
+    ///
+    /// The transport snapshot type is private to the app, so integration
+    /// scenarios assert reachability through this boolean probe.
+    pub async fn has_codex_catalog_transport_snapshot_for_testkit(
+        &self,
+        provider_id: &str,
+        endpoint_id: &str,
+        key_id: &str,
+    ) -> Result<bool, String> {
+        <Self as crate::model_fetch::CodexCatalogRuntime>::read_codex_catalog_transport_snapshot(
+            self,
+            provider_id,
+            endpoint_id,
+            key_id,
+        )
+        .await
+        .map(|snapshot| snapshot.is_some())
+    }
+
+    /// Admin global-model update through the gateway state so the same routing
+    /// cache invalidation the admin API performs is applied.
+    pub async fn update_admin_global_model_for_testkit(
+        &self,
+        record: &aether_data_contracts::repository::global_models::UpdateAdminGlobalModelRecord,
+    ) -> Result<bool, String> {
+        self.update_admin_global_model(record)
+            .await
+            .map(|updated| updated.is_some())
+            .map_err(|error| error.to_string())
+    }
+
+    /// Point Turnstile siteverify at an in-process endpoint.
+    ///
+    /// Production hardcodes Cloudflare's URL; the app's own `cfg(test)` build
+    /// overrides it the same way so siteverify behavior can be exercised
+    /// without network access.
+    pub fn with_turnstile_siteverify_url_for_testkit(mut self, url: &str) -> Self {
+        self.turnstile_siteverify_url_override = Some(url.trim().to_string());
+        self
+    }
+
+    /// Compress the Turnstile siteverify timeout so a stalled in-process
+    /// endpoint trips the production timeout branch deterministically.
+    pub fn with_turnstile_siteverify_timeout_for_testkit(mut self, timeout: Duration) -> Self {
+        self.turnstile_siteverify_timeout_override = Some(timeout);
         self
     }
 }

@@ -1,20 +1,39 @@
-use super::*;
+//! Public health/monitoring scenarios migrated out of the gateway crate's
+//! private `public_support::monitoring` module. The gateway answers these
+//! routes itself instead of proxying to the fallback upstream.
 
-#[tokio::test]
+mod frontdoor_support;
+mod public_support_support;
+#[path = "public_support_support/crud.rs"]
+mod crud_support;
+
+use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use aether_data_contracts::repository::auth::StoredAuthApiKeySnapshot;
+use aether_data_contracts::repository::candidates::RequestCandidateStatus;
+use aether_data_contracts::repository::users::{
+    UpsertUserGroupRecord, UserReadRepository,
+};
+use aether_data_memory::auth::InMemoryAuthApiKeySnapshotRepository;
+use aether_data_memory::candidates::InMemoryRequestCandidateRepository;
+use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
+use aether_data_memory::users::InMemoryUserReadRepository;
+use aether_gateway::{build_router_with_state, AppState};
+use aether_gateway_fixtures::{
+    build_test_auth_token, sample_endpoint, sample_provider, sample_request_candidate,
+};
+use axum::http::StatusCode;
+use chrono::Utc;
+use serde_json::json;
+
+use crud_support::*;
+use frontdoor_support::*;
+use public_support_support::*;
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_handles_public_health_api_formats_without_proxying_upstream() {
-    let upstream_hits = Arc::new(Mutex::new(0usize));
-    let upstream_hits_clone = Arc::clone(&upstream_hits);
-    let upstream = Router::new().route(
-        "/{*path}",
-        any(move |_request: Request| {
-            let upstream_hits_inner = Arc::clone(&upstream_hits_clone);
-            async move {
-                *upstream_hits_inner.lock().expect("mutex should lock") += 1;
-                (StatusCode::OK, Body::from("proxied"))
-            }
-        }),
-    );
-
+    ensure_test_jwt_secret();
     let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
         vec![
             sample_provider("provider-openai", "openai", 10),
@@ -102,21 +121,23 @@ async fn gateway_handles_public_health_api_formats_without_proxying_upstream() {
         provider_catalog_repository,
         request_candidate_repository,
     )
-    .with_user_reader(Arc::new(InMemoryUserReadRepository::seed_auth_users(vec![user])));
-    let (_upstream_url, upstream_handle) = start_server(upstream).await;
+    .with_user_reader(seeded_user_repository(
+        user,
+        sample_auth_session(
+            "user-auth-1",
+            "health-api-formats-session",
+            "health-api-formats-device",
+            "refresh-token-placeholder",
+            now,
+        ),
+    ));
+    let (_upstream, upstream_hits) = start_unproxied_upstream().await;
     let gateway = build_router_with_state(
         AppState::new()
             .expect("gateway should build")
-            .with_data_state_for_tests(data)
-            .with_auth_session_for_tests(sample_auth_session(
-                "user-auth-1",
-                "health-api-formats-session",
-                "health-api-formats-device",
-                "refresh-token-placeholder",
-                now,
-            )),
+            .with_data_state_for_testkit(data),
     );
-    let (gateway_url, gateway_handle) = start_server(gateway).await;
+    let (gateway_url, _gateway) = start_server(gateway).await;
 
     let response = reqwest::Client::new()
         .get(format!(
@@ -151,12 +172,11 @@ async fn gateway_handles_public_health_api_formats_without_proxying_upstream() {
     assert_eq!(formats[1]["timeline"].as_array().map(Vec::len), Some(60));
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
 
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_handles_user_monitoring_audit_logs_locally_without_proxying_upstream() {
+    ensure_test_jwt_secret();
     let now = Utc::now();
     let user = sample_auth_user(now);
     let access_token = build_test_auth_token(
@@ -175,7 +195,7 @@ async fn gateway_handles_user_monitoring_audit_logs_locally_without_proxying_ups
         ]),
         now + chrono::Duration::hours(1),
     );
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
+    let (gateway_url, upstream_hits, _gateway, _upstream) =
         start_auth_gateway_with_state(
             user,
             sample_auth_wallet("user-auth-1", now),
@@ -211,12 +231,11 @@ async fn gateway_handles_user_monitoring_audit_logs_locally_without_proxying_ups
     assert_eq!(payload["filters"]["event_type"], serde_json::Value::Null);
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
 
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_handles_user_monitoring_rate_limit_status_locally_without_proxying_upstream() {
+    ensure_test_jwt_secret();
     let now = Utc::now();
     let user = sample_auth_user(now);
     let access_token = build_test_auth_token(
@@ -264,10 +283,7 @@ async fn gateway_handles_user_monitoring_rate_limit_status_locally_without_proxy
         .expect("auth api key snapshot should build")
         .with_user_rate_limit(Some(80)),
     )]));
-    let user_repository: Arc<dyn UserReadRepository> =
-        Arc::new(InMemoryUserReadRepository::seed_auth_users(vec![
-            sample_auth_user(now),
-        ]));
+    let user_repository = InMemoryUserReadRepository::seed_auth_users(vec![sample_auth_user(now)]);
     let group = user_repository
         .create_user_group(UpsertUserGroupRecord {
             name: "Monitoring Limits".to_string(),
@@ -289,8 +305,17 @@ async fn gateway_handles_user_monitoring_rate_limit_status_locally_without_proxy
         .add_user_to_group(&group.id, "user-auth-1")
         .await
         .expect("group membership should create");
+    let user_repository: Arc<dyn UserReadRepository> = Arc::new(
+        user_repository.with_user_sessions([sample_auth_session(
+            "user-auth-1",
+            "session-monitoring-rate-limit-status",
+            "device-monitoring-rate-limit-status",
+            "refresh-monitoring-rate-limit-status",
+            now,
+        )]),
+    );
 
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
+    let (gateway_url, upstream_hits, _gateway, _upstream) =
         start_auth_gateway_with_builder(|| {
             let data_state =
                 aether_gateway_data::GatewayDataState::with_auth_api_key_repository_for_tests(
@@ -299,14 +324,7 @@ async fn gateway_handles_user_monitoring_rate_limit_status_locally_without_proxy
                 .with_user_reader(Arc::clone(&user_repository));
             AppState::new()
                 .expect("gateway should build")
-                .with_data_state_for_tests(data_state)
-                .with_auth_sessions_for_tests([sample_auth_session(
-                    "user-auth-1",
-                    "session-monitoring-rate-limit-status",
-                    "device-monitoring-rate-limit-status",
-                    "refresh-monitoring-rate-limit-status",
-                    now,
-                )])
+                .with_data_state_for_testkit(data_state)
         })
         .await;
 
@@ -336,12 +354,11 @@ async fn gateway_handles_user_monitoring_rate_limit_status_locally_without_proxy
     assert_eq!(api_keys[0]["key_remaining"], 30);
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
 
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_returns_service_unavailable_for_users_me_endpoint_status_without_health_data() {
+    ensure_test_jwt_secret();
     let now = Utc::now();
     let user = sample_auth_user(now);
     let access_token = build_test_auth_token(
@@ -360,21 +377,23 @@ async fn gateway_returns_service_unavailable_for_users_me_endpoint_status_withou
         ]),
         now + chrono::Duration::hours(1),
     );
-    let user_repository = Arc::new(InMemoryUserReadRepository::seed_auth_users(vec![user]));
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
+    let user_repository = user_repository_with_sessions(
+        user,
+        [sample_auth_session(
+            "user-auth-1",
+            "session-user-endpoint-status-unavailable",
+            "device-user-endpoint-status-unavailable",
+            "refresh-token-placeholder",
+            now,
+        )],
+    );
+    let (gateway_url, upstream_hits, _gateway, _upstream) =
         start_auth_gateway_with_builder(|| {
             let data_state =
                 aether_gateway_data::GatewayDataState::with_user_reader_for_tests(user_repository);
             AppState::new()
                 .expect("gateway should build")
-                .with_data_state_for_tests(data_state)
-                .with_auth_sessions_for_tests([sample_auth_session(
-                    "user-auth-1",
-                    "session-user-endpoint-status-unavailable",
-                    "device-user-endpoint-status-unavailable",
-                    "refresh-token-placeholder",
-                    now,
-                )])
+                .with_data_state_for_testkit(data_state)
         })
         .await;
 
@@ -395,15 +414,14 @@ async fn gateway_returns_service_unavailable_for_users_me_endpoint_status_withou
     assert_eq!(payload["detail"], "服务暂不可用，请稍后重试");
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
 
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_rate_limits_repeated_auth_login_attempts_by_identifier() {
+    ensure_test_jwt_secret();
     let now = Utc::now();
     let user = sample_auth_user(now);
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
+    let (gateway_url, upstream_hits, _gateway, _upstream) =
         start_auth_gateway_with_state(user, sample_auth_wallet("user-auth-1", now), []).await;
 
     let client = reqwest::Client::new();
@@ -453,15 +471,14 @@ async fn gateway_rate_limits_repeated_auth_login_attempts_by_identifier() {
     assert_eq!(payload["retry_after"], retry_after);
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
 
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_auth_login_identifier_rate_limit_is_atomic_under_concurrency() {
+    ensure_test_jwt_secret();
     let now = Utc::now();
     let user = sample_auth_user(now);
-    let (gateway_url, upstream_hits, gateway_handle, upstream_handle) =
+    let (gateway_url, upstream_hits, _gateway, _upstream) =
         start_auth_gateway_with_state(user, sample_auth_wallet("user-auth-1", now), []).await;
 
     let client = reqwest::Client::new();
@@ -499,6 +516,4 @@ async fn gateway_auth_login_identifier_rate_limit_is_atomic_under_concurrency() 
     assert_eq!(rate_limited, 2);
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
 
-    gateway_handle.abort();
-    upstream_handle.abort();
 }
