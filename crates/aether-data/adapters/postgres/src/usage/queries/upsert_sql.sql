@@ -3,8 +3,6 @@ INSERT INTO "usage" (
   request_id,
   user_id,
   api_key_id,
-  username,
-  api_key_name,
   provider_name,
   model,
   target_model,
@@ -49,51 +47,47 @@ INSERT INTO "usage" (
   $15,
   $16,
   $17,
-  $18,
-  $19,
-  COALESCE($20, FALSE),
-  COALESCE($21, FALSE),
+  COALESCE($18, FALSE),
+  COALESCE($19, FALSE),
   COALESCE(
     CASE
-      WHEN ($29::jsonb->>'upstream_is_stream') IN ('true', 'false')
-      THEN ($29::jsonb->>'upstream_is_stream')::boolean
+      WHEN ($27::jsonb->>'upstream_is_stream') IN ('true', 'false')
+      THEN ($27::jsonb->>'upstream_is_stream')::boolean
       ELSE NULL
     END,
-    COALESCE($21, FALSE)
+    COALESCE($19, FALSE)
   ),
+  $20,
+  $21,
   $22,
   $23,
   $24,
   $25,
   $26,
-  $27,
-  $28,
-  $29::jsonb,
-  COALESCE($30, NOW()),
-  COALESCE(NULLIF($31, TO_TIMESTAMP(0)), COALESCE($30, NOW()))
+  $27::jsonb,
+  COALESCE($28, NOW()),
+  COALESCE(NULLIF($29, TO_TIMESTAMP(0)), COALESCE($28, NOW()))
 )
 ON CONFLICT (request_id)
 DO UPDATE SET
   user_id = CASE WHEN "usage".billing_status = 'pending' THEN COALESCE(EXCLUDED.user_id, "usage".user_id) ELSE "usage".user_id END,
   api_key_id = CASE WHEN "usage".billing_status = 'pending' THEN COALESCE(EXCLUDED.api_key_id, "usage".api_key_id) ELSE "usage".api_key_id END,
-  username = CASE WHEN "usage".billing_status = 'pending' THEN COALESCE(EXCLUDED.username, "usage".username) ELSE "usage".username END,
-  api_key_name = CASE WHEN "usage".billing_status = 'pending' THEN COALESCE(EXCLUDED.api_key_name, "usage".api_key_name) ELSE "usage".api_key_name END,
-  provider_name = CASE WHEN "usage".billing_status = 'pending' AND $32 THEN COALESCE(EXCLUDED.provider_name, "usage".provider_name) ELSE "usage".provider_name END,
-  model = CASE WHEN "usage".billing_status = 'pending' AND $32 THEN COALESCE(EXCLUDED.model, "usage".model) ELSE "usage".model END,
-  target_model = CASE WHEN "usage".billing_status = 'pending' AND $32 THEN CASE WHEN EXCLUDED.status IN ('completed', 'failed', 'cancelled') THEN EXCLUDED.target_model ELSE COALESCE(EXCLUDED.target_model, "usage".target_model) END ELSE "usage".target_model END,
-  provider_id = CASE WHEN ("usage".billing_status = 'pending' AND $32) OR ("usage".billing_status <> 'pending' AND "usage".provider_id IS NULL AND ("usage".provider_endpoint_id IS NULL OR "usage".provider_endpoint_id = EXCLUDED.provider_endpoint_id) AND ("usage".provider_api_key_id IS NULL OR "usage".provider_api_key_id = EXCLUDED.provider_api_key_id)) THEN COALESCE(EXCLUDED.provider_id, "usage".provider_id) ELSE "usage".provider_id END,
-  provider_endpoint_id = CASE WHEN ("usage".billing_status = 'pending' AND $32) OR ("usage".billing_status <> 'pending' AND "usage".provider_endpoint_id IS NULL AND ("usage".provider_id IS NULL OR "usage".provider_id = EXCLUDED.provider_id) AND ("usage".provider_api_key_id IS NULL OR "usage".provider_api_key_id = EXCLUDED.provider_api_key_id)) THEN COALESCE(EXCLUDED.provider_endpoint_id, "usage".provider_endpoint_id) ELSE "usage".provider_endpoint_id END,
-  provider_api_key_id = CASE WHEN ("usage".billing_status = 'pending' AND $32) OR ("usage".billing_status <> 'pending' AND "usage".provider_api_key_id IS NULL AND ("usage".provider_id IS NULL OR "usage".provider_id = EXCLUDED.provider_id) AND ("usage".provider_endpoint_id IS NULL OR "usage".provider_endpoint_id = EXCLUDED.provider_endpoint_id)) THEN COALESCE(EXCLUDED.provider_api_key_id, "usage".provider_api_key_id) ELSE "usage".provider_api_key_id END,
-  request_type = CASE WHEN "usage".billing_status = 'pending' AND $32 THEN COALESCE(EXCLUDED.request_type, "usage".request_type) ELSE "usage".request_type END,
-  api_format = CASE WHEN "usage".billing_status = 'pending' AND $32 THEN COALESCE(EXCLUDED.api_format, "usage".api_format) ELSE "usage".api_format END,
-  api_family = CASE WHEN "usage".billing_status = 'pending' AND $32 THEN COALESCE(EXCLUDED.api_family, "usage".api_family) ELSE "usage".api_family END,
-  endpoint_kind = CASE WHEN "usage".billing_status = 'pending' AND $32 THEN COALESCE(EXCLUDED.endpoint_kind, "usage".endpoint_kind) ELSE "usage".endpoint_kind END,
-  endpoint_api_format = CASE WHEN "usage".billing_status = 'pending' AND $32 THEN COALESCE(EXCLUDED.endpoint_api_format, "usage".endpoint_api_format) ELSE "usage".endpoint_api_format END,
-  provider_api_family = CASE WHEN "usage".billing_status = 'pending' AND $32 THEN COALESCE(EXCLUDED.provider_api_family, "usage".provider_api_family) ELSE "usage".provider_api_family END,
-  provider_endpoint_kind = CASE WHEN "usage".billing_status = 'pending' AND $32 THEN COALESCE(EXCLUDED.provider_endpoint_kind, "usage".provider_endpoint_kind) ELSE "usage".provider_endpoint_kind END,
-  has_format_conversion = CASE WHEN "usage".billing_status = 'pending' AND $32 THEN COALESCE(EXCLUDED.has_format_conversion, "usage".has_format_conversion) ELSE "usage".has_format_conversion END,
-  is_stream = CASE WHEN "usage".billing_status = 'pending' AND $32 THEN COALESCE(EXCLUDED.is_stream, "usage".is_stream) ELSE "usage".is_stream END,
-  upstream_is_stream = CASE WHEN "usage".billing_status = 'pending' AND $32 THEN COALESCE(EXCLUDED.upstream_is_stream, "usage".upstream_is_stream, "usage".is_stream, false) ELSE "usage".upstream_is_stream END,
+  provider_name = CASE WHEN "usage".billing_status = 'pending' AND $30 THEN COALESCE(EXCLUDED.provider_name, "usage".provider_name) ELSE "usage".provider_name END,
+  model = CASE WHEN "usage".billing_status = 'pending' AND $30 THEN COALESCE(EXCLUDED.model, "usage".model) ELSE "usage".model END,
+  target_model = CASE WHEN "usage".billing_status = 'pending' AND $30 THEN CASE WHEN EXCLUDED.status IN ('completed', 'failed', 'cancelled') THEN EXCLUDED.target_model ELSE COALESCE(EXCLUDED.target_model, "usage".target_model) END ELSE "usage".target_model END,
+  provider_id = CASE WHEN ("usage".billing_status = 'pending' AND $30) OR ("usage".billing_status <> 'pending' AND "usage".provider_id IS NULL AND ("usage".provider_endpoint_id IS NULL OR "usage".provider_endpoint_id = EXCLUDED.provider_endpoint_id) AND ("usage".provider_api_key_id IS NULL OR "usage".provider_api_key_id = EXCLUDED.provider_api_key_id)) THEN COALESCE(EXCLUDED.provider_id, "usage".provider_id) ELSE "usage".provider_id END,
+  provider_endpoint_id = CASE WHEN ("usage".billing_status = 'pending' AND $30) OR ("usage".billing_status <> 'pending' AND "usage".provider_endpoint_id IS NULL AND ("usage".provider_id IS NULL OR "usage".provider_id = EXCLUDED.provider_id) AND ("usage".provider_api_key_id IS NULL OR "usage".provider_api_key_id = EXCLUDED.provider_api_key_id)) THEN COALESCE(EXCLUDED.provider_endpoint_id, "usage".provider_endpoint_id) ELSE "usage".provider_endpoint_id END,
+  provider_api_key_id = CASE WHEN ("usage".billing_status = 'pending' AND $30) OR ("usage".billing_status <> 'pending' AND "usage".provider_api_key_id IS NULL AND ("usage".provider_id IS NULL OR "usage".provider_id = EXCLUDED.provider_id) AND ("usage".provider_endpoint_id IS NULL OR "usage".provider_endpoint_id = EXCLUDED.provider_endpoint_id)) THEN COALESCE(EXCLUDED.provider_api_key_id, "usage".provider_api_key_id) ELSE "usage".provider_api_key_id END,
+  request_type = CASE WHEN "usage".billing_status = 'pending' AND $30 THEN COALESCE(EXCLUDED.request_type, "usage".request_type) ELSE "usage".request_type END,
+  api_format = CASE WHEN "usage".billing_status = 'pending' AND $30 THEN COALESCE(EXCLUDED.api_format, "usage".api_format) ELSE "usage".api_format END,
+  api_family = CASE WHEN "usage".billing_status = 'pending' AND $30 THEN COALESCE(EXCLUDED.api_family, "usage".api_family) ELSE "usage".api_family END,
+  endpoint_kind = CASE WHEN "usage".billing_status = 'pending' AND $30 THEN COALESCE(EXCLUDED.endpoint_kind, "usage".endpoint_kind) ELSE "usage".endpoint_kind END,
+  endpoint_api_format = CASE WHEN "usage".billing_status = 'pending' AND $30 THEN COALESCE(EXCLUDED.endpoint_api_format, "usage".endpoint_api_format) ELSE "usage".endpoint_api_format END,
+  provider_api_family = CASE WHEN "usage".billing_status = 'pending' AND $30 THEN COALESCE(EXCLUDED.provider_api_family, "usage".provider_api_family) ELSE "usage".provider_api_family END,
+  provider_endpoint_kind = CASE WHEN "usage".billing_status = 'pending' AND $30 THEN COALESCE(EXCLUDED.provider_endpoint_kind, "usage".provider_endpoint_kind) ELSE "usage".provider_endpoint_kind END,
+  has_format_conversion = CASE WHEN "usage".billing_status = 'pending' AND $30 THEN COALESCE(EXCLUDED.has_format_conversion, "usage".has_format_conversion) ELSE "usage".has_format_conversion END,
+  is_stream = CASE WHEN "usage".billing_status = 'pending' AND $30 THEN COALESCE(EXCLUDED.is_stream, "usage".is_stream) ELSE "usage".is_stream END,
+  upstream_is_stream = CASE WHEN "usage".billing_status = 'pending' AND $30 THEN COALESCE(EXCLUDED.upstream_is_stream, "usage".upstream_is_stream, "usage".is_stream, false) ELSE "usage".upstream_is_stream END,
   status_code = CASE WHEN "usage".billing_status = 'pending' THEN CASE
     WHEN "usage".status IN ('completed', 'failed', 'cancelled') AND EXCLUDED.status IN ('pending', 'streaming') THEN "usage".status_code
     WHEN "usage".status = 'streaming' AND EXCLUDED.status = 'pending' THEN "usage".status_code
@@ -129,7 +123,7 @@ DO UPDATE SET
     ELSE EXCLUDED.status
   END ELSE "usage".status END,
   billing_status = CASE WHEN "usage".billing_status = 'pending' THEN EXCLUDED.billing_status ELSE "usage".billing_status END,
-  request_metadata = CASE WHEN "usage".billing_status = 'pending' AND $32 THEN COALESCE(EXCLUDED.request_metadata, "usage".request_metadata) ELSE "usage".request_metadata END,
-  updated_at = CASE WHEN "usage".billing_status = 'pending' AND $33 THEN GREATEST("usage".updated_at, EXCLUDED.updated_at, "usage".created_at) ELSE "usage".updated_at END
+  request_metadata = CASE WHEN "usage".billing_status = 'pending' AND $30 THEN COALESCE(EXCLUDED.request_metadata, "usage".request_metadata) ELSE "usage".request_metadata END,
+  updated_at = CASE WHEN "usage".billing_status = 'pending' AND $31 THEN GREATEST("usage".updated_at, EXCLUDED.updated_at, "usage".created_at) ELSE "usage".updated_at END
 RETURNING
   request_id

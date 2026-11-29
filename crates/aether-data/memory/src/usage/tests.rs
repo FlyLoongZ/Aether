@@ -2122,7 +2122,7 @@ async fn upsert_does_not_persist_legacy_display_columns_for_new_rows() {
 }
 
 #[tokio::test]
-async fn upsert_preserves_existing_legacy_display_columns_when_new_write_omits_them() {
+async fn upsert_does_not_retain_legacy_display_columns_when_new_write_omits_them() {
     let repository = InMemoryUsageReadRepository::seed(vec![StoredRequestUsageAudit {
         id: "usage-req-existing-display-columns".to_string(),
         request_id: "req-existing-display-columns".to_string(),
@@ -2192,8 +2192,8 @@ async fn upsert_preserves_existing_legacy_display_columns_when_new_write_omits_t
             request_id: "req-existing-display-columns".to_string(),
             user_id: Some("user-1".to_string()),
             api_key_id: Some("key-1".to_string()),
-            username: Some("fresh-alice".to_string()),
-            api_key_name: Some("fresh-default".to_string()),
+            username: None,
+            api_key_name: None,
             provider_name: "OpenAI".to_string(),
             model: "gpt-5-mini".to_string(),
             target_model: None,
@@ -2252,8 +2252,8 @@ async fn upsert_preserves_existing_legacy_display_columns_when_new_write_omits_t
         .await
         .expect("upsert should succeed");
 
-    assert_eq!(stored.username.as_deref(), Some("legacy-alice"));
-    assert_eq!(stored.api_key_name.as_deref(), Some("legacy-default"));
+    assert_eq!(stored.username, None);
+    assert_eq!(stored.api_key_name, None);
     assert_eq!(stored.model, "gpt-5-mini");
 }
 

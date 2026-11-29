@@ -2024,12 +2024,12 @@ fn usage_leaderboard_sql_fragments(
         UsageLeaderboardGroupBy::User => UsageLeaderboardSqlFragments {
             filtered_extra_where: " AND \"usage\".user_id IS NOT NULL",
             group_key_expr: "\"usage\".user_id",
-            legacy_name_expr: "NULLIF(BTRIM(\"usage\".username), '')",
+            legacy_name_expr: "NULL::varchar",
         },
         UsageLeaderboardGroupBy::ApiKey => UsageLeaderboardSqlFragments {
             filtered_extra_where: " AND \"usage\".api_key_id IS NOT NULL",
             group_key_expr: "\"usage\".api_key_id",
-            legacy_name_expr: "NULLIF(BTRIM(\"usage\".api_key_name), '')",
+            legacy_name_expr: "NULL::varchar",
         },
     }
 }
@@ -2073,8 +2073,6 @@ INSERT INTO "usage" (
   request_id,
   user_id,
   api_key_id,
-  username,
-  api_key_name,
   provider_name,
   model,
   target_model,
@@ -3299,10 +3297,6 @@ OR (\"usage\".error_message IS NOT NULL AND BTRIM(\"usage\".error_message) <> ''
                     }
                     separated.push_unseparated(")");
                 }
-            } else {
-                builder
-                    .push(" OR LOWER(COALESCE(\"usage\".username, '')) LIKE ")
-                    .push_bind(pattern.clone());
             }
             if query.auth_api_key_reader_available {
                 let matched_ids = query
@@ -3318,14 +3312,10 @@ OR (\"usage\".error_message IS NOT NULL AND BTRIM(\"usage\".error_message) <> ''
                     }
                     separated.push_unseparated(")");
                 }
-            } else {
-                builder
-                    .push(" OR LOWER(COALESCE(\"usage\".api_key_name, '')) LIKE ")
-                    .push_bind(pattern);
             }
             builder.push(")");
         }
-        if let Some(username_keyword) = query
+        if let Some(_username_keyword) = query
             .username_keyword
             .as_deref()
             .map(str::trim)
@@ -3344,9 +3334,7 @@ OR (\"usage\".error_message IS NOT NULL AND BTRIM(\"usage\".error_message) <> ''
                     separated.push_unseparated(")");
                 }
             } else {
-                builder
-                    .push("LOWER(COALESCE(\"usage\".username, '')) LIKE ")
-                    .push_bind(format!("%{}%", username_keyword.to_ascii_lowercase()));
+                builder.push("FALSE");
             }
         }
 
@@ -3628,10 +3616,6 @@ OR (\"usage\".error_message IS NOT NULL AND BTRIM(\"usage\".error_message) <> ''
                     }
                     separated.push_unseparated(")");
                 }
-            } else {
-                builder
-                    .push(" OR LOWER(COALESCE(\"usage\".username, '')) LIKE ")
-                    .push_bind(pattern.clone());
             }
             if query.auth_api_key_reader_available {
                 let matched_ids = query
@@ -3647,14 +3631,10 @@ OR (\"usage\".error_message IS NOT NULL AND BTRIM(\"usage\".error_message) <> ''
                     }
                     separated.push_unseparated(")");
                 }
-            } else {
-                builder
-                    .push(" OR LOWER(COALESCE(\"usage\".api_key_name, '')) LIKE ")
-                    .push_bind(pattern);
             }
             builder.push(")");
         }
-        if let Some(username_keyword) = query
+        if let Some(_username_keyword) = query
             .username_keyword
             .as_deref()
             .map(str::trim)
@@ -3673,9 +3653,7 @@ OR (\"usage\".error_message IS NOT NULL AND BTRIM(\"usage\".error_message) <> ''
                     separated.push_unseparated(")");
                 }
             } else {
-                builder
-                    .push("LOWER(COALESCE(\"usage\".username, '')) LIKE ")
-                    .push_bind(format!("%{}%", username_keyword.to_ascii_lowercase()));
+                builder.push("FALSE");
             }
         }
 
@@ -4694,7 +4672,7 @@ WITH filtered_usage AS (
         builder.push(group_column);
         builder.push(
             r#" AS group_id,
-    "usage".username AS username,
+    NULL::varchar AS username,
     COALESCE("usage".model, '') AS model,
     "usage".created_at AS created_at,
     "usage".id AS usage_id
@@ -8710,8 +8688,6 @@ ORDER BY "usage".user_id ASC
                         .bind(&usage.request_id)
                         .bind(&usage.user_id)
                         .bind(&usage.api_key_id)
-                        .bind(&usage.username)
-                        .bind(&usage.api_key_name)
                         .bind(&usage.provider_name)
                         .bind(&usage.model)
                         .bind(&usage.target_model)
@@ -9081,8 +9057,6 @@ ORDER BY "usage".user_id ASC
                 .push_bind(row.usage.request_id.clone())
                 .push_bind(row.usage.user_id.clone())
                 .push_bind(row.usage.api_key_id.clone())
-                .push_bind(None::<String>)
-                .push_bind(None::<String>)
                 .push_bind(row.usage.provider_name.clone())
                 .push_bind(row.usage.model.clone())
                 .push_bind(row.usage.target_model.clone())

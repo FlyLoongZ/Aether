@@ -3054,12 +3054,8 @@ impl UsageWriteRepository for InMemoryUsageReadRepository {
             request_id: usage.request_id.clone(),
             user_id: usage.user_id,
             api_key_id: usage.api_key_id,
-            username: existing
-                .as_ref()
-                .and_then(|existing| existing.username.clone()),
-            api_key_name: existing
-                .as_ref()
-                .and_then(|existing| existing.api_key_name.clone()),
+            username: usage.username,
+            api_key_name: usage.api_key_name,
             provider_name: usage.provider_name,
             model: usage.model,
             target_model: usage.target_model,
