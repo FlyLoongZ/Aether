@@ -725,7 +725,6 @@ async fn gateway_handles_admin_monitoring_cache_stats_locally_with_trusted_admin
 }
 
 #[tokio::test]
-#[ignore = "testkit gap: the cache-affinity test store is cfg(test)-only and the route reads runtime KV the fixture cannot seed through the public API"]
 async fn gateway_handles_admin_monitoring_cache_affinities_locally_with_trusted_admin_principal() {
     let upstream_hits = Arc::new(Mutex::new(0usize));
     let upstream_hits_clone = Arc::clone(&upstream_hits);
@@ -811,7 +810,6 @@ async fn gateway_handles_admin_monitoring_cache_affinities_locally_with_trusted_
 }
 
 #[tokio::test]
-#[ignore = "testkit gap: the cache-affinity test store is cfg(test)-only and the route reads runtime KV the fixture cannot seed through the public API"]
 async fn gateway_handles_admin_monitoring_cache_affinity_locally_with_trusted_admin_principal() {
     let upstream_hits = Arc::new(Mutex::new(0usize));
     let upstream_hits_clone = Arc::clone(&upstream_hits);
@@ -1062,7 +1060,6 @@ async fn gateway_handles_admin_monitoring_cache_users_delete_locally_with_truste
 }
 
 #[tokio::test]
-#[ignore = "testkit gap: the cache-affinity test store is cfg(test)-only and the route reads runtime KV the fixture cannot seed through the public API"]
 async fn gateway_handles_admin_monitoring_cache_affinity_delete_locally_with_trusted_admin_principal(
 ) {
     let upstream_hits = Arc::new(Mutex::new(0usize));
@@ -1133,7 +1130,6 @@ async fn gateway_handles_admin_monitoring_cache_affinity_delete_locally_with_tru
 }
 
 #[tokio::test]
-#[ignore = "testkit gap: the cache-flush route enumerates the cfg(test) affinity store / runtime KV; no public seeding hook exists"]
 async fn gateway_handles_admin_monitoring_cache_flush_locally_with_trusted_admin_principal() {
     let upstream_hits = Arc::new(Mutex::new(0usize));
     let upstream_hits_clone = Arc::clone(&upstream_hits);
@@ -1194,7 +1190,6 @@ async fn gateway_handles_admin_monitoring_cache_flush_locally_with_trusted_admin
 }
 
 #[tokio::test]
-#[ignore = "testkit gap: the cache provider delete route depends on cfg(test) cache stores / runtime KV keys"]
 async fn gateway_handles_admin_monitoring_cache_provider_delete_locally_with_trusted_admin_principal(
 ) {
     let upstream_hits = Arc::new(Mutex::new(0usize));
@@ -1473,7 +1468,6 @@ async fn gateway_handles_admin_monitoring_model_mapping_stats_locally_with_trust
 }
 
 #[tokio::test]
-#[ignore = "testkit gap: the model-mapping cache keys live in the cfg(test) monitoring redis-key store / runtime KV"]
 async fn gateway_handles_admin_monitoring_model_mapping_delete_locally_with_trusted_admin_principal(
 ) {
     let upstream_hits = Arc::new(Mutex::new(0usize));
@@ -1527,7 +1521,6 @@ async fn gateway_handles_admin_monitoring_model_mapping_delete_locally_with_trus
 }
 
 #[tokio::test]
-#[ignore = "testkit gap: the model-mapping cache keys live in the cfg(test) monitoring redis-key store / runtime KV"]
 async fn gateway_handles_admin_monitoring_model_mapping_delete_model_locally_with_trusted_admin_principal(
 ) {
     let upstream_hits = Arc::new(Mutex::new(0usize));
@@ -1585,7 +1578,6 @@ async fn gateway_handles_admin_monitoring_model_mapping_delete_model_locally_wit
 }
 
 #[tokio::test]
-#[ignore = "testkit gap: the model-mapping cache keys live in the cfg(test) monitoring redis-key store / runtime KV"]
 async fn gateway_handles_admin_monitoring_model_mapping_delete_provider_locally_with_trusted_admin_principal(
 ) {
     let upstream_hits = Arc::new(Mutex::new(0usize));
@@ -1685,7 +1677,6 @@ async fn gateway_handles_admin_monitoring_redis_keys_locally_with_trusted_admin_
 }
 
 #[tokio::test]
-#[ignore = "testkit gap: the monitoring redis-key store is cfg(test)-only and has no public seeding hook"]
 async fn gateway_handles_admin_monitoring_redis_keys_delete_locally_with_trusted_admin_principal() {
     let upstream_hits = Arc::new(Mutex::new(0usize));
     let upstream_hits_clone = Arc::clone(&upstream_hits);

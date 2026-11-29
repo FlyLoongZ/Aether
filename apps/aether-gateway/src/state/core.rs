@@ -290,6 +290,8 @@ impl AppState {
                 crate::execution_runtime::sync::DirectSyncCandidateRuntime,
             ),
             #[cfg(any(test, feature = "testkit"))]
+            testkit_sync_execution_plan_override: None,
+            #[cfg(any(test, feature = "testkit"))]
             stream_remote_runtime: Arc::new(
                 crate::execution_runtime::stream::NoopStreamRemoteExecutionRuntime,
             ),
@@ -411,21 +413,23 @@ impl AppState {
             auth_session_store: Some(Arc::new(StdMutex::new(HashMap::new()))),
             #[cfg(test)]
             auth_email_delivery_store: Some(Arc::new(StdMutex::new(Vec::new()))),
-            #[cfg(test)]
-            auth_user_store: Some(Arc::new(StdMutex::new(HashMap::new()))),
+            #[cfg(any(test, feature = "testkit"))]
+            auth_user_store: default_auth_user_store_for_tests(),
+            #[cfg(any(test, feature = "testkit"))]
+            auth_user_write_capability_override: None,
             #[cfg(test)]
             auth_user_model_capability_store: Some(Arc::new(StdMutex::new(HashMap::new()))),
             #[cfg(test)]
             auth_wallet_store: Some(Arc::new(StdMutex::new(HashMap::new()))),
-            #[cfg(test)]
+            #[cfg(any(test, feature = "testkit"))]
             auth_wallet_adjustment_error_for_tests: None,
-            #[cfg(test)]
+            #[cfg(any(test, feature = "testkit"))]
             auth_wallet_lookup_error_for_tests: None,
-            #[cfg(test)]
+            #[cfg(any(test, feature = "testkit"))]
             auth_wallet_batch_store_for_tests: Some(Arc::new(StdMutex::new(HashMap::new()))),
-            #[cfg(test)]
+            #[cfg(any(test, feature = "testkit"))]
             auth_wallet_batch_operation_lock_for_tests: Arc::new(TokioMutex::new(())),
-            #[cfg(test)]
+            #[cfg(any(test, feature = "testkit"))]
             auth_wallet_batch_failure_record_error_for_tests: None,
             #[cfg(test)]
             admin_wallet_payment_order_store: Some(Arc::new(StdMutex::new(HashMap::new()))),
@@ -439,9 +443,9 @@ impl AppState {
             admin_billing_rule_store: Some(Arc::new(StdMutex::new(HashMap::new()))),
             #[cfg(test)]
             admin_billing_collector_store: Some(Arc::new(StdMutex::new(HashMap::new()))),
-            #[cfg(test)]
+            #[cfg(any(test, feature = "testkit"))]
             admin_monitoring_cache_affinity_store: Some(Arc::new(StdMutex::new(HashMap::new()))),
-            #[cfg(test)]
+            #[cfg(any(test, feature = "testkit"))]
             admin_monitoring_redis_key_store: Some(Arc::new(StdMutex::new(HashMap::new()))),
             #[cfg(any(test, feature = "testkit"))]
             provider_oauth_token_url_overrides: Arc::new(StdMutex::new(HashMap::new())),
@@ -1906,6 +1910,28 @@ fn runtime_miss_diagnostic_has_candidate_signal(
     diagnostic.candidate_count.unwrap_or(0) > 0
         || diagnostic.skipped_candidate_count.unwrap_or(0) > 0
         || !diagnostic.skip_reasons.is_empty()
+}
+
+/// The unit-test build starts with an empty auth-user store so the legacy
+/// `#[cfg(test)]` fixtures keep their behaviour. An integration build has no
+/// such store by default: the data-layer user reader is authoritative until a
+/// `testkit` builder installs one.
+#[cfg(any(test, feature = "testkit"))]
+fn default_auth_user_store_for_tests() -> Option<
+    Arc<
+        StdMutex<
+            HashMap<String, aether_data_contracts::repository::users::StoredUserAuthRecord>,
+        >,
+    >,
+> {
+    #[cfg(test)]
+    {
+        Some(Arc::new(StdMutex::new(HashMap::new())))
+    }
+    #[cfg(not(test))]
+    {
+        None
+    }
 }
 
 #[cfg(test)]

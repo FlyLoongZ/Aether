@@ -333,29 +333,29 @@ impl aether_admin_observability::ObservabilityHost for AppState {
 
     // --- testkit seams ----------------------------------------------------
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testkit"))]
     fn list_admin_monitoring_cache_affinity_entries_for_tests(&self) -> Vec<(String, String)> {
         AppState::list_admin_monitoring_cache_affinity_entries_for_tests(self)
     }
 
-    #[cfg(not(test))]
+    #[cfg(not(any(test, feature = "testkit")))]
     fn list_admin_monitoring_cache_affinity_entries_for_tests(&self) -> Vec<(String, String)> {
         // The process keeps no such store outside test builds; nothing in the
         // family asks for it there either.
         Vec::new()
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testkit"))]
     fn list_admin_monitoring_redis_keys_for_tests(&self) -> Vec<String> {
         AppState::list_admin_monitoring_redis_keys_for_tests(self)
     }
 
-    #[cfg(not(test))]
+    #[cfg(not(any(test, feature = "testkit")))]
     fn list_admin_monitoring_redis_keys_for_tests(&self) -> Vec<String> {
         Vec::new()
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testkit"))]
     fn remove_admin_monitoring_cache_affinity_entries_for_tests(
         &self,
         raw_keys: &[String],
@@ -363,7 +363,7 @@ impl aether_admin_observability::ObservabilityHost for AppState {
         AppState::remove_admin_monitoring_cache_affinity_entries_for_tests(self, raw_keys)
     }
 
-    #[cfg(not(test))]
+    #[cfg(not(any(test, feature = "testkit")))]
     fn remove_admin_monitoring_cache_affinity_entries_for_tests(
         &self,
         _raw_keys: &[String],
@@ -371,12 +371,12 @@ impl aether_admin_observability::ObservabilityHost for AppState {
         0
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testkit"))]
     fn remove_admin_monitoring_redis_keys_for_tests(&self, raw_keys: &[String]) -> usize {
         AppState::remove_admin_monitoring_redis_keys_for_tests(self, raw_keys)
     }
 
-    #[cfg(not(test))]
+    #[cfg(not(any(test, feature = "testkit")))]
     fn remove_admin_monitoring_redis_keys_for_tests(&self, _raw_keys: &[String]) -> usize {
         0
     }

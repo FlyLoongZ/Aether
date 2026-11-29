@@ -15,7 +15,6 @@ use aether_data_contracts::repository::auth::StoredAuthApiKeySnapshot;
 use aether_data_contracts::repository::users::StoredUserAuthRecord;
 use aether_data_contracts::repository::wallet::StoredWalletSnapshot;
 use aether_data_memory::auth::InMemoryAuthApiKeySnapshotRepository;
-use aether_data_memory::users::InMemoryUserReadRepository;
 use aether_data_memory::wallet::InMemoryWalletRepository;
 use axum::body::Body;
 use axum::routing::any;
@@ -271,7 +270,6 @@ async fn gateway_handles_admin_wallets_ledger_locally_with_trusted_admin_princip
 }
 
 #[tokio::test]
-#[ignore = "testkit gap: no integration fixture can seed admin wallet-refund rows (InMemoryWalletRepository exposes no refund seeding)"]
 async fn gateway_handles_admin_wallets_refund_requests_locally_with_trusted_admin_principal() {
     let upstream_hits = Arc::new(Mutex::new(0usize));
     let upstream_hits_clone = Arc::clone(&upstream_hits);
@@ -314,14 +312,57 @@ async fn gateway_handles_admin_wallets_refund_requests_locally_with_trusted_admi
         None,
     )
     .expect("user should build");
-    let wallet_repository = Arc::new(InMemoryWalletRepository::seed(vec![
-        sample_wallet_snapshot("wallet-user-123", Some("user-123"), None, "finite"),
-        sample_wallet_snapshot("wallet-user-456", Some("user-456"), None, "finite"),
-        sample_wallet_snapshot("wallet-key-123", None, Some("key-123"), "unlimited"),
-    ]));
-    let user_repository = Arc::new(InMemoryUserReadRepository::seed_auth_users(vec![
-        user_alice, user_bob,
-    ]));
+    let wallet_repository = Arc::new(
+        InMemoryWalletRepository::seed(vec![
+            sample_wallet_snapshot("wallet-user-123", Some("user-123"), None, "finite"),
+            sample_wallet_snapshot("wallet-user-456", Some("user-456"), None, "finite"),
+            sample_wallet_snapshot("wallet-key-123", None, Some("key-123"), "unlimited"),
+        ])
+        .with_admin_wallet_refunds_for_tests([
+            {
+                let mut refund = sample_refund_record(
+                    "refund-user-newest",
+                    "wallet-user-123",
+                    Some("user-123"),
+                    Some("po-user-1"),
+                    4.0,
+                    "pending_approval",
+                    None,
+                    None,
+                    None,
+                );
+                refund.created_at = ts(1_710_000_300);
+                refund
+            },
+            {
+                let mut refund = sample_refund_record(
+                    "refund-key-ignored",
+                    "wallet-key-123",
+                    None,
+                    Some("po-key-1"),
+                    6.0,
+                    "pending_approval",
+                    None,
+                    None,
+                    None,
+                );
+                refund.created_at = ts(1_710_000_200);
+                refund
+            },
+            sample_refund_record(
+                "refund-user-older",
+                "wallet-user-456",
+                Some("user-456"),
+                Some("po-user-2"),
+                2.0,
+                "pending_approval",
+                None,
+                None,
+                None,
+            ),
+        ]),
+    );
+    let user_repository = admin_user_repository_with([user_alice, user_bob]);
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let gateway = build_router_with_state(
@@ -332,50 +373,7 @@ async fn gateway_handles_admin_wallets_refund_requests_locally_with_trusted_admi
                     user_repository,
                     wallet_repository,
                 ),
-            )
-            .with_admin_wallet_refunds_for_tests([
-                {
-                    let mut refund = sample_refund_record(
-                        "refund-user-newest",
-                        "wallet-user-123",
-                        Some("user-123"),
-                        Some("po-user-1"),
-                        4.0,
-                        "pending_approval",
-                        None,
-                        None,
-                        None,
-                    );
-                    refund.created_at = ts(1_710_000_300);
-                    refund
-                },
-                {
-                    let mut refund = sample_refund_record(
-                        "refund-key-ignored",
-                        "wallet-key-123",
-                        None,
-                        Some("po-key-1"),
-                        6.0,
-                        "pending_approval",
-                        None,
-                        None,
-                        None,
-                    );
-                    refund.created_at = ts(1_710_000_200);
-                    refund
-                },
-                sample_refund_record(
-                    "refund-user-older",
-                    "wallet-user-456",
-                    Some("user-456"),
-                    Some("po-user-2"),
-                    2.0,
-                    "pending_approval",
-                    None,
-                    None,
-                    None,
-                ),
-            ]),
+            ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
@@ -629,7 +627,6 @@ async fn gateway_handles_admin_api_key_wallet_detail_locally_with_trusted_admin_
 }
 
 #[tokio::test]
-#[ignore = "testkit gap: no integration fixture can seed admin wallet-transaction rows (InMemoryWalletRepository exposes no transaction seeding)"]
 async fn gateway_handles_admin_wallets_transactions_locally_with_trusted_admin_principal() {
     let upstream_hits = Arc::new(Mutex::new(0usize));
     let upstream_hits_clone = Arc::clone(&upstream_hits);
@@ -658,9 +655,27 @@ async fn gateway_handles_admin_wallets_transactions_locally_with_trusted_admin_p
         None,
     )
     .expect("user should build");
-    let wallet_repository = Arc::new(InMemoryWalletRepository::seed(vec![
-        sample_wallet_snapshot("wallet-user-123", Some("user-123"), None, "finite"),
-    ]));
+    let wallet_repository = Arc::new(
+        InMemoryWalletRepository::seed(vec![sample_wallet_snapshot(
+            "wallet-user-123",
+            Some("user-123"),
+            None,
+            "finite",
+        )])
+        .with_admin_wallet_transactions_for_tests([
+            {
+                let mut transaction = sample_transaction_record(
+                    "tx-456",
+                    "wallet-user-123",
+                    Some("admin-user-operator"),
+                );
+                transaction.created_at = ts(1_710_000_300);
+                transaction.description = Some("Most recent credit".to_string());
+                transaction
+            },
+            sample_transaction_record("tx-123", "wallet-user-123", Some("admin-user-operator")),
+        ]),
+    );
     let operator = StoredUserAuthRecord::new(
         "admin-user-operator".to_string(),
         Some("admin@example.com".to_string()),
@@ -686,20 +701,7 @@ async fn gateway_handles_admin_wallets_transactions_locally_with_trusted_admin_p
                     user_repository,
                     wallet_repository,
                 ),
-            )
-            .with_admin_wallet_transactions_for_tests([
-                {
-                    let mut transaction = sample_transaction_record(
-                        "tx-456",
-                        "wallet-user-123",
-                        Some("admin-user-operator"),
-                    );
-                    transaction.created_at = ts(1_710_000_300);
-                    transaction.description = Some("Most recent credit".to_string());
-                    transaction
-                },
-                sample_transaction_record("tx-123", "wallet-user-123", Some("admin-user-operator")),
-            ]),
+            ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
@@ -786,7 +788,6 @@ async fn gateway_returns_bad_request_for_admin_wallet_transactions_with_empty_wa
 }
 
 #[tokio::test]
-#[ignore = "testkit gap: no integration fixture can seed admin wallet-refund rows (InMemoryWalletRepository exposes no refund seeding)"]
 async fn gateway_handles_admin_wallets_refunds_locally_with_trusted_admin_principal() {
     let upstream_hits = Arc::new(Mutex::new(0usize));
     let upstream_hits_clone = Arc::clone(&upstream_hits);
@@ -815,10 +816,58 @@ async fn gateway_handles_admin_wallets_refunds_locally_with_trusted_admin_princi
         None,
     )
     .expect("user should build");
-    let wallet_repository = Arc::new(InMemoryWalletRepository::seed(vec![
-        sample_wallet_snapshot("wallet-user-123", Some("user-123"), None, "finite"),
-    ]));
-    let user_repository = Arc::new(InMemoryUserReadRepository::seed_auth_users(vec![user]));
+    let wallet_repository = Arc::new(
+        InMemoryWalletRepository::seed(vec![sample_wallet_snapshot(
+            "wallet-user-123",
+            Some("user-123"),
+            None,
+            "finite",
+        )])
+        .with_admin_wallet_refunds_for_tests([
+            {
+                let mut refund = sample_refund_record(
+                    "refund-3",
+                    "wallet-user-123",
+                    Some("user-123"),
+                    Some("po-3"),
+                    3.0,
+                    "pending_approval",
+                    None,
+                    None,
+                    None,
+                );
+                refund.created_at = ts(1_710_000_300);
+                refund
+            },
+            {
+                let mut refund = sample_refund_record(
+                    "refund-2",
+                    "wallet-user-123",
+                    Some("user-123"),
+                    Some("po-2"),
+                    2.0,
+                    "processing",
+                    Some("admin-user-123"),
+                    Some("admin-user-123"),
+                    Some(ts(1_710_000_250)),
+                );
+                refund.created_at = ts(1_710_000_200);
+                refund
+            },
+            sample_refund_record(
+                "refund-1",
+                "wallet-user-123",
+                Some("user-123"),
+                Some("po-1"),
+                1.0,
+                "succeeded",
+                Some("admin-user-123"),
+                Some("admin-user-123"),
+                Some(ts(1_710_000_150)),
+            ),
+        ]),
+    );
+    let user_repository = admin_user_repository_with([user]);
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let gateway = build_router_with_state(
@@ -829,50 +878,7 @@ async fn gateway_handles_admin_wallets_refunds_locally_with_trusted_admin_princi
                     user_repository,
                     wallet_repository,
                 ),
-            )
-            .with_admin_wallet_refunds_for_tests([
-                {
-                    let mut refund = sample_refund_record(
-                        "refund-3",
-                        "wallet-user-123",
-                        Some("user-123"),
-                        Some("po-3"),
-                        3.0,
-                        "pending_approval",
-                        None,
-                        None,
-                        None,
-                    );
-                    refund.created_at = ts(1_710_000_300);
-                    refund
-                },
-                {
-                    let mut refund = sample_refund_record(
-                        "refund-2",
-                        "wallet-user-123",
-                        Some("user-123"),
-                        Some("po-2"),
-                        2.0,
-                        "processing",
-                        Some("admin-user-123"),
-                        Some("admin-user-123"),
-                        Some(ts(1_710_000_250)),
-                    );
-                    refund.created_at = ts(1_710_000_200);
-                    refund
-                },
-                sample_refund_record(
-                    "refund-1",
-                    "wallet-user-123",
-                    Some("user-123"),
-                    Some("po-1"),
-                    1.0,
-                    "succeeded",
-                    Some("admin-user-123"),
-                    Some("admin-user-123"),
-                    Some(ts(1_710_000_150)),
-                ),
-            ]),
+            ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
@@ -988,7 +994,6 @@ async fn gateway_rejects_admin_api_key_wallet_refunds_locally_with_trusted_admin
 }
 
 #[tokio::test]
-#[ignore = "testkit gap: InMemoryWalletRepository does not implement adjust_wallet_balance (returns memory_backend_required)"]
 async fn gateway_handles_admin_wallets_adjust_locally_with_trusted_admin_principal() {
     let upstream_hits = Arc::new(Mutex::new(0usize));
     let upstream_hits_clone = Arc::clone(&upstream_hits);
@@ -1004,15 +1009,18 @@ async fn gateway_handles_admin_wallets_adjust_locally_with_trusted_admin_princip
     );
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
+    let wallet_repository = Arc::new(InMemoryWalletRepository::seed([
+        sample_wallet_snapshot("wallet-adjust-123", Some("user-1"), None, "finite"),
+    ]));
     let gateway = build_router_with_state(
         AppState::new()
             .expect("gateway should build")
-            .with_auth_wallets_for_tests([sample_wallet_snapshot(
-                "wallet-adjust-123",
-                Some("user-1"),
-                None,
-                "finite",
-            )]),
+            .with_data_state_for_tests(
+                aether_gateway_data::GatewayDataState::with_user_and_wallet_for_tests(
+                    admin_user_repository(),
+                    wallet_repository,
+                ),
+            ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
@@ -1049,7 +1057,6 @@ async fn gateway_handles_admin_wallets_adjust_locally_with_trusted_admin_princip
 }
 
 #[tokio::test]
-#[ignore = "testkit gap: InMemoryWalletRepository does not implement create_manual_wallet_recharge (returns memory_backend_required)"]
 async fn gateway_handles_admin_wallets_recharge_locally_with_trusted_admin_principal() {
     let upstream_hits = Arc::new(Mutex::new(0usize));
     let upstream_hits_clone = Arc::clone(&upstream_hits);
@@ -1065,15 +1072,18 @@ async fn gateway_handles_admin_wallets_recharge_locally_with_trusted_admin_princ
     );
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
+    let wallet_repository = Arc::new(InMemoryWalletRepository::seed([
+        sample_wallet_snapshot("wallet-recharge-123", Some("user-1"), None, "finite"),
+    ]));
     let gateway = build_router_with_state(
         AppState::new()
             .expect("gateway should build")
-            .with_auth_wallets_for_tests([sample_wallet_snapshot(
-                "wallet-recharge-123",
-                Some("user-1"),
-                None,
-                "finite",
-            )]),
+            .with_data_state_for_tests(
+                aether_gateway_data::GatewayDataState::with_user_and_wallet_for_tests(
+                    admin_user_repository(),
+                    wallet_repository,
+                ),
+            ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
@@ -1108,7 +1118,6 @@ async fn gateway_handles_admin_wallets_recharge_locally_with_trusted_admin_princ
 }
 
 #[tokio::test]
-#[ignore = "testkit gap: needs the cfg(test) admin wallet-refund store; InMemoryWalletRepository does not implement process_admin_wallet_refund"]
 async fn gateway_handles_admin_wallets_process_refund_locally_with_trusted_admin_principal() {
     let upstream_hits = Arc::new(Mutex::new(0usize));
     let upstream_hits_clone = Arc::clone(&upstream_hits);
@@ -1123,35 +1132,44 @@ async fn gateway_handles_admin_wallets_process_refund_locally_with_trusted_admin
         }),
     );
 
+    let wallet_repository = Arc::new(
+        InMemoryWalletRepository::seed([sample_wallet_snapshot(
+            "wallet-123",
+            Some("user-1"),
+            None,
+            "finite",
+        )])
+        .with_admin_wallet_payment_orders_for_tests([sample_payment_order_record(
+            "po-1",
+            "wallet-123",
+            Some("user-1"),
+            10.0,
+            1.0,
+            9.0,
+        )])
+        .with_admin_wallet_refunds_for_tests([sample_refund_record(
+            "refund-1",
+            "wallet-123",
+            Some("user-1"),
+            Some("po-1"),
+            4.0,
+            "pending_approval",
+            None,
+            None,
+            None,
+        )]),
+    );
+
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let gateway = build_router_with_state(
         AppState::new()
             .expect("gateway should build")
-            .with_auth_wallets_for_tests([sample_wallet_snapshot(
-                "wallet-123",
-                Some("user-1"),
-                None,
-                "finite",
-            )])
-            .with_admin_wallet_payment_orders_for_tests([sample_payment_order_record(
-                "po-1",
-                "wallet-123",
-                Some("user-1"),
-                10.0,
-                1.0,
-                9.0,
-            )])
-            .with_admin_wallet_refunds_for_tests([sample_refund_record(
-                "refund-1",
-                "wallet-123",
-                Some("user-1"),
-                Some("po-1"),
-                4.0,
-                "pending_approval",
-                None,
-                None,
-                None,
-            )]),
+            .with_data_state_for_tests(
+                aether_gateway_data::GatewayDataState::with_user_and_wallet_for_tests(
+                    admin_user_repository(),
+                    wallet_repository,
+                ),
+            ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
@@ -1250,7 +1268,6 @@ async fn gateway_returns_bad_request_for_admin_wallet_process_refund_with_empty_
 }
 
 #[tokio::test]
-#[ignore = "testkit gap: needs the cfg(test) admin wallet-refund store; InMemoryWalletRepository does not implement complete_admin_wallet_refund"]
 async fn gateway_handles_admin_wallets_complete_refund_locally_with_trusted_admin_principal() {
     let upstream_hits = Arc::new(Mutex::new(0usize));
     let upstream_hits_clone = Arc::clone(&upstream_hits);
@@ -1265,27 +1282,36 @@ async fn gateway_handles_admin_wallets_complete_refund_locally_with_trusted_admi
         }),
     );
 
+    let wallet_repository = Arc::new(
+        InMemoryWalletRepository::seed([sample_wallet_snapshot(
+            "wallet-123",
+            Some("user-1"),
+            None,
+            "finite",
+        )])
+        .with_admin_wallet_refunds_for_tests([sample_refund_record(
+            "refund-1",
+            "wallet-123",
+            Some("user-1"),
+            Some("po-1"),
+            4.0,
+            "processing",
+            Some("admin-user-123"),
+            Some("admin-user-123"),
+            Some(ts(1_710_000_500)),
+        )]),
+    );
+
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let gateway = build_router_with_state(
         AppState::new()
             .expect("gateway should build")
-            .with_auth_wallets_for_tests([sample_wallet_snapshot(
-                "wallet-123",
-                Some("user-1"),
-                None,
-                "finite",
-            )])
-            .with_admin_wallet_refunds_for_tests([sample_refund_record(
-                "refund-1",
-                "wallet-123",
-                Some("user-1"),
-                Some("po-1"),
-                4.0,
-                "processing",
-                Some("admin-user-123"),
-                Some("admin-user-123"),
-                Some(ts(1_710_000_500)),
-            )]),
+            .with_data_state_for_tests(
+                aether_gateway_data::GatewayDataState::with_user_and_wallet_for_tests(
+                    admin_user_repository(),
+                    wallet_repository,
+                ),
+            ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
@@ -1327,7 +1353,6 @@ async fn gateway_handles_admin_wallets_complete_refund_locally_with_trusted_admi
 }
 
 #[tokio::test]
-#[ignore = "testkit gap: needs the cfg(test) admin wallet-refund store; InMemoryWalletRepository does not implement fail_admin_wallet_refund"]
 async fn gateway_rejects_admin_wallets_fail_processing_refund_with_trusted_admin_principal() {
     let upstream_hits = Arc::new(Mutex::new(0usize));
     let upstream_hits_clone = Arc::clone(&upstream_hits);
@@ -1346,11 +1371,8 @@ async fn gateway_rejects_admin_wallets_fail_processing_refund_with_trusted_admin
     wallet.balance = 8.5;
     wallet.total_refunded = 7.0;
 
-    let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let gateway = build_router_with_state(
-        AppState::new()
-            .expect("gateway should build")
-            .with_auth_wallets_for_tests([wallet])
+    let wallet_repository = Arc::new(
+        InMemoryWalletRepository::seed([wallet])
             .with_admin_wallet_payment_orders_for_tests([sample_payment_order_record(
                 "po-1",
                 "wallet-123",
@@ -1370,6 +1392,18 @@ async fn gateway_rejects_admin_wallets_fail_processing_refund_with_trusted_admin
                 Some("admin-user-123"),
                 Some(ts(1_710_000_500)),
             )]),
+    );
+
+    let (_upstream_url, upstream_handle) = start_server(upstream).await;
+    let gateway = build_router_with_state(
+        AppState::new()
+            .expect("gateway should build")
+            .with_data_state_for_tests(
+                aether_gateway_data::GatewayDataState::with_user_and_wallet_for_tests(
+                    admin_user_repository(),
+                    wallet_repository,
+                ),
+            ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
@@ -1399,7 +1433,6 @@ async fn gateway_rejects_admin_wallets_fail_processing_refund_with_trusted_admin
 }
 
 #[tokio::test]
-#[ignore = "testkit gap: needs the cfg(test) admin wallet-refund store; InMemoryWalletRepository does not implement fail_admin_wallet_refund"]
 async fn gateway_releases_offline_processing_refund_without_gateway_evidence() {
     let upstream_hits = Arc::new(Mutex::new(0usize));
     let upstream_hits_clone = Arc::clone(&upstream_hits);
@@ -1430,11 +1463,8 @@ async fn gateway_releases_offline_processing_refund_without_gateway_evidence() {
     );
     refund.refund_mode = "offline_payout".to_string();
 
-    let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let gateway = build_router_with_state(
-        AppState::new()
-            .expect("gateway should build")
-            .with_auth_wallets_for_tests([wallet])
+    let wallet_repository = Arc::new(
+        InMemoryWalletRepository::seed([wallet])
             .with_admin_wallet_payment_orders_for_tests([sample_payment_order_record(
                 "po-1",
                 "wallet-123",
@@ -1444,6 +1474,18 @@ async fn gateway_releases_offline_processing_refund_without_gateway_evidence() {
                 5.0,
             )])
             .with_admin_wallet_refunds_for_tests([refund]),
+    );
+
+    let (_upstream_url, upstream_handle) = start_server(upstream).await;
+    let gateway = build_router_with_state(
+        AppState::new()
+            .expect("gateway should build")
+            .with_data_state_for_tests(
+                aether_gateway_data::GatewayDataState::with_user_and_wallet_for_tests(
+                    admin_user_repository(),
+                    wallet_repository,
+                ),
+            ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
@@ -1591,33 +1633,40 @@ async fn gateway_rejects_admin_api_key_wallet_process_refund_locally_with_truste
 }
 
 #[tokio::test]
-#[ignore = "testkit gap: needs the cfg(test) admin wallet-refund store and refund-gateway failure hook"]
 async fn referral_refund_complete_rejects_unapproved_before_gateway_lookup() {
     let counter = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     set_refund_failure_stub_for_tests(
         "rf-refund-1",
         Some(counter.clone()),
     );
+    let wallet_repository = Arc::new(
+        InMemoryWalletRepository::seed([sample_wallet_snapshot(
+            "wallet-123",
+            Some("user-1"),
+            None,
+            "finite",
+        )])
+        .with_admin_wallet_refunds_for_tests([sample_refund_record(
+            "refund-1",
+            "wallet-123",
+            Some("user-1"),
+            Some("missing-order"),
+            4.0,
+            "pending_approval",
+            None,
+            None,
+            None,
+        )]),
+    );
     let gateway = build_router_with_state(
         AppState::new()
             .expect("gateway")
-            .with_auth_wallets_for_tests([sample_wallet_snapshot(
-                "wallet-123",
-                Some("user-1"),
-                None,
-                "finite",
-            )])
-            .with_admin_wallet_refunds_for_tests([sample_refund_record(
-                "refund-1",
-                "wallet-123",
-                Some("user-1"),
-                Some("missing-order"),
-                4.0,
-                "pending_approval",
-                None,
-                None,
-                None,
-            )]),
+            .with_data_state_for_tests(
+                aether_gateway_data::GatewayDataState::with_user_and_wallet_for_tests(
+                    admin_user_repository(),
+                    wallet_repository,
+                ),
+            ),
     );
     let (url, handle) = start_server(gateway).await;
     let response = reqwest::Client::new()
@@ -1639,28 +1688,35 @@ async fn referral_refund_complete_rejects_unapproved_before_gateway_lookup() {
 }
 
 #[tokio::test]
-#[ignore = "testkit gap: needs the cfg(test) admin wallet-refund store"]
 async fn referral_refund_preview_reports_no_order_as_not_applicable() {
+    let wallet_repository = Arc::new(
+        InMemoryWalletRepository::seed([sample_wallet_snapshot(
+            "wallet-123",
+            Some("user-1"),
+            None,
+            "finite",
+        )])
+        .with_admin_wallet_refunds_for_tests([sample_refund_record(
+            "refund-1",
+            "wallet-123",
+            Some("user-1"),
+            None,
+            4.0,
+            "pending_approval",
+            None,
+            None,
+            None,
+        )]),
+    );
     let gateway = build_router_with_state(
         AppState::new()
             .expect("gateway")
-            .with_auth_wallets_for_tests([sample_wallet_snapshot(
-                "wallet-123",
-                Some("user-1"),
-                None,
-                "finite",
-            )])
-            .with_admin_wallet_refunds_for_tests([sample_refund_record(
-                "refund-1",
-                "wallet-123",
-                Some("user-1"),
-                None,
-                4.0,
-                "pending_approval",
-                None,
-                None,
-                None,
-            )]),
+            .with_data_state_for_tests(
+                aether_gateway_data::GatewayDataState::with_user_and_wallet_for_tests(
+                    admin_user_repository(),
+                    wallet_repository,
+                ),
+            ),
     );
     let (url, handle) = start_server(gateway).await;
     let response = reqwest::Client::new()
@@ -1682,7 +1738,6 @@ async fn referral_refund_preview_reports_no_order_as_not_applicable() {
 }
 
 #[tokio::test]
-#[ignore = "testkit gap: needs the cfg(test) admin wallet-refund/payment-order stores, the refund-gateway failure hook, and private AppState refund accessors"]
 async fn referral_refund_approved_gateway_failure_stays_processing_and_retries() {
     let counter = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     set_refund_failure_stub_for_tests(
@@ -1740,7 +1795,6 @@ async fn referral_refund_approved_gateway_failure_stays_processing_and_retries()
 }
 
 #[tokio::test]
-#[ignore = "testkit gap: needs the cfg(test) admin wallet-refund/transaction stores"]
 async fn admin_referral_wallet_links_return_scoped_records_and_public_proof() {
     let mut refund = sample_refund_record(
         "refund-linked",
@@ -1756,8 +1810,8 @@ async fn admin_referral_wallet_links_return_scoped_records_and_public_proof() {
     refund.payout_proof = Some(
         json!({"channel":"manual","manual_note":"manual-proof-note","gateway_refund":{"payload":{"secret":"gateway-secret"}}}),
     );
-    let app = admin_state()
-        .with_auth_wallets_for_tests([
+    let wallet_repository = Arc::new(
+        InMemoryWalletRepository::seed([
             sample_wallet_snapshot("wallet-linked", Some("user-1"), None, "finite"),
             sample_wallet_snapshot("wallet-other", Some("user-2"), None, "finite"),
         ])
@@ -1766,7 +1820,14 @@ async fn admin_referral_wallet_links_return_scoped_records_and_public_proof() {
             "tx-linked",
             "wallet-linked",
             None,
-        )]);
+        )]),
+    );
+    let app = admin_state().with_data_state_for_tests(
+        aether_gateway_data::GatewayDataState::with_user_and_wallet_for_tests(
+            admin_user_repository(),
+            wallet_repository,
+        ),
+    );
     let (url, handle) = start_server(build_router_with_state(app)).await;
     for (suffix, key) in [
         ("refunds/refund-linked", "refund"),

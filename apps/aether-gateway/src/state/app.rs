@@ -83,7 +83,7 @@ pub(crate) type MetricSnapshotHandle =
     Arc<TokioRwLock<Option<(Instant, Vec<aether_runtime::MetricSample>)>>>;
 
 /// 测试用钱包批量调整存储：`(用户, 钱包) -> 批量结果`。
-#[cfg(test)]
+#[cfg(any(test, feature = "testkit"))]
 pub(crate) type AuthWalletBatchStoreForTests = Arc<
     StdMutex<
         HashMap<
@@ -353,6 +353,25 @@ fn soft_fd_limit() -> Option<usize> {
     None
 }
 
+#[cfg(any(test, feature = "testkit"))]
+#[derive(Clone)]
+pub(crate) struct SyncPlanOverride(
+    pub(crate) Arc<
+        dyn Fn(
+                &aether_contracts::ExecutionPlan,
+            ) -> Result<aether_contracts::ExecutionResult, crate::GatewayError>
+            + Send
+            + Sync,
+    >,
+);
+
+#[cfg(any(test, feature = "testkit"))]
+impl std::fmt::Debug for SyncPlanOverride {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("SyncPlanOverride")
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct AppState {
     #[cfg(any(test, feature = "testkit"))]
@@ -377,6 +396,11 @@ pub struct AppState {
         Option<aether_public_catalog::models::ModelsRouteTimings>,
     pub(crate) sync_execution_runtime:
         Arc<dyn crate::execution_runtime::sync::SyncExecutionRuntime>,
+    /// Testkit-only plan-level override. Some management/OAuth callers bypass
+    /// the candidate runtime and execute a bare plan, so the candidate-level
+    /// override above is not enough for them.
+    #[cfg(any(test, feature = "testkit"))]
+    pub(crate) testkit_sync_execution_plan_override: Option<SyncPlanOverride>,
     #[cfg(any(test, feature = "testkit"))]
     #[cfg_attr(feature = "testkit", allow(dead_code))]
     pub(crate) stream_remote_runtime:
@@ -476,7 +500,7 @@ pub struct AppState {
         Option<Arc<StdMutex<HashMap<String, aether_gateway_data::state::StoredUserSessionRecord>>>>,
     #[cfg(test)]
     pub(crate) auth_email_delivery_store: Option<Arc<StdMutex<Vec<serde_json::Value>>>>,
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testkit"))]
     pub(crate) auth_user_store: Option<
         Arc<
             StdMutex<
@@ -484,6 +508,15 @@ pub struct AppState {
             >,
         >,
     >,
+    /// Testkit-only override for [`AppState::has_auth_user_write_capability`].
+    ///
+    /// Fixtures that install a read-only user reader still answer the read
+    /// capability through the data layer; the write capability is separate in
+    /// production (it is derived from the configured backends) and has no
+    /// equivalent probe on an in-memory reader, so scenarios that exercise the
+    /// read-only admin response declare it explicitly.
+    #[cfg(any(test, feature = "testkit"))]
+    pub(crate) auth_user_write_capability_override: Option<bool>,
     #[cfg(test)]
     pub(crate) auth_user_model_capability_store:
         Option<Arc<StdMutex<HashMap<String, serde_json::Value>>>>,
@@ -495,15 +528,15 @@ pub struct AppState {
             >,
         >,
     >,
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testkit"))]
     pub(crate) auth_wallet_adjustment_error_for_tests: Option<String>,
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testkit"))]
     pub(crate) auth_wallet_lookup_error_for_tests: Option<String>,
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testkit"))]
     pub(crate) auth_wallet_batch_store_for_tests: Option<AuthWalletBatchStoreForTests>,
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testkit"))]
     pub(crate) auth_wallet_batch_operation_lock_for_tests: Arc<TokioMutex<()>>,
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testkit"))]
     pub(crate) auth_wallet_batch_failure_record_error_for_tests: Option<String>,
     #[cfg(test)]
     pub(crate) admin_wallet_payment_order_store:
@@ -523,10 +556,10 @@ pub struct AppState {
     #[cfg(test)]
     pub(crate) admin_billing_collector_store:
         Option<Arc<StdMutex<HashMap<String, AdminBillingCollectorRecord>>>>,
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testkit"))]
     pub(crate) admin_monitoring_cache_affinity_store:
         Option<Arc<StdMutex<HashMap<String, String>>>>,
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testkit"))]
     pub(crate) admin_monitoring_redis_key_store: Option<Arc<StdMutex<HashMap<String, String>>>>,
     #[cfg(any(test, feature = "testkit"))]
     pub(crate) provider_oauth_token_url_overrides: Arc<StdMutex<HashMap<String, String>>>,

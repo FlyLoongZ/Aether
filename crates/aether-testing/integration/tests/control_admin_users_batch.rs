@@ -94,7 +94,6 @@ async fn wallet_detail(client: &Client, gateway_url: &str, user_id: &str) -> Val
 }
 
 #[tokio::test]
-#[ignore = "testkit gap: InMemoryWalletRepository does not implement adjust_wallet_balance, so wallet batch mutations cannot run"]
 async fn gateway_batches_wallet_addition_deduction_and_clamped_deduction_per_user() {
     let state = admin_state_with_users_and_wallets(
         [sample_user("user-1"), sample_user("user-2")],
@@ -182,7 +181,6 @@ async fn gateway_batches_wallet_addition_deduction_and_clamped_deduction_per_use
 }
 
 #[tokio::test]
-#[ignore = "testkit gap: InMemoryWalletRepository does not implement adjust_wallet_balance"]
 async fn gateway_replays_wallet_batch_idempotently_and_rejects_key_reuse() {
     let state = admin_state_with_users_and_wallets(
         [sample_user("user-1")],
@@ -232,12 +230,11 @@ async fn gateway_replays_wallet_batch_idempotently_and_rejects_key_reuse() {
 }
 
 #[tokio::test]
-#[ignore = "testkit gap: needs the cfg(test) wallet failure-injection hook and a working adjust_wallet_balance"]
 async fn gateway_returns_partial_results_when_failure_recording_fails() {
     let state = admin_state_with_users_and_wallets(
         [sample_user("user-1"), sample_user("user-2")],
         [sample_wallet("user-1", 10.0, 0.0)])
-        .fail_auth_wallet_batch_failure_record_for_tests("user-2",
+        .with_auth_wallet_batch_failure_record_error_for_testkit("user-2",
     );
     let (gateway_url, gateway_handle) = start_server(build_router_with_state(state)).await;
     let client = Client::new();
@@ -266,7 +263,6 @@ async fn gateway_returns_partial_results_when_failure_recording_fails() {
 }
 
 #[tokio::test]
-#[ignore = "testkit gap: InMemoryWalletRepository does not implement adjust_wallet_balance"]
 async fn gateway_records_zero_delta_batch_for_later_replay() {
     let state = admin_state_with_users_and_wallets(
         [sample_user("user-1")],
@@ -402,7 +398,6 @@ async fn gateway_requires_wallet_write_permission_for_batch_balance_adjustments(
 }
 
 #[tokio::test]
-#[ignore = "testkit gap: needs the cfg(test) wallet failure-injection hook and a working adjust_wallet_balance"]
 async fn gateway_reports_completed_uncertain_and_unprocessed_users_after_adjustment_error() {
     let state = admin_state_with_users_and_wallets(
         [
@@ -415,7 +410,7 @@ async fn gateway_reports_completed_uncertain_and_unprocessed_users_after_adjustm
             sample_wallet("user-2", 20.0, 0.0),
             sample_wallet("user-3", 30.0, 0.0),
         ])
-        .fail_auth_wallet_adjustment_for_tests("wallet-user-2",
+        .with_auth_wallet_adjustment_error_for_testkit("wallet-user-2",
     );
     let (gateway_url, gateway_handle) = start_server(build_router_with_state(state)).await;
     let client = Client::new();
@@ -457,7 +452,6 @@ async fn gateway_reports_completed_uncertain_and_unprocessed_users_after_adjustm
 }
 
 #[tokio::test]
-#[ignore = "testkit gap: needs the cfg(test) wallet lookup failure-injection hook and a working adjust_wallet_balance"]
 async fn gateway_reports_wallet_lookup_failure_as_unprocessed() {
     let state = admin_state_with_users_and_wallets(
         [
@@ -470,7 +464,7 @@ async fn gateway_reports_wallet_lookup_failure_as_unprocessed() {
             sample_wallet("user-2", 20.0, 0.0),
             sample_wallet("user-3", 30.0, 0.0),
         ])
-        .fail_auth_wallet_lookup_for_tests("user-2",
+        .with_auth_wallet_lookup_error_for_testkit("user-2",
     );
     let (gateway_url, gateway_handle) = start_server(build_router_with_state(state)).await;
     let client = Client::new();
@@ -508,7 +502,6 @@ async fn gateway_reports_wallet_lookup_failure_as_unprocessed() {
 }
 
 #[tokio::test]
-#[ignore = "testkit gap: needs the cfg(test) wallet lookup failure-injection hook and wallet limit writes"]
 async fn gateway_reports_wallet_limit_lookup_failure_as_unprocessed() {
     let state = admin_state_with_users_and_wallets(
         [
@@ -521,7 +514,7 @@ async fn gateway_reports_wallet_limit_lookup_failure_as_unprocessed() {
             sample_wallet("user-2", 20.0, 0.0),
             sample_wallet("user-3", 30.0, 0.0),
         ])
-        .fail_auth_wallet_lookup_for_tests("user-2",
+        .with_auth_wallet_lookup_error_for_testkit("user-2",
     );
     let (gateway_url, gateway_handle) = start_server(build_router_with_state(state)).await;
     let client = Client::new();
@@ -547,7 +540,6 @@ async fn gateway_reports_wallet_limit_lookup_failure_as_unprocessed() {
 }
 
 #[tokio::test]
-#[ignore = "testkit gap: InMemoryWalletRepository does not implement adjust_wallet_balance"]
 async fn gateway_reports_missing_wallet_and_floors_negative_balance_on_deduction() {
     let state = admin_state_with_users_and_wallets(
         [sample_user("user-negative"), sample_user("user-no-wallet")],

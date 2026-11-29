@@ -1,13 +1,20 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex as StdMutex};
 
+#[cfg(test)]
 use aether_contracts::{ExecutionPlan, ExecutionResult};
+#[cfg(test)]
 use aether_data_contracts::repository::candidates::RequestCandidateReadRepository;
+#[cfg(test)]
 use aether_data_contracts::repository::provider_catalog::ProviderCatalogReadRepository;
+#[cfg(test)]
 use aether_data_contracts::repository::usage::UsageRepository;
 
-use super::{AppState, FrontdoorRuntimeGuardConfig, GatewayDataState};
+#[cfg(test)]
+use super::{FrontdoorRuntimeGuardConfig, GatewayDataState};
+use super::AppState;
 
+#[cfg(test)]
 impl AppState {
     pub(crate) fn with_data_state_for_tests(mut self, data_state: GatewayDataState) -> Self {
         // Request-execution fixtures provide candidate and provider data but
@@ -165,7 +172,9 @@ impl AppState {
         drop(guard);
         self
     }
+}
 
+impl AppState {
     pub(crate) fn with_admin_monitoring_cache_affinity_entry_for_tests(
         mut self,
         cache_key: &str,
@@ -257,7 +266,10 @@ impl AppState {
             .filter(|raw_key| guard.remove(raw_key.as_str()).is_some())
             .count()
     }
+}
 
+#[cfg(test)]
+impl AppState {
     pub(crate) fn with_auth_user_model_capability_settings_for_tests(
         mut self,
         user_id: &str,

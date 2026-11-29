@@ -18,7 +18,7 @@ pub(crate) mod routing_profiles;
 mod runtime;
 
 mod secrets_rotation;
-#[cfg(test)]
+#[cfg(any(test, feature = "testkit"))]
 mod testing;
 #[cfg(feature = "testkit")]
 mod testkit;
@@ -36,6 +36,8 @@ pub(crate) use self::admin_types::{
 pub(crate) use aether_data_contracts::repository::wallet::AdminPaymentCallbackRecord;
 
 pub use self::app::AppState;
+#[cfg(any(test, feature = "testkit"))]
+pub(crate) use self::app::SyncPlanOverride;
 pub(crate) use self::app::{
     upstream_target_gate_auto_limit, upstream_target_gate_limit_from_env,
     FrontdoorRuntimeGuardConfig, REQUEST_BODY_BUFFER_PERMIT_BYTES,

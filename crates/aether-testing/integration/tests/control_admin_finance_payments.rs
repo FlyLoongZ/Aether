@@ -3,8 +3,9 @@
 //! The app's suite seeded the admin payment-order/callback stores directly.
 //! Those stores are `#[cfg(test)]`-only; this target seeds orders through the
 //! production wallet-recharge write path and drives the routes through the real
-//! router. Mutations the in-memory backend does not implement stay `#[ignore]`d
-//! with the gap spelled out (see the module report).
+//! router. Payment-callback rows and deterministic order ids are seeded through
+//! the in-memory repository's testkit helpers; every mutation exercised here is
+//! implemented by `InMemoryWalletRepository`.
 
 mod control_admin_users_support;
 
@@ -16,8 +17,8 @@ use aether_gateway_data::GatewayDataState;
 use std::sync::{Arc, Mutex};
 
 use aether_data_contracts::repository::wallet::{
-    CreateWalletRechargeOrderInput, CreateWalletRechargeOrderOutcome, StoredAdminPaymentOrder,
-    StoredWalletSnapshot, WalletWriteRepository,
+    AdminPaymentCallbackRecord, CreateWalletRechargeOrderInput, CreateWalletRechargeOrderOutcome,
+    StoredAdminPaymentOrder, StoredWalletSnapshot, WalletWriteRepository,
 };
 use aether_data_memory::wallet::InMemoryWalletRepository;
 use axum::body::Body;
@@ -45,6 +46,45 @@ fn sample_wallet(wallet_id: &str, user_id: &str) -> StoredWalletSnapshot {
         ts(1_710_000_000),
     )
     .expect("wallet should build")
+}
+
+/// A pending wallet-recharge order with a deterministic id, for routes whose
+/// path names the identifier directly.
+fn sample_pending_payment_order(order_id: &str, wallet_id: &str) -> StoredAdminPaymentOrder {
+    StoredAdminPaymentOrder {
+        id: order_id.to_string(),
+        order_no: format!("po-{order_id}"),
+        wallet_id: wallet_id.to_string(),
+        user_id: Some("user-1".to_string()),
+        amount_usd: 12.5,
+        pay_amount: None,
+        pay_currency: None,
+        exchange_rate: None,
+        refunded_amount_usd: 0.0,
+        refundable_amount_usd: 0.0,
+        payment_method: "wechat".to_string(),
+        payment_provider: None,
+        order_kind: "wallet_recharge".to_string(),
+        gateway_order_id: Some(format!("gw-{order_id}")),
+        gateway_response: Some(json!({})),
+        status: "pending".to_string(),
+        created_at: ts(1_710_000_000),
+        paid_at: None,
+        credited_at: None,
+        expires_at: Some(ts(4_102_444_800)),
+    }
+}
+
+/// Fixture state with one wallet plus a deterministic pending order id.
+fn admin_state_with_seeded_pending_order() -> AppState {
+    let wallet_repository = Arc::new(
+        InMemoryWalletRepository::seed([sample_wallet("wallet-1", "user-1")])
+            .with_payment_orders_for_tests([sample_pending_payment_order("order-1", "wallet-1")]),
+    );
+    admin_state().with_data_state_for_tests(GatewayDataState::with_user_and_wallet_for_tests(
+        admin_user_repository(),
+        wallet_repository,
+    ))
 }
 
 /// Seed a pending payment order through the production recharge write path.
@@ -186,7 +226,6 @@ async fn gateway_handles_admin_payments_get_order_locally_with_trusted_admin_pri
 }
 
 #[tokio::test]
-#[ignore = "testkit gap: InMemoryWalletRepository does not implement expire_admin_payment_order (returns NotFound); the app used the cfg(test) payment-order store"]
 async fn gateway_handles_admin_payments_expire_order_locally_with_trusted_admin_principal() {
     let (_upstream_url, upstream_hits, upstream_handle) =
         start_unreachable_upstream("/api/admin/payments/orders/order-1/expire").await;
@@ -232,7 +271,6 @@ async fn gateway_handles_admin_payments_expire_order_locally_with_trusted_admin_
 }
 
 #[tokio::test]
-#[ignore = "testkit gap: InMemoryWalletRepository does not implement credit_admin_payment_order (returns NotFound); the app used the cfg(test) payment-order store"]
 async fn gateway_handles_admin_payments_credit_order_locally_with_trusted_admin_principal() {
     let (_upstream_url, upstream_hits, upstream_handle) =
         start_unreachable_upstream("/api/admin/payments/orders/order-1/credit").await;
@@ -296,7 +334,6 @@ async fn gateway_handles_admin_payments_credit_order_locally_with_trusted_admin_
 }
 
 #[tokio::test]
-#[ignore = "testkit gap: InMemoryWalletRepository does not implement fail_admin_payment_order (returns NotFound); the app used the cfg(test) payment-order store"]
 async fn gateway_handles_admin_payments_fail_order_locally_with_trusted_admin_principal() {
     let (_upstream_url, upstream_hits, upstream_handle) =
         start_unreachable_upstream("/api/admin/payments/orders/order-1/fail").await;
@@ -341,12 +378,32 @@ async fn gateway_handles_admin_payments_fail_order_locally_with_trusted_admin_pr
 }
 
 #[tokio::test]
-#[ignore = "testkit gap: no integration fixture can seed admin payment-callback rows (the in-memory wallet backend rejects process_payment_callback)"]
 async fn gateway_handles_admin_payments_callbacks_locally_with_trusted_admin_principal() {
     let (_upstream_url, upstream_hits, upstream_handle) =
         start_unreachable_upstream("/api/admin/payments/callbacks").await;
 
-    let gateway = build_router_with_state(admin_state());
+    let wallet_repository = Arc::new(
+        InMemoryWalletRepository::default().with_admin_payment_callbacks_for_tests([
+            AdminPaymentCallbackRecord {
+                id: "callback-1".to_string(),
+                payment_order_id: Some("order-1".to_string()),
+                payment_method: "alipay".to_string(),
+                callback_key: "callback-key-1".to_string(),
+                order_no: Some("po-order-1".to_string()),
+                gateway_order_id: None,
+                payload_hash: Some("callback-payload-hash".to_string()),
+                signature_valid: true,
+                status: "processed".to_string(),
+                payload: Some(json!({ "event": "payment_succeeded" })),
+                error_message: None,
+                created_at: ts(1_710_000_000),
+                processed_at: Some(ts(1_710_000_100)),
+            },
+        ]),
+    );
+    let gateway = build_router_with_state(admin_state().with_data_state_for_tests(
+        GatewayDataState::with_user_and_wallet_for_tests(admin_user_repository(), wallet_repository),
+    ));
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
     let response = admin_request(reqwest::Client::new().get(format!(
@@ -379,7 +436,6 @@ async fn gateway_handles_admin_payments_callbacks_locally_with_trusted_admin_pri
 }
 
 #[tokio::test]
-#[ignore = "testkit gap: trailing-slash coverage needs the expire/credit/fail mutations the in-memory wallet backend does not implement"]
 async fn gateway_handles_admin_payments_trailing_slash_routes_locally_with_trusted_admin_principal()
 {
     let upstream_hits = Arc::new(Mutex::new(0usize));
@@ -439,22 +495,7 @@ async fn gateway_handles_admin_payments_trailing_slash_routes_locally_with_trust
         );
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let wallet_repository = Arc::new(InMemoryWalletRepository::seed(vec![sample_wallet(
-        "wallet-1",
-        "user-1",
-    )]));
-    let _order = seed_pending_recharge_order(
-        &wallet_repository,
-        "user-1",
-        "wallet-1",
-        12.5,
-        "wechat",
-        "po-order-1",
-    )
-    .await;
-    let gateway = build_router_with_state(admin_state().with_data_state_for_tests(
-        GatewayDataState::with_user_and_wallet_for_tests(admin_user_repository(), wallet_repository),
-    ));
+    let gateway = build_router_with_state(admin_state_with_seeded_pending_order());
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
     let detail = admin_request(
@@ -478,7 +519,7 @@ async fn gateway_handles_admin_payments_trailing_slash_routes_locally_with_trust
     let expire_payload: serde_json::Value = expire.json().await.expect("json body should parse");
     assert_eq!(expire_payload["order"]["status"], "expired");
 
-    let gateway = build_router_with_state(admin_state());
+    let gateway = build_router_with_state(admin_state_with_seeded_pending_order());
     let (gateway_url, gateway_handle_credit) = start_server(gateway).await;
 
     let credit = admin_request(reqwest::Client::new().post(format!(
@@ -497,7 +538,7 @@ async fn gateway_handles_admin_payments_trailing_slash_routes_locally_with_trust
     let credit_payload: serde_json::Value = credit.json().await.expect("json body should parse");
     assert_eq!(credit_payload["order"]["status"], "credited");
 
-    let gateway = build_router_with_state(admin_state());
+    let gateway = build_router_with_state(admin_state_with_seeded_pending_order());
     let (gateway_url, gateway_handle_fail) = start_server(gateway).await;
 
     let fail = admin_request(reqwest::Client::new().post(format!(

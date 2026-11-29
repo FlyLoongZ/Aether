@@ -319,7 +319,9 @@ pub trait ControlAdminAppStateExt {
 impl ControlAdminAppStateExt for AppState {
     fn with_data_state_for_tests(self, data: GatewayDataState) -> AppState {
         ensure_test_jwt_secret();
-        self.with_data_state_for_testkit(with_admin_auth(data))
+        self.with_data_state_for_testkit(
+            with_admin_auth(data).with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
+        )
     }
 
     fn with_auth_users_for_tests<I>(self, users: I) -> AppState
@@ -327,9 +329,15 @@ impl ControlAdminAppStateExt for AppState {
         I: IntoIterator<Item = StoredUserAuthRecord>,
     {
         ensure_test_jwt_secret();
+        let users: Vec<StoredUserAuthRecord> = users.into_iter().collect();
         let data = (*self.data_state_for_testkit()).clone();
-        let user_repository = admin_user_repository_with(users);
+        let user_repository = admin_user_repository_with(users.clone());
+        // The app's `cfg(test)` builder wrote the scenario users into its
+        // auth-user store, which also answers the last-active-admin count; the
+        // data reader is kept for the administrator identity, sessions and
+        // writes. The testkit store reproduces the store half.
         self.with_data_state_for_testkit(data.with_user_reader(user_repository))
+            .with_auth_users_for_testkit(users)
     }
 
     /// Install an in-memory wallet repository on a fixture state.
@@ -347,23 +355,27 @@ impl ControlAdminAppStateExt for AppState {
         let wallet_repository = Arc::new(
             aether_data_memory::wallet::InMemoryWalletRepository::seed(wallets),
         );
-        self.with_data_state_for_testkit(GatewayDataState::with_user_and_wallet_for_tests(
-            admin_user_repository(),
-            wallet_repository,
-        ))
+        // Keep the concrete repository on the data state so the admin
+        // refund/payment-order seed helpers below can extend the same
+        // instance the routes read through.
+        self.with_data_state_for_testkit(
+            GatewayDataState::with_user_wallet_and_referral_risk_for_tests(
+                admin_user_repository(),
+                wallet_repository,
+            ),
+        )
     }
 
-    // The following admin wallet stores are `#[cfg(test)]`-only and have no
-    // integration fixture on the public data state. They are accepted and
-    // ignored so the migrated bodies compile; the scenarios that depend on
-    // seeded rows are marked `#[ignore]` with the gap documented.
-    fn with_admin_wallet_refunds_for_tests<I>(self, _refunds: I) -> AppState
+    fn with_admin_wallet_refunds_for_tests<I>(self, refunds: I) -> AppState
     where
         I: IntoIterator<Item = AdminWalletRefundRecord>,
     {
-        self
+        let data = (*self.data_state_for_testkit()).clone();
+        self.with_data_state_for_testkit(data.with_admin_wallet_refunds_for_tests(refunds))
     }
 
+    // Ledger/callback rows still have no integration fixture on the public data
+    // state; accepted and ignored so migrated bodies compile.
     fn with_admin_wallet_transactions_for_tests<I>(self, _transactions: I) -> AppState
     where
         I: IntoIterator<Item = AdminWalletTransactionRecord>,
@@ -371,11 +383,12 @@ impl ControlAdminAppStateExt for AppState {
         self
     }
 
-    fn with_admin_wallet_payment_orders_for_tests<I>(self, _orders: I) -> AppState
+    fn with_admin_wallet_payment_orders_for_tests<I>(self, orders: I) -> AppState
     where
         I: IntoIterator<Item = AdminWalletPaymentOrderRecord>,
     {
-        self
+        let data = (*self.data_state_for_testkit()).clone();
+        self.with_data_state_for_testkit(data.with_admin_wallet_payment_orders_for_tests(orders))
     }
 
     fn with_admin_payment_callbacks_for_tests<I>(self, _callbacks: I) -> AppState
@@ -401,41 +414,43 @@ impl ControlAdminAppStateExt for AppState {
         self
     }
 
-    // The monitoring cache-affinity/Redis-key stores are `#[cfg(test)]`-only;
-    // the scenarios that seed them are `#[ignore]`d with the gap documented.
+    // The monitoring cache-affinity/Redis-key stores are reachable through the
+    // gateway `testkit` setters.
     fn with_admin_monitoring_cache_affinity_entry_for_tests(
         self,
-        _cache_key: &str,
-        _payload: serde_json::Value,
+        cache_key: &str,
+        payload: serde_json::Value,
     ) -> AppState {
-        self
+        self.with_admin_monitoring_cache_affinity_entry_for_testkit(cache_key, payload)
     }
 
     fn with_admin_monitoring_redis_key_for_tests(
         self,
-        _key: &str,
-        _payload: serde_json::Value,
+        key: &str,
+        payload: serde_json::Value,
     ) -> AppState {
-        self
+        self.with_admin_monitoring_redis_key_for_testkit(key, payload)
     }
 
     fn list_admin_monitoring_redis_keys_for_tests(&self) -> Vec<String> {
-        Vec::new()
+        self.list_admin_monitoring_redis_keys_for_testkit()
     }
 
     fn list_admin_monitoring_cache_affinity_entries_for_tests(&self) -> Vec<(String, String)> {
-        Vec::new()
+        self.list_admin_monitoring_cache_affinity_entries_for_testkit()
     }
 }
 
-/// No-op stand-in for the app's `#[cfg(test)]` refund gateway failure hook.
+/// Install or clear a deterministic payment-gateway refund failure.
 ///
-/// The integration build cannot install the handler-support test hook; the
-/// referral refund scenarios that need it are `#[ignore]`d.
+/// Delegates to the handler-support testkit hook (re-exported by the gateway
+/// `testkit` module) so the wallet-refund retry path can be driven through the
+/// HTTP contract instead of the app's private `cfg(test)` state.
 pub fn set_refund_failure_stub_for_tests(
-    _refund_id: &str,
-    _failure_counter: Option<Arc<std::sync::atomic::AtomicUsize>>,
+    refund_no: &str,
+    failure_counter: Option<Arc<std::sync::atomic::AtomicUsize>>,
 ) {
+    aether_gateway::testkit::set_refund_failure_stub_for_tests(refund_no, failure_counter);
 }
 
 /// Fixture state with both user and wallet capabilities, seeded with the fixed
