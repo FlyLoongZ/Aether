@@ -157,6 +157,7 @@ name = "aether-admin-observability"
 version = "0.1.0"
 dependencies = [
  "aether-admin-api",
+ "aether-build-info",
  "aether-contracts",
  "aether-data-contracts",
  "aether-domain-values",
@@ -328,6 +329,10 @@ dependencies = [
  "tracing",
  "uuid",
 ]
+
+[[package]]
+name = "aether-build-info"
+version = "0.1.0"
 
 [[package]]
 name = "aether-cache"
@@ -590,6 +595,7 @@ dependencies = [
  "aether-admin-observability",
  "aether-ai-formats",
  "aether-body-store",
+ "aether-build-info",
  "aether-contracts",
  "aether-data-contracts",
  "aether-domain-values",

@@ -33,10 +33,7 @@ const MAX_GITHUB_RELEASES_RESPONSE_BYTES: usize = 4 * 1024 * 1024;
 pub const RELEASE_CACHE_TTL: Duration = Duration::from_secs(1200);
 
 pub fn current_aether_version() -> String {
-    option_env!("AETHER_BUILD_VERSION")
-        .filter(|version| !version.is_empty())
-        .unwrap_or(env!("CARGO_PKG_VERSION"))
-        .to_string()
+    aether_build_info::VERSION.to_string()
 }
 
 pub async fn build_admin_system_check_update_payload_from_release<H: SystemHost>(
@@ -69,7 +66,7 @@ pub async fn build_admin_system_releases_list_payload<H: SystemHost>(
 }
 
 fn current_build_is_release() -> bool {
-    option_env!("AETHER_BUILD_TYPE").unwrap_or("source") == "release"
+    aether_build_info::BUILD_TYPE == "release"
 }
 
 fn apply_self_update_check_update_override(payload: &mut Value, supported: bool, blocker: &str) {

@@ -9,6 +9,7 @@ members = [
     "crates/aether-public-wallet",
     "crates/aether-public-users",
     "crates/aether-domain-values",
+    "crates/aether-build-info",
     "crates/aether-admin-routing",
     "crates/aether-domain-endpoint",
     "crates/aether-admin-features",
@@ -100,6 +101,7 @@ aether-admin-observability = { path = "crates/aether-admin-observability" }
 aether-domain-provider = { path = "crates/aether-domain-provider" }
 aether-domain-users = { path = "crates/aether-domain-users" }
 aether-domain-system = { path = "crates/aether-domain-system" }
+aether-build-info = { path = "crates/aether-build-info" }
 aether-admin-system-transfer = { path = "crates/aether-admin-system-transfer" }
 aether-ai-planner = { path = "crates/aether-ai/planner" }
 aether-ai-formats = { path = "crates/aether-ai/formats" }
