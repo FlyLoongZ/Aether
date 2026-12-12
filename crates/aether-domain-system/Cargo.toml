@@ -9,6 +9,7 @@ publish = false
 
 [dependencies]
 aether-admin-api.workspace = true
+aether-build-info.workspace = true
 # Only for `host::data_layer_error` and the usage-counter health payload renderer.
 # Sharing `data_layer_error` is what keeps every extracted family flattening
 # data-layer failures the same way; a second copy would be a second opinion

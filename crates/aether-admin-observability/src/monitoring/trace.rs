@@ -72,9 +72,7 @@ pub async fn build_admin_monitoring_trace_request_response<H: ObservabilityHost 
         resolved.usage.as_ref(),
         &key_accounts,
     );
-    if let Ok(version) = axum::http::HeaderValue::from_str(
-        option_env!("AETHER_BUILD_VERSION").unwrap_or(env!("CARGO_PKG_VERSION")),
-    ) {
+    if let Ok(version) = axum::http::HeaderValue::from_str(aether_build_info::VERSION) {
         response
             .headers_mut()
             .insert("x-aether-build-version", version);

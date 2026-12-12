@@ -788,7 +788,7 @@ impl Drop for SystemUpdateGuard {
 }
 
 fn current_build_type() -> &'static str {
-    option_env!("AETHER_BUILD_TYPE").unwrap_or("source")
+    aether_build_info::BUILD_TYPE
 }
 
 /// Whether this binary was built as a release.
