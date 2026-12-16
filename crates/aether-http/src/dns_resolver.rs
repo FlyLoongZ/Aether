@@ -11,9 +11,9 @@
 //! would break legitimate traffic. Address policy belongs to the URL layer
 //! (`validate_execution_upstream_url` in the gateway) and to the caller that builds the request.
 //!
-//! The `wreq` half of the same policy stays in the gateway, because `wreq` pulls BoringSSL's C++
-//! bindings (`btls`/`bindgen`/`clang-sys`) into the build graph and this crate is a transitive
-//! dependency of every workspace service.
+//! [`resolve_execution_target_addresses`] exposes the same bounded lookup to
+//! callers that establish their own transport, such as the gateway's
+//! `tokio-tungstenite` upstream WebSocket connector.
 
 use std::net::SocketAddr;
 
@@ -56,9 +56,7 @@ pub async fn resolve_execution_target_addresses(
 /// Resolver installed on upstream `reqwest` clients.
 ///
 /// The upstream transport re-exports this as
-/// `aether_gateway_upstream_transport::transport::ExecutionSafeDnsResolver`; the
-/// `wreq` resolver is a separate gateway-local type because of the dependency
-/// constraint described in the module docs.
+/// `aether_gateway_upstream_transport::transport::ExecutionSafeDnsResolver`.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct ExecutionSafeDnsResolver;
 

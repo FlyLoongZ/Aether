@@ -37,12 +37,7 @@ pub(crate) use aether_provider_transport::execution_pure::{
 const STREAM_USAGE_OBSERVER_MAX_LINE_BYTES: usize = 1024 * 1024;
 const UPSTREAM_STREAM_READ_ERROR_MESSAGE: &str = "Upstream response stream failed";
 
-fn upstream_stream_error_category(response: &DirectUpstreamResponse) -> &'static str {
-    match response {
-        DirectUpstreamResponse::Reqwest(_) => "reqwest_body_read_failed",
-        DirectUpstreamResponse::BrowserWreq(_) => "browser_body_read_failed",
-    }
-}
+const UPSTREAM_STREAM_ERROR_CATEGORY: &str = "reqwest_body_read_failed";
 
 /// Frames one direct upstream stream execution for the client.
 ///
@@ -69,7 +64,7 @@ pub fn build_direct_execution_frame_stream<P: Send + 'static>(
             upstream_target_permit,
         } = execution;
         let _upstream_target_permit = upstream_target_permit;
-        let upstream_error_category = upstream_stream_error_category(&response);
+        let upstream_error_category = UPSTREAM_STREAM_ERROR_CATEGORY;
 
         let mut observer_context = stream_summary_report_context;
         if observer_context
@@ -639,7 +634,7 @@ async fn buffer_non_sse_upstream_body(
     let mut body_bytes = Vec::new();
     let mut upstream_bytes = 0u64;
     let mut ttfb_ms = None;
-    let upstream_error_category = upstream_stream_error_category(&response);
+    let upstream_error_category = UPSTREAM_STREAM_ERROR_CATEGORY;
     let mut bytes_stream = direct_upstream_response_byte_stream(prefetched_body, response);
     loop {
         let item = if ttfb_ms.is_none() {

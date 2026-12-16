@@ -36,7 +36,6 @@ use axum::http::Response;
 use base64::Engine as _;
 use futures_util::stream::{self as futures_stream, BoxStream};
 use futures_util::StreamExt;
-use http_body_util::BodyExt;
 use serde_json::{json, Value};
 
 use tokio::sync::mpsc;
@@ -146,9 +145,8 @@ use aether_gateway_upstream_transport::stream_read_timeout::{
 };
 use aether_gateway_upstream_transport::transport::{
     decode_base64_body_with_limit, direct_upstream_response_byte_stream,
-    format_upstream_request_error, format_wreq_upstream_request_error,
-    stream_first_byte_timeout_message, DirectSyncExecutionRuntime, DirectUpstreamResponse,
-    DirectUpstreamStreamExecution, ExecutionRuntimeTransportError,
+    format_upstream_request_error, stream_first_byte_timeout_message, DirectSyncExecutionRuntime,
+    DirectUpstreamResponse, DirectUpstreamStreamExecution, ExecutionRuntimeTransportError,
 };
 use aether_request_diagnostics::{
     attach_current_request_diagnostics_to_report_context,
@@ -1639,15 +1637,6 @@ async fn next_direct_upstream_response_chunk(
             .chunk()
             .await
             .map_err(|err| format_upstream_request_error(&err)),
-        DirectUpstreamResponse::BrowserWreq(response) => loop {
-            let Some(frame) = response.frame().await else {
-                return Ok(None);
-            };
-            let frame = frame.map_err(|err| format_wreq_upstream_request_error(&err))?;
-            if let Ok(chunk) = frame.into_data() {
-                return Ok(Some(chunk));
-            }
-        },
     }
 }
 

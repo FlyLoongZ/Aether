@@ -8,14 +8,30 @@
 use std::env;
 use std::time::{Duration, Instant};
 
+use aether_gateway_upstream_transport::websocket_transport::{
+    connect_upstream_websocket_endpoint, UpstreamWebSocket, UpstreamWebSocketErrorCodes,
+    UpstreamWebSocketMessage, UpstreamWebSocketOptions,
+};
+use futures_util::{SinkExt, StreamExt};
 use http::{HeaderMap, HeaderValue};
 use serde::Serialize;
 use serde_json::{json, Value};
 use url::Url;
-use wreq::ws::message::Message as WreqWsMessage;
 
 const MAX_FRAME_SIZE: usize = 1 << 20;
 const MAX_EVENTS_PER_TURN: usize = 16;
+
+const PROBE_UPSTREAM_ERRORS: UpstreamWebSocketErrorCodes = UpstreamWebSocketErrorCodes {
+    upstream_url_missing: "missing_upstream_url",
+    upstream_url_invalid: "invalid_upstream_url",
+    frontdoor_self_loop: "frontdoor_self_loop",
+    headers_invalid: "invalid_handshake_headers",
+    client_build_failed: "client_build_failed",
+    proxy_invalid: "proxy_invalid",
+    handshake_failed: "handshake_failed",
+    upgrade_rejected: "upgrade_rejected",
+    upgrade_failed: "upgrade_failed",
+};
 
 pub(crate) struct ProbeArgs {
     pub(crate) url: Option<String>,
@@ -210,30 +226,27 @@ pub(crate) const fn turn_timeout(args: &ProbeArgs) -> Duration {
 }
 
 async fn run_probe(config: &ProbeConfig, started_at: Instant) -> Result<ProbeReport, ProbeFailure> {
-    let client = wreq::Client::builder()
-        .no_proxy()
-        .connect_timeout(config.turn_timeout)
-        .timeout(config.turn_timeout)
-        .build()
-        .map_err(|_| ProbeFailure::ClientBuild)?;
-    let response = client
-        .websocket(config.url.as_str())
-        .headers(config.handshake_headers.clone())
-        .max_frame_size(MAX_FRAME_SIZE)
-        .max_message_size(MAX_FRAME_SIZE)
-        .send()
-        .await
-        .map_err(|_| ProbeFailure::Handshake)?;
-    let handshake_status = response.status().as_u16();
-    let received_header_names = response
-        .headers()
-        .keys()
-        .map(|name| name.as_str().to_string())
-        .collect();
-    let mut socket = response
-        .into_websocket()
-        .await
-        .map_err(|_| ProbeFailure::Upgrade)?;
+    let connection = connect_upstream_websocket_endpoint(
+        config.url.clone(),
+        config.handshake_headers.clone(),
+        UpstreamWebSocketOptions {
+            proxy_url: None,
+            connect_timeout: Some(config.turn_timeout),
+            max_frame_size: MAX_FRAME_SIZE,
+            max_message_size: MAX_FRAME_SIZE,
+        },
+        PROBE_UPSTREAM_ERRORS,
+    )
+    .await
+    .map_err(|error_code| match error_code {
+        "client_build_failed" => ProbeFailure::ClientBuild,
+        "upgrade_rejected" => ProbeFailure::Handshake,
+        "upgrade_failed" => ProbeFailure::Upgrade,
+        _ => ProbeFailure::Handshake,
+    })?;
+    let handshake_status = http::StatusCode::SWITCHING_PROTOCOLS.as_u16();
+    let received_header_names = connection.response_headers.keys().cloned().collect();
+    let mut socket = connection.socket;
     let mut observed_event_types = Vec::new();
 
     send_warmup(&mut socket, &config.model, None).await?;
@@ -267,7 +280,7 @@ fn target_host(config: &ProbeConfig) -> Option<String> {
 }
 
 async fn send_warmup(
-    socket: &mut wreq::ws::WebSocket,
+    socket: &mut UpstreamWebSocket,
     model: &str,
     previous_response_id: Option<&str>,
 ) -> Result<(), ProbeFailure> {
@@ -283,25 +296,25 @@ async fn send_warmup(
         event["previous_response_id"] = Value::String(previous_response_id.to_string());
     }
     socket
-        .send(WreqWsMessage::text(event.to_string()))
+        .send(UpstreamWebSocketMessage::text(event.to_string()))
         .await
         .map_err(|_| ProbeFailure::Send)
 }
 
 async fn receive_completed_response_id(
-    socket: &mut wreq::ws::WebSocket,
+    socket: &mut UpstreamWebSocket,
     timeout: Duration,
     observed_event_types: &mut Vec<String>,
 ) -> Result<String, ProbeFailure> {
     let mut response_id = None;
     for _ in 0..MAX_EVENTS_PER_TURN {
-        let message = tokio::time::timeout(timeout, socket.recv())
+        let message = tokio::time::timeout(timeout, socket.next())
             .await
             .map_err(|_| ProbeFailure::ReceiveTimeout)?
             .ok_or(ProbeFailure::MissingResponseId)?
             .map_err(|_| ProbeFailure::Receive)?;
         match message {
-            WreqWsMessage::Text(text) => {
+            UpstreamWebSocketMessage::Text(text) => {
                 let event: Value = serde_json::from_str(text.as_str())
                     .map_err(|_| ProbeFailure::UnexpectedFrame)?;
                 let event_type = event
@@ -327,8 +340,8 @@ async fn receive_completed_response_id(
                     return response_id.ok_or(ProbeFailure::MissingResponseId);
                 }
             }
-            WreqWsMessage::Ping(_) | WreqWsMessage::Pong(_) => continue,
-            WreqWsMessage::Close(_) => return Err(ProbeFailure::MissingResponseId),
+            UpstreamWebSocketMessage::Ping(_) | UpstreamWebSocketMessage::Pong(_) => continue,
+            UpstreamWebSocketMessage::Close(_) => return Err(ProbeFailure::MissingResponseId),
             _ => return Err(ProbeFailure::UnexpectedFrame),
         }
     }

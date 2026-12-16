@@ -7,7 +7,6 @@ use axum::extract::ws::{Message as AxumWsMessage, WebSocket};
 use axum::http::StatusCode;
 use futures_util::{SinkExt, StreamExt};
 use tracing::{info, warn};
-use wreq::ws::message::Message as WreqWsMessage;
 
 use crate::control::execution_plan_balance_capacity_rejection;
 use crate::handlers::proxy::websocket::ingress::{
@@ -18,8 +17,9 @@ use crate::{AppState, GatewayError};
 use aether_gateway_upstream_transport::websocket_transport::{
     client_message_to_upstream, close_client_socket, close_upstream_socket,
     connect_upstream_websocket, send_client_message, upstream_message_to_client,
-    websocket_relay_frame_queue, UpstreamWebSocketErrorCodes, WebSocketRelayPumpControl,
-    WebSocketRelayQueueError, WebSocketWriteError,
+    websocket_relay_frame_queue, UpstreamWebSocket, UpstreamWebSocketErrorCodes,
+    UpstreamWebSocketMessage, WebSocketRelayPumpControl, WebSocketRelayQueueError,
+    WebSocketWriteError,
 };
 use aether_gateway_ws_protocol::session::{
     CLOSE_TRY_AGAIN, REALTIME_WEBSOCKET_SESSION_LIMITS, WEBSOCKET_LOG_TRANSPORT,
@@ -51,7 +51,7 @@ const REALTIME_UPSTREAM_ERRORS: UpstreamWebSocketErrorCodes = UpstreamWebSocketE
 };
 
 pub(super) struct PreparedRealtimeWebSocket {
-    upstream: wreq::ws::WebSocket,
+    upstream: UpstreamWebSocket,
     admission: ResponsesWebSocketTurnAdmission,
     candidate: PlannedRealtimeCandidate,
 }
@@ -237,7 +237,7 @@ pub(super) async fn run_realtime_websocket(
 
 async fn relay_realtime(
     client_socket: &mut WebSocket,
-    upstream: &mut wreq::ws::WebSocket,
+    upstream: &mut UpstreamWebSocket,
     context: &WebSocketRequestContext,
     candidate: &PlannedRealtimeCandidate,
 ) -> RealtimeSessionTerminal {
@@ -367,7 +367,7 @@ async fn relay_realtime(
                             stats.upstream_bytes =
                                 stats.upstream_bytes.saturating_add(bytes as u64);
                         }
-                        if let WreqWsMessage::Text(text) = &provider {
+                        if let UpstreamWebSocketMessage::Text(text) = &provider {
                             usage
                                 .lock()
                                 .unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -598,18 +598,21 @@ fn client_frame_metadata(message: &AxumWsMessage) -> (usize, bool) {
     }
 }
 
-fn upstream_frame_metadata(message: &WreqWsMessage) -> (usize, bool) {
+fn upstream_frame_metadata(message: &UpstreamWebSocketMessage) -> (usize, bool) {
     match message {
-        WreqWsMessage::Text(text) => (text.len(), false),
-        WreqWsMessage::Binary(data) | WreqWsMessage::Ping(data) | WreqWsMessage::Pong(data) => {
-            (data.len(), false)
-        }
-        WreqWsMessage::Close(frame) => (
+        UpstreamWebSocketMessage::Text(text) => (text.len(), false),
+        UpstreamWebSocketMessage::Binary(data)
+        | UpstreamWebSocketMessage::Ping(data)
+        | UpstreamWebSocketMessage::Pong(data) => (data.len(), false),
+        UpstreamWebSocketMessage::Close(frame) => (
             frame
                 .as_ref()
                 .map_or(0, |frame| 2usize.saturating_add(frame.reason.len())),
             true,
         ),
+        // Received messages are never raw frames; accounting must still be
+        // total so a caller-constructed frame cannot break the relay loop.
+        UpstreamWebSocketMessage::Frame(frame) => (frame.len(), false),
     }
 }
 
@@ -631,8 +634,8 @@ async fn wait_for_connection_permit_loss(permit: Option<&aether_runtime::Admissi
 #[cfg(test)]
 mod tests {
     use super::{client_frame_metadata, upstream_frame_metadata};
+    use aether_gateway_upstream_transport::websocket_transport::UpstreamWebSocketMessage;
     use axum::extract::ws::Message as AxumWsMessage;
-    use wreq::ws::message::Message as WreqWsMessage;
 
     #[test]
     fn opaque_frame_accounting_does_not_coalesce_audio_or_json_messages() {
@@ -645,7 +648,7 @@ mod tests {
             (3, false)
         );
         assert_eq!(
-            upstream_frame_metadata(&WreqWsMessage::Text("delta".into())),
+            upstream_frame_metadata(&UpstreamWebSocketMessage::Text("delta".into())),
             (5, false)
         );
     }

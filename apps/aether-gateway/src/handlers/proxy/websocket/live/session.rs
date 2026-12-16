@@ -9,7 +9,6 @@ use axum::http::StatusCode;
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
 use tracing::{info, warn};
-use wreq::ws::message::Message as WreqWsMessage;
 
 use crate::control::execution_plan_balance_capacity_rejection;
 use crate::handlers::proxy::websocket::ingress::{
@@ -20,8 +19,9 @@ use crate::{AppState, GatewayError, LocalExecutionRuntimeMissDiagnostic};
 use aether_gateway_upstream_transport::websocket_transport::{
     client_message_to_upstream, close_client_socket, close_upstream_socket,
     connect_upstream_websocket, send_client_message, send_upstream_message,
-    upstream_message_to_client, websocket_relay_frame_queue, UpstreamWebSocketErrorCodes,
-    WebSocketRelayPumpControl, WebSocketRelayQueueError, WebSocketWriteError,
+    upstream_message_to_client, websocket_relay_frame_queue, UpstreamWebSocket,
+    UpstreamWebSocketErrorCodes, UpstreamWebSocketMessage, WebSocketRelayPumpControl,
+    WebSocketRelayQueueError, WebSocketWriteError,
 };
 use aether_gateway_ws_protocol::session::{
     wait_for_optional_deadline, CLOSE_POLICY_VIOLATION, CLOSE_TRY_AGAIN,
@@ -150,7 +150,7 @@ pub(super) enum PreparedLiveWebSocket {
 }
 
 pub(super) struct PreparedLiveRelay {
-    upstream: wreq::ws::WebSocket,
+    upstream: UpstreamWebSocket,
     admission: ResponsesWebSocketTurnAdmission,
     audit: LiveSessionAudit,
     pool_lease: LivePoolLeaseGuard,
@@ -981,9 +981,12 @@ async fn run_direct(
     let initial =
         rewrite_live_session_model(initial.as_str(), provider_model.as_str()).unwrap_or(initial);
     let initial_bytes = initial.len() as u64;
-    if send_upstream_message(&mut upstream, WreqWsMessage::Text(initial.into()))
-        .await
-        .is_err()
+    if send_upstream_message(
+        &mut upstream,
+        UpstreamWebSocketMessage::Text(initial.into()),
+    )
+    .await
+    .is_err()
     {
         close_upstream_socket(&mut upstream, None).await;
         admission.release().await;
@@ -1360,7 +1363,7 @@ struct RelayStats {
 
 struct LiveRelayContext<'a> {
     client_socket: &'a mut WebSocket,
-    upstream: &'a mut wreq::ws::WebSocket,
+    upstream: &'a mut UpstreamWebSocket,
     context: &'a WebSocketRequestContext,
     mode: &'static str,
     provider_id: &'a str,
@@ -1792,18 +1795,21 @@ fn client_frame_metadata(message: &AxumWsMessage) -> (usize, bool, bool) {
     }
 }
 
-fn upstream_frame_metadata(message: &WreqWsMessage) -> (usize, bool) {
+fn upstream_frame_metadata(message: &UpstreamWebSocketMessage) -> (usize, bool) {
     match message {
-        WreqWsMessage::Text(text) => (text.len(), false),
-        WreqWsMessage::Binary(data) | WreqWsMessage::Ping(data) | WreqWsMessage::Pong(data) => {
-            (data.len(), false)
-        }
-        WreqWsMessage::Close(frame) => (
+        UpstreamWebSocketMessage::Text(text) => (text.len(), false),
+        UpstreamWebSocketMessage::Binary(data)
+        | UpstreamWebSocketMessage::Ping(data)
+        | UpstreamWebSocketMessage::Pong(data) => (data.len(), false),
+        UpstreamWebSocketMessage::Close(frame) => (
             frame
                 .as_ref()
                 .map_or(0, |frame| 2usize.saturating_add(frame.reason.len())),
             true,
         ),
+        // Received messages are never raw frames; accounting must still be
+        // total so a caller-constructed frame cannot break the relay loop.
+        UpstreamWebSocketMessage::Frame(frame) => (frame.len(), false),
     }
 }
 

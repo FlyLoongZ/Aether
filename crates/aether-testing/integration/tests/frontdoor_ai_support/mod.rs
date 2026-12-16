@@ -32,8 +32,84 @@ use axum::extract::ws::{Message as AxumWsMessage, WebSocket, WebSocketUpgrade};
 use axum::extract::State;
 use axum::http::{HeaderMap, Uri};
 use axum::response::IntoResponse;
+use futures_util::StreamExt;
 use serde_json::json;
 use tokio::sync::oneshot;
+
+/// Plaintext loopback socket the integration client helper dials.
+pub type GatewayWebSocket = tokio_tungstenite::WebSocketStream<tokio::net::TcpStream>;
+
+/// A gateway WebSocket handshake result.
+///
+/// Accepted upgrades expose the socket; HTTP-level rejections keep the status
+/// so a scenario can assert that the gateway answered with a regular response.
+pub struct GatewayWebSocketHandshake {
+    status: axum::http::StatusCode,
+    socket: Option<GatewayWebSocket>,
+}
+
+impl GatewayWebSocketHandshake {
+    pub fn status(&self) -> axum::http::StatusCode {
+        self.status
+    }
+
+    pub fn into_websocket(self) -> Option<GatewayWebSocket> {
+        self.socket
+    }
+}
+
+/// Drives the gateway's public WebSocket surface the way a client would.
+pub async fn connect_gateway_websocket(
+    url: &str,
+    headers: axum::http::HeaderMap,
+) -> GatewayWebSocketHandshake {
+    use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+
+    let uri: Uri = url
+        .parse()
+        .expect("gateway WebSocket URL should parse as an HTTP URI");
+    assert_eq!(
+        uri.scheme_str(),
+        Some("ws"),
+        "integration helper only dials plaintext loopback gateways"
+    );
+    let host = uri
+        .host()
+        .expect("gateway WebSocket URL should have a host");
+    let port = uri.port_u16().unwrap_or(80);
+    let address = if host.starts_with('[') {
+        format!("{host}:{port}")
+    } else if host.contains(':') {
+        format!("[{host}]:{port}")
+    } else {
+        format!("{host}:{port}")
+    };
+    let stream = tokio::net::TcpStream::connect(address)
+        .await
+        .expect("gateway WebSocket listener should accept the connection");
+    let mut request = <&str as IntoClientRequest>::into_client_request(url)
+        .expect("gateway WebSocket URL should build a handshake request");
+    for (name, value) in headers.iter() {
+        request.headers_mut().append(name.clone(), value.clone());
+    }
+    match tokio_tungstenite::client_async_with_config(
+        request,
+        stream,
+        Some(tokio_tungstenite::tungstenite::protocol::WebSocketConfig::default()),
+    )
+    .await
+    {
+        Ok((socket, response)) => GatewayWebSocketHandshake {
+            status: response.status(),
+            socket: Some(socket),
+        },
+        Err(tokio_tungstenite::tungstenite::Error::Http(response)) => GatewayWebSocketHandshake {
+            status: response.status(),
+            socket: None,
+        },
+        Err(error) => panic!("gateway WebSocket handshake failed: {error}"),
+    }
+}
 
 /// Hex SHA-256 of an API key, as the API-key record stores it.
 pub fn hash_api_key(value: &str) -> String {
@@ -659,9 +735,9 @@ pub async fn mock_openai_realtime_websocket(
 }
 
 pub async fn receive_realtime_message(
-    socket: &mut wreq::ws::WebSocket,
-) -> wreq::ws::message::Message {
-    tokio::time::timeout(std::time::Duration::from_secs(2), socket.recv())
+    socket: &mut GatewayWebSocket,
+) -> tokio_tungstenite::tungstenite::Message {
+    tokio::time::timeout(std::time::Duration::from_secs(2), socket.next())
         .await
         .expect("Realtime gateway should send a frame before timeout")
         .expect("Realtime gateway socket should remain open")
@@ -907,14 +983,14 @@ pub async fn receive_axum_live_json(socket: &mut WebSocket) -> serde_json::Value
     }
 }
 
-pub async fn receive_codex_live_json(socket: &mut wreq::ws::WebSocket) -> serde_json::Value {
-    let message = tokio::time::timeout(std::time::Duration::from_secs(2), socket.recv())
+pub async fn receive_codex_live_json(socket: &mut GatewayWebSocket) -> serde_json::Value {
+    let message = tokio::time::timeout(std::time::Duration::from_secs(2), socket.next())
         .await
         .expect("Codex Live gateway should send an event before timeout")
         .expect("Codex Live gateway socket should remain open")
         .expect("Codex Live gateway frame should be readable");
     match message {
-        wreq::ws::message::Message::Text(text) => serde_json::from_str(text.as_str())
+        tokio_tungstenite::tungstenite::Message::Text(text) => serde_json::from_str(text.as_str())
             .expect("Codex Live gateway text event should be JSON"),
         other => panic!("Codex Live gateway expected text event, got {other:?}"),
     }

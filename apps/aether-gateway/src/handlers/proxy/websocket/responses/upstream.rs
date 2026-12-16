@@ -2,8 +2,8 @@
 
 use std::time::Duration;
 
+use futures_util::StreamExt;
 use serde_json::Value;
-use wreq::ws::message::Message as WreqWsMessage;
 
 use super::adapter::ResponsesWebSocketProtocolAdapter;
 use super::binding::{UpstreamBindingIdentity, UpstreamBindingIdentityError};
@@ -18,7 +18,7 @@ use super::turn_state::ResponsesTurnState;
 use crate::ai_serving::{AiExecutionDecision, ResponsesWebSocketBodyNormalization};
 use aether_gateway_upstream_transport::websocket_transport::{
     close_upstream_socket, connect_upstream_websocket, feed_upstream_message,
-    flush_upstream_messages, WebSocketWriteError,
+    flush_upstream_messages, UpstreamWebSocket, UpstreamWebSocketMessage, WebSocketWriteError,
 };
 use aether_gateway_ws_protocol::session::RESPONSES_WEBSOCKET_SESSION_LIMITS;
 
@@ -124,7 +124,7 @@ where
         .map_err(ResponsesWebSocketUpstreamBindError::Transport)?;
     send_responses_websocket_upstream_message(
         &mut upstream.socket,
-        WreqWsMessage::text(first_event),
+        UpstreamWebSocketMessage::text(first_event),
         plan_usage_permit,
         record_upstream_request_state,
     )
@@ -198,8 +198,8 @@ where
 }
 
 pub(super) async fn send_responses_websocket_upstream_message<F>(
-    upstream: &mut wreq::ws::WebSocket,
-    message: WreqWsMessage,
+    upstream: &mut UpstreamWebSocket,
+    message: UpstreamWebSocketMessage,
     plan_usage_permit: Option<&aether_runtime::AdmissionPermit>,
     record_upstream_request_state: F,
 ) -> Result<(), ResponsesWebSocketUpstreamSendError>
@@ -256,10 +256,10 @@ where
 }
 
 pub(super) async fn receive_optional_upstream(
-    upstream: &mut Option<wreq::ws::WebSocket>,
-) -> Option<Result<WreqWsMessage, ()>> {
+    upstream: &mut Option<UpstreamWebSocket>,
+) -> Option<Result<UpstreamWebSocketMessage, ()>> {
     match upstream.as_mut() {
-        Some(upstream) => upstream.recv().await.map(|message| message.map_err(|_| ())),
+        Some(upstream) => upstream.next().await.map(|message| message.map_err(|_| ())),
         None => std::future::pending().await,
     }
 }

@@ -11,7 +11,7 @@ use aether_contracts::{
     ExecutionPlan, ExecutionResponseBodyMode, ExecutionTimeouts, ProxySnapshot, RequestBody,
     ResolvedTransportProfile, EXECUTION_REQUEST_FOLLOW_REDIRECTS_HEADER,
     EXECUTION_RESPONSE_BODY_MODE_HEADER, PROXY_NODE_GENERATION_EXTRA_KEY,
-    TRANSPORT_BACKEND_BROWSER_WREQ, TRANSPORT_BACKEND_REQWEST_RUSTLS, TRANSPORT_HTTP_MODE_AUTO,
+    TRANSPORT_BACKEND_REQWEST_RUSTLS, TRANSPORT_HTTP_MODE_AUTO,
     TRANSPORT_HTTP_MODE_H2C_PRIOR_KNOWLEDGE, TRANSPORT_HTTP_MODE_HTTP1_ONLY,
 };
 
@@ -20,7 +20,7 @@ use aether_data_memory::proxy_nodes::InMemoryProxyNodeRepository;
 use axum::body::{Body, Bytes};
 
 use axum::http::HeaderMap as AxumHeaderMap;
-use axum::routing::{any, post};
+use axum::routing::post;
 use axum::{Json, Router};
 use base64::Engine as _;
 use serde_json::json;
@@ -37,11 +37,10 @@ use crate::frontdoor_loop_guard::{
 };
 use crate::AppState;
 use aether_gateway_upstream_transport::transport::{
-    append_upstream_response_body_chunk_with_limit, build_browser_wreq_client, build_client,
-    build_execution_response_body, build_request_headers, decode_base64_body_with_limit,
-    decode_response_body_bytes_with_limit, effective_response_body_limit_bytes,
-    execution_plan_response_body_limit_bytes, execution_response_body_mode,
-    http_uris_have_same_origin, json_value_fits_serialized_limit, reqwest_urls_have_same_origin,
+    append_upstream_response_body_chunk_with_limit, build_client, build_execution_response_body,
+    build_request_headers, decode_base64_body_with_limit, decode_response_body_bytes_with_limit,
+    effective_response_body_limit_bytes, execution_plan_response_body_limit_bytes,
+    execution_response_body_mode, json_value_fits_serialized_limit, reqwest_urls_have_same_origin,
     resolve_non_stream_total_timeout, resolve_proxy_url, safe_redirect_decision,
     validate_execution_upstream_url, with_upstream_response_body_limit, DirectSyncExecutionRuntime,
     ExecutionRuntimeTransportError, ExecutionTransportControls, SafeRedirectDecision,
@@ -121,20 +120,6 @@ fn execution_dns_answers_allow_private_and_fake_ip_provider_addresses() {
     );
 }
 
-#[tokio::test]
-async fn execution_wreq_dns_resolver_preserves_provider_fake_ip_answers() {
-    for host in ["198.18.78.41", "198.19.1.2"] {
-        let expected = vec![format!("{host}:0").parse::<std::net::SocketAddr>().unwrap()];
-        let wreq_addresses =
-            wreq::dns::Resolve::resolve(&ExecutionSafeWreqDnsResolver, host.into())
-                .await
-                .expect("WebSocket provider DNS must accept Fake-IP answers")
-                .collect::<Vec<_>>();
-
-        assert_eq!(wreq_addresses, expected);
-    }
-}
-
 #[test]
 fn execution_proxy_url_policy_rejects_non_origin_components() {
     for rejected in [
@@ -210,25 +195,6 @@ fn redirect_origin_checks_scheme_host_and_effective_port() {
     ] {
         let next = reqwest::Url::parse(cross_origin).expect("cross-origin URL should parse");
         assert!(!reqwest_urls_have_same_origin(&reqwest_base, &next));
-    }
-
-    let wreq_base: http::Uri = "https://api.example.com/v1"
-        .parse()
-        .expect("base URI should parse");
-    for same_origin in [
-        "https://api.example.com/v2",
-        "https://API.EXAMPLE.COM:443/v2",
-    ] {
-        let next: http::Uri = same_origin.parse().expect("same-origin URI should parse");
-        assert!(http_uris_have_same_origin(&wreq_base, &next));
-    }
-    for cross_origin in [
-        "http://api.example.com/v2",
-        "https://other.example.com/v2",
-        "https://api.example.com:444/v2",
-    ] {
-        let next: http::Uri = cross_origin.parse().expect("cross-origin URI should parse");
-        assert!(!http_uris_have_same_origin(&wreq_base, &next));
     }
 }
 
@@ -369,7 +335,7 @@ fn scoped_response_body_limit_injection_preserves_transport_profile_and_extra() 
     let mut plan = sample_execution_plan(false);
     let original_profile = ResolvedTransportProfile {
         profile_id: "existing-profile".into(),
-        backend: TRANSPORT_BACKEND_BROWSER_WREQ.into(),
+        backend: TRANSPORT_BACKEND_REQWEST_RUSTLS.into(),
         http_mode: TRANSPORT_HTTP_MODE_HTTP1_ONLY.into(),
         pool_scope: "provider".into(),
         header_fingerprint: Some(json!({"user_agent": "existing"})),
@@ -1340,41 +1306,6 @@ fn direct_reqwest_cache_metrics_expose_ready_state() {
 }
 
 #[test]
-fn direct_reqwest_prewarm_skips_browser_transport() {
-    let plan = ExecutionPlan {
-        request_id: "req-browser".into(),
-        candidate_id: None,
-        provider_name: Some("browser".into()),
-        provider_id: "provider-1".into(),
-        endpoint_id: "endpoint-1".into(),
-        key_id: "key-1".into(),
-        method: "POST".into(),
-        url: "https://example.com/v1/chat/completions".into(),
-        headers: BTreeMap::new(),
-        content_type: Some("application/json".into()),
-        content_encoding: None,
-        body: RequestBody::from_json(json!({"stream": true})),
-        stream: true,
-        client_api_format: "openai:chat".into(),
-        provider_api_format: "openai:chat".into(),
-        model_name: Some("mock-model".into()),
-        proxy: None,
-        transport_profile: Some(ResolvedTransportProfile {
-            profile_id: "chrome_136".into(),
-            backend: TRANSPORT_BACKEND_BROWSER_WREQ.into(),
-            http_mode: "auto".into(),
-            pool_scope: "key".into(),
-            header_fingerprint: None,
-            extra: None,
-        }),
-        timeouts: None,
-    };
-
-    assert!(!try_prewarm_direct_reqwest_client_cache_for_plan(&plan)
-        .expect("browser transport should skip prewarm"));
-}
-
-#[test]
 fn response_body_mode_control_header_is_never_forwarded_upstream() {
     let headers = BTreeMap::from([
         ("content-type".into(), "application/json".into()),
@@ -2002,183 +1933,6 @@ async fn direct_stream_execution_runtime_ignores_total_timeout_when_first_byte_u
     server.abort();
 
     assert_eq!(execution.status_code, http::StatusCode::OK.as_u16());
-}
-
-#[tokio::test]
-async fn browser_wreq_stream_execution_ignores_total_timeout_when_first_byte_unset() {
-    let listener = crate::test_support::bind_loopback_listener()
-        .await
-        .expect("listener should bind");
-    let addr = listener.local_addr().expect("local addr should resolve");
-    let app = Router::new().route(
-        "/chat",
-        post(|| async {
-            tokio::time::sleep(std::time::Duration::from_millis(15)).await;
-            axum::response::Response::builder()
-                .status(http::StatusCode::OK)
-                .header("content-type", "text/event-stream")
-                .body(Body::from(Bytes::from_static(b"data: {}\n\n")))
-                .expect("response should build")
-        }),
-    );
-    let server = tokio::spawn(async move {
-        axum::serve(listener, app)
-            .await
-            .expect("test server should run");
-    });
-    let mut plan = direct_timeout_plan(
-        format!("http://{addr}/chat"),
-        true,
-        ExecutionTimeouts {
-            total_ms: Some(5),
-            ..ExecutionTimeouts::default()
-        },
-    );
-    plan.transport_profile = Some(ResolvedTransportProfile {
-        profile_id: "chrome136".into(),
-        backend: TRANSPORT_BACKEND_BROWSER_WREQ.into(),
-        http_mode: "auto".into(),
-        pool_scope: "key".into(),
-        header_fingerprint: None,
-        extra: Some(json!({
-            "browser_profile": "chrome136"
-        })),
-    });
-
-    let execution = DirectSyncExecutionRuntime::new()
-        .execute_stream(&plan)
-        .await
-        .expect("browser-wreq stream should ignore total_ms and use the first-byte default");
-
-    server.abort();
-
-    assert_eq!(execution.status_code, http::StatusCode::OK.as_u16());
-}
-
-#[tokio::test]
-async fn direct_sync_execution_runtime_routes_browser_wreq_transport_in_process() {
-    async fn browser_upstream(headers: AxumHeaderMap, body: Bytes) -> axum::response::Response {
-        assert_eq!(
-            headers
-                .get("content-type")
-                .and_then(|value| value.to_str().ok()),
-            Some("application/json")
-        );
-        assert!(
-            headers
-                .get(EXECUTION_REQUEST_FOLLOW_REDIRECTS_HEADER)
-                .is_none(),
-            "internal execution control headers must not leak upstream"
-        );
-        assert_eq!(body.as_ref(), br#"{"modelName":"auto"}"#);
-        axum::response::Response::builder()
-            .status(http::StatusCode::ACCEPTED)
-            .header("content-type", "application/json")
-            .body(Body::from(
-                json!({
-                    "ok": true,
-                    "via": "browser_wreq"
-                })
-                .to_string(),
-            ))
-            .expect("response should build")
-    }
-
-    let listener = crate::test_support::bind_loopback_listener()
-        .await
-        .expect("listener should bind");
-    let addr = listener.local_addr().expect("local addr should resolve");
-    let app = Router::new().route("/request", any(browser_upstream));
-    let server = tokio::spawn(async move {
-        axum::serve(listener, app)
-            .await
-            .expect("test server should run");
-    });
-
-    let plan = ExecutionPlan {
-        request_id: "req-browser-wreq".into(),
-        candidate_id: None,
-        provider_name: Some("example".into()),
-        provider_id: "provider-1".into(),
-        endpoint_id: "endpoint-1".into(),
-        key_id: "key-1".into(),
-        method: "POST".into(),
-        url: format!("http://{addr}/request"),
-        headers: BTreeMap::from([
-            ("content-type".into(), "application/json".into()),
-            (
-                EXECUTION_REQUEST_FOLLOW_REDIRECTS_HEADER.into(),
-                "true".into(),
-            ),
-        ]),
-        content_type: Some("application/json".into()),
-        content_encoding: None,
-        body: RequestBody::from_json(json!({"modelName":"auto"})),
-        stream: false,
-        client_api_format: "openai:responses".into(),
-        provider_api_format: "openai:chat".into(),
-        model_name: Some("example-model".into()),
-        proxy: None,
-        transport_profile: Some(ResolvedTransportProfile {
-            profile_id: "chrome136".into(),
-            backend: TRANSPORT_BACKEND_BROWSER_WREQ.into(),
-            http_mode: "auto".into(),
-            pool_scope: "key".into(),
-            header_fingerprint: None,
-            extra: Some(json!({
-                "browser_profile": "chrome136"
-            })),
-        }),
-        timeouts: Some(ExecutionTimeouts {
-            total_ms: Some(LOCAL_HTTP_SUCCESS_TIMEOUT_MS),
-            ..ExecutionTimeouts::default()
-        }),
-    };
-
-    let result = DirectSyncExecutionRuntime::new()
-        .execute_sync(&plan)
-        .await
-        .expect("browser wreq transport plan should execute in-process");
-
-    server.abort();
-
-    assert_eq!(result.status_code, http::StatusCode::ACCEPTED.as_u16());
-    assert_eq!(
-        result
-            .body
-            .and_then(|body| body.json_body)
-            .and_then(|body| body.get("via").cloned()),
-        Some(json!("browser_wreq"))
-    );
-}
-
-#[test]
-fn browser_wreq_transport_rejects_unknown_profile() {
-    let profile = ResolvedTransportProfile {
-        profile_id: "firefox999".into(),
-        backend: TRANSPORT_BACKEND_BROWSER_WREQ.into(),
-        http_mode: "auto".into(),
-        pool_scope: "key".into(),
-        header_fingerprint: None,
-        extra: None,
-    };
-
-    let error = match build_browser_wreq_client(
-        None,
-        None,
-        &profile,
-        ExecutionTransportControls::default(),
-        true,
-    ) {
-        Ok(_) => panic!("unknown browser profile should fail loudly"),
-        Err(error) => error,
-    };
-
-    assert!(matches!(
-        error,
-        ExecutionRuntimeTransportError::UnsupportedTransportProfile(backend)
-            if backend == "browser_wreq:firefox999"
-    ));
 }
 
 #[tokio::test]

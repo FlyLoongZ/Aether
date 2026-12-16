@@ -147,14 +147,15 @@ ws.send(json.dumps({
 - Continuations with a non-null `previous_response_id` stay on the bound
   provider key. Independent turns are re-authorized and re-planned each time;
   they reuse the socket only when planning selects the same physical target.
-- Direct provider proxy settings are honored through the selected transport
-  profile. Tunnel-mode proxy nodes are not supported for this bridge yet.
+- Direct provider proxy settings are honored. Tunnel-mode proxy nodes are not
+  supported for this bridge yet.
 
 ### DNS and proxy behavior
 
-The gateway's plain and browser-profile WebSocket clients share the HTTP/SSE
-provider DNS resolver. Provider hostname answers are not filtered by address
-range, including Fake-IP answers such as `198.18.0.0/15`. DNS lookup timeout,
+The gateway's upstream WebSocket client shares the HTTP/SSE provider DNS
+resolver. It runs on `tokio-tungstenite` over rustls and never falls back to the
+system resolver. Provider hostname answers are not filtered by address range,
+including Fake-IP answers such as `198.18.0.0/15`. DNS lookup timeout,
 answer-count limits, and rejection of empty answers still apply. Resolution
 happens during connection establishment, not while building the client; DNS
 failures therefore surface as upstream handshake failures rather than invalid
@@ -165,9 +166,11 @@ rejects credentials, fragments, and literal private/reserved IP targets (except
 loopback `ws://`), and the gateway frontdoor self-loop guard remains active.
 
 Configure an explicit HTTP(S) or SOCKS proxy on the provider when needed; these
-clients do not automatically use system proxy environment variables. A proxy
-connection does not trigger a separate gateway-side lookup of the provider
-hostname. Existing SOCKS remote-DNS normalization remains in effect.
+clients do not automatically use system proxy environment variables. Plain
+WebSockets use an HTTP CONNECT or SOCKS5 tunnel, authenticated proxies take
+their credentials from the node URL, and SOCKS5 keeps remote target-name
+resolution (the `socks5h` semantics). A proxy connection does not trigger a
+separate gateway-side lookup of the provider hostname.
 
 Not every outbound path uses the provider DNS policy. The former tunnel and
 owner-relay paths no longer exist, so their DNS filtering rules do not apply.

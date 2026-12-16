@@ -18,8 +18,8 @@ use std::time::Duration;
 
 use aether_contracts::{
     ExecutionPlan, ExecutionResponseBodyMode, ResolvedTransportProfile,
-    EXECUTION_RESPONSE_BODY_MODE_HEADER, TRANSPORT_BACKEND_BROWSER_WREQ,
-    TRANSPORT_HTTP_MODE_H2C_PRIOR_KNOWLEDGE, TRANSPORT_HTTP_MODE_HTTP1_ONLY,
+    EXECUTION_RESPONSE_BODY_MODE_HEADER, TRANSPORT_HTTP_MODE_H2C_PRIOR_KNOWLEDGE,
+    TRANSPORT_HTTP_MODE_HTTP1_ONLY,
 };
 use aether_http::is_private_or_reserved_ip;
 use http::HeaderMap;
@@ -325,50 +325,6 @@ pub fn is_hop_by_hop_header(name: &str) -> bool {
 // Transport profile classification
 // ---------------------------------------------------------------------------
 
-pub fn transport_profile_uses_browser_wreq(
-    transport_profile: Option<&ResolvedTransportProfile>,
-) -> bool {
-    transport_profile
-        .map(|profile| {
-            profile
-                .backend
-                .trim()
-                .eq_ignore_ascii_case(TRANSPORT_BACKEND_BROWSER_WREQ)
-        })
-        .unwrap_or(false)
-}
-
-pub fn browser_transport_profile_name(profile: &ResolvedTransportProfile) -> String {
-    profile
-        .extra
-        .as_ref()
-        .and_then(|value| {
-            value
-                .get("browser_profile")
-                .or_else(|| value.get("impersonate"))
-                .and_then(Value::as_str)
-        })
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .map(ToOwned::to_owned)
-        .or_else(|| {
-            profile
-                .profile_id
-                .trim()
-                .is_empty()
-                .then_some("chrome136".to_string())
-                .or_else(|| Some(profile.profile_id.trim().to_string()))
-        })
-        .unwrap_or_else(|| "chrome136".to_string())
-}
-
-pub fn normalize_browser_profile_name(value: String) -> String {
-    value
-        .trim()
-        .to_ascii_lowercase()
-        .replace(['_', '-', ' '], "")
-}
-
 pub fn transport_profile_http1_only(transport_profile: Option<&ResolvedTransportProfile>) -> bool {
     transport_profile
         .map(|profile| {
@@ -404,29 +360,4 @@ pub fn reqwest_urls_have_same_origin(previous: &url::Url, next: &url::Url) -> bo
             .zip(next.host_str())
             .is_some_and(|(previous, next)| previous.eq_ignore_ascii_case(next))
         && previous.port_or_known_default() == next.port_or_known_default()
-}
-
-pub fn http_uris_have_same_origin(previous: &http::Uri, next: &http::Uri) -> bool {
-    previous
-        .scheme_str()
-        .zip(next.scheme_str())
-        .is_some_and(|(previous, next)| previous.eq_ignore_ascii_case(next))
-        && previous
-            .host()
-            .zip(next.host())
-            .is_some_and(|(previous, next)| previous.eq_ignore_ascii_case(next))
-        && http_uri_effective_port(previous) == http_uri_effective_port(next)
-}
-
-pub fn http_uri_effective_port(uri: &http::Uri) -> Option<u16> {
-    uri.port_u16().or_else(|| {
-        let scheme = uri.scheme_str()?;
-        if scheme.eq_ignore_ascii_case("http") {
-            Some(80)
-        } else if scheme.eq_ignore_ascii_case("https") {
-            Some(443)
-        } else {
-            None
-        }
-    })
 }

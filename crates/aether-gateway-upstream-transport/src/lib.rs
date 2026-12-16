@@ -2,10 +2,12 @@
 //!
 //! This crate owns one thing: driving a single upstream HTTP call and decoding
 //! what comes back. It is `AppState`-free. [`transport`] builds requests, sends
-//! them through `reqwest` or the browser `wreq` path, caches sharded direct
-//! clients and owns redirect, proxy, TLS and decompression policy; the other
-//! modules add [`stream_read_timeout`], [`kiro_cache`], [`response_header_rules`],
-//! the [`admission`] port and the two runtime [`hooks`].
+//! them through `reqwest` over rustls, caches sharded direct clients and owns
+//! redirect, proxy, TLS and decompression policy; [`websocket_transport`]
+//! establishes upstream WebSockets over `tokio-tungstenite` with the same
+//! execution-safe DNS, proxy and rustls policy. The other modules add
+//! [`stream_read_timeout`], [`kiro_cache`], [`response_header_rules`], the
+//! [`admission`] port and the two runtime [`hooks`].
 //!
 //! Everything that needs the gateway's state stayed in the app, under
 //! `execution_runtime::direct_sync_glue` and `upstream_execution_gate`.

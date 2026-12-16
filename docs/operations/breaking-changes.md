@@ -70,6 +70,25 @@ a default.
   retained for inbound read-tool response compatibility; it no longer enables
   outbound Claude Code transport mimicry.
 
+## TLS fingerprinting and browser transport
+
+- The `wreq` / `wreq-util` HTTP clients and their BoringSSL (`btls` /
+  `btls-sys`) transport backend are removed from the build graph. No TLS
+  fingerprint spoofing or browser impersonation library replaces them.
+- The `browser_wreq` transport backend is gone. `ResolvedTransportProfile`
+  accepts `reqwest_rustls` only; stored provider profiles or plans naming
+  `browser_wreq` now fail closed instead of silently falling back to another
+  transport. Browser-profile names in `extra` (`browser_profile`,
+  `impersonate`) have no effect.
+- Upstream WebSockets now run on `tokio-tungstenite` over rustls instead of
+  `wreq::ws`. `ws://` and `wss://` remain supported, `wss` verifies against the
+  workspace webpki roots, and the existing execution-safe DNS, HTTP CONNECT /
+  SOCKS5 proxy (including authentication and remote DNS), handshake header
+  filtering, frame-size limits, close-frame, and cancellation behavior are
+  preserved.
+- Upstream HTTP stays on `reqwest` over rustls. The existing `http_mode`
+  (`auto`, `http1_only`, `h2c_prior_knowledge`) configuration is unchanged.
+
 ## Deployment and control plane
 
 - The Redis runtime backend is removed; the gateway keeps only the in-process

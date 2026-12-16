@@ -93,9 +93,8 @@ use aether_gateway_upstream_transport::transport::{
     append_upstream_response_body_chunk_with_limit, build_execution_response_body,
     build_request_body, decode_response_body_bytes_with_limit,
     execution_plan_response_body_limit_bytes, execution_response_body_mode,
-    format_upstream_request_error, format_wreq_upstream_request_error,
-    safe_transport_error_message, send_request, DirectHttpResponse, DirectSyncExecutionRuntime,
-    ExecutionRuntimeTransportError,
+    format_upstream_request_error, safe_transport_error_message, send_request, DirectHttpResponse,
+    DirectSyncExecutionRuntime, ExecutionRuntimeTransportError,
 };
 use aether_request_diagnostics::{
     attach_current_request_diagnostics_and_candidate_start_timing_to_report_context,
@@ -1457,28 +1456,6 @@ async fn execute_openai_image_sync_upstream_sse_candidate(
                     SyncExecutionFailure::from_transport(
                         ExecutionRuntimeTransportError::UpstreamRequest(
                             format_upstream_request_error(&err),
-                        ),
-                    )
-                })?;
-                append_upstream_response_body_chunk_with_limit(
-                    &mut body_bytes,
-                    &chunk,
-                    response_body_limit_bytes,
-                )
-                .map_err(SyncExecutionFailure::from_transport)?;
-                let elapsed_ms = started_at.elapsed().as_millis() as u64;
-                progress
-                    .observe_chunk(&chunk, status_code, elapsed_ms)
-                    .await;
-            }
-        }
-        DirectHttpResponse::BrowserWreq(response) => {
-            let mut upstream_stream = response.bytes_stream();
-            while let Some(chunk) = upstream_stream.next().await {
-                let chunk = chunk.map_err(|err| {
-                    SyncExecutionFailure::from_transport(
-                        ExecutionRuntimeTransportError::UpstreamRequest(
-                            format_wreq_upstream_request_error(&err),
                         ),
                     )
                 })?;

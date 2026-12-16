@@ -1,5 +1,9 @@
 //! Upstream WebSocket handshake and frame conversion.
 //!
+//! The upstream socket is `tokio-tungstenite` over a stream this module
+//! establishes itself: execution-safe DNS, an optional HTTP CONNECT or SOCKS5
+//! proxy tunnel, and rustls with the workspace's webpki roots for `wss`.
+//!
 //! These helpers deliberately do not parse messages: a protocol adapter decides
 //! when and what to send, while this module owns the HTTP-to-WebSocket
 //! conversion and the provider transport profile. It reads the front-door
@@ -7,6 +11,10 @@
 //! configured port reaches the same code that validates the target.
 
 use std::collections::BTreeMap;
+use std::io;
+use std::pin::Pin;
+use std::sync::{Arc, LazyLock};
+use std::task::{Context, Poll};
 use std::time::Duration;
 
 use aether_contracts::ProxySnapshot;
@@ -15,24 +23,98 @@ use axum::http::header::{
     ACCEPT, ACCEPT_ENCODING, CONNECTION, CONTENT_ENCODING, CONTENT_LENGTH, CONTENT_TYPE, HOST,
     PROXY_AUTHORIZATION, TE, TRAILER, TRANSFER_ENCODING, UPGRADE,
 };
-use axum::http::{HeaderMap, HeaderName};
+use axum::http::{HeaderMap, HeaderName, StatusCode};
+use base64::Engine as _;
 use futures_util::{SinkExt, TryFutureExt};
 use serde_json::json;
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadBuf};
+use tokio::net::TcpStream;
 use tokio::sync::mpsc;
+use tokio_socks::tcp::Socks5Stream;
+use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
+use tokio_tungstenite::tungstenite::Error as UpstreamWsError;
+use tokio_tungstenite::WebSocketStream;
 use tokio_util::sync::CancellationToken;
-use url::Url;
-use wreq::ws::message::{CloseFrame as WreqCloseFrame, Message as WreqWsMessage};
+use url::{Host, Url};
 
 use aether_ai_serving::AiExecutionDecision;
 
 use crate::hooks::frontdoor_self_loop_guard_error;
 use crate::transport::{
-    build_browser_wreq_client, build_request_headers, normalize_execution_proxy_url,
-    validate_execution_upstream_url, ExecutionSafeWreqDnsResolver, ExecutionTransportControls,
+    build_request_headers, normalize_execution_proxy_url, validate_execution_upstream_url,
 };
 use aether_gateway_ws_protocol::session::{
     WebSocketSessionLimits, RELAY_WRITE_TIMEOUT, TEARDOWN_WRITE_TIMEOUT,
 };
+
+pub use tokio_tungstenite::tungstenite::protocol::{
+    CloseFrame as UpstreamWebSocketCloseFrame, Message as UpstreamWebSocketMessage,
+};
+
+/// Upper bound for a proxy's CONNECT response headers.
+///
+/// The response is attacker-controlled at the proxy boundary, so the handshake
+/// keeps a fixed cap instead of letting a hostile proxy grow the buffer.
+const MAX_PROXY_CONNECT_RESPONSE_BYTES: usize = 16 * 1024;
+
+/// I/O layer under an upstream WebSocket.
+///
+/// At most two TLS layers can appear: one for an HTTPS proxy and one for a
+/// `wss` target. `ws` over an HTTPS proxy therefore uses [`Self::Tls`], while
+/// `wss` over one uses [`Self::TlsOverTls`].
+pub enum UpstreamWebSocketIo {
+    Plain(TcpStream),
+    Tls(Box<tokio_rustls::client::TlsStream<TcpStream>>),
+    TlsOverTls(Box<tokio_rustls::client::TlsStream<tokio_rustls::client::TlsStream<TcpStream>>>),
+}
+
+impl AsyncRead for UpstreamWebSocketIo {
+    fn poll_read(
+        self: Pin<&mut Self>,
+        context: &mut Context<'_>,
+        buffer: &mut ReadBuf<'_>,
+    ) -> Poll<io::Result<()>> {
+        match self.get_mut() {
+            Self::Plain(stream) => Pin::new(stream).poll_read(context, buffer),
+            Self::Tls(stream) => Pin::new(stream.as_mut()).poll_read(context, buffer),
+            Self::TlsOverTls(stream) => Pin::new(stream.as_mut()).poll_read(context, buffer),
+        }
+    }
+}
+
+impl AsyncWrite for UpstreamWebSocketIo {
+    fn poll_write(
+        self: Pin<&mut Self>,
+        context: &mut Context<'_>,
+        buffer: &[u8],
+    ) -> Poll<io::Result<usize>> {
+        match self.get_mut() {
+            Self::Plain(stream) => Pin::new(stream).poll_write(context, buffer),
+            Self::Tls(stream) => Pin::new(stream.as_mut()).poll_write(context, buffer),
+            Self::TlsOverTls(stream) => Pin::new(stream.as_mut()).poll_write(context, buffer),
+        }
+    }
+
+    fn poll_flush(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<io::Result<()>> {
+        match self.get_mut() {
+            Self::Plain(stream) => Pin::new(stream).poll_flush(context),
+            Self::Tls(stream) => Pin::new(stream.as_mut()).poll_flush(context),
+            Self::TlsOverTls(stream) => Pin::new(stream.as_mut()).poll_flush(context),
+        }
+    }
+
+    fn poll_shutdown(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<io::Result<()>> {
+        match self.get_mut() {
+            Self::Plain(stream) => Pin::new(stream).poll_shutdown(context),
+            Self::Tls(stream) => Pin::new(stream.as_mut()).poll_shutdown(context),
+            Self::TlsOverTls(stream) => Pin::new(stream.as_mut()).poll_shutdown(context),
+        }
+    }
+}
+
+/// The upstream socket handed to protocol adapters.
+pub type UpstreamWebSocket = WebSocketStream<UpstreamWebSocketIo>;
 
 #[derive(Clone, Copy)]
 pub struct UpstreamWebSocketErrorCodes {
@@ -47,8 +129,21 @@ pub struct UpstreamWebSocketErrorCodes {
     pub upgrade_failed: &'static str,
 }
 
+/// Connection inputs shared by the gateway adapters and the compatibility
+/// probe binaries.
+pub struct UpstreamWebSocketOptions {
+    /// Already validated and normalized proxy URL.
+    pub proxy_url: Option<String>,
+    /// Budget for DNS lookup, TCP connect, proxy tunnel, TLS and the HTTP
+    /// upgrade handshake combined. `None` leaves the outer session deadline in
+    /// charge, matching the previous client builders.
+    pub connect_timeout: Option<Duration>,
+    pub max_frame_size: usize,
+    pub max_message_size: usize,
+}
+
 pub struct UpstreamWebSocketConnection {
-    pub socket: wreq::ws::WebSocket,
+    pub socket: UpstreamWebSocket,
     pub response_headers: BTreeMap<String, String>,
 }
 
@@ -57,6 +152,7 @@ pub async fn connect_upstream_websocket(
     limits: WebSocketSessionLimits,
     errors: UpstreamWebSocketErrorCodes,
 ) -> Result<UpstreamWebSocketConnection, &'static str> {
+    validate_upstream_websocket_transport_profile(decision, errors)?;
     let upstream_url = decision
         .upstream_url
         .as_deref()
@@ -68,27 +164,378 @@ pub async fn connect_upstream_websocket(
     )?;
     let headers =
         websocket_handshake_headers(&decision.provider_request_headers, errors.headers_invalid)?;
-    let client = build_websocket_client(decision, errors)?;
-    let response = client
-        .websocket(upstream_url.as_str())
-        .headers(headers)
-        .max_frame_size(limits.max_frame_size)
-        .max_message_size(limits.max_message_size)
-        .send()
+    let options = UpstreamWebSocketOptions {
+        proxy_url: resolve_websocket_proxy_url(decision.proxy.as_ref(), errors)?,
+        connect_timeout: websocket_connect_timeout(decision),
+        max_frame_size: limits.max_frame_size,
+        max_message_size: limits.max_message_size,
+    };
+    connect_upstream_websocket_endpoint(upstream_url, headers, options, errors).await
+}
+
+/// The WebSocket transport no longer has a browser-emulation backend. A
+/// profile that names a removed backend must fail closed instead of silently
+/// downgrading to the plain rustls client.
+fn validate_upstream_websocket_transport_profile(
+    decision: &AiExecutionDecision,
+    errors: UpstreamWebSocketErrorCodes,
+) -> Result<(), &'static str> {
+    let Some(profile) = decision.transport_profile.as_ref() else {
+        return Ok(());
+    };
+    if profile
+        .backend
+        .trim()
+        .eq_ignore_ascii_case(aether_contracts::TRANSPORT_BACKEND_REQWEST_RUSTLS)
+    {
+        Ok(())
+    } else {
+        Err(errors.client_build_failed)
+    }
+}
+
+/// Connects an upstream WebSocket to an already validated URL.
+///
+/// The caller owns URL policy (the gateway validates provider URLs before this
+/// point, the probe binaries apply their own URL allowlist) and header policy.
+pub async fn connect_upstream_websocket_endpoint(
+    upstream_url: Url,
+    headers: HeaderMap,
+    options: UpstreamWebSocketOptions,
+    errors: UpstreamWebSocketErrorCodes,
+) -> Result<UpstreamWebSocketConnection, &'static str> {
+    let mut request = upstream_url
+        .as_str()
+        .into_client_request()
+        .map_err(|_| errors.client_build_failed)?;
+    for (name, value) in headers.iter() {
+        request.headers_mut().append(name.clone(), value.clone());
+    }
+    let config = WebSocketConfig::default()
+        .max_frame_size(Some(options.max_frame_size))
+        .max_message_size(Some(options.max_message_size));
+    let connect = async {
+        let io =
+            open_upstream_websocket_io(&upstream_url, options.proxy_url.as_deref(), errors).await?;
+        let (socket, response) =
+            tokio_tungstenite::client_async_with_config(request, io, Some(config))
+                .await
+                .map_err(|error| upstream_websocket_handshake_error(&error, errors))?;
+        // `tokio-tungstenite` already rejects non-101 responses, but the status
+        // is re-checked here so the contract survives a dependency change.
+        if response.status() != StatusCode::SWITCHING_PROTOCOLS {
+            return Err(errors.upgrade_rejected);
+        }
+        Ok(UpstreamWebSocketConnection {
+            socket,
+            response_headers: websocket_response_headers(response.headers()),
+        })
+    };
+    match options.connect_timeout {
+        Some(timeout) => tokio::time::timeout(timeout, connect)
+            .await
+            .map_err(|_| errors.handshake_failed)?,
+        None => connect.await,
+    }
+}
+
+fn upstream_websocket_handshake_error(
+    error: &UpstreamWsError,
+    errors: UpstreamWebSocketErrorCodes,
+) -> &'static str {
+    match error {
+        // A completed HTTP exchange that did not switch protocols: an upstream
+        // rejection is reported separately from a transport failure.
+        UpstreamWsError::Http(_) => errors.upgrade_rejected,
+        // A 101 whose upgrade headers or accept key were invalid.
+        UpstreamWsError::Protocol(_) => errors.upgrade_failed,
+        _ => errors.handshake_failed,
+    }
+}
+
+enum ProxyTunnel {
+    Plain(TcpStream),
+    Tls(Box<tokio_rustls::client::TlsStream<TcpStream>>),
+}
+
+impl AsyncRead for ProxyTunnel {
+    fn poll_read(
+        self: Pin<&mut Self>,
+        context: &mut Context<'_>,
+        buffer: &mut ReadBuf<'_>,
+    ) -> Poll<io::Result<()>> {
+        match self.get_mut() {
+            Self::Plain(stream) => Pin::new(stream).poll_read(context, buffer),
+            Self::Tls(stream) => Pin::new(stream.as_mut()).poll_read(context, buffer),
+        }
+    }
+}
+
+impl AsyncWrite for ProxyTunnel {
+    fn poll_write(
+        self: Pin<&mut Self>,
+        context: &mut Context<'_>,
+        buffer: &[u8],
+    ) -> Poll<io::Result<usize>> {
+        match self.get_mut() {
+            Self::Plain(stream) => Pin::new(stream).poll_write(context, buffer),
+            Self::Tls(stream) => Pin::new(stream.as_mut()).poll_write(context, buffer),
+        }
+    }
+
+    fn poll_flush(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<io::Result<()>> {
+        match self.get_mut() {
+            Self::Plain(stream) => Pin::new(stream).poll_flush(context),
+            Self::Tls(stream) => Pin::new(stream.as_mut()).poll_flush(context),
+        }
+    }
+
+    fn poll_shutdown(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<io::Result<()>> {
+        match self.get_mut() {
+            Self::Plain(stream) => Pin::new(stream).poll_shutdown(context),
+            Self::Tls(stream) => Pin::new(stream.as_mut()).poll_shutdown(context),
+        }
+    }
+}
+
+async fn open_upstream_websocket_io(
+    upstream_url: &Url,
+    proxy_url: Option<&str>,
+    errors: UpstreamWebSocketErrorCodes,
+) -> Result<UpstreamWebSocketIo, &'static str> {
+    let target_host = url_socket_host(upstream_url).ok_or(errors.upstream_url_invalid)?;
+    let target_port = upstream_url
+        .port_or_known_default()
+        .ok_or(errors.upstream_url_invalid)?;
+    let secure = upstream_url.scheme() == "wss";
+
+    let Some(proxy_url) = proxy_url else {
+        let stream = connect_execution_safe_tcp(&target_host, target_port, errors).await?;
+        return finish_upstream_websocket_io(
+            ProxyTunnel::Plain(stream),
+            secure,
+            &target_host,
+            errors,
+        )
+        .await;
+    };
+    let proxy = Url::parse(proxy_url).map_err(|_| errors.proxy_invalid)?;
+    let proxy_host = url_socket_host(&proxy).ok_or(errors.proxy_invalid)?;
+    let proxy_port = proxy
+        .port_or_known_default()
+        .or_else(|| default_proxy_port(proxy.scheme()))
+        .ok_or(errors.proxy_invalid)?;
+
+    match proxy.scheme().to_ascii_lowercase().as_str() {
+        "http" | "https" => {
+            let stream = connect_execution_safe_tcp(&proxy_host, proxy_port, errors).await?;
+            let mut tunnel = if proxy.scheme().eq_ignore_ascii_case("https") {
+                ProxyTunnel::Tls(Box::new(tls_connect(stream, &proxy_host, errors).await?))
+            } else {
+                ProxyTunnel::Plain(stream)
+            };
+            let authority = connect_authority(&target_host, target_port);
+            let authorization = proxy_basic_authorization(&proxy);
+            http_connect_tunnel(&mut tunnel, &authority, authorization.as_deref(), errors).await?;
+            finish_upstream_websocket_io(tunnel, secure, &target_host, errors).await
+        }
+        "socks5" | "socks5h" => {
+            let stream = connect_execution_safe_tcp(&proxy_host, proxy_port, errors).await?;
+            let target = (target_host.as_str(), target_port);
+            let socks = match proxy_credentials(&proxy) {
+                Some((username, password)) => {
+                    Socks5Stream::connect_with_password_and_socket(
+                        stream, target, &username, &password,
+                    )
+                    .await
+                }
+                None => Socks5Stream::connect_with_socket(stream, target).await,
+            }
+            .map_err(|error| match error {
+                tokio_socks::Error::InvalidAuthValues(_) => errors.proxy_invalid,
+                _ => errors.handshake_failed,
+            })?;
+            finish_upstream_websocket_io(
+                ProxyTunnel::Plain(socks.into_inner()),
+                secure,
+                &target_host,
+                errors,
+            )
+            .await
+        }
+        _ => Err(errors.proxy_invalid),
+    }
+}
+
+async fn finish_upstream_websocket_io(
+    tunnel: ProxyTunnel,
+    secure: bool,
+    target_host: &str,
+    errors: UpstreamWebSocketErrorCodes,
+) -> Result<UpstreamWebSocketIo, &'static str> {
+    match (tunnel, secure) {
+        (ProxyTunnel::Plain(stream), false) => Ok(UpstreamWebSocketIo::Plain(stream)),
+        (ProxyTunnel::Plain(stream), true) => Ok(UpstreamWebSocketIo::Tls(Box::new(
+            tls_connect(stream, target_host, errors).await?,
+        ))),
+        (ProxyTunnel::Tls(stream), false) => Ok(UpstreamWebSocketIo::Tls(stream)),
+        (ProxyTunnel::Tls(stream), true) => Ok(UpstreamWebSocketIo::TlsOverTls(Box::new(
+            tls_connect(*stream, target_host, errors).await?,
+        ))),
+    }
+}
+
+async fn connect_execution_safe_tcp(
+    host: &str,
+    port: u16,
+    errors: UpstreamWebSocketErrorCodes,
+) -> Result<TcpStream, &'static str> {
+    let addresses = aether_http::resolve_execution_target_addresses(host, port)
         .await
         .map_err(|_| errors.handshake_failed)?;
-    if response.status().as_u16() != 101 {
-        return Err(errors.upgrade_rejected);
+    for address in addresses {
+        if let Ok(stream) = TcpStream::connect(address).await {
+            let _ = stream.set_nodelay(true);
+            return Ok(stream);
+        }
     }
-    let response_headers = websocket_response_headers(response.headers());
-    let socket = response
-        .into_websocket()
+    Err(errors.handshake_failed)
+}
+
+async fn tls_connect<S>(
+    stream: S,
+    host: &str,
+    errors: UpstreamWebSocketErrorCodes,
+) -> Result<tokio_rustls::client::TlsStream<S>, &'static str>
+where
+    S: AsyncRead + AsyncWrite + Unpin,
+{
+    let server_name = rustls::pki_types::ServerName::try_from(host.to_owned())
+        .map_err(|_| errors.upstream_url_invalid)?;
+    tokio_rustls::TlsConnector::from(upstream_websocket_tls_config())
+        .connect(server_name, stream)
         .await
-        .map_err(|_| errors.upgrade_failed)?;
-    Ok(UpstreamWebSocketConnection {
-        socket,
-        response_headers,
-    })
+        .map_err(|_| errors.handshake_failed)
+}
+
+fn upstream_websocket_tls_config() -> Arc<rustls::ClientConfig> {
+    static CONFIG: LazyLock<Arc<rustls::ClientConfig>> = LazyLock::new(|| {
+        aether_http::ensure_rustls_crypto_provider();
+        let root_store =
+            rustls::RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+        let mut config = rustls::ClientConfig::builder()
+            .with_root_certificates(root_store)
+            .with_no_client_auth();
+        // A WebSocket upgrade is an HTTP/1.1 exchange. Pin ALPN so a server
+        // that also offers h2 never selects a protocol this client cannot use.
+        config.alpn_protocols = vec![b"http/1.1".to_vec()];
+        Arc::new(config)
+    });
+    Arc::clone(&CONFIG)
+}
+
+async fn http_connect_tunnel<S>(
+    stream: &mut S,
+    authority: &str,
+    authorization: Option<&str>,
+    errors: UpstreamWebSocketErrorCodes,
+) -> Result<(), &'static str>
+where
+    S: AsyncRead + AsyncWrite + Unpin,
+{
+    let mut request = format!("CONNECT {authority} HTTP/1.1\r\nHost: {authority}\r\n");
+    if let Some(authorization) = authorization {
+        request.push_str("Proxy-Authorization: ");
+        request.push_str(authorization);
+        request.push_str("\r\n");
+    }
+    request.push_str("\r\n");
+    stream
+        .write_all(request.as_bytes())
+        .await
+        .map_err(|_| errors.handshake_failed)?;
+    stream.flush().await.map_err(|_| errors.handshake_failed)?;
+
+    let mut response = Vec::new();
+    let mut buffer = [0u8; 1024];
+    loop {
+        let read = stream
+            .read(&mut buffer)
+            .await
+            .map_err(|_| errors.handshake_failed)?;
+        if read == 0 {
+            return Err(errors.handshake_failed);
+        }
+        response.extend_from_slice(&buffer[..read]);
+        if response.windows(4).any(|window| window == b"\r\n\r\n") {
+            break;
+        }
+        if response.len() > MAX_PROXY_CONNECT_RESPONSE_BYTES {
+            return Err(errors.handshake_failed);
+        }
+    }
+    let status_line_end = response
+        .iter()
+        .position(|byte| *byte == b'\n')
+        .ok_or(errors.handshake_failed)?;
+    let status_line =
+        std::str::from_utf8(&response[..status_line_end]).map_err(|_| errors.handshake_failed)?;
+    let status_code = status_line
+        .split_whitespace()
+        .nth(1)
+        .and_then(|code| code.parse::<u16>().ok())
+        .ok_or(errors.handshake_failed)?;
+    if !(200..300).contains(&status_code) {
+        return Err(errors.handshake_failed);
+    }
+    Ok(())
+}
+
+fn url_socket_host(url: &Url) -> Option<String> {
+    match url.host()? {
+        Host::Domain(domain) => Some(domain.to_owned()),
+        Host::Ipv4(address) => Some(address.to_string()),
+        Host::Ipv6(address) => Some(address.to_string()),
+    }
+}
+
+fn connect_authority(host: &str, port: u16) -> String {
+    if host.contains(':') {
+        format!("[{host}]:{port}")
+    } else {
+        format!("{host}:{port}")
+    }
+}
+
+fn default_proxy_port(scheme: &str) -> Option<u16> {
+    if scheme.eq_ignore_ascii_case("socks5") || scheme.eq_ignore_ascii_case("socks5h") {
+        Some(1080)
+    } else {
+        None
+    }
+}
+
+fn proxy_basic_authorization(proxy: &Url) -> Option<String> {
+    let (username, password) = proxy_credentials(proxy)?;
+    let encoded =
+        base64::engine::general_purpose::STANDARD.encode(format!("{username}:{password}"));
+    Some(format!("Basic {encoded}"))
+}
+
+fn proxy_credentials(proxy: &Url) -> Option<(String, String)> {
+    if proxy.username().is_empty() && proxy.password().is_none() {
+        return None;
+    }
+    Some((
+        percent_decode(proxy.username()),
+        proxy.password().map(percent_decode).unwrap_or_default(),
+    ))
+}
+
+fn percent_decode(value: &str) -> String {
+    percent_encoding::percent_decode_str(value)
+        .decode_utf8_lossy()
+        .into_owned()
 }
 
 fn guarded_websocket_upstream_url(
@@ -211,36 +658,6 @@ pub fn websocket_handshake_headers(
     Ok(headers)
 }
 
-fn build_websocket_client(
-    decision: &AiExecutionDecision,
-    errors: UpstreamWebSocketErrorCodes,
-) -> Result<wreq::Client, &'static str> {
-    let timeouts = websocket_timeouts(decision);
-    let proxy_url = resolve_websocket_proxy_url(decision.proxy.as_ref(), errors)?;
-    if let Some(profile) = decision.transport_profile.as_ref() {
-        return build_browser_wreq_client(
-            timeouts.as_ref(),
-            decision.proxy.as_ref(),
-            profile,
-            ExecutionTransportControls::default(),
-            false,
-        )
-        .map_err(|_| errors.client_build_failed);
-    }
-
-    let mut builder = wreq::Client::builder().no_proxy();
-    if let Some(connect_ms) = timeouts.as_ref().and_then(|timeouts| timeouts.connect_ms) {
-        builder = builder.connect_timeout(Duration::from_millis(connect_ms));
-    }
-    if let Some(proxy_url) = proxy_url {
-        let proxy = wreq::Proxy::all(proxy_url).map_err(|_| errors.proxy_invalid)?;
-        builder = builder.proxy(proxy);
-    } else {
-        builder = builder.dns_resolver(ExecutionSafeWreqDnsResolver);
-    }
-    builder.build().map_err(|_| errors.client_build_failed)
-}
-
 fn resolve_websocket_proxy_url(
     proxy: Option<&ProxySnapshot>,
     errors: UpstreamWebSocketErrorCodes,
@@ -286,6 +703,13 @@ pub fn websocket_timeouts(
     timeouts.first_byte_ms = None;
     timeouts.total_ms = None;
     Some(timeouts)
+}
+
+fn websocket_connect_timeout(decision: &AiExecutionDecision) -> Option<Duration> {
+    websocket_timeouts(decision)
+        .and_then(|timeouts| timeouts.connect_ms)
+        .filter(|connect_ms| *connect_ms > 0)
+        .map(Duration::from_millis)
 }
 
 /// Why a frame did not reach its peer.  A timeout is reported separately from
@@ -387,8 +811,8 @@ pub async fn send_client_message(
 
 /// Sends one frame to the upstream under [`RELAY_WRITE_TIMEOUT`].
 pub async fn send_upstream_message(
-    upstream: &mut wreq::ws::WebSocket,
-    message: WreqWsMessage,
+    upstream: &mut UpstreamWebSocket,
+    message: UpstreamWebSocketMessage,
 ) -> Result<(), WebSocketWriteError> {
     bounded_send(RELAY_WRITE_TIMEOUT, upstream.send(message).map_err(|_| ())).await
 }
@@ -397,15 +821,15 @@ pub async fn send_upstream_message(
 /// `start_send` succeeded, so callers must conservatively treat the frame as
 /// possibly delivered even when a later flush fails or is cancelled.
 pub async fn feed_upstream_message(
-    upstream: &mut wreq::ws::WebSocket,
-    message: WreqWsMessage,
+    upstream: &mut UpstreamWebSocket,
+    message: UpstreamWebSocketMessage,
 ) -> Result<(), WebSocketWriteError> {
     bounded_send(RELAY_WRITE_TIMEOUT, upstream.feed(message).map_err(|_| ())).await
 }
 
 /// Flushes frames previously queued with [`feed_upstream_message`].
 pub async fn flush_upstream_messages(
-    upstream: &mut wreq::ws::WebSocket,
+    upstream: &mut UpstreamWebSocket,
 ) -> Result<(), WebSocketWriteError> {
     bounded_send(RELAY_WRITE_TIMEOUT, upstream.flush().map_err(|_| ())).await
 }
@@ -433,35 +857,49 @@ where
 /// Sends a WebSocket Close frame upstream without waiting on an unresponsive
 /// provider.  The socket is dropped by the caller either way.
 pub async fn close_upstream_socket(
-    upstream: &mut wreq::ws::WebSocket,
-    frame: Option<WreqCloseFrame>,
+    upstream: &mut UpstreamWebSocket,
+    frame: Option<UpstreamWebSocketCloseFrame>,
 ) {
-    send_teardown_message(upstream.send(WreqWsMessage::Close(frame)).map_err(|_| ())).await;
+    send_teardown_message(
+        upstream
+            .send(UpstreamWebSocketMessage::Close(frame))
+            .map_err(|_| ()),
+    )
+    .await;
 }
 
-pub fn upstream_message_to_client(message: WreqWsMessage) -> AxumWsMessage {
+pub fn upstream_message_to_client(message: UpstreamWebSocketMessage) -> AxumWsMessage {
     match message {
-        WreqWsMessage::Text(text) => AxumWsMessage::Text(text.to_string().into()),
-        WreqWsMessage::Binary(data) => AxumWsMessage::Binary(data),
-        WreqWsMessage::Ping(data) => AxumWsMessage::Ping(data),
-        WreqWsMessage::Pong(data) => AxumWsMessage::Pong(data),
-        WreqWsMessage::Close(frame) => AxumWsMessage::Close(frame.map(|frame| AxumCloseFrame {
-            code: frame.code.into(),
-            reason: frame.reason.to_string().into(),
-        })),
+        UpstreamWebSocketMessage::Text(text) => {
+            AxumWsMessage::Text(text.as_str().to_owned().into())
+        }
+        UpstreamWebSocketMessage::Binary(data) => AxumWsMessage::Binary(data),
+        UpstreamWebSocketMessage::Ping(data) => AxumWsMessage::Ping(data),
+        UpstreamWebSocketMessage::Pong(data) => AxumWsMessage::Pong(data),
+        UpstreamWebSocketMessage::Close(frame) => {
+            AxumWsMessage::Close(frame.map(|frame| AxumCloseFrame {
+                code: frame.code.into(),
+                reason: frame.reason.as_str().to_owned().into(),
+            }))
+        }
+        // Received messages are never raw frames, but a caller constructing one
+        // must not lose its payload when crossing this boundary.
+        UpstreamWebSocketMessage::Frame(frame) => AxumWsMessage::Binary(frame.into_payload()),
     }
 }
 
-pub fn client_message_to_upstream(message: AxumWsMessage) -> WreqWsMessage {
+pub fn client_message_to_upstream(message: AxumWsMessage) -> UpstreamWebSocketMessage {
     match message {
-        AxumWsMessage::Text(text) => WreqWsMessage::Text(text.to_string().into()),
-        AxumWsMessage::Binary(data) => WreqWsMessage::Binary(data),
-        AxumWsMessage::Ping(data) => WreqWsMessage::Ping(data),
-        AxumWsMessage::Pong(data) => WreqWsMessage::Pong(data),
-        AxumWsMessage::Close(frame) => WreqWsMessage::Close(frame.map(|frame| WreqCloseFrame {
-            code: frame.code.into(),
-            reason: frame.reason.to_string().into(),
-        })),
+        AxumWsMessage::Text(text) => UpstreamWebSocketMessage::Text(text.as_str().into()),
+        AxumWsMessage::Binary(data) => UpstreamWebSocketMessage::Binary(data),
+        AxumWsMessage::Ping(data) => UpstreamWebSocketMessage::Ping(data),
+        AxumWsMessage::Pong(data) => UpstreamWebSocketMessage::Pong(data),
+        AxumWsMessage::Close(frame) => {
+            UpstreamWebSocketMessage::Close(frame.map(|frame| UpstreamWebSocketCloseFrame {
+                code: frame.code.into(),
+                reason: frame.reason.as_str().into(),
+            }))
+        }
     }
 }
 
@@ -622,21 +1060,75 @@ pub async fn close_client_socket(client_socket: &mut WebSocket, code: u16, reaso
 #[cfg(test)]
 mod tests {
     use super::{
-        bounded_send, build_websocket_client, guarded_websocket_upstream_url,
-        resolve_websocket_proxy_url, responses_websocket_error_event,
-        responses_websocket_error_event_with_stream_id, websocket_handshake_headers,
+        bounded_send, connect_upstream_websocket, connect_upstream_websocket_endpoint,
+        guarded_websocket_upstream_url, resolve_websocket_proxy_url,
+        responses_websocket_error_event, responses_websocket_error_event_with_stream_id,
+        validate_upstream_websocket_transport_profile, websocket_handshake_headers,
         websocket_relay_frame_queue, websocket_response_headers, websocket_upstream_url,
-        UpstreamWebSocketErrorCodes, WebSocketRelayPumpControl, WebSocketRelayQueueError,
-        WebSocketWriteError, RELAY_FRAME_QUEUE_CAPACITY, RELAY_WRITE_TIMEOUT,
-        TEARDOWN_WRITE_TIMEOUT,
+        UpstreamWebSocketErrorCodes, UpstreamWebSocketMessage, UpstreamWebSocketOptions,
+        WebSocketRelayPumpControl, WebSocketRelayQueueError, WebSocketWriteError,
+        RELAY_FRAME_QUEUE_CAPACITY, RELAY_WRITE_TIMEOUT, TEARDOWN_WRITE_TIMEOUT,
     };
     use crate::hooks::frontdoor_app_port;
     use aether_ai_serving::AiExecutionDecision;
     use aether_contracts::headers::REQUEST_ID_HEADER;
     use aether_contracts::{ProxySnapshot, ResolvedTransportProfile};
+    use aether_gateway_ws_protocol::session::RESPONSES_WEBSOCKET_SESSION_LIMITS;
     use axum::http::HeaderMap;
+    use futures_util::{SinkExt, StreamExt};
     use std::collections::BTreeMap;
     use std::time::Duration;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    fn test_error_codes() -> UpstreamWebSocketErrorCodes {
+        UpstreamWebSocketErrorCodes {
+            upstream_url_missing: "missing",
+            upstream_url_invalid: "upstream_invalid",
+            frontdoor_self_loop: "frontdoor_self_loop",
+            headers_invalid: "headers_invalid",
+            client_build_failed: "client_build_failed",
+            proxy_invalid: "proxy_invalid",
+            handshake_failed: "handshake_failed",
+            upgrade_rejected: "upgrade_rejected",
+            upgrade_failed: "upgrade_failed",
+        }
+    }
+
+    fn test_decision(upstream_url: &str, proxy: Option<ProxySnapshot>) -> AiExecutionDecision {
+        let mut decision: AiExecutionDecision = serde_json::from_value(serde_json::json!({
+            "action": "proxy",
+            "upstream_url": upstream_url,
+        }))
+        .expect("minimal provider decision should deserialize");
+        decision.proxy = proxy;
+        decision
+    }
+
+    fn test_options(proxy_url: Option<String>) -> UpstreamWebSocketOptions {
+        UpstreamWebSocketOptions {
+            proxy_url,
+            connect_timeout: Some(Duration::from_secs(5)),
+            max_frame_size: RESPONSES_WEBSOCKET_SESSION_LIMITS.max_frame_size,
+            max_message_size: RESPONSES_WEBSOCKET_SESSION_LIMITS.max_message_size,
+        }
+    }
+
+    async fn read_http_request_head<S>(stream: &mut S) -> String
+    where
+        S: tokio::io::AsyncRead + Unpin,
+    {
+        let mut request = Vec::new();
+        let mut byte = [0u8; 1];
+        while !request.ends_with(b"\r\n\r\n") {
+            let read = stream.read(&mut byte).await.expect("request read");
+            if read == 0 {
+                break;
+            }
+            request.push(byte[0]);
+            assert!(request.len() < 16 * 1024, "request head must stay bounded");
+        }
+        String::from_utf8(request).expect("request head must be UTF-8")
+    }
 
     #[tokio::test]
     async fn a_peer_that_never_drains_its_window_times_out_instead_of_pinning_the_relay() {
@@ -855,186 +1347,234 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn websocket_client_build_defers_provider_dns_for_all_transport_profiles() {
-        let errors = UpstreamWebSocketErrorCodes {
-            upstream_url_missing: "missing",
-            upstream_url_invalid: "upstream_invalid",
-            frontdoor_self_loop: "frontdoor_self_loop",
-            headers_invalid: "headers_invalid",
-            client_build_failed: "client_build_failed",
-            proxy_invalid: "proxy_invalid",
-            handshake_failed: "handshake_failed",
-            upgrade_rejected: "upgrade_rejected",
-            upgrade_failed: "upgrade_failed",
-        };
-        for profile in [
-            None,
-            Some(ResolvedTransportProfile {
-                profile_id: "chrome136".to_string(),
-                backend: aether_contracts::TRANSPORT_BACKEND_BROWSER_WREQ.to_string(),
-                ..Default::default()
-            }),
-        ] {
-            for proxy in [
-                None,
-                Some(ProxySnapshot {
-                    enabled: Some(false),
-                    url: Some("http://proxy.invalid:8080".to_string()),
-                    ..Default::default()
-                }),
-                Some(ProxySnapshot {
-                    enabled: Some(true),
-                    url: Some("http://proxy.invalid:8080".to_string()),
-                    ..Default::default()
-                }),
-                Some(ProxySnapshot {
-                    enabled: Some(true),
-                    url: Some("socks5h://proxy.invalid:1080".to_string()),
-                    ..Default::default()
-                }),
-            ] {
-                let mut decision: AiExecutionDecision = serde_json::from_value(serde_json::json!({
-                    "action": "proxy",
-                    "upstream_url": "wss://upstream.invalid/v1/responses"
-                }))
-                .expect("minimal provider decision should deserialize");
-                decision.transport_profile = profile.clone();
-                decision.proxy = proxy;
-
-                build_websocket_client(&decision, errors)
-                    .expect("building a client must not resolve the provider or proxy hostname");
-            }
-        }
-    }
-
-    #[test]
-    fn active_websocket_proxy_without_a_target_fails_closed() {
-        let errors = UpstreamWebSocketErrorCodes {
-            upstream_url_missing: "missing",
-            upstream_url_invalid: "upstream_invalid",
-            frontdoor_self_loop: "frontdoor_self_loop",
-            headers_invalid: "headers_invalid",
-            client_build_failed: "client_build_failed",
-            proxy_invalid: "proxy_invalid",
-            handshake_failed: "handshake_failed",
-            upgrade_rejected: "upgrade_rejected",
-            upgrade_failed: "upgrade_failed",
-        };
-        let missing = ProxySnapshot {
-            enabled: Some(true),
-            ..ProxySnapshot::default()
-        };
-        assert_eq!(
-            resolve_websocket_proxy_url(Some(&missing), errors),
-            Err("proxy_invalid")
+    async fn direct_websocket_resolves_the_provider_host_and_completes_the_handshake() {
+        let listener = crate::test_support::bind_loopback_listener().await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            let mut socket = tokio_tungstenite::accept_async(stream).await.unwrap();
+            socket
+                .send(UpstreamWebSocketMessage::text("upstream-ready"))
+                .await
+                .unwrap();
+            let _ = socket.next().await;
+        });
+        // The hostname exercises the execution-safe resolver; an IP literal
+        // would skip DNS entirely.
+        let decision = test_decision(&format!("ws://localhost:{port}/v1/responses"), None);
+        let connection = tokio::time::timeout(
+            Duration::from_secs(5),
+            connect_upstream_websocket(
+                &decision,
+                RESPONSES_WEBSOCKET_SESSION_LIMITS,
+                test_error_codes(),
+            ),
+        )
+        .await
+        .expect("direct handshake must complete")
+        .expect("direct upstream should accept the WebSocket");
+        assert!(
+            connection
+                .response_headers
+                .contains_key("sec-websocket-accept"),
+            "the 101 response headers must be retained for the session log"
         );
 
-        // Legacy snapshots without a usable URL must never fall back to direct transport.
-        let legacy_tunnel = ProxySnapshot {
-            enabled: Some(true),
-            mode: Some("tunnel".to_string()),
-            ..ProxySnapshot::default()
-        };
-        assert_eq!(
-            resolve_websocket_proxy_url(Some(&legacy_tunnel), errors),
-            Err("proxy_invalid")
-        );
-        let unresolved_node = ProxySnapshot {
-            enabled: Some(true),
-            node_id: Some("node-1".to_string()),
-            ..ProxySnapshot::default()
-        };
-        assert_eq!(
-            resolve_websocket_proxy_url(Some(&unresolved_node), errors),
-            Err("proxy_invalid")
-        );
+        let mut socket = connection.socket;
+        let message = tokio::time::timeout(Duration::from_secs(2), socket.next())
+            .await
+            .expect("upstream frame should arrive")
+            .expect("upstream socket should remain open")
+            .expect("upstream frame should be valid");
+        assert_eq!(message, UpstreamWebSocketMessage::text("upstream-ready"));
+        drop(socket);
+        server.await.unwrap();
     }
 
     #[tokio::test]
     async fn websocket_handshake_keeps_provider_dns_remote_for_http_and_socks_proxies() {
-        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        for scheme in ["http", "socks5", "socks5h"] {
+            let listener = crate::test_support::bind_loopback_listener().await.unwrap();
+            let proxy_addr = listener.local_addr().unwrap();
+            let (release, released) = tokio::sync::oneshot::channel::<()>();
+            let server = tokio::spawn(async move {
+                let (mut stream, _) = listener.accept().await.unwrap();
+                if scheme == "http" {
+                    let request = read_http_request_head(&mut stream).await;
+                    assert!(
+                        request.starts_with("CONNECT provider-dns.invalid:80 HTTP/1.1\r\n"),
+                        "HTTP proxy must receive the provider authority: {request}"
+                    );
+                    stream
+                        .write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n")
+                        .await
+                        .unwrap();
+                } else {
+                    let mut greeting = [0; 2];
+                    stream.read_exact(&mut greeting).await.unwrap();
+                    assert_eq!(greeting[0], 5);
+                    let mut methods = vec![0; greeting[1] as usize];
+                    stream.read_exact(&mut methods).await.unwrap();
+                    assert!(methods.contains(&0));
+                    stream.write_all(&[5, 0]).await.unwrap();
 
-        let errors = UpstreamWebSocketErrorCodes {
-            upstream_url_missing: "missing",
-            upstream_url_invalid: "upstream_invalid",
-            frontdoor_self_loop: "frontdoor_self_loop",
-            headers_invalid: "headers_invalid",
-            client_build_failed: "client_build_failed",
-            proxy_invalid: "proxy_invalid",
-            handshake_failed: "handshake_failed",
-            upgrade_rejected: "upgrade_rejected",
-            upgrade_failed: "upgrade_failed",
-        };
-        for profile in [
-            None,
-            Some(ResolvedTransportProfile {
-                profile_id: "chrome136".to_string(),
-                backend: aether_contracts::TRANSPORT_BACKEND_BROWSER_WREQ.to_string(),
+                    let mut request = [0; 4];
+                    stream.read_exact(&mut request).await.unwrap();
+                    assert_eq!(
+                        request,
+                        [5, 1, 0, 3],
+                        "proxy must receive a domain, not an IP"
+                    );
+                    let host_len = stream.read_u8().await.unwrap();
+                    let mut host = vec![0; host_len as usize];
+                    stream.read_exact(&mut host).await.unwrap();
+                    assert_eq!(host, b"provider-dns.invalid");
+                    assert_eq!(stream.read_u16().await.unwrap(), 80);
+                    stream
+                        .write_all(&[5, 0, 0, 1, 127, 0, 0, 1, 0, 80])
+                        .await
+                        .unwrap();
+                }
+                let socket = tokio_tungstenite::accept_async(stream).await.unwrap();
+                let _ = released.await;
+                drop(socket);
+            });
+            let decision = test_decision(
+                "ws://provider-dns.invalid/v1/responses",
+                Some(ProxySnapshot {
+                    enabled: Some(true),
+                    url: Some(format!("{scheme}://{proxy_addr}")),
+                    ..Default::default()
+                }),
+            );
+            let connection = tokio::time::timeout(
+                Duration::from_secs(5),
+                connect_upstream_websocket(
+                    &decision,
+                    RESPONSES_WEBSOCKET_SESSION_LIMITS,
+                    test_error_codes(),
+                ),
+            )
+            .await
+            .expect("proxied handshake must not wait for local provider DNS")
+            .unwrap_or_else(|error| panic!("{scheme} handshake failed: {error}"));
+            release.send(()).unwrap();
+            tokio::time::timeout(Duration::from_secs(5), server)
+                .await
+                .unwrap()
+                .unwrap();
+            drop(connection);
+        }
+    }
+
+    #[tokio::test]
+    async fn http_connect_proxy_receives_basic_authentication() {
+        let listener = crate::test_support::bind_loopback_listener().await.unwrap();
+        let proxy_addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let request = read_http_request_head(&mut stream).await;
+            assert!(
+                request.starts_with("CONNECT provider-dns.invalid:80 HTTP/1.1\r\n"),
+                "proxy must receive the provider authority: {request}"
+            );
+            assert!(
+                request.contains("Proxy-Authorization: Basic YWxpY2U6c2VjcmV0"),
+                "proxy credentials must be sent: {request}"
+            );
+            stream
+                .write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n")
+                .await
+                .unwrap();
+            let socket = tokio_tungstenite::accept_async(stream).await.unwrap();
+            drop(socket);
+        });
+        let decision = test_decision(
+            "ws://provider-dns.invalid/v1/responses",
+            Some(ProxySnapshot {
+                enabled: Some(true),
+                node_id: Some("manual-node-1".to_string()),
+                url: Some(format!("http://alice:secret@{proxy_addr}")),
                 ..Default::default()
             }),
-        ] {
-            for scheme in ["http", "socks5", "socks5h"] {
-                let listener = crate::test_support::bind_loopback_listener().await.unwrap();
-                let proxy_addr = listener.local_addr().unwrap();
-                let (release, released) = tokio::sync::oneshot::channel::<()>();
-                let server = tokio::spawn(async move {
-                    let (mut stream, _) = listener.accept().await.unwrap();
-                    if scheme != "http" {
-                        let mut greeting = [0; 2];
-                        stream.read_exact(&mut greeting).await.unwrap();
-                        assert_eq!(greeting[0], 5);
-                        let mut methods = vec![0; greeting[1] as usize];
-                        stream.read_exact(&mut methods).await.unwrap();
-                        assert!(methods.contains(&0));
-                        stream.write_all(&[5, 0]).await.unwrap();
+        );
+        tokio::time::timeout(
+            Duration::from_secs(5),
+            connect_upstream_websocket(
+                &decision,
+                RESPONSES_WEBSOCKET_SESSION_LIMITS,
+                test_error_codes(),
+            ),
+        )
+        .await
+        .expect("authenticated CONNECT handshake must complete")
+        .expect("authenticated HTTP proxy should accept the WebSocket");
+        server.await.unwrap();
+    }
 
-                        let mut request = [0; 4];
-                        stream.read_exact(&mut request).await.unwrap();
-                        assert_eq!(
-                            request,
-                            [5, 1, 0, 3],
-                            "proxy must receive a domain, not an IP"
-                        );
-                        let host_len = stream.read_u8().await.unwrap();
-                        let mut host = vec![0; host_len as usize];
-                        stream.read_exact(&mut host).await.unwrap();
-                        assert_eq!(host, b"provider-dns.invalid");
-                        assert_eq!(stream.read_u16().await.unwrap(), 80);
-                        stream
-                            .write_all(&[5, 0, 0, 1, 127, 0, 0, 1, 0, 80])
-                            .await
-                            .unwrap();
-                    }
-                    let socket = tokio_tungstenite::accept_async(stream).await.unwrap();
-                    let _ = released.await;
-                    drop(socket);
-                });
-                let mut decision: AiExecutionDecision = serde_json::from_value(serde_json::json!({
-                    "action": "proxy",
-                    "upstream_url": "ws://provider-dns.invalid/v1/responses",
-                    "proxy": {"enabled": true, "url": format!("{scheme}://{proxy_addr}")}
-                }))
-                .unwrap();
-                decision.transport_profile = profile.clone();
-                let connection = tokio::time::timeout(
-                    Duration::from_secs(5),
-                    super::connect_upstream_websocket(
-                        &decision,
-                        aether_gateway_ws_protocol::session::RESPONSES_WEBSOCKET_SESSION_LIMITS,
-                        errors,
-                    ),
-                )
+    #[tokio::test]
+    async fn socks5_proxy_receives_username_password_authentication() {
+        let listener = crate::test_support::bind_loopback_listener().await.unwrap();
+        let proxy_addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut greeting = [0; 2];
+            stream.read_exact(&mut greeting).await.unwrap();
+            assert_eq!(greeting[0], 5);
+            let mut methods = vec![0; greeting[1] as usize];
+            stream.read_exact(&mut methods).await.unwrap();
+            assert!(methods.contains(&2), "SOCKS5 auth method must be offered");
+            stream.write_all(&[5, 2]).await.unwrap();
+
+            let mut auth = [0; 2];
+            stream.read_exact(&mut auth).await.unwrap();
+            assert_eq!(auth[0], 1);
+            let username_len = auth[1] as usize;
+            let mut username = vec![0; username_len];
+            stream.read_exact(&mut username).await.unwrap();
+            let password_len = stream.read_u8().await.unwrap() as usize;
+            let mut password = vec![0; password_len];
+            stream.read_exact(&mut password).await.unwrap();
+            assert_eq!(username, b"alice");
+            assert_eq!(password, b"secret");
+            stream.write_all(&[1, 0]).await.unwrap();
+
+            let mut request = [0; 4];
+            stream.read_exact(&mut request).await.unwrap();
+            assert_eq!(request, [5, 1, 0, 3]);
+            let host_len = stream.read_u8().await.unwrap();
+            let mut host = vec![0; host_len as usize];
+            stream.read_exact(&mut host).await.unwrap();
+            assert_eq!(host, b"provider-dns.invalid");
+            assert_eq!(stream.read_u16().await.unwrap(), 80);
+            stream
+                .write_all(&[5, 0, 0, 1, 127, 0, 0, 1, 0, 80])
                 .await
-                .expect("proxied handshake must not wait for local provider DNS")
-                .unwrap_or_else(|error| panic!("{scheme} handshake failed: {error}"));
-                release.send(()).unwrap();
-                tokio::time::timeout(Duration::from_secs(5), server)
-                    .await
-                    .unwrap()
-                    .unwrap();
-                drop(connection);
-            }
-        }
+                .unwrap();
+            let socket = tokio_tungstenite::accept_async(stream).await.unwrap();
+            drop(socket);
+        });
+        let decision = test_decision(
+            "ws://provider-dns.invalid/v1/responses",
+            Some(ProxySnapshot {
+                enabled: Some(true),
+                node_id: Some("manual-node-1".to_string()),
+                url: Some(format!("socks5://alice:secret@{proxy_addr}")),
+                ..Default::default()
+            }),
+        );
+        tokio::time::timeout(
+            Duration::from_secs(5),
+            connect_upstream_websocket(
+                &decision,
+                RESPONSES_WEBSOCKET_SESSION_LIMITS,
+                test_error_codes(),
+            ),
+        )
+        .await
+        .expect("authenticated SOCKS5 handshake must complete")
+        .expect("authenticated SOCKS5 proxy should accept the WebSocket");
+        server.await.unwrap();
     }
 
     /// Stands in for the binary, which installs its own detector at start-up.
@@ -1073,17 +1613,7 @@ mod tests {
 
     #[test]
     fn websocket_proxy_url_must_be_an_allowed_origin() {
-        let errors = UpstreamWebSocketErrorCodes {
-            upstream_url_missing: "missing",
-            upstream_url_invalid: "upstream_invalid",
-            frontdoor_self_loop: "frontdoor_self_loop",
-            headers_invalid: "headers_invalid",
-            client_build_failed: "client_build_failed",
-            proxy_invalid: "proxy_invalid",
-            handshake_failed: "handshake_failed",
-            upgrade_rejected: "upgrade_rejected",
-            upgrade_failed: "upgrade_failed",
-        };
+        let errors = test_error_codes();
 
         for value in [
             "file:///tmp/proxy",
@@ -1126,6 +1656,65 @@ mod tests {
         assert_eq!(
             resolve_websocket_proxy_url(Some(&socks), errors),
             Ok(Some("socks5h://proxy.example:1080".to_string()))
+        );
+    }
+
+    #[test]
+    fn unsupported_transport_profile_fails_closed() {
+        let errors = test_error_codes();
+        let mut decision = test_decision("ws://example.test/v1/responses", None);
+        assert_eq!(
+            validate_upstream_websocket_transport_profile(&decision, errors),
+            Ok(())
+        );
+
+        decision.transport_profile = Some(ResolvedTransportProfile {
+            profile_id: "chrome136".into(),
+            backend: "unsupported_backend".into(),
+            ..Default::default()
+        });
+        assert_eq!(
+            validate_upstream_websocket_transport_profile(&decision, errors),
+            Err("client_build_failed")
+        );
+
+        decision.transport_profile = Some(ResolvedTransportProfile::default());
+        assert_eq!(
+            validate_upstream_websocket_transport_profile(&decision, errors),
+            Ok(())
+        );
+    }
+
+    #[test]
+    fn active_websocket_proxy_without_a_target_fails_closed() {
+        let errors = test_error_codes();
+        let missing = ProxySnapshot {
+            enabled: Some(true),
+            ..ProxySnapshot::default()
+        };
+        assert_eq!(
+            resolve_websocket_proxy_url(Some(&missing), errors),
+            Err("proxy_invalid")
+        );
+
+        // Legacy snapshots without a usable URL must never fall back to direct transport.
+        let legacy_tunnel = ProxySnapshot {
+            enabled: Some(true),
+            mode: Some("tunnel".to_string()),
+            ..ProxySnapshot::default()
+        };
+        assert_eq!(
+            resolve_websocket_proxy_url(Some(&legacy_tunnel), errors),
+            Err("proxy_invalid")
+        );
+        let unresolved_node = ProxySnapshot {
+            enabled: Some(true),
+            node_id: Some("node-1".to_string()),
+            ..ProxySnapshot::default()
+        };
+        assert_eq!(
+            resolve_websocket_proxy_url(Some(&unresolved_node), errors),
+            Err("proxy_invalid")
         );
     }
 
@@ -1216,5 +1805,34 @@ mod tests {
         ] {
             assert!(headers.get(name).is_none(), "{name} must not survive");
         }
+    }
+
+    #[tokio::test]
+    async fn endpoint_connector_rejects_non_101_upgrades_without_socket() {
+        let listener = crate::test_support::bind_loopback_listener().await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let _ = read_http_request_head(&mut stream).await;
+            stream
+                .write_all(b"HTTP/1.1 418 I'm a teapot\r\ncontent-length: 0\r\n\r\n")
+                .await
+                .unwrap();
+            let _ = stream.read(&mut [0u8; 1]).await;
+        });
+        let url = super::websocket_upstream_url(
+            &format!("ws://127.0.0.1:{port}/v1/responses"),
+            "invalid",
+        )
+        .expect("test URL should be valid");
+        let result = connect_upstream_websocket_endpoint(
+            url,
+            HeaderMap::new(),
+            test_options(None),
+            test_error_codes(),
+        )
+        .await;
+        assert_eq!(result.err(), Some("upgrade_rejected"));
+        server.abort();
     }
 }

@@ -4,7 +4,6 @@ use aether_provider_transport::CodexFingerprintConvergenceContext;
 use axum::extract::ws::{Message as AxumWsMessage, WebSocket};
 use serde_json::Value;
 use uuid::Uuid;
-use wreq::ws::message::Message as WreqWsMessage;
 
 use crate::handlers::shared::{
     BACKGROUND_TRUE_NOT_SUPPORTED_DETAIL, CONVERSATION_NOT_SUPPORTED_DETAIL,
@@ -56,7 +55,7 @@ use crate::AppState;
 use aether_gateway_upstream_transport::websocket_transport::{
     close_client_socket, close_upstream_socket, send_client_message, send_gateway_error,
     send_gateway_error_with_status, send_gateway_error_with_stream_id,
-    send_responses_websocket_error_with_param,
+    send_responses_websocket_error_with_param, UpstreamWebSocketMessage,
 };
 use aether_gateway_ws_protocol::session::{
     CLOSE_INTERNAL_ERROR, CLOSE_POLICY_VIOLATION, WEBSOCKET_LOG_TRANSPORT,
@@ -857,7 +856,7 @@ async fn forward_pinned_continuation(
     };
     match send_responses_websocket_upstream_message(
         upstream,
-        WreqWsMessage::text(outbound),
+        UpstreamWebSocketMessage::text(outbound),
         plan_usage_permit.as_ref(),
         |request_state| turn.record_upstream_request_state(request_state),
     )
@@ -1120,7 +1119,7 @@ async fn forward_replanned_response_create(
         };
         match send_responses_websocket_upstream_message(
             upstream,
-            WreqWsMessage::text(outbound),
+            UpstreamWebSocketMessage::text(outbound),
             plan_usage_permit.as_ref(),
             |request_state| turn.record_upstream_request_state(request_state),
         )

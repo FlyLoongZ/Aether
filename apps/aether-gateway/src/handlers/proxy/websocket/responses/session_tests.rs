@@ -28,6 +28,7 @@ use crate::ai_serving::{
 };
 use aether_gateway_upstream_transport::websocket_transport::{
     websocket_handshake_headers, websocket_timeouts, websocket_upstream_url,
+    UpstreamWebSocketMessage,
 };
 use aether_gateway_ws_protocol::session::wait_for_optional_deadline;
 use aether_privacy::{RedactionSession, RedactionSessionConfig};
@@ -818,7 +819,7 @@ async fn upstream_binding_uses_provider_headers_and_rewrites_the_first_event() {
             .upstream
             .as_mut()
             .expect("bound upstream should be present")
-            .recv(),
+            .next(),
     )
     .await
     .expect("mock should send a response event")
@@ -832,7 +833,7 @@ async fn upstream_binding_uses_provider_headers_and_rewrites_the_first_event() {
     assert_eq!(observed.event["model"], "provider-model");
     assert!(observed.event.get("stream").is_none());
     assert!(observed.event.get("background").is_none());
-    assert!(matches!(response, wreq::ws::message::Message::Text(_)));
+    assert!(matches!(response, UpstreamWebSocketMessage::Text(_)));
 }
 
 async fn spawn_mock_server() -> (

@@ -25,9 +25,10 @@ use aether_testkit::SpawnedServer;
 use axum::routing::get;
 use axum::Router;
 use base64::Engine as _;
+use futures_util::SinkExt;
 use serde_json::json;
 use tokio::sync::oneshot;
-use wreq::ws::message::Message as WreqWsMessage;
+use tokio_tungstenite::tungstenite::Message as UpstreamWebSocketMessage;
 
 mod frontdoor_ai_support;
 
@@ -36,11 +37,11 @@ use aether_gateway_fixtures::{
 };
 use frontdoor_ai_support::{
     codex_catalog_provider, codex_live_catalog_endpoint, codex_live_catalog_key,
-    codex_live_snapshot, hash_api_key, mock_codex_live_sideband_websocket,
-    mock_codex_live_websocket, mock_openai_realtime_websocket, receive_codex_live_json,
-    receive_realtime_message, sample_codex_live_candidate_row, sample_models_candidate_row,
-    CodexLiveDirectTestDialect, CodexLiveWebRtcTestDialect, ObservedCodexLiveSideband,
-    ObservedCodexLiveWebSocket, ObservedOpenAiRealtimeWebSocket,
+    codex_live_snapshot, connect_gateway_websocket, hash_api_key,
+    mock_codex_live_sideband_websocket, mock_codex_live_websocket, mock_openai_realtime_websocket,
+    receive_codex_live_json, receive_realtime_message, sample_codex_live_candidate_row,
+    sample_models_candidate_row, CodexLiveDirectTestDialect, CodexLiveWebRtcTestDialect,
+    ObservedCodexLiveSideband, ObservedCodexLiveWebSocket, ObservedOpenAiRealtimeWebSocket,
 };
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -148,44 +149,34 @@ async fn gateway_relays_openai_realtime_audio_and_future_events_opaquely() {
         http::header::AUTHORIZATION,
         http::HeaderValue::from_static("Bearer sk-openai-realtime"),
     );
-    let invalid_model_response = wreq::Client::new()
-        .websocket(format!(
-            "{gateway_ws_base}/v1/realtime?model={CLIENT_MODEL}&model=duplicate"
-        ))
-        .headers(handshake_headers.clone())
-        .send()
-        .await
-        .expect("invalid Realtime model query should return an HTTP response");
+    let invalid_model_response = connect_gateway_websocket(
+        &format!("{gateway_ws_base}/v1/realtime?model={CLIENT_MODEL}&model=duplicate"),
+        handshake_headers.clone(),
+    )
+    .await;
     assert_eq!(
         invalid_model_response.status(),
         http::StatusCode::BAD_REQUEST
     );
 
-    let rejected_upstream_response = wreq::Client::new()
-        .websocket(format!(
-            "{gateway_ws_base}/v1/realtime?upstream_reject=1&model={CLIENT_MODEL}"
-        ))
-        .headers(handshake_headers.clone())
-        .send()
-        .await
-        .expect("rejected upstream Realtime handshake should stay an HTTP response");
+    let rejected_upstream_response = connect_gateway_websocket(
+        &format!("{gateway_ws_base}/v1/realtime?upstream_reject=1&model={CLIENT_MODEL}"),
+        handshake_headers.clone(),
+    )
+    .await;
     assert_eq!(
         rejected_upstream_response.status(),
         http::StatusCode::BAD_GATEWAY
     );
 
-    let response = wreq::Client::new()
-        .websocket(format!(
-            "{gateway_ws_base}/v1/realtime?trace=opaque&model={CLIENT_MODEL}"
-        ))
-        .headers(handshake_headers)
-        .send()
-        .await
-        .expect("Realtime gateway WebSocket handshake should complete");
+    let response = connect_gateway_websocket(
+        &format!("{gateway_ws_base}/v1/realtime?trace=opaque&model={CLIENT_MODEL}"),
+        handshake_headers,
+    )
+    .await;
     assert_eq!(response.status(), http::StatusCode::SWITCHING_PROTOCOLS);
     let mut socket = response
         .into_websocket()
-        .await
         .expect("Realtime gateway response should upgrade");
 
     let session_update = json!({
@@ -202,20 +193,24 @@ async fn gateway_relays_openai_realtime_audio_and_future_events_opaquely() {
         "future_audio_field": {"codec_revision": 7}
     });
     socket
-        .send(WreqWsMessage::Text(session_update.to_string().into()))
+        .send(UpstreamWebSocketMessage::Text(
+            session_update.to_string().into(),
+        ))
         .await
         .expect("Realtime session.update should send");
     socket
-        .send(WreqWsMessage::Text(audio_append.to_string().into()))
+        .send(UpstreamWebSocketMessage::Text(
+            audio_append.to_string().into(),
+        ))
         .await
         .expect("Realtime audio append should send");
     socket
-        .send(WreqWsMessage::Binary(vec![0, 1, 2, 255].into()))
+        .send(UpstreamWebSocketMessage::Binary(vec![0, 1, 2, 255].into()))
         .await
         .expect("Realtime binary frame should send");
 
     let audio_delta = receive_realtime_message(&mut socket).await;
-    let WreqWsMessage::Text(audio_delta) = audio_delta else {
+    let UpstreamWebSocketMessage::Text(audio_delta) = audio_delta else {
         panic!("Realtime audio delta should remain a text frame");
     };
     assert_eq!(
@@ -228,11 +223,11 @@ async fn gateway_relays_openai_realtime_audio_and_future_events_opaquely() {
         })
     );
     match receive_realtime_message(&mut socket).await {
-        WreqWsMessage::Binary(data) => assert_eq!(data.as_ref(), &[9, 8, 7]),
+        UpstreamWebSocketMessage::Binary(data) => assert_eq!(data.as_ref(), &[9, 8, 7]),
         other => panic!("Realtime binary response changed frame type: {other:?}"),
     }
     let response_done = receive_realtime_message(&mut socket).await;
-    let WreqWsMessage::Text(response_done) = response_done else {
+    let UpstreamWebSocketMessage::Text(response_done) = response_done else {
         panic!("Realtime response.done should remain a text frame");
     };
     let response_done: serde_json::Value = serde_json::from_str(response_done.as_str())
@@ -245,7 +240,7 @@ async fn gateway_relays_openai_realtime_audio_and_future_events_opaquely() {
         3
     );
     match receive_realtime_message(&mut socket).await {
-        WreqWsMessage::Close(_) => {}
+        UpstreamWebSocketMessage::Close(_) => {}
         other => panic!("Realtime upstream close changed frame type: {other:?}"),
     }
 
@@ -699,17 +694,16 @@ async fn run_codex_live_api_key_websocket_frontdoor_scenario(dialect: CodexLiveD
             http::HeaderValue::from_static("codex_work_desktop"),
         );
     }
-    let invalid_model_response = wreq::Client::new()
-        .websocket(format!(
+    let invalid_model_response = connect_gateway_websocket(
+        &format!(
             "{}{}?{}model={CLIENT_MODEL}&model=second-model",
             gateway_ws_base,
             dialect.public_path(),
             dialect.query_prefix(),
-        ))
-        .headers(handshake_headers.clone())
-        .send()
-        .await
-        .expect("invalid Live model handshake should return an HTTP response");
+        ),
+        handshake_headers.clone(),
+    )
+    .await;
     assert_eq!(
         invalid_model_response.status(),
         http::StatusCode::BAD_REQUEST
@@ -721,16 +715,10 @@ async fn run_codex_live_api_key_websocket_frontdoor_scenario(dialect: CodexLiveD
         dialect.public_path(),
         dialect.query_prefix(),
     );
-    let response = wreq::Client::new()
-        .websocket(websocket_url)
-        .headers(handshake_headers)
-        .send()
-        .await
-        .expect("Codex Live gateway WebSocket handshake should complete");
+    let response = connect_gateway_websocket(&websocket_url, handshake_headers).await;
     assert_eq!(response.status(), http::StatusCode::SWITCHING_PROTOCOLS);
     let mut socket = response
         .into_websocket()
-        .await
         .expect("Codex Live gateway response should upgrade");
 
     let initial_event = json!({
@@ -746,7 +734,7 @@ async fn run_codex_live_api_key_websocket_frontdoor_scenario(dialect: CodexLiveD
         }
     });
     socket
-        .send(WreqWsMessage::text(initial_event.to_string()))
+        .send(UpstreamWebSocketMessage::text(initial_event.to_string()))
         .await
         .expect("initial Live session.update should send");
 
@@ -773,7 +761,9 @@ async fn run_codex_live_api_key_websocket_frontdoor_scenario(dialect: CodexLiveD
         "future_payload": {"still_connected": true}
     });
     socket
-        .send(WreqWsMessage::text(event_after_turn_done.to_string()))
+        .send(UpstreamWebSocketMessage::text(
+            event_after_turn_done.to_string(),
+        ))
         .await
         .expect("Live socket should remain writable after turn.done");
 
@@ -928,12 +918,8 @@ async fn run_codex_live_api_key_sideband_frontdoor_scenario(dialect: CodexLiveWe
         http::HeaderName::from_static("x-session-id"),
         http::HeaderValue::from_static("stable-live-sideband-session"),
     );
-    let missing_binding_response = wreq::Client::new()
-        .websocket(sideband_url.clone())
-        .headers(sideband_headers.clone())
-        .send()
-        .await
-        .expect("missing Live sideband binding should return an HTTP response");
+    let missing_binding_response =
+        connect_gateway_websocket(&sideband_url, sideband_headers.clone()).await;
     assert_eq!(
         missing_binding_response.status(),
         http::StatusCode::NOT_FOUND
@@ -1049,19 +1035,14 @@ async fn run_codex_live_api_key_sideband_frontdoor_scenario(dialect: CodexLiveWe
         Some("application/sdp")
     );
 
-    let sideband_response = wreq::Client::new()
-        .websocket(sideband_url)
-        .headers(sideband_headers.clone())
-        .send()
-        .await
-        .expect("Codex Live sideband handshake should complete");
+    let sideband_response =
+        connect_gateway_websocket(&sideband_url, sideband_headers.clone()).await;
     assert_eq!(
         sideband_response.status(),
         http::StatusCode::SWITCHING_PROTOCOLS
     );
     let mut sideband = sideband_response
         .into_websocket()
-        .await
         .expect("Codex Live sideband response should upgrade");
 
     // The client deliberately sends nothing before this receive. If sideband
@@ -1075,15 +1056,11 @@ async fn run_codex_live_api_key_sideband_frontdoor_scenario(dialect: CodexLiveWe
             "future_capability": {"opaque": true, "revision": 17}
         })
     );
-    let conflicting_response = wreq::Client::new()
-        .websocket(format!(
-            "{gateway_ws_base}{}",
-            dialect.sideband_path(CALL_ID)
-        ))
-        .headers(sideband_headers)
-        .send()
-        .await
-        .expect("duplicate Live sideband attachment should return an HTTP response");
+    let conflicting_response = connect_gateway_websocket(
+        &format!("{gateway_ws_base}{}", dialect.sideband_path(CALL_ID)),
+        sideband_headers,
+    )
+    .await;
     assert_eq!(conflicting_response.status(), http::StatusCode::CONFLICT);
 
     let opaque_command = json!({
@@ -1091,7 +1068,7 @@ async fn run_codex_live_api_key_sideband_frontdoor_scenario(dialect: CodexLiveWe
         "future_payload": {"without_session_update": true}
     });
     sideband
-        .send(WreqWsMessage::text(opaque_command.to_string()))
+        .send(UpstreamWebSocketMessage::text(opaque_command.to_string()))
         .await
         .expect("opaque sideband command should send without session.update");
     let sideband_session_update = json!({
@@ -1103,7 +1080,9 @@ async fn run_codex_live_api_key_sideband_frontdoor_scenario(dialect: CodexLiveWe
         "future_event_field": [1, 2, 3]
     });
     sideband
-        .send(WreqWsMessage::text(sideband_session_update.to_string()))
+        .send(UpstreamWebSocketMessage::text(
+            sideband_session_update.to_string(),
+        ))
         .await
         .expect("sideband session.update should send after an opaque frame");
 
