@@ -4,8 +4,8 @@ use super::{
     StatusCode, EXECUTION_PATH_EXECUTION_RUNTIME_STREAM, EXECUTION_PATH_HEADER, TRACE_ID_HEADER,
 };
 use crate::ai_execute_support::sample_auth_snapshot;
-use aether_crypto::DEVELOPMENT_ENCRYPTION_KEY;
 use crate::ai_execute_support::{hash_api_key, seal_catalog_api_key};
+use aether_crypto::DEVELOPMENT_ENCRYPTION_KEY;
 use aether_data_contracts::repository::auth::StoredAuthApiKeySnapshot;
 use aether_data_contracts::repository::candidate_selection::{
     StoredMinimalCandidateSelectionRow, StoredProviderModelMapping,
@@ -22,7 +22,8 @@ use aether_data_memory::candidates::InMemoryRequestCandidateRepository;
 use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn gateway_executes_openai_chat_stream_via_local_decision_gate_without_execution_runtime_override() {
+async fn gateway_executes_openai_chat_stream_via_local_decision_gate_without_execution_runtime_override(
+) {
     #[derive(Debug, Clone)]
     struct SeenUpstreamStreamRequest {
         model: String,
@@ -33,18 +34,20 @@ async fn gateway_executes_openai_chat_stream_via_local_decision_gate_without_exe
     }
 
     fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
-        crate::ai_execute_support::minimal_candidate_row(&crate::ai_execute_support::CandidateRowSpec {
-            id_suffix: "openai-local-stream-1",
-            provider_name: "openai",
-            provider_type: "custom",
-            api_format: "openai:chat",
-            api_family: "openai",
-            endpoint_kind: Some("chat"),
-            key_name: "prod",
-            key_auth_type: "api_key",
-            global_model_name: "gpt-5",
-            upstream_model: "gpt-5-upstream",
-        })
+        crate::ai_execute_support::minimal_candidate_row(
+            &crate::ai_execute_support::CandidateRowSpec {
+                id_suffix: "openai-local-stream-1",
+                provider_name: "openai",
+                provider_type: "custom",
+                api_format: "openai:chat",
+                api_family: "openai",
+                endpoint_kind: Some("chat"),
+                key_name: "prod",
+                key_auth_type: "api_key",
+                global_model_name: "gpt-5",
+                upstream_model: "gpt-5-upstream",
+            },
+        )
     }
 
     fn sample_provider_catalog_provider() -> StoredProviderCatalogProvider {
@@ -348,18 +351,20 @@ async fn gateway_executes_openai_chat_stream_via_local_openai_responses_cross_fo
     }
 
     fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
-        crate::ai_execute_support::minimal_candidate_row(&crate::ai_execute_support::CandidateRowSpec {
-            id_suffix: "openai-chat-cli-local-1",
-            provider_name: "codex",
-            provider_type: "codex",
-            api_format: "openai:responses",
-            api_family: "openai",
-            endpoint_kind: Some("cli"),
-            key_name: "prod",
-            key_auth_type: "oauth",
-            global_model_name: "gpt-5.4",
-            upstream_model: "gpt-5.4",
-        })
+        crate::ai_execute_support::minimal_candidate_row(
+            &crate::ai_execute_support::CandidateRowSpec {
+                id_suffix: "openai-chat-cli-local-1",
+                provider_name: "codex",
+                provider_type: "codex",
+                api_format: "openai:responses",
+                api_family: "openai",
+                endpoint_kind: Some("cli"),
+                key_name: "prod",
+                key_auth_type: "oauth",
+                global_model_name: "gpt-5.4",
+                upstream_model: "gpt-5.4",
+            },
+        )
     }
 
     fn sample_provider_catalog_provider() -> StoredProviderCatalogProvider {
@@ -407,13 +412,15 @@ async fn gateway_executes_openai_chat_stream_via_local_openai_responses_cross_fo
     }
 
     fn sample_provider_catalog_key() -> StoredProviderCatalogKey {
-        crate::ai_execute_support::provider_catalog_key(&crate::ai_execute_support::CatalogKeySpec {
-            id_suffix: "openai-chat-cli-local-1",
-            key_name: "prod",
-            auth_type: "oauth",
-            api_format: "openai:responses",
-            secret: "sk-upstream-openai-chat-cli",
-        })
+        crate::ai_execute_support::provider_catalog_key(
+            &crate::ai_execute_support::CatalogKeySpec {
+                id_suffix: "openai-chat-cli-local-1",
+                key_name: "prod",
+                auth_type: "oauth",
+                api_format: "openai:responses",
+                secret: "sk-upstream-openai-chat-cli",
+            },
+        )
     }
 
     let seen_execution_runtime = Arc::new(Mutex::new(None::<SeenExecutionRuntimeStreamRequest>));
@@ -621,7 +628,8 @@ async fn gateway_executes_openai_chat_stream_via_local_openai_responses_cross_fo
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn gateway_executes_openai_chat_stream_via_local_cross_format_gemini_candidate_with_stream_path_rewrite() {
+async fn gateway_executes_openai_chat_stream_via_local_cross_format_gemini_candidate_with_stream_path_rewrite(
+) {
     #[derive(Debug, Clone)]
     struct SeenExecutionRuntimeStreamRequest {
         trace_id: String,
@@ -645,18 +653,20 @@ async fn gateway_executes_openai_chat_stream_via_local_cross_format_gemini_candi
     }
 
     fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
-        crate::ai_execute_support::minimal_candidate_row(&crate::ai_execute_support::CandidateRowSpec {
-            id_suffix: "openai-chat-gemini-stream-local-1",
-            provider_name: "gemini",
-            provider_type: "custom",
-            api_format: "gemini:generate_content",
-            api_family: "gemini",
-            endpoint_kind: Some("chat"),
-            key_name: "prod",
-            key_auth_type: "api_key",
-            global_model_name: "gpt-5",
-            upstream_model: "gemini-2.5-pro-upstream",
-        })
+        crate::ai_execute_support::minimal_candidate_row(
+            &crate::ai_execute_support::CandidateRowSpec {
+                id_suffix: "openai-chat-gemini-stream-local-1",
+                provider_name: "gemini",
+                provider_type: "custom",
+                api_format: "gemini:generate_content",
+                api_family: "gemini",
+                endpoint_kind: Some("chat"),
+                key_name: "prod",
+                key_auth_type: "api_key",
+                global_model_name: "gpt-5",
+                upstream_model: "gemini-2.5-pro-upstream",
+            },
+        )
     }
 
     fn sample_provider_catalog_provider() -> StoredProviderCatalogProvider {
@@ -706,13 +716,15 @@ async fn gateway_executes_openai_chat_stream_via_local_cross_format_gemini_candi
     }
 
     fn sample_provider_catalog_key() -> StoredProviderCatalogKey {
-        crate::ai_execute_support::provider_catalog_key(&crate::ai_execute_support::CatalogKeySpec {
-            id_suffix: "openai-chat-gemini-stream-local-1",
-            key_name: "prod",
-            auth_type: "api_key",
-            api_format: "gemini:generate_content",
-            secret: "sk-upstream-openai-chat-gemini-stream",
-        })
+        crate::ai_execute_support::provider_catalog_key(
+            &crate::ai_execute_support::CatalogKeySpec {
+                id_suffix: "openai-chat-gemini-stream-local-1",
+                key_name: "prod",
+                auth_type: "api_key",
+                api_format: "gemini:generate_content",
+                secret: "sk-upstream-openai-chat-gemini-stream",
+            },
+        )
     }
 
     let seen_execution_runtime = Arc::new(Mutex::new(None::<SeenExecutionRuntimeStreamRequest>));
@@ -881,7 +893,8 @@ async fn gateway_executes_openai_chat_stream_via_local_cross_format_gemini_candi
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn gateway_executes_openai_chat_stream_with_custom_path_via_local_decision_gate_with_local_stream_decision() {
+async fn gateway_executes_openai_chat_stream_with_custom_path_via_local_decision_gate_with_local_stream_decision(
+) {
     #[derive(Debug, Clone)]
     struct SeenExecutionRuntimeStreamRequest {
         trace_id: String,
@@ -901,18 +914,20 @@ async fn gateway_executes_openai_chat_stream_with_custom_path_via_local_decision
     }
 
     fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
-        crate::ai_execute_support::minimal_candidate_row(&crate::ai_execute_support::CandidateRowSpec {
-            id_suffix: "openai-custom-stream-1",
-            provider_name: "openai",
-            provider_type: "custom",
-            api_format: "openai:chat",
-            api_family: "openai",
-            endpoint_kind: Some("chat"),
-            key_name: "prod",
-            key_auth_type: "api_key",
-            global_model_name: "gpt-5",
-            upstream_model: "gpt-5-upstream",
-        })
+        crate::ai_execute_support::minimal_candidate_row(
+            &crate::ai_execute_support::CandidateRowSpec {
+                id_suffix: "openai-custom-stream-1",
+                provider_name: "openai",
+                provider_type: "custom",
+                api_format: "openai:chat",
+                api_family: "openai",
+                endpoint_kind: Some("chat"),
+                key_name: "prod",
+                key_auth_type: "api_key",
+                global_model_name: "gpt-5",
+                upstream_model: "gpt-5-upstream",
+            },
+        )
     }
 
     fn sample_provider_catalog_provider() -> StoredProviderCatalogProvider {
@@ -1202,7 +1217,8 @@ async fn gateway_executes_openai_chat_stream_with_custom_path_via_local_decision
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn gateway_retries_next_local_openai_chat_stream_candidate_after_retryable_429_execution_runtime_status() {
+async fn gateway_retries_next_local_openai_chat_stream_candidate_after_retryable_429_execution_runtime_status(
+) {
     #[derive(Debug, Clone)]
     struct SeenExecutionRuntimeStreamRequest {
         trace_id: String,

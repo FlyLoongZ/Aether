@@ -49,18 +49,20 @@ async fn gateway_executes_gemini_chat_sync_same_format_via_local_finalize_respon
     }
 
     fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
-        crate::ai_execute_support::minimal_candidate_row(&crate::ai_execute_support::CandidateRowSpec {
-            id_suffix: "gemini-chat-finalize-local-1",
-            provider_name: "gemini",
-            provider_type: "custom",
-            api_format: "gemini:generate_content",
-            api_family: "gemini",
-            endpoint_kind: Some("chat"),
-            key_name: "prod",
-            key_auth_type: "api_key",
-            global_model_name: "gemini-2.5-pro",
-            upstream_model: "gemini-2.5-pro-upstream",
-        })
+        crate::ai_execute_support::minimal_candidate_row(
+            &crate::ai_execute_support::CandidateRowSpec {
+                id_suffix: "gemini-chat-finalize-local-1",
+                provider_name: "gemini",
+                provider_type: "custom",
+                api_format: "gemini:generate_content",
+                api_family: "gemini",
+                endpoint_kind: Some("chat"),
+                key_name: "prod",
+                key_auth_type: "api_key",
+                global_model_name: "gemini-2.5-pro",
+                upstream_model: "gemini-2.5-pro-upstream",
+            },
+        )
     }
 
     fn sample_provider_catalog_provider() -> StoredProviderCatalogProvider {
@@ -114,13 +116,15 @@ async fn gateway_executes_gemini_chat_sync_same_format_via_local_finalize_respon
     }
 
     fn sample_provider_catalog_key() -> StoredProviderCatalogKey {
-        crate::ai_execute_support::provider_catalog_key(&crate::ai_execute_support::CatalogKeySpec {
-            id_suffix: "gemini-chat-finalize-local-1",
-            key_name: "prod",
-            auth_type: "api_key",
-            api_format: "gemini:generate_content",
-            secret: "sk-upstream-gemini-chat-finalize",
-        })
+        crate::ai_execute_support::provider_catalog_key(
+            &crate::ai_execute_support::CatalogKeySpec {
+                id_suffix: "gemini-chat-finalize-local-1",
+                key_name: "prod",
+                auth_type: "api_key",
+                api_format: "gemini:generate_content",
+                secret: "sk-upstream-gemini-chat-finalize",
+            },
+        )
     }
 
     let seen_remote_execution_runtime =

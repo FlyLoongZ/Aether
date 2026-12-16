@@ -201,11 +201,9 @@ async fn gateway_handles_admin_provider_keys_locally_with_trusted_admin_principa
     ));
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let gateway = build_router_with_state(
-        admin_state().with_control_data_state(GatewayDataState::with_provider_catalog_reader_for_tests(
-                provider_catalog_repository,
-            )),
-    );
+    let gateway = build_router_with_state(admin_state().with_control_data_state(
+        GatewayDataState::with_provider_catalog_reader_for_tests(provider_catalog_repository),
+    ));
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
     let response = reqwest::Client::new()
@@ -269,10 +267,10 @@ async fn gateway_provider_keys_expose_circuit_breaker_and_recover_clears_it() {
         vec![key],
     ));
     let gateway_state = admin_state().with_control_data_state(
-            GatewayDataState::with_provider_catalog_repository_for_tests(Arc::clone(
-                &provider_catalog_repository,
-            )),
-        );
+        GatewayDataState::with_provider_catalog_repository_for_tests(Arc::clone(
+            &provider_catalog_repository,
+        )),
+    );
     let gateway = build_router_with_state(gateway_state);
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
@@ -379,11 +377,9 @@ async fn gateway_handles_admin_provider_keys_page_locally_with_total() {
     ));
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let gateway = build_router_with_state(
-        admin_state().with_control_data_state(GatewayDataState::with_provider_catalog_reader_for_tests(
-                provider_catalog_repository,
-            )),
-    );
+    let gateway = build_router_with_state(admin_state().with_control_data_state(
+        GatewayDataState::with_provider_catalog_reader_for_tests(provider_catalog_repository),
+    ));
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
     let response = reqwest::Client::new()
@@ -459,11 +455,9 @@ async fn gateway_admin_provider_keys_prefers_upstream_plan_type_over_auth_config
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let gateway = build_router_with_state(
         admin_state().with_control_data_state(
-                GatewayDataState::with_provider_catalog_reader_for_tests(
-                    provider_catalog_repository,
-                )
+            GatewayDataState::with_provider_catalog_reader_for_tests(provider_catalog_repository)
                 .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
-            ),
+        ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
@@ -527,11 +521,9 @@ async fn gateway_admin_provider_keys_marks_oauth_header_auth() {
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let gateway = build_router_with_state(
         admin_state().with_control_data_state(
-                GatewayDataState::with_provider_catalog_reader_for_tests(
-                    provider_catalog_repository,
-                )
+            GatewayDataState::with_provider_catalog_reader_for_tests(provider_catalog_repository)
                 .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
-            ),
+        ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
@@ -581,11 +573,11 @@ async fn gateway_creates_admin_provider_key_locally_with_trusted_admin_principal
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let gateway = build_router_with_state(
         admin_state().with_control_data_state(
-                GatewayDataState::with_provider_catalog_repository_for_tests(
-                    provider_catalog_repository.clone(),
-                )
-                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
-            ),
+            GatewayDataState::with_provider_catalog_repository_for_tests(
+                provider_catalog_repository.clone(),
+            )
+            .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
+        ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
@@ -647,11 +639,11 @@ async fn generic_key_routes_reject_agent_identity_credential_writes() {
     ));
     let gateway = build_router_with_state(
         admin_state().with_control_data_state(
-                GatewayDataState::with_provider_catalog_repository_for_tests(
-                    provider_catalog_repository.clone(),
-                )
-                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
-            ),
+            GatewayDataState::with_provider_catalog_repository_for_tests(
+                provider_catalog_repository.clone(),
+            )
+            .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
+        ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
     let agent_identity = json!({
@@ -758,11 +750,11 @@ async fn generic_codex_key_credential_switch_rotates_generation_and_clears_quota
     ));
     let gateway = build_router_with_state(
         admin_state().with_control_data_state(
-                GatewayDataState::with_provider_catalog_repository_for_tests(
-                    provider_catalog_repository.clone(),
-                )
-                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
-            ),
+            GatewayDataState::with_provider_catalog_repository_for_tests(
+                provider_catalog_repository.clone(),
+            )
+            .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
+        ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
@@ -827,11 +819,11 @@ async fn provider_key_concurrent_limit_create_and_list_responses() {
 
     let gateway = build_router_with_state(
         admin_state().with_control_data_state(
-                GatewayDataState::with_provider_catalog_repository_for_tests(
-                    provider_catalog_repository.clone(),
-                )
-                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
-            ),
+            GatewayDataState::with_provider_catalog_repository_for_tests(
+                provider_catalog_repository.clone(),
+            )
+            .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
+        ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
@@ -994,11 +986,9 @@ async fn provider_key_concurrent_limit_reads_existing_list_response() {
         vec![key_a, key_b],
     ));
 
-    let gateway = build_router_with_state(
-        admin_state().with_control_data_state(GatewayDataState::with_provider_catalog_reader_for_tests(
-                provider_catalog_repository,
-            )),
-    );
+    let gateway = build_router_with_state(admin_state().with_control_data_state(
+        GatewayDataState::with_provider_catalog_reader_for_tests(provider_catalog_repository),
+    ));
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
     let response = reqwest::Client::new()
@@ -1038,37 +1028,35 @@ async fn gateway_fetches_allowed_models_immediately_when_creating_key_with_auto_
 async fn gateway_fetches_allowed_models_immediately_when_creating_key_with_auto_fetch_impl() {
     let execution_runtime_hits = Arc::new(Mutex::new(0usize));
     let execution_runtime_hits_clone = Arc::clone(&execution_runtime_hits);
-    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
-        aether_contracts::ExecutionResult,
-        String,
-    > {
-        let execution_runtime_hits_inner = Arc::clone(&execution_runtime_hits_clone);
+    let scripted_sync_execution =
+        move |plan: &ExecutionPlan| -> Result<aether_contracts::ExecutionResult, String> {
+            let execution_runtime_hits_inner = Arc::clone(&execution_runtime_hits_clone);
 
-        *execution_runtime_hits_inner
-            .lock()
-            .expect("mutex should lock") += 1;
-        assert_eq!(plan.url, "https://api.openai.example/v1/models");
-        assert_eq!(
-            plan.headers.get("authorization").map(String::as_str),
-            Some("Bearer sk-created-openai")
-        );
-        Ok(serde_json::from_value(json!({
-            "request_id": "req-create-key-auto-fetch",
-            "status_code": 200,
-            "headers": {
-                "content-type": "application/json"
-            },
-            "body": {
-                "json_body": {
-                    "data": [
-                        {"id": "gpt-5-mini"},
-                        {"id": "gpt-4.1-mini"}
-                    ]
+            *execution_runtime_hits_inner
+                .lock()
+                .expect("mutex should lock") += 1;
+            assert_eq!(plan.url, "https://api.openai.example/v1/models");
+            assert_eq!(
+                plan.headers.get("authorization").map(String::as_str),
+                Some("Bearer sk-created-openai")
+            );
+            Ok(serde_json::from_value(json!({
+                "request_id": "req-create-key-auto-fetch",
+                "status_code": 200,
+                "headers": {
+                    "content-type": "application/json"
+                },
+                "body": {
+                    "json_body": {
+                        "data": [
+                            {"id": "gpt-5-mini"},
+                            {"id": "gpt-4.1-mini"}
+                        ]
+                    }
                 }
-            }
-        }))
-        .expect("scripted execution result should deserialize"))
-    };
+            }))
+            .expect("scripted execution result should deserialize"))
+        };
 
     let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
         vec![sample_provider("provider-openai", "openai", 10)],
@@ -1168,11 +1156,11 @@ async fn gateway_reveals_admin_provider_key_locally_with_trusted_admin_principal
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let gateway = build_router_with_state(
         admin_state().with_control_data_state(
-                GatewayDataState::with_provider_catalog_repository_for_tests(
-                    provider_catalog_repository,
-                )
-                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
-            ),
+            GatewayDataState::with_provider_catalog_repository_for_tests(
+                provider_catalog_repository,
+            )
+            .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
+        ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
@@ -1234,11 +1222,9 @@ async fn gateway_exports_admin_provider_key_locally_with_trusted_admin_principal
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let gateway = build_router_with_state(
         admin_state().with_control_data_state(
-                GatewayDataState::with_provider_catalog_reader_for_tests(
-                    provider_catalog_repository,
-                )
+            GatewayDataState::with_provider_catalog_reader_for_tests(provider_catalog_repository)
                 .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
-            ),
+        ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
@@ -1303,11 +1289,9 @@ async fn gateway_exports_admin_provider_key_access_token_when_refresh_token_is_m
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let gateway = build_router_with_state(
         admin_state().with_control_data_state(
-                GatewayDataState::with_provider_catalog_reader_for_tests(
-                    provider_catalog_repository,
-                )
+            GatewayDataState::with_provider_catalog_reader_for_tests(provider_catalog_repository)
                 .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
-            ),
+        ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
@@ -1371,11 +1355,9 @@ async fn gateway_export_does_not_emit_access_token_from_imported_authorization_h
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let gateway = build_router_with_state(
         admin_state().with_control_data_state(
-                GatewayDataState::with_provider_catalog_reader_for_tests(
-                    provider_catalog_repository,
-                )
+            GatewayDataState::with_provider_catalog_reader_for_tests(provider_catalog_repository)
                 .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
-            ),
+        ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
@@ -1441,11 +1423,9 @@ async fn gateway_export_preserves_distinct_imported_access_token_with_authorizat
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let gateway = build_router_with_state(
         admin_state().with_control_data_state(
-                GatewayDataState::with_provider_catalog_reader_for_tests(
-                    provider_catalog_repository,
-                )
+            GatewayDataState::with_provider_catalog_reader_for_tests(provider_catalog_repository)
                 .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
-            ),
+        ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
@@ -1504,11 +1484,9 @@ async fn gateway_generic_export_rejects_agent_identity_without_exposing_private_
     ));
     let gateway = build_router_with_state(
         admin_state().with_control_data_state(
-                GatewayDataState::with_provider_catalog_reader_for_tests(
-                    provider_catalog_repository,
-                )
+            GatewayDataState::with_provider_catalog_reader_for_tests(provider_catalog_repository)
                 .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
-            ),
+        ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
     let client = reqwest::Client::new();
@@ -1643,11 +1621,11 @@ async fn gateway_clears_admin_provider_key_oauth_invalid_locally_with_trusted_ad
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let gateway = build_router_with_state(
         admin_state().with_control_data_state(
-                GatewayDataState::with_provider_catalog_repository_for_tests(
-                    provider_catalog_repository.clone(),
-                )
-                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
-            ),
+            GatewayDataState::with_provider_catalog_repository_for_tests(
+                provider_catalog_repository.clone(),
+            )
+            .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
+        ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
@@ -1723,11 +1701,11 @@ async fn gateway_noops_admin_provider_key_oauth_invalid_clear_when_marker_absent
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let gateway = build_router_with_state(
         admin_state().with_control_data_state(
-                GatewayDataState::with_provider_catalog_repository_for_tests(
-                    provider_catalog_repository,
-                )
-                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
-            ),
+            GatewayDataState::with_provider_catalog_repository_for_tests(
+                provider_catalog_repository,
+            )
+            .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
+        ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
@@ -1784,11 +1762,11 @@ async fn gateway_updates_admin_provider_key_locally_with_trusted_admin_principal
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let gateway = build_router_with_state(
         admin_state().with_control_data_state(
-                GatewayDataState::with_provider_catalog_repository_for_tests(
-                    provider_catalog_repository.clone(),
-                )
-                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
-            ),
+            GatewayDataState::with_provider_catalog_repository_for_tests(
+                provider_catalog_repository.clone(),
+            )
+            .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
+        ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
@@ -1861,11 +1839,11 @@ async fn provider_key_concurrent_limit_update_presence_semantics() {
 
     let gateway = build_router_with_state(
         admin_state().with_control_data_state(
-                GatewayDataState::with_provider_catalog_repository_for_tests(
-                    provider_catalog_repository.clone(),
-                )
-                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
-            ),
+            GatewayDataState::with_provider_catalog_repository_for_tests(
+                provider_catalog_repository.clone(),
+            )
+            .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
+        ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
@@ -1997,11 +1975,11 @@ async fn gateway_clears_allowed_models_when_disabling_auto_fetch_on_provider_key
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let gateway = build_router_with_state(
         admin_state().with_control_data_state(
-                GatewayDataState::with_provider_catalog_repository_for_tests(
-                    provider_catalog_repository.clone(),
-                )
-                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
-            ),
+            GatewayDataState::with_provider_catalog_repository_for_tests(
+                provider_catalog_repository.clone(),
+            )
+            .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
+        ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
@@ -2045,38 +2023,36 @@ async fn gateway_overwrites_allowed_models_immediately_when_enabling_auto_fetch(
 async fn gateway_overwrites_allowed_models_immediately_when_enabling_auto_fetch_impl() {
     let execution_runtime_hits = Arc::new(Mutex::new(0usize));
     let execution_runtime_hits_clone = Arc::clone(&execution_runtime_hits);
-    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
-        aether_contracts::ExecutionResult,
-        String,
-    > {
-        let execution_runtime_hits_inner = Arc::clone(&execution_runtime_hits_clone);
+    let scripted_sync_execution =
+        move |plan: &ExecutionPlan| -> Result<aether_contracts::ExecutionResult, String> {
+            let execution_runtime_hits_inner = Arc::clone(&execution_runtime_hits_clone);
 
-        *execution_runtime_hits_inner
-            .lock()
-            .expect("mutex should lock") += 1;
-        assert_eq!(plan.url, "https://api.openai.example/v1/models");
-        assert_eq!(
-            plan.headers.get("authorization").map(String::as_str),
-            Some("Bearer sk-test-a")
-        );
-        Ok(serde_json::from_value(json!({
-            "request_id": "req-update-key-auto-fetch",
-            "status_code": 200,
-            "headers": {
-                "content-type": "application/json"
-            },
-            "body": {
-                "json_body": {
-                    "data": [
-                        {"id": "gpt-5"},
-                        {"id": "gpt-4.1"},
-                        {"id": "gpt-o1"}
-                    ]
+            *execution_runtime_hits_inner
+                .lock()
+                .expect("mutex should lock") += 1;
+            assert_eq!(plan.url, "https://api.openai.example/v1/models");
+            assert_eq!(
+                plan.headers.get("authorization").map(String::as_str),
+                Some("Bearer sk-test-a")
+            );
+            Ok(serde_json::from_value(json!({
+                "request_id": "req-update-key-auto-fetch",
+                "status_code": 200,
+                "headers": {
+                    "content-type": "application/json"
+                },
+                "body": {
+                    "json_body": {
+                        "data": [
+                            {"id": "gpt-5"},
+                            {"id": "gpt-4.1"},
+                            {"id": "gpt-o1"}
+                        ]
+                    }
                 }
-            }
-        }))
-        .expect("scripted execution result should deserialize"))
-    };
+            }))
+            .expect("scripted execution result should deserialize"))
+        };
 
     let mut key = sample_bound_key(
         "key-openai-a",
@@ -2154,40 +2130,39 @@ async fn gateway_overwrites_allowed_models_immediately_when_enabling_auto_fetch_
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_fetches_allowed_models_immediately_when_enabling_auto_fetch_from_empty_state() {
     ensure_test_jwt_secret();
-    gateway_fetches_allowed_models_immediately_when_enabling_auto_fetch_from_empty_state_impl().await
+    gateway_fetches_allowed_models_immediately_when_enabling_auto_fetch_from_empty_state_impl()
+        .await
 }
 
 async fn gateway_fetches_allowed_models_immediately_when_enabling_auto_fetch_from_empty_state_impl()
 {
     let execution_runtime_hits = Arc::new(Mutex::new(0usize));
     let execution_runtime_hits_clone = Arc::clone(&execution_runtime_hits);
-    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
-        aether_contracts::ExecutionResult,
-        String,
-    > {
-        let execution_runtime_hits_inner = Arc::clone(&execution_runtime_hits_clone);
+    let scripted_sync_execution =
+        move |plan: &ExecutionPlan| -> Result<aether_contracts::ExecutionResult, String> {
+            let execution_runtime_hits_inner = Arc::clone(&execution_runtime_hits_clone);
 
-        *execution_runtime_hits_inner
-            .lock()
-            .expect("mutex should lock") += 1;
-        assert_eq!(plan.url, "https://api.openai.example/v1/models");
-        Ok(serde_json::from_value(json!({
-            "request_id": "req-update-key-auto-fetch-empty",
-            "status_code": 200,
-            "headers": {
-                "content-type": "application/json"
-            },
-            "body": {
-                "json_body": {
-                    "data": [
-                        {"id": "gpt-5-mini"},
-                        {"id": "gpt-4.1-nano"}
-                    ]
+            *execution_runtime_hits_inner
+                .lock()
+                .expect("mutex should lock") += 1;
+            assert_eq!(plan.url, "https://api.openai.example/v1/models");
+            Ok(serde_json::from_value(json!({
+                "request_id": "req-update-key-auto-fetch-empty",
+                "status_code": 200,
+                "headers": {
+                    "content-type": "application/json"
+                },
+                "body": {
+                    "json_body": {
+                        "data": [
+                            {"id": "gpt-5-mini"},
+                            {"id": "gpt-4.1-nano"}
+                        ]
+                    }
                 }
-            }
-        }))
-        .expect("scripted execution result should deserialize"))
-    };
+            }))
+            .expect("scripted execution result should deserialize"))
+        };
 
     let mut key = sample_bound_key(
         "key-openai-a",
@@ -2263,41 +2238,40 @@ async fn gateway_fetches_allowed_models_immediately_when_enabling_auto_fetch_fro
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_refreshes_allowed_models_when_updating_include_patterns_with_auto_fetch_enabled() {
     ensure_test_jwt_secret();
-    gateway_refreshes_allowed_models_when_updating_include_patterns_with_auto_fetch_enabled_impl().await
+    gateway_refreshes_allowed_models_when_updating_include_patterns_with_auto_fetch_enabled_impl()
+        .await
 }
 
 async fn gateway_refreshes_allowed_models_when_updating_include_patterns_with_auto_fetch_enabled_impl(
 ) {
     let execution_runtime_hits = Arc::new(Mutex::new(0usize));
     let execution_runtime_hits_clone = Arc::clone(&execution_runtime_hits);
-    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
-        aether_contracts::ExecutionResult,
-        String,
-    > {
-        let execution_runtime_hits_inner = Arc::clone(&execution_runtime_hits_clone);
+    let scripted_sync_execution =
+        move |plan: &ExecutionPlan| -> Result<aether_contracts::ExecutionResult, String> {
+            let execution_runtime_hits_inner = Arc::clone(&execution_runtime_hits_clone);
 
-        *execution_runtime_hits_inner
-            .lock()
-            .expect("mutex should lock") += 1;
-        assert_eq!(plan.url, "https://api.openai.example/v1/models");
-        Ok(serde_json::from_value(json!({
-            "request_id": "req-update-key-include-patterns",
-            "status_code": 200,
-            "headers": {
-                "content-type": "application/json"
-            },
-            "body": {
-                "json_body": {
-                    "data": [
-                        {"id": "gpt-5"},
-                        {"id": "gpt-4.1"},
-                        {"id": "claude-3.7-sonnet"}
-                    ]
+            *execution_runtime_hits_inner
+                .lock()
+                .expect("mutex should lock") += 1;
+            assert_eq!(plan.url, "https://api.openai.example/v1/models");
+            Ok(serde_json::from_value(json!({
+                "request_id": "req-update-key-include-patterns",
+                "status_code": 200,
+                "headers": {
+                    "content-type": "application/json"
+                },
+                "body": {
+                    "json_body": {
+                        "data": [
+                            {"id": "gpt-5"},
+                            {"id": "gpt-4.1"},
+                            {"id": "claude-3.7-sonnet"}
+                        ]
+                    }
                 }
-            }
-        }))
-        .expect("scripted execution result should deserialize"))
-    };
+            }))
+            .expect("scripted execution result should deserialize"))
+        };
 
     let mut key = sample_bound_key(
         "key-openai-a",
@@ -2370,41 +2344,40 @@ async fn gateway_refreshes_allowed_models_when_updating_include_patterns_with_au
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_refreshes_allowed_models_when_updating_exclude_patterns_with_auto_fetch_enabled() {
     ensure_test_jwt_secret();
-    gateway_refreshes_allowed_models_when_updating_exclude_patterns_with_auto_fetch_enabled_impl().await
+    gateway_refreshes_allowed_models_when_updating_exclude_patterns_with_auto_fetch_enabled_impl()
+        .await
 }
 
 async fn gateway_refreshes_allowed_models_when_updating_exclude_patterns_with_auto_fetch_enabled_impl(
 ) {
     let execution_runtime_hits = Arc::new(Mutex::new(0usize));
     let execution_runtime_hits_clone = Arc::clone(&execution_runtime_hits);
-    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
-        aether_contracts::ExecutionResult,
-        String,
-    > {
-        let execution_runtime_hits_inner = Arc::clone(&execution_runtime_hits_clone);
+    let scripted_sync_execution =
+        move |plan: &ExecutionPlan| -> Result<aether_contracts::ExecutionResult, String> {
+            let execution_runtime_hits_inner = Arc::clone(&execution_runtime_hits_clone);
 
-        *execution_runtime_hits_inner
-            .lock()
-            .expect("mutex should lock") += 1;
-        assert_eq!(plan.url, "https://api.openai.example/v1/models");
-        Ok(serde_json::from_value(json!({
-            "request_id": "req-update-key-exclude-patterns",
-            "status_code": 200,
-            "headers": {
-                "content-type": "application/json"
-            },
-            "body": {
-                "json_body": {
-                    "data": [
-                        {"id": "gpt-5"},
-                        {"id": "gpt-4.1"},
-                        {"id": "claude-3.7-sonnet"}
-                    ]
+            *execution_runtime_hits_inner
+                .lock()
+                .expect("mutex should lock") += 1;
+            assert_eq!(plan.url, "https://api.openai.example/v1/models");
+            Ok(serde_json::from_value(json!({
+                "request_id": "req-update-key-exclude-patterns",
+                "status_code": 200,
+                "headers": {
+                    "content-type": "application/json"
+                },
+                "body": {
+                    "json_body": {
+                        "data": [
+                            {"id": "gpt-5"},
+                            {"id": "gpt-4.1"},
+                            {"id": "claude-3.7-sonnet"}
+                        ]
+                    }
                 }
-            }
-        }))
-        .expect("scripted execution result should deserialize"))
-    };
+            }))
+            .expect("scripted execution result should deserialize"))
+        };
 
     let mut key = sample_bound_key(
         "key-openai-a",
@@ -2517,11 +2490,11 @@ async fn gateway_rejects_admin_provider_key_update_when_api_key_duplicates_exist
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let gateway = build_router_with_state(
         admin_state().with_control_data_state(
-                GatewayDataState::with_provider_catalog_repository_for_tests(
-                    provider_catalog_repository,
-                )
-                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
-            ),
+            GatewayDataState::with_provider_catalog_repository_for_tests(
+                provider_catalog_repository,
+            )
+            .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
+        ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
@@ -2579,11 +2552,11 @@ async fn gateway_deletes_admin_provider_key_locally_with_trusted_admin_principal
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let gateway = build_router_with_state(
         admin_state().with_control_data_state(
-                GatewayDataState::with_provider_catalog_repository_for_tests(
-                    provider_catalog_repository.clone(),
-                )
-                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
-            ),
+            GatewayDataState::with_provider_catalog_repository_for_tests(
+                provider_catalog_repository.clone(),
+            )
+            .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
+        ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
@@ -2649,11 +2622,11 @@ async fn gateway_batch_deletes_admin_provider_keys_locally_with_trusted_admin_pr
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let gateway = build_router_with_state(
         admin_state().with_control_data_state(
-                GatewayDataState::with_provider_catalog_repository_for_tests(
-                    provider_catalog_repository.clone(),
-                )
-                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
-            ),
+            GatewayDataState::with_provider_catalog_repository_for_tests(
+                provider_catalog_repository.clone(),
+            )
+            .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
+        ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
@@ -2780,11 +2753,9 @@ async fn gateway_handles_admin_keys_grouped_by_format_locally_with_trusted_admin
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let gateway = build_router_with_state(
         admin_state().with_control_data_state(
-                GatewayDataState::with_provider_catalog_reader_for_tests(
-                    provider_catalog_repository,
-                )
+            GatewayDataState::with_provider_catalog_reader_for_tests(provider_catalog_repository)
                 .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
-            ),
+        ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 

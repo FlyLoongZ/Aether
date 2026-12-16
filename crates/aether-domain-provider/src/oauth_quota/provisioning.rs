@@ -8,10 +8,6 @@ use crate::pool::config::admin_provider_pool_config;
 use crate::pure::{provider_key_pool_score_id, provider_key_pool_score_scope};
 use crate::shared::key_write::build_provider_catalog_key_admin_cas_update;
 use aether_admin_api::AdminAppState;
-use aether_domain_values::provider::state::{
-    decode_jwt_claims, enrich_admin_provider_oauth_auth_config, json_non_empty_string,
-    json_u64_value,
-};
 use aether_contracts::instant_from_unix_secs_or_now;
 use aether_contracts::{ContractError, ProxySnapshot};
 use aether_data_contracts::repository::pool_scores::{
@@ -19,6 +15,10 @@ use aether_data_contracts::repository::pool_scores::{
 };
 use aether_data_contracts::repository::provider_catalog::{
     StoredProviderCatalogEndpoint, StoredProviderCatalogKey, StoredProviderCatalogProvider,
+};
+use aether_domain_values::provider::state::{
+    decode_jwt_claims, enrich_admin_provider_oauth_auth_config, json_non_empty_string,
+    json_u64_value,
 };
 use aether_gateway_handler_support::provider_key_auth::provider_active_api_formats;
 use aether_provider_transport::provider_types::provider_type_is_fixed;

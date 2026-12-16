@@ -1,10 +1,10 @@
 //! Per-user announcement read-state scenarios migrated out of the gateway
 //! crate's private `public_support::announcement_user_list` module.
 
-mod frontdoor_support;
-mod public_support_support;
 #[path = "public_support_support/crud.rs"]
 mod crud_support;
+mod frontdoor_support;
+mod public_support_support;
 
 use std::sync::{Arc, Mutex};
 

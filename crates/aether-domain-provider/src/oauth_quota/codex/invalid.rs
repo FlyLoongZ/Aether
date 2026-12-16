@@ -1,5 +1,5 @@
-use aether_domain_values::provider::quota as admin_provider_quota_pure;
 use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogKey;
+use aether_domain_values::provider::quota as admin_provider_quota_pure;
 
 pub fn codex_build_invalid_state(
     key: &StoredProviderCatalogKey,

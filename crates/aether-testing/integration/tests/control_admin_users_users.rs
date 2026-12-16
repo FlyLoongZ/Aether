@@ -523,14 +523,12 @@ async fn gateway_handles_admin_users_root_locally_with_trusted_admin_principal()
     let create_gateway = build_router_with_state(
         AppState::new()
             .expect("gateway should build")
-            .with_data_state_for_tests(
-                GatewayDataState::with_user_and_wallet_for_tests(
-                    admin_user_repository_with(Vec::<StoredUserAuthRecord>::new()),
-                    Arc::new(InMemoryWalletRepository::seed(
-                        Vec::<StoredWalletSnapshot>::new(),
-                    )),
-                ),
-            ),
+            .with_data_state_for_tests(GatewayDataState::with_user_and_wallet_for_tests(
+                admin_user_repository_with(Vec::<StoredUserAuthRecord>::new()),
+                Arc::new(InMemoryWalletRepository::seed(
+                    Vec::<StoredWalletSnapshot>::new(),
+                )),
+            )),
     );
     let (create_gateway_url, create_gateway_handle) = start_server(create_gateway).await;
 
@@ -913,12 +911,10 @@ async fn gateway_handles_admin_user_batch_actions_locally() {
     }));
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let gateway = build_router_with_state(
-        admin_state_with_users_and_wallets(
-            [sample_admin_user("user-1")],
-            [sample_admin_wallet("user-1", "unlimited")],
-        ),
-    );
+    let gateway = build_router_with_state(admin_state_with_users_and_wallets(
+        [sample_admin_user("user-1")],
+        [sample_admin_wallet("user-1", "unlimited")],
+    ));
     let (gateway_url, gateway_handle) = start_server(gateway).await;
     let client = reqwest::Client::new();
 
@@ -1375,20 +1371,23 @@ async fn gateway_rejects_users_write_management_token_for_administrator_account_
     assert_eq!(ordinary_update_response.status(), StatusCode::OK);
 
     assert!(inspection_state
-        .data_state_for_testkit().find_user_auth_by_identifier("created_admin")
+        .data_state_for_testkit()
+        .find_user_auth_by_identifier("created_admin")
         .await
         .expect("created user lookup should succeed")
         .is_none());
     assert!(
         !inspection_state
-            .data_state_for_testkit().find_user_auth_by_id("target-user")
+            .data_state_for_testkit()
+            .find_user_auth_by_id("target-user")
             .await
             .expect("target user lookup should succeed")
             .expect("target user should still exist")
             .is_active
     );
     let stored_target_admin = inspection_state
-        .data_state_for_testkit().find_user_auth_by_id("target-admin")
+        .data_state_for_testkit()
+        .find_user_auth_by_id("target-admin")
         .await
         .expect("target admin lookup should succeed")
         .expect("target admin should still exist");
@@ -1514,7 +1513,8 @@ async fn gateway_handles_admin_user_detail_routes_locally_with_trusted_admin_pri
     assert_eq!(update_payload["is_active"], false);
 
     let updated_user = inspection_state
-        .data_state_for_testkit().find_user_auth_by_id("user-1")
+        .data_state_for_testkit()
+        .find_user_auth_by_id("user-1")
         .await
         .expect("updated user lookup should succeed")
         .expect("updated user should exist");
@@ -1774,9 +1774,7 @@ async fn gateway_handles_admin_user_api_key_routes_locally_with_trusted_admin_pr
         )
         .expect("export activity timestamps should build")]),
     );
-    let user_repository = admin_user_repository_with(vec![
-        sample_admin_user("user-1"),
-    ]);
+    let user_repository = admin_user_repository_with(vec![sample_admin_user("user-1")]);
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let gateway = build_router_with_state(
@@ -1907,17 +1905,16 @@ async fn admin_created_user_keys_inherit_owner_group_policy() {
     ]));
     let admin_user =
         sample_admin_user_with_role("admin-user", "admin", "admin@example.com", "admin");
-    let target_user = sample_admin_user_with_role("target-user", "user", "target@example.com", "target");
+    let target_user =
+        sample_admin_user_with_role("target-user", "user", "target@example.com", "target");
     let (admin_session, access_token) = admin_session_and_token(
         &admin_user,
         "session-admin-user",
         "device-admin-user",
         chrono::Utc::now(),
     );
-    let user_repository = admin_user_repository_with_sessions(
-        [admin_user.clone(), target_user],
-        [admin_session],
-    );
+    let user_repository =
+        admin_user_repository_with_sessions([admin_user.clone(), target_user], [admin_session]);
 
     let admin_group = user_repository
         .create_user_group(UpsertUserGroupRecord {
@@ -2002,7 +1999,8 @@ async fn admin_created_user_keys_inherit_owner_group_policy() {
     let api_key_id = payload["id"].as_str().expect("key id should exist");
 
     let resolved = inspection_state
-        .data_state_for_testkit().read_auth_api_key_snapshot(
+        .data_state_for_testkit()
+        .read_auth_api_key_snapshot(
             "target-user",
             api_key_id,
             chrono::Utc::now().timestamp().max(0) as u64,
@@ -2026,7 +2024,8 @@ async fn admin_created_user_keys_inherit_owner_group_policy() {
     assert_eq!(resolved.user_rate_limit, Some(30));
 
     inspection_state
-        .data_state_for_testkit().update_user_group(
+        .data_state_for_testkit()
+        .update_user_group(
             &target_group.id,
             UpsertUserGroupRecord {
                 name: "Target Gemini".to_string(),
@@ -2046,7 +2045,8 @@ async fn admin_created_user_keys_inherit_owner_group_policy() {
         .expect("target group should update")
         .expect("target group should still exist");
     let updated = inspection_state
-        .data_state_for_testkit().read_auth_api_key_snapshot(
+        .data_state_for_testkit()
+        .read_auth_api_key_snapshot(
             "target-user",
             api_key_id,
             chrono::Utc::now().timestamp().max(0) as u64,
@@ -2070,11 +2070,13 @@ async fn admin_created_user_keys_inherit_owner_group_policy() {
     assert_eq!(updated.user_rate_limit, Some(15));
 
     let target_features = inspection_state
-        .data_state_for_testkit().read_user_feature_settings("target-user")
+        .data_state_for_testkit()
+        .read_user_feature_settings("target-user")
         .await
         .expect("target feature settings should resolve");
     let key_features = inspection_state
-        .data_state_for_testkit().read_auth_api_key_feature_settings("target-user", api_key_id, false)
+        .data_state_for_testkit()
+        .read_auth_api_key_feature_settings("target-user", api_key_id, false)
         .await
         .expect("key feature settings should resolve");
     assert_eq!(
@@ -2099,7 +2101,8 @@ async fn admin_created_user_keys_inherit_owner_group_policy() {
     let admin_key_id = payload["id"].as_str().expect("key id should exist");
 
     let resolved = inspection_state
-        .data_state_for_testkit().read_auth_api_key_snapshot(
+        .data_state_for_testkit()
+        .read_auth_api_key_snapshot(
             "admin-user",
             admin_key_id,
             chrono::Utc::now().timestamp().max(0) as u64,
@@ -2168,9 +2171,7 @@ async fn gateway_returns_conflict_for_admin_create_user_api_key_when_writer_unav
         )
         .expect("export record should build")]),
     );
-    let user_repository = admin_user_repository_with(vec![
-        sample_admin_user("user-1"),
-    ]);
+    let user_repository = admin_user_repository_with(vec![sample_admin_user("user-1")]);
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let gateway = build_router_with_state(
@@ -2658,9 +2659,7 @@ async fn gateway_lists_admin_user_api_keys_locally_with_trusted_admin_principal(
         .with_ip_rules(Some(json!(["203.0.113.0/24"])))
         .expect("export IP rules should build")]),
     );
-    let user_repository = admin_user_repository_with(vec![
-        sample_admin_user("user-1"),
-    ]);
+    let user_repository = admin_user_repository_with(vec![sample_admin_user("user-1")]);
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let gateway = build_router_with_state(
@@ -2896,9 +2895,7 @@ async fn gateway_ignores_wallet_fields_for_users_write_management_token() {
         "wallet-token-owner@example.com",
         "wallet_token_owner",
     );
-    let user_repository = admin_user_repository_with(vec![
-        token_owner.clone(),
-    ]);
+    let user_repository = admin_user_repository_with(vec![token_owner.clone()]);
     let mut token = sample_management_token(
         "token-users-write-wallet-fields",
         &token_owner.id,
@@ -2942,12 +2939,14 @@ async fn gateway_ignores_wallet_fields_for_users_write_management_token() {
     assert_eq!(create_response.status(), StatusCode::OK);
 
     let created = state
-        .data_state_for_testkit().find_user_auth_by_identifier("minted_user")
+        .data_state_for_testkit()
+        .find_user_auth_by_identifier("minted_user")
         .await
         .expect("user lookup should succeed")
         .expect("user should exist");
     let created_wallet = state
-        .data_state_for_testkit().find_wallet(
+        .data_state_for_testkit()
+        .find_wallet(
             aether_data_contracts::repository::wallet::WalletLookupKey::UserId(&created.id),
         )
         .await
@@ -2967,7 +2966,8 @@ async fn gateway_ignores_wallet_fields_for_users_write_management_token() {
     assert_eq!(update_response.status(), StatusCode::OK);
 
     let updated_wallet = state
-        .data_state_for_testkit().find_wallet(
+        .data_state_for_testkit()
+        .find_wallet(
             aether_data_contracts::repository::wallet::WalletLookupKey::UserId(&created.id),
         )
         .await
@@ -2996,10 +2996,8 @@ async fn gateway_persists_admin_audit_events_instead_of_only_logging_them() {
         "target-audit@example.com",
         "target_audit",
     );
-    let user_repository = admin_user_repository_with(vec![
-        token_owner.clone(),
-        target_user.clone(),
-    ]);
+    let user_repository =
+        admin_user_repository_with(vec![token_owner.clone(), target_user.clone()]);
     let mut token = sample_management_token(
         "token-audit-persistence",
         &token_owner.id,

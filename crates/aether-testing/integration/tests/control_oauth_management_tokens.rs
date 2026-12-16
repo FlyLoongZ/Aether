@@ -189,12 +189,9 @@ async fn gateway_handles_admin_management_token_detail_locally_with_trusted_admi
     ]));
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let gateway = build_router_with_state(
-        admin_state()
-            .with_data_state_for_tests(
-                GatewayDataState::with_management_token_repository_for_tests(repository),
-            ),
-    );
+    let gateway = build_router_with_state(admin_state().with_data_state_for_tests(
+        GatewayDataState::with_management_token_repository_for_tests(repository),
+    ));
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
     let response = reqwest::Client::new()
@@ -219,8 +216,7 @@ async fn gateway_handles_admin_management_token_detail_locally_with_trusted_admi
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn gateway_creates_updates_and_regenerates_admin_management_token_locally_with_permissions(
-) {
+async fn gateway_creates_updates_and_regenerates_admin_management_token_locally_with_permissions() {
     let upstream_hits = Arc::new(Mutex::new(0usize));
     let upstream_hits_clone = Arc::clone(&upstream_hits);
     let upstream = Router::new().fallback(any(move |_request: Request| {
@@ -235,20 +231,18 @@ async fn gateway_creates_updates_and_regenerates_admin_management_token_locally_
     let state = admin_state();
     let now = chrono::Utc::now();
     let admin_user = sample_control_admin_user("user-admin", now);
-    let (admin_session, admin_session_token) = admin_session_and_token(
-        &admin_user,
-        "session-admin",
-        TEST_ADMIN_DEVICE_ID,
-        now,
-    );
+    let (admin_session, admin_session_token) =
+        admin_session_and_token(&admin_user, "session-admin", TEST_ADMIN_DEVICE_ID, now);
     let user_repository =
         control_user_repository_with_sessions([admin_user.clone()], [admin_session]);
 
     let (upstream_url, upstream_handle) = start_server(upstream).await;
-    let gateway = build_router_with_state(state.with_data_state_for_tests(
-        GatewayDataState::with_management_token_repository_for_tests(repository.clone())
-            .with_user_reader(user_repository),
-    ));
+    let gateway = build_router_with_state(
+        state.with_data_state_for_tests(
+            GatewayDataState::with_management_token_repository_for_tests(repository.clone())
+                .with_user_reader(user_repository),
+        ),
+    );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
     let client = reqwest::Client::new();
 
@@ -386,10 +380,14 @@ async fn gateway_allows_management_token_with_pool_write_for_provider_oauth_batc
             )],
         ));
 
-    let gateway = build_router_with_state(state.with_data_state_for_tests(
-        GatewayDataState::with_management_token_repository_for_tests(management_token_repository)
+    let gateway = build_router_with_state(
+        state.with_data_state_for_tests(
+            GatewayDataState::with_management_token_repository_for_tests(
+                management_token_repository,
+            )
             .with_user_reader(user_repository),
-    ));
+        ),
+    );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
     let response = reqwest::Client::new()
@@ -410,8 +408,7 @@ async fn gateway_allows_management_token_with_pool_write_for_provider_oauth_batc
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn gateway_rejects_management_token_without_pool_write_for_provider_oauth_batch_import()
-{
+async fn gateway_rejects_management_token_without_pool_write_for_provider_oauth_batch_import() {
     let raw_token = "ae-provider-oauth-batch-pool-denied";
     let state = admin_state();
     let now = chrono::Utc::now();
@@ -437,10 +434,14 @@ async fn gateway_rejects_management_token_without_pool_write_for_provider_oauth_
             )],
         ));
 
-    let gateway = build_router_with_state(state.with_data_state_for_tests(
-        GatewayDataState::with_management_token_repository_for_tests(management_token_repository)
+    let gateway = build_router_with_state(
+        state.with_data_state_for_tests(
+            GatewayDataState::with_management_token_repository_for_tests(
+                management_token_repository,
+            )
             .with_user_reader(user_repository),
-    ));
+        ),
+    );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
     let response = reqwest::Client::new()
@@ -482,12 +483,9 @@ async fn gateway_deletes_admin_management_token_locally_with_trusted_admin_princ
     ]));
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let gateway = build_router_with_state(
-        admin_state()
-            .with_data_state_for_tests(
-                GatewayDataState::with_management_token_repository_for_tests(repository.clone()),
-            ),
-    );
+    let gateway = build_router_with_state(admin_state().with_data_state_for_tests(
+        GatewayDataState::with_management_token_repository_for_tests(repository.clone()),
+    ));
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
     let response = reqwest::Client::new()
@@ -536,12 +534,9 @@ async fn gateway_toggles_admin_management_token_locally_with_trusted_admin_princ
     ]));
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let gateway = build_router_with_state(
-        admin_state()
-            .with_data_state_for_tests(
-                GatewayDataState::with_management_token_repository_for_tests(repository.clone()),
-            ),
-    );
+    let gateway = build_router_with_state(admin_state().with_data_state_for_tests(
+        GatewayDataState::with_management_token_repository_for_tests(repository.clone()),
+    ));
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
     let response = reqwest::Client::new()
@@ -613,10 +608,12 @@ async fn gateway_rejects_partial_management_token_for_admin_management_token_rou
     ));
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let gateway = build_router_with_state(state.with_data_state_for_tests(
-        GatewayDataState::with_management_token_repository_for_tests(repository)
-            .with_user_reader(user_repository),
-    ));
+    let gateway = build_router_with_state(
+        state.with_data_state_for_tests(
+            GatewayDataState::with_management_token_repository_for_tests(repository)
+                .with_user_reader(user_repository),
+        ),
+    );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
     let response = reqwest::Client::new()

@@ -2,19 +2,17 @@
 //! private `public_support::monitoring` module. The gateway answers these
 //! routes itself instead of proxying to the fallback upstream.
 
-mod frontdoor_support;
-mod public_support_support;
 #[path = "public_support_support/crud.rs"]
 mod crud_support;
+mod frontdoor_support;
+mod public_support_support;
 
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use aether_data_contracts::repository::auth::StoredAuthApiKeySnapshot;
 use aether_data_contracts::repository::candidates::RequestCandidateStatus;
-use aether_data_contracts::repository::users::{
-    UpsertUserGroupRecord, UserReadRepository,
-};
+use aether_data_contracts::repository::users::{UpsertUserGroupRecord, UserReadRepository};
 use aether_data_memory::auth::InMemoryAuthApiKeySnapshotRepository;
 use aether_data_memory::candidates::InMemoryRequestCandidateRepository;
 use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
@@ -171,7 +169,6 @@ async fn gateway_handles_public_health_api_formats_without_proxying_upstream() {
     assert_eq!(formats[1]["events"].as_array().map(Vec::len), Some(3));
     assert_eq!(formats[1]["timeline"].as_array().map(Vec::len), Some(60));
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -195,19 +192,18 @@ async fn gateway_handles_user_monitoring_audit_logs_locally_without_proxying_ups
         ]),
         now + chrono::Duration::hours(1),
     );
-    let (gateway_url, upstream_hits, _gateway, _upstream) =
-        start_auth_gateway_with_state(
-            user,
-            sample_auth_wallet("user-auth-1", now),
-            [sample_auth_session(
-                "user-auth-1",
-                "session-monitoring-audit-logs",
-                "device-monitoring-audit-logs",
-                "refresh-monitoring-audit-logs",
-                now,
-            )],
-        )
-        .await;
+    let (gateway_url, upstream_hits, _gateway, _upstream) = start_auth_gateway_with_state(
+        user,
+        sample_auth_wallet("user-auth-1", now),
+        [sample_auth_session(
+            "user-auth-1",
+            "session-monitoring-audit-logs",
+            "device-monitoring-audit-logs",
+            "refresh-monitoring-audit-logs",
+            now,
+        )],
+    )
+    .await;
 
     let response = reqwest::Client::new()
         .get(format!(
@@ -230,7 +226,6 @@ async fn gateway_handles_user_monitoring_audit_logs_locally_without_proxying_ups
     assert_eq!(payload["filters"]["days"], 30);
     assert_eq!(payload["filters"]["event_type"], serde_json::Value::Null);
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -305,28 +300,26 @@ async fn gateway_handles_user_monitoring_rate_limit_status_locally_without_proxy
         .add_user_to_group(&group.id, "user-auth-1")
         .await
         .expect("group membership should create");
-    let user_repository: Arc<dyn UserReadRepository> = Arc::new(
-        user_repository.with_user_sessions([sample_auth_session(
+    let user_repository: Arc<dyn UserReadRepository> =
+        Arc::new(user_repository.with_user_sessions([sample_auth_session(
             "user-auth-1",
             "session-monitoring-rate-limit-status",
             "device-monitoring-rate-limit-status",
             "refresh-monitoring-rate-limit-status",
             now,
-        )]),
-    );
+        )]));
 
-    let (gateway_url, upstream_hits, _gateway, _upstream) =
-        start_auth_gateway_with_builder(|| {
-            let data_state =
-                aether_gateway_data::GatewayDataState::with_auth_api_key_repository_for_tests(
-                    auth_repository,
-                )
-                .with_user_reader(Arc::clone(&user_repository));
-            AppState::new()
-                .expect("gateway should build")
-                .with_data_state_for_testkit(data_state)
-        })
-        .await;
+    let (gateway_url, upstream_hits, _gateway, _upstream) = start_auth_gateway_with_builder(|| {
+        let data_state =
+            aether_gateway_data::GatewayDataState::with_auth_api_key_repository_for_tests(
+                auth_repository,
+            )
+            .with_user_reader(Arc::clone(&user_repository));
+        AppState::new()
+            .expect("gateway should build")
+            .with_data_state_for_testkit(data_state)
+    })
+    .await;
 
     let response = reqwest::Client::new()
         .get(format!("{gateway_url}/api/monitoring/rate-limit-status"))
@@ -353,7 +346,6 @@ async fn gateway_handles_user_monitoring_rate_limit_status_locally_without_proxy
     assert_eq!(api_keys[0]["key_limit"], 30);
     assert_eq!(api_keys[0]["key_remaining"], 30);
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -387,15 +379,14 @@ async fn gateway_returns_service_unavailable_for_users_me_endpoint_status_withou
             now,
         )],
     );
-    let (gateway_url, upstream_hits, _gateway, _upstream) =
-        start_auth_gateway_with_builder(|| {
-            let data_state =
-                aether_gateway_data::GatewayDataState::with_user_reader_for_tests(user_repository);
-            AppState::new()
-                .expect("gateway should build")
-                .with_data_state_for_testkit(data_state)
-        })
-        .await;
+    let (gateway_url, upstream_hits, _gateway, _upstream) = start_auth_gateway_with_builder(|| {
+        let data_state =
+            aether_gateway_data::GatewayDataState::with_user_reader_for_tests(user_repository);
+        AppState::new()
+            .expect("gateway should build")
+            .with_data_state_for_testkit(data_state)
+    })
+    .await;
 
     let response = reqwest::Client::new()
         .get(format!("{gateway_url}/api/users/me/endpoint-status"))
@@ -413,7 +404,6 @@ async fn gateway_returns_service_unavailable_for_users_me_endpoint_status_withou
     let payload: serde_json::Value = response.json().await.expect("json body should parse");
     assert_eq!(payload["detail"], "服务暂不可用，请稍后重试");
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -470,7 +460,6 @@ async fn gateway_rate_limits_repeated_auth_login_attempts_by_identifier() {
     assert_eq!(payload["detail"], "请求过于频繁，请稍后重试");
     assert_eq!(payload["retry_after"], retry_after);
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -515,5 +504,4 @@ async fn gateway_auth_login_identifier_rate_limit_is_atomic_under_concurrency() 
     assert_eq!(unauthorized, 10);
     assert_eq!(rate_limited, 2);
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }

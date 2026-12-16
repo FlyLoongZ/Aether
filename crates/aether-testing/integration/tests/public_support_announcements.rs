@@ -2,10 +2,10 @@
 //! `public_support::announcements` module: public reads, admin writes and the
 //! per-user read-state routes.
 
-mod frontdoor_support;
-mod public_support_support;
 #[path = "public_support_support/crud.rs"]
 mod crud_support;
+mod frontdoor_support;
+mod public_support_support;
 
 use std::sync::Arc;
 
@@ -111,7 +111,6 @@ async fn gateway_handles_public_announcements_list_without_proxying_upstream() {
     assert_eq!(items[0]["is_active"], true);
     assert_eq!(items[1]["id"], "announcement-normal");
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -181,7 +180,6 @@ async fn gateway_handles_public_active_announcements_without_proxying_upstream()
     assert_eq!(items[0]["id"], "announcement-active");
     assert_eq!(items[0]["type"], "important");
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -235,7 +233,6 @@ async fn gateway_handles_public_announcement_detail_without_proxying_upstream() 
     assert_eq!(payload["author"]["username"], "admin");
     assert_eq!(payload["created_at"], "2024-03-21T05:46:40Z");
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -291,7 +288,6 @@ async fn gateway_hides_non_public_announcement_details() {
         let payload: serde_json::Value = response.json().await.expect("json body should parse");
         assert_eq!(payload["detail"], "Announcement not found", "{id}");
     }
-
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -345,14 +341,10 @@ async fn gateway_creates_announcement_locally_with_trusted_admin_principal() {
     assert_eq!(created.kind, "maintenance");
     assert_eq!(created.priority, 8);
     assert!(created.is_pinned);
-    assert_eq!(
-        created.author_id.as_deref(),
-        Some(TEST_ADMIN_USER_ID)
-    );
+    assert_eq!(created.author_id.as_deref(), Some(TEST_ADMIN_USER_ID));
     assert_eq!(created.start_time, Some(ts(1_774_828_800)));
     assert_eq!(created.end_time, Some(ts(1_774_915_200)));
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -427,7 +419,6 @@ async fn gateway_updates_announcement_locally_with_trusted_admin_principal() {
     assert_eq!(updated.start_time, Some(ts(1_774_872_000)));
     assert_eq!(updated.end_time, Some(ts(1_774_958_400)));
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -495,7 +486,6 @@ async fn gateway_deletes_announcement_locally_with_trusted_admin_principal() {
         .expect("list should succeed");
     assert_eq!(page.total, 0);
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -585,7 +575,6 @@ async fn gateway_returns_service_unavailable_for_admin_announcement_writes_witho
         .expect("json body should parse");
     assert_eq!(delete_payload["detail"], "公告写入暂不可用");
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -695,7 +684,6 @@ async fn gateway_reads_announcement_unread_count_locally_without_proxying_upstre
     let payload: serde_json::Value = response.json().await.expect("json body should parse");
     assert_eq!(payload["unread_count"], 1);
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -810,7 +798,6 @@ async fn gateway_lists_required_unread_announcements_locally_without_proxying_up
     assert_eq!(payload["items"][0]["id"], "announcement-required");
     assert_eq!(payload["items"][0]["requires_ack"], true);
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -904,7 +891,6 @@ async fn gateway_marks_announcement_read_status_locally_without_proxying_upstrea
         .expect("json body should parse");
     assert_eq!(unread_payload["unread_count"], 0);
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -1029,7 +1015,6 @@ async fn gateway_marks_all_announcements_read_locally_without_proxying_upstream(
         .expect("json body should parse");
     assert_eq!(unread_payload["unread_count"], 0);
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -1131,7 +1116,6 @@ async fn gateway_handles_announcement_user_routes_with_trailing_slash_locally() 
         unread_after.json().await.expect("json body should parse");
     assert_eq!(unread_after_payload["unread_count"], 0);
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -1187,7 +1171,6 @@ async fn gateway_returns_not_found_for_missing_announcement_read_status_locally(
     let payload: serde_json::Value = response.json().await.expect("json body should parse");
     assert_eq!(payload["detail"], "Announcement not found");
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -1269,7 +1252,6 @@ async fn gateway_cannot_mark_future_required_announcement_as_read() {
         1
     );
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

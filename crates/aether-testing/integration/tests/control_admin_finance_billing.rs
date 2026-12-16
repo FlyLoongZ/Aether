@@ -23,7 +23,6 @@ use axum::{extract::Request, Router};
 use http::StatusCode;
 use serde_json::json;
 
-
 async fn send_admin_billing_request(
     gateway_url: &str,
     method: http::Method,
@@ -307,10 +306,9 @@ async fn gateway_returns_conflict_for_admin_billing_apply_preset_when_backend_un
         }),
     );
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let state = admin_state()
-        .with_data_state_for_tests(
-            aether_gateway_data::GatewayDataState::with_user_reader_for_tests(admin_user_repository()),
-        );
+    let state = admin_state().with_data_state_for_tests(
+        aether_gateway_data::GatewayDataState::with_user_reader_for_tests(admin_user_repository()),
+    );
     let gateway = build_router_with_state(state);
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
@@ -531,10 +529,9 @@ async fn gateway_returns_conflict_for_admin_billing_rule_create_when_backend_una
         }),
     );
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let state = admin_state()
-        .with_data_state_for_tests(
-            aether_gateway_data::GatewayDataState::with_user_reader_for_tests(admin_user_repository()),
-        );
+    let state = admin_state().with_data_state_for_tests(
+        aether_gateway_data::GatewayDataState::with_user_reader_for_tests(admin_user_repository()),
+    );
     let gateway = build_router_with_state(state);
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 

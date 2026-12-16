@@ -1,10 +1,10 @@
 //! Dashboard scenarios migrated out of the gateway crate's private
 //! `public_support::dashboard` module: stats, daily stats and recent requests.
 
-mod frontdoor_support;
-mod public_support_support;
 #[path = "public_support_support/crud.rs"]
 mod crud_support;
+mod frontdoor_support;
+mod public_support_support;
 
 use std::sync::Arc;
 
@@ -129,8 +129,10 @@ async fn gateway_handles_dashboard_stats_locally_without_proxying_upstream() {
         prior_usage,
         other_usage,
     ]));
-    let user_repository =
-        Arc::new(InMemoryUserReadRepository::seed_auth_users(vec![user.clone()]).with_user_sessions([session]));
+    let user_repository = Arc::new(
+        InMemoryUserReadRepository::seed_auth_users(vec![user.clone()])
+            .with_user_sessions([session]),
+    );
     let wallet_repository = Arc::new(InMemoryWalletRepository::seed(vec![sample_auth_wallet(
         "user-auth-1",
         now,
@@ -185,19 +187,18 @@ async fn gateway_handles_dashboard_stats_locally_without_proxying_upstream() {
         ]),
     );
 
-    let (gateway_url, upstream_hits, _gateway, _upstream) =
-        start_auth_gateway_with_builder(|| {
-            let data_state = GatewayDataState::with_user_wallet_and_usage_for_tests(
-                user_repository,
-                wallet_repository,
-                usage_repository,
-            )
-            .with_auth_api_key_reader(auth_repository);
-            AppState::new()
-                .expect("gateway should build")
-                .with_data_state_for_testkit(data_state)
-        })
-        .await;
+    let (gateway_url, upstream_hits, _gateway, _upstream) = start_auth_gateway_with_builder(|| {
+        let data_state = GatewayDataState::with_user_wallet_and_usage_for_tests(
+            user_repository,
+            wallet_repository,
+            usage_repository,
+        )
+        .with_auth_api_key_reader(auth_repository);
+        AppState::new()
+            .expect("gateway should build")
+            .with_data_state_for_testkit(data_state)
+    })
+    .await;
 
     let response = reqwest::Client::new()
         .get(format!("{gateway_url}/api/dashboard/stats?days=3"))
@@ -222,7 +223,6 @@ async fn gateway_handles_dashboard_stats_locally_without_proxying_upstream() {
     assert_eq!(payload["monthly_cost"], json!(2.5));
     assert_eq!(payload["stats"].as_array().map(Vec::len), Some(4));
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -251,8 +251,10 @@ async fn gateway_dashboard_stats_user_wallet_card_uses_wallet_center_balance_bre
         now,
     );
     let usage_repository = Arc::new(InMemoryUsageReadRepository::seed(vec![]));
-    let user_repository =
-        Arc::new(InMemoryUserReadRepository::seed_auth_users(vec![user.clone()]).with_user_sessions([session]));
+    let user_repository = Arc::new(
+        InMemoryUserReadRepository::seed_auth_users(vec![user.clone()])
+            .with_user_sessions([session]),
+    );
     let mut wallet = sample_auth_wallet("user-auth-1", now);
     wallet.balance = 7.0;
     wallet.gift_balance = 3.0;
@@ -273,20 +275,19 @@ async fn gateway_dashboard_stats_user_wallet_card_uses_wallet_center_balance_bre
         StoredAuthApiKeySnapshot,
     )>::new()));
 
-    let (gateway_url, upstream_hits, _gateway, _upstream) =
-        start_auth_gateway_with_builder(|| {
-            let data_state = GatewayDataState::with_usage_billing_and_wallet_for_tests(
-                usage_repository,
-                Arc::clone(&billing_repository),
-                wallet_repository,
-            )
-            .with_user_reader(user_repository)
-            .with_auth_api_key_reader(auth_repository);
-            AppState::new()
-                .expect("gateway should build")
-                .with_data_state_for_testkit(data_state)
-        })
-        .await;
+    let (gateway_url, upstream_hits, _gateway, _upstream) = start_auth_gateway_with_builder(|| {
+        let data_state = GatewayDataState::with_usage_billing_and_wallet_for_tests(
+            usage_repository,
+            Arc::clone(&billing_repository),
+            wallet_repository,
+        )
+        .with_user_reader(user_repository)
+        .with_auth_api_key_reader(auth_repository);
+        AppState::new()
+            .expect("gateway should build")
+            .with_data_state_for_testkit(data_state)
+    })
+    .await;
 
     let response = reqwest::Client::new()
         .get(format!("{gateway_url}/api/dashboard/stats?days=30"))
@@ -306,7 +307,6 @@ async fn gateway_dashboard_stats_user_wallet_card_uses_wallet_center_balance_bre
         "套餐额度 $100.00 · 钱包余额 $10.00"
     );
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -366,14 +366,13 @@ async fn gateway_dashboard_stats_include_end_of_day_boundary() {
         ),
     ]));
 
-    let (gateway_url, upstream_hits, _gateway, _upstream) =
-        start_auth_gateway_with_usage_state(
-            user,
-            sample_auth_wallet("user-auth-1", now),
-            [session],
-            usage_repository,
-        )
-        .await;
+    let (gateway_url, upstream_hits, _gateway, _upstream) = start_auth_gateway_with_usage_state(
+        user,
+        sample_auth_wallet("user-auth-1", now),
+        [session],
+        usage_repository,
+    )
+    .await;
 
     let response = reqwest::Client::new()
         .get(format!(
@@ -392,7 +391,6 @@ async fn gateway_dashboard_stats_include_end_of_day_boundary() {
     assert_eq!(payload["monthly_cost"], json!(1.25));
     assert_eq!(payload["stats"][1]["value"], json!("1"));
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -517,33 +515,34 @@ async fn gateway_handles_admin_dashboard_stats_locally_without_proxying_upstream
         streaming_usage,
     ]));
     let user_repository = Arc::new(
-        InMemoryUserReadRepository::seed_auth_users(vec![admin.clone()]).with_export_users(vec![
-            StoredUserExportRow::new(
-                "user-auth-1".to_string(),
-                Some("alice@example.com".to_string()),
-                true,
-                "alice".to_string(),
-                Some("hash".to_string()),
-                "user".to_string(),
-                "local".to_string(),
-                None,
-                true,
-            )
-            .expect("user export row should build"),
-            StoredUserExportRow::new(
-                "user-auth-2".to_string(),
-                Some("bob@example.com".to_string()),
-                true,
-                "bob".to_string(),
-                Some("hash".to_string()),
-                "user".to_string(),
-                "local".to_string(),
-                None,
-                false,
-            )
-            .expect("user export row should build"),
-        ])
-        .with_user_sessions([session]),
+        InMemoryUserReadRepository::seed_auth_users(vec![admin.clone()])
+            .with_export_users(vec![
+                StoredUserExportRow::new(
+                    "user-auth-1".to_string(),
+                    Some("alice@example.com".to_string()),
+                    true,
+                    "alice".to_string(),
+                    Some("hash".to_string()),
+                    "user".to_string(),
+                    "local".to_string(),
+                    None,
+                    true,
+                )
+                .expect("user export row should build"),
+                StoredUserExportRow::new(
+                    "user-auth-2".to_string(),
+                    Some("bob@example.com".to_string()),
+                    true,
+                    "bob".to_string(),
+                    Some("hash".to_string()),
+                    "user".to_string(),
+                    "local".to_string(),
+                    None,
+                    false,
+                )
+                .expect("user export row should build"),
+            ])
+            .with_user_sessions([session]),
     );
     let wallet_repository = Arc::new(InMemoryWalletRepository::seed(vec![sample_auth_wallet(
         "admin-auth-1",
@@ -620,19 +619,18 @@ async fn gateway_handles_admin_dashboard_stats_locally_without_proxying_upstream
         ]),
     );
 
-    let (gateway_url, upstream_hits, _gateway, _upstream) =
-        start_auth_gateway_with_builder(|| {
-            let data_state = GatewayDataState::with_user_wallet_and_usage_for_tests(
-                user_repository,
-                wallet_repository,
-                usage_repository,
-            )
-            .with_auth_api_key_reader(auth_repository);
-            AppState::new()
-                .expect("gateway should build")
-                .with_data_state_for_testkit(data_state)
-        })
-        .await;
+    let (gateway_url, upstream_hits, _gateway, _upstream) = start_auth_gateway_with_builder(|| {
+        let data_state = GatewayDataState::with_user_wallet_and_usage_for_tests(
+            user_repository,
+            wallet_repository,
+            usage_repository,
+        )
+        .with_auth_api_key_reader(auth_repository);
+        AppState::new()
+            .expect("gateway should build")
+            .with_data_state_for_testkit(data_state)
+    })
+    .await;
 
     let response = reqwest::Client::new()
         .get(format!(
@@ -678,7 +676,6 @@ async fn gateway_handles_admin_dashboard_stats_locally_without_proxying_upstream
     assert_eq!(payload["api_keys"]["total"], 3);
     assert_eq!(payload["api_keys"]["active"], 2);
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -769,27 +766,25 @@ async fn gateway_handles_dashboard_daily_stats_locally_without_proxying_upstream
         prior_usage,
     ]));
 
-    let (gateway_url, upstream_hits, _gateway, _upstream) =
-        start_auth_gateway_with_builder(|| {
-            let user_repository = Arc::new(
-                InMemoryUserReadRepository::seed_auth_users(vec![admin.clone()])
-                    .with_user_sessions([session]),
-            );
-            let wallet_repository =
-                Arc::new(InMemoryWalletRepository::seed(vec![sample_auth_wallet(
-                    "admin-auth-1",
-                    now,
-                )]));
-            let data_state = GatewayDataState::with_user_wallet_and_usage_for_tests(
-                user_repository,
-                wallet_repository,
-                usage_repository,
-            );
-            AppState::new()
-                .expect("gateway should build")
-                .with_data_state_for_testkit(data_state)
-        })
-        .await;
+    let (gateway_url, upstream_hits, _gateway, _upstream) = start_auth_gateway_with_builder(|| {
+        let user_repository = Arc::new(
+            InMemoryUserReadRepository::seed_auth_users(vec![admin.clone()])
+                .with_user_sessions([session]),
+        );
+        let wallet_repository = Arc::new(InMemoryWalletRepository::seed(vec![sample_auth_wallet(
+            "admin-auth-1",
+            now,
+        )]));
+        let data_state = GatewayDataState::with_user_wallet_and_usage_for_tests(
+            user_repository,
+            wallet_repository,
+            usage_repository,
+        );
+        AppState::new()
+            .expect("gateway should build")
+            .with_data_state_for_testkit(data_state)
+    })
+    .await;
 
     let response = reqwest::Client::new()
         .get(format!("{gateway_url}/api/dashboard/daily-stats?days=2"))
@@ -849,7 +844,6 @@ async fn gateway_handles_dashboard_daily_stats_locally_without_proxying_upstream
     assert_eq!(provider_requests.get("claude"), Some(&1));
     assert_eq!(provider_requests.get("bailian"), Some(&1));
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -910,27 +904,25 @@ async fn gateway_handles_user_dashboard_daily_stats_locally_without_proxying_ups
         ),
     ]));
 
-    let (gateway_url, upstream_hits, _gateway, _upstream) =
-        start_auth_gateway_with_builder(|| {
-            let user_repository = Arc::new(
-                InMemoryUserReadRepository::seed_auth_users(vec![user.clone()])
-                    .with_user_sessions([session]),
-            );
-            let wallet_repository =
-                Arc::new(InMemoryWalletRepository::seed(vec![sample_auth_wallet(
-                    "user-auth-1",
-                    now,
-                )]));
-            let data_state = GatewayDataState::with_user_wallet_and_usage_for_tests(
-                user_repository,
-                wallet_repository,
-                usage_repository,
-            );
-            AppState::new()
-                .expect("gateway should build")
-                .with_data_state_for_testkit(data_state)
-        })
-        .await;
+    let (gateway_url, upstream_hits, _gateway, _upstream) = start_auth_gateway_with_builder(|| {
+        let user_repository = Arc::new(
+            InMemoryUserReadRepository::seed_auth_users(vec![user.clone()])
+                .with_user_sessions([session]),
+        );
+        let wallet_repository = Arc::new(InMemoryWalletRepository::seed(vec![sample_auth_wallet(
+            "user-auth-1",
+            now,
+        )]));
+        let data_state = GatewayDataState::with_user_wallet_and_usage_for_tests(
+            user_repository,
+            wallet_repository,
+            usage_repository,
+        );
+        AppState::new()
+            .expect("gateway should build")
+            .with_data_state_for_testkit(data_state)
+    })
+    .await;
 
     let response = reqwest::Client::new()
         .get(format!("{gateway_url}/api/dashboard/daily-stats?days=2"))
@@ -960,7 +952,6 @@ async fn gateway_handles_user_dashboard_daily_stats_locally_without_proxying_ups
     assert_eq!(model_summary.len(), 2);
     assert_eq!(payload.get("provider_summary"), None);
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -1008,14 +999,13 @@ async fn gateway_handles_dashboard_recent_requests_locally_without_proxying_upst
             now - chrono::Duration::minutes(2),
         ),
     ]));
-    let (gateway_url, upstream_hits, _gateway, _upstream) =
-        start_auth_gateway_with_usage_state(
-            user,
-            sample_auth_wallet("user-auth-1", now),
-            [session],
-            usage_repository,
-        )
-        .await;
+    let (gateway_url, upstream_hits, _gateway, _upstream) = start_auth_gateway_with_usage_state(
+        user,
+        sample_auth_wallet("user-auth-1", now),
+        [session],
+        usage_repository,
+    )
+    .await;
 
     let response = reqwest::Client::new()
         .get(format!(
@@ -1039,7 +1029,6 @@ async fn gateway_handles_dashboard_recent_requests_locally_without_proxying_upst
     assert_eq!(requests[0]["is_stream"], false);
     assert!(requests[0]["time"].as_str().is_some());
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -1082,26 +1071,24 @@ async fn gateway_handles_dashboard_recent_requests_with_auth_user_fallback() {
     usage.username = Some("stale-alice".to_string());
     let usage_repository = Arc::new(InMemoryUsageReadRepository::seed(vec![usage]));
 
-    let (gateway_url, upstream_hits, _gateway, _upstream) =
-        start_auth_gateway_with_builder(|| {
-            let wallet_repository =
-                Arc::new(InMemoryWalletRepository::seed(vec![sample_auth_wallet(
-                    "user-auth-1",
-                    now,
-                )]));
-            let data_state = GatewayDataState::with_user_wallet_and_usage_for_tests(
-                Arc::new(
-                    InMemoryUserReadRepository::seed_auth_users([user.clone()])
-                        .with_user_sessions([session]),
-                ),
-                wallet_repository,
-                usage_repository,
-            );
-            AppState::new()
-                .expect("gateway should build")
-                .with_data_state_for_testkit(data_state)
-        })
-        .await;
+    let (gateway_url, upstream_hits, _gateway, _upstream) = start_auth_gateway_with_builder(|| {
+        let wallet_repository = Arc::new(InMemoryWalletRepository::seed(vec![sample_auth_wallet(
+            "user-auth-1",
+            now,
+        )]));
+        let data_state = GatewayDataState::with_user_wallet_and_usage_for_tests(
+            Arc::new(
+                InMemoryUserReadRepository::seed_auth_users([user.clone()])
+                    .with_user_sessions([session]),
+            ),
+            wallet_repository,
+            usage_repository,
+        );
+        AppState::new()
+            .expect("gateway should build")
+            .with_data_state_for_testkit(data_state)
+    })
+    .await;
 
     let response = reqwest::Client::new()
         .get(format!(
@@ -1124,7 +1111,6 @@ async fn gateway_handles_dashboard_recent_requests_with_auth_user_fallback() {
     assert_eq!(requests[0]["id"], "usage-dashboard-auth-fallback-1");
     assert_eq!(requests[0]["user"], "alice");
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -1225,5 +1211,4 @@ async fn gateway_handles_dashboard_provider_status_locally_without_proxying_upst
     let payload: serde_json::Value = response.json().await.expect("json body should parse");
     assert_eq!(payload["detail"], "仅管理员可查看供应商状态");
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }

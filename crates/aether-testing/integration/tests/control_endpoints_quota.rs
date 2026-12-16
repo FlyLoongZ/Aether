@@ -33,10 +33,7 @@ fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
     chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
 }
 
-fn open_catalog_credential_for_test(
-    key: &StoredProviderCatalogKey,
-    field: &str,
-) -> String {
+fn open_catalog_credential_for_test(key: &StoredProviderCatalogKey, field: &str) -> String {
     open_provider_catalog_credential_for_test(key, field)
 }
 
@@ -65,77 +62,75 @@ async fn gateway_refreshes_admin_provider_quota_locally_for_codex_with_trusted_a
 
     let seen_execution_runtime = Arc::new(Mutex::new(Vec::<SeenExecutionRuntimeRequest>::new()));
     let seen_execution_runtime_clone = Arc::clone(&seen_execution_runtime);
-    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
-        aether_contracts::ExecutionResult,
-        String,
-    > {
-        let seen_execution_runtime_inner = Arc::clone(&seen_execution_runtime_clone);
+    let scripted_sync_execution =
+        move |plan: &ExecutionPlan| -> Result<aether_contracts::ExecutionResult, String> {
+            let seen_execution_runtime_inner = Arc::clone(&seen_execution_runtime_clone);
 
-        seen_execution_runtime_inner
-            .lock()
-            .expect("mutex should lock")
-            .push(SeenExecutionRuntimeRequest {
-                url: plan.url.clone(),
-                authorization: plan
-                    .headers
-                    .get("authorization")
-                    .cloned()
-                    .unwrap_or_default(),
-                provider_api_format: plan.provider_api_format.clone(),
-                total_ms: plan
-                    .timeouts
-                    .as_ref()
-                    .and_then(|timeouts| timeouts.total_ms),
-            });
-        let result = aether_contracts::ExecutionResult {
-            request_id: plan.request_id.clone(),
-            candidate_id: None,
-            status_code: 200,
-            headers: BTreeMap::from([
-                (
-                    "x-codex-primary-reset-after-seconds".to_string(),
-                    "18000".to_string(),
-                ),
-                (
-                    "x-codex-primary-reset-at".to_string(),
-                    "1900000000".to_string(),
-                ),
-                (
-                    "x-codex-secondary-reset-after-seconds".to_string(),
-                    "604800".to_string(),
-                ),
-                (
-                    "x-codex-secondary-reset-at".to_string(),
-                    "1900500000".to_string(),
-                ),
-            ]),
-            response_observation: None,
-            body: Some(aether_contracts::ResponseBody {
-                json_body: Some(json!({
-                    "plan_type": "plus",
-                    "rate_limit": {
-                        "primary_window": {
-                            "used_percent": 12.5,
-                            "window_minutes": 300
+            seen_execution_runtime_inner
+                .lock()
+                .expect("mutex should lock")
+                .push(SeenExecutionRuntimeRequest {
+                    url: plan.url.clone(),
+                    authorization: plan
+                        .headers
+                        .get("authorization")
+                        .cloned()
+                        .unwrap_or_default(),
+                    provider_api_format: plan.provider_api_format.clone(),
+                    total_ms: plan
+                        .timeouts
+                        .as_ref()
+                        .and_then(|timeouts| timeouts.total_ms),
+                });
+            let result = aether_contracts::ExecutionResult {
+                request_id: plan.request_id.clone(),
+                candidate_id: None,
+                status_code: 200,
+                headers: BTreeMap::from([
+                    (
+                        "x-codex-primary-reset-after-seconds".to_string(),
+                        "18000".to_string(),
+                    ),
+                    (
+                        "x-codex-primary-reset-at".to_string(),
+                        "1900000000".to_string(),
+                    ),
+                    (
+                        "x-codex-secondary-reset-after-seconds".to_string(),
+                        "604800".to_string(),
+                    ),
+                    (
+                        "x-codex-secondary-reset-at".to_string(),
+                        "1900500000".to_string(),
+                    ),
+                ]),
+                response_observation: None,
+                body: Some(aether_contracts::ResponseBody {
+                    json_body: Some(json!({
+                        "plan_type": "plus",
+                        "rate_limit": {
+                            "primary_window": {
+                                "used_percent": 12.5,
+                                "window_minutes": 300
+                            },
+                            "secondary_window": {
+                                "used_percent": 55.0,
+                                "window_minutes": 10080
+                            }
                         },
-                        "secondary_window": {
-                            "used_percent": 55.0,
-                            "window_minutes": 10080
+                        "credits": {
+                            "has_credits": true,
+                            "balance": 42.0,
+                            "unlimited": false
                         }
-                    },
-                    "credits": {
-                        "has_credits": true,
-                        "balance": 42.0,
-                        "unlimited": false
-                    }
-                })),
-                body_bytes_b64: None,
-            }),
-            telemetry: None,
-            error: None,
+                    })),
+                    body_bytes_b64: None,
+                }),
+                telemetry: None,
+                error: None,
+            };
+            Ok(result)
         };
-        Ok(result)
-    };
 
     let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
         vec![StoredProviderCatalogProvider::new(
@@ -310,50 +305,48 @@ async fn gateway_codex_quota_refresh_persists_after_automatic_oauth_token_refres
 
     let seen_requests = Arc::new(Mutex::new(Vec::<(String, String)>::new()));
     let seen_requests_for_runtime = Arc::clone(&seen_requests);
-    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
-        aether_contracts::ExecutionResult,
-        String,
-    > {
-        let seen_requests = &seen_requests_for_runtime;
+    let scripted_sync_execution =
+        move |plan: &ExecutionPlan| -> Result<aether_contracts::ExecutionResult, String> {
+            let seen_requests = &seen_requests_for_runtime;
 
-        seen_requests.lock().expect("mutex should lock").push((
-            plan.url.clone(),
-            plan.headers
-                .get("authorization")
-                .cloned()
-                .unwrap_or_default(),
-        ));
-        let body_json = match plan.url.as_str() {
-            "https://chatgpt.com/backend-api/wham/usage" => json!({
-                "plan_type": "plus",
-                "rate_limit": {
-                    "primary_window": {
-                        "used_percent": 23.0,
-                        "reset_at": 1_900_000_000u64,
-                        "window_minutes": 300
+            seen_requests.lock().expect("mutex should lock").push((
+                plan.url.clone(),
+                plan.headers
+                    .get("authorization")
+                    .cloned()
+                    .unwrap_or_default(),
+            ));
+            let body_json = match plan.url.as_str() {
+                "https://chatgpt.com/backend-api/wham/usage" => json!({
+                    "plan_type": "plus",
+                    "rate_limit": {
+                        "primary_window": {
+                            "used_percent": 23.0,
+                            "reset_at": 1_900_000_000u64,
+                            "window_minutes": 300
+                        }
                     }
+                }),
+                "https://chatgpt.com/backend-api/wham/rate-limit-reset-credits" => {
+                    json!({"available_count": 0, "credits": []})
                 }
-            }),
-            "https://chatgpt.com/backend-api/wham/rate-limit-reset-credits" => {
-                json!({"available_count": 0, "credits": []})
-            }
-            url => panic!("unexpected execution runtime URL: {url}"),
+                url => panic!("unexpected execution runtime URL: {url}"),
+            };
+            let result = aether_contracts::ExecutionResult {
+                request_id: plan.request_id.clone(),
+                candidate_id: None,
+                status_code: 200,
+                headers: BTreeMap::new(),
+                response_observation: None,
+                body: Some(aether_contracts::ResponseBody {
+                    json_body: Some(body_json),
+                    body_bytes_b64: None,
+                }),
+                telemetry: None,
+                error: None,
+            };
+            Ok(result)
         };
-        let result = aether_contracts::ExecutionResult {
-            request_id: plan.request_id.clone(),
-            candidate_id: None,
-            status_code: 200,
-            headers: BTreeMap::new(),
-            response_observation: None,
-            body: Some(aether_contracts::ResponseBody {
-                json_body: Some(body_json),
-                body_bytes_b64: None,
-            }),
-            telemetry: None,
-            error: None,
-        };
-        Ok(result)
-    };
 
     let mut key = sample_key(
         "key-codex-expired-quota",
@@ -493,91 +486,89 @@ async fn gateway_codex_reset_credit_retries_until_same_window_usage_drop_is_auth
     let usage_hits_for_runtime = Arc::clone(&usage_hits);
     let detail_hits_for_runtime = Arc::clone(&detail_hits);
     let seen_urls_for_runtime = Arc::clone(&seen_urls);
-    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
-        aether_contracts::ExecutionResult,
-        String,
-    > {
-        let usage_hits = &usage_hits_for_runtime;
-        let detail_hits = &detail_hits_for_runtime;
-        let seen_urls = &seen_urls_for_runtime;
+    let scripted_sync_execution =
+        move |plan: &ExecutionPlan| -> Result<aether_contracts::ExecutionResult, String> {
+            let usage_hits = &usage_hits_for_runtime;
+            let detail_hits = &detail_hits_for_runtime;
+            let seen_urls = &seen_urls_for_runtime;
 
-        seen_urls
-            .lock()
-            .expect("mutex should lock")
-            .push(plan.url.clone());
-        assert_eq!(
-            plan.headers.get("authorization").map(String::as_str),
-            Some("Bearer codex-reset-access-token")
-        );
+            seen_urls
+                .lock()
+                .expect("mutex should lock")
+                .push(plan.url.clone());
+            assert_eq!(
+                plan.headers.get("authorization").map(String::as_str),
+                Some("Bearer codex-reset-access-token")
+            );
 
-        let (body_json, response_observation) = match plan.url.as_str() {
-            "https://chatgpt.com/backend-api/wham/rate-limit-reset-credits/consume" => {
-                assert_eq!(plan.method, "POST");
-                assert_eq!(
-                    plan.body.json_body,
-                    Some(json!({"redeem_request_id": "reset-e2e"}))
-                );
-                (
-                    json!({"outcome": "reset"}),
-                    Some(aether_contracts::ExecutionResponseObservation {
-                        request_started_at_unix_ms: RESET_FENCE_UNIX_MS - 100,
-                        response_headers_observed_at_unix_ms: RESET_FENCE_UNIX_MS,
-                        request_order_id: "consume-reset-e2e".to_string(),
-                    }),
-                )
-            }
-            "https://chatgpt.com/backend-api/wham/usage" => {
-                let hit = {
-                    let mut hits = usage_hits.lock().expect("mutex should lock");
-                    *hits += 1;
-                    *hits
-                };
-                let used_percent = match hit {
-                    1 => 100.0,
-                    2 => 0.0,
-                    _ => panic!("unexpected wham/usage request #{hit}"),
-                };
-                (
-                    json!({
-                        "plan_type": "plus",
-                        "rate_limit": {
-                            "primary_window": {
-                                "used_percent": used_percent,
-                                "reset_at": RESET_AT_UNIX_SECS,
-                                "window_minutes": 300
+            let (body_json, response_observation) = match plan.url.as_str() {
+                "https://chatgpt.com/backend-api/wham/rate-limit-reset-credits/consume" => {
+                    assert_eq!(plan.method, "POST");
+                    assert_eq!(
+                        plan.body.json_body,
+                        Some(json!({"redeem_request_id": "reset-e2e"}))
+                    );
+                    (
+                        json!({"outcome": "reset"}),
+                        Some(aether_contracts::ExecutionResponseObservation {
+                            request_started_at_unix_ms: RESET_FENCE_UNIX_MS - 100,
+                            response_headers_observed_at_unix_ms: RESET_FENCE_UNIX_MS,
+                            request_order_id: "consume-reset-e2e".to_string(),
+                        }),
+                    )
+                }
+                "https://chatgpt.com/backend-api/wham/usage" => {
+                    let hit = {
+                        let mut hits = usage_hits.lock().expect("mutex should lock");
+                        *hits += 1;
+                        *hits
+                    };
+                    let used_percent = match hit {
+                        1 => 100.0,
+                        2 => 0.0,
+                        _ => panic!("unexpected wham/usage request #{hit}"),
+                    };
+                    (
+                        json!({
+                            "plan_type": "plus",
+                            "rate_limit": {
+                                "primary_window": {
+                                    "used_percent": used_percent,
+                                    "reset_at": RESET_AT_UNIX_SECS,
+                                    "window_minutes": 300
+                                }
                             }
-                        }
-                    }),
-                    Some(aether_contracts::ExecutionResponseObservation {
-                        request_started_at_unix_ms: RESET_FENCE_UNIX_MS + (hit as u64 * 1_000),
-                        response_headers_observed_at_unix_ms: RESET_FENCE_UNIX_MS
-                            + (hit as u64 * 1_000)
-                            + 100,
-                        request_order_id: format!("usage-reset-e2e-{hit}"),
-                    }),
-                )
-            }
-            "https://chatgpt.com/backend-api/wham/rate-limit-reset-credits" => {
-                *detail_hits.lock().expect("mutex should lock") += 1;
-                (json!({"available_count": 0, "credits": []}), None)
-            }
-            url => panic!("unexpected execution runtime URL: {url}"),
+                        }),
+                        Some(aether_contracts::ExecutionResponseObservation {
+                            request_started_at_unix_ms: RESET_FENCE_UNIX_MS + (hit as u64 * 1_000),
+                            response_headers_observed_at_unix_ms: RESET_FENCE_UNIX_MS
+                                + (hit as u64 * 1_000)
+                                + 100,
+                            request_order_id: format!("usage-reset-e2e-{hit}"),
+                        }),
+                    )
+                }
+                "https://chatgpt.com/backend-api/wham/rate-limit-reset-credits" => {
+                    *detail_hits.lock().expect("mutex should lock") += 1;
+                    (json!({"available_count": 0, "credits": []}), None)
+                }
+                url => panic!("unexpected execution runtime URL: {url}"),
+            };
+            let result = aether_contracts::ExecutionResult {
+                request_id: plan.request_id.clone(),
+                candidate_id: None,
+                status_code: 200,
+                headers: BTreeMap::new(),
+                response_observation,
+                body: Some(aether_contracts::ResponseBody {
+                    json_body: Some(body_json),
+                    body_bytes_b64: None,
+                }),
+                telemetry: None,
+                error: None,
+            };
+            Ok(result)
         };
-        let result = aether_contracts::ExecutionResult {
-            request_id: plan.request_id.clone(),
-            candidate_id: None,
-            status_code: 200,
-            headers: BTreeMap::new(),
-            response_observation,
-            body: Some(aether_contracts::ResponseBody {
-                json_body: Some(body_json),
-                body_bytes_b64: None,
-            }),
-            telemetry: None,
-            error: None,
-        };
-        Ok(result)
-    };
 
     let mut key = sample_key(
         "key-codex-reset",
@@ -702,29 +693,27 @@ async fn gateway_marks_codex_quota_exhausted_when_wham_usage_returns_payment_req
         }),
     );
 
-    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
-        aether_contracts::ExecutionResult,
-        String,
-    > {
-        let result = aether_contracts::ExecutionResult {
-            request_id: plan.request_id.clone(),
-            candidate_id: None,
-            status_code: 402,
-            headers: BTreeMap::new(),
-            response_observation: None,
-            body: Some(aether_contracts::ResponseBody {
-                json_body: Some(json!({
-                    "error": {
-                        "message": "payment required"
-                    }
-                })),
-                body_bytes_b64: None,
-            }),
-            telemetry: None,
-            error: None,
+    let scripted_sync_execution =
+        move |plan: &ExecutionPlan| -> Result<aether_contracts::ExecutionResult, String> {
+            let result = aether_contracts::ExecutionResult {
+                request_id: plan.request_id.clone(),
+                candidate_id: None,
+                status_code: 402,
+                headers: BTreeMap::new(),
+                response_observation: None,
+                body: Some(aether_contracts::ResponseBody {
+                    json_body: Some(json!({
+                        "error": {
+                            "message": "payment required"
+                        }
+                    })),
+                    body_bytes_b64: None,
+                }),
+                telemetry: None,
+                error: None,
+            };
+            Ok(result)
         };
-        Ok(result)
-    };
 
     let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
         vec![StoredProviderCatalogProvider::new(
@@ -815,29 +804,27 @@ async fn gateway_auto_removes_codex_key_when_quota_proves_oauth_invalid() {
         }),
     );
 
-    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
-        aether_contracts::ExecutionResult,
-        String,
-    > {
-        let result = aether_contracts::ExecutionResult {
-            request_id: plan.request_id.clone(),
-            candidate_id: None,
-            status_code: 401,
-            headers: BTreeMap::new(),
-            response_observation: None,
-            body: Some(aether_contracts::ResponseBody {
-                json_body: Some(json!({
-                    "error": {
-                        "message": "session expired"
-                    }
-                })),
-                body_bytes_b64: None,
-            }),
-            telemetry: None,
-            error: None,
+    let scripted_sync_execution =
+        move |plan: &ExecutionPlan| -> Result<aether_contracts::ExecutionResult, String> {
+            let result = aether_contracts::ExecutionResult {
+                request_id: plan.request_id.clone(),
+                candidate_id: None,
+                status_code: 401,
+                headers: BTreeMap::new(),
+                response_observation: None,
+                body: Some(aether_contracts::ResponseBody {
+                    json_body: Some(json!({
+                        "error": {
+                            "message": "session expired"
+                        }
+                    })),
+                    body_bytes_b64: None,
+                }),
+                telemetry: None,
+                error: None,
+            };
+            Ok(result)
         };
-        Ok(result)
-    };
 
     let mut provider = StoredProviderCatalogProvider::new(
         "provider-codex".to_string(),
@@ -940,53 +927,51 @@ async fn gateway_refreshes_admin_provider_quota_locally_for_requested_codex_keys
 
     let seen_authorizations = Arc::new(Mutex::new(Vec::<String>::new()));
     let seen_authorizations_clone = Arc::clone(&seen_authorizations);
-    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
-        aether_contracts::ExecutionResult,
-        String,
-    > {
-        let seen_authorizations_inner = Arc::clone(&seen_authorizations_clone);
+    let scripted_sync_execution =
+        move |plan: &ExecutionPlan| -> Result<aether_contracts::ExecutionResult, String> {
+            let seen_authorizations_inner = Arc::clone(&seen_authorizations_clone);
 
-        seen_authorizations_inner
-            .lock()
-            .expect("mutex should lock")
-            .push(
-                plan.headers
-                    .get("authorization")
-                    .cloned()
-                    .unwrap_or_default(),
-            );
-        let result = aether_contracts::ExecutionResult {
-            request_id: plan.request_id.clone(),
-            candidate_id: None,
-            status_code: 200,
-            headers: BTreeMap::from([
-                (
-                    "x-codex-primary-reset-after-seconds".to_string(),
-                    "18000".to_string(),
-                ),
-                (
-                    "x-codex-primary-reset-at".to_string(),
-                    "1900000000".to_string(),
-                ),
-            ]),
-            response_observation: None,
-            body: Some(aether_contracts::ResponseBody {
-                json_body: Some(json!({
-                    "plan_type": "plus",
-                    "rate_limit": {
-                        "primary_window": {
-                            "used_percent": 12.5,
-                            "window_minutes": 300
+            seen_authorizations_inner
+                .lock()
+                .expect("mutex should lock")
+                .push(
+                    plan.headers
+                        .get("authorization")
+                        .cloned()
+                        .unwrap_or_default(),
+                );
+            let result = aether_contracts::ExecutionResult {
+                request_id: plan.request_id.clone(),
+                candidate_id: None,
+                status_code: 200,
+                headers: BTreeMap::from([
+                    (
+                        "x-codex-primary-reset-after-seconds".to_string(),
+                        "18000".to_string(),
+                    ),
+                    (
+                        "x-codex-primary-reset-at".to_string(),
+                        "1900000000".to_string(),
+                    ),
+                ]),
+                response_observation: None,
+                body: Some(aether_contracts::ResponseBody {
+                    json_body: Some(json!({
+                        "plan_type": "plus",
+                        "rate_limit": {
+                            "primary_window": {
+                                "used_percent": 12.5,
+                                "window_minutes": 300
+                            }
                         }
-                    }
-                })),
-                body_bytes_b64: None,
-            }),
-            telemetry: None,
-            error: None,
+                    })),
+                    body_bytes_b64: None,
+                }),
+                telemetry: None,
+                error: None,
+            };
+            Ok(result)
         };
-        Ok(result)
-    };
 
     let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
         vec![StoredProviderCatalogProvider::new(
@@ -1092,40 +1077,38 @@ async fn gateway_refreshes_admin_provider_quota_for_codex_proxy_with_extended_ti
 
     let seen_execution_runtime = Arc::new(Mutex::new(None::<aether_contracts::ExecutionPlan>));
     let seen_execution_runtime_clone = Arc::clone(&seen_execution_runtime);
-    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
-        aether_contracts::ExecutionResult,
-        String,
-    > {
-        let seen_execution_runtime_inner = Arc::clone(&seen_execution_runtime_clone);
+    let scripted_sync_execution =
+        move |plan: &ExecutionPlan| -> Result<aether_contracts::ExecutionResult, String> {
+            let seen_execution_runtime_inner = Arc::clone(&seen_execution_runtime_clone);
 
-        *seen_execution_runtime_inner
-            .lock()
-            .expect("mutex should lock") = Some(plan.clone());
-        let result = aether_contracts::ExecutionResult {
-            request_id: plan.request_id.clone(),
-            candidate_id: None,
-            status_code: 200,
-            headers: BTreeMap::new(),
-            response_observation: None,
-            body: Some(aether_contracts::ResponseBody {
-                json_body: Some(json!({
-                    "plan_type": "plus",
-                    "rate_limit": {
-                        "primary_window": {
-                            "used_percent": 12.5,
-                            "reset_after_seconds": 18000,
-                            "reset_at": 1_900_000_000u64,
-                            "window_minutes": 300
+            *seen_execution_runtime_inner
+                .lock()
+                .expect("mutex should lock") = Some(plan.clone());
+            let result = aether_contracts::ExecutionResult {
+                request_id: plan.request_id.clone(),
+                candidate_id: None,
+                status_code: 200,
+                headers: BTreeMap::new(),
+                response_observation: None,
+                body: Some(aether_contracts::ResponseBody {
+                    json_body: Some(json!({
+                        "plan_type": "plus",
+                        "rate_limit": {
+                            "primary_window": {
+                                "used_percent": 12.5,
+                                "reset_after_seconds": 18000,
+                                "reset_at": 1_900_000_000u64,
+                                "window_minutes": 300
+                            }
                         }
-                    }
-                })),
-                body_bytes_b64: None,
-            }),
-            telemetry: None,
-            error: None,
+                    })),
+                    body_bytes_b64: None,
+                }),
+                telemetry: None,
+                error: None,
+            };
+            Ok(result)
         };
-        Ok(result)
-    };
 
     let mut provider = StoredProviderCatalogProvider::new(
         "provider-codex".to_string(),
@@ -1229,50 +1212,48 @@ async fn gateway_refreshes_admin_provider_quota_locally_for_kiro_with_trusted_ad
 
     let seen_execution_runtime = Arc::new(Mutex::new(None::<SeenExecutionRuntimeRequest>));
     let seen_execution_runtime_clone = Arc::clone(&seen_execution_runtime);
-    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
-        aether_contracts::ExecutionResult,
-        String,
-    > {
-        let seen_execution_runtime_inner = Arc::clone(&seen_execution_runtime_clone);
+    let scripted_sync_execution =
+        move |plan: &ExecutionPlan| -> Result<aether_contracts::ExecutionResult, String> {
+            let seen_execution_runtime_inner = Arc::clone(&seen_execution_runtime_clone);
 
-        *seen_execution_runtime_inner
-            .lock()
-            .expect("mutex should lock") = Some(SeenExecutionRuntimeRequest {
-            url: plan.url.clone(),
-            authorization: plan
-                .headers
-                .get("authorization")
-                .cloned()
-                .unwrap_or_default(),
-            provider_api_format: plan.provider_api_format.clone(),
-        });
-        let result = aether_contracts::ExecutionResult {
-            request_id: plan.request_id.clone(),
-            candidate_id: None,
-            status_code: 200,
-            headers: BTreeMap::new(),
-            response_observation: None,
-            body: Some(aether_contracts::ResponseBody {
-                json_body: Some(json!({
-                    "subscriptionInfo": {
-                        "subscriptionTitle": "KIRO PRO+"
-                    },
-                    "usageBreakdownList": [{
-                        "currentUsageWithPrecision": 5.0,
-                        "usageLimitWithPrecision": 20.0,
-                        "nextDateReset": 1_900_000_000u64
-                    }],
-                    "desktopUserInfo": {
-                        "email": "dev@example.com"
-                    }
-                })),
-                body_bytes_b64: None,
-            }),
-            telemetry: None,
-            error: None,
+            *seen_execution_runtime_inner
+                .lock()
+                .expect("mutex should lock") = Some(SeenExecutionRuntimeRequest {
+                url: plan.url.clone(),
+                authorization: plan
+                    .headers
+                    .get("authorization")
+                    .cloned()
+                    .unwrap_or_default(),
+                provider_api_format: plan.provider_api_format.clone(),
+            });
+            let result = aether_contracts::ExecutionResult {
+                request_id: plan.request_id.clone(),
+                candidate_id: None,
+                status_code: 200,
+                headers: BTreeMap::new(),
+                response_observation: None,
+                body: Some(aether_contracts::ResponseBody {
+                    json_body: Some(json!({
+                        "subscriptionInfo": {
+                            "subscriptionTitle": "KIRO PRO+"
+                        },
+                        "usageBreakdownList": [{
+                            "currentUsageWithPrecision": 5.0,
+                            "usageLimitWithPrecision": 20.0,
+                            "nextDateReset": 1_900_000_000u64
+                        }],
+                        "desktopUserInfo": {
+                            "email": "dev@example.com"
+                        }
+                    })),
+                    body_bytes_b64: None,
+                }),
+                telemetry: None,
+                error: None,
+            };
+            Ok(result)
         };
-        Ok(result)
-    };
 
     let mut key = sample_bound_key(
         "key-kiro-a",
@@ -1465,13 +1446,11 @@ async fn gateway_auto_removes_kiro_quota_refresh_after_terminal_oauth_refresh_fa
     );
     let execution_hits = Arc::new(Mutex::new(0usize));
     let execution_hits_clone = Arc::clone(&execution_hits);
-    let scripted_sync_execution = move |_plan: &ExecutionPlan| -> Result<
-        aether_contracts::ExecutionResult,
-        String,
-    > {
-        *execution_hits_clone.lock().expect("mutex should lock") += 1;
-        Err("unexpected execution runtime hit".to_string())
-    };
+    let scripted_sync_execution =
+        move |_plan: &ExecutionPlan| -> Result<aether_contracts::ExecutionResult, String> {
+            *execution_hits_clone.lock().expect("mutex should lock") += 1;
+            Err("unexpected execution runtime hit".to_string())
+        };
 
     let encrypted_auth_config = seal_catalog_auth_config(
         "provider-kiro-auto-remove",
@@ -1594,37 +1573,36 @@ async fn gateway_auto_removes_kiro_quota_refresh_after_terminal_oauth_refresh_fa
 async fn gateway_refresh_kiro_quota_reconciles_missing_fixed_endpoint_before_refresh() {
     let seen_endpoint_id = Arc::new(Mutex::new(None::<String>));
     let seen_endpoint_id_clone = Arc::clone(&seen_endpoint_id);
-    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
-        aether_contracts::ExecutionResult,
-        String,
-    > {
-        let seen_endpoint_id_inner = Arc::clone(&seen_endpoint_id_clone);
+    let scripted_sync_execution =
+        move |plan: &ExecutionPlan| -> Result<aether_contracts::ExecutionResult, String> {
+            let seen_endpoint_id_inner = Arc::clone(&seen_endpoint_id_clone);
 
-        *seen_endpoint_id_inner.lock().expect("mutex should lock") = Some(plan.endpoint_id.clone());
-        let result = aether_contracts::ExecutionResult {
-            request_id: plan.request_id.clone(),
-            candidate_id: None,
-            status_code: 200,
-            headers: BTreeMap::new(),
-            response_observation: None,
-            body: Some(aether_contracts::ResponseBody {
-                json_body: Some(json!({
-                    "subscriptionInfo": {
-                        "subscriptionTitle": "KIRO PRO"
-                    },
-                    "usageBreakdownList": [{
-                        "currentUsageWithPrecision": 1.0,
-                        "usageLimitWithPrecision": 10.0,
-                        "nextDateReset": 1_900_000_000u64
-                    }]
-                })),
-                body_bytes_b64: None,
-            }),
-            telemetry: None,
-            error: None,
+            *seen_endpoint_id_inner.lock().expect("mutex should lock") =
+                Some(plan.endpoint_id.clone());
+            let result = aether_contracts::ExecutionResult {
+                request_id: plan.request_id.clone(),
+                candidate_id: None,
+                status_code: 200,
+                headers: BTreeMap::new(),
+                response_observation: None,
+                body: Some(aether_contracts::ResponseBody {
+                    json_body: Some(json!({
+                        "subscriptionInfo": {
+                            "subscriptionTitle": "KIRO PRO"
+                        },
+                        "usageBreakdownList": [{
+                            "currentUsageWithPrecision": 1.0,
+                            "usageLimitWithPrecision": 10.0,
+                            "nextDateReset": 1_900_000_000u64
+                        }]
+                    })),
+                    body_bytes_b64: None,
+                }),
+                telemetry: None,
+                error: None,
+            };
+            Ok(result)
         };
-        Ok(result)
-    };
 
     let mut key = sample_bound_key(
         "key-kiro-reconcile",
@@ -1787,12 +1765,10 @@ async fn gateway_reports_codex_quota_runtime_failures_locally_without_falling_ba
         }),
     );
 
-    let scripted_sync_execution = move |_plan: &ExecutionPlan| -> Result<
-        aether_contracts::ExecutionResult,
-        String,
-    > {
-        Err("runtime unavailable".to_string())
-    };
+    let scripted_sync_execution =
+        move |_plan: &ExecutionPlan| -> Result<aether_contracts::ExecutionResult, String> {
+            Err("runtime unavailable".to_string())
+        };
 
     let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
         vec![StoredProviderCatalogProvider::new(
@@ -1865,7 +1841,8 @@ async fn gateway_reports_codex_quota_runtime_failures_locally_without_falling_ba
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn gateway_refreshes_admin_provider_quota_locally_for_antigravity_with_trusted_admin_principal() {
+async fn gateway_refreshes_admin_provider_quota_locally_for_antigravity_with_trusted_admin_principal(
+) {
     ensure_test_jwt_secret();
     gateway_refreshes_admin_provider_quota_locally_for_antigravity_with_trusted_admin_principal_inner().await
 }
@@ -1897,102 +1874,100 @@ async fn gateway_refreshes_admin_provider_quota_locally_for_antigravity_with_tru
 
     let seen_execution_runtime = Arc::new(Mutex::new(Vec::<SeenExecutionRuntimeRequest>::new()));
     let seen_execution_runtime_clone = Arc::clone(&seen_execution_runtime);
-    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
-        aether_contracts::ExecutionResult,
-        String,
-    > {
-        let seen_execution_runtime_inner = Arc::clone(&seen_execution_runtime_clone);
+    let scripted_sync_execution =
+        move |plan: &ExecutionPlan| -> Result<aether_contracts::ExecutionResult, String> {
+            let seen_execution_runtime_inner = Arc::clone(&seen_execution_runtime_clone);
 
-        let request_body = plan.body.json_body.clone();
-        seen_execution_runtime_inner
-            .lock()
-            .expect("mutex should lock")
-            .push(SeenExecutionRuntimeRequest {
-                url: plan.url.clone(),
-                authorization: plan
-                    .headers
-                    .get("authorization")
-                    .cloned()
-                    .unwrap_or_default(),
-                user_agent: plan.headers.get("user-agent").cloned().unwrap_or_default(),
-                x_client_version: plan
-                    .headers
-                    .get("x-client-version")
-                    .cloned()
-                    .unwrap_or_default(),
-                provider_api_format: plan.provider_api_format.clone(),
-                request_body: request_body.clone(),
-            });
-        let (status_code, json_body) = match plan.provider_api_format.as_str() {
-            "antigravity:fetch_available_models" => (
-                200,
-                json!({
-                    "models": {
-                        "claude-sonnet-4": {
-                            "displayName": "Claude Sonnet 4",
-                            "quotaInfo": {
-                                "remainingFraction": 0.25,
-                                "resetTime": "2026-03-27T00:00:00Z"
+            let request_body = plan.body.json_body.clone();
+            seen_execution_runtime_inner
+                .lock()
+                .expect("mutex should lock")
+                .push(SeenExecutionRuntimeRequest {
+                    url: plan.url.clone(),
+                    authorization: plan
+                        .headers
+                        .get("authorization")
+                        .cloned()
+                        .unwrap_or_default(),
+                    user_agent: plan.headers.get("user-agent").cloned().unwrap_or_default(),
+                    x_client_version: plan
+                        .headers
+                        .get("x-client-version")
+                        .cloned()
+                        .unwrap_or_default(),
+                    provider_api_format: plan.provider_api_format.clone(),
+                    request_body: request_body.clone(),
+                });
+            let (status_code, json_body) = match plan.provider_api_format.as_str() {
+                "antigravity:fetch_available_models" => (
+                    200,
+                    json!({
+                        "models": {
+                            "claude-sonnet-4": {
+                                "displayName": "Claude Sonnet 4",
+                                "quotaInfo": {
+                                    "remainingFraction": 0.25,
+                                    "resetTime": "2026-03-27T00:00:00Z"
+                                }
+                            },
+                            "gemini-2.5-pro": {
+                                "displayName": "Gemini 2.5 Pro"
+                            },
+                            "gemini-3.7-flash-tiered": {
+                                "displayName": "Gemini 3.7 Flash"
+                            },
+                            "chat_23310": {
+                                "displayName": "Internal Chat"
                             }
-                        },
-                        "gemini-2.5-pro": {
-                            "displayName": "Gemini 2.5 Pro"
-                        },
-                        "gemini-3.7-flash-tiered": {
-                            "displayName": "Gemini 3.7 Flash"
-                        },
-                        "chat_23310": {
-                            "displayName": "Internal Chat"
                         }
-                    }
-                }),
-            ),
-            "antigravity:retrieve_user_quota_summary"
-                if request_body
-                    .as_ref()
-                    .and_then(|body| body.get("project"))
-                    .is_some() =>
-            {
-                (403, json!({"error": {"message": "project not accepted"}}))
-            }
-            "antigravity:retrieve_user_quota_summary" => (
-                200,
-                json!({
-                    "groups": [{
-                        "displayName": "Claude and GPT models",
-                        "description": "Shared quota",
-                        "buckets": [{
-                            "bucketId": "3p-5h",
-                            "window": "5h",
-                            "remainingFraction": 0.25,
-                            "resetTime": "2026-05-05T05:00:00Z",
-                            "displayName": "5 hour"
-                        }, {
-                            "bucketId": "3p-weekly",
-                            "window": "weekly",
-                            "remainingFraction": 0.8,
-                            "resetTime": "2026-05-11T00:00:00Z"
+                    }),
+                ),
+                "antigravity:retrieve_user_quota_summary"
+                    if request_body
+                        .as_ref()
+                        .and_then(|body| body.get("project"))
+                        .is_some() =>
+                {
+                    (403, json!({"error": {"message": "project not accepted"}}))
+                }
+                "antigravity:retrieve_user_quota_summary" => (
+                    200,
+                    json!({
+                        "groups": [{
+                            "displayName": "Claude and GPT models",
+                            "description": "Shared quota",
+                            "buckets": [{
+                                "bucketId": "3p-5h",
+                                "window": "5h",
+                                "remainingFraction": 0.25,
+                                "resetTime": "2026-05-05T05:00:00Z",
+                                "displayName": "5 hour"
+                            }, {
+                                "bucketId": "3p-weekly",
+                                "window": "weekly",
+                                "remainingFraction": 0.8,
+                                "resetTime": "2026-05-11T00:00:00Z"
+                            }]
                         }]
-                    }]
+                    }),
+                ),
+                unexpected => panic!("unexpected quota request format: {unexpected}"),
+            };
+            let result = aether_contracts::ExecutionResult {
+                request_id: plan.request_id.clone(),
+                candidate_id: None,
+                status_code,
+                headers: BTreeMap::new(),
+                response_observation: None,
+                body: Some(aether_contracts::ResponseBody {
+                    json_body: Some(json_body),
+                    body_bytes_b64: None,
                 }),
-            ),
-            unexpected => panic!("unexpected quota request format: {unexpected}"),
+                telemetry: None,
+                error: None,
+            };
+            Ok(result)
         };
-        let result = aether_contracts::ExecutionResult {
-            request_id: plan.request_id.clone(),
-            candidate_id: None,
-            status_code,
-            headers: BTreeMap::new(),
-            response_observation: None,
-            body: Some(aether_contracts::ResponseBody {
-                json_body: Some(json_body),
-                body_bytes_b64: None,
-            }),
-            telemetry: None,
-            error: None,
-        };
-        Ok(result)
-    };
 
     let encrypted_auth_config = seal_catalog_auth_config(
         "provider-antigravity",

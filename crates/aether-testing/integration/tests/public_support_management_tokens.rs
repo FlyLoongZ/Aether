@@ -1,10 +1,10 @@
 //! Migrated from the gateway crate's private `public_support::management_tokens`
 //! scenarios: users/me management-token CRUD, read-only and unavailable paths.
 
-mod frontdoor_support;
-mod public_support_support;
 #[path = "public_support_support/crud.rs"]
 mod crud_support;
+mod frontdoor_support;
+mod public_support_support;
 
 use std::sync::Arc;
 
@@ -56,18 +56,17 @@ async fn gateway_handles_users_me_management_token_reads_locally_without_proxyin
         )],
     );
 
-    let (gateway_url, upstream_hits, _gateway, _upstream) =
-        start_auth_gateway_with_builder(|| {
-            let data_state =
-                aether_gateway_data::GatewayDataState::with_management_token_repository_for_tests(
-                    Arc::clone(&repository),
-                )
-                .with_user_reader(user_repository);
-            AppState::new()
-                .expect("gateway should build")
-                .with_data_state_for_testkit(data_state)
-        })
-        .await;
+    let (gateway_url, upstream_hits, _gateway, _upstream) = start_auth_gateway_with_builder(|| {
+        let data_state =
+            aether_gateway_data::GatewayDataState::with_management_token_repository_for_tests(
+                Arc::clone(&repository),
+            )
+            .with_user_reader(user_repository);
+        AppState::new()
+            .expect("gateway should build")
+            .with_data_state_for_testkit(data_state)
+    })
+    .await;
 
     let client = reqwest::Client::new();
     let list_response = client
@@ -198,7 +197,6 @@ async fn gateway_handles_users_me_management_token_reads_locally_without_proxyin
         .expect("foreign token should still exist");
     assert_eq!(foreign_after, foreign_before);
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -237,18 +235,17 @@ async fn gateway_rejects_users_me_management_token_nested_get_path_as_local_not_
         )],
     );
 
-    let (gateway_url, upstream_hits, _gateway, _upstream) =
-        start_auth_gateway_with_builder(|| {
-            let data_state =
-                aether_gateway_data::GatewayDataState::with_management_token_repository_for_tests(
-                    repository,
-                )
-                .with_user_reader(user_repository);
-            AppState::new()
-                .expect("gateway should build")
-                .with_data_state_for_testkit(data_state)
-        })
-        .await;
+    let (gateway_url, upstream_hits, _gateway, _upstream) = start_auth_gateway_with_builder(|| {
+        let data_state =
+            aether_gateway_data::GatewayDataState::with_management_token_repository_for_tests(
+                repository,
+            )
+            .with_user_reader(user_repository);
+        AppState::new()
+            .expect("gateway should build")
+            .with_data_state_for_testkit(data_state)
+    })
+    .await;
 
     let response = reqwest::Client::new()
         .get(format!(
@@ -266,7 +263,6 @@ async fn gateway_rejects_users_me_management_token_nested_get_path_as_local_not_
 
     assert_local_route_not_found_response(response).await;
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -305,18 +301,17 @@ async fn gateway_handles_users_me_management_token_writes_locally_without_proxyi
         )],
     );
 
-    let (gateway_url, upstream_hits, _gateway, _upstream) =
-        start_auth_gateway_with_builder(|| {
-            let data_state =
-                aether_gateway_data::GatewayDataState::with_management_token_repository_for_tests(
-                    repository,
-                )
-                .with_user_reader(user_repository);
-            AppState::new()
-                .expect("gateway should build")
-                .with_data_state_for_testkit(data_state)
-        })
-        .await;
+    let (gateway_url, upstream_hits, _gateway, _upstream) = start_auth_gateway_with_builder(|| {
+        let data_state =
+            aether_gateway_data::GatewayDataState::with_management_token_repository_for_tests(
+                repository,
+            )
+            .with_user_reader(user_repository);
+        AppState::new()
+            .expect("gateway should build")
+            .with_data_state_for_testkit(data_state)
+    })
+    .await;
 
     let client = reqwest::Client::new();
     let create_response = client
@@ -478,7 +473,6 @@ async fn gateway_handles_users_me_management_token_writes_locally_without_proxyi
         .expect("request should succeed");
     assert_eq!(missing_response.status(), StatusCode::NOT_FOUND);
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -515,18 +509,17 @@ async fn gateway_rejects_users_me_management_token_writes_for_non_admin_user_wit
         )],
     );
 
-    let (gateway_url, upstream_hits, _gateway, _upstream) =
-        start_auth_gateway_with_builder(|| {
-            let data_state =
-                aether_gateway_data::GatewayDataState::with_management_token_repository_for_tests(
-                    repository,
-                )
-                .with_user_reader(user_repository);
-            AppState::new()
-                .expect("gateway should build")
-                .with_data_state_for_testkit(data_state)
-        })
-        .await;
+    let (gateway_url, upstream_hits, _gateway, _upstream) = start_auth_gateway_with_builder(|| {
+        let data_state =
+            aether_gateway_data::GatewayDataState::with_management_token_repository_for_tests(
+                repository,
+            )
+            .with_user_reader(user_repository);
+        AppState::new()
+            .expect("gateway should build")
+            .with_data_state_for_testkit(data_state)
+    })
+    .await;
 
     let create_response = reqwest::Client::new()
         .post(format!("{gateway_url}/api/me/management-tokens"))
@@ -589,7 +582,6 @@ async fn gateway_rejects_users_me_management_token_writes_for_non_admin_user_wit
         );
     }
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -624,15 +616,14 @@ async fn gateway_returns_service_unavailable_for_users_me_management_token_reads
         )],
     );
 
-    let (gateway_url, upstream_hits, _gateway, _upstream) =
-        start_auth_gateway_with_builder(|| {
-            let data_state =
-                aether_gateway_data::GatewayDataState::with_user_reader_for_tests(user_repository);
-            AppState::new()
-                .expect("gateway should build")
-                .with_data_state_for_testkit(data_state)
-        })
-        .await;
+    let (gateway_url, upstream_hits, _gateway, _upstream) = start_auth_gateway_with_builder(|| {
+        let data_state =
+            aether_gateway_data::GatewayDataState::with_user_reader_for_tests(user_repository);
+        AppState::new()
+            .expect("gateway should build")
+            .with_data_state_for_testkit(data_state)
+    })
+    .await;
 
     let client = reqwest::Client::new();
     let list_response = client
@@ -669,7 +660,6 @@ async fn gateway_returns_service_unavailable_for_users_me_management_token_reads
         .expect("json body should parse");
     assert_eq!(detail_payload["detail"], "服务暂不可用，请稍后重试");
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -707,18 +697,17 @@ async fn gateway_returns_service_unavailable_for_users_me_management_token_write
         )],
     );
 
-    let (gateway_url, upstream_hits, _gateway, _upstream) =
-        start_auth_gateway_with_builder(|| {
-            let data_state =
-                aether_gateway_data::GatewayDataState::with_management_token_reader_for_tests(
-                    repository,
-                )
-                .with_user_reader(user_repository);
-            AppState::new()
-                .expect("gateway should build")
-                .with_data_state_for_testkit(data_state)
-        })
-        .await;
+    let (gateway_url, upstream_hits, _gateway, _upstream) = start_auth_gateway_with_builder(|| {
+        let data_state =
+            aether_gateway_data::GatewayDataState::with_management_token_reader_for_tests(
+                repository,
+            )
+            .with_user_reader(user_repository);
+        AppState::new()
+            .expect("gateway should build")
+            .with_data_state_for_testkit(data_state)
+    })
+    .await;
 
     let client = reqwest::Client::new();
     let create_response = client
@@ -831,5 +820,4 @@ async fn gateway_returns_service_unavailable_for_users_me_management_token_write
         .expect("json body should parse");
     assert_eq!(delete_payload["detail"], "服务暂不可用，请稍后重试");
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }

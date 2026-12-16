@@ -1,10 +1,10 @@
 use super::{
-    any, build_router_with_state, json, start_server,
-    strip_sse_keepalive_comments, to_bytes, Arc, Body, Bytes, HeaderValue, Infallible, Json, Mutex,
-    Request, Response, Router, StatusCode, UsageRuntimeConfig, TRACE_ID_HEADER,
+    any, build_router_with_state, json, start_server, strip_sse_keepalive_comments, to_bytes, Arc,
+    Body, Bytes, HeaderValue, Infallible, Json, Mutex, Request, Response, Router, StatusCode,
+    UsageRuntimeConfig, TRACE_ID_HEADER,
 };
-use aether_crypto::DEVELOPMENT_ENCRYPTION_KEY;
 use crate::ai_execute_support::{hash_api_key, seal_catalog_api_key, seal_catalog_auth_config};
+use aether_crypto::DEVELOPMENT_ENCRYPTION_KEY;
 use aether_data_contracts::repository::auth::StoredAuthApiKeySnapshot;
 use aether_data_contracts::repository::candidate_selection::StoredMinimalCandidateSelectionRow;
 use aether_data_contracts::repository::candidates::{
@@ -68,18 +68,20 @@ async fn gateway_executes_codex_cli_stream_via_local_decision_gate_after_oauth_r
     }
 
     fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
-        crate::ai_execute_support::minimal_candidate_row(&crate::ai_execute_support::CandidateRowSpec {
-            id_suffix: "codex-cli-stream-local-1",
-            provider_name: "codex",
-            provider_type: "codex",
-            api_format: "openai:responses",
-            api_family: "openai",
-            endpoint_kind: Some("cli"),
-            key_name: "oauth",
-            key_auth_type: "oauth",
-            global_model_name: "gpt-5.6-sol",
-            upstream_model: "gpt-5.6-sol",
-        })
+        crate::ai_execute_support::minimal_candidate_row(
+            &crate::ai_execute_support::CandidateRowSpec {
+                id_suffix: "codex-cli-stream-local-1",
+                provider_name: "codex",
+                provider_type: "codex",
+                api_format: "openai:responses",
+                api_family: "openai",
+                endpoint_kind: Some("cli"),
+                key_name: "oauth",
+                key_auth_type: "oauth",
+                global_model_name: "gpt-5.6-sol",
+                upstream_model: "gpt-5.6-sol",
+            },
+        )
     }
 
     fn sample_provider_catalog_provider() -> StoredProviderCatalogProvider {

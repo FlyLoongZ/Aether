@@ -1,8 +1,6 @@
 use std::sync::{Arc, Mutex};
 
-use aether_contracts::headers::{
-    DEPENDENCY_REASON_HEADER, EXECUTION_PATH_HEADER, TRACE_ID_HEADER,
-};
+use aether_contracts::headers::{DEPENDENCY_REASON_HEADER, EXECUTION_PATH_HEADER, TRACE_ID_HEADER};
 use aether_gateway::{build_router, build_router_with_state, AppState};
 use axum::body::Body;
 use axum::extract::Request;
@@ -27,7 +25,6 @@ fn missing_execution_runtime_gateway() -> Router {
             .with_unavailable_execution_runtime_for_testkit(),
     )
 }
-
 
 #[tokio::test]
 async fn gateway_locally_denies_openai_chat_after_repeated_execution_runtime_misses_without_control_execute_opt_in(

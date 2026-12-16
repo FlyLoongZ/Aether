@@ -9,7 +9,6 @@ use super::{
 };
 use aether_admin_api::{AdminAppState, AdminRequestContext};
 use aether_admin_observability::host::data_layer_error;
-use aether_domain_values::provider::pool as admin_provider_pool_pure;
 use aether_contracts::ContractError;
 use aether_data_contracts::repository::pool_scores::{
     GetPoolMemberScoresByIdsQuery, PoolMemberIdentity, StoredPoolMemberScore,
@@ -18,6 +17,7 @@ use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogKe
 use aether_data_contracts::repository::usage::{
     ProviderApiKeyWindowUsageRequest, StoredProviderApiKeyWindowUsageSummary,
 };
+use aether_domain_values::provider::pool as admin_provider_pool_pure;
 use aether_gateway_handler_support::catalog::provider_key_status_snapshot_payload;
 use aether_gateway_handler_support::provider_key_auth::provider_key_auth_semantics;
 use aether_provider_pool::config::AdminProviderPoolConfig;

@@ -12,8 +12,8 @@
 
 use std::future::Future;
 
-use aether_domain_provider::ProviderHost;
 use aether_contracts::ContractError;
+use aether_domain_provider::ProviderHost;
 use aether_gateway_data::health_options::{
     ApiFormatHealthMonitorOptions, HealthMonitorRelationDimension, ModelHealthMonitorOptions,
 };

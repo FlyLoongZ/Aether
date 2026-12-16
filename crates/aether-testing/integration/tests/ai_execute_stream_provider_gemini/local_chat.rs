@@ -3,16 +3,16 @@ use std::convert::Infallible;
 use axum::body::Bytes;
 
 use super::{
-    any, build_router_with_state, start_server,
-    strip_sse_keepalive_comments, Arc, Body, HeaderValue, InMemoryAuthApiKeySnapshotRepository,
+    any, build_router_with_state, start_server, strip_sse_keepalive_comments, Arc, Body,
+    HeaderValue, InMemoryAuthApiKeySnapshotRepository,
     InMemoryMinimalCandidateSelectionReadRepository, InMemoryProviderCatalogReadRepository,
     InMemoryRequestCandidateRepository, Mutex, Request, RequestCandidateReadRepository,
     RequestCandidateStatus, Response, Router, StatusCode, StoredAuthApiKeySnapshot,
     StoredMinimalCandidateSelectionRow, StoredProviderCatalogEndpoint, StoredProviderCatalogKey,
     StoredProviderCatalogProvider, TRACE_ID_HEADER,
 };
-use aether_crypto::DEVELOPMENT_ENCRYPTION_KEY;
 use crate::ai_execute_support::{hash_api_key, seal_catalog_api_key};
+use aether_crypto::DEVELOPMENT_ENCRYPTION_KEY;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_executes_gemini_chat_stream_via_local_decision_gate_with_local_stream_decision() {
@@ -45,18 +45,20 @@ async fn gateway_executes_gemini_chat_stream_via_local_decision_gate_with_local_
     }
 
     fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
-        crate::ai_execute_support::minimal_candidate_row(&crate::ai_execute_support::CandidateRowSpec {
-            id_suffix: "gemini-chat-local-stream-1",
-            provider_name: "gemini",
-            provider_type: "custom",
-            api_format: "gemini:generate_content",
-            api_family: "gemini",
-            endpoint_kind: Some("chat"),
-            key_name: "prod",
-            key_auth_type: "api_key",
-            global_model_name: "gemini-2.5-pro",
-            upstream_model: "gemini-2.5-pro-upstream",
-        })
+        crate::ai_execute_support::minimal_candidate_row(
+            &crate::ai_execute_support::CandidateRowSpec {
+                id_suffix: "gemini-chat-local-stream-1",
+                provider_name: "gemini",
+                provider_type: "custom",
+                api_format: "gemini:generate_content",
+                api_family: "gemini",
+                endpoint_kind: Some("chat"),
+                key_name: "prod",
+                key_auth_type: "api_key",
+                global_model_name: "gemini-2.5-pro",
+                upstream_model: "gemini-2.5-pro-upstream",
+            },
+        )
     }
 
     fn sample_provider_catalog_provider() -> StoredProviderCatalogProvider {

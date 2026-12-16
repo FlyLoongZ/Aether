@@ -10,8 +10,8 @@ use std::collections::BTreeMap;
 
 use aether_admin_api::AdminAppState;
 use aether_admin_observability::host::data_layer_error;
-use aether_domain_values::provider::pool as admin_provider_pool_pure;
 use aether_contracts::ContractError;
+use aether_domain_values::provider::pool as admin_provider_pool_pure;
 use axum::{
     body::Body,
     http,

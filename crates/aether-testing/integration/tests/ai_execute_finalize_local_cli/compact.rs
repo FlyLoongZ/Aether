@@ -1,10 +1,10 @@
 use super::{
-    any, build_router_with_state, json, start_server, Arc, Body,
-    Mutex, Request, Router, StatusCode, TRACE_ID_HEADER,
+    any, build_router_with_state, json, start_server, Arc, Body, Mutex, Request, Router,
+    StatusCode, TRACE_ID_HEADER,
 };
 use crate::ai_execute_support::hash_api_key;
-use aether_crypto::DEVELOPMENT_ENCRYPTION_KEY;
 use aether_ai_formats::openai_responses_message_item_id;
+use aether_crypto::DEVELOPMENT_ENCRYPTION_KEY;
 use aether_data_contracts::repository::auth::StoredAuthApiKeySnapshot;
 use aether_data_contracts::repository::candidate_selection::StoredMinimalCandidateSelectionRow;
 use aether_data_contracts::repository::candidates::{
@@ -21,7 +21,8 @@ use aether_data_memory::usage::InMemoryUsageReadRepository;
 use aether_gateway_data::GatewayDataState;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn gateway_executes_openai_responses_compact_openai_family_upstream_stream_via_local_finalize_response() {
+async fn gateway_executes_openai_responses_compact_openai_family_upstream_stream_via_local_finalize_response(
+) {
     use base64::Engine as _;
 
     #[derive(Debug, Clone)]
@@ -47,18 +48,20 @@ async fn gateway_executes_openai_responses_compact_openai_family_upstream_stream
     }
 
     fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
-        crate::ai_execute_support::minimal_candidate_row(&crate::ai_execute_support::CandidateRowSpec {
-            id_suffix: "openai-compact-finalize-local-1",
-            provider_name: "openai",
-            provider_type: "custom",
-            api_format: "openai:responses:compact",
-            api_family: "openai",
-            endpoint_kind: Some("compact"),
-            key_name: "prod",
-            key_auth_type: "api_key",
-            global_model_name: "gpt-5",
-            upstream_model: "gpt-5-upstream",
-        })
+        crate::ai_execute_support::minimal_candidate_row(
+            &crate::ai_execute_support::CandidateRowSpec {
+                id_suffix: "openai-compact-finalize-local-1",
+                provider_name: "openai",
+                provider_type: "custom",
+                api_format: "openai:responses:compact",
+                api_family: "openai",
+                endpoint_kind: Some("compact"),
+                key_name: "prod",
+                key_auth_type: "api_key",
+                global_model_name: "gpt-5",
+                upstream_model: "gpt-5-upstream",
+            },
+        )
     }
 
     fn sample_provider_catalog_provider() -> StoredProviderCatalogProvider {
@@ -108,13 +111,15 @@ async fn gateway_executes_openai_responses_compact_openai_family_upstream_stream
     }
 
     fn sample_provider_catalog_key() -> StoredProviderCatalogKey {
-        crate::ai_execute_support::provider_catalog_key(&crate::ai_execute_support::CatalogKeySpec {
-            id_suffix: "openai-compact-finalize-local-1",
-            key_name: "prod",
-            auth_type: "api_key",
-            api_format: "openai:responses:compact",
-            secret: "sk-upstream-openai-compact-finalize",
-        })
+        crate::ai_execute_support::provider_catalog_key(
+            &crate::ai_execute_support::CatalogKeySpec {
+                id_suffix: "openai-compact-finalize-local-1",
+                key_name: "prod",
+                auth_type: "api_key",
+                api_format: "openai:responses:compact",
+                secret: "sk-upstream-openai-compact-finalize",
+            },
+        )
     }
 
     let seen_remote_execution_runtime =

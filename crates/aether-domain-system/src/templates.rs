@@ -7,13 +7,13 @@
 use std::collections::BTreeMap;
 
 use aether_admin_api::AdminAppState;
+use aether_contracts::ContractError;
 use aether_domain_values::system::{
     admin_email_template_not_found_error, build_admin_email_template_preview_payload,
     build_admin_email_template_reset_payload, build_admin_email_template_saved_payload,
     build_admin_email_templates_payload as build_admin_email_templates_payload_value,
     parse_admin_email_template_preview_payload, parse_admin_email_template_update,
 };
-use aether_contracts::ContractError;
 use aether_gateway_handler_support::email_templates::{
     admin_email_template_definition, admin_email_template_html_key,
     admin_email_template_subject_key, read_admin_email_template_payload,

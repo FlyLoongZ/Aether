@@ -22,8 +22,8 @@ struct SeenProviderStreamRequest {
     accept: String,
 }
 
-use aether_crypto::DEVELOPMENT_ENCRYPTION_KEY;
 use crate::ai_execute_support::{hash_api_key, seal_catalog_api_key};
+use aether_crypto::DEVELOPMENT_ENCRYPTION_KEY;
 
 fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
     chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")

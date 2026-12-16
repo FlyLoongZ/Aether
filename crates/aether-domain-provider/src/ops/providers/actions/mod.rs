@@ -12,11 +12,11 @@ use super::verify::{
     admin_provider_ops_anyrouter_acw_cookie, admin_provider_ops_resolve_proxy_snapshot,
 };
 use aether_admin_api::AdminAppState;
-use aether_domain_values::provider::ops::{
-    build_headers, get_architecture, normalize_architecture_id, resolve_action_config,
-};
 use aether_data_contracts::repository::provider_catalog::{
     StoredProviderCatalogEndpoint, StoredProviderCatalogProvider,
+};
+use aether_domain_values::provider::ops::{
+    build_headers, get_architecture, normalize_architecture_id, resolve_action_config,
 };
 
 use crate::host::ProviderHost;

@@ -16,7 +16,6 @@ mod ai_execute_support;
 
 use ai_execute_support::{next_non_keepalive_chunk, start_server};
 
-
 use aether_data_contracts::repository::auth::StoredAuthApiKeySnapshot;
 use aether_data_contracts::repository::candidate_selection::StoredMinimalCandidateSelectionRow;
 use aether_data_contracts::repository::candidates::{

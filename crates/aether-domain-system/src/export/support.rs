@@ -1,11 +1,11 @@
 //! How one config-export field is projected depending on the mode.
 
+use aether_contracts::ContractError;
+use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogEndpoint;
 use aether_domain_values::provider::redaction::{
     admin_secret_safe_body_rules, admin_secret_safe_header_rules, admin_secret_safe_json,
     admin_secret_safe_proxy, admin_secret_safe_url,
 };
-use aether_contracts::ContractError;
-use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogEndpoint;
 use aether_system_config::{
     PROVIDER_OPS_PERSISTENT_SECRET_FIELDS, PROVIDER_OPS_TRANSIENT_METADATA_FIELDS,
     PROVIDER_OPS_TRANSIENT_SECRET_FIELDS,

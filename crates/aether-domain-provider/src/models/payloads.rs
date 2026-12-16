@@ -11,12 +11,12 @@ use crate::shared::model_test_capabilities::{
     admin_provider_model_supports_image_generation, admin_provider_model_test_capabilities_payload,
 };
 use aether_admin_api::AdminAppState;
-use aether_domain_values::provider::models as admin_provider_models_pure;
 use aether_contracts::ContractError;
 use aether_data_contracts::repository::global_models::{
     AdminProviderModelListQuery, StoredAdminProviderModel,
 };
 use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogProvider;
+use aether_domain_values::provider::models as admin_provider_models_pure;
 
 pub(super) fn build_admin_provider_model_response(
     provider: &StoredProviderCatalogProvider,

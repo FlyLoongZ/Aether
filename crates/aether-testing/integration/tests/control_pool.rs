@@ -208,7 +208,6 @@ async fn gateway_handles_admin_pool_overview_locally_with_trusted_admin_principa
     assert_eq!(items[0]["provider_ema_in_flight"], 0.0);
     assert_eq!(items[0]["provider_burst_pending"], false);
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test]
@@ -264,7 +263,6 @@ async fn gateway_handles_admin_pool_scheduling_presets_locally_with_trusted_admi
     assert!(preset_index("free_team_first") < preset_index("free_first"));
     assert!(preset_index("pro_first") < preset_index("team_first"));
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test]
@@ -353,7 +351,6 @@ async fn gateway_handles_admin_pool_batch_import_locally_with_trusted_admin_prin
         keys[0].proxy,
         Some(json!({"node_id": "proxy-node-1", "enabled": true}))
     );
-
 }
 
 #[tokio::test]
@@ -444,7 +441,6 @@ async fn gateway_handles_admin_pool_scores_locally_with_trusted_admin_principal(
     assert_eq!(payload["items"][0]["scope_id"], serde_json::Value::Null);
     assert_eq!(payload["items"][0]["key"]["name"], json!("score key"));
     assert_eq!(payload["items"][0]["probe_status"], json!("ok"));
-
 }
 
 #[tokio::test]
@@ -553,7 +549,6 @@ async fn gateway_handles_admin_pool_trailing_slash_routes_locally_with_trusted_a
         .expect("json body should parse");
     assert_eq!(resolve_payload["total"], json!(2));
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test]
@@ -871,7 +866,6 @@ async fn gateway_handles_admin_pool_list_keys_locally_with_trusted_admin_princip
     assert_eq!(inactive_keys.len(), 1);
     assert_eq!(inactive_keys[0]["key_name"], json!("gamma"));
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test]
@@ -1710,7 +1704,6 @@ async fn gateway_handles_admin_pool_list_keys_with_quota_compatibility_fields() 
     assert_eq!(keys[0]["account_status_code"], json!("ok"));
     assert_eq!(keys[0]["account_status_blocked"], json!(false));
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test]
@@ -3364,7 +3357,6 @@ async fn gateway_handles_admin_pool_resolve_selection_locally_with_trusted_admin
         .as_str()
         .is_some_and(|detail| detail.starts_with("status must be one of:")));
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test]
@@ -3598,7 +3590,6 @@ async fn gateway_handles_admin_pool_batch_action_locally_with_trusted_admin_prin
     assert_eq!(stored.len(), 2);
     assert!(stored.iter().all(|item| !item.is_active));
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test]
@@ -3693,7 +3684,6 @@ async fn gateway_batch_updates_shared_pool_key_configuration() {
         assert_eq!(key.locked_models, None);
         assert_eq!(key.note, None);
     }
-
 }
 
 #[tokio::test]
@@ -3920,7 +3910,6 @@ async fn gateway_handles_admin_pool_batch_delete_locally_with_trusted_admin_prin
         .expect("keys should load");
     assert!(stored.is_empty());
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test]
@@ -3979,7 +3968,6 @@ async fn gateway_handles_admin_pool_batch_delete_task_status_locally_with_truste
     assert_eq!(payload["deleted_endpoints"], json!(0));
     assert_eq!(payload["message"], json!("deleted 1 / 3 keys"));
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test]
@@ -4176,7 +4164,6 @@ async fn gateway_cleans_up_admin_pool_banned_keys_locally_with_trusted_admin_pri
         .iter()
         .any(|key| key.id == "key-openai-healthy"));
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test]
@@ -4221,7 +4208,6 @@ async fn gateway_rejects_admin_pool_list_keys_with_empty_provider_id() {
     let payload: serde_json::Value = response.json().await.expect("json body should parse");
     assert_eq!(payload["detail"], "provider_id 无效");
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test]
@@ -4270,7 +4256,6 @@ async fn gateway_rejects_admin_pool_batch_import_with_empty_provider_id() {
     let payload: serde_json::Value = response.json().await.expect("json body should parse");
     assert_eq!(payload["detail"], "provider_id 无效");
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test]
@@ -4318,5 +4303,4 @@ async fn gateway_rejects_admin_pool_cleanup_banned_with_empty_provider_id() {
     let payload: serde_json::Value = response.json().await.expect("json body should parse");
     assert_eq!(payload["detail"], "provider_id 无效");
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }

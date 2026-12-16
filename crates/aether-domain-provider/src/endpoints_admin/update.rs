@@ -15,11 +15,11 @@ use super::payloads::AdminProviderEndpointUpdatePatch;
 use super::support::build_admin_endpoints_data_unavailable_response;
 use crate::host::ProviderHost;
 use aether_admin_api::{AdminAppState, AdminRequestContext};
+use aether_contracts::ContractError;
 use aether_domain_values::provider::endpoints::{
     build_admin_provider_endpoint_response, endpoint_key_counts_by_format,
     normalize_endpoint_api_format,
 };
-use aether_contracts::ContractError;
 use axum::{
     body::{Body, Bytes},
     http,

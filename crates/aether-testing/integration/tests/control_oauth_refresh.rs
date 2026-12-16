@@ -232,8 +232,7 @@ async fn gateway_revalidates_kiro_device_poll_via_idc_refresh_and_backfills_emai
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn gateway_imports_admin_provider_oauth_refresh_token_locally_with_trusted_admin_principal(
-) {
+async fn gateway_imports_admin_provider_oauth_refresh_token_locally_with_trusted_admin_principal() {
     #[derive(Debug, Clone)]
     struct SeenTokenRequest {
         content_type: String,
@@ -662,10 +661,9 @@ async fn gateway_rejects_kiro_single_refresh_token_import_with_clear_error() {
         )],
         Vec::new(),
     ));
-    let state = admin_state()
-        .with_data_state_for_tests(GatewayDataState::with_provider_catalog_reader_for_tests(
-            provider_catalog_repository,
-        ));
+    let state = admin_state().with_data_state_for_tests(
+        GatewayDataState::with_provider_catalog_reader_for_tests(provider_catalog_repository),
+    );
 
     let response = local_admin_provider_oauth_response(
         &state,
@@ -691,57 +689,54 @@ async fn gateway_rejects_kiro_single_refresh_token_import_with_clear_error() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn gateway_imports_admin_provider_oauth_refresh_token_via_execution_runtime_proxy_node()
-{
+async fn gateway_imports_admin_provider_oauth_refresh_token_via_execution_runtime_proxy_node() {
     let execution_plans = Arc::new(Mutex::new(Vec::<ExecutionPlan>::new()));
     let execution_plans_clone = Arc::clone(&execution_plans);
-    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
-        aether_contracts::ExecutionResult,
-        String,
-    > {
-        let execution_plans_inner = Arc::clone(&execution_plans_clone);
+    let scripted_sync_execution =
+        move |plan: &ExecutionPlan| -> Result<aether_contracts::ExecutionResult, String> {
+            let execution_plans_inner = Arc::clone(&execution_plans_clone);
 
-        execution_plans_inner
-            .lock()
-            .expect("mutex should lock")
-            .push(plan.clone());
-        let proxy = plan.proxy.as_ref().expect("proxy snapshot should exist");
-        assert_eq!(proxy.node_id.as_deref(), Some("proxy-node-codex-import"));
-        let timeouts = plan.timeouts.as_ref().expect("timeouts should exist");
-        assert_eq!(timeouts.connect_ms, Some(60_000));
-        assert_eq!(timeouts.read_ms, Some(60_000));
-        assert_eq!(timeouts.write_ms, Some(60_000));
-        assert_eq!(timeouts.pool_ms, Some(60_000));
-        assert_eq!(timeouts.total_ms, Some(60_000));
-        if plan.request_id == "provider-oauth:refresh-token" {
-            assert_eq!(plan.method, "POST");
-            assert_eq!(plan.url, "https://oauth.example/oauth/token");
-            assert_eq!(
-                plan.headers.get("content-type").map(String::as_str),
-                Some("application/x-www-form-urlencoded")
-            );
-            assert_eq!(
-                plan.headers
-                    .get(EXECUTION_REQUEST_FOLLOW_REDIRECTS_HEADER)
-                    .map(String::as_str),
-                Some("true")
-            );
-            Ok(
-                serde_json::from_value(codex_import_token_execution_result(&plan.request_id))
-                    .expect("scripted execution result should deserialize"),
-            )
-        } else {
-            assert!(
-                plan.request_id.starts_with("codex-quota:"),
-                "unexpected execution plan: {}",
-                plan.request_id
-            );
-            Ok(
-                serde_json::from_value(codex_quota_execution_result(&plan.request_id))
-                    .expect("scripted execution result should deserialize"),
-            )
-        }
-    };
+            execution_plans_inner
+                .lock()
+                .expect("mutex should lock")
+                .push(plan.clone());
+            let proxy = plan.proxy.as_ref().expect("proxy snapshot should exist");
+            assert_eq!(proxy.node_id.as_deref(), Some("proxy-node-codex-import"));
+            let timeouts = plan.timeouts.as_ref().expect("timeouts should exist");
+            assert_eq!(timeouts.connect_ms, Some(60_000));
+            assert_eq!(timeouts.read_ms, Some(60_000));
+            assert_eq!(timeouts.write_ms, Some(60_000));
+            assert_eq!(timeouts.pool_ms, Some(60_000));
+            assert_eq!(timeouts.total_ms, Some(60_000));
+            if plan.request_id == "provider-oauth:refresh-token" {
+                assert_eq!(plan.method, "POST");
+                assert_eq!(plan.url, "https://oauth.example/oauth/token");
+                assert_eq!(
+                    plan.headers.get("content-type").map(String::as_str),
+                    Some("application/x-www-form-urlencoded")
+                );
+                assert_eq!(
+                    plan.headers
+                        .get(EXECUTION_REQUEST_FOLLOW_REDIRECTS_HEADER)
+                        .map(String::as_str),
+                    Some("true")
+                );
+                Ok(
+                    serde_json::from_value(codex_import_token_execution_result(&plan.request_id))
+                        .expect("scripted execution result should deserialize"),
+                )
+            } else {
+                assert!(
+                    plan.request_id.starts_with("codex-quota:"),
+                    "unexpected execution plan: {}",
+                    plan.request_id
+                );
+                Ok(
+                    serde_json::from_value(codex_quota_execution_result(&plan.request_id))
+                        .expect("scripted execution result should deserialize"),
+                )
+            }
+        };
 
     let mut provider = sample_provider("provider-codex", "codex", 10);
     provider.provider_type = "codex".to_string();
@@ -822,38 +817,37 @@ async fn gateway_imports_admin_provider_oauth_refresh_token_via_execution_runtim
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn gateway_imports_admin_provider_oauth_refresh_token_via_execution_runtime_provider_proxy_before_system_proxy() {
+async fn gateway_imports_admin_provider_oauth_refresh_token_via_execution_runtime_provider_proxy_before_system_proxy(
+) {
     let execution_plans = Arc::new(Mutex::new(Vec::<ExecutionPlan>::new()));
     let execution_plans_clone = Arc::clone(&execution_plans);
-    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
-        aether_contracts::ExecutionResult,
-        String,
-    > {
-        let execution_plans_inner = Arc::clone(&execution_plans_clone);
+    let scripted_sync_execution =
+        move |plan: &ExecutionPlan| -> Result<aether_contracts::ExecutionResult, String> {
+            let execution_plans_inner = Arc::clone(&execution_plans_clone);
 
-        execution_plans_inner
-            .lock()
-            .expect("mutex should lock")
-            .push(plan.clone());
-        let proxy = plan.proxy.as_ref().expect("proxy snapshot should exist");
-        assert_eq!(proxy.node_id.as_deref(), Some("proxy-node-codex-provider"));
-        if plan.request_id == "provider-oauth:refresh-token" {
-            Ok(
-                serde_json::from_value(codex_import_token_execution_result(&plan.request_id))
-                    .expect("scripted execution result should deserialize"),
-            )
-        } else {
-            assert!(
-                plan.request_id.starts_with("codex-quota:"),
-                "unexpected execution plan: {}",
-                plan.request_id
-            );
-            Ok(
-                serde_json::from_value(codex_quota_execution_result(&plan.request_id))
-                    .expect("scripted execution result should deserialize"),
-            )
-        }
-    };
+            execution_plans_inner
+                .lock()
+                .expect("mutex should lock")
+                .push(plan.clone());
+            let proxy = plan.proxy.as_ref().expect("proxy snapshot should exist");
+            assert_eq!(proxy.node_id.as_deref(), Some("proxy-node-codex-provider"));
+            if plan.request_id == "provider-oauth:refresh-token" {
+                Ok(
+                    serde_json::from_value(codex_import_token_execution_result(&plan.request_id))
+                        .expect("scripted execution result should deserialize"),
+                )
+            } else {
+                assert!(
+                    plan.request_id.starts_with("codex-quota:"),
+                    "unexpected execution plan: {}",
+                    plan.request_id
+                );
+                Ok(
+                    serde_json::from_value(codex_quota_execution_result(&plan.request_id))
+                        .expect("scripted execution result should deserialize"),
+                )
+            }
+        };
 
     let mut provider = sample_provider("provider-codex", "codex", 10);
     provider.provider_type = "codex".to_string();
@@ -938,39 +932,36 @@ async fn gateway_imports_admin_provider_oauth_refresh_token_via_execution_runtim
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn gateway_imports_admin_provider_oauth_refresh_token_via_execution_runtime_system_proxy(
-) {
+async fn gateway_imports_admin_provider_oauth_refresh_token_via_execution_runtime_system_proxy() {
     let execution_plans = Arc::new(Mutex::new(Vec::<ExecutionPlan>::new()));
     let execution_plans_clone = Arc::clone(&execution_plans);
-    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
-        aether_contracts::ExecutionResult,
-        String,
-    > {
-        let execution_plans_inner = Arc::clone(&execution_plans_clone);
+    let scripted_sync_execution =
+        move |plan: &ExecutionPlan| -> Result<aether_contracts::ExecutionResult, String> {
+            let execution_plans_inner = Arc::clone(&execution_plans_clone);
 
-        execution_plans_inner
-            .lock()
-            .expect("mutex should lock")
-            .push(plan.clone());
-        let proxy = plan.proxy.as_ref().expect("proxy snapshot should exist");
-        assert_eq!(proxy.node_id.as_deref(), Some("proxy-node-codex-system"));
-        if plan.request_id == "provider-oauth:refresh-token" {
-            Ok(
-                serde_json::from_value(codex_import_token_execution_result(&plan.request_id))
-                    .expect("scripted execution result should deserialize"),
-            )
-        } else {
-            assert!(
-                plan.request_id.starts_with("codex-quota:"),
-                "unexpected execution plan: {}",
-                plan.request_id
-            );
-            Ok(
-                serde_json::from_value(codex_quota_execution_result(&plan.request_id))
-                    .expect("scripted execution result should deserialize"),
-            )
-        }
-    };
+            execution_plans_inner
+                .lock()
+                .expect("mutex should lock")
+                .push(plan.clone());
+            let proxy = plan.proxy.as_ref().expect("proxy snapshot should exist");
+            assert_eq!(proxy.node_id.as_deref(), Some("proxy-node-codex-system"));
+            if plan.request_id == "provider-oauth:refresh-token" {
+                Ok(
+                    serde_json::from_value(codex_import_token_execution_result(&plan.request_id))
+                        .expect("scripted execution result should deserialize"),
+                )
+            } else {
+                assert!(
+                    plan.request_id.starts_with("codex-quota:"),
+                    "unexpected execution plan: {}",
+                    plan.request_id
+                );
+                Ok(
+                    serde_json::from_value(codex_quota_execution_result(&plan.request_id))
+                        .expect("scripted execution result should deserialize"),
+                )
+            }
+        };
 
     let mut provider = sample_provider("provider-codex", "codex", 10);
     provider.provider_type = "codex".to_string();
@@ -1042,12 +1033,10 @@ async fn gateway_imports_admin_provider_oauth_refresh_token_via_execution_runtim
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_import_refresh_token_surfaces_execution_runtime_error_detail() {
-    let scripted_sync_execution = move |_plan: &ExecutionPlan| -> Result<
-        aether_contracts::ExecutionResult,
-        String,
-    > {
-        Err("execution runtime unavailable".to_string())
-    };
+    let scripted_sync_execution =
+        move |_plan: &ExecutionPlan| -> Result<aether_contracts::ExecutionResult, String> {
+            Err("execution runtime unavailable".to_string())
+        };
 
     let mut provider = sample_provider("provider-codex", "codex", 10);
     provider.provider_type = "codex".to_string();
@@ -1269,34 +1258,32 @@ async fn gateway_refreshes_admin_provider_oauth_key_locally_with_trusted_admin_p
 
     let seen_execution_runtime = Arc::new(Mutex::new(None::<SeenExecutionRuntimeRequest>));
     let seen_execution_runtime_clone = Arc::clone(&seen_execution_runtime);
-    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
-        aether_contracts::ExecutionResult,
-        String,
-    > {
-        let seen_execution_runtime_inner = Arc::clone(&seen_execution_runtime_clone);
+    let scripted_sync_execution =
+        move |plan: &ExecutionPlan| -> Result<aether_contracts::ExecutionResult, String> {
+            let seen_execution_runtime_inner = Arc::clone(&seen_execution_runtime_clone);
 
-        *seen_execution_runtime_inner
-            .lock()
-            .expect("mutex should lock") = Some(SeenExecutionRuntimeRequest {
-            url: plan.url.clone(),
-            authorization: plan
-                .headers
-                .get("authorization")
-                .cloned()
-                .unwrap_or_default(),
-        });
-        let result = aether_contracts::ExecutionResult {
-            request_id: plan.request_id.clone(),
-            candidate_id: None,
-            status_code: 401,
-            headers: std::collections::BTreeMap::new(),
-            response_observation: None,
-            body: None,
-            telemetry: None,
-            error: None,
+            *seen_execution_runtime_inner
+                .lock()
+                .expect("mutex should lock") = Some(SeenExecutionRuntimeRequest {
+                url: plan.url.clone(),
+                authorization: plan
+                    .headers
+                    .get("authorization")
+                    .cloned()
+                    .unwrap_or_default(),
+            });
+            let result = aether_contracts::ExecutionResult {
+                request_id: plan.request_id.clone(),
+                candidate_id: None,
+                status_code: 401,
+                headers: std::collections::BTreeMap::new(),
+                response_observation: None,
+                body: None,
+                telemetry: None,
+                error: None,
+            };
+            Ok(result)
         };
-        Ok(result)
-    };
 
     let mut provider = sample_provider("provider-codex", "codex", 10);
     provider.provider_type = "codex".to_string();
@@ -1601,40 +1588,39 @@ async fn gateway_manual_codex_oauth_refresh_reconciles_missing_fixed_endpoint() 
 
     let seen_endpoint_id = Arc::new(Mutex::new(None::<String>));
     let seen_endpoint_id_clone = Arc::clone(&seen_endpoint_id);
-    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
-        aether_contracts::ExecutionResult,
-        String,
-    > {
-        let seen_endpoint_id_inner = Arc::clone(&seen_endpoint_id_clone);
+    let scripted_sync_execution =
+        move |plan: &ExecutionPlan| -> Result<aether_contracts::ExecutionResult, String> {
+            let seen_endpoint_id_inner = Arc::clone(&seen_endpoint_id_clone);
 
-        *seen_endpoint_id_inner.lock().expect("mutex should lock") = Some(plan.endpoint_id.clone());
-        let result = aether_contracts::ExecutionResult {
-            request_id: plan.request_id.clone(),
-            candidate_id: None,
-            status_code: 200,
-            headers: std::collections::BTreeMap::new(),
-            response_observation: None,
-            body: Some(aether_contracts::ResponseBody {
-                json_body: Some(json!({
-                    "plan_type": "plus",
-                    "rate_limit": {
-                        "primary_window": {
-                            "used_percent": 12.5,
-                            "window_minutes": 300
-                        },
-                        "secondary_window": {
-                            "used_percent": 55.0,
-                            "window_minutes": 10080
+            *seen_endpoint_id_inner.lock().expect("mutex should lock") =
+                Some(plan.endpoint_id.clone());
+            let result = aether_contracts::ExecutionResult {
+                request_id: plan.request_id.clone(),
+                candidate_id: None,
+                status_code: 200,
+                headers: std::collections::BTreeMap::new(),
+                response_observation: None,
+                body: Some(aether_contracts::ResponseBody {
+                    json_body: Some(json!({
+                        "plan_type": "plus",
+                        "rate_limit": {
+                            "primary_window": {
+                                "used_percent": 12.5,
+                                "window_minutes": 300
+                            },
+                            "secondary_window": {
+                                "used_percent": 55.0,
+                                "window_minutes": 10080
+                            }
                         }
-                    }
-                })),
-                body_bytes_b64: None,
-            }),
-            telemetry: None,
-            error: None,
+                    })),
+                    body_bytes_b64: None,
+                }),
+                telemetry: None,
+                error: None,
+            };
+            Ok(result)
         };
-        Ok(result)
-    };
 
     let mut provider = sample_provider("provider-codex-missing-endpoint", "codex", 10);
     provider.provider_type = "codex".to_string();
@@ -2069,54 +2055,53 @@ async fn gateway_auto_removes_manual_oauth_refresh_failure_after_access_token_ex
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn gateway_refreshes_admin_provider_oauth_key_locally_via_execution_runtime_provider_proxy_before_system_proxy() {
+async fn gateway_refreshes_admin_provider_oauth_key_locally_via_execution_runtime_provider_proxy_before_system_proxy(
+) {
     let execution_plans = Arc::new(Mutex::new(Vec::<ExecutionPlan>::new()));
     let execution_plans_clone = Arc::clone(&execution_plans);
-    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
-        aether_contracts::ExecutionResult,
-        String,
-    > {
-        let execution_plans_inner = Arc::clone(&execution_plans_clone);
+    let scripted_sync_execution =
+        move |plan: &ExecutionPlan| -> Result<aether_contracts::ExecutionResult, String> {
+            let execution_plans_inner = Arc::clone(&execution_plans_clone);
 
-        execution_plans_inner
-            .lock()
-            .expect("mutex should lock")
-            .push(plan.clone());
-        if plan.request_id == "provider-oauth:local-refresh-token" {
-            Ok(serde_json::from_value(json!({
-                "request_id": plan.request_id.clone(),
-                "status_code": 200,
-                "headers": {
-                    "content-type": "application/json"
-                },
-                "body": {
-                    "json_body": {
-                        "access_token": "refreshed-codex-access-token",
-                        "refresh_token": "refreshed-codex-refresh-token",
-                        "token_type": "Bearer",
-                        "expires_in": 1800,
-                        "scope": "openid email profile offline_access",
-                        "email": "alice@example.com",
-                        "account_id": "acct-codex-123",
-                        "plan_type": "plus"
+            execution_plans_inner
+                .lock()
+                .expect("mutex should lock")
+                .push(plan.clone());
+            if plan.request_id == "provider-oauth:local-refresh-token" {
+                Ok(serde_json::from_value(json!({
+                    "request_id": plan.request_id.clone(),
+                    "status_code": 200,
+                    "headers": {
+                        "content-type": "application/json"
+                    },
+                    "body": {
+                        "json_body": {
+                            "access_token": "refreshed-codex-access-token",
+                            "refresh_token": "refreshed-codex-refresh-token",
+                            "token_type": "Bearer",
+                            "expires_in": 1800,
+                            "scope": "openid email profile offline_access",
+                            "email": "alice@example.com",
+                            "account_id": "acct-codex-123",
+                            "plan_type": "plus"
+                        }
                     }
-                }
-            }))
-            .expect("scripted execution result should deserialize"))
-        } else {
-            Ok(serde_json::from_value(json!({
-                "request_id": plan.request_id.clone(),
-                "status_code": 200,
-                "headers": {
-                    "content-type": "application/json"
-                },
-                "body": {
-                    "json_body": {}
-                }
-            }))
-            .expect("scripted execution result should deserialize"))
-        }
-    };
+                }))
+                .expect("scripted execution result should deserialize"))
+            } else {
+                Ok(serde_json::from_value(json!({
+                    "request_id": plan.request_id.clone(),
+                    "status_code": 200,
+                    "headers": {
+                        "content-type": "application/json"
+                    },
+                    "body": {
+                        "json_body": {}
+                    }
+                }))
+                .expect("scripted execution result should deserialize"))
+            }
+        };
 
     let mut provider = sample_provider("provider-codex", "codex", 10);
     provider.provider_type = "codex".to_string();
@@ -2219,55 +2204,52 @@ async fn gateway_refreshes_admin_provider_oauth_key_locally_via_execution_runtim
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn gateway_refreshes_admin_provider_oauth_key_via_proxy_node_with_direct_refresh_controls(
-) {
+async fn gateway_refreshes_admin_provider_oauth_key_via_proxy_node_with_direct_refresh_controls() {
     let execution_plans = Arc::new(Mutex::new(Vec::<ExecutionPlan>::new()));
     let execution_plans_clone = Arc::clone(&execution_plans);
-    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
-        aether_contracts::ExecutionResult,
-        String,
-    > {
-        let execution_plans_inner = Arc::clone(&execution_plans_clone);
+    let scripted_sync_execution =
+        move |plan: &ExecutionPlan| -> Result<aether_contracts::ExecutionResult, String> {
+            let execution_plans_inner = Arc::clone(&execution_plans_clone);
 
-        execution_plans_inner
-            .lock()
-            .expect("mutex should lock")
-            .push(plan.clone());
-        if plan.request_id == "provider-oauth:local-refresh-token" {
-            Ok(serde_json::from_value(json!({
-                "request_id": plan.request_id.clone(),
-                "status_code": 200,
-                "headers": {
-                    "content-type": "application/json"
-                },
-                "body": {
-                    "json_body": {
-                        "access_token": "refreshed-codex-access-token",
-                        "refresh_token": "refreshed-codex-refresh-token",
-                        "token_type": "Bearer",
-                        "expires_in": 1800,
-                        "scope": "openid email profile offline_access",
-                        "email": "alice@example.com",
-                        "account_id": "acct-codex-123",
-                        "plan_type": "plus"
+            execution_plans_inner
+                .lock()
+                .expect("mutex should lock")
+                .push(plan.clone());
+            if plan.request_id == "provider-oauth:local-refresh-token" {
+                Ok(serde_json::from_value(json!({
+                    "request_id": plan.request_id.clone(),
+                    "status_code": 200,
+                    "headers": {
+                        "content-type": "application/json"
+                    },
+                    "body": {
+                        "json_body": {
+                            "access_token": "refreshed-codex-access-token",
+                            "refresh_token": "refreshed-codex-refresh-token",
+                            "token_type": "Bearer",
+                            "expires_in": 1800,
+                            "scope": "openid email profile offline_access",
+                            "email": "alice@example.com",
+                            "account_id": "acct-codex-123",
+                            "plan_type": "plus"
+                        }
                     }
-                }
-            }))
-            .expect("scripted execution result should deserialize"))
-        } else {
-            Ok(serde_json::from_value(json!({
-                "request_id": plan.request_id.clone(),
-                "status_code": 200,
-                "headers": {
-                    "content-type": "application/json"
-                },
-                "body": {
-                    "json_body": {}
-                }
-            }))
-            .expect("scripted execution result should deserialize"))
-        }
-    };
+                }))
+                .expect("scripted execution result should deserialize"))
+            } else {
+                Ok(serde_json::from_value(json!({
+                    "request_id": plan.request_id.clone(),
+                    "status_code": 200,
+                    "headers": {
+                        "content-type": "application/json"
+                    },
+                    "body": {
+                        "json_body": {}
+                    }
+                }))
+                .expect("scripted execution result should deserialize"))
+            }
+        };
 
     let mut provider = sample_provider("provider-codex", "codex", 10);
     provider.provider_type = "codex".to_string();
@@ -2358,90 +2340,88 @@ async fn gateway_refreshes_admin_provider_oauth_key_via_proxy_node_with_direct_r
 async fn gateway_consecutive_manual_oauth_refresh_uses_rotated_refresh_token() {
     let refresh_request_bodies = Arc::new(Mutex::new(Vec::<String>::new()));
     let refresh_request_bodies_clone = Arc::clone(&refresh_request_bodies);
-    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
-        aether_contracts::ExecutionResult,
-        String,
-    > {
-        let refresh_request_bodies_inner = Arc::clone(&refresh_request_bodies_clone);
+    let scripted_sync_execution =
+        move |plan: &ExecutionPlan| -> Result<aether_contracts::ExecutionResult, String> {
+            let refresh_request_bodies_inner = Arc::clone(&refresh_request_bodies_clone);
 
-        if plan.request_id == "provider-oauth:local-refresh-token" {
-            use base64::Engine as _;
+            if plan.request_id == "provider-oauth:local-refresh-token" {
+                use base64::Engine as _;
 
-            let body_text = plan
-                .body
-                .body_bytes_b64
-                .as_deref()
-                .and_then(|body| base64::engine::general_purpose::STANDARD.decode(body).ok())
-                .and_then(|body| String::from_utf8(body).ok())
-                .unwrap_or_default();
-            refresh_request_bodies_inner
-                .lock()
-                .expect("mutex should lock")
-                .push(body_text.clone());
+                let body_text = plan
+                    .body
+                    .body_bytes_b64
+                    .as_deref()
+                    .and_then(|body| base64::engine::general_purpose::STANDARD.decode(body).ok())
+                    .and_then(|body| String::from_utf8(body).ok())
+                    .unwrap_or_default();
+                refresh_request_bodies_inner
+                    .lock()
+                    .expect("mutex should lock")
+                    .push(body_text.clone());
 
-            let (access_token, refresh_token) =
-                if body_text.contains("refresh_token=old-codex-refresh-token") {
-                    (
-                        "refreshed-codex-access-token",
-                        "rotated-codex-refresh-token",
-                    )
-                } else if body_text.contains("refresh_token=rotated-codex-refresh-token") {
-                    (
-                        "refreshed-codex-access-token-2",
-                        "rotated-codex-refresh-token-2",
-                    )
-                } else {
-                    return Ok(serde_json::from_value(json!({
-                        "request_id": plan.request_id.clone(),
-                        "status_code": 401,
-                        "headers": {
-                            "content-type": "application/json"
-                        },
-                        "body": {
-                            "json_body": {
-                                "error": {
-                                    "message": "unexpected refresh token"
+                let (access_token, refresh_token) =
+                    if body_text.contains("refresh_token=old-codex-refresh-token") {
+                        (
+                            "refreshed-codex-access-token",
+                            "rotated-codex-refresh-token",
+                        )
+                    } else if body_text.contains("refresh_token=rotated-codex-refresh-token") {
+                        (
+                            "refreshed-codex-access-token-2",
+                            "rotated-codex-refresh-token-2",
+                        )
+                    } else {
+                        return Ok(serde_json::from_value(json!({
+                            "request_id": plan.request_id.clone(),
+                            "status_code": 401,
+                            "headers": {
+                                "content-type": "application/json"
+                            },
+                            "body": {
+                                "json_body": {
+                                    "error": {
+                                        "message": "unexpected refresh token"
+                                    }
                                 }
                             }
-                        }
-                    }))
-                    .expect("scripted execution result should deserialize"));
-                };
+                        }))
+                        .expect("scripted execution result should deserialize"));
+                    };
 
-            Ok(serde_json::from_value(json!({
-                "request_id": plan.request_id.clone(),
-                "status_code": 200,
-                "headers": {
-                    "content-type": "application/json"
-                },
-                "body": {
-                    "json_body": {
-                        "access_token": access_token,
-                        "refresh_token": refresh_token,
-                        "token_type": "Bearer",
-                        "expires_in": 1800,
-                        "scope": "openid email profile offline_access",
-                        "email": "alice@example.com",
-                        "account_id": "acct-codex-123",
-                        "plan_type": "plus"
+                Ok(serde_json::from_value(json!({
+                    "request_id": plan.request_id.clone(),
+                    "status_code": 200,
+                    "headers": {
+                        "content-type": "application/json"
+                    },
+                    "body": {
+                        "json_body": {
+                            "access_token": access_token,
+                            "refresh_token": refresh_token,
+                            "token_type": "Bearer",
+                            "expires_in": 1800,
+                            "scope": "openid email profile offline_access",
+                            "email": "alice@example.com",
+                            "account_id": "acct-codex-123",
+                            "plan_type": "plus"
+                        }
                     }
-                }
-            }))
-            .expect("scripted execution result should deserialize"))
-        } else {
-            Ok(serde_json::from_value(json!({
-                "request_id": plan.request_id.clone(),
-                "status_code": 200,
-                "headers": {
-                    "content-type": "application/json"
-                },
-                "body": {
-                    "json_body": {}
-                }
-            }))
-            .expect("scripted execution result should deserialize"))
-        }
-    };
+                }))
+                .expect("scripted execution result should deserialize"))
+            } else {
+                Ok(serde_json::from_value(json!({
+                    "request_id": plan.request_id.clone(),
+                    "status_code": 200,
+                    "headers": {
+                        "content-type": "application/json"
+                    },
+                    "body": {
+                        "json_body": {}
+                    }
+                }))
+                .expect("scripted execution result should deserialize"))
+            }
+        };
 
     let mut provider = sample_provider("provider-codex", "codex", 10);
     provider.provider_type = "codex".to_string();
@@ -2544,41 +2524,39 @@ async fn gateway_consecutive_manual_oauth_refresh_uses_rotated_refresh_token() {
 async fn gateway_concurrent_manual_oauth_refresh_reuses_winner_after_lock_wait() {
     let refresh_request_bodies = Arc::new(Mutex::new(Vec::<String>::new()));
     let refresh_request_bodies_clone = Arc::clone(&refresh_request_bodies);
-    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
-        aether_contracts::ExecutionResult,
-        String,
-    > {
-        let refresh_request_bodies_inner = Arc::clone(&refresh_request_bodies_clone);
+    let scripted_sync_execution =
+        move |plan: &ExecutionPlan| -> Result<aether_contracts::ExecutionResult, String> {
+            let refresh_request_bodies_inner = Arc::clone(&refresh_request_bodies_clone);
 
-        if plan.request_id == "provider-oauth:local-refresh-token" {
-            use base64::Engine as _;
+            if plan.request_id == "provider-oauth:local-refresh-token" {
+                use base64::Engine as _;
 
-            let body_text = plan
-                .body
-                .body_bytes_b64
-                .as_deref()
-                .and_then(|body| base64::engine::general_purpose::STANDARD.decode(body).ok())
-                .and_then(|body| String::from_utf8(body).ok())
-                .unwrap_or_default();
-            refresh_request_bodies_inner
-                .lock()
-                .expect("mutex should lock")
-                .push(body_text.clone());
+                let body_text = plan
+                    .body
+                    .body_bytes_b64
+                    .as_deref()
+                    .and_then(|body| base64::engine::general_purpose::STANDARD.decode(body).ok())
+                    .and_then(|body| String::from_utf8(body).ok())
+                    .unwrap_or_default();
+                refresh_request_bodies_inner
+                    .lock()
+                    .expect("mutex should lock")
+                    .push(body_text.clone());
 
-            let (access_token, refresh_token) = if body_text
-                .contains("refresh_token=old-codex-refresh-token")
-            {
-                (
-                    "refreshed-codex-access-token",
-                    "rotated-codex-refresh-token",
-                )
-            } else if body_text.contains("refresh_token=rotated-codex-refresh-token") {
-                (
-                    "refreshed-codex-access-token-2",
-                    "rotated-codex-refresh-token-2",
-                )
-            } else {
-                return Ok(serde_json::from_value(json!({
+                let (access_token, refresh_token) = if body_text
+                    .contains("refresh_token=old-codex-refresh-token")
+                {
+                    (
+                        "refreshed-codex-access-token",
+                        "rotated-codex-refresh-token",
+                    )
+                } else if body_text.contains("refresh_token=rotated-codex-refresh-token") {
+                    (
+                        "refreshed-codex-access-token-2",
+                        "rotated-codex-refresh-token-2",
+                    )
+                } else {
+                    return Ok(serde_json::from_value(json!({
                                 "request_id": plan.request_id.clone(),
                                 "status_code": 401,
                                 "headers": {
@@ -2592,42 +2570,42 @@ async fn gateway_concurrent_manual_oauth_refresh_reuses_winner_after_lock_wait()
                                     }
                                 }
                             })).expect("scripted execution result should deserialize"));
-            };
+                };
 
-            Ok(serde_json::from_value(json!({
-                "request_id": plan.request_id.clone(),
-                "status_code": 200,
-                "headers": {
-                    "content-type": "application/json"
-                },
-                "body": {
-                    "json_body": {
-                        "access_token": access_token,
-                        "refresh_token": refresh_token,
-                        "token_type": "Bearer",
-                        "expires_in": 1800,
-                        "scope": "openid email profile offline_access",
-                        "email": "alice@example.com",
-                        "account_id": "acct-codex-123",
-                        "plan_type": "plus"
+                Ok(serde_json::from_value(json!({
+                    "request_id": plan.request_id.clone(),
+                    "status_code": 200,
+                    "headers": {
+                        "content-type": "application/json"
+                    },
+                    "body": {
+                        "json_body": {
+                            "access_token": access_token,
+                            "refresh_token": refresh_token,
+                            "token_type": "Bearer",
+                            "expires_in": 1800,
+                            "scope": "openid email profile offline_access",
+                            "email": "alice@example.com",
+                            "account_id": "acct-codex-123",
+                            "plan_type": "plus"
+                        }
                     }
-                }
-            }))
-            .expect("scripted execution result should deserialize"))
-        } else {
-            Ok(serde_json::from_value(json!({
-                "request_id": plan.request_id.clone(),
-                "status_code": 200,
-                "headers": {
-                    "content-type": "application/json"
-                },
-                "body": {
-                    "json_body": {}
-                }
-            }))
-            .expect("scripted execution result should deserialize"))
-        }
-    };
+                }))
+                .expect("scripted execution result should deserialize"))
+            } else {
+                Ok(serde_json::from_value(json!({
+                    "request_id": plan.request_id.clone(),
+                    "status_code": 200,
+                    "headers": {
+                        "content-type": "application/json"
+                    },
+                    "body": {
+                        "json_body": {}
+                    }
+                }))
+                .expect("scripted execution result should deserialize"))
+            }
+        };
 
     let mut provider = sample_provider("provider-codex", "codex", 10);
     provider.provider_type = "codex".to_string();
@@ -2743,74 +2721,72 @@ async fn gateway_manual_oauth_refresh_prefers_fresher_transport_auth_config_over
 ) {
     let refresh_request_bodies = Arc::new(Mutex::new(Vec::<String>::new()));
     let refresh_request_bodies_clone = Arc::clone(&refresh_request_bodies);
-    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
-        aether_contracts::ExecutionResult,
-        String,
-    > {
-        let refresh_request_bodies_inner = Arc::clone(&refresh_request_bodies_clone);
+    let scripted_sync_execution =
+        move |plan: &ExecutionPlan| -> Result<aether_contracts::ExecutionResult, String> {
+            let refresh_request_bodies_inner = Arc::clone(&refresh_request_bodies_clone);
 
-        if plan.request_id == "provider-oauth:local-refresh-token" {
-            use base64::Engine as _;
+            if plan.request_id == "provider-oauth:local-refresh-token" {
+                use base64::Engine as _;
 
-            let body_text = plan
-                .body
-                .body_bytes_b64
-                .as_deref()
-                .and_then(|body| base64::engine::general_purpose::STANDARD.decode(body).ok())
-                .and_then(|body| String::from_utf8(body).ok())
-                .unwrap_or_default();
-            refresh_request_bodies_inner
-                .lock()
-                .expect("mutex should lock")
-                .push(body_text.clone());
+                let body_text = plan
+                    .body
+                    .body_bytes_b64
+                    .as_deref()
+                    .and_then(|body| base64::engine::general_purpose::STANDARD.decode(body).ok())
+                    .and_then(|body| String::from_utf8(body).ok())
+                    .unwrap_or_default();
+                refresh_request_bodies_inner
+                    .lock()
+                    .expect("mutex should lock")
+                    .push(body_text.clone());
 
-            if body_text.contains("refresh_token=old-codex-refresh-token") {
-                return Ok(serde_json::from_value(json!({
-                    "request_id": plan.request_id.clone(),
-                    "status_code": 200,
-                    "headers": {
-                        "content-type": "application/json"
-                    },
-                    "body": {
-                        "json_body": {
-                            "access_token": "cached-codex-access-token",
-                            "refresh_token": "cached-codex-refresh-token",
-                            "token_type": "Bearer",
-                            "expires_in": 1800,
-                            "scope": "openid email profile offline_access",
-                            "email": "alice@example.com",
-                            "account_id": "acct-codex-123",
-                            "plan_type": "plus"
+                if body_text.contains("refresh_token=old-codex-refresh-token") {
+                    return Ok(serde_json::from_value(json!({
+                        "request_id": plan.request_id.clone(),
+                        "status_code": 200,
+                        "headers": {
+                            "content-type": "application/json"
+                        },
+                        "body": {
+                            "json_body": {
+                                "access_token": "cached-codex-access-token",
+                                "refresh_token": "cached-codex-refresh-token",
+                                "token_type": "Bearer",
+                                "expires_in": 1800,
+                                "scope": "openid email profile offline_access",
+                                "email": "alice@example.com",
+                                "account_id": "acct-codex-123",
+                                "plan_type": "plus"
+                            }
                         }
-                    }
-                }))
-                .expect("scripted execution result should deserialize"));
-            }
+                    }))
+                    .expect("scripted execution result should deserialize"));
+                }
 
-            if body_text.contains("refresh_token=fresh-codex-refresh-token") {
-                return Ok(serde_json::from_value(json!({
-                    "request_id": plan.request_id.clone(),
-                    "status_code": 200,
-                    "headers": {
-                        "content-type": "application/json"
-                    },
-                    "body": {
-                        "json_body": {
-                            "access_token": "fresh-codex-access-token-2",
-                            "refresh_token": "fresh-codex-refresh-token-2",
-                            "token_type": "Bearer",
-                            "expires_in": 1800,
-                            "scope": "openid email profile offline_access",
-                            "email": "alice@example.com",
-                            "account_id": "acct-codex-123",
-                            "plan_type": "plus"
+                if body_text.contains("refresh_token=fresh-codex-refresh-token") {
+                    return Ok(serde_json::from_value(json!({
+                        "request_id": plan.request_id.clone(),
+                        "status_code": 200,
+                        "headers": {
+                            "content-type": "application/json"
+                        },
+                        "body": {
+                            "json_body": {
+                                "access_token": "fresh-codex-access-token-2",
+                                "refresh_token": "fresh-codex-refresh-token-2",
+                                "token_type": "Bearer",
+                                "expires_in": 1800,
+                                "scope": "openid email profile offline_access",
+                                "email": "alice@example.com",
+                                "account_id": "acct-codex-123",
+                                "plan_type": "plus"
+                            }
                         }
-                    }
-                }))
-                .expect("scripted execution result should deserialize"));
-            }
+                    }))
+                    .expect("scripted execution result should deserialize"));
+                }
 
-            Ok(serde_json::from_value(json!({
+                Ok(serde_json::from_value(json!({
                         "request_id": plan.request_id.clone(),
                         "status_code": 401,
                         "headers": {
@@ -2824,20 +2800,20 @@ async fn gateway_manual_oauth_refresh_prefers_fresher_transport_auth_config_over
                             }
                         }
                     })).expect("scripted execution result should deserialize"))
-        } else {
-            Ok(serde_json::from_value(json!({
-                "request_id": plan.request_id.clone(),
-                "status_code": 200,
-                "headers": {
-                    "content-type": "application/json"
-                },
-                "body": {
-                    "json_body": {}
-                }
-            }))
-            .expect("scripted execution result should deserialize"))
-        }
-    };
+            } else {
+                Ok(serde_json::from_value(json!({
+                    "request_id": plan.request_id.clone(),
+                    "status_code": 200,
+                    "headers": {
+                        "content-type": "application/json"
+                    },
+                    "body": {
+                        "json_body": {}
+                    }
+                }))
+                .expect("scripted execution result should deserialize"))
+            }
+        };
 
     let mut provider = sample_provider("provider-codex", "codex", 10);
     provider.provider_type = "codex".to_string();
@@ -2965,54 +2941,53 @@ async fn gateway_manual_oauth_refresh_prefers_fresher_transport_auth_config_over
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn gateway_refreshes_admin_provider_oauth_key_locally_via_execution_runtime_key_proxy_before_system_proxy() {
+async fn gateway_refreshes_admin_provider_oauth_key_locally_via_execution_runtime_key_proxy_before_system_proxy(
+) {
     let execution_plans = Arc::new(Mutex::new(Vec::<ExecutionPlan>::new()));
     let execution_plans_clone = Arc::clone(&execution_plans);
-    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
-        aether_contracts::ExecutionResult,
-        String,
-    > {
-        let execution_plans_inner = Arc::clone(&execution_plans_clone);
+    let scripted_sync_execution =
+        move |plan: &ExecutionPlan| -> Result<aether_contracts::ExecutionResult, String> {
+            let execution_plans_inner = Arc::clone(&execution_plans_clone);
 
-        execution_plans_inner
-            .lock()
-            .expect("mutex should lock")
-            .push(plan.clone());
-        if plan.request_id == "provider-oauth:local-refresh-token" {
-            Ok(serde_json::from_value(json!({
-                "request_id": plan.request_id.clone(),
-                "status_code": 200,
-                "headers": {
-                    "content-type": "application/json"
-                },
-                "body": {
-                    "json_body": {
-                        "access_token": "refreshed-codex-access-token",
-                        "refresh_token": "refreshed-codex-refresh-token",
-                        "token_type": "Bearer",
-                        "expires_in": 1800,
-                        "scope": "openid email profile offline_access",
-                        "email": "alice@example.com",
-                        "account_id": "acct-codex-123",
-                        "plan_type": "plus"
+            execution_plans_inner
+                .lock()
+                .expect("mutex should lock")
+                .push(plan.clone());
+            if plan.request_id == "provider-oauth:local-refresh-token" {
+                Ok(serde_json::from_value(json!({
+                    "request_id": plan.request_id.clone(),
+                    "status_code": 200,
+                    "headers": {
+                        "content-type": "application/json"
+                    },
+                    "body": {
+                        "json_body": {
+                            "access_token": "refreshed-codex-access-token",
+                            "refresh_token": "refreshed-codex-refresh-token",
+                            "token_type": "Bearer",
+                            "expires_in": 1800,
+                            "scope": "openid email profile offline_access",
+                            "email": "alice@example.com",
+                            "account_id": "acct-codex-123",
+                            "plan_type": "plus"
+                        }
                     }
-                }
-            }))
-            .expect("scripted execution result should deserialize"))
-        } else {
-            Ok(serde_json::from_value(json!({
-                "request_id": plan.request_id.clone(),
-                "status_code": 200,
-                "headers": {
-                    "content-type": "application/json"
-                },
-                "body": {
-                    "json_body": {}
-                }
-            }))
-            .expect("scripted execution result should deserialize"))
-        }
-    };
+                }))
+                .expect("scripted execution result should deserialize"))
+            } else {
+                Ok(serde_json::from_value(json!({
+                    "request_id": plan.request_id.clone(),
+                    "status_code": 200,
+                    "headers": {
+                        "content-type": "application/json"
+                    },
+                    "body": {
+                        "json_body": {}
+                    }
+                }))
+                .expect("scripted execution result should deserialize"))
+            }
+        };
 
     let mut provider = sample_provider("provider-codex", "codex", 10);
     provider.provider_type = "codex".to_string();

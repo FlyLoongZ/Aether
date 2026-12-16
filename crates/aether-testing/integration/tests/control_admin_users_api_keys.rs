@@ -725,9 +725,9 @@ async fn gateway_ignores_unlimited_balance_for_api_keys_write_management_token()
     assert_eq!(response.status(), StatusCode::OK);
     let payload: serde_json::Value = response.json().await.expect("json body should parse");
     assert_eq!(payload["name"], json!("renamed-by-delegate"));
-    let detail = admin_request(reqwest::Client::new().get(format!(
-        "{gateway_url}/api/admin/api-keys/key-unlimited"
-    )))
+    let detail = admin_request(
+        reqwest::Client::new().get(format!("{gateway_url}/api/admin/api-keys/key-unlimited")),
+    )
     .send()
     .await
     .expect("detail request should succeed");
@@ -735,7 +735,9 @@ async fn gateway_ignores_unlimited_balance_for_api_keys_write_management_token()
     let detail_payload: serde_json::Value = detail.json().await.expect("json body should parse");
     assert_eq!(detail_payload["name"], json!("renamed-by-delegate"));
     assert!(
-        detail_payload.get("wallet").is_none_or(|wallet| wallet.is_null()),
+        detail_payload
+            .get("wallet")
+            .is_none_or(|wallet| wallet.is_null()),
         "the wallet field must not be silently re-enabled: {detail_payload}"
     );
 

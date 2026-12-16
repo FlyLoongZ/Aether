@@ -4,9 +4,9 @@ use super::{
 };
 use crate::ai_execute_support::encode_event_frame;
 use crate::ai_execute_support::sample_auth_snapshot_kiro as sample_auth_snapshot;
-use aether_crypto::DEVELOPMENT_ENCRYPTION_KEY;
 use crate::ai_execute_support::{hash_api_key, seal_catalog_api_key, seal_catalog_auth_config};
 use aether_ai_formats::openai_responses_message_item_id;
+use aether_crypto::DEVELOPMENT_ENCRYPTION_KEY;
 use aether_data_contracts::repository::auth::StoredAuthApiKeySnapshot;
 use aether_data_contracts::repository::candidate_selection::StoredMinimalCandidateSelectionRow;
 use aether_data_contracts::repository::candidates::{
@@ -49,18 +49,20 @@ async fn gateway_executes_openai_responses_sync_upstream_stream_via_local_finali
     }
 
     fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
-        crate::ai_execute_support::minimal_candidate_row(&crate::ai_execute_support::CandidateRowSpec {
-            id_suffix: "openai-cli-finalize-local-1",
-            provider_name: "openai",
-            provider_type: "custom",
-            api_format: "openai:responses",
-            api_family: "openai",
-            endpoint_kind: Some("cli"),
-            key_name: "prod",
-            key_auth_type: "bearer",
-            global_model_name: "gpt-5",
-            upstream_model: "gpt-5-upstream",
-        })
+        crate::ai_execute_support::minimal_candidate_row(
+            &crate::ai_execute_support::CandidateRowSpec {
+                id_suffix: "openai-cli-finalize-local-1",
+                provider_name: "openai",
+                provider_type: "custom",
+                api_format: "openai:responses",
+                api_family: "openai",
+                endpoint_kind: Some("cli"),
+                key_name: "prod",
+                key_auth_type: "bearer",
+                global_model_name: "gpt-5",
+                upstream_model: "gpt-5-upstream",
+            },
+        )
     }
 
     fn sample_provider_catalog_provider() -> StoredProviderCatalogProvider {
@@ -110,13 +112,15 @@ async fn gateway_executes_openai_responses_sync_upstream_stream_via_local_finali
     }
 
     fn sample_provider_catalog_key() -> StoredProviderCatalogKey {
-        crate::ai_execute_support::provider_catalog_key(&crate::ai_execute_support::CatalogKeySpec {
-            id_suffix: "openai-cli-finalize-local-1",
-            key_name: "prod",
-            auth_type: "bearer",
-            api_format: "openai:responses",
-            secret: "sk-upstream-openai-cli-finalize",
-        })
+        crate::ai_execute_support::provider_catalog_key(
+            &crate::ai_execute_support::CatalogKeySpec {
+                id_suffix: "openai-cli-finalize-local-1",
+                key_name: "prod",
+                auth_type: "bearer",
+                api_format: "openai:responses",
+                secret: "sk-upstream-openai-cli-finalize",
+            },
+        )
     }
 
     let seen_remote_execution_runtime =
@@ -345,18 +349,20 @@ async fn gateway_executes_kiro_claude_cli_sync_upstream_stream_via_local_finaliz
         transport_profile_id: String,
     }
     fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
-        crate::ai_execute_support::minimal_candidate_row(&crate::ai_execute_support::CandidateRowSpec {
-            id_suffix: "kiro-cli-finalize-local-1",
-            provider_name: "kiro",
-            provider_type: "kiro",
-            api_format: "claude:messages",
-            api_family: "claude",
-            endpoint_kind: Some("cli"),
-            key_name: "prod",
-            key_auth_type: "bearer",
-            global_model_name: "claude-sonnet-4",
-            upstream_model: "claude-sonnet-4-upstream",
-        })
+        crate::ai_execute_support::minimal_candidate_row(
+            &crate::ai_execute_support::CandidateRowSpec {
+                id_suffix: "kiro-cli-finalize-local-1",
+                provider_name: "kiro",
+                provider_type: "kiro",
+                api_format: "claude:messages",
+                api_family: "claude",
+                endpoint_kind: Some("cli"),
+                key_name: "prod",
+                key_auth_type: "bearer",
+                global_model_name: "claude-sonnet-4",
+                upstream_model: "claude-sonnet-4-upstream",
+            },
+        )
     }
 
     fn sample_provider_catalog_provider() -> StoredProviderCatalogProvider {

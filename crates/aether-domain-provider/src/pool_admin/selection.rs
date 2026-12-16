@@ -1,6 +1,6 @@
 use aether_admin_api::AdminAppState;
-use aether_domain_values::provider::pool as admin_provider_pool_pure;
 use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogKey;
+use aether_domain_values::provider::pool as admin_provider_pool_pure;
 use aether_gateway_handler_support::provider_key_auth::provider_key_is_oauth_managed;
 
 use crate::host::ProviderHost;

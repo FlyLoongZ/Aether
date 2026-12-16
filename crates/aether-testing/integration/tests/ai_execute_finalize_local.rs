@@ -16,8 +16,8 @@ mod ai_execute_support;
 use ai_execute_support::start_server;
 
 use crate::ai_execute_support::sample_auth_snapshot;
-use aether_crypto::DEVELOPMENT_ENCRYPTION_KEY;
 use crate::ai_execute_support::{hash_api_key, seal_catalog_api_key, seal_catalog_auth_config};
+use aether_crypto::DEVELOPMENT_ENCRYPTION_KEY;
 use aether_data_contracts::repository::auth::StoredAuthApiKeySnapshot;
 use aether_data_contracts::repository::candidate_selection::StoredMinimalCandidateSelectionRow;
 use aether_data_contracts::repository::candidates::{
@@ -47,18 +47,20 @@ async fn gateway_executes_openai_chat_sync_upstream_stream_via_local_finalize_re
     }
 
     fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
-        crate::ai_execute_support::minimal_candidate_row(&crate::ai_execute_support::CandidateRowSpec {
-            id_suffix: "openai-finalize-local-1",
-            provider_name: "openai",
-            provider_type: "custom",
-            api_format: "openai:chat",
-            api_family: "openai",
-            endpoint_kind: Some("chat"),
-            key_name: "prod",
-            key_auth_type: "api_key",
-            global_model_name: "gpt-5",
-            upstream_model: "gpt-5-upstream",
-        })
+        crate::ai_execute_support::minimal_candidate_row(
+            &crate::ai_execute_support::CandidateRowSpec {
+                id_suffix: "openai-finalize-local-1",
+                provider_name: "openai",
+                provider_type: "custom",
+                api_format: "openai:chat",
+                api_family: "openai",
+                endpoint_kind: Some("chat"),
+                key_name: "prod",
+                key_auth_type: "api_key",
+                global_model_name: "gpt-5",
+                upstream_model: "gpt-5-upstream",
+            },
+        )
     }
 
     fn sample_provider_catalog_provider() -> StoredProviderCatalogProvider {
@@ -377,18 +379,20 @@ async fn gateway_executes_openai_chat_cross_format_upstream_stream_via_local_fin
     }
 
     fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
-        crate::ai_execute_support::minimal_candidate_row(&crate::ai_execute_support::CandidateRowSpec {
-            id_suffix: "openai-chat-gemini-finalize-local-1",
-            provider_name: "gemini",
-            provider_type: "custom",
-            api_format: "gemini:generate_content",
-            api_family: "gemini",
-            endpoint_kind: Some("chat"),
-            key_name: "prod",
-            key_auth_type: "api_key",
-            global_model_name: "gpt-5",
-            upstream_model: "gemini-2.5-pro-upstream",
-        })
+        crate::ai_execute_support::minimal_candidate_row(
+            &crate::ai_execute_support::CandidateRowSpec {
+                id_suffix: "openai-chat-gemini-finalize-local-1",
+                provider_name: "gemini",
+                provider_type: "custom",
+                api_format: "gemini:generate_content",
+                api_family: "gemini",
+                endpoint_kind: Some("chat"),
+                key_name: "prod",
+                key_auth_type: "api_key",
+                global_model_name: "gpt-5",
+                upstream_model: "gemini-2.5-pro-upstream",
+            },
+        )
     }
 
     fn sample_provider_catalog_provider() -> StoredProviderCatalogProvider {
@@ -438,13 +442,15 @@ async fn gateway_executes_openai_chat_cross_format_upstream_stream_via_local_fin
     }
 
     fn sample_provider_catalog_key() -> StoredProviderCatalogKey {
-        crate::ai_execute_support::provider_catalog_key(&crate::ai_execute_support::CatalogKeySpec {
-            id_suffix: "openai-chat-gemini-finalize-local-1",
-            key_name: "prod",
-            auth_type: "api_key",
-            api_format: "gemini:generate_content",
-            secret: "sk-upstream-openai-chat-gemini-finalize",
-        })
+        crate::ai_execute_support::provider_catalog_key(
+            &crate::ai_execute_support::CatalogKeySpec {
+                id_suffix: "openai-chat-gemini-finalize-local-1",
+                key_name: "prod",
+                auth_type: "api_key",
+                api_format: "gemini:generate_content",
+                secret: "sk-upstream-openai-chat-gemini-finalize",
+            },
+        )
     }
 
     let seen_remote_execution_runtime =
@@ -637,7 +643,8 @@ async fn gateway_executes_openai_chat_cross_format_upstream_stream_via_local_fin
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn gateway_executes_openai_chat_cross_format_tool_use_upstream_stream_via_local_finalize_response() {
+async fn gateway_executes_openai_chat_cross_format_tool_use_upstream_stream_via_local_finalize_response(
+) {
     use base64::Engine as _;
 
     #[derive(Debug, Clone)]
@@ -663,18 +670,20 @@ async fn gateway_executes_openai_chat_cross_format_tool_use_upstream_stream_via_
     }
 
     fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
-        crate::ai_execute_support::minimal_candidate_row(&crate::ai_execute_support::CandidateRowSpec {
-            id_suffix: "openai-chat-claude-tool-finalize-local-1",
-            provider_name: "claude",
-            provider_type: "custom",
-            api_format: "claude:messages",
-            api_family: "claude",
-            endpoint_kind: Some("chat"),
-            key_name: "prod",
-            key_auth_type: "api_key",
-            global_model_name: "gpt-5",
-            upstream_model: "claude-sonnet-4-upstream",
-        })
+        crate::ai_execute_support::minimal_candidate_row(
+            &crate::ai_execute_support::CandidateRowSpec {
+                id_suffix: "openai-chat-claude-tool-finalize-local-1",
+                provider_name: "claude",
+                provider_type: "custom",
+                api_format: "claude:messages",
+                api_family: "claude",
+                endpoint_kind: Some("chat"),
+                key_name: "prod",
+                key_auth_type: "api_key",
+                global_model_name: "gpt-5",
+                upstream_model: "claude-sonnet-4-upstream",
+            },
+        )
     }
 
     fn sample_provider_catalog_provider() -> StoredProviderCatalogProvider {
@@ -724,13 +733,15 @@ async fn gateway_executes_openai_chat_cross_format_tool_use_upstream_stream_via_
     }
 
     fn sample_provider_catalog_key() -> StoredProviderCatalogKey {
-        crate::ai_execute_support::provider_catalog_key(&crate::ai_execute_support::CatalogKeySpec {
-            id_suffix: "openai-chat-claude-tool-finalize-local-1",
-            key_name: "prod",
-            auth_type: "api_key",
-            api_format: "claude:messages",
-            secret: "sk-upstream-openai-chat-claude-tool-finalize",
-        })
+        crate::ai_execute_support::provider_catalog_key(
+            &crate::ai_execute_support::CatalogKeySpec {
+                id_suffix: "openai-chat-claude-tool-finalize-local-1",
+                key_name: "prod",
+                auth_type: "api_key",
+                api_format: "claude:messages",
+                secret: "sk-upstream-openai-chat-claude-tool-finalize",
+            },
+        )
     }
 
     let seen_remote_execution_runtime =
@@ -983,18 +994,20 @@ async fn gateway_executes_openai_chat_antigravity_cross_format_sync_via_local_fi
     }
 
     fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
-        crate::ai_execute_support::minimal_candidate_row(&crate::ai_execute_support::CandidateRowSpec {
-            id_suffix: "openai-chat-antigravity-finalize-local-1",
-            provider_name: "antigravity",
-            provider_type: "antigravity",
-            api_format: "gemini:generate_content",
-            api_family: "gemini",
-            endpoint_kind: Some("chat"),
-            key_name: "prod",
-            key_auth_type: "oauth",
-            global_model_name: "gpt-5",
-            upstream_model: "claude-sonnet-4-5",
-        })
+        crate::ai_execute_support::minimal_candidate_row(
+            &crate::ai_execute_support::CandidateRowSpec {
+                id_suffix: "openai-chat-antigravity-finalize-local-1",
+                provider_name: "antigravity",
+                provider_type: "antigravity",
+                api_format: "gemini:generate_content",
+                api_family: "gemini",
+                endpoint_kind: Some("chat"),
+                key_name: "prod",
+                key_auth_type: "oauth",
+                global_model_name: "gpt-5",
+                upstream_model: "claude-sonnet-4-5",
+            },
+        )
     }
 
     fn sample_provider_catalog_provider() -> StoredProviderCatalogProvider {
@@ -1313,7 +1326,8 @@ async fn gateway_executes_openai_chat_antigravity_cross_format_sync_via_local_fi
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn gateway_executes_openai_chat_cross_format_claude_upstream_sync_via_local_finalize_response() {
+async fn gateway_executes_openai_chat_cross_format_claude_upstream_sync_via_local_finalize_response(
+) {
     fn sample_auth_snapshot(api_key_id: &str, user_id: &str) -> StoredAuthApiKeySnapshot {
         crate::ai_execute_support::sample_auth_snapshot_with(
             api_key_id,
@@ -1327,18 +1341,20 @@ async fn gateway_executes_openai_chat_cross_format_claude_upstream_sync_via_loca
     }
 
     fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
-        crate::ai_execute_support::minimal_candidate_row(&crate::ai_execute_support::CandidateRowSpec {
-            id_suffix: "openai-chat-claude-direct-sync-1",
-            provider_name: "claude",
-            provider_type: "custom",
-            api_format: "claude:messages",
-            api_family: "claude",
-            endpoint_kind: Some("chat"),
-            key_name: "prod",
-            key_auth_type: "api_key",
-            global_model_name: "gpt-5",
-            upstream_model: "claude-sonnet-4-upstream",
-        })
+        crate::ai_execute_support::minimal_candidate_row(
+            &crate::ai_execute_support::CandidateRowSpec {
+                id_suffix: "openai-chat-claude-direct-sync-1",
+                provider_name: "claude",
+                provider_type: "custom",
+                api_format: "claude:messages",
+                api_family: "claude",
+                endpoint_kind: Some("chat"),
+                key_name: "prod",
+                key_auth_type: "api_key",
+                global_model_name: "gpt-5",
+                upstream_model: "claude-sonnet-4-upstream",
+            },
+        )
     }
 
     fn sample_provider_catalog_provider() -> StoredProviderCatalogProvider {
@@ -1386,13 +1402,15 @@ async fn gateway_executes_openai_chat_cross_format_claude_upstream_sync_via_loca
     }
 
     fn sample_provider_catalog_key() -> StoredProviderCatalogKey {
-        crate::ai_execute_support::provider_catalog_key(&crate::ai_execute_support::CatalogKeySpec {
-            id_suffix: "openai-chat-claude-direct-sync-1",
-            key_name: "prod",
-            auth_type: "api_key",
-            api_format: "claude:messages",
-            secret: "sk-upstream-openai-chat-claude-direct-sync",
-        })
+        crate::ai_execute_support::provider_catalog_key(
+            &crate::ai_execute_support::CatalogKeySpec {
+                id_suffix: "openai-chat-claude-direct-sync-1",
+                key_name: "prod",
+                auth_type: "api_key",
+                api_format: "claude:messages",
+                secret: "sk-upstream-openai-chat-claude-direct-sync",
+            },
+        )
     }
 
     let public_hits = Arc::new(Mutex::new(0usize));
@@ -1538,7 +1556,8 @@ async fn gateway_executes_openai_chat_cross_format_claude_upstream_sync_via_loca
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn gateway_executes_openai_chat_cross_format_gemini_upstream_sync_via_local_finalize_response() {
+async fn gateway_executes_openai_chat_cross_format_gemini_upstream_sync_via_local_finalize_response(
+) {
     fn sample_auth_snapshot(api_key_id: &str, user_id: &str) -> StoredAuthApiKeySnapshot {
         crate::ai_execute_support::sample_auth_snapshot_with(
             api_key_id,
@@ -1552,18 +1571,20 @@ async fn gateway_executes_openai_chat_cross_format_gemini_upstream_sync_via_loca
     }
 
     fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
-        crate::ai_execute_support::minimal_candidate_row(&crate::ai_execute_support::CandidateRowSpec {
-            id_suffix: "openai-chat-gemini-direct-sync-1",
-            provider_name: "gemini",
-            provider_type: "custom",
-            api_format: "gemini:generate_content",
-            api_family: "gemini",
-            endpoint_kind: Some("chat"),
-            key_name: "prod",
-            key_auth_type: "api_key",
-            global_model_name: "gpt-5",
-            upstream_model: "gemini-2.5-pro-upstream",
-        })
+        crate::ai_execute_support::minimal_candidate_row(
+            &crate::ai_execute_support::CandidateRowSpec {
+                id_suffix: "openai-chat-gemini-direct-sync-1",
+                provider_name: "gemini",
+                provider_type: "custom",
+                api_format: "gemini:generate_content",
+                api_family: "gemini",
+                endpoint_kind: Some("chat"),
+                key_name: "prod",
+                key_auth_type: "api_key",
+                global_model_name: "gpt-5",
+                upstream_model: "gemini-2.5-pro-upstream",
+            },
+        )
     }
 
     fn sample_provider_catalog_provider() -> StoredProviderCatalogProvider {
@@ -1611,13 +1632,15 @@ async fn gateway_executes_openai_chat_cross_format_gemini_upstream_sync_via_loca
     }
 
     fn sample_provider_catalog_key() -> StoredProviderCatalogKey {
-        crate::ai_execute_support::provider_catalog_key(&crate::ai_execute_support::CatalogKeySpec {
-            id_suffix: "openai-chat-gemini-direct-sync-1",
-            key_name: "prod",
-            auth_type: "api_key",
-            api_format: "gemini:generate_content",
-            secret: "sk-upstream-openai-chat-gemini-direct-sync",
-        })
+        crate::ai_execute_support::provider_catalog_key(
+            &crate::ai_execute_support::CatalogKeySpec {
+                id_suffix: "openai-chat-gemini-direct-sync-1",
+                key_name: "prod",
+                auth_type: "api_key",
+                api_format: "gemini:generate_content",
+                secret: "sk-upstream-openai-chat-gemini-direct-sync",
+            },
+        )
     }
 
     let public_hits = Arc::new(Mutex::new(0usize));

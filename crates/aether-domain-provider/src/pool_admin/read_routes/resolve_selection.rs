@@ -6,8 +6,8 @@ use super::{
     ADMIN_POOL_PROVIDER_CATALOG_READER_UNAVAILABLE_DETAIL,
 };
 use aether_admin_api::{AdminAppState, AdminRequestContext};
-use aether_domain_values::provider::pool as admin_provider_pool_pure;
 use aether_contracts::ContractError;
+use aether_domain_values::provider::pool as admin_provider_pool_pure;
 use aether_gateway_handler_support::provider_key_auth::{
     provider_key_auth_config_is_agent_identity, provider_key_auth_config_uses_header_authorization,
     provider_key_auth_semantics, provider_key_can_export_oauth, provider_key_can_refresh_oauth,

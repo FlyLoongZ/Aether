@@ -19,10 +19,10 @@ use crate::endpoints_admin::payloads::{
 };
 use crate::host::ProviderHost;
 use aether_admin_api::AdminAppState;
-use aether_domain_values::provider::endpoints as admin_provider_endpoints_pure;
 use aether_data_contracts::repository::provider_catalog::{
     StoredProviderCatalogEndpoint, StoredProviderCatalogProvider,
 };
+use aether_domain_values::provider::endpoints as admin_provider_endpoints_pure;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// A create body, validated into the row it would store.

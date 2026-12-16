@@ -305,7 +305,6 @@ async fn gateway_handles_admin_usage_stats_locally_with_trusted_admin_principal(
     );
     assert_eq!(payload["cache_stats"]["cache_read_tokens"], 10);
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test]
@@ -368,7 +367,6 @@ async fn gateway_filters_admin_usage_stats_by_query_fields_locally() {
     assert_eq!(payload["total_tokens"], 70);
     assert_eq!(payload["error_count"], 1);
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test]
@@ -432,7 +430,6 @@ async fn gateway_defaults_admin_usage_stats_to_bounded_recent_window_when_query_
     assert_eq!(payload["total_tokens"], 170);
     assert_eq!(payload["error_count"], 0);
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test]
@@ -611,7 +608,6 @@ async fn gateway_handles_admin_usage_aggregation_stats_locally_with_trusted_admi
     assert_eq!(api_format_items[1]["api_format"], "claude:messages");
     assert_eq!(api_format_items[1]["output_tokens"], 20);
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test]
@@ -663,7 +659,6 @@ async fn gateway_handles_admin_usage_aggregation_stats_for_legacy_provider_name_
     assert_eq!(items[0]["provider_id"], serde_json::Value::Null);
     assert_eq!(items[0]["provider_key"], "Legacy Provider");
     assert_eq!(items[0]["provider_identity_source"], "legacy_name");
-
 }
 
 #[tokio::test]
@@ -760,7 +755,6 @@ async fn gateway_handles_admin_usage_aggregation_stats_locally_with_bearer_admin
     assert_eq!(items[1]["user_id"], "user-1");
     assert_eq!(items[1]["request_count"], 1);
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test]
@@ -831,7 +825,6 @@ async fn gateway_handles_admin_usage_heatmap_locally_with_trusted_admin_principa
     assert_eq!(latest["requests"], 2);
     assert_eq!(latest["total_tokens"], 240);
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test]
@@ -895,8 +888,7 @@ async fn gateway_handles_admin_usage_active_locally_with_trusted_admin_principal
             DAY_1_UNIX_SECS,
         ),
     ]));
-    let mut provider_key =
-        sample_key("provider-key-1", "provider-1", "openai:chat", "sk-upstream");
+    let mut provider_key = sample_key("provider-key-1", "provider-1", "openai:chat", "sk-upstream");
     provider_key.name = "upstream-primary".to_string();
     let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
         vec![sample_provider("provider-1", "OpenAI", 10)],
@@ -945,7 +937,6 @@ async fn gateway_handles_admin_usage_active_locally_with_trusted_admin_principal
         "upstream-primary"
     );
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test]
@@ -1024,7 +1015,6 @@ async fn gateway_defaults_admin_usage_active_to_recent_window_when_query_missing
     assert_eq!(requests.len(), 1);
     assert_eq!(requests[0]["id"], "usage-recent-pending");
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test]
@@ -1071,7 +1061,6 @@ async fn gateway_handles_admin_usage_active_ids_for_terminal_updates() {
     assert_eq!(requests[0]["id"], "usage-completed");
     assert_eq!(requests[0]["status"], "completed");
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test]
@@ -1145,7 +1134,6 @@ async fn gateway_derives_admin_usage_records_and_detail_status_from_terminal_can
     assert_eq!(detail_payload["id"], "usage-stale-stream");
     assert_eq!(detail_payload["status"], "completed");
     assert_eq!(*records_upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test]
@@ -1185,8 +1173,7 @@ async fn gateway_handles_admin_usage_records_locally_with_trusted_admin_principa
             DAY_2_UNIX_SECS,
         ),
     ]));
-    let mut provider_key =
-        sample_key("provider-key-1", "provider-1", "openai:chat", "sk-upstream");
+    let mut provider_key = sample_key("provider-key-1", "provider-1", "openai:chat", "sk-upstream");
     provider_key.name = "upstream-primary".to_string();
     let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
         vec![sample_provider("provider-1", "OpenAI", 10)],
@@ -1232,7 +1219,6 @@ async fn gateway_handles_admin_usage_records_locally_with_trusted_admin_principa
     assert_eq!(payload["records"][0]["effective_input_tokens"], 20);
     assert_eq!(payload["records"][0]["first_byte_time_ms"], 120);
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test]
@@ -1308,7 +1294,6 @@ async fn gateway_filters_admin_usage_records_with_unknown_model_or_provider() {
     assert_eq!(payload["total"], 1);
     assert_eq!(payload["records"][0]["id"], "usage-visible");
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test]
@@ -1400,7 +1385,6 @@ async fn gateway_supports_fast_admin_usage_record_totals() {
     assert_eq!(total_payload["total"], 3);
     assert_eq!(total_payload["total_is_estimated"], false);
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test]
@@ -1432,7 +1416,8 @@ async fn gateway_handles_admin_usage_records_with_provider_key_name_fallback_fro
     }));
 
     let usage_repository = Arc::new(InMemoryUsageReadRepository::seed(vec![usage_row]));
-    let user_repository = admin_user_repository_with([sample_auth_user("user-1", "alice", "user", true)]);
+    let user_repository =
+        admin_user_repository_with([sample_auth_user("user-1", "alice", "user", true)]);
     let data_state = GatewayDataState::with_usage_reader_for_tests(usage_repository)
         .with_user_reader(user_repository);
     let gateway = build_router_with_state(
@@ -1456,7 +1441,6 @@ async fn gateway_handles_admin_usage_records_with_provider_key_name_fallback_fro
         "upstream-fallback"
     );
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test]
@@ -1499,7 +1483,8 @@ async fn gateway_filters_admin_usage_records_by_has_fallback_status() {
             DAY_1_UNIX_SECS,
         ),
     ]));
-    let user_repository = admin_user_repository_with([sample_auth_user("user-1", "alice", "user", true)]);
+    let user_repository =
+        admin_user_repository_with([sample_auth_user("user-1", "alice", "user", true)]);
     let gateway = build_router_with_state(
         AppState::new()
             .expect("gateway should build")
@@ -1523,7 +1508,6 @@ async fn gateway_filters_admin_usage_records_by_has_fallback_status() {
     assert_eq!(payload["records"][0]["id"], "usage-has-fallback");
     assert_eq!(payload["records"][0]["has_fallback"], true);
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test]
@@ -1728,7 +1712,8 @@ async fn gateway_handles_admin_usage_records_with_snapshot_first_user_and_api_ke
         0.12,
         DAY_2_UNIX_SECS,
     )]));
-    let user_repository = admin_user_repository_with([sample_auth_user("user-2", "fresh-bob", "user", true)]);
+    let user_repository =
+        admin_user_repository_with([sample_auth_user("user-2", "fresh-bob", "user", true)]);
     let auth_repository = Arc::new(InMemoryAuthApiKeySnapshotRepository::seed(vec![(
         Some("hash-key-2".to_string()),
         sample_auth_api_key_snapshot("user-2", "key-2", "fresh-secondary"),
@@ -1759,7 +1744,6 @@ async fn gateway_handles_admin_usage_records_with_snapshot_first_user_and_api_ke
     assert_eq!(payload["records"][0]["api_key"]["name"], "fresh-secondary");
     assert_eq!(payload["records"][0]["api_key_name"], "fresh-secondary");
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test]
@@ -1809,7 +1793,6 @@ async fn gateway_handles_admin_usage_records_without_legacy_username_fallback_wh
     assert_eq!(payload["total"], 0);
     assert!(payload["records"].as_array().expect("array").is_empty());
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test]
@@ -1901,7 +1884,8 @@ async fn gateway_handles_admin_usage_detail_locally_with_trusted_admin_principal
         }
     }));
     let usage_repository = Arc::new(InMemoryUsageReadRepository::seed(vec![usage]));
-    let user_repository = admin_user_repository_with([sample_auth_user("user-1", "alice", "user", true)]);
+    let user_repository =
+        admin_user_repository_with([sample_auth_user("user-1", "alice", "user", true)]);
     let data_state = GatewayDataState::with_usage_reader_for_tests(usage_repository)
         .with_user_reader(user_repository);
     let gateway = build_router_with_state(
@@ -2043,7 +2027,6 @@ async fn gateway_handles_admin_usage_detail_locally_with_trusted_admin_principal
     assert_eq!(payload["response_body"]["id"], "resp-1");
     assert_eq!(payload["client_response_body"]["output_text"], "hello");
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test]
@@ -2164,7 +2147,8 @@ async fn gateway_handles_admin_usage_detail_with_stored_bodies() {
         "trace_id": "trace-ref-detail",
     }));
     let usage_repository = Arc::new(InMemoryUsageReadRepository::seed(vec![usage]));
-    let user_repository = admin_user_repository_with([sample_auth_user("user-1", "alice", "user", true)]);
+    let user_repository =
+        admin_user_repository_with([sample_auth_user("user-1", "alice", "user", true)]);
     let data_state = GatewayDataState::with_usage_reader_for_tests(usage_repository)
         .with_user_reader(user_repository);
     let gateway = build_router_with_state(
@@ -2206,7 +2190,6 @@ async fn gateway_handles_admin_usage_detail_with_stored_bodies() {
         "hello from ref"
     );
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 fn sample_selective_body_usage() -> StoredRequestUsageAudit {
@@ -2547,7 +2530,6 @@ async fn gateway_resolves_admin_usage_bodies_through_the_body_route() {
         "hello back"
     );
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test]
@@ -2567,7 +2549,8 @@ async fn local_admin_usage_detail_attaches_explicit_audit() {
         0.36,
         DAY_1_UNIX_SECS,
     )]));
-    let user_repository = admin_user_repository_with([sample_auth_user("user-1", "alice", "user", true)]);
+    let user_repository =
+        admin_user_repository_with([sample_auth_user("user-1", "alice", "user", true)]);
     let state = AppState::new()
         .expect("gateway should build")
         .with_data_state_for_tests(
@@ -2622,7 +2605,6 @@ async fn gateway_returns_bad_request_for_admin_usage_detail_with_empty_usage_id(
     let payload: serde_json::Value = response.json().await.expect("json body should parse");
     assert_eq!(payload["detail"], "usage_id 无效");
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test]
@@ -2714,7 +2696,6 @@ async fn gateway_handles_admin_usage_replay_locally_with_trusted_admin_principal
     );
     assert_eq!(payload["body_capture"]["request"]["storage"], "missing");
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test]
@@ -2803,7 +2784,6 @@ async fn gateway_handles_admin_usage_replay_with_stored_request_body() {
     );
     assert_eq!(payload["body_capture"]["request"]["storage"], "inline");
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test]
@@ -2968,7 +2948,6 @@ async fn gateway_handles_admin_usage_curl_locally_with_trusted_admin_principal()
     assert!(curl.contains("\"temperature\":0.2"));
     assert!(curl.contains("\"stream\":false"));
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test]
@@ -3057,7 +3036,6 @@ async fn gateway_handles_admin_usage_curl_with_stored_provider_request_body() {
         "inline"
     );
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test]
@@ -3161,7 +3139,6 @@ async fn gateway_returns_bad_request_for_admin_usage_curl_with_empty_usage_id() 
     let payload: serde_json::Value = response.json().await.expect("json body should parse");
     assert_eq!(payload["detail"], "usage_id 无效");
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test]
@@ -3239,7 +3216,6 @@ async fn gateway_handles_admin_usage_cache_affinity_hit_analysis_locally_with_tr
     assert_eq!(payload["total_cache_creation_cost_usd"], 0.015);
     assert_eq!(payload["estimated_savings_usd"], 0.18);
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test]
@@ -3345,7 +3321,6 @@ async fn gateway_handles_admin_usage_cache_affinity_interval_timeline_locally_wi
         &vec![json!("claude-3-7"), json!("gpt-5")]
     );
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test]
@@ -3452,7 +3427,6 @@ async fn gateway_samples_admin_usage_cache_affinity_interval_timeline_across_ful
         }
     }
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test]
@@ -3524,7 +3498,6 @@ async fn gateway_handles_admin_usage_cache_affinity_interval_timeline_with_auth_
     assert_eq!(payload["points"][0]["user_id"], "user-1");
     assert_eq!(payload["users"]["user-1"], "fresh-alice");
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test]
@@ -3601,7 +3574,6 @@ async fn gateway_handles_admin_usage_cache_affinity_interval_timeline_without_le
         .get("user-1")
         .is_none());
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test]
@@ -3674,7 +3646,6 @@ async fn gateway_handles_admin_usage_cache_affinity_interval_timeline_with_legac
     assert_eq!(payload["points"][0]["user_id"], "user-1");
     assert_eq!(payload["users"]["user-1"], "stale-alice");
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test]
@@ -3817,5 +3788,4 @@ async fn gateway_handles_admin_usage_cache_affinity_ttl_analysis_locally_with_tr
     assert_eq!(users_by_id["user-1"]["username"], "alice");
     assert_eq!(users_by_id["user-1"]["email"], "alice@example.com");
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }

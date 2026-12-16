@@ -15,8 +15,8 @@ use super::payloads::AdminProviderEndpointCreateRequest;
 use super::support::build_admin_endpoints_data_unavailable_response;
 use crate::host::ProviderHost;
 use aether_admin_api::{AdminAppState, AdminRequestContext};
-use aether_domain_values::provider::endpoints::build_admin_provider_endpoint_response;
 use aether_contracts::ContractError;
+use aether_domain_values::provider::endpoints::build_admin_provider_endpoint_response;
 use axum::{
     body::{Body, Bytes},
     http,

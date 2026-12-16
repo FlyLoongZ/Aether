@@ -19,16 +19,16 @@ use aether_data_memory::wallet::InMemoryWalletRepository;
 use aether_gateway::{build_router, build_router_with_state, AppState};
 use aether_gateway_data::GatewayDataState;
 use aether_gateway_fixtures::{
-    build_test_auth_token, sample_endpoint, sample_key, sample_provider,
-    sample_request_candidate, seal_auth_api_key, sha256_hex,
+    build_test_auth_token, sample_endpoint, sample_key, sample_provider, sample_request_candidate,
+    seal_auth_api_key, sha256_hex,
 };
 use axum::body::{to_bytes, Body};
 use axum::extract::Request;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::routing::any;
-use axum::Router;
 use axum::Json;
+use axum::Router;
 use chrono::Utc;
 use serde_json::json;
 
@@ -39,10 +39,11 @@ use frontdoor_support::{
     ensure_test_jwt_secret, sample_auth_session, sample_auth_user, sample_auth_wallet, ts,
 };
 use public_support_support::{
-    assert_local_route_not_found_response, sample_usage_auth_snapshot, sample_standalone_auth_wallet,
-    sample_user_usage_audit, set_test_env_var, start_auth_gateway_with_builder,
-    start_auth_gateway_with_preferences_state, start_auth_gateway_with_state,
-    start_auth_gateway_with_usage_state, start_server, wallet_today_usage_test_time,
+    assert_local_route_not_found_response, sample_standalone_auth_wallet,
+    sample_usage_auth_snapshot, sample_user_usage_audit, set_test_env_var,
+    start_auth_gateway_with_builder, start_auth_gateway_with_preferences_state,
+    start_auth_gateway_with_state, start_auth_gateway_with_usage_state, start_server,
+    wallet_today_usage_test_time,
 };
 
 fn hash_api_key(value: &str) -> String {

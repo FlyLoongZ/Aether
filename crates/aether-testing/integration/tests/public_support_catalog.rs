@@ -1,10 +1,10 @@
 //! Public catalog / users-me scenarios migrated out of the gateway crate's
 //! private `public_support::catalog` module.
 
-mod frontdoor_support;
-mod public_support_support;
 #[path = "public_support_support/crud.rs"]
 mod crud_support;
+mod frontdoor_support;
+mod public_support_support;
 
 use std::sync::Arc;
 
@@ -12,9 +12,7 @@ use aether_crypto::DEVELOPMENT_ENCRYPTION_KEY as DEV_ENCRYPTION_KEY;
 use aether_data_contracts::repository::global_models::{
     StoredProviderActiveGlobalModel, StoredPublicGlobalModel,
 };
-use aether_data_contracts::repository::users::{
-    UpsertUserGroupRecord, UserReadRepository,
-};
+use aether_data_contracts::repository::users::{UpsertUserGroupRecord, UserReadRepository};
 use aether_data_memory::auth::InMemoryAuthApiKeySnapshotRepository;
 use aether_data_memory::global_models::InMemoryGlobalModelReadRepository;
 use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
@@ -63,7 +61,6 @@ async fn gateway_handles_public_catalog_site_info_without_proxying_upstream() {
     assert_eq!(payload["site_subtitle"], "Rust Only");
     assert_eq!(payload.as_object().map(|object| object.len()), Some(2));
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -89,10 +86,12 @@ async fn gateway_rejects_unauthenticated_test_connection_before_using_provider_c
     let gateway = build_router_with_state(
         AppState::new()
             .expect("gateway should build")
-            .with_data_state_for_testkit(GatewayDataState::with_provider_transport_reader_for_tests(
-                provider_catalog_repository,
-                DEV_ENCRYPTION_KEY,
-            )),
+            .with_data_state_for_testkit(
+                GatewayDataState::with_provider_transport_reader_for_tests(
+                    provider_catalog_repository,
+                    DEV_ENCRYPTION_KEY,
+                ),
+            ),
     );
     let (gateway_url, _gateway) = start_server(gateway).await;
 
@@ -108,7 +107,6 @@ async fn gateway_rejects_unauthenticated_test_connection_before_using_provider_c
     let payload: serde_json::Value = response.json().await.expect("json body should parse");
     assert_eq!(payload["detail"], "缺少用户凭证");
     assert_eq!(*provider_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -191,7 +189,6 @@ async fn gateway_rejects_non_admin_test_connection_before_using_provider_credent
     let payload: serde_json::Value = response.json().await.expect("json body should parse");
     assert_eq!(payload["detail"], "仅管理员可以测试供应商连接");
     assert_eq!(*provider_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -248,32 +245,31 @@ async fn gateway_handles_users_me_usage_search_with_model_and_api_key_keywords()
         Some("hash-api-key-user-1".to_string()),
         sample_usage_auth_snapshot("api-key-user-1", "user-auth-1", "renamed-key"),
     )]));
-    let (gateway_url, upstream_hits, _gateway, _upstream) =
-        start_auth_gateway_with_builder(|| {
-            let data_state =
-                aether_gateway_data::GatewayDataState::with_user_wallet_and_usage_for_tests(
-                    Arc::new(
-                        InMemoryUserReadRepository::seed_auth_users(vec![user.clone()])
-                            .with_user_sessions([sample_auth_session(
-                                "user-auth-1",
-                                "session-users-me-usage-multi-keyword-search",
-                                "device-users-me-usage-multi-keyword-search",
-                                "refresh-token-users-me-usage-multi-keyword-search",
-                                now,
-                            )]),
-                    ),
-                    Arc::new(InMemoryWalletRepository::seed(vec![sample_auth_wallet(
-                        "user-auth-1",
-                        now,
-                    )])),
-                    Arc::clone(&usage_repository),
-                )
-                .with_auth_api_key_reader(auth_repository);
-            AppState::new()
-                .expect("gateway should build")
-                .with_data_state_for_testkit(data_state)
-        })
-        .await;
+    let (gateway_url, upstream_hits, _gateway, _upstream) = start_auth_gateway_with_builder(|| {
+        let data_state =
+            aether_gateway_data::GatewayDataState::with_user_wallet_and_usage_for_tests(
+                Arc::new(
+                    InMemoryUserReadRepository::seed_auth_users(vec![user.clone()])
+                        .with_user_sessions([sample_auth_session(
+                            "user-auth-1",
+                            "session-users-me-usage-multi-keyword-search",
+                            "device-users-me-usage-multi-keyword-search",
+                            "refresh-token-users-me-usage-multi-keyword-search",
+                            now,
+                        )]),
+                ),
+                Arc::new(InMemoryWalletRepository::seed(vec![sample_auth_wallet(
+                    "user-auth-1",
+                    now,
+                )])),
+                Arc::clone(&usage_repository),
+            )
+            .with_auth_api_key_reader(auth_repository);
+        AppState::new()
+            .expect("gateway should build")
+            .with_data_state_for_testkit(data_state)
+    })
+    .await;
 
     let response = reqwest::Client::new()
         .get(format!(
@@ -299,7 +295,6 @@ async fn gateway_handles_users_me_usage_search_with_model_and_api_key_keywords()
     assert_eq!(payload["records"][0]["model"], "gpt-4.1-mini");
     assert_eq!(payload["records"][1]["model"], "gpt-4.1");
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -397,19 +392,17 @@ async fn gateway_handles_users_me_providers_locally_without_proxying_upstream() 
         .await
         .expect("group membership should create");
 
-    let (gateway_url, upstream_hits, _gateway, _upstream) =
-        start_auth_gateway_with_builder(|| {
-            let data_state =
-                aether_gateway_data::GatewayDataState::with_global_model_reader_for_tests(
-                    global_model_repository,
-                )
-                .with_provider_catalog_reader(provider_catalog_repository)
-                .with_user_reader(user_repository);
-            AppState::new()
-                .expect("gateway should build")
-                .with_data_state_for_testkit(data_state)
-        })
-        .await;
+    let (gateway_url, upstream_hits, _gateway, _upstream) = start_auth_gateway_with_builder(|| {
+        let data_state = aether_gateway_data::GatewayDataState::with_global_model_reader_for_tests(
+            global_model_repository,
+        )
+        .with_provider_catalog_reader(provider_catalog_repository)
+        .with_user_reader(user_repository);
+        AppState::new()
+            .expect("gateway should build")
+            .with_data_state_for_testkit(data_state)
+    })
+    .await;
 
     let response = reqwest::Client::new()
         .get(format!("{gateway_url}/api/users/me/providers"))
@@ -431,7 +424,6 @@ async fn gateway_handles_users_me_providers_locally_without_proxying_upstream() 
     assert!(providers[0]["endpoints"][0].get("base_url").is_none());
     assert_eq!(providers[0]["models"][0]["name"], "gpt-5");
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -486,19 +478,17 @@ async fn gateway_handles_users_me_available_models_locally_without_proxying_upst
             now,
         )],
     );
-    let (gateway_url, upstream_hits, _gateway, _upstream) =
-        start_auth_gateway_with_builder(|| {
-            let data_state =
-                aether_gateway_data::GatewayDataState::with_global_model_reader_for_tests(
-                    global_model_repository,
-                )
-                .with_provider_catalog_reader(provider_catalog_repository)
-                .with_user_reader(user_repository);
-            AppState::new()
-                .expect("gateway should build")
-                .with_data_state_for_testkit(data_state)
-        })
-        .await;
+    let (gateway_url, upstream_hits, _gateway, _upstream) = start_auth_gateway_with_builder(|| {
+        let data_state = aether_gateway_data::GatewayDataState::with_global_model_reader_for_tests(
+            global_model_repository,
+        )
+        .with_provider_catalog_reader(provider_catalog_repository)
+        .with_user_reader(user_repository);
+        AppState::new()
+            .expect("gateway should build")
+            .with_data_state_for_testkit(data_state)
+    })
+    .await;
 
     let response = reqwest::Client::new()
         .get(format!(
@@ -522,7 +512,6 @@ async fn gateway_handles_users_me_available_models_locally_without_proxying_upst
     assert_eq!(models[0]["name"], "gpt-5");
     assert_eq!(models[0]["display_name"], "GPT 5");
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -638,7 +627,6 @@ async fn gateway_refreshes_users_me_available_models_after_group_assignment() {
     assert_eq!(models[0]["config"]["description"], "Claude detail");
     assert!(models[0]["config"].get("model_mappings").is_none());
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -697,18 +685,16 @@ async fn gateway_returns_no_users_me_available_models_when_group_denies_all_mode
         .expect("group membership should create");
 
     let user_repository: Arc<dyn UserReadRepository> = Arc::new(user_repository);
-    let (gateway_url, upstream_hits, _gateway, _upstream) =
-        start_auth_gateway_with_builder(|| {
-            let data_state =
-                aether_gateway_data::GatewayDataState::with_global_model_reader_for_tests(
-                    global_model_repository,
-                )
-                .with_user_reader(Arc::clone(&user_repository));
-            AppState::new()
-                .expect("gateway should build")
-                .with_data_state_for_testkit(data_state)
-        })
-        .await;
+    let (gateway_url, upstream_hits, _gateway, _upstream) = start_auth_gateway_with_builder(|| {
+        let data_state = aether_gateway_data::GatewayDataState::with_global_model_reader_for_tests(
+            global_model_repository,
+        )
+        .with_user_reader(Arc::clone(&user_repository));
+        AppState::new()
+            .expect("gateway should build")
+            .with_data_state_for_testkit(data_state)
+    })
+    .await;
 
     let response = reqwest::Client::new()
         .get(format!("{gateway_url}/api/users/me/available-models"))
@@ -724,7 +710,6 @@ async fn gateway_returns_no_users_me_available_models_when_group_denies_all_mode
     assert_eq!(payload["total"], 0);
     assert_eq!(payload["models"].as_array().map(Vec::len), Some(0));
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -791,18 +776,16 @@ async fn gateway_returns_service_unavailable_for_users_me_available_models_witho
         .add_user_to_group(&group.id, "user-auth-1")
         .await
         .expect("group membership should create");
-    let (gateway_url, upstream_hits, _gateway, _upstream) =
-        start_auth_gateway_with_builder(|| {
-            let data_state =
-                aether_gateway_data::GatewayDataState::with_global_model_reader_for_tests(
-                    global_model_repository,
-                )
-                .with_user_reader(user_repository);
-            AppState::new()
-                .expect("gateway should build")
-                .with_data_state_for_testkit(data_state)
-        })
-        .await;
+    let (gateway_url, upstream_hits, _gateway, _upstream) = start_auth_gateway_with_builder(|| {
+        let data_state = aether_gateway_data::GatewayDataState::with_global_model_reader_for_tests(
+            global_model_repository,
+        )
+        .with_user_reader(user_repository);
+        AppState::new()
+            .expect("gateway should build")
+            .with_data_state_for_testkit(data_state)
+    })
+    .await;
 
     let response = reqwest::Client::new()
         .get(format!("{gateway_url}/api/users/me/available-models"))
@@ -820,7 +803,6 @@ async fn gateway_returns_service_unavailable_for_users_me_available_models_witho
     let payload: serde_json::Value = response.json().await.expect("json body should parse");
     assert_eq!(payload["detail"], "服务暂不可用，请稍后重试");
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -860,15 +842,14 @@ async fn gateway_handles_users_me_model_capabilities_get_locally_without_proxyin
         .await
         .expect("model capability settings seed should persist");
     let user_repository = Arc::new(user_repository);
-    let (gateway_url, upstream_hits, _gateway, _upstream) =
-        start_auth_gateway_with_builder(|| {
-            let data_state =
-                aether_gateway_data::GatewayDataState::with_user_reader_for_tests(user_repository);
-            AppState::new()
-                .expect("gateway should build")
-                .with_data_state_for_testkit(data_state)
-        })
-        .await;
+    let (gateway_url, upstream_hits, _gateway, _upstream) = start_auth_gateway_with_builder(|| {
+        let data_state =
+            aether_gateway_data::GatewayDataState::with_user_reader_for_tests(user_repository);
+        AppState::new()
+            .expect("gateway should build")
+            .with_data_state_for_testkit(data_state)
+    })
+    .await;
 
     let response = reqwest::Client::new()
         .get(format!("{gateway_url}/api/users/me/model-capabilities"))
@@ -886,7 +867,6 @@ async fn gateway_handles_users_me_model_capabilities_get_locally_without_proxyin
         json!({"gpt-5": {"cache_1h": true}})
     );
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -926,15 +906,14 @@ async fn gateway_updates_users_me_model_capabilities_locally_without_proxying_up
         .await
         .expect("model capability settings seed should persist");
     let user_repository = Arc::new(user_repository);
-    let (gateway_url, upstream_hits, _gateway, _upstream) =
-        start_auth_gateway_with_builder(|| {
-            let data_state =
-                aether_gateway_data::GatewayDataState::with_user_reader_for_tests(user_repository);
-            AppState::new()
-                .expect("gateway should build")
-                .with_data_state_for_testkit(data_state)
-        })
-        .await;
+    let (gateway_url, upstream_hits, _gateway, _upstream) = start_auth_gateway_with_builder(|| {
+        let data_state =
+            aether_gateway_data::GatewayDataState::with_user_reader_for_tests(user_repository);
+        AppState::new()
+            .expect("gateway should build")
+            .with_data_state_for_testkit(data_state)
+    })
+    .await;
 
     let client = reqwest::Client::new();
     let put_response = client
@@ -967,7 +946,6 @@ async fn gateway_updates_users_me_model_capabilities_locally_without_proxying_up
     let get_payload: serde_json::Value = get_response.json().await.expect("json body should parse");
     assert_eq!(get_payload["model_capability_settings"], json!({}));
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -1003,15 +981,14 @@ async fn gateway_returns_service_unavailable_for_users_me_model_capabilities_upd
             )])
             .read_only(),
     );
-    let (gateway_url, upstream_hits, _gateway, _upstream) =
-        start_auth_gateway_with_builder(|| {
-            let data_state =
-                aether_gateway_data::GatewayDataState::with_user_reader_for_tests(user_repository);
-            AppState::new()
-                .expect("gateway should build")
-                .with_data_state_for_testkit(data_state)
-        })
-        .await;
+    let (gateway_url, upstream_hits, _gateway, _upstream) = start_auth_gateway_with_builder(|| {
+        let data_state =
+            aether_gateway_data::GatewayDataState::with_user_reader_for_tests(user_repository);
+        AppState::new()
+            .expect("gateway should build")
+            .with_data_state_for_testkit(data_state)
+    })
+    .await;
 
     let response = reqwest::Client::new()
         .put(format!("{gateway_url}/api/users/me/model-capabilities"))
@@ -1032,5 +1009,4 @@ async fn gateway_returns_service_unavailable_for_users_me_model_capabilities_upd
     let payload: serde_json::Value = response.json().await.expect("json body should parse");
     assert_eq!(payload["detail"], "服务暂不可用，请稍后重试");
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
 }

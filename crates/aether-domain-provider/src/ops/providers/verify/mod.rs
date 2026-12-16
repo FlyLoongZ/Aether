@@ -3,11 +3,11 @@ mod request;
 mod sub2api;
 
 use aether_admin_api::AdminAppState;
+use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogProvider;
 use aether_domain_values::provider::ops::{
     admin_provider_ops_verify_failure, build_headers, get_architecture, normalize_architecture_id,
     parse_verify_payload, ProviderOpsVerifyMode,
 };
-use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogProvider;
 use aether_system_config::{
     canonicalize_provider_ops_base_url, resolve_provider_ops_same_origin_url,
 };

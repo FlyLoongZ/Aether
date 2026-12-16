@@ -461,8 +461,7 @@ async fn gateway_handles_admin_provider_oauth_device_authorize_for_kiro_google_s
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn gateway_handles_admin_provider_oauth_device_poll_locally_with_trusted_admin_principal(
-) {
+async fn gateway_handles_admin_provider_oauth_device_poll_locally_with_trusted_admin_principal() {
     let upstream_hits = Arc::new(Mutex::new(0usize));
     let upstream_hits_clone = Arc::clone(&upstream_hits);
     let upstream = Router::new().fallback(any(move |_request: Request| {
@@ -767,8 +766,7 @@ async fn gateway_handles_admin_provider_oauth_device_poll_for_kiro_social_callba
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn gateway_keeps_admin_provider_oauth_device_poll_pending_for_authorization_pending_error(
-) {
+async fn gateway_keeps_admin_provider_oauth_device_poll_pending_for_authorization_pending_error() {
     let token_server = Router::new().route(
         "/token",
         post(move |_request: Request| async move {
@@ -846,7 +844,8 @@ async fn gateway_keeps_admin_provider_oauth_device_poll_pending_for_authorizatio
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn local_admin_provider_oauth_device_poll_attaches_audit_only_when_transition_reaches_terminal_state() {
+async fn local_admin_provider_oauth_device_poll_attaches_audit_only_when_transition_reaches_terminal_state(
+) {
     let access_token = sample_kiro_device_access_token("kiro@example.com");
     let token_server = Router::new().route(
         "/token",
@@ -950,56 +949,53 @@ async fn local_admin_provider_oauth_device_poll_attaches_audit_only_when_transit
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn gateway_handles_admin_provider_oauth_device_authorize_via_execution_runtime_proxy_node(
-) {
+async fn gateway_handles_admin_provider_oauth_device_authorize_via_execution_runtime_proxy_node() {
     let execution_plans = Arc::new(Mutex::new(Vec::<ExecutionPlan>::new()));
     let execution_plans_clone = Arc::clone(&execution_plans);
-    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
-        aether_contracts::ExecutionResult,
-        String,
-    > {
-        execution_plans_clone
-            .lock()
-            .expect("mutex should lock")
-            .push(plan.clone());
-        let proxy = plan.proxy.as_ref().expect("proxy snapshot should exist");
-        assert_eq!(proxy.node_id.as_deref(), Some("proxy-node-kiro"));
-        assert_eq!(
-            plan.headers.get("host").map(String::as_str),
-            Some("oidc.us-east-1.amazonaws.com")
-        );
-        assert_eq!(
-            plan.headers
-                .get(EXECUTION_REQUEST_FOLLOW_REDIRECTS_HEADER)
-                .map(String::as_str),
-            Some("true")
-        );
-        if plan.request_id == "kiro_device_register" {
+    let scripted_sync_execution =
+        move |plan: &ExecutionPlan| -> Result<aether_contracts::ExecutionResult, String> {
+            execution_plans_clone
+                .lock()
+                .expect("mutex should lock")
+                .push(plan.clone());
+            let proxy = plan.proxy.as_ref().expect("proxy snapshot should exist");
+            assert_eq!(proxy.node_id.as_deref(), Some("proxy-node-kiro"));
             assert_eq!(
-                plan.url,
-                "https://oidc.us-east-1.amazonaws.com/client/register"
+                plan.headers.get("host").map(String::as_str),
+                Some("oidc.us-east-1.amazonaws.com")
             );
-            Ok(serde_json::from_value(json!({
-                "request_id": plan.request_id.clone(),
-                "status_code": 200,
-                "headers": {
-                    "content-type": "application/json"
-                },
-                "body": {
-                    "json_body": {
-                        "clientId": "kiro-device-client",
-                        "clientSecret": "kiro-device-secret"
+            assert_eq!(
+                plan.headers
+                    .get(EXECUTION_REQUEST_FOLLOW_REDIRECTS_HEADER)
+                    .map(String::as_str),
+                Some("true")
+            );
+            if plan.request_id == "kiro_device_register" {
+                assert_eq!(
+                    plan.url,
+                    "https://oidc.us-east-1.amazonaws.com/client/register"
+                );
+                Ok(serde_json::from_value(json!({
+                    "request_id": plan.request_id.clone(),
+                    "status_code": 200,
+                    "headers": {
+                        "content-type": "application/json"
+                    },
+                    "body": {
+                        "json_body": {
+                            "clientId": "kiro-device-client",
+                            "clientSecret": "kiro-device-secret"
+                        }
                     }
-                }
-            }))
-            .expect("scripted execution result should deserialize"))
-        } else {
-            assert_eq!(plan.request_id, "kiro_device_authorize");
-            assert_eq!(
-                plan.url,
-                "https://oidc.us-east-1.amazonaws.com/device_authorization"
-            );
-            Ok(serde_json::from_value(json!({
+                }))
+                .expect("scripted execution result should deserialize"))
+            } else {
+                assert_eq!(plan.request_id, "kiro_device_authorize");
+                assert_eq!(
+                    plan.url,
+                    "https://oidc.us-east-1.amazonaws.com/device_authorization"
+                );
+                Ok(serde_json::from_value(json!({
                     "request_id": plan.request_id.clone(),
                     "status_code": 200,
                     "headers": {
@@ -1017,8 +1013,8 @@ async fn gateway_handles_admin_provider_oauth_device_authorize_via_execution_run
                     }
                 }))
                 .expect("scripted execution result should deserialize"))
-        }
-    };
+            }
+        };
 
     let mut provider = sample_provider("provider-kiro", "kiro", 10);
     provider.provider_type = "kiro".to_string();

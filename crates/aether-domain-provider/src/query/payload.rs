@@ -26,10 +26,10 @@ pub fn parse_admin_provider_query_body(
         return Ok(json!({}));
     }
     serde_json::from_slice::<serde_json::Value>(raw_body).map_err(|_| {
-            super::response::build_admin_provider_query_bad_request_response(
-                super::response::ADMIN_PROVIDER_QUERY_INVALID_JSON_DETAIL,
-            )
-        })
+        super::response::build_admin_provider_query_bad_request_response(
+            super::response::ADMIN_PROVIDER_QUERY_INVALID_JSON_DETAIL,
+        )
+    })
 }
 
 pub fn provider_query_extract_provider_id(payload: &serde_json::Value) -> Option<String> {

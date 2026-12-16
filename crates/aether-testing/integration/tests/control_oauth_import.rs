@@ -12,7 +12,8 @@ fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn gateway_handles_admin_provider_oauth_batch_import_task_status_locally_with_trusted_admin_principal() {
+async fn gateway_handles_admin_provider_oauth_batch_import_task_status_locally_with_trusted_admin_principal(
+) {
     let upstream_hits = Arc::new(Mutex::new(0usize));
     let upstream_hits_clone = Arc::clone(&upstream_hits);
     let upstream = Router::new().route(
@@ -28,35 +29,34 @@ async fn gateway_handles_admin_provider_oauth_batch_import_task_status_locally_w
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let gateway = build_router_with_state(
-        admin_state()
-            .with_provider_oauth_batch_task_entry_for_tests(
-                "task-123",
-                json!({
-                    "task_id": "task-123",
-                    "provider_id": "provider-codex",
-                    "provider_type": "codex",
-                    "status": "completed",
-                    "total": 2,
-                    "processed": 2,
-                    "success": 1,
-                    "failed": 1,
-                    "created_count": 0,
-                    "replaced_count": 1,
-                    "progress_percent": 100,
-                    "message": "导入完成：成功 1，失败 1",
-                    "error": null,
-                    "error_samples": [{
-                        "index": 1,
-                        "status": "error",
-                        "error": "Token 验证失败: invalid_grant",
-                        "replaced": false
-                    }],
-                    "created_at": 1700000001u64,
-                    "started_at": 1700000002u64,
-                    "finished_at": 1700000003u64,
-                    "updated_at": 1700000004u64,
-                }),
-            ),
+        admin_state().with_provider_oauth_batch_task_entry_for_tests(
+            "task-123",
+            json!({
+                "task_id": "task-123",
+                "provider_id": "provider-codex",
+                "provider_type": "codex",
+                "status": "completed",
+                "total": 2,
+                "processed": 2,
+                "success": 1,
+                "failed": 1,
+                "created_count": 0,
+                "replaced_count": 1,
+                "progress_percent": 100,
+                "message": "导入完成：成功 1，失败 1",
+                "error": null,
+                "error_samples": [{
+                    "index": 1,
+                    "status": "error",
+                    "error": "Token 验证失败: invalid_grant",
+                    "replaced": false
+                }],
+                "created_at": 1700000001u64,
+                "started_at": 1700000002u64,
+                "finished_at": 1700000003u64,
+                "updated_at": 1700000004u64,
+            }),
+        ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
@@ -826,8 +826,7 @@ async fn gateway_completes_admin_provider_oauth_key_locally_with_trusted_admin_p
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn gateway_completes_admin_provider_oauth_provider_locally_with_trusted_admin_principal()
-{
+async fn gateway_completes_admin_provider_oauth_provider_locally_with_trusted_admin_principal() {
     #[derive(Debug, Clone)]
     struct SeenTokenRequest {
         content_type: String,
@@ -1033,8 +1032,7 @@ async fn gateway_names_batch_imported_antigravity_oauth_account_from_google_user
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn gateway_imports_codex_header_authorization_without_overwriting_payload_access_token()
-{
+async fn gateway_imports_codex_header_authorization_without_overwriting_payload_access_token() {
     let mut provider = sample_provider("provider-codex", "codex", 10);
     provider.provider_type = "codex".to_string();
     let endpoint = sample_endpoint(
@@ -1050,13 +1048,12 @@ async fn gateway_imports_codex_header_authorization_without_overwriting_payload_
     ));
 
     let gateway = build_router_with_state(
-        admin_state()
-            .with_data_state_for_tests(
-                GatewayDataState::with_provider_catalog_repository_for_tests(
-                    provider_catalog_repository.clone(),
-                )
-                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
-            ),
+        admin_state().with_data_state_for_tests(
+            GatewayDataState::with_provider_catalog_repository_for_tests(
+                provider_catalog_repository.clone(),
+            )
+            .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
+        ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
     let access_token =
@@ -1127,13 +1124,12 @@ async fn gateway_imports_codex_access_token_with_payload_expires_at_when_token_h
     ));
 
     let gateway = build_router_with_state(
-        admin_state()
-            .with_data_state_for_tests(
-                GatewayDataState::with_provider_catalog_repository_for_tests(
-                    provider_catalog_repository.clone(),
-                )
-                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
-            ),
+        admin_state().with_data_state_for_tests(
+            GatewayDataState::with_provider_catalog_repository_for_tests(
+                provider_catalog_repository.clone(),
+            )
+            .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
+        ),
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
@@ -1336,8 +1332,7 @@ async fn gateway_import_invalidate_cached_oauth_entry_before_followup_resolution
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn gateway_batch_imports_admin_provider_oauth_kiro_locally_with_trusted_admin_principal()
-{
+async fn gateway_batch_imports_admin_provider_oauth_kiro_locally_with_trusted_admin_principal() {
     let upstream_hits = Arc::new(Mutex::new(0usize));
     let upstream_hits_clone = Arc::clone(&upstream_hits);
     let upstream = Router::new().fallback(any(move |_request: Request| {
@@ -1607,29 +1602,27 @@ async fn gateway_batch_imports_admin_provider_oauth_kiro_over_active_expired_dup
 async fn gateway_batch_imports_admin_provider_oauth_kiro_via_execution_runtime_proxy_node() {
     let execution_plans = Arc::new(Mutex::new(Vec::<ExecutionPlan>::new()));
     let execution_plans_clone = Arc::clone(&execution_plans);
-    let scripted_sync_execution = move |plan: &ExecutionPlan| -> Result<
-        aether_contracts::ExecutionResult,
-        String,
-    > {
-        execution_plans_clone
-            .lock()
-            .expect("mutex should lock")
-            .push(plan.clone());
-        assert_eq!(
-            plan.proxy
-                .as_ref()
-                .and_then(|proxy| proxy.node_id.as_deref()),
-            Some("proxy-node-kiro-batch-runtime")
-        );
-        if plan.request_id == "provider-oauth:kiro-social-refresh" {
-            assert_eq!(plan.url, "https://oauth.example/refreshToken");
+    let scripted_sync_execution =
+        move |plan: &ExecutionPlan| -> Result<aether_contracts::ExecutionResult, String> {
+            execution_plans_clone
+                .lock()
+                .expect("mutex should lock")
+                .push(plan.clone());
             assert_eq!(
-                plan.headers
-                    .get(EXECUTION_REQUEST_FOLLOW_REDIRECTS_HEADER)
-                    .map(String::as_str),
-                Some("true")
+                plan.proxy
+                    .as_ref()
+                    .and_then(|proxy| proxy.node_id.as_deref()),
+                Some("proxy-node-kiro-batch-runtime")
             );
-            return Ok(serde_json::from_value(json!({
+            if plan.request_id == "provider-oauth:kiro-social-refresh" {
+                assert_eq!(plan.url, "https://oauth.example/refreshToken");
+                assert_eq!(
+                    plan.headers
+                        .get(EXECUTION_REQUEST_FOLLOW_REDIRECTS_HEADER)
+                        .map(String::as_str),
+                    Some("true")
+                );
+                return Ok(serde_json::from_value(json!({
                 "request_id": plan.request_id.clone(),
                 "status_code": 200,
                 "headers": {
@@ -1644,33 +1637,33 @@ async fn gateway_batch_imports_admin_provider_oauth_kiro_via_execution_runtime_p
                 }
             }))
             .expect("scripted execution result should deserialize"));
-        }
+            }
 
-        assert_eq!(plan.request_id, "kiro-quota:key-kiro-batch-runtime");
-        Ok(serde_json::from_value(json!({
-            "request_id": plan.request_id.clone(),
-            "status_code": 200,
-            "headers": {
-                "content-type": "application/json"
-            },
-            "body": {
-                "json_body": {
-                    "subscriptionInfo": {
-                        "subscriptionTitle": "KIRO PRO+"
-                    },
-                    "usageBreakdownList": [{
-                        "currentUsageWithPrecision": 5.0,
-                        "usageLimitWithPrecision": 20.0,
-                        "nextDateReset": 1_900_000_000u64
-                    }],
-                    "desktopUserInfo": {
-                        "email": "kiro-runtime@example.com"
+            assert_eq!(plan.request_id, "kiro-quota:key-kiro-batch-runtime");
+            Ok(serde_json::from_value(json!({
+                "request_id": plan.request_id.clone(),
+                "status_code": 200,
+                "headers": {
+                    "content-type": "application/json"
+                },
+                "body": {
+                    "json_body": {
+                        "subscriptionInfo": {
+                            "subscriptionTitle": "KIRO PRO+"
+                        },
+                        "usageBreakdownList": [{
+                            "currentUsageWithPrecision": 5.0,
+                            "usageLimitWithPrecision": 20.0,
+                            "nextDateReset": 1_900_000_000u64
+                        }],
+                        "desktopUserInfo": {
+                            "email": "kiro-runtime@example.com"
+                        }
                     }
                 }
-            }
-        }))
-        .expect("scripted execution result should deserialize"))
-    };
+            }))
+            .expect("scripted execution result should deserialize"))
+        };
 
     let mut provider = sample_provider("provider-kiro", "kiro", 10);
     provider.provider_type = "kiro".to_string();
@@ -1782,7 +1775,8 @@ async fn gateway_batch_imports_admin_provider_oauth_kiro_via_execution_runtime_p
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn gateway_starts_admin_provider_oauth_kiro_batch_import_task_locally_with_trusted_admin_principal() {
+async fn gateway_starts_admin_provider_oauth_kiro_batch_import_task_locally_with_trusted_admin_principal(
+) {
     let upstream_hits = Arc::new(Mutex::new(0usize));
     let upstream_hits_clone = Arc::clone(&upstream_hits);
     let upstream = Router::new().fallback(any(move |_request: Request| {
