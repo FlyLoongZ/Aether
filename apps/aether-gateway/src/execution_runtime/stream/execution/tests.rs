@@ -643,9 +643,9 @@ async fn execute_prefetched_http_status_failure(
     };
     let plan = native_anthropic_stream_plan(request_id);
     let failover_rules = if continue_failover {
-        json!({"continue_status_codes": [500]})
+        json!({"continue_on_status_codes": [500]})
     } else {
-        json!({"stop_status_codes": [500]})
+        json!({"stop_on_status_codes": [500]})
     };
     let provider_catalog = provider_catalog_for_plan(
         &plan,
@@ -3175,7 +3175,7 @@ async fn malformed_antigravity_function_call_streams_thought_then_fails_in_band(
         &plan,
         Some(json!({
             "failover_rules": {
-                "continue_status_codes": [502]
+                "continue_on_status_codes": [502]
             }
         })),
     );
