@@ -288,44 +288,6 @@ fn classifies_admin_monitoring_model_mapping_delete_provider_as_admin_proxy_rout
 }
 
 #[test]
-fn classifies_admin_monitoring_redis_keys_as_admin_proxy_route() {
-    let headers = headers(&[]);
-    let uri: Uri = "/api/admin/monitoring/cache/redis-keys"
-        .parse()
-        .expect("uri should parse");
-    let decision =
-        classify_control_route(&http::Method::GET, &uri, &headers).expect("route should classify");
-
-    assert_eq!(decision.route_class.as_deref(), Some("admin_proxy"));
-    assert_eq!(decision.route_family.as_deref(), Some("monitoring"));
-    assert_eq!(decision.route_kind.as_deref(), Some("monitoring_cache"));
-    assert_eq!(
-        decision.auth_endpoint_signature.as_deref(),
-        Some("admin:monitoring")
-    );
-    assert!(!decision.is_execution_runtime_candidate());
-}
-
-#[test]
-fn classifies_admin_monitoring_redis_keys_delete_as_admin_proxy_route() {
-    let headers = headers(&[]);
-    let uri: Uri = "/api/admin/monitoring/cache/redis-keys/dashboard"
-        .parse()
-        .expect("uri should parse");
-    let decision = classify_control_route(&http::Method::DELETE, &uri, &headers)
-        .expect("route should classify");
-
-    assert_eq!(decision.route_class.as_deref(), Some("admin_proxy"));
-    assert_eq!(decision.route_family.as_deref(), Some("monitoring"));
-    assert_eq!(decision.route_kind.as_deref(), Some("monitoring_cache"));
-    assert_eq!(
-        decision.auth_endpoint_signature.as_deref(),
-        Some("admin:monitoring")
-    );
-    assert!(!decision.is_execution_runtime_candidate());
-}
-
-#[test]
 fn classifies_admin_monitoring_resilience_status_as_admin_proxy_route() {
     let headers = headers(&[]);
     let uri: Uri = "/api/admin/monitoring/resilience-status"

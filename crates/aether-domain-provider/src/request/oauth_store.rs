@@ -49,7 +49,7 @@ pub fn provider_oauth_device_session_secret_purpose(session_id: &str) -> String 
 /// The KV key one authorization record is stored under.
 ///
 /// The nonce is hashed into the key so the raw nonce (the callback's only
-/// credential) never appears in a key listing, a log line or a Redis dump.
+/// credential) never appears in a key listing, a log line or a runtime dump.
 pub fn provider_oauth_state_storage_key(nonce: &str) -> String {
     format!(
         "{PROVIDER_OAUTH_STATE_PREFIX}sha256:{}",

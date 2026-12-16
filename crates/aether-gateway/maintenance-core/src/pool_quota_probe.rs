@@ -44,7 +44,7 @@ use crate::env::{env_u64, env_usize};
 use crate::host::MaintenanceHost;
 use crate::pool_score_rebuild::ensure_provider_key_pool_scores_for_keys;
 
-const POOL_QUOTA_PROBE_REDIS_PREFIX: &str = "ap:quota_probe:last";
+const POOL_QUOTA_PROBE_STATE_PREFIX: &str = "ap:quota_probe:last";
 const POOL_QUOTA_PROBE_DEFAULT_SCAN_INTERVAL_SECONDS: u64 = 60;
 const POOL_QUOTA_PROBE_MIN_SCAN_INTERVAL_SECONDS: u64 = 15;
 const POOL_QUOTA_PROBE_UNLIMITED_MAX_KEYS_PER_PROVIDER: usize = usize::MAX;
@@ -466,7 +466,7 @@ pub fn select_pool_quota_probe_ids_for_active_target(
 }
 
 fn probe_stamp_key(provider_id: &str, key_id: &str) -> String {
-    format!("{POOL_QUOTA_PROBE_REDIS_PREFIX}:{provider_id}:{key_id}")
+    format!("{POOL_QUOTA_PROBE_STATE_PREFIX}:{provider_id}:{key_id}")
 }
 
 pub fn prune_pool_quota_probe_active_member_ids(

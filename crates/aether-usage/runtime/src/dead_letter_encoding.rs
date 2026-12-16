@@ -63,7 +63,7 @@ pub(crate) struct DeadLetterEncodingSnapshot {
 
 /// Reserves raw string lengths plus their worst-case JSON encoding before any
 /// clone or encoding allocation. This excludes collection/allocation overhead and
-/// Redis command, packed-command, and connection buffers; it is not an RSS limit.
+/// Queue command, packed-command, and connection buffers; it is not an RSS limit.
 pub(crate) struct DeadLetterEncodingBudget {
     limit_bytes: usize,
     job_limit: usize,

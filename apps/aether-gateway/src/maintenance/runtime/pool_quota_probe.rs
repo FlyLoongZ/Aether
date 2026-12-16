@@ -192,7 +192,7 @@ mod tests {
                 .kv_exists(&probe_burst_pending_key("provider"))
                 .await
                 .expect("pending read"),
-            "local duplicates must not each write Redis pending while the leader is running"
+            "local duplicates must not each write runtime pending while the leader is running"
         );
         finish_first.notify_one();
         tokio::time::timeout(Duration::from_secs(2), leader)
@@ -203,7 +203,7 @@ mod tests {
         assert_eq!(
             release_calls.load(Ordering::Acquire),
             2,
-            "64 retriggers produce one additional Redis lock/drain cycle"
+            "64 retriggers produce one additional runtime lock/drain cycle"
         );
         assert_eq!(coordinator.snapshot().active, 0);
     }
@@ -454,7 +454,7 @@ mod tests {
             .expect("first instance leader");
         tokio::time::timeout(Duration::from_secs(2), before_unlock.notified())
             .await
-            .expect("first instance drained but still owns Redis lease");
+            .expect("first instance drained but still owns the runtime lease");
         assert_eq!(first_probes.load(Ordering::Acquire), 1);
         assert!(!runtime
             .kv_exists(&probe_burst_pending_key("provider"))
@@ -467,7 +467,7 @@ mod tests {
                 async move {
                     run_pool_quota_probe_replenish_with(
                         runtime.as_ref(), "provider",
-                        || async { panic!("second instance must not consume pending without the Redis lease") },
+                        || async { panic!("second instance must not consume pending without the runtime lease") },
                         |lease| release_pool_quota_probe_burst_trigger_lock(runtime.as_ref(), Some(lease)),
                     ).await;
                 }
@@ -498,7 +498,7 @@ mod tests {
             .await
             .expect("all pending consumed"));
         let lease = acquire_pool_quota_probe_burst_trigger_lock(runtime.as_ref(), "provider").await;
-        assert!(lease.is_some(), "the replacement Redis lease is released");
+        assert!(lease.is_some(), "the replacement runtime lease is released");
         release_pool_quota_probe_burst_trigger_lock(runtime.as_ref(), lease).await;
     }
 

@@ -5,15 +5,14 @@ use super::{
     try_mask_chat_pii_request_value_with_cache_options,
     try_mask_chat_request_json_with_cache_options, try_mask_chat_request_json_with_options,
     ChatPiiRedactionRequestFormat, ChatPiiRedactionRuntimeConfig, DetectorProbe, MappingKey,
-    MaskChatRequestOptions, RedactionKind, RedactionMapping, RedactionMaskError, RedactionSession,
-    RedactionSessionConfig, RedactionSessionSlot, RedisRedactionMappingCache, SentinelMatcher,
-    StreamingResponseRestorer, MAX_SYNC_RESTORE_EXPANSION_BYTES,
+    MaskChatRequestOptions, RedactionKind, RedactionMapping, RedactionMappingCache,
+    RedactionMaskError, RedactionSession, RedactionSessionConfig, RedactionSessionSlot,
+    SentinelMatcher, StreamingResponseRestorer, MAX_SYNC_RESTORE_EXPANSION_BYTES,
 };
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use aether_runtime_state::{RedisClientConfig, RuntimeState};
-use aether_test_support::ManagedRedisServer;
+use aether_runtime_state::{MemoryRuntimeStateConfig, RuntimeState};
 use serde_json::{json, Value};
 
 /// The host now supplies its configured response-body limit at each restore
@@ -124,24 +123,8 @@ fn session_with_response_mapping(original: &str, sentinel: &str) -> RedactionSes
     session
 }
 
-async fn start_managed_redis_or_skip() -> Option<ManagedRedisServer> {
-    match ManagedRedisServer::start().await {
-        Ok(server) => Some(server),
-        Err(err) if err.to_string().contains("No such file or directory") => None,
-        Err(err) => panic!("redis server should start: {err}"),
-    }
-}
-
-async fn redis_cache_runtime_state(redis_url: &str, key_prefix: &str) -> RuntimeState {
-    RuntimeState::redis(
-        RedisClientConfig {
-            url: redis_url.to_string(),
-            key_prefix: Some(key_prefix.to_string()),
-        },
-        Some(1_000),
-    )
-    .await
-    .expect("redis runtime state should build")
+fn memory_cache_runtime_state() -> RuntimeState {
+    RuntimeState::memory(MemoryRuntimeStateConfig::default())
 }
 
 fn email_only_runtime_config() -> ChatPiiRedactionRuntimeConfig {
@@ -2011,12 +1994,8 @@ fn pii_redaction_accepts_text_and_detection_counts_above_previous_caps() {
 
 #[tokio::test]
 async fn pii_redaction_performance_multiturn_cache_reuses_and_rolls_over_sentinels() {
-    let Some(redis) = start_managed_redis_or_skip().await else {
-        return;
-    };
-    let runtime_state =
-        redis_cache_runtime_state(redis.redis_url(), "pii_redaction_performance_cache").await;
-    let cache = RedisRedactionMappingCache::new(&runtime_state);
+    let runtime_state = memory_cache_runtime_state();
+    let cache = RedactionMappingCache::new(&runtime_state);
     let config = email_only_runtime_config();
 
     let first_request = json!({
@@ -2127,7 +2106,7 @@ async fn pii_redaction_performance_multiturn_cache_reuses_and_rolls_over_sentine
             .await
             .expect("ttl should read");
         assert!(
-            ttl.unwrap_or_default() > 0,
+            ttl.is_some_and(|ttl| ttl >= 0),
             "redaction cache key {key} should have ttl"
         );
     }
@@ -2135,15 +2114,8 @@ async fn pii_redaction_performance_multiturn_cache_reuses_and_rolls_over_sentine
 
 #[tokio::test]
 async fn pii_redaction_performance_cache_hit_avoids_cached_sentinel_literal_collision() {
-    let Some(redis) = start_managed_redis_or_skip().await else {
-        return;
-    };
-    let runtime_state = redis_cache_runtime_state(
-        redis.redis_url(),
-        "pii_redaction_performance_cache_collision",
-    )
-    .await;
-    let cache = RedisRedactionMappingCache::new(&runtime_state);
+    let runtime_state = memory_cache_runtime_state();
+    let cache = RedactionMappingCache::new(&runtime_state);
     let config = email_only_runtime_config();
 
     let first_request = json!({
@@ -2235,12 +2207,8 @@ async fn pii_redaction_performance_cache_hit_avoids_cached_sentinel_literal_coll
 
 #[tokio::test]
 async fn pii_redaction_performance_ignores_malformed_cached_sentinel() {
-    let Some(redis) = start_managed_redis_or_skip().await else {
-        return;
-    };
-    let runtime_state =
-        redis_cache_runtime_state(redis.redis_url(), "pii_redaction_performance_bad_cache").await;
-    let cache = RedisRedactionMappingCache::new(&runtime_state);
+    let runtime_state = memory_cache_runtime_state();
+    let cache = RedactionMappingCache::new(&runtime_state);
     let config = email_only_runtime_config();
     runtime_state
         .kv_set(
@@ -2274,15 +2242,8 @@ async fn pii_redaction_performance_ignores_malformed_cached_sentinel() {
 
 #[tokio::test]
 async fn pii_redaction_performance_ignores_cached_sentinel_with_wrong_namespace() {
-    let Some(redis) = start_managed_redis_or_skip().await else {
-        return;
-    };
-    let runtime_state = redis_cache_runtime_state(
-        redis.redis_url(),
-        "pii_redaction_performance_wrong_namespace",
-    )
-    .await;
-    let cache = RedisRedactionMappingCache::new(&runtime_state);
+    let runtime_state = memory_cache_runtime_state();
+    let cache = RedactionMappingCache::new(&runtime_state);
     let config = ChatPiiRedactionRuntimeConfig {
         placeholder_prefix: "SAFE".to_string(),
         ..email_only_runtime_config()

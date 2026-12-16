@@ -14,8 +14,6 @@ use aether_gateway::build_router_with_state;
 
 use std::sync::{Arc, Mutex};
 
-use aether_runtime_state::{RedisClientConfig, RuntimeState};
-use aether_testkit::ManagedRedisServer;
 use axum::body::{to_bytes, Body};
 use axum::routing::any;
 use axum::{extract::Request, Router};
@@ -104,44 +102,6 @@ async fn gateway_blocks_forwarded_ip_from_trusted_proxy() {
         .expect("request should succeed");
 
     assert_eq!(response.status(), StatusCode::FORBIDDEN);
-
-    gateway_handle.abort();
-}
-
-#[tokio::test]
-async fn gateway_fails_closed_when_ip_blacklist_state_is_unavailable() {
-    let mut redis = match ManagedRedisServer::start().await {
-        Ok(redis) => redis,
-        Err(error) if error.to_string().contains("No such file or directory") => {
-            eprintln!("skipping IP blacklist Redis outage test: {error}");
-            return;
-        }
-        Err(error) => panic!("Redis test server should start: {error}"),
-    };
-    let runtime_state = Arc::new(
-        RuntimeState::redis(
-            RedisClientConfig {
-                url: redis.redis_url().to_string(),
-                key_prefix: Some(format!("blacklist-outage-{}", std::process::id())),
-            },
-            Some(250),
-        )
-        .await
-        .expect("Redis runtime state should build"),
-    );
-    let gateway = build_router_with_state(admin_state().with_runtime_state(runtime_state));
-    redis.stop().expect("Redis test server should stop");
-    let (gateway_url, gateway_handle) = start_server(gateway).await;
-
-    let response = reqwest::Client::new()
-        .get(format!("{gateway_url}/api/public/system"))
-        .send()
-        .await
-        .expect("request should succeed");
-
-    assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
-    let payload: serde_json::Value = response.json().await.expect("response should be json");
-    assert_eq!(payload["error"]["message"], "IP 访问控制暂时不可用");
 
     gateway_handle.abort();
 }

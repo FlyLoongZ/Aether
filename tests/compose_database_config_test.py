@@ -32,7 +32,7 @@ with tempfile.TemporaryDirectory(prefix="aether-compose-databases-") as director
             capture_output=True, text=True, check=False,
         )
 
-    database_environment = "DB_PASSWORD=fixture-postgres\nREDIS_PASSWORD=fixture-redis\n"
+    database_environment = "DB_PASSWORD=fixture-postgres\n"
     standard_compose_files = (
         ["docker-compose.yml"],
         ["docker-compose.yml", "docker-compose.local.yml"],
@@ -42,7 +42,7 @@ with tempfile.TemporaryDirectory(prefix="aether-compose-databases-") as director
         result = compose_config(files)
         assert result.returncode == 0, result.stderr
         config = json.loads(result.stdout)
-        assert set(config["services"]) == {"app", "postgres", "redis"}
+        assert set(config["services"]) == {"app", "postgres"}
         assert set(config["volumes"]) == {"postgres_data"}
         app = config["services"]["app"]
         assert app["user"] == "0:0"
@@ -53,9 +53,8 @@ with tempfile.TemporaryDirectory(prefix="aether-compose-databases-") as director
         assert not app.get("privileged", False)
         app_env = app["environment"]
         assert app_env["DATABASE_URL"] == "postgresql://postgres:fixture-postgres@postgres:5432/aether"
-        assert app_env["REDIS_URL"] == "redis://:fixture-redis@redis:6379/0"
         assert app_env["AETHER_LOG_DESTINATION"] == "stdout"
-        for key in ("DB_PASSWORD", "REDIS_PASSWORD"):
+        for key in ("DB_PASSWORD",):
             result = compose_config(files, overrides={key: ""})
             assert result.returncode != 0, f"empty {key} was accepted"
             assert f"set {key} in .env" in result.stderr, result.stderr
@@ -90,4 +89,4 @@ with tempfile.TemporaryDirectory(prefix="aether-compose-databases-") as director
             assert app["logging"]["driver"] == "json-file"
             assert app["logging"]["options"] == {"max-size": "100m", "max-file": "10"}
 
-print("PASS: PostgreSQL/Redis Compose configurations and legacy file logging overrides")
+print("PASS: PostgreSQL Compose configurations and legacy file logging overrides")

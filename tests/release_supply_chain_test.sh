@@ -11,10 +11,8 @@ source "$(dirname "${BASH_SOURCE[0]}")/test_helpers.sh"
 
 assert_line "${COMPOSE_FILE}" \
     "    image: postgres:18.6@sha256:bd5dfa494a5a259704365813dbfa5fa6b3e69be7348d43b547f540c730478583"
-assert_line "${COMPOSE_FILE}" \
-    "    image: redis:7.4.11-alpine@sha256:ff02b58f971e7d7d156a1267e283fcbbeee91773b6aa36c49dac28ecfe28eadf"
 
-if grep -Eq '^[[:space:]]+image:[[:space:]]+(postgres|redis):[^@[:space:]]+[[:space:]]*$' "${COMPOSE_FILE}"; then
+if grep -Eq '^[[:space:]]+image:[[:space:]]+(postgres):[^@[:space:]]+[[:space:]]*$' "${COMPOSE_FILE}"; then
     fail_test "compose contains a mutable third-party image tag"
 fi
 

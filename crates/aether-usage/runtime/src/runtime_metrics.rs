@@ -206,7 +206,7 @@ pub fn usage_runtime_metric_samples(snapshot: &UsageRuntimeMetricsSnapshot) -> V
         ),
         MetricSample::new(
             "usage_runtime_queue_read_actual_field_bytes_total",
-            "Cumulative key and value bytes observed in reserved usage worker batches, including repeated reclaims; excludes Redis framing and allocations.",
+            "Cumulative key and value bytes observed in reserved usage worker batches, including repeated reclaims; excludes queue framing and allocations.",
             MetricKind::Counter,
             snapshot.queue_read_actual_field_bytes_total,
         ),
@@ -230,7 +230,7 @@ pub fn usage_runtime_metric_samples(snapshot: &UsageRuntimeMetricsSnapshot) -> V
         ),
         MetricSample::new(
             "usage_runtime_dlq_encoding_budget_bytes",
-            "Process-wide logical raw string and JSON reservation limit for dead letter encoding; excludes Redis buffers.",
+            "Process-wide logical raw string and JSON reservation limit for dead letter encoding; excludes queue buffers.",
             MetricKind::Gauge,
             snapshot.dlq_encoding_budget_bytes as u64,
         ),
@@ -326,7 +326,7 @@ pub fn usage_runtime_metric_samples(snapshot: &UsageRuntimeMetricsSnapshot) -> V
         ),
         MetricSample::new(
             "usage_runtime_terminal_enqueue_deferred_total",
-            "Total terminal usage enqueue operations deferred after Redis failure, circuit open, or in-flight saturation.",
+            "Total terminal usage enqueue operations deferred after queue failure, circuit open, or in-flight saturation.",
             MetricKind::Counter,
             snapshot.terminal_enqueue_deferred_total,
         ),
@@ -626,7 +626,7 @@ pub fn usage_runtime_metric_samples(snapshot: &UsageRuntimeMetricsSnapshot) -> V
         ),
         MetricSample::new(
             "usage_runtime_first_byte_persistence_fallback_accepted_total",
-            "Total first-byte transitions accepted by Redis or the bounded local enqueue retry path after direct persistence was unavailable or failed.",
+            "Total first-byte transitions accepted by the runtime queue or the bounded local enqueue retry path after direct persistence was unavailable or failed.",
             MetricKind::Counter,
             snapshot.first_byte_persistence_fallback_accepted_total,
         ),
@@ -656,7 +656,7 @@ pub fn usage_runtime_metric_samples(snapshot: &UsageRuntimeMetricsSnapshot) -> V
         ),
         MetricSample::new(
             "usage_runtime_enqueue_retry_failed_total",
-            "Total Redis queue append attempts failed inside the local enqueue dispatcher.",
+            "Total runtime queue append attempts failed inside the local enqueue dispatcher.",
             MetricKind::Counter,
             snapshot.enqueue_retry_failed_total,
         ),

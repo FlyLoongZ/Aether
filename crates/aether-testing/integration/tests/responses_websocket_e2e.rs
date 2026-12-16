@@ -922,7 +922,7 @@ impl Harness {
             // The usage runtime defaults to disabled, which silently turns every
             // terminal usage write into a no-op. Without this the suite could
             // not observe billing at all. Queueing stays off so the terminal
-            // write lands through the in-process path instead of Redis.
+            // write lands through the in-process path instead of an external queue.
             .with_usage_runtime_config(UsageRuntimeConfig {
                 enabled: true,
                 ..UsageRuntimeConfig::default()

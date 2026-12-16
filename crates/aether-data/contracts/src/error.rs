@@ -9,9 +9,6 @@ pub enum DataLayerError {
     #[error("postgres error: {0}")]
     Postgres(String),
 
-    #[error("redis error: {0}")]
-    Redis(String),
-
     #[error("sql error: {0}")]
     Sql(String),
 
@@ -25,10 +22,6 @@ pub enum DataLayerError {
 impl DataLayerError {
     pub fn postgres(error: impl std::fmt::Display) -> Self {
         Self::Postgres(error.to_string())
-    }
-
-    pub fn redis(error: impl std::fmt::Display) -> Self {
-        Self::Redis(error.to_string())
     }
 
     pub fn sql(error: impl std::fmt::Display) -> Self {

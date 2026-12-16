@@ -687,7 +687,7 @@ impl MemoryRuntimeBackend {
             || state.total_events.saturating_add(additional_events)
                 > self.config.max_usage_limit_events
         {
-            // Redis drops an idle sorted-set key after its retention TTL. Force the equivalent full
+            // An idle sorted-set key is dropped after its retention TTL. Force the equivalent full
             // cleanup before rejecting capacity so stale high-cardinality keys cannot pin memory.
             if state
                 .next_expiry_unix_ms
@@ -932,8 +932,7 @@ impl MemoryRuntimeBackend {
         let Some(entry) = scores.get_mut(key) else {
             return 0;
         };
-        let Some((start, stop)) = normalize_redis_rank_range(entry.scores.len(), start, stop)
-        else {
+        let Some((start, stop)) = normalize_rank_range(entry.scores.len(), start, stop) else {
             return 0;
         };
         let members = sorted_score_members(&entry.scores, |_| true);
@@ -1529,7 +1528,7 @@ where
     entries.into_iter().map(|(member, _)| member).collect()
 }
 
-fn normalize_redis_rank_range(len: usize, start: i64, stop: i64) -> Option<(usize, usize)> {
+fn normalize_rank_range(len: usize, start: i64, stop: i64) -> Option<(usize, usize)> {
     if len == 0 {
         return None;
     }
@@ -1557,7 +1556,7 @@ fn remove_pending_from_all_groups(stream: &mut MemoryQueueStream, id: &str) {
 fn parse_memory_stream_sequence(id: &str) -> Result<u64, DataLayerError> {
     let Some((sequence, _)) = id.split_once('-') else {
         return Err(DataLayerError::InvalidInput(format!(
-            "runtime queue stream id {id} must use redis stream id format"
+            "runtime queue stream id {id} must use the runtime stream id format"
         )));
     };
     sequence.parse::<u64>().map_err(|err| {
@@ -2534,7 +2533,7 @@ mod tests {
         assert_eq!(state.total_events, 1);
         assert_eq!(
             state.windows[rules[0].key].events["same-event"], 1_000,
-            "idempotent replay must preserve the original Redis ZADD NX timestamp"
+            "idempotent replay must preserve the original score-set NX timestamp"
         );
     }
 }

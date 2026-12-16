@@ -1511,9 +1511,7 @@ fn request_candidate_write_error_disposition(
             database_error_disposition(message)
                 .unwrap_or(RequestCandidateWriteErrorDisposition::Retry)
         }
-        DataLayerError::Redis(_) | DataLayerError::TimedOut(_) => {
-            RequestCandidateWriteErrorDisposition::Retry
-        }
+        DataLayerError::TimedOut(_) => RequestCandidateWriteErrorDisposition::Retry,
     }
 }
 
@@ -1563,7 +1561,6 @@ fn request_candidate_write_error_kind(
         DataLayerError::UnexpectedValue(_) => "unexpected_value",
         DataLayerError::Postgres(_) => "postgres",
         DataLayerError::Sql(_) => "sql",
-        DataLayerError::Redis(_) => "redis",
         DataLayerError::TimedOut(_) => "timed_out",
     }
 }

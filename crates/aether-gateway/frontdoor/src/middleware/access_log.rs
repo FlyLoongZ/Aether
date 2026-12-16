@@ -68,7 +68,6 @@ pub fn should_downgrade_access_log(method: &Method, path: &str) -> bool {
             | "/api/admin/monitoring/cache/stats"
             | "/api/admin/monitoring/cache/model-mapping/stats"
             | "/api/admin/monitoring/cache/config"
-            | "/api/admin/monitoring/cache/redis-keys"
             | "/api/admin/monitoring/cache/affinities"
     ) || is_usage_detail_path(normalized_path)
         || normalized_path.starts_with("/api/admin/monitoring/trace/")

@@ -346,16 +346,6 @@ impl aether_admin_observability::ObservabilityHost for AppState {
     }
 
     #[cfg(any(test, feature = "testkit"))]
-    fn list_admin_monitoring_redis_keys_for_tests(&self) -> Vec<String> {
-        AppState::list_admin_monitoring_redis_keys_for_tests(self)
-    }
-
-    #[cfg(not(any(test, feature = "testkit")))]
-    fn list_admin_monitoring_redis_keys_for_tests(&self) -> Vec<String> {
-        Vec::new()
-    }
-
-    #[cfg(any(test, feature = "testkit"))]
     fn remove_admin_monitoring_cache_affinity_entries_for_tests(
         &self,
         raw_keys: &[String],
@@ -368,16 +358,6 @@ impl aether_admin_observability::ObservabilityHost for AppState {
         &self,
         _raw_keys: &[String],
     ) -> usize {
-        0
-    }
-
-    #[cfg(any(test, feature = "testkit"))]
-    fn remove_admin_monitoring_redis_keys_for_tests(&self, raw_keys: &[String]) -> usize {
-        AppState::remove_admin_monitoring_redis_keys_for_tests(self, raw_keys)
-    }
-
-    #[cfg(not(any(test, feature = "testkit")))]
-    fn remove_admin_monitoring_redis_keys_for_tests(&self, _raw_keys: &[String]) -> usize {
         0
     }
 }

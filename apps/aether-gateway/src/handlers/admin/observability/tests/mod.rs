@@ -484,7 +484,7 @@ async fn admin_monitoring_cache_affinities_parse_session_scoped_scheduler_affini
 }
 
 #[tokio::test]
-async fn admin_monitoring_cache_users_delete_returns_local_payload_from_test_store() {
+async fn admin_monitoring_cache_users_delete_returns_local_payload_from_runtime_cache() {
     let user_repository = Arc::new(
         InMemoryUserReadRepository::seed_auth_users(vec![sample_monitoring_auth_user("user-1")])
             .with_export_users(vec![sample_monitoring_export_user("user-1")]),
@@ -591,7 +591,7 @@ async fn admin_monitoring_cache_users_delete_returns_not_found_for_unknown_ident
 }
 
 #[tokio::test]
-async fn admin_monitoring_cache_flush_returns_local_payload_from_test_store() {
+async fn admin_monitoring_cache_flush_returns_local_payload_from_runtime_cache() {
     let state = AppState::new()
         .expect("state should build")
         .with_admin_monitoring_cache_affinity_entry_for_tests(
@@ -639,7 +639,7 @@ async fn admin_monitoring_cache_flush_returns_local_payload_from_test_store() {
 }
 
 #[tokio::test]
-async fn admin_monitoring_cache_provider_delete_returns_local_payload_from_test_store() {
+async fn admin_monitoring_cache_provider_delete_returns_local_payload_from_runtime_cache() {
     let state = AppState::new()
         .expect("state should build")
         .with_admin_monitoring_cache_affinity_entry_for_tests(
@@ -697,22 +697,29 @@ async fn admin_monitoring_cache_provider_delete_returns_local_payload_from_test_
 }
 
 #[tokio::test]
-async fn admin_monitoring_model_mapping_delete_returns_local_payload_from_test_store() {
-    let state = AppState::new()
-        .expect("state should build")
-        .with_admin_monitoring_redis_key_for_tests("model:id:model-1", json!({"id": "model-1"}))
-        .with_admin_monitoring_redis_key_for_tests(
+async fn admin_monitoring_model_mapping_delete_returns_local_payload_from_runtime_cache() {
+    let state = AppState::new().expect("state should build");
+    for (key, value) in [
+        ("model:id:model-1", json!({"id": "model-1"})),
+        (
             "model:provider_global:provider-1:model-alpha",
             json!({"provider_id": "provider-1", "global_model_id": "model-alpha"}),
-        )
-        .with_admin_monitoring_redis_key_for_tests(
+        ),
+        (
             "global_model:name:model-alpha",
             json!({"name": "model-alpha"}),
-        )
-        .with_admin_monitoring_redis_key_for_tests(
+        ),
+        (
             "global_model:resolve:model-alpha",
             json!({"id": "model-alpha"}),
-        );
+        ),
+    ] {
+        state
+            .runtime_state
+            .kv_set(key, value.to_string(), None)
+            .await
+            .expect("runtime cache seed should succeed");
+    }
 
     let response = local_monitoring_response(
         &state,
@@ -734,26 +741,36 @@ async fn admin_monitoring_model_mapping_delete_returns_local_payload_from_test_s
     assert_eq!(payload["message"], json!("已清除所有模型映射缓存"));
     assert_eq!(payload["deleted_count"], json!(4));
     assert!(state
-        .list_admin_monitoring_redis_keys_for_tests()
+        .runtime_state
+        .scan_keys("*", 1_000)
+        .await
+        .expect("runtime cache scan should succeed")
         .is_empty());
 }
 
 #[tokio::test]
-async fn admin_monitoring_model_mapping_delete_model_returns_local_payload_from_test_store() {
-    let state = AppState::new()
-        .expect("state should build")
-        .with_admin_monitoring_redis_key_for_tests(
+async fn admin_monitoring_model_mapping_delete_model_returns_local_payload_from_runtime_cache() {
+    let state = AppState::new().expect("state should build");
+    for (key, value) in [
+        (
             "global_model:name:model-alpha",
             json!({"name": "model-alpha"}),
-        )
-        .with_admin_monitoring_redis_key_for_tests(
+        ),
+        (
             "global_model:resolve:model-alpha",
             json!({"id": "model-alpha"}),
-        )
-        .with_admin_monitoring_redis_key_for_tests(
+        ),
+        (
             "global_model:name:model-beta",
             json!({"name": "model-beta"}),
-        );
+        ),
+    ] {
+        state
+            .runtime_state
+            .kv_set(key, value.to_string(), None)
+            .await
+            .expect("runtime cache seed should succeed");
+    }
 
     let response = local_monitoring_response(
         &state,
@@ -781,27 +798,38 @@ async fn admin_monitoring_model_mapping_delete_model_returns_local_payload_from_
         ])
     );
     assert_eq!(
-        state.list_admin_monitoring_redis_keys_for_tests(),
+        state
+            .runtime_state
+            .scan_keys("*", 1_000)
+            .await
+            .expect("runtime cache scan should succeed"),
         vec!["global_model:name:model-beta".to_string()]
     );
 }
 
 #[tokio::test]
-async fn admin_monitoring_model_mapping_delete_provider_returns_local_payload_from_test_store() {
-    let state = AppState::new()
-        .expect("state should build")
-        .with_admin_monitoring_redis_key_for_tests(
+async fn admin_monitoring_model_mapping_delete_provider_returns_local_payload_from_runtime_cache() {
+    let state = AppState::new().expect("state should build");
+    for (key, value) in [
+        (
             "model:provider_global:provider-1:model-alpha",
             json!({"provider_id": "provider-1"}),
-        )
-        .with_admin_monitoring_redis_key_for_tests(
+        ),
+        (
             "model:provider_global:hits:provider-1:model-alpha",
             json!(12),
-        )
-        .with_admin_monitoring_redis_key_for_tests(
+        ),
+        (
             "model:provider_global:provider-2:model-alpha",
             json!({"provider_id": "provider-2"}),
-        );
+        ),
+    ] {
+        state
+            .runtime_state
+            .kv_set(key, value.to_string(), None)
+            .await
+            .expect("runtime cache seed should succeed");
+    }
 
     let response = local_monitoring_response(
         &state,
@@ -830,47 +858,17 @@ async fn admin_monitoring_model_mapping_delete_provider_returns_local_payload_fr
         ])
     );
     assert_eq!(
-        state.list_admin_monitoring_redis_keys_for_tests(),
+        state
+            .runtime_state
+            .scan_keys("*", 1_000)
+            .await
+            .expect("runtime cache scan should succeed"),
         vec!["model:provider_global:provider-2:model-alpha".to_string()]
     );
 }
 
 #[tokio::test]
-async fn admin_monitoring_redis_keys_delete_returns_local_payload_from_test_store() {
-    let state = AppState::new()
-        .expect("state should build")
-        .with_admin_monitoring_redis_key_for_tests("dashboard:summary:user-1", json!({"ok": true}))
-        .with_admin_monitoring_redis_key_for_tests("dashboard:stats:user-1", json!({"ok": true}))
-        .with_admin_monitoring_redis_key_for_tests("user:user-1", json!({"ok": true}));
-
-    let response = local_monitoring_response(
-        &state,
-        &request_context(
-            http::Method::DELETE,
-            "/api/admin/monitoring/cache/redis-keys/dashboard",
-        ),
-    )
-    .await
-    .expect("handler should not error")
-    .expect("route should be handled locally");
-
-    assert_eq!(response.status(), http::StatusCode::OK);
-    let body = to_bytes(response.into_body(), usize::MAX)
-        .await
-        .expect("body should read");
-    let payload: serde_json::Value = serde_json::from_slice(&body).expect("json body should parse");
-    assert_eq!(payload["status"], json!("ok"));
-    assert_eq!(payload["category"], json!("dashboard"));
-    assert_eq!(payload["deleted_count"], json!(2));
-    assert_eq!(payload["message"], json!("已清除 仪表盘 缓存"));
-    assert_eq!(
-        state.list_admin_monitoring_redis_keys_for_tests(),
-        vec!["user:user-1".to_string()]
-    );
-}
-
-#[tokio::test]
-async fn admin_monitoring_cache_affinity_delete_returns_local_payload_from_test_store() {
+async fn admin_monitoring_cache_affinity_delete_returns_local_payload_from_runtime_cache() {
     let user_repository = Arc::new(
         InMemoryUserReadRepository::seed_auth_users(vec![sample_monitoring_auth_user("user-1")])
             .with_export_users(vec![sample_monitoring_export_user("user-1")]),
@@ -1072,7 +1070,7 @@ async fn admin_monitoring_cache_config_returns_local_payload() {
 }
 
 #[tokio::test]
-async fn admin_monitoring_model_mapping_stats_returns_local_payload_without_redis() {
+async fn admin_monitoring_model_mapping_stats_returns_local_payload_with_memory_runtime() {
     let state = AppState::new().expect("state should build");
     let context = request_context(
         http::Method::GET,
@@ -1177,51 +1175,6 @@ async fn admin_monitoring_reset_error_stats_returns_local_payload_and_clears_fut
         payload["error_statistics"]["open_circuit_breakers"],
         json!(1)
     );
-}
-
-#[tokio::test]
-async fn admin_monitoring_redis_keys_returns_local_payload_without_redis() {
-    let state = AppState::new().expect("state should build");
-    let context = request_context(http::Method::GET, "/api/admin/monitoring/cache/redis-keys");
-
-    let response = local_monitoring_response(&state, &context)
-        .await
-        .expect("handler should not error")
-        .expect("route should be handled locally");
-
-    assert_eq!(response.status(), http::StatusCode::OK);
-    let body = to_bytes(response.into_body(), usize::MAX)
-        .await
-        .expect("body should read");
-    let payload: serde_json::Value = serde_json::from_slice(&body).expect("json body should parse");
-    assert_eq!(payload["status"], json!("ok"));
-    assert_eq!(payload["data"]["available"], json!(true));
-    assert_eq!(payload["data"]["backend"], json!("memory"));
-    assert_eq!(payload["data"]["total_keys"], json!(0));
-    assert_eq!(payload["data"]["diagnostics"], serde_json::Value::Null);
-}
-
-#[tokio::test]
-async fn admin_monitoring_redis_keys_delete_returns_empty_runtime_payload_without_redis() {
-    let state = AppState::new().expect("state should build");
-    let context = request_context(
-        http::Method::DELETE,
-        "/api/admin/monitoring/cache/redis-keys/upstream_models",
-    );
-
-    let response = local_monitoring_response(&state, &context)
-        .await
-        .expect("handler should not error")
-        .expect("route should be handled locally");
-
-    assert_eq!(response.status(), http::StatusCode::OK);
-    let body = to_bytes(response.into_body(), usize::MAX)
-        .await
-        .expect("body should read");
-    let payload: serde_json::Value = serde_json::from_slice(&body).expect("json body should parse");
-    assert_eq!(payload["status"], json!("ok"));
-    assert_eq!(payload["category"], json!("upstream_models"));
-    assert_eq!(payload["deleted_count"], json!(0));
 }
 
 #[tokio::test]

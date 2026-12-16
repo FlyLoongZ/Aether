@@ -11,10 +11,7 @@ use super::cache_affinity_reads::{
     build_admin_monitoring_cache_affinities_response,
     build_admin_monitoring_cache_affinity_response,
 };
-use super::cache_model_mapping::{
-    build_admin_monitoring_model_mapping_stats_response,
-    build_admin_monitoring_redis_cache_categories_response,
-};
+use super::cache_model_mapping::build_admin_monitoring_model_mapping_stats_response;
 use super::cache_mutations::{
     build_admin_monitoring_cache_affinity_delete_response,
     build_admin_monitoring_cache_flush_response,
@@ -23,7 +20,6 @@ use super::cache_mutations::{
     build_admin_monitoring_model_mapping_delete_model_response,
     build_admin_monitoring_model_mapping_delete_provider_response,
     build_admin_monitoring_model_mapping_delete_response,
-    build_admin_monitoring_redis_keys_delete_response,
 };
 use super::resilience::{
     build_admin_monitoring_reset_error_stats_response,
@@ -112,9 +108,6 @@ pub async fn maybe_build_local_admin_monitoring_response<H: ObservabilityHost + 
             build_admin_monitoring_model_mapping_delete_provider_response(state, request_context)
                 .await?,
         )),
-        AdminMonitoringRoute::CacheRedisKeysDelete => Ok(Some(
-            build_admin_monitoring_redis_keys_delete_response(state, request_context).await?,
-        )),
         AdminMonitoringRoute::CacheMetrics => Ok(Some(
             build_admin_monitoring_cache_metrics_response(state).await?,
         )),
@@ -123,9 +116,6 @@ pub async fn maybe_build_local_admin_monitoring_response<H: ObservabilityHost + 
         }
         AdminMonitoringRoute::CacheModelMappingStats => Ok(Some(
             build_admin_monitoring_model_mapping_stats_response(state).await?,
-        )),
-        AdminMonitoringRoute::CacheRedisKeys => Ok(Some(
-            build_admin_monitoring_redis_cache_categories_response(state).await?,
         )),
         AdminMonitoringRoute::SystemStatus => Ok(Some(
             build_admin_monitoring_system_status_response(state).await?,

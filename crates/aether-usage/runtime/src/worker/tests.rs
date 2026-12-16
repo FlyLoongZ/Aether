@@ -1054,7 +1054,9 @@ async fn usage_worker_reclaim_cursor_advances_on_empty_pages_and_retries_read_er
     };
     *runner.reclaim_pages.lock().expect("reclaim pages lock") = Some(VecDeque::from([
         Ok(page("11-0", Vec::new(), vec!["9-0".to_string()])),
-        Err(DataLayerError::Redis("temporary reclaim error".to_string())),
+        Err(DataLayerError::TimedOut(
+            "temporary reclaim error".to_string(),
+        )),
         Ok(page("42-0", Vec::new(), Vec::new())),
         Ok(page("0-0", vec![entry], Vec::new())),
         Ok(page("0-0", Vec::new(), Vec::new())),
@@ -1613,7 +1615,7 @@ fn usage_event_record_error_classifies_permanent_failures() {
         )
     ));
     assert!(!usage_event_record_error_is_permanent(
-        &DataLayerError::Redis("connection refused".to_string())
+        &DataLayerError::TimedOut("connection refused".to_string())
     ));
     assert!(!usage_event_record_error_is_permanent(
         &DataLayerError::TimedOut("postgres acquire".to_string())

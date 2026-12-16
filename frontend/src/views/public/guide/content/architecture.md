@@ -9,12 +9,10 @@ graph LR
     Client[客户端<br>SDK / CLI / Web]
     Aether[Aether<br>认证 / 路由 / 编排]
     PostgreSQL[(PostgreSQL)]
-    Redis[(Redis)]
     Upstream[上游供应商<br>Claude / OpenAI / Gemini]
 
     Client -->|API Request| Aether
     Aether -.->|Auth / Config| PostgreSQL
-    Aether <.-.>|Cache / Quota / Lock| Redis
     Aether -->|Proxy Request| Upstream
 ```
 

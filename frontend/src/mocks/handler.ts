@@ -5104,7 +5104,7 @@ mockHandlers['GET /api/admin/monitoring/cache/stats'] = async () => {
         provider_priority_mode: 'weighted'
       },
       affinity_stats: {
-        storage_type: 'redis',
+        storage_type: 'memory',
         total_affinities: 1428,
         active_affinities: 1410,
         cache_hits: 93842,
@@ -5121,58 +5121,6 @@ mockHandlers['GET /api/admin/monitoring/cache/stats'] = async () => {
   })
 }
 
-mockHandlers['GET /api/admin/monitoring/cache/redis-keys'] = async () => {
-  await delay()
-  requireAdmin()
-  return createMockResponse({
-    status: 'ok',
-    data: {
-      available: true,
-      categories: [
-        { key: 'cache_affinity', name: '缓存亲和性', pattern: 'cache_affinity:*', description: '请求路由亲和性缓存', count: 1428 },
-        { key: 'concurrency_lock', name: '并发锁', pattern: 'concurrency:*', description: '请求并发控制锁', count: 186 },
-        { key: 'apikey', name: 'API Key', pattern: 'apikey:*', description: 'API Key 认证缓存', count: 263 },
-        { key: 'health', name: '健康检查', pattern: 'health:*', description: '端点健康状态缓存', count: 154 },
-        { key: 'models_list', name: '模型列表', pattern: 'models:list:*', description: '/v1/models 端点模型列表缓存', count: 38 },
-        { key: 'provider_balance', name: 'Provider 余额', pattern: 'provider_ops:balance:*', description: 'Provider 余额查询缓存', count: 24 }
-      ],
-      total_keys: 2093
-    }
-  })
-}
-
-mockHandlers['GET /api/admin/proxy-nodes'] = async () => {
-  await delay()
-  requireAdmin()
-  const now = new Date().toISOString()
-  return createMockResponse({
-    items: [
-      {
-        id: 'proxy-node-1',
-        name: 'edge-shanghai-1',
-        ip: '127.0.0.1',
-        port: 8080,
-        region: 'cn-east',
-        status: 'online',
-        proxy_url: 'http://127.0.0.1:8080',
-        proxy_username: null,
-        has_proxy_password: false,
-        registered_by: 'admin',
-        last_used_at: now,
-        total_requests: 43820,
-        avg_latency_ms: 42,
-        failed_requests: 34,
-        dns_failures: 2,
-        stream_errors: 7,
-        created_at: now,
-        updated_at: now
-      }
-    ],
-    total: 1,
-    skip: 0,
-    limit: 200
-  })
-}
 
 mockHandlers['GET /_gateway/metrics'] = async () => {
   await delay(60)

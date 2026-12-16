@@ -34,7 +34,7 @@ pub mod recovery;
 pub mod report_effects;
 
 /// The test-only seams the gateway's own suite needs from this crate.
-/// `effects/tests.rs` stayed in the app (it drives a real `AppState` and Redis)
+/// `effects/tests.rs` stayed in the app (it drives a real `AppState`)
 /// and reaches helpers that are private to [`effects`] on purpose, so those
 /// internals are re-exported here instead of widening the production API.
 #[cfg(any(test, feature = "testkit"))]

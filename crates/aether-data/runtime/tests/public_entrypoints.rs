@@ -4,7 +4,7 @@ use std::{
 };
 
 const OLD_ENTRYPOINTS: &[&str] = &[
-    "backends", "backfill", "export", "migrate", "postgres", "redis",
+    "backends", "backfill", "export", "migrate", "postgres", "legacy",
 ];
 const SELF_TEST_PATH: &str = "crates/aether-data/runtime/tests/public_entrypoints.rs";
 
@@ -231,7 +231,7 @@ fn grouped_import_scanner_rejects_top_level_old_paths() {
     let source = r#"
 use aether_data::{
     postgres::PostgresPool,
-    redis::{RedisKvRunner, RedisLockRunner},
+    legacy::{LegacyKvRunner, LegacyLockRunner},
 };
 "#;
     let mut violations = Vec::new();

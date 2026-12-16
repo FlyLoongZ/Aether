@@ -229,17 +229,11 @@ pub trait ObservabilityHost: AdminHostCore {
     /// The test-only in-memory affinity store, as `(raw_key, raw_value)` pairs.
     fn list_admin_monitoring_cache_affinity_entries_for_tests(&self) -> Vec<(String, String)>;
 
-    /// The test-only in-memory redis keyspace.
-    fn list_admin_monitoring_redis_keys_for_tests(&self) -> Vec<String>;
-
     /// Remove keys from the test-only affinity store; returns how many went.
     fn remove_admin_monitoring_cache_affinity_entries_for_tests(
         &self,
         raw_keys: &[String],
     ) -> usize;
-
-    /// Remove keys from the test-only redis keyspace; returns how many went.
-    fn remove_admin_monitoring_redis_keys_for_tests(&self, raw_keys: &[String]) -> usize;
 }
 
 /// A data-layer failure, in the contract's vocabulary.

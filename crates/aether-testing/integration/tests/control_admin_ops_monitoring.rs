@@ -883,7 +883,7 @@ async fn gateway_handles_admin_monitoring_cache_affinity_locally_with_trusted_ad
 }
 
 #[tokio::test]
-async fn gateway_handles_admin_monitoring_cache_affinities_locally_without_redis_or_entries() {
+async fn gateway_handles_admin_monitoring_cache_affinities_locally_without_entries() {
     let upstream_hits = Arc::new(Mutex::new(0usize));
     let upstream_hits_clone = Arc::clone(&upstream_hits);
     let upstream = Router::new().route(
@@ -925,7 +925,7 @@ async fn gateway_handles_admin_monitoring_cache_affinities_locally_without_redis
 }
 
 #[tokio::test]
-async fn gateway_handles_admin_monitoring_cache_affinity_locally_without_redis_or_entries() {
+async fn gateway_handles_admin_monitoring_cache_affinity_locally_without_entries() {
     let upstream_hits = Arc::new(Mutex::new(0usize));
     let upstream_hits_clone = Arc::clone(&upstream_hits);
     let upstream = Router::new().route(
@@ -1250,47 +1250,6 @@ async fn gateway_handles_admin_monitoring_cache_provider_delete_locally_with_tru
 }
 
 #[tokio::test]
-async fn gateway_handles_admin_monitoring_cache_redis_keys_delete_locally_with_trusted_admin_principal(
-) {
-    let upstream_hits = Arc::new(Mutex::new(0usize));
-    let upstream_hits_clone = Arc::clone(&upstream_hits);
-    let upstream = Router::new().route(
-        "/api/admin/monitoring/cache/redis-keys/upstream_models",
-        any(move |_request: Request| {
-            let upstream_hits_inner = Arc::clone(&upstream_hits_clone);
-            async move {
-                *upstream_hits_inner.lock().expect("mutex should lock") += 1;
-                (StatusCode::OK, Body::from("unexpected upstream hit"))
-            }
-        }),
-    );
-
-    let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let gateway = build_router_with_state(admin_state());
-    let (gateway_url, gateway_handle) = start_server(gateway).await;
-
-    let response = reqwest::Client::new()
-        .delete(format!(
-            "{gateway_url}/api/admin/monitoring/cache/redis-keys/upstream_models"
-        ))
-        .bearer_auth(admin_access_token())
-        .header("x-client-device-id", TEST_ADMIN_DEVICE_ID)
-        .send()
-        .await
-        .expect("request should succeed");
-
-    assert_eq!(response.status(), StatusCode::OK);
-    let payload: serde_json::Value = response.json().await.expect("json body should parse");
-    assert_eq!(payload["status"], json!("ok"));
-    assert_eq!(payload["category"], json!("upstream_models"));
-    assert_eq!(payload["deleted_count"], json!(0));
-    assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
-    gateway_handle.abort();
-    upstream_handle.abort();
-}
-
-#[tokio::test]
 async fn gateway_handles_admin_monitoring_cache_metrics_locally_with_trusted_admin_principal() {
     let upstream_hits = Arc::new(Mutex::new(0usize));
     let upstream_hits_clone = Arc::clone(&upstream_hits);
@@ -1478,14 +1437,14 @@ async fn gateway_handles_admin_monitoring_model_mapping_delete_locally_with_trus
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let state = admin_state()
-        .with_admin_monitoring_redis_key_for_tests("model:id:model-1", json!({"id": "model-1"}))
-        .with_admin_monitoring_redis_key_for_tests(
+        .with_runtime_kv_for_testkit("model:id:model-1", json!({"id": "model-1"}).to_string())
+        .with_runtime_kv_for_testkit(
             "global_model:name:model-alpha",
-            json!({"name": "model-alpha"}),
+            json!({"name": "model-alpha"}).to_string(),
         )
-        .with_admin_monitoring_redis_key_for_tests(
+        .with_runtime_kv_for_testkit(
             "global_model:resolve:model-alpha",
-            json!({"id": "model-alpha"}),
+            json!({"id": "model-alpha"}).to_string(),
         );
     let gateway = build_router_with_state(state.clone());
     let (gateway_url, gateway_handle) = start_server(gateway).await;
@@ -1505,9 +1464,7 @@ async fn gateway_handles_admin_monitoring_model_mapping_delete_locally_with_trus
     assert_eq!(payload["status"], json!("ok"));
     assert_eq!(payload["deleted_count"], json!(3));
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-    assert!(state
-        .list_admin_monitoring_redis_keys_for_tests()
-        .is_empty());
+    assert!(state.runtime_kv_keys_for_testkit("*").await.is_empty());
 
     gateway_handle.abort();
     upstream_handle.abort();
@@ -1531,17 +1488,17 @@ async fn gateway_handles_admin_monitoring_model_mapping_delete_model_locally_wit
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let state = admin_state()
-        .with_admin_monitoring_redis_key_for_tests(
+        .with_runtime_kv_for_testkit(
             "global_model:name:model-alpha",
-            json!({"name": "model-alpha"}),
+            json!({"name": "model-alpha"}).to_string(),
         )
-        .with_admin_monitoring_redis_key_for_tests(
+        .with_runtime_kv_for_testkit(
             "global_model:resolve:model-alpha",
-            json!({"id": "model-alpha"}),
+            json!({"id": "model-alpha"}).to_string(),
         )
-        .with_admin_monitoring_redis_key_for_tests(
+        .with_runtime_kv_for_testkit(
             "global_model:name:model-beta",
-            json!({"name": "model-beta"}),
+            json!({"name": "model-beta"}).to_string(),
         );
     let gateway = build_router_with_state(state.clone());
     let (gateway_url, gateway_handle) = start_server(gateway).await;
@@ -1562,7 +1519,7 @@ async fn gateway_handles_admin_monitoring_model_mapping_delete_model_locally_wit
     assert_eq!(payload["model_name"], json!("model-alpha"));
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
     assert_eq!(
-        state.list_admin_monitoring_redis_keys_for_tests(),
+        state.runtime_kv_keys_for_testkit("*").await,
         vec!["global_model:name:model-beta".to_string()]
     );
 
@@ -1588,17 +1545,17 @@ async fn gateway_handles_admin_monitoring_model_mapping_delete_provider_locally_
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let state = admin_state()
-        .with_admin_monitoring_redis_key_for_tests(
+        .with_runtime_kv_for_testkit(
             "model:provider_global:provider-1:model-alpha",
-            json!({"provider_id": "provider-1"}),
+            json!({"provider_id": "provider-1"}).to_string(),
         )
-        .with_admin_monitoring_redis_key_for_tests(
+        .with_runtime_kv_for_testkit(
             "model:provider_global:hits:provider-1:model-alpha",
-            json!(12),
+            json!(12).to_string(),
         )
-        .with_admin_monitoring_redis_key_for_tests(
+        .with_runtime_kv_for_testkit(
             "model:provider_global:provider-2:model-alpha",
-            json!({"provider_id": "provider-2"}),
+            json!({"provider_id": "provider-2"}).to_string(),
         );
     let gateway = build_router_with_state(state.clone());
     let (gateway_url, gateway_handle) = start_server(gateway).await;
@@ -1620,97 +1577,8 @@ async fn gateway_handles_admin_monitoring_model_mapping_delete_provider_locally_
     assert_eq!(payload["global_model_id"], json!("model-alpha"));
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
     assert_eq!(
-        state.list_admin_monitoring_redis_keys_for_tests(),
+        state.runtime_kv_keys_for_testkit("*").await,
         vec!["model:provider_global:provider-2:model-alpha".to_string()]
-    );
-
-    gateway_handle.abort();
-    upstream_handle.abort();
-}
-
-#[tokio::test]
-async fn gateway_handles_admin_monitoring_redis_keys_locally_with_trusted_admin_principal() {
-    let upstream_hits = Arc::new(Mutex::new(0usize));
-    let upstream_hits_clone = Arc::clone(&upstream_hits);
-    let upstream = Router::new().route(
-        "/api/admin/monitoring/cache/redis-keys",
-        any(move |_request: Request| {
-            let upstream_hits_inner = Arc::clone(&upstream_hits_clone);
-            async move {
-                *upstream_hits_inner.lock().expect("mutex should lock") += 1;
-                (StatusCode::OK, Body::from("unexpected upstream hit"))
-            }
-        }),
-    );
-
-    let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let gateway = build_router_with_state(admin_state());
-    let (gateway_url, gateway_handle) = start_server(gateway).await;
-
-    let response = reqwest::Client::new()
-        .get(format!(
-            "{gateway_url}/api/admin/monitoring/cache/redis-keys"
-        ))
-        .bearer_auth(admin_access_token())
-        .header("x-client-device-id", TEST_ADMIN_DEVICE_ID)
-        .send()
-        .await
-        .expect("request should succeed");
-
-    assert_eq!(response.status(), StatusCode::OK);
-    let payload: serde_json::Value = response.json().await.expect("json body should parse");
-    assert_eq!(payload["status"], json!("ok"));
-    assert_eq!(payload["data"]["available"], json!(true));
-    assert_eq!(payload["data"]["backend"], json!("memory"));
-    assert_eq!(payload["data"]["total_keys"], json!(0));
-    assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
-    gateway_handle.abort();
-    upstream_handle.abort();
-}
-
-#[tokio::test]
-async fn gateway_handles_admin_monitoring_redis_keys_delete_locally_with_trusted_admin_principal() {
-    let upstream_hits = Arc::new(Mutex::new(0usize));
-    let upstream_hits_clone = Arc::clone(&upstream_hits);
-    let upstream = Router::new().route(
-        "/api/admin/monitoring/cache/redis-keys/dashboard",
-        any(move |_request: Request| {
-            let upstream_hits_inner = Arc::clone(&upstream_hits_clone);
-            async move {
-                *upstream_hits_inner.lock().expect("mutex should lock") += 1;
-                (StatusCode::OK, Body::from("unexpected upstream hit"))
-            }
-        }),
-    );
-
-    let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let state = admin_state()
-        .with_admin_monitoring_redis_key_for_tests("dashboard:summary:user-1", json!({"ok": true}))
-        .with_admin_monitoring_redis_key_for_tests("dashboard:stats:user-1", json!({"ok": true}))
-        .with_admin_monitoring_redis_key_for_tests("user:user-1", json!({"ok": true}));
-    let gateway = build_router_with_state(state.clone());
-    let (gateway_url, gateway_handle) = start_server(gateway).await;
-
-    let response = reqwest::Client::new()
-        .delete(format!(
-            "{gateway_url}/api/admin/monitoring/cache/redis-keys/dashboard"
-        ))
-        .bearer_auth(admin_access_token())
-        .header("x-client-device-id", TEST_ADMIN_DEVICE_ID)
-        .send()
-        .await
-        .expect("request should succeed");
-
-    assert_eq!(response.status(), StatusCode::OK);
-    let payload: serde_json::Value = response.json().await.expect("json body should parse");
-    assert_eq!(payload["status"], json!("ok"));
-    assert_eq!(payload["category"], json!("dashboard"));
-    assert_eq!(payload["deleted_count"], json!(2));
-    assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-    assert_eq!(
-        state.list_admin_monitoring_redis_keys_for_tests(),
-        vec!["user:user-1".to_string()]
     );
 
     gateway_handle.abort();

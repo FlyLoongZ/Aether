@@ -629,7 +629,7 @@ impl LifecycleSubmissionItem for TestLifecycleSubmissionItem {
 }
 
 #[derive(Default)]
-struct NoRedisUsageStore {
+struct NoQueueUsageStore {
     records: Mutex<Vec<UpsertUsageRecord>>,
     enrichment_failures: AtomicUsize,
     enrichment_calls: AtomicUsize,
@@ -637,7 +637,7 @@ struct NoRedisUsageStore {
 }
 
 struct QueueConfiguredUsageStore {
-    inner: NoRedisUsageStore,
+    inner: NoQueueUsageStore,
     queue: Arc<dyn RuntimeQueueStore>,
 }
 
@@ -757,7 +757,7 @@ impl BlockingPolicyQueueConfiguredUsageStore {
 
 #[derive(Default)]
 struct FailingPolicyUsageStore {
-    inner: NoRedisUsageStore,
+    inner: NoQueueUsageStore,
     policy_reads: AtomicUsize,
 }
 
@@ -807,7 +807,7 @@ async fn wait_for_enqueue_dispatcher_to_drain(runtime: &UsageRuntime, expected_r
 }
 
 #[async_trait]
-impl UsageRecordWriter for NoRedisUsageStore {
+impl UsageRecordWriter for NoQueueUsageStore {
     async fn upsert_usage_record(
         &self,
         record: UpsertUsageRecord,
@@ -818,7 +818,7 @@ impl UsageRecordWriter for NoRedisUsageStore {
 }
 
 #[async_trait]
-impl UsageSettlementWriter for NoRedisUsageStore {
+impl UsageSettlementWriter for NoQueueUsageStore {
     fn has_usage_settlement_writer(&self) -> bool {
         false
     }
@@ -832,7 +832,7 @@ impl UsageSettlementWriter for NoRedisUsageStore {
 }
 
 #[async_trait]
-impl UsageBillingEventEnricher for NoRedisUsageStore {
+impl UsageBillingEventEnricher for NoQueueUsageStore {
     async fn enrich_usage_event(&self, event: &mut UsageEvent) -> Result<(), DataLayerError> {
         self.enrichment_calls.fetch_add(1, Ordering::AcqRel);
         if self
@@ -855,7 +855,7 @@ impl UsageBillingEventEnricher for NoRedisUsageStore {
 }
 
 #[async_trait]
-impl ManualProxyNodeCounter for NoRedisUsageStore {
+impl ManualProxyNodeCounter for NoQueueUsageStore {
     async fn increment_manual_proxy_node_requests(
         &self,
         _node_id: &str,
@@ -867,7 +867,7 @@ impl ManualProxyNodeCounter for NoRedisUsageStore {
     }
 }
 
-impl UsageRuntimeAccess for NoRedisUsageStore {
+impl UsageRuntimeAccess for NoQueueUsageStore {
     fn has_usage_writer(&self) -> bool {
         true
     }
@@ -1898,7 +1898,9 @@ impl RuntimeQueueStore for FlakyAppendQueueStore {
             })
             .is_ok();
         let result = if failed {
-            Err(DataLayerError::Redis("forced append failure".to_string()))
+            Err(DataLayerError::TimedOut(
+                "forced append failure".to_string(),
+            ))
         } else {
             self.inner
                 .append_fields_with_maxlen(stream, fields, maxlen)
@@ -1969,7 +1971,7 @@ enum DirectTerminalTestEntry {
 async fn invoke_direct_terminal_test_entry(
     entry: DirectTerminalTestEntry,
     runtime: &UsageRuntime,
-    store: &NoRedisUsageStore,
+    store: &NoQueueUsageStore,
     event: UsageEvent,
 ) -> Option<super::TerminalPersistenceOutcome> {
     match entry {
@@ -1998,10 +2000,10 @@ async fn assert_direct_terminal_enrichment_failure_is_not_persisted(
         ..UsageRuntimeConfig::default()
     })
     .expect("usage runtime");
-    let store = NoRedisUsageStore {
+    let store = NoQueueUsageStore {
         enrichment_failures: AtomicUsize::new(1),
         enriched_costs: Some((0.456, 0.123)),
-        ..NoRedisUsageStore::default()
+        ..NoQueueUsageStore::default()
     };
     let generation = runtime
         .lifecycle_coalescer
@@ -2121,10 +2123,10 @@ async fn bounded_direct_fallback_pricing_failure_does_not_write_or_report_succes
         ..UsageRuntimeConfig::default()
     })
     .expect("usage runtime");
-    let store = NoRedisUsageStore {
+    let store = NoQueueUsageStore {
         enrichment_failures: AtomicUsize::new(1),
         enriched_costs: Some((0.456, 0.123)),
-        ..NoRedisUsageStore::default()
+        ..NoQueueUsageStore::default()
     };
     let mut event = UsageEvent::new(
         UsageEventType::Completed,
@@ -2166,18 +2168,18 @@ async fn bounded_direct_fallback_pricing_failure_does_not_write_or_report_succes
 }
 
 #[tokio::test]
-async fn terminal_usage_without_redis_writes_directly_to_usage_repository() {
+async fn terminal_usage_without_queue_writes_directly_to_usage_repository() {
     let runtime = UsageRuntime::new(UsageRuntimeConfig {
         enabled: true,
         ..UsageRuntimeConfig::default()
     })
     .expect("usage runtime should build");
-    let store = NoRedisUsageStore::default();
+    let store = NoQueueUsageStore::default();
     let event = UsageEvent::new(
         UsageEventType::Completed,
-        "req-no-redis-1",
+        "req-no-queue-1",
         UsageEventData {
-            user_id: Some("user-no-redis-1".to_string()),
+            user_id: Some("user-no-queue-1".to_string()),
             provider_name: "openai".to_string(),
             model: "gpt-5".to_string(),
             input_tokens: Some(4),
@@ -2192,20 +2194,20 @@ async fn terminal_usage_without_redis_writes_directly_to_usage_repository() {
 
     let records = store.records.lock().expect("records lock");
     assert_eq!(records.len(), 1);
-    assert_eq!(records[0].request_id, "req-no-redis-1");
+    assert_eq!(records[0].request_id, "req-no-queue-1");
     assert_eq!(records[0].status, "completed");
     assert_eq!(records[0].total_tokens, Some(12));
 }
 
 #[tokio::test]
-async fn direct_terminal_usage_bypasses_redis_queue_and_writes_repository() {
+async fn direct_terminal_usage_bypasses_queue_and_writes_repository() {
     let runtime = UsageRuntime::new(UsageRuntimeConfig {
         enabled: true,
         ..UsageRuntimeConfig::default()
     })
     .expect("usage runtime should build");
     let store = QueueConfiguredUsageStore {
-        inner: NoRedisUsageStore::default(),
+        inner: NoQueueUsageStore::default(),
         queue: Arc::new(RuntimeState::memory(MemoryRuntimeStateConfig::default())),
     };
     let event = UsageEvent::new(
@@ -5155,7 +5157,7 @@ async fn first_byte_append_failure_is_retried_locally() {
         ),
     )
     .await
-    .expect("first-byte submission must not wait for the Redis append");
+    .expect("first-byte submission must not wait for the queue append");
 
     wait_for_enqueue_dispatcher_to_drain(&runtime, 1).await;
     assert_eq!(upsert_attempts.load(Ordering::Acquire), 1);
@@ -5588,7 +5590,7 @@ async fn lifecycle_enqueue_failure_opens_short_circuit() {
     assert_eq!(
         flaky_queue.append_attempts.load(Ordering::Acquire),
         1,
-        "lifecycle enqueue circuit should prevent repeated Redis appends after a failure"
+        "lifecycle enqueue circuit should prevent repeated queue appends after a failure"
     );
     let snapshot = runtime.metrics_snapshot();
     assert_eq!(
@@ -5705,14 +5707,14 @@ async fn lifecycle_retry_buffer_full_drops_without_waiting_for_capacity() {
         queue.clone(),
         event("req-lifecycle-retry-buffer-fill"),
         "lifecycle",
-        DataLayerError::Redis("forced failure".to_string()),
+        DataLayerError::TimedOut("forced failure".to_string()),
     ));
     let started_at = std::time::Instant::now();
     let accepted = dispatcher.schedule(
         queue,
         event("req-lifecycle-retry-buffer-overflow"),
         "lifecycle",
-        DataLayerError::Redis("forced failure".to_string()),
+        DataLayerError::TimedOut("forced failure".to_string()),
     );
     assert!(
         started_at.elapsed() < Duration::from_millis(50),
@@ -5870,7 +5872,7 @@ async fn event_capture_budget_retry_holds_lease_and_preserves_event_after_recove
             queue.clone(),
             event,
             "terminal",
-            DataLayerError::Redis("initial failure".to_string())
+            DataLayerError::TimedOut("initial failure".to_string())
         ));
         let worker = tokio::spawn(super::run_usage_enqueue_retry_worker(
             0,
@@ -5934,7 +5936,7 @@ async fn event_capture_budget_retry_cancellation_releases_owned_body() {
         queue,
         event,
         "terminal",
-        DataLayerError::Redis("failure".to_string())
+        DataLayerError::TimedOut("failure".to_string())
     ));
     let worker = tokio::spawn(super::run_usage_enqueue_retry_worker(
         0,
@@ -5977,13 +5979,13 @@ async fn event_capture_budget_retry_rejection_and_queued_drop_release_owned_bodi
         queue.clone(),
         first,
         "terminal",
-        DataLayerError::Redis("failure".to_string())
+        DataLayerError::TimedOut("failure".to_string())
     ));
     assert!(!dispatcher.schedule(
         queue,
         second,
         "terminal",
-        DataLayerError::Redis("failure".to_string())
+        DataLayerError::TimedOut("failure".to_string())
     ));
     assert_eq!(budget.retained_bytes(), retained_once);
     drop(receiver);
@@ -6303,7 +6305,7 @@ async fn terminal_enqueue_failure_uses_bounded_direct_database_fallback() {
     let snapshot = runtime.metrics_snapshot();
     assert_eq!(
         snapshot.terminal_enqueue_failed_total, 1,
-        "the first terminal submission should attempt Redis before opening the circuit"
+        "the first terminal submission should attempt the queue before opening the circuit"
     );
     assert_eq!(
         snapshot.terminal_enqueue_deferred_direct_write_total, 2,
@@ -6414,7 +6416,7 @@ async fn failed_terminal_persistence_does_not_cancel_buffered_first_byte() {
 }
 
 #[tokio::test]
-async fn permanent_redis_and_database_failure_keeps_terminal_retry_tasks_bounded() {
+async fn permanent_queue_and_database_failure_keeps_terminal_retry_tasks_bounded() {
     const TOTAL: usize = 32;
     const RETRY_CAPACITY: u64 = 1;
     const RETRY_WORKERS: u64 = 1;
@@ -7576,7 +7578,7 @@ async fn terminal_enqueue_limit_bounds_primary_burst_and_recovers_all_events() {
         tracked_queue.successful_appends.load(Ordering::Acquire)
             + store.records.lock().expect("records lock").len(),
         BURST,
-        "every terminal event should reach Redis or bounded direct fallback"
+        "every terminal event should reach the queue or bounded direct fallback"
     );
     assert_eq!(
         tracked_queue.append_attempts.load(Ordering::Acquire),
@@ -7586,7 +7588,7 @@ async fn terminal_enqueue_limit_bounds_primary_burst_and_recovers_all_events() {
     );
     assert!(
         tracked_queue.max_active_appends.load(Ordering::Acquire) <= PRIMARY_LIMIT + WORKERS,
-        "Redis queue enqueue concurrency must be bounded by primary and retry limits"
+        "Runtime queue enqueue concurrency must be bounded by primary and retry limits"
     );
     assert_eq!(snapshot.terminal_enqueue_in_flight, 0);
     assert!(
@@ -7652,7 +7654,7 @@ async fn queue_append_failure_prefers_bounded_direct_write_before_retry() {
             .await
             .expect("queue read should succeed")
             .is_empty(),
-        "successful direct fallback should not also schedule Redis retry"
+        "successful direct fallback should not also schedule a queue retry"
     );
     let snapshot = runtime.metrics_snapshot();
     assert_eq!(snapshot.terminal_direct_fallback_succeeded_total, 1);

@@ -53,6 +53,14 @@ a default.
 
 ## Deployment and control plane
 
+- The Redis runtime backend is removed; the gateway keeps only the in-process
+  `memory` runtime state and therefore supports a single instance. The
+  `AETHER_RUNTIME_BACKEND`, `REDIS_URL`, `AETHER_RUNTIME_REDIS_URL` and
+  `AETHER_GATEWAY_DATA_REDIS_URL` settings are no longer read, the `redis`
+  Compose service and `REDIS_PASSWORD` are gone, and the gateway metrics no
+  longer emit `redis_runtime_*` samples. The monitoring cache's Redis-key panel
+  and API are removed with it; cache affinity, model mapping, usage queue and
+  rate-limit state remain process-local.
 - The gateway runs in single-node mode only. `AETHER_GATEWAY_DEPLOYMENT_TOPOLOGY`,
   `AETHER_GATEWAY_NODE_ROLE`, split frontdoor/background roles, isolated
   background database pools, and distributed request/WebSocket gates are

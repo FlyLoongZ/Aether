@@ -52,7 +52,7 @@ const developmentSteps = [
   {
     get title() { return t('ui.startDependencies') },
     note: '可选，make dev 会自动启动',
-    code: 'docker compose up -d postgres redis',
+    code: 'docker compose up -d postgres',
     icon: Container
   },
   {

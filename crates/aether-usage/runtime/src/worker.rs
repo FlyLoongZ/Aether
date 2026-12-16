@@ -400,11 +400,11 @@ impl UsageQueueWorker {
                 loop {
                     tokio::select! {
                         biased;
-                        // A command already delivered by Redis remains in the PEL and is recovered
+                        // A command already delivered by the queue remains pending and is recovered
                         // by a subsequent worker reclaim after the idle period.
                         _ = self.wait_for_shutdown() => return,
                         _ = reclaim_interval.tick(), if !reclaim_due => {
-                            // Do not reclaim while XREADGROUP is in flight. Redis can add an entry
+                            // Do not reclaim while a blocking read is in flight. The queue can add an entry
                             // to this consumer's PEL before delivering the response; claiming it in
                             // that window would make both paths process the same stream entry.
                             reclaim_due = true;
@@ -750,7 +750,7 @@ fn usage_event_record_error_is_permanent(err: &DataLayerError) -> bool {
         DataLayerError::Postgres(message) | DataLayerError::Sql(message) => {
             database_error_is_known_permanent(message)
         }
-        DataLayerError::Redis(_) | DataLayerError::TimedOut(_) => false,
+        DataLayerError::TimedOut(_) => false,
     }
 }
 

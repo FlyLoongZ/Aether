@@ -8,7 +8,6 @@ mod load;
 mod metrics;
 mod runtime;
 
-pub use aether_test_support::ManagedRedisServer;
 pub use http::{json_body, test_http_client, test_http_client_config};
 pub use load::{
     run_http_load_probe, run_http_load_probe_with_options, run_multi_url_http_load_probe,

@@ -301,10 +301,6 @@ async fn gateway_exposes_request_concurrency_metrics() {
     assert!(body.contains("postgres_lock_waiting_connections{driver=\"postgres\"} 0"));
     assert!(body.contains("postgres_oldest_active_query_age_ms{driver=\"postgres\"} 0"));
     assert!(body.contains("postgres_oldest_transaction_age_ms{driver=\"postgres\"} 0"));
-    assert!(body.contains("redis_runtime_enabled{backend=\"redis\"} 0"));
-    assert!(body.contains("redis_runtime_health_unavailable{backend=\"redis\"} 0"));
-    assert!(body.contains("redis_runtime_connected_clients{backend=\"redis\"} 0"));
-    assert!(body.contains("redis_runtime_used_memory_bytes{backend=\"redis\"} 0"));
     assert!(body.contains("usage_runtime_queue_worker_read_batches_total 0"));
     assert!(body.contains("usage_runtime_queue_worker_read_entries_total 0"));
     assert!(body.contains("usage_runtime_queue_worker_reclaimed_entries_total 0"));

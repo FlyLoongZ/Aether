@@ -70,7 +70,6 @@ export interface GatewayMetricsSummary {
   upstreamExecution: GatewayGateMetrics
   databasePool: GatewayDatabasePoolMetrics
   postgres: GatewayPostgresObservabilityMetrics
-  redisRuntime: GatewayRedisRuntimeMetrics
   process: GatewayProcessResourceMetrics
   allocator: GatewayAllocatorMetrics
   backgroundTasks: GatewayBackgroundTaskMetrics
@@ -144,33 +143,6 @@ export interface GatewayPostgresObservabilityMetrics {
   statementTopTempBlksTotal: number | null
 }
 
-export interface GatewayRedisRuntimeMetrics {
-  enabled: boolean | null
-  unavailable: boolean | null
-  connectedClients: number | null
-  blockedClients: number | null
-  totalConnectionsReceived: number | null
-  rejectedConnectionsTotal: number | null
-  totalCommandsProcessed: number | null
-  instantaneousOpsPerSec: number | null
-  totalErrorReplies: number | null
-  expiredKeysTotal: number | null
-  evictedKeysTotal: number | null
-  keyspaceHitsTotal: number | null
-  keyspaceMissesTotal: number | null
-  keyspaceHitRateBasisPoints: number | null
-  usedMemoryBytes: number | null
-  maxmemoryBytes: number | null
-  memoryUsageBasisPoints: number | null
-  memoryFragmentationRatioBasisPoints: number | null
-  laneCommandErrorsTotal: number
-  laneCommandTimeoutsTotal: number
-  laneCommandCountTotal: number
-  commandLatencyTotalMs: number
-  commandLatencyObservationCount: number
-  commandLatencyMaxMs: number | null
-  nonblockingCommandLatencyMaxMs: number | null
-}
 
 export interface GatewayProcessResourceMetrics {
   sampledAtUnixSecs: number | null
@@ -465,53 +437,6 @@ function buildPostgresObservabilityMetrics(samples: PrometheusSample[]): Gateway
   }
 }
 
-function buildRedisRuntimeMetrics(samples: PrometheusSample[]): GatewayRedisRuntimeMetrics {
-  const commandLatencyMaxMs = maxMetricValue(samples, 'redis_runtime_lane_command_latency_ms_max')
-  const nonblockingLatencyValues = [
-    findMetricValueNumber(samples, 'redis_runtime_lane_command_latency_ms_max', { lane: 'fast' }),
-    findMetricValueNumber(samples, 'redis_runtime_lane_command_latency_ms_max', { lane: 'stream' }),
-    findMetricValueNumber(samples, 'redis_runtime_lane_command_latency_ms_max', { lane: 'admin' }),
-  ].filter((value): value is number => value != null && Number.isFinite(value))
-  const nonblockingCommandLatencyMaxMs = nonblockingLatencyValues.length > 0
-    ? Math.max(...nonblockingLatencyValues)
-    : null
-  return {
-    enabled: metricBoolean(findMetricValueNumber(samples, 'redis_runtime_enabled')),
-    unavailable: metricBoolean(findMetricValueNumber(samples, 'redis_runtime_health_unavailable')),
-    connectedClients: findMetricValueNumber(samples, 'redis_runtime_connected_clients'),
-    blockedClients: findMetricValueNumber(samples, 'redis_runtime_blocked_clients'),
-    totalConnectionsReceived: findMetricValueNumber(samples, 'redis_runtime_total_connections_received'),
-    rejectedConnectionsTotal: findMetricValueNumber(samples, 'redis_runtime_rejected_connections_total'),
-    totalCommandsProcessed: findMetricValueNumber(samples, 'redis_runtime_total_commands_processed'),
-    instantaneousOpsPerSec: findMetricValueNumber(samples, 'redis_runtime_instantaneous_ops_per_sec'),
-    totalErrorReplies: findMetricValueNumber(samples, 'redis_runtime_total_error_replies'),
-    expiredKeysTotal: findMetricValueNumber(samples, 'redis_runtime_expired_keys_total'),
-    evictedKeysTotal: findMetricValueNumber(samples, 'redis_runtime_evicted_keys_total'),
-    keyspaceHitsTotal: findMetricValueNumber(samples, 'redis_runtime_keyspace_hits_total'),
-    keyspaceMissesTotal: findMetricValueNumber(samples, 'redis_runtime_keyspace_misses_total'),
-    keyspaceHitRateBasisPoints: findMetricValueNumber(samples, 'redis_runtime_keyspace_hit_rate_basis_points'),
-    usedMemoryBytes: findMetricValueNumber(samples, 'redis_runtime_used_memory_bytes'),
-    maxmemoryBytes: findMetricValueNumber(samples, 'redis_runtime_maxmemory_bytes'),
-    memoryUsageBasisPoints: findMetricValueNumber(samples, 'redis_runtime_memory_usage_basis_points'),
-    memoryFragmentationRatioBasisPoints: findMetricValueNumber(samples, 'redis_runtime_memory_fragmentation_ratio_basis_points'),
-    laneCommandErrorsTotal: sumMetricValues(samples, 'redis_runtime_lane_command_errors_total'),
-    laneCommandTimeoutsTotal: sumMetricValues(samples, 'redis_runtime_lane_command_timeouts_total'),
-    laneCommandCountTotal: sumMetricValues(samples, 'redis_runtime_lane_command_count_total'),
-    commandLatencyTotalMs: sumMetricValues(samples, 'redis_runtime_lane_command_latency_ms_sum'),
-    commandLatencyObservationCount: sumMetricValues(samples, 'redis_runtime_lane_command_latency_ms_count'),
-    commandLatencyMaxMs,
-    nonblockingCommandLatencyMaxMs,
-  }
-}
-
-function maxMetricValue(samples: PrometheusSample[], metricName: string): number | null {
-  const values = findMetricSamples(samples, metricName)
-    .map((sample) => Number(sample.value))
-    .filter((value) => Number.isFinite(value))
-  if (values.length === 0) return null
-  return Math.max(...values)
-}
-
 function buildProcessResourceMetrics(samples: PrometheusSample[]): GatewayProcessResourceMetrics {
   return {
     sampledAtUnixSecs: findMetricValueNumber(samples, 'gateway_process_sampled_at_unix_secs'),
@@ -774,7 +699,6 @@ export function buildGatewayMetricsSummary(text: string): GatewayMetricsSummary 
     upstreamExecution: buildGateMetrics(samples, 'gateway_upstream_execution'),
     databasePool: buildDatabasePoolMetrics(samples),
     postgres: buildPostgresObservabilityMetrics(samples),
-    redisRuntime: buildRedisRuntimeMetrics(samples),
     process: buildProcessResourceMetrics(samples),
     allocator: buildAllocatorMetrics(samples),
     backgroundTasks: buildBackgroundTaskMetrics(samples),

@@ -24,7 +24,7 @@ docker compose exec postgres pg_dump -U postgres aether | gzip > backup_$(date +
 依赖 Docker、Rust toolchain、Node.js、make
 ```markdown
 # 启动数据库（可选，make dev 会自动启动本地依赖）
-docker compose up -d postgres redis
+docker compose up -d postgres
 
 # 安装前端依赖（首次）
 (cd frontend && npm install)

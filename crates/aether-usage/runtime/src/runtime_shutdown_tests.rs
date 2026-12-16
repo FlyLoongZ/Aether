@@ -121,7 +121,7 @@ async fn usage_shutdown_wakes_retry_backoff_and_preserves_all_buffered_events() 
             queue.clone(),
             terminal(&format!("retry-{index}")),
             "terminal",
-            DataLayerError::Redis("transient".into())
+            DataLayerError::TimedOut("transient".into())
         ));
     }
     runtime.shutdown(Duration::from_secs(3)).await.unwrap();
@@ -151,7 +151,7 @@ async fn usage_shutdown_failure_retains_retry_work_for_a_later_attempt() {
         queue,
         terminal("recover-after-deadline"),
         "terminal",
-        DataLayerError::Redis("unavailable".into())
+        DataLayerError::TimedOut("unavailable".into())
     ));
     let result = runtime.shutdown(Duration::from_millis(150)).await;
     assert!(matches!(result, Err(DataLayerError::TimedOut(_))));

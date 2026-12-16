@@ -426,7 +426,7 @@ async fn handle_admin_provider_oauth_start_import_task<H: ProviderOAuthHost>(
         .await;
         return Ok(build_internal_control_error_response(
             http::StatusCode::SERVICE_UNAVAILABLE,
-            "provider oauth batch task redis unavailable",
+            "provider oauth batch task runtime unavailable",
         ));
     }
 

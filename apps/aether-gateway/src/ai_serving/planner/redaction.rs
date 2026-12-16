@@ -10,7 +10,7 @@ use crate::{AppState, GatewayError};
 use aether_privacy::{
     build_redaction_session_config, try_mask_chat_pii_request_value_with_cache_options,
     CachedRequestRedaction, ChatPiiRedactionRequestFormat, MaskChatRequestOptions,
-    RedactionMaskError, RedactionSessionSlot, RedisRedactionMappingCache,
+    RedactionMappingCache, RedactionMaskError, RedactionSessionSlot,
 };
 use aether_runtime_state::stage_metrics::observe_gateway_stage_ms;
 
@@ -149,7 +149,7 @@ pub(crate) async fn resolve_provider_chat_pii_redaction<'a>(
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_secs();
-    let cache = RedisRedactionMappingCache::new(state.runtime_state.as_ref());
+    let cache = RedactionMappingCache::new(state.runtime_state.as_ref());
     let mask_started_at = Instant::now();
     let masked = try_mask_chat_pii_request_value_with_cache_options(
         body_json,

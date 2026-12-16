@@ -328,20 +328,8 @@ mod tests {
         admin_provider_pool_quota_probe_active_members_key, AdminProviderPoolConfig,
         AdminProviderPoolSchedulingPreset, AdminProviderPoolUnschedulableRule,
     };
-    use aether_runtime_state::{RedisClientConfig, RuntimeState, RuntimeStateConfig};
-    use aether_test_support::ManagedRedisServer;
+    use aether_runtime_state::{MemoryRuntimeStateConfig, RuntimeState};
     use std::collections::BTreeMap;
-
-    async fn start_managed_redis_or_skip() -> Option<ManagedRedisServer> {
-        match ManagedRedisServer::start().await {
-            Ok(server) => Some(server),
-            Err(err) if err.to_string().contains("No such file or directory") => {
-                eprintln!("skipping redis-backed pool runtime test: {err}");
-                None
-            }
-            Err(err) => panic!("redis server should start: {err}"),
-        }
-    }
 
     fn sample_pool_config() -> AdminProviderPoolConfig {
         AdminProviderPoolConfig {
@@ -384,16 +372,8 @@ mod tests {
         }
     }
 
-    /// A `RuntimeState` on the managed Redis, which is all these tests need. The app version
-    /// wrapped it in an `AppState` only to hand back `app.runtime_state`; the pool runtime never
-    /// looks at the host, so keeping the value directly lets these tests live beside the code.
-    async fn build_runner_app(redis_url: &str, key_prefix: &str) -> RuntimeState {
-        RuntimeState::from_config(RuntimeStateConfig::redis(RedisClientConfig {
-            url: redis_url.to_string(),
-            key_prefix: Some(key_prefix.to_string()),
-        }))
-        .await
-        .expect("runtime state should build")
+    async fn build_runner_app() -> RuntimeState {
+        RuntimeState::memory(MemoryRuntimeStateConfig::default())
     }
 
     async fn wait_for_active_probe_members_empty(runtime: &RuntimeState, set_key: &str) {
@@ -544,10 +524,7 @@ mod tests {
 
     #[tokio::test]
     async fn success_feedback_writes_sticky_lru_cost_and_latency() {
-        let Some(redis) = start_managed_redis_or_skip().await else {
-            return;
-        };
-        let app = build_runner_app(redis.redis_url(), "pool_runtime_success_feedback").await;
+        let app = build_runner_app().await;
         let runtime = &app;
         let pool_config = sample_pool_config();
         let key_ids = vec!["key-1".to_string()];
@@ -582,11 +559,7 @@ mod tests {
 
     #[tokio::test]
     async fn success_feedback_does_not_write_sticky_when_ttl_is_zero() {
-        let Some(redis) = start_managed_redis_or_skip().await else {
-            return;
-        };
-        let app =
-            build_runner_app(redis.redis_url(), "pool_runtime_no_sticky_without_affinity").await;
+        let app = build_runner_app().await;
         let runtime = &app;
         let mut pool_config = sample_pool_config();
         pool_config.sticky_session_ttl_seconds = 0;
@@ -621,10 +594,7 @@ mod tests {
 
     #[tokio::test]
     async fn success_feedback_does_not_write_sticky_without_cache_affinity() {
-        let Some(redis) = start_managed_redis_or_skip().await else {
-            return;
-        };
-        let app = build_runner_app(redis.redis_url(), "pool_runtime_no_sticky_load_balance").await;
+        let app = build_runner_app().await;
         let runtime = &app;
         let mut pool_config = sample_pool_config();
         pool_config.scheduling_presets = vec![AdminProviderPoolSchedulingPreset {
@@ -665,10 +635,7 @@ mod tests {
 
     #[tokio::test]
     async fn error_feedback_respects_retry_after_for_rate_limits() {
-        let Some(redis) = start_managed_redis_or_skip().await else {
-            return;
-        };
-        let app = build_runner_app(redis.redis_url(), "pool_runtime_error_feedback").await;
+        let app = build_runner_app().await;
         let runtime = &app;
         let pool_config = sample_pool_config();
         let key_ids = vec!["key-2".to_string()];
@@ -711,10 +678,7 @@ mod tests {
 
     #[tokio::test]
     async fn error_feedback_does_not_write_cooldown_when_429_or_529_cooldown_is_zero() {
-        let Some(redis) = start_managed_redis_or_skip().await else {
-            return;
-        };
-        let app = build_runner_app(redis.redis_url(), "pool_runtime_zero_cooldown").await;
+        let app = build_runner_app().await;
         let runtime = &app;
         let mut pool_config = sample_pool_config();
         pool_config.rate_limit_cooldown_seconds = 0;
@@ -760,10 +724,7 @@ mod tests {
 
     #[tokio::test]
     async fn error_feedback_removes_active_probe_member_when_key_becomes_unschedulable() {
-        let Some(redis) = start_managed_redis_or_skip().await else {
-            return;
-        };
-        let app = build_runner_app(redis.redis_url(), "pool_runtime_evict_active_probe").await;
+        let app = build_runner_app().await;
         let runtime = &app;
         let pool_config = sample_pool_config();
         let set_key = admin_provider_pool_quota_probe_active_members_key("provider-1");
@@ -804,10 +765,7 @@ mod tests {
 
     #[tokio::test]
     async fn error_feedback_uses_google_quota_cooldown_when_retry_after_missing() {
-        let Some(redis) = start_managed_redis_or_skip().await else {
-            return;
-        };
-        let app = build_runner_app(redis.redis_url(), "pool_runtime_google_quota_cooldown").await;
+        let app = build_runner_app().await;
         let runtime = &app;
         let pool_config = sample_pool_config();
         let key_ids = vec!["key-google-429".to_string()];
@@ -859,10 +817,7 @@ mod tests {
 
     #[tokio::test]
     async fn error_feedback_caps_long_retry_after_cooldowns_at_32_minutes() {
-        let Some(redis) = start_managed_redis_or_skip().await else {
-            return;
-        };
-        let app = build_runner_app(redis.redis_url(), "pool_runtime_capped_cooldown").await;
+        let app = build_runner_app().await;
         let runtime = &app;
         let pool_config = sample_pool_config();
         let key_ids = vec!["key-long-cooldown".to_string()];
@@ -905,10 +860,7 @@ mod tests {
 
     #[tokio::test]
     async fn severe_account_errors_do_not_use_pool_cooldown() {
-        let Some(redis) = start_managed_redis_or_skip().await else {
-            return;
-        };
-        let app = build_runner_app(redis.redis_url(), "pool_runtime_circuit_no_cooldown").await;
+        let app = build_runner_app().await;
         let runtime = &app;
         let pool_config = sample_pool_config();
         let key_ids = vec!["key-account-disabled".to_string()];
@@ -951,10 +903,7 @@ mod tests {
 
     #[tokio::test]
     async fn error_feedback_applies_unschedulable_rule_cooldown() {
-        let Some(redis) = start_managed_redis_or_skip().await else {
-            return;
-        };
-        let app = build_runner_app(redis.redis_url(), "pool_runtime_unschedulable_rule").await;
+        let app = build_runner_app().await;
         let runtime = &app;
         let mut pool_config = sample_pool_config();
         pool_config.unschedulable_rules = vec![AdminProviderPoolUnschedulableRule {
@@ -998,10 +947,7 @@ mod tests {
 
     #[tokio::test]
     async fn error_feedback_ignores_client_bad_request_for_cooldown() {
-        let Some(redis) = start_managed_redis_or_skip().await else {
-            return;
-        };
-        let app = build_runner_app(redis.redis_url(), "pool_runtime_ignore_400").await;
+        let app = build_runner_app().await;
         let runtime = &app;
         let mut pool_config = sample_pool_config();
         pool_config.unschedulable_rules = vec![AdminProviderPoolUnschedulableRule {
@@ -1038,10 +984,7 @@ mod tests {
 
     #[tokio::test]
     async fn stream_timeout_policy_cools_down_after_threshold() {
-        let Some(redis) = start_managed_redis_or_skip().await else {
-            return;
-        };
-        let app = build_runner_app(redis.redis_url(), "pool_runtime_stream_timeout").await;
+        let app = build_runner_app().await;
         let runtime_state = &app;
         let mut pool_config = sample_pool_config();
         pool_config.stream_timeout_threshold = 2;

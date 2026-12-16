@@ -420,7 +420,7 @@ impl UsageEvent {
             data: envelope.data,
         };
         // The wire format has no ownership lease. Preserve billing facts before a decoded
-        // body can be omitted; the raw Redis response and serde allocation are not budgeted here.
+        // body can be omitted; the raw queue response and serde allocation are not budgeted here.
         crate::runtime::prepare_decoded_event_capture_memory(&mut event, budget);
         Ok(event)
     }

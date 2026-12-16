@@ -8,7 +8,7 @@
 //!
 //! The `serde` attributes are carried verbatim: `#[serde(alias = …)]` on `created_at` keeps a
 //! session written by the previous release readable for one deploy, and `serde(default)`
-//! marks the fields a stored record may predate. Nothing here derives a Redis key.
+//! marks the fields a stored record may predate. Nothing here derives a runtime key.
 
 use serde::{Deserialize, Serialize};
 

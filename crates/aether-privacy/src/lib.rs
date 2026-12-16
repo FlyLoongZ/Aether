@@ -418,7 +418,7 @@ impl RedactionSession {
         &mut self,
         input: &str,
         scan_state: &mut RedactionScanState,
-        cache: Option<&RedisRedactionMappingCache<'_>>,
+        cache: Option<&RedactionMappingCache<'_>>,
     ) -> Result<RedactedText, RedactionMaskError> {
         scan_state.record_scan(input)?;
         let candidates = select_non_overlapping(detect_candidates_for_session_config(
@@ -585,7 +585,7 @@ impl RedactionSession {
         &mut self,
         source_text: &str,
         candidate: &Candidate,
-        cache: Option<&RedisRedactionMappingCache<'_>>,
+        cache: Option<&RedactionMappingCache<'_>>,
     ) -> String {
         let key = MappingKey {
             rule_label: candidate.rule_label.clone(),
@@ -1415,7 +1415,7 @@ pub async fn try_mask_chat_request_json_with_cache_options(
     body: &[u8],
     config: RedactionSessionConfig,
     options: MaskChatRequestOptions,
-    cache: Option<&RedisRedactionMappingCache<'_>>,
+    cache: Option<&RedactionMappingCache<'_>>,
 ) -> Result<MaskedChatRequest, RedactionMaskError> {
     try_mask_chat_pii_request_json_with_cache_options(
         body,
@@ -1472,7 +1472,7 @@ pub async fn try_mask_chat_pii_request_json_with_cache_options(
     format: ChatPiiRedactionRequestFormat,
     config: RedactionSessionConfig,
     options: MaskChatRequestOptions,
-    cache: Option<&RedisRedactionMappingCache<'_>>,
+    cache: Option<&RedactionMappingCache<'_>>,
 ) -> Result<MaskedChatRequest, RedactionMaskError> {
     let mut session = RedactionSession::new(config);
     session.apply_mask_options(options);
@@ -1518,7 +1518,7 @@ pub async fn try_mask_chat_pii_request_value_with_cache_options(
     format: ChatPiiRedactionRequestFormat,
     config: RedactionSessionConfig,
     options: MaskChatRequestOptions,
-    cache: Option<&RedisRedactionMappingCache<'_>>,
+    cache: Option<&RedactionMappingCache<'_>>,
 ) -> Result<MaskedChatRequestValue, RedactionMaskError> {
     let mut session = RedactionSession::new(config);
     session.apply_mask_options(options);
@@ -1643,7 +1643,7 @@ async fn mask_request_value_async(
     session: &mut RedactionSession,
     scan_state: &mut RedactionScanState,
     options: MaskChatRequestOptions,
-    cache: Option<&RedisRedactionMappingCache<'_>>,
+    cache: Option<&RedactionMappingCache<'_>>,
 ) -> Result<bool, RedactionMaskError> {
     match format {
         ChatPiiRedactionRequestFormat::OpenAiChat => {
@@ -1687,7 +1687,7 @@ async fn mask_openai_chat_request_value_async(
     session: &mut RedactionSession,
     scan_state: &mut RedactionScanState,
     _optionss: MaskChatRequestOptions,
-    cache: Option<&RedisRedactionMappingCache<'_>>,
+    cache: Option<&RedactionMappingCache<'_>>,
 ) -> Result<bool, RedactionMaskError> {
     let Some(messages) = value.get_mut("messages").and_then(Value::as_array_mut) else {
         return Ok(false);
@@ -2207,7 +2207,7 @@ async fn mask_chat_message_value_async(
     message: &mut Value,
     session: &mut RedactionSession,
     scan_state: &mut RedactionScanState,
-    cache: Option<&RedisRedactionMappingCache<'_>>,
+    cache: Option<&RedactionMappingCache<'_>>,
 ) -> Result<bool, RedactionMaskError> {
     let Some(message) = message.as_object_mut() else {
         return Ok(false);
@@ -2230,7 +2230,7 @@ async fn mask_chat_content_value_async(
     content: &mut Value,
     session: &mut RedactionSession,
     scan_state: &mut RedactionScanState,
-    cache: Option<&RedisRedactionMappingCache<'_>>,
+    cache: Option<&RedactionMappingCache<'_>>,
 ) -> Result<bool, RedactionMaskError> {
     match content {
         Value::String(text) => mask_json_string_async(text, session, scan_state, cache).await,
@@ -2249,7 +2249,7 @@ async fn mask_chat_content_part_async(
     part: &mut Value,
     session: &mut RedactionSession,
     scan_state: &mut RedactionScanState,
-    cache: Option<&RedisRedactionMappingCache<'_>>,
+    cache: Option<&RedactionMappingCache<'_>>,
 ) -> Result<bool, RedactionMaskError> {
     let Some(part) = part.as_object_mut() else {
         return Ok(false);
@@ -2267,7 +2267,7 @@ async fn mask_tool_call_arguments_async(
     tool_call: &mut Value,
     session: &mut RedactionSession,
     scan_state: &mut RedactionScanState,
-    cache: Option<&RedisRedactionMappingCache<'_>>,
+    cache: Option<&RedactionMappingCache<'_>>,
 ) -> Result<bool, RedactionMaskError> {
     let Some(function) = tool_call.get_mut("function").and_then(Value::as_object_mut) else {
         return Ok(false);
@@ -2282,7 +2282,7 @@ async fn mask_claude_messages_request_value_async(
     value: &mut Value,
     session: &mut RedactionSession,
     scan_state: &mut RedactionScanState,
-    cache: Option<&RedisRedactionMappingCache<'_>>,
+    cache: Option<&RedactionMappingCache<'_>>,
 ) -> Result<bool, RedactionMaskError> {
     let mut redacted = false;
     if let Some(system) = value.get_mut("system") {
@@ -2305,7 +2305,7 @@ async fn mask_claude_text_content_value_async(
     value: &mut Value,
     session: &mut RedactionSession,
     scan_state: &mut RedactionScanState,
-    cache: Option<&RedisRedactionMappingCache<'_>>,
+    cache: Option<&RedactionMappingCache<'_>>,
 ) -> Result<bool, RedactionMaskError> {
     match value {
         Value::String(text) => mask_json_string_async(text, session, scan_state, cache).await,
@@ -2325,7 +2325,7 @@ async fn mask_claude_content_part_async(
     part: &mut Value,
     session: &mut RedactionSession,
     scan_state: &mut RedactionScanState,
-    cache: Option<&RedisRedactionMappingCache<'_>>,
+    cache: Option<&RedactionMappingCache<'_>>,
 ) -> Result<bool, RedactionMaskError> {
     let Some(part) = part.as_object_mut() else {
         return Ok(false);
@@ -2357,7 +2357,7 @@ async fn mask_claude_tool_result_content_value_async(
     value: &mut Value,
     session: &mut RedactionSession,
     scan_state: &mut RedactionScanState,
-    cache: Option<&RedisRedactionMappingCache<'_>>,
+    cache: Option<&RedactionMappingCache<'_>>,
 ) -> Result<bool, RedactionMaskError> {
     match value {
         Value::String(text) => mask_json_string_async(text, session, scan_state, cache).await,
@@ -2384,7 +2384,7 @@ async fn mask_openai_responses_request_value_async(
     value: &mut Value,
     session: &mut RedactionSession,
     scan_state: &mut RedactionScanState,
-    cache: Option<&RedisRedactionMappingCache<'_>>,
+    cache: Option<&RedactionMappingCache<'_>>,
 ) -> Result<bool, RedactionMaskError> {
     let mut redacted = false;
     if let Some(Value::String(instructions)) = value.get_mut("instructions") {
@@ -2401,7 +2401,7 @@ async fn mask_openai_search_request_value_async(
     value: &mut Value,
     session: &mut RedactionSession,
     scan_state: &mut RedactionScanState,
-    cache: Option<&RedisRedactionMappingCache<'_>>,
+    cache: Option<&RedactionMappingCache<'_>>,
 ) -> Result<bool, RedactionMaskError> {
     let mut redacted = false;
     if let Some(input) = value.get_mut("input") {
@@ -2428,7 +2428,7 @@ async fn mask_openai_responses_input_value_async(
     value: &mut Value,
     session: &mut RedactionSession,
     scan_state: &mut RedactionScanState,
-    cache: Option<&RedisRedactionMappingCache<'_>>,
+    cache: Option<&RedactionMappingCache<'_>>,
 ) -> Result<bool, RedactionMaskError> {
     match value {
         Value::String(text) => mask_json_string_async(text, session, scan_state, cache).await,
@@ -2449,7 +2449,7 @@ async fn mask_openai_responses_input_item_async(
     item: &mut Value,
     session: &mut RedactionSession,
     scan_state: &mut RedactionScanState,
-    cache: Option<&RedisRedactionMappingCache<'_>>,
+    cache: Option<&RedactionMappingCache<'_>>,
 ) -> Result<bool, RedactionMaskError> {
     let Some(item) = item.as_object_mut() else {
         return Ok(false);
@@ -2481,7 +2481,7 @@ async fn mask_openai_responses_content_value_async(
     content: &mut Value,
     session: &mut RedactionSession,
     scan_state: &mut RedactionScanState,
-    cache: Option<&RedisRedactionMappingCache<'_>>,
+    cache: Option<&RedactionMappingCache<'_>>,
 ) -> Result<bool, RedactionMaskError> {
     match content {
         Value::String(text) => mask_json_string_async(text, session, scan_state, cache).await,
@@ -2502,7 +2502,7 @@ async fn mask_openai_responses_content_part_async(
     part: &mut Value,
     session: &mut RedactionSession,
     scan_state: &mut RedactionScanState,
-    cache: Option<&RedisRedactionMappingCache<'_>>,
+    cache: Option<&RedactionMappingCache<'_>>,
 ) -> Result<bool, RedactionMaskError> {
     let Some(part) = part.as_object_mut() else {
         return Ok(false);
@@ -2520,7 +2520,7 @@ async fn mask_json_string_async(
     text: &mut String,
     session: &mut RedactionSession,
     scan_state: &mut RedactionScanState,
-    cache: Option<&RedisRedactionMappingCache<'_>>,
+    cache: Option<&RedactionMappingCache<'_>>,
 ) -> Result<bool, RedactionMaskError> {
     let redacted = session
         .redact_text_with_cache(text, scan_state, cache)
@@ -3708,12 +3708,12 @@ impl fmt::Debug for RedactionCacheRecord {
     }
 }
 
-pub struct RedisRedactionMappingCache<'a> {
+pub struct RedactionMappingCache<'a> {
     runtime_state: &'a RuntimeState,
     key_prefix: String,
 }
 
-impl<'a> RedisRedactionMappingCache<'a> {
+impl<'a> RedactionMappingCache<'a> {
     pub fn new(runtime_state: &'a RuntimeState) -> Self {
         Self {
             runtime_state,

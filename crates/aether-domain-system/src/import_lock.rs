@@ -257,9 +257,9 @@ mod tests {
             Err(AdminSystemImportLockRenewalFailure::Lost)
         );
         assert_eq!(
-            require_successful_admin_system_import_lock_renewal(Err("redis unavailable")),
+            require_successful_admin_system_import_lock_renewal(Err("runtime state unavailable")),
             Err(AdminSystemImportLockRenewalFailure::Backend(
-                "redis unavailable"
+                "runtime state unavailable"
             ))
         );
     }

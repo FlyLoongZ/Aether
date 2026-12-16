@@ -297,11 +297,8 @@ not a replacement for the upstream's `store=true` persistence. A registry
 write failure does not turn a successful provider response into a failure, so
 that terminal can reach the client but cannot later resume on a new socket.
 
-With the Redis RuntimeState backend, ownership is shared across gateway
-instances for the record TTL, subject to that Redis deployment's own
-availability and persistence configuration. The memory backend is
-process-local, is not shared between instances, and loses the registry on
-restart. Expiry, per-principal eviction, a RuntimeState outage, or a memory
+The runtime-state registry is process-local and single-instance: it is never
+shared between gateway instances and loses the registry on restart. Expiry, per-principal eviction, a RuntimeState outage, or a memory
 backend restart causes the first continuation on a new connection to fail
 closed with `previous_response_not_found`, even if the upstream might still
 retain the response. Aether never falls back to the ordinary scheduler for

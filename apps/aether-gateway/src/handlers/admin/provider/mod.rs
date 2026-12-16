@@ -1532,7 +1532,7 @@ impl ProviderHost for AppState {
         plaintext: &str,
     ) {
         // Three `cfg(test)`-only echo maps, so the app's own unit tests can assert
-        // what a route wrote without a Redis round-trip. In a production build all
+        // what a route wrote without a runtime round-trip. In a production build all
         // three are no-ops; the gate has to stay in the app.
         let recorded = match store {
             ProviderOAuthEphemeralStore::State => {

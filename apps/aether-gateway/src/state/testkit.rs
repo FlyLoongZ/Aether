@@ -24,6 +24,25 @@ impl AppState {
         Arc::clone(&self.data)
     }
 
+    /// Seed one runtime-state key for an integration scenario.
+    pub fn with_runtime_kv_for_testkit(
+        self,
+        key: impl Into<String>,
+        value: impl Into<String>,
+    ) -> Self {
+        self.runtime_state
+            .kv_set_local_nowait(&key.into(), value.into(), None);
+        self
+    }
+
+    /// List the runtime-state keys matching a glob pattern.
+    pub async fn runtime_kv_keys_for_testkit(&self, pattern: &str) -> Vec<String> {
+        self.runtime_state
+            .scan_keys(pattern, 10_000)
+            .await
+            .unwrap_or_default()
+    }
+
     /// Seed a provider-delete task so admin status/audit endpoints can be
     /// exercised without racing a real background deletion.
     pub fn put_provider_delete_task_for_testkit(
@@ -318,30 +337,12 @@ impl AppState {
         self.with_admin_monitoring_cache_affinity_entry_for_tests(cache_key, payload)
     }
 
-    /// Seed the process-local admin-monitoring Redis keyspace stand-in.
-    ///
-    /// The app's own suite seeds `#[cfg(test)]`-only
-    /// `with_admin_monitoring_redis_key_for_tests`; an integration build
-    /// reaches the same store through this public setter.
-    pub fn with_admin_monitoring_redis_key_for_testkit(
-        self,
-        cache_key: &str,
-        payload: serde_json::Value,
-    ) -> Self {
-        self.with_admin_monitoring_redis_key_for_tests(cache_key, payload)
-    }
-
     /// Read the seeded admin-monitoring cache-affinity store, as
     /// `(raw_key, raw_value)` pairs.
     pub fn list_admin_monitoring_cache_affinity_entries_for_testkit(
         &self,
     ) -> Vec<(String, String)> {
         self.list_admin_monitoring_cache_affinity_entries_for_tests()
-    }
-
-    /// Read the seeded admin-monitoring Redis keyspace stand-in.
-    pub fn list_admin_monitoring_redis_keys_for_testkit(&self) -> Vec<String> {
-        self.list_admin_monitoring_redis_keys_for_tests()
     }
 
     /// Seed users into the testkit auth-user store.

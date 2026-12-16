@@ -1,29 +1,4 @@
 use super::*;
-use std::path::PathBuf;
-use std::process::{Child, Command, Stdio};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-
-async fn redis_test_connection(url: &str) -> ::redis::aio::MultiplexedConnection {
-    // Fixtures have explicit outer deadlines and may inspect large sorted sets.
-    let config = ::redis::AsyncConnectionConfig::default().set_response_timeout(None);
-    ::redis::Client::open(url)
-        .expect("test Redis client")
-        .get_multiplexed_async_connection_with_config(&config)
-        .await
-        .expect("test Redis connection")
-}
-
-mod stream_receive {
-    include!("redis/stream_receive_tests.rs");
-}
-
-mod dead_letter_transfer {
-    include!("redis/dead_letter_transfer_tests.rs");
-}
-
-mod usage_limit_cleanup {
-    include!("redis/usage_limit_cleanup_tests.rs");
-}
 
 #[tokio::test]
 async fn memory_kv_expires_entries() {
@@ -52,14 +27,9 @@ async fn memory_kv_take_consumes_entry_once() {
 }
 
 #[tokio::test]
-async fn runtime_backends_share_atomic_kv_set_if_absent_contract() {
+async fn memory_kv_set_if_absent_contract() {
     let memory = RuntimeState::memory(MemoryRuntimeStateConfig::default());
     assert_kv_set_if_absent_contract(&memory).await;
-
-    let Some((_redis, redis_runtime)) = redis_runtime_for_test("kv-set-if-absent").await else {
-        return;
-    };
-    assert_kv_set_if_absent_contract(&redis_runtime).await;
 }
 
 #[tokio::test]
@@ -299,7 +269,7 @@ async fn memory_usage_limits_are_true_sliding_windows_and_idempotent() {
 }
 
 #[tokio::test]
-async fn usage_limit_input_requires_unique_co_located_rule_keys() {
+async fn usage_limit_input_rejects_zero_retention_and_duplicate_rule_keys() {
     let runtime = RuntimeState::memory(MemoryRuntimeStateConfig::default());
     let different_tags = [
         UsageLimitRule {
@@ -315,17 +285,6 @@ async fn usage_limit_input_requires_unique_co_located_rule_keys() {
             retention_seconds: 1,
         },
     ];
-    assert!(matches!(
-        runtime
-            .check_and_consume_usage_limits(UsageLimitInput {
-                rules: &different_tags,
-                event_id: "request-1",
-                now_unix_ms: 100_000,
-            })
-            .await,
-        Err(DataLayerError::InvalidInput(_))
-    ));
-
     let zero_retention = [UsageLimitRule {
         retention_seconds: 0,
         ..different_tags[0]
@@ -467,25 +426,6 @@ async fn memory_usage_limits_do_not_expire_epoch_events_before_the_window_elapse
             retry_after: 1,
         }
     );
-}
-
-#[test]
-fn runtime_memory_usage_limit_capacity_must_be_positive() {
-    let mut config = RuntimeStateConfig::memory();
-    config.memory.max_usage_limit_windows = 0;
-    assert!(matches!(
-        config.validate(),
-        Err(DataLayerError::InvalidConfiguration(message))
-            if message.contains("max_usage_limit_windows")
-    ));
-
-    let mut config = RuntimeStateConfig::memory();
-    config.memory.max_usage_limit_events = 0;
-    assert!(matches!(
-        config.validate(),
-        Err(DataLayerError::InvalidConfiguration(message))
-            if message.contains("max_usage_limit_events")
-    ));
 }
 
 #[tokio::test]
@@ -674,7 +614,6 @@ async fn memory_semaphore_marks_permit_unhealthy_after_lease_loss() {
             RuntimeSemaphoreConfig {
                 lease_ttl_ms: 20,
                 renew_interval_ms: 5,
-                command_timeout_ms: Some(50),
             },
         )
         .expect("gate should build");
@@ -688,432 +627,15 @@ async fn memory_semaphore_marks_permit_unhealthy_after_lease_loss() {
 }
 
 #[tokio::test]
-async fn redis_runtime_reuses_fixed_connections_for_repeated_operations() {
-    let Some(redis) = TestRedisServer::start().await else {
-        return;
-    };
-    let runtime = RuntimeState::redis(
-        RedisClientConfig {
-            url: redis.redis_url.clone(),
-            key_prefix: Some(format!("aether-runtime-test-{}", std::process::id())),
-        },
-        Some(1_000),
-    )
-    .await
-    .expect("runtime should connect");
-    let before = runtime
-        .redis_diagnostics()
-        .await
-        .expect("diagnostics")
-        .expect("redis diagnostics")
-        .total_connections_received
-        .expect("total connections");
-
-    for index in 0..200 {
-        let key = format!("kv:{index}");
-        runtime
-            .kv_set(
-                &key,
-                format!("value-{index}"),
-                Some(Duration::from_secs(30)),
-            )
-            .await
-            .expect("set");
-        assert_eq!(
-            runtime.kv_get(&key).await.expect("get").as_deref(),
-            Some(format!("value-{index}").as_str())
-        );
-    }
-
-    let after = runtime
-        .redis_diagnostics()
-        .await
-        .expect("diagnostics")
-        .expect("redis diagnostics")
-        .total_connections_received
-        .expect("total connections");
-    assert_eq!(
-        after, before,
-        "runtime Redis operations should reuse initialized lanes"
-    );
-}
-
-#[tokio::test]
-async fn redis_runtime_instances_share_ttl_kv_across_reinitialization() {
-    let external_redis_url = std::env::var("AETHER_TEST_REDIS_URL")
-        .ok()
-        .filter(|value| !value.trim().is_empty());
-    let redis = if external_redis_url.is_none() {
-        TestRedisServer::start().await
-    } else {
-        None
-    };
-    let Some(redis_url) =
-        external_redis_url.or_else(|| redis.as_ref().map(|redis| redis.redis_url.clone()))
-    else {
-        return;
-    };
-    let key_prefix = format!("aether-kv-test-{}", std::process::id());
-    let runtime_config = || RedisClientConfig {
-        url: redis_url.clone(),
-        key_prefix: Some(key_prefix.clone()),
-    };
-    let writer = RuntimeState::redis(runtime_config(), Some(1_000))
-        .await
-        .expect("writer runtime should connect");
-    let reader = RuntimeState::redis(runtime_config(), Some(1_000))
-        .await
-        .expect("reader runtime should connect");
-    let shared_key = "aether:kv:test:shared-record";
-
-    writer
-        .kv_set(
-            shared_key,
-            "persisted-history",
-            Some(Duration::from_secs(30)),
-        )
-        .await
-        .expect("writer should persist history");
-    assert_eq!(
-        reader
-            .kv_get(shared_key)
-            .await
-            .expect("reader get")
-            .as_deref(),
-        Some("persisted-history")
-    );
-
-    drop(writer);
-    drop(reader);
-    let restarted = RuntimeState::redis(runtime_config(), Some(1_000))
-        .await
-        .expect("restarted runtime should connect");
-    assert_eq!(
-        restarted
-            .kv_get(shared_key)
-            .await
-            .expect("restarted get")
-            .as_deref(),
-        Some("persisted-history")
-    );
-    assert!(matches!(
-        restarted
-            .kv_ttl_seconds(shared_key)
-            .await
-            .expect("history ttl"),
-        Some(1..=30)
-    ));
-}
-
-#[tokio::test]
-async fn redis_lock_fencing_tokens_increase_and_expired_lease_cannot_renew() {
-    let Some((_redis, runtime)) = redis_runtime_for_test("lock-fencing").await else {
-        return;
-    };
-    let first = runtime
-        .lock_try_acquire("fencing", "node-a", Duration::from_millis(20))
-        .await
-        .expect("first acquire")
-        .expect("first lease");
-    tokio::time::sleep(Duration::from_millis(60)).await;
-    assert!(!runtime
-        .lock_renew(&first, Duration::from_secs(1))
-        .await
-        .expect("expired renew should be rejected"));
-
-    let second = runtime
-        .lock_try_acquire("fencing", "node-b", Duration::from_secs(1))
-        .await
-        .expect("second acquire")
-        .expect("second lease");
-    assert!(second.fencing_token > first.fencing_token);
-    assert!(runtime.lock_release(&second).await.expect("second release"));
-
-    let third = runtime
-        .lock_try_acquire("fencing", "node-c", Duration::from_secs(1))
-        .await
-        .expect("third acquire")
-        .expect("third lease");
-    assert!(third.fencing_token > second.fencing_token);
-}
-
-#[tokio::test]
-async fn redis_blocking_stream_read_does_not_block_fast_lane() {
-    let Some(redis) = TestRedisServer::start().await else {
-        return;
-    };
-    let runtime = RuntimeState::redis(
-        RedisClientConfig {
-            url: redis.redis_url.clone(),
-            key_prefix: Some(format!("aether-block-test-{}", std::process::id())),
-        },
-        Some(1_000),
-    )
-    .await
-    .expect("runtime should connect");
-    RuntimeQueueStore::ensure_consumer_group(&runtime, "blocking-stream", "workers", "0-0")
-        .await
-        .expect("consumer group");
-
-    let blocking_runtime = runtime.clone();
-    let blocking = tokio::spawn(async move {
-        RuntimeQueueStore::read_group(
-            &blocking_runtime,
-            "blocking-stream",
-            "workers",
-            "consumer-a",
-            1,
-            Some(500),
-        )
-        .await
-    });
-    tokio::time::sleep(Duration::from_millis(50)).await;
-
-    runtime
-        .kv_set("fast-lane", "ok", Some(Duration::from_secs(30)))
-        .await
-        .expect("fast lane set should complete while stream read blocks");
-    assert_eq!(
-        runtime
-            .kv_get("fast-lane")
-            .await
-            .expect("fast lane get")
-            .as_deref(),
-        Some("ok")
-    );
-    let _ = blocking.await.expect("blocking task join");
-}
-
-#[tokio::test]
-async fn redis_concurrent_blocking_stream_reads_do_not_share_single_connection() {
-    let Some(redis) = TestRedisServer::start().await else {
-        return;
-    };
-    let runtime = RuntimeState::redis(
-        RedisClientConfig {
-            url: redis.redis_url.clone(),
-            key_prefix: Some(format!("aether-block-pool-test-{}", std::process::id())),
-        },
-        Some(1_000),
-    )
-    .await
-    .expect("runtime should connect");
-    RuntimeQueueStore::ensure_consumer_group(&runtime, "blocking-stream", "workers", "0-0")
-        .await
-        .expect("consumer group");
-
-    let mut handles = Vec::new();
-    for index in 0..4 {
-        let blocking_runtime = runtime.clone();
-        handles.push(tokio::spawn(async move {
-            let consumer = format!("consumer-{index}");
-            RuntimeQueueStore::read_group(
-                &blocking_runtime,
-                "blocking-stream",
-                "workers",
-                &consumer,
-                1,
-                Some(600),
-            )
-            .await
-        }));
-    }
-
-    for handle in handles {
-        let result = handle.await.expect("blocking task join");
-        assert!(
-            !matches!(result, Err(DataLayerError::TimedOut(_))),
-            "concurrent blocking stream reads should not queue behind one connection"
-        );
-        assert!(result.expect("blocking read should succeed").is_empty());
-    }
-}
-
-#[tokio::test]
-async fn redis_large_stream_batches_preserve_fields_across_read_reclaim_and_ack() {
-    let Some(redis) = TestRedisServer::start().await else {
-        return;
-    };
-    for protocol in ["resp2", "resp3"] {
-        let runtime = RuntimeState::redis(
-            RedisClientConfig {
-                url: format!("{}?protocol={protocol}", redis.redis_url),
-                key_prefix: Some(format!("large-batch-{protocol}")),
-            },
-            Some(5_000),
-        )
-        .await
-        .expect("large batch runtime should connect");
-        let stream = "usage:large-batch";
-        let group = "workers";
-        RuntimeQueueStore::ensure_consumer_group(&runtime, stream, group, "0-0")
-            .await
-            .unwrap();
-        let payload = format!(
-            "{}\r\n\"escaped\"\\\u{4e2d}\u{6587}",
-            "x".repeat(512 * 1024)
-        );
-        let mut expected = BTreeMap::new();
-        for sequence in 0..24 {
-            let fields = BTreeMap::from([
-                ("payload".to_string(), payload.clone()),
-                ("sequence".to_string(), sequence.to_string()),
-                ("legacy_marker".to_string(), "preserve exactly".to_string()),
-            ]);
-            let id = RuntimeQueueStore::append_fields_with_maxlen(&runtime, stream, &fields, None)
-                .await
-                .unwrap();
-            expected.insert(id, sequence.to_string());
-        }
-        let mut readers = tokio::task::JoinSet::new();
-        for index in 0..3 {
-            let runtime = runtime.clone();
-            readers.spawn(async move {
-                RuntimeQueueStore::read_group(
-                    &runtime,
-                    stream,
-                    group,
-                    &format!("reader-{index}"),
-                    8,
-                    Some(1),
-                )
-                .await
-                .unwrap()
-            });
-        }
-        let mut delivered = std::collections::BTreeSet::new();
-        while let Some(entries) = readers.join_next().await {
-            let entries = entries.unwrap();
-            assert_eq!(entries.len(), 8);
-            for entry in entries {
-                assert_eq!(entry.fields.len(), 3);
-                assert_eq!(entry.fields["payload"].as_bytes(), payload.as_bytes());
-                assert_eq!(entry.fields["sequence"], expected[&entry.id]);
-                assert_eq!(entry.fields["legacy_marker"], "preserve exactly");
-                assert!(delivered.insert(entry.id));
-            }
-        }
-        assert_eq!(delivered.len(), 24);
-        let stats = RuntimeQueueStore::stats(&runtime, stream, Some(group))
-            .await
-            .unwrap();
-        assert_eq!(stats.group_pending, 24);
-        assert_eq!(stats.group_lag, Some(0));
-
-        tokio::time::sleep(Duration::from_millis(20)).await;
-        let mut reclaimed = std::collections::BTreeSet::new();
-        while reclaimed.len() < 24 {
-            let entries = RuntimeQueueStore::claim_stale(
-                &runtime,
-                stream,
-                group,
-                "retry-consumer",
-                "0-0",
-                RuntimeQueueReclaimConfig {
-                    min_idle_ms: 1,
-                    count: 5,
-                },
-            )
-            .await
-            .unwrap();
-            assert!(!entries.is_empty());
-            assert!(entries.len() <= 5);
-            let mut ids = Vec::new();
-            for entry in entries {
-                assert_eq!(entry.fields.len(), 3);
-                assert_eq!(entry.fields["payload"].as_bytes(), payload.as_bytes());
-                assert_eq!(entry.fields["sequence"], expected[&entry.id]);
-                assert_eq!(entry.fields["legacy_marker"], "preserve exactly");
-                assert!(reclaimed.insert(entry.id.clone()));
-                ids.push(entry.id);
-            }
-            assert_eq!(
-                RuntimeQueueStore::ack(&runtime, stream, group, &ids)
-                    .await
-                    .unwrap(),
-                ids.len()
-            );
-            assert_eq!(
-                RuntimeQueueStore::delete(&runtime, stream, &ids)
-                    .await
-                    .unwrap(),
-                ids.len()
-            );
-        }
-        assert_eq!(reclaimed, delivered);
-        let stats = RuntimeQueueStore::stats(&runtime, stream, Some(group))
-            .await
-            .unwrap();
-        assert_eq!(stats.stream_length, 0);
-        assert_eq!(stats.group_pending, 0);
-        assert_eq!(stats.group_lag, Some(0));
-        eprintln!("verified {protocol}: 24 large records, 3 readers, read/reclaim/ack complete");
-    }
-}
-
-#[tokio::test]
-async fn redis_connection_manager_recovers_after_restart() {
-    let Some(mut redis) = TestRedisServer::start().await else {
-        return;
-    };
-    let runtime = RuntimeState::redis(
-        RedisClientConfig {
-            url: redis.redis_url.clone(),
-            key_prefix: Some(format!("aether-restart-test-{}", std::process::id())),
-        },
-        Some(500),
-    )
-    .await
-    .expect("runtime should connect");
-    runtime
-        .kv_set("before-restart", "ok", Some(Duration::from_secs(30)))
-        .await
-        .expect("initial set");
-
-    redis.stop();
-    let _ = runtime
-        .kv_set("during-restart", "may-fail", Some(Duration::from_secs(30)))
-        .await;
-    redis.restart().await.expect("redis restart");
-
-    let mut recovered = false;
-    for _ in 0..20 {
-        if runtime
-            .kv_set("after-restart", "ok", Some(Duration::from_secs(30)))
-            .await
-            .is_ok()
-        {
-            recovered = true;
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
-    assert!(
-        recovered,
-        "connection manager should reconnect after restart"
-    );
-}
-
-#[tokio::test]
-async fn runtime_backends_share_kv_score_and_queue_contracts() {
+async fn memory_kv_score_and_queue_contracts() {
     let memory = RuntimeState::memory(MemoryRuntimeStateConfig::default());
     assert_kv_score_and_queue_contract(&memory).await;
-
-    let Some((_redis, redis_runtime)) = redis_runtime_for_test("shared-contract").await else {
-        return;
-    };
-    assert_kv_score_and_queue_contract(&redis_runtime).await;
 }
 
 #[tokio::test]
-async fn runtime_backends_share_bounded_score_window_aggregation() {
+async fn memory_bounded_score_window_aggregation() {
     let memory = RuntimeState::memory(MemoryRuntimeStateConfig::default());
     assert_bounded_score_window_aggregation(&memory).await;
-
-    let Some((_server, runtime)) = redis_runtime_for_test("score-window").await else {
-        return;
-    };
-    assert_bounded_score_window_aggregation(&runtime).await;
 }
 
 async fn assert_bounded_score_window_aggregation(runtime: &RuntimeState) {
@@ -1259,142 +781,21 @@ async fn assert_bounded_score_window_aggregation(runtime: &RuntimeState) {
 }
 
 #[tokio::test]
-async fn redis_score_window_aggregation_reloads_scripts_without_caching_old_cost() {
-    let Some((server, runtime)) = redis_runtime_for_test("score-window-reload").await else {
-        return;
-    };
-    let keys = vec!["reload:cost".to_string()];
-    runtime
-        .score_set(&keys[0], "first:7", 100.0)
-        .await
-        .expect("first cost");
-    assert_eq!(
-        runtime
-            .score_window_u64_stats_by_min(&keys, 100.0)
-            .await
-            .expect("first aggregate")[0]
-            .unwrap()
-            .sum,
-        7
-    );
-    let client = ::redis::Client::open(server.redis_url.as_str()).expect("test Redis client");
-    let mut connection = client
-        .get_multiplexed_async_connection()
-        .await
-        .expect("test connection");
-    ::redis::cmd("SCRIPT")
-        .arg("FLUSH")
-        .query_async::<()>(&mut connection)
-        .await
-        .expect("flush scripts");
-    runtime
-        .score_set(&keys[0], "second:11", 101.0)
-        .await
-        .expect("new cost");
-    assert_eq!(
-        runtime
-            .score_window_u64_stats_by_min(&keys, 100.0)
-            .await
-            .expect("reload aggregate")[0]
-            .unwrap()
-            .sum,
-        18
-    );
-    assert_eq!(
-        runtime
-            .score_window_u64_stats_by_min(&keys, 101.0)
-            .await
-            .expect("changed window")[0]
-            .unwrap()
-            .sum,
-        11
-    );
-    runtime
-        .key_expire(&keys[0], Duration::ZERO)
-        .await
-        .expect("expire window");
-    assert_eq!(
-        runtime
-            .score_window_u64_stats_by_min(&keys, 100.0)
-            .await
-            .expect("expired aggregate"),
-        vec![Some(ScoreWindowU64Stats::default())]
-    );
-}
-
-#[tokio::test]
-async fn redis_score_window_aggregation_observes_completed_concurrent_writes() {
-    let Some((_server, runtime)) = redis_runtime_for_test("score-window-concurrent").await else {
-        return;
-    };
-    let writer_runtime = runtime.clone();
-    let (written_tx, mut written_rx) = tokio::sync::mpsc::channel(8);
-    let writer = tokio::spawn(async move {
-        for index in 1..=128_u64 {
-            writer_runtime
-                .score_set("concurrent:cost", &format!("{index}:2"), 100.0)
-                .await
-                .expect("concurrent write");
-            written_tx.send(index).await.expect("notify reader");
-        }
-    });
-    let keys = vec!["concurrent:cost".to_string()];
-    while let Some(written) = written_rx.recv().await {
-        let stats = runtime
-            .score_window_u64_stats_by_min(&keys, 100.0)
-            .await
-            .expect("concurrent aggregate")[0]
-            .unwrap();
-        assert!(
-            stats.positive_count >= written,
-            "completed writes must not be hidden by a stale aggregate"
-        );
-        assert_eq!(
-            stats.sum,
-            stats.positive_count * 2,
-            "one script observes one consistent window"
-        );
-    }
-    writer.await.expect("writer task");
-    assert_eq!(
-        runtime
-            .score_window_u64_stats_by_min(&keys, 100.0)
-            .await
-            .expect("final aggregate")[0]
-            .unwrap()
-            .sum,
-        256
-    );
-}
-
-#[tokio::test]
-async fn runtime_backends_reject_invalid_shared_inputs() {
+async fn memory_rejects_invalid_shared_inputs() {
     let memory = RuntimeState::memory(MemoryRuntimeStateConfig::default());
     assert_invalid_shared_inputs(&memory).await;
-
-    let Some((_redis, redis_runtime)) = redis_runtime_for_test("invalid-contract").await else {
-        return;
-    };
-    assert_invalid_shared_inputs(&redis_runtime).await;
 }
 
 #[tokio::test]
-async fn runtime_backends_share_atomic_sliding_usage_limit_contract() {
+async fn memory_atomic_sliding_usage_limit_contract() {
     let memory = RuntimeState::memory(MemoryRuntimeStateConfig::default());
     assert_sliding_usage_limit_contract(&memory).await;
     assert_concurrent_usage_limit_cap(&memory).await;
-
-    let Some((_redis, redis_runtime)) = redis_runtime_for_test("usage-limits").await else {
-        return;
-    };
-    assert_sliding_usage_limit_contract(&redis_runtime).await;
-    assert_concurrent_usage_limit_cap(&redis_runtime).await;
 }
 
 #[tokio::test]
-async fn runtime_backends_share_short_remaining_usage_limit_retention_contract() {
+async fn memory_short_remaining_usage_limit_retention_contract() {
     let memory = RuntimeState::memory(MemoryRuntimeStateConfig::default());
-    let redis = redis_runtime_for_test("usage-limit-retention").await;
     let rules = [UsageLimitRule {
         key: "usage:{retention-user}:period-bucket",
         limit: 1,
@@ -1403,17 +804,10 @@ async fn runtime_backends_share_short_remaining_usage_limit_retention_contract()
     }];
 
     assert_usage_limit_retention_seed(&memory, &rules).await;
-    if let Some((_, redis_runtime)) = &redis {
-        assert_usage_limit_retention_seed(redis_runtime, &rules).await;
-    }
 
-    // Redis deliberately adds one second of expiry grace to the requested retention.
     tokio::time::sleep(Duration::from_millis(2_200)).await;
 
     assert_usage_limit_retention_expired(&memory, &rules).await;
-    if let Some((_, redis_runtime)) = &redis {
-        assert_usage_limit_retention_expired(redis_runtime, &rules).await;
-    }
 }
 
 #[tokio::test]
@@ -1454,22 +848,6 @@ async fn memory_blocking_queue_read_does_not_block_kv_operations() {
         .expect("blocking task join")
         .expect("read should complete")
         .is_empty());
-}
-
-#[test]
-fn redis_stream_timeout_expands_past_blocking_read() {
-    assert_eq!(
-        redis_stream_command_timeout_for_block(Some(1_000), Some(1_000)),
-        Some(2_000)
-    );
-    assert_eq!(
-        redis_stream_command_timeout_for_block(Some(5_000), Some(500)),
-        Some(5_000)
-    );
-    assert_eq!(
-        redis_stream_command_timeout_for_block(None, Some(500)),
-        None
-    );
 }
 
 async fn assert_kv_score_and_queue_contract(runtime: &RuntimeState) {
@@ -1978,114 +1356,4 @@ async fn assert_concurrent_usage_limit_cap(runtime: &RuntimeState) {
     }
     assert_eq!(allowed, 8);
     assert_eq!(rejected, 56);
-}
-
-async fn redis_runtime_for_test(prefix: &str) -> Option<(TestRedisServer, RuntimeState)> {
-    let redis = TestRedisServer::start().await?;
-    let runtime = RuntimeState::redis(
-        RedisClientConfig {
-            url: redis.redis_url.clone(),
-            key_prefix: Some(format!(
-                "aether-runtime-test-{prefix}-{}",
-                std::process::id()
-            )),
-        },
-        Some(1_000),
-    )
-    .await
-    .ok()?;
-    Some((redis, runtime))
-}
-
-struct TestRedisServer {
-    child: Option<Child>,
-    binary: String,
-    port: u16,
-    workdir: PathBuf,
-    redis_url: String,
-}
-
-impl TestRedisServer {
-    async fn start() -> Option<Self> {
-        let port = reserve_local_port().ok()?;
-        let workdir = std::env::temp_dir().join(format!(
-            "aether-runtime-state-redis-{}-{port}",
-            std::process::id()
-        ));
-        std::fs::create_dir_all(&workdir).ok()?;
-        let binary = std::env::var("AETHER_REDIS_SERVER_BIN")
-            .ok()
-            .filter(|value| !value.trim().is_empty())
-            .unwrap_or_else(|| "redis-server".to_string());
-        let mut server = Self {
-            child: None,
-            binary,
-            port,
-            workdir,
-            redis_url: format!("redis://127.0.0.1:{port}/0"),
-        };
-        server.restart().await.ok()?;
-        Some(server)
-    }
-
-    fn stop(&mut self) {
-        if let Some(mut child) = self.child.take() {
-            let _ = child.kill();
-            let _ = child.wait();
-        }
-    }
-
-    async fn restart(&mut self) -> Result<(), Box<dyn std::error::Error>> {
-        self.stop();
-        let child = Command::new(&self.binary)
-            .arg("--save")
-            .arg("")
-            .arg("--appendonly")
-            .arg("no")
-            .arg("--port")
-            .arg(self.port.to_string())
-            .arg("--dir")
-            .arg(&self.workdir)
-            .arg("--bind")
-            .arg("127.0.0.1")
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()?;
-        self.child = Some(child);
-        let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
-        while tokio::time::Instant::now() < deadline {
-            if redis_ping(self.port).await.unwrap_or(false) {
-                return Ok(());
-            }
-            tokio::time::sleep(Duration::from_millis(50)).await;
-        }
-        self.stop();
-        Err(std::io::Error::new(
-            std::io::ErrorKind::TimedOut,
-            "timed out waiting for test redis-server",
-        )
-        .into())
-    }
-}
-
-impl Drop for TestRedisServer {
-    fn drop(&mut self) {
-        self.stop();
-        let _ = std::fs::remove_dir_all(&self.workdir);
-    }
-}
-
-async fn redis_ping(port: u16) -> Result<bool, std::io::Error> {
-    let mut stream = tokio::net::TcpStream::connect(("127.0.0.1", port)).await?;
-    stream.write_all(b"*1\r\n$4\r\nPING\r\n").await?;
-    let mut buffer = [0_u8; 16];
-    let len = stream.read(&mut buffer).await?;
-    Ok(buffer[..len].starts_with(b"+PONG"))
-}
-
-fn reserve_local_port() -> Result<u16, std::io::Error> {
-    let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
-    let port = listener.local_addr()?.port();
-    drop(listener);
-    Ok(port)
 }

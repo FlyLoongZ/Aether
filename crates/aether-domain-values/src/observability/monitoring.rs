@@ -50,8 +50,6 @@ pub enum AdminMonitoringRoute {
     CacheModelMappingDelete,
     CacheModelMappingDeleteModel,
     CacheModelMappingDeleteProvider,
-    CacheRedisKeys,
-    CacheRedisKeysDelete,
 }
 
 pub fn admin_monitoring_bad_request_response(detail: impl Into<String>) -> Response<Body> {
@@ -987,28 +985,6 @@ pub fn build_admin_monitoring_circuit_history_payload_response(
     .into_response()
 }
 
-pub fn admin_monitoring_unknown_cache_category_response(category: &str) -> Response<Body> {
-    (
-        http::StatusCode::NOT_FOUND,
-        Json(json!({ "detail": format!("未知的缓存分类: {category}") })),
-    )
-        .into_response()
-}
-
-pub fn build_admin_monitoring_redis_keys_delete_success_response(
-    category: &str,
-    name: &str,
-    deleted_count: usize,
-) -> Response<Body> {
-    Json(json!({
-        "status": "ok",
-        "message": format!("已清除 {name} 缓存"),
-        "category": category,
-        "deleted_count": deleted_count,
-    }))
-    .into_response()
-}
-
 pub fn build_admin_monitoring_cache_flush_success_response(
     deleted_affinities: usize,
 ) -> Response<Body> {
@@ -1095,7 +1071,6 @@ pub fn match_admin_monitoring_route(
             "/api/admin/monitoring/cache/model-mapping/stats" => {
                 Some(AdminMonitoringRoute::CacheModelMappingStats)
             }
-            "/api/admin/monitoring/cache/redis-keys" => Some(AdminMonitoringRoute::CacheRedisKeys),
             _ if matches_dynamic_segments(path, "/api/admin/monitoring/user-behavior/", 1) => {
                 Some(AdminMonitoringRoute::UserBehavior)
             }
@@ -1128,9 +1103,6 @@ pub fn match_admin_monitoring_route(
             }
             _ if matches_dynamic_segments(path, "/api/admin/monitoring/cache/providers/", 1) => {
                 Some(AdminMonitoringRoute::CacheProviderDelete)
-            }
-            _ if matches_dynamic_segments(path, "/api/admin/monitoring/cache/redis-keys/", 1) => {
-                Some(AdminMonitoringRoute::CacheRedisKeysDelete)
             }
             _ if matches_dynamic_segments(
                 path,

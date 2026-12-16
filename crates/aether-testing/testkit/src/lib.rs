@@ -1,5 +1,4 @@
 mod fixtures;
-mod redis;
 mod server;
 mod tracing;
 mod wait;
@@ -19,7 +18,6 @@ pub use aether_loadtools::{
 };
 pub use aether_loadtools::{BenchmarkRuntimeSampler, BenchmarkRuntimeSnapshot};
 pub use fixtures::test_trace_id;
-pub use redis::ManagedRedisServer;
 pub use server::{reserve_local_port, SpawnedServer};
 pub use tracing::{init_test_runtime, init_test_runtime_for, test_runtime_config};
 pub use wait::wait_until;

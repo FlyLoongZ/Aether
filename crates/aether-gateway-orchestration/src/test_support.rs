@@ -1,8 +1,7 @@
 //! The seams the gateway's own suite needs from this crate.
 //!
-//! `effects/tests.rs` stayed in the app: it drives a real `AppState`, a real
-//! `ManagedRedisServer` and the process's in-memory catalog stores, none of which
-//! exist below the binary. The cases it needs reach helpers that are private to
+//! `effects/tests.rs` stayed in the app: it drives a real `AppState` and the
+//! process's in-memory catalog stores, none of which exist below the binary. The cases it needs reach helpers that are private to
 //! [`crate::effects`] on purpose, so those are re-exported here instead of
 //! widening the production API.
 //!

@@ -25,9 +25,8 @@ const CODEX_QUOTA_BREAKER_FALLBACK_TTL_SECONDS: u64 = 300;
 const CODEX_QUOTA_BREAKER_MAX_TTL_SECONDS: u64 = 31 * 24 * 60 * 60;
 
 /// Installs immediate runtime exclusions for a definitive Codex quota
-/// exhaustion signal.  When RuntimeState is backed by Redis the exclusions are
-/// shared by every gateway node; the in-memory backend still protects the
-/// current node.
+/// exhaustion signal. The runtime-state exclusions protect the current gateway
+/// process.
 pub async fn install_codex_quota_exhaustion_breaker<H: OrchestrationHost>(
     state: &H,
     report_context: Option<&Value>,

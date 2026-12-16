@@ -13,7 +13,6 @@ use aether_data_contracts::repository::provider_catalog::{
 };
 use aether_data_memory::candidates::InMemoryRequestCandidateRepository;
 use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
-use aether_test_support::ManagedRedisServer;
 use aether_usage_runtime::GatewaySyncReportRequest;
 use chrono::{DateTime, Utc};
 use serde_json::{json, Value};
@@ -31,7 +30,7 @@ use super::{
 };
 use crate::orchestration::{apply_local_report_effect, LocalFailoverClassification};
 use crate::AppState;
-use aether_gateway_data::{GatewayDataConfig, GatewayDataState};
+use aether_gateway_data::GatewayDataState;
 use aether_gateway_orchestration::report_effects::LocalReportEffect;
 use aether_scheduler_core::SCHEDULER_AFFINITY_TTL;
 use aether_scheduler_core::{
@@ -49,17 +48,6 @@ fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
 
 fn ts_ms(ms: i64) -> DateTime<Utc> {
     DateTime::<Utc>::from_timestamp_millis(ms).expect("test instant should be representable")
-}
-
-async fn start_managed_redis_or_skip() -> Option<ManagedRedisServer> {
-    match ManagedRedisServer::start().await {
-        Ok(server) => Some(server),
-        Err(err) if err.to_string().contains("No such file or directory") => {
-            eprintln!("skipping redis-backed orchestration effect test: {err}");
-            None
-        }
-        Err(err) => panic!("redis server should start: {err}"),
-    }
 }
 
 fn sample_plan() -> ExecutionPlan {
@@ -414,24 +402,6 @@ fn claude_code_oauth_state() -> AppState {
             GatewayDataState::with_provider_catalog_repository_for_tests(repository)
                 .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
         )
-}
-
-fn codex_state_with_redis(redis_url: &str, redis_key_prefix: &str) -> AppState {
-    let repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
-        vec![sample_codex_provider()],
-        vec![sample_codex_endpoint()],
-        vec![sample_codex_key()],
-    ));
-    let data_state = GatewayDataState::from_config(
-        GatewayDataConfig::disabled()
-            .with_redis_url(redis_url, Some(redis_key_prefix))
-            .with_encryption_key(DEV_ENCRYPTION_KEY),
-    )
-    .expect("data state should build")
-    .attach_provider_catalog_repository_for_tests(repository);
-    AppState::new()
-        .expect("gateway state should build")
-        .with_data_state_for_tests(data_state)
 }
 
 fn sample_health_provider() -> StoredProviderCatalogProvider {
@@ -1557,10 +1527,7 @@ fn terminal_pool_account_errors_project_pool_hard_state() {
 
 #[tokio::test]
 async fn pool_account_error_does_not_open_key_circuit() {
-    let Some(redis) = start_managed_redis_or_skip().await else {
-        return;
-    };
-    let state = codex_state_with_redis(redis.redis_url(), "orchestration_pool_circuit");
+    let state = codex_state();
     let plan = sample_codex_plan();
     let legacy_circuit = json!({
         "openai:responses": {

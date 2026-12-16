@@ -58,13 +58,19 @@ fn payload_event(request_id: &str, oversized: bool) -> UsageEvent {
             provider_request_headers: Some(json!({"x-provider-request": "original"})),
             response_headers: Some(json!({"x-provider-response": "original"})),
             client_response_headers: Some(json!({"x-client-response": "original"})),
-            request_body: Some(CapturedBody::json(json!({"reasoning": {"effort": "high"}, "input": "original"}))),
+            request_body: Some(CapturedBody::json(
+                json!({"reasoning": {"effort": "high"}, "input": "original"}),
+            )),
             provider_request_body: Some(CapturedBody::json(json!({
                 "model": "gpt-5", "service_tier": "priority",
                 "prompt_cache_retention": "24h", "input": "original provider input"
             }))),
-            response_body: Some(CapturedBody::json(json!({"service_tier": "default", "output": "original output"}))),
-            client_response_body: Some(CapturedBody::json(json!({"output": "original client output"}))),
+            response_body: Some(CapturedBody::json(
+                json!({"service_tier": "default", "output": "original output"}),
+            )),
+            client_response_body: Some(CapturedBody::json(
+                json!({"output": "original client output"}),
+            )),
             request_metadata: Some(json!({
                 "api_key_is_standalone": true,
                 "plan_usage_reservation_token": "550e8400-e29b-41d4-a716-446655440000",
@@ -346,7 +352,7 @@ async fn retry_dispatcher_rejects_oversize_for_permanent_and_transient_causes_wi
     assert!(!dispatcher.schedule(queue.clone(), oversized, "terminal", error));
     for cause in [
         DataLayerError::TimedOut("primary enqueue was deferred".to_string()),
-        DataLayerError::Redis("prior transient failure".to_string()),
+        DataLayerError::TimedOut("prior transient failure".to_string()),
     ] {
         assert!(!dispatcher.schedule(
             queue.clone(),
@@ -362,7 +368,7 @@ async fn retry_dispatcher_rejects_oversize_for_permanent_and_transient_causes_wi
         queue,
         payload_event("payload-after-reject", false),
         "terminal",
-        DataLayerError::Redis("retryable failure".to_string()),
+        DataLayerError::TimedOut("retryable failure".to_string()),
     ));
     let metrics_view = UsageEnqueueRetryDispatcher {
         senders: Vec::new(),

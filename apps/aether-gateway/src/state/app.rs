@@ -553,8 +553,6 @@ pub struct AppState {
     pub(crate) admin_monitoring_cache_affinity_store:
         Option<Arc<StdMutex<HashMap<String, String>>>>,
     #[cfg(any(test, feature = "testkit"))]
-    pub(crate) admin_monitoring_redis_key_store: Option<Arc<StdMutex<HashMap<String, String>>>>,
-    #[cfg(any(test, feature = "testkit"))]
     pub(crate) provider_oauth_token_url_overrides: Arc<StdMutex<HashMap<String, String>>>,
 }
 

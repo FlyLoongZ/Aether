@@ -23,9 +23,7 @@ use aether_runtime::{
     service_up_sample, AdmissionPermit, ConcurrencyGate, ConcurrencySnapshot, MetricKind,
     MetricLabel, MetricSample,
 };
-use aether_runtime_state::{
-    redis_runtime_metric_samples, MemoryRuntimeStateConfig, RuntimeQueueStore, RuntimeState,
-};
+use aether_runtime_state::{MemoryRuntimeStateConfig, RuntimeQueueStore, RuntimeState};
 use aether_scheduler_core::PROVIDER_KEY_RPM_WINDOW_SECS;
 use aether_task_runtime::task_supervisor_metric_samples;
 use aether_usage_runtime::{
@@ -80,7 +78,6 @@ const METRIC_SNAPSHOT_PREWARM_TIMEOUT: Duration = Duration::from_secs(12);
 const POSTGRES_OBSERVABILITY_METRICS_TIMEOUT: Duration = Duration::from_secs(2);
 const POSTGRES_ACTIVITY_GROUP_METRICS_TIMEOUT: Duration = Duration::from_secs(2);
 const POSTGRES_ACTIVITY_GROUP_METRICS_LIMIT: i64 = 8;
-const REDIS_RUNTIME_METRICS_TIMEOUT: Duration = Duration::from_secs(2);
 const USAGE_QUEUE_HEALTH_METRICS_TIMEOUT: Duration = Duration::from_secs(2);
 const USAGE_COUNTER_HEALTH_METRICS_TIMEOUT: Duration = Duration::from_secs(2);
 const USAGE_COUNTER_EXACT_HEALTH_METRICS_TIMEOUT: Duration = Duration::from_secs(10);
@@ -441,8 +438,6 @@ impl AppState {
             admin_billing_collector_store: Some(Arc::new(StdMutex::new(HashMap::new()))),
             #[cfg(any(test, feature = "testkit"))]
             admin_monitoring_cache_affinity_store: Some(Arc::new(StdMutex::new(HashMap::new()))),
-            #[cfg(any(test, feature = "testkit"))]
-            admin_monitoring_redis_key_store: Some(Arc::new(StdMutex::new(HashMap::new()))),
             #[cfg(any(test, feature = "testkit"))]
             provider_oauth_token_url_overrides: Arc::new(StdMutex::new(HashMap::new())),
         })
@@ -1420,19 +1415,6 @@ impl AppState {
                 Ok(Err(_)) | Err(_) => postgres_activity_group_unavailable_metric_samples(),
             }
         };
-        let redis_runtime_metrics = async {
-            match tokio::time::timeout(
-                REDIS_RUNTIME_METRICS_TIMEOUT,
-                self.runtime_state.redis_diagnostics(),
-            )
-            .await
-            {
-                Ok(Ok(snapshot)) => redis_runtime_metric_samples(snapshot.as_ref(), false),
-                Ok(Err(_)) | Err(_) => {
-                    redis_runtime_metric_samples(None, self.runtime_state.is_redis())
-                }
-            }
-        };
         let usage_queue_health_metrics = usage_queue_health_metric_samples_with_timeout(
             USAGE_QUEUE_HEALTH_METRICS_TIMEOUT,
             self.usage_runtime.queue_health_snapshot(self.data.as_ref()),
@@ -1446,19 +1428,16 @@ impl AppState {
         let (
             postgres_observability_metrics,
             postgres_activity_group_metrics,
-            redis_runtime_metrics,
             usage_queue_health_metrics,
             usage_counter_pending_health_metrics,
         ) = tokio::join!(
             postgres_observability_metrics,
             postgres_activity_group_metrics,
-            redis_runtime_metrics,
             usage_queue_health_metrics,
             usage_counter_pending_health_metrics,
         );
         samples.extend(postgres_observability_metrics);
         samples.extend(postgres_activity_group_metrics);
-        samples.extend(redis_runtime_metrics);
         samples.extend(usage_queue_health_metrics);
         samples.extend(usage_counter_pending_health_metrics);
         if let Some(queue) = self.request_candidate_queue.as_ref() {

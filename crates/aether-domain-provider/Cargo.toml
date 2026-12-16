@@ -68,8 +68,3 @@ tokio.workspace = true
 tracing.workspace = true
 url.workspace = true
 uuid.workspace = true
-
-[dev-dependencies]
-# `ManagedRedisServer`, for the key-pool runtime tests that must observe a real
-# `RuntimeState` lane counter. Skipped, not failed, when redis-server is absent.
-aether-test-support.workspace = true

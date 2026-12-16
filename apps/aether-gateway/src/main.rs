@@ -29,9 +29,7 @@ use aether_runtime::{
     init_service_runtime, FileLoggingConfig, LogDestination, LogFormat, LogRotation,
     ServiceRuntimeConfig,
 };
-use aether_runtime_state::{
-    RedisClientConfig, RuntimeState, RuntimeStateBackendMode, RuntimeStateConfig,
-};
+use aether_runtime_state::{MemoryRuntimeStateConfig, RuntimeState};
 
 const MIN_GATEWAY_DATA_ENCRYPTION_KEY_BYTES: usize = 32;
 const INSECURE_GATEWAY_DATA_ENCRYPTION_KEYS: &[&str] = &[
@@ -79,31 +77,6 @@ fn validate_gateway_previous_encryption_key(
 enum DatabaseModeArg {
     Auto,
     VerifyOnly,
-}
-
-#[derive(Copy, Clone, Debug, Eq, PartialEq, ValueEnum)]
-enum RuntimeBackendArg {
-    Auto,
-    Redis,
-    Memory,
-}
-
-impl RuntimeBackendArg {
-    const fn as_str(self) -> &'static str {
-        match self {
-            Self::Auto => "auto",
-            Self::Redis => "redis",
-            Self::Memory => "memory",
-        }
-    }
-
-    const fn to_runtime_state_backend(self) -> RuntimeStateBackendMode {
-        match self {
-            Self::Auto => RuntimeStateBackendMode::Auto,
-            Self::Redis => RuntimeStateBackendMode::Redis,
-            Self::Memory => RuntimeStateBackendMode::Memory,
-        }
-    }
 }
 
 #[derive(Copy, Clone, Debug, Eq, PartialEq, ValueEnum)]
@@ -423,12 +396,6 @@ struct GatewayDataArgs {
     #[arg(long, env = "ENCRYPTION_KEY_PREVIOUS", global = true)]
     encryption_key_previous: Option<String>,
 
-    #[arg(long, env = "AETHER_GATEWAY_DATA_REDIS_URL", global = true)]
-    redis_url: Option<String>,
-
-    #[arg(long, env = "AETHER_GATEWAY_DATA_REDIS_KEY_PREFIX", global = true)]
-    redis_key_prefix: Option<String>,
-
     #[arg(
         long,
         env = "AETHER_GATEWAY_DATA_POSTGRES_MIN_CONNECTIONS",
@@ -539,20 +506,6 @@ impl GatewayDataArgs {
                 .unwrap_or(auto.statement_cache_capacity),
             require_ssl: self.postgres_require_ssl,
         }
-    }
-
-    fn effective_redis_url(&self) -> Option<String> {
-        self.redis_url
-            .as_deref()
-            .map(str::trim)
-            .filter(|value| !value.is_empty())
-            .map(ToOwned::to_owned)
-            .or_else(|| {
-                std::env::var("REDIS_URL")
-                    .ok()
-                    .map(|value| value.trim().to_string())
-                    .filter(|value| !value.is_empty())
-            })
     }
 
     fn effective_encryption_key(&self) -> Option<String> {
@@ -805,17 +758,6 @@ impl GatewayUsageArgs {
                 database_is_isolated,
             ))
             .clamp(worker_count.max(1), MAX_USAGE_QUEUE_WORKERS)
-    }
-
-    fn runtime_state_blocking_stream_lanes(
-        &self,
-        database: Option<&PostgresPoolConfig>,
-        worker_max_count: usize,
-    ) -> Option<usize> {
-        if (!self.queue_terminal_events && !self.queue_lifecycle_events) || database.is_none() {
-            return None;
-        }
-        Some(worker_max_count.clamp(1, MAX_USAGE_QUEUE_WORKERS))
     }
 
     fn effective_worker_record_concurrency_limit(
@@ -1153,22 +1095,6 @@ struct Args {
     #[arg(long, env = "AETHER_GATEWAY_MAX_WEBSOCKET_CONNECTIONS")]
     max_websocket_connections: Option<usize>,
 
-    #[arg(long, env = "AETHER_RUNTIME_BACKEND", value_enum)]
-    runtime_backend: Option<RuntimeBackendArg>,
-
-    #[arg(long, env = "AETHER_RUNTIME_REDIS_URL")]
-    runtime_redis_url: Option<String>,
-
-    #[arg(long, env = "AETHER_RUNTIME_REDIS_KEY_PREFIX")]
-    runtime_redis_key_prefix: Option<String>,
-
-    #[arg(
-        long,
-        env = "AETHER_RUNTIME_COMMAND_TIMEOUT_MS",
-        default_value_t = 2_000
-    )]
-    runtime_command_timeout_ms: u64,
-
     #[command(flatten)]
     data: GatewayDataArgs,
 
@@ -1188,69 +1114,6 @@ struct Args {
 impl Args {
     fn effective_database_mode(&self) -> DatabaseModeArg {
         self.database_mode.unwrap_or(DatabaseModeArg::Auto)
-    }
-
-    fn effective_runtime_backend(
-        &self,
-        _database: Option<&PostgresPoolConfig>,
-        data_redis_url: Option<&str>,
-    ) -> RuntimeBackendArg {
-        if let Some(runtime_backend) = self.runtime_backend {
-            if !matches!(runtime_backend, RuntimeBackendArg::Auto) {
-                return runtime_backend;
-            }
-        }
-        if data_redis_url.is_some() {
-            RuntimeBackendArg::Redis
-        } else {
-            RuntimeBackendArg::Memory
-        }
-    }
-
-    fn effective_runtime_redis_url(&self, data_redis_url: Option<&str>) -> Option<String> {
-        self.runtime_redis_url
-            .as_deref()
-            .map(str::trim)
-            .filter(|value| !value.is_empty())
-            .map(ToOwned::to_owned)
-            .or_else(|| data_redis_url.map(ToOwned::to_owned))
-    }
-
-    fn effective_runtime_redis_key_prefix(&self) -> Option<String> {
-        self.runtime_redis_key_prefix
-            .as_deref()
-            .map(str::trim)
-            .filter(|value| !value.is_empty())
-            .map(ToOwned::to_owned)
-            .or_else(|| {
-                self.data
-                    .redis_key_prefix
-                    .as_deref()
-                    .map(str::trim)
-                    .filter(|value| !value.is_empty())
-                    .map(ToOwned::to_owned)
-            })
-    }
-
-    fn runtime_state_config(
-        &self,
-        runtime_backend: RuntimeBackendArg,
-        data_redis_url: Option<&str>,
-        blocking_stream_lanes: Option<usize>,
-    ) -> RuntimeStateConfig {
-        let redis = self
-            .effective_runtime_redis_url(data_redis_url)
-            .map(|url| RedisClientConfig {
-                url,
-                key_prefix: self.effective_runtime_redis_key_prefix(),
-            });
-        RuntimeStateConfig {
-            backend: runtime_backend.to_runtime_state_backend(),
-            redis,
-            command_timeout_ms: Some(self.runtime_command_timeout_ms.max(1)),
-            blocking_stream_lanes,
-            ..RuntimeStateConfig::default()
-        }
     }
 
     fn runtime_config(&self) -> Result<ServiceRuntimeConfig, std::io::Error> {
@@ -1607,20 +1470,10 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     }
     init_service_runtime(args.runtime_config()?)?;
     let sql_database_config = args.data.effective_sql_database_config();
-    let data_redis_url = args.data.effective_redis_url();
-    let runtime_backend =
-        args.effective_runtime_backend(sql_database_config.as_ref(), data_redis_url.as_deref());
-    if sql_database_config.is_none() && data_redis_url.is_none() {
+    if sql_database_config.is_none() {
         warn!(
-            "single-node deployment is starting without SQL database or Redis; local-only mode is allowed, but admin/auth/billing persistence will be limited"
+            "single-node deployment is starting without SQL database; local-only mode is allowed, but admin/auth/billing persistence will be limited"
         );
-    }
-    if matches!(runtime_backend, RuntimeBackendArg::Redis) && data_redis_url.is_none() {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::InvalidInput,
-            "AETHER_RUNTIME_BACKEND=redis requires REDIS_URL or AETHER_GATEWAY_DATA_REDIS_URL",
-        )
-        .into());
     }
     args.data.validate_encryption_key()?;
     validate_gateway_previous_encryption_key(
@@ -1672,18 +1525,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         usage_queue_worker_max_count,
         usage_worker_record_concurrency_limit,
     );
-    let usage_blocking_stream_lanes = args
-        .usage
-        .runtime_state_blocking_stream_lanes(usage_database_config, usage_config.worker_max_count);
-    let runtime_state = Arc::new(
-        RuntimeState::from_config(args.runtime_state_config(
-            runtime_backend,
-            data_redis_url.as_deref(),
-            usage_blocking_stream_lanes,
-        ))
-        .await
-        .map_err(|err| std::io::Error::new(std::io::ErrorKind::InvalidInput, err.to_string()))?,
-    );
+    let runtime_state = Arc::new(RuntimeState::memory(MemoryRuntimeStateConfig::default()));
     let rate_limit_config = args.rate_limit.config();
     info!(
         event_name = "gateway_starting",
@@ -1691,7 +1533,6 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         bind = %bind_addr,
         app_port,
         environment = %args.frontdoor.environment,
-        runtime_backend = runtime_backend.as_str(),
         usage_queue_workers = usage_config.worker_count,
         usage_queue_worker_autoscale_enabled = usage_config.worker_autoscale_enabled,
         usage_queue_worker_max_count = usage_config.worker_max_count,
@@ -1761,8 +1602,6 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             .map(|database| database.max_connections)
             .unwrap_or_default(),
         data_postgres_configured = sql_database_config.is_some(),
-        runtime_redis_configured = matches!(runtime_backend, RuntimeBackendArg::Redis),
-        data_redis_url_supplied = data_redis_url.is_some(),
         data_has_encryption_key = data_config.encryption_key().is_some(),
         data_postgres_require_ssl = args.data.postgres_require_ssl,
         "aether-gateway startup configuration"
@@ -2342,12 +2181,12 @@ mod tests {
         validate_gateway_data_encryption_key, Args, DataCommand, DatabaseCommand, DatabaseModeArg,
         GatewayDataArgs, GatewayFrontdoorArgs, GatewayLogDestinationArg, GatewayLogFormatArg,
         GatewayLogRotationArg, GatewayLoggingArgs, GatewayRateLimitArgs, GatewayUsageArgs,
-        RuntimeBackendArg, DEFAULT_GATEWAY_HTTP2_MAX_CONCURRENT_STREAMS,
-        DEFAULT_GATEWAY_HTTP_HEADER_MAX_BYTES, DEFAULT_GATEWAY_HTTP_HEADER_READ_TIMEOUT_MS,
-        DEFAULT_GATEWAY_HTTP_MAX_HEADERS, DEFAULT_GATEWAY_LISTENER_SHARDS,
-        DEFAULT_GATEWAY_LISTEN_BACKLOG, MAX_GATEWAY_HTTP2_MAX_CONCURRENT_STREAMS,
-        MAX_GATEWAY_LISTENER_SHARDS, MAX_GATEWAY_LISTEN_BACKLOG,
-        MIN_GATEWAY_HTTP2_MAX_CONCURRENT_STREAMS, MIN_GATEWAY_LISTEN_BACKLOG,
+        DEFAULT_GATEWAY_HTTP2_MAX_CONCURRENT_STREAMS, DEFAULT_GATEWAY_HTTP_HEADER_MAX_BYTES,
+        DEFAULT_GATEWAY_HTTP_HEADER_READ_TIMEOUT_MS, DEFAULT_GATEWAY_HTTP_MAX_HEADERS,
+        DEFAULT_GATEWAY_LISTENER_SHARDS, DEFAULT_GATEWAY_LISTEN_BACKLOG,
+        MAX_GATEWAY_HTTP2_MAX_CONCURRENT_STREAMS, MAX_GATEWAY_LISTENER_SHARDS,
+        MAX_GATEWAY_LISTEN_BACKLOG, MIN_GATEWAY_HTTP2_MAX_CONCURRENT_STREAMS,
+        MIN_GATEWAY_LISTEN_BACKLOG,
     };
     use aether_data::PostgresPoolConfig;
     use aether_gateway::AppState;
@@ -2383,16 +2222,10 @@ mod tests {
             max_in_flight_requests: None,
             max_http_connections: None,
             max_websocket_connections: None,
-            runtime_backend: None,
-            runtime_redis_url: None,
-            runtime_redis_key_prefix: None,
-            runtime_command_timeout_ms: 1_000,
             data: GatewayDataArgs {
                 database_url: None,
                 encryption_key: None,
                 encryption_key_previous: None,
-                redis_url: None,
-                redis_key_prefix: None,
                 postgres_min_connections: None,
                 postgres_max_connections: None,
                 postgres_acquire_timeout_ms: None,
@@ -2911,23 +2744,6 @@ mod tests {
     }
 
     #[test]
-    fn memory_runtime_data_config_keeps_redis_out_of_data_layer() {
-        let mut args = test_args();
-        args.data.database_url = Some("postgres://localhost/aether".to_string());
-        args.data.redis_url = Some("redis://127.0.0.1/0".to_string());
-
-        let config = args.data.to_config();
-
-        assert_eq!(
-            config
-                .database()
-                .expect("database should be configured")
-                .database_url,
-            "postgres://localhost/aether"
-        );
-    }
-
-    #[test]
     fn gateway_data_encryption_key_rejects_weak_and_published_values() {
         assert!(validate_gateway_data_encryption_key(None).is_ok());
         assert!(
@@ -2945,43 +2761,6 @@ mod tests {
                 "accepted insecure key: {insecure}"
             );
         }
-    }
-
-    #[test]
-    fn redis_runtime_config_owns_redis_connection() {
-        let mut args = test_args();
-        args.data.database_url = Some("postgres://postgres:postgres@localhost/aether".to_string());
-        args.data.redis_url = Some("redis://127.0.0.1/0".to_string());
-
-        let config = args.runtime_state_config(
-            RuntimeBackendArg::Redis,
-            args.data.effective_redis_url().as_deref(),
-            Some(7),
-        );
-
-        assert_eq!(config.blocking_stream_lanes, Some(7));
-        assert_eq!(
-            config
-                .redis
-                .as_ref()
-                .expect("redis should be configured for runtime state")
-                .url,
-            "redis://127.0.0.1/0"
-        );
-    }
-
-    #[test]
-    fn redis_url_defaults_to_redis_runtime_backend_for_server_database() {
-        let args = test_args();
-        let database = PostgresPoolConfig {
-            database_url: "postgres://postgres:postgres@localhost/aether".to_string(),
-            ..PostgresPoolConfig::default()
-        };
-
-        assert_eq!(
-            args.effective_runtime_backend(Some(&database), Some("redis://127.0.0.1/0")),
-            RuntimeBackendArg::Redis
-        );
     }
 
     #[test]

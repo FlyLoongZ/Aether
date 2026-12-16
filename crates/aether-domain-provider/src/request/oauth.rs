@@ -438,7 +438,7 @@ pub async fn save_provider_oauth_device_session<H: ProviderHost + ?Sized>(
     let value = serde_json::to_string(session).map_err(|_| {
         build_internal_control_error_response(
             http::StatusCode::SERVICE_UNAVAILABLE,
-            "provider oauth redis unavailable",
+            "provider oauth runtime unavailable",
         )
     })?;
     let purpose = provider_oauth_device_session_secret_purpose(session_id);
@@ -457,7 +457,7 @@ pub async fn save_provider_oauth_device_session<H: ProviderHost + ?Sized>(
         .map_err(|_| {
             build_internal_control_error_response(
                 http::StatusCode::SERVICE_UNAVAILABLE,
-                "provider oauth redis unavailable",
+                "provider oauth runtime unavailable",
             )
         })?;
     state.record_provider_oauth_ephemeral_for_tests(

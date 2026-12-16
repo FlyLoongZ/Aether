@@ -42,60 +42,15 @@ pub(super) fn load_admin_monitoring_cache_affinity_entries_for_tests<
     Vec::new()
 }
 
-#[cfg(any(test, feature = "testkit"))]
-fn load_admin_monitoring_redis_keys_for_tests<H: ObservabilityHost + ?Sized>(
-    state: &AdminAppState<'_, H>,
-) -> Vec<String> {
-    state.list_admin_monitoring_redis_keys_for_tests()
-}
-
-#[cfg(not(any(test, feature = "testkit")))]
-fn load_admin_monitoring_redis_keys_for_tests<H: ObservabilityHost + ?Sized>(
-    _state: &AdminAppState<'_, H>,
-) -> Vec<String> {
-    Vec::new()
-}
-
-#[cfg(any(test, feature = "testkit"))]
-fn delete_admin_monitoring_redis_keys_for_tests<H: ObservabilityHost + ?Sized>(
-    state: &AdminAppState<'_, H>,
-    raw_keys: &[String],
-) -> usize {
-    state.remove_admin_monitoring_redis_keys_for_tests(raw_keys)
-}
-
-#[cfg(not(any(test, feature = "testkit")))]
-fn delete_admin_monitoring_redis_keys_for_tests<H: ObservabilityHost + ?Sized>(
-    _state: &AdminAppState<'_, H>,
-    _raw_keys: &[String],
-) -> usize {
-    0
-}
-
-fn admin_monitoring_test_key_matches_pattern(key: &str, pattern: &str) -> bool {
-    match pattern.strip_suffix('*') {
-        Some(prefix) => key.starts_with(prefix),
-        None => key == pattern,
-    }
-}
-
 pub async fn list_admin_monitoring_namespaced_keys<H: ObservabilityHost + ?Sized>(
     state: &AdminAppState<'_, H>,
     pattern: &str,
 ) -> Result<Vec<String>, ContractError> {
-    let keys = state
+    let mut keys = state
         .runtime()
         .scan_keys(pattern, 200)
         .await
         .map_err(|err| ContractError::Internal(format!("runtime cache scan failed: {err}")))?;
-    if !keys.is_empty() {
-        return Ok(keys);
-    }
-
-    let mut keys = load_admin_monitoring_redis_keys_for_tests(state)
-        .into_iter()
-        .filter(|key| admin_monitoring_test_key_matches_pattern(key, pattern))
-        .collect::<Vec<_>>();
     keys.sort();
     Ok(keys)
 }
@@ -108,18 +63,11 @@ pub async fn delete_admin_monitoring_namespaced_keys<H: ObservabilityHost + ?Siz
         return Ok(0);
     }
 
-    let deleted = state
+    state
         .runtime()
         .kv_delete_many(raw_keys)
         .await
-        .map_err(|err| ContractError::Internal(format!("runtime cache delete failed: {err}")))?;
-    if deleted > 0 {
-        return Ok(deleted);
-    }
-
-    Ok(delete_admin_monitoring_redis_keys_for_tests(
-        state, raw_keys,
-    ))
+        .map_err(|err| ContractError::Internal(format!("runtime cache delete failed: {err}")))
 }
 
 pub async fn list_admin_monitoring_cache_affinity_records<H: ObservabilityHost + ?Sized>(

@@ -5,7 +5,7 @@
 //! process: the re-exports, so `crate::orchestration::…` call sites did not move;
 //! `impl OrchestrationHost for AppState` ([`host`]), the single place that says this process is
 //! the orchestration host; and the parts of the suite that construct `AppState` and drive it
-//! through the process's in-memory catalog and Redis stores ([`tests`], [`effects`]).
+//! through the process's in-memory catalog and runtime stores ([`tests`], [`effects`]).
 //!
 //! Only the twelve capabilities on
 //! [`aether_gateway_orchestration::host::OrchestrationHost`] stayed. Everything the effects reach

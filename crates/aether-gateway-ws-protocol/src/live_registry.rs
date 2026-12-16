@@ -796,7 +796,7 @@ impl LiveCallRegistry {
             .kv_set(key, serialized, Some(self.ttl))
             .await
         {
-            // Keep the companion until exact commit verification. A Redis
+            // Keep the companion until exact commit verification. A runtime
             // timeout can happen after the base write committed; deleting the
             // companion here would turn an idempotent retry into a split record.
             // If the base did not commit, the bounded companion expires with

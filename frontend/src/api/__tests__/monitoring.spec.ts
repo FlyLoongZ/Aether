@@ -102,39 +102,6 @@ aether_gateway_postgres_statement_top_max_exec_time_ms{driver="postgres"} 345
 aether_gateway_postgres_statement_top_shared_blks_read_total{driver="postgres"} 22
 aether_gateway_postgres_statement_top_shared_blks_hit_total{driver="postgres"} 900
 aether_gateway_postgres_statement_top_temp_blks_total{driver="postgres"} 7
-aether_gateway_redis_runtime_enabled{backend="redis"} 1
-aether_gateway_redis_runtime_health_unavailable{backend="redis"} 0
-aether_gateway_redis_runtime_connected_clients{backend="redis"} 9
-aether_gateway_redis_runtime_blocked_clients{backend="redis"} 2
-aether_gateway_redis_runtime_total_connections_received{backend="redis"} 40
-aether_gateway_redis_runtime_rejected_connections_total{backend="redis"} 0
-aether_gateway_redis_runtime_total_commands_processed{backend="redis"} 100
-aether_gateway_redis_runtime_instantaneous_ops_per_sec{backend="redis"} 17
-aether_gateway_redis_runtime_total_error_replies{backend="redis"} 1
-aether_gateway_redis_runtime_expired_keys_total{backend="redis"} 3
-aether_gateway_redis_runtime_evicted_keys_total{backend="redis"} 0
-aether_gateway_redis_runtime_keyspace_hits_total{backend="redis"} 20
-aether_gateway_redis_runtime_keyspace_misses_total{backend="redis"} 5
-aether_gateway_redis_runtime_keyspace_hit_rate_basis_points{backend="redis"} 8000
-aether_gateway_redis_runtime_used_memory_bytes{backend="redis"} 1048576
-aether_gateway_redis_runtime_maxmemory_bytes{backend="redis"} 8388608
-aether_gateway_redis_runtime_memory_usage_basis_points{backend="redis"} 1250
-aether_gateway_redis_runtime_memory_fragmentation_ratio_basis_points{backend="redis"} 12500
-aether_gateway_redis_runtime_lane_command_errors_total{backend="redis",lane="fast"} 1
-aether_gateway_redis_runtime_lane_command_errors_total{backend="redis",lane="stream"} 2
-aether_gateway_redis_runtime_lane_command_timeouts_total{backend="redis",lane="fast"} 3
-aether_gateway_redis_runtime_lane_command_timeouts_total{backend="redis",lane="stream"} 4
-aether_gateway_redis_runtime_lane_command_count_total{backend="redis",lane="fast"} 10
-aether_gateway_redis_runtime_lane_command_count_total{backend="redis",lane="stream"} 5
-aether_gateway_redis_runtime_lane_command_latency_ms_sum{backend="redis",lane="fast"} 70
-aether_gateway_redis_runtime_lane_command_latency_ms_sum{backend="redis",lane="stream"} 55
-aether_gateway_redis_runtime_lane_command_latency_ms_count{backend="redis",lane="fast"} 10
-aether_gateway_redis_runtime_lane_command_latency_ms_count{backend="redis",lane="stream"} 5
-aether_gateway_redis_runtime_lane_command_latency_ms_max{backend="redis",lane="fast"} 12
-aether_gateway_redis_runtime_lane_command_latency_ms_max{backend="redis",lane="stream"} 23
-aether_gateway_redis_runtime_lane_command_latency_ms_max{backend="redis",lane="blocking_stream"} 1001
-aether_gateway_redis_runtime_lane_command_latency_ms_bucket{backend="redis",lane="fast",le="1"} 2
-aether_gateway_redis_runtime_lane_command_latency_ms_bucket{backend="redis",lane="fast",le="+Inf"} 10
 aether_gateway_usage_runtime_enabled 1
 aether_gateway_usage_runtime_queue_terminal_events_enabled 1
 aether_gateway_usage_runtime_queue_lifecycle_events_enabled 1
@@ -262,31 +229,6 @@ aether_gateway_usage_counter_outbox_cleanup_failed_batches_total 2
     expect(summary.postgres.statementTopMaxMeanExecTimeMs).toBe(12)
     expect(summary.postgres.statementTopMaxExecTimeMs).toBe(345)
     expect(summary.postgres.statementTopTempBlksTotal).toBe(7)
-    expect(summary.redisRuntime.enabled).toBe(true)
-    expect(summary.redisRuntime.unavailable).toBe(false)
-    expect(summary.redisRuntime.connectedClients).toBe(9)
-    expect(summary.redisRuntime.blockedClients).toBe(2)
-    expect(summary.redisRuntime.totalConnectionsReceived).toBe(40)
-    expect(summary.redisRuntime.rejectedConnectionsTotal).toBe(0)
-    expect(summary.redisRuntime.totalCommandsProcessed).toBe(100)
-    expect(summary.redisRuntime.instantaneousOpsPerSec).toBe(17)
-    expect(summary.redisRuntime.totalErrorReplies).toBe(1)
-    expect(summary.redisRuntime.expiredKeysTotal).toBe(3)
-    expect(summary.redisRuntime.evictedKeysTotal).toBe(0)
-    expect(summary.redisRuntime.keyspaceHitsTotal).toBe(20)
-    expect(summary.redisRuntime.keyspaceMissesTotal).toBe(5)
-    expect(summary.redisRuntime.keyspaceHitRateBasisPoints).toBe(8000)
-    expect(summary.redisRuntime.usedMemoryBytes).toBe(1048576)
-    expect(summary.redisRuntime.maxmemoryBytes).toBe(8388608)
-    expect(summary.redisRuntime.memoryUsageBasisPoints).toBe(1250)
-    expect(summary.redisRuntime.memoryFragmentationRatioBasisPoints).toBe(12500)
-    expect(summary.redisRuntime.laneCommandErrorsTotal).toBe(3)
-    expect(summary.redisRuntime.laneCommandTimeoutsTotal).toBe(7)
-    expect(summary.redisRuntime.laneCommandCountTotal).toBe(15)
-    expect(summary.redisRuntime.commandLatencyTotalMs).toBe(125)
-    expect(summary.redisRuntime.commandLatencyObservationCount).toBe(15)
-    expect(summary.redisRuntime.commandLatencyMaxMs).toBe(1001)
-    expect(summary.redisRuntime.nonblockingCommandLatencyMaxMs).toBe(23)
     expect(summary.usageRuntime.enabled).toBe(true)
     expect(summary.usageRuntime.terminalQueueEnabled).toBe(true)
     expect(summary.usageRuntime.lifecycleQueueEnabled).toBe(true)

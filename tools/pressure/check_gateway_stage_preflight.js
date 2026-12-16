@@ -25,8 +25,6 @@ const REQUIRED_M4_METRICS = [
   'postgres_wal_observability_available',
   'postgres_checkpoint_observability_available',
   'postgres_statement_observability_available',
-  'redis_runtime_enabled',
-  'redis_runtime_lane_command_latency_ms_max',
   'usage_runtime_queue_worker_read_batches_total',
   'usage_runtime_queue_worker_acked_entries_total',
   'usage_counter_outbox_flush_batches_total',

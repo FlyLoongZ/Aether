@@ -1,8 +1,7 @@
 //! The `effects` test seam.
 //!
-//! The effects suite stays in the app because it drives a real `AppState`, a real
-//! `ManagedRedisServer` and the process's in-memory catalog stores, none of which
-//! exist below the binary. The module under test lives in
+//! The effects suite stays in the app because it drives a real `AppState` and the
+//! process's in-memory catalog stores, none of which exist below the binary. The module under test lives in
 //! [`aether_gateway_orchestration::effects`], so this file only keeps the test
 //! module's `use super::{…}` list resolving.
 //!

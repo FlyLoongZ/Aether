@@ -24,7 +24,6 @@ const CLEANUP_RUN_HISTORY_LIMIT: usize = 50;
 const CLEANUP_ERROR_INVALID_CONFIGURATION: &str = "invalid_configuration";
 const CLEANUP_ERROR_INVALID_INPUT: &str = "invalid_input";
 const CLEANUP_ERROR_POSTGRES: &str = "postgres";
-const CLEANUP_ERROR_REDIS: &str = "redis";
 const CLEANUP_ERROR_SQL: &str = "sql";
 pub const CLEANUP_ERROR_TIMED_OUT: &str = "timed_out";
 const CLEANUP_ERROR_UNEXPECTED_VALUE: &str = "unexpected_value";
@@ -51,7 +50,6 @@ pub fn cleanup_data_layer_error_category(error: &DataLayerError) -> &'static str
         DataLayerError::InvalidConfiguration(_) => CLEANUP_ERROR_INVALID_CONFIGURATION,
         DataLayerError::InvalidInput(_) => CLEANUP_ERROR_INVALID_INPUT,
         DataLayerError::Postgres(_) => CLEANUP_ERROR_POSTGRES,
-        DataLayerError::Redis(_) => CLEANUP_ERROR_REDIS,
         DataLayerError::Sql(_) => CLEANUP_ERROR_SQL,
         DataLayerError::TimedOut(_) => CLEANUP_ERROR_TIMED_OUT,
         DataLayerError::UnexpectedValue(_) => CLEANUP_ERROR_UNEXPECTED_VALUE,
@@ -64,7 +62,6 @@ fn normalize_stored_cleanup_error(error: &str) -> &'static str {
         CLEANUP_ERROR_INVALID_CONFIGURATION => CLEANUP_ERROR_INVALID_CONFIGURATION,
         CLEANUP_ERROR_INVALID_INPUT => CLEANUP_ERROR_INVALID_INPUT,
         CLEANUP_ERROR_POSTGRES => CLEANUP_ERROR_POSTGRES,
-        CLEANUP_ERROR_REDIS => CLEANUP_ERROR_REDIS,
         CLEANUP_ERROR_SQL => CLEANUP_ERROR_SQL,
         CLEANUP_ERROR_TIMED_OUT => CLEANUP_ERROR_TIMED_OUT,
         CLEANUP_ERROR_UNEXPECTED_VALUE => CLEANUP_ERROR_UNEXPECTED_VALUE,
@@ -80,7 +77,6 @@ fn normalize_stored_cleanup_error(error: &str) -> &'static str {
         _ if error.starts_with("invalid configuration:") => CLEANUP_ERROR_INVALID_CONFIGURATION,
         _ if error.starts_with("invalid input:") => CLEANUP_ERROR_INVALID_INPUT,
         _ if error.starts_with("postgres error:") => CLEANUP_ERROR_POSTGRES,
-        _ if error.starts_with("redis error:") => CLEANUP_ERROR_REDIS,
         _ if error.starts_with("sql error:") => CLEANUP_ERROR_SQL,
         _ if error.starts_with("operation timed out:") => CLEANUP_ERROR_TIMED_OUT,
         _ if error.starts_with("unexpected database value:") => CLEANUP_ERROR_UNEXPECTED_VALUE,

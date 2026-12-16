@@ -61,15 +61,6 @@ pub(super) fn admin_monitoring_cache_model_name_from_path(request_path: &str) ->
     )
 }
 
-pub(super) fn admin_monitoring_cache_redis_category_from_path(
-    request_path: &str,
-) -> Option<String> {
-    admin_monitoring_cache_path_identifier_from_path(
-        request_path,
-        "/api/admin/monitoring/cache/redis-keys/",
-    )
-}
-
 pub(super) fn admin_monitoring_cache_model_mapping_provider_params_from_path(
     request_path: &str,
 ) -> Option<(String, String)> {

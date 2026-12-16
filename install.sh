@@ -60,7 +60,7 @@ Install Aether Gateway.
 
 Options:
   --mode MODE          Deployment mode: compose or single-node
-                      compose: Docker Compose app + Postgres + Redis
+                      compose: Docker Compose app + Postgres
                       single-node: single-node system service
   --channel CHANNEL    Release channel to resolve when --version is omitted: stable, latest, rc, beta, or nightly
                       stable/latest resolves the latest stable tag (default)
@@ -483,7 +483,7 @@ select_mode() {
             cat >/dev/tty <<EOF
 
 请选择 Aether 部署模式:
-  1) Docker Compose 部署（Postgres + Redis）
+  1) Docker Compose 部署（Postgres）
   2) 系统服务单节点部署（需提供 PostgreSQL DATABASE_URL）
 
 请输入选项 [2]:
@@ -492,7 +492,7 @@ EOF
             cat >/dev/tty <<EOF
 
 Choose Aether deployment mode:
-  1) Docker Compose deployment (Postgres + Redis)
+  1) Docker Compose deployment (Postgres)
   2) System service single-node deployment (PostgreSQL)
 
 Enter choice [2]:
@@ -1379,7 +1379,6 @@ cat <<KEYS
 JWT_SECRET_KEY=$(urlsafe_rand 32)
 ENCRYPTION_KEY=$(urlsafe_rand 32)
 DB_PASSWORD=$(urlsafe_rand 32)
-REDIS_PASSWORD=$(urlsafe_rand 32)
 KEYS
 EOF
     atomic_install_managed_file "${rendered}" "${output}" 0755
@@ -1461,7 +1460,7 @@ strip_optional_quotes() {
 is_placeholder_value() {
     local value="$1"
     case "${value}" in
-        *change-me*|*change-this*|*your_secure_password_here*|*your_redis_password_here*)
+        *change-me*|*change-this*|*your_secure_password_here*)
             return 0
             ;;
         *)
@@ -1516,7 +1515,6 @@ APP_PORT=${APP_PORT:-8084}
 AETHER_BASE_DIR=${INSTALL_ROOT}
 AETHER_GATEWAY_STATIC_DIR=${INSTALL_ROOT}/current/frontend
 AETHER_GATEWAY_DATABASE_MODE=auto
-AETHER_RUNTIME_BACKEND=memory
 API_KEY_PREFIX=sk
 
 DATABASE_URL=${database_url}
@@ -1568,18 +1566,16 @@ append_compose_log_env_defaults() {
 
 generate_compose_env() {
     local output="$1"
-    local jwt_key encryption_key db_password redis_password
+    local jwt_key encryption_key db_password
     prompt_admin_password
     jwt_key="$(urlsafe_rand 32)"
     encryption_key="$(urlsafe_rand 32)"
     db_password="$(urlsafe_rand 32)"
-    redis_password="$(urlsafe_rand 32)"
 
     cp "${COMPOSE_DIR}/.env.example" "${output}"
     replace_or_append_env "${output}" "APP_IMAGE" "$(compose_image)"
     replace_or_append_env "${output}" "APP_PORT" "$(compose_app_port)"
     replace_or_append_env "${output}" "DB_PASSWORD" "${db_password}"
-    replace_or_append_env "${output}" "REDIS_PASSWORD" "${redis_password}"
     replace_or_append_env "${output}" "JWT_SECRET_KEY" "${JWT_SECRET_KEY:-${jwt_key}}"
     replace_or_append_env "${output}" "ENCRYPTION_KEY" "${ENCRYPTION_KEY:-${encryption_key}}"
     replace_or_append_env "${output}" "ADMIN_EMAIL" "${ADMIN_EMAIL:-admin@example.local}"
@@ -1663,11 +1659,8 @@ validate_env_file() {
     local key=""
     local value=""
     local line_no=0
-    local runtime_backend=""
     local db_password=""
-    local redis_password=""
     local database_url=""
-    local redis_url=""
     local jwt_secret_key=""
     local encryption_key=""
     local static_dir=""
@@ -1694,20 +1687,11 @@ validate_env_file() {
         value="$(strip_optional_quotes "${value}")"
 
         case "${key}" in
-            AETHER_RUNTIME_BACKEND)
-                runtime_backend="$(printf '%s' "${value}" | tr '[:upper:]' '[:lower:]')"
-                ;;
             DATABASE_URL)
                 [[ -n "${value}" ]] && database_url="${value}"
                 ;;
-            REDIS_URL|AETHER_GATEWAY_DATA_REDIS_URL)
-                [[ -n "${value}" ]] && redis_url="${value}"
-                ;;
             DB_PASSWORD)
                 db_password="${value}"
-                ;;
-            REDIS_PASSWORD)
-                redis_password="${value}"
                 ;;
             JWT_SECRET_KEY)
                 jwt_secret_key="${value}"
@@ -1729,26 +1713,14 @@ validate_env_file() {
     if [[ -n "${database_url}" ]] && is_placeholder_value "${database_url}"; then
         die "DATABASE_URL still uses the example placeholder"
     fi
-    if [[ -n "${redis_url}" ]] && is_placeholder_value "${redis_url}"; then
-        die "REDIS_URL still uses the example placeholder"
-    fi
-
     case "${database_url}" in
         postgres://*|postgresql://*) ;;
         *) die "a PostgreSQL DATABASE_URL is required" ;;
     esac
 
-    if [[ "${runtime_backend}" == "redis" && -z "${redis_url}" ]]; then
-        die "AETHER_RUNTIME_BACKEND=redis requires REDIS_URL or AETHER_GATEWAY_DATA_REDIS_URL"
-    fi
-
     if is_placeholder_value "${db_password}"; then
         warn "DB_PASSWORD still uses the example placeholder"
     fi
-    if is_placeholder_value "${redis_password}"; then
-        warn "REDIS_PASSWORD still uses the example placeholder"
-    fi
-
     if [[ -n "${static_dir}" && "${static_dir}" != "${INSTALL_ROOT}/current/frontend" ]]; then
         warn "AETHER_GATEWAY_STATIC_DIR points to ${static_dir}; install script still publishes frontend to ${INSTALL_ROOT}/current/frontend"
     fi

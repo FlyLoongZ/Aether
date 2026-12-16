@@ -1,4 +1,3 @@
-use super::cache_config::ADMIN_MONITORING_REDIS_CACHE_CATEGORIES;
 use super::cache_store::list_admin_monitoring_namespaced_keys;
 use crate::host::ObservabilityHost;
 use aether_admin_api::AdminAppState;
@@ -50,46 +49,6 @@ pub async fn build_admin_monitoring_model_mapping_stats_response<H: Observabilit
             "mappings": [],
             "provider_model_mappings": serde_json::Value::Null,
             "unmapped": serde_json::Value::Null,
-        }
-    }))
-    .into_response())
-}
-
-pub async fn build_admin_monitoring_redis_cache_categories_response<
-    H: ObservabilityHost + ?Sized,
->(
-    state: &AdminAppState<'_, H>,
-) -> Result<Response<Body>, ContractError> {
-    let mut categories = Vec::with_capacity(ADMIN_MONITORING_REDIS_CACHE_CATEGORIES.len());
-    let mut total_keys = 0usize;
-    let diagnostics = state
-        .runtime()
-        .redis_diagnostics()
-        .await
-        .map_err(|err| ContractError::Internal(format!("redis diagnostics failed: {err}")))?;
-
-    for (key, name, pattern, description) in ADMIN_MONITORING_REDIS_CACHE_CATEGORIES {
-        let count = list_admin_monitoring_namespaced_keys(state, pattern)
-            .await?
-            .len();
-        total_keys += count;
-        categories.push(json!({
-            "key": key,
-            "name": name,
-            "pattern": pattern,
-            "description": description,
-            "count": count,
-        }));
-    }
-
-    Ok(Json(json!({
-        "status": "ok",
-        "data": {
-            "available": true,
-            "backend": state.runtime().backend_kind().as_str(),
-            "categories": categories,
-            "total_keys": total_keys,
-            "diagnostics": diagnostics,
         }
     }))
     .into_response())

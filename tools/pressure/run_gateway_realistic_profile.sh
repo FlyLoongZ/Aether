@@ -5,7 +5,7 @@ set -euo pipefail
 #
 # Profiles:
 #   realistic-stream: full-body streaming; use with mock upstream chunks/delay/payload set to realistic values.
-#   tps: no artificial hold; measures completed request throughput through auth + DB/Redis + usage/counter paths.
+#   tps: no artificial hold; measures completed request throughput through auth + DB + usage/counter paths.
 #
 # Both profiles default PRESSURE_TIMEOUT_MS to 150000: about two minutes for a
 # typical LLM request plus a 30-second safety margin for admission and draining.

@@ -88,7 +88,7 @@ pub fn provider_transfer_limit_from_config(
         .unwrap_or(0)
 }
 
-/// The redis set key tracking a provider's in-flight quota probes.
+/// The runtime set key tracking a provider's in-flight quota probes.
 pub fn admin_provider_pool_quota_probe_active_members_key(provider_id: &str) -> String {
     format!("{ADMIN_PROVIDER_POOL_QUOTA_PROBE_ACTIVE_SET_PREFIX}:{provider_id}")
 }

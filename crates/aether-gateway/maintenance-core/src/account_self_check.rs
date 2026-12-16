@@ -32,7 +32,7 @@ use futures_util::{stream, StreamExt};
 use serde_json::{json, Value};
 use tracing::{debug, info};
 
-const ACCOUNT_SELF_CHECK_REDIS_PREFIX: &str = "ap:account_self_check:last";
+const ACCOUNT_SELF_CHECK_STATE_PREFIX: &str = "ap:account_self_check:last";
 const ACCOUNT_SELF_CHECK_LOCK_TTL_MS: u64 = 30_000;
 const ACCOUNT_SELF_CHECK_DEFAULT_SCAN_INTERVAL_SECONDS: u64 = 60;
 const ACCOUNT_SELF_CHECK_MIN_SCAN_INTERVAL_SECONDS: u64 = 15;
@@ -166,7 +166,7 @@ fn parse_check_stamp(raw_value: Option<&str>) -> Option<u64> {
 }
 
 fn check_stamp_key(provider_id: &str, key_id: &str) -> String {
-    format!("{ACCOUNT_SELF_CHECK_REDIS_PREFIX}:{provider_id}:{key_id}")
+    format!("{ACCOUNT_SELF_CHECK_STATE_PREFIX}:{provider_id}:{key_id}")
 }
 
 async fn load_check_timestamps(

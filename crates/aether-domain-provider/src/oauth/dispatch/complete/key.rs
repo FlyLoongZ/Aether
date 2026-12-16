@@ -122,7 +122,7 @@ pub(super) async fn handle_admin_provider_oauth_complete_key<H: ProviderOAuthHos
         Err(_) => {
             return Ok(build_internal_control_error_response(
                 http::StatusCode::SERVICE_UNAVAILABLE,
-                "provider oauth redis unavailable",
+                "provider oauth runtime unavailable",
             ));
         }
     };
@@ -154,7 +154,7 @@ pub(super) async fn handle_admin_provider_oauth_complete_key<H: ProviderOAuthHos
         Err(_) => {
             return Ok(build_internal_control_error_response(
                 http::StatusCode::SERVICE_UNAVAILABLE,
-                "provider oauth redis unavailable",
+                "provider oauth runtime unavailable",
             ));
         }
     };

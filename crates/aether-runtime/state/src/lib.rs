@@ -1,21 +1,13 @@
 mod error;
 mod memory;
-pub mod redis;
 mod score_window;
 pub mod stage_metrics;
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
-pub use crate::redis::{
-    redis_runtime_metric_samples, redis_runtime_zero_metric_samples, RedisClientConfig,
-    RedisConsumerGroup, RedisConsumerName, RedisKeyspace, RedisKvRunner, RedisKvRunnerConfig,
-    RedisLaneDiagnostics, RedisLockLease, RedisLockRunner, RedisLockRunnerConfig,
-    RedisRuntimeDiagnostics, RedisStreamEntry, RedisStreamName, RedisStreamReclaimConfig,
-    RedisStreamRunner, RedisStreamRunnerConfig,
-};
 use async_trait::async_trait;
 pub use error::DataLayerError;
 use memory::MemoryRuntimeBackend;
@@ -29,143 +21,15 @@ use tokio::task::JoinHandle;
 use tracing::warn;
 use uuid::Uuid;
 
-const DEFAULT_KV_TTL_SECONDS: u64 = 300;
-// Runtime coordination must tolerate brief executor scheduling pauses under large streaming
-// fan-in. This remains comfortably below the gateway's default 10s lease-renew interval and 30s
-// lease TTL, so fail-closed fencing still has ample time to stop a stale holder.
-const DEFAULT_COMMAND_TIMEOUT_MS: u64 = 2_000;
-const DEFAULT_STREAM_BLOCK_TIMEOUT_GRACE_MS: u64 = 1_000;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RuntimeStateBackendMode {
-    Auto,
-    Memory,
-    Redis,
-}
-
-impl RuntimeStateBackendMode {
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Auto => "auto",
-            Self::Memory => "memory",
-            Self::Redis => "redis",
-        }
-    }
-}
-
-impl std::str::FromStr for RuntimeStateBackendMode {
-    type Err = DataLayerError;
-
-    fn from_str(value: &str) -> Result<Self, Self::Err> {
-        match value.trim().to_ascii_lowercase().as_str() {
-            "" | "auto" => Ok(Self::Auto),
-            "memory" => Ok(Self::Memory),
-            "redis" => Ok(Self::Redis),
-            other => Err(DataLayerError::InvalidConfiguration(format!(
-                "unsupported runtime backend {other}; expected auto, memory, or redis"
-            ))),
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RuntimeStateConfig {
-    pub backend: RuntimeStateBackendMode,
-    pub redis: Option<RedisClientConfig>,
-    pub memory: MemoryRuntimeStateConfig,
-    pub command_timeout_ms: Option<u64>,
-    pub blocking_stream_lanes: Option<usize>,
-}
-
-impl Default for RuntimeStateConfig {
-    fn default() -> Self {
-        Self {
-            backend: RuntimeStateBackendMode::Auto,
-            redis: None,
-            memory: MemoryRuntimeStateConfig::default(),
-            command_timeout_ms: Some(DEFAULT_COMMAND_TIMEOUT_MS),
-            blocking_stream_lanes: None,
-        }
-    }
-}
-
-impl RuntimeStateConfig {
-    pub fn memory() -> Self {
-        Self {
-            backend: RuntimeStateBackendMode::Memory,
-            redis: None,
-            ..Self::default()
-        }
-    }
-
-    pub fn redis(redis: RedisClientConfig) -> Self {
-        Self {
-            backend: RuntimeStateBackendMode::Redis,
-            redis: Some(redis),
-            ..Self::default()
-        }
-    }
-
-    pub fn redis_url_from_env() -> Option<String> {
-        env_value("AETHER_RUNTIME_REDIS_URL")
-            .or_else(|| env_value("AETHER_GATEWAY_DATA_REDIS_URL"))
-            .or_else(|| env_value("REDIS_URL"))
-    }
-
-    pub fn redis_key_prefix_from_env() -> Option<String> {
-        env_value("AETHER_RUNTIME_REDIS_KEY_PREFIX")
-            .or_else(|| env_value("AETHER_GATEWAY_DATA_REDIS_KEY_PREFIX"))
-    }
-
-    pub fn validate(&self) -> Result<(), DataLayerError> {
-        if matches!(self.backend, RuntimeStateBackendMode::Redis) && self.redis.is_none() {
-            return Err(DataLayerError::InvalidConfiguration(
-                "AETHER_RUNTIME_BACKEND=redis requires AETHER_RUNTIME_REDIS_URL, AETHER_GATEWAY_DATA_REDIS_URL, or REDIS_URL".to_string(),
-            ));
-        }
-        if let Some(redis) = &self.redis {
-            redis.validate()?;
-        }
-        if self.memory.max_kv_entries == 0 {
-            return Err(DataLayerError::InvalidConfiguration(
-                "runtime memory max_kv_entries must be positive".to_string(),
-            ));
-        }
-        if self.memory.max_usage_limit_windows == 0 {
-            return Err(DataLayerError::InvalidConfiguration(
-                "runtime memory max_usage_limit_windows must be positive".to_string(),
-            ));
-        }
-        if self.memory.max_usage_limit_events == 0 {
-            return Err(DataLayerError::InvalidConfiguration(
-                "runtime memory max_usage_limit_events must be positive".to_string(),
-            ));
-        }
-        if matches!(self.command_timeout_ms, Some(0)) {
-            return Err(DataLayerError::InvalidConfiguration(
-                "runtime state command_timeout_ms must be positive".to_string(),
-            ));
-        }
-        if matches!(self.blocking_stream_lanes, Some(0)) {
-            return Err(DataLayerError::InvalidConfiguration(
-                "runtime state blocking_stream_lanes must be positive".to_string(),
-            ));
-        }
-        Ok(())
-    }
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RuntimeStateBackendKind {
     Memory,
-    Redis,
 }
 
 impl RuntimeStateBackendKind {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Memory => "memory",
-            Self::Redis => "redis",
         }
     }
 }
@@ -178,46 +42,9 @@ pub struct RuntimeState {
 #[derive(Debug)]
 enum RuntimeStateBackend {
     Memory(Box<MemoryRuntimeBackend>),
-    Redis(Box<RedisRuntimeBackend>),
-}
-
-#[derive(Debug, Clone)]
-struct RedisRuntimeBackend {
-    keyspace: RedisKeyspace,
-    kv: RedisKvRunner,
-    lock: RedisLockRunner,
-    stream: RedisStreamRunner,
-    runtime: redis::RedisRuntimeRunner,
-    command_timeout_ms: Option<u64>,
 }
 
 impl RuntimeState {
-    pub async fn from_config(mut config: RuntimeStateConfig) -> Result<Self, DataLayerError> {
-        if matches!(config.backend, RuntimeStateBackendMode::Auto) {
-            config.backend = if config.redis.is_some() {
-                RuntimeStateBackendMode::Redis
-            } else {
-                RuntimeStateBackendMode::Memory
-            };
-        }
-        config.validate()?;
-        match config.backend {
-            RuntimeStateBackendMode::Memory => Ok(Self::memory(config.memory)),
-            RuntimeStateBackendMode::Redis => {
-                let redis = config.redis.clone().ok_or_else(|| {
-                    DataLayerError::InvalidConfiguration("runtime redis config missing".to_string())
-                })?;
-                Self::redis_with_blocking_stream_lanes(
-                    redis,
-                    config.command_timeout_ms,
-                    config.blocking_stream_lanes,
-                )
-                .await
-            }
-            RuntimeStateBackendMode::Auto => unreachable!("auto resolved above"),
-        }
-    }
-
     pub fn memory(config: MemoryRuntimeStateConfig) -> Self {
         Self {
             backend: Arc::new(RuntimeStateBackend::Memory(Box::new(
@@ -226,70 +53,9 @@ impl RuntimeState {
         }
     }
 
-    pub async fn redis(
-        config: RedisClientConfig,
-        command_timeout_ms: Option<u64>,
-    ) -> Result<Self, DataLayerError> {
-        Self::redis_with_blocking_stream_lanes(config, command_timeout_ms, None).await
-    }
-
-    pub async fn redis_with_blocking_stream_lanes(
-        config: RedisClientConfig,
-        command_timeout_ms: Option<u64>,
-        blocking_stream_lanes: Option<usize>,
-    ) -> Result<Self, DataLayerError> {
-        let factory = redis::RedisClientFactory::new(config)?;
-        let keyspace = factory.config().keyspace();
-        let connections = factory
-            .connect_router_with_blocking_stream_lanes(command_timeout_ms, blocking_stream_lanes)
-            .await?;
-        let runtime = redis::RedisRuntimeRunner::new(
-            connections.clone(),
-            keyspace.clone(),
-            command_timeout_ms,
-        );
-        runtime.ping().await?;
-        let kv = RedisKvRunner::new(
-            connections.clone(),
-            keyspace.clone(),
-            RedisKvRunnerConfig {
-                command_timeout_ms,
-                default_ttl_seconds: DEFAULT_KV_TTL_SECONDS,
-            },
-        )?;
-        let lock = RedisLockRunner::new(
-            connections.clone(),
-            keyspace.clone(),
-            RedisLockRunnerConfig {
-                command_timeout_ms,
-                ..RedisLockRunnerConfig::default()
-            },
-        )?;
-        let stream = RedisStreamRunner::new(
-            connections,
-            keyspace.clone(),
-            RedisStreamRunnerConfig {
-                command_timeout_ms,
-                read_block_ms: None,
-                ..RedisStreamRunnerConfig::default()
-            },
-        )?;
-        Ok(Self {
-            backend: Arc::new(RuntimeStateBackend::Redis(Box::new(RedisRuntimeBackend {
-                keyspace,
-                kv,
-                lock,
-                stream,
-                runtime,
-                command_timeout_ms,
-            }))),
-        })
-    }
-
     pub fn backend_kind(&self) -> RuntimeStateBackendKind {
         match self.backend.as_ref() {
             RuntimeStateBackend::Memory(_) => RuntimeStateBackendKind::Memory,
-            RuntimeStateBackend::Redis(_) => RuntimeStateBackendKind::Redis,
         }
     }
 
@@ -297,52 +63,26 @@ impl RuntimeState {
         matches!(self.backend_kind(), RuntimeStateBackendKind::Memory)
     }
 
-    pub fn is_redis(&self) -> bool {
-        matches!(self.backend_kind(), RuntimeStateBackendKind::Redis)
-    }
-
-    pub async fn redis_diagnostics(
-        &self,
-    ) -> Result<Option<RedisRuntimeDiagnostics>, DataLayerError> {
-        match self.backend.as_ref() {
-            RuntimeStateBackend::Memory(_) => Ok(None),
-            RuntimeStateBackend::Redis(redis) => Ok(Some(redis.runtime.diagnostics().await?)),
-        }
-    }
-
     pub fn kv_set_local_nowait(&self, key: &str, value: String, ttl: Option<Duration>) -> bool {
         match self.backend.as_ref() {
             RuntimeStateBackend::Memory(memory) => memory.kv_set_nowait(key, value, ttl),
-            RuntimeStateBackend::Redis(_) => false,
         }
     }
 
     pub fn set_add_local_nowait(&self, key: &str, member: &str) -> bool {
         match self.backend.as_ref() {
             RuntimeStateBackend::Memory(memory) => memory.set_add_nowait(key, member),
-            RuntimeStateBackend::Redis(_) => false,
         }
     }
 
     pub fn namespace_key(&self, raw_key: &str) -> String {
-        match self.backend.as_ref() {
-            RuntimeStateBackend::Memory(_) => raw_key.to_string(),
-            RuntimeStateBackend::Redis(redis) => redis.keyspace.key(raw_key),
-        }
+        let _ = self;
+        raw_key.to_string()
     }
 
     pub fn strip_namespace<'a>(&self, namespaced_key: &'a str) -> &'a str {
-        match self.backend.as_ref() {
-            RuntimeStateBackend::Memory(_) => namespaced_key,
-            RuntimeStateBackend::Redis(redis) => {
-                let probe = redis.keyspace.key("");
-                let prefix = probe.trim_end_matches(':');
-                namespaced_key
-                    .strip_prefix(prefix)
-                    .and_then(|value| value.strip_prefix(':'))
-                    .unwrap_or(namespaced_key)
-            }
-        }
+        let _ = self;
+        namespaced_key
     }
 
     pub async fn kv_set(
@@ -354,15 +94,6 @@ impl RuntimeState {
         match self.backend.as_ref() {
             RuntimeStateBackend::Memory(memory) => {
                 memory.kv_set(key, value.into(), ttl).await;
-                Ok(())
-            }
-            RuntimeStateBackend::Redis(redis) => {
-                let value = value.into();
-                if let Some(ttl) = ttl {
-                    redis.runtime.kv_set_with_ttl(key, value, ttl).await?;
-                } else {
-                    redis.runtime.kv_set_plain(key, value).await?;
-                }
                 Ok(())
             }
         }
@@ -384,16 +115,12 @@ impl RuntimeState {
             RuntimeStateBackend::Memory(memory) => {
                 Ok(memory.kv_set_if_absent(key, value.into(), ttl).await)
             }
-            RuntimeStateBackend::Redis(redis) => {
-                redis.runtime.kv_set_if_absent(key, value.into(), ttl).await
-            }
         }
     }
 
     pub async fn kv_get(&self, key: &str) -> Result<Option<String>, DataLayerError> {
         match self.backend.as_ref() {
             RuntimeStateBackend::Memory(memory) => Ok(memory.kv_get(key).await),
-            RuntimeStateBackend::Redis(redis) => redis.kv.get(key).await,
         }
     }
 
@@ -412,21 +139,18 @@ impl RuntimeState {
                 }
                 Ok(values)
             }
-            RuntimeStateBackend::Redis(redis) => redis.runtime.kv_get_many(keys).await,
         }
     }
 
     pub async fn kv_take(&self, key: &str) -> Result<Option<String>, DataLayerError> {
         match self.backend.as_ref() {
             RuntimeStateBackend::Memory(memory) => Ok(memory.kv_take(key).await),
-            RuntimeStateBackend::Redis(redis) => redis.kv.getdel(key).await,
         }
     }
 
     pub async fn kv_delete(&self, key: &str) -> Result<bool, DataLayerError> {
         match self.backend.as_ref() {
             RuntimeStateBackend::Memory(memory) => Ok(memory.kv_delete(key).await),
-            RuntimeStateBackend::Redis(redis) => Ok(redis.kv.del(key).await? > 0),
         }
     }
 
@@ -436,32 +160,28 @@ impl RuntimeState {
         }
         match self.backend.as_ref() {
             RuntimeStateBackend::Memory(memory) => Ok(memory.kv_delete_many(keys).await),
-            RuntimeStateBackend::Redis(redis) => redis.runtime.kv_delete_many(keys).await,
         }
     }
 
     pub async fn kv_exists(&self, key: &str) -> Result<bool, DataLayerError> {
         match self.backend.as_ref() {
             RuntimeStateBackend::Memory(memory) => Ok(memory.kv_exists(key).await),
-            RuntimeStateBackend::Redis(redis) => redis.kv.exists(key).await,
         }
     }
 
     pub async fn kv_ttl_seconds(&self, key: &str) -> Result<Option<i64>, DataLayerError> {
         match self.backend.as_ref() {
             RuntimeStateBackend::Memory(memory) => Ok(memory.kv_ttl_seconds(key).await),
-            RuntimeStateBackend::Redis(redis) => redis.runtime.kv_ttl_seconds(key).await,
         }
     }
 
     pub async fn scan_keys(
         &self,
         pattern: &str,
-        count: usize,
+        _count: usize,
     ) -> Result<Vec<String>, DataLayerError> {
         match self.backend.as_ref() {
             RuntimeStateBackend::Memory(memory) => Ok(memory.kv_scan(pattern).await),
-            RuntimeStateBackend::Redis(redis) => redis.runtime.scan_keys(pattern, count).await,
         }
     }
 
@@ -482,9 +202,6 @@ impl RuntimeState {
                     )
                     .await
             }
-            RuntimeStateBackend::Redis(redis) => {
-                redis.runtime.check_and_consume_rate_limit(input).await
-            }
         }
     }
 
@@ -499,9 +216,6 @@ impl RuntimeState {
         match self.backend.as_ref() {
             RuntimeStateBackend::Memory(memory) => {
                 memory.check_and_consume_usage_limits(input).await
-            }
-            RuntimeStateBackend::Redis(redis) => {
-                redis.runtime.check_and_consume_usage_limits(input).await
             }
         }
     }
@@ -520,47 +234,36 @@ impl RuntimeState {
         validate_usage_limit_release_input(input)?;
         match self.backend.as_ref() {
             RuntimeStateBackend::Memory(memory) => memory.release_usage_limits(input).await,
-            RuntimeStateBackend::Redis(redis) => redis.runtime.release_usage_limits(input).await,
         }
     }
 
     pub async fn rate_limit_count(&self, key: &str, bucket: u64) -> Result<u32, DataLayerError> {
         match self.backend.as_ref() {
             RuntimeStateBackend::Memory(memory) => memory.rate_limit_count(key, bucket),
-            RuntimeStateBackend::Redis(redis) => Ok(redis
-                .kv
-                .get(key)
-                .await?
-                .and_then(|value| value.parse::<u32>().ok())
-                .unwrap_or_default()),
         }
     }
 
     pub async fn set_add(&self, key: &str, member: &str) -> Result<bool, DataLayerError> {
         match self.backend.as_ref() {
             RuntimeStateBackend::Memory(memory) => Ok(memory.set_add(key, member).await),
-            RuntimeStateBackend::Redis(redis) => redis.runtime.set_add(key, member).await,
         }
     }
 
     pub async fn set_remove(&self, key: &str, member: &str) -> Result<bool, DataLayerError> {
         match self.backend.as_ref() {
             RuntimeStateBackend::Memory(memory) => Ok(memory.set_remove(key, member).await),
-            RuntimeStateBackend::Redis(redis) => redis.runtime.set_remove(key, member).await,
         }
     }
 
     pub async fn set_members(&self, key: &str) -> Result<Vec<String>, DataLayerError> {
         match self.backend.as_ref() {
             RuntimeStateBackend::Memory(memory) => Ok(memory.set_members(key).await),
-            RuntimeStateBackend::Redis(redis) => redis.runtime.set_members(key).await,
         }
     }
 
     pub async fn set_len(&self, key: &str) -> Result<usize, DataLayerError> {
         match self.backend.as_ref() {
             RuntimeStateBackend::Memory(memory) => Ok(memory.set_len(key).await),
-            RuntimeStateBackend::Redis(redis) => redis.runtime.set_len(key).await,
         }
     }
 
@@ -580,7 +283,6 @@ impl RuntimeState {
                 memory.score_set(key, member, score).await;
                 Ok(())
             }
-            RuntimeStateBackend::Redis(redis) => redis.runtime.score_set(key, member, score).await,
         }
     }
 
@@ -594,7 +296,6 @@ impl RuntimeState {
         }
         match self.backend.as_ref() {
             RuntimeStateBackend::Memory(memory) => Ok(memory.score_many(key, members).await),
-            RuntimeStateBackend::Redis(redis) => redis.runtime.score_many(key, members).await,
         }
     }
 
@@ -606,9 +307,6 @@ impl RuntimeState {
         match self.backend.as_ref() {
             RuntimeStateBackend::Memory(memory) => {
                 Ok(memory.score_range_by_min(key, min_score).await)
-            }
-            RuntimeStateBackend::Redis(redis) => {
-                redis.runtime.score_range_by_min(key, min_score).await
             }
         }
     }
@@ -630,12 +328,6 @@ impl RuntimeState {
             RuntimeStateBackend::Memory(memory) => {
                 Ok(memory.score_window_u64_stats_by_min(keys, min_score).await)
             }
-            RuntimeStateBackend::Redis(redis) => {
-                redis
-                    .runtime
-                    .score_window_u64_stats_by_min(keys, min_score)
-                    .await
-            }
         }
     }
 
@@ -648,16 +340,12 @@ impl RuntimeState {
             RuntimeStateBackend::Memory(memory) => {
                 Ok(memory.score_remove_by_score(key, max_score).await)
             }
-            RuntimeStateBackend::Redis(redis) => {
-                redis.runtime.score_remove_by_score(key, max_score).await
-            }
         }
     }
 
     pub async fn score_remove(&self, key: &str, member: &str) -> Result<bool, DataLayerError> {
         match self.backend.as_ref() {
             RuntimeStateBackend::Memory(memory) => Ok(memory.score_remove(key, member).await),
-            RuntimeStateBackend::Redis(redis) => redis.runtime.score_remove(key, member).await,
         }
     }
 
@@ -671,23 +359,18 @@ impl RuntimeState {
             RuntimeStateBackend::Memory(memory) => {
                 Ok(memory.score_remove_by_rank(key, start, stop).await)
             }
-            RuntimeStateBackend::Redis(redis) => {
-                redis.runtime.score_remove_by_rank(key, start, stop).await
-            }
         }
     }
 
     pub async fn score_len(&self, key: &str) -> Result<usize, DataLayerError> {
         match self.backend.as_ref() {
             RuntimeStateBackend::Memory(memory) => Ok(memory.score_len(key).await),
-            RuntimeStateBackend::Redis(redis) => redis.runtime.score_len(key).await,
         }
     }
 
     pub async fn key_expire(&self, key: &str, ttl: Duration) -> Result<bool, DataLayerError> {
         match self.backend.as_ref() {
             RuntimeStateBackend::Memory(memory) => Ok(memory.key_expire(key, ttl).await),
-            RuntimeStateBackend::Redis(redis) => redis.runtime.key_expire(key, ttl).await,
         }
     }
 
@@ -725,23 +408,6 @@ impl RuntimeState {
                     Ok(None)
                 }
             }
-            RuntimeStateBackend::Redis(redis) => {
-                let lease = redis
-                    .lock
-                    .try_acquire(
-                        &redis.keyspace.lock_key(key),
-                        owner,
-                        Some(ttl.as_millis().try_into().unwrap_or(u64::MAX)),
-                    )
-                    .await?;
-                Ok(lease.map(|lease| RuntimeLockLease {
-                    key: key.to_string(),
-                    owner: lease.owner,
-                    token: lease.token,
-                    fencing_token: lease.fencing_token,
-                    ttl_ms: lease.ttl_ms,
-                }))
-            }
         }
     }
 
@@ -749,18 +415,6 @@ impl RuntimeState {
         match self.backend.as_ref() {
             RuntimeStateBackend::Memory(memory) => {
                 Ok(memory.lock_release(&lease.key, &lease.token).await)
-            }
-            RuntimeStateBackend::Redis(redis) => {
-                redis
-                    .lock
-                    .release(&RedisLockLease {
-                        key: redis.keyspace.lock_key(&lease.key),
-                        owner: lease.owner.clone(),
-                        token: lease.token.clone(),
-                        fencing_token: lease.fencing_token,
-                        ttl_ms: lease.ttl_ms,
-                    })
-                    .await
             }
         }
     }
@@ -778,21 +432,6 @@ impl RuntimeState {
         match self.backend.as_ref() {
             RuntimeStateBackend::Memory(memory) => {
                 Ok(memory.lock_renew(&lease.key, &lease.token, ttl).await)
-            }
-            RuntimeStateBackend::Redis(redis) => {
-                redis
-                    .lock
-                    .renew(
-                        &RedisLockLease {
-                            key: redis.keyspace.lock_key(&lease.key),
-                            owner: lease.owner.clone(),
-                            token: lease.token.clone(),
-                            fencing_token: lease.fencing_token,
-                            ttl_ms: lease.ttl_ms,
-                        },
-                        Some(ttl.as_millis().try_into().unwrap_or(u64::MAX)),
-                    )
-                    .await
             }
         }
     }
@@ -869,8 +508,7 @@ pub struct RateLimitInput<'a> {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct UsageLimitRule<'a> {
-    /// A caller-defined key containing the same non-empty Redis hash tag as every sibling rule.
-    /// The key must change when the rule's window definition changes.
+    /// A caller-defined key. The key must change when the rule's window definition changes.
     pub key: &'a str,
     pub limit: u64,
     /// Duration used to decide which events still count toward the limit.
@@ -902,21 +540,12 @@ pub enum UsageLimitCheck {
     },
 }
 
-const MAX_REDIS_LUA_EXACT_INTEGER: u64 = (1_u64 << 53) - 1;
-
 fn validate_usage_limit_input(input: UsageLimitInput<'_>) -> Result<(), DataLayerError> {
     if input.event_id.trim().is_empty() {
         return Err(DataLayerError::InvalidInput(
             "usage limit event_id must not be empty".to_string(),
         ));
     }
-    if input.now_unix_ms > MAX_REDIS_LUA_EXACT_INTEGER {
-        return Err(DataLayerError::InvalidInput(
-            "usage limit now_unix_ms exceeds the exact Redis Lua integer range".to_string(),
-        ));
-    }
-
-    let mut expected_hash_tag = None;
     for (index, rule) in input.rules.iter().enumerate() {
         if rule.key.trim().is_empty() {
             return Err(DataLayerError::InvalidInput(format!(
@@ -926,11 +555,6 @@ fn validate_usage_limit_input(input: UsageLimitInput<'_>) -> Result<(), DataLaye
         if rule.limit == 0 {
             return Err(DataLayerError::InvalidInput(format!(
                 "usage limit rule {index} must have a positive limit"
-            )));
-        }
-        if rule.limit > MAX_REDIS_LUA_EXACT_INTEGER {
-            return Err(DataLayerError::InvalidInput(format!(
-                "usage limit rule {index} limit exceeds the exact Redis Lua integer range"
             )));
         }
         if rule.window_seconds == 0 {
@@ -943,11 +567,6 @@ fn validate_usage_limit_input(input: UsageLimitInput<'_>) -> Result<(), DataLaye
                 "usage limit rule {index} window_seconds is too large"
             ))
         })?;
-        if window_ms > MAX_REDIS_LUA_EXACT_INTEGER {
-            return Err(DataLayerError::InvalidInput(format!(
-                "usage limit rule {index} window_seconds exceeds the exact Redis Lua integer range"
-            )));
-        }
         if rule.retention_seconds == 0 {
             return Err(DataLayerError::InvalidInput(format!(
                 "usage limit rule {index} must have a positive retention_seconds"
@@ -958,27 +577,14 @@ fn validate_usage_limit_input(input: UsageLimitInput<'_>) -> Result<(), DataLaye
                 "usage limit rule {index} retention_seconds is too large"
             ))
         })?;
-        if retention_ms > MAX_REDIS_LUA_EXACT_INTEGER {
+        if input.now_unix_ms.checked_add(window_ms).is_none() {
             return Err(DataLayerError::InvalidInput(format!(
-                "usage limit rule {index} retention_seconds exceeds the exact Redis Lua integer range"
+                "usage limit rule {index} window extends beyond the supported timestamp range"
             )));
         }
-        if input
-            .now_unix_ms
-            .checked_add(window_ms)
-            .is_none_or(|expires_at| expires_at > MAX_REDIS_LUA_EXACT_INTEGER)
-        {
+        if input.now_unix_ms.checked_add(retention_ms).is_none() {
             return Err(DataLayerError::InvalidInput(format!(
-                "usage limit rule {index} window extends beyond the exact Redis Lua integer range"
-            )));
-        }
-        if input
-            .now_unix_ms
-            .checked_add(retention_ms)
-            .is_none_or(|expires_at| expires_at > MAX_REDIS_LUA_EXACT_INTEGER)
-        {
-            return Err(DataLayerError::InvalidInput(format!(
-                "usage limit rule {index} retention extends beyond the exact Redis Lua integer range"
+                "usage limit rule {index} retention extends beyond the supported timestamp range"
             )));
         }
         if input.rules[..index]
@@ -989,21 +595,6 @@ fn validate_usage_limit_input(input: UsageLimitInput<'_>) -> Result<(), DataLaye
                 "usage limit rule {index} duplicates key {}",
                 rule.key
             )));
-        }
-
-        let hash_tag = redis_hash_tag(rule.key).ok_or_else(|| {
-            DataLayerError::InvalidInput(format!(
-                "usage limit rule {index} key must contain a non-empty Redis hash tag"
-            ))
-        })?;
-        if let Some(expected) = expected_hash_tag {
-            if hash_tag != expected {
-                return Err(DataLayerError::InvalidInput(
-                    "usage limit rule keys must use the same Redis hash tag".to_string(),
-                ));
-            }
-        } else {
-            expected_hash_tag = Some(hash_tag);
         }
     }
     Ok(())
@@ -1017,7 +608,6 @@ fn validate_usage_limit_release_input(
             "usage limit event_id must not be empty".to_string(),
         ));
     }
-    let mut expected_hash_tag = None;
     for (index, rule) in input.rules.iter().enumerate() {
         if rule.key.trim().is_empty() {
             return Err(DataLayerError::InvalidInput(format!(
@@ -1033,29 +623,8 @@ fn validate_usage_limit_release_input(
                 rule.key
             )));
         }
-        let hash_tag = redis_hash_tag(rule.key).ok_or_else(|| {
-            DataLayerError::InvalidInput(format!(
-                "usage limit rule {index} key must contain a non-empty Redis hash tag"
-            ))
-        })?;
-        if let Some(expected) = expected_hash_tag {
-            if hash_tag != expected {
-                return Err(DataLayerError::InvalidInput(
-                    "usage limit rule keys must use the same Redis hash tag".to_string(),
-                ));
-            }
-        } else {
-            expected_hash_tag = Some(hash_tag);
-        }
     }
     Ok(())
-}
-
-fn redis_hash_tag(key: &str) -> Option<&str> {
-    let tag_start = key.find('{')?.saturating_add(1);
-    let remainder = key.get(tag_start..)?;
-    let tag_end = remainder.find('}')?;
-    (tag_end > 0).then_some(&remainder[..tag_end])
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1258,16 +827,6 @@ impl RuntimeQueueStore for RuntimeState {
                     .queue_ensure_consumer_group(stream, group, start_id)
                     .await
             }
-            RuntimeStateBackend::Redis(redis) => {
-                redis
-                    .stream
-                    .ensure_consumer_group(
-                        &RedisStreamName(stream.to_string()),
-                        &RedisConsumerGroup(group.to_string()),
-                        start_id,
-                    )
-                    .await
-            }
         }
     }
 
@@ -1286,12 +845,6 @@ impl RuntimeQueueStore for RuntimeState {
         match self.backend.as_ref() {
             RuntimeStateBackend::Memory(memory) => {
                 Ok(memory.queue_append(stream, fields.clone(), maxlen).await)
-            }
-            RuntimeStateBackend::Redis(redis) => {
-                redis
-                    .stream
-                    .append_fields_with_maxlen(&RedisStreamName(stream.to_string()), fields, maxlen)
-                    .await
             }
         }
     }
@@ -1317,29 +870,6 @@ impl RuntimeQueueStore for RuntimeState {
                 memory
                     .queue_read(stream, group, consumer, count, block_ms)
                     .await
-            }
-            RuntimeStateBackend::Redis(redis) => {
-                let runner = redis.stream.with_config(RedisStreamRunnerConfig {
-                    command_timeout_ms: redis_stream_command_timeout_for_block(
-                        redis.command_timeout_ms,
-                        block_ms,
-                    ),
-                    read_block_ms: block_ms,
-                    read_count: count.max(1),
-                })?;
-                Ok(runner
-                    .read_group(
-                        &RedisStreamName(stream.to_string()),
-                        &RedisConsumerGroup(group.to_string()),
-                        &RedisConsumerName(consumer.to_string()),
-                    )
-                    .await?
-                    .into_iter()
-                    .map(|entry| RuntimeQueueEntry {
-                        id: entry.id,
-                        fields: entry.fields,
-                    })
-                    .collect())
             }
         }
     }
@@ -1377,33 +907,6 @@ impl RuntimeQueueStore for RuntimeState {
                     .queue_claim_stale_page(stream, group, consumer, start_id, config)
                     .await
             }
-            RuntimeStateBackend::Redis(redis) => {
-                let page = redis
-                    .stream
-                    .claim_stale(
-                        &RedisStreamName(stream.to_string()),
-                        &RedisConsumerGroup(group.to_string()),
-                        &RedisConsumerName(consumer.to_string()),
-                        start_id,
-                        RedisStreamReclaimConfig {
-                            min_idle_ms: config.min_idle_ms,
-                            count: config.count,
-                        },
-                    )
-                    .await?;
-                Ok(RuntimeQueueReclaimPage {
-                    next_start_id: page.next_start_id,
-                    entries: page
-                        .entries
-                        .into_iter()
-                        .map(|entry| RuntimeQueueEntry {
-                            id: entry.id,
-                            fields: entry.fields,
-                        })
-                        .collect(),
-                    deleted_ids: page.deleted_ids,
-                })
-            }
         }
     }
 
@@ -1428,18 +931,6 @@ impl RuntimeQueueStore for RuntimeState {
                     )
                     .await?
             }
-            RuntimeStateBackend::Redis(redis) => {
-                redis
-                    .stream
-                    .try_transfer_pending_to_stream(
-                        source,
-                        group,
-                        entry_id,
-                        destination,
-                        destination_fields,
-                    )
-                    .await?
-            }
         };
         Ok(Some(outcome))
     }
@@ -1454,16 +945,6 @@ impl RuntimeQueueStore for RuntimeState {
         validate_runtime_queue_name(group, "runtime queue group")?;
         match self.backend.as_ref() {
             RuntimeStateBackend::Memory(memory) => memory.queue_ack(stream, group, ids).await,
-            RuntimeStateBackend::Redis(redis) => {
-                redis
-                    .stream
-                    .ack(
-                        &RedisStreamName(stream.to_string()),
-                        &RedisConsumerGroup(group.to_string()),
-                        ids,
-                    )
-                    .await
-            }
         }
     }
 
@@ -1471,12 +952,6 @@ impl RuntimeQueueStore for RuntimeState {
         validate_runtime_queue_name(stream, "runtime queue stream")?;
         match self.backend.as_ref() {
             RuntimeStateBackend::Memory(memory) => Ok(memory.queue_delete(stream, ids).await),
-            RuntimeStateBackend::Redis(redis) => {
-                redis
-                    .stream
-                    .delete(&RedisStreamName(stream.to_string()), ids)
-                    .await
-            }
         }
     }
 
@@ -1491,17 +966,6 @@ impl RuntimeQueueStore for RuntimeState {
         }
         match self.backend.as_ref() {
             RuntimeStateBackend::Memory(memory) => Ok(memory.queue_stats(stream, group).await),
-            RuntimeStateBackend::Redis(redis) => {
-                redis
-                    .stream
-                    .stats(
-                        &RedisStreamName(stream.to_string()),
-                        group
-                            .map(|value| RedisConsumerGroup(value.to_string()))
-                            .as_ref(),
-                    )
-                    .await
-            }
         }
     }
 }
@@ -1631,7 +1095,6 @@ impl RuntimeSemaphoreSnapshot {
 pub struct RuntimeSemaphoreConfig {
     pub lease_ttl_ms: u64,
     pub renew_interval_ms: u64,
-    pub command_timeout_ms: Option<u64>,
 }
 
 impl Default for RuntimeSemaphoreConfig {
@@ -1639,7 +1102,6 @@ impl Default for RuntimeSemaphoreConfig {
         Self {
             lease_ttl_ms: 30_000,
             renew_interval_ms: 10_000,
-            command_timeout_ms: Some(DEFAULT_COMMAND_TIMEOUT_MS),
         }
     }
 }
@@ -1783,7 +1245,6 @@ impl RuntimeSemaphoreState {
                         limit: self.limit,
                     }
                 })?,
-            RuntimeStateBackend::Redis(redis) => self.redis_try_acquire(redis, &token).await?,
         };
         self.observe_in_flight(in_flight);
 
@@ -1826,35 +1287,6 @@ impl RuntimeSemaphoreState {
         })
     }
 
-    async fn redis_try_acquire(
-        &self,
-        redis: &RedisRuntimeBackend,
-        token: &str,
-    ) -> Result<usize, RuntimeSemaphoreError> {
-        let result = redis
-            .runtime
-            .semaphore_try_acquire(
-                self.gate,
-                self.limit,
-                &self.key,
-                token,
-                self.config.lease_ttl_ms,
-                self.config.command_timeout_ms,
-            )
-            .await?;
-        let acquired = result.0 > 0;
-        let in_flight = result.1.max(0) as usize;
-        if !acquired {
-            self.rejected.fetch_add(1, Ordering::Relaxed);
-            self.observe_in_flight(in_flight);
-            return Err(RuntimeSemaphoreError::Saturated {
-                gate: self.gate,
-                limit: self.limit,
-            });
-        }
-        Ok(in_flight)
-    }
-
     async fn renew(&self, token: &str) -> Result<(), RuntimeSemaphoreError> {
         match self.runtime.backend.as_ref() {
             RuntimeStateBackend::Memory(memory) => {
@@ -1867,23 +1299,6 @@ impl RuntimeSemaphoreState {
                     Err(self.unavailable("lease token expired".to_string()))
                 }
             }
-            RuntimeStateBackend::Redis(redis) => {
-                let renewed = redis
-                    .runtime
-                    .semaphore_renew(
-                        self.gate,
-                        self.limit,
-                        &self.key,
-                        token,
-                        self.config.lease_ttl_ms,
-                        self.config.command_timeout_ms,
-                    )
-                    .await?;
-                if renewed == 0 {
-                    return Err(self.unavailable("lease token expired".to_string()));
-                }
-                Ok(())
-            }
         }
     }
 
@@ -1893,35 +1308,12 @@ impl RuntimeSemaphoreState {
                 memory.semaphore_release(&self.key, token).await;
                 Ok(())
             }
-            RuntimeStateBackend::Redis(redis) => {
-                redis
-                    .runtime
-                    .semaphore_release(
-                        self.gate,
-                        self.limit,
-                        &self.key,
-                        token,
-                        self.config.command_timeout_ms,
-                    )
-                    .await
-            }
         }
     }
 
     async fn live_count(&self) -> Result<usize, RuntimeSemaphoreError> {
         let count = match self.runtime.backend.as_ref() {
             RuntimeStateBackend::Memory(memory) => memory.semaphore_live_count(&self.key).await,
-            RuntimeStateBackend::Redis(redis) => {
-                redis
-                    .runtime
-                    .semaphore_live_count(
-                        self.gate,
-                        self.limit,
-                        &self.key,
-                        self.config.command_timeout_ms,
-                    )
-                    .await?
-            }
         };
         self.observe_in_flight(count);
         Ok(count)
@@ -1948,33 +1340,6 @@ impl RuntimeSemaphoreState {
                 Err(next) => observed = next,
             }
         }
-    }
-}
-
-fn env_value(name: &str) -> Option<String> {
-    std::env::var(name)
-        .ok()
-        .map(|value| value.trim().to_string())
-        .filter(|value| !value.is_empty())
-}
-
-fn unix_time_ms() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as u64
-}
-
-fn redis_stream_command_timeout_for_block(
-    command_timeout_ms: Option<u64>,
-    read_block_ms: Option<u64>,
-) -> Option<u64> {
-    match (command_timeout_ms, read_block_ms) {
-        (Some(timeout_ms), Some(block_ms)) => {
-            Some(timeout_ms.max(block_ms.saturating_add(DEFAULT_STREAM_BLOCK_TIMEOUT_GRACE_MS)))
-        }
-        (Some(timeout_ms), None) => Some(timeout_ms),
-        (None, _) => None,
     }
 }
 

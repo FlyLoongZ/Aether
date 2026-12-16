@@ -2,7 +2,7 @@ import { translate as t } from '@/i18n'
 /**
  * 上游模型获取服务
  *
- * 缓存已移至后端（Redis），前端只保留并发请求去重，避免同时发多个相同请求。
+ * 缓存已移至后端，前端只保留并发请求去重，避免同时发多个相同请求。
  */
 import { ref } from 'vue'
 import { isAxiosError } from 'axios'

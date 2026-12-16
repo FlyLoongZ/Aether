@@ -33,8 +33,7 @@ use aether_system_config::{open_runtime_secret_payload, seal_runtime_secret_payl
 /// Runtime KV used to hold the pending identity OAuth state.
 ///
 /// The delegate is `AppState::runtime_kv_setex` / `runtime_kv_get` /
-/// `runtime_kv_getdel`, i.e. the `RuntimeState` backend (memory or Redis)
-/// directly — not the data layer — because the record is a 10-minute cache
+/// `runtime_kv_getdel`, i.e. the in-memory `RuntimeState` backend directly — not the data layer — because the record is a 10-minute cache
 /// entry, not durable state.
 #[async_trait]
 impl OAuthStateKv for AppState {

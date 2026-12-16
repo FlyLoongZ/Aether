@@ -173,7 +173,7 @@ async fn build_admin_security_blacklist_add_response<H: AuthHost + ?Sized>(
     {
         return Ok((
             http::StatusCode::INTERNAL_SERVER_ERROR,
-            Json(json!({ "detail": "添加 IP 到黑名单失败（Redis 不可用）" })),
+            Json(json!({ "detail": "添加 IP 到黑名单失败（运行时状态不可用）" })),
         )
             .into_response());
     }
@@ -276,7 +276,7 @@ async fn build_admin_security_whitelist_add_response<H: AuthHost + ?Sized>(
         || !state.add_admin_security_whitelist(ip_address).await?
     {
         return Ok(build_admin_security_bad_request_response(
-            "添加 IP 到白名单失败（无效的 IP 格式或 Redis 不可用）",
+            "添加 IP 到白名单失败（无效的 IP 格式或运行时状态不可用）",
         ));
     }
 

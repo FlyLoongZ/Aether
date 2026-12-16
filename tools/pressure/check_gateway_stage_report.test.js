@@ -433,85 +433,6 @@ test('tps report fails when the local usage enqueue dispatcher does not fully dr
   )
 })
 
-test('tps report ignores shared redis error replies when gateway lane errors are clean', () => {
-  const report = reportFor({
-    totalRequests: 30000,
-    concurrency: 600,
-    throughputRps: 1050,
-    headersP95Ms: 90,
-    firstBodyP95Ms: 180,
-    p95Ms: 900,
-    p99Ms: 1600,
-  })
-  report.metrics.redis_runtime_total_error_replies_delta = 12
-  report.metrics.redis_runtime_lane_command_errors_total_delta = 0
-  report.metrics.redis_runtime_lane_command_timeouts_total_delta = 0
-  const result = runChecker('--stage', 'tps', writeReport(report))
-
-  assert.equal(result.status, 0, result.stderr)
-})
-
-test('tps report falls back to redis error replies when lane metrics are absent', () => {
-  const report = reportFor({
-    totalRequests: 30000,
-    concurrency: 600,
-    throughputRps: 1050,
-    headersP95Ms: 90,
-    firstBodyP95Ms: 180,
-    p95Ms: 900,
-    p99Ms: 1600,
-  })
-  report.metrics.redis_runtime_total_error_replies_delta = 1
-  delete report.metrics.redis_runtime_lane_command_errors_total_delta
-  delete report.metrics.redis_runtime_lane_command_timeouts_total_delta
-  const result = runChecker('--stage', 'tps', writeReport(report))
-
-  assert.equal(result.status, 1)
-  assert.match(result.stderr, /TPS FAIL: redis_runtime_total_error_replies_delta=1/)
-})
-
-test('tps report evaluates Redis latency by slow-command rate with a hard maximum', () => {
-  const passing = reportFor({
-    totalRequests: 30000,
-    concurrency: 600,
-    throughputRps: 1050,
-    headersP95Ms: 90,
-    firstBodyP95Ms: 180,
-    p95Ms: 900,
-    p99Ms: 1600,
-  })
-  passing.metrics.redis_runtime_nonblocking_command_latency_ms_delta = 777
-  passing.metrics.redis_runtime_nonblocking_command_over_500ms_rate_basis_points = 8
-  const passingResult = runChecker('--stage', 'tps', writeReport(passing))
-  assert.equal(passingResult.status, 0, passingResult.stderr)
-
-  const excessiveRate = structuredClone(passing)
-  excessiveRate.metrics.redis_runtime_nonblocking_command_over_500ms_rate_basis_points = 11
-  const excessiveRateResult = runChecker('--stage', 'tps', writeReport(excessiveRate))
-  assert.equal(excessiveRateResult.status, 1)
-  assert.match(
-    excessiveRateResult.stderr,
-    /TPS FAIL: redis_runtime_nonblocking_command_over_500ms_rate_basis_points=11, expected <= 10/,
-  )
-  const overriddenRateResult = runChecker(
-    '--stage',
-    'tps',
-    '--max-redis-runtime-nonblocking-over-500ms-rate-basis-points',
-    '20',
-    writeReport(excessiveRate),
-  )
-  assert.equal(overriddenRateResult.status, 0, overriddenRateResult.stderr)
-
-  const excessiveMaximum = structuredClone(passing)
-  excessiveMaximum.metrics.redis_runtime_nonblocking_command_latency_ms_delta = 1000
-  const excessiveMaximumResult = runChecker('--stage', 'tps', writeReport(excessiveMaximum))
-  assert.equal(excessiveMaximumResult.status, 1)
-  assert.match(
-    excessiveMaximumResult.stderr,
-    /TPS FAIL: redis_runtime_nonblocking_command_latency_ms_delta=1000, expected < 1000/,
-  )
-})
-
 function runChecker(...args) {
   return spawnSync(process.execPath, [checker, ...args], {
     cwd: path.resolve(__dirname, '../..'),
@@ -610,8 +531,6 @@ function reportFor({
       usage_runtime_enqueue_retry_recovered_total_delta: totalRequests,
       usage_runtime_enqueue_retry_failed_total_delta: 0,
       usage_runtime_enqueue_retry_closed_or_unavailable_total_delta: 0,
-      redis_runtime_lane_command_errors_total_delta: 0,
-      redis_runtime_lane_command_timeouts_total_delta: 0,
       upstream_target_max_rejected_total: 0,
     },
   }

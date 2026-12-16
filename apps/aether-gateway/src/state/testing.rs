@@ -206,51 +206,6 @@ impl AppState {
             .filter(|raw_key| guard.remove(raw_key.as_str()).is_some())
             .count()
     }
-
-    pub(crate) fn with_admin_monitoring_redis_key_for_tests(
-        mut self,
-        cache_key: &str,
-        payload: serde_json::Value,
-    ) -> Self {
-        let store = self
-            .admin_monitoring_redis_key_store
-            .get_or_insert_with(|| Arc::new(StdMutex::new(HashMap::new())));
-        store
-            .lock()
-            .expect("admin monitoring redis key store should lock")
-            .insert(cache_key.to_string(), payload.to_string());
-        self
-    }
-
-    pub(crate) fn list_admin_monitoring_redis_keys_for_tests(&self) -> Vec<String> {
-        self.admin_monitoring_redis_key_store
-            .as_ref()
-            .map(|store| {
-                store
-                    .lock()
-                    .expect("admin monitoring redis key store should lock")
-                    .keys()
-                    .cloned()
-                    .collect()
-            })
-            .unwrap_or_default()
-    }
-
-    pub(crate) fn remove_admin_monitoring_redis_keys_for_tests(
-        &self,
-        raw_keys: &[String],
-    ) -> usize {
-        let Some(store) = self.admin_monitoring_redis_key_store.as_ref() else {
-            return 0;
-        };
-        let mut guard = store
-            .lock()
-            .expect("admin monitoring redis key store should lock");
-        raw_keys
-            .iter()
-            .filter(|raw_key| guard.remove(raw_key.as_str()).is_some())
-            .count()
-    }
 }
 
 #[cfg(test)]

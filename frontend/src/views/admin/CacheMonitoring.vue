@@ -2,7 +2,7 @@
 import { useI18n } from '@/i18n'
 const { t } = useI18n()
 
-import { ref, computed, nextTick, onMounted, watch, onBeforeUnmount } from 'vue'
+import { ref, nextTick, onMounted, watch, onBeforeUnmount } from 'vue'
 import Card from '@/components/ui/card.vue'
 import Button from '@/components/ui/button.vue'
 import Badge from '@/components/ui/badge.vue'
@@ -21,11 +21,11 @@ import SelectContent from '@/components/ui/select-content.vue'
 import SelectItem from '@/components/ui/select-item.vue'
 import SelectValue from '@/components/ui/select-value.vue'
 import ScatterChart from '@/components/charts/ScatterChart.vue'
-import { Trash2, Eraser, Search, X, BarChart3, ChevronDown, ChevronRight, Database, ArrowRight, HardDrive } from '@lucide/vue'
+import { Trash2, Eraser, Search, X, BarChart3, ChevronDown, ChevronRight, Database, ArrowRight } from '@lucide/vue'
 import { useToast } from '@/composables/useToast'
 import { useConfirm } from '@/composables/useConfirm'
 import { useClientPagination } from '@/composables/useClientPagination'
-import { cacheApi, modelMappingCacheApi, redisCacheApi, type CacheStats, type CacheConfig, type UserAffinity, type ModelMappingCacheStats, type RedisCacheCategoriesResponse } from '@/api/cache'
+import { cacheApi, modelMappingCacheApi, type CacheStats, type CacheConfig, type UserAffinity, type ModelMappingCacheStats } from '@/api/cache'
 import { formatNumber, formatTokens, formatCost, formatRemainingTime } from '@/utils/format'
 import {
   useTTLAnalysis,
@@ -75,12 +75,6 @@ const modelMappingStats = ref<ModelMappingCacheStats | null>(null)
 const modelMappingLoading = ref(false)
 const clearingModelMapping = ref(false)
 const clearingModelName = ref<string | null>(null)
-
-// ==================== Redis 缓存分类管理 ====================
-
-const redisCacheData = ref<RedisCacheCategoriesResponse | null>(null)
-const redisCacheLoading = ref(false)
-const clearingCategory = ref<string | null>(null)
 
 const { success: showSuccess, error: showError, info: showInfo } = useToast()
 const { confirm: showConfirm } = useConfirm()
@@ -396,54 +390,6 @@ async function clearProviderModelMapping(providerId: string, globalModelId: stri
   }
 }
 
-// ==================== Redis 缓存分类管理方法 ====================
-
-async function fetchRedisCacheCategories() {
-  redisCacheLoading.value = true
-  try {
-    redisCacheData.value = await redisCacheApi.getCategories()
-  } catch (error) {
-    showError('获取 Redis 缓存分类失败')
-    log.error('获取 Redis 缓存分类失败', error)
-  } finally {
-    redisCacheLoading.value = false
-  }
-}
-
-async function clearRedisCategory(categoryKey: string, categoryName: string, count: number) {
-  if (count === 0) {
-    showInfo(`${categoryName} 缓存为空，无需清理`)
-    return
-  }
-  const confirmed = await showConfirm({
-    title: `清除 ${categoryName} 缓存`,
-    message: `确定要清除 ${categoryName} 的所有缓存吗？共 ${count} 个键。`,
-  })
-  if (!confirmed) return
-
-  clearingCategory.value = categoryKey
-  try {
-    const result = await redisCacheApi.clearCategory(categoryKey)
-    showSuccess(`已清除 ${categoryName} 缓存（${result.deleted_count} 个键）`)
-    await fetchRedisCacheCategories()
-  } catch (error) {
-    showError(`清除 ${categoryName} 缓存失败`)
-    log.error('清除 Redis 缓存分类失败', error)
-  } finally {
-    clearingCategory.value = null
-  }
-}
-
-const redisCategoriesWithKeys = computed(() => {
-  if (!redisCacheData.value?.categories) return []
-  return redisCacheData.value.categories.filter(c => c.count > 0)
-})
-
-const redisCategoriesEmpty = computed(() => {
-  if (!redisCacheData.value?.categories) return []
-  return redisCacheData.value.categories.filter(c => c.count === 0)
-})
-
 // ==================== 刷新所有数据 ====================
 
 async function refreshData() {
@@ -451,8 +397,7 @@ async function refreshData() {
     fetchCacheStats(),
     fetchCacheConfig(),
     fetchAffinityList(),
-    fetchModelMappingStats(),
-    fetchRedisCacheCategories()
+    fetchModelMappingStats()
   ])
 }
 
@@ -1191,12 +1136,12 @@ onBeforeUnmount(() => {
         {{ t('ui.noModelResolutionCache') }}
       </div>
 
-      <!-- Redis 未启用 -->
+      <!-- 模型映射缓存不可用 -->
       <div
         v-else-if="modelMappingStats && !modelMappingStats.available"
         class="px-6 py-8 text-center text-sm text-muted-foreground"
       >
-        {{ modelMappingStats.message || t('ui.redisIsDisabled') }}
+        {{ modelMappingStats.message || t('ui.modelMappingCacheUnavailable') }}
       </div>
 
       <!-- 加载中 -->
@@ -1205,108 +1150,6 @@ onBeforeUnmount(() => {
         class="px-6 py-8 text-center text-sm text-muted-foreground"
       >
         {{ t('common.loading') }}
-      </div>
-    </Card>
-
-    <!-- Redis 缓存分类管理 -->
-    <Card class="overflow-hidden">
-      <div class="px-4 sm:px-6 py-3 sm:py-3.5 border-b border-border/60">
-        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4">
-          <div class="flex items-center gap-3 shrink-0">
-            <HardDrive class="h-5 w-5 text-muted-foreground hidden sm:block" />
-            <h3 class="text-sm sm:text-base font-semibold">
-              {{ t('ui.redisCacheManagement') }}
-            </h3>
-            <Badge
-              v-if="redisCacheData?.total_keys !== undefined"
-              variant="secondary"
-            >
-              {{ redisCacheData.total_keys }} {{ t('ui.keys') }}
-            </Badge>
-          </div>
-          <div class="flex items-center gap-2">
-            <RefreshButton
-              :loading="redisCacheLoading"
-              size="sm"
-              :title="t('ui.refreshCacheCategories')"
-              @click="fetchRedisCacheCategories"
-            />
-          </div>
-        </div>
-      </div>
-
-      <!-- 有数据 -->
-      <div v-if="redisCacheData?.available && redisCacheData.categories.length > 0">
-        <!-- 有缓存的分类 -->
-        <div
-          v-if="redisCategoriesWithKeys.length > 0"
-          class="divide-y divide-border/40"
-        >
-          <div
-            v-for="cat in redisCategoriesWithKeys"
-            :key="cat.key"
-            class="flex items-center justify-between px-4 sm:px-6 py-2.5 hover:bg-muted/30 transition-colors"
-          >
-            <div class="flex-1 min-w-0">
-              <div class="flex items-center gap-2">
-                <span class="text-sm font-medium">{{ cat.name }}</span>
-                <Badge variant="outline">
-                  {{ cat.count }}
-                </Badge>
-              </div>
-              <p class="text-xs text-muted-foreground mt-0.5 truncate">
-                {{ cat.description }}
-              </p>
-            </div>
-            <Button
-              variant="ghost"
-              size="sm"
-              class="shrink-0 ml-3 text-destructive hover:text-destructive hover:bg-destructive/10"
-              :disabled="clearingCategory === cat.key"
-              :title="t('ui.clearThisCacheCategory')"
-              @click="clearRedisCategory(cat.key, cat.name, cat.count)"
-            >
-              <Trash2 class="h-3.5 w-3.5" />
-            </Button>
-          </div>
-        </div>
-
-        <!-- 空分类折叠 -->
-        <div
-          v-if="redisCategoriesEmpty.length > 0"
-          class="px-4 sm:px-6 py-3 border-t border-border/40"
-        >
-          <p class="text-xs text-muted-foreground">
-            {{ t('ui.another') }} {{ redisCategoriesEmpty.length }} {{ t('ui.categoriesAreEmpty') }}{{ redisCategoriesEmpty.map(c => c.name).join('、') }}
-          </p>
-        </div>
-
-        <!-- 全部为空 -->
-        <div
-          v-if="redisCategoriesWithKeys.length === 0"
-          class="px-6 py-8 text-center"
-        >
-          <HardDrive class="h-10 w-10 text-muted-foreground/30 mx-auto mb-2" />
-          <p class="text-sm text-muted-foreground">
-            {{ t('ui.allCacheCategoriesAreEmpty') }}
-          </p>
-        </div>
-      </div>
-
-      <!-- Redis 不可用 -->
-      <div
-        v-else-if="redisCacheData && !redisCacheData.available"
-        class="px-6 py-8 text-center text-sm text-muted-foreground"
-      >
-        {{ redisCacheData.message || t('ui.redisIsDisabled') }}
-      </div>
-
-      <!-- 加载中 -->
-      <div
-        v-else-if="redisCacheLoading"
-        class="px-6 py-8 text-center text-sm text-muted-foreground"
-      >
-        {{ t('ui.scanningRedisCache') }}
       </div>
     </Card>
 

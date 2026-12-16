@@ -8,7 +8,7 @@
 //! method for them.
 //!
 //! `reads` and `writes` are `pub` because the gateway's request path calls them, `mutations`
-//! because `crud::pool` does; `keys` (the Redis key shapes) and `leases` are the vocabulary
+//! because `crud::pool` does; `keys` (the runtime key shapes) and `leases` are the vocabulary
 //! they share.
 
 pub mod keys;

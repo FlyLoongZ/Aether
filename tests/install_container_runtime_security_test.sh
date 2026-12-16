@@ -14,7 +14,7 @@ assert_generated_key_output() {
     local -a values=()
 
     for key in \
-        JWT_SECRET_KEY ENCRYPTION_KEY DB_PASSWORD REDIS_PASSWORD; do
+        JWT_SECRET_KEY ENCRYPTION_KEY DB_PASSWORD; do
         value="$(printf '%s\n' "${output}" | awk -F= -v key="${key}" '
             $1 == key { print substr($0, length(key) + 2); exit }
         ')"
@@ -22,7 +22,7 @@ assert_generated_key_output() {
             || fail_test "${label} did not generate a strong URL-safe ${key}"
         values+=("${value}")
     done
-    [[ "$(printf '%s\n' "${values[@]}" | sort -u | wc -l | tr -d '[:space:]')" == "4" ]] \
+    [[ "$(printf '%s\n' "${values[@]}" | sort -u | wc -l | tr -d '[:space:]')" == "3" ]] \
         || fail_test "${label} reused a generated secret"
 }
 
@@ -51,13 +51,10 @@ for compose_file in "${COMPOSE_FILES[@]}"; do
 done
 
 assert_line "${REPO_ROOT}/.env.example" "DB_PASSWORD="
-assert_line "${REPO_ROOT}/.env.example" "REDIS_PASSWORD="
 assert_line "${REPO_ROOT}/README.md" "chmod 600 .env"
 grep -Fq '${DB_PASSWORD:?set DB_PASSWORD in .env}' "${REPO_ROOT}/docker-compose.yml" \
     || fail_test "Postgres password is not required by Compose"
-grep -Fq '${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}' "${REPO_ROOT}/docker-compose.yml" \
-    || fail_test "Redis password is not required by Compose"
-if grep -Eq '(DB_PASSWORD|REDIS_PASSWORD):?-?=?aether(_root)?([}"[:space:]]|$)' \
+if grep -Eq '(DB_PASSWORD):?-?=?aether(_root)?([}"[:space:]]|$)' \
     "${REPO_ROOT}/docker-compose.yml" "${REPO_ROOT}/.env.example"; then
     fail_test "production Compose configuration contains a weak infrastructure password default"
 fi
@@ -84,13 +81,13 @@ fi
 
 generated_secrets=()
 for key in \
-    JWT_SECRET_KEY ENCRYPTION_KEY DB_PASSWORD REDIS_PASSWORD; do
+    JWT_SECRET_KEY ENCRYPTION_KEY DB_PASSWORD; do
     value="$(env_file_value "${generated_env}" "${key}")"
     [[ "${value}" =~ ^[A-Za-z0-9_-]{40,}$ ]] \
         || fail_test "installer did not generate a strong URL-safe ${key}"
     generated_secrets+=("${value}")
 done
-[[ "$(printf '%s\n' "${generated_secrets[@]}" | sort -u | wc -l | tr -d '[:space:]')" == "4" ]] \
+[[ "$(printf '%s\n' "${generated_secrets[@]}" | sort -u | wc -l | tr -d '[:space:]')" == "3" ]] \
     || fail_test "installer reused a generated secret"
 
 generated_single_node_env="${TEST_ROOT}/generated-single-node.env"

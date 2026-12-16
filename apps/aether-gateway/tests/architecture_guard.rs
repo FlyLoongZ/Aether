@@ -800,7 +800,6 @@ fn gateway_runtime_components_keep_focused_dependency_surfaces() {
             "aether-provider-transport",
             "aether-gateway-workers",
             "sqlx",
-            "redis",
         ],
     );
     assert_manifest_excludes(
@@ -816,7 +815,6 @@ fn gateway_runtime_components_keep_focused_dependency_surfaces() {
         &[
             "axum",
             "sqlx",
-            "redis",
             "aether-data",
             "aether-gateway-frontdoor",
             "aether-gateway-workers",
@@ -826,7 +824,6 @@ fn gateway_runtime_components_keep_focused_dependency_surfaces() {
         "crates/aether-gateway/control/Cargo.toml",
         &[
             "sqlx",
-            "redis",
             "reqwest",
             "aether-data",
             "aether-provider-transport",
@@ -835,13 +832,7 @@ fn gateway_runtime_components_keep_focused_dependency_surfaces() {
     );
     assert_manifest_excludes(
         "crates/aether-testing/loadtools/Cargo.toml",
-        &[
-            "aether-gateway",
-            "aether-testkit",
-            "aether-data",
-            "axum",
-            "redis",
-        ],
+        &["aether-gateway", "aether-testkit", "aether-data", "axum"],
     );
 }
 
@@ -849,7 +840,7 @@ fn gateway_runtime_components_keep_focused_dependency_surfaces() {
 fn ai_serving_crate_owns_attempt_loop_without_gateway_runtime_deps() {
     assert_manifest_excludes(
         "crates/aether-ai/serving/Cargo.toml",
-        &["axum", "sqlx", "redis", "aether-gateway"],
+        &["axum", "sqlx", "aether-gateway"],
     );
 }
 

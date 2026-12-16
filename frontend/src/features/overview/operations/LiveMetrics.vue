@@ -162,7 +162,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
-import { Activity, Cpu, Database, Layers, ListChecks, ListTodo, Network, Radio, ShieldCheck } from '@lucide/vue'
+import { Activity, Cpu, Database, Layers, ListChecks, ListTodo, Network, ShieldCheck } from '@lucide/vue'
 import { Card } from '@/components/ui'
 import { buildGatewayMetricsSummary } from '@/api/monitoring'
 import type { OverviewLive } from '@/api/overview'
@@ -187,7 +187,6 @@ const groups = computed(() => {
   return [
     { title: t('overview.processAndHost'), icon: Cpu, items: [{ label: t('overview.processCpu'), value: basis(m.process.processCpuUsageBasisPoints) }, { label: t('overview.hostCpu'), value: basis(m.process.systemCpuUsageBasisPoints) }, { label: t('overview.processMemory'), value: bytes(m.process.processMemoryBytes) }, { label: t('overview.hostMemory'), value: basis(m.process.systemMemoryUsageBasisPoints) }, { label: t('overview.openFileDescriptors'), value: count(m.process.openFds) }] },
     { title: 'PostgreSQL', icon: Database, items: [{ label: t('overview.poolCheckedOut'), value: `${count(m.databasePool.checkedOut)} / ${count(m.databasePool.max)}` }, { label: t('overview.databaseWaits'), value: count(m.postgres.waitingConnections) }, { label: t('overview.lockWaits'), value: count(m.postgres.lockWaitingConnections) }, { label: t('overview.oldestQueryMs'), value: count(m.postgres.oldestActiveQueryAgeMs) }, { label: t('overview.blockCacheHit'), value: basis(m.postgres.blockCacheHitRateBasisPoints) }] },
-    { title: 'Redis', icon: Radio, items: [{ label: t('overview.usedMemory'), value: bytes(m.redisRuntime.usedMemoryBytes) }, { label: t('overview.blockedClients'), value: count(m.redisRuntime.blockedClients) }, { label: t('overview.hitRate'), value: basis(m.redisRuntime.keyspaceHitRateBasisPoints) }, { label: t('overview.operationsSecond'), value: count(m.redisRuntime.instantaneousOpsPerSec) }, { label: t('overview.evictionsTotal'), value: count(m.redisRuntime.evictedKeysTotal) }] },
     { title: t('overview.tasksAndScheduling'), icon: Layers, items: [{ label: t('overview.activeTasks'), value: count(m.backgroundTasks.active) }, { label: t('overview.unexpectedExitsTotal'), value: count(m.backgroundTasks.unexpectedExitsTotal) }, { label: t('nav.asyncTasks'), value: count(m.tokioRuntime.aliveTasks) }, { label: t('overview.schedulingQueue'), value: count(m.tokioRuntime.globalQueueDepth) }] },
     { title: t('overview.auditCounters'), icon: ListChecks, items: [{ label: t('overview.pendingFlush'), value: count(m.usageCounter.pendingRows) }, { label: t('overview.oldestPendingS'), value: count(m.usageCounter.oldestPendingAgeSeconds) }, { label: t('overview.failedBatchesTotal'), value: count(m.usageCounter.flushFailedBatchesTotal) }, { label: t('overview.candidateQueue'), value: count(m.requestCandidateQueue.depth) }] },
   ]

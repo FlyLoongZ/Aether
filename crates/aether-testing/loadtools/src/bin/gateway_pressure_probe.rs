@@ -141,56 +141,6 @@ struct GatewayPressureMetricsSummary {
     postgres_statement_top_max_exec_time_ms_delta: u64,
     postgres_final_statement_top_exec_time_ms_total: u64,
     postgres_final_statement_top_temp_blks_total: u64,
-    redis_runtime_enabled: u64,
-    redis_runtime_health_unavailable_samples: usize,
-    redis_runtime_max_connected_clients: u64,
-    redis_runtime_final_connected_clients: u64,
-    redis_runtime_max_blocked_clients: u64,
-    redis_runtime_final_blocked_clients: u64,
-    redis_runtime_max_used_memory_bytes: u64,
-    redis_runtime_final_used_memory_bytes: u64,
-    redis_runtime_max_memory_usage_basis_points: u64,
-    redis_runtime_final_memory_usage_basis_points: u64,
-    redis_runtime_max_memory_fragmentation_ratio_basis_points: u64,
-    redis_runtime_max_instantaneous_ops_per_sec: u64,
-    redis_runtime_max_rejected_connections_total: u64,
-    redis_runtime_first_rejected_connections_total: Option<u64>,
-    redis_runtime_final_rejected_connections_total: u64,
-    redis_runtime_rejected_connections_total_delta: u64,
-    redis_runtime_max_evicted_keys_total: u64,
-    redis_runtime_first_evicted_keys_total: Option<u64>,
-    redis_runtime_final_evicted_keys_total: u64,
-    redis_runtime_evicted_keys_total_delta: u64,
-    redis_runtime_max_total_error_replies: u64,
-    redis_runtime_first_total_error_replies: Option<u64>,
-    redis_runtime_final_total_error_replies: u64,
-    redis_runtime_total_error_replies_delta: u64,
-    redis_runtime_max_lane_command_errors_total: u64,
-    redis_runtime_first_lane_command_errors_total: Option<u64>,
-    redis_runtime_final_lane_command_errors_total: u64,
-    redis_runtime_lane_command_errors_total_delta: u64,
-    redis_runtime_max_lane_command_timeouts_total: u64,
-    redis_runtime_first_lane_command_timeouts_total: Option<u64>,
-    redis_runtime_final_lane_command_timeouts_total: u64,
-    redis_runtime_lane_command_timeouts_total_delta: u64,
-    redis_runtime_max_command_count_total: u64,
-    redis_runtime_max_command_latency_ms: u64,
-    redis_runtime_max_nonblocking_command_latency_ms: u64,
-    redis_runtime_first_nonblocking_command_latency_ms: Option<u64>,
-    redis_runtime_final_nonblocking_command_latency_ms: u64,
-    redis_runtime_nonblocking_command_latency_ms_delta: u64,
-    redis_runtime_first_nonblocking_command_count_total: Option<u64>,
-    redis_runtime_final_nonblocking_command_count_total: u64,
-    redis_runtime_nonblocking_command_count_total_delta: u64,
-    redis_runtime_first_nonblocking_command_le_500ms_total: Option<u64>,
-    redis_runtime_final_nonblocking_command_le_500ms_total: u64,
-    redis_runtime_nonblocking_command_le_500ms_total_delta: u64,
-    redis_runtime_nonblocking_command_over_500ms_total_delta: u64,
-    redis_runtime_nonblocking_command_over_500ms_rate_basis_points: u64,
-    redis_runtime_max_fast_command_latency_ms: u64,
-    redis_runtime_max_stream_command_latency_ms: u64,
-    redis_runtime_max_admin_command_latency_ms: u64,
-    redis_runtime_max_blocking_stream_command_latency_ms: u64,
     gateway_requests_max_in_flight: u64,
     gateway_requests_max_rejected_total: u64,
     gateway_requests_distributed_max_in_flight: u64,
@@ -531,11 +481,6 @@ struct GatewayDbPoolPressureWindow {
     usage_counter_outbox_flush_rows_claimed_total: u64,
     usage_counter_outbox_flush_deferred_total: u64,
     usage_counter_outbox_cleanup_deferred_total: u64,
-    redis_runtime_nonblocking_command_latency_ms: u64,
-    redis_runtime_lane_command_errors_total: u64,
-    redis_runtime_lane_command_timeouts_total: u64,
-    redis_runtime_connected_clients: u64,
-    redis_runtime_blocked_clients: u64,
     gateway_background_tasks_active: u64,
     gateway_tokio_runtime_alive_tasks: u64,
     gateway_tokio_runtime_global_queue_depth: u64,
@@ -826,250 +771,6 @@ impl GatewayPressureMetricsSummary {
             metric_max(samples, "postgres_statement_top_exec_time_ms_total");
         self.postgres_final_statement_top_temp_blks_total =
             metric_max(samples, "postgres_statement_top_temp_blks_total");
-
-        let redis_runtime_enabled = metric_max(samples, "redis_runtime_enabled");
-        let redis_runtime_health_unavailable =
-            metric_max(samples, "redis_runtime_health_unavailable");
-        let redis_runtime_observability_available =
-            redis_runtime_enabled > 0 && redis_runtime_health_unavailable == 0;
-        self.redis_runtime_enabled = self.redis_runtime_enabled.max(redis_runtime_enabled);
-        if metric_max(samples, "redis_runtime_health_unavailable") > 0 {
-            self.redis_runtime_health_unavailable_samples += 1;
-        }
-
-        let redis_connected = metric_max(samples, "redis_runtime_connected_clients");
-        self.redis_runtime_max_connected_clients = self
-            .redis_runtime_max_connected_clients
-            .max(redis_connected);
-        self.redis_runtime_final_connected_clients = redis_connected;
-
-        let redis_blocked = metric_max(samples, "redis_runtime_blocked_clients");
-        self.redis_runtime_max_blocked_clients =
-            self.redis_runtime_max_blocked_clients.max(redis_blocked);
-        self.redis_runtime_final_blocked_clients = redis_blocked;
-
-        let redis_used_memory = metric_max(samples, "redis_runtime_used_memory_bytes");
-        self.redis_runtime_max_used_memory_bytes = self
-            .redis_runtime_max_used_memory_bytes
-            .max(redis_used_memory);
-        self.redis_runtime_final_used_memory_bytes = redis_used_memory;
-
-        let redis_memory_usage_bp = metric_max(samples, "redis_runtime_memory_usage_basis_points");
-        self.redis_runtime_max_memory_usage_basis_points = self
-            .redis_runtime_max_memory_usage_basis_points
-            .max(redis_memory_usage_bp);
-        self.redis_runtime_final_memory_usage_basis_points = redis_memory_usage_bp;
-
-        self.redis_runtime_max_memory_fragmentation_ratio_basis_points = self
-            .redis_runtime_max_memory_fragmentation_ratio_basis_points
-            .max(metric_max(
-                samples,
-                "redis_runtime_memory_fragmentation_ratio_basis_points",
-            ));
-        self.redis_runtime_max_instantaneous_ops_per_sec = self
-            .redis_runtime_max_instantaneous_ops_per_sec
-            .max(metric_max(
-                samples,
-                "redis_runtime_instantaneous_ops_per_sec",
-            ));
-        self.redis_runtime_max_rejected_connections_total = self
-            .redis_runtime_max_rejected_connections_total
-            .max(metric_max(
-                samples,
-                "redis_runtime_rejected_connections_total",
-            ));
-        let redis_rejected_connections_total =
-            metric_max(samples, "redis_runtime_rejected_connections_total");
-        if redis_runtime_observability_available
-            && self
-                .redis_runtime_first_rejected_connections_total
-                .is_none()
-        {
-            self.redis_runtime_first_rejected_connections_total =
-                Some(redis_rejected_connections_total);
-        }
-        self.redis_runtime_final_rejected_connections_total = redis_rejected_connections_total;
-        self.redis_runtime_rejected_connections_total_delta = delta_from_first(
-            self.redis_runtime_first_rejected_connections_total,
-            redis_rejected_connections_total,
-        );
-        self.redis_runtime_max_evicted_keys_total = self
-            .redis_runtime_max_evicted_keys_total
-            .max(metric_max(samples, "redis_runtime_evicted_keys_total"));
-        let redis_evicted_keys_total = metric_max(samples, "redis_runtime_evicted_keys_total");
-        if redis_runtime_observability_available
-            && self.redis_runtime_first_evicted_keys_total.is_none()
-        {
-            self.redis_runtime_first_evicted_keys_total = Some(redis_evicted_keys_total);
-        }
-        self.redis_runtime_final_evicted_keys_total = redis_evicted_keys_total;
-        self.redis_runtime_evicted_keys_total_delta = delta_from_first(
-            self.redis_runtime_first_evicted_keys_total,
-            redis_evicted_keys_total,
-        );
-        self.redis_runtime_max_total_error_replies = self
-            .redis_runtime_max_total_error_replies
-            .max(metric_max(samples, "redis_runtime_total_error_replies"));
-        let redis_total_error_replies = metric_max(samples, "redis_runtime_total_error_replies");
-        if redis_runtime_observability_available
-            && self.redis_runtime_first_total_error_replies.is_none()
-        {
-            self.redis_runtime_first_total_error_replies = Some(redis_total_error_replies);
-        }
-        self.redis_runtime_final_total_error_replies = redis_total_error_replies;
-        self.redis_runtime_total_error_replies_delta = delta_from_first(
-            self.redis_runtime_first_total_error_replies,
-            redis_total_error_replies,
-        );
-        self.redis_runtime_max_lane_command_errors_total = self
-            .redis_runtime_max_lane_command_errors_total
-            .max(metric_sum(
-                samples,
-                "redis_runtime_lane_command_errors_total",
-            ));
-        let redis_lane_command_errors_total =
-            metric_sum(samples, "redis_runtime_lane_command_errors_total");
-        if redis_runtime_observability_available
-            && self.redis_runtime_first_lane_command_errors_total.is_none()
-        {
-            self.redis_runtime_first_lane_command_errors_total =
-                Some(redis_lane_command_errors_total);
-        }
-        self.redis_runtime_final_lane_command_errors_total = redis_lane_command_errors_total;
-        self.redis_runtime_lane_command_errors_total_delta = delta_from_first(
-            self.redis_runtime_first_lane_command_errors_total,
-            redis_lane_command_errors_total,
-        );
-        self.redis_runtime_max_lane_command_timeouts_total = self
-            .redis_runtime_max_lane_command_timeouts_total
-            .max(metric_sum(
-                samples,
-                "redis_runtime_lane_command_timeouts_total",
-            ));
-        let redis_lane_command_timeouts_total =
-            metric_sum(samples, "redis_runtime_lane_command_timeouts_total");
-        if redis_runtime_observability_available
-            && self
-                .redis_runtime_first_lane_command_timeouts_total
-                .is_none()
-        {
-            self.redis_runtime_first_lane_command_timeouts_total =
-                Some(redis_lane_command_timeouts_total);
-        }
-        self.redis_runtime_final_lane_command_timeouts_total = redis_lane_command_timeouts_total;
-        self.redis_runtime_lane_command_timeouts_total_delta = delta_from_first(
-            self.redis_runtime_first_lane_command_timeouts_total,
-            redis_lane_command_timeouts_total,
-        );
-        self.redis_runtime_max_command_count_total =
-            self.redis_runtime_max_command_count_total.max(metric_sum(
-                samples,
-                "redis_runtime_lane_command_count_total",
-            ));
-
-        let redis_fast_latency =
-            metric_for_lane(samples, "redis_runtime_lane_command_latency_ms_max", "fast");
-        self.redis_runtime_max_fast_command_latency_ms = self
-            .redis_runtime_max_fast_command_latency_ms
-            .max(redis_fast_latency);
-        let redis_stream_latency = metric_for_lane(
-            samples,
-            "redis_runtime_lane_command_latency_ms_max",
-            "stream",
-        );
-        self.redis_runtime_max_stream_command_latency_ms = self
-            .redis_runtime_max_stream_command_latency_ms
-            .max(redis_stream_latency);
-        let redis_admin_latency = metric_for_lane(
-            samples,
-            "redis_runtime_lane_command_latency_ms_max",
-            "admin",
-        );
-        self.redis_runtime_max_admin_command_latency_ms = self
-            .redis_runtime_max_admin_command_latency_ms
-            .max(redis_admin_latency);
-        let redis_blocking_stream_latency = metric_for_lane(
-            samples,
-            "redis_runtime_lane_command_latency_ms_max",
-            "blocking_stream",
-        );
-        self.redis_runtime_max_blocking_stream_command_latency_ms = self
-            .redis_runtime_max_blocking_stream_command_latency_ms
-            .max(redis_blocking_stream_latency);
-        let redis_nonblocking_latency = redis_fast_latency
-            .max(redis_stream_latency)
-            .max(redis_admin_latency);
-        self.redis_runtime_max_nonblocking_command_latency_ms = self
-            .redis_runtime_max_nonblocking_command_latency_ms
-            .max(redis_nonblocking_latency);
-        if redis_runtime_observability_available
-            && self
-                .redis_runtime_first_nonblocking_command_latency_ms
-                .is_none()
-        {
-            self.redis_runtime_first_nonblocking_command_latency_ms =
-                Some(redis_nonblocking_latency);
-        }
-        self.redis_runtime_final_nonblocking_command_latency_ms = redis_nonblocking_latency;
-        self.redis_runtime_nonblocking_command_latency_ms_delta = delta_from_first(
-            self.redis_runtime_first_nonblocking_command_latency_ms,
-            self.redis_runtime_max_nonblocking_command_latency_ms,
-        );
-        let redis_nonblocking_command_count_total = ["fast", "stream", "admin"]
-            .into_iter()
-            .map(|lane| {
-                metric_for_lane_and_bucket(
-                    samples,
-                    "redis_runtime_lane_command_latency_ms_bucket",
-                    lane,
-                    "+Inf",
-                )
-            })
-            .sum();
-        let redis_nonblocking_command_le_500ms_total = ["fast", "stream", "admin"]
-            .into_iter()
-            .map(|lane| {
-                metric_for_lane_and_bucket(
-                    samples,
-                    "redis_runtime_lane_command_latency_ms_bucket",
-                    lane,
-                    "500",
-                )
-            })
-            .sum();
-        if redis_runtime_observability_available
-            && self
-                .redis_runtime_first_nonblocking_command_count_total
-                .is_none()
-        {
-            self.redis_runtime_first_nonblocking_command_count_total =
-                Some(redis_nonblocking_command_count_total);
-            self.redis_runtime_first_nonblocking_command_le_500ms_total =
-                Some(redis_nonblocking_command_le_500ms_total);
-        }
-        self.redis_runtime_final_nonblocking_command_count_total =
-            redis_nonblocking_command_count_total;
-        self.redis_runtime_final_nonblocking_command_le_500ms_total =
-            redis_nonblocking_command_le_500ms_total;
-        self.redis_runtime_nonblocking_command_count_total_delta = delta_from_first(
-            self.redis_runtime_first_nonblocking_command_count_total,
-            redis_nonblocking_command_count_total,
-        );
-        self.redis_runtime_nonblocking_command_le_500ms_total_delta = delta_from_first(
-            self.redis_runtime_first_nonblocking_command_le_500ms_total,
-            redis_nonblocking_command_le_500ms_total,
-        );
-        self.redis_runtime_nonblocking_command_over_500ms_total_delta = self
-            .redis_runtime_nonblocking_command_count_total_delta
-            .saturating_sub(self.redis_runtime_nonblocking_command_le_500ms_total_delta);
-        self.redis_runtime_nonblocking_command_over_500ms_rate_basis_points = self
-            .redis_runtime_nonblocking_command_over_500ms_total_delta
-            .saturating_mul(10_000)
-            .checked_div(self.redis_runtime_nonblocking_command_count_total_delta)
-            .unwrap_or_default();
-        self.redis_runtime_max_command_latency_ms = self
-            .redis_runtime_max_command_latency_ms
-            .max(redis_nonblocking_latency.max(redis_blocking_stream_latency));
 
         self.gateway_requests_max_in_flight = self.gateway_requests_max_in_flight.max(
             find_metric_value_u64(
@@ -2309,20 +2010,6 @@ impl GatewayDbPoolPressureWindow {
                 samples,
                 "usage_counter_outbox_cleanup_deferred_total",
             ),
-            redis_runtime_nonblocking_command_latency_ms: metric_max(
-                samples,
-                "redis_runtime_nonblocking_command_latency_ms",
-            ),
-            redis_runtime_lane_command_errors_total: metric_sum(
-                samples,
-                "redis_runtime_lane_command_errors_total",
-            ),
-            redis_runtime_lane_command_timeouts_total: metric_sum(
-                samples,
-                "redis_runtime_lane_command_timeouts_total",
-            ),
-            redis_runtime_connected_clients: metric_max(samples, "redis_runtime_connected_clients"),
-            redis_runtime_blocked_clients: metric_max(samples, "redis_runtime_blocked_clients"),
             gateway_background_tasks_active: metric_max(samples, "gateway_background_tasks_active"),
             gateway_tokio_runtime_alive_tasks: metric_max(
                 samples,
@@ -2944,24 +2631,6 @@ fn metric_sum(samples: &[PrometheusSample], metric_name: &str) -> u64 {
         .sum()
 }
 
-fn metric_for_lane(samples: &[PrometheusSample], metric_name: &str, lane: &str) -> u64 {
-    find_metric_value_u64(samples, metric_name, &[("lane", lane)]).unwrap_or_default()
-}
-
-fn metric_for_lane_and_bucket(
-    samples: &[PrometheusSample],
-    metric_name: &str,
-    lane: &str,
-    upper_bound_ms: &str,
-) -> u64 {
-    find_metric_value_u64(
-        samples,
-        metric_name,
-        &[("lane", lane), ("le", upper_bound_ms)],
-    )
-    .unwrap_or_default()
-}
-
 fn db_pool_pressure_window_triggered(
     checked_out: u64,
     max_connections: u64,
@@ -3078,14 +2747,6 @@ mod tests {
         }
     }
 
-    fn lane_sample(name: &str, lane: &str, value: u64) -> PrometheusSample {
-        PrometheusSample {
-            name: name.to_string(),
-            labels: BTreeMap::from([("lane".to_string(), lane.to_string())]),
-            value: value.to_string(),
-        }
-    }
-
     fn labeled_sample(name: &str, labels: &[(&str, &str)], value: u64) -> PrometheusSample {
         PrometheusSample {
             name: name.to_string(),
@@ -3125,130 +2786,6 @@ mod tests {
             sample("postgres_statement_top_max_exec_time_ms", 75_000),
         ]);
         assert_eq!(summary.postgres_statement_top_max_exec_time_ms_delta, 896);
-    }
-
-    #[test]
-    fn redis_delta_baselines_ignore_unavailable_scrapes() {
-        let mut summary = GatewayPressureMetricsSummary::default();
-
-        summary.observe(&[
-            sample("redis_runtime_enabled", 1),
-            sample("redis_runtime_health_unavailable", 1),
-            sample("redis_runtime_total_error_replies", 0),
-            lane_sample("redis_runtime_lane_command_errors_total", "fast", 0),
-        ]);
-        assert_eq!(summary.redis_runtime_first_total_error_replies, None);
-        assert_eq!(summary.redis_runtime_first_lane_command_errors_total, None);
-
-        summary.observe(&[
-            sample("redis_runtime_enabled", 1),
-            sample("redis_runtime_health_unavailable", 0),
-            sample("redis_runtime_total_error_replies", 158),
-            lane_sample("redis_runtime_lane_command_errors_total", "fast", 1),
-        ]);
-        assert_eq!(summary.redis_runtime_first_total_error_replies, Some(158));
-        assert_eq!(summary.redis_runtime_total_error_replies_delta, 0);
-        assert_eq!(
-            summary.redis_runtime_first_lane_command_errors_total,
-            Some(1)
-        );
-        assert_eq!(summary.redis_runtime_lane_command_errors_total_delta, 0);
-
-        summary.observe(&[
-            sample("redis_runtime_enabled", 1),
-            sample("redis_runtime_health_unavailable", 0),
-            sample("redis_runtime_total_error_replies", 160),
-            lane_sample("redis_runtime_lane_command_errors_total", "fast", 3),
-        ]);
-        assert_eq!(summary.redis_runtime_total_error_replies_delta, 2);
-        assert_eq!(summary.redis_runtime_lane_command_errors_total_delta, 2);
-    }
-
-    #[test]
-    fn redis_latency_delta_ignores_existing_max_values() {
-        let mut summary = GatewayPressureMetricsSummary::default();
-
-        summary.observe(&[
-            sample("redis_runtime_enabled", 1),
-            sample("redis_runtime_health_unavailable", 0),
-            lane_sample("redis_runtime_lane_command_latency_ms_max", "fast", 100),
-            lane_sample("redis_runtime_lane_command_latency_ms_max", "stream", 5_017),
-            lane_sample("redis_runtime_lane_command_latency_ms_max", "admin", 71),
-        ]);
-        assert_eq!(
-            summary.redis_runtime_first_nonblocking_command_latency_ms,
-            Some(5_017)
-        );
-        assert_eq!(
-            summary.redis_runtime_nonblocking_command_latency_ms_delta,
-            0
-        );
-
-        summary.observe(&[
-            sample("redis_runtime_enabled", 1),
-            sample("redis_runtime_health_unavailable", 0),
-            lane_sample("redis_runtime_lane_command_latency_ms_max", "fast", 100),
-            lane_sample("redis_runtime_lane_command_latency_ms_max", "stream", 5_250),
-            lane_sample("redis_runtime_lane_command_latency_ms_max", "admin", 71),
-        ]);
-        assert_eq!(
-            summary.redis_runtime_max_nonblocking_command_latency_ms,
-            5_250
-        );
-        assert_eq!(
-            summary.redis_runtime_nonblocking_command_latency_ms_delta,
-            233
-        );
-    }
-
-    #[test]
-    fn redis_nonblocking_slow_command_rate_uses_histogram_deltas() {
-        let mut summary = GatewayPressureMetricsSummary::default();
-
-        let histogram = |lane: &str, le: &str, value: u64| {
-            labeled_sample(
-                "redis_runtime_lane_command_latency_ms_bucket",
-                &[("lane", lane), ("le", le)],
-                value,
-            )
-        };
-        summary.observe(&[
-            sample("redis_runtime_enabled", 1),
-            sample("redis_runtime_health_unavailable", 0),
-            histogram("fast", "500", 10),
-            histogram("fast", "+Inf", 10),
-            histogram("stream", "500", 100),
-            histogram("stream", "+Inf", 101),
-            histogram("admin", "500", 20),
-            histogram("admin", "+Inf", 20),
-        ]);
-        summary.observe(&[
-            sample("redis_runtime_enabled", 1),
-            sample("redis_runtime_health_unavailable", 0),
-            histogram("fast", "500", 110),
-            histogram("fast", "+Inf", 110),
-            histogram("stream", "500", 10_000),
-            histogram("stream", "+Inf", 10_008),
-            histogram("admin", "500", 120),
-            histogram("admin", "+Inf", 121),
-        ]);
-
-        assert_eq!(
-            summary.redis_runtime_nonblocking_command_count_total_delta,
-            10_108
-        );
-        assert_eq!(
-            summary.redis_runtime_nonblocking_command_le_500ms_total_delta,
-            10_100
-        );
-        assert_eq!(
-            summary.redis_runtime_nonblocking_command_over_500ms_total_delta,
-            8
-        );
-        assert_eq!(
-            summary.redis_runtime_nonblocking_command_over_500ms_rate_basis_points,
-            7
-        );
     }
 
     #[test]
@@ -3862,11 +3399,6 @@ mod tests {
             sample("usage_counter_outbox_flush_rows_claimed_total", 18),
             sample("usage_counter_outbox_flush_deferred_total", 2),
             sample("usage_counter_outbox_cleanup_deferred_total", 1),
-            sample("redis_runtime_nonblocking_command_latency_ms", 29),
-            sample("redis_runtime_lane_command_errors_total", 4),
-            sample("redis_runtime_lane_command_timeouts_total", 5),
-            sample("redis_runtime_connected_clients", 23),
-            sample("redis_runtime_blocked_clients", 2),
             sample("gateway_background_tasks_active", 6),
             sample("gateway_tokio_runtime_alive_tasks", 32),
             sample("gateway_tokio_runtime_global_queue_depth", 4),

@@ -124,7 +124,7 @@ impl ProviderPoolInFlightGuard {
                 if let Some(handle) = renew_handle.take() {
                     handle.abort();
                 }
-                // Mark the guard released only after Redis confirms removal.
+                // Mark the guard released only after the runtime state confirms removal.
                 // If this future is cancelled, Drop still schedules the same
                 // idempotent cleanup instead of leaving the token until TTL.
                 match runtime.score_remove(tokens_key, token).await {
@@ -297,7 +297,7 @@ fn provider_pool_in_flight_mode() -> ProviderPoolInFlightMode {
 
 fn parse_provider_pool_in_flight_mode(value: Option<&str>) -> ProviderPoolInFlightMode {
     match value.map(str::trim).map(str::to_ascii_lowercase).as_deref() {
-        Some("runtime" | "redis" | "distributed") => ProviderPoolInFlightMode::Runtime,
+        Some("runtime") => ProviderPoolInFlightMode::Runtime,
         Some("off" | "none" | "false" | "0" | "disabled") => ProviderPoolInFlightMode::Off,
         _ => ProviderPoolInFlightMode::Local,
     }
@@ -735,10 +735,6 @@ mod tests {
         );
         assert_eq!(
             parse_provider_pool_in_flight_mode(Some("runtime")),
-            ProviderPoolInFlightMode::Runtime
-        );
-        assert_eq!(
-            parse_provider_pool_in_flight_mode(Some("redis")),
             ProviderPoolInFlightMode::Runtime
         );
         assert_eq!(

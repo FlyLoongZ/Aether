@@ -2,7 +2,7 @@
 //!
 //! [`config`] turns one provider's `config.pool_advanced` JSON into
 //! [`AdminProviderPoolConfig`](aether_provider_pool::config::AdminProviderPoolConfig); it is
-//! pure, with no host, runtime or I/O. [`runtime`] owns the Redis-shaped keys the pool
+//! pure, with no host, runtime or I/O. [`runtime`] owns the runtime-shaped keys the pool
 //! scheduler keeps (sticky sessions, cooldowns, cost windows, latency samples, LRU scores,
 //! stream-timeout counters) and the admin-facing reads and mutations over them.
 //!

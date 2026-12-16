@@ -411,15 +411,12 @@ mod tests {
     use super::super::keys::{pool_cooldown_key, pool_cost_key, pool_latency_key, pool_sticky_key};
     use super::{
         bounded_runtime_window_metric_key_ids, current_unix_secs,
-        read_admin_provider_pool_runtime_state, read_provider_pool_scheduling_runtime_state,
-        read_provider_pool_sticky_bound_key_id,
+        read_provider_pool_scheduling_runtime_state, read_provider_pool_sticky_bound_key_id,
     };
     use crate::pool::config::admin_provider_pool_config_from_config_value;
     use crate::shared::support::AdminProviderPoolConfig;
-    use aether_runtime_state::{MemoryRuntimeStateConfig, RedisClientConfig, RuntimeState};
-    use aether_test_support::ManagedRedisServer;
+    use aether_runtime_state::{MemoryRuntimeStateConfig, RuntimeState};
     use serde_json::json;
-    use std::time::Duration;
 
     fn config(value: serde_json::Value) -> AdminProviderPoolConfig {
         admin_provider_pool_config_from_config_value(Some(&json!({ "pool_advanced": value })))
@@ -450,38 +447,9 @@ mod tests {
         }
     }
 
-    async fn admin_command_count(runtime: &RuntimeState) -> u64 {
-        runtime
-            .redis_diagnostics()
-            .await
-            .expect("diagnostics")
-            .expect("Redis runtime")
-            .lanes
-            .into_iter()
-            .find(|lane| lane.lane == "admin")
-            .expect("admin lane")
-            .command_count
-    }
-
     #[tokio::test]
     async fn scheduling_runtime_aggregates_bounded_windows_and_falls_back_for_large_windows() {
-        let redis = match ManagedRedisServer::start().await {
-            Ok(server) => server,
-            Err(err) if err.to_string().contains("No such file or directory") => {
-                eprintln!("skipping redis-backed scheduling runtime test: {err}");
-                return;
-            }
-            Err(err) => panic!("start Redis: {err}"),
-        };
-        let runtime = RuntimeState::redis(
-            RedisClientConfig {
-                url: redis.redis_url().to_string(),
-                key_prefix: Some("pool-window-aggregation-test".to_string()),
-            },
-            Some(1_000),
-        )
-        .await
-        .expect("runtime Redis");
+        let runtime = RuntimeState::memory(MemoryRuntimeStateConfig::default());
         let keys = vec!["bounded".to_string(), "large".to_string()];
         let now = current_unix_secs() as f64;
         for (key_id, count) in [(&keys[0], 512), (&keys[1], 2048)] {
@@ -563,94 +531,6 @@ mod tests {
             Some(&51_200),
             "one failed aggregate must not discard another key's strict cost check"
         );
-    }
-
-    #[tokio::test]
-    async fn scheduling_runtime_skips_admin_scan_and_unused_window_queries() {
-        let redis = match ManagedRedisServer::start().await {
-            Ok(server) => server,
-            Err(err) if err.to_string().contains("No such file or directory") => {
-                eprintln!("skipping redis-backed scheduling runtime test: {err}");
-                return;
-            }
-            Err(err) => panic!("Redis server should start: {err}"),
-        };
-        let runtime = RuntimeState::redis(
-            RedisClientConfig {
-                url: redis.redis_url().to_string(),
-                key_prefix: Some("scheduling-runtime-reads".to_string()),
-            },
-            Some(2_000),
-        )
-        .await
-        .expect("Redis runtime");
-        let pool_config = config(json!({}));
-        let keys = vec!["ready".to_string(), "cooling".to_string()];
-        seed_window_metrics(&runtime, "pool", "ready").await;
-        for session in ["current", "other"] {
-            runtime
-                .kv_set(
-                    &pool_sticky_key("pool", session),
-                    "ready".to_string(),
-                    Some(Duration::from_secs(60)),
-                )
-                .await
-                .expect("seed sticky session");
-        }
-        runtime
-            .kv_set(
-                &pool_cooldown_key("pool", "cooling"),
-                "rate_limit".to_string(),
-                Some(Duration::from_secs(60)),
-            )
-            .await
-            .expect("seed cooldown");
-
-        let before = admin_command_count(&runtime).await;
-        let scheduled = read_provider_pool_scheduling_runtime_state(
-            &runtime,
-            "pool",
-            &keys,
-            &pool_config,
-            Some("current"),
-        )
-        .await;
-        let after = admin_command_count(&runtime).await;
-
-        assert_eq!(
-            after - before,
-            1,
-            "only the diagnostics INFO may use the admin lane"
-        );
-        assert_eq!(scheduled.sticky_bound_key_id.as_deref(), Some("ready"));
-        assert_eq!(
-            scheduled
-                .cooldown_reason_by_key
-                .get("cooling")
-                .map(String::as_str),
-            Some("rate_limit")
-        );
-        assert!(scheduled.cooldown_ttl_by_key.is_empty());
-        assert!(scheduled.cost_window_usage_by_key.is_empty());
-        assert!(scheduled.latency_avg_ms_by_key.is_empty());
-        assert_eq!(scheduled.total_sticky_sessions, 0);
-
-        let admin = read_admin_provider_pool_runtime_state(
-            &runtime,
-            "pool",
-            &keys,
-            &pool_config,
-            Some("current"),
-        )
-        .await;
-        assert_eq!(admin.total_sticky_sessions, 2);
-        assert_eq!(admin.sticky_sessions_by_key.get("ready"), Some(&2));
-        assert_eq!(admin.cost_window_usage_by_key.get("ready"), Some(&100));
-        assert_eq!(admin.latency_avg_ms_by_key.get("ready"), Some(&20.0));
-        assert!(admin
-            .cooldown_ttl_by_key
-            .get("cooling")
-            .is_some_and(|ttl| *ttl > 0));
     }
 
     #[tokio::test]

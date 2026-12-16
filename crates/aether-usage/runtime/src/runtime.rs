@@ -3604,8 +3604,8 @@ impl UsageRuntime {
         crate::UsageProducerGuard(Arc::clone(&self.shutdown.producers))
     }
 
-    /// Stop request producers before calling. Queued Redis records remain durable
-    /// for the next consumer; local retry buffers must reach Redis or the database.
+    /// Stop request producers before calling. Queued records remain durable
+    /// for the next consumer; local retry buffers must reach the queue or the database.
     /// A timeout leaves the remaining work running so shutdown can be retried.
     pub async fn shutdown(&self, timeout: Duration) -> Result<(), DataLayerError> {
         self.shutdown_with_local_queue(timeout, None).await
@@ -4596,7 +4596,7 @@ impl UsageRuntime {
     /// them with a `CapturedBody::File` marker on the wire.
     ///
     /// The file is written before the usage event is enqueued, so a large body
-    /// never has to fit in the Redis payload. A failed write degrades the side
+    /// never has to fit in the queue payload. A failed write degrades the side
     /// to `Unavailable`; it never fails the accounting write.
     async fn persist_file_backed_bodies(
         &self,
@@ -4780,7 +4780,7 @@ impl UsageRuntime {
         if self.config.queue_lifecycle_events {
             // Keep pre-first-byte churn debounced, but publish the observed first byte as a single
             // background queue event so the live usage row can enter `streaming` without
-            // putting Redis or database I/O back on the response-body critical path.
+            // putting queue or database I/O back on the response-body critical path.
             if event.event_type == crate::UsageEventType::Streaming
                 && event.data.first_byte_time_ms.is_some()
             {
@@ -4796,7 +4796,7 @@ impl UsageRuntime {
 
     /// Persist a lifecycle phase before this request's later phase is executed.
     ///
-    /// A Redis append is not a persistence barrier: a first-byte or terminal write can otherwise
+    /// A queue append is not a persistence barrier: a first-byte or terminal write can otherwise
     /// reach the database before the queued pending event is consumed. This ordered handoff runs
     /// on the usage runtime, so callers only enqueue a small seed and never wait on the database.
     async fn persist_ordered_lifecycle_event<T>(

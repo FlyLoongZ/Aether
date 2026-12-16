@@ -24,15 +24,6 @@ const STAGE_DEFAULTS = {
     postgresMaxOldestActiveQueryAgeMs: 60000,
     postgresMaxOldestTransactionAgeMs: 60000,
     postgresMaxStatementTopMaxExecTimeMs: 60000,
-    maxRedisRuntimeHealthUnavailableSamples: 0,
-    redisRuntimeMaxMemoryUsageBasisPoints: 9000,
-    redisRuntimeMaxRejectedConnectionsTotal: 0,
-    redisRuntimeMaxEvictedKeysTotal: 0,
-    redisRuntimeMaxTotalErrorReplies: 0,
-    redisRuntimeMaxLaneCommandErrorsTotal: 0,
-    redisRuntimeMaxLaneCommandTimeoutsTotal: 0,
-    redisRuntimeMaxNonblockingCommandLatencyMs: 1000,
-    redisRuntimeMaxNonblockingOver500MsRateBasisPoints: 10,
     gatewayProcessMaxFdUsageBasisPoints: 7000,
     gatewayProcessMaxTcpCloseWaitConnections: 0,
     usageQueueMaxFinalPending: 10,
@@ -67,15 +58,6 @@ const STAGE_DEFAULTS = {
     postgresMaxOldestActiveQueryAgeMs: 60000,
     postgresMaxOldestTransactionAgeMs: 60000,
     postgresMaxStatementTopMaxExecTimeMs: 60000,
-    maxRedisRuntimeHealthUnavailableSamples: 0,
-    redisRuntimeMaxMemoryUsageBasisPoints: 9000,
-    redisRuntimeMaxRejectedConnectionsTotal: 0,
-    redisRuntimeMaxEvictedKeysTotal: 0,
-    redisRuntimeMaxTotalErrorReplies: 0,
-    redisRuntimeMaxLaneCommandErrorsTotal: 0,
-    redisRuntimeMaxLaneCommandTimeoutsTotal: 0,
-    redisRuntimeMaxNonblockingCommandLatencyMs: 1000,
-    redisRuntimeMaxNonblockingOver500MsRateBasisPoints: 10,
     gatewayProcessMaxFdUsageBasisPoints: 7000,
     gatewayProcessMaxTcpCloseWaitConnections: 0,
     usageQueueMaxFinalPending: 10,
@@ -110,15 +92,6 @@ const STAGE_DEFAULTS = {
     postgresMaxOldestActiveQueryAgeMs: 60000,
     postgresMaxOldestTransactionAgeMs: 60000,
     postgresMaxStatementTopMaxExecTimeMs: 60000,
-    maxRedisRuntimeHealthUnavailableSamples: 0,
-    redisRuntimeMaxMemoryUsageBasisPoints: 9000,
-    redisRuntimeMaxRejectedConnectionsTotal: 0,
-    redisRuntimeMaxEvictedKeysTotal: 0,
-    redisRuntimeMaxTotalErrorReplies: 0,
-    redisRuntimeMaxLaneCommandErrorsTotal: 0,
-    redisRuntimeMaxLaneCommandTimeoutsTotal: 0,
-    redisRuntimeMaxNonblockingCommandLatencyMs: 1000,
-    redisRuntimeMaxNonblockingOver500MsRateBasisPoints: 10,
     gatewayProcessMaxFdUsageBasisPoints: 7000,
     gatewayProcessMaxTcpCloseWaitConnections: 0,
     usageQueueMaxFinalPending: 10,
@@ -153,15 +126,6 @@ const STAGE_DEFAULTS = {
     postgresMaxOldestActiveQueryAgeMs: 60000,
     postgresMaxOldestTransactionAgeMs: 60000,
     postgresMaxStatementTopMaxExecTimeMs: 60000,
-    maxRedisRuntimeHealthUnavailableSamples: 0,
-    redisRuntimeMaxMemoryUsageBasisPoints: 9000,
-    redisRuntimeMaxRejectedConnectionsTotal: 0,
-    redisRuntimeMaxEvictedKeysTotal: 0,
-    redisRuntimeMaxTotalErrorReplies: 0,
-    redisRuntimeMaxLaneCommandErrorsTotal: 0,
-    redisRuntimeMaxLaneCommandTimeoutsTotal: 0,
-    redisRuntimeMaxNonblockingCommandLatencyMs: 1000,
-    redisRuntimeMaxNonblockingOver500MsRateBasisPoints: 10,
     gatewayProcessMaxFdUsageBasisPoints: 7000,
     gatewayProcessMaxTcpCloseWaitConnections: 0,
     usageQueueMaxFinalPending: 10,
@@ -196,15 +160,6 @@ const STAGE_DEFAULTS = {
     postgresMaxOldestActiveQueryAgeMs: 60000,
     postgresMaxOldestTransactionAgeMs: 60000,
     postgresMaxStatementTopMaxExecTimeMs: 60000,
-    maxRedisRuntimeHealthUnavailableSamples: 0,
-    redisRuntimeMaxMemoryUsageBasisPoints: 9000,
-    redisRuntimeMaxRejectedConnectionsTotal: 0,
-    redisRuntimeMaxEvictedKeysTotal: 0,
-    redisRuntimeMaxTotalErrorReplies: 0,
-    redisRuntimeMaxLaneCommandErrorsTotal: 0,
-    redisRuntimeMaxLaneCommandTimeoutsTotal: 0,
-    redisRuntimeMaxNonblockingCommandLatencyMs: 1000,
-    redisRuntimeMaxNonblockingOver500MsRateBasisPoints: 10,
     gatewayProcessMaxFdUsageBasisPoints: 7000,
     gatewayProcessMaxTcpCloseWaitConnections: 0,
     usageQueueMaxFinalPending: 10,
@@ -282,15 +237,6 @@ function parseArgs(argv) {
     postgresMaxOldestActiveQueryAgeMs: numberEnv('PRESSURE_MAX_POSTGRES_OLDEST_ACTIVE_QUERY_AGE_MS'),
     postgresMaxOldestTransactionAgeMs: numberEnv('PRESSURE_MAX_POSTGRES_OLDEST_TRANSACTION_AGE_MS'),
     postgresMaxStatementTopMaxExecTimeMs: numberEnv('PRESSURE_MAX_POSTGRES_STATEMENT_TOP_MAX_EXEC_TIME_MS'),
-    maxRedisRuntimeHealthUnavailableSamples: numberEnv('PRESSURE_MAX_REDIS_RUNTIME_HEALTH_UNAVAILABLE_SAMPLES'),
-    redisRuntimeMaxMemoryUsageBasisPoints: numberEnv('PRESSURE_MAX_REDIS_RUNTIME_MEMORY_USAGE_BASIS_POINTS'),
-    redisRuntimeMaxRejectedConnectionsTotal: numberEnv('PRESSURE_MAX_REDIS_RUNTIME_REJECTED_CONNECTIONS_TOTAL'),
-    redisRuntimeMaxEvictedKeysTotal: numberEnv('PRESSURE_MAX_REDIS_RUNTIME_EVICTED_KEYS_TOTAL'),
-    redisRuntimeMaxTotalErrorReplies: numberEnv('PRESSURE_MAX_REDIS_RUNTIME_ERROR_REPLIES_TOTAL'),
-    redisRuntimeMaxLaneCommandErrorsTotal: numberEnv('PRESSURE_MAX_REDIS_RUNTIME_LANE_COMMAND_ERRORS_TOTAL'),
-    redisRuntimeMaxLaneCommandTimeoutsTotal: numberEnv('PRESSURE_MAX_REDIS_RUNTIME_LANE_COMMAND_TIMEOUTS_TOTAL'),
-    redisRuntimeMaxNonblockingCommandLatencyMs: numberEnv('PRESSURE_MAX_REDIS_RUNTIME_NONBLOCKING_COMMAND_LATENCY_MS'),
-    redisRuntimeMaxNonblockingOver500MsRateBasisPoints: numberEnv('PRESSURE_MAX_REDIS_RUNTIME_NONBLOCKING_OVER_500MS_RATE_BASIS_POINTS'),
     gatewayProcessMaxFdUsageBasisPoints: numberEnv('PRESSURE_MAX_GATEWAY_PROCESS_FD_USAGE_BASIS_POINTS'),
     gatewayProcessMaxTcpCloseWaitConnections: numberEnv('PRESSURE_MAX_GATEWAY_PROCESS_TCP_CLOSE_WAIT_CONNECTIONS'),
     gatewayBackgroundTasksMaxUnexpectedExitsTotal: numberEnv('PRESSURE_MAX_GATEWAY_BACKGROUND_TASKS_UNEXPECTED_EXITS_TOTAL'),
@@ -356,24 +302,6 @@ function parseArgs(argv) {
       options.postgresMaxOldestTransactionAgeMs = numberArg(nextValue(argv, ++index, arg), arg)
     } else if (arg === '--max-postgres-statement-top-max-exec-time-ms') {
       options.postgresMaxStatementTopMaxExecTimeMs = numberArg(nextValue(argv, ++index, arg), arg)
-    } else if (arg === '--max-redis-runtime-health-unavailable-samples') {
-      options.maxRedisRuntimeHealthUnavailableSamples = numberArg(nextValue(argv, ++index, arg), arg)
-    } else if (arg === '--max-redis-runtime-memory-usage-basis-points') {
-      options.redisRuntimeMaxMemoryUsageBasisPoints = numberArg(nextValue(argv, ++index, arg), arg)
-    } else if (arg === '--max-redis-runtime-rejected-connections-total') {
-      options.redisRuntimeMaxRejectedConnectionsTotal = numberArg(nextValue(argv, ++index, arg), arg)
-    } else if (arg === '--max-redis-runtime-evicted-keys-total') {
-      options.redisRuntimeMaxEvictedKeysTotal = numberArg(nextValue(argv, ++index, arg), arg)
-    } else if (arg === '--max-redis-runtime-error-replies-total') {
-      options.redisRuntimeMaxTotalErrorReplies = numberArg(nextValue(argv, ++index, arg), arg)
-    } else if (arg === '--max-redis-runtime-lane-command-errors-total') {
-      options.redisRuntimeMaxLaneCommandErrorsTotal = numberArg(nextValue(argv, ++index, arg), arg)
-    } else if (arg === '--max-redis-runtime-lane-command-timeouts-total') {
-      options.redisRuntimeMaxLaneCommandTimeoutsTotal = numberArg(nextValue(argv, ++index, arg), arg)
-    } else if (arg === '--max-redis-runtime-nonblocking-command-latency-ms') {
-      options.redisRuntimeMaxNonblockingCommandLatencyMs = numberArg(nextValue(argv, ++index, arg), arg)
-    } else if (arg === '--max-redis-runtime-nonblocking-over-500ms-rate-basis-points') {
-      options.redisRuntimeMaxNonblockingOver500MsRateBasisPoints = numberArg(nextValue(argv, ++index, arg), arg)
     } else if (arg === '--max-gateway-process-fd-usage-basis-points') {
       options.gatewayProcessMaxFdUsageBasisPoints = numberArg(nextValue(argv, ++index, arg), arg)
     } else if (arg === '--max-gateway-process-tcp-close-wait-connections') {
@@ -454,15 +382,6 @@ function parseArgs(argv) {
       postgresMaxOldestActiveQueryAgeMs: options.postgresMaxOldestActiveQueryAgeMs,
       postgresMaxOldestTransactionAgeMs: options.postgresMaxOldestTransactionAgeMs,
       postgresMaxStatementTopMaxExecTimeMs: options.postgresMaxStatementTopMaxExecTimeMs,
-      maxRedisRuntimeHealthUnavailableSamples: options.maxRedisRuntimeHealthUnavailableSamples,
-      redisRuntimeMaxMemoryUsageBasisPoints: options.redisRuntimeMaxMemoryUsageBasisPoints,
-      redisRuntimeMaxRejectedConnectionsTotal: options.redisRuntimeMaxRejectedConnectionsTotal,
-      redisRuntimeMaxEvictedKeysTotal: options.redisRuntimeMaxEvictedKeysTotal,
-      redisRuntimeMaxTotalErrorReplies: options.redisRuntimeMaxTotalErrorReplies,
-      redisRuntimeMaxLaneCommandErrorsTotal: options.redisRuntimeMaxLaneCommandErrorsTotal,
-      redisRuntimeMaxLaneCommandTimeoutsTotal: options.redisRuntimeMaxLaneCommandTimeoutsTotal,
-      redisRuntimeMaxNonblockingCommandLatencyMs: options.redisRuntimeMaxNonblockingCommandLatencyMs,
-      redisRuntimeMaxNonblockingOver500MsRateBasisPoints: options.redisRuntimeMaxNonblockingOver500MsRateBasisPoints,
       gatewayProcessMaxFdUsageBasisPoints: options.gatewayProcessMaxFdUsageBasisPoints,
       gatewayProcessMaxTcpCloseWaitConnections: options.gatewayProcessMaxTcpCloseWaitConnections,
       gatewayBackgroundTasksMaxUnexpectedExitsTotal: options.gatewayBackgroundTasksMaxUnexpectedExitsTotal,
@@ -861,88 +780,6 @@ if (
   && postgresMaxStatementTopMaxExecTimeMs >= options.postgresMaxStatementTopMaxExecTimeMs
 ) {
   fail(`postgres_max_statement_top_max_exec_time_ms=${postgresMaxStatementTopMaxExecTimeMs}, expected < ${options.postgresMaxStatementTopMaxExecTimeMs}`)
-}
-
-const redisRuntimeHealthUnavailableSamples = optionalMetric('redis_runtime_health_unavailable_samples')
-if (
-  redisRuntimeHealthUnavailableSamples != null
-  && redisRuntimeHealthUnavailableSamples > options.maxRedisRuntimeHealthUnavailableSamples
-) {
-  fail(`redis_runtime_health_unavailable_samples=${redisRuntimeHealthUnavailableSamples}, expected <= ${options.maxRedisRuntimeHealthUnavailableSamples}`)
-}
-
-const redisRuntimeMaxMemoryUsageBasisPoints = optionalMetric('redis_runtime_max_memory_usage_basis_points')
-if (
-  redisRuntimeMaxMemoryUsageBasisPoints != null
-  && redisRuntimeMaxMemoryUsageBasisPoints >= options.redisRuntimeMaxMemoryUsageBasisPoints
-) {
-  fail(`redis_runtime_max_memory_usage_basis_points=${redisRuntimeMaxMemoryUsageBasisPoints}, expected < ${options.redisRuntimeMaxMemoryUsageBasisPoints}`)
-}
-
-const redisRuntimeMaxRejectedConnectionsTotal = optionalMetric('redis_runtime_rejected_connections_total_delta') ?? optionalMetric('redis_runtime_max_rejected_connections_total')
-if (
-  redisRuntimeMaxRejectedConnectionsTotal != null
-  && redisRuntimeMaxRejectedConnectionsTotal > options.redisRuntimeMaxRejectedConnectionsTotal
-) {
-  fail(`redis_runtime_rejected_connections_total_delta=${redisRuntimeMaxRejectedConnectionsTotal}, expected <= ${options.redisRuntimeMaxRejectedConnectionsTotal}`)
-}
-
-const redisRuntimeMaxEvictedKeysTotal = optionalMetric('redis_runtime_evicted_keys_total_delta') ?? optionalMetric('redis_runtime_max_evicted_keys_total')
-if (
-  redisRuntimeMaxEvictedKeysTotal != null
-  && redisRuntimeMaxEvictedKeysTotal > options.redisRuntimeMaxEvictedKeysTotal
-) {
-  fail(`redis_runtime_evicted_keys_total_delta=${redisRuntimeMaxEvictedKeysTotal}, expected <= ${options.redisRuntimeMaxEvictedKeysTotal}`)
-}
-
-const redisRuntimeMaxLaneCommandErrorsTotal = optionalMetric('redis_runtime_lane_command_errors_total_delta') ?? optionalMetric('redis_runtime_max_lane_command_errors_total')
-if (
-  redisRuntimeMaxLaneCommandErrorsTotal != null
-  && redisRuntimeMaxLaneCommandErrorsTotal > options.redisRuntimeMaxLaneCommandErrorsTotal
-) {
-  fail(`redis_runtime_lane_command_errors_total_delta=${redisRuntimeMaxLaneCommandErrorsTotal}, expected <= ${options.redisRuntimeMaxLaneCommandErrorsTotal}`)
-}
-
-const redisRuntimeMaxLaneCommandTimeoutsTotal = optionalMetric('redis_runtime_lane_command_timeouts_total_delta') ?? optionalMetric('redis_runtime_max_lane_command_timeouts_total')
-if (
-  redisRuntimeMaxLaneCommandTimeoutsTotal != null
-  && redisRuntimeMaxLaneCommandTimeoutsTotal > options.redisRuntimeMaxLaneCommandTimeoutsTotal
-) {
-  fail(`redis_runtime_lane_command_timeouts_total_delta=${redisRuntimeMaxLaneCommandTimeoutsTotal}, expected <= ${options.redisRuntimeMaxLaneCommandTimeoutsTotal}`)
-}
-
-const redisRuntimeMaxTotalErrorReplies = optionalMetric('redis_runtime_total_error_replies_delta') ?? optionalMetric('redis_runtime_max_total_error_replies')
-if (
-  redisRuntimeMaxLaneCommandErrorsTotal == null
-  && redisRuntimeMaxLaneCommandTimeoutsTotal == null
-  && redisRuntimeMaxTotalErrorReplies != null
-  && redisRuntimeMaxTotalErrorReplies > options.redisRuntimeMaxTotalErrorReplies
-) {
-  fail(`redis_runtime_total_error_replies_delta=${redisRuntimeMaxTotalErrorReplies}, expected <= ${options.redisRuntimeMaxTotalErrorReplies}`)
-}
-
-const redisRuntimeMaxNonblockingCommandLatencyMs = optionalMetric('redis_runtime_max_nonblocking_command_latency_ms')
-const redisRuntimeNonblockingCommandLatencyMs =
-  optionalMetric('redis_runtime_nonblocking_command_latency_ms_delta') ?? redisRuntimeMaxNonblockingCommandLatencyMs
-const redisRuntimeNonblockingOver500MsRateBasisPoints = optionalMetric(
-  'redis_runtime_nonblocking_command_over_500ms_rate_basis_points',
-)
-const redisRuntimeNonblockingLatencyLimitMs =
-  redisRuntimeNonblockingOver500MsRateBasisPoints == null
-    ? 500
-    : options.redisRuntimeMaxNonblockingCommandLatencyMs
-if (
-  redisRuntimeNonblockingCommandLatencyMs != null
-  && redisRuntimeNonblockingCommandLatencyMs >= redisRuntimeNonblockingLatencyLimitMs
-) {
-  fail(`redis_runtime_nonblocking_command_latency_ms_delta=${redisRuntimeNonblockingCommandLatencyMs}, expected < ${redisRuntimeNonblockingLatencyLimitMs}`)
-}
-if (
-  redisRuntimeNonblockingOver500MsRateBasisPoints != null
-  && redisRuntimeNonblockingOver500MsRateBasisPoints
-    > options.redisRuntimeMaxNonblockingOver500MsRateBasisPoints
-) {
-  fail(`redis_runtime_nonblocking_command_over_500ms_rate_basis_points=${redisRuntimeNonblockingOver500MsRateBasisPoints}, expected <= ${options.redisRuntimeMaxNonblockingOver500MsRateBasisPoints}`)
 }
 
 if (metric('gateway_requests_max_rejected_total') !== 0) {
@@ -1353,18 +1190,6 @@ if (postgresStatementObservabilityUnavailableSamples != null) {
 if (postgresMaxStatementTopMaxExecTimeMs != null) {
   console.log(`postgres_max_statement_top_max_exec_time_ms=${postgresMaxStatementTopMaxExecTimeMs}`)
 }
-if (redisRuntimeHealthUnavailableSamples != null) {
-  console.log(`redis_runtime_health_unavailable_samples=${redisRuntimeHealthUnavailableSamples}`)
-}
-if (redisRuntimeMaxMemoryUsageBasisPoints != null) {
-  console.log(`redis_runtime_max_memory_usage_basis_points=${redisRuntimeMaxMemoryUsageBasisPoints}`)
-}
-if (redisRuntimeMaxLaneCommandTimeoutsTotal != null) {
-  console.log(`redis_runtime_max_lane_command_timeouts_total=${redisRuntimeMaxLaneCommandTimeoutsTotal}`)
-}
-if (redisRuntimeNonblockingCommandLatencyMs != null) {
-  console.log(`redis_runtime_nonblocking_command_latency_ms_delta=${redisRuntimeNonblockingCommandLatencyMs}`)
-}
 if (gatewayProcessMaxFdUsageBasisPoints != null) {
   console.log(`gateway_process_max_fd_usage_basis_points=${gatewayProcessMaxFdUsageBasisPoints}`)
 }
@@ -1493,5 +1318,5 @@ if (usageRuntimeWorkerReclaimFailuresTotal != null) {
 }
 
 function printUsage() {
-  console.error('usage: check_gateway_stage_report.js [--stage S1|S2|S3|S4|S5|realistic-stream|tps] [--min-requests N] [--min-concurrency N] [--min-throughput-rps N] [--max-headers-p95-ms N] [--max-first-body-p95-ms N] [--max-p95-ms N] [--max-p99-ms N] [--max-first-body-hold-ms N] [--expected-response-mode headers|first-body-byte|full] [--db-pool-max-usage-basis-points N] [--max-db-pool-pressure-samples N] [--max-db-pool-pressure-sample-rate-basis-points N] [--max-postgres-observability-unavailable-samples N] [--max-postgres-wal-observability-unavailable-samples N] [--max-postgres-checkpoint-observability-unavailable-samples N] [--max-postgres-statement-observability-unavailable-samples N] [--max-postgres-lock-waiting-connections N] [--max-postgres-idle-in-transaction-connections N] [--max-postgres-oldest-active-query-age-ms N] [--max-postgres-oldest-transaction-age-ms N] [--max-postgres-statement-top-max-exec-time-ms N] [--max-redis-runtime-health-unavailable-samples N] [--max-redis-runtime-memory-usage-basis-points N] [--max-redis-runtime-rejected-connections-total N] [--max-redis-runtime-evicted-keys-total N] [--max-redis-runtime-error-replies-total N] [--max-redis-runtime-lane-command-errors-total N] [--max-redis-runtime-lane-command-timeouts-total N] [--max-redis-runtime-nonblocking-command-latency-ms N] [--max-redis-runtime-nonblocking-over-500ms-rate-basis-points N] [--max-gateway-process-fd-usage-basis-points N] [--max-gateway-process-tcp-close-wait-connections N] [--max-gateway-background-tasks-unexpected-exits-total N] [--max-usage-queue-final-pending N] [--max-usage-queue-final-lag N] [--max-usage-queue-final-dlq-length N] [--max-usage-queue-oldest-pending-idle-ms N] [--max-usage-queue-health-unavailable-samples N] [--max-usage-counter-outbox-final-pending-rows N] [--max-usage-counter-outbox-oldest-pending-age-seconds N] [--max-usage-counter-health-unavailable-samples N] [--max-usage-counter-outbox-flush-failed-batches-total N] [--max-usage-counter-outbox-cleanup-failed-batches-total N] [--max-usage-runtime-worker-dead-lettered-entries-total N] [--max-usage-runtime-worker-process-failures-total N] [--max-usage-runtime-worker-read-failures-total N] [--max-usage-runtime-worker-reclaim-failures-total N] [report.json]')
+  console.error('usage: check_gateway_stage_report.js [--stage S1|S2|S3|S4|S5|realistic-stream|tps] [--min-requests N] [--min-concurrency N] [--min-throughput-rps N] [--max-headers-p95-ms N] [--max-first-body-p95-ms N] [--max-p95-ms N] [--max-p99-ms N] [--max-first-body-hold-ms N] [--expected-response-mode headers|first-body-byte|full] [--db-pool-max-usage-basis-points N] [--max-db-pool-pressure-samples N] [--max-db-pool-pressure-sample-rate-basis-points N] [--max-postgres-observability-unavailable-samples N] [--max-postgres-wal-observability-unavailable-samples N] [--max-postgres-checkpoint-observability-unavailable-samples N] [--max-postgres-statement-observability-unavailable-samples N] [--max-postgres-lock-waiting-connections N] [--max-postgres-idle-in-transaction-connections N] [--max-postgres-oldest-active-query-age-ms N] [--max-postgres-oldest-transaction-age-ms N] [--max-postgres-statement-top-max-exec-time-ms N] [--max-gateway-process-fd-usage-basis-points N] [--max-gateway-process-tcp-close-wait-connections N] [--max-gateway-background-tasks-unexpected-exits-total N] [--max-usage-queue-final-pending N] [--max-usage-queue-final-lag N] [--max-usage-queue-final-dlq-length N] [--max-usage-queue-oldest-pending-idle-ms N] [--max-usage-queue-health-unavailable-samples N] [--max-usage-counter-outbox-final-pending-rows N] [--max-usage-counter-outbox-oldest-pending-age-seconds N] [--max-usage-counter-health-unavailable-samples N] [--max-usage-counter-outbox-flush-failed-batches-total N] [--max-usage-counter-outbox-cleanup-failed-batches-total N] [--max-usage-runtime-worker-dead-lettered-entries-total N] [--max-usage-runtime-worker-process-failures-total N] [--max-usage-runtime-worker-read-failures-total N] [--max-usage-runtime-worker-reclaim-failures-total N] [report.json]')
 }

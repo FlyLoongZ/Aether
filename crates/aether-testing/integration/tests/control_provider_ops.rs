@@ -22,8 +22,7 @@ use aether_data_memory::proxy_nodes::InMemoryProxyNodeRepository;
 
 use aether_gateway::build_router_with_state;
 use aether_gateway_data::{GatewayDataConfig, GatewayDataState};
-use aether_runtime_state::{RedisClientConfig, RuntimeState};
-use aether_testkit::ManagedRedisServer;
+use aether_runtime_state::RuntimeState;
 use axum::body::to_bytes;
 use axum::body::Body;
 use axum::routing::{any, get, post};
@@ -61,32 +60,10 @@ fn open_stored_provider_ops_credential(
         .plaintext
 }
 
-async fn start_managed_redis_or_skip() -> Option<ManagedRedisServer> {
-    match ManagedRedisServer::start().await {
-        Ok(server) => Some(server),
-        Err(err) if err.to_string().contains("No such file or directory") => {
-            eprintln!("skipping redis-backed provider ops test: {err}");
-            None
-        }
-        Err(err) => panic!("redis server should start: {err}"),
-    }
-}
-
-async fn redis_runtime_state_for_test(
-    redis: &ManagedRedisServer,
-    key_prefix: &str,
-) -> Arc<RuntimeState> {
-    Arc::new(
-        RuntimeState::redis(
-            RedisClientConfig {
-                url: redis.redis_url().to_string(),
-                key_prefix: Some(key_prefix.to_string()),
-            },
-            None,
-        )
-        .await
-        .expect("redis runtime state should build"),
-    )
+async fn runtime_state_for_test() -> Arc<RuntimeState> {
+    Arc::new(RuntimeState::memory(
+        aether_runtime_state::MemoryRuntimeStateConfig::default(),
+    ))
 }
 
 fn assert_provider_ops_architectures_payload(payload: &serde_json::Value) {
@@ -3527,15 +3504,12 @@ async fn gateway_handles_admin_provider_ops_anyrouter_balance_with_auth_expired_
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn gateway_handles_admin_provider_ops_balance_cache_refresh_modes_with_redis() {
+async fn gateway_handles_admin_provider_ops_balance_cache_refresh_modes() {
     ensure_test_jwt_secret();
-    gateway_handles_admin_provider_ops_balance_cache_refresh_modes_with_redis_impl().await
+    gateway_handles_admin_provider_ops_balance_cache_refresh_modes_impl().await
 }
 
-async fn gateway_handles_admin_provider_ops_balance_cache_refresh_modes_with_redis_impl() {
-    let Some(redis) = start_managed_redis_or_skip().await else {
-        return;
-    };
+async fn gateway_handles_admin_provider_ops_balance_cache_refresh_modes_impl() {
     let balance_hits = Arc::new(Mutex::new(0usize));
     let balance_hits_clone = Arc::clone(&balance_hits);
     let ops = Router::new().route(
@@ -3605,7 +3579,7 @@ async fn gateway_handles_admin_provider_ops_balance_cache_refresh_modes_with_red
     )
     .expect("data state should build")
     .attach_provider_catalog_repository_for_tests(Arc::clone(&provider_catalog_repository));
-    let runtime_state = redis_runtime_state_for_test(&redis, "provider_ops_balance_cache").await;
+    let runtime_state = runtime_state_for_test().await;
     let gateway = build_router_with_state(
         admin_state()
             .with_control_data_state(data_state)
@@ -3679,17 +3653,14 @@ async fn gateway_handles_admin_provider_ops_balance_cache_refresh_modes_with_red
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn gateway_handles_admin_provider_ops_balance_cache_miss_without_refresh_returns_live_payload_once_with_redis(
+async fn gateway_handles_admin_provider_ops_balance_cache_miss_without_refresh_returns_live_payload_once(
 ) {
     ensure_test_jwt_secret();
-    gateway_handles_admin_provider_ops_balance_cache_miss_without_refresh_returns_live_payload_once_with_redis_impl().await
+    gateway_handles_admin_provider_ops_balance_cache_miss_without_refresh_returns_live_payload_once_impl().await
 }
 
-async fn gateway_handles_admin_provider_ops_balance_cache_miss_without_refresh_returns_live_payload_once_with_redis_impl(
+async fn gateway_handles_admin_provider_ops_balance_cache_miss_without_refresh_returns_live_payload_once_impl(
 ) {
-    let Some(redis) = start_managed_redis_or_skip().await else {
-        return;
-    };
     let balance_hits = Arc::new(Mutex::new(0usize));
     let balance_hits_clone = Arc::clone(&balance_hits);
     let ops = Router::new().route(
@@ -3759,8 +3730,7 @@ async fn gateway_handles_admin_provider_ops_balance_cache_miss_without_refresh_r
     )
     .expect("data state should build")
     .attach_provider_catalog_repository_for_tests(Arc::clone(&provider_catalog_repository));
-    let runtime_state =
-        redis_runtime_state_for_test(&redis, "provider_ops_balance_cache_sync_miss").await;
+    let runtime_state = runtime_state_for_test().await;
     let gateway = build_router_with_state(
         admin_state()
             .with_control_data_state(data_state)
@@ -3810,15 +3780,12 @@ async fn gateway_handles_admin_provider_ops_balance_cache_miss_without_refresh_r
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn gateway_clears_admin_provider_ops_balance_cache_after_config_save_with_redis() {
+async fn gateway_clears_admin_provider_ops_balance_cache_after_config_save() {
     ensure_test_jwt_secret();
-    gateway_clears_admin_provider_ops_balance_cache_after_config_save_with_redis_impl().await
+    gateway_clears_admin_provider_ops_balance_cache_after_config_save_impl().await
 }
 
-async fn gateway_clears_admin_provider_ops_balance_cache_after_config_save_with_redis_impl() {
-    let Some(redis) = start_managed_redis_or_skip().await else {
-        return;
-    };
+async fn gateway_clears_admin_provider_ops_balance_cache_after_config_save_impl() {
     let balance_hits_v1 = Arc::new(Mutex::new(0usize));
     let balance_hits_v1_clone = Arc::clone(&balance_hits_v1);
     let ops_v1 = Router::new().route(
@@ -3916,8 +3883,7 @@ async fn gateway_clears_admin_provider_ops_balance_cache_after_config_save_with_
     )
     .expect("data state should build")
     .attach_provider_catalog_repository_for_tests(Arc::clone(&provider_catalog_repository));
-    let runtime_state =
-        redis_runtime_state_for_test(&redis, "provider_ops_balance_cache_config_save").await;
+    let runtime_state = runtime_state_for_test().await;
     let gateway = build_router_with_state(
         admin_state()
             .with_control_data_state(data_state)
@@ -4003,9 +3969,6 @@ async fn gateway_verify_does_not_pollute_balance_cache_and_balance_uses_saved_ac
 }
 
 async fn gateway_verify_does_not_pollute_balance_cache_and_balance_uses_saved_action_config_impl() {
-    let Some(redis) = start_managed_redis_or_skip().await else {
-        return;
-    };
     let saved_balance_hits = Arc::new(Mutex::new(0usize));
     let saved_balance_hits_clone = Arc::clone(&saved_balance_hits);
     let verify_hits = Arc::new(Mutex::new(0usize));
@@ -4130,8 +4093,7 @@ async fn gateway_verify_does_not_pollute_balance_cache_and_balance_uses_saved_ac
     )
     .expect("data state should build")
     .attach_provider_catalog_repository_for_tests(Arc::clone(&provider_catalog_repository));
-    let runtime_state =
-        redis_runtime_state_for_test(&redis, "provider_ops_verify_cache_isolation").await;
+    let runtime_state = runtime_state_for_test().await;
     let gateway = build_router_with_state(
         admin_state()
             .with_control_data_state(data_state)
@@ -4229,15 +4191,12 @@ async fn gateway_verify_does_not_pollute_balance_cache_and_balance_uses_saved_ac
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn gateway_handles_admin_provider_ops_batch_balance_with_pending_cache_hits_and_redis() {
+async fn gateway_handles_admin_provider_ops_batch_balance_with_pending_cache_hits() {
     ensure_test_jwt_secret();
-    gateway_handles_admin_provider_ops_batch_balance_with_pending_cache_hits_and_redis_impl().await
+    gateway_handles_admin_provider_ops_batch_balance_with_pending_cache_hits_impl().await
 }
 
-async fn gateway_handles_admin_provider_ops_batch_balance_with_pending_cache_hits_and_redis_impl() {
-    let Some(redis) = start_managed_redis_or_skip().await else {
-        return;
-    };
+async fn gateway_handles_admin_provider_ops_batch_balance_with_pending_cache_hits_impl() {
     let balance_hits = Arc::new(Mutex::new(0usize));
     let balance_hits_clone = Arc::clone(&balance_hits);
     let ops = Router::new().route(
@@ -4301,7 +4260,7 @@ async fn gateway_handles_admin_provider_ops_batch_balance_with_pending_cache_hit
     )
     .expect("data state should build")
     .attach_provider_catalog_repository_for_tests(Arc::clone(&provider_catalog_repository));
-    let runtime_state = redis_runtime_state_for_test(&redis, "provider_ops_batch_balance").await;
+    let runtime_state = runtime_state_for_test().await;
     let gateway = build_router_with_state(
         admin_state()
             .with_control_data_state(data_state)

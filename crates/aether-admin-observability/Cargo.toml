@@ -33,7 +33,7 @@ url.workspace = true
 
 [features]
 # The gateway's own tests drive this family through `AppState` and seed it
-# through the process's in-memory affinity/redis stores. Those seams only exist
+# through the process's in-memory affinity store. Those seams only exist
 # in test builds, so they are gated the same way the data layer gates its
 # fixtures: `test` for this crate's own unit tests, `testkit` when the app
 # compiles it as a dependency with its test kit on.

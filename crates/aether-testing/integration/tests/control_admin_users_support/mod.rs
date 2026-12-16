@@ -309,12 +309,6 @@ pub trait ControlAdminAppStateExt {
         cache_key: &str,
         payload: serde_json::Value,
     ) -> AppState;
-    fn with_admin_monitoring_redis_key_for_tests(
-        self,
-        key: &str,
-        payload: serde_json::Value,
-    ) -> AppState;
-    fn list_admin_monitoring_redis_keys_for_tests(&self) -> Vec<String>;
     fn list_admin_monitoring_cache_affinity_entries_for_tests(&self) -> Vec<(String, String)>;
 }
 
@@ -400,7 +394,7 @@ impl ControlAdminAppStateExt for AppState {
         self
     }
 
-    // The monitoring cache-affinity/Redis-key stores are reachable through the
+    // The monitoring cache-affinity store is reachable through the
     // gateway `testkit` setters.
     fn with_admin_monitoring_cache_affinity_entry_for_tests(
         self,
@@ -408,18 +402,6 @@ impl ControlAdminAppStateExt for AppState {
         payload: serde_json::Value,
     ) -> AppState {
         self.with_admin_monitoring_cache_affinity_entry_for_testkit(cache_key, payload)
-    }
-
-    fn with_admin_monitoring_redis_key_for_tests(
-        self,
-        key: &str,
-        payload: serde_json::Value,
-    ) -> AppState {
-        self.with_admin_monitoring_redis_key_for_testkit(key, payload)
-    }
-
-    fn list_admin_monitoring_redis_keys_for_tests(&self) -> Vec<String> {
-        self.list_admin_monitoring_redis_keys_for_testkit()
     }
 
     fn list_admin_monitoring_cache_affinity_entries_for_tests(&self) -> Vec<(String, String)> {
