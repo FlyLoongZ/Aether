@@ -54,7 +54,7 @@ function isPublicEndpoint(url?: string, method?: string): boolean {
 
   const anonymousGet = method?.toLowerCase() === 'get' && [
     '/api/auth/registration-settings', '/api/auth/settings',
-    '/api/auth/invite-code', '/api/oauth/providers',
+    '/api/oauth/providers',
   ].includes(path)
   const anonymousPost = method?.toLowerCase() === 'post' && [
     '/api/auth/register', '/api/auth/send-verification-code',

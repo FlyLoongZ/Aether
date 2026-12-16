@@ -6,9 +6,6 @@
           <h3 class="text-base font-semibold">
             {{ t('nav.walletManagement') }}
           </h3>
-          <p class="text-xs text-muted-foreground mt-1">
-            {{ t('ui.manageWalletLedgerRefundApprovalsTopUpOrdersAndPayment') }}
-          </p>
         </div>
       </div>
 
@@ -60,21 +57,12 @@
           </div>
           <div
             v-if="locationTarget?.kind === 'orders'"
-            class="grid gap-2 text-sm sm:grid-cols-4"
+            class="grid gap-2 text-sm sm:grid-cols-3"
           >
             <span class="break-all">{{ t('ui.order') }} {{ locationTarget.item.order_no }}</span>
             <span>{{ formatCurrency(locationTarget.item.amount_usd) }}</span>
             <span>{{ paymentStatusLabel(locationTarget.item.status) }}</span>
-            <span>{{ t('ui.refundsAndProcessingHolds') }} {{ formatCurrency(locationTarget.item.refunded_amount_usd) }}</span>
           </div>
-          <Button
-            v-if="locationTarget?.kind === 'refunds'"
-            variant="outline"
-            size="sm"
-            @click="openRefundDrawer(locationTarget.item)"
-          >
-            {{ t('ui.viewTargetRefund') }}
-          </Button>
           <Button
             v-if="locationTarget?.kind === 'ledger'"
             variant="outline"
@@ -88,18 +76,12 @@
           </p>
         </div>
         <Tabs v-model="activeTab">
-          <TabsList class="tabs-button-list grid w-full max-w-[960px] grid-cols-5">
+          <TabsList class="tabs-button-list grid w-full max-w-[640px] grid-cols-3">
             <TabsTrigger value="ledger">
               {{ t('ui.walletLedger') }}
             </TabsTrigger>
             <TabsTrigger value="orders">
-              {{ t('ui.topUpOrder') }}
-            </TabsTrigger>
-            <TabsTrigger value="refunds">
-              {{ t('ui.refundApprovals') }}
-            </TabsTrigger>
-            <TabsTrigger value="callbacks">
-              {{ t('ui.callbackLogs') }}
+              {{ t('ui.order') }}
             </TabsTrigger>
             <TabsTrigger value="redeem_codes">
               {{ t('ui.redeemCodeabbb615') }}
@@ -285,219 +267,12 @@
             />
           </TabsContent>
 
-          <TabsContent
-            value="refunds"
-            class="mt-5 space-y-4"
-          >
-            <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-              <div class="flex flex-wrap items-center gap-2">
-                <Select v-model="refundStatusFilter">
-                  <SelectTrigger class="w-[170px]">
-                    <SelectValue :placeholder="t('ui.refundStatus')" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">
-                      {{ t('ui.allStatuses') }}
-                    </SelectItem>
-                    <SelectItem value="pending_approval">
-                      {{ t('ui.pendingApproval') }}
-                    </SelectItem>
-                    <SelectItem value="approved">
-                      {{ t('ui.approved') }}
-                    </SelectItem>
-                    <SelectItem value="processing">
-                      {{ t('ui.processing694b71b') }}
-                    </SelectItem>
-                    <SelectItem value="succeeded">
-                      {{ t('site.home.status.completed') }}
-                    </SelectItem>
-                    <SelectItem value="failed">
-                      {{ t('ui.failed7e9ef4d') }}
-                    </SelectItem>
-                  </SelectContent>
-                </Select>
-
-                <Select v-model="refundOwnerFilter">
-                  <SelectTrigger class="w-[170px]">
-                    <SelectValue :placeholder="t('ui.ownerType')" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">
-                      {{ t('ui.allOwnership') }}
-                    </SelectItem>
-                    <SelectItem value="user">
-                      {{ t('ui.userWallet') }}
-                    </SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div class="flex items-center justify-between gap-3">
-                <div class="text-sm text-muted-foreground">
-                  {{ t('ui.total76e547a') }} {{ refundTotal }} {{ t('ui.itemsf004f1d') }}
-                </div>
-                <RefreshButton
-                  :loading="loadingRefunds"
-                  @click="loadRefunds"
-                />
-              </div>
-            </div>
-
-            <div class="rounded-2xl border border-border/60 overflow-hidden bg-background">
-              <div class="overflow-x-auto">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>{{ t('ui.owner1e9b3dc') }}</TableHead>
-                      <TableHead>{{ t('ui.refundId') }}</TableHead>
-                      <TableHead>{{ t('ui.amount') }}</TableHead>
-                      <TableHead>{{ t('ui.mode') }}</TableHead>
-                      <TableHead>{{ t('ui.status6320b4a') }}</TableHead>
-                      <TableHead>{{ t('ui.reasonf029d9c') }}</TableHead>
-                      <TableHead>{{ t('ui.requestedAt') }}</TableHead>
-                      <TableHead class="text-right">
-                        {{ t('ui.actionsed31fbb') }}
-                      </TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    <TableRow
-                      v-for="refund in refundItems"
-                      :key="refund.id"
-                      class="hover:bg-muted/20"
-                    >
-                      <TableCell class="min-w-[180px]">
-                        <div class="font-medium text-sm">
-                          {{ ownerDisplayName(refund.owner_name, refund.owner_type) }}
-                        </div>
-                        <div class="text-xs text-muted-foreground mt-1 flex items-center gap-2">
-                          <span>{{ ownerTypeLabel(refund.owner_type) }}</span>
-                          <Badge
-                            v-if="refund.wallet_status"
-                            variant="outline"
-                            class="text-[10px]"
-                          >
-                            {{ walletStatusLabel(refund.wallet_status) }}
-                          </Badge>
-                        </div>
-                      </TableCell>
-                      <TableCell class="font-mono text-xs whitespace-nowrap">
-                        {{ refund.refund_no }}
-                      </TableCell>
-                      <TableCell class="tabular-nums whitespace-nowrap">
-                        {{ formatCurrency(refund.amount_usd) }}
-                      </TableCell>
-                      <TableCell>
-                        {{ refundModeLabel(refund.refund_mode) }}
-                      </TableCell>
-                      <TableCell>
-                        <Badge :variant="refundStatusBadge(refund.status)">
-                          {{ refundStatusLabel(refund.status) }}
-                        </Badge>
-                      </TableCell>
-                      <TableCell class="text-xs text-muted-foreground max-w-[240px] truncate">
-                        {{ refund.reason || refund.failure_reason || '-' }}
-                      </TableCell>
-                      <TableCell class="text-xs text-muted-foreground whitespace-nowrap">
-                        {{ formatDateTime(refund.created_at) }}
-                      </TableCell>
-                      <TableCell class="text-right">
-                        <div class="flex justify-end gap-2">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            @click="openRefundDrawer(refund)"
-                          >
-                            {{ t('ui.approve') }}
-                          </Button>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                    <TableRow v-if="!loadingRefunds && refundItems.length === 0">
-                      <TableCell
-                        colspan="8"
-                        class="py-12"
-                      >
-                        <EmptyState
-                          :title="t('ui.noRefundRequests')"
-                          :description="t('ui.noRefundsMatchTheSelectedFilters')"
-                        />
-                      </TableCell>
-                    </TableRow>
-                  </TableBody>
-                </Table>
-              </div>
-            </div>
-
-            <Pagination
-              :current="refundPage"
-              :total="refundTotal"
-              :page-size="refundPageSize"
-              @update:current="handleRefundPageChange"
-              @update:page-size="handleRefundPageSizeChange"
-            />
-          </TabsContent>
 
           <TabsContent
             value="orders"
             class="mt-5 space-y-4"
           >
-            <div class="flex flex-wrap items-center gap-2">
-              <Select v-model="orderStatusFilter">
-                <SelectTrigger class="w-[180px]">
-                  <SelectValue :placeholder="t('ui.orderStatus')" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">
-                    {{ t('ui.allStatuses') }}
-                  </SelectItem>
-                  <SelectItem value="pending">
-                    {{ t('ui.awaitingPayment') }}
-                  </SelectItem>
-                  <SelectItem value="paid">
-                    {{ t('ui.paid0a52f8a') }}
-                  </SelectItem>
-                  <SelectItem value="credited">
-                    {{ t('ui.credited') }}
-                  </SelectItem>
-                  <SelectItem value="failed">
-                    {{ t('ui.paymentFailed') }}
-                  </SelectItem>
-                  <SelectItem value="expired">
-                    {{ t('ui.expired') }}
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-
-              <Select v-model="orderMethodFilter">
-                <SelectTrigger class="w-[180px]">
-                  <SelectValue :placeholder="t('ui.paymentMethod')" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">
-                    {{ t('ui.allMethods') }}
-                  </SelectItem>
-                  <SelectItem value="alipay">
-                    {{ t('ui.alipay') }}
-                  </SelectItem>
-                  <SelectItem value="wechat">
-                    {{ t('ui.wechatPay') }}
-                  </SelectItem>
-                  <SelectItem value="admin_manual">
-                    {{ t('ui.manualTopUp') }}
-                  </SelectItem>
-                  <SelectItem value="card_code">
-                    {{ t('ui.topUpCard') }}
-                  </SelectItem>
-                  <SelectItem value="gift_code">
-                    {{ t('ui.giftCard') }}
-                  </SelectItem>
-                  <SelectItem value="card_recharge">
-                    {{ t('ui.codeTopUp') }}
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-
+            <div class="flex justify-end">
               <RefreshButton
                 :loading="loadingOrders"
                 @click="loadOrders"
@@ -512,12 +287,8 @@
                       <TableHead>{{ t('ui.orderNumber') }}</TableHead>
                       <TableHead>{{ t('ui.walletName') }}</TableHead>
                       <TableHead>{{ t('ui.amount') }}</TableHead>
-                      <TableHead>{{ t('ui.paymentMethod') }}</TableHead>
                       <TableHead>{{ t('ui.status6320b4a') }}</TableHead>
                       <TableHead>{{ t('ui.createdAt') }}</TableHead>
-                      <TableHead class="text-right">
-                        {{ t('ui.actionsed31fbb') }}
-                      </TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -539,7 +310,6 @@
                       <TableCell class="tabular-nums">
                         {{ formatCurrency(order.amount_usd) }}
                       </TableCell>
-                      <TableCell>{{ paymentMethodLabel(order.payment_method) }}</TableCell>
                       <TableCell>
                         <Badge :variant="paymentStatusBadge(order.status)">
                           {{ paymentStatusLabel(order.status) }}
@@ -548,44 +318,14 @@
                       <TableCell class="text-xs text-muted-foreground whitespace-nowrap">
                         {{ formatDateTime(order.created_at) }}
                       </TableCell>
-                      <TableCell class="text-right">
-                        <div class="flex justify-end gap-2">
-                          <Button
-                            v-if="canCreditOrder(order.status)"
-                            size="sm"
-                            @click="openCreditDialog(order)"
-                          >
-                            {{ t('ui.credit') }}
-                          </Button>
-                          <Button
-                            v-if="canExpireOrder(order.status)"
-                            size="sm"
-                            variant="outline"
-                            :disabled="submittingOrderAction"
-                            @click="expireOrder(order.id)"
-                          >
-                            {{ t('ui.expired97399bd') }}
-                          </Button>
-                          <Button
-                            v-if="canFailOrder(order.status)"
-                            size="sm"
-                            variant="destructive"
-                            :disabled="submittingOrderAction"
-                            @click="failOrder(order.id)"
-                          >
-                            {{ t('ui.failed28384d7') }}
-                          </Button>
-                        </div>
-                      </TableCell>
                     </TableRow>
                     <TableRow v-if="!loadingOrders && orders.length === 0">
                       <TableCell
-                        colspan="7"
+                        colspan="5"
                         class="py-10"
                       >
                         <EmptyState
-                          :title="t('ui.noPaymentOrders')"
-                          :description="t('ui.noDataUnderTheCurrentFilters')"
+                          :title="t('ui.noRecords')"
                         />
                       </TableCell>
                     </TableRow>
@@ -603,96 +343,6 @@
             />
           </TabsContent>
 
-          <TabsContent
-            value="callbacks"
-            class="mt-5 space-y-4"
-          >
-            <div class="flex items-center gap-2">
-              <Select v-model="callbackMethodFilter">
-                <SelectTrigger class="w-[180px]">
-                  <SelectValue :placeholder="t('ui.paymentMethod')" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">
-                    {{ t('ui.allMethods') }}
-                  </SelectItem>
-                  <SelectItem value="alipay">
-                    {{ t('ui.alipay') }}
-                  </SelectItem>
-                  <SelectItem value="wechat">
-                    {{ t('ui.wechatPay') }}
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-              <RefreshButton
-                :loading="loadingCallbacks"
-                @click="loadCallbacks"
-              />
-            </div>
-
-            <div class="rounded-2xl border border-border/60 overflow-hidden bg-background">
-              <div class="overflow-x-auto">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>{{ t('ui.callbackKey') }}</TableHead>
-                      <TableHead>{{ t('ui.orderNumber') }}</TableHead>
-                      <TableHead>{{ t('ui.method') }}</TableHead>
-                      <TableHead>{{ t('ui.signatureVerification') }}</TableHead>
-                      <TableHead>{{ t('ui.status6320b4a') }}</TableHead>
-                      <TableHead>{{ t('ui.time') }}</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    <TableRow
-                      v-for="callback in callbacks"
-                      :key="callback.id"
-                    >
-                      <TableCell class="font-mono text-xs">
-                        {{ callback.callback_key }}
-                      </TableCell>
-                      <TableCell class="font-mono text-xs whitespace-nowrap">
-                        {{ callback.order_no || '-' }}
-                      </TableCell>
-                      <TableCell>{{ paymentMethodLabel(callback.payment_method) }}</TableCell>
-                      <TableCell>
-                        <Badge :variant="callback.signature_valid ? 'success' : 'destructive'">
-                          {{ callback.signature_valid ? t('ui.passed') : t('ui.failed28384d7') }}
-                        </Badge>
-                      </TableCell>
-                      <TableCell>
-                        <Badge :variant="callbackStatusBadge(callback.status)">
-                          {{ callbackStatusLabel(callback.status) }}
-                        </Badge>
-                      </TableCell>
-                      <TableCell class="text-xs text-muted-foreground whitespace-nowrap">
-                        {{ formatDateTime(callback.created_at) }}
-                      </TableCell>
-                    </TableRow>
-                    <TableRow v-if="!loadingCallbacks && callbacks.length === 0">
-                      <TableCell
-                        colspan="6"
-                        class="py-10"
-                      >
-                        <EmptyState
-                          :title="t('ui.noCallbackLogs')"
-                          :description="t('ui.noDataUnderTheCurrentFilters')"
-                        />
-                      </TableCell>
-                    </TableRow>
-                  </TableBody>
-                </Table>
-              </div>
-            </div>
-
-            <Pagination
-              :current="callbackPage"
-              :total="callbackTotal"
-              :page-size="callbackPageSize"
-              @update:current="handleCallbackPageChange"
-              @update:page-size="handleCallbackPageSizeChange"
-            />
-          </TabsContent>
 
           <TabsContent
             value="redeem_codes"
@@ -709,45 +359,17 @@
       :ledger="currentLedger"
       @close="closeLedgerDrawer"
     />
-
-    <WalletRefundReviewDrawer
-      :open="showRefundDrawer"
-      :refund="currentRefund"
-      :submitting="submittingRefundAction"
-      @close="closeRefundDrawer"
-      @process="processRefund"
-      @fail="submitFailRefund"
-      @complete="submitCompleteRefund"
-    />
-
-    <WalletOrderCreditDialog
-      :open="showCreditDialog"
-      :order="currentOrder"
-      :submitting="submittingOrderAction"
-      @close="showCreditDialog = false"
-      @submit="submitCreditOrder"
-    />
   </div>
-  <RefundReferralReview
-    ref="referralReview"
-    :active="showRefundDrawer"
-    :context-key="currentRefund?.id || ''"
-  />
 </template>
 
 <script setup lang="ts">
 import { useI18n } from '@/i18n'
 const { t } = useI18n()
 
-import RefundReferralReview from '@/features/wallet/components/RefundReferralReview.vue'
 import WalletLedgerDetailDrawer from '@/features/wallet/components/WalletLedgerDetailDrawer.vue'
-import WalletRefundReviewDrawer from '@/features/wallet/components/WalletRefundReviewDrawer.vue'
-import type { WalletRefundCompletePayload } from '@/features/wallet/components/WalletRefundReviewDrawer.vue'
-import WalletOrderCreditDialog from '@/features/wallet/components/WalletOrderCreditDialog.vue'
-import type { WalletOrderCreditPayload } from '@/features/wallet/components/WalletOrderCreditDialog.vue'
 import WalletRedeemCodesTab from '@/features/wallet/components/WalletRedeemCodesTab.vue'
 import { useWalletLocation } from '@/features/wallet/useWalletLocation'
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import {
   Badge,
@@ -774,43 +396,27 @@ import {
 import { EmptyState } from '@/components/common'
 import {
   adminWalletApi,
-  type AdminGlobalRefund,
   type AdminLedgerTransaction,
 } from '@/api/admin-wallets'
-import {
-  adminPaymentsApi,
-  type PaymentCallbackRecord,
-} from '@/api/admin-payments'
-import type { PaymentOrder, RefundRequest } from '@/api/wallet'
+import { adminPaymentsApi } from '@/api/admin-payments'
+import type { PaymentOrder } from '@/api/wallet'
 import { parseApiError } from '@/utils/errorParser'
 import { useToast } from '@/composables/useToast'
 import { log } from '@/utils/logger'
 import {
-  callbackStatusBadge,
-  callbackStatusLabel,
   formatWalletCurrency as formatCurrency,
-  paymentMethodLabel,
   paymentStatusBadge,
   paymentStatusLabel,
-  refundModeLabel,
-  refundStatusBadge,
-  refundStatusLabel,
   walletStatusLabel,
   walletTransactionCategoryLabel,
   walletTransactionReasonLabel,
   ownerDisplayName,
   ownerTypeLabel,
 } from '@/features/wallet/utils/walletDisplay'
-import {
-  canCreditOrder,
-  canExpireOrder,
-  canFailOrder,
-  canFailRefund,
-} from '@/features/wallet/utils/refundActions'
 import { formatDateTime } from '@/utils/format'
 import { useClipboard } from '@/composables/useClipboard'
 
-type WalletManagementTab = 'ledger' | 'refunds' | 'orders' | 'callbacks' | 'redeem_codes'
+type WalletManagementTab = 'ledger' | 'orders' | 'redeem_codes'
 type LedgerCategory = 'recharge' | 'gift' | 'adjust' | 'refund'
 type LedgerReasonOption = {
   value: string
@@ -818,7 +424,6 @@ type LedgerReasonOption = {
   category: LedgerCategory
 }
 
-const referralReview = ref<InstanceType<typeof RefundReferralReview> | null>(null)
 const redeemCodesTab = ref<InstanceType<typeof WalletRedeemCodesTab> | null>(null)
 
 const LEDGER_REASON_OPTIONS: LedgerReasonOption[] = [
@@ -834,7 +439,7 @@ const LEDGER_REASON_OPTIONS: LedgerReasonOption[] = [
   { value: 'refund_revert', get label() { return t('ui.refundRecredit') }, category: 'refund' },
 ]
 
-const { success, error: showError } = useToast()
+const { error: showError } = useToast()
 const { copyToClipboard } = useClipboard()
 const route = useRoute()
 
@@ -842,11 +447,7 @@ const activeTab = ref<WalletManagementTab>('ledger')
 const activeTabLoadPromises = new Map<WalletManagementTab, Promise<void>>()
 
 const loadingLedger = ref(false)
-const loadingRefunds = ref(false)
 const loadingOrders = ref(false)
-const loadingCallbacks = ref(false)
-const submittingRefundAction = ref(false)
-const submittingOrderAction = ref(false)
 
 const ledgerItems = ref<AdminLedgerTransaction[]>([])
 const ledgerTotal = ref(0)
@@ -862,45 +463,22 @@ const ledgerReasonOptions = computed(() => {
   return LEDGER_REASON_OPTIONS.filter((option) => option.category === ledgerCategoryFilter.value)
 })
 
-const refundItems = ref<AdminGlobalRefund[]>([])
-const refundTotal = ref(0)
-const refundPage = ref(1)
-const refundPageSize = ref(20)
-const refundStatusFilter = ref('all')
-const refundOwnerFilter = ref('all')
-
 const orders = ref<PaymentOrder[]>([])
 const orderTotal = ref(0)
 const orderPage = ref(1)
 const orderPageSize = ref(20)
-const orderStatusFilter = ref('all')
-const orderMethodFilter = ref('all')
-
-const callbacks = ref<PaymentCallbackRecord[]>([])
-const callbackTotal = ref(0)
-const callbackPage = ref(1)
-const callbackPageSize = ref(20)
-const callbackMethodFilter = ref('all')
 
 const walletMetaMap = ref<Record<string, { ownerName: string; ownerType: 'user' | 'api_key' }>>({})
 
 const showLedgerDrawer = ref(false)
-const showRefundDrawer = ref(false)
 const currentLedger = ref<AdminLedgerTransaction | null>(null)
-const currentRefund = ref<AdminGlobalRefund | null>(null)
-
-const showCreditDialog = ref(false)
-const currentOrder = ref<PaymentOrder | null>(null)
 
 const {
   target: locationTarget, loading: locationLoading, error: locationError,
   targetId: locationId, retry: retryLocation,
 } = useWalletLocation(() => route.query, () => {
   closeLedgerDrawer()
-  closeRefundDrawer()
-  showCreditDialog.value = false
 }, (target) => {
-  if (target.kind === 'refunds') openRefundDrawer(target.item)
   if (target.kind === 'ledger') openLedgerDrawer(target.item)
 })
 
@@ -921,21 +499,6 @@ watch(ledgerCategoryFilter, () => {
   if (!valid) {
     ledgerReasonFilter.value = 'all'
   }
-})
-
-watch([refundStatusFilter, refundOwnerFilter], () => {
-  refundPage.value = 1
-  void loadRefunds()
-})
-
-watch([orderStatusFilter, orderMethodFilter], () => {
-  orderPage.value = 1
-  void loadOrders()
-})
-
-watch(callbackMethodFilter, () => {
-  callbackPage.value = 1
-  void loadCallbacks()
 })
 
 watch(
@@ -960,7 +523,7 @@ watch(activeTab, () => {
 })
 
 function isValidTab(tab: unknown): tab is WalletManagementTab {
-  return tab === 'ledger' || tab === 'refunds' || tab === 'orders' || tab === 'callbacks' || tab === 'redeem_codes'
+  return tab === 'ledger' || tab === 'orders' || tab === 'redeem_codes'
 }
 
 function loadActiveTab(): Promise<void> {
@@ -970,13 +533,9 @@ function loadActiveTab(): Promise<void> {
 
   const request = (async () => {
     switch (tab) {
-      case 'refunds':
-        return loadRefunds()
       case 'orders':
         await Promise.all([loadOrders(), loadWalletMetaMap()])
         return
-      case 'callbacks':
-        return loadCallbacks()
       case 'redeem_codes':
         return redeemCodesTab.value?.load() ?? Promise.resolve()
       default:
@@ -1030,65 +589,21 @@ async function loadLedger() {
   }
 }
 
-async function loadRefunds() {
-  loadingRefunds.value = true
-  try {
-    const offset = (refundPage.value - 1) * refundPageSize.value
-    const resp = await adminWalletApi.listGlobalRefunds({
-      status: refundStatusFilter.value !== 'all' ? refundStatusFilter.value : undefined,
-      owner_type: refundOwnerFilter.value === 'user' ? 'user' : undefined,
-      limit: refundPageSize.value,
-      offset,
-    })
-    refundItems.value = resp.items
-    refundTotal.value = resp.total
-    if (currentRefund.value) {
-      syncCurrentRefund(currentRefund.value.id)
-    }
-  } catch (error) {
-    log.error('加载全局退款列表失败:', error)
-    showError(parseApiError(error, '加载全局退款列表失败'))
-  } finally {
-    loadingRefunds.value = false
-  }
-}
-
 async function loadOrders() {
   loadingOrders.value = true
   try {
     const offset = (orderPage.value - 1) * orderPageSize.value
     const resp = await adminPaymentsApi.listOrders({
-      status: orderStatusFilter.value !== 'all' ? orderStatusFilter.value : undefined,
-      payment_method: orderMethodFilter.value !== 'all' ? orderMethodFilter.value : undefined,
       limit: orderPageSize.value,
       offset,
     })
     orders.value = resp.items
     orderTotal.value = resp.total
   } catch (error) {
-    log.error('加载支付订单失败:', error)
-    showError(parseApiError(error, '加载支付订单失败'))
+    log.error('加载内部订单失败:', error)
+    showError(parseApiError(error, '加载内部订单失败'))
   } finally {
     loadingOrders.value = false
-  }
-}
-
-async function loadCallbacks() {
-  loadingCallbacks.value = true
-  try {
-    const offset = (callbackPage.value - 1) * callbackPageSize.value
-    const resp = await adminPaymentsApi.listCallbacks({
-      payment_method: callbackMethodFilter.value !== 'all' ? callbackMethodFilter.value : undefined,
-      limit: callbackPageSize.value,
-      offset,
-    })
-    callbacks.value = resp.items
-    callbackTotal.value = resp.total
-  } catch (error) {
-    log.error('加载支付回调失败:', error)
-    showError(parseApiError(error, '加载支付回调失败'))
-  } finally {
-    loadingCallbacks.value = false
   }
 }
 
@@ -1111,157 +626,6 @@ function closeLedgerDrawer() {
   showLedgerDrawer.value = false
 }
 
-function openRefundDrawer(refund: AdminGlobalRefund) {
-  currentRefund.value = refund
-  showRefundDrawer.value = true
-}
-
-function closeRefundDrawer() {
-  showRefundDrawer.value = false
-}
-
-function syncCurrentRefund(refundId: string) {
-  if (currentRefund.value?.id !== refundId) return
-  const latest = refundItems.value.find((item) => item.id === refundId)
-  if (latest) {
-    currentRefund.value = latest
-  }
-}
-
-function applyRefundUpdate(refundId: string, refund: RefundRequest) {
-  if (currentRefund.value?.id === refundId) currentRefund.value = { ...currentRefund.value, ...refund }
-  const target = locationTarget.value
-  if (target?.kind === 'refunds' && target.item.id === refundId) {
-    locationTarget.value = { kind: 'refunds', item: { ...target.item, ...refund } }
-  }
-}
-
-async function processRefund(refund: AdminGlobalRefund) {
-  const walletId = refund.wallet_id
-  const refundId = refund.id
-  const canReject = canFailRefund(refund)
-  submittingRefundAction.value = true
-  try {
-    const review = await referralReview.value?.review(walletId, refundId, 'process', canReject)
-    if (review?.decision === 'reject') { await nextTick(); document.querySelector<HTMLInputElement>('#refund-fail-reason')?.focus(); return }
-    if (review?.decision !== 'approve') return
-    const response = await adminWalletApi.processRefund(walletId, refundId, { referral_shortfall_confirmation: review.token })
-    applyRefundUpdate(refundId, response.refund)
-    success(t('ui.refundIsNowProcessing'))
-    await Promise.all([loadRefunds(), loadLedger()])
-    syncCurrentRefund(refundId)
-  } catch (error) {
-    log.error('处理退款失败:', error)
-    showError(parseApiError(error, '处理退款失败'))
-  } finally {
-    submittingRefundAction.value = false
-  }
-}
-
-async function submitFailRefund(reason: string) {
-  if (!currentRefund.value) return
-  if (!reason) {
-    showError(t('ui.enterAReasonForRejection'))
-    return
-  }
-
-  const walletId = currentRefund.value.wallet_id
-  const refundId = currentRefund.value.id
-  submittingRefundAction.value = true
-  try {
-    const response = await adminWalletApi.failRefund(walletId, refundId, {
-      reason,
-    })
-    applyRefundUpdate(refundId, response.refund)
-    success(t('ui.refundRejected'))
-    await Promise.all([loadRefunds(), loadLedger()])
-    syncCurrentRefund(refundId)
-  } catch (error) {
-    log.error('驳回退款失败:', error)
-    showError(parseApiError(error, '驳回退款失败'))
-  } finally {
-    submittingRefundAction.value = false
-  }
-}
-
-async function submitCompleteRefund(payload: WalletRefundCompletePayload) {
-  if (!currentRefund.value) return
-
-  const walletId = currentRefund.value.wallet_id
-  const refundId = currentRefund.value.id
-  const canReject = canFailRefund(currentRefund.value)
-  submittingRefundAction.value = true
-  try {
-    const review = await referralReview.value?.review(walletId, refundId, 'complete', canReject)
-    if (review?.decision === 'reject') { await nextTick(); document.querySelector<HTMLInputElement>('#refund-fail-reason')?.focus(); return }
-    if (review?.decision !== 'approve') return
-    const response = await adminWalletApi.completeRefund(walletId, refundId, {
-      referral_shortfall_confirmation: review.token,
-      ...payload,
-    })
-    applyRefundUpdate(refundId, response.refund)
-    success(response.referral_reversal
-      ? `退款已完成；该订单累计冲回 $${response.referral_reversal.reversed_amount_usd.toFixed(2)}，当前待冲回 $${response.referral_reversal.pending_reversal_amount_usd.toFixed(2)}`
-      : t('ui.refundCompleted'))
-    await Promise.all([loadRefunds(), loadLedger()])
-    syncCurrentRefund(refundId)
-  } catch (error) {
-    log.error('完成退款失败:', error)
-    showError(parseApiError(error, '完成退款失败'))
-  } finally {
-    submittingRefundAction.value = false
-  }
-}
-
-function openCreditDialog(order: PaymentOrder) {
-  currentOrder.value = order
-  showCreditDialog.value = true
-}
-
-async function submitCreditOrder(payload: WalletOrderCreditPayload) {
-  if (!currentOrder.value) return
-  submittingOrderAction.value = true
-  try {
-    await adminPaymentsApi.creditOrder(currentOrder.value.id, payload)
-    success(t('ui.orderCreditedManually'))
-    showCreditDialog.value = false
-    await Promise.all([loadOrders(), loadLedger(), loadWalletMetaMap()])
-  } catch (error) {
-    log.error('手动到账失败:', error)
-    showError(parseApiError(error, '手动到账失败'))
-  } finally {
-    submittingOrderAction.value = false
-  }
-}
-
-async function expireOrder(orderId: string) {
-  submittingOrderAction.value = true
-  try {
-    await adminPaymentsApi.expireOrder(orderId)
-    success(t('ui.orderMarkedAsExpired'))
-    await loadOrders()
-  } catch (error) {
-    log.error('标记过期失败:', error)
-    showError(parseApiError(error, '标记过期失败'))
-  } finally {
-    submittingOrderAction.value = false
-  }
-}
-
-async function failOrder(orderId: string) {
-  submittingOrderAction.value = true
-  try {
-    await adminPaymentsApi.failOrder(orderId)
-    success(t('ui.orderMarkedAsFailed'))
-    await loadOrders()
-  } catch (error) {
-    log.error('标记失败失败:', error)
-    showError(parseApiError(error, '标记失败失败'))
-  } finally {
-    submittingOrderAction.value = false
-  }
-}
-
 function handleLedgerPageChange(page: number) {
   ledgerPage.value = page
   void loadLedger()
@@ -1271,17 +635,6 @@ function handleLedgerPageSizeChange(size: number) {
   ledgerPageSize.value = size
   ledgerPage.value = 1
   void loadLedger()
-}
-
-function handleRefundPageChange(page: number) {
-  refundPage.value = page
-  void loadRefunds()
-}
-
-function handleRefundPageSizeChange(size: number) {
-  refundPageSize.value = size
-  refundPage.value = 1
-  void loadRefunds()
 }
 
 function handleOrderPageChange(page: number) {
@@ -1295,15 +648,5 @@ function handleOrderPageSizeChange(size: number) {
   void loadOrders()
 }
 
-function handleCallbackPageChange(page: number) {
-  callbackPage.value = page
-  void loadCallbacks()
-}
-
-function handleCallbackPageSizeChange(size: number) {
-  callbackPageSize.value = size
-  callbackPage.value = 1
-  void loadCallbacks()
-}
 
 </script>

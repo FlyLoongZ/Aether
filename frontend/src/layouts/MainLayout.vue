@@ -1298,7 +1298,6 @@ const navigation = computed(() => {
   return buildNavigation({
     canAccessAdmin: authStore.canAccessAdmin,
     modules: moduleStore.modules,
-    isModuleActive: authStore.canAccessAdmin ? moduleStore.isActive : moduleStore.isUserActive,
     t,
   })
 })

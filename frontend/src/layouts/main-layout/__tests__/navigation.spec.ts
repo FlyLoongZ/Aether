@@ -3,7 +3,6 @@ import type { LocationQuery, RouteLocationNormalizedLoaded } from 'vue-router'
 
 import { buildBreadcrumbs, buildNavigation } from '@/layouts/main-layout/navigation'
 import type { MessageKey } from '@/i18n'
-import type { ModuleStatus } from '@/api/modules'
 
 const translate = (key: MessageKey) => `tx:${key}`
 
@@ -22,32 +21,10 @@ function route(path: string, name?: string, meta: Record<string, unknown> = {}, 
 }
 
 describe('main layout navigation builder', () => {
-  it.each([true, false])('shows referral navigation only when the extension is active=%s for administrators and users', active => {
-    const referral: ModuleStatus = {
-      name: 'referral', available: true, enabled: active, active,
-      config_validated: true, config_error: null, display_name: '邀请返利',
-      description: '', category: 'integration', health: 'healthy',
-      admin_route: '/admin/referrals', admin_menu_group: 'management',
-      admin_menu_icon: 'Gift', admin_menu_order: 70,
-    }
-    const options = { modules: { referral }, isModuleActive: () => active, t: translate }
-    const admin = buildNavigation({ ...options, canAccessAdmin: true }).flatMap(group => group.items)
-    expect(admin.filter(item => item.href === '/admin/referrals')).toHaveLength(active ? 1 : 0)
-    const user = buildNavigation({ ...options, canAccessAdmin: false }).flatMap(group => group.items)
-    expect(user.some(item => item.href === '/dashboard/referral')).toBe(active)
-    expect(user.some(item => item.href === '/admin/referrals')).toBe(false)
-  })
-
-  it('hides administrator referral navigation until module status has loaded', () => {
-    const items = buildNavigation({ canAccessAdmin: true, modules: {}, isModuleActive: () => false, t: translate }).flatMap(group => group.items)
-    expect(items.filter(item => item.href === '/admin/referrals')).toHaveLength(0)
-  })
-
-  it('builds user navigation from translation keys and active modules', () => {
+  it('builds user navigation from translation keys without module feature entries', () => {
     const navigation = buildNavigation({
       canAccessAdmin: false,
       modules: {},
-      isModuleActive: (name) => name === 'referral',
       t: translate,
     })
 
@@ -56,18 +33,20 @@ describe('main layout navigation builder', () => {
       'tx:nav.group.resources',
       'tx:nav.group.account',
     ])
-    expect(navigation.flatMap(group => group.items.map(item => item.name))).toContain('tx:nav.myReferral')
+    const itemNames = navigation.flatMap(group => group.items.map(item => item.name))
+    expect(itemNames).toContain('tx:nav.walletCenter')
+    expect(itemNames).toContain('tx:nav.billingCenter')
   })
 
   it('keeps the five fixed overview destinations in product order', () => {
-    const navigation = buildNavigation({ canAccessAdmin: true, modules: {}, isModuleActive: () => false })
+    const navigation = buildNavigation({ canAccessAdmin: true, modules: {} })
     expect(navigation[0]?.items.map(item => item.href)).toEqual([
       '/admin/dashboard', '/admin/operations', '/admin/user-stats', '/admin/cost-analysis', '/admin/health-monitor',
     ])
   })
 
   it('offers one provider destination for management and scheduling', () => {
-    const navigation = buildNavigation({ canAccessAdmin: true, modules: {}, isModuleActive: () => false })
+    const navigation = buildNavigation({ canAccessAdmin: true, modules: {} })
     const destinations = navigation.flatMap(group => group.items.map(item => item.href))
 
     expect(destinations.filter(href => href === '/admin/providers')).toHaveLength(1)
@@ -111,7 +90,6 @@ describe('main layout navigation builder', () => {
           display_name: 'Second module',
         },
       },
-      isModuleActive: () => false,
       t: translate,
     })
 
@@ -126,7 +104,6 @@ describe('main layout navigation builder', () => {
     const navigation = buildNavigation({
       canAccessAdmin: true,
       modules: {},
-      isModuleActive: () => false,
       t: translate,
     })
 
@@ -163,7 +140,6 @@ describe('main layout navigation builder', () => {
             display_name: 'First module',
           },
         },
-        isModuleActive: () => false,
         t: translate,
       }),
       modules: {
@@ -195,7 +171,7 @@ describe('main layout navigation builder', () => {
   it.each<LocationQuery>([{}, { group: 'strategy-a' }, { group: 'new' }])(
     'uses the provider directory breadcrumb for every group %o',
     (query) => {
-      const navigation = buildNavigation({ canAccessAdmin: true, modules: {}, isModuleActive: () => false, t: translate })
+      const navigation = buildNavigation({ canAccessAdmin: true, modules: {}, t: translate })
 
       expect(buildBreadcrumbs({
         route: route('/admin/providers', 'ProviderManagement', {}, query),
@@ -211,7 +187,7 @@ describe('main layout navigation builder', () => {
   )
 
   it('uses the same provider directory breadcrumb for the default group', () => {
-    const navigation = buildNavigation({ canAccessAdmin: true, modules: {}, isModuleActive: () => false, t: translate })
+    const navigation = buildNavigation({ canAccessAdmin: true, modules: {}, t: translate })
 
     expect(buildBreadcrumbs({
       route: route('/admin/providers', 'ProviderManagement'),

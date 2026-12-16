@@ -12,7 +12,7 @@ const { getAllStatus, getUserStatus } = vi.hoisted(() => ({
 
 vi.mock('@/api/modules', () => ({ modulesApi: { getAllStatus, getUserStatus } }))
 
-describe('user referral navigation module loading', () => {
+describe('user navigation module loading', () => {
   let app: App | undefined
   let container: HTMLDivElement
 
@@ -37,7 +37,6 @@ describe('user referral navigation module loading', () => {
         return () => h('nav', buildNavigation({
           canAccessAdmin: false,
           modules: store.modules,
-          isModuleActive: store.isUserActive,
         }).flatMap(group => group.items).map(item => h('a', { href: item.href }, item.name)))
       },
     })
@@ -49,36 +48,36 @@ describe('user referral navigation module loading', () => {
     await nextTick()
   }
 
-  it.each([true, false])('shows the referral entry only when the user status is active=%s', async active => {
-    getUserStatus.mockResolvedValue({ referral: { name: 'referral', available: true, enabled: active, active } })
+  it.each([true, false])('loads the user status with active=%s without calling the administrator endpoint', async active => {
+    getUserStatus.mockResolvedValue({ management_tokens: { name: 'management_tokens', available: true, enabled: active, active } })
     mount(false)
     await settle()
 
-    expect(!!container.querySelector('a[href="/dashboard/referral"]')).toBe(active)
+    expect(useModuleStore().isUserActive('management_tokens')).toBe(active)
     expect(getUserStatus).toHaveBeenCalledTimes(1)
     expect(getAllStatus).not.toHaveBeenCalled()
   })
 
-  it('keeps the referral entry hidden when status loading fails', async () => {
+  it('clears user module status when loading fails', async () => {
     getUserStatus.mockRejectedValue(new Error('unavailable'))
     mount(false)
     await settle()
-    expect(container.querySelector('a[href="/dashboard/referral"]')).toBeNull()
     expect(useModuleStore().userLoaded).toBe(false)
+    expect(useModuleStore().userModules).toEqual({})
   })
 
-  it('refreshes user status on remount after the administrator disables referrals', async () => {
-    getUserStatus.mockResolvedValueOnce({ referral: { name: 'referral', available: true, enabled: true, active: true } })
+  it('refreshes user status on remount after the administrator disables a module', async () => {
+    getUserStatus.mockResolvedValueOnce({ management_tokens: { name: 'management_tokens', available: true, enabled: true, active: true } })
     mount(false)
     await settle()
-    expect(container.querySelector('a[href="/dashboard/referral"]')).not.toBeNull()
+    expect(useModuleStore().isUserActive('management_tokens')).toBe(true)
     app?.unmount()
 
-    getUserStatus.mockResolvedValueOnce({ referral: { name: 'referral', available: true, enabled: false, active: false } })
+    getUserStatus.mockResolvedValueOnce({ management_tokens: { name: 'management_tokens', available: true, enabled: false, active: false } })
     mount(false)
     await settle()
     expect(getUserStatus).toHaveBeenCalledTimes(2)
-    expect(container.querySelector('a[href="/dashboard/referral"]')).toBeNull()
+    expect(useModuleStore().isUserActive('management_tokens')).toBe(false)
   })
 
   it('continues to load administrator status for the administrator layout', async () => {
@@ -90,7 +89,7 @@ describe('user referral navigation module loading', () => {
   })
 
   it('loads the correct status when the role changes within the mounted layout', async () => {
-    getUserStatus.mockResolvedValue({ referral: { name: 'referral', available: true, enabled: true, active: true } })
+    getUserStatus.mockResolvedValue({ management_tokens: { name: 'management_tokens', available: true, enabled: true, active: true } })
     getAllStatus.mockResolvedValue({})
     const canAccessAdmin = ref(true)
     mount(canAccessAdmin)
@@ -100,7 +99,7 @@ describe('user referral navigation module loading', () => {
     canAccessAdmin.value = false
     await nextTick()
     await settle()
-    expect(container.querySelector('a[href="/dashboard/referral"]')).not.toBeNull()
+    expect(useModuleStore().isUserActive('management_tokens')).toBe(true)
 
     canAccessAdmin.value = true
     await nextTick()
@@ -133,16 +132,16 @@ describe('user referral navigation module loading', () => {
   })
 
   it('clears a previously active entry on failure and can recover on retry', async () => {
-    getUserStatus.mockResolvedValueOnce({ referral: { name: 'referral', available: true, enabled: true, active: true } })
+    getUserStatus.mockResolvedValueOnce({ management_tokens: { name: 'management_tokens', available: true, enabled: true, active: true } })
     const store = useModuleStore()
     await store.fetchUserModules()
-    expect(store.isUserActive('referral')).toBe(true)
+    expect(store.isUserActive('management_tokens')).toBe(true)
     getUserStatus.mockRejectedValueOnce(new Error('unavailable'))
     await expect(store.fetchUserModules()).rejects.toThrow('unavailable')
-    expect(store.isUserActive('referral')).toBe(false)
+    expect(store.isUserActive('management_tokens')).toBe(false)
     expect(store.userLoaded).toBe(false)
-    getUserStatus.mockResolvedValueOnce({ referral: { name: 'referral', available: true, enabled: true, active: true } })
+    getUserStatus.mockResolvedValueOnce({ management_tokens: { name: 'management_tokens', available: true, enabled: true, active: true } })
     await store.fetchUserModules()
-    expect(store.isUserActive('referral')).toBe(true)
+    expect(store.isUserActive('management_tokens')).toBe(true)
   })
 })

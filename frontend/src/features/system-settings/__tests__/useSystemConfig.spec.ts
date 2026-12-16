@@ -1,20 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { getAllSystemConfigsMock, updateSystemConfigMock, updateReferralSettingsMock, fetchModulesMock, successMock, errorMock, logErrorMock } = vi.hoisted(() => ({
+const { getAllSystemConfigsMock, updateSystemConfigMock, successMock, errorMock } = vi.hoisted(() => ({
   getAllSystemConfigsMock: vi.fn(),
   updateSystemConfigMock: vi.fn(),
-  updateReferralSettingsMock: vi.fn(),
-  fetchModulesMock: vi.fn(),
   successMock: vi.fn(),
   errorMock: vi.fn(),
-  logErrorMock: vi.fn(),
 }))
 
 vi.mock('@/api/admin', () => ({
   adminApi: {
     getAllSystemConfigs: getAllSystemConfigsMock,
     updateSystemConfig: updateSystemConfigMock,
-    updateReferralSettings: updateReferralSettingsMock,
     getSystemVersion: vi.fn(),
   },
 }))
@@ -32,28 +28,15 @@ vi.mock('@/composables/useSiteInfo', () => ({
   }),
 }))
 
-vi.mock('@/utils/logger', () => ({
-  log: {
-    error: logErrorMock,
-  },
-}))
-
-vi.mock('@/stores/modules', () => ({
-  useModuleStore: () => ({ fetchModules: fetchModulesMock }),
-}))
-
 import { useSystemConfig } from '../composables/useSystemConfig'
 import { getI18nLocale, setI18nLocale } from '@/i18n'
 
 describe('useSystemConfig', () => {
-  beforeEach(async () => {
+  beforeEach(() => {
     getAllSystemConfigsMock.mockReset()
     updateSystemConfigMock.mockReset()
-    updateReferralSettingsMock.mockReset()
-    fetchModulesMock.mockReset().mockResolvedValue({})
     successMock.mockReset()
     errorMock.mockReset()
-    logErrorMock.mockReset()
   })
 
   it('loads config keys in one request and keeps change detection disabled until the baseline is ready', async () => {
@@ -115,69 +98,6 @@ describe('useSystemConfig', () => {
       'system_proxy_node_id', 'node-2', '系统默认代理节点 ID'
     )
     expect(state.hasProxyConfigChanges.value).toBe(false)
-  })
-
-  it('saves referral rules together without overwriting email verification or issuing individual referral writes', async () => {
-    getAllSystemConfigsMock.mockResolvedValue([])
-    updateReferralSettingsMock.mockResolvedValue(undefined)
-    updateSystemConfigMock.mockResolvedValue(undefined)
-    const state = useSystemConfig()
-    await state.loadSystemConfig()
-    state.systemConfig.value.referral_enabled = true
-    state.systemConfig.value.referral_reward_mode = 'headcount'
-    state.systemConfig.value.referral_headcount_trigger = 'email_verified'
-    await state.saveBasicConfig()
-    expect(updateReferralSettingsMock).toHaveBeenCalledExactlyOnceWith({
-      referral_enabled: true, referral_reward_mode: 'headcount', referral_headcount_trigger: 'email_verified',
-      referral_recharge_percent: 5, referral_headcount_amount_usd: 0,
-    })
-    expect(updateSystemConfigMock.mock.calls.map(([key]) => key).some(key => key.startsWith('referral_'))).toBe(false)
-    expect(fetchModulesMock).toHaveBeenCalledOnce()
-    expect(updateReferralSettingsMock.mock.invocationCallOrder[0]).toBeLessThan(fetchModulesMock.mock.invocationCallOrder[0])
-    expect(fetchModulesMock.mock.invocationCallOrder[0]).toBeLessThan(updateSystemConfigMock.mock.invocationCallOrder[0])
-    expect(state.hasBasicConfigChanges.value).toBe(false)
-  })
-
-  it('refreshes referral navigation even when a later basic setting fails to save', async () => {
-    getAllSystemConfigsMock.mockResolvedValue([])
-    updateReferralSettingsMock.mockResolvedValue(undefined)
-    updateSystemConfigMock.mockRejectedValue(new Error('basic setting unavailable'))
-    const state = useSystemConfig()
-    await state.loadSystemConfig()
-    state.systemConfig.value.referral_enabled = true
-    await state.saveBasicConfig()
-    expect(fetchModulesMock).toHaveBeenCalledOnce()
-    expect(fetchModulesMock.mock.invocationCallOrder[0]).toBeLessThan(updateSystemConfigMock.mock.invocationCallOrder[0])
-    expect(errorMock).toHaveBeenCalled()
-    expect(state.hasBasicConfigChanges.value).toBe(true)
-  })
-
-  it('keeps a successful save when refreshing module navigation fails', async () => {
-    getAllSystemConfigsMock.mockResolvedValue([])
-    updateReferralSettingsMock.mockResolvedValue(undefined)
-    updateSystemConfigMock.mockResolvedValue(undefined)
-    const refreshError = new Error('module status unavailable')
-    fetchModulesMock.mockRejectedValue(refreshError)
-    const state = useSystemConfig()
-    await state.loadSystemConfig()
-    state.systemConfig.value.referral_enabled = true
-    await state.saveBasicConfig()
-    expect(logErrorMock).toHaveBeenCalledWith('返利配置已保存，刷新模块状态失败:', refreshError)
-    expect(successMock).toHaveBeenCalledWith('基础配置已保存')
-    expect(errorMock).not.toHaveBeenCalled()
-    expect(state.hasBasicConfigChanges.value).toBe(false)
-  })
-
-  it('retains unsaved changes and avoids other writes when combined referral validation fails', async () => {
-    getAllSystemConfigsMock.mockResolvedValue([])
-    updateReferralSettingsMock.mockRejectedValue(new Error('email verification required'))
-    const state = useSystemConfig()
-    await state.loadSystemConfig()
-    state.systemConfig.value.referral_enabled = true
-    await state.saveBasicConfig()
-    expect(updateSystemConfigMock).not.toHaveBeenCalled()
-    expect(fetchModulesMock).not.toHaveBeenCalled()
-    expect(state.hasBasicConfigChanges.value).toBe(true)
   })
 
   it('loads and saves request-record body storage controls', async () => {

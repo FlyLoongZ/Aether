@@ -86,34 +86,7 @@ export interface RefundFailRequest {
   reason: string
 }
 
-export interface ReferralRefundPreview {
-  refund_id: string
-  applicable: boolean
-  stage: 'process' | 'complete'
-  rewards: Array<{
-    inviter_user_id: string
-    inviter_username: string | null
-    expected_reversal_usd: number
-    available_gift_usd: number
-    deductible_usd: number
-    shortfall_usd: number
-  }>
-  total_expected_reversal_usd: number
-  total_deductible_usd: number
-  total_shortfall_usd: number
-  confirmation_token: string | null
-}
-
-export interface ReferralRefundConfirmation {
-  referral_shortfall_confirmation?: string
-}
-
-export interface ReferralRefundReversal {
-  reversed_amount_usd: number
-  pending_reversal_amount_usd: number
-}
-
-export interface RefundCompleteRequest extends ReferralRefundConfirmation {
+export interface RefundCompleteRequest {
   gateway_refund_id?: string
   payout_reference?: string
   payout_proof?: Record<string, unknown>
@@ -284,14 +257,7 @@ export const adminWalletApi = {
     return response.data
   },
 
-  async getReferralRefundPreview(walletId: string, refundId: string, stage: 'process' | 'complete', signal?: AbortSignal): Promise<ReferralRefundPreview> {
-    const response = await apiClient.get<ReferralRefundPreview>(
-      `/api/admin/wallets/${walletId}/refunds/${refundId}/referral-preview`, { params: { stage }, ...(signal ? { signal } : {}) }
-    )
-    return response.data
-  },
-
-  async processRefund(walletId: string, refundId: string, payload: ReferralRefundConfirmation = {}): Promise<{
+  async processRefund(walletId: string, refundId: string): Promise<{
     wallet: AdminWallet
     refund: RefundRequest
     transaction: WalletTransaction
@@ -302,7 +268,7 @@ export const adminWalletApi = {
     transaction: WalletTransaction
   }>(
       `/api/admin/wallets/${walletId}/refunds/${refundId}/process`,
-      payload
+      {}
     )
     return response.data
   },
@@ -327,8 +293,8 @@ export const adminWalletApi = {
     walletId: string,
     refundId: string,
     payload: RefundCompleteRequest
-  ): Promise<{ refund: RefundRequest; referral_reversal?: ReferralRefundReversal }> {
-    const response = await apiClient.post<{ refund: RefundRequest; referral_reversal?: ReferralRefundReversal }>(
+  ): Promise<{ refund: RefundRequest }> {
+    const response = await apiClient.post<{ refund: RefundRequest }>(
       `/api/admin/wallets/${walletId}/refunds/${refundId}/complete`,
       payload
     )

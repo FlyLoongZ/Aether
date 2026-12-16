@@ -96,6 +96,7 @@ export interface WalletFlowResponse extends WalletBalanceResponse {
 
 export type TodayCostResponse = DailyUsageRecord
 
+// 内部入账/赠送订单（兑换码返回体、后台只读订单列表与流水关联详情仍在用）。
 export interface PaymentOrder {
   id: string
   order_no: string
@@ -125,13 +126,7 @@ export interface PaymentOrder {
   expires_at: string | null
 }
 
-export interface WalletRechargeOrdersResponse extends WalletBalanceResponse {
-  items: PaymentOrder[]
-  total: number
-  limit: number
-  offset: number
-}
-
+// 历史退款记录仍会出现在后台退款审批与流水关联中。
 export interface RefundRequest {
   id: string
   refund_no: string
@@ -151,40 +146,6 @@ export interface RefundRequest {
   updated_at: string
   processed_at: string | null
   completed_at: string | null
-}
-
-export interface WalletRechargeCreateRequest {
-  amount_usd: number
-  payment_method: string
-  payment_provider?: string
-  payment_channel?: string
-  pay_amount?: number
-  pay_currency?: string
-  exchange_rate?: number
-  idempotency_key?: string
-}
-
-export interface WalletRechargeOption {
-  payment_method: string
-  display_name: string
-  provider?: string
-  payment_provider?: string
-  payment_channel?: string
-  pay_currency?: string
-  usd_exchange_rate?: number
-  min_recharge_usd?: number
-  fee_rate?: number
-}
-
-export interface WalletRefundCreateRequest {
-  amount_usd: number
-  payment_order_id?: string
-  reason?: string
-  idempotency_key?: string
-}
-
-export interface WalletRefundEligibilityResponse {
-  payment_methods: string[]
 }
 
 export interface WalletRedeemRequest {
@@ -211,57 +172,6 @@ export const walletApi = {
 
   async getTodayCost(): Promise<TodayCostResponse> {
     const response = await apiClient.get<TodayCostResponse>('/api/wallet/today-cost')
-    return response.data
-  },
-
-  async createRechargeOrder(payload: WalletRechargeCreateRequest): Promise<{
-    order: PaymentOrder
-    payment_instructions: Record<string, unknown>
-  }> {
-    const response = await apiClient.post<{
-    order: PaymentOrder
-    payment_instructions: Record<string, unknown>
-  }>('/api/wallet/recharge', payload)
-    return response.data
-  },
-
-  async listRechargeOptions(): Promise<{ items: WalletRechargeOption[] }> {
-    const response = await apiClient.get<{ items: WalletRechargeOption[] }>('/api/wallet/recharge/options')
-    return response.data
-  },
-
-  async listRechargeOrders(params?: { limit?: number; offset?: number }): Promise<WalletRechargeOrdersResponse> {
-    const response = await apiClient.get<WalletRechargeOrdersResponse>('/api/wallet/recharge', { params })
-    return response.data
-  },
-
-  async getRechargeOrder(orderId: string): Promise<{ order: PaymentOrder }> {
-    const response = await apiClient.get<{ order: PaymentOrder }>(`/api/wallet/recharge/${orderId}`)
-    return response.data
-  },
-
-  async listRefunds(params?: { limit?: number; offset?: number }): Promise<{
-    items: RefundRequest[]
-    total: number
-    limit: number
-    offset: number
-  }> {
-    const response = await apiClient.get<{
-    items: RefundRequest[]
-    total: number
-    limit: number
-    offset: number
-  }>('/api/wallet/refunds', { params })
-    return response.data
-  },
-
-  async listRefundEligibleProviders(): Promise<WalletRefundEligibilityResponse> {
-    const response = await apiClient.get<WalletRefundEligibilityResponse>('/api/wallet/refunds/eligible-providers')
-    return response.data
-  },
-
-  async createRefund(payload: WalletRefundCreateRequest): Promise<RefundRequest> {
-    const response = await apiClient.post<RefundRequest>('/api/wallet/refunds', payload)
     return response.data
   },
 

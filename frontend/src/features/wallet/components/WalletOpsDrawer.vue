@@ -126,12 +126,6 @@
             <TabsTrigger value="transactions">
               {{ t('ui.walletLedger') }}
             </TabsTrigger>
-            <TabsTrigger
-              v-if="showRefunds"
-              value="refunds"
-            >
-              {{ t('ui.refundApprovals') }}
-            </TabsTrigger>
           </TabsList>
 
           <TabsContent
@@ -271,179 +265,15 @@
             />
           </TabsContent>
 
-          <TabsContent
-            v-if="showRefunds"
-            value="refunds"
-            class="mt-4 space-y-3"
-          >
-            <div class="flex items-center justify-between gap-3">
-              <div class="text-sm text-muted-foreground">
-                {{ t('ui.total76e547a') }} {{ refundTotal }} {{ t('ui.itemsf004f1d') }}
-              </div>
-              <RefreshButton
-                :loading="loadingRefunds"
-                @click="loadRefunds"
-              />
-            </div>
-
-            <div
-              v-if="refundActionType && actionRefund"
-              class="rounded-xl border border-border/60 p-4 space-y-3"
-            >
-              <div class="text-sm font-semibold">
-                {{ refundActionType === 'fail' ? t('ui.rejectRefund') : t('ui.completeRefund') }} - {{ actionRefund.refund_no }}
-              </div>
-              <template v-if="refundActionType === 'fail'">
-                <div class="space-y-1.5">
-                  <Label>{{ t('ui.rejectionReason') }}</Label>
-                  <Input
-                    v-model="refundFailReason"
-                    :placeholder="t('ui.enterAReasonForRejection')"
-                  />
-                </div>
-              </template>
-              <template v-else>
-                <div class="space-y-1.5">
-                  <Label>{{ t('ui.gatewayRefundIdOptional') }}</Label>
-                  <Input v-model="refundGatewayRefundId" />
-                </div>
-                <div class="space-y-1.5">
-                  <Label>{{ t('ui.transferReceiptReferenceNumberOptional') }}</Label>
-                  <Input v-model="refundPayoutReference" />
-                </div>
-              </template>
-              <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-                <Button
-                  variant="outline"
-                  @click="resetRefundActionForm"
-                >
-                  {{ t('common.cancel') }}
-                </Button>
-                <Button
-                  v-if="refundActionType === 'fail'"
-                  variant="destructive"
-                  :disabled="submittingRefundAction"
-                  @click="submitFailRefund"
-                >
-                  {{ submittingRefundAction ? t('ui.submitting') : t('ui.confirmRejection') }}
-                </Button>
-                <Button
-                  v-else
-                  :disabled="submittingRefundAction"
-                  @click="submitCompleteRefund"
-                >
-                  {{ submittingRefundAction ? t('ui.submitting') : t('ui.confirmCompletion') }}
-                </Button>
-              </div>
-            </div>
-
-            <div class="rounded-2xl border border-border/60 overflow-hidden bg-background">
-              <div class="overflow-x-auto">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>{{ t('ui.refundId') }}</TableHead>
-                      <TableHead>{{ t('ui.amount') }}</TableHead>
-                      <TableHead>{{ t('ui.mode') }}</TableHead>
-                      <TableHead>{{ t('ui.status6320b4a') }}</TableHead>
-                      <TableHead>{{ t('ui.reasonf029d9c') }}</TableHead>
-                      <TableHead class="text-right">
-                        {{ t('ui.actionsed31fbb') }}
-                      </TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    <TableRow
-                      v-for="refund in refundItems"
-                      :key="refund.id"
-                    >
-                      <TableCell class="font-mono text-xs whitespace-nowrap">
-                        {{ refund.refund_no }}
-                      </TableCell>
-                      <TableCell class="tabular-nums whitespace-nowrap">
-                        ${{ formatFixed(refund.amount_usd, 4) }}
-                      </TableCell>
-                      <TableCell>
-                        {{ refundModeLabel(refund.refund_mode) }}
-                      </TableCell>
-                      <TableCell>
-                        <Badge :variant="refundStatusBadge(refund.status)">
-                          {{ refundStatusLabel(refund.status) }}
-                        </Badge>
-                      </TableCell>
-                      <TableCell class="text-xs text-muted-foreground max-w-[220px] truncate">
-                        {{ refund.reason || refund.failure_reason || '-' }}
-                      </TableCell>
-                      <TableCell class="text-right">
-                        <div class="flex justify-end gap-2">
-                          <Button
-                            v-if="canProcessRefund(refund.status)"
-                            size="sm"
-                            variant="outline"
-                            :disabled="submittingRefundAction"
-                            @click="processRefund(refund)"
-                          >
-                            {{ t('ui.processing') }}
-                          </Button>
-                          <Button
-                            v-if="canCompleteRefund(refund.status)"
-                            size="sm"
-                            :disabled="submittingRefundAction"
-                            @click="openCompleteRefund(refund)"
-                          >
-                            {{ t('ui.completed') }}
-                          </Button>
-                          <Button
-                            v-if="canFailRefund(refund)"
-                            size="sm"
-                            variant="destructive"
-                            :disabled="submittingRefundAction"
-                            @click="openFailRefund(refund)"
-                          >
-                            {{ t('ui.reject') }}
-                          </Button>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                    <TableRow v-if="!loadingRefunds && refundItems.length === 0">
-                      <TableCell
-                        colspan="6"
-                        class="py-10"
-                      >
-                        <EmptyState
-                          :title="t('ui.noRefundRequests')"
-                          :description="t('ui.noRefundRequestsForThisWallet')"
-                        />
-                      </TableCell>
-                    </TableRow>
-                  </TableBody>
-                </Table>
-              </div>
-            </div>
-
-            <Pagination
-              :current="refundPage"
-              :total="refundTotal"
-              :page-size="refundPageSize"
-              @update:current="handleRefundPageChange"
-              @update:page-size="handleRefundPageSizeChange"
-            />
-          </TabsContent>
         </Tabs>
       </div>
     </template>
   </Drawer>
-  <RefundReferralReview
-    ref="referralReview"
-    :active="open"
-    :context-key="`${wallet?.id || ''}:${actionRefund?.id || ''}`"
-  />
 </template>
 
 <script setup lang="ts">
 import { useI18n } from '@/i18n'
 
-import RefundReferralReview from '@/features/wallet/components/RefundReferralReview.vue'
 import { computed, ref, watch } from 'vue'
 import {
   Badge,
@@ -457,35 +287,24 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
   Tabs,
   TabsContent,
   TabsList,
   TabsTrigger,
 } from '@/components/ui'
-import { EmptyState } from '@/components/common'
 import WalletTransactionsTable from './WalletTransactionsTable.vue'
 import {
   adminWalletApi,
   type AdminWallet,
 } from '@/api/admin-wallets'
-import type { RefundRequest, WalletTransaction } from '@/api/wallet'
+import type { WalletTransaction } from '@/api/wallet'
 import { parseApiError } from '@/utils/errorParser'
 import { parseNumberInput } from '@/utils/form'
 import {
-  refundModeLabel,
-  refundStatusBadge,
-  refundStatusLabel,
   walletStatusBadge,
   walletStatusLabel,
 } from '@/features/wallet/utils/walletDisplay'
 import { useToast } from '@/composables/useToast'
-import { canCompleteRefund, canFailRefund, canProcessRefund } from '../utils/refundActions'
 import Drawer from '@/components/ui/drawer/Drawer.vue'
 import { useConfirm } from '@/composables/useConfirm'
 import { Wallet, X } from '@lucide/vue'
@@ -499,14 +318,12 @@ const props = withDefaults(
     ownerSubtitle?: string
     contextLabel?: string
     accent?: 'emerald' | 'blue'
-    showRefunds?: boolean
   }>(),
   {
     ownerName: '',
     ownerSubtitle: '',
     contextLabel: undefined,
     accent: 'emerald',
-    showRefunds: true,
   }
 )
 
@@ -517,12 +334,10 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 
-const referralReview = ref<InstanceType<typeof RefundReferralReview> | null>(null)
-
 const { success, error } = useToast()
 const { confirm } = useConfirm()
 
-const activeTab = ref<'actions' | 'transactions' | 'refunds'>('actions')
+const activeTab = ref<'actions' | 'transactions'>('actions')
 const localWallet = ref<AdminWallet | null>(null)
 
 const moneyActionType = ref<'recharge' | 'adjust'>('adjust')
@@ -536,19 +351,6 @@ const txItems = ref<WalletTransaction[]>([])
 const txTotal = ref(0)
 const txPage = ref(1)
 const txPageSize = ref(20)
-
-const loadingRefunds = ref(false)
-const refundItems = ref<RefundRequest[]>([])
-const refundTotal = ref(0)
-const refundPage = ref(1)
-const refundPageSize = ref(20)
-const submittingRefundAction = ref(false)
-
-const refundActionType = ref<'fail' | 'complete' | null>(null)
-const actionRefund = ref<RefundRequest | null>(null)
-const refundFailReason = ref('')
-const refundGatewayRefundId = ref('')
-const refundPayoutReference = ref('')
 
 const accentClasses = computed(() => {
   return props.accent === 'blue' ? 'bg-blue-500/10 text-blue-600' : 'bg-emerald-500/10 text-emerald-600'
@@ -565,14 +367,8 @@ const totalAvailableAmount = computed(() => {
     walletBalanceAmount.value + packageBalanceAmount.value
   )
 })
-const showRefunds = computed(() => props.showRefunds)
 const tabsListClass = computed(() => {
-  return [
-    'tabs-button-list',
-    'grid',
-    'w-full',
-    showRefunds.value ? 'grid-cols-3' : 'grid-cols-2',
-  ]
+  return ['tabs-button-list', 'grid', 'w-full', 'grid-cols-2']
 })
 const submitMoneyDisabled = computed(() => {
   if (submittingMoneyAction.value) return true
@@ -595,10 +391,8 @@ watch(
     }
     localWallet.value = { ...props.wallet }
     resetActionForm()
-    resetRefundActionForm()
     activeTab.value = 'actions'
     txPage.value = 1
-    refundPage.value = 1
     await refreshDrawerData()
   },
   { immediate: true }
@@ -632,14 +426,6 @@ watch(
   }
 )
 
-function resetRefundActionForm() {
-  refundActionType.value = null
-  actionRefund.value = null
-  refundFailReason.value = ''
-  refundGatewayRefundId.value = ''
-  refundPayoutReference.value = ''
-}
-
 async function loadTransactions() {
   if (!localWallet.value) return
   loadingTx.value = true
@@ -660,34 +446,6 @@ async function loadTransactions() {
   }
 }
 
-async function loadRefunds() {
-  if (!showRefunds.value || !localWallet.value) {
-    refundItems.value = []
-    refundTotal.value = 0
-    return
-  }
-  loadingRefunds.value = true
-  try {
-    const offset = (refundPage.value - 1) * refundPageSize.value
-    const resp = await adminWalletApi.getWalletRefunds(localWallet.value.id, {
-      limit: refundPageSize.value,
-      offset,
-    })
-    localWallet.value = resp.wallet
-    refundItems.value = resp.items
-    refundTotal.value = resp.total
-    if (actionRefund.value) {
-      const latest = refundItems.value.find((item) => item.id === actionRefund.value?.id)
-      if (latest) actionRefund.value = latest
-    }
-  } catch (err) {
-    log.error('加载钱包退款失败:', err)
-    error(parseApiError(err, '加载钱包退款失败'))
-  } finally {
-    loadingRefunds.value = false
-  }
-}
-
 function handleTxPageChange(page: number) {
   txPage.value = page
   void loadTransactions()
@@ -699,24 +457,7 @@ function handleTxPageSizeChange(size: number) {
   void loadTransactions()
 }
 
-function handleRefundPageChange(page: number) {
-  if (!showRefunds.value) return
-  refundPage.value = page
-  void loadRefunds()
-}
-
-function handleRefundPageSizeChange(size: number) {
-  if (!showRefunds.value) return
-  refundPageSize.value = size
-  refundPage.value = 1
-  void loadRefunds()
-}
-
 async function refreshDrawerData() {
-  if (showRefunds.value) {
-    await Promise.all([loadTransactions(), loadRefunds()])
-    return
-  }
   await loadTransactions()
 }
 
@@ -871,101 +612,6 @@ async function submitMoneyAction() {
     return
   }
   await submitAdjust()
-}
-
-async function processRefund(refund: RefundRequest) {
-  if (!localWallet.value) return
-  const walletId = localWallet.value.id
-  const refundId = refund.id
-  const canReject = canFailRefund(refund)
-  submittingRefundAction.value = true
-  try {
-    const review = await referralReview.value?.review(walletId, refundId, 'process', canReject)
-    if (review?.decision === 'reject') { openFailRefund(refund); return }
-    if (review?.decision !== 'approve') return
-    const resp = await adminWalletApi.processRefund(walletId, refundId, { referral_shortfall_confirmation: review.token })
-    localWallet.value = resp.wallet
-    success(t('ui.refundIsNowProcessing'))
-    await refreshDrawerData()
-    emit('changed')
-  } catch (err) {
-    log.error('处理退款失败:', err)
-    error(parseApiError(err, '处理退款失败'))
-  } finally {
-    submittingRefundAction.value = false
-  }
-}
-
-function openFailRefund(refund: RefundRequest) {
-  refundActionType.value = 'fail'
-  actionRefund.value = refund
-  refundFailReason.value = ''
-}
-
-function openCompleteRefund(refund: RefundRequest) {
-  refundActionType.value = 'complete'
-  actionRefund.value = refund
-  refundGatewayRefundId.value = ''
-  refundPayoutReference.value = ''
-}
-
-async function submitFailRefund() {
-  if (!localWallet.value || !actionRefund.value) return
-  if (!refundFailReason.value.trim()) {
-    error(t('ui.enterAReasonForRejection'))
-    return
-  }
-
-  submittingRefundAction.value = true
-  try {
-    const resp = await adminWalletApi.failRefund(localWallet.value.id, actionRefund.value.id, {
-      reason: refundFailReason.value.trim(),
-    })
-    localWallet.value = resp.wallet
-    success(t('ui.refundRejected'))
-    resetRefundActionForm()
-    await refreshDrawerData()
-    emit('changed')
-  } catch (err) {
-    log.error('驳回退款失败:', err)
-    error(parseApiError(err, '驳回退款失败'))
-  } finally {
-    submittingRefundAction.value = false
-  }
-}
-
-async function submitCompleteRefund() {
-  if (!localWallet.value || !actionRefund.value) return
-
-  const walletId = localWallet.value.id
-  const selectedRefund = actionRefund.value
-  const refundId = selectedRefund.id
-  const canReject = canFailRefund(selectedRefund)
-  const payload = {
-    gateway_refund_id: refundGatewayRefundId.value || undefined,
-    payout_reference: refundPayoutReference.value || undefined,
-  }
-  submittingRefundAction.value = true
-  try {
-    const review = await referralReview.value?.review(walletId, refundId, 'complete', canReject)
-    if (review?.decision === 'reject') { openFailRefund(selectedRefund); return }
-    if (review?.decision !== 'approve') return
-    const response = await adminWalletApi.completeRefund(walletId, refundId, {
-      referral_shortfall_confirmation: review.token,
-      ...payload,
-    })
-    success(response.referral_reversal
-      ? `退款已完成；该订单累计冲回 $${response.referral_reversal.reversed_amount_usd.toFixed(2)}，当前待冲回 $${response.referral_reversal.pending_reversal_amount_usd.toFixed(2)}`
-      : t('ui.refundCompleted'))
-    resetRefundActionForm()
-    await refreshDrawerData()
-    emit('changed')
-  } catch (err) {
-    log.error('完成退款失败:', err)
-    error(parseApiError(err, '完成退款失败'))
-  } finally {
-    submittingRefundAction.value = false
-  }
 }
 
 function toFiniteNumber(value: unknown, fallback = 0): number {

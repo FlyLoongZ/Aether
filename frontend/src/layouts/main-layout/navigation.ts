@@ -67,10 +67,9 @@ function activeModuleItems(modules: ModuleRecord, group: string): NavItem[] {
 export function buildNavigation(options: {
   canAccessAdmin: boolean
   modules: ModuleRecord
-  isModuleActive: (name: string) => boolean
   t?: Translate
 }): NavigationGroup[] {
-  const { canAccessAdmin, modules, isModuleActive } = options
+  const { canAccessAdmin, modules } = options
   const t = options.t ?? ((key: MessageKey) => key)
 
   if (!canAccessAdmin) {
@@ -94,7 +93,6 @@ export function buildNavigation(options: {
         items: [
           { name: t('nav.walletCenter'), href: '/dashboard/wallet', icon: Wallet },
           { name: t('nav.billingCenter'), href: '/dashboard/billing', icon: Package },
-          ...(isModuleActive('referral') ? [{ name: t('nav.myReferral'), href: '/dashboard/referral', icon: Gift }] : []),
           { name: t('nav.usageStats'), href: '/dashboard/usage', icon: BarChart3 },
         ]
       }

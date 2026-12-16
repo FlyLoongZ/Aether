@@ -324,7 +324,7 @@ const { t } = useI18n()
 
 const settingsLoading = ref(true)
 const settingsError = ref(false)
-const isRegistrationEntry = computed(() => route.path === '/register' || typeof route.query.invite === 'string')
+const isRegistrationEntry = computed(() => route.path === '/register')
 const isOpen = ref(props.modelValue)
 const isDemo = computed(() => isDemoMode())
 const showRegisterDialog = ref(false)

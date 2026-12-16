@@ -5,7 +5,6 @@ import { adminApi } from '@/api/admin'
 import { parseApiError } from '@/utils/errorParser'
 import { log } from '@/utils/logger'
 import { useSiteInfo } from '@/composables/useSiteInfo'
-import { useModuleStore } from '@/stores/modules'
 
 export interface SystemConfig {
   // 站点信息
@@ -23,11 +22,6 @@ export interface SystemConfig {
   turnstile_secret_key: string
   turnstile_secret_key_is_set: boolean
   turnstile_allowed_hostnames: string[]
-  referral_enabled: boolean
-  referral_reward_mode: string
-  referral_recharge_percent: number
-  referral_headcount_amount_usd: number
-  referral_headcount_trigger: string
   registration_privacy_policy_enabled: boolean
   registration_privacy_policy_format: string
   registration_privacy_policy_content: string
@@ -72,11 +66,6 @@ const CONFIG_KEYS = [
   'turnstile_site_key',
   'turnstile_secret_key',
   'turnstile_allowed_hostnames',
-  'referral_enabled',
-  'referral_reward_mode',
-  'referral_recharge_percent',
-  'referral_headcount_amount_usd',
-  'referral_headcount_trigger',
   'registration_privacy_policy_enabled',
   'registration_privacy_policy_format',
   'registration_privacy_policy_content',
@@ -123,11 +112,6 @@ function createDefaultConfig(): SystemConfig {
     turnstile_secret_key: '',
     turnstile_secret_key_is_set: false,
     turnstile_allowed_hostnames: [],
-    referral_enabled: false,
-    referral_reward_mode: 'percent',
-    referral_recharge_percent: 5,
-    referral_headcount_amount_usd: 0,
-    referral_headcount_trigger: 'registration',
     registration_privacy_policy_enabled: false,
     registration_privacy_policy_format: 'markdown',
     registration_privacy_policy_content: '',
@@ -161,7 +145,6 @@ function createDefaultConfig(): SystemConfig {
 export function useSystemConfig() {
   const { success, error } = useToast()
   const { refreshSiteInfo } = useSiteInfo()
-  const moduleStore = useModuleStore()
 
   const systemConfig = ref<SystemConfig>(createDefaultConfig())
   const originalConfig = ref<SystemConfig | null>(null)
@@ -204,11 +187,6 @@ export function useSystemConfig() {
       systemConfig.value.turnstile_secret_key.trim() !== '' ||
       JSON.stringify(systemConfig.value.turnstile_allowed_hostnames) !==
       JSON.stringify(originalConfig.value.turnstile_allowed_hostnames) ||
-      systemConfig.value.referral_enabled !== originalConfig.value.referral_enabled ||
-      systemConfig.value.referral_reward_mode !== originalConfig.value.referral_reward_mode ||
-      systemConfig.value.referral_recharge_percent !== originalConfig.value.referral_recharge_percent ||
-      systemConfig.value.referral_headcount_amount_usd !== originalConfig.value.referral_headcount_amount_usd ||
-      systemConfig.value.referral_headcount_trigger !== originalConfig.value.referral_headcount_trigger ||
       systemConfig.value.registration_privacy_policy_enabled !==
       originalConfig.value.registration_privacy_policy_enabled ||
       systemConfig.value.registration_privacy_policy_format !==
@@ -450,19 +428,6 @@ export function useSystemConfig() {
         })
       }
 
-      // 相关规则一次保存，避免并行单项写入产生中间态或错误覆盖邮箱配置。
-      await adminApi.updateReferralSettings({
-        referral_enabled: systemConfig.value.referral_enabled,
-        referral_reward_mode: systemConfig.value.referral_reward_mode,
-        referral_recharge_percent: systemConfig.value.referral_recharge_percent,
-        referral_headcount_amount_usd: systemConfig.value.referral_headcount_amount_usd,
-        referral_headcount_trigger: systemConfig.value.referral_headcount_trigger,
-      })
-      try {
-        await moduleStore.fetchModules()
-      } catch (err) {
-        log.error('返利配置已保存，刷新模块状态失败:', err)
-      }
       await Promise.all(
         configItems.map((item) =>
           adminApi.updateSystemConfig(item.key, item.value, item.description)
@@ -478,13 +443,6 @@ export function useSystemConfig() {
         originalConfig.value.turnstile_allowed_hostnames = [
           ...systemConfig.value.turnstile_allowed_hostnames,
         ]
-        originalConfig.value.referral_enabled = systemConfig.value.referral_enabled
-        originalConfig.value.referral_reward_mode = systemConfig.value.referral_reward_mode
-        originalConfig.value.referral_recharge_percent = systemConfig.value.referral_recharge_percent
-        originalConfig.value.referral_headcount_amount_usd =
-          systemConfig.value.referral_headcount_amount_usd
-        originalConfig.value.referral_headcount_trigger =
-          systemConfig.value.referral_headcount_trigger
         originalConfig.value.registration_privacy_policy_enabled =
           systemConfig.value.registration_privacy_policy_enabled
         originalConfig.value.registration_privacy_policy_format =

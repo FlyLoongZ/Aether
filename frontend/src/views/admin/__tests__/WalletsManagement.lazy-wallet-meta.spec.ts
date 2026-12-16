@@ -13,7 +13,7 @@ describe('WalletsManagement wallet metadata loading', () => {
 
     const ordersBranch = source
       .split("case 'orders':")[1]
-      ?.split("case 'callbacks':")[0]
+      ?.split("case 'redeem_codes':")[0]
     expect(ordersBranch).toBeTruthy()
     expect(ordersBranch).toContain('Promise.all([loadOrders(), loadWalletMetaMap()])')
   })

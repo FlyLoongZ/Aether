@@ -2,7 +2,7 @@
   <PageContainer>
     <PageHeader
       :title="t('nav.billingCenter')"
-      :description="t('ui.buyCreditMembershipOrUsagePlans')"
+      :description="t('ui.contactAdministratorToActivatePlan')"
     />
 
     <div class="mt-6 space-y-6">
@@ -59,12 +59,12 @@
         </CardSection>
 
         <CardSection
-          :title="t('ui.availablePlans')"
-          :description="t('ui.benefitsAreIssuedAutomaticallyByCallbackAfterSuccessfulPayment')"
+          :title="t('ui.plans')"
+          :description="t('ui.contactAdministratorToActivatePlan')"
         >
           <div class="grid grid-cols-1 gap-4 xl:grid-cols-3">
             <Card
-              v-for="plan in purchaseablePlans"
+              v-for="plan in packagePlans"
               :key="plan.id"
               class="flex flex-col p-5"
             >
@@ -82,15 +82,6 @@
                 </Badge>
               </div>
 
-              <div class="mt-5">
-                <span class="text-3xl font-semibold tabular-nums">
-                  {{ Number(plan.price_amount || 0).toFixed(2) }}
-                </span>
-                <span class="ml-1 text-sm text-muted-foreground">
-                  {{ plan.price_currency }}
-                </span>
-              </div>
-
               <div class="mt-5 flex flex-wrap gap-1.5">
                 <Badge
                   v-for="(label, index) in entitlementLabels(plan.entitlements)"
@@ -101,185 +92,57 @@
                 </Badge>
               </div>
 
-              <div
-                v-if="replacementNotice(plan)"
-                class="mt-4 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs leading-5 text-amber-200"
-              >
-                {{ replacementNotice(plan) }}
-              </div>
-
               <div class="mt-5 flex-1" />
 
-              <div class="mt-5 space-y-3">
-                <Select v-model="selectedChannel">
-                  <SelectTrigger>
-                    <SelectValue
-                      :placeholder="checkoutOptions.length ? t('ui.selectPaymentChannel') : t('ui.noPaymentChannelsAvailable')"
-                    />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem
-                      v-for="option in checkoutOptions"
-                      :key="option.key"
-                      :value="option.key"
-                    >
-                      {{ option.display_name }}
-                    </SelectItem>
-                  </SelectContent>
-                </Select>
-                <Button
-                  class="w-full"
-                  :disabled="
-                    checkoutLoadingPlanId === plan.id
-                      || checkoutOptions.length === 0
-                      || !selectedChannel
-                  "
-                  @click="checkoutPlan(plan)"
-                >
-                  <CreditCard class="mr-2 h-4 w-4" />
-                  {{ checkoutLoadingPlanId === plan.id ? t('ui.creatingOrder') : t('ui.buyPlan') }}
-                </Button>
-              </div>
+              <p class="mt-5 text-xs text-muted-foreground">
+                {{ t('ui.contactAdministratorToActivatePlan') }}
+              </p>
             </Card>
 
             <div
-              v-if="purchaseablePlans.length === 0"
+              v-if="packagePlans.length === 0"
               class="xl:col-span-3"
             >
               <EmptyState
-                :title="t('ui.noPlansAvailableForPurchase')"
+                :title="t('ui.noPlans')"
                 :description="t('ui.plansWillAppearHereAfterAnAdministratorPublishesThem')"
               />
             </div>
           </div>
         </CardSection>
-
-        <Card
-          v-if="latestCheckout"
-          class="p-4"
-        >
-          <div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-            <div>
-              <div class="text-sm font-medium">
-                {{ t('ui.latestOrder') }}<span class="font-mono">{{ latestCheckout.order.order_no }}</span>
-              </div>
-              <div class="mt-1 text-xs text-muted-foreground">
-                {{ t('ui.amountDue') }} {{ latestCheckout.order.pay_amount ?? '-' }} {{ latestCheckout.order.pay_currency || '' }}
-              </div>
-            </div>
-            <Button
-              v-if="latestCheckoutActionLabel"
-              variant="outline"
-              @click="openLatestPayment"
-            >
-              {{ latestCheckoutActionLabel }}
-            </Button>
-          </div>
-        </Card>
       </template>
     </div>
-
-    <StripePaymentDialog
-      v-model:open="stripeDialogOpen"
-      :instructions="stripePaymentInstructions"
-      :title="t('ui.planStripePayment')"
-      :description="t('ui.afterPaymentPlanBenefitsAreIssuedAutomaticallyByTheStripe')"
-      :confirm-text="t('ui.payForPlan')"
-      @success="handleStripePaymentSuccess"
-    />
   </PageContainer>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
-import { CreditCard } from '@lucide/vue'
+import { computed, onMounted, ref } from 'vue'
 import {
   billingApi,
   type BillingEntitlement,
-  type BillingCheckoutResponse,
   type BillingPlan,
   type UserPlanEntitlement,
 } from '@/api/billing'
-import { walletApi, type WalletRechargeOption } from '@/api/wallet'
-import {
-  Badge,
-  Button,
-  Card,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui'
+import { Badge, Card } from '@/components/ui'
 import { EmptyState, LoadingState } from '@/components/common'
-import StripePaymentDialog from '@/features/wallet/components/StripePaymentDialog.vue'
 import { CardSection, PageContainer, PageHeader } from '@/components/layout'
 import { useToast } from '@/composables/useToast'
 import { useI18n } from '@/i18n'
 import { parseApiError } from '@/utils/errorParser'
 import {
-  entitlementReplacementGroups,
-  entitlementsWillReplaceExisting,
-  isPlanEntitlementReplacementCandidate,
   usagePolicyEntitlementLabels,
   formatBillingPlanDuration,
   hasPackageEntitlement,
 } from '@/utils/billingEntitlements'
 import { log } from '@/utils/logger'
-import { submitPaymentInstructions } from '@/features/wallet/utils/paymentSubmission'
-import {
-  getStripePaymentInstructions,
-  type PaymentInstructionMap,
-} from '@/features/wallet/utils/paymentInstructions'
 import { formatDateShort } from '@/utils/format'
 
-const { success, error: showError } = useToast()
+const { error: showError } = useToast()
 const { t } = useI18n()
 
 const loading = ref(true)
 const plans = ref<BillingPlan[]>([])
 const entitlements = ref<UserPlanEntitlement[]>([])
-const rechargeOptions = ref<WalletRechargeOption[]>([])
-const selectedChannel = ref('')
-const checkoutLoadingPlanId = ref<string | null>(null)
-const latestCheckout = ref<BillingCheckoutResponse | null>(null)
-const stripeDialogOpen = ref(false)
-const stripePaymentInstructions = ref<PaymentInstructionMap | null>(null)
-
-// 统一支付提交入口的回调：命中 Stripe 时打开弹窗，地址不可信时提示错误。
-const paymentHandlers = {
-  onStripeInstructions: (instructions: PaymentInstructionMap) => {
-    stripePaymentInstructions.value = instructions
-    stripeDialogOpen.value = true
-  },
-  onUnsafeUrl: () => showError(t('ui.thePaymentGatewayReturnedAnUnsafePaymentUrl')),
-}
-
-const checkoutOptions = computed(() =>
-  rechargeOptions.value
-    .filter((option) => Boolean(paymentOptionProvider(option)) && Boolean(option.payment_channel))
-    .map((option, index) => ({
-      ...option,
-      key: [
-        paymentOptionProvider(option),
-        option.payment_method,
-        option.payment_channel || '',
-        index,
-      ].join(':'),
-    }))
-)
-
-const selectedCheckoutOption = computed(() => {
-  if (checkoutOptions.value.length === 0) return null
-  return checkoutOptions.value.find(option => option.key === selectedChannel.value)
-    || checkoutOptions.value[0]
-})
-
-const replacementCandidateEntitlements = computed(() =>
-  entitlements.value.filter((item) =>
-    isPlanEntitlementReplacementCandidate(item)
-  )
-)
 
 const activeEntitlements = computed(() =>
   entitlements.value.filter((item) =>
@@ -289,34 +152,14 @@ const activeEntitlements = computed(() =>
   )
 )
 
-const purchaseablePlans = computed(() =>
+const packagePlans = computed(() =>
   plans.value.filter((plan) => hasPackageEntitlement(plan.entitlements))
 )
-
-const latestPaymentUrl = computed(() => {
-  const value = latestCheckout.value?.payment_instructions?.payment_url
-  return typeof value === 'string' && value ? value : ''
-})
-
-const latestCheckoutActionLabel = computed(() => {
-  const instructions = latestCheckout.value?.payment_instructions
-  if (getStripePaymentInstructions(instructions)) return t('ui.openStripeCheckout')
-  if (latestPaymentUrl.value) return t('ui.openPaymentLink')
-  return ''
-})
-
-watch(checkoutOptions, (options) => {
-  const keys = options.map(option => option.key)
-  if (!keys.includes(selectedChannel.value)) {
-    selectedChannel.value = keys[0] || ''
-  }
-}, { immediate: true })
 
 onMounted(async () => {
   await Promise.all([
     loadPlans(),
     loadEntitlements(),
-    loadRechargeOptions(),
   ])
   loading.value = false
 })
@@ -341,86 +184,8 @@ async function loadEntitlements() {
   }
 }
 
-async function loadRechargeOptions() {
-  try {
-    const response = await walletApi.listRechargeOptions()
-    rechargeOptions.value = response.items
-    if (!selectedChannel.value && checkoutOptions.value.length > 0) {
-      selectedChannel.value = checkoutOptions.value[0].key
-    }
-  } catch (err) {
-    log.error('加载支付通道失败:', err)
-    showError(parseApiError(err, t('ui.failedToLoadPaymentChannels')))
-  }
-}
-
-async function checkoutPlan(plan: BillingPlan) {
-  if (hasMatchingActivePlan(plan)) {
-    const confirmed = window.confirm(t('ui.thisPurchaseWillReplaceConflictingPlansAndAllTheirBundled'))
-    if (!confirmed) return
-  }
-  const option = selectedCheckoutOption.value
-  if (!option) {
-    showError(t('ui.selectAPaymentMethod'))
-    return
-  }
-  const provider = paymentOptionProvider(option)
-  if (!provider) {
-    showError(t('ui.invalidPaymentMethodConfiguration'))
-    return
-  }
-  checkoutLoadingPlanId.value = plan.id
-  try {
-    const response = await billingApi.checkout(plan.id, {
-      payment_method: option.payment_method || provider,
-      payment_provider: provider,
-      payment_channel: option.payment_channel,
-    })
-    latestCheckout.value = response
-    success(
-      response.reused_pending_order
-        ? t('ui.aPendingPaymentOrderAlreadyExistsOpenedTheExistingPayment')
-        : t('ui.planOrderCreated')
-    )
-    submitPaymentInstructions(response.payment_instructions, paymentHandlers)
-  } catch (err) {
-    log.error('创建套餐订单失败:', err)
-    showError(parseApiError(err, t('ui.failedToCreatePlanOrder')))
-  } finally {
-    checkoutLoadingPlanId.value = null
-  }
-}
-
-function openLatestPayment() {
-  submitPaymentInstructions(latestCheckout.value?.payment_instructions || { payment_url: latestPaymentUrl.value }, paymentHandlers)
-}
-
-async function handleStripePaymentSuccess() {
-  success(t('ui.paymentCompleteRefreshingPlanStatus'))
-  await Promise.all([loadEntitlements(), loadPlans()])
-}
-
-function paymentOptionProvider(option: WalletRechargeOption): string {
-  return (option.payment_provider || option.provider || option.payment_method || '').trim()
-}
-
 function planTitle(planId: string): string {
   return plans.value.find((plan) => plan.id === planId)?.title || planId
-}
-
-function hasMatchingActivePlan(plan: BillingPlan): boolean {
-  return replacementCandidateEntitlements.value.some((item) =>
-    entitlementsWillReplaceExisting(plan.entitlements, item.entitlements)
-  )
-}
-
-function replacementNotice(plan: BillingPlan): string {
-  const labels = replacementClassLabels(plan.entitlements)
-  if (labels.length === 0) return ''
-  if (hasMatchingActivePlan(plan)) {
-    return t('ui.youHaveAnActivePlanThatConflictsWithThisOne')
-  }
-  return `若已有冲突的有效${labels.join('和')}，购买成功后旧套餐会整体失效。`
 }
 
 function entitlementLabels(items: BillingEntitlement[]): string[] {
@@ -440,21 +205,4 @@ function entitlementLabels(items: BillingEntitlement[]): string[] {
     return []
   })
 }
-
-function hasDailyQuotaEntitlement(items: BillingEntitlement[] | undefined): boolean {
-  return (items || []).some((item) => item.type === 'daily_quota')
-}
-
-function hasMembershipEntitlement(items: BillingEntitlement[] | undefined): boolean {
-  return (items || []).some((item) => item.type === 'membership_group')
-}
-
-function replacementClassLabels(items: BillingEntitlement[] | undefined): string[] {
-  const labels: string[] = []
-  if (hasDailyQuotaEntitlement(items)) labels.push('每日额度套餐')
-  if (hasMembershipEntitlement(items)) labels.push('会员权益包')
-  labels.push(...entitlementReplacementGroups(items).map(group => `互斥组「${group}」`))
-  return labels
-}
-
 </script>

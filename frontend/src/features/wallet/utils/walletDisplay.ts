@@ -77,8 +77,6 @@ export function walletTransactionReasonLabel(reasonCode: string | null | undefin
     get gift_expire_reclaim() { return translate('ui.giftCreditReversal') },
     get adjust_admin() { return translate('ui.manualAdjustment') },
     get adjust_system() { return translate('ui.systemAdjustment') },
-    referral_reward: '邀请返利发放',
-    referral_reward_reversal: '邀请返利冲回',
     get refund_out() { return translate('ui.refundDebit') },
     get refund_revert() { return translate('ui.refundRecredit') },
   }
@@ -93,8 +91,6 @@ export function walletTransactionReasonLabel(reasonCode: string | null | undefin
       gift_expire_reclaim: 'Grant reclaim',
       adjust_admin: 'Manual adjustment',
       adjust_system: 'System adjustment',
-      referral_reward: 'Referral reward',
-      referral_reward_reversal: 'Referral reward reversal',
       refund_out: 'Refund deduction',
       refund_revert: 'Refund reversal',
     }
@@ -173,7 +169,6 @@ export function walletLinkTypeLabel(type: string | null | undefined): string {
   const labels: Record<string, string> = {
     get payment_order() { return translate('ui.topUpOrder') },
     get refund_request() { return translate('ui.refundRequest') },
-    referral_reward: '邀请返利记录',
     admin_action: '后台操作',
     system_task: '系统任务',
     campaign: '活动批次',
@@ -184,7 +179,6 @@ export function walletLinkTypeLabel(type: string | null | undefined): string {
     const englishLabels: Record<string, string> = {
       payment_order: 'Top-up order',
       refund_request: 'Refund request',
-      referral_reward: 'Referral reward record',
       admin_action: 'Admin action',
       system_task: 'System task',
       campaign: 'Campaign batch',
@@ -250,35 +244,6 @@ export function refundStatusBadge(status: string | null | undefined) {
   if (status === 'pending_approval' || status === 'approved') return 'secondary'
   if (status === 'failed' || status === 'cancelled') return 'destructive'
   return 'secondary'
-}
-
-export function callbackStatusLabel(status: string | null | undefined): string {
-  const labels: Record<string, string> = {
-    processed: '已处理',
-    duplicate: '重复回调',
-    ignored: '已忽略',
-    invalid_signature: '验签失败',
-    error: '处理失败',
-  }
-  if (!status) return translate('chart.unknown')
-  if (getI18nLocale() === 'en-US') {
-    const englishLabels: Record<string, string> = {
-      processed: 'Processed',
-      duplicate: 'Duplicate callback',
-      ignored: 'Ignored',
-      invalid_signature: 'Invalid signature',
-      error: 'Failed',
-    }
-    return englishLabels[status] || status
-  }
-  return labels[status] || status
-}
-
-export function callbackStatusBadge(status: string | null | undefined) {
-  if (status === 'processed') return 'success'
-  if (status === 'duplicate' || status === 'ignored') return 'secondary'
-  if (status === 'invalid_signature' || status === 'error') return 'destructive'
-  return 'outline'
 }
 
 export function ownerTypeLabel(ownerType: 'user' | 'api_key') {

@@ -670,7 +670,6 @@
       :owner-subtitle="walletActionTarget?.apiKey.key_display || walletActionTarget?.apiKey.username || ''"
       :context-label="t('ui.standaloneKeyWallet')"
       accent="blue"
-      :show-refunds="false"
       @close="closeWalletActionDrawer"
       @changed="handleWalletDrawerChanged"
     />

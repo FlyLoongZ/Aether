@@ -33,19 +33,9 @@ export const adminRoutes: RouteRecordRaw[] = [
         component: view(() => import('@/views/admin/WalletsManagement.vue'))
       },
       {
-        path: 'payment-gateways',
-        name: 'PaymentGatewaySettings',
-        component: view(() => import('@/views/admin/PaymentGatewaySettings.vue'))
-      },
-      {
         path: 'billing-plans',
         name: 'BillingPlansManagement',
         component: view(() => import('@/views/admin/BillingPlansManagement.vue'))
-      },
-      {
-        path: 'referrals',
-        name: 'ReferralManagement',
-        component: view(() => import('@/views/admin/ReferralManagement.vue'))
       },
       {
         path: 'management-tokens',

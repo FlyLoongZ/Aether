@@ -230,125 +230,6 @@
         <div class="flex items-center h-full">
           <div class="flex items-center space-x-2">
             <Checkbox
-              id="referral-enabled"
-              :checked="referralEnabled"
-              @update:checked="$emit('update:referralEnabled', $event)"
-            />
-            <div>
-              <Label
-                for="referral-enabled"
-                class="cursor-pointer"
-              > {{ t('nav.referralRewards') }} </Label>
-              <p class="text-xs text-muted-foreground">
-                {{ t('ui.whenEnabledGrantsCanBeRewardedByTopUpRatio') }}
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <div>
-          <Label
-            for="referral-reward-mode"
-            class="block text-sm font-medium mb-2"
-          > {{ t('ui.rewardMethod') }} </Label>
-          <Select
-            :model-value="referralRewardMode"
-            @update:model-value="$emit('update:referralRewardMode', $event)"
-          >
-            <SelectTrigger id="referral-reward-mode">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="percent">
-                {{ t('ui.byTopUpRatio') }}
-              </SelectItem>
-              <SelectItem value="headcount">
-                {{ t('ui.byReferredUsers') }}
-              </SelectItem>
-              <SelectItem value="both">
-                {{ t('ui.enableBoth') }}
-              </SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-
-        <div>
-          <Label
-            for="referral-recharge-percent"
-            class="block text-sm font-medium"
-          > {{ t('ui.topUpRewardRatio') }} </Label>
-          <Input
-            id="referral-recharge-percent"
-            :model-value="referralRechargePercent"
-            type="number"
-            min="0"
-            max="100"
-            step="0.01"
-            class="mt-1"
-            @update:model-value="$emit('update:referralRechargePercent', Number($event))"
-          />
-        </div>
-
-        <div>
-          <Label
-            for="referral-headcount-amount"
-            class="block text-sm font-medium"
-          > {{ t('ui.perUserRewardAmountUsd') }} </Label>
-          <Input
-            id="referral-headcount-amount"
-            :model-value="referralHeadcountAmountUsd"
-            type="number"
-            min="0"
-            step="0.01"
-            class="mt-1"
-            @update:model-value="$emit('update:referralHeadcountAmountUsd', Number($event))"
-          />
-        </div>
-
-        <div>
-          <Label
-            for="referral-headcount-trigger"
-            class="block text-sm font-medium mb-2"
-          > {{ t('ui.perUserRewardTrigger') }} </Label>
-          <Select
-            :model-value="referralHeadcountTrigger"
-            @update:model-value="$emit('update:referralHeadcountTrigger', $event)"
-          >
-            <SelectTrigger id="referral-headcount-trigger">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="registration">
-                {{ t('auth.register.successTitle') }}
-              </SelectItem>
-              <SelectItem
-                value="email_verified"
-                :disabled="requireEmailVerification !== true"
-              >
-                {{ t('ui.emailVerificationComplete') }}
-              </SelectItem>
-              <SelectItem value="first_paid_order">
-                {{ t('ui.firstRealPaymentComplete') }}
-              </SelectItem>
-            </SelectContent>
-          </Select>
-          <p class="mt-2 text-xs text-muted-foreground">
-            {{ t('ui.rewardsForEmailVerificationRequireRegistrationEmailVerificationToBe') }}
-          </p>
-          <p
-            v-if="referralHeadcountTrigger === 'email_verified' && requireEmailVerification !== true"
-            class="mt-1 text-xs text-destructive"
-            role="alert"
-          >
-            {{ verificationLookupFailed ? t('ui.unableToVerifyTheEmailVerificationConfigurationRefreshAndTry') : requireEmailVerification === null ? t('ui.checkingTheEmailVerificationConfigurationTryAgainShortly') : t('ui.registrationEmailVerificationIsDisabledChangeTheTriggerOrEnable') }}
-          </p>
-        </div>
-      </div>
-
-      <div class="md:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-4 border-t pt-5">
-        <div class="flex items-center h-full">
-          <div class="flex items-center space-x-2">
-            <Checkbox
               id="privacy-policy-enabled"
               :checked="registrationPrivacyPolicyEnabled"
               @update:checked="$emit('update:registrationPrivacyPolicyEnabled', $event)"
@@ -434,11 +315,6 @@ defineProps<{
   turnstileSecretKey: string
   turnstileSecretConfigured: boolean
   turnstileAllowedHostnamesStr: string
-  referralEnabled: boolean
-  referralRewardMode: string
-  referralRechargePercent: number
-  referralHeadcountAmountUsd: number
-  referralHeadcountTrigger: string
   registrationPrivacyPolicyEnabled: boolean
   registrationPrivacyPolicyFormat: string
   registrationPrivacyPolicyContent: string
@@ -460,11 +336,6 @@ defineEmits<{
   'update:turnstileSecretKey': [value: string]
   'update:turnstileAllowedHostnamesStr': [value: string]
   clearTurnstileSecret: []
-  'update:referralEnabled': [value: boolean]
-  'update:referralRewardMode': [value: string]
-  'update:referralRechargePercent': [value: number]
-  'update:referralHeadcountAmountUsd': [value: number]
-  'update:referralHeadcountTrigger': [value: string]
   'update:registrationPrivacyPolicyEnabled': [value: boolean]
   'update:registrationPrivacyPolicyFormat': [value: string]
   'update:registrationPrivacyPolicyContent': [value: string]
@@ -475,8 +346,6 @@ defineEmits<{
 
 const { t } = useI18n()
 
-import { onMounted, ref } from 'vue'
-import { authApi } from '@/api/auth'
 import Button from '@/components/ui/button.vue'
 import Input from '@/components/ui/input.vue'
 import Label from '@/components/ui/label.vue'
@@ -488,17 +357,5 @@ import SelectValue from '@/components/ui/select-value.vue'
 import SelectContent from '@/components/ui/select-content.vue'
 import SelectItem from '@/components/ui/select-item.vue'
 import { CardSection } from '@/components/layout'
-
-const requireEmailVerification = ref<boolean | null>(null)
-const verificationLookupFailed = ref(false)
-onMounted(async () => {
-  try {
-    const settings = await authApi.getRegistrationSettings()
-    requireEmailVerification.value = settings.require_email_verification
-  } catch {
-    verificationLookupFailed.value = true
-    // 无法核实时保持未知，避免把依赖配置误报为已开启。
-  }
-})
 
 </script>

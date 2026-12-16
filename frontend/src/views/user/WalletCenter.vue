@@ -8,7 +8,7 @@
     </div>
 
     <template v-else>
-      <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+      <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
         <Card class="p-5 space-y-2">
           <div class="text-xs uppercase tracking-wider text-muted-foreground">
             {{ t('ui.totalAvailableBalance') }}
@@ -69,34 +69,6 @@
             {{ t('ui.topUpBalancec3896d4') }} {{ formatCurrency(walletBalance?.wallet?.recharge_balance) }} {{ t('ui.grantBalanceeb1a851') }} {{ formatCurrency(walletBalance?.wallet?.gift_balance) }}
           </div>
         </Card>
-
-        <Card class="p-5 space-y-2">
-          <div class="text-xs uppercase tracking-wider text-muted-foreground">
-            {{ t('ui.walletStatus') }}
-          </div>
-          <div class="flex items-center gap-2">
-            <Badge :variant="walletStatusBadge(walletBalance?.wallet?.status)">
-              {{ walletStatusLabel(walletBalance?.wallet?.status) }}
-            </Badge>
-          </div>
-          <div class="text-xs text-muted-foreground">
-            {{ t('ui.cumulativeTopUpSpending') }} {{ formatCurrency(walletBalance?.wallet?.total_recharged) }}
-            <span class="text-muted-foreground font-normal mx-1">/</span>
-            {{ formatCurrency(walletBalance?.wallet?.total_consumed) }}
-          </div>
-          <div class="text-xs text-muted-foreground">
-            {{ t('ui.totalRefunded') }} {{ formatCurrency(walletBalance?.wallet?.total_refunded) }} {{ t('ui.refundableBalancea3bea10') }} {{ formatCurrency(walletBalance?.wallet?.refundable_balance) }}
-          </div>
-          <div
-            v-if="walletBalance?.unlimited"
-            class="text-xs text-amber-600 dark:text-amber-400"
-          >
-            {{ t('ui.thisAccountHasUnlimitedUsageTheBalanceIsTrackedFor') }}
-          </div>
-          <div class="text-xs text-muted-foreground">
-            {{ t('ui.pendingRefunds') }} {{ walletBalance?.pending_refund_count || 0 }}
-          </div>
-        </Card>
       </div>
 
       <Card class="p-5 space-y-4">
@@ -110,7 +82,7 @@
             </p>
           </div>
           <RefreshButton
-            :loading="loadingOrders || loadingTransactions"
+            :loading="loadingTransactions"
             @click="refreshWallet"
           />
         </div>
@@ -145,533 +117,151 @@
         </div>
       </Card>
 
-      <!-- TODO(wallet): 充值/退款用户主动操作入口暂未启用，待支付链路联调完成后再开放 -->
-      <div
-        v-if="ENABLE_WALLET_ACTION_FORMS"
-        class="grid grid-cols-1 xl:grid-cols-2 gap-4"
-      >
-        <Card class="p-5 space-y-4">
-          <div class="flex items-center justify-between">
-            <h3 class="text-base font-semibold">
-              {{ t('ui.startTopUp') }}
-            </h3>
-            <RefreshButton
-              :loading="loadingOrders"
-              @click="loadOrders"
-            />
-          </div>
-
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div class="space-y-1.5">
-              <Label>{{ t('ui.topUpAmountUsd') }}</Label>
-              <Input
-                v-model.number="rechargeForm.amount_usd"
-                type="number"
-                min="0.01"
-                step="0.01"
-                placeholder="10"
-              />
-            </div>
-
-            <div class="space-y-1.5">
-              <Label>{{ t('ui.paymentMethod') }}</Label>
-              <Select v-model="rechargeForm.payment_option_key">
-                <SelectTrigger>
-                  <SelectValue
-                    :placeholder="rechargeOptionsWithKey.length ? t('ui.selectPaymentMethod') : t('ui.noPaymentMethodsAvailable')"
-                  />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem
-                    v-for="option in rechargeOptionsWithKey"
-                    :key="option.key"
-                    :value="option.key"
-                  >
-                    {{ option.display_name }}
-                    <span
-                      v-if="option.pay_currency && option.usd_exchange_rate"
-                      class="text-xs text-muted-foreground"
-                    >
-                      · {{ option.pay_currency }}
-                    </span>
-                    <span
-                      v-if="Number(option.fee_rate || 0) > 0"
-                      class="text-xs text-muted-foreground"
-                    > {{ t('ui.fee89d05b4') }} {{ Number(option.fee_rate || 0).toFixed(2) }}%
-                    </span>
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-
-          <div
-            v-if="selectedRechargeOption?.usd_exchange_rate"
-            class="rounded-xl border border-border/60 bg-muted/20 p-3 text-xs text-muted-foreground"
-          >
-            {{ t('ui.estimatedPayment') }} <span class="font-medium text-foreground">
-              {{ estimatedRechargePayAmount }}
-              {{ rechargePayCurrency }}
-            </span>
-            · 1 USD = {{ Number(selectedRechargeOption.usd_exchange_rate).toFixed(4) }}
-            {{ rechargePayCurrency }}
-            <template v-if="estimatedRechargeFeeAmount > 0">
-              {{ t('ui.fee89d05b4') }} {{ estimatedRechargeFeeAmount.toFixed(2) }} {{ rechargePayCurrency }}
-              ({{ estimatedRechargeFeeRate.toFixed(2) }}%)
-            </template>
-          </div>
-
-          <Button
-            class="w-full"
-            :disabled="submittingRecharge || rechargeOptionsWithKey.length === 0"
-            @click="submitRecharge"
-          >
-            {{ submittingRecharge ? t('ui.creatingOrder') : t('ui.createTopUpOrder') }}
-          </Button>
-
-          <div
-            v-if="latestRecharge"
-            class="rounded-xl border border-border/60 bg-muted/30 p-3 space-y-1.5"
-          >
-            <div class="text-xs text-muted-foreground">
-              {{ t('ui.latestOrder8e30e64') }} <span class="font-medium text-foreground">{{ latestRecharge.order.order_no }}</span>
-            </div>
-            <div class="text-xs text-muted-foreground">
-              {{ t('ui.status') }} <Badge
-                :variant="paymentStatusBadge(latestRecharge.order.status)"
-                class="ml-1"
-              >
-                {{ paymentStatusLabel(latestRecharge.order.status) }}
-              </Badge>
-            </div>
-            <a
-              v-if="latestRechargePaymentUrl"
-              class="inline-flex text-xs text-primary hover:underline"
-              :href="latestRechargePaymentUrl"
-              target="_blank"
-              rel="noopener noreferrer"
-              @click.prevent="submitPaymentInstructions(latestRecharge.payment_instructions, paymentHandlers)"
-            > {{ t('ui.openPaymentLink') }} </a>
-            <button
-              v-if="latestRechargeStripeInstructions"
-              type="button"
-              class="inline-flex text-xs text-primary hover:underline"
-              @click="submitPaymentInstructions(latestRecharge?.payment_instructions, paymentHandlers)"
-            >
-              {{ t('ui.openStripeCheckout') }}
-            </button>
-            <div
-              v-if="latestRecharge.payment_instructions?.qr_code"
-              class="text-xs text-muted-foreground break-all"
-            >
-              {{ t('ui.qrCodeReference') }} {{ latestRecharge.payment_instructions.qr_code }}
-            </div>
-          </div>
-        </Card>
-
-        <Card class="p-5 space-y-4">
-          <div class="flex items-center justify-between">
-            <h3 class="text-base font-semibold">
-              {{ t('ui.requestRefund') }}
-            </h3>
-            <RefreshButton
-              :loading="loadingRefunds || loadingRefundEligibility"
-              @click="refreshRefundPanel"
-            />
-          </div>
-
-          <div
-            v-if="!loadingRefundEligibility && refundableOrders.length === 0"
-            class="rounded-xl border border-border/60 bg-muted/20 p-3 text-xs text-muted-foreground"
-          >
-            {{ t('ui.thereAreCurrentlyNoRefundableTopUpOrdersWithUser') }}
-          </div>
-
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div class="space-y-1.5">
-              <Label>{{ t('ui.refundAmountUsd') }}</Label>
-              <Input
-                v-model.number="refundForm.amount_usd"
-                type="number"
-                min="0.01"
-                step="0.01"
-                placeholder="5"
-              />
-            </div>
-
-            <div class="space-y-1.5">
-              <Label>{{ t('ui.refundMode') }}</Label>
-              <Select v-model="refundForm.refund_mode">
-                <SelectTrigger>
-                  <SelectValue :placeholder="t('ui.selectRefundMethod')" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="original_channel">
-                    {{ t('ui.originalRouteRefund') }}
-                  </SelectItem>
-                  <SelectItem value="offline_payout">
-                    {{ t('ui.offlineTransfer') }}
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-
-          <div class="space-y-1.5">
-            <Label>{{ t('ui.linkedTopUpOrder') }}</Label>
-            <Select v-model="refundForm.payment_order_id">
-              <SelectTrigger>
-                <SelectValue :placeholder="t('ui.selectAnOrderEligibleForUserRefunds')" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem
-                  v-for="order in refundableOrders"
-                  :key="order.id"
-                  :value="order.id"
-                >
-                  {{ order.order_no }} {{ t('ui.refundable') }} {{ formatCurrency(order.refundable_amount_usd) }})
-                </SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div class="space-y-1.5">
-            <Label>{{ t('ui.refundReasonOptional') }}</Label>
-            <Textarea
-              v-model="refundForm.reason"
-              :placeholder="t('ui.describeTheReasonForYourRefundRequest')"
-              rows="3"
-            />
-          </div>
-
-          <div class="rounded-xl border border-border/60 bg-muted/20 p-3 text-xs text-muted-foreground">
-            {{ t('ui.onlyPaymentMethodsWithAllowUserRefundsEnabledCanBe') }}
-          </div>
-
-          <Button
-            class="w-full"
-            variant="outline"
-            :disabled="submittingRefund || refundableOrders.length === 0"
-            @click="submitRefund"
-          >
-            {{ submittingRefund ? t('ui.submitting') : t('ui.submitRefundRequest') }}
-          </Button>
-        </Card>
-      </div>
-
       <Card class="overflow-hidden">
-        <div class="px-5 pt-5 pb-2">
-          <Tabs v-model="activeTab">
-            <TabsList class="tabs-button-list grid grid-cols-3 w-full max-w-xl">
-              <TabsTrigger value="transactions">
-                {{ t('ui.walletLedger') }}
-              </TabsTrigger>
-              <TabsTrigger value="orders">
-                {{ t('ui.topUpOrder') }}
-              </TabsTrigger>
-              <TabsTrigger value="refunds">
-                {{ t('ui.refundHistory') }}
-              </TabsTrigger>
-            </TabsList>
-
-            <TabsContent
-              value="transactions"
-              class="mt-4 space-y-4"
-            >
-              <div class="px-5 flex items-center justify-between">
-                <div class="text-sm text-muted-foreground">
-                  {{ t('ui.total76e547a') }} {{ txTotal }} {{ t('ui.itemsf004f1d') }}
-                </div>
-                <RefreshButton
-                  :loading="loadingTransactions"
-                  @click="loadTransactions"
-                />
-              </div>
-              <div class="overflow-x-auto">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>{{ t('ui.time') }}</TableHead>
-                      <TableHead>{{ t('ui.typeba40014') }}</TableHead>
-                      <TableHead>{{ t('ui.change') }}</TableHead>
-                      <TableHead>{{ t('ui.balanceChanges') }}</TableHead>
-                      <TableHead>{{ t('ui.description') }}</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    <TableRow v-if="todayUsage">
-                      <TableCell class="text-xs text-muted-foreground">
-                        {{ todayUsage.date || '-' }}
-                      </TableCell>
-                      <TableCell>
-                        <div class="space-y-1">
-                          <div class="flex items-center gap-2">
-                            <Badge
-                              variant="outline"
-                              class="font-mono border-amber-500/40 text-amber-700 dark:text-amber-300"
-                            >
-                              {{ dailyUsageCategoryLabel(true) }}
-                            </Badge>
-                            <span class="inline-flex h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-                            <span class="text-[11px] text-muted-foreground">
-                              Live
-                            </span>
-                          </div>
-                          <div class="text-[11px] text-muted-foreground">
-                            {{ todayUsage.timezone || 'UTC' }}
-                          </div>
-                        </div>
-                      </TableCell>
-                      <TableCell class="text-rose-600 dark:text-rose-400">
-                        -{{ todayUsage.total_cost.toFixed(4) }}
-                      </TableCell>
-                      <TableCell class="text-xs text-muted-foreground">
-                        {{ t('ui.dailySummary') }}
-                      </TableCell>
-                      <TableCell class="text-xs text-muted-foreground">
-                        {{ todayUsage.total_requests }} {{ t('ui.requests0de6ce2') }} {{ formatTokenCount(todayUsage.input_tokens) }} / {{ formatTokenCount(todayUsage.output_tokens) }} tokens
-                      </TableCell>
-                    </TableRow>
-                    <template
-                      v-for="item in flowItems"
-                      :key="item.type === 'transaction' ? item.data.id : `daily-${item.data.id || item.data.date}`"
-                    >
-                      <TableRow v-if="item.type === 'transaction'">
-                        <TableCell class="text-xs text-muted-foreground">
-                          {{ formatDateTime(item.data.created_at) }}
-                        </TableCell>
-                        <TableCell>
-                          <div class="space-y-1">
-                            <Badge
-                              variant="outline"
-                              class="font-mono"
-                            >
-                              {{ walletTransactionCategoryLabel(item.data.category) }}
-                            </Badge>
-                            <div class="text-[11px] text-muted-foreground">
-                              {{ walletTransactionReasonLabel(item.data.reason_code) }}
-                            </div>
-                          </div>
-                        </TableCell>
-                        <TableCell
-                          :class="item.data.amount >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'"
-                        >
-                          {{ item.data.amount >= 0 ? '+' : '' }}{{ item.data.amount.toFixed(4) }}
-                        </TableCell>
-                        <TableCell class="text-xs tabular-nums">
-                          {{ item.data.balance_before.toFixed(4) }} → {{ item.data.balance_after.toFixed(4) }}
-                        </TableCell>
-                        <TableCell class="text-xs text-muted-foreground">
-                          {{ item.data.description || '-' }}
-                        </TableCell>
-                      </TableRow>
-                      <TableRow v-else>
-                        <TableCell class="text-xs text-muted-foreground">
-                          {{ item.data.date || '-' }}
-                        </TableCell>
-                        <TableCell>
-                          <div class="space-y-1">
-                            <Badge
-                              variant="outline"
-                              class="font-mono border-amber-500/40 text-amber-700 dark:text-amber-300"
-                            >
-                              {{ dailyUsageCategoryLabel(false) }}
-                            </Badge>
-                            <div class="text-[11px] text-muted-foreground">
-                              {{ item.data.timezone || '-' }}
-                            </div>
-                          </div>
-                        </TableCell>
-                        <TableCell class="text-rose-600 dark:text-rose-400">
-                          -{{ item.data.total_cost.toFixed(4) }}
-                        </TableCell>
-                        <TableCell class="text-xs text-muted-foreground">
-                          {{ t('ui.dailySummary') }}
-                        </TableCell>
-                        <TableCell class="text-xs text-muted-foreground">
-                          {{ item.data.total_requests }} {{ t('ui.requests0de6ce2') }} {{ formatTokenCount(item.data.input_tokens) }} / {{ formatTokenCount(item.data.output_tokens) }} tokens
-                        </TableCell>
-                      </TableRow>
-                    </template>
-                    <TableRow v-if="!loadingTransactions && flowItems.length === 0">
-                      <TableCell
-                        colspan="5"
-                        class="py-10"
-                      >
-                        <EmptyState
-                          :title="t('ui.noWalletLedgerEntries')"
-                          :description="t('ui.topUpsRefundsAndChargesWillAppearHere')"
-                        />
-                      </TableCell>
-                    </TableRow>
-                  </TableBody>
-                </Table>
-              </div>
-              <Pagination
-                :current="txPage"
-                :total="txTotal"
-                :page-size="txPageSize"
-                @update:current="handleTxPageChange"
-                @update:page-size="handleTxPageSizeChange"
-              />
-            </TabsContent>
-
-            <TabsContent
-              value="orders"
-              class="mt-4 space-y-4"
-            >
-              <div class="px-5 flex items-center justify-between">
-                <div class="text-sm text-muted-foreground">
-                  {{ t('ui.total76e547a') }} {{ orderTotal }} {{ t('ui.itemsf004f1d') }}
-                </div>
-                <RefreshButton
-                  :loading="loadingOrders"
-                  @click="loadOrders"
-                />
-              </div>
-              <div class="overflow-x-auto">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>{{ t('ui.orderNumber') }}</TableHead>
-                      <TableHead>{{ t('ui.amount') }}</TableHead>
-                      <TableHead>{{ t('ui.paymentMethod') }}</TableHead>
-                      <TableHead>{{ t('ui.status6320b4a') }}</TableHead>
-                      <TableHead>{{ t('ui.refundableAmount') }}</TableHead>
-                      <TableHead>{{ t('ui.createdAt') }}</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    <TableRow
-                      v-for="order in rechargeOrders"
-                      :key="order.id"
-                    >
-                      <TableCell class="font-mono text-xs">
-                        {{ order.order_no }}
-                      </TableCell>
-                      <TableCell class="tabular-nums">
-                        {{ formatCurrency(order.amount_usd) }}
-                      </TableCell>
-                      <TableCell>{{ paymentMethodLabel(order.payment_method) }}</TableCell>
-                      <TableCell>
-                        <Badge :variant="paymentStatusBadge(order.status)">
-                          {{ paymentStatusLabel(order.status) }}
-                        </Badge>
-                      </TableCell>
-                      <TableCell class="tabular-nums">
-                        {{ formatCurrency(order.refundable_amount_usd) }}
-                      </TableCell>
-                      <TableCell class="text-xs text-muted-foreground">
-                        {{ formatDateTime(order.created_at) }}
-                      </TableCell>
-                    </TableRow>
-                    <TableRow v-if="!loadingOrders && rechargeOrders.length === 0">
-                      <TableCell
-                        colspan="6"
-                        class="py-10"
-                      >
-                        <EmptyState
-                          :title="t('ui.noTopUpOrders')"
-                          :description="t('ui.yourTopUpOrdersWillAppearHere')"
-                        />
-                      </TableCell>
-                    </TableRow>
-                  </TableBody>
-                </Table>
-              </div>
-              <Pagination
-                :current="orderPage"
-                :total="orderTotal"
-                :page-size="orderPageSize"
-                @update:current="handleOrderPageChange"
-                @update:page-size="handleOrderPageSizeChange"
-              />
-            </TabsContent>
-
-            <TabsContent
-              value="refunds"
-              class="mt-4 space-y-4"
-            >
-              <div class="px-5 flex items-center justify-between">
-                <div class="text-sm text-muted-foreground">
-                  {{ t('ui.total76e547a') }} {{ refundTotal }} {{ t('ui.itemsf004f1d') }}
-                </div>
-                <RefreshButton
-                  :loading="loadingRefunds"
-                  @click="loadRefunds"
-                />
-              </div>
-              <div class="overflow-x-auto">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>{{ t('ui.refundId') }}</TableHead>
-                      <TableHead>{{ t('ui.amount') }}</TableHead>
-                      <TableHead>{{ t('ui.mode') }}</TableHead>
-                      <TableHead>{{ t('ui.status6320b4a') }}</TableHead>
-                      <TableHead>{{ t('ui.reasonf029d9c') }}</TableHead>
-                      <TableHead>{{ t('ui.requestedAt') }}</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    <TableRow
-                      v-for="refund in refunds"
-                      :key="refund.id"
-                    >
-                      <TableCell class="font-mono text-xs">
-                        {{ refund.refund_no }}
-                      </TableCell>
-                      <TableCell class="tabular-nums">
-                        {{ formatCurrency(refund.amount_usd) }}
-                      </TableCell>
-                      <TableCell>{{ refundModeLabel(refund.refund_mode) }}</TableCell>
-                      <TableCell>
-                        <Badge :variant="refundStatusBadge(refund.status)">
-                          {{ refundStatusLabel(refund.status) }}
-                        </Badge>
-                      </TableCell>
-                      <TableCell class="text-xs text-muted-foreground max-w-[220px] truncate">
-                        {{ refund.reason || refund.failure_reason || '-' }}
-                      </TableCell>
-                      <TableCell class="text-xs text-muted-foreground">
-                        {{ formatDateTime(refund.created_at) }}
-                      </TableCell>
-                    </TableRow>
-                    <TableRow v-if="!loadingRefunds && refunds.length === 0">
-                      <TableCell
-                        colspan="6"
-                        class="py-10"
-                      >
-                        <EmptyState
-                          :title="t('ui.noRefunds')"
-                          :description="t('ui.yourRefundRequestsWillAppearHere')"
-                        />
-                      </TableCell>
-                    </TableRow>
-                  </TableBody>
-                </Table>
-              </div>
-              <Pagination
-                :current="refundPage"
-                :total="refundTotal"
-                :page-size="refundPageSize"
-                @update:current="handleRefundPageChange"
-                @update:page-size="handleRefundPageSizeChange"
-              />
-            </TabsContent>
-          </Tabs>
+        <div class="px-5 pt-5 pb-2 flex items-center justify-between">
+          <div>
+            <h3 class="text-base font-semibold">
+              {{ t('ui.walletLedger') }}
+            </h3>
+            <div class="text-sm text-muted-foreground mt-1">
+              {{ t('ui.total76e547a') }} {{ txTotal }} {{ t('ui.itemsf004f1d') }}
+            </div>
+          </div>
+          <RefreshButton
+            :loading="loadingTransactions"
+            @click="loadTransactions"
+          />
         </div>
+
+        <div class="overflow-x-auto">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{{ t('ui.time') }}</TableHead>
+                <TableHead>{{ t('ui.typeba40014') }}</TableHead>
+                <TableHead>{{ t('ui.change') }}</TableHead>
+                <TableHead>{{ t('ui.balanceChanges') }}</TableHead>
+                <TableHead>{{ t('ui.description') }}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              <TableRow v-if="todayUsage">
+                <TableCell class="text-xs text-muted-foreground">
+                  {{ todayUsage.date || '-' }}
+                </TableCell>
+                <TableCell>
+                  <div class="space-y-1">
+                    <div class="flex items-center gap-2">
+                      <Badge
+                        variant="outline"
+                        class="font-mono border-amber-500/40 text-amber-700 dark:text-amber-300"
+                      >
+                        {{ dailyUsageCategoryLabel(true) }}
+                      </Badge>
+                      <span class="inline-flex h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+                      <span class="text-[11px] text-muted-foreground">
+                        Live
+                      </span>
+                    </div>
+                    <div class="text-[11px] text-muted-foreground">
+                      {{ todayUsage.timezone || 'UTC' }}
+                    </div>
+                  </div>
+                </TableCell>
+                <TableCell class="text-rose-600 dark:text-rose-400">
+                  -{{ todayUsage.total_cost.toFixed(4) }}
+                </TableCell>
+                <TableCell class="text-xs text-muted-foreground">
+                  {{ t('ui.dailySummary') }}
+                </TableCell>
+                <TableCell class="text-xs text-muted-foreground">
+                  {{ todayUsage.total_requests }} {{ t('ui.requests0de6ce2') }} {{ formatTokenCount(todayUsage.input_tokens) }} / {{ formatTokenCount(todayUsage.output_tokens) }} tokens
+                </TableCell>
+              </TableRow>
+              <template
+                v-for="item in flowItems"
+                :key="item.type === 'transaction' ? item.data.id : `daily-${item.data.id || item.data.date}`"
+              >
+                <TableRow v-if="item.type === 'transaction'">
+                  <TableCell class="text-xs text-muted-foreground">
+                    {{ formatDateTime(item.data.created_at) }}
+                  </TableCell>
+                  <TableCell>
+                    <div class="space-y-1">
+                      <Badge
+                        variant="outline"
+                        class="font-mono"
+                      >
+                        {{ walletTransactionCategoryLabel(item.data.category) }}
+                      </Badge>
+                      <div class="text-[11px] text-muted-foreground">
+                        {{ walletTransactionReasonLabel(item.data.reason_code) }}
+                      </div>
+                    </div>
+                  </TableCell>
+                  <TableCell
+                    :class="item.data.amount >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'"
+                  >
+                    {{ item.data.amount >= 0 ? '+' : '' }}{{ item.data.amount.toFixed(4) }}
+                  </TableCell>
+                  <TableCell class="text-xs tabular-nums">
+                    {{ item.data.balance_before.toFixed(4) }} → {{ item.data.balance_after.toFixed(4) }}
+                  </TableCell>
+                  <TableCell class="text-xs text-muted-foreground">
+                    {{ item.data.description || '-' }}
+                  </TableCell>
+                </TableRow>
+                <TableRow v-else>
+                  <TableCell class="text-xs text-muted-foreground">
+                    {{ item.data.date || '-' }}
+                  </TableCell>
+                  <TableCell>
+                    <div class="space-y-1">
+                      <Badge
+                        variant="outline"
+                        class="font-mono border-amber-500/40 text-amber-700 dark:text-amber-300"
+                      >
+                        {{ dailyUsageCategoryLabel(false) }}
+                      </Badge>
+                      <div class="text-[11px] text-muted-foreground">
+                        {{ item.data.timezone || '-' }}
+                      </div>
+                    </div>
+                  </TableCell>
+                  <TableCell class="text-rose-600 dark:text-rose-400">
+                    -{{ item.data.total_cost.toFixed(4) }}
+                  </TableCell>
+                  <TableCell class="text-xs text-muted-foreground">
+                    {{ t('ui.dailySummary') }}
+                  </TableCell>
+                  <TableCell class="text-xs text-muted-foreground">
+                    {{ item.data.total_requests }} {{ t('ui.requests0de6ce2') }} {{ formatTokenCount(item.data.input_tokens) }} / {{ formatTokenCount(item.data.output_tokens) }} tokens
+                  </TableCell>
+                </TableRow>
+              </template>
+              <TableRow v-if="!loadingTransactions && flowItems.length === 0">
+                <TableCell
+                  colspan="5"
+                  class="py-10"
+                >
+                  <EmptyState
+                    :title="t('ui.noWalletLedgerEntries')"
+                    :description="t('ui.topUpsRefundsAndChargesWillAppearHere')"
+                  />
+                </TableCell>
+              </TableRow>
+            </TableBody>
+          </Table>
+        </div>
+        <Pagination
+          :current="txPage"
+          :total="txTotal"
+          :page-size="txPageSize"
+          @update:current="handleTxPageChange"
+          @update:page-size="handleTxPageSizeChange"
+        />
       </Card>
     </template>
-
-    <StripePaymentDialog
-      v-model:open="stripeDialogOpen"
-      :instructions="stripePaymentInstructions"
-      :title="t('ui.walletTopUpViaStripe')"
-      :description="t('ui.yourWalletWillBeCreditedAutomaticallyAfterStripeConfirmsPayment')"
-      :confirm-text="t('ui.paymentTopUp')"
-      @success="handleStripePaymentSuccess"
-    />
   </div>
 </template>
 
@@ -680,98 +270,48 @@ import { useI18n } from '@/i18n'
 const { t } = useI18n()
 
 import { getI18nLocale } from '@/i18n'
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import {
   Badge,
   Button,
   Card,
   Input,
-  Label,
   Pagination,
   RefreshButton,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
   Table,
   TableBody,
   TableCell,
   TableHead,
   TableHeader,
   TableRow,
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-  Textarea,
 } from '@/components/ui'
 import { EmptyState, LoadingState } from '@/components/common'
-import StripePaymentDialog from '@/features/wallet/components/StripePaymentDialog.vue'
 import {
   walletApi,
   type DailyUsageRecord,
   type FlowItem,
-  type PaymentOrder,
-  type RefundRequest,
   type WalletBalanceResponse,
   type WalletRedeemResponse,
-  type WalletRechargeOption,
 } from '@/api/wallet'
 import { useToast } from '@/composables/useToast'
 import { parseApiError } from '@/utils/errorParser'
 import { log } from '@/utils/logger'
-import { safePaymentTargetUrl } from '@/features/wallet/utils/paymentUrl'
-import { submitPaymentInstructions } from '@/features/wallet/utils/paymentSubmission'
-import {
-  getPaymentInstructionString,
-  getStripePaymentInstructions,
-  type PaymentInstructionMap,
-} from '@/features/wallet/utils/paymentInstructions'
 import {
   dailyUsageCategoryLabel,
   formatTokenCount,
   formatWalletCurrency as formatCurrency,
-  paymentMethodLabel,
-  paymentStatusBadge,
-  paymentStatusLabel,
-  refundModeLabel,
-  refundStatusBadge,
-  refundStatusLabel,
-  walletStatusBadge,
-  walletStatusLabel,
   walletTransactionCategoryLabel,
   walletTransactionReasonLabel,
 } from '@/features/wallet/utils/walletDisplay'
 
-const { success, info, error: showError } = useToast()
-
-const ENABLE_WALLET_ACTION_FORMS = true
+const { success, error: showError } = useToast()
 
 const loadingInitial = ref(true)
 const loadingTransactions = ref(false)
-const loadingOrders = ref(false)
-const loadingRefunds = ref(false)
-const loadingRefundEligibility = ref(false)
 const submittingRedeem = ref(false)
-const submittingRecharge = ref(false)
-const submittingRefund = ref(false)
 
 const walletBalance = ref<WalletBalanceResponse | null>(null)
-const latestRecharge = ref<{ order: PaymentOrder; payment_instructions: Record<string, unknown> } | null>(null)
 const latestRedeem = ref<WalletRedeemResponse | null>(null)
-const rechargeOptions = ref<WalletRechargeOption[]>([])
-const stripeDialogOpen = ref(false)
-const stripePaymentInstructions = ref<PaymentInstructionMap | null>(null)
-
-// 统一支付提交入口的回调：命中 Stripe 时打开弹窗，地址不可信时提示错误。
-const paymentHandlers = {
-  onStripeInstructions: (instructions: PaymentInstructionMap) => {
-    stripePaymentInstructions.value = instructions
-    stripeDialogOpen.value = true
-  },
-  onUnsafeUrl: () => showError(t('ui.thePaymentGatewayReturnedAnUnsafePaymentUrl')),
-}
 
 const flowItems = ref<FlowItem[]>([])
 const todayUsage = ref<DailyUsageRecord | null>(null)
@@ -779,112 +319,12 @@ const txTotal = ref(0)
 const txPage = ref(1)
 const txPageSize = ref(20)
 
-const rechargeOrders = ref<PaymentOrder[]>([])
-const orderTotal = ref(0)
-const orderPage = ref(1)
-const orderPageSize = ref(20)
-const refundEligiblePaymentMethods = ref<Set<string>>(new Set())
-
-const refunds = ref<RefundRequest[]>([])
-const refundTotal = ref(0)
-const refundPage = ref(1)
-const refundPageSize = ref(20)
-
-const activeTab = ref('transactions')
-const loadedTabs = new Set<string>()
-const tabLoadPromises = new Map<string, Promise<void>>()
-let refundEligibilityLoaded = false
-let todayCostPollTimer: ReturnType<typeof setInterval> | null = null
-let orderPollTimer: ReturnType<typeof setTimeout> | null = null
-let orderLoadVersion = 0
-let unmounted = false
-const pendingOrders = new Map<string, PaymentOrder>()
-
-const rechargeForm = reactive({
-  amount_usd: 10,
-  payment_option_key: '',
-  idempotency_key: '',
-})
-let rechargeIdempotencyFingerprint = ''
-
-const refundForm = reactive({
-  amount_usd: 0,
-  payment_order_id: '',
-  refund_mode: 'offline_payout',
-  reason: '',
-})
-
 const redeemForm = reactive({
   code: '',
 })
 
-const refundableOrders = computed(() =>
-  rechargeOrders.value.filter(order =>
-    (order.refundable_amount_usd || 0) > 0
-    && refundEligiblePaymentMethods.value.has(refundPaymentMethod(order))
-  )
-)
-
-const rechargeOptionsWithKey = computed(() =>
-  rechargeOptions.value.map((option, index) => ({
-    ...option,
-    key: [
-      option.payment_provider || option.provider || option.payment_method,
-      option.payment_method,
-      option.payment_channel || '',
-      index,
-    ].join(':'),
-  }))
-)
-
-const selectedRechargeOption = computed(() => {
-  if (rechargeOptionsWithKey.value.length === 0) return null
-  return rechargeOptionsWithKey.value.find(option => option.key === rechargeForm.payment_option_key)
-    || rechargeOptionsWithKey.value[0]
-})
-
-function roundPayAmount(value: number): number {
-  return Math.round(value * 100) / 100
-}
-
-const rechargePaymentBreakdown = computed(() => {
-  const rate = Number(selectedRechargeOption.value?.usd_exchange_rate || 0)
-  const amount = Number(rechargeForm.amount_usd || 0)
-  if (!Number.isFinite(rate) || rate <= 0 || !Number.isFinite(amount) || amount <= 0) return null
-  const rawFeeRate = Number(selectedRechargeOption.value?.fee_rate || 0)
-  const feeRate = Number.isFinite(rawFeeRate) && rawFeeRate > 0 ? rawFeeRate : 0
-  const basePayAmount = roundPayAmount(amount * rate)
-  const feeAmount = roundPayAmount(basePayAmount * feeRate / 100)
-  return {
-    basePayAmount,
-    feeAmount,
-    feeRate,
-    totalPayAmount: roundPayAmount(basePayAmount + feeAmount),
-  }
-})
-
-const rechargePayCurrency = computed(() => selectedRechargeOption.value?.pay_currency || 'CNY')
-
-const estimatedRechargePayAmount = computed(() => {
-  if (!rechargePaymentBreakdown.value) return '-'
-  return rechargePaymentBreakdown.value.totalPayAmount.toFixed(2)
-})
-const estimatedRechargeFeeAmount = computed(() =>
-  rechargePaymentBreakdown.value?.feeAmount || 0
-)
-const estimatedRechargeFeeRate = computed(() =>
-  rechargePaymentBreakdown.value?.feeRate || 0
-)
-const latestRechargePaymentUrl = computed(() => {
-  const paymentUrl = getPaymentInstructionString(
-    latestRecharge.value?.payment_instructions,
-    'payment_url',
-  )
-  return paymentUrl ? safePaymentTargetUrl(paymentUrl) : null
-})
-const latestRechargeStripeInstructions = computed(() =>
-  getStripePaymentInstructions(latestRecharge.value?.payment_instructions)
-)
+let todayCostPollTimer: ReturnType<typeof setInterval> | null = null
+let unmounted = false
 
 const dailyQuota = computed(() => walletBalance.value?.daily_quota ?? null)
 const hasActiveDailyQuota = computed(() => Boolean(dailyQuota.value?.has_active))
@@ -929,13 +369,8 @@ const dailyQuotaRemainingPercent = computed(() => {
 onMounted(async () => {
   document.addEventListener('visibilitychange', handleVisibilityChange)
   try {
-    await Promise.all([
-      loadBalance(),
-      loadTransactions(),
-      loadRechargeOptions(),
-    ])
+    await Promise.all([loadBalance(), loadTransactions()])
     if (unmounted) return
-    await loadOrders()
     syncTodayCostPolling()
   } finally {
     loadingInitial.value = false
@@ -944,43 +379,16 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   unmounted = true
-  orderLoadVersion += 1
   stopTodayCostPolling()
-  stopOrderPolling()
   document.removeEventListener('visibilitychange', handleVisibilityChange)
 })
 
-watch(activeTab, (tab) => {
-  syncTodayCostPolling()
-  void loadActiveTab(tab)
-})
-
-watch(refundableOrders, () => {
-  syncRefundOrderSelection()
-})
-
 async function refreshWallet() {
-  await loadOrders()
   await Promise.all([loadBalance(), loadTransactions()])
 }
 
 async function loadBalance() {
   walletBalance.value = await walletApi.getBalance()
-}
-
-async function loadRechargeOptions() {
-  try {
-    const response = await walletApi.listRechargeOptions()
-    rechargeOptions.value = response.items
-    if (!rechargeForm.payment_option_key && rechargeOptionsWithKey.value.length > 0) {
-      const preferred = rechargeOptionsWithKey.value.find(option => option.payment_provider === 'epay')
-        || rechargeOptionsWithKey.value[0]
-      rechargeForm.payment_option_key = preferred.key
-    }
-  } catch (error) {
-    log.error('加载充值方式失败:', error)
-    showError(parseApiError(error, t('ui.failedToLoadTopUpMethods')))
-  }
 }
 
 async function loadTransactions() {
@@ -991,7 +399,6 @@ async function loadTransactions() {
     flowItems.value = resp.items
     txTotal.value = resp.total
     todayUsage.value = resp.today_entry
-    loadedTabs.add('transactions')
   } catch (error) {
     log.error('加载钱包流水失败:', error)
     showError(parseApiError(error, t('ui.failedToLoadWalletTransactions')))
@@ -1009,7 +416,7 @@ async function loadTodayCost() {
 }
 
 function syncTodayCostPolling() {
-  if (!unmounted && activeTab.value === 'transactions' && !document.hidden) {
+  if (!unmounted && !document.hidden) {
     startTodayCostPolling()
   } else {
     stopTodayCostPolling()
@@ -1031,161 +438,6 @@ function stopTodayCostPolling() {
 
 function handleVisibilityChange() {
   syncTodayCostPolling()
-  if (document.hidden) {
-    stopOrderPolling()
-  } else if (!loadingInitial.value) {
-    void reloadOrders(true)
-  }
-}
-
-function isAwaitingCredit(order: PaymentOrder): boolean {
-  return order.status === 'paid'
-    || (order.status === 'pending'
-      && (!order.expires_at || new Date(order.expires_at).getTime() > Date.now()))
-}
-
-function stopOrderPolling() {
-  if (orderPollTimer === null) return
-  clearTimeout(orderPollTimer)
-  orderPollTimer = null
-}
-
-function scheduleOrderPolling() {
-  stopOrderPolling()
-  if (unmounted || document.hidden || ![...pendingOrders.values()].some(isAwaitingCredit)) return
-  orderPollTimer = setTimeout(() => {
-    orderPollTimer = null
-    void reloadOrders(true)
-  }, 5_000)
-}
-
-function loadOrders() {
-  return reloadOrders(false)
-}
-
-async function reloadOrders(silent: boolean) {
-  if (unmounted) return
-  stopOrderPolling()
-  const version = ++orderLoadVersion
-  loadingOrders.value = !silent
-  try {
-    const offset = (orderPage.value - 1) * orderPageSize.value
-    const resp = await walletApi.listRechargeOrders({ limit: orderPageSize.value, offset })
-    if (unmounted || version !== orderLoadVersion) return
-    const orders = [...resp.items]
-    const visibleIds = new Set(orders.map(order => order.id))
-    const missingOrders = [...pendingOrders.values()].filter(order =>
-      isAwaitingCredit(order) && !visibleIds.has(order.id)
-    )
-    const details = await Promise.allSettled(missingOrders.map(order => walletApi.getRechargeOrder(order.id)))
-    if (unmounted || version !== orderLoadVersion) return
-    for (const detail of details) {
-      if (detail.status === 'fulfilled') orders.push(detail.value.order)
-      else log.error('加载待到账订单失败:', detail.reason)
-    }
-    const newlyCredited = orders.filter(order =>
-      order.status === 'credited' && pendingOrders.has(order.id)
-    )
-    for (const order of orders) {
-      if (isAwaitingCredit(order)) pendingOrders.set(order.id, order)
-      else if (order.status !== 'credited') pendingOrders.delete(order.id)
-      if (latestRecharge.value?.order.id === order.id) latestRecharge.value.order = order
-    }
-
-    // Order lists include the wallet snapshot, but omit the daily package quota.
-    const { items: _items, total: _total, limit: _limit, offset: _offset, ...balance } = resp
-    const currentPackageBalance = packageBalance.value
-    const currentWalletBalance = Number(balance.wallet?.balance ?? balance.balance ?? 0)
-    walletBalance.value = {
-      ...walletBalance.value,
-      ...balance,
-      wallet_balance: Math.max(0, currentWalletBalance),
-      total_available_balance: balance.unlimited ? null : Math.max(0, currentWalletBalance + currentPackageBalance),
-    }
-    rechargeOrders.value = resp.items
-    orderTotal.value = resp.total
-    loadedTabs.add('orders')
-    syncRefundOrderSelection()
-    if (newlyCredited.length > 0) {
-      // Read after the credited status so a pre-credit list snapshot cannot win.
-      await Promise.all([loadBalance(), loadTransactions()])
-      for (const order of newlyCredited) pendingOrders.delete(order.id)
-      if (!unmounted && version === orderLoadVersion) success('充值已到账，余额已更新')
-    }
-  } catch (error) {
-    if (unmounted || version !== orderLoadVersion) return
-    log.error('加载充值订单失败:', error)
-    if (!silent) showError(parseApiError(error, t('ui.failedToLoadTopUpOrders')))
-  } finally {
-    if (!unmounted && version === orderLoadVersion) {
-      loadingOrders.value = false
-      scheduleOrderPolling()
-    }
-  }
-}
-
-async function loadRefundEligibility() {
-  loadingRefundEligibility.value = true
-  try {
-    const resp = await walletApi.listRefundEligibleProviders()
-    refundEligiblePaymentMethods.value = new Set(
-      (resp.payment_methods || [])
-        .map(item => item.trim().toLowerCase())
-        .filter(Boolean)
-    )
-    refundEligibilityLoaded = true
-    syncRefundOrderSelection()
-  } catch (error) {
-    refundEligiblePaymentMethods.value = new Set()
-    log.error('加载退款资格失败:', error)
-  } finally {
-    loadingRefundEligibility.value = false
-  }
-}
-
-async function loadRefunds() {
-  loadingRefunds.value = true
-  try {
-    const offset = (refundPage.value - 1) * refundPageSize.value
-    const resp = await walletApi.listRefunds({ limit: refundPageSize.value, offset })
-    refunds.value = resp.items
-    refundTotal.value = resp.total
-    loadedTabs.add('refunds')
-  } catch (error) {
-    log.error('加载退款记录失败:', error)
-    showError(parseApiError(error, t('ui.failedToLoadRefunds')))
-  } finally {
-    loadingRefunds.value = false
-  }
-}
-
-function loadActiveTab(tab: string): Promise<void> {
-  const tabIsLoaded = tab === 'refunds'
-    ? loadedTabs.has('refunds') && loadedTabs.has('orders') && refundEligibilityLoaded
-    : loadedTabs.has(tab)
-  if (tabIsLoaded) return Promise.resolve()
-  const existing = tabLoadPromises.get(tab)
-  if (existing) return existing
-
-  const request = (async () => {
-    if (tab === 'orders') {
-      await loadOrders()
-    } else if (tab === 'refunds') {
-      const requests: Promise<void>[] = []
-      if (!loadedTabs.has('refunds')) requests.push(loadRefunds())
-      if (!refundEligibilityLoaded) requests.push(loadRefundEligibility())
-      if (!loadedTabs.has('orders')) requests.push(loadOrders())
-      await Promise.all(requests)
-    }
-  })().finally(() => {
-    if (tabLoadPromises.get(tab) === request) tabLoadPromises.delete(tab)
-  })
-  tabLoadPromises.set(tab, request)
-  return request
-}
-
-async function refreshRefundPanel() {
-  await Promise.all([loadRefunds(), loadRefundEligibility(), loadOrders()])
 }
 
 async function submitRedeem() {
@@ -1201,140 +453,13 @@ async function submitRedeem() {
     })
     redeemForm.code = ''
     success(t('ui.codeRedeemed'))
-    await Promise.all([loadBalance(), loadOrders(), loadTransactions(), loadTodayCost()])
-    activeTab.value = 'orders'
+    await Promise.all([loadBalance(), loadTransactions(), loadTodayCost()])
   } catch (error) {
     log.error('兑换码充值失败:', error)
     showError(parseApiError(error, t('ui.failedToRedeemCode')))
   } finally {
     submittingRedeem.value = false
   }
-}
-
-async function submitRecharge() {
-  if (!rechargeForm.amount_usd || rechargeForm.amount_usd <= 0) {
-    showError(t('ui.enterAValidTopUpAmount'))
-    return
-  }
-  const option = selectedRechargeOption.value
-  if (!option) {
-    showError(t('ui.selectAPaymentMethod'))
-    return
-  }
-  if (option.min_recharge_usd && rechargeForm.amount_usd < option.min_recharge_usd) {
-    showError(`充值金额不能低于 ${formatCurrency(option.min_recharge_usd)}`)
-    return
-  }
-
-  submittingRecharge.value = true
-  try {
-    // Keep a failed request retryable only while its business parameters stay
-    // identical. Changing the amount or channel must get a fresh key.
-    const requestFingerprint = JSON.stringify([
-      Number(rechargeForm.amount_usd),
-      option.payment_method || '',
-      option.payment_provider || '',
-      option.payment_channel || '',
-    ])
-    if (
-      rechargeForm.idempotency_key
-      && rechargeIdempotencyFingerprint
-      && rechargeIdempotencyFingerprint !== requestFingerprint
-    ) {
-      rechargeForm.idempotency_key = ''
-    }
-    if (!rechargeForm.idempotency_key) {
-      rechargeForm.idempotency_key = typeof globalThis.crypto?.randomUUID === 'function'
-        ? globalThis.crypto.randomUUID()
-        : `${Date.now()}-${Math.random().toString(36).slice(2)}`
-    }
-    rechargeIdempotencyFingerprint = requestFingerprint
-    latestRecharge.value = await walletApi.createRechargeOrder({
-      amount_usd: rechargeForm.amount_usd,
-      payment_method: option.payment_method,
-      payment_provider: option.payment_provider,
-      payment_channel: option.payment_channel,
-      idempotency_key: rechargeForm.idempotency_key,
-    })
-    if (isAwaitingCredit(latestRecharge.value.order)) {
-      pendingOrders.set(latestRecharge.value.order.id, latestRecharge.value.order)
-    }
-    success(t('ui.topUpOrderCreated'))
-    await loadOrders()
-    activeTab.value = 'orders'
-    submitPaymentInstructions(latestRecharge.value.payment_instructions, paymentHandlers)
-    rechargeForm.idempotency_key = ''
-    rechargeIdempotencyFingerprint = ''
-  } catch (error) {
-    log.error('创建充值订单失败:', error)
-    showError(parseApiError(error, t('ui.failedToCreateTopUpOrder')))
-  } finally {
-    submittingRecharge.value = false
-  }
-}
-
-async function handleStripePaymentSuccess() {
-  info('支付已提交，正在等待充值到账')
-  await loadOrders()
-  activeTab.value = 'orders'
-}
-
-async function submitRefund() {
-  if (!refundForm.amount_usd || refundForm.amount_usd <= 0) {
-    showError(t('ui.enterAValidRefundAmount'))
-    return
-  }
-  const selectedOrder = refundableOrders.value.find(order => order.id === refundForm.payment_order_id)
-  if (!selectedOrder) {
-    showError(t('ui.selectATopUpOrderEligibleForUserRefunds'))
-    return
-  }
-  if (refundForm.amount_usd > (selectedOrder.refundable_amount_usd || 0)) {
-    showError(`退款金额超过该订单可退金额（当前可退 ${formatCurrency(selectedOrder.refundable_amount_usd || 0)}）`)
-    return
-  }
-  const refundableBalance =
-    walletBalance.value?.wallet?.refundable_balance ?? walletBalance.value?.refundable_balance ?? null
-  if (refundableBalance !== null && refundForm.amount_usd > refundableBalance) {
-    showError(`退款金额超过可退款余额（当前可退 ${formatCurrency(refundableBalance)}）`)
-    return
-  }
-
-  submittingRefund.value = true
-  try {
-    await walletApi.createRefund({
-      amount_usd: refundForm.amount_usd,
-      payment_order_id: selectedOrder.id,
-      reason: refundForm.reason || undefined,
-      idempotency_key: `web_refund_${buildRefundIdempotencyKey()}`,
-    })
-    success(t('ui.refundRequestSubmitted'))
-    refundForm.amount_usd = 0
-    refundForm.reason = ''
-    await Promise.all([loadRefunds(), loadBalance(), loadOrders(), loadRefundEligibility(), loadTransactions(), loadTodayCost()])
-    activeTab.value = 'refunds'
-  } catch (error) {
-    log.error('提交退款申请失败:', error)
-    showError(parseApiError(error, t('ui.failedToSubmitRefundRequest')))
-  } finally {
-    submittingRefund.value = false
-  }
-}
-
-function refundPaymentMethod(order: PaymentOrder): string {
-  return String(order.payment_provider || order.payment_method || '').trim().toLowerCase()
-}
-
-function syncRefundOrderSelection() {
-  if (refundableOrders.value.some(order => order.id === refundForm.payment_order_id)) return
-  refundForm.payment_order_id = refundableOrders.value[0]?.id || ''
-}
-
-function buildRefundIdempotencyKey(): string {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return crypto.randomUUID().replaceAll('-', '')
-  }
-  return `${Date.now()}_${Math.random().toString(16).slice(2, 10)}`
 }
 
 function handleTxPageChange(page: number) {
@@ -1348,28 +473,6 @@ function handleTxPageSizeChange(size: number) {
   void loadTransactions()
 }
 
-function handleOrderPageChange(page: number) {
-  orderPage.value = page
-  void loadOrders()
-}
-
-function handleOrderPageSizeChange(size: number) {
-  orderPageSize.value = size
-  orderPage.value = 1
-  void loadOrders()
-}
-
-function handleRefundPageChange(page: number) {
-  refundPage.value = page
-  void loadRefunds()
-}
-
-function handleRefundPageSizeChange(size: number) {
-  refundPageSize.value = size
-  refundPage.value = 1
-  void loadRefunds()
-}
-
 function formatDateTime(value: string | null | undefined): string {
   if (!value) return '-'
   return new Date(value).toLocaleString(getI18nLocale(), {
@@ -1380,5 +483,4 @@ function formatDateTime(value: string | null | undefined): string {
     minute: '2-digit',
   })
 }
-
 </script>

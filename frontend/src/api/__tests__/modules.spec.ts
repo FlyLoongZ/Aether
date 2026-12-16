@@ -8,7 +8,7 @@ describe('user module status API', () => {
   beforeEach(() => vi.resetAllMocks())
 
   it('loads minimal user status without calling the administrator endpoint', async () => {
-    const statuses = { referral: { name: 'referral', available: true, enabled: true, active: true } }
+    const statuses = { management_tokens: { name: 'management_tokens', available: true, enabled: true, active: true } }
     get.mockResolvedValue({ data: statuses })
     await expect(modulesApi.getUserStatus()).resolves.toEqual(statuses)
     expect(get).toHaveBeenCalledExactlyOnceWith('/api/modules/user-status')

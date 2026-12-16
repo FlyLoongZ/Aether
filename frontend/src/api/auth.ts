@@ -62,7 +62,6 @@ export interface RegisterRequest {
   username: string
   password: string
   turnstile_token?: string
-  invite_code?: string
   privacy_policy_accepted?: boolean
   privacy_policy_version?: string
   email_verification_token?: string
@@ -184,11 +183,6 @@ export const authApi = {
       '/api/auth/verify-email',
       { email, code, verification_token: verificationToken }
     )
-    return response.data
-  },
-
-  async validateInviteCode(code: string): Promise<{ valid: boolean; reason?: string }> {
-    const response = await apiClient.get<{ valid: boolean; reason?: string }>('/api/auth/invite-code', { params: { code } })
     return response.data
   },
 
