@@ -18,8 +18,7 @@ mod template;
 
 pub use self::auth_config::enrich_admin_provider_oauth_auth_config;
 pub use self::exchange::{
-    authorize_admin_provider_oauth_with_cookie, exchange_admin_provider_oauth_code,
-    exchange_admin_provider_oauth_refresh_token,
+    exchange_admin_provider_oauth_code, exchange_admin_provider_oauth_refresh_token,
 };
 pub use self::storage::build_provider_oauth_start_response;
 pub use self::template::{

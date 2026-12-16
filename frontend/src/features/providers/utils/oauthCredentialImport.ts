@@ -29,7 +29,6 @@ export function parseImportText(text: string, providerType: string | null | unde
   const normalizedProviderType = (providerType || '').toLowerCase()
   const isKiroProvider = normalizedProviderType === 'kiro'
   const isXaiProvider = normalizedProviderType === 'xai'
-  const isClaudeCodeProvider = normalizedProviderType === 'claude_code'
 
   // Kiro: keep full JSON so backend can extract auth_method/region/client_id, etc.
   if (isKiroProvider) {
@@ -57,30 +56,6 @@ export function parseImportText(text: string, providerType: string | null | unde
       // Raw xAI API keys / access tokens are imported as access_token.
     }
     return { access_token: trimmed }
-  }
-
-  if (isClaudeCodeProvider) {
-    try {
-      const parsed: unknown = JSON.parse(trimmed)
-      if (isObjectRecord(parsed) && isObjectRecord(parsed.claudeAiOauth)) {
-        const claudeAiOauth = parsed.claudeAiOauth
-        const refreshToken = normalizeStringField(claudeAiOauth.refreshToken)
-          ?? normalizeStringField(claudeAiOauth.refresh_token)
-        const accessToken = normalizeStringField(claudeAiOauth.accessToken)
-          ?? normalizeStringField(claudeAiOauth.access_token)
-        if (refreshToken || accessToken) {
-          return {
-            refresh_token: refreshToken,
-            access_token: accessToken,
-            expires_at: normalizeClaudeCredentialsExpiry(
-              claudeAiOauth.expiresAt ?? claudeAiOauth.expires_at,
-            ),
-          }
-        }
-      }
-    } catch {
-      // Raw Claude refresh tokens continue through the generic import path.
-    }
   }
 
   try {
@@ -190,11 +165,6 @@ export function normalizeExpiryField(value: unknown): number | undefined {
   return undefined
 }
 
-export function normalizeClaudeCredentialsExpiry(value: unknown): number | undefined {
-  const expiresAt = normalizeExpiryField(value)
-  if (!expiresAt) return undefined
-  return expiresAt >= 10_000_000_000 ? Math.floor(expiresAt / 1000) : expiresAt
-}
 
 export function isLikelyJwtToken(token: string): boolean {
   const parts = token.trim().split('.')

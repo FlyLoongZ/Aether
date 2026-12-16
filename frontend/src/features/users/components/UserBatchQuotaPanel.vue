@@ -17,7 +17,7 @@
     <div class="rounded-xl border border-border/70 bg-muted/20 p-3">
       <div class="space-y-2">
         <div>
-          <Label class="text-sm font-medium">{{ t('poolQuota.claudeCode.unknownWindow') }}</Label>
+          <Label class="text-sm font-medium">{{ t('poolQuota.unknownWindow') }}</Label>
           <p class="mt-1 text-[11px] text-muted-foreground">
             {{ t('ui.appliesToAllTargetUsers') }}
           </p>

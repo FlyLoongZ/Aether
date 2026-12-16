@@ -524,14 +524,7 @@ fn standard_models_fetch_headers(
                 "anthropic-version".to_string(),
                 CLAUDE_VERSION_HEADER.to_string(),
             )]);
-            if provider_type == "claude_code" {
-                headers.insert(
-                    "user-agent".to_string(),
-                    aether_provider_transport::claude_code::claude_code_client_profile()
-                        .user_agent
-                        .clone(),
-                );
-            } else if provider_type == "kiro" {
+            if provider_type == "kiro" {
                 headers.insert(
                     "user-agent".to_string(),
                     aether_provider_transport::client_identity::KIRO_MODELS_LEGACY_USER_AGENT

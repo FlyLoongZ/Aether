@@ -11,7 +11,7 @@
         {{ money(summary?.billable_amount) }}
       </p>
       <p class="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground tabular-nums">
-        <span class="whitespace-nowrap">{{ t('poolQuota.claudeCode.unknownWindow') }} {{ money(summary?.quota_covered_amount) }}</span>
+        <span class="whitespace-nowrap">{{ t('poolQuota.unknownWindow') }} {{ money(summary?.quota_covered_amount) }}</span>
         <span class="whitespace-nowrap">{{ t('ui.balance') }} {{ money(summary?.wallet_debit_amount) }}</span>
       </p>
     </section>

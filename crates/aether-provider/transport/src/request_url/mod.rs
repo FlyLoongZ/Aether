@@ -11,7 +11,6 @@ use crate::antigravity::{
     build_antigravity_v1internal_url, is_antigravity_provider_transport,
     AntigravityRequestUrlAction,
 };
-use crate::claude_code::build_claude_code_messages_url;
 use crate::snapshot::GatewayProviderTransportSnapshot;
 use crate::url::{
     build_claude_count_tokens_url as build_default_claude_count_tokens_url,
@@ -433,23 +432,6 @@ fn build_transport_hook_url(
             &transport.endpoint.base_url,
             params.request_query,
             Some(api_region),
-        );
-    }
-
-    if transport
-        .provider
-        .provider_type
-        .trim()
-        .eq_ignore_ascii_case("claude_code")
-    {
-        let messages_url =
-            build_claude_code_messages_url(&transport.endpoint.base_url, params.request_query);
-        return Some(
-            if params.api_operation == Some(aether_ai_formats::ApiOperation::ClaudeCountTokens) {
-                build_default_claude_count_tokens_url(&messages_url, None)
-            } else {
-                messages_url
-            },
         );
     }
 

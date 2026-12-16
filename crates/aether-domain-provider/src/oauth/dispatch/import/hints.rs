@@ -52,29 +52,6 @@ pub(super) fn apply_single_import_hints(
         }
         return;
     }
-    if provider_type == "claude_code" {
-        for (target, keys) in [
-            (
-                "org_uuid",
-                &["org_uuid", "organization_uuid", "organizationUuid"][..],
-            ),
-            (
-                "subscription_type",
-                &["subscription_type", "subscriptionType"][..],
-            ),
-            ("rate_limit_tier", &["rate_limit_tier", "rateLimitTier"][..]),
-        ] {
-            if let Some(value) = import_payload_string_any(payload, keys) {
-                auth_config
-                    .entry(target.to_string())
-                    .or_insert_with(|| json!(value));
-            }
-        }
-        if let Some(scopes) = payload.get("scopes").cloned() {
-            auth_config.entry("scopes".to_string()).or_insert(scopes);
-        }
-        return;
-    }
     if provider_type != "codex" {
         return;
     }
@@ -189,9 +166,7 @@ pub(super) async fn resolve_admin_provider_oauth_single_import_tokens<H: Provide
         {
             Ok(payload) => payload,
             Err(response) => {
-                if !provider_type.eq_ignore_ascii_case("claude_code")
-                    && provider_type_supports_access_token_import(provider_type)
-                {
+                if provider_type_supports_access_token_import(provider_type) {
                     if let Some(access_token) = access_token
                         .map(str::trim)
                         .filter(|value| !value.is_empty())
@@ -243,31 +218,13 @@ pub(super) async fn resolve_admin_provider_oauth_single_import_tokens<H: Provide
         return Err(build_internal_control_error_response(
             http::StatusCode::BAD_REQUEST,
             "Refresh Token 或 Access Token 不能为空",
-        )
-        .into());
+        ));
     };
-    if provider_type.eq_ignore_ascii_case("claude_code") {
-        let now_unix_secs = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .ok()
-            .map(|duration| duration.as_secs())
-            .unwrap_or(0);
-        if let Err(detail) =
-            validate_claude_access_token_import(access_token, imported_expires_at, now_unix_secs)
-        {
-            return Err(build_internal_control_error_response(
-                http::StatusCode::BAD_REQUEST,
-                detail,
-            )
-            .into());
-        }
-    }
     if !provider_type_supports_access_token_import(provider_type) {
         return Err(build_internal_control_error_response(
             http::StatusCode::BAD_REQUEST,
-            "Access Token 导入仅支持 Claude Code / Codex / xAI Provider",
-        )
-        .into());
+            "Access Token 导入仅支持 Codex / xAI Provider",
+        ));
     }
 
     let (auth_config, expires_at) = build_provider_access_token_import_auth_config(

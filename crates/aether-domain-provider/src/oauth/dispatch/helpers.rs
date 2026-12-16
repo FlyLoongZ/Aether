@@ -95,7 +95,7 @@ mod tests {
     use super::*;
     use serde_json::{json, Map};
 
-    const PROVIDER_TYPES: &[&str] = &["codex", " Codex ", "claude_code", "antigravity", "kiro"];
+    const PROVIDER_TYPES: &[&str] = &["codex", " Codex ", "antigravity", "kiro"];
 
     #[test]
     fn default_key_name_uses_email_without_provider_prefix() {

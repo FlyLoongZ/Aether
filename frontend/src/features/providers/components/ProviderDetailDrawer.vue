@@ -500,9 +500,6 @@ import { useProxyNodesStore } from '@/stores/proxy-nodes'
 import { refreshQuotaInBackground } from '@/features/providers/utils/refreshQuotaInBackground'
 import { useProviderKeyQuotaPresentation } from '../composables/useProviderKeyQuotaPresentation'
 import {
-  getClaudeCodeQuotaUpdatedAt,
-} from '../composables/useProviderKeyQuotaPresentation'
-import {
   getCodexQuotaDisplay,
   hasCodexQuotaDisplayData,
   getCodexResetCreditAvailableCount,
@@ -594,10 +591,7 @@ const { error: showError, success: showSuccess, warning: showWarning } = useToas
 const { confirm } = useConfirm()
 const { copyToClipboard } = useClipboard()
 const { tick: countdownTick, start: startCountdownTimer, stop: stopCountdownTimer } = useCountdownTimer()
-const {
-  hasAntigravityQuotaDisplayData,
-  hasClaudeCodeQuotaDisplayData,
-} = useProviderKeyQuotaPresentation(countdownTick)
+const { hasAntigravityQuotaDisplayData } = useProviderKeyQuotaPresentation(countdownTick)
 
 function localizedApiError(err: unknown, fallback: string): string {
   return parseApiError(err, fallback)
@@ -1439,24 +1433,6 @@ function shouldAutoRefreshAntigravityQuota(): boolean {
   return false
 }
 
-function shouldAutoRefreshClaudeCodeQuota(): boolean {
-  if (provider.value?.provider_type !== 'claude_code') return false
-  const now = Math.floor(Date.now() / 1000)
-
-  for (const { key } of allKeys.value) {
-    if (!key.is_active) continue
-    if (isTokenExpiringSoon(key, now)) return true
-    if (!hasClaudeCodeQuotaDisplayData(key)) return true
-
-    const updatedAt = getClaudeCodeQuotaUpdatedAt(key)
-    if (typeof updatedAt !== 'number' || (now - updatedAt) > AUTO_QUOTA_REFRESH_STALE_SECONDS) {
-      return true
-    }
-  }
-
-  return false
-}
-
 function shouldAutoRefreshKiroQuota(): boolean {
   if (provider.value?.provider_type !== 'kiro') return false
   const now = Math.floor(Date.now() / 1000)
@@ -1586,14 +1562,12 @@ async function autoRefreshQuotaInBackground(): Promise<boolean> {
   if (refreshingQuota.value) return false
 
   const providerType = provider.value?.provider_type
-  if (providerType !== 'codex' && providerType !== 'claude_code' && providerType !== 'antigravity' && providerType !== 'kiro' && providerType !== 'xai') return false
+  if (providerType !== 'codex' && providerType !== 'antigravity' && providerType !== 'kiro' && providerType !== 'xai') return false
 
   // 检查是否需要刷新
   let shouldRefresh = false
   if (providerType === 'codex') {
     shouldRefresh = shouldAutoRefreshCodexQuota()
-  } else if (providerType === 'claude_code') {
-    shouldRefresh = shouldAutoRefreshClaudeCodeQuota()
   } else if (providerType === 'antigravity') {
     shouldRefresh = shouldAutoRefreshAntigravityQuota()
   } else if (providerType === 'kiro') {
@@ -1606,8 +1580,6 @@ async function autoRefreshQuotaInBackground(): Promise<boolean> {
   let hadCachedQuota = false
   if (providerType === 'codex') {
     hadCachedQuota = allKeys.value.some(({ key }) => key.is_active && hasCodexQuotaDisplayData(key))
-  } else if (providerType === 'claude_code') {
-    hadCachedQuota = allKeys.value.some(({ key }) => key.is_active && hasClaudeCodeQuotaDisplayData(key))
   } else if (providerType === 'antigravity') {
     hadCachedQuota = allKeys.value.some(({ key }) => key.is_active && hasAntigravityQuotaDisplayData(key))
   } else if (providerType === 'kiro') {

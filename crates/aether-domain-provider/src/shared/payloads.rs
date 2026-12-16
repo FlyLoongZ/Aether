@@ -242,8 +242,6 @@ pub struct AdminProviderCreateRequest {
     #[serde(default)]
     pub pool_advanced: Option<serde_json::Value>,
     #[serde(default)]
-    pub claude_code_advanced: Option<serde_json::Value>,
-    #[serde(default)]
     pub failover_rules: Option<serde_json::Value>,
     #[serde(default)]
     pub config: Option<serde_json::Value>,
@@ -306,8 +304,6 @@ pub struct AdminProviderUpdateRequest {
     pub request_timeout: Option<f64>,
     #[serde(default)]
     pub pool_advanced: Option<serde_json::Value>,
-    #[serde(default)]
-    pub claude_code_advanced: Option<serde_json::Value>,
     #[serde(default)]
     pub failover_rules: Option<serde_json::Value>,
     #[serde(default)]

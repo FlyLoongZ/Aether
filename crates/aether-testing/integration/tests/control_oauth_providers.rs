@@ -8,67 +8,7 @@ mod control_oauth_support;
 use crate::control_oauth_support::*;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn gateway_handles_admin_provider_oauth_supported_types_locally_with_trusted_admin_principal(
-) {
-    let upstream_hits = Arc::new(Mutex::new(0usize));
-    let upstream_hits_clone = Arc::clone(&upstream_hits);
-    let upstream = Router::new().route(
-        "/api/admin/provider-oauth/supported-types",
-        any(move |_request: Request| {
-            let upstream_hits_inner = Arc::clone(&upstream_hits_clone);
-            async move {
-                *upstream_hits_inner.lock().expect("mutex should lock") += 1;
-                (StatusCode::OK, Body::from("unexpected upstream hit"))
-            }
-        }),
-    );
-
-    let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let gateway = build_router_with_state(admin_state());
-    let (gateway_url, gateway_handle) = start_server(gateway).await;
-
-    let response = reqwest::Client::new()
-        .get(format!(
-            "{gateway_url}/api/admin/provider-oauth/supported-types"
-        ))
-        .bearer_auth(test_admin_access_token())
-        .header("x-client-device-id", TEST_ADMIN_DEVICE_ID)
-        .send()
-        .await
-        .expect("request should succeed");
-
-    assert_eq!(response.status(), StatusCode::OK);
-    let payload: serde_json::Value = response.json().await.expect("json body should parse");
-    let items = payload.as_array().expect("items should be array");
-    assert_eq!(items.len(), 3);
-    assert_eq!(items[0]["provider_type"], "claude_code");
-    assert_eq!(
-        items[0]["authorize_url"],
-        "https://claude.ai/oauth/authorize"
-    );
-    assert_eq!(
-        items[0]["token_url"],
-        "https://platform.claude.com/v1/oauth/token"
-    );
-    assert_eq!(
-        items[0]["redirect_uri"],
-        "https://platform.claude.com/oauth/code/callback"
-    );
-    assert_eq!(items[0]["supports_cookie_authorization"], true);
-    assert_eq!(items[1]["provider_type"], "codex");
-    assert_eq!(items[2]["provider_type"], "antigravity");
-    assert!(items[1..]
-        .iter()
-        .all(|item| item["supports_cookie_authorization"] == false));
-    assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
-    gateway_handle.abort();
-    upstream_handle.abort();
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn gateway_handles_admin_provider_oauth_start_key_locally_with_trusted_admin_principal()
-{
+async fn gateway_handles_admin_provider_oauth_start_key_locally_with_trusted_admin_principal() {
     let upstream_hits = Arc::new(Mutex::new(0usize));
     let upstream_hits_clone = Arc::clone(&upstream_hits);
     let upstream = Router::new().route(
@@ -108,12 +48,9 @@ async fn gateway_handles_admin_provider_oauth_start_key_locally_with_trusted_adm
     ));
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let gateway = build_router_with_state(
-        admin_state()
-            .with_data_state_for_tests(GatewayDataState::with_provider_catalog_reader_for_tests(
-                provider_catalog_repository,
-            )),
-    );
+    let gateway = build_router_with_state(admin_state().with_data_state_for_tests(
+        GatewayDataState::with_provider_catalog_reader_for_tests(provider_catalog_repository),
+    ));
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
     let response = reqwest::Client::new()
@@ -151,8 +88,8 @@ async fn gateway_handles_admin_provider_oauth_start_key_locally_with_trusted_adm
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn gateway_handles_admin_provider_oauth_start_provider_locally_with_trusted_admin_principal(
-) {
+async fn gateway_handles_admin_provider_oauth_start_provider_locally_with_trusted_admin_principal()
+{
     let upstream_hits = Arc::new(Mutex::new(0usize));
     let upstream_hits_clone = Arc::clone(&upstream_hits);
     let upstream = Router::new().route(
@@ -176,12 +113,9 @@ async fn gateway_handles_admin_provider_oauth_start_provider_locally_with_truste
     ));
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let gateway = build_router_with_state(
-        admin_state()
-            .with_data_state_for_tests(GatewayDataState::with_provider_catalog_reader_for_tests(
-                provider_catalog_repository,
-            )),
-    );
+    let gateway = build_router_with_state(admin_state().with_data_state_for_tests(
+        GatewayDataState::with_provider_catalog_reader_for_tests(provider_catalog_repository),
+    ));
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
     let response = reqwest::Client::new()
@@ -238,7 +172,6 @@ async fn gateway_handles_admin_provider_oauth_unavailable_routes_locally_with_tr
     let client = reqwest::Client::new();
     for path in [
         "/api/admin/provider-oauth/providers/provider-123/import-refresh-token",
-        "/api/admin/provider-oauth/providers/provider-123/cookie-authorize/tasks",
         "/api/admin/provider-oauth/providers/provider-123/batch-import",
         "/api/admin/provider-oauth/providers/provider-123/batch-import/tasks",
         "/api/admin/provider-oauth/providers/provider-123/device-authorize",
@@ -377,12 +310,9 @@ async fn gateway_handles_admin_oauth_provider_list_locally_with_trusted_admin_pr
         sample_oauth_provider_config("linuxdo"),
     ]));
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let gateway = build_router_with_state(
-        admin_state()
-            .with_data_state_for_tests(GatewayDataState::with_oauth_provider_repository_for_tests(
-                repository,
-            )),
-    );
+    let gateway = build_router_with_state(admin_state().with_data_state_for_tests(
+        GatewayDataState::with_oauth_provider_repository_for_tests(repository),
+    ));
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
     let response = reqwest::Client::new()
@@ -422,12 +352,9 @@ async fn gateway_upserts_admin_oauth_provider_locally_with_trusted_admin_princip
 
     let repository = Arc::new(InMemoryOAuthProviderRepository::default());
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let gateway = build_router_with_state(
-        admin_state()
-            .with_data_state_for_tests(GatewayDataState::with_oauth_provider_repository_for_tests(
-                repository.clone(),
-            )),
-    );
+    let gateway = build_router_with_state(admin_state().with_data_state_for_tests(
+        GatewayDataState::with_oauth_provider_repository_for_tests(repository.clone()),
+    ));
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
     let response = reqwest::Client::new()
@@ -487,12 +414,9 @@ async fn gateway_rejects_custom_oidc_without_allowed_domains() {
 
     let repository = Arc::new(InMemoryOAuthProviderRepository::default());
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let gateway = build_router_with_state(
-        admin_state()
-            .with_data_state_for_tests(GatewayDataState::with_oauth_provider_repository_for_tests(
-                repository,
-            )),
-    );
+    let gateway = build_router_with_state(admin_state().with_data_state_for_tests(
+        GatewayDataState::with_oauth_provider_repository_for_tests(repository),
+    ));
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
     let response = reqwest::Client::new()
@@ -547,12 +471,9 @@ async fn gateway_upserts_custom_oidc_with_allowed_domains() {
 
     let repository = Arc::new(InMemoryOAuthProviderRepository::default());
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let gateway = build_router_with_state(
-        admin_state()
-            .with_data_state_for_tests(GatewayDataState::with_oauth_provider_repository_for_tests(
-                repository.clone(),
-            )),
-    );
+    let gateway = build_router_with_state(admin_state().with_data_state_for_tests(
+        GatewayDataState::with_oauth_provider_repository_for_tests(repository.clone()),
+    ));
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
     let response = reqwest::Client::new()
@@ -624,12 +545,9 @@ async fn gateway_upserts_multiple_custom_oidc_configs() {
 
     let repository = Arc::new(InMemoryOAuthProviderRepository::default());
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let gateway = build_router_with_state(
-        admin_state()
-            .with_data_state_for_tests(GatewayDataState::with_oauth_provider_repository_for_tests(
-                repository.clone(),
-            )),
-    );
+    let gateway = build_router_with_state(admin_state().with_data_state_for_tests(
+        GatewayDataState::with_oauth_provider_repository_for_tests(repository.clone()),
+    ));
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
     for (provider_type, display_name, host) in [
@@ -735,12 +653,9 @@ async fn gateway_blocks_admin_oauth_test_ssrf_to_private_endpoints() {
     ]));
     let (upstream_url, upstream_handle) = start_server(upstream).await;
     let (oauth_url, oauth_handle) = start_server(oauth_endpoints).await;
-    let gateway = build_router_with_state(
-        admin_state()
-            .with_data_state_for_tests(GatewayDataState::with_oauth_provider_repository_for_tests(
-                repository,
-            )),
-    );
+    let gateway = build_router_with_state(admin_state().with_data_state_for_tests(
+        GatewayDataState::with_oauth_provider_repository_for_tests(repository),
+    ));
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
     let response = reqwest::Client::new()
@@ -791,12 +706,9 @@ async fn gateway_tests_admin_oauth_linuxdo_reports_invalid_endpoint_urls() {
 
     let repository = Arc::new(InMemoryOAuthProviderRepository::default());
     let (upstream_url, upstream_handle) = start_server(upstream).await;
-    let gateway = build_router_with_state(
-        admin_state()
-            .with_data_state_for_tests(GatewayDataState::with_oauth_provider_repository_for_tests(
-                repository,
-            )),
-    );
+    let gateway = build_router_with_state(admin_state().with_data_state_for_tests(
+        GatewayDataState::with_oauth_provider_repository_for_tests(repository),
+    ));
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
     let response = reqwest::Client::new()
@@ -846,12 +758,9 @@ async fn gateway_deletes_admin_oauth_provider_locally_with_trusted_admin_princip
         sample_oauth_provider_config("linuxdo"),
     ]));
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let gateway = build_router_with_state(
-        admin_state()
-            .with_data_state_for_tests(GatewayDataState::with_oauth_provider_repository_for_tests(
-                repository.clone(),
-            )),
-    );
+    let gateway = build_router_with_state(admin_state().with_data_state_for_tests(
+        GatewayDataState::with_oauth_provider_repository_for_tests(repository.clone()),
+    ));
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
     let response = reqwest::Client::new()
@@ -918,10 +827,7 @@ async fn gateway_rejects_deleting_disabled_oauth_provider_with_user_bindings() {
     ))
     .with_user_reader(user_repository);
     let (upstream_url, upstream_handle) = start_server(upstream).await;
-    let gateway = build_router_with_state(
-        admin_state()
-            .with_data_state_for_tests(data),
-    );
+    let gateway = build_router_with_state(admin_state().with_data_state_for_tests(data));
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
     let response = reqwest::Client::new()

@@ -1243,7 +1243,7 @@ CREATE TABLE public.models (
 INSERT INTO public.providers (id, provider_type)
 VALUES
   ('provider-conflict', 'custom'),
-  ('provider-claude-code', 'claude_code'),
+  ('provider-legacy-cli', 'kiro'),
   ('provider-gemini-cli', 'gemini_cli');
 
 INSERT INTO public.provider_endpoints (
@@ -1293,7 +1293,7 @@ INSERT INTO public.provider_endpoints (
   ),
   (
     'endpoint-claude-oauth-cli',
-    'provider-claude-code',
+    'provider-legacy-cli',
     'claude:cli',
     'claude',
     'cli',
@@ -1368,7 +1368,7 @@ INSERT INTO public.provider_api_keys (
   ),
   (
     'provider-claude-oauth-key',
-    'provider-claude-code',
+    'provider-legacy-cli',
     'api_key',
     NULL,
     '["claude:cli"]'::json,
@@ -1379,7 +1379,7 @@ INSERT INTO public.provider_api_keys (
   ),
   (
     'provider-claude-oauth-null-key',
-    'provider-claude-code',
+    'provider-legacy-cli',
     'api_key',
     NULL,
     NULL,

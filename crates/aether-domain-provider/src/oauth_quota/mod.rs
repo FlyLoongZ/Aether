@@ -5,13 +5,12 @@
 //! instead of creating a second one. `runtime` answers which endpoint a provider's OAuth and quota
 //! work runs against, and refreshes one account's state after a write.
 //!
-//! One module per provider family (`antigravity`, `claude_code`, `codex`, `kiro`, `xai`) holds that
+//! One module per provider family (`antigravity`, `codex`, `kiro`, `xai`) holds that
 //! family's probe, over `shared`'s execution-plan builder and the quota-refresh persistence layer.
 //! The probe builds an `ExecutionPlan` and hands it to the process, so it needs the plan's
 //! ingredients, the execution runtime, and the catalog writes that record what it saw.
 
 pub mod antigravity;
-pub mod claude_code;
 pub mod codex;
 pub mod dispatch;
 pub mod kiro;

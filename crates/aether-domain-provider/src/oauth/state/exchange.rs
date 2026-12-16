@@ -1,9 +1,8 @@
-//! Code, refresh token and Claude `session_key` → one token payload.
+//! Code and refresh token → one token payload.
 //!
-//! Three shapes of "get me a token": the authorization-code half of the browser flow, whose
-//! PKCE verifier comes from the stored state record; the same exchange with a refresh token,
-//! used by single and batch import, whose failure message is the normalized one; and Claude
-//! Code's `session_key`, where the adapter turns the cookie into credentials directly.
+//! Two shapes of "get me a token": the authorization-code half of the browser flow, whose
+//! PKCE verifier comes from the stored state record; and the same exchange with a refresh
+//! token, used by single and batch import, whose failure message is the normalized one.
 //!
 //! Each answers a rendered `400` whose `detail` the console shows verbatim, and the caller
 //! returns it unchanged, so `Err(Response<Body>)` is already the answer to the request.
@@ -15,13 +14,9 @@ use aether_admin_api::AdminAppState;
 use aether_contracts::ProxySnapshot;
 use aether_oauth::gateway::GatewayOAuthHttpExecutor;
 use aether_oauth::provider::providers::{
-    AntigravityProviderOAuthAdapter, ClaudeCodeProviderOAuthAdapter, GenericProviderOAuthAdapter,
-    ANTIGRAVITY_USER_INFO_URL, CLAUDE_CODE_PROVIDER_TYPE, CLAUDE_CODE_TOKEN_URL,
-    CLAUDE_CODE_WEB_BASE_URL,
+    AntigravityProviderOAuthAdapter, GenericProviderOAuthAdapter, ANTIGRAVITY_USER_INFO_URL,
 };
-use aether_oauth::provider::{
-    ProviderOAuthCookieAuthorizationInput, ProviderOAuthService, ProviderOAuthTransportContext,
-};
+use aether_oauth::provider::{ProviderOAuthService, ProviderOAuthTransportContext};
 use aether_provider_transport::provider_types::ProviderOAuthTemplate as AdminProviderOAuthTemplate;
 use axum::{body::Body, http, response::Response};
 use std::sync::Arc;
@@ -176,45 +171,6 @@ pub async fn exchange_admin_provider_oauth_refresh_token<H: ProviderOAuthHost>(
             build_internal_control_error_response(
                 http::StatusCode::BAD_REQUEST,
                 "token refresh 返回缺少 access_token",
-            )
-        })?,
-    )
-}
-
-pub async fn authorize_admin_provider_oauth_with_cookie<H: ProviderOAuthHost>(
-    state: &AdminAppState<'_, H>,
-    session_key: String,
-    proxy: Option<ProxySnapshot>,
-) -> Result<serde_json::Value, Response<Body>> {
-    let web_base_url =
-        state.provider_oauth_token_url("claude_code_cookie_base_url", CLAUDE_CODE_WEB_BASE_URL);
-    let token_url =
-        state.provider_oauth_token_url(CLAUDE_CODE_PROVIDER_TYPE, CLAUDE_CODE_TOKEN_URL);
-    let service = ProviderOAuthService::new().with_adapter(Arc::new(
-        ClaudeCodeProviderOAuthAdapter::default().with_endpoint_overrides(web_base_url, token_url),
-    ));
-    let ctx = provider_oauth_exchange_context(CLAUDE_CODE_PROVIDER_TYPE, proxy);
-    let executor = GatewayOAuthHttpExecutor::new(state.cloned_app());
-    let result = service
-        .authorize_with_cookie(
-            &executor,
-            &ctx,
-            ProviderOAuthCookieAuthorizationInput { session_key },
-        )
-        .await
-        .map_err(|error| {
-            let detail = if matches!(error, aether_oauth::core::OAuthError::InvalidRequest(_)) {
-                "Claude Cookie 格式无效"
-            } else {
-                "Claude Cookie 授权失败"
-            };
-            build_internal_control_error_response(http::StatusCode::BAD_REQUEST, detail)
-        })?;
-    Ok(
-        token_payload_from_provider_oauth_result(result).map_err(|_| {
-            build_internal_control_error_response(
-                http::StatusCode::BAD_REQUEST,
-                "Claude Cookie 授权返回缺少 access_token",
             )
         })?,
     )

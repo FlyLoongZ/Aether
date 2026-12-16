@@ -1,5 +1,4 @@
 pub mod antigravity;
-pub mod claude_code;
 pub mod codex;
 pub mod default;
 pub mod kiro;
@@ -10,10 +9,6 @@ pub use antigravity::AntigravityProviderPoolAdapter;
 pub use antigravity::{
     build_antigravity_pool_quota_request, build_antigravity_pool_quota_summary_request,
     ANTIGRAVITY_FETCH_AVAILABLE_MODELS_PATH, ANTIGRAVITY_RETRIEVE_USER_QUOTA_SUMMARY_PATH,
-};
-pub use claude_code::ClaudeCodeProviderPoolAdapter;
-pub use claude_code::{
-    build_claude_code_pool_quota_request, CLAUDE_CODE_OAUTH_BETA, CLAUDE_CODE_OAUTH_USAGE_URL,
 };
 pub use codex::CodexProviderPoolAdapter;
 pub use codex::{

@@ -148,15 +148,6 @@ const ALIYUN_RUNTIME_POLICY: ProviderRuntimePolicy = ProviderRuntimePolicy {
     ..STANDARD_RUNTIME_POLICY
 };
 
-const CLAUDE_CODE_RUNTIME_POLICY: ProviderRuntimePolicy = ProviderRuntimePolicy {
-    fixed_provider: true,
-    enable_format_conversion_by_default: true,
-    oauth_is_bearer_like: true,
-    supports_model_fetch: false,
-    supports_local_openai_chat_transport: false,
-    supports_local_same_format_transport: false,
-    ..STANDARD_RUNTIME_POLICY
-};
 const CODEX_RUNTIME_POLICY: ProviderRuntimePolicy = ProviderRuntimePolicy {
     fixed_provider: true,
     enable_format_conversion_by_default: true,
@@ -190,19 +181,6 @@ const XAI_RUNTIME_POLICY: ProviderRuntimePolicy = ProviderRuntimePolicy {
     supports_local_openai_chat_transport: false,
     supports_local_same_format_transport: true,
     ..STANDARD_RUNTIME_POLICY
-};
-
-const CLAUDE_CODE_FIXED_PROVIDER_TEMPLATE: FixedProviderTemplate = FixedProviderTemplate {
-    provider_type: "claude_code",
-    version: 2,
-    base_url: "https://api.anthropic.com/v1",
-    endpoints: &[FixedProviderEndpointTemplate {
-        item_key: "claude:messages",
-        api_format: "claude:messages",
-        custom_path: None,
-        config_defaults: EMPTY_ENDPOINT_CONFIG_DEFAULTS,
-    }],
-    runtime_policy: CLAUDE_CODE_RUNTIME_POLICY,
 };
 
 const CODEX_FIXED_PROVIDER_TEMPLATE: FixedProviderTemplate = FixedProviderTemplate {
@@ -370,7 +348,6 @@ pub fn provider_runtime_policy(provider_type: &str) -> ProviderRuntimePolicy {
 
 pub fn fixed_provider_template(provider_type: &str) -> Option<&'static FixedProviderTemplate> {
     match provider_type.trim().to_ascii_lowercase().as_str() {
-        "claude_code" => Some(&CLAUDE_CODE_FIXED_PROVIDER_TEMPLATE),
         "codex" => Some(&CODEX_FIXED_PROVIDER_TEMPLATE),
         "kiro" => Some(&KIRO_FIXED_PROVIDER_TEMPLATE),
         "vertex_ai" => Some(&VERTEX_AI_FIXED_PROVIDER_TEMPLATE),
@@ -417,16 +394,6 @@ pub fn provider_type_is_fixed_for_admin_oauth(provider_type: &str) -> bool {
 
 pub fn provider_type_admin_oauth_template(provider_type: &str) -> Option<ProviderOAuthTemplate> {
     match provider_type.trim().to_ascii_lowercase().as_str() {
-        "claude_code" => Some(ProviderOAuthTemplate {
-            provider_type: "claude_code",
-            display_name: "Claude Code",
-            authorize_url: aether_oauth::provider::providers::CLAUDE_CODE_AUTHORIZE_URL,
-            token_url: aether_oauth::provider::providers::CLAUDE_CODE_TOKEN_URL,
-            client_id: aether_oauth::provider::providers::CLAUDE_CODE_CLIENT_ID,
-            scopes: aether_oauth::provider::providers::CLAUDE_CODE_OAUTH_SCOPES,
-            redirect_uri: aether_oauth::provider::providers::CLAUDE_CODE_REDIRECT_URI,
-            use_pkce: true,
-        }),
         "codex" => Some(ProviderOAuthTemplate {
             provider_type: "codex",
             display_name: "Codex",
@@ -467,7 +434,7 @@ pub fn provider_type_admin_oauth_template(provider_type: &str) -> Option<Provide
     }
 }
 
-pub const ADMIN_PROVIDER_OAUTH_TEMPLATE_TYPES: &[&str] = &["claude_code", "codex", "antigravity"];
+pub const ADMIN_PROVIDER_OAUTH_TEMPLATE_TYPES: &[&str] = &["codex", "antigravity"];
 
 #[cfg(test)]
 mod tests {
@@ -475,24 +442,8 @@ mod tests {
         fixed_provider_endpoint_template_by_api_format, fixed_provider_key_inherits_api_formats,
         fixed_provider_template, provider_runtime_policy, provider_type_admin_oauth_template,
         provider_type_allows_auth_channel_mismatch_by_default,
-        provider_type_supports_local_embedding_transport,
-        provider_type_supports_local_same_format_transport, ADMIN_PROVIDER_OAUTH_TEMPLATE_TYPES,
+        provider_type_supports_local_embedding_transport, ADMIN_PROVIDER_OAUTH_TEMPLATE_TYPES,
     };
-
-    #[test]
-    fn claude_code_fixed_provider_uses_messages_api_root_and_conversion_default() {
-        let template =
-            fixed_provider_template("claude_code").expect("claude code template should exist");
-
-        assert_eq!(template.base_url, "https://api.anthropic.com/v1");
-        assert_eq!(template.version, 2);
-        assert!(template.runtime_policy.enable_format_conversion_by_default);
-        assert!(!template.runtime_policy.supports_local_same_format_transport);
-        assert!(!provider_type_supports_local_same_format_transport(
-            "claude_code"
-        ));
-    }
-
     #[test]
     fn codex_fixed_provider_template_includes_codex_companion_endpoints() {
         let template = fixed_provider_template("codex").expect("codex template should exist");
@@ -642,9 +593,6 @@ mod tests {
             " KIRO "
         ));
         assert!(!provider_type_allows_auth_channel_mismatch_by_default(
-            "claude_code"
-        ));
-        assert!(!provider_type_allows_auth_channel_mismatch_by_default(
             "custom"
         ));
     }
@@ -688,7 +636,7 @@ mod tests {
             ("doubao", "jina:embedding"),
             ("aliyun", "openai:embedding"),
             ("openai", "aliyun:multimodal_embedding"),
-            ("claude_code", "openai:embedding"),
+            ("kiro", "openai:embedding"),
             ("openai", "openai:chat"),
         ] {
             assert!(

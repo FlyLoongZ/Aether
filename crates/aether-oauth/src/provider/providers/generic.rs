@@ -15,11 +15,6 @@ use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use url::form_urlencoded;
 
-use super::claude_code::{
-    CLAUDE_CODE_AUTHORIZE_URL, CLAUDE_CODE_CLIENT_ID, CLAUDE_CODE_OAUTH_SCOPES,
-    CLAUDE_CODE_PROVIDER_TYPE, CLAUDE_CODE_REDIRECT_URI, CLAUDE_CODE_TOKEN_URL,
-};
-
 pub const ANTIGRAVITY_OAUTH_CLIENT_ID_ENV: &str = "AETHER_ANTIGRAVITY_OAUTH_CLIENT_ID";
 pub const ANTIGRAVITY_OAUTH_CLIENT_SECRET_ENV: &str = "AETHER_ANTIGRAVITY_OAUTH_CLIENT_SECRET";
 const CODEX_IDENTITY_FINGERPRINT_FIELD: &str = "codex_identity_fingerprint";
@@ -68,20 +63,6 @@ pub struct GenericProviderOAuthTemplate {
 }
 
 pub const GENERIC_PROVIDER_OAUTH_TEMPLATES: &[GenericProviderOAuthTemplate] = &[
-    GenericProviderOAuthTemplate {
-        provider_type: CLAUDE_CODE_PROVIDER_TYPE,
-        display_name: "ClaudeCode",
-        authorize_url: CLAUDE_CODE_AUTHORIZE_URL,
-        token_url: CLAUDE_CODE_TOKEN_URL,
-        client_id: CLAUDE_CODE_CLIENT_ID,
-        client_id_env: None,
-        client_secret_env: None,
-        scopes: CLAUDE_CODE_OAUTH_SCOPES,
-        redirect_uri: CLAUDE_CODE_REDIRECT_URI,
-        use_pkce: true,
-        uses_json_payload: true,
-        include_scope_in_token_request: false,
-    },
     GenericProviderOAuthTemplate {
         provider_type: "codex",
         display_name: "Codex",
@@ -320,7 +301,7 @@ impl GenericProviderOAuthAdapter {
                     request_id: request_id.clone(),
                     method: reqwest::Method::POST,
                     url: self.token_url(),
-                    headers: json_headers(self.template.provider_type),
+                    headers: json_headers(),
                     content_type: Some("application/json".to_string()),
                     json_body: Some(Value::Object(body)),
                     body_bytes: None,
@@ -600,19 +581,11 @@ fn form_headers() -> BTreeMap<String, String> {
     ])
 }
 
-fn json_headers(provider_type: &str) -> BTreeMap<String, String> {
-    let mut headers = BTreeMap::from([
+fn json_headers() -> BTreeMap<String, String> {
+    BTreeMap::from([
         ("content-type".to_string(), "application/json".to_string()),
         ("accept".to_string(), "application/json".to_string()),
-    ]);
-    if provider_type.eq_ignore_ascii_case(CLAUDE_CODE_PROVIDER_TYPE) {
-        headers.insert(
-            "accept".to_string(),
-            "application/json, text/plain, */*".to_string(),
-        );
-        headers.insert("user-agent".to_string(), "axios/1.13.6".to_string());
-    }
-    headers
+    ])
 }
 
 fn truncate_body(body: &str) -> String {
@@ -742,32 +715,6 @@ fn enrich_generic_identity(
                 }
             }
         }
-    }
-    if provider_type.eq_ignore_ascii_case(CLAUDE_CODE_PROVIDER_TYPE) {
-        if let Some(organization_uuid) = token_payload
-            .get("organization")
-            .and_then(Value::as_object)
-            .and_then(|value| value.get("uuid"))
-            .cloned()
-        {
-            auth_config
-                .entry("org_uuid".to_string())
-                .or_insert(organization_uuid);
-        }
-        if let Some(account) = token_payload.get("account").and_then(Value::as_object) {
-            if let Some(account_uuid) = account.get("uuid").cloned() {
-                auth_config
-                    .entry("account_uuid".to_string())
-                    .or_insert(account_uuid);
-            }
-            if let Some(email) = account.get("email_address").cloned() {
-                auth_config
-                    .entry("email_address".to_string())
-                    .or_insert_with(|| email.clone());
-                auth_config.entry("email".to_string()).or_insert(email);
-            }
-        }
-        return;
     }
     if !matches!(provider_type.trim().to_ascii_lowercase().as_str(), "codex") {
         return;
@@ -933,7 +880,6 @@ mod tests {
     #[test]
     fn resolves_generic_provider_templates() {
         assert!(template_for_provider_type("codex").is_some());
-        assert!(template_for_provider_type("claude_code").is_some());
         assert!(template_for_provider_type("xai").is_some());
         assert!(template_for_provider_type("kiro").is_none());
     }

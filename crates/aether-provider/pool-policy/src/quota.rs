@@ -1393,10 +1393,6 @@ mod tests {
             ProviderPoolQuotaProfile::from_provider_type("xai"),
             ProviderPoolQuotaProfile::Xai
         );
-        assert_eq!(
-            ProviderPoolQuotaProfile::from_provider_type("claude_code"),
-            ProviderPoolQuotaProfile::Default
-        );
     }
 
     #[test]

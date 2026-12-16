@@ -9,7 +9,6 @@
 | 客户端 | 版本来源 | 检查间隔 | 不随发行版本改变的内容 |
 | --- | --- | --- | --- |
 | Codex CLI/Core | 官方 `@openai/codex` npm latest | 每日 | `codex_cli_rs` originator、现有 OS/架构 UA 模板 |
-| Claude Code | 官方 `@anthropic-ai/claude-code` npm latest | 每日 | 已校准的 Stainless SDK、运行时字段和 beta/能力模板 |
 | Grok CLI | `https://x.ai/cli/stable`，失败回退官方 npm latest | 3 小时 | 现有 CLI 身份字段、OAuth/API-key 路由与自定义网关优先级 |
 | Antigravity | 经核验的固定模板 | 不自动更新 | IDE UA、请求体版本及现有平台模板 |
 | Kiro | 已有 OAuth SDK 模板及显式配置 | 不自动更新 | SDK、Node 和系统版本；保留旧模型查询兼容回退 |
@@ -21,7 +20,7 @@ Codex Core 身份。代理客户端传入的版本不是官方发行版本来源
 
 ## 集群刷新与本地同步
 
-- `apps/aether-gateway/src/cli_client_profile.rs` 保存三个动态 CLI 描述和共同引擎。
+- `apps/aether-gateway/src/cli_client_profile.rs` 保存两个动态 CLI 描述和共同引擎。
 - 启动预热和后台 singleton 共用发行查询互斥锁。新鲜的已验证缓存避免每次启动
   都重复查询官方源（网关只支持单节点部署）。原有缓存 key 和字段保持兼容。
 - 进程独立运行缓存同步任务，每 60 秒同步一次。此任务不查询发行源、不竞争 singleton；
@@ -38,7 +37,6 @@ Codex Core 身份。代理客户端传入的版本不是官方发行版本来源
 | 客户端 | 固定版本 | 禁用外部刷新 |
 | --- | --- | --- |
 | Codex | `AETHER_CODEX_CLIENT_VERSION` | `AETHER_CODEX_CLIENT_PROFILE_REFRESH=false` |
-| Claude Code | `AETHER_CLAUDE_CODE_CLIENT_VERSION` | `AETHER_CLAUDE_CODE_CLIENT_PROFILE_REFRESH=false` |
 | Grok CLI | `AETHER_XAI_CLIENT_VERSION` | `AETHER_XAI_CLIENT_PROFILE_REFRESH=false` |
 
 有效固定版本优先于缓存、内置值和外部发行检查，可用于显式回退；该覆盖只改变当前
@@ -52,9 +50,6 @@ Codex Core 身份。代理客户端传入的版本不是官方发行版本来源
 请求已经持有的快照不会被后台更新修改。
 
 - Grok CLI 默认版本头和 UA 从同一个快照产生；保留既有显式头覆盖规则。
-- Claude Code 在共同出站策略边界重新对齐固定头、beta 和 billing `cc_version`，
-  使用一次取得的画像完成头/体校准。保留内容协商和流式行为；count-tokens 不执行
-  消息请求体改写。
 - Codex 使用现有受保护认证头、Core UA/originator 和可选会话指纹收敛策略；不改变
   Responses-lite、compact、agent-identity 和原生记忆端点的契约。
 - 客户端的 `x-envoy-internal` 不能透传为上游可信内部标记；同格式、跨格式、
@@ -80,17 +75,5 @@ cargo test -p aether-gateway --lib client_profile --locked
 回归覆盖不可变快照、头/体版本一致性、稳定源回退、npm 平台校验、缓存损坏和防回退、
 刷新期间共享缓存升级、独立节点同步、固定版本优先级，以及保留原有提供商协议行为。
 验证使用本地数据和模拟回调，不需要个人凭据或付费模型调用。
-
-## 已执行验证
-
-- Transport：550 项通过；formats：993 项通过；pool：71 项通过；model-fetch：83 项通过。
-- `cargo check -p aether-gateway --locked` 通过。
-- 网关专项：client_profile 21 项、Codex 249 项通过；
-  Claude Code 13 项通过，1 项失败。共 2019 项通过。
-- 格式与 `git diff --check` 通过。
-- 已知失败：`handlers::shared::catalog::tests::provider_key_status_snapshot_payload_backfills_claude_code_usage_windows`。
-  在独立 worktree 的改造前提交 `716c35bf5` 上单独运行，同样在 `catalog.rs:4373`
-  得到 `exhausted=false` 与预期 `true` 的断言失败。该配额展示逻辑未在本次改造中修改，
-  此失败不能计作通过，也不是画像改造引入的回归。
 
 相关说明：[Codex CLI 对齐](codex-cli-alignment.md)、[xAI 行为](xai-provider.md)。

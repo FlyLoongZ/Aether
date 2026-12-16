@@ -187,7 +187,7 @@
         </div>
 
         <div class="space-y-2">
-          <Label class="text-sm font-medium">{{ t('poolQuota.claudeCode.unknownWindow') }}</Label>
+          <Label class="text-sm font-medium">{{ t('poolQuota.unknownWindow') }}</Label>
           <div class="flex items-center gap-3">
             <div class="flex-1 min-w-0">
               <Input

@@ -14,14 +14,14 @@ use crate::env::{fixed_version_from, refresh_enabled_from};
 use crate::error::ProfileRefreshError;
 use crate::release::{fetch_latest_with_fallback, parse_cli_release, parse_stable_channel};
 use crate::spec::{
-    claude_code_platform_dependency, CliClientProfileSpec, CLAUDE_CODE_CLI_PROFILE, CLI_PROFILES,
-    CODEX_CLI_PROFILE, XAI_CLI_PROFILE,
+    bare_version_platform_dependency, CliClientProfileSpec, CLI_PROFILES, CODEX_CLI_PROFILE,
+    XAI_CLI_PROFILE,
 };
 use crate::worker::{refresh_once, refresh_once_with_fetch};
 
 const TEST_BUILTIN_VERSION: &str = "1.0.0";
 
-/// 测试画像使用独立存储，避免改写进程级 Codex / Claude Code 画像而干扰并行测试。
+/// 测试画像使用独立存储，避免改写进程级 CLI 画像而干扰并行测试。
 static TEST_ACTIVE_VERSION: Mutex<String> = Mutex::new(String::new());
 /// 异步测试会跨 await 持有该锁，因此使用 tokio 的异步锁串行化共享测试画像。
 static TEST_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
@@ -47,7 +47,7 @@ static TEST_PROFILE: CliClientProfileSpec = CliClientProfileSpec {
     release_endpoint: "https://registry.invalid/test/latest",
     package_name: "@test/cli",
     platform_targets: &["linux-x64"],
-    platform_dependency: claude_code_platform_dependency,
+    platform_dependency: bare_version_platform_dependency,
     cache_key: "aether:test:client-profile:v1",
     refresh_env: "AETHER_TEST_CLIENT_PROFILE_REFRESH",
     fixed_version_env: "AETHER_TEST_CLIENT_VERSION",
@@ -73,7 +73,7 @@ fn all_release_adapters_keep_distinct_cache_keys_and_registered_tasks() {
             .release_endpoint
             .starts_with("https://registry.npmjs.org/"));
     }
-    assert_eq!(keys.len(), 3);
+    assert_eq!(keys.len(), 2);
     assert_eq!(
         XAI_CLI_PROFILE.refresh_interval,
         Duration::from_secs(3 * 60 * 60)
@@ -299,42 +299,6 @@ fn accepts_only_one_verified_codex_release_for_all_targets() {
         "0.200.1"
     );
 }
-
-#[test]
-fn accepts_only_one_verified_claude_code_release_for_all_targets() {
-    let mut body = serde_json::json!({
-        "name": "@anthropic-ai/claude-code",
-        "version": "2.1.286",
-        "optionalDependencies": {
-            "@anthropic-ai/claude-code-darwin-arm64": "2.1.286",
-            "@anthropic-ai/claude-code-darwin-x64": "2.1.286",
-            "@anthropic-ai/claude-code-linux-arm64": "2.1.286",
-            "@anthropic-ai/claude-code-linux-x64": "2.1.286",
-            "@anthropic-ai/claude-code-linux-arm64-musl": "2.1.286",
-            "@anthropic-ai/claude-code-linux-x64-musl": "2.1.286",
-            "@anthropic-ai/claude-code-win32-arm64": "2.1.286",
-            "@anthropic-ai/claude-code-win32-x64": "2.1.286"
-        }
-    });
-    assert_eq!(
-        parse_cli_release(
-            &CLAUDE_CODE_CLI_PROFILE,
-            &serde_json::to_vec(&body).unwrap()
-        )
-        .unwrap(),
-        "2.1.286"
-    );
-
-    // 任一平台包与主包版本不一致都视为未完成的发布。
-    body["optionalDependencies"]["@anthropic-ai/claude-code-linux-x64-musl"] =
-        serde_json::json!("2.1.285");
-    assert!(parse_cli_release(
-        &CLAUDE_CODE_CLI_PROFILE,
-        &serde_json::to_vec(&body).unwrap()
-    )
-    .is_err());
-}
-
 #[test]
 fn rejects_incomplete_or_foreign_release() {
     let incomplete = serde_json::json!({
@@ -349,40 +313,14 @@ fn rejects_incomplete_or_foreign_release() {
     .is_err());
 
     let foreign = serde_json::json!({
-        "name": "@openai/codex",
+        "name": "@other/cli",
         "version": "2.1.286",
         "optionalDependencies": {
-            "@openai/codex-linux-x64": "2.1.286"
+            "@other/cli-linux-x64": "2.1.286"
         }
     });
-    assert!(parse_cli_release(
-        &CLAUDE_CODE_CLI_PROFILE,
-        &serde_json::to_vec(&foreign).unwrap()
-    )
-    .is_err());
+    assert!(parse_cli_release(&CODEX_CLI_PROFILE, &serde_json::to_vec(&foreign).unwrap()).is_err());
 }
-
-#[test]
-fn client_specs_do_not_share_cache_keys_or_env_switches() {
-    assert_ne!(
-        CODEX_CLI_PROFILE.cache_key,
-        CLAUDE_CODE_CLI_PROFILE.cache_key
-    );
-    assert_ne!(CODEX_CLI_PROFILE.task_key, CLAUDE_CODE_CLI_PROFILE.task_key);
-    assert_ne!(
-        CODEX_CLI_PROFILE.refresh_env,
-        CLAUDE_CODE_CLI_PROFILE.refresh_env
-    );
-    assert_ne!(
-        CODEX_CLI_PROFILE.fixed_version_env,
-        CLAUDE_CODE_CLI_PROFILE.fixed_version_env
-    );
-    assert_eq!(
-        CLAUDE_CODE_CLI_PROFILE.fixed_version_env,
-        "AETHER_CLAUDE_CODE_CLIENT_VERSION"
-    );
-}
-
 #[test]
 fn refresh_and_fixed_version_environment_policies_are_strict() {
     assert!(!refresh_enabled_from(Some("off")));

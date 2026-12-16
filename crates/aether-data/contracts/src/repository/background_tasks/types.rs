@@ -360,14 +360,12 @@ fn sanitize_background_task_metadata_value(key: &str, value: Value) -> Option<Va
             sanitize_background_task_metadata_enum(value, &["aes-256-gcm-v2", "aes-256-gcm-v3"])
         }
         "trigger" => sanitize_background_task_metadata_enum(value, &["manual", "scheduled"]),
-        "import_kind" => sanitize_background_task_metadata_enum(
-            value,
-            &["agent_identity", "cookie_authorize", "oauth_batch"],
-        ),
-        "provider_type" => sanitize_background_task_metadata_enum(
-            value,
-            &["antigravity", "claude_code", "codex", "kiro"],
-        ),
+        "import_kind" => {
+            sanitize_background_task_metadata_enum(value, &["agent_identity", "oauth_batch"])
+        }
+        "provider_type" => {
+            sanitize_background_task_metadata_enum(value, &["antigravity", "codex", "kiro"])
+        }
         "status" => sanitize_background_task_metadata_enum(
             value,
             &[

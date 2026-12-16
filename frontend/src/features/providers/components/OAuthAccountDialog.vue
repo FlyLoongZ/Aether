@@ -62,7 +62,7 @@
       <!-- Tab 切换 -->
       <div
         class="grid rounded-lg border border-border p-0.5 bg-muted/30"
-        :class="isCodexProvider || isClaudeCodeProvider ? 'grid-cols-3' : 'grid-cols-2'"
+        :class="isCodexProvider ? 'grid-cols-3' : 'grid-cols-2'"
       >
         <button
           class="min-w-0 min-h-8 px-2 py-1.5 text-xs font-medium leading-4 rounded-md transition-all disabled:cursor-not-allowed disabled:opacity-60"
@@ -71,28 +71,17 @@
               ? 'bg-background text-foreground shadow-sm'
               : 'text-muted-foreground hover:text-foreground',
           ]"
-          :disabled="importing || creatingAgentIdentity || cookieAuthorizing"
+          :disabled="importing || creatingAgentIdentity"
           @click="switchMode('oauth')"
         >
           {{ authorizationModeLabel }}
-        </button>
-        <button
-          v-if="isClaudeCodeProvider"
-          class="min-w-0 min-h-8 px-2 py-1.5 text-xs font-medium leading-4 rounded-md transition-all disabled:cursor-not-allowed disabled:opacity-60"
-          :class="mode === 'cookie'
-            ? 'bg-background text-foreground shadow-sm'
-            : 'text-muted-foreground hover:text-foreground'"
-          :disabled="importing || creatingAgentIdentity || cookieAuthorizing"
-          @click="switchMode('cookie')"
-        >
-          {{ t('ui.cookieAuthorization') }}
         </button>
         <button
           class="min-w-0 min-h-8 px-2 py-1.5 text-xs font-medium leading-4 rounded-md transition-all disabled:cursor-not-allowed disabled:opacity-60"
           :class="mode === 'import'
             ? 'bg-background text-foreground shadow-sm'
             : 'text-muted-foreground hover:text-foreground'"
-          :disabled="importing || creatingAgentIdentity || cookieAuthorizing"
+          :disabled="importing || creatingAgentIdentity"
           @click="switchMode('import')"
         >
           {{ importModeLabel }}
@@ -103,7 +92,7 @@
           :class="mode === 'agent_identity'
             ? 'bg-background text-foreground shadow-sm'
             : 'text-muted-foreground hover:text-foreground'"
-          :disabled="importing || creatingAgentIdentity || cookieAuthorizing"
+          :disabled="importing || creatingAgentIdentity"
           @click="switchMode('agent_identity')"
         >
           {{ "Agent Identity" }}
@@ -196,43 +185,6 @@
               </div>
             </div>
           </template>
-        </div>
-
-        <!-- ===== Cookie 授权 ===== -->
-        <div
-          v-if="isClaudeCodeProvider"
-          class="flex flex-col gap-3 justify-center transition-opacity duration-150"
-          :class="mode === 'cookie' ? 'opacity-100' : 'opacity-0 pointer-events-none'"
-          :inert="mode !== 'cookie' ? true : undefined"
-          :aria-hidden="mode !== 'cookie'"
-        >
-          <label
-            class="sr-only"
-            for="claude-session-cookie"
-          >
-            {{ "Claude sessionKey Cookie" }}
-          </label>
-          <div class="relative">
-            <Textarea
-              id="claude-session-cookie"
-              v-model="cookieInput"
-              :disabled="cookieAuthorizing"
-              :placeholder="t('ui.pasteOneSessionkeyCookieValueOrCompleteCookieHeaderPer')"
-              aria-describedby="claude-session-cookie-status"
-              class="h-[200px] min-h-[200px] overflow-y-auto pb-7 text-xs font-mono break-words !rounded-xl"
-              data-testid="claude-cookie-input"
-              autocomplete="off"
-              spellcheck="false"
-            />
-            <p
-              id="claude-session-cookie-status"
-              class="pointer-events-none absolute bottom-2 right-3 text-[10px]"
-              :class="cookieInputOverLimit ? 'text-destructive' : 'text-muted-foreground'"
-              aria-live="polite"
-            >
-              {{ cookieInputStatusText }}
-            </p>
-          </div>
         </div>
 
         <!-- ===== 导入授权 ===== -->
@@ -342,13 +294,6 @@
         {{ device.completing ? t('auth.register.verifying') : t('ui.verify') }}
       </Button>
       <Button
-        v-if="mode === 'cookie' && isClaudeCodeProvider"
-        :disabled="!canAuthorizeWithCookie"
-        @click="handleCookieAuthorize"
-      >
-        {{ cookieAuthorizeButtonText }}
-      </Button>
-      <Button
         v-if="mode === 'import'"
         :disabled="!canImport"
         @click="handleImport"
@@ -384,9 +329,6 @@ import { useI18n } from '@/i18n'
 import {
   startProviderLevelOAuth,
   completeProviderLevelOAuth,
-  authorizeProviderWithCookie,
-  startProviderCookieAuthorizeTask,
-  getProviderCookieAuthorizeTaskStatus,
   importProviderRefreshToken,
   startBatchImportOAuthTask,
   getBatchImportOAuthTaskStatus,
@@ -396,7 +338,6 @@ import {
 } from '@/api/endpoints'
 import type {
   OAuthBatchImportTaskStatus,
-  OAuthBatchImportTaskStartResponse,
   OAuthBatchImportTaskStatusResponse,
 } from '@/api/endpoints/provider_oauth'
 import ProxyNodeSelect from './ProxyNodeSelect.vue'
@@ -453,7 +394,7 @@ function localizedApiError(error: unknown, fallback: string): string {
 }
 
 // 模式
-type DialogMode = 'oauth' | 'cookie' | 'import' | 'agent_identity'
+type DialogMode = 'oauth' | 'import' | 'agent_identity'
 const DEFAULT_DIALOG_MODE: DialogMode = 'oauth'
 const mode = ref<DialogMode>(DEFAULT_DIALOG_MODE)
 
@@ -504,21 +445,11 @@ const redundantImportTaskMessagePattern = /^处理中(?:\s+\d+\s*\/\s*\d+)?$/
 const agentIdentityInput = ref('')
 const creatingAgentIdentity = ref(false)
 let agentIdentityRequestId = 0
-const cookieInput = ref('')
-const cookieAuthorizing = ref(false)
-let cookieAuthorizeRequestId = 0
-const cookieAuthorizeTask = ref<OAuthBatchImportTaskStartResponse | OAuthBatchImportTaskStatusResponse | null>(null)
-const cookieAuthorizeSubmittedEntries = ref<string[]>([])
-let cookieAuthorizePollTimer: ReturnType<typeof setTimeout> | null = null
-const cookieAuthorizePolling = ref(false)
-const CLAUDE_COOKIE_BATCH_LIMIT = 20
-
 const isOpen = computed(() => props.open)
 
 const isKiroProvider = computed(() => (props.providerType || '').toLowerCase() === 'kiro')
 const isXaiProvider = computed(() => (props.providerType || '').toLowerCase() === 'xai')
 const isCodexProvider = computed(() => (props.providerType || '').toLowerCase() === 'codex')
-const isClaudeCodeProvider = computed(() => (props.providerType || '').toLowerCase() === 'claude_code')
 const isDeviceBrowserProvider = computed(() => isKiroProvider.value || isXaiProvider.value)
 const deviceAuthVariant = computed<'xai' | 'kiro' | null>(() => {
   if (isXaiProvider.value) return 'xai'
@@ -547,15 +478,9 @@ const authorizationModeLabel = computed(() => {
   return t('ui.authorize530a149')
 })
 
-const oauthCallbackLabel = computed(() =>
-  isClaudeCodeProvider.value ? t('ui.pasteCallbackUrlOrAuthorizationCode') : t('ui.pasteCallbackUrl')
-)
+const oauthCallbackLabel = computed(() => t('ui.pasteCallbackUrl'))
 
-const oauthCallbackPlaceholder = computed(() =>
-  isClaudeCodeProvider.value
-    ? t('ui.pasteTheFullCallbackUrlOrAuthorizationCodeCodeState')
-    : 'http://localhost:xxx/callback?code=...'
-)
+const oauthCallbackPlaceholder = computed(() => 'http://localhost:xxx/callback?code=...')
 
 const oauthBusy = computed(() =>
   oauth.value.starting || oauth.value.completing
@@ -575,32 +500,6 @@ const canCompleteDeviceAuth = computed(() => {
 
 const canImport = computed(() => importText.value.trim().length > 0 && !importing.value)
 
-const cookieEntries = computed(() => cookieInput.value
-  .split(/\r?\n/)
-  .map(value => value.trim())
-  .filter(Boolean)
-)
-const cookieInputOverLimit = computed(() => cookieEntries.value.length > CLAUDE_COOKIE_BATCH_LIMIT)
-const canAuthorizeWithCookie = computed(() =>
-  isClaudeCodeProvider.value
-  && cookieEntries.value.length > 0
-  && !cookieInputOverLimit.value
-  && !cookieAuthorizing.value
-)
-const cookieAuthorizeButtonText = computed(() => {
-  if (cookieAuthorizing.value) return t('ui.authorizing')
-  return cookieEntries.value.length > 1 ? t('ui.batchAuthorize') : t('ui.authorization')
-})
-const cookieInputStatusText = computed(() => {
-  const task = cookieAuthorizeTask.value
-  if (cookieAuthorizing.value && task) {
-    return t('providers.migration.progressSucceededFailed5fe992', { value: String(task.processed), value_2: String(task.total), value_3: String(task.success), value_4: String(task.failed) })
-  }
-  const count = cookieEntries.value.length
-  if (count === 0) return t('ui.onePerLineUpTo20')
-  return t('providers.migration.enteredMaximum6e8e7a', { value: String(count), value_2: String(CLAUDE_COOKIE_BATCH_LIMIT) })
-})
-
 const canCreateAgentIdentity = computed(() =>
   isCodexProvider.value
   && agentIdentityInput.value.trim().length > 0
@@ -612,9 +511,6 @@ const importButtonLabel = computed(() => t('ui.import'))
 const importDropTitle = computed(() => t('ui.dropAnAuthorizationFileOrClickToChoose'))
 const importDropHint = computed(() => t('ui.supportsJsonTxtAndMultipleSelection'))
 const importManualPlaceholder = computed(() => {
-  if (isClaudeCodeProvider.value) {
-    return t('ui.pasteAClaudeRefreshTokenOrClaudeCodeCredentialsJson')
-  }
   if (isXaiProvider.value) {
     return t('ui.pasteAnXaiApiKeyAccessTokenOrJsonContaining')
   }
@@ -845,10 +741,8 @@ function resetForm() {
   oauthCompleteRequestId += 1
   deviceAuthRequestId += 1
   agentIdentityRequestId += 1
-  cookieAuthorizeRequestId += 1
   oauth.value = createInitialOAuthState()
   stopImportPolling()
-  stopCookieAuthorizePolling()
   stopDevicePolling()
   totp.stop()
   device.value = createInitialDeviceState()
@@ -861,10 +755,6 @@ function resetForm() {
   importInputResetKey.value += 1
   agentIdentityInput.value = ''
   creatingAgentIdentity.value = false
-  cookieInput.value = ''
-  cookieAuthorizing.value = false
-  cookieAuthorizeTask.value = null
-  cookieAuthorizeSubmittedEntries.value = []
   proxyPopoverOpen.value = false
   selectedProxyNodeId.value = ''
   mode.value = DEFAULT_DIALOG_MODE
@@ -872,9 +762,8 @@ function resetForm() {
 
 function switchMode(newMode: DialogMode) {
   if (mode.value === newMode) return
-  if (newMode === 'cookie' && !isClaudeCodeProvider.value) return
   if (newMode === 'agent_identity' && !isCodexProvider.value) return
-  if (importing.value || creatingAgentIdentity.value || cookieAuthorizing.value) return
+  if (importing.value || creatingAgentIdentity.value) return
 
   mode.value = newMode
   if (newMode === 'oauth') {
@@ -957,191 +846,6 @@ async function handleCompleteOAuth() {
   } finally {
     if (requestId === oauthCompleteRequestId) {
       oauth.value.completing = false
-    }
-  }
-}
-
-async function handleCookieAuthorize() {
-  if (!canAuthorizeWithCookie.value || !props.providerId) return
-
-  const entries = [...cookieEntries.value]
-  const requestId = ++cookieAuthorizeRequestId
-  cookieAuthorizing.value = true
-  try {
-    if (entries.length === 1) {
-      const result = await authorizeProviderWithCookie(props.providerId, {
-        cookie: entries[0],
-        proxy_node_id: selectedProxyNodeId.value || undefined,
-      })
-      if (requestId !== cookieAuthorizeRequestId) return
-
-      success(getOAuthSuccessMessage('authorize', result))
-      emit('saved')
-      handleClose()
-      return
-    }
-
-    const task = await startProviderCookieAuthorizeTask(props.providerId, {
-      cookies: entries,
-      proxy_node_id: selectedProxyNodeId.value || undefined,
-    })
-    if (requestId !== cookieAuthorizeRequestId) return
-
-    cookieAuthorizeTask.value = task
-    cookieAuthorizeSubmittedEntries.value = entries
-    scheduleCookieAuthorizePoll(task.task_id, requestId, 0)
-  } catch (err: unknown) {
-    if (requestId !== cookieAuthorizeRequestId) return
-    const errorMessage = localizedApiError(err, t('ui.cookieAuthorizationFailed'))
-    showError(errorMessage, t('ui.error'))
-  } finally {
-    if (requestId === cookieAuthorizeRequestId && !cookieAuthorizeTask.value) {
-      cookieAuthorizing.value = false
-    }
-  }
-}
-
-function stopCookieAuthorizePolling() {
-  if (cookieAuthorizePollTimer) {
-    clearTimeout(cookieAuthorizePollTimer)
-    cookieAuthorizePollTimer = null
-  }
-  cookieAuthorizePolling.value = false
-}
-
-function scheduleCookieAuthorizePoll(taskId: string, requestId: number, delayMs = 1200) {
-  stopCookieAuthorizePolling()
-  cookieAuthorizePollTimer = setTimeout(() => {
-    void pollCookieAuthorizeTaskStatus(taskId, requestId)
-  }, delayMs)
-}
-
-function cookieAuthorizeBatchSummary(task: OAuthBatchImportTaskStatusResponse): string {
-  const replaced = Math.max(task.replaced_count ?? 0, 0)
-  const created = Math.max(task.created_count ?? task.success - replaced, 0)
-  const successDetail = t('providers.migration.succeededAddedReplacedd6df17', { value: String(task.success), value_2: String(created), value_3: String(replaced) })
-
-  return task.failed > 0
-    ? t('providers.migration.batchAuthorizationCompleteFailed5cf5e1', { value: String(successDetail), value_2: String(task.failed) })
-    : t('providers.migration.batchAuthorizationSucceededdc77ec', { value: String(successDetail) })
-}
-
-function cookieAuthorizeFailureReasons(task: OAuthBatchImportTaskStatusResponse): string[] {
-  const reasons: string[] = []
-  const seenIndexes = new Set<number>()
-  for (const item of task.error_samples) {
-    const index = item.index
-    const detail = item.error?.trim()
-    if (
-      item.status !== 'error'
-      || !Number.isInteger(index)
-      || index < 0
-      || index >= task.total
-      || seenIndexes.has(index)
-      || !detail
-      || detail.length > 512
-    ) {
-      continue
-    }
-
-    const normalized = detail.toLowerCase()
-    if (
-      normalized.includes('sessionkey')
-      || normalized.includes('sk-ant-')
-      || normalized.includes('cookie:')
-    ) {
-      continue
-    }
-
-    seenIndexes.add(index)
-    reasons.push(`#${index + 1} ${detail}`)
-    if (reasons.length === 2) break
-  }
-  return reasons
-}
-
-function cookieAuthorizeBatchResultMessage(task: OAuthBatchImportTaskStatusResponse): string {
-  const summary = cookieAuthorizeBatchSummary(task)
-  const reasons = cookieAuthorizeFailureReasons(task)
-  if (reasons.length === 0) return summary
-  return `${summary}${isEnglishLocale() ? '; ' : '；'}${reasons.join(isEnglishLocale() ? '; ' : '；')}`
-}
-
-function failedCookieAuthorizeEntries(
-  task: OAuthBatchImportTaskStatusResponse,
-  entries: string[],
-): string[] {
-  const failedIndexes = task.error_samples
-    .filter(item => item.status === 'error' && Number.isInteger(item.index))
-    .map(item => item.index)
-    .filter(index => index >= 0 && index < entries.length)
-
-  // Keep every original line if the response is incomplete, so credentials are never discarded.
-  if (new Set(failedIndexes).size !== task.failed) return entries
-  return failedIndexes.map(index => entries[index])
-}
-
-function handleCookieAuthorizeBatchResult(
-  task: OAuthBatchImportTaskStatusResponse,
-  entries: string[],
-) {
-  const message = cookieAuthorizeBatchResultMessage(task)
-  cookieAuthorizeTask.value = null
-  cookieAuthorizeSubmittedEntries.value = []
-
-  if (task.failed === 0) {
-    success(message)
-    emit('saved')
-    handleClose()
-    return
-  }
-
-  if (task.success > 0) {
-    cookieInput.value = failedCookieAuthorizeEntries(task, entries).join('\n')
-    emit('saved')
-    warning(message, t('ui.batchAuthorize'))
-    return
-  }
-
-  showError(message, t('ui.error'))
-}
-
-async function pollCookieAuthorizeTaskStatus(taskId: string, requestId: number) {
-  if (!props.providerId || cookieAuthorizePolling.value || requestId !== cookieAuthorizeRequestId) return
-
-  cookieAuthorizePolling.value = true
-  try {
-    const task = await getProviderCookieAuthorizeTaskStatus(props.providerId, taskId)
-    if (requestId !== cookieAuthorizeRequestId) return
-    cookieAuthorizeTask.value = task
-
-    if (task.status === 'completed') {
-      stopCookieAuthorizePolling()
-      cookieAuthorizing.value = false
-      handleCookieAuthorizeBatchResult(task, [...cookieAuthorizeSubmittedEntries.value])
-      return
-    }
-
-    if (task.status === 'failed') {
-      stopCookieAuthorizePolling()
-      cookieAuthorizing.value = false
-      cookieAuthorizeTask.value = null
-      cookieAuthorizeSubmittedEntries.value = []
-      showError(
-        ((task.error || task.message) || t('ui.cookieAuthorizationFailed')),
-        t('ui.cookieAuthorizationFailed'),
-      )
-      return
-    }
-
-    scheduleCookieAuthorizePoll(taskId, requestId)
-  } catch {
-    if (cookieAuthorizing.value && requestId === cookieAuthorizeRequestId) {
-      scheduleCookieAuthorizePoll(taskId, requestId, 2000)
-    }
-  } finally {
-    if (requestId === cookieAuthorizeRequestId) {
-      cookieAuthorizePolling.value = false
     }
   }
 }
@@ -1423,7 +1127,6 @@ async function pollDevice(withCallback = false) {
 
 onBeforeUnmount(() => {
   stopImportPolling()
-  stopCookieAuthorizePolling()
   stopDevicePolling()
 })
 
@@ -1452,9 +1155,6 @@ watch(
   () => [props.open, props.providerId, props.providerType] as const,
   () => {
     if (props.open && mode.value === 'agent_identity' && !isCodexProvider.value) {
-      mode.value = DEFAULT_DIALOG_MODE
-    }
-    if (props.open && mode.value === 'cookie' && !isClaudeCodeProvider.value) {
       mode.value = DEFAULT_DIALOG_MODE
     }
     if (props.open && isXaiProvider.value && mode.value === 'oauth') {

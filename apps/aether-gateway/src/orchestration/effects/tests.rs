@@ -376,34 +376,6 @@ fn codex_state_with_provider_and_key(
         )
 }
 
-fn claude_code_oauth_state() -> AppState {
-    let mut provider = sample_codex_provider();
-    provider.name = "claude_code".to_string();
-    provider.provider_type = "claude_code".to_string();
-    let mut endpoint = sample_codex_endpoint();
-    endpoint.api_format = "claude:messages".to_string();
-    endpoint.api_family = Some("claude".to_string());
-    endpoint.base_url = "https://api.anthropic.com".to_string();
-    let mut key = sample_codex_key();
-    key.api_formats = Some(json!(["claude:messages"]));
-    key.encrypted_auth_config = Some(seal_catalog_auth_config(
-        "provider-codex-cli-local-1",
-        "key-codex-cli-local-1",
-        r#"{"provider_type":"claude_code","refresh_token":"rt-claude-local-123"}"#,
-    ));
-    let repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
-        vec![provider],
-        vec![endpoint],
-        vec![key],
-    ));
-    AppState::new()
-        .expect("gateway state should build")
-        .with_data_state_for_tests(
-            GatewayDataState::with_provider_catalog_repository_for_tests(repository)
-                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
-        )
-}
-
 fn sample_health_provider() -> StoredProviderCatalogProvider {
     StoredProviderCatalogProvider::new(
         "prov-1".to_string(),
@@ -1577,7 +1549,6 @@ async fn oauth_bearer_generation_match_supports_generic_auth_config_token() {
         .await
         .expect("transport should load")
         .expect("transport should exist");
-    transport.provider.provider_type = "claude_code".to_string();
     transport.key.decrypted_api_key = "__placeholder__".to_string();
     transport.key.decrypted_auth_config =
         Some(json!({"accessToken": "current-access-token"}).to_string());
@@ -1627,98 +1598,6 @@ async fn oauth_bearer_generation_match_supports_generic_auth_config_token() {
         "Bearer nested-override-token".to_string(),
     );
     assert!(execution_plan_bearer_matches_transport(&plan, &transport));
-}
-
-#[tokio::test]
-async fn oauth_invalidation_marks_claude_code_authentication_failures_only() {
-    let state = claude_code_oauth_state();
-    let mut plan = sample_codex_plan();
-    plan.provider_name = Some("claude_code".to_string());
-    plan.provider_api_format = "claude:messages".to_string();
-
-    apply_local_execution_effect(
-        &state,
-        LocalExecutionEffectContext {
-            plan: &plan,
-            report_context: None,
-        },
-        LocalExecutionEffect::OauthInvalidation(LocalOAuthInvalidationEffect {
-            status_code: 403,
-            response_text: Some(
-                r#"{"type":"error","error":{"type":"permission_error","message":"insufficient scope"}}"#,
-            ),
-        }),
-    )
-    .await;
-    let unmarked = state
-        .read_provider_catalog_keys_by_ids(std::slice::from_ref(&plan.key_id))
-        .await
-        .expect("provider catalog keys should load")
-        .into_iter()
-        .next()
-        .expect("stored key should exist");
-    assert!(unmarked.oauth_invalid_at.is_none());
-
-    apply_local_execution_effect(
-        &state,
-        LocalExecutionEffectContext {
-            plan: &plan,
-            report_context: None,
-        },
-        LocalExecutionEffect::OauthInvalidation(LocalOAuthInvalidationEffect {
-            status_code: 403,
-            response_text: Some(
-                r#"{"type":"error","error":{"type":"authentication_error","message":"invalid access token"}}"#,
-            ),
-        }),
-    )
-    .await;
-    let marked = state
-        .read_provider_catalog_keys_by_ids(std::slice::from_ref(&plan.key_id))
-        .await
-        .expect("provider catalog keys should load")
-        .into_iter()
-        .next()
-        .expect("stored key should exist");
-    assert!(marked.oauth_invalid_at.is_some());
-    assert_eq!(
-        marked.oauth_invalid_reason.as_deref(),
-        Some("[OAUTH_EXPIRED] invalid access token")
-    );
-}
-
-#[tokio::test]
-async fn oauth_invalidation_marks_claude_code_unauthorized_without_body() {
-    let state = claude_code_oauth_state();
-    let mut plan = sample_codex_plan();
-    plan.provider_name = Some("claude_code".to_string());
-    plan.provider_api_format = "claude:messages".to_string();
-
-    apply_local_execution_effect(
-        &state,
-        LocalExecutionEffectContext {
-            plan: &plan,
-            report_context: None,
-        },
-        LocalExecutionEffect::OauthInvalidation(LocalOAuthInvalidationEffect {
-            status_code: 401,
-            response_text: None,
-        }),
-    )
-    .await;
-
-    let stored_key = state
-        .read_provider_catalog_keys_by_ids(std::slice::from_ref(&plan.key_id))
-        .await
-        .expect("provider catalog keys should load")
-        .into_iter()
-        .next()
-        .expect("stored key should exist");
-    assert!(stored_key.oauth_invalid_at.is_some());
-    assert_eq!(
-        stored_key.oauth_invalid_reason.as_deref(),
-        Some("[OAUTH_EXPIRED] OAuth access token was rejected")
-    );
 }
 
 #[tokio::test]
@@ -2881,6 +2760,9 @@ async fn health_success_projection_is_rate_limited_until_failure_resets_gate() {
     plan.key_id = format!("health-success-rate-limit-{}", uuid::Uuid::new_v4());
     let mut key = sample_health_key();
     key.id = plan.key_id.clone();
+    // The envelope authenticates the record id: resealing after the id rewrite
+    // keeps the fixture's credential readable.
+    key.encrypted_api_key = Some(seal_catalog_api_key("prov-1", &plan.key_id, "sk-test"));
     let state = health_state_with_key(key);
 
     apply_local_execution_effect(

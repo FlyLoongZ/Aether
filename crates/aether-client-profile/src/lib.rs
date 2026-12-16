@@ -15,9 +15,7 @@ mod release;
 mod spec;
 mod worker;
 
-pub use spec::{
-    CliClientProfileSpec, CLAUDE_CODE_CLI_PROFILE, CLI_PROFILES, CODEX_CLI_PROFILE, XAI_CLI_PROFILE,
-};
+pub use spec::{CliClientProfileSpec, CLI_PROFILES, CODEX_CLI_PROFILE, XAI_CLI_PROFILE};
 pub use worker::{prewarm, run_refresh_loop, spawn_cache_sync, ClientProfileSyncGuard};
 
 #[cfg(test)]

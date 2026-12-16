@@ -381,7 +381,7 @@ pub fn provider_preserves_claude_thinking_signatures(provider_type: &str, base_u
             || base_url.contains("api.aws"));
     matches!(
         provider_type.as_str(),
-        "anthropic" | "claude_code" | "bedrock" | "aws_bedrock" | "amazon_bedrock"
+        "anthropic" | "bedrock" | "aws_bedrock" | "amazon_bedrock"
     ) || base_url.contains("api.anthropic.com")
         || is_bedrock_runtime_url
 }

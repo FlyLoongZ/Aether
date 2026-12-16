@@ -34,7 +34,7 @@ async fn gateway_executes_claude_cli_sync_via_local_decision_gate_with_local_syn
             "alice@example.com",
             serde_json::json!(["claude"]),
             serde_json::json!(["claude:messages"]),
-            serde_json::json!(["claude-code"]),
+            serde_json::json!(["claude-model"]),
         )
     }
 
@@ -48,8 +48,8 @@ async fn gateway_executes_claude_cli_sync_via_local_decision_gate_with_local_syn
             endpoint_kind: Some("cli"),
             key_name: "prod",
             key_auth_type: "bearer",
-            global_model_name: "claude-code",
-            upstream_model: "claude-code-upstream",
+            global_model_name: "claude-model",
+            upstream_model: "claude-upstream-model",
         })
     }
 
@@ -238,7 +238,7 @@ async fn gateway_executes_claude_cli_sync_via_local_decision_gate_with_local_syn
                     "json_body": {
                         "id": "msg-local-claude-cli-123",
                         "type": "message",
-                        "model": "claude-code-upstream",
+                        "model": "claude-upstream-model",
                         "role": "assistant",
                         "content": [],
                         "usage": {
@@ -282,7 +282,7 @@ async fn gateway_executes_claude_cli_sync_via_local_decision_gate_with_local_syn
         .header("anthropic-beta", "prompt-caching-2024-07-31")
         .header(TRACE_ID_HEADER, "trace-claude-cli-local-sync-123")
         .body(
-            "{\"model\":\"claude-code\",\"messages\":[],\"metadata\":{\"client\":\"desktop-claude-cli\"}}",
+            "{\"model\":\"claude-model\",\"messages\":[],\"metadata\":{\"client\":\"desktop-claude-cli\"}}",
         )
         .send()
         .await
@@ -297,7 +297,7 @@ async fn gateway_executes_claude_cli_sync_via_local_decision_gate_with_local_syn
     );
     let response_json: serde_json::Value =
         serde_json::from_str(&response_body).expect("body should parse");
-    assert_eq!(response_json["model"], "claude-code-upstream");
+    assert_eq!(response_json["model"], "claude-upstream-model");
 
     let seen_execution_runtime_request = seen_execution_runtime
         .lock()
@@ -312,7 +312,10 @@ async fn gateway_executes_claude_cli_sync_via_local_decision_gate_with_local_syn
         seen_execution_runtime_request.url,
         "https://api.anthropic.example/custom/v1/messages"
     );
-    assert_eq!(seen_execution_runtime_request.model, "claude-code-upstream");
+    assert_eq!(
+        seen_execution_runtime_request.model,
+        "claude-upstream-model"
+    );
     assert_eq!(
         seen_execution_runtime_request.authorization,
         "Bearer sk-upstream-claude-cli"
@@ -369,7 +372,7 @@ async fn gateway_returns_claude_cli_error_for_local_sync_failure_impl() {
             "alice@example.com",
             serde_json::json!(["claude"]),
             serde_json::json!(["claude:messages"]),
-            serde_json::json!(["claude-code"]),
+            serde_json::json!(["claude-model"]),
         )
     }
 
@@ -383,8 +386,8 @@ async fn gateway_returns_claude_cli_error_for_local_sync_failure_impl() {
             endpoint_kind: Some("cli"),
             key_name: "prod",
             key_auth_type: "bearer",
-            global_model_name: "claude-code",
-            upstream_model: "claude-code-upstream",
+            global_model_name: "claude-model",
+            upstream_model: "claude-upstream-model",
         })
     }
 
@@ -534,7 +537,7 @@ async fn gateway_returns_claude_cli_error_for_local_sync_failure_impl() {
         )
         .header(TRACE_ID_HEADER, "trace-claude-cli-local-error-123")
         .body(
-            "{\"model\":\"claude-code\",\"messages\":[],\"metadata\":{\"client\":\"desktop-claude-cli\"}}",
+            "{\"model\":\"claude-model\",\"messages\":[],\"metadata\":{\"client\":\"desktop-claude-cli\"}}",
         )
         .send()
         .await

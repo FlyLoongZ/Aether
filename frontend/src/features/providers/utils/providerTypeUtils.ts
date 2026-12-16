@@ -5,7 +5,6 @@
  */
 
 const oauthAccountProviderTypes = new Set([
-  'claude_code',
   'codex',
   'antigravity',
   'kiro',

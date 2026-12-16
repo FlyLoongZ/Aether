@@ -28,7 +28,6 @@ use crate::pool::config::admin_provider_pool_config_from_config_value;
 use crate::pool::runtime::read_admin_provider_pool_runtime_state;
 use crate::shared::support::{AdminProviderPoolConfig, AdminProviderPoolRuntimeState};
 use aether_admin_api::AdminAppState;
-use aether_domain_values::provider::pool as admin_provider_pool_pure;
 use aether_ai_formats::api::{
     aggregate_claude_stream_sync_response, aggregate_gemini_stream_sync_response,
     aggregate_openai_chat_stream_sync_response, aggregate_openai_responses_stream_sync_response,
@@ -65,6 +64,7 @@ use aether_data_contracts::repository::candidates::{
 use aether_data_contracts::repository::provider_catalog::{
     StoredProviderCatalogEndpoint, StoredProviderCatalogKey, StoredProviderCatalogProvider,
 };
+use aether_domain_values::provider::pool as admin_provider_pool_pure;
 use aether_gateway_handler_support::catalog::{
     provider_catalog_key_supports_format, provider_key_health_summary,
     provider_key_status_snapshot_payload,
@@ -2837,7 +2837,6 @@ async fn provider_query_execute_standard_test_candidate<H: ProviderHost + ?Sized
                         upstream_is_stream,
                         force_body_stream_field: require_body_stream_field,
                         kiro_auth_config: None,
-                        is_claude_code: false,
                         is_vertex: false,
                         enable_model_directives: false,
                     },

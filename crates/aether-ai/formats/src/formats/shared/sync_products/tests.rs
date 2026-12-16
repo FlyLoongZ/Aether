@@ -934,7 +934,7 @@ fn same_format_claude_sync_body_sanitizes_only_for_legacy_compatibility() {
 }
 
 #[test]
-fn same_format_claude_stream_sync_body_sanitizes_only_for_legacy_compatibility() {
+fn same_format_claude_stream_sync_body_is_verbatim_without_legacy_profile() {
     let stream = concat!(
         "event: message_start\n",
         "data: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_read\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"claude-sonnet-4-6\",\"content\":[],\"future_message_field\":{\"keep\":true}}}\n\n",
@@ -966,25 +966,6 @@ fn same_format_claude_stream_sync_body_sanitizes_only_for_legacy_compatibility()
     assert_eq!(native_body["content"][0]["input"]["pages"], "");
     assert_eq!(native_body["content"][0]["future_block_field"], "keep");
     assert_eq!(native_body["future_message_field"]["keep"], true);
-
-    let legacy_report_context = json!({
-        "provider_api_format": "claude:messages",
-        "client_api_format": "claude:messages",
-        "needs_conversion": false,
-        "provider_type": "claude_code",
-    });
-    let legacy_body = maybe_build_standard_same_format_sync_body_from_normalized_payload(
-        "claude_chat_sync_finalize",
-        200,
-        Some(&legacy_report_context),
-        None,
-        Some(&body_base64),
-    )
-    .expect("legacy stream sync body should succeed")
-    .expect("legacy stream sync body should exist");
-    assert!(legacy_body["content"][0]["input"].get("pages").is_none());
-    assert_eq!(legacy_body["content"][0]["future_block_field"], "keep");
-    assert_eq!(legacy_body["future_message_field"]["keep"], true);
 }
 
 #[test]

@@ -70,12 +70,6 @@ fn select_provider_oauth_runtime_endpoint(
                 .eq_ignore_ascii_case("claude:messages")
         })
         .or_else(|| matching_endpoint(endpoints, include_inactive, |_| true)),
-        "claude_code" => matching_endpoint(endpoints, include_inactive, |endpoint| {
-            endpoint
-                .api_format
-                .trim()
-                .eq_ignore_ascii_case("claude:messages")
-        }),
         "vertex_ai" => matching_endpoint(endpoints, include_inactive, |endpoint| {
             endpoint
                 .api_format

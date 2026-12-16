@@ -1502,12 +1502,6 @@ pub fn local_candidate_failure_should_record_pool_error(
     local_candidate_failure_should_invalidate_affinity(classification, status_code)
 }
 
-pub fn claude_code_quota_headers_reportable(status_code: u16) -> bool {
-    // Real limit 429s carry the unified headers (fingerprint-rejection 429s do not, and then
-    // the parser finds nothing to record).
-    (200..300).contains(&status_code) || status_code == 429
-}
-
 pub fn upstream_metadata_namespace_value(
     upstream_metadata: Option<&Value>,
     namespace: &str,

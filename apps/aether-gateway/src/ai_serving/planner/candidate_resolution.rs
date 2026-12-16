@@ -446,20 +446,6 @@ mod tests {
     }
 
     #[test]
-    fn auth_channel_gate_treats_cli_oauth_provider_as_bearer_like() {
-        let mut transport = sample_transport("oauth");
-        transport.provider.provider_type = "claude_code".to_string();
-        assert_eq!(
-            candidate_auth_channel_skip_reason(&transport, Some("bearer_like")),
-            None
-        );
-        assert_eq!(
-            candidate_auth_channel_skip_reason(&transport, Some("api_key")),
-            None
-        );
-    }
-
-    #[test]
     fn auth_channel_gate_allows_kiro_provider_mismatch_by_default() {
         let mut transport = sample_transport("oauth");
         transport.provider.provider_type = "kiro".to_string();

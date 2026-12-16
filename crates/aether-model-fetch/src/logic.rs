@@ -443,10 +443,7 @@ pub fn endpoint_supports_rust_models_fetch(api_format: &str) -> bool {
 }
 
 pub fn provider_type_uses_preset_models(provider_type: &str) -> bool {
-    matches!(
-        provider_type.trim().to_ascii_lowercase().as_str(),
-        "claude_code" | "xai"
-    )
+    matches!(provider_type.trim().to_ascii_lowercase().as_str(), "xai")
 }
 
 #[rustfmt::skip]
@@ -466,13 +463,6 @@ pub fn preset_models_for_provider(provider_type: &str) -> Option<Vec<Value>> {
             preset_model("minimax-m2.1", "minimax", "MiniMax M2.1", "claude:messages"),
             preset_model("glm-5", "zhipu", "GLM 5", "claude:messages"),
             preset_model("qwen3-coder-next", "alibaba", "Qwen3 Coder Next", "claude:messages"),
-        ],
-        "claude_code" => vec![
-            preset_model("claude-opus-4-5-20251101", "anthropic", "Claude Opus 4.5", "claude:messages"),
-            preset_model("claude-opus-4-6", "anthropic", "Claude Opus 4.6", "claude:messages"),
-            preset_model("claude-sonnet-4-6", "anthropic", "Claude Sonnet 4.6", "claude:messages"),
-            preset_model("claude-sonnet-4-5-20250929", "anthropic", "Claude Sonnet 4.5", "claude:messages"),
-            preset_model("claude-haiku-4-5-20251001", "anthropic", "Claude Haiku 4.5", "claude:messages"),
         ],
         "codex" => aether_ai_formats::bundled_codex_model_cards().to_vec(),
         "xai" => vec![

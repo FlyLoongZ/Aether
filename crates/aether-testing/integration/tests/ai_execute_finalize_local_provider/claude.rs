@@ -44,18 +44,20 @@ async fn gateway_executes_claude_chat_sync_same_format_via_local_finalize_respon
     }
 
     fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
-        crate::ai_execute_support::minimal_candidate_row(&crate::ai_execute_support::CandidateRowSpec {
-            id_suffix: "claude-chat-finalize-local-1",
-            provider_name: "claude",
-            provider_type: "custom",
-            api_format: "claude:messages",
-            api_family: "claude",
-            endpoint_kind: Some("chat"),
-            key_name: "prod",
-            key_auth_type: "api_key",
-            global_model_name: "claude-sonnet-4",
-            upstream_model: "claude-sonnet-4-upstream",
-        })
+        crate::ai_execute_support::minimal_candidate_row(
+            &crate::ai_execute_support::CandidateRowSpec {
+                id_suffix: "claude-chat-finalize-local-1",
+                provider_name: "claude",
+                provider_type: "custom",
+                api_format: "claude:messages",
+                api_family: "claude",
+                endpoint_kind: Some("chat"),
+                key_name: "prod",
+                key_auth_type: "api_key",
+                global_model_name: "claude-sonnet-4",
+                upstream_model: "claude-sonnet-4-upstream",
+            },
+        )
     }
 
     fn sample_provider_catalog_provider() -> StoredProviderCatalogProvider {
@@ -105,13 +107,15 @@ async fn gateway_executes_claude_chat_sync_same_format_via_local_finalize_respon
     }
 
     fn sample_provider_catalog_key() -> StoredProviderCatalogKey {
-        crate::ai_execute_support::provider_catalog_key(&crate::ai_execute_support::CatalogKeySpec {
-            id_suffix: "claude-chat-finalize-local-1",
-            key_name: "prod",
-            auth_type: "api_key",
-            api_format: "claude:messages",
-            secret: "sk-upstream-claude-chat-finalize",
-        })
+        crate::ai_execute_support::provider_catalog_key(
+            &crate::ai_execute_support::CatalogKeySpec {
+                id_suffix: "claude-chat-finalize-local-1",
+                key_name: "prod",
+                auth_type: "api_key",
+                api_format: "claude:messages",
+                secret: "sk-upstream-claude-chat-finalize",
+            },
+        )
     }
 
     let seen_remote_execution_runtime =
@@ -338,18 +342,20 @@ async fn gateway_executes_claude_chat_sync_upstream_stream_via_local_finalize_re
     }
 
     fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
-        crate::ai_execute_support::minimal_candidate_row(&crate::ai_execute_support::CandidateRowSpec {
-            id_suffix: "claude-chat-stream-finalize-local-1",
-            provider_name: "claude",
-            provider_type: "custom",
-            api_format: "claude:messages",
-            api_family: "claude",
-            endpoint_kind: Some("chat"),
-            key_name: "prod",
-            key_auth_type: "api_key",
-            global_model_name: "claude-sonnet-4",
-            upstream_model: "claude-sonnet-4-upstream",
-        })
+        crate::ai_execute_support::minimal_candidate_row(
+            &crate::ai_execute_support::CandidateRowSpec {
+                id_suffix: "claude-chat-stream-finalize-local-1",
+                provider_name: "claude",
+                provider_type: "custom",
+                api_format: "claude:messages",
+                api_family: "claude",
+                endpoint_kind: Some("chat"),
+                key_name: "prod",
+                key_auth_type: "api_key",
+                global_model_name: "claude-sonnet-4",
+                upstream_model: "claude-sonnet-4-upstream",
+            },
+        )
     }
 
     fn sample_provider_catalog_provider() -> StoredProviderCatalogProvider {
@@ -399,13 +405,15 @@ async fn gateway_executes_claude_chat_sync_upstream_stream_via_local_finalize_re
     }
 
     fn sample_provider_catalog_key() -> StoredProviderCatalogKey {
-        crate::ai_execute_support::provider_catalog_key(&crate::ai_execute_support::CatalogKeySpec {
-            id_suffix: "claude-chat-stream-finalize-local-1",
-            key_name: "prod",
-            auth_type: "api_key",
-            api_format: "claude:messages",
-            secret: "sk-upstream-claude-chat-stream-finalize",
-        })
+        crate::ai_execute_support::provider_catalog_key(
+            &crate::ai_execute_support::CatalogKeySpec {
+                id_suffix: "claude-chat-stream-finalize-local-1",
+                key_name: "prod",
+                auth_type: "api_key",
+                api_format: "claude:messages",
+                secret: "sk-upstream-claude-chat-stream-finalize",
+            },
+        )
     }
 
     let seen_remote_execution_runtime =
@@ -631,23 +639,25 @@ async fn gateway_executes_claude_cli_sync_upstream_stream_via_local_finalize_res
             "alice@example.com",
             serde_json::json!(["claude"]),
             serde_json::json!(["claude:messages"]),
-            serde_json::json!(["claude-code"]),
+            serde_json::json!(["claude-model"]),
         )
     }
 
     fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
-        crate::ai_execute_support::minimal_candidate_row(&crate::ai_execute_support::CandidateRowSpec {
-            id_suffix: "claude-cli-finalize-local-1",
-            provider_name: "claude",
-            provider_type: "custom",
-            api_format: "claude:messages",
-            api_family: "claude",
-            endpoint_kind: Some("cli"),
-            key_name: "prod",
-            key_auth_type: "bearer",
-            global_model_name: "claude-code",
-            upstream_model: "claude-code-upstream",
-        })
+        crate::ai_execute_support::minimal_candidate_row(
+            &crate::ai_execute_support::CandidateRowSpec {
+                id_suffix: "claude-cli-finalize-local-1",
+                provider_name: "claude",
+                provider_type: "custom",
+                api_format: "claude:messages",
+                api_family: "claude",
+                endpoint_kind: Some("cli"),
+                key_name: "prod",
+                key_auth_type: "bearer",
+                global_model_name: "claude-model",
+                upstream_model: "claude-upstream-model",
+            },
+        )
     }
 
     fn sample_provider_catalog_provider() -> StoredProviderCatalogProvider {
@@ -697,13 +707,15 @@ async fn gateway_executes_claude_cli_sync_upstream_stream_via_local_finalize_res
     }
 
     fn sample_provider_catalog_key() -> StoredProviderCatalogKey {
-        crate::ai_execute_support::provider_catalog_key(&crate::ai_execute_support::CatalogKeySpec {
-            id_suffix: "claude-cli-finalize-local-1",
-            key_name: "prod",
-            auth_type: "bearer",
-            api_format: "claude:messages",
-            secret: "sk-upstream-claude-cli-finalize",
-        })
+        crate::ai_execute_support::provider_catalog_key(
+            &crate::ai_execute_support::CatalogKeySpec {
+                id_suffix: "claude-cli-finalize-local-1",
+                key_name: "prod",
+                auth_type: "bearer",
+                api_format: "claude:messages",
+                secret: "sk-upstream-claude-cli-finalize",
+            },
+        )
     }
 
     let seen_remote_execution_runtime =
@@ -778,7 +790,7 @@ async fn gateway_executes_claude_cli_sync_upstream_stream_via_local_finalize_res
                     "body_bytes_b64": base64::engine::general_purpose::STANDARD.encode(
                         concat!(
                             "event: message_start\n",
-                            "data: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_claude_cli_sync_123\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"claude-code-upstream\",\"content\":[],\"stop_reason\":null,\"stop_sequence\":null}}\n\n",
+                            "data: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_claude_cli_sync_123\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"claude-upstream-model\",\"content\":[],\"stop_reason\":null,\"stop_sequence\":null}}\n\n",
                             "event: content_block_start\n",
                             "data: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\n",
                             "event: content_block_delta\n",
@@ -823,7 +835,7 @@ async fn gateway_executes_claude_cli_sync_upstream_stream_via_local_finalize_res
             "Bearer sk-client-claude-cli-stream-sync-local",
         )
         .header(TRACE_ID_HEADER, "trace-claude-cli-stream-sync-direct-123")
-        .body("{\"model\":\"claude-code\",\"messages\":[]}")
+        .body("{\"model\":\"claude-model\",\"messages\":[]}")
         .send()
         .await
         .expect("request should succeed");
@@ -837,7 +849,7 @@ async fn gateway_executes_claude_cli_sync_upstream_stream_via_local_finalize_res
             "id": "msg_claude_cli_sync_123",
             "type": "message",
             "role": "assistant",
-            "model": "claude-code-upstream",
+            "model": "claude-upstream-model",
             "content": [{
                 "type": "text",
                 "text": "Hello Claude CLI"
@@ -874,7 +886,7 @@ async fn gateway_executes_claude_cli_sync_upstream_stream_via_local_finalize_res
     );
     assert_eq!(
         seen_remote_execution_runtime_request.model,
-        "claude-code-upstream"
+        "claude-upstream-model"
     );
     assert_eq!(
         seen_remote_execution_runtime_request.authorization,

@@ -631,7 +631,6 @@
       :provider-id="selectedProviderId"
       :provider-type="selectedProviderType"
       :current-config="selectedProviderConfig"
-      :current-claude-config="selectedProviderClaudeConfig"
       @saved="handleSchedulingSaved"
     />
     <PoolDemandMetricsDialog
@@ -765,7 +764,6 @@ import type {
   PoolPresetMeta,
 } from '@/api/endpoints/pool'
 import type {
-  ClaudeCodeAdvancedConfig,
   EndpointAPIKey,
   PoolAdvancedConfig,
   ProviderWithEndpointsSummary,
@@ -1096,9 +1094,6 @@ const selectedProviderConfig = computed<PoolAdvancedConfig | null>(() => {
   return (selectedProviderData.value as Record<string, unknown> | null)?.pool_advanced as PoolAdvancedConfig | null ?? null
 })
 
-const selectedProviderClaudeConfig = computed(() => {
-  return (selectedProviderData.value as Record<string, unknown> | null)?.claude_code_advanced as ClaudeCodeAdvancedConfig | null ?? null
-})
 
 function defaultEnabledPresetCount(providerType: string): number {
   return providerType === 'codex' ? 2 : 1
@@ -1366,7 +1361,6 @@ watch(showAdaptiveHotPoolMetricsButton, (enabled) => {
 
 const showAccountQuotaColumn = computed(() => {
   return selectedProviderType.value === 'codex'
-    || selectedProviderType.value === 'claude_code'
     || selectedProviderType.value === 'kiro'
     || selectedProviderType.value === 'antigravity'
     || selectedProviderType.value === 'xai'
@@ -1807,7 +1801,6 @@ function getPoolKeyAccountStatsMetrics(key: PoolKeyDetail): PoolStatsMetric[] {
 
 const quotaRefreshSupported = computed(() => {
   return selectedProviderType.value === 'codex'
-    || selectedProviderType.value === 'claude_code'
     || selectedProviderType.value === 'kiro'
     || selectedProviderType.value === 'antigravity'
     || selectedProviderType.value === 'xai'
@@ -1929,19 +1922,7 @@ function getPendingCodexResetCreditIdempotencyKey(key: PoolKeyDetail): string | 
     : readPendingCodexResetCreditIdempotencyKey(key.key_id, generation)
 }
 
-function getClaudeCodeResetCredits(key: PoolKeyDetail) {
-  if (getQuotaSnapshotProviderType(key, selectedProviderType.value) !== 'claude_code') return null
-  return key.status_snapshot?.quota?.reset_credits
-    ?? key.upstream_metadata?.claude_code?.reset_credits
-    ?? null
-}
-
 function getCodexResetCreditCountText(key: PoolKeyDetail): string | null {
-  const claudeCredits = getClaudeCodeResetCredits(key)
-  if (claudeCredits) {
-    const claudeCount = getCodexResetCreditAvailableCount(claudeCredits)
-    return claudeCount === null ? null : formatCodexResetCreditCount(claudeCount)
-  }
   const count = getCodexResetCreditAvailableCount(getCodexResetCredits(key))
   return count === null && !getPendingCodexResetCreditIdempotencyKey(key)
     ? null
@@ -1950,7 +1931,7 @@ function getCodexResetCreditCountText(key: PoolKeyDetail): string | null {
 
 function getCodexResetCreditItemTexts(key: PoolKeyDetail): string[] {
   return getVisibleCodexResetCreditItems(
-    getClaudeCodeResetCredits(key) ?? getCodexResetCredits(key),
+    getCodexResetCredits(key),
     undefined,
     3,
   )

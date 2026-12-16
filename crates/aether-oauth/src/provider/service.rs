@@ -1,7 +1,6 @@
 use super::{
-    ProviderOAuthAdapter, ProviderOAuthCookieAuthorizationInput, ProviderOAuthImportInput,
-    ProviderOAuthProbeResult, ProviderOAuthRequestAuth, ProviderOAuthTokenSet,
-    ProviderOAuthTransportContext,
+    ProviderOAuthAdapter, ProviderOAuthImportInput, ProviderOAuthProbeResult,
+    ProviderOAuthRequestAuth, ProviderOAuthTokenSet, ProviderOAuthTransportContext,
 };
 use crate::core::{OAuthAdapterRegistry, OAuthAuthorizeResponse, OAuthError};
 use crate::network::OAuthHttpExecutor;
@@ -19,13 +18,12 @@ impl ProviderOAuthService {
 
     pub fn with_builtin_adapters() -> Self {
         use super::providers::{
-            AntigravityProviderOAuthAdapter, ClaudeCodeProviderOAuthAdapter,
-            CodexProviderOAuthAdapter, KiroProviderOAuthAdapter, XaiProviderOAuthAdapter,
+            AntigravityProviderOAuthAdapter, CodexProviderOAuthAdapter, KiroProviderOAuthAdapter,
+            XaiProviderOAuthAdapter,
         };
 
         Self::new()
             .with_adapter(Arc::new(KiroProviderOAuthAdapter::default()))
-            .with_adapter(Arc::new(ClaudeCodeProviderOAuthAdapter::default()))
             .with_adapter(Arc::new(CodexProviderOAuthAdapter::default()))
             .with_adapter(Arc::new(AntigravityProviderOAuthAdapter::default()))
             .with_adapter(Arc::new(XaiProviderOAuthAdapter::default()))
@@ -79,17 +77,6 @@ impl ProviderOAuthService {
             .await
     }
 
-    pub async fn authorize_with_cookie(
-        &self,
-        executor: &dyn OAuthHttpExecutor,
-        ctx: &ProviderOAuthTransportContext,
-        input: ProviderOAuthCookieAuthorizationInput,
-    ) -> Result<ProviderOAuthTokenSet, OAuthError> {
-        self.adapter(&ctx.provider_type)?
-            .authorize_with_cookie(executor, ctx, input)
-            .await
-    }
-
     pub async fn refresh(
         &self,
         executor: &dyn OAuthHttpExecutor,
@@ -129,7 +116,7 @@ mod tests {
     fn builtin_provider_service_registers_supported_provider_types() {
         let service = ProviderOAuthService::with_builtin_adapters();
 
-        for provider_type in ["claude_code", "codex", "antigravity", "kiro", "xai"] {
+        for provider_type in ["codex", "antigravity", "kiro", "xai"] {
             assert!(
                 service.adapter(provider_type).is_ok(),
                 "{provider_type} adapter should be registered"

@@ -1266,7 +1266,6 @@ data: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp_123\",\"objec
             "needs_conversion": true,
             "model": "claude-sonnet-4.5-high",
             "mapped_model": "claude-sonnet-4.5",
-            "provider_type": "claude_code",
             "anthropic_compatibility_profile": "native_transparent",
         });
         assert_eq!(
@@ -1303,32 +1302,22 @@ data: {\"type\":\"content_block_delta\",\"index\":1,\"future_event_field\":{\"ke
     }
 
     #[test]
-    fn claude_code_legacy_profile_and_provider_fallback_enable_read_tool_sanitizer() {
-        for report_context in [
-            json!({
-                "provider_api_format": "claude:messages",
-                "client_api_format": "claude:messages",
-                "needs_conversion": false,
-                "anthropic_compatibility_profile": "claude_code_legacy",
-            }),
-            json!({
-                "provider_api_format": "claude:messages",
-                "client_api_format": "claude:messages",
-                "needs_conversion": false,
-                "provider_type": "claude_code",
-            }),
-        ] {
-            assert_eq!(
-                resolve_finalize_stream_rewrite_mode(&report_context),
-                Some(FinalizeStreamRewriteMode::ClaudeReadToolSanitize)
-            );
-        }
+    fn claude_code_legacy_profile_enables_read_tool_sanitizer() {
+        let report_context = json!({
+            "provider_api_format": "claude:messages",
+            "client_api_format": "claude:messages",
+            "needs_conversion": false,
+            "anthropic_compatibility_profile": "claude_code_legacy",
+        });
+        assert_eq!(
+            resolve_finalize_stream_rewrite_mode(&report_context),
+            Some(FinalizeStreamRewriteMode::ClaudeReadToolSanitize)
+        );
 
         let explicit_native = json!({
             "provider_api_format": "claude:messages",
             "client_api_format": "claude:messages",
             "needs_conversion": false,
-            "provider_type": "claude_code",
             "anthropic_compatibility_profile": "native_transparent",
         });
         assert_eq!(resolve_finalize_stream_rewrite_mode(&explicit_native), None);

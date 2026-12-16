@@ -520,7 +520,6 @@ function createProvider(providerType: string, overrides: Record<string, unknown>
     api_formats: ['openai:chat'],
     proxy: null,
     pool_advanced: null,
-    claude_code_advanced: null,
     ...overrides,
   }
 }

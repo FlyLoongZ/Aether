@@ -11,10 +11,9 @@ use super::super::state::{
 use super::helpers::admin_provider_oauth_key_name_from_auth_config;
 use super::token_import::{
     build_provider_access_token_import_auth_config, decode_access_token_expires_at,
-    flatten_claude_code_credentials_payload, is_claude_session_key,
     normalize_provider_import_tokens, normalize_provider_oauth_import_headers_from_object,
     provider_oauth_import_authorization_bearer_token_from_object,
-    provider_type_supports_access_token_import, validate_claude_access_token_import,
+    provider_type_supports_access_token_import,
 };
 use crate::host::ProviderHost;
 use crate::oauth::host::ProviderOAuthHost;
@@ -420,7 +419,7 @@ pub(super) async fn handle_admin_provider_oauth_import_refresh_token<H: Provider
             "请求体必须是合法的 JSON 对象",
         ));
     };
-    let mut raw_payload = match serde_json::from_slice::<serde_json::Value>(request_body) {
+    let raw_payload = match serde_json::from_slice::<serde_json::Value>(request_body) {
         Ok(serde_json::Value::Object(map)) => map,
         _ => {
             return Ok(build_internal_control_error_response(
@@ -466,9 +465,6 @@ pub(super) async fn handle_admin_provider_oauth_import_refresh_token<H: Provider
         ));
     };
     let provider_type = provider.provider_type.trim().to_ascii_lowercase();
-    if provider_type == "claude_code" {
-        flatten_claude_code_credentials_payload(&mut raw_payload);
-    }
     let refresh_token_input = import_payload_string(&raw_payload, "refresh_token", "refreshToken");
     let mut access_token_input = single_import_access_token_input(&raw_payload);
     if provider_type == "xai" && access_token_input.is_none() {
@@ -481,18 +477,6 @@ pub(super) async fn handle_admin_provider_oauth_import_refresh_token<H: Provider
         refresh_token_input.as_deref(),
         access_token_input.as_deref(),
     );
-    if provider_type == "claude_code"
-        && refresh_token_input
-            .as_deref()
-            .into_iter()
-            .chain(access_token_input.as_deref())
-            .any(is_claude_session_key)
-    {
-        return Ok(build_internal_control_error_response(
-            http::StatusCode::BAD_REQUEST,
-            "Claude sessionKey 请使用 Cookie 授权，不能作为导入凭据",
-        ));
-    }
     if !create_agent_identity && refresh_token_input.is_none() && access_token_input.is_none() {
         return Ok(build_internal_control_error_response(
             http::StatusCode::BAD_REQUEST,

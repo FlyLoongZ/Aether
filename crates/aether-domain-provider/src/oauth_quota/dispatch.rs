@@ -15,7 +15,6 @@ use std::future::Future;
 use std::pin::Pin;
 
 use super::antigravity::refresh_antigravity_provider_quota_locally;
-use super::claude_code::refresh_claude_code_provider_quota_locally;
 use super::codex::refresh_codex_provider_quota_locally;
 use super::kiro::refresh_kiro_provider_quota_locally;
 use super::xai::refresh_xai_provider_quota_locally;
@@ -51,14 +50,10 @@ pub async fn refresh_provider_pool_quota_locally<H: ProviderHost + ?Sized>(
             Vec<StoredProviderCatalogKey>,
             Option<ProxySnapshot>,
         ) -> ProviderQuotaRefreshFuture<'a>,
-    ); 5] = [
+    ); 4] = [
         (
             "antigravity",
             refresh_antigravity_provider_quota_locally_boxed,
-        ),
-        (
-            "claude_code",
-            refresh_claude_code_provider_quota_locally_boxed,
         ),
         ("codex", refresh_codex_provider_quota_locally_boxed),
         ("kiro", refresh_kiro_provider_quota_locally_boxed),
@@ -98,22 +93,6 @@ fn refresh_codex_provider_quota_locally_boxed<'a, H: ProviderHost + ?Sized>(
     proxy_override: Option<ProxySnapshot>,
 ) -> ProviderQuotaRefreshFuture<'a> {
     Box::pin(refresh_codex_provider_quota_locally(
-        state,
-        provider,
-        endpoint,
-        keys,
-        proxy_override,
-    ))
-}
-
-fn refresh_claude_code_provider_quota_locally_boxed<'a, H: ProviderHost + ?Sized>(
-    state: &'a AdminAppState<'a, H>,
-    provider: &'a StoredProviderCatalogProvider,
-    endpoint: &'a StoredProviderCatalogEndpoint,
-    keys: Vec<StoredProviderCatalogKey>,
-    proxy_override: Option<ProxySnapshot>,
-) -> ProviderQuotaRefreshFuture<'a> {
-    Box::pin(refresh_claude_code_provider_quota_locally(
         state,
         provider,
         endpoint,

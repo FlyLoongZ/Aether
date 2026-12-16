@@ -14,9 +14,6 @@
 use std::future::Future;
 
 use aether_admin_api::AdminHostCore;
-use aether_domain_values::provider::pool::{
-    AdminPoolBatchActionRequest, AdminPoolBatchImportRequest,
-};
 use aether_contracts::{ContractError, ExecutionPlan, ExecutionResult, ProxySnapshot};
 use aether_data_contracts::repository::candidates::{
     StoredRequestCandidate, UpsertRequestCandidateRecord,
@@ -33,6 +30,9 @@ use aether_data_contracts::repository::provider_catalog::{
     StoredProviderCatalogKey, StoredProviderCatalogKeyPage, StoredProviderCatalogProvider,
 };
 use aether_data_contracts::repository::quota::StoredProviderQuotaSnapshot;
+use aether_domain_values::provider::pool::{
+    AdminPoolBatchActionRequest, AdminPoolBatchImportRequest,
+};
 use aether_model_fetch::{CodexManagementCatalog, ModelFetchRunSummary, ModelsFetchOutcome};
 use aether_provider_transport::{
     CachedOAuthEntry, GatewayProviderTransportSnapshot, LocalOAuthRefreshError,
@@ -828,7 +828,7 @@ pub trait ProviderHost: AdminHostCore {
 
     /// Take the distributed account locks this provider family owns.
     ///
-    /// `codex` takes one lock per identity facet, `claude_code` one per account, other fixed
+    /// `codex` takes one lock per identity facet; other fixed
     /// types none. The derivation stays here so two processes cannot take different locks.
     fn acquire_provider_oauth_account_locks<'a>(
         &'a self,

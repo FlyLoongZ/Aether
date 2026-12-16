@@ -1439,111 +1439,6 @@ fn build_antigravity_quota_status_snapshot(
     }))
 }
 
-fn build_claude_code_quota_status_snapshot(
-    upstream_metadata: Option<&Value>,
-    source: &str,
-) -> Option<Value> {
-    let metadata = provider_quota_metadata_bucket(upstream_metadata, "claude_code")?;
-    let observed_at_unix_secs = provider_quota_timestamp_unix_secs(metadata.get("updated_at"));
-    // (metadata prefix, window code, window minutes, account-wide?). Display labels are
-    // resolved by the frontend from `code` so they follow the UI locale.
-    let definitions: [(&str, &str, u64, bool); 4] = [
-        ("five_hour", "5h", 300, true),
-        ("seven_day", "weekly", 10_080, true),
-        ("seven_day_sonnet", "weekly_sonnet", 10_080, false),
-        ("seven_day_fable", "weekly_fable", 10_080, false),
-    ];
-    let mut windows = Vec::new();
-    for (prefix, code, window_minutes, account_wide) in definitions {
-        let used_percent = metadata
-            .get(&format!("{prefix}_used_percent"))
-            .and_then(Value::as_f64);
-        let reset_at =
-            provider_quota_timestamp_unix_secs(metadata.get(&format!("{prefix}_reset_at")));
-        // A window whose reset time already passed no longer describes current usage.
-        let expired = reset_at
-            .zip(observed_at_unix_secs)
-            .is_some_and(|(reset_at, observed_at)| reset_at <= observed_at);
-        let Some(used_percent) = used_percent else {
-            continue;
-        };
-        let used_ratio = if expired {
-            0.0
-        } else {
-            (used_percent / 100.0).clamp(0.0, 1.0)
-        };
-        let reset_seconds = reset_at
-            .zip(observed_at_unix_secs)
-            .map(|(reset_at, observed_at)| reset_at.saturating_sub(observed_at));
-        let mut window = json!({
-            "code": code,
-            "scope": if account_wide { "account" } else { "model" },
-            "unit": "percent",
-            "used_ratio": used_ratio,
-            "remaining_ratio": 1.0 - used_ratio,
-            "reset_at": reset_at,
-            "reset_seconds": reset_seconds,
-            "window_minutes": window_minutes,
-            "is_exhausted": used_ratio >= 1.0 - 1e-6,
-        });
-        if !account_wide {
-            window["quota_group"] = json!(code);
-        }
-        windows.push(window);
-    }
-    if windows.is_empty() {
-        return None;
-    }
-
-    let account_windows = windows
-        .iter()
-        .filter(|window| window.get("scope").and_then(Value::as_str) == Some("account"))
-        .cloned()
-        .collect::<Vec<_>>();
-    let blocking_windows = account_windows
-        .iter()
-        .filter(|window| window.get("is_exhausted").and_then(Value::as_bool) == Some(true))
-        .cloned()
-        .collect::<Vec<_>>();
-    let exhausted = !blocking_windows.is_empty();
-    // The account is usable again only once every exhausted window resets.
-    let reset_at = if exhausted {
-        blocking_windows
-            .iter()
-            .filter_map(|window| provider_quota_timestamp_unix_secs(window.get("reset_at")))
-            .max()
-    } else {
-        None
-    };
-    let reset_seconds = if exhausted {
-        blocking_windows
-            .iter()
-            .filter_map(|window| window.get("reset_seconds").and_then(Value::as_u64))
-            .max()
-    } else {
-        None
-    };
-
-    Some(json!({
-        "version": 2,
-        "provider_type": "claude_code",
-        "code": if exhausted { "exhausted" } else { "ok" },
-        "freshness": "fresh",
-        "source": source,
-        "observed_at": observed_at_unix_secs,
-        "exhausted": exhausted,
-        "usage_ratio": quota_windows_usage_ratio(&account_windows),
-        "updated_at": observed_at_unix_secs,
-        "reset_at": reset_at,
-        "reset_seconds": reset_seconds,
-        "reset_credits": build_codex_reset_credits_status_snapshot(
-            metadata,
-            observed_at_unix_secs,
-        ),
-        "windows": windows,
-    }))
-}
-
 fn build_codex_reset_credits_status_snapshot(
     metadata: &Map<String, Value>,
     observed_at_unix_secs: Option<u64>,
@@ -1669,7 +1564,6 @@ pub fn sync_provider_key_quota_status_snapshot(
         "kiro" => build_kiro_quota_status_snapshot(upstream_metadata, source),
         "xai" => build_xai_quota_status_snapshot(upstream_metadata, source),
         "antigravity" => build_antigravity_quota_status_snapshot(upstream_metadata, source),
-        "claude_code" => build_claude_code_quota_status_snapshot(upstream_metadata, source),
         _ => None,
     }?;
     if normalized_provider_type == "codex" {

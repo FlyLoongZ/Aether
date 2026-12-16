@@ -1,7 +1,6 @@
 import client from '../client'
 import { buildCacheKey, cache, cachedRequest, dedupedRequest } from '@/utils/cache'
 import type {
-  ClaudeCodeAdvancedConfig,
   FailoverRulesConfig,
   PoolAdvancedConfig,
   ProviderConfig,
@@ -135,7 +134,6 @@ export async function updateProvider(
     max_probe_interval_minutes: number
     enable_format_conversion: boolean  // 是否允许格式转换（提供商级别开关）
     is_active: boolean
-    claude_code_advanced: ClaudeCodeAdvancedConfig | null
     codex_fingerprint_convergence_enabled: boolean
     pool_advanced: PoolAdvancedConfig | null
     failover_rules: FailoverRulesConfig | null
@@ -181,7 +179,6 @@ export async function createProvider(
     stream_first_byte_timeout?: number | null
     request_timeout?: number | null
     proxy?: ProxyConfig | null
-    claude_code_advanced?: ClaudeCodeAdvancedConfig | null
     codex_fingerprint_convergence_enabled?: boolean
     pool_advanced?: PoolAdvancedConfig | null
     failover_rules?: FailoverRulesConfig | null

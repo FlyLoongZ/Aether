@@ -394,19 +394,6 @@ fn unversioned_codex_parser_accepts_top_level_openai_compatible_array() {
     .expect_err("versioned catalogs must use the opaque models-array schema");
     assert!(error.contains("missing models array"));
 }
-
-#[test]
-fn strategy_selection_uses_preset_catalog_for_claude_code() {
-    let mut transport = sample_custom_aiplatform_transport();
-    transport.provider.provider_type = "claude_code".to_string();
-    transport.endpoint.api_format = "claude:messages".to_string();
-
-    let strategy = select_model_fetch_strategy(&[transport]).expect("strategy should select");
-
-    assert_eq!(strategy.provider_id(), "claude_code");
-    assert_eq!(strategy.kind(), ModelFetchStrategyKind::PresetCatalog);
-}
-
 #[test]
 fn strategy_selection_uses_kiro_upstream_fetch() {
     let strategy =

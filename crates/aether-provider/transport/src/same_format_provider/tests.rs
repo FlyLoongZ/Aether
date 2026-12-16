@@ -23,7 +23,6 @@ fn memories_preserves_native_traces_and_does_not_apply_responses_stream_policy()
         upstream_is_stream: false,
         force_body_stream_field: true,
         kiro_auth_config: None,
-        is_claude_code: false,
         is_vertex: false,
         enable_model_directives: false,
     };
@@ -126,184 +125,6 @@ fn classifies_streaming_and_report_kind_for_provider_private_transports() {
     assert!(behavior.upstream_is_stream);
     assert_eq!(behavior.report_kind, "gemini_chat_sync_finalize");
 }
-
-#[test]
-fn anthropic_compatibility_profile_controls_legacy_claude_code_edits() {
-    let mut native = sample_transport("custom");
-    native.endpoint.api_format = "claude:messages".to_string();
-    let native_behavior = classify_same_format_provider_request_behavior(
-        &native,
-        SameFormatProviderRequestBehaviorParams {
-            require_streaming: false,
-            provider_api_format: "claude:messages",
-            report_kind: "claude_chat_sync_success",
-        },
-    );
-    assert!(!native_behavior.is_claude_code);
-    assert!(!native_behavior.is_claude_code_transport);
-    assert_eq!(
-        native_behavior.anthropic_compatibility_profile,
-        AnthropicCompatibilityProfile::NativeTransparent
-    );
-
-    native.endpoint.config = Some(json!({
-        "anthropic": {"compatibility_profile": "claude_code_legacy"}
-    }));
-    let compat_behavior = classify_same_format_provider_request_behavior(
-        &native,
-        SameFormatProviderRequestBehaviorParams {
-            require_streaming: false,
-            provider_api_format: "claude:messages",
-            report_kind: "claude_chat_sync_success",
-        },
-    );
-    assert!(compat_behavior.is_claude_code);
-    assert!(!compat_behavior.is_claude_code_transport);
-    assert_eq!(
-        compat_behavior.anthropic_compatibility_profile,
-        AnthropicCompatibilityProfile::ClaudeCodeLegacy
-    );
-
-    let request_body = json!({
-        "model": "claude-client",
-        "thinking": {"type": "enabled"},
-        "context_management": {"edits": [{"type": "client_strategy"}]},
-        "system": [{
-            "type": "text",
-            "text": "x-anthropic-billing-header: cc_version=9.9.9.abc; cc_entrypoint=cli;"
-        }],
-        "messages": [{
-            "role": "assistant",
-            "content": [
-                {"type": "text", "text": "visible"},
-                {"type": "thinking", "thinking": "unsigned", "signature": ""}
-            ]
-        }]
-    });
-    let build_body = |behavior: SameFormatProviderRequestBehavior| {
-        build_same_format_provider_request_body(SameFormatProviderRequestBodyInput {
-            body_json: &request_body,
-            mapped_model: "claude-upstream",
-            client_api_format: "claude:messages",
-            provider_api_format: "claude:messages",
-            source_model: Some("claude-client"),
-            family: SameFormatProviderFamily::Standard,
-            body_rules: None,
-            request_headers: None,
-            upstream_is_stream: false,
-            force_body_stream_field: false,
-            kiro_auth_config: None,
-            is_claude_code: behavior.is_claude_code,
-            is_vertex: behavior.is_vertex,
-            enable_model_directives: false,
-        })
-        .expect("body should build")
-    };
-    assert_eq!(
-        build_body(native_behavior)["messages"][0]["content"]
-            .as_array()
-            .map(Vec::len),
-        Some(2),
-        "native Anthropic requests must remain untouched"
-    );
-    assert_eq!(
-        build_body(native_behavior)["system"][0]["text"],
-        request_body["system"][0]["text"],
-        "native transparent requests must not rewrite billing identity"
-    );
-    assert_eq!(
-        build_body(native_behavior)["context_management"],
-        request_body["context_management"],
-        "native transparent requests must not apply Claude Code body gates"
-    );
-    assert_eq!(
-        build_body(compat_behavior)["messages"][0]["content"]
-            .as_array()
-            .map(Vec::len),
-        Some(1),
-        "legacy compatibility may sanitize invalid thinking blocks"
-    );
-    assert_eq!(
-        build_body(compat_behavior)["system"][0]["text"],
-        "x-anthropic-billing-header: cc_version=2.1.284.abc; cc_entrypoint=cli;"
-    );
-
-    let mut legacy = sample_transport("claude_code");
-    legacy.endpoint.api_format = "claude:messages".to_string();
-    legacy.endpoint.config = Some(json!({
-        "anthropic": {"compatibility_profile": "native_transparent"}
-    }));
-    let transparent_legacy_transport = classify_same_format_provider_request_behavior(
-        &legacy,
-        SameFormatProviderRequestBehaviorParams {
-            require_streaming: false,
-            provider_api_format: "claude:messages",
-            report_kind: "claude_chat_sync_success",
-        },
-    );
-    assert!(!transparent_legacy_transport.is_claude_code);
-    assert!(transparent_legacy_transport.is_claude_code_transport);
-
-    let provider_request_body = json!({"model": "claude-upstream"});
-    let empty_headers = http::HeaderMap::new();
-    let empty_extra_headers = BTreeMap::new();
-    let build_headers =
-        |behavior: SameFormatProviderRequestBehavior,
-         api_operation: Option<aether_ai_formats::ApiOperation>| {
-            build_same_format_provider_headers(SameFormatProviderHeadersInput {
-                headers: &empty_headers,
-                provider_request_body: &provider_request_body,
-                original_request_body: &request_body,
-                header_rules: None,
-                behavior,
-                api_operation,
-                auth_header: Some("x-api-key"),
-                auth_value: Some("upstream-secret"),
-                extra_headers: &empty_extra_headers,
-                kiro_auth_config: None,
-                kiro_machine_id: None,
-            })
-            .expect("headers should build")
-        };
-    assert!(
-        !build_headers(compat_behavior, None).contains_key("x-app"),
-        "compatibility profile must not impersonate the Claude Code transport"
-    );
-    assert_eq!(
-        build_headers(transparent_legacy_transport, None)
-            .get("x-app")
-            .map(String::as_str),
-        Some("cli"),
-        "Claude Code transport headers must survive a transparent body profile"
-    );
-    assert!(
-        !build_headers(
-            native_behavior,
-            Some(aether_ai_formats::ApiOperation::ClaudeCountTokens),
-        )
-        .contains_key("anthropic-beta"),
-        "native transparent token counting must not inject compatibility betas"
-    );
-    assert!(
-        build_headers(
-            compat_behavior,
-            Some(aether_ai_formats::ApiOperation::ClaudeCountTokens),
-        )["anthropic-beta"]
-            .split(',')
-            .any(|token| token == "token-counting-2024-11-01"),
-        "legacy compatibility token counting requires the token-counting beta"
-    );
-    assert!(
-        build_headers(
-            transparent_legacy_transport,
-            Some(aether_ai_formats::ApiOperation::ClaudeCountTokens),
-        )["anthropic-beta"]
-            .split(',')
-            .any(|token| token == "token-counting-2024-11-01"),
-        "Claude Code transport token counting requires the token-counting beta"
-    );
-}
-
 #[test]
 fn same_format_behavior_resolves_endpoint_stream_policy() {
     let mut force_stream = sample_transport("openai");
@@ -495,7 +316,6 @@ fn same_format_policy_resolution_drives_standard_body_stream_field() {
             upstream_is_stream: behavior.upstream_is_stream,
             force_body_stream_field: behavior.force_body_stream_field,
             kiro_auth_config: None,
-            is_claude_code: false,
             is_vertex: false,
             enable_model_directives: false,
         })
@@ -670,7 +490,6 @@ fn builds_same_format_standard_body_with_mapped_model_and_stream_flag() {
         upstream_is_stream: true,
         force_body_stream_field: false,
         kiro_auth_config: None,
-        is_claude_code: false,
         is_vertex: false,
         enable_model_directives: false,
     })
@@ -700,7 +519,6 @@ fn same_format_standard_body_preserves_fields_that_cross_format_would_block() {
         upstream_is_stream: false,
         force_body_stream_field: false,
         kiro_auth_config: None,
-        is_claude_code: false,
         is_vertex: false,
         enable_model_directives: false,
     })
@@ -788,7 +606,6 @@ fn same_format_responses_body_preserves_gpt_5_6_protocol_contract_verbatim() {
         upstream_is_stream: false,
         force_body_stream_field: false,
         kiro_auth_config: None,
-        is_claude_code: false,
         is_vertex: false,
         enable_model_directives: false,
     })
@@ -819,7 +636,6 @@ fn same_format_prompt_cache_capability_uses_mapped_provider_model() {
         upstream_is_stream: false,
         force_body_stream_field: false,
         kiro_auth_config: None,
-        is_claude_code: false,
         is_vertex: false,
         enable_model_directives: false,
     })
@@ -843,7 +659,6 @@ fn same_format_prompt_cache_capability_uses_mapped_provider_model() {
         upstream_is_stream: false,
         force_body_stream_field: false,
         kiro_auth_config: None,
-        is_claude_code: false,
         is_vertex: false,
         enable_model_directives: false,
     });
@@ -870,7 +685,6 @@ fn same_format_reasoning_capability_uses_mapped_provider_model() {
             upstream_is_stream: false,
             force_body_stream_field: false,
             kiro_auth_config: None,
-            is_claude_code: false,
             is_vertex: false,
             enable_model_directives: false,
         })
@@ -899,7 +713,6 @@ fn same_format_gpt_5_6_requires_prompt_cache_options() {
         upstream_is_stream: false,
         force_body_stream_field: false,
         kiro_auth_config: None,
-        is_claude_code: false,
         is_vertex: false,
         enable_model_directives: false,
     });
@@ -927,7 +740,6 @@ fn same_format_responses_body_preserves_opaque_extension_fields() {
         upstream_is_stream: false,
         force_body_stream_field: false,
         kiro_auth_config: None,
-        is_claude_code: false,
         is_vertex: false,
         enable_model_directives: false,
     });
@@ -955,7 +767,6 @@ fn cross_format_standard_body_fails_closed_for_lossy_chat_fields() {
         upstream_is_stream: false,
         force_body_stream_field: false,
         kiro_auth_config: None,
-        is_claude_code: false,
         is_vertex: false,
         enable_model_directives: false,
     });
@@ -983,7 +794,6 @@ fn same_format_embedding_body_rejects_multimodal_for_openai_like_provider() {
         upstream_is_stream: false,
         force_body_stream_field: false,
         kiro_auth_config: None,
-        is_claude_code: false,
         is_vertex: false,
         enable_model_directives: false,
     });
@@ -1009,7 +819,6 @@ fn same_format_standard_body_overrides_client_stream_for_non_stream_upstream() {
         upstream_is_stream: false,
         force_body_stream_field: false,
         kiro_auth_config: None,
-        is_claude_code: false,
         is_vertex: false,
         enable_model_directives: false,
     })
@@ -1036,7 +845,6 @@ fn same_format_standard_body_does_not_add_stream_false_for_plain_sync_body() {
         upstream_is_stream: false,
         force_body_stream_field: false,
         kiro_auth_config: None,
-        is_claude_code: false,
         is_vertex: false,
         enable_model_directives: false,
     })
@@ -1063,7 +871,6 @@ fn same_format_standard_body_forced_policy_adds_stream_false() {
         upstream_is_stream: false,
         force_body_stream_field: true,
         kiro_auth_config: None,
-        is_claude_code: false,
         is_vertex: false,
         enable_model_directives: false,
     })
@@ -1090,7 +897,6 @@ fn same_format_gemini_body_removes_leaked_client_stream_field() {
         upstream_is_stream: false,
         force_body_stream_field: false,
         kiro_auth_config: None,
-        is_claude_code: false,
         is_vertex: false,
         enable_model_directives: false,
     })
@@ -1117,7 +923,6 @@ fn same_format_gemini_interactions_body_keeps_body_routing_target() {
         upstream_is_stream: true,
         force_body_stream_field: false,
         kiro_auth_config: None,
-        is_claude_code: false,
         is_vertex: false,
         enable_model_directives: false,
     })
@@ -1144,7 +949,6 @@ fn same_format_gemini_interactions_body_rewrites_agent_target() {
         upstream_is_stream: false,
         force_body_stream_field: false,
         kiro_auth_config: None,
-        is_claude_code: false,
         is_vertex: false,
         enable_model_directives: false,
     })
@@ -1199,7 +1003,6 @@ fn same_format_vertex_body_strips_function_response_id_for_upstream() {
         upstream_is_stream: true,
         force_body_stream_field: false,
         kiro_auth_config: None,
-        is_claude_code: false,
         is_vertex: true,
         enable_model_directives: false,
     })
@@ -1260,7 +1063,6 @@ fn same_format_gemini_body_preserves_function_response_id_for_native_upstream() 
         upstream_is_stream: true,
         force_body_stream_field: false,
         kiro_auth_config: None,
-        is_claude_code: false,
         is_vertex: false,
         enable_model_directives: false,
     })
@@ -1311,7 +1113,6 @@ fn same_format_gemini_body_enables_mixed_tool_invocations() {
             upstream_is_stream: true,
             force_body_stream_field: false,
             kiro_auth_config: None,
-            is_claude_code: false,
             is_vertex: false,
             enable_model_directives: false,
         },
@@ -1373,7 +1174,6 @@ fn same_format_body_report_records_provider_compatibility_edits() {
             upstream_is_stream: false,
             force_body_stream_field: false,
             kiro_auth_config: None,
-            is_claude_code: false,
             is_vertex: true,
             enable_model_directives: false,
         },
@@ -1433,7 +1233,6 @@ fn same_format_responses_body_strips_foreign_reasoning_ids_and_reports_the_edit(
             upstream_is_stream: false,
             force_body_stream_field: false,
             kiro_auth_config: None,
-            is_claude_code: false,
             is_vertex: false,
             enable_model_directives: false,
         },
@@ -1486,7 +1285,6 @@ fn same_format_responses_body_preserves_deepseek_opaque_reasoning_replay() {
         upstream_is_stream: false,
         force_body_stream_field: false,
         kiro_auth_config: None,
-        is_claude_code: false,
         is_vertex: false,
         enable_model_directives: false,
     };
@@ -1543,7 +1341,6 @@ fn same_format_compact_keeps_strict_reasoning_replay_under_deepseek_policy() {
             upstream_is_stream: false,
             force_body_stream_field: false,
             kiro_auth_config: None,
-            is_claude_code: false,
             is_vertex: false,
             enable_model_directives: false,
         },
@@ -1581,7 +1378,6 @@ fn same_format_stream_policy_wins_after_body_rules() {
         upstream_is_stream: false,
         force_body_stream_field: false,
         kiro_auth_config: None,
-        is_claude_code: false,
         is_vertex: false,
         enable_model_directives: false,
     })
@@ -1612,7 +1408,6 @@ fn same_format_compact_stream_policy_wins_after_body_rules() {
         upstream_is_stream: false,
         force_body_stream_field: false,
         kiro_auth_config: None,
-        is_claude_code: false,
         is_vertex: false,
         enable_model_directives: false,
     })
@@ -1641,7 +1436,6 @@ fn same_format_body_applies_model_directive_before_body_rules() {
         upstream_is_stream: false,
         force_body_stream_field: false,
         kiro_auth_config: None,
-        is_claude_code: false,
         is_vertex: false,
         enable_model_directives: true,
     })
@@ -1674,7 +1468,6 @@ fn search_body_projects_the_protocol_contract_and_keeps_fast_routing_only() {
         upstream_is_stream: false,
         force_body_stream_field: false,
         kiro_auth_config: None,
-        is_claude_code: false,
         is_vertex: false,
         enable_model_directives: true,
     })
@@ -1707,9 +1500,6 @@ fn builds_same_format_headers_with_auth_and_stream_accept() {
         header_rules: None,
         behavior: SameFormatProviderRequestBehavior {
             is_antigravity: false,
-            is_claude_code: false,
-            is_claude_code_transport: false,
-            anthropic_compatibility_profile: AnthropicCompatibilityProfile::NativeTransparent,
             is_vertex: false,
             is_kiro: false,
             upstream_is_stream: true,
@@ -1763,9 +1553,6 @@ fn same_format_headers_cannot_restore_credentials_or_internal_headers() {
     }
     let behavior = SameFormatProviderRequestBehavior {
         is_antigravity: false,
-        is_claude_code: false,
-        is_claude_code_transport: false,
-        anthropic_compatibility_profile: AnthropicCompatibilityProfile::NativeTransparent,
         is_vertex: false,
         is_kiro: false,
         upstream_is_stream: false,

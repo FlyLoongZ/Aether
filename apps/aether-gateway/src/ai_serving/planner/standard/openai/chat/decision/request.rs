@@ -153,15 +153,6 @@ fn finalize_openai_chat_provider_request_body(
             "openai_chat_request_finalization",
         )
     });
-    if finalization_failure.is_none() {
-        // This builder does not go through `apply_transport_request_body_semantics`, so the
-        // Claude Code body mimicry must be applied here for Chat -> claude_code requests.
-        aether_provider_transport::claude_code::apply_claude_code_body_mimicry_for_transport(
-            provider_request_body,
-            transport,
-            provider_api_format,
-        );
-    }
     finalization_failure
 }
 

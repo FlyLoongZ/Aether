@@ -546,11 +546,7 @@ pub(super) fn anthropic_legacy_compatibility_enabled(report_context: &Value) -> 
             .is_some_and(|profile| profile.eq_ignore_ascii_case("claude_code_legacy"));
     }
 
-    report_context
-        .get("provider_type")
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .is_some_and(|provider_type| provider_type.eq_ignore_ascii_case("claude_code"))
+    false
 }
 
 fn maybe_build_openai_responses_same_family_sync_body(

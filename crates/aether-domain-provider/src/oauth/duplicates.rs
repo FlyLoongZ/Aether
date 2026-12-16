@@ -4,7 +4,7 @@
 //! [`find_duplicate_provider_oauth_key`] is the check every OAuth write goes through. It
 //! answers: no match, a replaceable row (`Some`, update it), or a live row (`Err(detail)`).
 //!
-//! The Codex and Claude flows take the account locks before it, one per identity facet, so
+//! The Codex flow takes the account locks before it, one per identity facet, so
 //! two authorizations for one account cannot both read "no duplicate" and insert. The keys
 //! are SHA-256 digests of `provider_id` + identity kind + identity parts, never the identity.
 //!
@@ -26,7 +26,6 @@ use uuid::Uuid;
 use crate::oauth::host::ProviderOAuthHost;
 
 const CODEX_OAUTH_ACCOUNT_LOCK_TTL: Duration = Duration::from_secs(180);
-const CLAUDE_OAUTH_ACCOUNT_LOCK_TTL: Duration = Duration::from_secs(180);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CodexOAuthAccountLockError {
@@ -49,31 +48,6 @@ impl CodexOAuthAccountLockError {
             Self::MissingIdentity => "Codex 账号身份字段缺失，无法安全写入授权",
             Self::Contended => "该 ChatGPT 账号正在更新授权，请稍后重试",
             Self::Unavailable => "Codex 账号授权锁暂不可用，请稍后重试",
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ClaudeOAuthAccountLockError {
-    MissingIdentity,
-    Contended,
-    Unavailable,
-}
-
-impl ClaudeOAuthAccountLockError {
-    pub(crate) const fn status_code(self) -> http::StatusCode {
-        match self {
-            Self::MissingIdentity => http::StatusCode::BAD_REQUEST,
-            Self::Contended => http::StatusCode::CONFLICT,
-            Self::Unavailable => http::StatusCode::SERVICE_UNAVAILABLE,
-        }
-    }
-
-    pub(crate) const fn detail(self) -> &'static str {
-        match self {
-            Self::MissingIdentity => "Claude 账号身份字段缺失，无法安全写入授权",
-            Self::Contended => "该 Claude 账号正在更新授权，请稍后重试",
-            Self::Unavailable => "Claude 账号授权锁暂不可用，请稍后重试",
         }
     }
 }
@@ -250,7 +224,7 @@ pub async fn acquire_codex_oauth_account_locks<H: ProviderOAuthHost>(
 
 /// The one failure shape the account-lock acquisition reports.
 ///
-/// Codex takes several locks and Claude one, so one type keeps the caller from matching two enums.
+/// Codex takes several locks; this type keeps the caller from matching lock errors directly.
 /// `status()` is `CONFLICT`, `BAD_REQUEST` or `SERVICE_UNAVAILABLE`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ProviderOAuthAccountLockError {
@@ -280,14 +254,8 @@ impl From<CodexOAuthAccountLockError> for ProviderOAuthAccountLockError {
     }
 }
 
-impl From<ClaudeOAuthAccountLockError> for ProviderOAuthAccountLockError {
-    fn from(error: ClaudeOAuthAccountLockError) -> Self {
-        Self::new(error.status_code(), error.detail())
-    }
-}
-
 /// Take whichever account locks this provider family owns, or none. `codex` takes one lock per
-/// identity facet, `claude_code` one per account, others none. Use this rather than the two family
+/// identity facet; others none. Use this rather than the two family
 /// functions; release with `release_provider_oauth_account_locks`.
 pub async fn acquire_provider_oauth_account_locks<H: ProviderOAuthHost>(
     state: &AdminAppState<'_, H>,
@@ -300,11 +268,6 @@ pub async fn acquire_provider_oauth_account_locks<H: ProviderOAuthHost>(
         "codex" => acquire_codex_oauth_account_locks(state, provider_id, auth_config, operation)
             .await
             .map_err(Into::into),
-        "claude_code" => {
-            acquire_claude_oauth_account_lock(state, provider_id, auth_config, operation)
-                .await
-                .map_err(Into::into)
-        }
         _ => Ok(Vec::new()),
     }
 }
@@ -335,107 +298,11 @@ pub async fn release_provider_oauth_account_locks<H: ProviderHost + ?Sized>(
     }
 }
 
-fn claude_oauth_account_lock_key(
-    provider_id: &str,
-    auth_config: &serde_json::Map<String, serde_json::Value>,
-) -> Option<String> {
-    let (identity_kind, identity) = normalize_provider_oauth_identity_value_from_keys(
-        auth_config,
-        &["account_uuid", "accountUuid"],
-    )
-    .map(|value| ("account_uuid", value))
-    .or_else(|| {
-        normalize_provider_oauth_identity_value_from_keys(auth_config, &["email"])
-            .map(|value| ("email", value.to_ascii_lowercase()))
-    })?;
-    let mut digest = Sha256::new();
-    digest.update(provider_id.trim().as_bytes());
-    digest.update([0]);
-    digest.update(identity_kind.as_bytes());
-    digest.update([0]);
-    digest.update(identity.as_bytes());
-    Some(format!(
-        "provider_oauth_claude_account:{}",
-        hex::encode(digest.finalize())
-    ))
-}
-
-pub async fn acquire_claude_oauth_account_lock<H: ProviderOAuthHost>(
-    state: &AdminAppState<'_, H>,
-    provider_id: &str,
-    auth_config: &serde_json::Map<String, serde_json::Value>,
-    operation: &str,
-) -> Result<Vec<RuntimeLockLease>, ClaudeOAuthAccountLockError> {
-    let Some(lock_key) = claude_oauth_account_lock_key(provider_id, auth_config) else {
-        return Err(ClaudeOAuthAccountLockError::MissingIdentity);
-    };
-    let owner = format!(
-        "aether-gateway-claude-oauth-{}-{}",
-        operation.trim(),
-        Uuid::new_v4()
-    );
-    let lease = match state
-        .runtime()
-        .lock_try_acquire(
-            lock_key.as_str(),
-            owner.as_str(),
-            CLAUDE_OAUTH_ACCOUNT_LOCK_TTL,
-        )
-        .await
-    {
-        Ok(Some(lease)) => lease,
-        Ok(None) => return Err(ClaudeOAuthAccountLockError::Contended),
-        Err(_) => {
-            tracing::warn!(
-                provider_id = %provider_id,
-                lock_key = %lock_key,
-                operation,
-                "gateway Claude OAuth account lock unavailable"
-            );
-            return Err(ClaudeOAuthAccountLockError::Unavailable);
-        }
-    };
-
-    state.clear_provider_catalog_cache();
-    Ok(vec![lease])
-}
-
 fn is_openai_provider_oauth_provider_type(value: Option<&serde_json::Value>) -> bool {
     value
         .and_then(serde_json::Value::as_str)
         .map(str::trim)
         .is_some_and(|provider_type| provider_type.eq_ignore_ascii_case("codex"))
-}
-
-fn is_claude_provider_oauth_provider_type(value: Option<&serde_json::Value>) -> bool {
-    value
-        .and_then(serde_json::Value::as_str)
-        .map(str::trim)
-        .is_some_and(|provider_type| provider_type.eq_ignore_ascii_case("claude_code"))
-}
-
-fn match_claude_provider_oauth_identity(
-    new_auth_config: &serde_json::Map<String, serde_json::Value>,
-    existing_auth_config: &serde_json::Map<String, serde_json::Value>,
-) -> Option<bool> {
-    if !is_claude_provider_oauth_provider_type(new_auth_config.get("provider_type"))
-        && !is_claude_provider_oauth_provider_type(existing_auth_config.get("provider_type"))
-    {
-        return None;
-    }
-
-    let new_account_uuid = normalize_provider_oauth_identity_value_from_keys(
-        new_auth_config,
-        &["account_uuid", "accountUuid"],
-    );
-    let existing_account_uuid = normalize_provider_oauth_identity_value_from_keys(
-        existing_auth_config,
-        &["account_uuid", "accountUuid"],
-    );
-    match (new_account_uuid, existing_account_uuid) {
-        (Some(left), Some(right)) => Some(left == right),
-        _ => None,
-    }
 }
 
 fn match_codex_provider_oauth_identity(
@@ -644,18 +511,13 @@ pub async fn find_duplicate_provider_oauth_key<H: ProviderHost + ?Sized>(
         let existing_kiro_provider =
             normalize_provider_oauth_identity_value(existing_auth_config.get("provider"));
         let mut is_duplicate = false;
-        let claude_identity_match =
-            match_claude_provider_oauth_identity(auth_config, &existing_auth_config);
         let codex_identity_match =
             match_codex_provider_oauth_identity(auth_config, &existing_auth_config);
-        if let Some(claude_identity_match) = claude_identity_match {
-            is_duplicate = claude_identity_match;
-        } else if let Some(codex_identity_match) = codex_identity_match {
+        if let Some(codex_identity_match) = codex_identity_match {
             is_duplicate = codex_identity_match;
         }
 
-        if claude_identity_match.is_none()
-            && codex_identity_match.is_none()
+        if codex_identity_match.is_none()
             && !is_duplicate
             && new_user_id.is_some()
             && existing_user_id.is_some()
@@ -665,8 +527,7 @@ pub async fn find_duplicate_provider_oauth_key<H: ProviderHost + ?Sized>(
             is_duplicate = true;
         }
 
-        if claude_identity_match.is_none()
-            && codex_identity_match.is_none()
+        if codex_identity_match.is_none()
             && !is_duplicate
             && new_email.is_some()
             && existing_email.is_some()

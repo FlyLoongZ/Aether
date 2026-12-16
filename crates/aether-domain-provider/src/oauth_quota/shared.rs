@@ -305,7 +305,6 @@ fn provider_quota_url_has_allowed_origin(provider_name: &str, value: &str) -> bo
                 | "daily-cloudcode-pa.googleapis.com"
                 | "daily-cloudcode-pa.sandbox.googleapis.com"
         ),
-        "claude_code" => host == "api.anthropic.com",
         "codex" => host == "chatgpt.com",
         "xai" => host == "cli-chat-proxy.grok.com",
         "kiro" => kiro_quota_host_is_allowed(host),
@@ -398,7 +397,6 @@ mod tests {
                 "antigravity",
                 "https://daily-cloudcode-pa.sandbox.googleapis.com/v1internal:fetchAvailableModels",
             ),
-            ("claude_code", "https://api.anthropic.com/api/oauth/usage"),
             ("codex", "https://chatgpt.com/backend-api/wham/usage"),
             ("xai", "https://cli-chat-proxy.grok.com/v1/billing"),
             ("kiro", "https://q.us-east-1.amazonaws.com/getUsageLimits"),
@@ -420,12 +418,7 @@ mod tests {
             // publishes, and the policy pins 443.
             ("codex", "https://chatgpt.com:8443/backend-api/wham/usage"),
             // Userinfo would be echoed into logs and into the `Host` framing.
-            (
-                "claude_code",
-                "https://user:password@api.anthropic.com/api/oauth/usage",
-            ),
             // One provider's URL presented as another's.
-            ("claude_code", "https://chatgpt.com/backend-api/wham/usage"),
             ("codex", "https://api.anthropic.com/api/oauth/usage"),
             // A suffix that merely *contains* an allowed host.
             (

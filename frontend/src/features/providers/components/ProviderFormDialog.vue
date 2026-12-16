@@ -51,9 +51,6 @@
                   <SelectItem value="vertex_ai">
                     Vertex AI
                   </SelectItem>
-                  <SelectItem value="claude_code">
-                    {{ t('ui.claudeCodeExperimentalFeature') }}
-                  </SelectItem>
                   <SelectItem value="codex">
                     Codex
                   </SelectItem>
@@ -74,9 +71,6 @@
                   </SelectItem>
                   <SelectItem value="vertex_ai">
                     Vertex AI
-                  </SelectItem>
-                  <SelectItem value="claude_code">
-                    {{ t('ui.claudeCodeExperimentalFeature') }}
                   </SelectItem>
                   <SelectItem value="codex">
                     Codex

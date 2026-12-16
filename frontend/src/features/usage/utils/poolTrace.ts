@@ -16,7 +16,6 @@ const PROVIDER_TYPE_LIKE_NAMES = new Set<string>([
   'codex',
   'kiro',
   'antigravity',
-  'claude_code',
   'claude code',
   'oauth',
   'api_key',

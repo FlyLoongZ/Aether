@@ -230,69 +230,6 @@
       </div>
     </template>
   </div>
-  <!-- Claude Code 账号额度（5H / 周窗口） -->
-  <div
-    v-if="providerType === 'claude_code' && hasClaudeCodeQuotaDisplayData(key)"
-    class="mt-2 p-2 rounded-md bg-muted/30"
-  >
-    <ProviderQuotaSectionHeader
-      :title="t('ui.accountQuota')"
-      :loading="refreshing"
-      :updated-text="getClaudeCodeQuotaUpdatedAt(key) ? formatUpdatedAt(getClaudeCodeQuotaUpdatedAt(key) || 0) : null"
-    />
-    <div class="grid grid-cols-2 gap-3">
-      <ProviderQuotaProgressRow
-        v-for="item in getClaudeCodeQuotaItems(key)"
-        :key="item.code"
-        :label="item.label"
-        :used-percent="item.usedPercent"
-        :remaining-percent="item.remainingPercent"
-        :meter-class="getQuotaRemainingClass(item.usedPercent)"
-        :bar-class="getQuotaRemainingBarColor(item.usedPercent)"
-      >
-        <template #footer>
-          <div
-            v-if="item.resetSeconds !== null && item.remainingPercent < 100"
-            class="text-[9px] text-muted-foreground/70 mt-0.5"
-          >
-            <template v-if="item.resetSeconds > 0">
-              {{ formatResetTime(item.resetSeconds) }}{{ t('ui.untilReset') }}
-            </template>
-            <template v-else>
-              {{ t('ui.resetd2cd2e2') }}
-            </template>
-          </div>
-        </template>
-      </ProviderQuotaProgressRow>
-    </div>
-    <div
-      v-if="getClaudeCodeResetCreditAvailableCount(key) !== null"
-      class="mt-3 border-t border-border/60 pt-2"
-    >
-      <div class="flex flex-wrap items-center gap-x-1 gap-y-1 text-[10px] leading-4 text-muted-foreground">
-        <span>{{ formatCodexResetCreditCountLabel(getClaudeCodeResetCreditAvailableCount(key)) }}</span>
-        <template v-if="getVisibleClaudeCodeResetCreditItems(key).length > 0">
-          <span aria-hidden="true">|</span>
-          <span>{{ t('ui.expiringSoon1b588db') }}</span>
-          <template
-            v-for="(item, itemIndex) in getVisibleClaudeCodeResetCreditItems(key)"
-            :key="`${item.displayKey}-${item.expiresAt}`"
-          >
-            <span
-              :title="item.title"
-              class="tabular-nums"
-            >
-              {{ item.displayKey }} {{ formatCodexResetCreditExpiresAt(item.expiresAt) }}
-            </span>
-            <span
-              v-if="itemIndex < getVisibleClaudeCodeResetCreditItems(key).length - 1"
-              aria-hidden="true"
-            >·</span>
-          </template>
-        </template>
-      </div>
-    </div>
-  </div>
   <!-- Kiro 上游额度信息（仅当有元数据时显示） -->
   <div
     v-if="providerType === 'kiro' && (hasKiroQuotaDisplayData(key) || isKiroBannedKey(key))"
@@ -448,13 +385,8 @@ import {
   getAntigravityQuotaUpdatedAt,
   formatKiroUsage,
 } from '@/features/providers/utils/providerKeyQuotaDisplay'
+import { formatCodexResetCreditExpiresAt } from './codex-reset-credit-display'
 import {
-  formatCodexResetCreditCount as formatCodexResetCreditCountLabel,
-  formatCodexResetCreditExpiresAt,
-} from './codex-reset-credit-display'
-import {
-  getClaudeCodeQuotaUpdatedAt,
-  getClaudeCodeResetCreditAvailableCount,
   getQuotaRemainingBarColor,
   getQuotaRemainingClass,
   isCodexTeamPlan,
@@ -464,8 +396,8 @@ import {
 } from '../composables/useProviderKeyQuotaPresentation'
 
 /**
- * 单个密钥的上游配额摘要：按提供商类型展示 Codex / Antigravity / Claude Code /
- * Kiro / xAI 的额度、重置倒计时与封禁状态。
+ * 单个密钥的上游配额摘要：按提供商类型展示 Codex / Antigravity / Kiro / xAI
+ * 的额度、重置倒计时与封禁状态。
  */
 const props = withDefaults(defineProps<{
   providerKey: EndpointAPIKey
@@ -503,8 +435,5 @@ const {
   getResetCountdownClass,
   hasAntigravityQuotaDisplayData,
   getAntigravityQuotaGroupItems,
-  hasClaudeCodeQuotaDisplayData,
-  getClaudeCodeQuotaItems,
-  getVisibleClaudeCodeResetCreditItems,
 } = useProviderKeyQuotaPresentation(tick)
 </script>

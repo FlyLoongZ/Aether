@@ -47,7 +47,6 @@ export const AUTH_TYPE_PROVIDER_LABEL_MAP: Record<string, string> = {
   codex: 'Codex',
   kiro: 'Kiro',
   antigravity: 'Antigravity',
-  claude_code: 'Claude Code',
 }
 
 export const getProviderDisplayName = (

@@ -48,7 +48,6 @@ pub fn build_admin_provider_oauth_supported_types_payload() -> Vec<serde_json::V
                 "token_url": template.token_url,
                 "use_pkce": template.use_pkce,
                 "supports_authorization_code": capabilities.as_ref().is_some_and(|value| value.supports_authorization_code),
-                "supports_cookie_authorization": capabilities.as_ref().is_some_and(|value| value.supports_cookie_authorization),
                 "supports_refresh_token_import": capabilities.as_ref().is_some_and(|value| value.supports_refresh_token_import),
                 "supports_batch_import": capabilities.as_ref().is_some_and(|value| value.supports_batch_import),
             })

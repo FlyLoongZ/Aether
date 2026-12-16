@@ -157,14 +157,7 @@ mod tests {
                 .iter()
                 .map(|provider| provider.provider_type.as_str())
                 .collect::<Vec<_>>(),
-            [
-                "antigravity",
-                "claude_code",
-                "codex",
-                "kiro",
-                "vertex_ai",
-                "xai"
-            ]
+            ["antigravity", "codex", "kiro", "vertex_ai", "xai"]
         );
         let codex = providers
             .iter()

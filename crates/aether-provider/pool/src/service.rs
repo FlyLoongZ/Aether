@@ -11,9 +11,8 @@ use crate::capability::ProviderPoolCapability;
 use crate::presets::normalize_provider_scheduling_presets;
 use crate::provider::{ProviderPoolAdapter, ProviderPoolMemberInput};
 use crate::providers::{
-    AntigravityProviderPoolAdapter, ClaudeCodeProviderPoolAdapter, CodexProviderPoolAdapter,
-    DefaultProviderPoolAdapter, KiroProviderPoolAdapter, XaiProviderPoolAdapter,
-    VERTEX_AI_PROVIDER_POOL_ADAPTER,
+    AntigravityProviderPoolAdapter, CodexProviderPoolAdapter, DefaultProviderPoolAdapter,
+    KiroProviderPoolAdapter, XaiProviderPoolAdapter, VERTEX_AI_PROVIDER_POOL_ADAPTER,
 };
 
 #[derive(Clone)]
@@ -47,7 +46,6 @@ impl ProviderPoolService {
     pub fn with_builtin_adapters() -> Self {
         Self::new()
             .with_adapter(Arc::new(AntigravityProviderPoolAdapter))
-            .with_adapter(Arc::new(ClaudeCodeProviderPoolAdapter))
             .with_adapter(Arc::new(CodexProviderPoolAdapter))
             .with_adapter(Arc::new(KiroProviderPoolAdapter))
             .with_adapter(Arc::new(XaiProviderPoolAdapter))

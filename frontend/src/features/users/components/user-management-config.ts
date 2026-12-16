@@ -56,7 +56,7 @@ export const USER_BATCH_ACTION_OPTIONS: UserBatchActionOption[] = [
   },
   {
     value: 'update_access_control',
-    get label() { return translate('poolQuota.claudeCode.unknownWindow') },
+    get label() { return translate('poolQuota.unknownWindow') },
     get description() { return translate('ui.batchUpdateUserQuotaMode') },
     icon: ShieldCheck,
   },

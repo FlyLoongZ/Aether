@@ -23,14 +23,7 @@ fn builtin_service_registers_provider_pool_adapters() {
 
     assert_eq!(
         service.provider_types().collect::<Vec<_>>(),
-        [
-            "antigravity",
-            "claude_code",
-            "codex",
-            "kiro",
-            "vertex_ai",
-            "xai"
-        ]
+        ["antigravity", "codex", "kiro", "vertex_ai", "xai"]
     );
     assert!(service
         .adapter("codex")
@@ -45,28 +38,11 @@ fn builtin_service_owns_quota_refresh_support_and_endpoint_selection() {
 
     assert_eq!(
         service.provider_types_for_capability(ProviderPoolCapability::QuotaRefresh),
-        ["antigravity", "claude_code", "codex", "kiro", "xai"]
+        ["antigravity", "codex", "kiro", "xai"]
     );
-    assert!(service.supports_quota_refresh("claude_code"));
     assert!(service.supports_quota_refresh("codex"));
     assert!(service.supports_quota_refresh("antigravity"));
     assert!(service.supports_quota_refresh("xai"));
-    let claude_spec = build_claude_code_pool_quota_request(
-        "key-1",
-        ("authorization".to_string(), "Bearer access".to_string()),
-    );
-    assert_eq!(claude_spec.method, "GET");
-    assert_eq!(
-        claude_spec.url,
-        "https://api.anthropic.com/api/oauth/usage?cedar_ember=1&skip_spend=1"
-    );
-    assert_eq!(
-        claude_spec
-            .headers
-            .get("anthropic-beta")
-            .map(String::as_str),
-        Some("oauth-2025-04-20")
-    );
     assert_eq!(
         service.quota_refresh_unsupported_message("vertex_ai"),
         "Vertex AI 暂不支持自动刷新额度：额度属于 Google Cloud 项目/区域配额"

@@ -92,7 +92,7 @@ pub fn build_provider_oauth_batch_task_status_payload(
         _ => "failed",
     };
     let import_kind = match state.get("import_kind").and_then(serde_json::Value::as_str) {
-        Some("oauth_batch" | "agent_identity" | "cookie_authorize") => state
+        Some("oauth_batch" | "agent_identity") => state
             .get("import_kind")
             .and_then(serde_json::Value::as_str)
             .unwrap_or_default(),

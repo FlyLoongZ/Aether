@@ -56,7 +56,6 @@ const fn channel(
 /// The table. One row per (provider type, credential channel).
 pub const PROVIDER_AUTH_CHANNELS: &[ProviderAuthChannel] = &[
     channel("codex", "oauth", false, CODEX_FORMATS),
-    channel("claude_code", "oauth", false, CLAUDE_MESSAGES),
     channel("kiro", "oauth", false, CLAUDE_MESSAGES),
     channel("kiro", "bearer", true, CLAUDE_MESSAGES),
     channel("xai", "oauth", false, XAI_FORMATS),

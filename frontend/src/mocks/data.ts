@@ -448,9 +448,9 @@ export const MOCK_PROVIDERS: ProviderWithEndpointsSummary[] = [
   },
   {
     id: 'provider-002',
-    name: 'OpenClaudeCode',
+    name: 'OpenClaude',
     description: '',
-    website: 'https://www.openclaudecode.cn',
+    website: 'https://example.com',
     keep_priority_on_conversion: false,
     enable_format_conversion: true,
     global_model_ids: [],

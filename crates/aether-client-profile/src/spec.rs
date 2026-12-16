@@ -4,9 +4,7 @@
 
 use std::time::Duration;
 
-use aether_task_runtime::registry::{
-    TASK_KEY_CLAUDE_CODE_CLIENT_PROFILE, TASK_KEY_CODEX_CLIENT_PROFILE, TASK_KEY_XAI_CLIENT_PROFILE,
-};
+use aether_task_runtime::registry::{TASK_KEY_CODEX_CLIENT_PROFILE, TASK_KEY_XAI_CLIENT_PROFILE};
 
 use crate::consts::PROFILE_REFRESH_INTERVAL;
 
@@ -49,8 +47,8 @@ fn codex_platform_dependency(package: &str, target: &str, version: &str) -> (Str
     )
 }
 
-/// Claude Code 与 Grok 的平台包只声明裸版本号，不带 `npm:` 别名。
-pub(crate) fn claude_code_platform_dependency(
+/// Grok 的平台包只声明裸版本号，不带 `npm:` 别名。
+pub(crate) fn bare_version_platform_dependency(
     package: &str,
     target: &str,
     version: &str,
@@ -60,10 +58,6 @@ pub(crate) fn claude_code_platform_dependency(
 
 fn publish_codex_version(version: &str) -> Result<(), &'static str> {
     aether_ai_formats::set_codex_cli_version(version).map(|_| ())
-}
-
-fn publish_claude_code_version(version: &str) -> Result<(), &'static str> {
-    aether_provider_transport::claude_code::set_claude_code_cli_version(version).map(|_| ())
 }
 
 fn publish_xai_version(version: &str) -> Result<(), &'static str> {
@@ -93,34 +87,6 @@ pub static CODEX_CLI_PROFILE: CliClientProfileSpec = CliClientProfileSpec {
     publish_version: publish_codex_version,
 };
 
-/// Claude Code 跟随 npm `latest` 标签，与官方 CLI 默认的自动更新通道一致。
-/// 仅 CLI 版本（User-Agent 与 billing cc_version）随发布刷新；Stainless SDK 与运行时
-/// 指纹仍由 transport crate 中带版本号的身份模板统一维护。
-pub static CLAUDE_CODE_CLI_PROFILE: CliClientProfileSpec = CliClientProfileSpec {
-    client: "claude_code",
-    stable_channel: None,
-    refresh_interval: PROFILE_REFRESH_INTERVAL,
-    release_endpoint: "https://registry.npmjs.org/@anthropic-ai%2Fclaude-code/latest",
-    package_name: "@anthropic-ai/claude-code",
-    platform_targets: &[
-        "darwin-arm64",
-        "darwin-x64",
-        "linux-arm64",
-        "linux-x64",
-        "linux-arm64-musl",
-        "linux-x64-musl",
-        "win32-arm64",
-        "win32-x64",
-    ],
-    platform_dependency: claude_code_platform_dependency,
-    cache_key: "aether:claude_code:client-profile:v1",
-    refresh_env: "AETHER_CLAUDE_CODE_CLIENT_PROFILE_REFRESH",
-    fixed_version_env: "AETHER_CLAUDE_CODE_CLIENT_VERSION",
-    task_key: TASK_KEY_CLAUDE_CODE_CLIENT_PROFILE,
-    active_version: aether_provider_transport::claude_code::claude_code_client_version,
-    publish_version: publish_claude_code_version,
-};
-
 /// Grok CLI 优先跟随官方 stable 通道，失败时回退 npm `latest`。
 pub static XAI_CLI_PROFILE: CliClientProfileSpec = CliClientProfileSpec {
     client: "xai",
@@ -136,7 +102,7 @@ pub static XAI_CLI_PROFILE: CliClientProfileSpec = CliClientProfileSpec {
         "win32-arm64",
         "win32-x64",
     ],
-    platform_dependency: claude_code_platform_dependency,
+    platform_dependency: bare_version_platform_dependency,
     cache_key: "aether:xai:client-profile:v1",
     refresh_env: "AETHER_XAI_CLIENT_PROFILE_REFRESH",
     fixed_version_env: "AETHER_XAI_CLIENT_VERSION",
@@ -145,8 +111,4 @@ pub static XAI_CLI_PROFILE: CliClientProfileSpec = CliClientProfileSpec {
     publish_version: publish_xai_version,
 };
 
-pub static CLI_PROFILES: &[&CliClientProfileSpec] = &[
-    &CODEX_CLI_PROFILE,
-    &CLAUDE_CODE_CLI_PROFILE,
-    &XAI_CLI_PROFILE,
-];
+pub static CLI_PROFILES: &[&CliClientProfileSpec] = &[&CODEX_CLI_PROFILE, &XAI_CLI_PROFILE];

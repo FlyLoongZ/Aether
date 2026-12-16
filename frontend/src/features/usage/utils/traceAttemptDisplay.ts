@@ -519,7 +519,6 @@ export const formatAuthTypeWithPlan = (authType: string, planType?: string): str
     'kiro': 'Kiro',
     'codex': 'Codex',
     'antigravity': 'Antigravity',
-    'claude_code': 'Claude Code',
   }
   const typeName = labels[authType] || authType
   if (planType) {

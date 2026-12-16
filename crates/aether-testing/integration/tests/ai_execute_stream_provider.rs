@@ -16,8 +16,8 @@ mod ai_execute_support;
 use ai_execute_support::{next_non_keepalive_chunk, start_server, strip_sse_keepalive_comments};
 
 use crate::ai_execute_support::encode_event_frame;
-use aether_crypto::DEVELOPMENT_ENCRYPTION_KEY;
 use crate::ai_execute_support::{hash_api_key, seal_catalog_api_key, seal_catalog_auth_config};
+use aether_crypto::DEVELOPMENT_ENCRYPTION_KEY;
 use aether_data_contracts::repository::auth::StoredAuthApiKeySnapshot;
 use aether_data_contracts::repository::candidate_selection::StoredMinimalCandidateSelectionRow;
 use aether_data_contracts::repository::candidates::RequestCandidateStatus;
@@ -61,18 +61,20 @@ async fn gateway_executes_kiro_claude_cli_stream_via_local_provider_catalog_cand
     }
 
     fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
-        crate::ai_execute_support::minimal_candidate_row(&crate::ai_execute_support::CandidateRowSpec {
-            id_suffix: "kiro-cli-local-stream-1",
-            provider_name: "kiro",
-            provider_type: "kiro",
-            api_format: "claude:messages",
-            api_family: "claude",
-            endpoint_kind: Some("cli"),
-            key_name: "prod",
-            key_auth_type: "bearer",
-            global_model_name: "claude-sonnet-4",
-            upstream_model: "claude-sonnet-4-upstream",
-        })
+        crate::ai_execute_support::minimal_candidate_row(
+            &crate::ai_execute_support::CandidateRowSpec {
+                id_suffix: "kiro-cli-local-stream-1",
+                provider_name: "kiro",
+                provider_type: "kiro",
+                api_format: "claude:messages",
+                api_family: "claude",
+                endpoint_kind: Some("cli"),
+                key_name: "prod",
+                key_auth_type: "bearer",
+                global_model_name: "claude-sonnet-4",
+                upstream_model: "claude-sonnet-4-upstream",
+            },
+        )
     }
 
     fn sample_provider_catalog_provider() -> StoredProviderCatalogProvider {
@@ -387,7 +389,8 @@ async fn gateway_executes_kiro_claude_cli_stream_via_local_provider_catalog_cand
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn gateway_executes_claude_cli_stream_via_local_decision_gate_without_waiting_for_same_format_prefetch() {
+async fn gateway_executes_claude_cli_stream_via_local_decision_gate_without_waiting_for_same_format_prefetch(
+) {
     #[derive(Debug, Clone)]
     struct SeenExecutionRuntimeStreamRequest {
         trace_id: String,
@@ -411,23 +414,25 @@ async fn gateway_executes_claude_cli_stream_via_local_decision_gate_without_wait
             "alice@example.com",
             serde_json::json!(["claude"]),
             serde_json::json!(["claude:messages"]),
-            serde_json::json!(["claude-code"]),
+            serde_json::json!(["claude-model"]),
         )
     }
 
     fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
-        crate::ai_execute_support::minimal_candidate_row(&crate::ai_execute_support::CandidateRowSpec {
-            id_suffix: "claude-cli-local-1",
-            provider_name: "claude",
-            provider_type: "custom",
-            api_format: "claude:messages",
-            api_family: "claude",
-            endpoint_kind: Some("cli"),
-            key_name: "prod",
-            key_auth_type: "bearer",
-            global_model_name: "claude-code",
-            upstream_model: "claude-code-upstream",
-        })
+        crate::ai_execute_support::minimal_candidate_row(
+            &crate::ai_execute_support::CandidateRowSpec {
+                id_suffix: "claude-cli-local-1",
+                provider_name: "claude",
+                provider_type: "custom",
+                api_format: "claude:messages",
+                api_family: "claude",
+                endpoint_kind: Some("cli"),
+                key_name: "prod",
+                key_auth_type: "bearer",
+                global_model_name: "claude-model",
+                upstream_model: "claude-upstream-model",
+            },
+        )
     }
 
     fn sample_provider_catalog_provider() -> StoredProviderCatalogProvider {
@@ -631,7 +636,7 @@ async fn gateway_executes_claude_cli_stream_via_local_decision_gate_without_wait
         )
         .header(TRACE_ID_HEADER, "trace-claude-cli-local-stream-123")
         .body(
-            "{\"model\":\"claude-code\",\"messages\":[],\"stream\":true,\"metadata\":{\"client\":\"desktop-claude-cli\"}}",
+            "{\"model\":\"claude-model\",\"messages\":[],\"stream\":true,\"metadata\":{\"client\":\"desktop-claude-cli\"}}",
         )
         .send()
         .await
@@ -665,7 +670,10 @@ async fn gateway_executes_claude_cli_stream_via_local_decision_gate_without_wait
         seen_execution_runtime_request.url,
         "https://api.anthropic.example/custom/v1/messages"
     );
-    assert_eq!(seen_execution_runtime_request.model, "claude-code-upstream");
+    assert_eq!(
+        seen_execution_runtime_request.model,
+        "claude-upstream-model"
+    );
     assert!(seen_execution_runtime_request.stream);
     assert_eq!(seen_execution_runtime_request.accept, "text/event-stream");
     assert_eq!(
@@ -693,385 +701,6 @@ async fn gateway_executes_claude_cli_stream_via_local_decision_gate_without_wait
     let stored_candidates = crate::ai_execute_support::wait_for_request_candidate_status(
         request_candidate_repository.as_ref(),
         "trace-claude-cli-local-stream-123",
-        RequestCandidateStatus::Success,
-    )
-    .await;
-    assert_eq!(stored_candidates.len(), 1);
-    assert_eq!(stored_candidates[0].status, RequestCandidateStatus::Success);
-
-    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-
-    assert_eq!(*public_hits.lock().expect("mutex should lock"), 0);
-
-    drop(gateway_handle);
-    drop(upstream_handle);
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn gateway_executes_claude_code_cli_stream_via_local_decision_gate_with_local_stream_decision() {
-    #[derive(Debug, Clone)]
-    struct SeenExecutionRuntimeStreamRequest {
-        trace_id: String,
-        url: String,
-        model: String,
-        stream: bool,
-        accept: String,
-        authorization: String,
-        anthropic_version: String,
-        anthropic_beta: String,
-        x_app: String,
-        x_stainless_helper_method: String,
-        user_agent: String,
-        endpoint_tag: String,
-        metadata_mode: String,
-        metadata_source: String,
-        assistant_content: serde_json::Value,
-        proxy_node_id: String,
-        transport_profile_id: String,
-    }
-
-    fn sample_auth_snapshot(api_key_id: &str, user_id: &str) -> StoredAuthApiKeySnapshot {
-        crate::ai_execute_support::sample_auth_snapshot_with(
-            api_key_id,
-            user_id,
-            "alice",
-            "alice@example.com",
-            serde_json::json!(["claude", "claude_code"]),
-            serde_json::json!(["claude:messages"]),
-            serde_json::json!(["claude-code"]),
-        )
-    }
-
-    fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
-        crate::ai_execute_support::minimal_candidate_row(&crate::ai_execute_support::CandidateRowSpec {
-            id_suffix: "claude-code-cli-local-1",
-            provider_name: "claude_code",
-            provider_type: "claude_code",
-            api_format: "claude:messages",
-            api_family: "claude",
-            endpoint_kind: Some("cli"),
-            key_name: "prod",
-            key_auth_type: "oauth",
-            global_model_name: "claude-code",
-            upstream_model: "claude-code-upstream",
-        })
-    }
-
-    fn sample_provider_catalog_provider() -> StoredProviderCatalogProvider {
-        StoredProviderCatalogProvider::new(
-            "provider-claude-code-cli-local-1".to_string(),
-            "claude_code".to_string(),
-            Some("https://example.com".to_string()),
-            "claude_code".to_string(),
-        )
-        .expect("provider should build")
-        .with_transport_fields(
-            true,
-            false,
-            false,
-            None,
-            Some(2),
-            Some(serde_json::json!({"url":"http://provider-proxy.internal:8080"})),
-            Some(20.0),
-            None,
-            Some(serde_json::json!({
-                "claude_code_advanced": {
-                    "cli_only_enabled": false
-                }
-            })),
-        )
-    }
-
-    fn sample_provider_catalog_endpoint() -> StoredProviderCatalogEndpoint {
-        StoredProviderCatalogEndpoint::new(
-            "endpoint-claude-code-cli-local-1".to_string(),
-            "provider-claude-code-cli-local-1".to_string(),
-            "claude:messages".to_string(),
-            Some("claude".to_string()),
-            Some("cli".to_string()),
-            true,
-        )
-        .expect("endpoint should build")
-        .with_transport_fields(
-            "https://api.anthropic.example/v1/messages".to_string(),
-            Some(serde_json::json!([
-                {"action":"set","key":"x-endpoint-tag","value":"claude-code-cli-local"}
-            ])),
-            Some(serde_json::json!([
-                {"action":"set","path":"metadata.mode","value":"safe"},
-                {"action":"rename","from":"metadata.client","to":"metadata.source"}
-            ])),
-            Some(2),
-            None,
-            None,
-            None,
-            None,
-        )
-        .expect("endpoint transport should build")
-    }
-
-    fn sample_provider_catalog_key() -> StoredProviderCatalogKey {
-        StoredProviderCatalogKey::new(
-            "key-claude-code-cli-local-1".to_string(),
-            "provider-claude-code-cli-local-1".to_string(),
-            "prod".to_string(),
-            "oauth".to_string(),
-            None,
-            true,
-        )
-        .expect("key should build")
-        .with_transport_fields(
-            Some(serde_json::json!(["claude:messages"])),
-            seal_catalog_api_key(
-                "provider-claude-code-cli-local-1",
-                "key-claude-code-cli-local-1",
-                "sk-upstream-claude-code-oauth",
-            ),
-            None,
-            None,
-            Some(serde_json::json!({"claude:messages": 1})),
-            None,
-            None,
-            Some(
-                serde_json::json!({"enabled": true, "node_id":"proxy-node-claude-code-cli-local"}),
-            ),
-            Some(serde_json::json!({
-                "transport_profile": {
-                    "profile_id": "claude_code_nodejs",
-                    "header_fingerprint": {
-                        "user_agent":"Claude-Code/9.9"
-                    }
-                }
-            })),
-        )
-        .expect("key transport should build")
-    }
-
-    let seen_execution_runtime = Arc::new(Mutex::new(None::<SeenExecutionRuntimeStreamRequest>));
-    let seen_execution_runtime_clone = Arc::clone(&seen_execution_runtime);
-
-    let public_hits = Arc::new(Mutex::new(0usize));
-    let public_hits_clone = Arc::clone(&public_hits);
-
-    let upstream = Router::new().route(
-        "/v1/messages",
-        any(move |_request: Request| {
-            let public_hits_inner = Arc::clone(&public_hits_clone);
-            async move {
-                *public_hits_inner.lock().expect("mutex should lock") += 1;
-                (StatusCode::IM_A_TEAPOT, Body::from("public-route-hit"))
-            }
-        }),
-    );
-
-    let auth_repository = Arc::new(InMemoryAuthApiKeySnapshotRepository::seed(vec![(
-        Some(hash_api_key("sk-client-claude-code-cli-local")),
-        sample_auth_snapshot(
-            "api-key-claude-code-cli-local-1",
-            "user-claude-code-cli-local-1",
-        ),
-    )]));
-    let candidate_selection_repository =
-        Arc::new(InMemoryMinimalCandidateSelectionReadRepository::seed(vec![
-            sample_candidate_row(),
-        ]));
-    let request_candidate_repository = Arc::new(InMemoryRequestCandidateRepository::default());
-    let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
-        vec![sample_provider_catalog_provider()],
-        vec![sample_provider_catalog_endpoint()],
-        vec![sample_provider_catalog_key()],
-    ));
-
-    let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let gateway_state = AppState::new()
-        .expect("gateway should build")
-        .with_execution_runtime_stream_override_for_testkit(move |plan| {
-            let request_plan = plan;
-            let request_json_body = request_plan.body.json_body.as_ref();
-            *seen_execution_runtime_clone.lock().expect("mutex should lock") =
-                Some(SeenExecutionRuntimeStreamRequest {
-                    trace_id: plan.request_id.as_str().to_string(),
-                    url: request_plan.url.clone(),
-                    model: request_json_body
-                        .and_then(|value| value.get("model"))
-                        .and_then(|value| value.as_str())
-                        .unwrap_or_default()
-                        .to_string(),
-                    stream: request_json_body
-                        .and_then(|value| value.get("stream"))
-                        .and_then(|value| value.as_bool())
-                        .unwrap_or(false),
-                    accept: request_plan.headers.get("accept").cloned().unwrap_or_default(),
-                    authorization: request_plan.headers.get("authorization").cloned().unwrap_or_default(),
-                    anthropic_version: request_plan.headers.get("anthropic-version").cloned().unwrap_or_default(),
-                    anthropic_beta: request_plan.headers.get("anthropic-beta").cloned().unwrap_or_default(),
-                    x_app: request_plan.headers.get("x-app").cloned().unwrap_or_default(),
-                    x_stainless_helper_method: request_plan.headers.get("x-stainless-helper-method").cloned().unwrap_or_default(),
-                    user_agent: request_plan.headers.get("user-agent").cloned().unwrap_or_default(),
-                    endpoint_tag: request_plan.headers.get("x-endpoint-tag").cloned().unwrap_or_default(),
-                    metadata_mode: request_json_body
-                        .and_then(|value| value.get("metadata"))
-                        .and_then(|value| value.get("mode"))
-                        .and_then(|value| value.as_str())
-                        .unwrap_or_default()
-                        .to_string(),
-                    metadata_source: request_json_body
-                        .and_then(|value| value.get("metadata"))
-                        .and_then(|value| value.get("source"))
-                        .and_then(|value| value.as_str())
-                        .unwrap_or_default()
-                        .to_string(),
-                    assistant_content: request_json_body
-                        .and_then(|value| value.get("messages"))
-                        .and_then(|value| value.get(0))
-                        .and_then(|value| value.get("content"))
-                        .cloned()
-                        .unwrap_or(serde_json::Value::Null),
-                    proxy_node_id: request_plan.proxy.as_ref().and_then(|proxy| proxy.node_id.clone()).unwrap_or_default(),
-                    transport_profile_id: request_plan.transport_profile.as_ref().map(|profile| profile.profile_id.clone()).unwrap_or_default(),
-                });
-            let frames = concat!(
-                "{\"type\":\"headers\",\"payload\":{\"kind\":\"headers\",\"status_code\":200,\"headers\":{\"content-type\":\"text/event-stream\"}}}\n",
-                "{\"type\":\"data\",\"payload\":{\"kind\":\"data\",\"text\":\"event: message_start\\ndata: {\\\"type\\\":\\\"message_start\\\"}\\n\\n\"}}\n",
-                "{\"type\":\"data\",\"payload\":{\"kind\":\"data\",\"text\":\"event: message_stop\\ndata: {\\\"type\\\":\\\"message_stop\\\"}\\n\\n\"}}\n",
-                "{\"type\":\"telemetry\",\"payload\":{\"kind\":\"telemetry\",\"telemetry\":{\"elapsed_ms\":31,\"ttfb_ms\":11,\"upstream_bytes\":37}}}\n",
-                "{\"type\":\"eof\",\"payload\":{\"kind\":\"eof\"}}\n"
-            );
-            let mut response = Response::builder()
-                .status(StatusCode::OK)
-                .body(Body::from(frames))
-                .expect("response should build");
-            response.headers_mut().insert(
-                http::header::CONTENT_TYPE,
-                HeaderValue::from_static("application/x-ndjson"),
-            );
-            Some(Ok(Some(response)))
-        })
-    .with_data_state_for_testkit(
-        aether_gateway_data::GatewayDataState::with_auth_candidate_selection_provider_catalog_and_request_candidate_repository_for_tests(
-            auth_repository,
-            candidate_selection_repository,
-            provider_catalog_repository,
-            Arc::clone(&request_candidate_repository),
-            DEVELOPMENT_ENCRYPTION_KEY,
-        )
-        .attach_proxy_node_repository_for_tests(
-            crate::ai_execute_support::ai_execute_proxy_node_repository([
-                "proxy-node-claude-code-cli-local",
-            ]),
-        ),
-    );
-    let gateway = build_router_with_state(gateway_state);
-    let (gateway_url, gateway_handle) = start_server(gateway).await;
-
-    let response = reqwest::Client::new()
-        .post(format!("{gateway_url}/v1/messages"))
-        .header(http::header::CONTENT_TYPE, "application/json")
-        .header(http::header::USER_AGENT, "Claude-Code/2.1.0")
-        .header(
-            http::header::AUTHORIZATION,
-            "Bearer sk-client-claude-code-cli-local",
-        )
-        .header("anthropic-beta", "context-1m-2025-08-07,custom-beta")
-        .header(TRACE_ID_HEADER, "trace-claude-code-cli-local-stream-123")
-        .body(
-            serde_json::json!({
-                "model":"claude-code",
-                "stream":true,
-                "thinking":{"type":"enabled"},
-                "messages":[{
-                    "role":"assistant",
-                    "content":[
-                        {"type":"thinking","thinking":"keep","signature":"sig_valid"},
-                        {"type":"thinking","thinking":"drop-empty-signature","signature":""},
-                        {"type":"redacted_thinking","data":"keep-redacted","signature":"sig_redacted"},
-                        {"type":"redacted_thinking","data":"drop-no-signature"},
-                        {"type":"text","text":"ok"}
-                    ]
-                }],
-                "metadata":{"client":"desktop-claude-code-cli"}
-            })
-            .to_string(),
-        )
-        .send()
-        .await
-        .expect("request should succeed");
-
-    assert_eq!(response.status(), StatusCode::OK);
-    assert_eq!(
-        strip_sse_keepalive_comments(&response.text().await.expect("body should read")),
-        concat!(
-            "event: message_start\ndata: {\"type\":\"message_start\"}\n\n",
-            "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n",
-        )
-    );
-
-    let seen_execution_runtime_request = seen_execution_runtime
-        .lock()
-        .expect("mutex should lock")
-        .clone()
-        .expect("execution runtime stream should be captured");
-    assert_eq!(
-        seen_execution_runtime_request.trace_id,
-        "trace-claude-code-cli-local-stream-123"
-    );
-    assert_eq!(
-        seen_execution_runtime_request.url,
-        "https://api.anthropic.example/v1/messages"
-    );
-    assert_eq!(seen_execution_runtime_request.model, "claude-code-upstream");
-    assert!(seen_execution_runtime_request.stream);
-    assert_eq!(seen_execution_runtime_request.accept, "text/event-stream");
-    assert_eq!(
-        seen_execution_runtime_request.authorization,
-        "Bearer sk-upstream-claude-code-oauth"
-    );
-    assert_eq!(
-        seen_execution_runtime_request.anthropic_version,
-        "2023-06-01"
-    );
-    assert_eq!(
-        seen_execution_runtime_request.anthropic_beta,
-        "claude-code-20250219,oauth-2025-04-20,interleaved-thinking-2025-05-14,prompt-caching-scope-2026-01-05,effort-2025-11-24,context-management-2025-06-27,extended-cache-ttl-2025-04-11,context-1m-2025-08-07,custom-beta"
-    );
-    assert_eq!(seen_execution_runtime_request.x_app, "cli");
-    assert_eq!(
-        seen_execution_runtime_request.x_stainless_helper_method,
-        "stream"
-    );
-    assert_eq!(
-        seen_execution_runtime_request.user_agent,
-        "claude-cli/2.1.284 (external, cli)"
-    );
-    assert_eq!(
-        seen_execution_runtime_request.endpoint_tag,
-        "claude-code-cli-local"
-    );
-    assert_eq!(seen_execution_runtime_request.metadata_mode, "safe");
-    assert_eq!(
-        seen_execution_runtime_request.metadata_source,
-        "desktop-claude-code-cli"
-    );
-    assert_eq!(
-        seen_execution_runtime_request.assistant_content,
-        json!([
-            {"type":"thinking","thinking":"keep","signature":"sig_valid"},
-            {"type":"redacted_thinking","data":"keep-redacted","signature":"sig_redacted"},
-            {"type":"text","text":"ok"}
-        ])
-    );
-    assert_eq!(
-        seen_execution_runtime_request.proxy_node_id,
-        "proxy-node-claude-code-cli-local"
-    );
-    assert_eq!(
-        seen_execution_runtime_request.transport_profile_id,
-        "claude_code_nodejs"
-    );
-
-    let stored_candidates = crate::ai_execute_support::wait_for_request_candidate_status(
-        request_candidate_repository.as_ref(),
-        "trace-claude-code-cli-local-stream-123",
         RequestCandidateStatus::Success,
     )
     .await;
@@ -1116,18 +745,20 @@ async fn gateway_executes_claude_chat_stream_via_local_decision_gate_with_local_
     }
 
     fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
-        crate::ai_execute_support::minimal_candidate_row(&crate::ai_execute_support::CandidateRowSpec {
-            id_suffix: "claude-chat-local-stream-1",
-            provider_name: "claude",
-            provider_type: "custom",
-            api_format: "claude:messages",
-            api_family: "claude",
-            endpoint_kind: Some("chat"),
-            key_name: "prod",
-            key_auth_type: "api_key",
-            global_model_name: "claude-sonnet-4-5",
-            upstream_model: "claude-sonnet-4-5-upstream",
-        })
+        crate::ai_execute_support::minimal_candidate_row(
+            &crate::ai_execute_support::CandidateRowSpec {
+                id_suffix: "claude-chat-local-stream-1",
+                provider_name: "claude",
+                provider_type: "custom",
+                api_format: "claude:messages",
+                api_family: "claude",
+                endpoint_kind: Some("chat"),
+                key_name: "prod",
+                key_auth_type: "api_key",
+                global_model_name: "claude-sonnet-4-5",
+                upstream_model: "claude-sonnet-4-5-upstream",
+            },
+        )
     }
 
     fn sample_provider_catalog_provider() -> StoredProviderCatalogProvider {

@@ -1,6 +1,6 @@
+import type { MessageKey } from '@/i18n/messages'
 import { translate } from '@/i18n'
 import { getCodexResetCountdown } from '@/composables/useCountdownTimer'
-import type { MessageKey } from '@/i18n/messages'
 import type { PoolKeyDetail } from '@/api/endpoints/pool'
 import type { QuotaStatusSnapshot, QuotaWindowSnapshot } from '@/api/endpoints/types'
 import { resolveAntigravityQuotaGroupLabel } from '@/features/providers/utils/antigravityQuota'
@@ -53,7 +53,7 @@ export function getQuotaProgressLabel(label: string): string {
   if (label === '月') return translate('ui.month')
   if (label === '周额度') return translate('providers.antigravity.quota.period.weekly')
   if (label === '月额度') return translate('ui.month')
-  if (label === '额度') return translate('poolQuota.claudeCode.unknownWindow')
+  if (label === '额度') return translate('poolQuota.unknownWindow')
   if (label === 'Spark5H') return 'Spark5H'
   if (label === 'Spark周') return translate('ui.sparkWeekly')
   if (label === 'Spark月') return translate('ui.sparkMonthly')
@@ -381,33 +381,6 @@ export function buildQuotaProgressItemsFromSnapshot(
           remainingPercent,
           resetAtSeconds: normalizeUnixSeconds(window.reset_at ?? quota.reset_at ?? null),
           resetSeconds: normalizeRemainingSeconds(window.reset_seconds ?? quota.reset_seconds ?? null),
-          updatedAtSeconds: getQuotaSnapshotUpdatedAtSeconds(quota),
-          allowDynamicReset: true,
-        }
-      })
-      .filter((item): item is QuotaProgressItem => item != null)
-  }
-
-  if (providerType === 'claude_code') {
-    const quotaResetAtSeconds = getQuotaSnapshotResetAtSeconds(quota)
-    const quotaResetSeconds = getQuotaSnapshotResetSeconds(quota)
-    const windowPresentations: Record<string, { labelKey: MessageKey, sortOrder: number }> = {
-      '5h': { labelKey: 'poolQuota.claudeCode.window5h', sortOrder: 0 },
-      weekly: { labelKey: 'poolQuota.claudeCode.weekly', sortOrder: 1 },
-      weekly_sonnet: { labelKey: 'poolQuota.claudeCode.weeklySonnet', sortOrder: 2 },
-      weekly_fable: { labelKey: 'poolQuota.claudeCode.weeklyFable', sortOrder: 3 },
-    }
-    return (quota.windows ?? [])
-      .map((window): QuotaProgressItem | null => {
-        const remainingPercent = getQuotaWindowRemainingPercent(window)
-        if (remainingPercent == null) return null
-        const presentation = windowPresentations[String(window.code || '')]
-        return {
-          label: translate(presentation?.labelKey ?? 'poolQuota.claudeCode.unknownWindow'),
-          sortOrder: presentation?.sortOrder ?? 9,
-          remainingPercent,
-          resetAtSeconds: normalizeUnixSeconds(window.reset_at ?? quotaResetAtSeconds ?? null),
-          resetSeconds: normalizeRemainingSeconds(window.reset_seconds ?? quotaResetSeconds ?? null),
           updatedAtSeconds: getQuotaSnapshotUpdatedAtSeconds(quota),
           allowDynamicReset: true,
         }

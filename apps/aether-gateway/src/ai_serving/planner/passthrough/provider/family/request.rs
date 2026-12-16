@@ -155,7 +155,6 @@ pub(crate) async fn resolve_local_same_format_provider_candidate_payload_parts(
                 upstream_is_stream: prepared.upstream_is_stream,
                 force_body_stream_field: prepared.force_body_stream_field,
                 kiro_auth: prepared.kiro_auth.as_ref(),
-                is_claude_code: prepared.is_claude_code,
                 is_vertex: prepared.behavior.is_vertex,
                 enable_model_directives: false,
                 reasoning_replay_policy,
@@ -264,20 +263,6 @@ pub(crate) async fn resolve_local_same_format_provider_candidate_payload_parts(
         .await;
         return Ok(None);
     }
-    }
-
-    // Same-format requests skip `apply_transport_request_body_semantics`, so the opt-in
-    // Claude Code body mimicry has to be applied here as well.
-    if aether_provider_transport::claude_code::apply_claude_code_body_mimicry_for_transport(
-        &mut base_provider_request_body,
-        &transport,
-        prepared.provider_api_format.as_str(),
-    ) {
-        compatibility_edits.push(SameFormatProviderCompatibilityEdit {
-            field: "body".to_string(),
-            action: SameFormatProviderCompatibilityEditAction::ProviderCompatibilityRewrite,
-            detail: "applied Claude Code body mimicry for provider compatibility".to_string(),
-        });
     }
 
     let antigravity_auth = if prepared.is_antigravity {

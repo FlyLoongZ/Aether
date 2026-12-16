@@ -173,14 +173,6 @@ pub async fn build_admin_create_provider_record<H: ProviderHost + ?Sized>(
     if let Some(value) = normalize_json_object(payload.failover_rules, "failover_rules")? {
         config_map.insert("failover_rules".to_string(), value);
     }
-    if let Some(value) =
-        normalize_json_object(payload.claude_code_advanced, "claude_code_advanced")?
-    {
-        if provider_type != "claude_code" {
-            return Err("claude_code_advanced 仅适用于 provider_type=claude_code".to_string());
-        }
-        config_map.insert("claude_code_advanced".to_string(), value);
-    }
     if let Some(mode) = payload.upstream_http_mode.as_deref() {
         crate::write::normalize::apply_upstream_http_mode(&mut config_map, mode)?;
     }

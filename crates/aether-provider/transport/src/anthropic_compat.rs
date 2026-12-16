@@ -5,11 +5,10 @@ use crate::snapshot::GatewayProviderTransportSnapshot;
 
 /// Provider-side compatibility applied to otherwise same-format Anthropic requests.
 ///
-/// Native Anthropic endpoints should remain transparent. The legacy Claude Code
-/// profile is opt-in, except for the existing `claude_code` provider type where it
-/// remains the backwards-compatible default. Endpoint config takes precedence over
-/// provider config. The canonical field is `anthropic.compatibility_profile`;
-/// explicitly Anthropic-namespaced legacy spellings remain accepted.
+/// Native Anthropic endpoints should remain transparent. The legacy Claude client
+/// profile is opt-in: endpoint config takes precedence over provider config. The
+/// canonical field is `anthropic.compatibility_profile`; explicitly
+/// Anthropic-namespaced legacy spellings remain accepted.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AnthropicCompatibilityProfile {
@@ -93,16 +92,7 @@ pub fn resolve_anthropic_compatibility_profile(
         }
     }
 
-    if transport
-        .provider
-        .provider_type
-        .trim()
-        .eq_ignore_ascii_case("claude_code")
-    {
-        AnthropicCompatibilityProfile::ClaudeCodeLegacy
-    } else {
-        AnthropicCompatibilityProfile::NativeTransparent
-    }
+    AnthropicCompatibilityProfile::NativeTransparent
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -159,19 +149,6 @@ fn profile_from_config(config: Option<&Value>) -> ConfiguredProfile {
         }
     }
 
-    let Some(claude_code_advanced) = config
-        .get("claude_code_advanced")
-        .and_then(Value::as_object)
-    else {
-        return ConfiguredProfile::Absent;
-    };
-    for field in ["compatibility_profile", "compatibilityProfile"] {
-        if let Some(value) = claude_code_advanced.get(field) {
-            return parse_profile_value(value)
-                .map(ConfiguredProfile::Valid)
-                .unwrap_or(ConfiguredProfile::Invalid);
-        }
-    }
     ConfiguredProfile::Absent
 }
 
@@ -301,20 +278,9 @@ mod tests {
             AnthropicCompatibilityProfile::NativeTransparent
         );
     }
-
-    #[test]
-    fn claude_code_keeps_legacy_compatibility_by_default() {
-        let transport = sample_transport("claude_code");
-
-        assert_eq!(
-            resolve_anthropic_compatibility_profile(&transport, "claude:messages"),
-            AnthropicCompatibilityProfile::ClaudeCodeLegacy
-        );
-    }
-
     #[test]
     fn endpoint_profile_overrides_provider_and_legacy_defaults() {
-        let mut transport = sample_transport("claude_code");
+        let mut transport = sample_transport("custom");
         transport.provider.config = Some(json!({
             "anthropic": {"compatibility_profile": "claude_code_legacy"}
         }));
@@ -347,7 +313,7 @@ mod tests {
 
     #[test]
     fn anthropic_profile_is_ignored_for_non_anthropic_formats() {
-        let mut transport = sample_transport("claude_code");
+        let mut transport = sample_transport("custom");
         transport.endpoint.config = Some(json!({
             "anthropic": {"compatibility_profile": "claude_code_legacy"}
         }));
@@ -360,7 +326,7 @@ mod tests {
 
     #[test]
     fn invalid_explicit_profile_fails_closed_instead_of_using_legacy_default() {
-        let mut transport = sample_transport("claude_code");
+        let mut transport = sample_transport("custom");
         transport.endpoint.config = Some(json!({
             "anthropic_compatibility": {"profile": "native_transparnt"}
         }));

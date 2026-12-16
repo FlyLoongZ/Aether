@@ -342,136 +342,6 @@
         </div>
       </section>
 
-      <section
-        v-if="isClaudeCode"
-        class="space-y-4 rounded-2xl border border-border/60 bg-card/70 p-4 sm:p-5"
-      >
-        <div class="space-y-1">
-          <div class="flex flex-wrap items-center gap-2">
-            <h3 class="text-sm font-semibold">
-              Claude Code
-            </h3>
-            <span class="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground"> {{ t('ui.requestConstraints') }} </span>
-          </div>
-          <p class="text-xs leading-5 text-muted-foreground">
-            {{ t('ui.manageCliRequestRestrictionsSessionsAndMetadataOrCacheCompatibility') }}
-          </p>
-        </div>
-
-        <div class="grid gap-3 lg:grid-cols-2">
-          <div class="flex flex-col gap-3 rounded-xl border border-border/60 bg-muted/30 p-4 sm:flex-row sm:items-start sm:justify-between">
-            <div class="space-y-1">
-              <span class="text-sm font-medium">{{ t('ui.sessionIdMasking') }}</span>
-              <p class="text-xs leading-5 text-muted-foreground">
-                {{ t('ui.useAFixedSessionSegmentInMetadataUserId') }}
-              </p>
-            </div>
-            <Switch
-              :model-value="claudeForm.session_id_masking_enabled"
-              class="shrink-0"
-              @update:model-value="(v: boolean) => claudeForm.session_id_masking_enabled = v"
-            />
-          </div>
-
-          <div class="flex flex-col gap-3 rounded-xl border border-border/60 bg-muted/30 p-4 sm:flex-row sm:items-start sm:justify-between">
-            <div class="space-y-1">
-              <span class="text-sm font-medium">{{ t('ui.cliClientsOnly') }}</span>
-              <p class="text-xs leading-5 text-muted-foreground">
-                {{ t('ui.allowOnlyClaudeCodeCliRequestFormats') }}
-              </p>
-            </div>
-            <Switch
-              :model-value="claudeForm.cli_only_enabled"
-              class="shrink-0"
-              @update:model-value="(v: boolean) => claudeForm.cli_only_enabled = v"
-            />
-          </div>
-
-          <div class="flex flex-col gap-3 rounded-xl border border-border/60 bg-muted/30 p-4 sm:flex-row sm:items-start sm:justify-between">
-            <div class="space-y-1">
-              <span class="text-sm font-medium">{{ t('ui.unifiedCacheTtl') }}</span>
-              <p class="text-xs leading-5 text-muted-foreground">
-                {{ t('ui.requireAllCacheControlValuesToUseTheSameTtl') }}
-              </p>
-            </div>
-            <Switch
-              :model-value="claudeForm.cache_ttl_override_enabled"
-              class="shrink-0"
-              @update:model-value="(v: boolean) => claudeForm.cache_ttl_override_enabled = v"
-            />
-          </div>
-
-          <div class="flex flex-col gap-3 rounded-xl border border-border/60 bg-muted/30 p-4 sm:flex-row sm:items-start sm:justify-between">
-            <div class="space-y-1">
-              <span class="text-sm font-medium">{{ t('ui.sessionCountLimit') }}</span>
-              <p class="text-xs leading-5 text-muted-foreground">
-                {{ t('ui.limitActiveSessionsPerKeyToReduceProlongedResourceUse') }}
-              </p>
-            </div>
-            <Switch
-              :model-value="claudeForm.session_control_enabled"
-              class="shrink-0"
-              @update:model-value="(v: boolean) => claudeForm.session_control_enabled = v"
-            />
-          </div>
-        </div>
-
-        <div
-          v-if="claudeForm.cache_ttl_override_enabled"
-          class="rounded-xl border border-dashed border-primary/25 bg-primary/5 p-4"
-        >
-          <div class="space-y-1.5">
-            <Label>{{ t('ui.ttlType') }}</Label>
-            <div class="flex w-fit gap-0.5 rounded-md bg-muted/40 p-0.5">
-              <button
-                v-for="opt in ['ephemeral']"
-                :key="opt"
-                type="button"
-                class="rounded px-2.5 py-1 text-xs font-medium transition-all"
-                :class="[
-                  claudeForm.cache_ttl_override_target === opt
-                    ? 'bg-primary text-primary-foreground shadow-sm'
-                    : 'text-muted-foreground hover:bg-background/50 hover:text-foreground'
-                ]"
-                @click="claudeForm.cache_ttl_override_target = opt"
-              >
-                {{ opt }}
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <div
-          v-if="claudeForm.session_control_enabled"
-          class="rounded-xl border border-dashed border-primary/25 bg-primary/5 p-4"
-        >
-          <div class="grid gap-3 sm:grid-cols-2">
-            <div class="space-y-1.5">
-              <Label> {{ t('ui.maximumSessions') }} </Label>
-              <Input
-                :model-value="claudeForm.max_sessions ?? ''"
-                type="number"
-                min="1"
-                max="100"
-                :placeholder="t('ui.emptyUnlimited')"
-                @update:model-value="(v) => claudeForm.max_sessions = parseNum(v)"
-              />
-            </div>
-            <div class="space-y-1.5">
-              <Label> {{ t('ui.idleTimeout') }} <span class="text-xs text-muted-foreground">{{ t('ui.minutes') }}</span>
-              </Label>
-              <Input
-                :model-value="claudeForm.session_idle_timeout_minutes ?? ''"
-                type="number"
-                min="1"
-                max="1440"
-                placeholder="5"
-                @update:model-value="(v) => claudeForm.session_idle_timeout_minutes = parseNum(v) ?? 5"
-              />
-            </div>
-          </div>
-        </div>
-      </section>
     </div>
 
     <template #footer>
@@ -497,7 +367,7 @@
 <script setup lang="ts">
 import { useI18n } from '@/i18n'
 
-import { computed, ref, watch } from 'vue'
+import { ref, watch } from 'vue'
 import { CircleHelp } from '@lucide/vue'
 import { Dialog, Button, Input, Label, Switch, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui'
 import { useToast } from '@/composables/useToast'
@@ -511,7 +381,6 @@ import {
 } from '@/features/pool/utils/poolAdvancedDialog'
 import type {
   PoolAdvancedConfig,
-  ClaudeCodeAdvancedConfig,
   ProviderWithEndpointsSummary,
 } from '@/api/endpoints/types/provider'
 
@@ -520,7 +389,6 @@ const props = defineProps<{
   providerId: string
   providerType?: string
   currentConfig: PoolAdvancedConfig | null
-  currentClaudeConfig?: ClaudeCodeAdvancedConfig | null
 }>()
 
 const emit = defineEmits<{
@@ -533,10 +401,6 @@ const { t } = useI18n()
 const { success, error: showError } = useToast()
 const loading = ref(false)
 let dialogRevision = 0
-
-const isClaudeCode = computed(() => {
-  return (props.providerType || '').trim().toLowerCase() === 'claude_code'
-})
 
 const healthToggleCards = buildPoolHealthToggleCards()
 const cooldownFieldLayout = buildPoolCooldownFieldLayout()
@@ -566,26 +430,6 @@ const form = ref({
   auto_remove_banned_keys: false,
   auto_remove_quota_exhausted_keys: false,
   ignore_exhausted_accounts: false,
-})
-
-interface ClaudeFormState {
-  session_control_enabled: boolean
-  max_sessions: number | undefined
-  session_idle_timeout_minutes: number
-  session_id_masking_enabled: boolean
-  cache_ttl_override_enabled: boolean
-  cache_ttl_override_target: string
-  cli_only_enabled: boolean
-}
-
-const claudeForm = ref<ClaudeFormState>({
-  session_control_enabled: true,
-  max_sessions: undefined,
-  session_idle_timeout_minutes: 5,
-  session_id_masking_enabled: true,
-  cache_ttl_override_enabled: false,
-  cache_ttl_override_target: 'ephemeral',
-  cli_only_enabled: false,
 })
 
 function parseNum(v: string | number): number | undefined {
@@ -663,16 +507,6 @@ watch([() => props.modelValue, () => props.providerId], ([open]) => {
     ignore_exhausted_accounts: cfg?.ignore_exhausted_accounts ?? false,
   }
 
-  const cc = props.currentClaudeConfig
-  claudeForm.value = {
-    session_control_enabled: cc?.max_sessions !== null,
-    max_sessions: cc?.max_sessions ?? undefined,
-    session_idle_timeout_minutes: cc?.session_idle_timeout_minutes ?? 5,
-    session_id_masking_enabled: cc?.session_id_masking_enabled !== false,
-    cache_ttl_override_enabled: cc?.cache_ttl_override_enabled ?? false,
-    cache_ttl_override_target: cc?.cache_ttl_override_target ?? 'ephemeral',
-    cli_only_enabled: cc?.cli_only_enabled ?? false,
-  }
 })
 
 async function handleSave() {
@@ -733,17 +567,6 @@ async function handleSave() {
 
     const payload: Parameters<typeof updateProvider>[1] = {
       pool_advanced: poolAdvanced as PoolAdvancedConfig,
-    }
-    if (isClaudeCode.value) {
-      const cf = claudeForm.value
-      payload.claude_code_advanced = {
-        max_sessions: cf.session_control_enabled ? (cf.max_sessions ?? null) : null,
-        session_idle_timeout_minutes: cf.session_control_enabled ? cf.session_idle_timeout_minutes : null,
-        session_id_masking_enabled: cf.session_id_masking_enabled,
-        cache_ttl_override_enabled: cf.cache_ttl_override_enabled,
-        cache_ttl_override_target: cf.cache_ttl_override_enabled ? cf.cache_ttl_override_target : undefined,
-        cli_only_enabled: cf.cli_only_enabled,
-      }
     }
     const updatedProvider = await updateProvider(providerId, payload)
     if (!props.modelValue || props.providerId !== providerId || dialogRevision !== revision) return

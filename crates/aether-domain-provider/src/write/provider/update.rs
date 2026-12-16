@@ -12,11 +12,11 @@ use crate::write::normalize::normalize_provider_type_input;
 use crate::write::normalize::set_responses_websocket_enabled;
 use crate::write::normalize::validate_responses_websocket_config;
 use aether_admin_api::AdminAppState;
+use aether_contracts::handler_values::normalize_json_object;
+use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogProvider;
 use aether_domain_values::provider::redaction::{
     admin_restore_secret_safe_json, admin_restore_secret_safe_proxy,
 };
-use aether_contracts::handler_values::normalize_json_object;
-use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogProvider;
 use serde_json::json;
 
 pub async fn build_admin_update_provider_record<H: ProviderHost + ?Sized>(
@@ -300,29 +300,6 @@ pub async fn build_admin_update_provider_record<H: ProviderHost + ?Sized>(
                 config_map.insert(field_name.to_string(), json!(value));
             }
         }
-    }
-
-    if fields.contains("claude_code_advanced") {
-        if fields.is_null("claude_code_advanced") {
-            config_map.remove("claude_code_advanced");
-        } else {
-            if target_provider_type != "claude_code" {
-                return Err("claude_code_advanced 仅适用于 provider_type=claude_code".to_string());
-            }
-            let value =
-                normalize_json_object(payload.claude_code_advanced, "claude_code_advanced")?
-                    .ok_or_else(|| "claude_code_advanced 必须是 JSON 对象".to_string())?;
-            let value = admin_restore_secret_safe_json(
-                existing
-                    .config
-                    .as_ref()
-                    .and_then(|config| config.get("claude_code_advanced")),
-                &value,
-            );
-            config_map.insert("claude_code_advanced".to_string(), value);
-        }
-    } else if target_provider_type != "claude_code" {
-        config_map.remove("claude_code_advanced");
     }
 
     if fields.contains("pool_advanced") {

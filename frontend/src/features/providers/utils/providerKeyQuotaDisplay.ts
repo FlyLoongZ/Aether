@@ -34,7 +34,7 @@ export function quotaSnapshotHasDisplayData(quota: QuotaStatusSnapshot | null | 
 
 export function getQuotaSnapshotForProvider(
   key: EndpointAPIKey,
-  providerType: 'codex' | 'kiro' | 'antigravity' | 'claude_code' | 'xai',
+  providerType: 'codex' | 'kiro' | 'antigravity' | 'xai',
 ): QuotaStatusSnapshot | null {
   const quota = key.status_snapshot?.quota
   if (!quota) return null

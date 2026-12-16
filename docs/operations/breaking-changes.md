@@ -51,6 +51,25 @@ a default.
   identity OAuth only; deployments that relied on LDAP must provision local
   accounts instead.
 
+## Claude Code OAuth reverse proxy
+
+- The outbound `claude_code` provider type and its OAuth subscription account
+  support are removed. The Claude Code OAuth adapter, authorization/token
+  endpoints, cookie (`sessionKey`) authorization, batch cookie import and its
+  background task routes, provider OAuth templates, pool quota adapter, OAuth
+  usage bucket, model-fetch strategy, fixed provider template and the
+  Claude Code request transport/fingerprint/client-profile maintenance task are
+  all gone, together with the admin and frontend account-management surfaces.
+  Existing providers of type `claude_code` must be re-created as a supported
+  provider (normally `custom` with a `claude:messages` endpoint and an API key);
+  subscription OAuth credentials are no longer accepted.
+- Anthropic API support is unchanged: the `anthropic` model family,
+  `claude:messages` format, request/response conversion, and inbound
+  identification of Claude Code clients (`ClientSurface::ClaudeCode`) remain.
+  The explicit `anthropic.compatibility_profile=claude_code_legacy` option is
+  retained for inbound read-tool response compatibility; it no longer enables
+  outbound Claude Code transport mimicry.
+
 ## Deployment and control plane
 
 - The Redis runtime backend is removed; the gateway keeps only the in-process

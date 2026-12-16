@@ -291,7 +291,6 @@ mod tests {
     fn builtin_providers() -> Vec<AdminPoolSchedulingPresetProvider> {
         vec![
             AdminPoolSchedulingPresetProvider::new("antigravity"),
-            AdminPoolSchedulingPresetProvider::new("claude_code"),
             AdminPoolSchedulingPresetProvider::new("codex")
                 .with_capabilities(true, true)
                 .with_default_enabled_presets(["recent_refresh"]),

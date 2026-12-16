@@ -22,7 +22,6 @@ use crate::write::keys::{
 };
 use aether_admin_api::AdminAppState;
 use aether_admin_observability::host::data_layer_error;
-use aether_domain_values::provider::pool as admin_provider_pool_pure;
 use aether_contracts::ContractError;
 use aether_data_contracts::repository::pool_scores::{
     ListPoolMemberScoresQuery, PoolMemberHardState, POOL_KIND_PROVIDER_KEY_POOL,
@@ -31,6 +30,7 @@ use aether_data_contracts::repository::provider_catalog::{
     ProviderCatalogKeyOAuthCredentialCasDelete, ProviderCatalogKeyOAuthCredentialFence,
     StoredProviderCatalogKey, StoredProviderCatalogProvider,
 };
+use aether_domain_values::provider::pool as admin_provider_pool_pure;
 use axum::{
     body::Body,
     http,
@@ -355,12 +355,10 @@ pub async fn build_admin_pool_cleanup_banned_keys_response<H: ProviderHost + ?Si
         .into_response());
     }
 
-    Ok(
-        Json(
-            aether_domain_values::provider::pool::build_admin_pool_cleanup_result_payload(affected),
-        )
-        .into_response(),
+    Ok(Json(
+        aether_domain_values::provider::pool::build_admin_pool_cleanup_result_payload(affected),
     )
+    .into_response())
 }
 
 /// Delete every key the provider's catalogue marks as a known-banned account.
@@ -587,10 +585,6 @@ pub async fn build_admin_pool_batch_action_response<H: ProviderHost + ?Sized>(
                     admin_provider_pool_pure::apply_admin_pool_key_settings(&mut key, settings)
                         .map_err(ContractError::Internal)?;
                 }
-            }
-            AdminPoolBatchActionKind::RegenerateFingerprint => {
-                key.fingerprint =
-                    Some(aether_provider_transport::claude_code::generate_random_fingerprint())
             }
             AdminPoolBatchActionKind::Delete => unreachable!(),
         }

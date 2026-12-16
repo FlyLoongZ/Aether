@@ -55,7 +55,6 @@ pub enum AdminPoolBatchActionKind {
     ClearProxy,
     SetProxy,
     UpdateSettings,
-    RegenerateFingerprint,
     Delete,
 }
 
@@ -589,14 +588,10 @@ pub fn build_admin_pool_batch_action_plan(
         "clear_proxy" => (AdminPoolBatchActionKind::ClearProxy, "proxy cleared"),
         "set_proxy" => (AdminPoolBatchActionKind::SetProxy, "proxy set"),
         "update_settings" => (AdminPoolBatchActionKind::UpdateSettings, "settings updated"),
-        "regenerate_fingerprint" => (
-            AdminPoolBatchActionKind::RegenerateFingerprint,
-            "fingerprint regenerated",
-        ),
         "delete" => (AdminPoolBatchActionKind::Delete, "deleted"),
         _ => {
             return Err(format!(
-                "Invalid action: {action}. Supported locally: enable, disable, clear_proxy, set_proxy, update_settings, regenerate_fingerprint, delete"
+                "Invalid action: {action}. Supported locally: enable, disable, clear_proxy, set_proxy, update_settings, delete"
             ));
         }
     };

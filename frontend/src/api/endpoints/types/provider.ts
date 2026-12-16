@@ -203,7 +203,6 @@ export interface ProviderConfig {
   responses_websocket?: ResponsesWebSocketProviderConfig
   pool_advanced?: PoolAdvancedConfig
   failover_rules?: FailoverRulesConfig
-  claude_code_advanced?: ClaudeCodeAdvancedConfig
   [key: string]: unknown
 }
 
@@ -416,22 +415,9 @@ export interface XaiUpstreamMetadata {
   period_type?: string
 }
 
-export interface ClaudeCodeUpstreamMetadata {
-  updated_at?: number
-  five_hour_used_percent?: number
-  five_hour_reset_at?: number
-  seven_day_used_percent?: number
-  seven_day_reset_at?: number
-  seven_day_sonnet_used_percent?: number
-  seven_day_sonnet_reset_at?: number
-  seven_day_fable_used_percent?: number
-  seven_day_fable_reset_at?: number
-  reset_credits?: QuotaResetCreditsSnapshot
-}
 
 export interface UpstreamMetadata {
   codex?: CodexUpstreamMetadata
-  claude_code?: ClaudeCodeUpstreamMetadata
   antigravity?: AntigravityUpstreamMetadata
   kiro?: KiroUpstreamMetadata
   xai?: XaiUpstreamMetadata
@@ -673,20 +659,8 @@ export interface HealthRelatedMonitorResponse {
   related_providers: HealthRelatedMonitor[]
 }
 
-export type ProviderType = 'custom' | 'claude_code' | 'codex' | 'antigravity' | 'kiro' | 'xai' | 'vertex_ai'
+export type ProviderType = 'custom' | 'codex' | 'antigravity' | 'kiro' | 'xai' | 'vertex_ai'
 
-export interface ClaudeCodeAdvancedConfig {
-  // 会话数量控制：null/undefined 表示不限制
-  max_sessions?: number | null
-  session_idle_timeout_minutes?: number | null
-  // 会话 ID 伪装（固定 metadata.user_id 中 session 片段）
-  session_id_masking_enabled?: boolean
-  // Cache TTL 统一（强制所有 cache_control 使用相同 TTL 类型）
-  cache_ttl_override_enabled?: boolean
-  cache_ttl_override_target?: string
-  // 仅允许 CLI 客户端
-  cli_only_enabled?: boolean
-}
 
 export interface SchedulingPresetItem {
   preset: string
@@ -836,7 +810,6 @@ export interface ProviderWithEndpointsSummary {
   unhealthy_endpoints: number
   api_formats: string[]
   endpoint_health_details: EndpointHealthDetail[]
-  claude_code_advanced?: ClaudeCodeAdvancedConfig | null
   chat_pii_redaction?: ChatPiiRedactionProviderConfig | null
   pool_advanced?: PoolAdvancedConfig | null
   failover_rules?: FailoverRulesConfig | null

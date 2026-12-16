@@ -898,7 +898,7 @@ async fn converts_claude_cli_response_to_openai_responses_response() {
             "id": "msg_cli_123",
             "type": "message",
             "role": "assistant",
-            "model": "claude-code-upstream",
+            "model": "claude-upstream-model",
             "content": [
                 {"type": "text", "text": "Hello"},
                 {"type": "text", "text": " Claude CLI"}
@@ -925,7 +925,7 @@ async fn converts_claude_cli_response_to_openai_responses_response() {
             "id": "msg_cli_123",
             "object": "response",
             "status": "completed",
-            "model": "claude-code-upstream",
+            "model": "claude-upstream-model",
             "created_at": created_at,
             "completed_at": created_at,
             "output_text": "Hello Claude CLI",
@@ -956,7 +956,7 @@ async fn converts_claude_cli_tool_use_to_openai_responses_function_call() {
             "id": "msg_cli_tool_123",
             "type": "message",
             "role": "assistant",
-            "model": "claude-code-upstream",
+            "model": "claude-upstream-model",
             "content": [
                 {"type": "text", "text": "Running tool."},
                 {
@@ -988,7 +988,7 @@ async fn converts_claude_cli_tool_use_to_openai_responses_function_call() {
             "id": "msg_cli_tool_123",
             "object": "response",
             "status": "completed",
-            "model": "claude-code-upstream",
+            "model": "claude-upstream-model",
             "created_at": created_at,
             "completed_at": created_at,
             "output_text": "Running tool.",
@@ -2135,7 +2135,7 @@ async fn local_finalize_handles_gemini_cross_format_sync_response_from_claude_cl
             "client_api_format": "gemini:generate_content",
             "provider_api_format": "claude:messages",
             "model": "gemini-2.5-pro",
-            "mapped_model": "claude-code",
+            "mapped_model": "claude-model",
             "needs_conversion": true,
             "has_envelope": false,
         })),
@@ -2148,7 +2148,7 @@ async fn local_finalize_handles_gemini_cross_format_sync_response_from_claude_cl
         body_json: Some(json!({
             "id": "msg_claude_cli_to_gemini_123",
             "type": "message",
-            "model": "claude-code",
+            "model": "claude-model",
             "role": "assistant",
             "content": [{
                 "type": "text",

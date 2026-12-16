@@ -4,18 +4,11 @@ use std::fmt;
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::anthropic_compat::{
-    resolve_anthropic_compatibility_profile, AnthropicCompatibilityProfile,
-};
 use crate::antigravity::is_antigravity_provider_transport;
 use crate::auth::{
     build_complete_passthrough_headers, build_complete_passthrough_headers_with_auth,
     replace_upstream_auth_headers, resolve_local_gemini_auth, resolve_local_openai_bearer_auth,
     resolve_local_standard_auth,
-};
-use crate::claude_code::{
-    build_claude_code_passthrough_headers, current_claude_code_transport_identity_profile,
-    local_claude_code_transport_unsupported_reason_with_network,
 };
 use crate::headers::{force_identity_accept_encoding, upstream_credential_header_names};
 use crate::kiro::{
@@ -54,9 +47,6 @@ pub struct SameFormatProviderRequestBehaviorParams<'a> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SameFormatProviderRequestBehavior {
     pub is_antigravity: bool,
-    pub is_claude_code: bool,
-    pub is_claude_code_transport: bool,
-    pub anthropic_compatibility_profile: AnthropicCompatibilityProfile,
     pub is_vertex: bool,
     pub is_kiro: bool,
     pub upstream_is_stream: bool,
@@ -77,7 +67,6 @@ pub struct SameFormatProviderRequestBodyInput<'a> {
     pub upstream_is_stream: bool,
     pub force_body_stream_field: bool,
     pub kiro_auth_config: Option<&'a KiroAuthConfig>,
-    pub is_claude_code: bool,
     pub is_vertex: bool,
     pub enable_model_directives: bool,
 }
@@ -107,7 +96,6 @@ impl fmt::Debug for SameFormatProviderRequestBodyInput<'_> {
             .field("upstream_is_stream", &self.upstream_is_stream)
             .field("force_body_stream_field", &self.force_body_stream_field)
             .field("has_kiro_auth_config", &self.kiro_auth_config.is_some())
-            .field("is_claude_code", &self.is_claude_code)
             .field("is_vertex", &self.is_vertex)
             .field("enable_model_directives", &self.enable_model_directives)
             .finish()
@@ -254,14 +242,6 @@ pub fn classify_same_format_provider_request_behavior_for_operation(
     api_operation: Option<aether_ai_formats::ApiOperation>,
 ) -> SameFormatProviderRequestBehavior {
     let is_antigravity = is_antigravity_provider_transport(transport);
-    let is_claude_code_transport = transport
-        .provider
-        .provider_type
-        .trim()
-        .eq_ignore_ascii_case("claude_code");
-    let anthropic_compatibility_profile =
-        resolve_anthropic_compatibility_profile(transport, params.provider_api_format);
-    let is_claude_code = anthropic_compatibility_profile.uses_claude_code_compatibility();
     let is_vertex = is_vertex_transport_context(transport);
     let is_kiro = is_kiro_provider_transport(transport);
     let operation_requires_sync = matches!(
@@ -297,9 +277,6 @@ pub fn classify_same_format_provider_request_behavior_for_operation(
 
     SameFormatProviderRequestBehavior {
         is_antigravity,
-        is_claude_code,
-        is_claude_code_transport,
-        anthropic_compatibility_profile,
         is_vertex,
         is_kiro,
         upstream_is_stream,
@@ -349,8 +326,7 @@ pub fn build_same_format_provider_request_body_for_operation(
         ) || !aether_ai_formats::api_format_alias_matches(
             input.client_api_format,
             "openai:responses",
-        ) || input.kiro_auth_config.is_some()
-            || input.is_claude_code)
+        ) || input.kiro_auth_config.is_some())
     {
         return None;
     }
@@ -491,20 +467,6 @@ fn build_same_format_provider_request_body_inner(
         }
     }
     let mut provider_request_body = Value::Object(provider_request_body);
-    if input.is_claude_code {
-        let before = compatibility_edits
-            .is_some()
-            .then(|| provider_request_body.clone());
-        crate::claude_code::sanitize_claude_code_request_body(&mut provider_request_body);
-        if before.is_some_and(|before| before != provider_request_body) {
-            record_compatibility_edit(
-                &mut compatibility_edits,
-                "body",
-                SameFormatProviderCompatibilityEditAction::ProviderCompatibilityRewrite,
-                "sanitized Claude Code request body for provider compatibility",
-            );
-        }
-    }
     if input.enable_model_directives {
         if let Some(source_model) = input.source_model {
             let before = compatibility_edits
@@ -799,15 +761,7 @@ pub fn build_same_format_provider_headers(
 
     let auth_header = input.auth_header.unwrap_or_default();
     let auth_value = input.auth_value.unwrap_or_default();
-    let mut provider_request_headers = if input.behavior.is_claude_code_transport {
-        build_claude_code_passthrough_headers(
-            input.headers,
-            auth_header,
-            auth_value,
-            input.extra_headers,
-            input.behavior.upstream_is_stream,
-        )
-    } else if input.behavior.is_vertex {
+    let mut provider_request_headers = if input.behavior.is_vertex {
         build_complete_passthrough_headers(
             input.headers,
             input.extra_headers,
@@ -839,16 +793,6 @@ pub fn build_same_format_provider_headers(
         replace_upstream_auth_headers(&mut provider_request_headers, auth_header, auth_value);
     } else {
         replace_upstream_auth_headers(&mut provider_request_headers, "", "");
-    }
-    let claude_code_profile = current_claude_code_transport_identity_profile();
-    if input.behavior.is_claude_code_transport {
-        claude_code_profile.apply_fixed_headers(
-            &mut provider_request_headers,
-            input.behavior.upstream_is_stream,
-        );
-    }
-    if input.behavior.is_claude_code_transport || input.behavior.is_claude_code {
-        claude_code_profile.apply_beta_policy(&mut provider_request_headers, input.api_operation);
     }
     if matches!(
         input.api_operation,
@@ -888,8 +832,6 @@ pub fn same_format_provider_transport_unsupported_reason(
         local_kiro_request_transport_unsupported_reason_with_network(transport)
     } else if behavior.is_antigravity {
         None
-    } else if behavior.is_claude_code_transport {
-        local_claude_code_transport_unsupported_reason_with_network(transport, api_format)
     } else if behavior.is_vertex {
         local_vertex_gemini_transport_unsupported_reason_with_network(transport)
     } else {
@@ -927,11 +869,7 @@ pub fn same_format_provider_transport_unsupported_reason_for_trace(
             report_kind: "trace_candidate_metadata",
         },
     );
-    if !behavior.is_antigravity
-        && !behavior.is_claude_code_transport
-        && !behavior.is_vertex
-        && !behavior.is_kiro
-    {
+    if !behavior.is_antigravity && !behavior.is_vertex && !behavior.is_kiro {
         return None;
     }
 

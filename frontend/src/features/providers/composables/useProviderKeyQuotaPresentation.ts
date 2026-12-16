@@ -1,23 +1,16 @@
 import type { Ref } from 'vue'
 import type { EndpointAPIKey } from '@/api/endpoints'
-import type { QuotaResetCreditsSnapshot } from '@/api/endpoints/types'
 import { getCodexResetCountdown } from '@/composables/useCountdownTimer'
 import { useI18n } from '@/i18n'
-import type { MessageKey } from '@/i18n/messages'
 import { resolveAntigravityQuotaGroupLabel } from '@/features/providers/utils/antigravityQuota'
 import {
   getCodexQuotaDisplay,
   getQuotaSnapshotForProvider,
-  getQuotaSnapshotUpdatedAt,
   getQuotaWindowByScope,
   getQuotaWindowLiveResetSeconds,
   getQuotaWindowRemainingPercent,
   getQuotaWindowUsedPercent,
 } from '@/features/providers/utils/providerKeyQuotaDisplay'
-import {
-  getCodexResetCreditAvailableCount as getCodexResetCreditAvailableCountFromSnapshot,
-  getVisibleCodexResetCreditItems as getVisibleCodexResetCreditItemsFromSnapshot,
-} from '@/features/providers/components/codex-reset-credit-display'
 
 // Codex 剩余额度样式（基于已用百分比计算剩余）
 export function getQuotaRemainingClass(usedPercent: number): string {
@@ -49,39 +42,6 @@ export interface AntigravityQuotaItem {
   remainingPercent: number
   resetSeconds: number | null
   detail?: string
-}
-
-export interface ClaudeCodeQuotaItem {
-  code: string
-  label: string
-  usedPercent: number
-  remainingPercent: number
-  resetSeconds: number | null
-}
-
-export const CLAUDE_CODE_QUOTA_WINDOWS: Record<string, { labelKey: MessageKey, sortOrder: number }> = {
-  '5h': { labelKey: 'poolQuota.claudeCode.window5h', sortOrder: 0 },
-  weekly: { labelKey: 'poolQuota.claudeCode.weekly', sortOrder: 1 },
-  weekly_sonnet: { labelKey: 'poolQuota.claudeCode.weeklySonnet', sortOrder: 2 },
-  weekly_fable: { labelKey: 'poolQuota.claudeCode.weeklyFable', sortOrder: 3 },
-}
-
-export function getClaudeCodeQuotaUpdatedAt(key: EndpointAPIKey): number | undefined {
-  const quota = getQuotaSnapshotForProvider(key, 'claude_code')
-  const quotaUpdatedAt = getQuotaSnapshotUpdatedAt(quota)
-  if (typeof quotaUpdatedAt === 'number') return quotaUpdatedAt
-  const updatedAt = Number(key.upstream_metadata?.claude_code?.updated_at ?? NaN)
-  return Number.isFinite(updatedAt) && updatedAt > 0 ? updatedAt : undefined
-}
-
-export function getClaudeCodeResetCreditsDisplay(key: EndpointAPIKey): QuotaResetCreditsSnapshot | null {
-  return getQuotaSnapshotForProvider(key, 'claude_code')?.reset_credits
-    ?? key.upstream_metadata?.claude_code?.reset_credits
-    ?? null
-}
-
-export function getClaudeCodeResetCreditAvailableCount(key: EndpointAPIKey): number | null {
-  return getCodexResetCreditAvailableCountFromSnapshot(getClaudeCodeResetCreditsDisplay(key))
 }
 
 export function toCodexRemainingPercent(usedPercent: number | null | undefined): number | null {
@@ -129,57 +89,6 @@ export function useProviderKeyQuotaPresentation(countdownTick: Ref<number>) {
     }
 
     return t('providers.migration.inM4a30cd', { value: String(minutes) })
-  }
-
-  function getVisibleClaudeCodeResetCreditItems(key: EndpointAPIKey) {
-    return getVisibleCodexResetCreditItemsFromSnapshot(
-      getClaudeCodeResetCreditsDisplay(key),
-      undefined,
-      5,
-      t('ui.claudeQuotaReset'),
-    )
-  }
-
-  function hasClaudeCodeQuotaDisplayData(key: EndpointAPIKey): boolean {
-    return getClaudeCodeQuotaItems(key).length > 0
-  }
-
-  function getClaudeCodeQuotaItems(key: EndpointAPIKey): ClaudeCodeQuotaItem[] {
-    const quota = getQuotaSnapshotForProvider(key, 'claude_code')
-    const windows = quota?.windows
-    if (!quota || !Array.isArray(windows)) return []
-
-    return windows
-      .map((window) => {
-        const code = String(window?.code || '').trim().toLowerCase()
-        if (!code) return null
-
-        const usedPercent = getQuotaWindowUsedPercent(window)
-        const remainingPercent = getQuotaWindowRemainingPercent(window)
-        if (usedPercent === undefined && remainingPercent === undefined) return null
-
-        const normalizedUsedPercent = usedPercent !== undefined
-          ? usedPercent
-          : Math.max(100 - (remainingPercent ?? 0), 0)
-        const normalizedRemainingPercent = remainingPercent !== undefined
-          ? remainingPercent
-          : Math.max(100 - normalizedUsedPercent, 0)
-        const presentation = CLAUDE_CODE_QUOTA_WINDOWS[code]
-
-        return {
-          item: {
-            code,
-            label: t(presentation?.labelKey ?? 'poolQuota.claudeCode.unknownWindow'),
-            usedPercent: normalizedUsedPercent,
-            remainingPercent: normalizedRemainingPercent,
-            resetSeconds: getQuotaWindowLiveResetSeconds(quota, window),
-          } satisfies ClaudeCodeQuotaItem,
-          sortOrder: presentation?.sortOrder ?? 9,
-        }
-      })
-      .filter((entry): entry is { item: ClaudeCodeQuotaItem, sortOrder: number } => entry !== null)
-      .sort((a, b) => a.sortOrder - b.sortOrder)
-      .map(entry => entry.item)
   }
 
   function formatUpdatedAt(updatedAt: number): string {
@@ -307,8 +216,5 @@ export function useProviderKeyQuotaPresentation(countdownTick: Ref<number>) {
     getResetCountdownClass,
     hasAntigravityQuotaDisplayData,
     getAntigravityQuotaGroupItems,
-    hasClaudeCodeQuotaDisplayData,
-    getClaudeCodeQuotaItems,
-    getVisibleClaudeCodeResetCreditItems,
   }
 }

@@ -292,36 +292,6 @@ describe('ProviderFormDialog billing configuration', () => {
 })
 
 describe('ProviderFormDialog provider types', () => {
-  it('creates an experimental Claude Code provider from the add dialog', async () => {
-    mountDialog(null)
-    await settle()
-
-    const providerTypeSelect = [...document.body.querySelectorAll<HTMLSelectElement>('select')]
-      .find(select => select.querySelector('option[value="claude_code"]'))
-    const claudeCodeOption = providerTypeSelect?.querySelector<HTMLOptionElement>(
-      'option[value="claude_code"]',
-    )
-
-    expect(claudeCodeOption?.disabled).toBe(false)
-    expect(claudeCodeOption?.textContent?.trim()).toBe('Claude Code（实验性功能）')
-
-    await setInput('#name', 'Claude Code Provider')
-    if (!providerTypeSelect) throw new Error('Missing provider type select')
-    providerTypeSelect.value = 'claude_code'
-    providerTypeSelect.dispatchEvent(new Event('change', { bubbles: true }))
-    await nextTick()
-
-    clickButton('创建')
-    await settle()
-
-    expect(endpointMocks.createProvider).toHaveBeenCalledWith(
-      expect.objectContaining({
-        name: 'Claude Code Provider',
-        provider_type: 'claude_code',
-      }),
-    )
-  })
-
   it('shows fingerprint convergence only for Codex and submits the enabled setting', async () => {
     mountDialog(null)
     await settle()

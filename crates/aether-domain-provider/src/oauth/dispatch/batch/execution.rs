@@ -1,8 +1,7 @@
 use super::super::helpers::admin_provider_oauth_key_name_from_auth_config;
 use super::super::token_import::{
     build_provider_access_token_import_auth_config, decode_access_token_expires_at,
-    is_claude_session_key, provider_oauth_import_authorization_bearer_token,
-    provider_type_supports_access_token_import, validate_claude_access_token_import,
+    provider_oauth_import_authorization_bearer_token, provider_type_supports_access_token_import,
 };
 use super::kiro_import::execute_admin_provider_oauth_kiro_batch_import;
 use super::parse::{
@@ -27,9 +26,9 @@ use crate::oauth_quota::provisioning::{
 };
 use crate::shared::support::ADMIN_PROVIDER_OAUTH_DATA_UNAVAILABLE_DETAIL;
 use aether_admin_api::AdminAppState;
-use aether_domain_values::provider::oauth::parse_admin_provider_oauth_kiro_batch_import_entries;
 use aether_contracts::ContractError;
 use aether_contracts::ProxySnapshot;
+use aether_domain_values::provider::oauth::parse_admin_provider_oauth_kiro_batch_import_entries;
 use aether_gateway_handler_support::provider_key_auth::provider_active_api_formats;
 use aether_provider_transport::provider_types::ProviderOAuthTemplate as AdminProviderOAuthTemplate;
 use serde_json::{json, Map, Value};
@@ -44,23 +43,16 @@ fn can_fallback_batch_refresh_to_access_token(
     provider_type: &str,
     access_token: Option<&str>,
 ) -> bool {
-    !provider_type.eq_ignore_ascii_case("claude_code")
-        && access_token.is_some()
-        && provider_type_supports_access_token_import(provider_type)
+    access_token.is_some() && provider_type_supports_access_token_import(provider_type)
 }
 
 fn validate_batch_access_token_import(
     provider_type: &str,
     access_token: &str,
-    imported_expires_at: Option<u64>,
-    now_unix_secs: u64,
 ) -> Result<(), String> {
+    let _ = access_token;
     if !provider_type_supports_access_token_import(provider_type) {
-        return Err("Access Token 导入仅支持 Claude Code / Codex / xAI Provider".to_string());
-    }
-    if provider_type.eq_ignore_ascii_case("claude_code") {
-        validate_claude_access_token_import(access_token, imported_expires_at, now_unix_secs)
-            .map_err(str::to_string)?;
+        return Err("Access Token 导入仅支持 Codex / xAI Provider".to_string());
     }
     Ok(())
 }
@@ -260,16 +252,6 @@ async fn resolve_admin_provider_oauth_batch_import_tokens<H: ProviderOAuthHost>(
         .as_deref()
         .map(str::trim)
         .filter(|value| !value.is_empty());
-    let is_claude = provider_type.eq_ignore_ascii_case("claude_code");
-    if is_claude
-        && refresh_token
-            .into_iter()
-            .chain(access_token)
-            .any(is_claude_session_key)
-    {
-        return Err("Claude sessionKey 请使用 Cookie 授权，不能作为导入凭据".to_string());
-    }
-
     if let Some(refresh_token) = refresh_token {
         let Some(template) = template else {
             if can_fallback_batch_refresh_to_access_token(provider_type, access_token) {
@@ -343,17 +325,7 @@ async fn resolve_admin_provider_oauth_batch_import_tokens<H: ProviderOAuthHost>(
     }
 
     if let Some(access_token) = access_token {
-        let now_unix_secs = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .ok()
-            .map(|duration| duration.as_secs())
-            .unwrap_or(0);
-        validate_batch_access_token_import(
-            provider_type,
-            access_token,
-            entry.expires_at,
-            now_unix_secs,
-        )?;
+        validate_batch_access_token_import(provider_type, access_token)?;
         let (auth_config, expires_at) = build_provider_access_token_import_auth_config(
             provider_type,
             access_token,
@@ -711,51 +683,6 @@ mod tests {
         validate_batch_access_token_import,
     };
     use serde_json::json;
-
-    #[test]
-    fn claude_batch_refresh_failure_never_falls_back_to_imported_access_token() {
-        assert!(!can_fallback_batch_refresh_to_access_token(
-            "claude_code",
-            Some("sk-ant-oat01-stale")
-        ));
-        assert!(can_fallback_batch_refresh_to_access_token(
-            "codex",
-            Some("fallback-access-token")
-        ));
-    }
-
-    #[test]
-    fn claude_batch_access_only_requires_oat_prefix_and_future_expiry() {
-        let now = 2_000_000_000;
-        assert!(validate_batch_access_token_import(
-            "claude_code",
-            "sk-ant-oat01-valid",
-            Some(now + 3600),
-            now,
-        )
-        .is_ok());
-        assert!(validate_batch_access_token_import(
-            "claude_code",
-            "not-an-oat",
-            Some(now + 3600),
-            now,
-        )
-        .is_err());
-        assert!(validate_batch_access_token_import(
-            "claude_code",
-            "sk-ant-oat01-missing-expiry",
-            None,
-            now,
-        )
-        .is_err());
-        assert!(validate_batch_access_token_import(
-            "claude_code",
-            "sk-ant-oat01-expired",
-            Some(now),
-            now,
-        )
-        .is_err());
-    }
 
     #[test]
     fn normalizes_codex_agent_identity_import_without_access_token() {
