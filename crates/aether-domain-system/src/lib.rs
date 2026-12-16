@@ -10,6 +10,10 @@
 //! composition stays in the app where those families are nameable. Errors are
 //! [`aether_contracts::ContractError`], narrowed once by the app's `impl`.
 
+// Axum handlers return `Response<Body>` as their error type; boxing it would ripple
+// through every route signature for no runtime benefit.
+#![allow(clippy::result_large_err)]
+
 pub mod adaptive;
 pub mod cleanup;
 pub mod configs;

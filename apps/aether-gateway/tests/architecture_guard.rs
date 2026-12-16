@@ -10,6 +10,8 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+type AllowlistEntry = (String, String);
+
 const SKIP_DIRS: &[&str] = &["target", ".git", "node_modules", "dist"];
 
 fn workspace_root() -> PathBuf {

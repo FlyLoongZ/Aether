@@ -278,7 +278,7 @@ pub(super) async fn handle_admin_provider_oauth_device_authorize<H: ProviderOAut
             )
             .await
         {
-            return Ok(response.into());
+            return Ok(response);
         }
 
         return Ok(Json(json!({
@@ -314,7 +314,7 @@ pub(super) async fn handle_admin_provider_oauth_device_authorize<H: ProviderOAut
         .await
     {
         Ok(payload) => payload,
-        Err(response) => return Ok(response.into()),
+        Err(response) => return Ok(response),
     };
     let Some(client_id) = json_non_empty_string(client_registration.get("clientId")) else {
         return Ok(build_internal_control_error_response(
@@ -340,7 +340,7 @@ pub(super) async fn handle_admin_provider_oauth_device_authorize<H: ProviderOAut
         .await
     {
         Ok(payload) => payload,
-        Err(response) => return Ok(response.into()),
+        Err(response) => return Ok(response),
     };
     let Some(device_code) = json_non_empty_string(
         device_authorization
@@ -419,7 +419,7 @@ pub(super) async fn handle_admin_provider_oauth_device_authorize<H: ProviderOAut
         )
         .await
     {
-        return Ok(response.into());
+        return Ok(response);
     }
 
     Ok(Json(json!({

@@ -1134,11 +1134,9 @@ async fn execute_admin_system_import_with_lock<H: SystemHost, F, T>(
 where
     F: Future<Output = T>,
 {
-    Ok(
-        execute_admin_system_import_exclusively(state.app(), operation)
-            .await
-            .map_err(admin_system_import_lock_error_response)?,
-    )
+    execute_admin_system_import_exclusively(state.app(), operation)
+        .await
+        .map_err(admin_system_import_lock_error_response)
 }
 
 fn admin_system_import_lock_error_response(error: AdminSystemImportLockError) -> Response<Body> {
@@ -1184,7 +1182,7 @@ fn parse_older_than_days_query(query_string: Option<&str>) -> Result<Option<u32>
     let Some(value) = query_param(query_string, "older_than_days") else {
         return Ok(None);
     };
-    Ok(value
+    value
         .parse::<u32>()
         .ok()
         .filter(|days| *days >= 1)
@@ -1197,7 +1195,7 @@ fn parse_older_than_days_query(query_string: Option<&str>) -> Result<Option<u32>
                 })),
             )
                 .into_response()
-        })?)
+        })
 }
 
 #[cfg(test)]

@@ -93,7 +93,7 @@ pub(super) fn extract_admin_provider_oauth_state(
                 http::StatusCode::BAD_REQUEST,
                 "callback_url 缺少 code/state",
             )
-        })?)
+        })
 }
 
 pub(super) fn parse_admin_provider_oauth_complete_request_body(
@@ -103,8 +103,7 @@ pub(super) fn parse_admin_provider_oauth_complete_request_body(
         return Err(build_internal_control_error_response(
             http::StatusCode::BAD_REQUEST,
             "请求体必须是合法的 JSON 对象",
-        )
-        .into());
+        ));
     };
     let raw_payload = match serde_json::from_slice::<serde_json::Value>(request_body) {
         Ok(serde_json::Value::Object(map)) => map,
@@ -112,8 +111,7 @@ pub(super) fn parse_admin_provider_oauth_complete_request_body(
             return Err(build_internal_control_error_response(
                 http::StatusCode::BAD_REQUEST,
                 "请求体必须是合法的 JSON 对象",
-            )
-            .into());
+            ));
         }
     };
     let callback_url = parse_admin_provider_oauth_callback_url(&raw_payload)?;

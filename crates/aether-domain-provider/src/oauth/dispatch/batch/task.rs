@@ -144,8 +144,7 @@ async fn acquire_provider_agent_identity_import_locks(
                 return Err(build_internal_control_error_response(
                     http::StatusCode::CONFLICT,
                     "其中一个 Agent Identity 正在导入或创建，请稍后重试",
-                )
-                .into());
+                ));
             }
             Err(_) => {
                 tracing::warn!(
@@ -157,8 +156,7 @@ async fn acquire_provider_agent_identity_import_locks(
                 return Err(build_internal_control_error_response(
                     http::StatusCode::SERVICE_UNAVAILABLE,
                     "Agent Identity 导入锁暂不可用，请稍后重试",
-                )
-                .into());
+                ));
             }
         }
     }
@@ -302,7 +300,7 @@ async fn handle_admin_provider_oauth_start_import_task<H: ProviderOAuthHost>(
     };
     let payload = match parse_admin_provider_oauth_batch_import_request(request_body) {
         Ok(payload) => payload,
-        Err(response) => return Ok(response.into()),
+        Err(response) => return Ok(response),
     };
     if !agent_identity_only
         && admin_provider_oauth_batch_contains_agent_identity(&payload.credentials)
@@ -387,7 +385,7 @@ async fn handle_admin_provider_oauth_start_import_task<H: ProviderOAuthHost>(
             .await
             {
                 Ok(leases) => leases,
-                Err(response) => return Ok(response.into()),
+                Err(response) => return Ok(response),
             }
         } else {
             Vec::new()

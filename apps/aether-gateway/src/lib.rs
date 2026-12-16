@@ -1,4 +1,7 @@
 #![recursion_limit = "256"]
+// Host impls mirror the traits' `impl Future + Send` signatures so the traits stay
+// object-safe; rewriting them as `async fn` would change that contract.
+#![allow(clippy::manual_async_fn)]
 
 mod admin_api;
 mod ai_serving;

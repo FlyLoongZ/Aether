@@ -110,7 +110,7 @@ pub(super) async fn handle_admin_provider_oauth_xai_device_authorize<H: Provider
         )
         .await
     {
-        return Ok(response.into());
+        return Ok(response);
     }
 
     Ok(Json(json!({

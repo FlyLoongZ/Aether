@@ -160,8 +160,7 @@ async fn prepare_codex_agent_identity_enrollment<H: ProviderOAuthHost>(
         return Err(build_internal_control_error_response(
             http::StatusCode::BAD_REQUEST,
             "ChatGPT Access Token 缺少账号身份字段",
-        )
-        .into());
+        ));
     }
     let owner = format!(
         "aether-gateway-agent-identity-enrollment-{}",
@@ -184,8 +183,7 @@ async fn prepare_codex_agent_identity_enrollment<H: ProviderOAuthHost>(
                 return Err(build_internal_control_error_response(
                     http::StatusCode::CONFLICT,
                     "该 ChatGPT 账号正在创建 Agent Identity，请稍后重试",
-                )
-                .into());
+                ));
             }
             Err(_) => {
                 tracing::warn!(
@@ -196,8 +194,7 @@ async fn prepare_codex_agent_identity_enrollment<H: ProviderOAuthHost>(
                 return Err(build_internal_control_error_response(
                     http::StatusCode::SERVICE_UNAVAILABLE,
                     "Agent Identity 创建锁暂不可用，请稍后重试",
-                )
-                .into());
+                ));
             }
         }
     }
@@ -560,7 +557,7 @@ pub(super) async fn handle_admin_provider_oauth_import_refresh_token<H: Provider
                 .await
             {
                 Ok(enrollment) => enrollment,
-                Err(response) => return Ok(response.into()),
+                Err(response) => return Ok(response),
             };
         match resolve_admin_provider_oauth_codex_access_token_agent_identity_import(
             state,
@@ -576,7 +573,7 @@ pub(super) async fn handle_admin_provider_oauth_import_refresh_token<H: Provider
             }
             Err(response) => {
                 release_codex_agent_identity_enrollment(state, Some(enrollment)).await;
-                return Ok(response.into());
+                return Ok(response);
             }
         }
     } else {
@@ -598,7 +595,7 @@ pub(super) async fn handle_admin_provider_oauth_import_refresh_token<H: Provider
         .await
         {
             Ok(value) => value,
-            Err(response) => return Ok(response.into()),
+            Err(response) => return Ok(response),
         }
     };
     let AdminProviderOAuthSingleImportTokens {

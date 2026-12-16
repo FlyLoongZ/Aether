@@ -98,11 +98,11 @@ pub(super) async fn handle_admin_provider_oauth_complete_key<H: ProviderOAuthHos
     };
     let payload = match parse_admin_provider_oauth_complete_request_body(request_body) {
         Ok(payload) => payload,
-        Err(response) => return Ok(response.into()),
+        Err(response) => return Ok(response),
     };
     let callback = match parse_admin_provider_oauth_complete_callback(&payload.callback_url) {
         Ok(callback) => callback,
-        Err(response) => return Ok(response.into()),
+        Err(response) => return Ok(response),
     };
 
     let preview = match state.load_provider_oauth_state(&callback.state_nonce).await {

@@ -678,10 +678,7 @@ pub(super) async fn execute_admin_provider_oauth_batch_import<H: ProviderOAuthHo
 #[cfg(test)]
 mod tests {
     use super::super::parse::parse_admin_provider_oauth_batch_import_entries;
-    use super::{
-        can_fallback_batch_refresh_to_access_token, codex_agent_identity_auth_config_from_import,
-        validate_batch_access_token_import,
-    };
+    use super::codex_agent_identity_auth_config_from_import;
     use serde_json::json;
 
     #[test]

@@ -1,4 +1,7 @@
 #![recursion_limit = "256"]
+// Axum/HTTP handlers return `Response<Body>` as their error type; boxing it would
+// ripple through every route signature for no runtime benefit.
+#![allow(clippy::result_large_err)]
 //! The admin provider handler family, below the gateway binary.
 //!
 //! It holds the provider route families (CRUD, models, endpoints and endpoint keys, the pool

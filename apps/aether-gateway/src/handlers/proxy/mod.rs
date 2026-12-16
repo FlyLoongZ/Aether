@@ -2059,6 +2059,10 @@ fn local_execution_runtime_miss_route_detail(
     }
 }
 
+use aether_gateway_handler_support::response_finalize::{
+    finalize_gateway_response, finalize_gateway_response_with_context,
+};
+
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;

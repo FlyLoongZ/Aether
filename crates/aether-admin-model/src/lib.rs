@@ -11,6 +11,9 @@
 //! data-layer error differently, and one hides it behind a generic message.
 
 #![recursion_limit = "256"]
+// Admin route handlers return `Response<Body>` as their error type; boxing it would
+// ripple through every route signature for no runtime benefit.
+#![allow(clippy::result_large_err)]
 
 pub mod catalog_routes;
 pub mod external_cache;

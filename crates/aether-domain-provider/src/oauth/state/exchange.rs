@@ -65,16 +65,15 @@ fn provider_oauth_service_for_template(
         );
         return Ok(ProviderOAuthService::new().with_adapter(Arc::new(adapter)));
     }
-    Ok(
-        GenericProviderOAuthAdapter::for_provider_type(template.provider_type)
-            .map(|adapter| adapter.with_token_url_override(token_url))
-            .map(|adapter| ProviderOAuthService::new().with_adapter(Arc::new(adapter)))
-            .ok_or_else(|| {
-                build_internal_control_error_response(
-                    http::StatusCode::BAD_REQUEST,
-                    "该 Provider 不支持 OAuth 授权",
-                )
-            })
+    GenericProviderOAuthAdapter::for_provider_type(template.provider_type)
+        .map(|adapter| adapter.with_token_url_override(token_url))
+        .map(|adapter| ProviderOAuthService::new().with_adapter(Arc::new(adapter)))
+        .ok_or_else(|| {
+            build_internal_control_error_response(
+                http::StatusCode::BAD_REQUEST,
+                "该 Provider 不支持 OAuth 授权",
+            )
+        })
 }
 
 fn token_payload_from_provider_oauth_result(
@@ -166,14 +165,12 @@ pub async fn exchange_admin_provider_oauth_refresh_token<H: ProviderOAuthHost>(
                 ),
             ),
         })?;
-    Ok(
-        token_payload_from_provider_oauth_result(result).map_err(|_| {
-            build_internal_control_error_response(
-                http::StatusCode::BAD_REQUEST,
-                "token refresh 返回缺少 access_token",
-            )
-        })?,
-    )
+    token_payload_from_provider_oauth_result(result).map_err(|_| {
+        build_internal_control_error_response(
+            http::StatusCode::BAD_REQUEST,
+            "token refresh 返回缺少 access_token",
+        )
+    })
 }
 
 #[cfg(test)]

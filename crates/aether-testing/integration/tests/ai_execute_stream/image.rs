@@ -2,8 +2,8 @@ use super::{
     any, build_router_with_state, json, start_server, to_bytes, AppState, Arc, Body, Json, Mutex,
     Request, Router, StatusCode, TRACE_ID_HEADER,
 };
-use aether_crypto::DEVELOPMENT_ENCRYPTION_KEY;
 use crate::ai_execute_support::{hash_api_key, seal_catalog_api_key, seal_catalog_auth_config};
+use aether_crypto::DEVELOPMENT_ENCRYPTION_KEY;
 use aether_data_contracts::repository::auth::StoredAuthApiKeySnapshot;
 use aether_data_contracts::repository::candidate_selection::{
     StoredMinimalCandidateSelectionRow, StoredProviderModelMapping,
@@ -48,18 +48,20 @@ async fn gateway_executes_codex_image_stream_via_local_decision_gate_after_oauth
     }
 
     fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
-        crate::ai_execute_support::minimal_candidate_row(&crate::ai_execute_support::CandidateRowSpec {
-            id_suffix: "codex-image-stream-local-1",
-            provider_name: "codex",
-            provider_type: "codex",
-            api_format: "openai:image",
-            api_family: "openai",
-            endpoint_kind: Some("image"),
-            key_name: "oauth",
-            key_auth_type: "oauth",
-            global_model_name: "gpt-image-2",
-            upstream_model: "gpt-image-2",
-        })
+        crate::ai_execute_support::minimal_candidate_row(
+            &crate::ai_execute_support::CandidateRowSpec {
+                id_suffix: "codex-image-stream-local-1",
+                provider_name: "codex",
+                provider_type: "codex",
+                api_format: "openai:image",
+                api_family: "openai",
+                endpoint_kind: Some("image"),
+                key_name: "oauth",
+                key_auth_type: "oauth",
+                global_model_name: "gpt-image-2",
+                upstream_model: "gpt-image-2",
+            },
+        )
     }
 
     fn sample_provider_catalog_provider() -> StoredProviderCatalogProvider {
@@ -324,7 +326,7 @@ async fn gateway_executes_codex_image_stream_via_local_decision_gate_after_oauth
         "codex_cli_rs"
     );
     for header in ["x-client-request-id", "session-id", "thread-id"] {
-        assert!(seen_execution_runtime_request.headers.get(header).is_none());
+        assert!(!seen_execution_runtime_request.headers.contains_key(header));
     }
     assert!(!seen_execution_runtime_request.plan_stream);
 
@@ -354,18 +356,20 @@ async fn gateway_bridges_codex_image_sync_json_to_streaming_image_sse() {
     }
 
     fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
-        crate::ai_execute_support::minimal_candidate_row(&crate::ai_execute_support::CandidateRowSpec {
-            id_suffix: "codex-image-stream-local-1",
-            provider_name: "codex",
-            provider_type: "codex",
-            api_format: "openai:image",
-            api_family: "openai",
-            endpoint_kind: Some("image"),
-            key_name: "oauth",
-            key_auth_type: "oauth",
-            global_model_name: "gpt-image-2",
-            upstream_model: "gpt-image-2",
-        })
+        crate::ai_execute_support::minimal_candidate_row(
+            &crate::ai_execute_support::CandidateRowSpec {
+                id_suffix: "codex-image-stream-local-1",
+                provider_name: "codex",
+                provider_type: "codex",
+                api_format: "openai:image",
+                api_family: "openai",
+                endpoint_kind: Some("image"),
+                key_name: "oauth",
+                key_auth_type: "oauth",
+                global_model_name: "gpt-image-2",
+                upstream_model: "gpt-image-2",
+            },
+        )
     }
 
     fn sample_provider_catalog_provider() -> StoredProviderCatalogProvider {
@@ -852,7 +856,8 @@ fn capture_image_bridge_execution_plan(
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn gateway_routes_openai_responses_stream_image_intent_to_openai_image_plan_without_streaming_support() {
+async fn gateway_routes_openai_responses_stream_image_intent_to_openai_image_plan_without_streaming_support(
+) {
     let seen_execution_plan = Arc::new(Mutex::new(None::<SeenImageBridgeExecutionPlan>));
     let (gateway_url, gateway_handle, client_api_key, _request_candidate_repository) =
         start_image_bridge_gateway(

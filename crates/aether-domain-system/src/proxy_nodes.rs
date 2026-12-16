@@ -7,12 +7,12 @@ use std::future::Future;
 use std::time::{Duration, Instant};
 
 use aether_admin_api::{AdminAppState, AdminRequestContext};
-use aether_domain_values::system::{
-    build_admin_proxy_node_payload, build_admin_proxy_nodes_not_found_response,
-};
 use aether_contracts::ContractError;
 use aether_data_contracts::repository::proxy_nodes::{
     ProxyNodeManualCreateMutation, ProxyNodeManualUpdateMutation, StoredProxyNode,
+};
+use aether_domain_values::system::{
+    build_admin_proxy_node_payload, build_admin_proxy_nodes_not_found_response,
 };
 use aether_gateway_handler_support::request_utils::query_param_value;
 use axum::{
@@ -804,12 +804,12 @@ fn validate_proxy_test_url_request(
     let username = normalize_optional_string(input.username.as_deref(), "username", 255)?;
     let password = normalize_optional_string(input.password.as_deref(), "password", 500)?;
     let endpoint = normalize_manual_proxy_endpoint(&input.proxy_url)?;
-    Ok(proxy_url_with_auth(
+    proxy_url_with_auth(
         &endpoint.proxy_url,
         username.as_deref(),
         password.as_deref(),
     )
-    .ok_or_else(|| bad_request_response("password 需要非空 username，且代理 URL 必须支持认证"))?)
+    .ok_or_else(|| bad_request_response("password 需要非空 username，且代理 URL 必须支持认证"))
 }
 
 fn admin_proxy_node_node_id_from_path(path: &str) -> Option<String> {
