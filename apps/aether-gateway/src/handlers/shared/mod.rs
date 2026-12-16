@@ -40,8 +40,6 @@ pub(crate) use aether_gateway_handler_support::stateless_policy::{
 // ---------------------------------------------------------------------------
 
 #[cfg(test)]
-pub(crate) use aether_system_config::decrypt_system_config_secret;
-#[cfg(test)]
 pub(crate) use aether_system_config::seal_runtime_secret_payload;
 pub(crate) use aether_system_config::stored_secret_uses_known_envelope_family;
 // Only the app's integration tests reach the seal/open helpers through this

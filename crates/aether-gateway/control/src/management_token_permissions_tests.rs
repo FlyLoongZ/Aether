@@ -278,7 +278,6 @@ fn sensitive_system_data_transfers_require_admin_permission() {
         (http::Method::GET, "config_export"),
         (http::Method::GET, "users_export"),
         (http::Method::GET, "data_export"),
-        (http::Method::POST, "s3_backup_run"),
         (http::Method::POST, "config_import"),
         (http::Method::POST, "users_import"),
         (http::Method::POST, "data_import"),

@@ -424,7 +424,6 @@ fn access_for_route(method: &http::Method, decision: &GatewayControlDecision) ->
                     | "config_export"
                     | "users_export"
                     | "data_export"
-                    | "s3_backup_run"
                     | "config_import"
                     | "users_import"
                     | "data_import"

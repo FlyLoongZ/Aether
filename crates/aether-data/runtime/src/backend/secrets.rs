@@ -213,7 +213,6 @@ FROM system_configs
 WHERE system_configs.key IN (
         'smtp_password',
         'turnstile_secret_key',
-        'backup_s3_secret_access_key',
         'module.server_chan_push.send_key',
         'module.important_notification.server_chan_send_key',
         'module.bark_push.device_key'

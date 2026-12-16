@@ -1009,15 +1009,6 @@ async fn gateway_handles_admin_modules_status_locally_with_trusted_admin_princip
     );
     assert_eq!(payload["bark_push"]["display_name"], "Bark 推送");
     assert_eq!(payload["bark_push"]["admin_route"], "/admin/modules/bark");
-    assert_eq!(payload["s3_backup"]["display_name"], "S3 备份");
-    assert_eq!(
-        payload["s3_backup"]["admin_route"],
-        "/admin/modules/s3-backup"
-    );
-    assert_eq!(
-        payload["s3_backup"]["admin_menu_group"],
-        serde_json::Value::Null
-    );
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
 
     gateway_handle.abort();
@@ -1452,12 +1443,14 @@ async fn gateway_rejects_constrained_full_management_token_creating_unconstraine
         ));
 
     let (upstream_url, upstream_handle) = start_server(upstream).await;
-    let gateway = build_router_with_state(admin_state().with_data_state_for_tests(
-        GatewayDataState::with_management_token_repository_for_tests(Arc::clone(
-            &management_token_repository,
-        ))
-        .with_user_reader(admin_user_repository_with([admin_user])),
-    ));
+    let gateway = build_router_with_state(
+        admin_state().with_data_state_for_tests(
+            GatewayDataState::with_management_token_repository_for_tests(Arc::clone(
+                &management_token_repository,
+            ))
+            .with_user_reader(admin_user_repository_with([admin_user])),
+        ),
+    );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
     let response = reqwest::Client::new()

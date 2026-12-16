@@ -26,9 +26,8 @@ use aether_system_config::{
 /// Payment gateway providers that store a merchant secret. Fixed in the product,
 /// so a lookup per provider beats a full table scan.
 /// `system_configs` keys that carry a secret, with the writer that owns them.
-const SYSTEM_CONFIG_GENERIC_SECRET_KEYS: [&str; 4] = [
+const SYSTEM_CONFIG_GENERIC_SECRET_KEYS: [&str; 3] = [
     "turnstile_secret_key",
-    "backup_s3_secret_access_key",
     "module.server_chan_push.send_key",
     "module.important_notification.server_chan_send_key",
 ];

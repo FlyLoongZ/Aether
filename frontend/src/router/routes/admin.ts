@@ -138,12 +138,6 @@ export const adminRoutes: RouteRecordRaw[] = [
         meta: { module: 'chat_pii_redaction' }
       },
       {
-        path: 'modules/s3-backup',
-        name: 'S3BackupSettings',
-        component: view(() => import('@/views/admin/modules/S3BackupSettings.vue')),
-        meta: { module: 's3_backup' }
-      },
-      {
         path: 'modules/important-notification',
         redirect: '/admin/notification-service'
       },

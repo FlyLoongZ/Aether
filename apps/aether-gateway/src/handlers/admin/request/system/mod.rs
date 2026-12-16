@@ -1,27 +1,23 @@
-//! `impl SystemTransferHost for AppState`, plus the three restore entry points: what
-//! is left of the system-transfer family in the binary.
+//! `impl SystemTransferHost for AppState`: what is left of the system-transfer
+//! family in the binary.
 //!
 //! Each forward is `cfg(test)` behaviour or a process-wide lock. Every body is one
 //! delegation plus [`GatewayError::into_contract_error`], the only conversion that
 //! preserves a `Client { status }`. The fully-qualified `AppState::x(self, …)` form
 //! stops a future inherent method from being mistaken for the trait's.
 //!
-//! The three `restore_*_backup` entry points stay because `apply_restored_backup`
-//! passes a `aether_gateway_backup::executor::BackupRestoreAuthority`, a backup-subsystem
-//! type the crate cannot name. The two export builders stay for a test that calls
+//! The two export builders stay for a test that calls
 //! `build_admin_system_config_export_payload(..)` without importing `SystemHost`.
 
 use std::future::Future;
 
-use aether_admin_system_transfer::{SystemImportMode, SystemTransferHost};
+use aether_admin_system_transfer::SystemTransferHost;
 use aether_contracts::ContractError;
 use aether_data_contracts::repository::oauth_providers::{
     StoredOAuthProviderConfig, UpsertOAuthProviderConfigRecord,
 };
 use aether_data_contracts::repository::users::{StoredUserAuthRecord, StoredUserExportRow};
 use aether_data_contracts::repository::wallet::{StoredWalletSnapshot, WalletLookupKey};
-use axum::body::Bytes;
-use axum::http::StatusCode;
 use serde_json::Value;
 
 use crate::{AppState, GatewayError};
@@ -223,57 +219,6 @@ impl SystemTransferHost for AppState {
                 .await
                 .map_err(GatewayError::into_contract_error)
         }
-    }
-}
-
-impl AppState {
-    /// Restore a config document from an authenticated backup.
-    pub(crate) async fn restore_admin_system_config_backup(
-        &self,
-        request_body: &Bytes,
-        _authority: aether_gateway_backup::executor::BackupRestoreAuthority,
-    ) -> Result<Result<Value, (StatusCode, Value)>, GatewayError> {
-        aether_admin_system_transfer::import_admin_system_config_in_mode(
-            self,
-            request_body,
-            SystemImportMode::RecoveryBackup,
-        )
-        .await
-        .map_err(GatewayError::from)
-    }
-
-    /// Restore a users document from an authenticated backup.
-    pub(crate) async fn restore_admin_system_users_backup(
-        &self,
-        request_body: &Bytes,
-        operator_id: Option<&str>,
-        _authority: aether_gateway_backup::executor::BackupRestoreAuthority,
-    ) -> Result<Result<Value, (StatusCode, Value)>, GatewayError> {
-        aether_admin_system_transfer::import_admin_system_users_in_mode(
-            self,
-            request_body,
-            operator_id,
-            SystemImportMode::RecoveryBackup,
-        )
-        .await
-        .map_err(GatewayError::from)
-    }
-
-    /// Restore an aggregate config+users document from an authenticated backup.
-    pub(crate) async fn restore_admin_system_data_backup(
-        &self,
-        request_body: &Bytes,
-        operator_id: Option<&str>,
-        _authority: aether_gateway_backup::executor::BackupRestoreAuthority,
-    ) -> Result<Result<Value, (StatusCode, Value)>, GatewayError> {
-        aether_admin_system_transfer::import_admin_system_data_in_mode(
-            self,
-            request_body,
-            operator_id,
-            SystemImportMode::RecoveryBackup,
-        )
-        .await
-        .map_err(GatewayError::from)
     }
 }
 

@@ -14,8 +14,6 @@ use aether_data_contracts::repository::background_tasks::BackgroundTaskKind;
 
 pub const TASK_KEY_PROVIDER_DELETE: &str = "admin.provider.delete";
 pub const TASK_KEY_PROVIDER_OAUTH_BATCH_IMPORT: &str = "admin.provider.oauth.batch_import";
-pub const TASK_KEY_SYSTEM_S3_BACKUP: &str = "system.s3.backup";
-pub const TASK_KEY_SYSTEM_S3_BACKUP_WORKER: &str = "system.s3.backup.worker";
 pub const TASK_KEY_USAGE_QUEUE_WORKER: &str = "usage.queue.worker";
 pub const TASK_KEY_USAGE_COUNTER_FLUSH: &str = "usage.counter.flush.worker";
 pub const TASK_KEY_MODEL_FETCH_WORKER: &str = "model.fetch.worker";
@@ -62,22 +60,6 @@ const TASK_DEFINITIONS: &[TaskDefinition] = &[
         TaskKind::OnDemand,
         "manual",
         false,
-        true,
-        RETRY_ONCE,
-    ),
-    TaskDefinition::new(
-        TASK_KEY_SYSTEM_S3_BACKUP,
-        TaskKind::Scheduled,
-        "manual",
-        false,
-        true,
-        RETRY_ONCE,
-    ),
-    TaskDefinition::new(
-        TASK_KEY_SYSTEM_S3_BACKUP_WORKER,
-        TaskKind::Daemon,
-        "daemon",
-        true,
         true,
         RETRY_ONCE,
     ),

@@ -5,8 +5,8 @@
 //! [`SystemConfigSource`], [`SecretOpener`] or [`SecretKeyRing`] does not go here.
 //! What remains are caches and secrets: `upsert_*` also maintains the app's
 //! `system_config_cache` and drops four invalidations; the provider-catalog reads and writes
-//! rewrite stale credential envelopes and drop the routing caches; the external-models cache,
-//! the S3 backup task and the export/import payloads are shaped by families this crate must not
+//! rewrite stale credential envelopes and drop the routing caches; the external-models cache
+//! and the export/import payloads are shaped by families this crate must not
 //! depend on; the cleanup runners live in `crate::maintenance`; `cfg(test)` reads and the
 //! self-update gates stay where that `cfg` means the app's test build; the import-lock guard
 //! needs an owned `Arc<RuntimeState>`.
@@ -277,12 +277,6 @@ pub trait SystemHost: AdminHostCore + SystemConfigSource + SecretOpener + Secret
         lease: &RuntimeLockLease,
     ) -> impl Future<Output = ()> + Send;
 
-    /// Submit a manual S3 backup task; `Err` carries the app's status and detail.
-    fn start_s3_backup_task(
-        &self,
-        created_by: Option<String>,
-    ) -> impl Future<Output = Result<Value, (StatusCode, Value)>> + Send;
-
     fn build_admin_system_config_export_payload(
         &self,
         mode: SystemExportMode,
@@ -375,14 +369,6 @@ pub trait SystemHost: AdminHostCore + SystemConfigSource + SecretOpener + Secret
     fn read_cached_usage_counter_health(
         &self,
     ) -> impl Future<Output = Result<UsageCounterHealthSnapshot, ContractError>> + Send;
-
-    /// Whether the S3 backup module has a usable configuration.
-    ///
-    /// Needs `S3BackupConfig`'s parser (`aether_gateway_backup::config`), which owns the
-    /// required-field policy; answering here would put a second copy of that policy in this
-    /// crate. That crate depends on this one (`SystemHost`), so the call cannot go the other
-    /// way: the answer stays a port method the host satisfies from the backup module.
-    fn s3_backup_configured(&self) -> impl Future<Output = Result<bool, ContractError>> + Send;
 
     // ---------------------------------------------------------------------
     // 8. Self-update gating: both used to branch on `#[cfg(test)]` inside the family. The

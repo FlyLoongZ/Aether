@@ -456,10 +456,7 @@ mod tests {
             "hunter2"
         );
         assert!(matches!(
-            key.open(
-                SecretContext::SystemConfig("backup_s3_secret_access_key"),
-                &sealed
-            ),
+            key.open(SecretContext::SystemConfig("turnstile_secret_key"), &sealed),
             Err(SecretEnvelopeError::DecryptionFailed)
         ));
         assert!(matches!(

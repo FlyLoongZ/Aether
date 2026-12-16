@@ -13,10 +13,3 @@ mod host;
 mod routes;
 
 pub(super) use self::routes::maybe_build_local_admin_system_response;
-#[cfg(test)]
-pub(crate) use aether_domain_system::import_lock::{
-    release_admin_system_import_lease, try_acquire_admin_system_import_lease,
-};
-pub(crate) use aether_domain_system::{
-    execute_admin_system_import_exclusively, AdminSystemImportLockError,
-};

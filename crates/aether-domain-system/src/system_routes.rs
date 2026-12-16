@@ -456,36 +456,6 @@ pub async fn maybe_build_local_admin_core_system_response<H: SystemHost>(
         }));
     }
 
-    if decision.route_kind.as_deref() == Some("s3_backup_run")
-        && request_method == http::Method::POST
-        && request_path == "/api/admin/system/backups/s3/run"
-    {
-        return Ok(Some(
-            match state
-                .start_s3_backup_task(
-                    decision
-                        .admin_principal
-                        .as_ref()
-                        .map(|principal| principal.user_id.clone()),
-                )
-                .await
-            {
-                Ok(task) => attach_admin_audit_response(
-                    Json(json!({
-                        "message": "S3 备份任务已提交",
-                        "task": task,
-                    }))
-                    .into_response(),
-                    "admin_system_s3_backup_task_started",
-                    "run_s3_backup",
-                    "s3_backup",
-                    "global",
-                ),
-                Err((status, payload)) => (status, Json(payload)).into_response(),
-            },
-        ));
-    }
-
     if decision.route_kind.as_deref() == Some("smtp_test")
         && request_method == http::Method::POST
         && request_path == "/api/admin/system/smtp/test"

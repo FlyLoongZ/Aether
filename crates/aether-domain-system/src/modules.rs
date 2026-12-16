@@ -18,14 +18,6 @@ use serde_json::json;
 
 use crate::host::SystemHost;
 
-/// The S3 backup module's enable switch.
-///
-/// Duplicated from `aether-gateway-backup` (`S3_BACKUP_ENABLED_KEY`, read by its config
-/// parser), rather than reached through the host: the registry below is the one place that
-/// maps a module name to its config key, so the key has to be nameable here. The backup
-/// subsystem is the owner and a rename has to reach both copies.
-const S3_BACKUP_ENABLED_KEY: &str = "backup_s3_enabled";
-
 pub struct AdminModuleDefinition {
     pub name: &'static str,
     pub display_name: &'static str,
@@ -137,18 +129,6 @@ pub const ADMIN_MODULE_DEFINITIONS: &[AdminModuleDefinition] = &[
         admin_menu_order: 59,
     },
     AdminModuleDefinition {
-        name: "s3_backup",
-        display_name: "S3 备份",
-        description: "将配置、用户或完整数据定期备份到 S3-compatible 对象存储",
-        category: "integration",
-        env_key: "S3_BACKUP_AVAILABLE",
-        default_available: true,
-        admin_route: Some("/admin/modules/s3-backup"),
-        admin_menu_icon: Some("CloudUpload"),
-        admin_menu_group: None,
-        admin_menu_order: 60,
-    },
-    AdminModuleDefinition {
         name: "gemini_files",
         display_name: "文件缓存",
         description: "管理 Gemini Files API 上传的文件，支持文件上传、查看和删除",
@@ -187,7 +167,6 @@ pub struct AdminModuleRuntimeState {
     important_notification_configured: bool,
     server_chan_push_configured: bool,
     bark_push_configured: bool,
-    s3_backup_configured: bool,
 }
 
 pub fn admin_module_by_name(name: &str) -> Option<&'static AdminModuleDefinition> {
@@ -224,7 +203,6 @@ pub fn admin_module_enabled_config_key(module: &AdminModuleDefinition) -> String
         "important_notification" => {
             aether_notification::dispatch::IMPORTANT_NOTIFICATION_ENABLED_KEY.to_string()
         }
-        "s3_backup" => S3_BACKUP_ENABLED_KEY.to_string(),
         _ => format!("module.{}.enabled", module.name),
     }
 }
@@ -298,8 +276,6 @@ pub async fn build_admin_module_runtime_state<H: SystemHost>(
     let server_chan_configured =
         aether_notification::server_chan::server_chan_push_configured(state.app()).await?;
     let bark_configured = aether_notification::bark::bark_push_configured(state.app()).await?;
-    let backup_configured = state.s3_backup_configured().await.unwrap_or(false);
-
     Ok(AdminModuleRuntimeState {
         oauth_providers,
         ldap_config,
@@ -307,7 +283,6 @@ pub async fn build_admin_module_runtime_state<H: SystemHost>(
         important_notification_configured: notification_configured,
         server_chan_push_configured: server_chan_configured,
         bark_push_configured: bark_configured,
-        s3_backup_configured: backup_configured,
     })
 }
 
@@ -324,7 +299,6 @@ pub fn build_admin_module_validation_result(
             important_notification_configured: runtime.important_notification_configured,
             server_chan_push_configured: runtime.server_chan_push_configured,
             bark_push_configured: runtime.bark_push_configured,
-            s3_backup_configured: runtime.s3_backup_configured,
         },
     )
 }

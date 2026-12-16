@@ -6,7 +6,6 @@ mod allocator_metrics;
 mod api;
 mod audit;
 mod background_tasks_boot;
-mod backup;
 mod cache;
 mod candidate_selection;
 mod cli_client_profile;
@@ -69,7 +68,6 @@ pub use aether_client_profile::ClientProfileSyncGuard;
 
 pub(crate) use self::ai_serving::api::GEMINI_FILES_DOWNLOAD_PLAN_KIND;
 pub(crate) use self::ai_serving::{AiExecutionDecision, AiExecutionPlanPayload};
-pub use self::backup::{apply_restored_backup, BackupApplyError};
 pub(crate) use self::error::{ApiError, GatewayError};
 pub(crate) use self::execution_runtime::{
     append_execution_contract_fields_to_value, append_local_failover_policy_to_value,
@@ -91,11 +89,6 @@ pub(crate) use self::state::{
     LocalProviderDeleteTaskState,
 };
 pub use self::state::{AppState, FrontdoorCorsConfig};
-pub use aether_gateway_backup::{
-    restore_backup_json, BackupDecryptionKey, BackupRestoreError, BackupRestoreLimits,
-    BackupRestoreScope, RestoredBackupJson, DEFAULT_BACKUP_MAX_ENCRYPTED_BYTES,
-    DEFAULT_BACKUP_MAX_JSON_BYTES,
-};
 pub use aether_gateway_data::GatewayDataConfig;
 pub use aether_http::ensure_rustls_crypto_provider;
 pub use aether_usage_runtime::UsageRuntimeConfig;

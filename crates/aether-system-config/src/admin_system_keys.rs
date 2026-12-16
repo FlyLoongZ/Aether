@@ -16,7 +16,6 @@ pub const REQUEST_RECORD_LEVEL_KEY: &str = "request_record_level";
 pub const SENSITIVE_SYSTEM_CONFIG_KEYS: &[&str] = &[
     "smtp_password",
     "turnstile_secret_key",
-    "backup_s3_secret_access_key",
     "module.server_chan_push.send_key",
     "module.important_notification.server_chan_send_key",
     "module.bark_push.device_key",
@@ -46,10 +45,6 @@ mod tests {
         assert_eq!(
             normalize_admin_system_config_key(" SMTP_PASSWORD "),
             "smtp_password"
-        );
-        assert_eq!(
-            normalize_admin_system_config_key("BACKUP_S3_SECRET_ACCESS_KEY"),
-            "backup_s3_secret_access_key"
         );
         assert_eq!(
             normalize_admin_system_config_key("MODULE.BARK_PUSH.DEVICE_KEY"),

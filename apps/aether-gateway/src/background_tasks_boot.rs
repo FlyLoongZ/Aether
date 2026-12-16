@@ -155,11 +155,6 @@ impl AppState {
                 )),
             );
         }
-        supervise_worker(
-            aether_gateway_backup::worker::S3_BACKUP_WORKER_TASK_KEY,
-            crate::backup::worker::spawn_s3_backup_worker(background_state.clone()),
-        );
-
         supervisor
     }
 }

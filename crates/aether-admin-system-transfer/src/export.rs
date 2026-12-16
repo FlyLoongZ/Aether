@@ -735,7 +735,7 @@ pub(crate) fn build_admin_system_users_export_api_key_payload<H: SystemTransferH
 pub fn is_interactive_export_private_system_config_key(key: &str) -> bool {
     matches!(
         key.trim().to_ascii_lowercase().as_str(),
-        "backup_s3_access_key_id" | "smtp_user" | "turnstile_site_key" | "backup_s3_last_slot"
+        "smtp_user" | "turnstile_site_key"
     )
 }
 
@@ -762,12 +762,7 @@ mod tests {
 
     #[test]
     fn interactive_system_export_omits_credential_companion_fields() {
-        for key in [
-            "backup_s3_access_key_id",
-            "smtp_user",
-            "turnstile_site_key",
-            "backup_s3_last_slot",
-        ] {
+        for key in ["smtp_user", "turnstile_site_key"] {
             assert!(is_interactive_export_private_system_config_key(key));
         }
         assert!(!is_interactive_export_private_system_config_key(

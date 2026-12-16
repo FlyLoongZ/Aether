@@ -64,14 +64,10 @@ aether-gateway secrets rotate
 凭据、`system_configs`（6 个已知敏感键）、`ldap_configs`、`proxy_nodes`、
 `payment_gateway_configs`，以及**未过期的 pending** `payment_orders`。
 
-两类不参与轮换：
+一类不参与轮换：
 
 - **已终结的支付订单**保留已失效的 Stripe client secret，迁移路径明确拒绝
   改写非活跃订单，因此扫描时排除，避免永久红灯。
-- **S3 备份对象**有独立密钥（`AETHER_BACKUP_ENCRYPTION_KEY`，缺省才回落
-  `ENCRYPTION_KEY`），对象在对象存储里且每次备份重写；轮换做法是用新钥继续
-  备份，需要恢复旧对象时给 `aether-backup-restore --key-file` 传候选钥。
-
 历史 Python-Fernet 密文没有旧钥回退，无法重写，`verify` 会把它计入
 `legacy-format`，需要人工重存。
 
@@ -80,4 +76,3 @@ aether-gateway secrets rotate
 `secrets rotate` 只是兜底。读路径本身已经按 `key_id` 判断：任何被读到的、
 由旧钥封装的密文都会用当前钥与当前用途重新封装并写回，所以有流量的行在
 轮换期间会自动收敛。
-

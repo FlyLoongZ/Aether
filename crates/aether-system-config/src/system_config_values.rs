@@ -1142,7 +1142,7 @@ mod tests {
                 .expect("matching system config secret should open"),
             TEST_SECRET
         );
-        let wrong_key = "backup_s3_secret_access_key";
+        let wrong_key = "turnstile_secret_key";
         let wrong_state = state_with_named_stored_secret(wrong_key, &sealed);
         let wrong_key_error =
             decrypt_or_migrate_system_config_secret(&wrong_state, wrong_key, sealed.clone())

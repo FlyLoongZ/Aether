@@ -11,7 +11,6 @@ a default.
   accepted.
 - The gateway data encryption key is read only from `ENCRYPTION_KEY`.
   `AETHER_GATEWAY_DATA_ENCRYPTION_KEY` is no longer accepted.
-  `AETHER_BACKUP_ENCRYPTION_KEY` remains the optional independent S3 backup key.
 - `AETHER_GATEWAY_AUTO_PREPARE_DATABASE` and `--auto-prepare-database` are
   removed. Use `AETHER_GATEWAY_DATABASE_MODE=auto|verify-only` or
   `--database-mode`.
@@ -41,9 +40,6 @@ a default.
 - System configuration secrets (`system_config`, SMTP, LDAP bind, Bark device
   key) are now written as `aether-secret:v1`; plaintext legacy values continue
   to migrate on read.
-- S3 backup files now use the `v3` envelope and a 600k + HKDF-derived root key.
-  Existing `v2` backup envelopes are no longer readable; restore them with a
-  pre-upgrade binary before replacing the old key.
 
 ## Deployment and control plane
 
@@ -310,9 +306,5 @@ a default.
 - `AETHER_GATEWAY_VIDEO_TASK_TRUTH_SOURCE_MODE` and the video task pollers are
   gone with the video surface.
 - Admin monitoring responses no longer carry the `internal_gateway` object.
-- S3 backup restore accepts only `v3`; `v1` and `v2` files are rejected with a
-  generic envelope error. (`AETHER_GATEWAY_DATA_ENCRYPTION_KEY` is **not** a
-  restore key any more.) Pre-existing plaintext backup objects are no longer
-  listed or counted, so operators must clean them up explicitly.
 - `AETHER_GATEWAY_DIRECT_H2C_*` and `AETHER_GATEWAY_DIRECT_PASSTHROUGH_*` are no
   longer read; the legacy direct passthrough stream path is removed.

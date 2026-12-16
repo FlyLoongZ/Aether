@@ -16,7 +16,6 @@ jemalloc = [
     "tikv-jemalloc-sys/stats",
 ]
 ws-probes = []
-backup-restore = []
 testkit = [
     "dep:aether-data-memory",
     "aether-gateway-data/testkit",
@@ -66,7 +65,6 @@ aether-gateway-handler-support.workspace = true
 aether-gateway-frontdoor.workspace = true
 aether-gateway-control.workspace = true
 aether-gateway-cache.workspace = true
-aether-gateway-backup.workspace = true
 aether-gateway-orchestration.workspace = true
 aether-gateway-execution.workspace = true
 aether-gateway-upstream-transport.workspace = true
@@ -91,7 +89,6 @@ aether-runtime-state.workspace = true
 aether-task-runtime.workspace = true
 aether-usage-runtime.workspace = true
 aether-wallet.workspace = true
-aes-gcm.workspace = true
 async-stream.workspace = true
 async-trait.workspace = true
 axum = { workspace = true, features = ["ws"] }
@@ -114,7 +111,6 @@ hyper-util = { workspace = true, features = ["client-legacy", "client-pool", "se
 ldap3.workspace = true
 libc.workspace = true
 md-5.workspace = true
-object_store.workspace = true
 percent-encoding.workspace = true
 regex.workspace = true
 reqwest.workspace = true
@@ -168,8 +164,3 @@ required-features = ["ws-probes"]
 name = "aether-codex-ws-probe"
 path = "src/bin/aether-codex-ws-probe.rs"
 required-features = ["ws-probes"]
-
-[[bin]]
-name = "aether-backup-restore"
-path = "src/bin/aether-backup-restore.rs"
-required-features = ["backup-restore"]

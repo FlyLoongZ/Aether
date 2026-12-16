@@ -304,32 +304,6 @@ impl SystemHost for AppState {
         }
     }
 
-    fn start_s3_backup_task(
-        &self,
-        created_by: Option<String>,
-    ) -> impl Future<Output = Result<Value, (StatusCode, Value)>> + Send {
-        async move {
-            match aether_gateway_backup::task::start_s3_backup_task(
-                self.clone(),
-                "manual",
-                created_by.as_deref(),
-            )
-            .await
-            {
-                Ok(task) => serde_json::to_value(task).map_err(|error| {
-                    (
-                        StatusCode::INTERNAL_SERVER_ERROR,
-                        serde_json::json!({ "detail": error.to_string() }),
-                    )
-                }),
-                Err(error) => Err((
-                    error.status(),
-                    serde_json::json!({ "detail": error.detail() }),
-                )),
-            }
-        }
-    }
-
     fn build_admin_system_config_export_payload(
         &self,
         mode: SystemExportMode,
@@ -542,21 +516,6 @@ impl SystemHost for AppState {
             AppState::read_cached_usage_counter_health(self)
                 .await
                 .map_err(data_layer_error)
-        }
-    }
-
-    fn s3_backup_configured(&self) -> impl Future<Output = Result<bool, ContractError>> + Send {
-        async move {
-            let Ok(mut values) =
-                aether_gateway_backup::task::load_s3_backup_config_values(self).await
-            else {
-                return Ok(false);
-            };
-            values.insert(
-                aether_gateway_backup::S3_BACKUP_ENABLED_KEY.to_string(),
-                serde_json::json!(true),
-            );
-            Ok(aether_gateway_backup::config::S3BackupConfig::from_json_map(&values).is_ok())
         }
     }
 

@@ -297,9 +297,7 @@ fn sanitize_background_task_error_code(
         "background_task_failed"
         | "background_task_panicked"
         | "provider_delete_failed"
-        | "provider_oauth_batch_import_failed"
-        | "s3_backup_failed"
-        | "s3_backup_slot_record_failed" => value,
+        | "provider_oauth_batch_import_failed" => value,
         _ => BACKGROUND_TASK_DEFAULT_ERROR_CODE.to_string(),
     };
     Some(code)
@@ -451,9 +449,7 @@ fn sanitize_background_task_metadata_error_code(value: &str) -> Option<String> {
         "background_task_failed"
         | "background_task_panicked"
         | "provider_delete_failed"
-        | "provider_oauth_batch_import_failed"
-        | "s3_backup_failed"
-        | "s3_backup_slot_record_failed" => value,
+        | "provider_oauth_batch_import_failed" => value,
         _ if value.is_empty() => return None,
         _ => BACKGROUND_TASK_DEFAULT_ERROR_CODE.to_string(),
     })
