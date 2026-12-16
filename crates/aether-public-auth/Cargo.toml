@@ -4,7 +4,7 @@ version = "0.1.0"
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Public auth surfaces: login, registration, email verification, sessions, LDAP, rate limits, cookie policy and the identity OAuth flows, extracted from the gateway"
+description = "Public auth surfaces: login, registration, email verification, sessions, rate limits, cookie policy and the identity OAuth flows, extracted from the gateway"
 publish = false
 
 [dependencies]
@@ -47,8 +47,6 @@ hex.workspace = true
 # the access/refresh tokens.
 hmac.workspace = true
 http.workspace = true
-# `authenticate_auth_ldap_user_blocking`.
-ldap3.workspace = true
 # The email and username shape checks in the registration body.
 regex.workspace = true
 # `http_client()` hands this to the Turnstile siteverify POST.

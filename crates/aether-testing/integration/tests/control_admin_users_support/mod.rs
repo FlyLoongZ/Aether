@@ -489,25 +489,6 @@ pub fn sample_oauth_module_provider(
     .expect("oauth module provider should build")
 }
 
-/// LDAP module config fixture, copied from the app's control helpers.
-pub fn sample_ldap_module_config(
-) -> aether_data_contracts::repository::auth_modules::StoredLdapModuleConfig {
-    aether_data_contracts::repository::auth_modules::StoredLdapModuleConfig {
-        server_url: "ldaps://ldap.example.com".to_string(),
-        bind_dn: "cn=admin,dc=example,dc=com".to_string(),
-        bind_password_encrypted: Some("encrypted-password".to_string()),
-        base_dn: "dc=example,dc=com".to_string(),
-        user_search_filter: Some("(uid={username})".to_string()),
-        username_attr: Some("uid".to_string()),
-        email_attr: Some("mail".to_string()),
-        display_name_attr: Some("displayName".to_string()),
-        is_enabled: true,
-        is_exclusive: false,
-        use_starttls: true,
-        connect_timeout: Some(10),
-    }
-}
-
 /// Provider-catalog key fixture sealed with the provider/key-bound v2 envelope.
 pub fn sample_bound_key(
     id: &str,

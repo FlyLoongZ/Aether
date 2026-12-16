@@ -5,7 +5,6 @@ use super::PostgresBackend;
 use aether_data_contracts::repository::announcements::AnnouncementWriteRepository;
 use aether_data_contracts::repository::audit::AuditLogWriteRepository;
 use aether_data_contracts::repository::auth::AuthApiKeyWriteRepository;
-use aether_data_contracts::repository::auth_modules::AuthModuleWriteRepository;
 use aether_data_contracts::repository::background_tasks::BackgroundTaskWriteRepository;
 use aether_data_contracts::repository::candidates::RequestCandidateWriteRepository;
 use aether_data_contracts::repository::gemini_file_mappings::GeminiFileMappingWriteRepository;
@@ -25,7 +24,6 @@ use aether_data_contracts::repository::wallet::WalletWriteRepository;
 pub struct DataWriteRepositories {
     announcements: Option<Arc<dyn AnnouncementWriteRepository>>,
     auth_api_keys: Option<Arc<dyn AuthApiKeyWriteRepository>>,
-    auth_modules: Option<Arc<dyn AuthModuleWriteRepository>>,
     audit_logs: Option<Arc<dyn AuditLogWriteRepository>>,
     background_tasks: Option<Arc<dyn BackgroundTaskWriteRepository>>,
     request_candidates: Option<Arc<dyn RequestCandidateWriteRepository>>,
@@ -48,7 +46,6 @@ impl fmt::Debug for DataWriteRepositories {
         f.debug_struct("DataWriteRepositories")
             .field("has_announcements", &self.announcements.is_some())
             .field("has_auth_api_keys", &self.auth_api_keys.is_some())
-            .field("has_auth_modules", &self.auth_modules.is_some())
             .field("has_audit_logs", &self.audit_logs.is_some())
             .field("has_background_tasks", &self.background_tasks.is_some())
             .field("has_request_candidates", &self.request_candidates.is_some())
@@ -86,9 +83,6 @@ impl DataWriteRepositories {
         }
         if self.auth_api_keys.is_none() {
             self.auth_api_keys = Some(PostgresBackend::auth_api_key_write_repository(backend));
-        }
-        if self.auth_modules.is_none() {
-            self.auth_modules = Some(PostgresBackend::auth_module_write_repository(backend));
         }
         if self.audit_logs.is_none() {
             self.audit_logs = Some(PostgresBackend::audit_log_write_repository(backend));
@@ -160,10 +154,6 @@ impl DataWriteRepositories {
         self.audit_logs.clone()
     }
 
-    pub fn auth_modules(&self) -> Option<Arc<dyn AuthModuleWriteRepository>> {
-        self.auth_modules.clone()
-    }
-
     pub fn background_tasks(&self) -> Option<Arc<dyn BackgroundTaskWriteRepository>> {
         self.background_tasks.clone()
     }
@@ -223,7 +213,6 @@ impl DataWriteRepositories {
     pub fn has_any(&self) -> bool {
         self.announcements.is_some()
             || self.auth_api_keys.is_some()
-            || self.auth_modules.is_some()
             || self.background_tasks.is_some()
             || self.request_candidates.is_some()
             || self.gemini_file_mappings.is_some()
@@ -266,7 +255,6 @@ mod tests {
         assert!(write.has_any());
         assert!(write.announcements().is_some());
         assert!(write.auth_api_keys().is_some());
-        assert!(write.auth_modules().is_some());
         assert!(write.request_candidates().is_some());
         assert!(write.gemini_file_mappings().is_some());
         assert!(write.global_models().is_some());

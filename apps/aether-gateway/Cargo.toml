@@ -108,7 +108,6 @@ http-body.workspace = true
 http-body-util.workspace = true
 hyper.workspace = true
 hyper-util = { workspace = true, features = ["client-legacy", "client-pool", "server-auto", "service"] }
-ldap3.workspace = true
 libc.workspace = true
 md-5.workspace = true
 percent-encoding.workspace = true

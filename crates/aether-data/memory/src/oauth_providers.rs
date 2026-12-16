@@ -54,7 +54,6 @@ impl OAuthProviderReadRepository for InMemoryOAuthProviderRepository {
     async fn count_locked_users_if_provider_disabled(
         &self,
         _provider_type: &str,
-        _ldap_exclusive: bool,
     ) -> Result<usize, DataLayerError> {
         Ok(0)
     }
@@ -65,7 +64,6 @@ impl OAuthProviderWriteRepository for InMemoryOAuthProviderRepository {
     async fn upsert_oauth_provider_config_guarded(
         &self,
         record: &UpsertOAuthProviderConfigRecord,
-        _ldap_exclusive: bool,
         force_disable: bool,
         locked_users_snapshot: usize,
     ) -> Result<UpsertOAuthProviderConfigOutcome, DataLayerError> {
@@ -224,7 +222,6 @@ mod tests {
                     ..sample_upsert("custom_oidc")
                 },
                 false,
-                false,
                 0,
             )
             .await
@@ -240,7 +237,6 @@ mod tests {
                     client_secret_encrypted: EncryptedSecretUpdate::Clear,
                     ..sample_upsert("custom_oidc")
                 },
-                false,
                 false,
                 0,
             )

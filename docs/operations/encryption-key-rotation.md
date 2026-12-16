@@ -4,7 +4,7 @@
 
 - **信封密文**：`aether-secret:v1:<key_id>:<payload>`，解密只依赖根密钥。
 - **用途绑定密文**：在根密钥之上再按用途与盐派生（OAuth 客户端密钥、
-  LDAP bind 密码、系统配置里的敏感项、供应商目录凭据、支付网关密钥等），
+  系统配置里的敏感项、供应商目录凭据、支付网关密钥等），
   解密需要用途版本号。
 
 ## 轮换步骤
@@ -12,7 +12,7 @@
 1. 设置新的 `ENCRYPTION_KEY`，同时把旧值放进 `ENCRYPTION_KEY_PREVIOUS`。
    旧值只支持保留**一代**，再旧的密钥不再尝试。
 2. 重启网关。此后读取旧密文会回退到旧密钥；读到之后，凡是走“读时迁移”的
-   路径（用途绑定密文的 `decrypt_or_migrate_*`、系统配置、LDAP、OAuth、
+   路径（用途绑定密文的 `decrypt_or_migrate_*`、系统配置、OAuth、
    供应商目录快照）会用当前密钥与当前用途版本重新封装并写回。
 3. 观察日志里的 `*_secret_decrypt_failed` / `*_secret_migrate_failed` 与
    迁移统计，确认没有持续失败的记录。
@@ -29,7 +29,7 @@ SELECT count(*) FROM api_keys
 ```
 
 用途绑定密文的 `key_id` 同样在信封前缀里，可对相应列（`client_secret_encrypted`、
-`bind_password_encrypted`、`encrypted_key`、`auth_config`、`proxy_password`、
+`encrypted_key`、`auth_config`、`proxy_password`、
 `system_configs.value`）做同样的前缀匹配。
 
 ## 体检与排空
@@ -58,10 +58,10 @@ aether-gateway secrets rotate
 
 ## 覆盖范围
 
-`verify` 覆盖 13 个密文位置：`api_keys`、`oauth_providers`、
+`verify` 覆盖 12 个密文位置：`api_keys`、`oauth_providers`、
 `provider_api_keys`（凭据、`auth_config`、proxy 密码）、`providers` /
 `provider_endpoints` 的 proxy 密码、`providers.config` 里的 Provider Ops
-凭据、`system_configs`（6 个已知敏感键）、`ldap_configs`、`proxy_nodes`、
+凭据、`system_configs`（6 个已知敏感键）、`proxy_nodes`、
 `payment_gateway_configs`，以及**未过期的 pending** `payment_orders`。
 
 一类不参与轮换：

@@ -17,9 +17,6 @@ use aether_ai_formats::admin_endpoint::admin_endpoint_signature_parts;
 use aether_ai_planner::pool_scores::build_provider_key_pool_score_upsert;
 use aether_contracts::handler_values::normalize_admin_base_url;
 use aether_contracts::ContractError;
-use aether_data_contracts::repository::auth_modules::{
-    CompareAndSwapLdapConfigResult, LdapBindPasswordUpdate, StoredLdapModuleConfig,
-};
 use aether_data_contracts::repository::global_models::{
     CreateAdminGlobalModelRecord, UpdateAdminGlobalModelRecord, UpsertAdminProviderModelRecord,
 };
@@ -60,12 +57,10 @@ use aether_domain_values::provider::redaction::{
 use aether_domain_values::system::{
     normalize_admin_system_config_key, parse_admin_system_config_array,
     parse_admin_system_config_import_request, parse_admin_system_config_nested_array,
-    parse_admin_system_config_optional_object, parse_admin_system_config_update,
-    AdminImportMergeMode, AdminSystemConfigEndpoint as ImportedEndpoint,
-    AdminSystemConfigEntry as ImportedSystemConfig,
+    parse_admin_system_config_update, AdminImportMergeMode,
+    AdminSystemConfigEndpoint as ImportedEndpoint, AdminSystemConfigEntry as ImportedSystemConfig,
     AdminSystemConfigGlobalModel as ImportedGlobalModel, AdminSystemConfigImportCounter,
-    AdminSystemConfigImportStats, AdminSystemConfigLdap as ImportedLdapConfig,
-    AdminSystemConfigOAuthProvider as ImportedOAuthProvider,
+    AdminSystemConfigImportStats, AdminSystemConfigOAuthProvider as ImportedOAuthProvider,
     AdminSystemConfigProvider as ImportedProvider,
     AdminSystemConfigProviderKey as ImportedProviderKey,
     AdminSystemConfigProviderModel as ImportedProviderModel,
@@ -75,9 +70,7 @@ use aether_gateway_handler_support::normalize::{
     normalize_json_array, normalize_json_object, normalize_string_list,
 };
 use aether_system_config::{
-    canonicalize_provider_ops_base_url, ldap_attribute_description_is_valid,
-    ldap_distinguished_name_is_valid, ldap_search_filter_is_valid,
-    normalize_ldap_transport_server_url, provider_ops_credential_binding_from_config,
+    canonicalize_provider_ops_base_url, provider_ops_credential_binding_from_config,
     seal_auth_api_key_secret, seal_provider_ops_credential, ProviderCatalogCredentialField,
     PROVIDER_OPS_PERSISTENT_SECRET_FIELDS, PROVIDER_OPS_TRANSIENT_METADATA_FIELDS,
     PROVIDER_OPS_TRANSIENT_SECRET_FIELDS,

@@ -129,29 +129,6 @@ impl AppState {
         snapshot
     }
 
-    pub(crate) async fn get_ldap_module_config(
-        &self,
-    ) -> Result<
-        Option<aether_data_contracts::repository::auth_modules::StoredLdapModuleConfig>,
-        GatewayError,
-    > {
-        self.data
-            .get_ldap_module_config()
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn compare_and_swap_ldap_bind_password(
-        &self,
-        expected: &str,
-        replacement: &str,
-    ) -> Result<bool, GatewayError> {
-        self.data
-            .compare_and_swap_ldap_bind_password(expected, replacement)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
     pub(crate) async fn list_oauth_provider_configs(
         &self,
     ) -> Result<
@@ -192,10 +169,9 @@ impl AppState {
     pub(crate) async fn count_locked_users_if_oauth_provider_disabled(
         &self,
         provider_type: &str,
-        ldap_exclusive: bool,
     ) -> Result<usize, GatewayError> {
         self.data
-            .count_locked_users_if_oauth_provider_disabled(provider_type, ldap_exclusive)
+            .count_locked_users_if_oauth_provider_disabled(provider_type)
             .await
             .map_err(|err| GatewayError::Internal(err.to_string()))
     }
@@ -208,27 +184,15 @@ impl AppState {
         GatewayError,
     > {
         let _mutation_guard = aether_oauth::gateway::lock_identity_oauth_mutation().await;
-        let ldap_exclusive = self.get_ldap_module_config().await?.is_some_and(|config| {
-            config.is_enabled
-                && config.is_exclusive
-                && config
-                    .bind_password_encrypted
-                    .as_deref()
-                    .map(str::trim)
-                    .is_some_and(|value| !value.is_empty())
-        });
         let locked_users_snapshot = if record.is_enabled {
             0
         } else {
-            self.count_locked_users_if_oauth_provider_disabled(
-                &record.provider_type,
-                ldap_exclusive,
-            )
-            .await?
+            self.count_locked_users_if_oauth_provider_disabled(&record.provider_type)
+                .await?
         };
         match self
             .data
-            .upsert_oauth_provider_config(record, ldap_exclusive, false, locked_users_snapshot)
+            .upsert_oauth_provider_config(record, false, locked_users_snapshot)
             .await
             .map_err(|err| GatewayError::Internal(err.to_string()))?
         {

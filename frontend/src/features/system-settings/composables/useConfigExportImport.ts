@@ -39,7 +39,6 @@ function looksLikeConfigExport(value: JsonObject): boolean {
     || hasArrayField(value, 'proxy_nodes')
     || hasArrayField(value, 'oauth_providers')
     || hasArrayField(value, 'system_configs')
-    || Object.prototype.hasOwnProperty.call(value, 'ldap_config')
 }
 
 function looksLikeUsersExport(value: JsonObject): boolean {

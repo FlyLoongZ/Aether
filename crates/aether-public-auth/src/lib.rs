@@ -1,5 +1,5 @@
 //! Public auth surfaces: login, registration, email verification, sessions,
-//! LDAP, per-identity rate limits, refresh-cookie policy and OAuth identity.
+//! per-identity rate limits, refresh-cookie policy and OAuth identity.
 //!
 //! The `/api/auth/**` route kinds, the payload builders the login and
 //! registration forms read, the vocabulary four other public families use, and
@@ -21,7 +21,6 @@ mod api_error {
 pub mod auth_cookie_policy;
 pub mod auth_email;
 pub mod auth_helpers;
-pub mod auth_ldap;
 pub mod auth_rate_limit;
 pub mod auth_registration;
 pub mod auth_session;
@@ -42,7 +41,6 @@ pub use self::auth_helpers::{
     build_auth_settings_payload, extract_client_device_id, extract_cookie_value,
     mark_sensitive_response_no_store, AuthErrorCode,
 };
-pub use self::auth_ldap::{local_password_login_allowed_for_user, AuthLdapAuthenticatedUser};
 pub use self::auth_rate_limit::enforce_admin_auth_ip_rate_limit;
 pub use self::auth_registration::{auth_password_policy_level, validate_auth_register_password};
 pub use self::auth_session::{build_auth_login_success_response, handle_auth_me};

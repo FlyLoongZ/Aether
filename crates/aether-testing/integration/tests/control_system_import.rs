@@ -13,9 +13,7 @@ use aether_contracts::ExecutionPlan;
 use aether_data_contracts::repository::auth::{
     StoredAuthApiKeyExportRecord, StoredAuthApiKeySnapshot,
 };
-use aether_data_contracts::repository::auth_modules::{
-    AuthModuleReadRepository, StoredOAuthProviderModuleConfig,
-};
+use aether_data_contracts::repository::auth_modules::StoredOAuthProviderModuleConfig;
 use aether_data_contracts::repository::global_models::{
     AdminGlobalModelListQuery, AdminProviderModelListQuery, GlobalModelReadRepository,
     StoredPublicGlobalModel,
@@ -40,8 +38,7 @@ use aether_gateway::build_router_with_state;
 use aether_gateway_data::GatewayDataState;
 use aether_pool_core::{provider_key_pool_score_id, provider_key_pool_score_scope};
 use aether_system_config::{
-    decrypt_or_migrate_identity_oauth_provider_client_secret,
-    decrypt_or_migrate_ldap_bind_password, open_auth_api_key_secret,
+    decrypt_or_migrate_identity_oauth_provider_client_secret, open_auth_api_key_secret,
     open_provider_catalog_credential, ProviderCatalogCredentialField,
 };
 use axum::body::{Body, Bytes};
@@ -80,10 +77,9 @@ fn build_admin_system_data_state_with_repositories(
     provider_catalog_repository: Arc<InMemoryProviderCatalogReadRepository>,
     global_model_repository: Arc<InMemoryGlobalModelReadRepository>,
 ) -> GatewayDataState {
-    let auth_module_repository = Arc::new(InMemoryAuthModuleReadRepository::seed(
-        Vec::<StoredOAuthProviderModuleConfig>::new(),
-        None,
-    ));
+    let auth_module_repository = Arc::new(InMemoryAuthModuleReadRepository::seed(Vec::<
+        StoredOAuthProviderModuleConfig,
+    >::new()));
     let oauth_provider_repository = Arc::new(InMemoryOAuthProviderRepository::seed(Vec::<
         StoredOAuthProviderConfig,
     >::new()));
@@ -196,20 +192,6 @@ fn sample_system_import_payload() -> Value {
                 }
             }]
         }],
-        "ldap_config": {
-            "server_url": "ldaps://ldap.example.com",
-            "bind_dn": "cn=admin,dc=example,dc=com",
-            "bind_password": "bind-secret",
-            "base_dn": "dc=example,dc=com",
-            "user_search_filter": "(uid={username})",
-            "username_attr": "uid",
-            "email_attr": "mail",
-            "display_name_attr": "displayName",
-            "is_enabled": false,
-            "is_exclusive": false,
-            "use_starttls": true,
-            "connect_timeout": 10
-        },
         "oauth_providers": [{
             "provider_type": "linuxdo",
             "display_name": "Linux Do",
@@ -330,56 +312,6 @@ async fn gateway_imports_admin_system_config_locally_and_persists_data() {
     gateway_imports_admin_system_config_locally_and_persists_data_impl().await
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn gateway_rejects_ldap_filter_and_attribute_injection_before_system_import() {
-    ensure_test_jwt_secret();
-    gateway_rejects_ldap_filter_and_attribute_injection_before_system_import_impl().await
-}
-
-async fn gateway_rejects_ldap_filter_and_attribute_injection_before_system_import_impl() {
-    let gateway = build_router_with_state(
-        admin_state().with_control_data_state(build_empty_admin_system_data_state()),
-    );
-    let (gateway_url, gateway_handle) = start_server(gateway).await;
-    let client = reqwest::Client::new();
-
-    for (field, value, expected_detail) in [
-        (
-            "user_search_filter",
-            "(uid={username})(objectClass=*)",
-            "LDAP 搜索过滤器格式无效",
-        ),
-        (
-            "username_attr",
-            "uid)(|(objectClass=*)",
-            "LDAP 用户名、邮箱或显示名称属性格式无效",
-        ),
-    ] {
-        let mut import_payload = sample_system_import_payload();
-        import_payload["ldap_config"][field] = json!(value);
-        let response = client
-            .post(format!("{gateway_url}/api/admin/system/config/import"))
-            .bearer_auth(admin_access_token())
-            .header("x-client-device-id", TEST_ADMIN_DEVICE_ID)
-            .json(&import_payload)
-            .send()
-            .await
-            .expect("invalid LDAP import should complete locally");
-
-        let status = response.status();
-        let payload: Value = response.json().await.expect("json body should parse");
-        assert_eq!(status, StatusCode::BAD_REQUEST, "payload={payload}");
-        assert!(
-            payload["detail"]
-                .as_str()
-                .is_some_and(|detail| detail.contains(expected_detail)),
-            "payload={payload}"
-        );
-    }
-
-    drop(gateway_handle);
-}
-
 async fn gateway_imports_admin_system_config_locally_and_persists_data_impl() {
     let upstream_hits = Arc::new(Mutex::new(0usize));
     let upstream_hits_clone = Arc::clone(&upstream_hits);
@@ -399,10 +331,9 @@ async fn gateway_imports_admin_system_config_locally_and_persists_data_impl() {
     let global_model_repository = Arc::new(InMemoryGlobalModelReadRepository::seed(Vec::<
         StoredPublicGlobalModel,
     >::new()));
-    let auth_module_repository = Arc::new(InMemoryAuthModuleReadRepository::seed(
-        Vec::<StoredOAuthProviderModuleConfig>::new(),
-        None,
-    ));
+    let auth_module_repository = Arc::new(InMemoryAuthModuleReadRepository::seed(Vec::<
+        StoredOAuthProviderModuleConfig,
+    >::new()));
     let oauth_provider_repository = Arc::new(InMemoryOAuthProviderRepository::seed(Vec::<
         StoredOAuthProviderConfig,
     >::new()));
@@ -449,7 +380,6 @@ async fn gateway_imports_admin_system_config_locally_and_persists_data_impl() {
     assert_eq!(payload["stats"]["endpoints"]["created"], json!(1));
     assert_eq!(payload["stats"]["keys"]["created"], json!(1));
     assert_eq!(payload["stats"]["models"]["created"], json!(1));
-    assert_eq!(payload["stats"]["ldap"]["created"], json!(1));
     assert_eq!(payload["stats"]["oauth"]["created"], json!(1));
     assert_eq!(payload["stats"]["system_configs"]["created"], json!(5));
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
@@ -532,20 +462,6 @@ async fn gateway_imports_admin_system_config_locally_and_persists_data_impl() {
         global_models.items[0].id
     );
 
-    let ldap_config = auth_module_repository
-        .get_ldap_config()
-        .await
-        .expect("ldap config should load")
-        .expect("ldap config should exist");
-    assert_eq!(ldap_config.server_url, "ldaps://ldap.example.com");
-    assert_eq!(
-        decrypt_or_migrate_ldap_bind_password(&state, &ldap_config)
-            .await
-            .expect("ldap password should decrypt")
-            .expect("ldap password should exist"),
-        "bind-secret"
-    );
-
     let oauth_provider = oauth_provider_repository
         .get_oauth_provider_config("linuxdo")
         .await
@@ -581,12 +497,6 @@ async fn gateway_imports_admin_system_config_locally_and_persists_data_impl() {
         exported_provider["config"]["provider_ops"]["connector"]["credentials"],
         "***"
     );
-
-    let exported_ldap = export_payload["ldap_config"]
-        .as_object()
-        .expect("ldap export should exist");
-    assert!(exported_ldap.get("bind_password").is_none());
-    assert_eq!(exported_ldap["is_enabled"], false);
 
     let exported_oauth = export_payload["oauth_providers"]
         .as_array()
@@ -2552,10 +2462,9 @@ async fn gateway_imports_oauth_provider_key_credentials_from_admin_system_config
     let global_model_repository = Arc::new(InMemoryGlobalModelReadRepository::seed(Vec::<
         StoredPublicGlobalModel,
     >::new()));
-    let auth_module_repository = Arc::new(InMemoryAuthModuleReadRepository::seed(
-        Vec::<StoredOAuthProviderModuleConfig>::new(),
-        None,
-    ));
+    let auth_module_repository = Arc::new(InMemoryAuthModuleReadRepository::seed(Vec::<
+        StoredOAuthProviderModuleConfig,
+    >::new()));
     let oauth_provider_repository = Arc::new(InMemoryOAuthProviderRepository::seed(Vec::<
         StoredOAuthProviderConfig,
     >::new()));
@@ -2630,10 +2539,9 @@ async fn gateway_overwrites_oauth_provider_key_credentials_from_admin_system_imp
     let global_model_repository = Arc::new(InMemoryGlobalModelReadRepository::seed(Vec::<
         StoredPublicGlobalModel,
     >::new()));
-    let auth_module_repository = Arc::new(InMemoryAuthModuleReadRepository::seed(
-        Vec::<StoredOAuthProviderModuleConfig>::new(),
-        None,
-    ));
+    let auth_module_repository = Arc::new(InMemoryAuthModuleReadRepository::seed(Vec::<
+        StoredOAuthProviderModuleConfig,
+    >::new()));
     let oauth_provider_repository = Arc::new(InMemoryOAuthProviderRepository::seed(Vec::<
         StoredOAuthProviderConfig,
     >::new()));
@@ -2862,10 +2770,9 @@ async fn gateway_overwrites_oauth_provider_key_credentials_from_admin_system_imp
     let global_model_repository = Arc::new(InMemoryGlobalModelReadRepository::seed(Vec::<
         StoredPublicGlobalModel,
     >::new()));
-    let auth_module_repository = Arc::new(InMemoryAuthModuleReadRepository::seed(
-        Vec::<StoredOAuthProviderModuleConfig>::new(),
-        None,
-    ));
+    let auth_module_repository = Arc::new(InMemoryAuthModuleReadRepository::seed(Vec::<
+        StoredOAuthProviderModuleConfig,
+    >::new()));
     let oauth_provider_repository = Arc::new(InMemoryOAuthProviderRepository::seed(Vec::<
         StoredOAuthProviderConfig,
     >::new()));
@@ -3076,10 +2983,9 @@ async fn gateway_preserves_manual_proxy_configs_while_skipping_proxy_nodes_durin
     let global_model_repository = Arc::new(InMemoryGlobalModelReadRepository::seed(Vec::<
         StoredPublicGlobalModel,
     >::new()));
-    let auth_module_repository = Arc::new(InMemoryAuthModuleReadRepository::seed(
-        Vec::<StoredOAuthProviderModuleConfig>::new(),
-        None,
-    ));
+    let auth_module_repository = Arc::new(InMemoryAuthModuleReadRepository::seed(Vec::<
+        StoredOAuthProviderModuleConfig,
+    >::new()));
     let oauth_provider_repository = Arc::new(InMemoryOAuthProviderRepository::seed(Vec::<
         StoredOAuthProviderConfig,
     >::new()));

@@ -4,7 +4,7 @@ version = "0.1.0"
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Admin auth family: API keys, OAuth provider config, LDAP, security whitelist/blacklist, extracted from the gateway"
+description = "Admin auth family: API keys, OAuth provider config, security whitelist/blacklist, extracted from the gateway"
 publish = false
 
 [dependencies]
@@ -34,15 +34,12 @@ aether-http.workspace = true
 # `lock_identity_oauth_mutation`, the process-wide guard the provider upsert and
 # delete hold. A leaf function taking no host state.
 aether-oauth.workspace = true
-# The LDAP rules, the bind-password envelope stack and the identity-OAuth client
-# secret sealing. Every one of these takes a `&dyn SecretKeyRing` or a plain
-# value, so the host only has to hand over the ring.
+# The identity-OAuth client secret sealing. It takes a `&dyn SecretKeyRing`, so the
+# host only has to hand over the ring.
 aether-system-config.workspace = true
 async-trait.workspace = true
 axum.workspace = true
 chrono.workspace = true
-# The LDAP connection probe.
-ldap3.workspace = true
 # The OAuth reachability probe.
 reqwest.workspace = true
 futures-util.workspace = true

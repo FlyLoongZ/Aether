@@ -4,7 +4,7 @@ import { log } from '@/utils/logger'
 export interface LoginRequest {
   email: string
   password: string
-  auth_type?: 'local' | 'ldap'
+  auth_type?: 'local'
 }
 
 export interface LoginResponse {
@@ -94,8 +94,6 @@ export interface RegistrationPrivacyPolicySettings {
 
 export interface AuthSettingsResponse {
   local_enabled: boolean
-  ldap_enabled: boolean
-  ldap_exclusive: boolean
 }
 
 export interface BillingSummary {

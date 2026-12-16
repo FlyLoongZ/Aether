@@ -20,7 +20,6 @@ impl GatewayDataState {
                 auth_api_key_reader: None,
                 auth_api_key_writer: None,
                 auth_module_reader: None,
-                auth_module_writer: None,
                 announcement_reader: None,
                 announcement_writer: None,
                 audit_log_writer: None,
@@ -71,7 +70,6 @@ impl GatewayDataState {
         });
         let auth_api_key_writer = backends.write().auth_api_keys();
         let auth_module_reader = backends.read().auth_modules();
-        let auth_module_writer = backends.write().auth_modules();
         let announcement_reader = backends.read().announcements();
         let announcement_writer = backends.write().announcements();
         let management_token_reader = backends.read().management_tokens();
@@ -137,7 +135,6 @@ impl GatewayDataState {
             auth_api_key_reader,
             auth_api_key_writer,
             auth_module_reader,
-            auth_module_writer,
             announcement_reader,
             announcement_writer,
             audit_log_writer,
@@ -226,10 +223,6 @@ impl GatewayDataState {
 
     pub fn has_auth_api_key_writer(&self) -> bool {
         self.auth_api_key_writer.is_some()
-    }
-
-    pub fn has_auth_module_writer(&self) -> bool {
-        self.auth_module_writer.is_some()
     }
 
     pub fn has_announcement_reader(&self) -> bool {

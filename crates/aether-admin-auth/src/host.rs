@@ -4,9 +4,8 @@
 //! reachable through [`AdminHostCore`](aether_admin_api::AdminHostCore) — whose data-layer
 //! forwards are the plain reads and writes this family used to spell `state.data()` — or
 //! `runtime` does not belong here. What remains are things the host must answer itself:
-//! wallet mutations with `cfg(test)` behaviour, invisible across a crate boundary; the LDAP
-//! bind-password migration, which compare-and-swaps a row and so needs a store as well as a
-//! key ring; the LDAP probe's test stub; and the security blacklist/whitelist mutations, whose
+//! wallet mutations with `cfg(test)` behaviour, invisible across a crate boundary; and the
+//! security blacklist/whitelist mutations, whose
 //! `RuntimeState` keys (`ip:blacklist:*`, `ip:whitelist`) the app's front-door
 //! middleware also reads, so writer and reader stay together. [`UsersHost`] is the
 //! supertrait because this family is the standalone half of the user API-key surface.
@@ -14,7 +13,6 @@
 use std::future::Future;
 
 use aether_contracts::ContractError;
-use aether_data_contracts::repository::auth_modules::StoredLdapModuleConfig;
 use aether_data_contracts::repository::system::AdminSecurityBlacklistEntry;
 use aether_data_contracts::repository::wallet::{
     InitializeAuthWalletOutcome, StoredWalletSnapshot, WalletLookupKey,
@@ -56,32 +54,6 @@ pub trait AuthHost: UsersHost {
         api_key_id: &'a str,
         limit_mode: &'a str,
     ) -> impl Future<Output = Result<Option<StoredWalletSnapshot>, ContractError>> + Send + 'a;
-
-    // ---------------------------------------------------------------------
-    // 2. Secrets that need a store
-    // ---------------------------------------------------------------------
-
-    /// Decrypt the stored LDAP bind password, re-sealing it if it was written under the
-    /// previous root key. A write, not a read: it compare-and-swaps the module config row,
-    /// so `LdapBindPasswordStore` is needed as well as the key ring.
-    fn decrypt_or_migrate_ldap_bind_password<'a>(
-        &'a self,
-        config: &'a StoredLdapModuleConfig,
-    ) -> impl Future<Output = Result<Option<String>, ContractError>> + Send + 'a;
-
-    // ---------------------------------------------------------------------
-    // 3. The LDAP probe's test stub
-    // ---------------------------------------------------------------------
-
-    /// The `(success, message)` a test build answers for an in-process `mockldap://`
-    /// endpoint, or `None` when this host has no stub for it. Always `None` in production:
-    /// a `testkit` feature was the alternative, but the probe would still have to ask the
-    /// host.
-    fn mock_ldap_connection_test(
-        &self,
-        server_url: &str,
-        bind_password: &str,
-    ) -> Option<(bool, String)>;
 
     // ---------------------------------------------------------------------
     // 4. Security blacklist / whitelist: `ip:blacklist:*` and `ip:whitelist` are also

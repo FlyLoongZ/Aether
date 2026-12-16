@@ -53,7 +53,7 @@ pub trait PublicUsersHost: PublicAuthHost + EndpointHost {
     /// Change a password and revoke every other session, atomically.
     ///
     /// `expected_password_hash` is the compare-and-swap: `None` means the account
-    /// had no password yet (the OAuth/LDAP case).
+    /// had no password yet (the OAuth case).
     #[allow(clippy::too_many_arguments)]
     fn change_local_auth_password_and_revoke_sessions<'a>(
         &'a self,

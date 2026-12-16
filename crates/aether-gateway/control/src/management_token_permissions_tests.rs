@@ -11,7 +11,6 @@ fn catalog_covers_known_admin_auth_scopes() {
         "endpoints_manage",
         "endpoints_rpm",
         "gemini_files",
-        "ldap",
         "management_tokens",
         "models",
         "modules",
@@ -613,13 +612,6 @@ fn connection_tests_that_transmit_stored_secrets_require_admin_permission() {
             "admin:system:write",
             "admin:system:admin",
         ),
-        (
-            "admin:ldap",
-            "test_connection",
-            "admin:ldap:read",
-            "admin:ldap:write",
-            "admin:ldap:admin",
-        ),
     ] {
         let decision = GatewayControlDecision::synthetic(
             "/api/admin/security-sensitive-test".to_string(),
@@ -664,7 +656,6 @@ fn security_control_plane_mutations_require_admin_permission() {
         (http::Method::DELETE, "admin:security", "blacklist_remove"),
         (http::Method::POST, "admin:security", "whitelist_add"),
         (http::Method::DELETE, "admin:security", "whitelist_remove"),
-        (http::Method::PUT, "admin:ldap", "set_config"),
         (http::Method::PUT, "admin:modules", "set_enabled"),
     ] {
         let scope = signature.trim_start_matches("admin:");

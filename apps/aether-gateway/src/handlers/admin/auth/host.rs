@@ -4,17 +4,11 @@
 //! that takes `self` as one of its ports, and narrows the error with
 //! `GatewayError::into_contract_error`, which preserves `Client { status }`. The
 //! fully-qualified form stops a future inherent method from being mistaken for the trait's.
-//!
-//! `decrypt_or_migrate_ldap_bind_password` calls the `aether-system-config` function whose
-//! bounds (`SystemConfigSource + SecretKeyRing + LdapBindPasswordStore`) `AppState` already
-//! satisfies. `mock_ldap_connection_test` answers a test fact about the process,
-//! whether an in-process `mockldap://` endpoint exists.
 
 use std::future::Future;
 
 use aether_admin_auth::AuthHost;
 use aether_contracts::ContractError;
-use aether_data_contracts::repository::auth_modules::StoredLdapModuleConfig;
 use aether_data_contracts::repository::system::AdminSecurityBlacklistEntry;
 use aether_data_contracts::repository::wallet::{
     InitializeAuthWalletOutcome, StoredWalletSnapshot, WalletLookupKey,
@@ -66,42 +60,6 @@ impl AuthHost for AppState {
                 .await
                 .map_err(GatewayError::into_contract_error)
         }
-    }
-
-    // --- secrets that need a store --------------------------------------
-
-    fn decrypt_or_migrate_ldap_bind_password<'a>(
-        &'a self,
-        config: &'a StoredLdapModuleConfig,
-    ) -> impl Future<Output = Result<Option<String>, ContractError>> + Send + 'a {
-        async move { aether_system_config::decrypt_or_migrate_ldap_bind_password(self, config).await }
-    }
-
-    // --- the LDAP probe's test stub -------------------------------------
-
-    fn mock_ldap_connection_test(
-        &self,
-        server_url: &str,
-        bind_password: &str,
-    ) -> Option<(bool, String)> {
-        // Unit and integration fixtures stand the endpoint up in-process, so the
-        // probe must not dial. Kept here rather than in the crate because
-        // `cfg(test)` does not cross a crate boundary; the `testkit` feature is
-        // the boundary-crossing equivalent and stays off in production builds.
-        #[cfg(any(test, feature = "testkit"))]
-        if server_url.starts_with("mockldap://") {
-            let succeeded = bind_password == "secret123";
-            return Some((
-                succeeded,
-                if succeeded {
-                    "连接成功".to_string()
-                } else {
-                    aether_admin_auth::ADMIN_LDAP_TEST_FAILURE_MESSAGE.to_string()
-                },
-            ));
-        }
-        let _ = (server_url, bind_password);
-        None
     }
 
     // --- security blacklist / whitelist ---------------------------------

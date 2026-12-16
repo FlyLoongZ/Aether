@@ -5,22 +5,16 @@ use aether_crypto::{looks_like_python_fernet_ciphertext, SecretContext, SecretKe
 
 use crate::bindings::{BarkDeviceKeyBinding, SmtpPasswordBinding};
 use crate::encryption_key::configured_encryption_key;
-use crate::ldap_validation::{
-    ldap_distinguished_name_is_valid, normalize_ldap_transport_server_url,
-};
-use crate::ports::{LdapBindPasswordStore, SecretKeyRing, SystemConfigSource};
+use crate::ports::{SecretKeyRing, SystemConfigSource};
 use crate::runtime_secret::{
     open_runtime_secret_payload, seal_runtime_secret_payload, warn_secret_open_failure,
 };
 
 const SYSTEM_CONFIG_SECRET_MIGRATION_RETRIES: usize = 8;
-const LDAP_BIND_PASSWORD_MIGRATION_RETRIES: usize = 8;
 const BARK_DEVICE_KEY_MIGRATION_RETRIES: usize = 8;
 const SYSTEM_CONFIG_SECRET_ENVELOPE_FAMILY_PREFIX: &str = "aether-system-config-secret-";
 const SYSTEM_CONFIG_SECRET_BOUND_PURPOSE_VERSION: &str = "system-config-secret-bound-v2";
 const SMTP_PASSWORD_BOUND_PURPOSE_V3: &str = "smtp-password-bound-v3";
-const LDAP_BIND_PASSWORD_ENVELOPE_FAMILY_PREFIX: &str = "aether-ldap-bind-password-";
-const LDAP_BIND_PASSWORD_BOUND_PURPOSE_V3: &str = "ldap-bind-password-bound-v3";
 const BARK_DEVICE_KEY_BOUND_PURPOSE_V2: &str = "bark-device-key-bound-v2";
 const BARK_DEVICE_KEY_CONFIG_KEY: &str = "module.bark_push.device_key";
 const RUNTIME_SECRET_ENVELOPE_FAMILY_PREFIX: &str = "aether-runtime-secret-";
@@ -168,95 +162,6 @@ pub fn decrypt_system_config_secret(
     None
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct LdapBindPasswordBinding {
-    server_url: String,
-    bind_dn: String,
-    base_dn: String,
-    use_starttls: bool,
-}
-
-/// The canonical server URL used in the LDAP bind-password purpose string, so
-/// two configs that only differ in URL spelling keep the same binding.
-fn canonical_ldap_server_url(raw: &str, use_starttls: bool) -> Option<String> {
-    normalize_ldap_transport_server_url(raw, use_starttls)
-}
-
-fn ldap_bind_password_binding(
-    config: &aether_data_contracts::repository::auth_modules::StoredLdapModuleConfig,
-) -> Option<LdapBindPasswordBinding> {
-    let server_url = canonical_ldap_server_url(&config.server_url, config.use_starttls)?;
-    let bind_dn = config.bind_dn.trim();
-    let base_dn = config.base_dn.trim();
-    if !ldap_distinguished_name_is_valid(&config.bind_dn)
-        || !ldap_distinguished_name_is_valid(&config.base_dn)
-    {
-        return None;
-    }
-    Some(LdapBindPasswordBinding {
-        server_url,
-        bind_dn: bind_dn.to_string(),
-        base_dn: base_dn.to_string(),
-        use_starttls: config.use_starttls,
-    })
-}
-
-pub fn ldap_bind_password_binding_matches(
-    stored: &aether_data_contracts::repository::auth_modules::StoredLdapModuleConfig,
-    replacement: &aether_data_contracts::repository::auth_modules::StoredLdapModuleConfig,
-) -> Result<bool, &'static str> {
-    let stored =
-        ldap_bind_password_binding(stored).ok_or("stored LDAP bind password binding is invalid")?;
-    let replacement = ldap_bind_password_binding(replacement)
-        .ok_or("replacement LDAP bind password binding is invalid")?;
-    Ok(stored == replacement)
-}
-
-fn ldap_bind_password_purpose_v3(binding: &LdapBindPasswordBinding) -> String {
-    format!(
-        "{LDAP_BIND_PASSWORD_BOUND_PURPOSE_V3}\0server-url-bytes={}\0{}\0bind-dn-bytes={}\0{}\0base-dn-bytes={}\0{}\0starttls={}\0field-bytes={}\0bind_password_encrypted",
-        binding.server_url.len(),
-        binding.server_url,
-        binding.bind_dn.len(),
-        binding.bind_dn,
-        binding.base_dn.len(),
-        binding.base_dn,
-        if binding.use_starttls { 1 } else { 0 },
-        "bind_password_encrypted".len(),
-    )
-}
-
-pub fn encrypt_ldap_bind_password(
-    host: &dyn SecretKeyRing,
-    config: &aether_data_contracts::repository::auth_modules::StoredLdapModuleConfig,
-    plaintext: &str,
-) -> Option<String> {
-    if plaintext.contains('\0') {
-        return None;
-    }
-    let binding = ldap_bind_password_binding(config)?;
-    seal_runtime_secret_payload(host, &ldap_bind_password_purpose_v3(&binding), plaintext)
-}
-
-fn decrypt_ldap_bind_password_v3(
-    host: &dyn SecretKeyRing,
-    config: &aether_data_contracts::repository::auth_modules::StoredLdapModuleConfig,
-    stored: &str,
-) -> Option<String> {
-    if !SecretKey::matches_envelope(stored) {
-        return None;
-    }
-    let binding = ldap_bind_password_binding(config)?;
-    open_runtime_secret_payload(host, &ldap_bind_password_purpose_v3(&binding), stored)
-        .filter(|plaintext| !plaintext.contains('\0'))
-}
-
-/// True when `stored` is an `aether-secret:v1` envelope sealed by a key other
-/// than the configured current one.
-///
-/// Rotation is only observable through the key id: an envelope written under
-/// the previous root key still decrypts, so the migration decision has to look
-/// at who sealed it rather than at whether decryption succeeded.
 fn stored_envelope_uses_previous_key(host: &dyn SecretKeyRing, stored: &str) -> bool {
     crate::runtime_secret::runtime_secret_uses_previous_key(host.encryption_key(), stored)
 }
@@ -264,7 +169,6 @@ fn stored_envelope_uses_previous_key(host: &dyn SecretKeyRing, stored: &str) -> 
 pub fn stored_secret_uses_known_envelope_family(value: &str) -> bool {
     SecretKey::matches_envelope(value)
         || value.starts_with(SYSTEM_CONFIG_SECRET_ENVELOPE_FAMILY_PREFIX)
-        || value.starts_with(LDAP_BIND_PASSWORD_ENVELOPE_FAMILY_PREFIX)
         || value.starts_with(RUNTIME_SECRET_ENVELOPE_FAMILY_PREFIX)
         || value.starts_with("aether-")
 }
@@ -396,88 +300,6 @@ where
     .await
 }
 
-pub async fn decrypt_or_migrate_ldap_bind_password<S>(
-    host: &S,
-    config: &aether_data_contracts::repository::auth_modules::StoredLdapModuleConfig,
-) -> Result<Option<String>, ContractError>
-where
-    S: SystemConfigSource + SecretKeyRing + LdapBindPasswordStore,
-{
-    let mut current = config.clone();
-    for _ in 0..LDAP_BIND_PASSWORD_MIGRATION_RETRIES {
-        let Some(observed_raw) = current
-            .bind_password_encrypted
-            .as_deref()
-            .filter(|value| !value.trim().is_empty())
-        else {
-            return Ok(None);
-        };
-        let observed = observed_raw.trim();
-        if SecretKey::matches_envelope(observed) {
-            let plaintext =
-                decrypt_ldap_bind_password_v3(host, &current, observed).ok_or_else(|| {
-                    ldap_bind_password_error("stored LDAP bind password cannot be decrypted")
-                })?;
-            if !stored_envelope_uses_previous_key(host, observed) {
-                return Ok((!plaintext.trim().is_empty()).then_some(plaintext));
-            }
-            // Sealed by the previous root key: re-seal with the current one so a
-            // completed rotation can drop it.
-            if plaintext.trim().is_empty() {
-                return Ok(None);
-            }
-            let encrypted =
-                encrypt_ldap_bind_password(host, &current, &plaintext).ok_or_else(|| {
-                    ldap_bind_password_error("LDAP bind password migration is unavailable")
-                })?;
-            if host
-                .compare_and_swap_ldap_bind_password(observed_raw, &encrypted)
-                .await?
-            {
-                return Ok(Some(plaintext));
-            }
-            current = host.get_ldap_module_config().await?.ok_or_else(|| {
-                ldap_bind_password_error("stored LDAP configuration is unavailable")
-            })?;
-            continue;
-        }
-        if stored_secret_uses_known_envelope_family(observed) {
-            return Err(ldap_bind_password_error(
-                "stored LDAP bind password cannot be decrypted",
-            ));
-        }
-        if looks_like_python_fernet_ciphertext(observed) {
-            return Err(ldap_bind_password_error(
-                "stored LDAP bind password uses retired Python-Fernet encryption",
-            ));
-        }
-        let plaintext = observed.to_string();
-        if plaintext.contains('\0') {
-            return Err(ldap_bind_password_error(
-                "stored LDAP bind password contains reserved secret framing",
-            ));
-        }
-        let encrypted =
-            encrypt_ldap_bind_password(host, &current, &plaintext).ok_or_else(|| {
-                ldap_bind_password_error("LDAP bind password migration is unavailable")
-            })?;
-        if host
-            .compare_and_swap_ldap_bind_password(observed_raw, &encrypted)
-            .await?
-        {
-            return Ok((!plaintext.trim().is_empty()).then_some(plaintext));
-        }
-        current = host
-            .get_ldap_module_config()
-            .await?
-            .ok_or_else(|| ldap_bind_password_error("stored LDAP configuration is unavailable"))?;
-    }
-
-    Err(ldap_bind_password_error(
-        "LDAP bind password migration did not stabilize",
-    ))
-}
-
 async fn decrypt_or_migrate_system_config_secret_with_before_compare<
     S,
     BeforeCompare,
@@ -569,27 +391,17 @@ fn system_config_secret_error(message: &str) -> ContractError {
     ContractError::Internal(message.to_string())
 }
 
-fn ldap_bind_password_error(message: &str) -> ContractError {
-    ContractError::Internal(message.to_string())
-}
-
 #[cfg(test)]
 mod tests {
     use super::{
-        decrypt_bark_device_key_v2, decrypt_ldap_bind_password_v3,
-        decrypt_or_migrate_bark_device_key, decrypt_or_migrate_ldap_bind_password,
+        decrypt_bark_device_key_v2, decrypt_or_migrate_bark_device_key,
         decrypt_or_migrate_smtp_password, decrypt_or_migrate_system_config_secret,
         decrypt_or_migrate_system_config_secret_with_before_compare, decrypt_system_config_secret,
-        encrypt_bark_device_key, encrypt_ldap_bind_password, encrypt_smtp_password,
-        encrypt_system_config_secret,
+        encrypt_bark_device_key, encrypt_smtp_password, encrypt_system_config_secret,
     };
     use crate::bindings::{bark_device_key_binding, smtp_password_binding};
-    use crate::ldap_validation::{
-        ldap_module_config_is_valid, normalize_ldap_transport_server_url,
-    };
     use crate::ports::SystemConfigSource;
     use crate::test_support::{error_message, TestHost};
-    use aether_data_contracts::repository::auth_modules::StoredLdapModuleConfig;
     use futures_util::future::join_all;
     use serde_json::json;
     use std::sync::{
@@ -787,179 +599,6 @@ mod tests {
                 .unwrap(),
             Some(json!(stored))
         );
-    }
-
-    fn ldap_config(bind_password: &str) -> StoredLdapModuleConfig {
-        StoredLdapModuleConfig {
-            server_url: "ldaps://ldap.example.com".to_string(),
-            bind_dn: "cn=admin,dc=example,dc=com".to_string(),
-            bind_password_encrypted: Some(bind_password.to_string()),
-            base_dn: "dc=example,dc=com".to_string(),
-            user_search_filter: Some("(uid={username})".to_string()),
-            username_attr: Some("uid".to_string()),
-            email_attr: Some("mail".to_string()),
-            display_name_attr: Some("displayName".to_string()),
-            is_enabled: true,
-            is_exclusive: false,
-            use_starttls: false,
-            connect_timeout: Some(10),
-        }
-    }
-
-    #[test]
-    fn ldap_transport_url_requires_tls_and_rejects_url_control_data() {
-        assert_eq!(
-            normalize_ldap_transport_server_url(" ldaps://LDAP.Example.COM:636/ ", false)
-                .as_deref(),
-            Some("ldaps://ldap.example.com")
-        );
-        assert_eq!(
-            normalize_ldap_transport_server_url("ldap://10.20.30.40:389", true).as_deref(),
-            Some("ldap://10.20.30.40")
-        );
-        assert!(normalize_ldap_transport_server_url("ldap://10.20.30.40", false).is_none());
-        assert!(
-            normalize_ldap_transport_server_url("ldap://user:password@ldap.example.com", true)
-                .is_none()
-        );
-        assert!(normalize_ldap_transport_server_url("ldaps://@ldap.example.com", false).is_none());
-        assert!(
-            normalize_ldap_transport_server_url("ldaps://ldap.example.com?x=1", false).is_none()
-        );
-        assert!(
-            normalize_ldap_transport_server_url("ldaps://ldap.example.com#fragment", false)
-                .is_none()
-        );
-        assert!(
-            normalize_ldap_transport_server_url("ldaps://ldap.example.com/dc=example", false)
-                .is_none()
-        );
-        assert!(normalize_ldap_transport_server_url("https://ldap.example.com", false).is_none());
-        assert!(normalize_ldap_transport_server_url("ldaps://ldap.example.com\n", false).is_none());
-        // The in-process mock is intentionally available only to test builds.
-        assert!(
-            normalize_ldap_transport_server_url("mockldap://ldap.example.com", false).is_some()
-        );
-    }
-
-    #[test]
-    fn gateway_ldap_validation_reuses_shared_field_rules_with_test_transport() {
-        let mut config = ldap_config("sealed-password");
-        config.server_url = "mockldap://ldap.example.com".to_string();
-        config.use_starttls = false;
-        assert!(ldap_module_config_is_valid(Some(&config)));
-
-        config.user_search_filter = Some("(uid={username})(objectClass=*)".to_string());
-        assert!(!ldap_module_config_is_valid(Some(&config)));
-        config.user_search_filter = Some("(uid={username})".to_string());
-        config.username_attr = Some("uid)(|(objectClass=*)".to_string());
-        assert!(!ldap_module_config_is_valid(Some(&config)));
-        config.username_attr = Some("uid".to_string());
-        config.bind_dn = "cn=admin,dc=example,dc=com\n".to_string();
-        assert!(!ldap_module_config_is_valid(Some(&config)));
-    }
-
-    fn state_with_ldap_bind_password(value: &str) -> TestHost {
-        TestHost::credential_fixture().with_ldap_config(ldap_config(value))
-    }
-
-    #[tokio::test]
-    async fn legacy_ldap_bind_password_is_lazily_migrated() {
-        let state = state_with_ldap_bind_password(TEST_SECRET);
-        let config = state
-            .stored_ldap_config()
-            .expect("LDAP config should exist");
-
-        let plaintext = decrypt_or_migrate_ldap_bind_password(&state, &config)
-            .await
-            .expect("legacy LDAP bind password should migrate");
-        assert_eq!(plaintext.as_deref(), Some(TEST_SECRET));
-
-        let stored = state
-            .stored_ldap_config()
-            .and_then(|config| config.bind_password_encrypted)
-            .expect("LDAP bind password should exist");
-        assert!(stored.starts_with("aether-secret:v1:"));
-        assert_eq!(
-            decrypt_ldap_bind_password_v3(&state, &config, &stored)
-                .expect("migrated LDAP password should decrypt"),
-            TEST_SECRET
-        );
-    }
-
-    #[tokio::test]
-    async fn tampered_ldap_bind_password_ciphertext_fails_closed() {
-        let sealed = encrypt_ldap_bind_password(
-            &TestHost::credential_fixture(),
-            &ldap_config(TEST_SECRET),
-            TEST_SECRET,
-        )
-        .expect("LDAP password should encrypt");
-        let mut tampered = sealed;
-        tampered.replace_range(tampered.len() - 2.., "AA");
-        let state = state_with_ldap_bind_password(&tampered);
-        let config = state
-            .stored_ldap_config()
-            .expect("LDAP config should exist");
-
-        let error = decrypt_or_migrate_ldap_bind_password(&state, &config)
-            .await
-            .expect_err("tampered LDAP ciphertext must not be used as plaintext");
-        assert!(format!("{error:?}").contains("cannot be decrypted"));
-        assert_eq!(
-            state
-                .stored_ldap_config()
-                .and_then(|config| config.bind_password_encrypted),
-            Some(tampered)
-        );
-    }
-
-    #[tokio::test]
-    async fn bound_secret_envelopes_cannot_move_between_ldap_and_system_config() {
-        let ldap_state = state_with_ldap_bind_password(TEST_SECRET);
-        let ldap_sealed =
-            encrypt_ldap_bind_password(&ldap_state, &ldap_config("legacy"), TEST_SECRET)
-                .expect("LDAP bind password should seal");
-        let system_sealed = encrypt_system_config_secret(&ldap_state, TEST_KEY, TEST_SECRET)
-            .expect("system config secret should seal");
-
-        let ldap_with_system_secret = state_with_ldap_bind_password(&system_sealed);
-        let config = ldap_with_system_secret
-            .stored_ldap_config()
-            .expect("LDAP config should exist");
-        let ldap_error = decrypt_or_migrate_ldap_bind_password(&ldap_with_system_secret, &config)
-            .await
-            .expect_err("system config ciphertext must not become an LDAP password");
-        assert!(error_message(ldap_error).contains("cannot be decrypted"));
-
-        let system_with_ldap_secret = state_with_stored_secret(&ldap_sealed);
-        let system_error = decrypt_or_migrate_system_config_secret(
-            &system_with_ldap_secret,
-            TEST_KEY,
-            ldap_sealed.clone(),
-        )
-        .await
-        .expect_err("LDAP ciphertext must not become a system config secret");
-        assert!(error_message(system_error).contains("cannot be decrypted"));
-
-        let stripped_system = system_sealed.clone();
-        let ldap_with_stripped_system = state_with_ldap_bind_password(&stripped_system);
-        let config = ldap_with_stripped_system
-            .stored_ldap_config()
-            .expect("LDAP config should exist");
-        decrypt_or_migrate_ldap_bind_password(&ldap_with_stripped_system, &config)
-            .await
-            .expect_err("stripped system framing must not become an LDAP password");
-
-        let stripped_ldap = ldap_sealed.clone();
-        let system_with_stripped_ldap = state_with_stored_secret(&stripped_ldap);
-        decrypt_or_migrate_system_config_secret(
-            &system_with_stripped_ldap,
-            TEST_KEY,
-            stripped_ldap.to_string(),
-        )
-        .await
-        .expect_err("stripped LDAP framing must not become a system secret");
     }
 
     #[tokio::test]

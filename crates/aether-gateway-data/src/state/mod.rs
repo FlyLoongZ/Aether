@@ -28,8 +28,7 @@ use aether_data_contracts::repository::auth::{
     StoredAuthApiKeyExportRecord, StoredAuthApiKeySnapshot,
 };
 use aether_data_contracts::repository::auth_modules::{
-    AuthModuleReadRepository, AuthModuleWriteRepository, CompareAndSwapLdapConfigResult,
-    LdapBindPasswordUpdate, StoredLdapModuleConfig, StoredOAuthProviderModuleConfig,
+    AuthModuleReadRepository, StoredOAuthProviderModuleConfig,
 };
 use aether_data_contracts::repository::background_tasks::{
     BackgroundTaskListQuery, BackgroundTaskReadRepository, BackgroundTaskSummary,
@@ -143,7 +142,6 @@ pub struct GatewayDataState {
     auth_api_key_reader: Option<Arc<dyn AuthApiKeyReadRepository>>,
     auth_api_key_writer: Option<Arc<dyn AuthApiKeyWriteRepository>>,
     auth_module_reader: Option<Arc<dyn AuthModuleReadRepository>>,
-    auth_module_writer: Option<Arc<dyn AuthModuleWriteRepository>>,
     announcement_reader: Option<Arc<dyn AnnouncementReadRepository>>,
     announcement_writer: Option<Arc<dyn AnnouncementWriteRepository>>,
     audit_log_writer: Option<Arc<dyn AuditLogWriteRepository>>,
@@ -336,7 +334,6 @@ impl fmt::Debug for GatewayDataState {
                 &self.auth_api_key_writer.is_some(),
             )
             .field("has_auth_module_reader", &self.auth_module_reader.is_some())
-            .field("has_auth_module_writer", &self.auth_module_writer.is_some())
             .field(
                 "has_announcement_reader",
                 &self.announcement_reader.is_some(),

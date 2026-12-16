@@ -24,7 +24,6 @@ const toastMocks = vi.hoisted(() => ({
 
 const authApiMocks = vi.hoisted(() => ({
   getRegistrationSettings: vi.fn(),
-  getAuthSettings: vi.fn(),
 }))
 
 const oauthApiMocks = vi.hoisted(() => ({
@@ -200,11 +199,6 @@ beforeEach(() => {
     turnstile_enabled: false,
     turnstile_site_key: null,
   })
-  authApiMocks.getAuthSettings.mockResolvedValue({
-    local_enabled: true,
-    ldap_enabled: false,
-    ldap_exclusive: false,
-  })
   oauthApiMocks.getProviders.mockResolvedValue([])
   sessionStorage.clear()
   localStorage.clear()
@@ -289,7 +283,7 @@ describe('LoginDialog password manager contract', () => {
     form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
     await settle()
 
-    expect(authStoreMock.login).toHaveBeenCalledWith('admin@example.com', 'secret-from-manager', 'local')
+    expect(authStoreMock.login).toHaveBeenCalledWith('admin@example.com', 'secret-from-manager')
     expect(routerPushMock).toHaveBeenCalledWith('/admin/dashboard')
     expect(sessionStorage.getItem('redirectPath')).toBeNull()
     expect(toastMocks.success).toHaveBeenCalledWith('登录成功，正在跳转...')
@@ -310,7 +304,7 @@ describe('LoginDialog password manager contract', () => {
     form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
     await settle()
 
-    expect(authStoreMock.login).toHaveBeenCalledWith('user@example.com', 'secret-from-manager', 'local')
+    expect(authStoreMock.login).toHaveBeenCalledWith('user@example.com', 'secret-from-manager')
     expect(routerPushMock).toHaveBeenCalledWith('/dashboard')
     expect(toastMocks.error).not.toHaveBeenCalled()
     expect(toastMocks.success).toHaveBeenCalledWith('登录成功，正在跳转...')

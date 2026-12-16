@@ -716,7 +716,6 @@ pub trait OAuthProviderReadRepository: Send + Sync {
     async fn count_locked_users_if_provider_disabled(
         &self,
         provider_type: &str,
-        ldap_exclusive: bool,
     ) -> Result<usize, crate::DataLayerError>;
 }
 
@@ -727,7 +726,7 @@ pub trait OAuthProviderWriteRepository: Send + Sync {
         record: &UpsertOAuthProviderConfigRecord,
     ) -> Result<StoredOAuthProviderConfig, crate::DataLayerError> {
         match self
-            .upsert_oauth_provider_config_guarded(record, false, false, 0)
+            .upsert_oauth_provider_config_guarded(record, false, 0)
             .await?
         {
             UpsertOAuthProviderConfigOutcome::Upserted(provider) => Ok(provider),
@@ -742,7 +741,6 @@ pub trait OAuthProviderWriteRepository: Send + Sync {
     async fn upsert_oauth_provider_config_guarded(
         &self,
         record: &UpsertOAuthProviderConfigRecord,
-        ldap_exclusive: bool,
         force_disable: bool,
         locked_users_snapshot: usize,
     ) -> Result<UpsertOAuthProviderConfigOutcome, crate::DataLayerError>;

@@ -23,10 +23,7 @@ use aether_data_contracts::repository::auth::{
     StandaloneApiKeyExportListQuery, StoredAuthApiKeyExportRecord, StoredAuthApiKeySnapshot,
     UpdateStandaloneApiKeyBasicRecord, UpdateUserApiKeyBasicRecord,
 };
-use aether_data_contracts::repository::auth_modules::{
-    CompareAndSwapLdapConfigResult, LdapBindPasswordUpdate, StoredLdapModuleConfig,
-    StoredOAuthProviderModuleConfig,
-};
+use aether_data_contracts::repository::auth_modules::StoredOAuthProviderModuleConfig;
 use aether_data_contracts::repository::background_tasks::{
     BackgroundTaskListQuery, BackgroundTaskSummary, StoredBackgroundTaskEvent,
     StoredBackgroundTaskRun, StoredBackgroundTaskRunPage,
@@ -123,17 +120,6 @@ impl aether_admin_api::AdminHostCore for AppState {
     // ---------------------------------------------------------------------
     // auth rows: API keys, auth modules, OAuth providers, user groups (`state/auth.rs`)
     // ---------------------------------------------------------------------
-    fn compare_and_swap_ldap_module_config<'a>(
-        &'a self,
-        expected: Option<&'a StoredLdapModuleConfig>,
-        replacement: &'a StoredLdapModuleConfig,
-        bind_password_update: &'a LdapBindPasswordUpdate,
-    ) -> impl Future<Output = Result<Option<CompareAndSwapLdapConfigResult>, DataLayerError>> + Send + 'a
-    {
-        self.data
-            .compare_and_swap_ldap_module_config(expected, replacement, bind_password_update)
-    }
-
     fn count_active_local_admin_users_with_valid_password<'a>(
         &'a self,
     ) -> impl Future<Output = Result<u64, DataLayerError>> + Send + 'a {
@@ -169,10 +155,9 @@ impl aether_admin_api::AdminHostCore for AppState {
     fn data_count_locked_users_if_oauth_provider_disabled<'a>(
         &'a self,
         provider_type: &'a str,
-        ldap_exclusive: bool,
     ) -> impl Future<Output = Result<usize, DataLayerError>> + Send + 'a {
         self.data
-            .count_locked_users_if_oauth_provider_disabled(provider_type, ldap_exclusive)
+            .count_locked_users_if_oauth_provider_disabled(provider_type)
     }
 
     fn data_create_user_group<'a>(
@@ -194,13 +179,6 @@ impl aether_admin_api::AdminHostCore for AppState {
         group_id: &'a str,
     ) -> impl Future<Output = Result<Option<StoredUserGroup>, DataLayerError>> + Send + 'a {
         self.data.find_user_group_by_id(group_id)
-    }
-
-    fn data_get_ldap_module_config<'a>(
-        &'a self,
-    ) -> impl Future<Output = Result<Option<StoredLdapModuleConfig>, DataLayerError>> + Send + 'a
-    {
-        self.data.get_ldap_module_config()
     }
 
     fn data_get_oauth_provider_config<'a>(
@@ -277,24 +255,12 @@ impl aether_admin_api::AdminHostCore for AppState {
     fn data_upsert_oauth_provider_config<'a>(
         &'a self,
         record: &'a UpsertOAuthProviderConfigRecord,
-        ldap_exclusive: bool,
         force_disable: bool,
         locked_users_snapshot: usize,
     ) -> impl Future<Output = Result<Option<UpsertOAuthProviderConfigOutcome>, DataLayerError>> + Send + 'a
     {
-        self.data.upsert_oauth_provider_config(
-            record,
-            ldap_exclusive,
-            force_disable,
-            locked_users_snapshot,
-        )
-    }
-
-    fn delete_ldap_module_config_if_matches<'a>(
-        &'a self,
-        expected: &'a StoredLdapModuleConfig,
-    ) -> impl Future<Output = Result<bool, DataLayerError>> + Send + 'a {
-        self.data.delete_ldap_module_config_if_matches(expected)
+        self.data
+            .upsert_oauth_provider_config(record, force_disable, locked_users_snapshot)
     }
 
     fn delete_management_token<'a>(
@@ -804,10 +770,6 @@ impl aether_admin_api::AdminHostCore for AppState {
 
     fn has_auth_api_key_writer(&self) -> bool {
         self.data.has_auth_api_key_writer()
-    }
-
-    fn has_auth_module_writer(&self) -> bool {
-        self.data.has_auth_module_writer()
     }
 
     fn has_backends(&self) -> bool {

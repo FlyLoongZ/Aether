@@ -59,7 +59,7 @@ pub(crate) use aether_system_config::encrypt_system_config_secret;
 // `into_contract_error` keeps the operator-facing message for the `Internal` case,
 // which a `to_string()` round trip would flatten to "internal error".
 //
-// The six `decrypt_or_migrate_*` functions are wrappers rather than re-exports:
+// The three `decrypt_or_migrate_*` functions are wrappers rather than re-exports:
 // their call sites still match on `GatewayError`, and
 // `From<ContractError> for GatewayError` preserves the message.
 
@@ -69,12 +69,11 @@ use aether_contracts::ContractError;
 use aether_data_contracts::repository::auth::{
     CompareAndSwapAuthApiKeyCiphertext, StoredAuthApiKeyExportRecord,
 };
-use aether_data_contracts::repository::auth_modules::StoredLdapModuleConfig;
 use aether_data_contracts::repository::oauth_providers::StoredOAuthProviderConfig;
 use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogKey;
 use aether_system_config::{
-    ApiKeySecretStore, BarkDeviceKeyBinding, LdapBindPasswordStore, OAuthProviderSecretStore,
-    SecretKeyRing, SecretOpener, SmtpPasswordBinding, SystemConfigSource,
+    ApiKeySecretStore, BarkDeviceKeyBinding, OAuthProviderSecretStore, SecretKeyRing, SecretOpener,
+    SmtpPasswordBinding, SystemConfigSource,
 };
 use serde_json::Value;
 
@@ -128,30 +127,6 @@ impl SecretKeyRing for AppState {
 
     fn previous_encryption_key(&self) -> Option<&str> {
         AppState::previous_encryption_key(self)
-    }
-}
-
-impl LdapBindPasswordStore for AppState {
-    fn get_ldap_module_config(
-        &self,
-    ) -> impl Future<Output = Result<Option<StoredLdapModuleConfig>, ContractError>> + Send {
-        async move {
-            AppState::get_ldap_module_config(self)
-                .await
-                .map_err(GatewayError::into_contract_error)
-        }
-    }
-
-    fn compare_and_swap_ldap_bind_password(
-        &self,
-        expected: &str,
-        replacement: &str,
-    ) -> impl Future<Output = Result<bool, ContractError>> + Send {
-        async move {
-            AppState::compare_and_swap_ldap_bind_password(self, expected, replacement)
-                .await
-                .map_err(GatewayError::into_contract_error)
-        }
     }
 }
 

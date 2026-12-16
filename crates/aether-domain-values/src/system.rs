@@ -5,8 +5,7 @@ use aether_data_contracts::repository::provider_catalog::{
 };
 use aether_data_contracts::repository::system::StoredSystemConfigEntry;
 use aether_data_contracts::repository::{
-    auth_modules::{StoredLdapModuleConfig, StoredOAuthProviderModuleConfig},
-    proxy_nodes::StoredProxyNode,
+    auth_modules::StoredOAuthProviderModuleConfig, proxy_nodes::StoredProxyNode,
     wallet::StoredWalletSnapshot,
 };
 use axum::http;
@@ -21,22 +20,7 @@ use serde::{de, de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeSet;
 
-// The key canonicalization and the LDAP configuration validators are
-// config-layer rules, not admin-surface rules: they live in
-// `aether-system-config` so the admin import/export surface, the gateway login
-// path, and the public module-status payload cannot drift apart. The public
-// names stay here so `aether_domain_values::system::…` keeps its surface.
-//
-// The `*_strict` aliases are the production variants: the crate's canonical
-// entry points accept the test-only `mockldap` transport scheme when its
-// `testkit` feature is on, and no admin validator may ever accept that.
-pub use aether_system_config::{
-    ldap_attribute_description_is_valid, ldap_distinguished_name_is_valid,
-    ldap_module_config_fields_are_valid,
-    ldap_module_config_is_valid_strict as ldap_module_config_is_valid, ldap_search_filter_is_valid,
-    normalize_admin_system_config_key, normalize_ldap_transport_server_url_for_tests,
-    normalize_ldap_transport_server_url_strict as normalize_ldap_transport_server_url,
-};
+pub use aether_system_config::normalize_admin_system_config_key;
 use aether_system_config::{REQUEST_RECORD_LEVEL_KEY, SENSITIVE_SYSTEM_CONFIG_KEYS};
 
 #[derive(Debug, Clone)]
@@ -382,7 +366,6 @@ pub struct AdminSystemConfigImportStats {
     pub endpoints: AdminSystemConfigImportCounter,
     pub keys: AdminSystemConfigImportCounter,
     pub models: AdminSystemConfigImportCounter,
-    pub ldap: AdminSystemConfigImportCounter,
     pub oauth: AdminSystemConfigImportCounter,
     pub system_configs: AdminSystemConfigImportCounter,
     pub errors: Vec<String>,
@@ -655,50 +638,6 @@ impl std::fmt::Debug for AdminSystemConfigProxyNode {
 }
 
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
-pub struct AdminSystemConfigLdap {
-    pub server_url: String,
-    pub bind_dn: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub bind_password: Option<String>,
-    pub base_dn: String,
-    #[serde(default)]
-    pub user_search_filter: Option<String>,
-    #[serde(default)]
-    pub username_attr: Option<String>,
-    #[serde(default)]
-    pub email_attr: Option<String>,
-    #[serde(default)]
-    pub display_name_attr: Option<String>,
-    #[serde(default)]
-    pub is_enabled: bool,
-    #[serde(default)]
-    pub is_exclusive: bool,
-    #[serde(default)]
-    pub use_starttls: bool,
-    #[serde(default)]
-    pub connect_timeout: Option<i32>,
-}
-
-impl std::fmt::Debug for AdminSystemConfigLdap {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("AdminSystemConfigLdap")
-            .field("server_url", &self.server_url)
-            .field("bind_dn", &self.bind_dn)
-            .field(
-                "bind_password",
-                &self.bind_password.as_ref().map(|_| "[REDACTED]"),
-            )
-            .field("base_dn", &self.base_dn)
-            .field("is_enabled", &self.is_enabled)
-            .field("is_exclusive", &self.is_exclusive)
-            .field("use_starttls", &self.use_starttls)
-            .field("connect_timeout", &self.connect_timeout)
-            .finish_non_exhaustive()
-    }
-}
-
-#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct AdminSystemConfigOAuthProvider {
     pub provider_type: String,
     pub display_name: String,
@@ -777,8 +716,6 @@ pub struct AdminSystemConfigDocument {
     #[serde(default)]
     pub proxy_nodes: Vec<AdminSystemConfigProxyNode>,
     #[serde(default)]
-    pub ldap_config: Option<AdminSystemConfigLdap>,
-    #[serde(default)]
     pub oauth_providers: Vec<AdminSystemConfigOAuthProvider>,
     #[serde(default)]
     pub system_configs: Vec<AdminSystemConfigEntry>,
@@ -794,7 +731,6 @@ impl std::fmt::Debug for AdminSystemConfigDocument {
             .field("global_models", &self.global_models.len())
             .field("providers", &self.providers)
             .field("proxy_nodes", &self.proxy_nodes)
-            .field("ldap_config", &self.ldap_config)
             .field("oauth_providers", &self.oauth_providers)
             .field("system_configs", &self.system_configs)
             .finish()
@@ -1508,7 +1444,6 @@ pub fn admin_module_name_from_enabled_path(request_path: &str) -> Option<String>
 pub struct AdminModuleValidationInput<'a> {
     pub module_name: &'a str,
     pub oauth_providers: &'a [StoredOAuthProviderModuleConfig],
-    pub ldap_config: Option<&'a StoredLdapModuleConfig>,
     pub gemini_files_has_capable_key: bool,
     pub important_notification_configured: bool,
     pub server_chan_push_configured: bool,
@@ -1521,7 +1456,6 @@ pub fn build_admin_module_validation_result(
     let AdminModuleValidationInput {
         module_name,
         oauth_providers,
-        ldap_config,
         gemini_files_has_capable_key,
         important_notification_configured,
         server_chan_push_configured,
@@ -1570,66 +1504,6 @@ pub fn build_admin_module_validation_result(
                         )),
                     );
                 }
-            }
-            (true, None)
-        }
-        "ldap" => {
-            let Some(config) = ldap_config else {
-                return (false, Some("请先配置 LDAP 连接信息".to_string()));
-            };
-            if normalize_ldap_transport_server_url(&config.server_url, config.use_starttls)
-                .is_none()
-            {
-                return (false, Some("请配置 LDAP 服务器地址".to_string()));
-            }
-            if !ldap_distinguished_name_is_valid(&config.bind_dn) {
-                return (false, Some("请配置有效的绑定 DN".to_string()));
-            }
-            if !ldap_distinguished_name_is_valid(&config.base_dn) {
-                return (false, Some("请配置有效的搜索基准 DN".to_string()));
-            }
-            let search_filter = config
-                .user_search_filter
-                .as_deref()
-                .map(str::trim)
-                .filter(|value| !value.is_empty())
-                .unwrap_or("(uid={username})");
-            if !ldap_search_filter_is_valid(search_filter) {
-                return (false, Some("请配置有效的 LDAP 搜索过滤器".to_string()));
-            }
-            for (attribute, label) in [
-                (
-                    config.username_attr.as_deref().unwrap_or("uid"),
-                    "用户名属性",
-                ),
-                (config.email_attr.as_deref().unwrap_or("mail"), "邮箱属性"),
-                (
-                    config.display_name_attr.as_deref().unwrap_or("cn"),
-                    "显示名称属性",
-                ),
-            ] {
-                let attribute = attribute.trim();
-                let attribute = if attribute.is_empty() {
-                    match label {
-                        "用户名属性" => "uid",
-                        "邮箱属性" => "mail",
-                        _ => "cn",
-                    }
-                } else {
-                    attribute
-                };
-                if !ldap_attribute_description_is_valid(attribute) {
-                    return (false, Some(format!("请配置有效的 LDAP {label}")));
-                }
-            }
-            if config
-                .bind_password_encrypted
-                .as_deref()
-                .map(str::trim)
-                .filter(|value| !value.is_empty())
-                .is_none()
-            {
-                return (false, Some("请配置绑定密码".to_string()));
             }
             (true, None)
         }
@@ -3055,143 +2929,6 @@ mod tests {
     }
 
     #[test]
-    fn ldap_module_validation_requires_an_encrypted_transport() {
-        let config = |server_url: &str, use_starttls: bool| StoredLdapModuleConfig {
-            server_url: server_url.to_string(),
-            bind_dn: "cn=bind,dc=example,dc=com".to_string(),
-            bind_password_encrypted: Some("sealed-password".to_string()),
-            base_dn: "dc=example,dc=com".to_string(),
-            user_search_filter: Some("(uid={username})".to_string()),
-            username_attr: Some("uid".to_string()),
-            email_attr: Some("mail".to_string()),
-            display_name_attr: Some("cn".to_string()),
-            is_enabled: true,
-            is_exclusive: false,
-            use_starttls,
-            connect_timeout: Some(10),
-        };
-
-        assert!(ldap_module_config_is_valid(Some(&config(
-            "ldaps://ldap.internal.example:636",
-            false,
-        ))));
-        assert!(ldap_module_config_is_valid(Some(&config(
-            "ldap://10.0.0.7:389",
-            true,
-        ))));
-        assert!(!ldap_module_config_is_valid(Some(&config(
-            "ldap://10.0.0.7:389",
-            false,
-        ))));
-        assert!(!ldap_module_config_is_valid(Some(&config(
-            "ldaps://user:password@ldap.internal.example",
-            false,
-        ))));
-        assert!(!ldap_module_config_is_valid(Some(&config(
-            "ldaps://ldap.internal.example?secret=1",
-            false,
-        ))));
-        assert!(!ldap_module_config_is_valid(Some(&config(
-            "ldaps://ldap.internal.example#fragment",
-            false,
-        ))));
-        assert!(
-            normalize_ldap_transport_server_url("mockldap://ldap.internal.example", false,)
-                .is_none()
-        );
-        assert!(normalize_ldap_transport_server_url_for_tests(
-            "mockldap://ldap.internal.example",
-            false,
-        )
-        .is_some());
-    }
-
-    #[test]
-    fn ldap_search_filter_requires_one_outer_expression() {
-        assert!(ldap_search_filter_is_valid("(uid={username})"));
-        assert!(ldap_search_filter_is_valid(
-            "(&(objectClass=person)(uid={username}))"
-        ));
-
-        assert!(!ldap_search_filter_is_valid(
-            "(uid={username})(objectClass=person)"
-        ));
-        assert!(!ldap_search_filter_is_valid(
-            "(uid={username}) (objectClass=person)"
-        ));
-        assert!(!ldap_search_filter_is_valid("(uid={username}))"));
-        assert!(!ldap_search_filter_is_valid("((uid={username})"));
-        assert!(!ldap_search_filter_is_valid("(uid=alice)"));
-    }
-
-    #[test]
-    fn ldap_attribute_descriptions_follow_bounded_rfc4512_shape() {
-        for valid in [
-            "uid",
-            "sAMAccountName",
-            "display-name",
-            "mail;lang-en",
-            "1.2.840.113556.1.4.221",
-        ] {
-            assert!(ldap_attribute_description_is_valid(valid), "{valid}");
-        }
-        for invalid in [
-            "",
-            "uid)(|(objectClass=*)",
-            "uid\nmail",
-            "-uid",
-            "01.2.3",
-            "1",
-            "uid;",
-            "uid;lang=en",
-            "用户名",
-        ] {
-            assert!(!ldap_attribute_description_is_valid(invalid), "{invalid}");
-        }
-        assert!(!ldap_attribute_description_is_valid(&"a".repeat(129)));
-    }
-
-    #[test]
-    fn ldap_distinguished_names_reject_control_and_unbounded_data() {
-        assert!(ldap_distinguished_name_is_valid(
-            "cn=service\\, account,ou=users,dc=example,dc=com"
-        ));
-        assert!(!ldap_distinguished_name_is_valid(""));
-        assert!(!ldap_distinguished_name_is_valid(
-            "cn=service\n,dc=example,dc=com"
-        ));
-        assert!(!ldap_distinguished_name_is_valid(&"a".repeat(4097)));
-    }
-
-    #[test]
-    fn ldap_module_field_validation_rejects_filter_and_attribute_injection() {
-        let mut config = StoredLdapModuleConfig {
-            server_url: "ldaps://ldap.internal.example".to_string(),
-            bind_dn: "cn=bind,dc=example,dc=com".to_string(),
-            bind_password_encrypted: Some("sealed-password".to_string()),
-            base_dn: "dc=example,dc=com".to_string(),
-            user_search_filter: Some("(uid={username})".to_string()),
-            username_attr: Some("uid".to_string()),
-            email_attr: Some("mail".to_string()),
-            display_name_attr: Some("cn".to_string()),
-            is_enabled: true,
-            is_exclusive: false,
-            use_starttls: false,
-            connect_timeout: Some(10),
-        };
-        assert!(ldap_module_config_fields_are_valid(&config));
-
-        config.user_search_filter = Some("(uid={username})(objectClass=*)".to_string());
-        assert!(!ldap_module_config_fields_are_valid(&config));
-        config.user_search_filter = Some("(uid={username})".to_string());
-        config.username_attr = Some("uid)(|(objectClass=*)".to_string());
-        assert!(!ldap_module_config_fields_are_valid(&config));
-        config.username_attr = Some("uid".to_string());
-        config.base_dn = "dc=example,dc=com\n".to_string();
-        assert!(!ldap_module_config_fields_are_valid(&config));
-    }
-
-    #[test]
     fn admin_proxy_node_payload_redacts_password() {
         let node = StoredProxyNode::new(
             "node-1".to_string(),
@@ -3385,7 +3122,6 @@ mod tests {
             assert_eq!(parsed.request.merge_mode, AdminImportMergeMode::Skip);
             assert!(parsed.request.document.oauth_providers.is_empty());
             assert!(parsed.request.document.system_configs.is_empty());
-            assert!(parsed.request.document.ldap_config.is_none());
         }
     }
 
@@ -3395,7 +3131,6 @@ mod tests {
             "debug-provider-api-key",
             "debug-provider-auth-config",
             "debug-proxy-password",
-            "debug-ldap-password",
             "debug-oauth-client-secret",
             "debug-smtp-password",
         ];
@@ -3412,23 +3147,17 @@ mod tests {
                 "name": "proxy",
                 "proxy_password": secrets[2]
             }],
-            "ldap_config": {
-                "server_url": "ldaps://ldap.example.com",
-                "bind_dn": "cn=admin,dc=example,dc=com",
-                "bind_password": secrets[3],
-                "base_dn": "dc=example,dc=com"
-            },
             "oauth_providers": [{
                 "provider_type": "linuxdo",
                 "display_name": "Linux.do",
                 "client_id": "client-id",
-                "client_secret": secrets[4],
+                "client_secret": secrets[3],
                 "redirect_uri": "https://gateway.example/api/oauth/linuxdo/callback",
                 "frontend_callback_url": "https://frontend.example/auth/callback"
             }],
             "system_configs": [{
                 "key": "smtp_password",
-                "value": secrets[5]
+                "value": secrets[4]
             }]
         }))
         .expect("system config document should deserialize");

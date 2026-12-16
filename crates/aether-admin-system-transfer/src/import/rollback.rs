@@ -7,11 +7,7 @@ pub(crate) async fn rollback_aggregate_config<H: SystemTransferHost>(
     mutation_journal: &AggregateMutationJournal,
 ) -> Result<(), ContractError> {
     let cleanup_result = rollback_created_config(state, mutation_journal).await;
-    let body = build_aggregate_rollback_body_with_options(
-        checkpoint,
-        true,
-        cleanup_result.skip_ldap_restore,
-    )?;
+    let body = build_aggregate_rollback_body_with_options(checkpoint, true)?;
     let restore_result =
         match import_admin_system_config_with_mode(state, &body, rollback_mode, None).await {
             Ok(Ok(_)) => Ok(()),
@@ -20,41 +16,14 @@ pub(crate) async fn rollback_aggregate_config<H: SystemTransferHost>(
             )),
             Err(error) => Err(error),
         };
-    combine_rollback_results(cleanup_result.result, restore_result, "config")
+    combine_rollback_results(cleanup_result, restore_result, "config")
 }
 
 pub(crate) async fn rollback_created_config<H: SystemTransferHost>(
     state: &H,
     journal: &AggregateMutationJournal,
-) -> ConfigCleanupOutcome {
+) -> Result<(), ContractError> {
     let mut failures: Vec<ContractError> = Vec::new();
-    let mut skip_ldap_restore = false;
-
-    if let Some(expected) = journal.created_ldap_config.as_ref() {
-        match state.delete_ldap_module_config_if_matches(expected).await {
-            Ok(true) => {}
-            Ok(false) => {
-                // Even if the follow-up read observes no row, another writer can create one
-                // between that read and the checkpoint restore. Skip LDAP restoration for
-                // every non-successful compare/delete result to avoid a TOCTOU overwrite.
-                skip_ldap_restore = true;
-                // A missing row means another cleanup attempt already removed it. If a row
-                // remains, however, it was changed concurrently and must not be deleted by
-                // an owner-blind rollback.
-                match state.get_ldap_module_config().await {
-                    Ok(None) => {}
-                    Ok(Some(_)) => failures.push(ContractError::Internal(
-                        "LDAP configuration changed during aggregate rollback".to_string(),
-                    )),
-                    Err(error) => failures.push(error),
-                }
-            }
-            Err(error) => {
-                skip_ldap_restore = true;
-                failures.push(error.into());
-            }
-        }
-    }
 
     for (provider_id, model_id) in &journal.provider_model_ids {
         if let Err(error) = state
@@ -117,17 +86,13 @@ pub(crate) async fn rollback_created_config<H: SystemTransferHost>(
         }
     }
 
-    let result = if failures.is_empty() {
+    if failures.is_empty() {
         Ok(())
     } else {
         Err(ContractError::Internal(format!(
             "aggregate config mutation cleanup failed for {} object(s)",
             failures.len()
         )))
-    };
-    ConfigCleanupOutcome {
-        result,
-        skip_ldap_restore,
     }
 }
 

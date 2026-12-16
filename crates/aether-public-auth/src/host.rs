@@ -19,12 +19,8 @@ use aether_contracts::ContractError;
 use aether_data_contracts::repository::users::{StoredUserAuthRecord, StoredUserSessionRecord};
 use aether_data_contracts::repository::wallet::StoredWalletSnapshot;
 use aether_domain_users::UsersHost;
-use aether_system_config::{
-    LdapBindPasswordStore, SecretKeyRing, SecretOpener, SystemConfigSource,
-};
+use aether_system_config::{SecretKeyRing, SecretOpener, SystemConfigSource};
 use chrono::{DateTime, Utc};
-
-use crate::auth_ldap::AuthLdapAuthenticatedUser;
 
 /// What a public auth handler may ask of the process it runs in.
 /// [`UsersHost`] is a supertrait, so `H: PublicAuthHost` also yields `runtime()`, the user
@@ -34,12 +30,7 @@ use crate::auth_ldap::AuthLdapAuthenticatedUser;
 /// data-layer operations one method at a time. Errors are [`ContractError`], converted
 /// once at the app's impl.
 pub trait PublicAuthHost:
-    UsersHost
-    + AdminDataAccess
-    + SystemConfigSource
-    + SecretKeyRing
-    + SecretOpener
-    + LdapBindPasswordStore
+    UsersHost + AdminDataAccess + SystemConfigSource + SecretKeyRing + SecretOpener
 {
     // ---------------------------------------------------------------------
     // 1. Sessions and users with `cfg(test)` behaviour
@@ -108,22 +99,6 @@ pub trait PublicAuthHost:
         logged_in_at: DateTime<Utc>,
     ) -> impl Future<Output = Result<bool, ContractError>> + Send + 'a;
 
-    /// Find or provision the local account an LDAP bind authenticated.
-    ///
-    /// The created account carries the directory identity and the wallet the
-    /// initial gift goes into, which is why this is not a `data()` call.
-    #[allow(clippy::too_many_arguments)]
-    fn get_or_create_ldap_auth_user<'a>(
-        &'a self,
-        email: String,
-        username: String,
-        ldap_dn: Option<String>,
-        ldap_username: Option<String>,
-        logged_in_at: DateTime<Utc>,
-        initial_gift_usd: f64,
-        unlimited: bool,
-    ) -> impl Future<Output = Result<Option<StoredUserAuthRecord>, ContractError>> + Send + 'a;
-
     /// Prove a registration with its password hash, telling the caller whether this
     /// call created the wallet.
     /// The `Option<(user, wallet, created)>` shape lets the registration path roll back
@@ -183,17 +158,6 @@ pub trait PublicAuthHost:
 
     /// The siteverify timeout a test build overrides, else `None`. Same reason.
     fn turnstile_siteverify_timeout_override(&self) -> Option<Duration>;
-
-    /// The `(success, ...)` an in-process `mockldap://` endpoint answers, or
-    /// `None` when this host has no stub for it. `None` in production, always.
-    ///
-    /// The LDAP login path cannot dial a directory in CI.
-    fn mock_ldap_auth_user(
-        &self,
-        server_url: &str,
-        identifier: &str,
-        password: &str,
-    ) -> Option<AuthLdapAuthenticatedUser>;
 
     /// Record one outbound auth email in the process's test sink.
     ///

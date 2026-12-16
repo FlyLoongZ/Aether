@@ -26,9 +26,7 @@ use aether_data_contracts::repository::wallet::{StoredWalletSnapshot, WalletLook
 use aether_domain_provider::host::ProviderHost;
 use aether_domain_system::SystemHost;
 use aether_domain_users::UsersHost;
-use aether_system_config::{
-    LdapBindPasswordStore, SecretKeyRing, SecretOpener, SystemConfigSource,
-};
+use aether_system_config::{SecretKeyRing, SecretOpener, SystemConfigSource};
 use serde_json::Value;
 
 /// What a system-transfer handler may ask of its process. The four supertraits cover what this
@@ -44,7 +42,6 @@ pub trait SystemTransferHost:
     + UsersHost
     + ModelHost
     + AuthHost
-    + LdapBindPasswordStore
 {
     // ---------------------------------------------------------------------
     // 1. Records the host answers with `cfg(test)` behaviour

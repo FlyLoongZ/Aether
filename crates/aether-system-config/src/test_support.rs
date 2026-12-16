@@ -12,14 +12,12 @@ use aether_contracts::ContractError;
 use aether_data_contracts::repository::auth::{
     CompareAndSwapAuthApiKeyCiphertext, StoredAuthApiKeyExportRecord,
 };
-use aether_data_contracts::repository::auth_modules::StoredLdapModuleConfig;
 use aether_data_contracts::repository::oauth_providers::StoredOAuthProviderConfig;
 use serde_json::Value;
 
 use crate::bindings::{BarkDeviceKeyBinding, SmtpPasswordBinding};
 use crate::ports::{
-    ApiKeySecretStore, LdapBindPasswordStore, OAuthProviderSecretStore, SecretKeyRing,
-    SecretOpener, SystemConfigSource,
+    ApiKeySecretStore, OAuthProviderSecretStore, SecretKeyRing, SecretOpener, SystemConfigSource,
 };
 
 /// An in-memory implementation of every port this crate declares.
@@ -32,7 +30,6 @@ pub struct TestHost {
     encryption_key: Option<String>,
     previous_encryption_key: Option<String>,
     config: Mutex<BTreeMap<String, Value>>,
-    ldap: Mutex<Option<StoredLdapModuleConfig>>,
     oauth: Mutex<BTreeMap<String, StoredOAuthProviderConfig>>,
     api_keys: Mutex<BTreeMap<String, StoredAuthApiKeyExportRecord>>,
 }
@@ -60,12 +57,6 @@ impl TestHost {
     /// Seeds one system-config value.
     pub fn with_config(self, key: &str, value: Value) -> Self {
         self.set_config_now(key, value);
-        self
-    }
-
-    /// Seeds the LDAP singleton.
-    pub fn with_ldap_config(self, config: StoredLdapModuleConfig) -> Self {
-        *self.ldap.lock().expect("LDAP fixture store should lock") = Some(config);
         self
     }
 
@@ -97,14 +88,6 @@ impl TestHost {
             .expect("system-config fixture store should lock")
             .get(key)
             .cloned()
-    }
-
-    /// Reads the LDAP singleton as the fixture stored it.
-    pub fn stored_ldap_config(&self) -> Option<StoredLdapModuleConfig> {
-        self.ldap
-            .lock()
-            .expect("LDAP fixture store should lock")
-            .clone()
     }
 
     /// Reads one identity-OAuth provider as the fixture stored it.
@@ -190,37 +173,6 @@ impl SystemConfigSource for TestHost {
                 .is_some_and(|current| current == expected);
             if matches_expected {
                 store.insert(key.to_string(), Value::String(replacement.to_string()));
-            }
-            matches_expected
-        };
-        async move { Ok(replaced) }
-    }
-}
-
-impl LdapBindPasswordStore for TestHost {
-    fn get_ldap_module_config(
-        &self,
-    ) -> impl std::future::Future<Output = Result<Option<StoredLdapModuleConfig>, ContractError>> + Send
-    {
-        let config = self.stored_ldap_config();
-        async move { Ok(config) }
-    }
-
-    fn compare_and_swap_ldap_bind_password(
-        &self,
-        expected: &str,
-        replacement: &str,
-    ) -> impl std::future::Future<Output = Result<bool, ContractError>> + Send {
-        let replaced = {
-            let mut store = self.ldap.lock().expect("LDAP fixture store should lock");
-            let matches_expected = store
-                .as_ref()
-                .and_then(|config| config.bind_password_encrypted.as_deref())
-                .is_some_and(|current| current == expected);
-            if matches_expected {
-                if let Some(config) = store.as_mut() {
-                    config.bind_password_encrypted = Some(replacement.to_string());
-                }
             }
             matches_expected
         };

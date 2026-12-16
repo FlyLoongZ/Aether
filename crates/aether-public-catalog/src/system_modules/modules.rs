@@ -12,9 +12,7 @@ use aether_contracts::ContractError;
 use aether_data_contracts::repository::auth_modules::oauth_module_config_is_valid;
 use aether_domain_billing::host::data_layer_error;
 use aether_public_auth::{build_auth_error_response, ApiError};
-use aether_system_config::{
-    ldap_module_config_is_valid, module_available_from_env, system_config_bool,
-};
+use aether_system_config::{module_available_from_env, system_config_bool};
 use serde_json::json;
 
 use super::module_switch::read_module_enabled;
@@ -28,20 +26,13 @@ struct PublicAuthModuleDefinition {
     default_available: bool,
 }
 
-const PUBLIC_AUTH_MODULE_DEFINITIONS: &[PublicAuthModuleDefinition] = &[
-    PublicAuthModuleDefinition {
+const PUBLIC_AUTH_MODULE_DEFINITIONS: &[PublicAuthModuleDefinition] =
+    &[PublicAuthModuleDefinition {
         name: "oauth",
         display_name: "OAuth 登录",
         env_key: "OAUTH_AVAILABLE",
         default_available: true,
-    },
-    PublicAuthModuleDefinition {
-        name: "ldap",
-        display_name: "LDAP 认证",
-        env_key: "LDAP_AVAILABLE",
-        default_available: true,
-    },
-];
+    }];
 
 // 只暴露用户页面需要的模块开关，不能复用含管理路由和配置的管理员响应。
 const PUBLIC_USER_MODULES: &[(&str, &str)] =
@@ -94,14 +85,7 @@ where
         .await
         .map_err(data_layer_error)
         .map_err(internal_error)?;
-    let ldap_config = state
-        .data()
-        .get_ldap_module_config()
-        .await
-        .map_err(data_layer_error)
-        .map_err(internal_error)?;
     let oauth_active = oauth_module_config_is_valid(&oauth_providers);
-    let ldap_active = ldap_module_config_is_valid(ldap_config.as_ref());
 
     let mut items = Vec::new();
     for module in PUBLIC_AUTH_MODULE_DEFINITIONS {
@@ -116,7 +100,6 @@ where
         let enabled = system_config_bool(enabled.as_ref(), false);
         let active = match module.name {
             "oauth" => enabled && oauth_active,
-            "ldap" => enabled && ldap_active,
             _ => false,
         };
         items.push(json!({

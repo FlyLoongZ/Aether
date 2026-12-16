@@ -690,57 +690,6 @@ fn classifies_admin_management_token_write_routes_and_permission_catalog() {
 }
 
 #[test]
-fn classifies_admin_ldap_config_get_as_admin_proxy_route() {
-    let headers = headers(&[]);
-    let uri: Uri = "/api/admin/ldap/config".parse().expect("uri should parse");
-    let decision =
-        classify_control_route(&http::Method::GET, &uri, &headers).expect("route should classify");
-
-    assert_eq!(decision.route_class.as_deref(), Some("admin_proxy"));
-    assert_eq!(decision.route_family.as_deref(), Some("ldap_manage"));
-    assert_eq!(decision.route_kind.as_deref(), Some("get_config"));
-    assert_eq!(
-        decision.auth_endpoint_signature.as_deref(),
-        Some("admin:ldap")
-    );
-    assert!(!decision.is_execution_runtime_candidate());
-}
-
-#[test]
-fn classifies_admin_ldap_config_set_as_admin_proxy_route() {
-    let headers = headers(&[]);
-    let uri: Uri = "/api/admin/ldap/config".parse().expect("uri should parse");
-    let decision =
-        classify_control_route(&http::Method::PUT, &uri, &headers).expect("route should classify");
-
-    assert_eq!(decision.route_class.as_deref(), Some("admin_proxy"));
-    assert_eq!(decision.route_family.as_deref(), Some("ldap_manage"));
-    assert_eq!(decision.route_kind.as_deref(), Some("set_config"));
-    assert_eq!(
-        decision.auth_endpoint_signature.as_deref(),
-        Some("admin:ldap")
-    );
-    assert!(!decision.is_execution_runtime_candidate());
-}
-
-#[test]
-fn classifies_admin_ldap_test_as_admin_proxy_route() {
-    let headers = headers(&[]);
-    let uri: Uri = "/api/admin/ldap/test".parse().expect("uri should parse");
-    let decision =
-        classify_control_route(&http::Method::POST, &uri, &headers).expect("route should classify");
-
-    assert_eq!(decision.route_class.as_deref(), Some("admin_proxy"));
-    assert_eq!(decision.route_family.as_deref(), Some("ldap_manage"));
-    assert_eq!(decision.route_kind.as_deref(), Some("test_connection"));
-    assert_eq!(
-        decision.auth_endpoint_signature.as_deref(),
-        Some("admin:ldap")
-    );
-    assert!(!decision.is_execution_runtime_candidate());
-}
-
-#[test]
 fn classifies_admin_list_gemini_file_mappings_as_admin_proxy_route() {
     let headers = headers(&[]);
     let uri: Uri = "/api/admin/gemini-files/mappings?page=1"

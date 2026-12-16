@@ -6,7 +6,7 @@
 //!
 //! `find_user_session` and the two session creators convert `GatewayUserSessionView`
 //! into `StoredUserSessionRecord`; both `From` directions already exist in
-//! `state/types.rs`. `turnstile_siteverify_*_override`, `mock_ldap_auth_user` and
+//! `state/types.rs`. `turnstile_siteverify_*_override` and
 //! `record_auth_email_delivery` answer `cfg(test)` facts about the process, and
 //! `jwt_secret` is `local_auth_token`'s resolver, whose `#[cfg(test)]` fallback is
 //! why that file stayed in the app.
@@ -16,7 +16,7 @@ use std::future::Future;
 use aether_contracts::ContractError;
 use aether_data_contracts::repository::users::{StoredUserAuthRecord, StoredUserSessionRecord};
 use aether_data_contracts::repository::wallet::StoredWalletSnapshot;
-use aether_public_auth::{AuthLdapAuthenticatedUser, PublicAuthHost};
+use aether_public_auth::PublicAuthHost;
 use chrono::{DateTime, Utc};
 
 use crate::{AppState, GatewayError};
@@ -126,32 +126,6 @@ impl PublicAuthHost for AppState {
         }
     }
 
-    fn get_or_create_ldap_auth_user<'a>(
-        &'a self,
-        email: String,
-        username: String,
-        ldap_dn: Option<String>,
-        ldap_username: Option<String>,
-        logged_in_at: DateTime<Utc>,
-        initial_gift_usd: f64,
-        unlimited: bool,
-    ) -> impl Future<Output = Result<Option<StoredUserAuthRecord>, ContractError>> + Send + 'a {
-        async move {
-            AppState::get_or_create_ldap_auth_user(
-                self,
-                email,
-                username,
-                ldap_dn,
-                ldap_username,
-                logged_in_at,
-                initial_gift_usd,
-                unlimited,
-            )
-            .await
-            .map_err(GatewayError::into_contract_error)
-        }
-    }
-
     fn register_local_auth_user_with_wallet_outcome<'a>(
         &'a self,
         email: Option<String>,
@@ -232,45 +206,6 @@ impl PublicAuthHost for AppState {
         if let Some(timeout) = self.turnstile_siteverify_timeout_override {
             return Some(timeout);
         }
-        None
-    }
-
-    fn mock_ldap_auth_user(
-        &self,
-        server_url: &str,
-        identifier: &str,
-        password: &str,
-    ) -> Option<AuthLdapAuthenticatedUser> {
-        // Unit and integration fixtures stand the directory up in-process, so the
-        // bind must not dial. The two fixture identities and the password are the
-        // ones the auth and front-door tests spell.
-        #[cfg(any(test, feature = "testkit"))]
-        if server_url.starts_with("mockldap://") && password == "secret123" {
-            let normalized =
-                aether_public_auth::auth_helpers::normalize_auth_login_identifier(identifier);
-            let fixture = match normalized.as_str() {
-                "alice" | "alice@example.com" => (
-                    "alice".to_string(),
-                    "alice@example.com".to_string(),
-                    "Alice LDAP".to_string(),
-                ),
-                "bob" | "bob@example.com" => (
-                    "bob".to_string(),
-                    "bob@example.com".to_string(),
-                    "Bob LDAP".to_string(),
-                ),
-                _ => return None,
-            };
-            let (username, email, display_name) = fixture;
-            return Some(AuthLdapAuthenticatedUser {
-                ldap_dn: format!("cn={username},dc=example,dc=com"),
-                ldap_username: username.clone(),
-                username,
-                email,
-                display_name,
-            });
-        }
-        let _ = (server_url, identifier, password);
         None
     }
 

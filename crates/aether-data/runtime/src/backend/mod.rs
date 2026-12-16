@@ -169,7 +169,6 @@ mod tests {
         assert!(backends.read().usage().is_some());
         assert!(backends.read().wallets().is_some());
         assert!(backends.transactions().postgres().is_some());
-        assert!(backends.write().auth_modules().is_some());
         assert!(backends.write().gemini_file_mappings().is_some());
         assert!(backends.write().management_tokens().is_some());
         assert!(backends.write().oauth_providers().is_some());

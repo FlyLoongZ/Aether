@@ -9,7 +9,7 @@ use aether_admin_api::{AdminRouteRequest, AdminRouteResult};
 use aether_contracts::ContractError;
 
 use crate::host::AuthHost;
-use crate::{api_keys, ldap, oauth_routes, security};
+use crate::{api_keys, oauth_routes, security};
 
 pub async fn maybe_build_local_admin_auth_response<H: AuthHost + ?Sized>(
     request: AdminRouteRequest<'_, H>,
@@ -25,16 +25,6 @@ pub async fn maybe_build_local_admin_auth_response<H: AuthHost + ?Sized>(
     }
 
     if let Some(response) = api_keys::maybe_build_local_admin_api_keys_response(
-        &request.state(),
-        &request.request_context(),
-        request.request_body(),
-    )
-    .await?
-    {
-        return Ok(Some(response));
-    }
-
-    if let Some(response) = ldap::maybe_build_local_admin_ldap_response(
         &request.state(),
         &request.request_context(),
         request.request_body(),

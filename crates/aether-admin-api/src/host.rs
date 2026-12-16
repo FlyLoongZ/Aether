@@ -9,10 +9,7 @@ use aether_data_contracts::repository::auth::{
     StandaloneApiKeyExportListQuery, StoredAuthApiKeyExportRecord, StoredAuthApiKeySnapshot,
     UpdateStandaloneApiKeyBasicRecord, UpdateUserApiKeyBasicRecord,
 };
-use aether_data_contracts::repository::auth_modules::{
-    CompareAndSwapLdapConfigResult, LdapBindPasswordUpdate, StoredLdapModuleConfig,
-    StoredOAuthProviderModuleConfig,
-};
+use aether_data_contracts::repository::auth_modules::StoredOAuthProviderModuleConfig;
 use aether_data_contracts::repository::background_tasks::{
     BackgroundTaskListQuery, BackgroundTaskSummary, StoredBackgroundTaskEvent,
     StoredBackgroundTaskRun, StoredBackgroundTaskRunPage,
@@ -119,8 +116,8 @@ use serde_json::Value;
 /// - the `data_`-prefixed methods keep a prefix because the plain name is already taken in the
 ///   same bound set: an admin family trait declares it with different behaviour
 ///   (`list_provider_catalog_providers`, `upsert_oauth_provider_config`), an
-///   `aether-system-config` port does (`data_get_ldap_module_config`,
-///   `data_get_oauth_provider_config`, `data_list_auth_api_key_export_records_by_ids`), a
+///   `aether-system-config` port does (`data_get_oauth_provider_config`,
+///   `data_list_auth_api_key_export_records_by_ids`), a
 ///   public host does (`data_read_user_feature_settings`,
 ///   `data_update_user_model_capability_settings`), or `AppState` has a `pub(crate)` inherent
 ///   method of that name that does more than forward (cache invalidation, `GatewayError`).
@@ -129,7 +126,7 @@ use serde_json::Value;
 ///
 /// There is no `data()` here: an admin handler reaches the data layer only through the methods
 /// above, never through a handle it could call anything on. The handle itself still exists for
-/// the families that build their own traits on it — the public routes and the backup task — as
+/// the families that build their own traits on it — the public routes — as
 /// [`crate::AdminDataAccess`], a separate trait this one does not require.
 ///
 /// The wallet-batch operations are the exception: they are the host's, not the data layer's,
@@ -141,13 +138,6 @@ pub trait AdminHostCore: Send + Sync {
     // ---------------------------------------------------------------------
     // auth rows: API keys, auth modules, OAuth providers, user groups (`state/auth.rs`)
     // ---------------------------------------------------------------------
-    fn compare_and_swap_ldap_module_config<'a>(
-        &'a self,
-        expected: Option<&'a StoredLdapModuleConfig>,
-        replacement: &'a StoredLdapModuleConfig,
-        bind_password_update: &'a LdapBindPasswordUpdate,
-    ) -> impl Future<Output = Result<Option<CompareAndSwapLdapConfigResult>, DataLayerError>> + Send + 'a;
-
     fn count_active_local_admin_users_with_valid_password<'a>(
         &'a self,
     ) -> impl Future<Output = Result<u64, DataLayerError>> + Send + 'a;
@@ -172,7 +162,6 @@ pub trait AdminHostCore: Send + Sync {
     fn data_count_locked_users_if_oauth_provider_disabled<'a>(
         &'a self,
         provider_type: &'a str,
-        ldap_exclusive: bool,
     ) -> impl Future<Output = Result<usize, DataLayerError>> + Send + 'a;
 
     fn data_create_user_group<'a>(
@@ -189,10 +178,6 @@ pub trait AdminHostCore: Send + Sync {
         &'a self,
         group_id: &'a str,
     ) -> impl Future<Output = Result<Option<StoredUserGroup>, DataLayerError>> + Send + 'a;
-
-    fn data_get_ldap_module_config<'a>(
-        &'a self,
-    ) -> impl Future<Output = Result<Option<StoredLdapModuleConfig>, DataLayerError>> + Send + 'a;
 
     fn data_get_oauth_provider_config<'a>(
         &'a self,
@@ -242,15 +227,9 @@ pub trait AdminHostCore: Send + Sync {
     fn data_upsert_oauth_provider_config<'a>(
         &'a self,
         record: &'a UpsertOAuthProviderConfigRecord,
-        ldap_exclusive: bool,
         force_disable: bool,
         locked_users_snapshot: usize,
     ) -> impl Future<Output = Result<Option<UpsertOAuthProviderConfigOutcome>, DataLayerError>> + Send + 'a;
-
-    fn delete_ldap_module_config_if_matches<'a>(
-        &'a self,
-        expected: &'a StoredLdapModuleConfig,
-    ) -> impl Future<Output = Result<bool, DataLayerError>> + Send + 'a;
 
     fn delete_management_token<'a>(
         &'a self,
@@ -579,8 +558,6 @@ pub trait AdminHostCore: Send + Sync {
     ) -> impl Future<Output = Result<Option<Value>, DataLayerError>> + Send + 'a;
 
     fn has_auth_api_key_writer(&self) -> bool;
-
-    fn has_auth_module_writer(&self) -> bool;
 
     fn has_backends(&self) -> bool;
 

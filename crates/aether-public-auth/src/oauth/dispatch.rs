@@ -16,7 +16,6 @@ use crate::auth_helpers::{
     auth_refresh_cookie_secure, build_auth_error_response, build_auth_json_response,
     extract_client_device_id, extract_cookie_value, mark_sensitive_response_no_store,
 };
-use crate::auth_ldap::local_password_login_allowed_for_user;
 use crate::auth_session::{build_auth_login_success_response, resolve_authenticated_local_user};
 use aether_gateway_control::{GatewayControlDecision, PublicRequestContext};
 use aether_gateway_handler_support::public_support::build_unhandled_public_support_response;
@@ -243,9 +242,6 @@ where
         Ok(value) => value,
         Err(response) => return response.into(),
     };
-    if auth.user.auth_source.eq_ignore_ascii_case("ldap") {
-        return mark_sensitive_response_no_store(Json(json!({ "providers": [] })).into_response());
-    }
     match list_bindable_identity_oauth_providers(&identity_oauth_host(state), &auth.user.id).await {
         Ok(providers) => mark_sensitive_response_no_store(
             Json(json!({ "providers": providers })).into_response(),
@@ -335,13 +331,6 @@ where
         Ok(value) => value,
         Err(response) => return response.into(),
     };
-    if auth.user.auth_source.eq_ignore_ascii_case("ldap") {
-        return build_auth_error_response(
-            http::StatusCode::BAD_REQUEST,
-            "LDAP 用户不支持 OAuth 绑定",
-            false,
-        );
-    }
     match get_enabled_identity_oauth_provider_config(&identity_oauth_host(state), &provider_type)
         .await
     {
@@ -568,22 +557,11 @@ where
         Ok(value) => value,
         Err(response) => return response.into(),
     };
-    let local_password_login_allowed =
-        match local_password_login_allowed_for_user(state, Some(&auth.user)).await {
-            Ok(allowed) => allowed,
-            Err(err) => {
-                return build_auth_error_response(
-                    http::StatusCode::INTERNAL_SERVER_ERROR,
-                    format!("auth login policy lookup failed: {err:?}"),
-                    false,
-                )
-            }
-        };
     match unbind_identity_oauth(
         &identity_oauth_host(state),
         &auth.user,
         &provider_type,
-        local_password_login_allowed,
+        true,
     )
     .await
     {

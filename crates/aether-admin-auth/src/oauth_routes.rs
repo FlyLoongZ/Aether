@@ -4,8 +4,8 @@
 //! shaping:
 //!
 //! * the upsert transaction (`upsert_oauth_provider_config_with_force_disable`),
-//!   which holds the process-wide identity-OAuth mutation lock while it reads the
-//!   LDAP-exclusive flag and counts the users a disable would lock out;
+//!   which holds the process-wide identity-OAuth mutation lock while it counts the
+//!   users a disable would lock out;
 //! * the probe, which resolves the endpoint, refuses private addresses, and
 //!   follows at most three redirects — each hop re-validated against the provider's
 //!   domain allow-list.
@@ -60,8 +60,8 @@ fn admin_oauth_secret_status(has_secret: bool) -> &'static str {
 /// The host's upsert transaction for one identity-OAuth provider.
 ///
 /// Was `AppState::upsert_oauth_provider_config_with_force_disable`. Its body turned
-/// out to be *only* data-lane calls — the LDAP-exclusive flag, the locked-user
-/// count and the upsert itself — wrapped in
+/// out to be *only* data-lane calls — the locked-user count and the upsert itself —
+/// wrapped in
 /// [`aether_oauth::gateway::lock_identity_oauth_mutation`], which is a process-wide
 /// guard in a leaf crate and not host state. Nothing was left to ask the host, so
 /// the transaction moved with the family.
@@ -71,37 +71,16 @@ async fn upsert_oauth_provider_config_with_force_disable<H: AuthHost + ?Sized>(
     force_disable: bool,
 ) -> Result<Option<UpsertOAuthProviderConfigOutcome>, ContractError> {
     let _mutation_guard = aether_oauth::gateway::lock_identity_oauth_mutation().await;
-    let ldap_exclusive = state
-        .data_get_ldap_module_config()
-        .await
-        .map_err(data_layer_error)?
-        .is_some_and(|config| {
-            config.is_enabled
-                && config.is_exclusive
-                && config
-                    .bind_password_encrypted
-                    .as_deref()
-                    .map(str::trim)
-                    .is_some_and(|value| !value.is_empty())
-        });
     let locked_users_snapshot = if record.is_enabled || force_disable {
         0
     } else {
         state
-            .data_count_locked_users_if_oauth_provider_disabled(
-                &record.provider_type,
-                ldap_exclusive,
-            )
+            .data_count_locked_users_if_oauth_provider_disabled(&record.provider_type)
             .await
             .map_err(data_layer_error)?
     };
     state
-        .data_upsert_oauth_provider_config(
-            record,
-            ldap_exclusive,
-            force_disable,
-            locked_users_snapshot,
-        )
+        .data_upsert_oauth_provider_config(record, force_disable, locked_users_snapshot)
         .await
         .map_err(data_layer_error)
 }

@@ -6,12 +6,11 @@ use async_trait::async_trait;
 use aether_data_contracts::repository::users::{
     is_valid_bcrypt_hash, last_oauth_unbind_denial, normalize_user_group_name,
     BindUserOAuthLinkOutcome, BindUserOAuthLinkSessionExpectation, DeleteUserOAuthLinkOutcome,
-    LdapAuthUserProvisioningOutcome, ResolveOAuthLinkedUserOutcome, StoredUserAuthRecord,
-    StoredUserExportRow, StoredUserGroup, StoredUserGroupMember, StoredUserGroupMembership,
-    StoredUserOAuthLinkSummary, StoredUserPreferenceRecord, StoredUserSessionRecord,
-    StoredUserSummary, UpsertUserGroupRecord, UserExportListQuery, UserExportSortBy,
-    UserExportSummary, UserReadRepository, LAST_ACTIVE_ADMIN_DELETE_DENIED,
-    LAST_ACTIVE_ADMIN_UPDATE_DENIED,
+    ResolveOAuthLinkedUserOutcome, StoredUserAuthRecord, StoredUserExportRow, StoredUserGroup,
+    StoredUserGroupMember, StoredUserGroupMembership, StoredUserOAuthLinkSummary,
+    StoredUserPreferenceRecord, StoredUserSessionRecord, StoredUserSummary, UpsertUserGroupRecord,
+    UserExportListQuery, UserExportSortBy, UserExportSummary, UserReadRepository,
+    LAST_ACTIVE_ADMIN_DELETE_DENIED, LAST_ACTIVE_ADMIN_UPDATE_DENIED,
 };
 use aether_data_contracts::DataLayerError;
 
@@ -34,8 +33,6 @@ pub struct InMemoryUserReadRepository {
     auth_by_id: RwLock<BTreeMap<String, StoredUserAuthRecord>>,
     auth_by_identifier: RwLock<BTreeMap<String, String>>,
     oauth_links_by_id: RwLock<BTreeMap<String, StoredMemoryOAuthLink>>,
-    ldap_dn_by_user_id: RwLock<BTreeMap<String, String>>,
-    ldap_username_by_user_id: RwLock<BTreeMap<String, String>>,
     preferences_by_user_id: RwLock<BTreeMap<String, StoredUserPreferenceRecord>>,
     sessions_by_id: RwLock<BTreeMap<String, StoredUserSessionRecord>>,
     model_settings_by_user_id: RwLock<BTreeMap<String, serde_json::Value>>,
@@ -60,8 +57,6 @@ impl InMemoryUserReadRepository {
             auth_by_id: RwLock::new(BTreeMap::new()),
             auth_by_identifier: RwLock::new(BTreeMap::new()),
             oauth_links_by_id: RwLock::new(BTreeMap::new()),
-            ldap_dn_by_user_id: RwLock::new(BTreeMap::new()),
-            ldap_username_by_user_id: RwLock::new(BTreeMap::new()),
             preferences_by_user_id: RwLock::new(BTreeMap::new()),
             sessions_by_id: RwLock::new(BTreeMap::new()),
             model_settings_by_user_id: RwLock::new(BTreeMap::new()),
@@ -96,8 +91,6 @@ impl InMemoryUserReadRepository {
             auth_by_id: RwLock::new(auth_by_id),
             auth_by_identifier: RwLock::new(auth_by_identifier),
             oauth_links_by_id: RwLock::new(BTreeMap::new()),
-            ldap_dn_by_user_id: RwLock::new(BTreeMap::new()),
-            ldap_username_by_user_id: RwLock::new(BTreeMap::new()),
             preferences_by_user_id: RwLock::new(BTreeMap::new()),
             sessions_by_id: RwLock::new(BTreeMap::new()),
             model_settings_by_user_id: RwLock::new(BTreeMap::new()),
@@ -118,8 +111,6 @@ impl InMemoryUserReadRepository {
             auth_by_id: RwLock::new(BTreeMap::new()),
             auth_by_identifier: RwLock::new(BTreeMap::new()),
             oauth_links_by_id: RwLock::new(BTreeMap::new()),
-            ldap_dn_by_user_id: RwLock::new(BTreeMap::new()),
-            ldap_username_by_user_id: RwLock::new(BTreeMap::new()),
             preferences_by_user_id: RwLock::new(BTreeMap::new()),
             sessions_by_id: RwLock::new(BTreeMap::new()),
             model_settings_by_user_id: RwLock::new(BTreeMap::new()),
@@ -212,67 +203,6 @@ fn normalized_ids(values: &[String]) -> Vec<String> {
         .collect::<std::collections::BTreeSet<_>>()
         .into_iter()
         .collect()
-}
-
-fn find_memory_ldap_user_id(
-    repository: &InMemoryUserReadRepository,
-    ldap_dn: Option<&str>,
-    ldap_username: Option<&str>,
-    email: &str,
-) -> Option<String> {
-    if let Some(ldap_dn) = ldap_dn.filter(|value| !value.trim().is_empty()) {
-        let ldap_dn_by_user_id = repository
-            .ldap_dn_by_user_id
-            .read()
-            .expect("user repository lock");
-        if let Some((user_id, _)) = ldap_dn_by_user_id
-            .iter()
-            .find(|(_, value)| value.as_str() == ldap_dn)
-        {
-            return Some(user_id.clone());
-        }
-    }
-    if let Some(ldap_username) = ldap_username.filter(|value| !value.trim().is_empty()) {
-        let ldap_username_by_user_id = repository
-            .ldap_username_by_user_id
-            .read()
-            .expect("user repository lock");
-        if let Some((user_id, _)) = ldap_username_by_user_id
-            .iter()
-            .find(|(_, value)| value.as_str() == ldap_username)
-        {
-            return Some(user_id.clone());
-        }
-    }
-    repository
-        .auth_by_id
-        .read()
-        .expect("user repository lock")
-        .values()
-        .find(|user| user.email.as_deref() == Some(email))
-        .map(|user| user.id.clone())
-}
-
-fn upsert_memory_ldap_identifiers(
-    repository: &InMemoryUserReadRepository,
-    user_id: &str,
-    ldap_dn: Option<String>,
-    ldap_username: Option<String>,
-) {
-    if let Some(ldap_dn) = ldap_dn.filter(|value| !value.trim().is_empty()) {
-        repository
-            .ldap_dn_by_user_id
-            .write()
-            .expect("user repository lock")
-            .insert(user_id.to_string(), ldap_dn);
-    }
-    if let Some(ldap_username) = ldap_username.filter(|value| !value.trim().is_empty()) {
-        repository
-            .ldap_username_by_user_id
-            .write()
-            .expect("user repository lock")
-            .insert(user_id.to_string(), ldap_username);
-    }
 }
 
 fn memory_group_from_record(
@@ -1218,7 +1148,6 @@ impl UserReadRepository for InMemoryUserReadRepository {
         &self,
         provider_type: &str,
         enabled_provider_types_snapshot: &[String],
-        ldap_exclusive: bool,
     ) -> Result<usize, DataLayerError> {
         let provider_type = provider_type.trim();
         let enabled = enabled_provider_types_snapshot
@@ -1242,12 +1171,7 @@ impl UserReadRepository for InMemoryUserReadRepository {
                         && enabled.contains(link.provider_type.as_str())
                 })
             })
-            .filter(|user| {
-                user.auth_source.eq_ignore_ascii_case("oauth")
-                    || (ldap_exclusive
-                        && user.auth_source.eq_ignore_ascii_case("local")
-                        && !user.role.eq_ignore_ascii_case("admin"))
-            })
+            .filter(|user| user.auth_source.eq_ignore_ascii_case("oauth"))
             .count())
     }
 
@@ -1409,113 +1333,6 @@ impl UserReadRepository for InMemoryUserReadRepository {
         }
         links.retain(|_, link| !(link.user_id == user_id && link.provider_type == provider_type));
         Ok(DeleteUserOAuthLinkOutcome::Deleted)
-    }
-
-    async fn get_or_create_ldap_auth_user(
-        &self,
-        email: String,
-        username: String,
-        ldap_dn: Option<String>,
-        ldap_username: Option<String>,
-        logged_in_at: chrono::DateTime<chrono::Utc>,
-    ) -> Result<Option<LdapAuthUserProvisioningOutcome>, DataLayerError> {
-        if self.read_only {
-            return Ok(None);
-        }
-
-        let existing_id =
-            find_memory_ldap_user_id(self, ldap_dn.as_deref(), ldap_username.as_deref(), &email);
-        if let Some(existing_id) = existing_id {
-            let email_conflict = self
-                .auth_by_id
-                .read()
-                .expect("user repository lock")
-                .values()
-                .any(|user| {
-                    user.email.as_deref() == Some(email.as_str()) && user.id != existing_id
-                });
-            let mut auth_by_id = self.auth_by_id.write().expect("user repository lock");
-            let Some(existing) = auth_by_id.get_mut(&existing_id) else {
-                return Ok(None);
-            };
-            if existing.is_deleted
-                || !existing.is_active
-                || !existing.auth_source.eq_ignore_ascii_case("ldap")
-            {
-                return Ok(None);
-            }
-            if existing.email.as_deref() != Some(email.as_str()) && email_conflict {
-                return Ok(None);
-            }
-            let old_email = existing.email.clone();
-            existing.email = Some(email.clone());
-            existing.email_verified = true;
-            existing.last_login_at = Some(logged_in_at);
-            let updated = existing.clone();
-            drop(auth_by_id);
-
-            let mut identifiers = self
-                .auth_by_identifier
-                .write()
-                .expect("user repository lock");
-            if let Some(old_email) = old_email {
-                identifiers.remove(&old_email);
-            }
-            identifiers.insert(email, updated.id.clone());
-            drop(identifiers);
-            upsert_memory_ldap_identifiers(self, &updated.id, ldap_dn, ldap_username);
-            return Ok(Some(LdapAuthUserProvisioningOutcome {
-                user: updated,
-                created: false,
-            }));
-        }
-
-        let base_username = ldap_username
-            .as_deref()
-            .filter(|value| !value.trim().is_empty())
-            .unwrap_or(username.as_str())
-            .trim()
-            .to_string();
-        let mut candidate_username = base_username.clone();
-        for _attempt in 0..3 {
-            if self
-                .auth_by_id
-                .read()
-                .expect("user repository lock")
-                .values()
-                .any(|user| user.username == candidate_username)
-            {
-                let suffix = uuid::Uuid::new_v4().simple().to_string();
-                candidate_username = format!(
-                    "{}_ldap_{}{}",
-                    base_username,
-                    logged_in_at.timestamp(),
-                    &suffix[..4]
-                );
-                continue;
-            }
-
-            let user = StoredUserAuthRecord::new(
-                uuid::Uuid::new_v4().to_string(),
-                Some(email),
-                true,
-                candidate_username,
-                None,
-                "user".to_string(),
-                "ldap".to_string(),
-                true,
-                false,
-                Some(logged_in_at),
-                Some(logged_in_at),
-            )?;
-            let user = self.insert_auth_user(user)?;
-            upsert_memory_ldap_identifiers(self, &user.id, ldap_dn, ldap_username);
-            return Ok(Some(LdapAuthUserProvisioningOutcome {
-                user,
-                created: true,
-            }));
-        }
-        Ok(None)
     }
 
     async fn touch_auth_user_last_login(
@@ -2176,14 +1993,6 @@ impl UserReadRepository for InMemoryUserReadRepository {
             .expect("user repository lock")
             .remove(user_id);
         self.feature_settings_by_user_id
-            .write()
-            .expect("user repository lock")
-            .remove(user_id);
-        self.ldap_dn_by_user_id
-            .write()
-            .expect("user repository lock")
-            .remove(user_id);
-        self.ldap_username_by_user_id
             .write()
             .expect("user repository lock")
             .remove(user_id);

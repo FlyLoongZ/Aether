@@ -13,11 +13,10 @@ use aether_routing_core::RoutingGroupConfig;
 
 use super::{
     AnnouncementReadRepository, AnnouncementWriteRepository, AuthApiKeyReadRepository,
-    AuthApiKeyWriteRepository, AuthModuleReadRepository, AuthModuleWriteRepository,
-    BackgroundTaskReadRepository, BackgroundTaskWriteRepository, BillingReadRepository,
-    GatewayDataConfig, GatewayDataState, GeminiFileMappingReadRepository,
-    GeminiFileMappingWriteRepository, GlobalModelReadRepository, GlobalModelWriteRepository,
-    ManagementTokenReadRepository, ManagementTokenWriteRepository,
+    AuthApiKeyWriteRepository, AuthModuleReadRepository, BackgroundTaskReadRepository,
+    BackgroundTaskWriteRepository, BillingReadRepository, GatewayDataConfig, GatewayDataState,
+    GeminiFileMappingReadRepository, GeminiFileMappingWriteRepository, GlobalModelReadRepository,
+    GlobalModelWriteRepository, ManagementTokenReadRepository, ManagementTokenWriteRepository,
     MinimalCandidateSelectionReadRepository, OAuthProviderReadRepository,
     OAuthProviderWriteRepository, PoolMemberScoreWriteRepository, PoolScoreReadRepository,
     ProviderCatalogReadRepository, ProviderCatalogWriteRepository, ProviderQuotaReadRepository,
@@ -531,25 +530,21 @@ impl GatewayDataState {
 
     pub fn with_auth_module_repository_for_tests<T>(repository: Arc<T>) -> Self
     where
-        T: AuthModuleReadRepository + AuthModuleWriteRepository + 'static,
+        T: AuthModuleReadRepository + 'static,
     {
-        let auth_module_reader: Arc<dyn AuthModuleReadRepository> = repository.clone();
-        let auth_module_writer: Arc<dyn AuthModuleWriteRepository> = repository;
+        let auth_module_reader: Arc<dyn AuthModuleReadRepository> = repository;
         Self {
             auth_module_reader: Some(auth_module_reader),
-            auth_module_writer: Some(auth_module_writer),
             ..Self::default()
         }
     }
 
     pub fn attach_auth_module_repository_for_tests<T>(mut self, repository: Arc<T>) -> Self
     where
-        T: AuthModuleReadRepository + AuthModuleWriteRepository + 'static,
+        T: AuthModuleReadRepository + 'static,
     {
-        let auth_module_reader: Arc<dyn AuthModuleReadRepository> = repository.clone();
-        let auth_module_writer: Arc<dyn AuthModuleWriteRepository> = repository;
+        let auth_module_reader: Arc<dyn AuthModuleReadRepository> = repository;
         self.auth_module_reader = Some(auth_module_reader);
-        self.auth_module_writer = Some(auth_module_writer);
         self
     }
 

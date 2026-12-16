@@ -8,9 +8,7 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use aether_data_contracts::repository::auth_modules::{
-    StoredLdapModuleConfig, StoredOAuthProviderModuleConfig,
-};
+use aether_data_contracts::repository::auth_modules::StoredOAuthProviderModuleConfig;
 use aether_data_memory::auth::InMemoryAuthApiKeySnapshotRepository;
 use aether_data_memory::auth_modules::InMemoryAuthModuleReadRepository;
 use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
@@ -20,15 +18,15 @@ use aether_data_memory::wallet::InMemoryWalletRepository;
 use aether_gateway::{build_router_with_state, AppState};
 use aether_gateway_data::GatewayDataState;
 use aether_gateway_fixtures::{
-    build_test_auth_token, sample_endpoint, sample_key, sample_provider, FixtureKeyRing,
+    build_test_auth_token, sample_endpoint, sample_key, sample_provider,
 };
 use axum::body::{to_bytes, Body};
 use axum::extract::Request;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::routing::any;
-use axum::Router;
 use axum::Json;
+use axum::Router;
 use chrono::Utc;
 use serde_json::json;
 
@@ -43,8 +41,8 @@ use public_support_support::{
     seed_verified_email, start_auth_gateway_with_builder,
     start_auth_gateway_with_builder_and_state, start_auth_gateway_with_state, start_server,
     start_turnstile_siteverify_server, start_turnstile_siteverify_server_with_delay,
-    turnstile_enabled_data_state, turnstile_enabled_system_config, turnstile_secret_value, CapturedSmtpServer,
-    TEST_EMAIL_VERIFICATION_TOKEN,
+    turnstile_enabled_data_state, turnstile_enabled_system_config, turnstile_secret_value,
+    CapturedSmtpServer, TEST_EMAIL_VERIFICATION_TOKEN,
 };
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -64,30 +62,16 @@ async fn gateway_handles_public_auth_modules_status_without_proxying_upstream() 
         }),
     );
 
-    let auth_module_repository = Arc::new(InMemoryAuthModuleReadRepository::seed(
-        vec![StoredOAuthProviderModuleConfig::new(
+    let auth_module_repository = Arc::new(InMemoryAuthModuleReadRepository::seed(vec![
+        StoredOAuthProviderModuleConfig::new(
             "linuxdo".to_string(),
             "Linux DO".to_string(),
             "client-id".to_string(),
             Some("encrypted-secret".to_string()),
             "https://example.com/oauth/callback".to_string(),
         )
-        .expect("oauth provider should build")],
-        Some(StoredLdapModuleConfig {
-            server_url: "ldaps://ldap.example.com".to_string(),
-            bind_dn: "cn=admin,dc=example,dc=com".to_string(),
-            bind_password_encrypted: Some("encrypted-password".to_string()),
-            base_dn: "dc=example,dc=com".to_string(),
-            user_search_filter: Some("(uid={username})".to_string()),
-            username_attr: Some("uid".to_string()),
-            email_attr: Some("mail".to_string()),
-            display_name_attr: Some("displayName".to_string()),
-            is_enabled: true,
-            is_exclusive: false,
-            use_starttls: true,
-            connect_timeout: Some(10),
-        }),
-    ));
+        .expect("oauth provider should build"),
+    ]));
 
     let (_upstream_url, _upstream_handle) = start_server(upstream).await;
     let gateway = build_router_with_state(
@@ -116,11 +100,6 @@ async fn gateway_handles_public_auth_modules_status_without_proxying_upstream() 
                 "name": "oauth",
                 "display_name": "OAuth 登录",
                 "active": false
-            },
-            {
-                "name": "ldap",
-                "display_name": "LDAP 认证",
-                "active": false
             }
         ])
     );
@@ -145,7 +124,7 @@ async fn gateway_handles_auth_registration_settings_without_proxying_upstream() 
     );
 
     let data_state = aether_gateway_data::GatewayDataState::with_auth_module_reader_for_tests(
-        Arc::new(InMemoryAuthModuleReadRepository::seed(Vec::new(), None)),
+        Arc::new(InMemoryAuthModuleReadRepository::seed(Vec::new())),
     )
     .with_system_config_values_for_tests(vec![
         ("enable_registration".to_string(), json!(true)),
@@ -231,27 +210,11 @@ async fn gateway_handles_auth_settings_without_proxying_upstream() {
         }),
     );
 
-    let auth_module_repository = Arc::new(InMemoryAuthModuleReadRepository::seed(
-        Vec::new(),
-        Some(StoredLdapModuleConfig {
-            server_url: "ldaps://ldap.example.com".to_string(),
-            bind_dn: "cn=admin,dc=example,dc=com".to_string(),
-            bind_password_encrypted: Some("encrypted-password".to_string()),
-            base_dn: "dc=example,dc=com".to_string(),
-            user_search_filter: Some("(uid={username})".to_string()),
-            username_attr: Some("uid".to_string()),
-            email_attr: Some("mail".to_string()),
-            display_name_attr: Some("displayName".to_string()),
-            is_enabled: true,
-            is_exclusive: true,
-            use_starttls: true,
-            connect_timeout: Some(10),
-        }),
-    ));
+    let auth_module_repository = Arc::new(InMemoryAuthModuleReadRepository::seed(Vec::new()));
     let data_state = aether_gateway_data::GatewayDataState::with_auth_module_reader_for_tests(
         auth_module_repository,
     )
-    .with_system_config_values_for_tests(vec![("module.ldap.enabled".to_string(), json!(true))]);
+    .with_system_config_values_for_tests(Vec::<(String, serde_json::Value)>::new());
 
     let (_upstream_url, _upstream_handle) = start_server(upstream).await;
     let gateway = build_router_with_state(
@@ -272,9 +235,7 @@ async fn gateway_handles_auth_settings_without_proxying_upstream() {
     assert_eq!(
         payload,
         json!({
-            "local_enabled": false,
-            "ldap_enabled": true,
-            "ldap_exclusive": true,
+            "local_enabled": true,
         })
     );
     assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
@@ -1302,112 +1263,6 @@ async fn gateway_rejects_unsupported_auth_login_type_locally_without_proxying_up
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn gateway_handles_auth_ldap_login_locally_without_proxying_upstream() {
-    ensure_test_jwt_secret();
-
-    // The stored bind password is sealed against the same LDAP destination the
-    // reader authenticates: server URL, bind DN, base DN and STARTTLS flag.
-    let ldap_config = {
-        let mut config = StoredLdapModuleConfig {
-            server_url: "mockldap://ldap.example.com".to_string(),
-            bind_dn: "cn=admin,dc=example,dc=com".to_string(),
-            bind_password_encrypted: None,
-            base_dn: "dc=example,dc=com".to_string(),
-            user_search_filter: Some("(uid={username})".to_string()),
-            username_attr: Some("uid".to_string()),
-            email_attr: Some("mail".to_string()),
-            display_name_attr: Some("displayName".to_string()),
-            is_enabled: true,
-            is_exclusive: false,
-            use_starttls: false,
-            connect_timeout: Some(5),
-        };
-        config.bind_password_encrypted = Some(
-            aether_system_config::encrypt_ldap_bind_password(
-                &FixtureKeyRing,
-                &config,
-                "bind-secret",
-            )
-            .expect("bind password should seal"),
-        );
-        config
-    };
-    let (gateway_url, upstream_hits, _gateway_handle, _upstream_handle) =
-        start_auth_gateway_with_builder(move || {
-            let auth_module_repository = Arc::new(InMemoryAuthModuleReadRepository::seed(
-                Vec::<StoredOAuthProviderModuleConfig>::new(),
-                Some(ldap_config),
-            ));
-            let data_state = aether_gateway_data::GatewayDataState::with_user_and_wallet_for_tests(
-                Arc::new(InMemoryUserReadRepository::seed_auth_users([])),
-                Arc::new(InMemoryWalletRepository::seed([])),
-            )
-                .with_encryption_key_for_tests(aether_crypto::DEVELOPMENT_ENCRYPTION_KEY)
-                .attach_auth_module_repository_for_tests(auth_module_repository)
-                .with_system_config_values_for_tests(vec![
-                    ("module.ldap.enabled".to_string(), json!(true)),
-                    ("default_user_initial_gift_usd".to_string(), json!(9.5)),
-                ]);
-            AppState::new()
-                .expect("gateway should build")
-                .with_data_state_for_testkit(data_state)
-        })
-        .await;
-
-    let client = reqwest::Client::new();
-    let response = client
-        .post(format!("{gateway_url}/api/auth/login"))
-        .header("x-client-device-id", "device-auth-ldap")
-        .header("user-agent", "AetherTest/1.0")
-        .json(&json!({
-            "email": "alice",
-            "password": "secret123",
-            "auth_type": "ldap",
-        }))
-        .send()
-        .await
-        .expect("request should succeed");
-
-    assert_eq!(response.status(), StatusCode::OK);
-    let set_cookie = response
-        .headers()
-        .get(reqwest::header::SET_COOKIE)
-        .and_then(|value| value.to_str().ok())
-        .map(ToOwned::to_owned)
-        .expect("set-cookie should exist");
-    assert!(set_cookie.contains("aether_refresh_token="));
-    let payload: serde_json::Value = response.json().await.expect("json body should parse");
-    let access_token = payload["access_token"]
-        .as_str()
-        .expect("access token should exist")
-        .to_string();
-    let user_id = payload["user_id"]
-        .as_str()
-        .expect("user id should exist")
-        .to_string();
-    assert_eq!(payload["email"], "alice@example.com");
-    assert_eq!(payload["username"], "alice");
-    assert_eq!(payload["role"], "user");
-
-    let me_response = client
-        .get(format!("{gateway_url}/api/auth/me"))
-        .header("authorization", format!("Bearer {access_token}"))
-        .header("x-client-device-id", "device-auth-ldap")
-        .header("user-agent", "AetherTest/1.0")
-        .send()
-        .await
-        .expect("me request should succeed");
-
-    assert_eq!(me_response.status(), StatusCode::OK);
-    let me_payload: serde_json::Value = me_response.json().await.expect("json body should parse");
-    assert_eq!(me_payload["id"], user_id);
-    assert_eq!(me_payload["email"], "alice@example.com");
-    assert_eq!(me_payload["username"], "alice");
-    assert_eq!(me_payload["billing"]["balance"], 9.5);
-    assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_handles_auth_register_locally_without_proxying_upstream() {
     ensure_test_jwt_secret();
 
@@ -1428,8 +1283,12 @@ async fn gateway_handles_auth_register_locally_without_proxying_upstream() {
             .with_data_state_for_testkit(data_state)
     })
     .await;
-    seed_verified_email(&started.state, "alice@example.com", TEST_EMAIL_VERIFICATION_TOKEN)
-        .await;
+    seed_verified_email(
+        &started.state,
+        "alice@example.com",
+        TEST_EMAIL_VERIFICATION_TOKEN,
+    )
+    .await;
     let gateway_url = started.gateway_url.clone();
     let upstream_hits = Arc::clone(&started.upstream_hits);
 
@@ -1669,15 +1528,16 @@ async fn gateway_returns_service_unavailable_when_turnstile_keys_are_incomplete(
 async fn gateway_ignores_spoofed_cf_ip_during_successful_turnstile_verification() {
     ensure_test_jwt_secret();
 
-    let (siteverify_url, turnstile_requests, _turnstile_handle) = start_turnstile_siteverify_server(
-        json!({
-            "success": true,
-            "action": "register",
-            "hostname": "gateway.example.com",
-        }),
-        StatusCode::OK,
-    )
-    .await;
+    let (siteverify_url, turnstile_requests, _turnstile_handle) =
+        start_turnstile_siteverify_server(
+            json!({
+                "success": true,
+                "action": "register",
+                "hostname": "gateway.example.com",
+            }),
+            StatusCode::OK,
+        )
+        .await;
     let started = start_auth_gateway_with_builder_and_state({
         let siteverify_url = siteverify_url.clone();
         move || {
@@ -1694,8 +1554,12 @@ async fn gateway_ignores_spoofed_cf_ip_during_successful_turnstile_verification(
         }
     })
     .await;
-    seed_verified_email(&started.state, "alice@example.com", TEST_EMAIL_VERIFICATION_TOKEN)
-        .await;
+    seed_verified_email(
+        &started.state,
+        "alice@example.com",
+        TEST_EMAIL_VERIFICATION_TOKEN,
+    )
+    .await;
     let gateway_url = started.gateway_url.clone();
     let upstream_hits = Arc::clone(&started.upstream_hits);
 
@@ -2018,8 +1882,12 @@ async fn gateway_returns_service_unavailable_for_auth_register_without_storage()
             .with_data_state_for_testkit(data_state)
     })
     .await;
-    seed_verified_email(&started.state, "alice@example.com", TEST_EMAIL_VERIFICATION_TOKEN)
-        .await;
+    seed_verified_email(
+        &started.state,
+        "alice@example.com",
+        TEST_EMAIL_VERIFICATION_TOKEN,
+    )
+    .await;
     let gateway_url = started.gateway_url.clone();
     let upstream_hits = Arc::clone(&started.upstream_hits);
 
@@ -2215,9 +2083,9 @@ async fn gateway_verifies_turnstile_token_before_auth_send_verification_code() {
         ("turnstile_enabled".to_string(), json!(true)),
         ("turnstile_site_key".to_string(), json!("site-key-123")),
         (
-                                "turnstile_secret_key".to_string(),
-                                turnstile_secret_value("secret-key-123"),
-                            ),
+            "turnstile_secret_key".to_string(),
+            turnstile_secret_value("secret-key-123"),
+        ),
         (
             "turnstile_allowed_hostnames".to_string(),
             json!(["localhost"]),
@@ -2231,7 +2099,9 @@ async fn gateway_verifies_turnstile_token_before_auth_send_verification_code() {
                     .expect("gateway should build")
                     .with_data_state_for_testkit(
                         aether_gateway_data::GatewayDataState::disabled()
-                            .with_encryption_key_for_tests(aether_gateway_fixtures::DEV_ENCRYPTION_KEY)
+                            .with_encryption_key_for_tests(
+                                aether_gateway_fixtures::DEV_ENCRYPTION_KEY,
+                            )
                             .with_system_config_values_for_tests(smtp_entries),
                     )
                     .with_turnstile_siteverify_url_for_testkit(&siteverify_url)
@@ -2884,7 +2754,9 @@ async fn gateway_does_not_report_logout_success_when_session_revoke_is_rejected(
         start_auth_gateway_with_builder(|| {
             AppState::new()
                 .expect("gateway should build")
-                .with_data_state_for_testkit(GatewayDataState::with_user_reader_for_tests(repository))
+                .with_data_state_for_testkit(GatewayDataState::with_user_reader_for_tests(
+                    repository,
+                ))
         })
         .await;
 

@@ -10,7 +10,7 @@
 //!
 //! The shared fixtures from the earlier control batches are reused verbatim via
 //! [`control_support`]; this module only adds the helpers those batches did not
-//! need (admin models, LDAP config, OAuth provider config, issued sessions, the
+//! need (admin models, OAuth provider config, issued sessions, the
 //! external-models source override).
 
 #![allow(dead_code)] // every integration target links only part of this module
@@ -18,7 +18,6 @@
 
 use std::sync::{Arc, Mutex};
 
-use aether_data_contracts::repository::auth_modules::StoredLdapModuleConfig;
 use aether_data_contracts::repository::global_models::{
     StoredAdminGlobalModel, StoredAdminProviderModel,
 };
@@ -269,24 +268,6 @@ pub fn sample_admin_provider_model(
         Some(json!({"streaming": true, "vision": false, "billing": {"currency": "USD"}})),
     )
     .expect("admin provider model should build")
-}
-
-/// LDAP module config shaped like the admin save path stores it.
-pub fn sample_ldap_module_config() -> StoredLdapModuleConfig {
-    StoredLdapModuleConfig {
-        server_url: "ldaps://ldap.example.com".to_string(),
-        bind_dn: "cn=admin,dc=example,dc=com".to_string(),
-        bind_password_encrypted: Some("encrypted-password".to_string()),
-        base_dn: "dc=example,dc=com".to_string(),
-        user_search_filter: Some("(uid={username})".to_string()),
-        username_attr: Some("uid".to_string()),
-        email_attr: Some("mail".to_string()),
-        display_name_attr: Some("displayName".to_string()),
-        is_enabled: true,
-        is_exclusive: false,
-        use_starttls: true,
-        connect_timeout: Some(10),
-    }
 }
 
 /// OAuth provider config with its client secret sealed against its own

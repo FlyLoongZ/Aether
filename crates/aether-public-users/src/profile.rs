@@ -332,14 +332,6 @@ where
         }
     };
 
-    if auth.user.auth_source.eq_ignore_ascii_case("ldap") {
-        return build_auth_error_response(
-            http::StatusCode::FORBIDDEN,
-            "LDAP 用户不能在此修改密码",
-            false,
-        );
-    }
-
     let current_password_hash = auth
         .user
         .password_hash

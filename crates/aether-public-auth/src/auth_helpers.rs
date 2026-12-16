@@ -7,10 +7,7 @@
 
 use aether_contracts::ContractError;
 use aether_gateway_control::{GatewayControlDecision, PublicRequestContext};
-use aether_system_config::{
-    ldap_module_config_is_valid, module_available_from_env, system_config_bool,
-    system_config_string,
-};
+use aether_system_config::{system_config_bool, system_config_string};
 use axum::body::Body;
 use axum::http::{self, Response};
 use axum::response::IntoResponse;
@@ -18,7 +15,6 @@ use axum::Json;
 use serde_json::json;
 
 use crate::api_error::ApiError;
-use crate::auth_ldap::read_ldap_module_config;
 use crate::host::PublicAuthHost;
 
 /// The registration form's `GET /api/auth/registration-settings` body.
@@ -112,30 +108,10 @@ pub async fn build_auth_settings_payload<H>(state: &H) -> Result<serde_json::Val
 where
     H: PublicAuthHost,
 {
-    let ldap_enabled_config = state
-        .read_system_config_json_value("module.ldap.enabled")
-        .await?;
-    let ldap_config = read_ldap_module_config(state).await?;
-    let ldap_enabled = module_available_from_env("LDAP_AVAILABLE", true)
-        && system_config_bool(ldap_enabled_config.as_ref(), false)
-        && ldap_config_is_enabled(ldap_config.as_ref());
-    let ldap_exclusive = ldap_enabled
-        && ldap_config
-            .as_ref()
-            .map(|config| config.is_exclusive)
-            .unwrap_or(false);
-
+    let _ = state;
     Ok(json!({
-        "local_enabled": !ldap_exclusive,
-        "ldap_enabled": ldap_enabled,
-        "ldap_exclusive": ldap_exclusive,
+        "local_enabled": true,
     }))
-}
-
-pub(crate) fn ldap_config_is_enabled(
-    config: Option<&aether_data_contracts::repository::auth_modules::StoredLdapModuleConfig>,
-) -> bool {
-    config.is_some_and(|config| config.is_enabled) && ldap_module_config_is_valid(config)
 }
 
 const AUTH_ACCESS_TOKEN_DEFAULT_EXPIRATION_HOURS: i64 = 24;
@@ -479,9 +455,9 @@ pub(crate) fn auth_user_agent(headers: &http::HeaderMap) -> Option<String> {
 
 /// Lower-case the domain of an email-shaped identifier, leave a username alone.
 ///
-/// Public because the process's `mockldap://` stub answers with the same
-/// normalization this module's login path uses; a second copy in the app's host
-/// impl could let the two disagree about which fixtures exist.
+/// Public because the process's login path and host helpers share this
+/// normalization; a second copy could let the two disagree about which
+/// identifiers refer to the same account.
 pub fn normalize_auth_login_identifier(value: &str) -> String {
     let normalized = value.trim();
     if normalized.contains('@') {

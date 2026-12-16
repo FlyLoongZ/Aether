@@ -16,7 +16,6 @@ mod auth_api_key_secret;
 pub mod bindings;
 mod encryption_key;
 mod identity_oauth_provider_secret;
-pub mod ldap_validation;
 pub mod ports;
 mod provider_catalog_credential;
 mod provider_ops_architecture;
@@ -34,16 +33,8 @@ pub use bindings::{
     BarkDeviceKeyBinding, SmtpPasswordBinding,
 };
 pub use encryption_key::configured_encryption_key;
-pub use ldap_validation::{
-    ldap_attribute_description_is_valid, ldap_distinguished_name_is_valid,
-    ldap_module_config_fields_are_valid, ldap_module_config_is_valid,
-    ldap_module_config_is_valid_strict, ldap_search_filter_is_valid,
-    normalize_ldap_transport_server_url, normalize_ldap_transport_server_url_for_tests,
-    normalize_ldap_transport_server_url_strict,
-};
 pub use ports::{
-    ApiKeySecretStore, LdapBindPasswordStore, OAuthProviderSecretStore, SecretKeyRing,
-    SecretOpener, SystemConfigSource,
+    ApiKeySecretStore, OAuthProviderSecretStore, SecretKeyRing, SecretOpener, SystemConfigSource,
 };
 
 pub use auth_api_key_secret::{
@@ -76,11 +67,10 @@ pub use runtime_secret::{
     seal_runtime_secret_payload_with_encryption_key, OpenedRuntimeSecret,
 };
 pub use system_config_values::{
-    decrypt_or_migrate_bark_device_key, decrypt_or_migrate_ldap_bind_password,
-    decrypt_or_migrate_smtp_password, decrypt_or_migrate_system_config_secret,
-    decrypt_system_config_secret, encrypt_bark_device_key, encrypt_ldap_bind_password,
-    encrypt_smtp_password, encrypt_system_config_secret, ldap_bind_password_binding_matches,
-    module_available_from_env, stored_secret_uses_known_envelope_family,
+    decrypt_or_migrate_bark_device_key, decrypt_or_migrate_smtp_password,
+    decrypt_or_migrate_system_config_secret, decrypt_system_config_secret, encrypt_bark_device_key,
+    encrypt_smtp_password, encrypt_system_config_secret, module_available_from_env,
+    stored_secret_uses_known_envelope_family,
 };
 // The JSON coercion helpers are contracts, not this crate's rules; they are
 // re-exported so a caller reading a config value through this crate finds the

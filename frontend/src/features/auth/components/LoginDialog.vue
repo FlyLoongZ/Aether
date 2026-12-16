@@ -144,29 +144,6 @@
         <div class="flex-1 h-px bg-border" />
       </div>
 
-      <!-- 认证方式切换 -->
-      <div
-        v-if="showAuthTypeTabs"
-        class="auth-type-tabs mb-4"
-      >
-        <button
-          type="button"
-          class="auth-tab"
-          :class="[authType === 'local' && 'active']"
-          @click="authType = 'local'"
-        >
-          {{ t('auth.login.local') }}
-        </button>
-        <button
-          type="button"
-          class="auth-tab"
-          :class="[authType === 'ldap' && 'active']"
-          @click="authType = 'ldap'"
-        >
-          {{ t('auth.login.ldap') }}
-        </button>
-      </div>
-
       <!-- 登录表单 -->
       <form
         ref="loginFormEl"
@@ -179,30 +156,12 @@
         @submit.prevent="handleLogin"
       >
         <div class="space-y-1.5">
-          <div class="flex items-center justify-between">
-            <Label
-              for="username"
-              class="text-sm"
-            >
-              {{ emailLabel }}
-            </Label>
-            <button
-              v-if="ldapExclusive && authType === 'ldap'"
-              type="button"
-              class="text-xs text-muted-foreground/60 hover:text-muted-foreground transition-colors"
-              @click="authType = 'local'"
-            >
-              {{ t('auth.login.adminLocal') }}
-            </button>
-            <button
-              v-if="ldapExclusive && authType === 'local'"
-              type="button"
-              class="text-xs text-muted-foreground/60 hover:text-muted-foreground transition-colors"
-              @click="authType = 'ldap'"
-            >
-              {{ t('auth.login.backToLdap') }}
-            </button>
-          </div>
+          <Label
+            for="username"
+            class="text-sm"
+          >
+            {{ emailLabel }}
+          </Label>
           <Input
             id="username"
             v-model="form.email"
@@ -341,28 +300,8 @@ const privacyPolicy = ref<RegistrationPrivacyPolicySettings>({
   version: ''
 })
 
-// LDAP authentication settings
-const PREFERRED_AUTH_TYPE_KEY = 'aether_preferred_auth_type'
-function getStoredAuthType(): 'local' | 'ldap' {
-  const stored = localStorage.getItem(PREFERRED_AUTH_TYPE_KEY)
-  return (stored === 'ldap' || stored === 'local') ? stored : 'local'
-}
-const authType = ref<'local' | 'ldap'>(getStoredAuthType())
-const localEnabled = ref(true)
-const ldapEnabled = ref(false)
-const ldapExclusive = ref(false)
-
 const oauthProviders = ref<OAuthProviderInfo[]>([])
 const loginFormEl = ref<HTMLFormElement | null>(null)
-
-// 保存用户的认证类型偏好
-watch(authType, (newType) => {
-  localStorage.setItem(PREFERRED_AUTH_TYPE_KEY, newType)
-})
-
-const showAuthTypeTabs = computed(() => {
-  return localEnabled.value && ldapEnabled.value && !ldapExclusive.value
-})
 
 const emailLabel = computed(() => {
   return t('auth.login.usernameEmail')
@@ -406,7 +345,7 @@ async function handleLogin(event?: Event) {
     return
   }
 
-  const success = await authStore.login(email, password, authType.value)
+  const success = await authStore.login(email, password)
   if (success) {
     const targetPath = consumeStoredRedirectPath() ?? (authStore.canAccessAdmin ? '/admin/dashboard' : '/dashboard')
 
@@ -483,9 +422,8 @@ async function loadSettings() {
   settingsLoading.value = true
   settingsError.value = false
   try {
-    const [regSettings, authSettings, providers] = await Promise.all([
+    const [regSettings, providers] = await Promise.all([
       authApi.getRegistrationSettings(),
-      authApi.getAuthSettings(),
       oauthApi.getProviders().catch(() => []),
     ])
 
@@ -500,23 +438,6 @@ async function loadSettings() {
       format: 'markdown',
       content: '',
       version: ''
-    }
-
-    localEnabled.value = authSettings.local_enabled
-    ldapEnabled.value = authSettings.ldap_enabled
-    ldapExclusive.value = authSettings.ldap_exclusive
-    // 若仅允许 LDAP 登录，则禁用本地注册入口
-    if (ldapExclusive.value) {
-      allowRegistration.value = false
-    }
-
-    // Set default auth type based on settings
-    if (authSettings.ldap_exclusive) {
-      authType.value = 'ldap'
-    } else if (!authSettings.local_enabled && authSettings.ldap_enabled) {
-      authType.value = 'ldap'
-    } else {
-      authType.value = 'local'
     }
 
     oauthProviders.value = providers
@@ -535,10 +456,6 @@ async function loadSettings() {
       content: '',
       version: ''
     }
-    localEnabled.value = true
-    ldapEnabled.value = false
-    ldapExclusive.value = false
-    authType.value = 'local'
     oauthProviders.value = []
   } finally {
     settingsLoading.value = false

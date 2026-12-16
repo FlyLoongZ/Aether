@@ -1,10 +1,9 @@
 use super::{
-    AuthApiKeyLookupKey, CompareAndSwapLdapConfigResult, CreateManagementTokenRecord,
-    DataLayerError, GatewayAuthApiKeySnapshot, GatewayDataState, InitializeAuthWalletOutcome,
-    LdapBindPasswordUpdate, ManagementTokenCounterDelta, ManagementTokenListQuery,
-    ProxyNodeCounterDelta, ProxyNodeManualCreateMutation, ProxyNodeManualUpdateMutation,
-    ProxyNodeTrafficMutation, RegenerateManagementTokenSecret, StoredAuthApiKeyExportRecord,
-    StoredAuthApiKeySnapshot, StoredLdapModuleConfig, StoredManagementToken,
+    AuthApiKeyLookupKey, CreateManagementTokenRecord, DataLayerError, GatewayAuthApiKeySnapshot,
+    GatewayDataState, InitializeAuthWalletOutcome, ManagementTokenCounterDelta,
+    ManagementTokenListQuery, ProxyNodeCounterDelta, ProxyNodeManualCreateMutation,
+    ProxyNodeManualUpdateMutation, ProxyNodeTrafficMutation, RegenerateManagementTokenSecret,
+    StoredAuthApiKeyExportRecord, StoredAuthApiKeySnapshot, StoredManagementToken,
     StoredManagementTokenListPage, StoredManagementTokenWithUser, StoredOAuthProviderConfig,
     StoredOAuthProviderModuleConfig, StoredProxyNode, StoredUserAuthRecord,
     StoredUserOAuthLinkSummary, StoredUserPreferenceRecord, StoredUserSessionRecord,
@@ -16,15 +15,6 @@ use aether_data_contracts::policy::{
     rate_limit_restriction_from_mode, union_rate_limit_policies,
 };
 use aether_data_contracts::repository::auth::ResolvedAuthApiKeySnapshotReader;
-
-/// Result of synchronizing an LDAP identity and, when applicable, creating its
-/// first wallet.  The wallet id is only exposed when this invocation created
-/// the row, which gives callers a safe compensation token without exposing an
-/// existing wallet as their own work.
-pub struct LdapAuthProvisioningResult {
-    pub user: StoredUserAuthRecord,
-    pub owned_wallet_id: Option<String>,
-}
 
 fn auth_user_wallet_matches(wallet: &StoredWalletSnapshot, user_id: &str) -> bool {
     wallet.user_id.as_deref() == Some(user_id) && wallet.api_key_id.is_none()
@@ -696,75 +686,6 @@ impl GatewayDataState {
             .await
     }
 
-    pub async fn get_or_create_ldap_auth_user_with_wallet_outcome(
-        &self,
-        email: String,
-        username: String,
-        ldap_dn: Option<String>,
-        ldap_username: Option<String>,
-        logged_in_at: chrono::DateTime<chrono::Utc>,
-        initial_gift_usd: f64,
-        unlimited: bool,
-    ) -> Result<Option<LdapAuthProvisioningResult>, DataLayerError> {
-        let Some(repository) = self.user_reader.as_ref() else {
-            return Ok(None);
-        };
-        let Some(outcome) = repository
-            .get_or_create_ldap_auth_user(email, username, ldap_dn, ldap_username, logged_in_at)
-            .await?
-        else {
-            return Ok(None);
-        };
-        if !outcome.created {
-            return Ok(Some(LdapAuthProvisioningResult {
-                user: outcome.user,
-                owned_wallet_id: None,
-            }));
-        }
-
-        let initialized = match self
-            .initialize_auth_user_wallet_with_outcome(&outcome.user.id, initial_gift_usd, unlimited)
-            .await
-        {
-            Ok(Some(initialized)) => initialized,
-            Ok(None) => {
-                let _ = self
-                    .rollback_provisional_auth_user_with_wallet(&outcome.user.id, None)
-                    .await;
-                return Ok(None);
-            }
-            Err(err) => {
-                let _ = self
-                    .rollback_provisional_auth_user_with_wallet(&outcome.user.id, None)
-                    .await;
-                return Err(err);
-            }
-        };
-
-        // A user wallet initializer must return a user-owned wallet. If a
-        // custom/legacy backend violates that contract, only remove the wallet
-        // when this invocation actually created it; an existing wallet must be
-        // preserved and the user rollback must fail closed.
-        let wallet_is_user_owned = auth_user_wallet_matches(&initialized.wallet, &outcome.user.id);
-        if !wallet_is_user_owned {
-            let owned_wallet_id = initialized.created.then(|| initialized.wallet.id.clone());
-            let _ = self
-                .rollback_provisional_auth_user_with_wallet(
-                    &outcome.user.id,
-                    owned_wallet_id.as_deref(),
-                )
-                .await;
-            return Err(DataLayerError::UnexpectedValue(
-                "LDAP user wallet owner does not match the provisioned user".to_string(),
-            ));
-        }
-
-        Ok(Some(LdapAuthProvisioningResult {
-            user: outcome.user,
-            owned_wallet_id: initialized.created.then_some(initialized.wallet.id),
-        }))
-    }
-
     pub async fn initialize_auth_user_wallet(
         &self,
         user_id: &str,
@@ -1222,11 +1143,9 @@ impl GatewayDataState {
             }
         };
 
-        // A local account may only be paired with a user-owned wallet. Keep
-        // this contract check at the data boundary as well as in the LDAP
-        // path: custom or legacy repositories must not be able to hand a
-        // caller an API-key wallet (or another user's wallet) as its new
-        // account balance.
+        // A local account may only be paired with a user-owned wallet: custom
+        // or legacy repositories must not be able to hand a caller an API-key
+        // wallet (or another user's wallet) as its new account balance.
         let wallet_is_user_owned = auth_user_wallet_matches(&initialized.wallet, &user.id);
         if !wallet_is_user_owned {
             let owned_wallet_id = initialized.created.then(|| initialized.wallet.id.clone());
@@ -1338,55 +1257,6 @@ impl GatewayDataState {
         }
     }
 
-    pub async fn get_ldap_module_config(
-        &self,
-    ) -> Result<Option<StoredLdapModuleConfig>, DataLayerError> {
-        match &self.auth_module_reader {
-            Some(repository) => repository.get_ldap_config().await,
-            None => Ok(None),
-        }
-    }
-
-    pub async fn compare_and_swap_ldap_module_config(
-        &self,
-        expected: Option<&StoredLdapModuleConfig>,
-        replacement: &StoredLdapModuleConfig,
-        bind_password_update: &LdapBindPasswordUpdate,
-    ) -> Result<Option<CompareAndSwapLdapConfigResult>, DataLayerError> {
-        match &self.auth_module_writer {
-            Some(repository) => repository
-                .compare_and_swap_ldap_config(expected, replacement, bind_password_update)
-                .await
-                .map(Some),
-            None => Ok(None),
-        }
-    }
-
-    pub async fn delete_ldap_module_config_if_matches(
-        &self,
-        expected: &StoredLdapModuleConfig,
-    ) -> Result<bool, DataLayerError> {
-        match &self.auth_module_writer {
-            Some(repository) => repository.delete_ldap_config_if_matches(expected).await,
-            None => Ok(false),
-        }
-    }
-
-    pub async fn compare_and_swap_ldap_bind_password(
-        &self,
-        expected: &str,
-        replacement: &str,
-    ) -> Result<bool, DataLayerError> {
-        match &self.auth_module_writer {
-            Some(repository) => {
-                repository
-                    .compare_and_swap_ldap_bind_password(expected, replacement)
-                    .await
-            }
-            None => Ok(false),
-        }
-    }
-
     pub async fn list_oauth_provider_configs(
         &self,
     ) -> Result<Vec<StoredOAuthProviderConfig>, DataLayerError> {
@@ -1429,12 +1299,11 @@ impl GatewayDataState {
     pub async fn count_locked_users_if_oauth_provider_disabled(
         &self,
         provider_type: &str,
-        ldap_exclusive: bool,
     ) -> Result<usize, DataLayerError> {
         let repository_count = match &self.oauth_provider_reader {
             Some(repository) => {
                 repository
-                    .count_locked_users_if_provider_disabled(provider_type, ldap_exclusive)
+                    .count_locked_users_if_provider_disabled(provider_type)
                     .await
             }
             None => Ok(0),
@@ -1455,7 +1324,6 @@ impl GatewayDataState {
                     .count_locked_users_if_oauth_provider_disabled(
                         provider_type,
                         &enabled_provider_types,
-                        ldap_exclusive,
                     )
                     .await?
             }
@@ -1467,7 +1335,6 @@ impl GatewayDataState {
     pub async fn upsert_oauth_provider_config(
         &self,
         record: &UpsertOAuthProviderConfigRecord,
-        ldap_exclusive: bool,
         force_disable: bool,
         locked_users_snapshot: usize,
     ) -> Result<
@@ -1478,12 +1345,7 @@ impl GatewayDataState {
     > {
         match &self.oauth_provider_writer {
             Some(repository) => repository
-                .upsert_oauth_provider_config_guarded(
-                    record,
-                    ldap_exclusive,
-                    force_disable,
-                    locked_users_snapshot,
-                )
+                .upsert_oauth_provider_config_guarded(record, force_disable, locked_users_snapshot)
                 .await
                 .map(Some),
             None => Ok(None),

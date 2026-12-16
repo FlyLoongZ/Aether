@@ -714,20 +714,9 @@ async fn gateway_handles_admin_system_config_export_locally_with_trusted_admin_p
                 "gpt-5",
             )]),
     );
-    let mut ldap_config = sample_ldap_module_config();
-    // Sealed against the LDAP destination binding, the way production stores it.
-    ldap_config.bind_password_encrypted = Some(
-        aether_system_config::encrypt_ldap_bind_password(
-            &FixtureKeyRing,
-            &ldap_config,
-            "ldap-bind-secret",
-        )
-        .expect("LDAP password should encrypt"),
-    );
-    let auth_module_repository = Arc::new(InMemoryAuthModuleReadRepository::seed(
-        Vec::<StoredOAuthProviderModuleConfig>::new(),
-        Some(ldap_config),
-    ));
+    let auth_module_repository = Arc::new(InMemoryAuthModuleReadRepository::seed(Vec::<
+        StoredOAuthProviderModuleConfig,
+    >::new()));
     let oauth_provider_repository = Arc::new(InMemoryOAuthProviderRepository::seed(vec![
         sample_oauth_provider_config("linuxdo"),
     ]));
@@ -823,8 +812,6 @@ async fn gateway_handles_admin_system_config_export_locally_with_trusted_admin_p
         payload["providers"][0]["models"][0]["global_model_name"],
         "gpt-5"
     );
-    assert!(payload["ldap_config"].get("bind_password").is_none());
-    assert_eq!(payload["ldap_config"]["is_enabled"], false);
     assert!(payload["oauth_providers"][0].get("client_secret").is_none());
     assert_eq!(payload["oauth_providers"][0]["is_enabled"], false);
     assert_eq!(

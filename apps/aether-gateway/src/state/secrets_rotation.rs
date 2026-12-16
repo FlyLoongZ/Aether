@@ -14,8 +14,7 @@ use aether_notification::bark::BARK_PUSH_DEVICE_KEY_KEY as BARK_DEVICE_KEY_CONFI
 use super::AppState;
 use crate::secrets_gateway::{
     decrypt_or_migrate_auth_api_key_secret, decrypt_or_migrate_bark_device_key,
-    decrypt_or_migrate_identity_oauth_provider_client_secret,
-    decrypt_or_migrate_ldap_bind_password, decrypt_or_migrate_smtp_password,
+    decrypt_or_migrate_identity_oauth_provider_client_secret, decrypt_or_migrate_smtp_password,
     decrypt_or_migrate_system_config_secret,
 };
 use crate::GatewayError;
@@ -109,7 +108,6 @@ impl AppState {
         self.rotate_oauth_client_secrets(&mut summary).await;
         self.rotate_provider_catalog(&mut summary).await;
         self.rotate_system_config_secrets(&mut summary).await;
-        self.rotate_ldap_bind_password(&mut summary).await;
         self.rotate_proxy_node_passwords(&mut summary).await;
         Ok(summary)
     }
@@ -302,27 +300,6 @@ impl AppState {
                 Ok(_) => {}
                 Err(error) => summary.failed("system_configs.value", key, error),
             }
-        }
-    }
-
-    async fn rotate_ldap_bind_password(&self, summary: &mut SecretRotationSummary) {
-        const TARGET: &str = "ldap_configs.bind_password_encrypted";
-        let config = match self.get_ldap_module_config().await {
-            Ok(config) => config,
-            Err(error) => {
-                summary.failed(TARGET, "singleton", error);
-                return;
-            }
-        };
-        let Some(config) = config else {
-            return;
-        };
-        if config.bind_password_encrypted.is_none() {
-            return;
-        }
-        match decrypt_or_migrate_ldap_bind_password(self, &config).await {
-            Ok(_) => {}
-            Err(error) => summary.failed(TARGET, "singleton", error),
         }
     }
 

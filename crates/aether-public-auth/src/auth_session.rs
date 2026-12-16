@@ -564,7 +564,7 @@ where
 /// The login success response: mint both tokens, create the session, set the refresh
 /// cookie.
 /// `Some` password hash means a local login, where the session insert re-checks the
-/// hash and stamps "last login"; `None` means LDAP or identity login, stamped here.
+/// hash and stamps "last login"; `None` means identity login, stamped here.
 pub async fn build_auth_login_success_response<H>(
     state: &H,
     headers: &http::HeaderMap,

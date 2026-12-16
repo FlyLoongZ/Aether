@@ -45,18 +45,6 @@ pub const ADMIN_MODULE_DEFINITIONS: &[AdminModuleDefinition] = &[
         admin_menu_order: 55,
     },
     AdminModuleDefinition {
-        name: "ldap",
-        display_name: "LDAP 认证",
-        description: "支持通过 LDAP/Active Directory 进行用户认证",
-        category: "auth",
-        env_key: "LDAP_AVAILABLE",
-        default_available: true,
-        admin_route: Some("/admin/ldap"),
-        admin_menu_icon: Some("Users"),
-        admin_menu_group: Some("system"),
-        admin_menu_order: 50,
-    },
-    AdminModuleDefinition {
         name: "management_tokens",
         display_name: "访问令牌",
         description: "管理 API 访问令牌，支持细粒度权限控制和 IP 限制",
@@ -162,7 +150,6 @@ pub struct AdminSetModuleEnabledRequest {
 pub struct AdminModuleRuntimeState {
     oauth_providers:
         Vec<aether_data_contracts::repository::auth_modules::StoredOAuthProviderModuleConfig>,
-    ldap_config: Option<aether_data_contracts::repository::auth_modules::StoredLdapModuleConfig>,
     gemini_files_has_capable_key: bool,
     important_notification_configured: bool,
     server_chan_push_configured: bool,
@@ -238,11 +225,6 @@ pub async fn build_admin_module_runtime_state<H: SystemHost>(
         .list_enabled_oauth_module_providers()
         .await
         .map_err(crate::host::data_layer_error)?;
-    let ldap_config = state
-        .data_get_ldap_module_config()
-        .await
-        .map_err(crate::host::data_layer_error)?;
-
     let provider_ids = state
         .list_provider_catalog_providers(false)
         .await
@@ -278,7 +260,6 @@ pub async fn build_admin_module_runtime_state<H: SystemHost>(
     let bark_configured = aether_notification::bark::bark_push_configured(state.app()).await?;
     Ok(AdminModuleRuntimeState {
         oauth_providers,
-        ldap_config,
         gemini_files_has_capable_key,
         important_notification_configured: notification_configured,
         server_chan_push_configured: server_chan_configured,
@@ -294,7 +275,6 @@ pub fn build_admin_module_validation_result(
         admin_system_kernel::AdminModuleValidationInput {
             module_name: module.name,
             oauth_providers: &runtime.oauth_providers,
-            ldap_config: runtime.ldap_config.as_ref(),
             gemini_files_has_capable_key: runtime.gemini_files_has_capable_key,
             important_notification_configured: runtime.important_notification_configured,
             server_chan_push_configured: runtime.server_chan_push_configured,

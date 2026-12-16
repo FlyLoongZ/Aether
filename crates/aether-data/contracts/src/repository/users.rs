@@ -195,12 +195,6 @@ impl StoredUserAuthRecord {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct LdapAuthUserProvisioningOutcome {
-    pub user: StoredUserAuthRecord,
-    pub created: bool,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DeleteUserOAuthLinkOutcome {
     Deleted,
@@ -1100,7 +1094,6 @@ pub trait UserReadRepository: Send + Sync {
         &self,
         _provider_type: &str,
         _enabled_provider_types_snapshot: &[String],
-        _ldap_exclusive: bool,
     ) -> Result<usize, crate::DataLayerError> {
         Ok(0)
     }
@@ -1160,15 +1153,6 @@ pub trait UserReadRepository: Send + Sync {
         local_password_login_allowed: bool,
         enabled_provider_types_snapshot: &[String],
     ) -> Result<DeleteUserOAuthLinkOutcome, crate::DataLayerError>;
-
-    async fn get_or_create_ldap_auth_user(
-        &self,
-        email: String,
-        username: String,
-        ldap_dn: Option<String>,
-        ldap_username: Option<String>,
-        logged_in_at: DateTime<Utc>,
-    ) -> Result<Option<LdapAuthUserProvisioningOutcome>, crate::DataLayerError>;
 
     async fn touch_auth_user_last_login(
         &self,

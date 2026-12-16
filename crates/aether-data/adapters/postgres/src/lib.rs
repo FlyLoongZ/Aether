@@ -32,7 +32,7 @@ pub use aether_data_contracts::{DataLayerError, PostgresPoolConfig};
 pub use announcements::SqlxAnnouncementReadRepository;
 pub use audit::{PostgresAuditLogReadRepository, PostgresAuditLogWriteRepository};
 pub use auth::SqlxAuthApiKeySnapshotReadRepository;
-pub use auth_modules::{SqlxAuthModuleReadRepository, SqlxAuthModuleRepository};
+pub use auth_modules::SqlxAuthModuleReadRepository;
 pub use background_tasks::SqlxBackgroundTaskRepository;
 pub use billing::SqlxBillingReadRepository;
 pub use candidate_selection::SqlxMinimalCandidateSelectionReadRepository;

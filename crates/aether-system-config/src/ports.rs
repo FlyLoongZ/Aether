@@ -5,8 +5,8 @@
 //! three consistency levels the stack uses (cached read, strong read,
 //! compare-and-set); [`SecretKeyRing`] is the root key and its rotation predecessor;
 //! [`SecretOpener`] is the notification port with one method per binding shape; and
-//! [`LdapBindPasswordStore`], [`OAuthProviderSecretStore`] and [`ApiKeySecretStore`]
-//! are the record stores each migration writes through.
+//! [`OAuthProviderSecretStore`] and [`ApiKeySecretStore`] are the record stores each
+//! migration writes through.
 //!
 //! Every trait is `Send + Sync` because its methods are awaited inside spawned
 //! workers, and the returned futures are `Send` for the same reason.
@@ -17,7 +17,6 @@ use aether_contracts::ContractError;
 use aether_data_contracts::repository::auth::{
     CompareAndSwapAuthApiKeyCiphertext, StoredAuthApiKeyExportRecord,
 };
-use aether_data_contracts::repository::auth_modules::StoredLdapModuleConfig;
 use aether_data_contracts::repository::oauth_providers::StoredOAuthProviderConfig;
 use serde_json::Value;
 
@@ -88,21 +87,6 @@ pub trait SecretOpener: Send + Sync {
         key: &str,
         stored: String,
     ) -> impl Future<Output = Result<String, ContractError>> + Send;
-}
-
-/// The LDAP singleton whose bind password the stack owns.
-pub trait LdapBindPasswordStore: Send + Sync {
-    /// Reads the stored LDAP module configuration.
-    fn get_ldap_module_config(
-        &self,
-    ) -> impl Future<Output = Result<Option<StoredLdapModuleConfig>, ContractError>> + Send;
-
-    /// Replaces the stored bind password only if it still equals `expected`.
-    fn compare_and_swap_ldap_bind_password(
-        &self,
-        expected: &str,
-        replacement: &str,
-    ) -> impl Future<Output = Result<bool, ContractError>> + Send;
 }
 
 /// The identity-OAuth provider records whose client secret the stack owns.

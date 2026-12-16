@@ -8,10 +8,10 @@ description = "System-config value access and the destination-bound secret envel
 publish = false
 
 [features]
-# Exposes the in-memory fixture host plus the `mockldap` transport scheme that the
-# gateway's test builds relied on when this code lived in the binary. Integration
-# tests of a dependent crate have to turn this on explicitly; `cfg(test)` alone is
-# not visible across a crate boundary.
+# Exposes the in-memory fixture host that the gateway's test builds relied on when
+# this code lived in the binary. Integration tests of a dependent crate have to
+# turn this on explicitly; `cfg(test)` alone is not visible across a crate
+# boundary.
 testkit = []
 
 [dependencies]

@@ -36,7 +36,7 @@ async fn assert_admin_modules_status_with_smtp_password(
     server_chan_enabled: bool,
 ) -> AppState {
     let data = GatewayDataState::with_auth_module_reader_for_tests(Arc::new(
-        InMemoryAuthModuleReadRepository::seed(Vec::new(), None),
+        InMemoryAuthModuleReadRepository::seed(Vec::new()),
     ))
     .with_provider_catalog_reader(Arc::new(InMemoryProviderCatalogReadRepository::seed(
         Vec::new(),
@@ -939,10 +939,9 @@ async fn gateway_handles_admin_modules_status_locally_with_trusted_admin_princip
         }),
     );
 
-    let auth_module_repository = Arc::new(InMemoryAuthModuleReadRepository::seed(
-        vec![sample_oauth_module_provider("linuxdo", "Linux DO")],
-        Some(sample_ldap_module_config()),
-    ));
+    let auth_module_repository = Arc::new(InMemoryAuthModuleReadRepository::seed(vec![
+        sample_oauth_module_provider("linuxdo", "Linux DO"),
+    ]));
     let data_state = GatewayDataState::with_auth_module_reader_for_tests(auth_module_repository)
         .with_system_config_values_for_tests(vec![
             ("module.oauth.enabled".to_string(), json!(true)),
@@ -1030,10 +1029,9 @@ async fn gateway_handles_admin_modules_status_locally_with_bearer_admin_session(
         }),
     );
 
-    let auth_module_repository = Arc::new(InMemoryAuthModuleReadRepository::seed(
-        vec![sample_oauth_module_provider("linuxdo", "Linux DO")],
-        Some(sample_ldap_module_config()),
-    ));
+    let auth_module_repository = Arc::new(InMemoryAuthModuleReadRepository::seed(vec![
+        sample_oauth_module_provider("linuxdo", "Linux DO"),
+    ]));
     let data_state = GatewayDataState::with_auth_module_reader_for_tests(auth_module_repository)
         .with_system_config_values_for_tests(vec![
             ("module.oauth.enabled".to_string(), json!(true)),
@@ -1097,10 +1095,9 @@ async fn gateway_handles_admin_module_status_detail_locally_with_trusted_admin_p
         }),
     );
 
-    let auth_module_repository = Arc::new(InMemoryAuthModuleReadRepository::seed(
-        vec![sample_oauth_module_provider("linuxdo", "Linux DO")],
-        None,
-    ));
+    let auth_module_repository = Arc::new(InMemoryAuthModuleReadRepository::seed(vec![
+        sample_oauth_module_provider("linuxdo", "Linux DO"),
+    ]));
     let data_state = GatewayDataState::with_auth_module_reader_for_tests(auth_module_repository)
         .with_system_config_values_for_tests(vec![(
             "module.oauth.enabled".to_string(),

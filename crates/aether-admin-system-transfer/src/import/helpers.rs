@@ -32,7 +32,6 @@ pub(crate) struct AggregateMutationJournal {
     pub(crate) provider_model_ids: BTreeSet<(String, String)>,
     pub(crate) oauth_provider_types: BTreeSet<String>,
     pub(crate) system_config_keys: BTreeSet<String>,
-    pub(crate) created_ldap_config: Option<StoredLdapModuleConfig>,
     pub(crate) user_group_ids: BTreeSet<String>,
     pub(crate) user_ids: BTreeSet<String>,
     pub(crate) user_wallet_snapshots: BTreeMap<(String, String), StoredWalletSnapshot>,
@@ -45,14 +44,6 @@ pub(crate) struct AggregateMutationJournal {
     pub(crate) existing_standalone_api_keys: BTreeMap<String, ExistingApiKeyMutation>,
     pub(crate) user_api_key_ids: BTreeSet<(String, String)>,
     pub(crate) standalone_api_key_ids: BTreeSet<String>,
-}
-
-/// Result of compensating config rows created by one aggregate import.  LDAP is tracked
-/// separately because its checkpoint restore can overwrite a configuration written by another
-/// admin while the import was running.
-pub(crate) struct ConfigCleanupOutcome {
-    pub(crate) result: Result<(), ContractError>,
-    pub(crate) skip_ldap_restore: bool,
 }
 
 pub(crate) fn invalid_request(detail: impl Into<String>) -> (http::StatusCode, Value) {
@@ -96,7 +87,7 @@ pub(crate) fn build_aggregate_rollback_body(
     checkpoint: &Value,
     is_config: bool,
 ) -> Result<Bytes, ContractError> {
-    build_aggregate_rollback_body_with_options(checkpoint, is_config, false)
+    build_aggregate_rollback_body_with_options(checkpoint, is_config)
 }
 
 /// Build the user half of an aggregate rollback without carrying wallet data.
@@ -183,7 +174,6 @@ pub(crate) fn build_aggregate_users_rollback_body(
 pub(crate) fn build_aggregate_rollback_body_with_options(
     checkpoint: &Value,
     is_config: bool,
-    skip_ldap_config: bool,
 ) -> Result<Bytes, ContractError> {
     let mut object = checkpoint.as_object().cloned().ok_or_else(|| {
         ContractError::Internal("aggregate rollback checkpoint must be a JSON object".to_string())
@@ -194,12 +184,6 @@ pub(crate) fn build_aggregate_rollback_body_with_options(
         // config importer. Excluding them also prevents a rollback from changing local routing
         // resources while it is restoring the portable catalog.
         object.insert("proxy_nodes".to_string(), Value::Array(Vec::new()));
-        if skip_ldap_config {
-            // A failed owner-checked LDAP delete means another writer may have changed or
-            // recreated the row. Missing the field makes the config importer leave that row
-            // untouched while still restoring every unrelated config section.
-            object.remove("ldap_config");
-        }
     }
     serde_json::to_vec(&Value::Object(object))
         .map(Bytes::from)

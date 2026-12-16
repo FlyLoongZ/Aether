@@ -173,12 +173,6 @@ export const adminRoutes: RouteRecordRaw[] = [
         component: view(() => import('@/views/admin/EmailSettings.vue'))
       },
       {
-        path: 'ldap',
-        name: 'LdapSettings',
-        component: view(() => import('@/views/admin/LdapSettings.vue')),
-        meta: { module: 'ldap' }
-      },
-      {
         path: 'oauth',
         name: 'OAuthSettings',
         component: view(() => import('@/views/admin/OAuthSettings.vue')),

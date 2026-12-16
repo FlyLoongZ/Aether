@@ -5,12 +5,11 @@ use sqlx::{PgPool, Postgres, QueryBuilder, Row};
 use aether_data_contracts::repository::users::{
     is_valid_bcrypt_hash, last_oauth_unbind_denial, normalize_user_group_name,
     BindUserOAuthLinkOutcome, BindUserOAuthLinkSessionExpectation, DeleteUserOAuthLinkOutcome,
-    LdapAuthUserProvisioningOutcome, ResolveOAuthLinkedUserOutcome, StoredUserAuthRecord,
-    StoredUserExportRow, StoredUserGroup, StoredUserGroupMember, StoredUserGroupMembership,
-    StoredUserOAuthLinkSummary, StoredUserPreferenceRecord, StoredUserSessionRecord,
-    StoredUserSummary, UpsertUserGroupRecord, UserExportListQuery, UserExportSortBy,
-    UserExportSummary, UserReadRepository, LAST_ACTIVE_ADMIN_DELETE_DENIED,
-    LAST_ACTIVE_ADMIN_UPDATE_DENIED,
+    ResolveOAuthLinkedUserOutcome, StoredUserAuthRecord, StoredUserExportRow, StoredUserGroup,
+    StoredUserGroupMember, StoredUserGroupMembership, StoredUserOAuthLinkSummary,
+    StoredUserPreferenceRecord, StoredUserSessionRecord, StoredUserSummary, UpsertUserGroupRecord,
+    UserExportListQuery, UserExportSortBy, UserExportSummary, UserReadRepository,
+    LAST_ACTIVE_ADMIN_DELETE_DENIED, LAST_ACTIVE_ADMIN_UPDATE_DENIED,
 };
 use aether_data_contracts::DataLayerError;
 
@@ -27,14 +26,6 @@ SELECT
 FROM users
 WHERE id = ANY($1::text[])
 ORDER BY id ASC
-"#;
-
-const POSTGRES_LDAP_USER_FOR_UPDATE_SELECT_COLUMNS: &str = r#"
-SELECT
-  id, email, email_verified, username, password_hash, role::text AS role,
-  auth_source::text AS auth_source,
-  is_active, is_deleted, security_version, created_at, last_login_at
-FROM users
 "#;
 
 const POSTGRES_LOCK_ACTIVE_ADMINS_SQL: &str = r#"
@@ -1795,129 +1786,6 @@ FOR UPDATE OF user_oauth_links
         Ok(DeleteUserOAuthLinkOutcome::Deleted)
     }
 
-    pub async fn get_or_create_ldap_auth_user(
-        &self,
-        email: String,
-        username: String,
-        ldap_dn: Option<String>,
-        ldap_username: Option<String>,
-        logged_in_at: chrono::DateTime<chrono::Utc>,
-    ) -> Result<Option<LdapAuthUserProvisioningOutcome>, DataLayerError> {
-        let mut tx = self.pool.begin().await.map_postgres_err()?;
-        let existing = find_postgres_ldap_user_for_update(
-            &mut tx,
-            ldap_dn.as_deref(),
-            ldap_username.as_deref(),
-            &email,
-        )
-        .await?;
-        if let Some(existing) = existing {
-            if existing.is_deleted
-                || !existing.is_active
-                || !existing.auth_source.eq_ignore_ascii_case("ldap")
-            {
-                tx.commit().await.map_err(crate::error::postgres_error)?;
-                return Ok(None);
-            }
-            if existing.email.as_deref() != Some(email.as_str()) {
-                let taken =
-                    sqlx::query("SELECT 1 FROM users WHERE email = $1 AND id <> $2 LIMIT 1")
-                        .bind(&email)
-                        .bind(&existing.id)
-                        .fetch_optional(&mut *tx)
-                        .await
-                        .map_postgres_err()?;
-                if taken.is_some() {
-                    tx.commit().await.map_err(crate::error::postgres_error)?;
-                    return Ok(None);
-                }
-            }
-            let row = sqlx::query(
-                r#"
-UPDATE users
-SET email = $2,
-    email_verified = TRUE,
-    ldap_dn = COALESCE($3, ldap_dn),
-    ldap_username = COALESCE($4, ldap_username),
-    last_login_at = $5,
-    updated_at = $5
-WHERE id = $1
-RETURNING
-  id, email, email_verified, username, password_hash, role::text AS role,
-  auth_source::text AS auth_source,
-  is_active, is_deleted, security_version, created_at, last_login_at
-"#,
-            )
-            .bind(&existing.id)
-            .bind(&email)
-            .bind(ldap_dn.as_deref())
-            .bind(ldap_username.as_deref())
-            .bind(logged_in_at)
-            .fetch_one(&mut *tx)
-            .await
-            .map_postgres_err()?;
-            tx.commit().await.map_err(crate::error::postgres_error)?;
-            return Ok(Some(LdapAuthUserProvisioningOutcome {
-                user: map_user_auth_row(&row)?,
-                created: false,
-            }));
-        }
-
-        let base_username = ldap_username
-            .as_deref()
-            .filter(|value| !value.trim().is_empty())
-            .unwrap_or(username.as_str())
-            .trim()
-            .to_string();
-        let mut candidate_username = base_username.clone();
-        for _attempt in 0..3 {
-            let taken = sqlx::query("SELECT 1 FROM users WHERE username = $1 LIMIT 1")
-                .bind(&candidate_username)
-                .fetch_optional(&mut *tx)
-                .await
-                .map_postgres_err()?;
-            if taken.is_some() {
-                let suffix = uuid::Uuid::new_v4().simple().to_string();
-                candidate_username = format!(
-                    "{}_ldap_{}{}",
-                    base_username,
-                    logged_in_at.timestamp(),
-                    &suffix[..4]
-                );
-                continue;
-            }
-            let row = sqlx::query(
-                r#"
-INSERT INTO users (
-  id, email, email_verified, username, password_hash, role, auth_source,
-  ldap_dn, ldap_username, is_active, is_deleted, created_at, updated_at, last_login_at
-)
-VALUES ($1, $2, TRUE, $3, NULL, 'user'::userrole, 'ldap'::authsource, $4, $5, TRUE, FALSE, $6, $6, $6)
-RETURNING
-  id, email, email_verified, username, password_hash, role::text AS role,
-  auth_source::text AS auth_source,
-  is_active, is_deleted, security_version, created_at, last_login_at
-"#,
-            )
-            .bind(uuid::Uuid::new_v4().to_string())
-            .bind(&email)
-            .bind(&candidate_username)
-            .bind(ldap_dn.as_deref())
-            .bind(ldap_username.as_deref())
-            .bind(logged_in_at)
-            .fetch_one(&mut *tx)
-            .await
-            .map_postgres_err()?;
-            tx.commit().await.map_err(crate::error::postgres_error)?;
-            return Ok(Some(LdapAuthUserProvisioningOutcome {
-                user: map_user_auth_row(&row)?,
-                created: true,
-            }));
-        }
-        tx.commit().await.map_err(crate::error::postgres_error)?;
-        Ok(None)
-    }
-
     pub async fn count_active_admin_users(&self) -> Result<u64, DataLayerError> {
         let total: i64 = sqlx::query_scalar(COUNT_ACTIVE_ADMIN_USERS_SQL)
             .fetch_one(&self.pool)
@@ -2978,47 +2846,6 @@ fn normalized_ids(values: &[String]) -> Vec<String> {
         .collect()
 }
 
-async fn find_postgres_ldap_user_for_update(
-    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
-    ldap_dn: Option<&str>,
-    ldap_username: Option<&str>,
-    email: &str,
-) -> Result<Option<StoredUserAuthRecord>, DataLayerError> {
-    let select_columns = POSTGRES_LDAP_USER_FOR_UPDATE_SELECT_COLUMNS;
-    if let Some(ldap_dn) = ldap_dn.filter(|value| !value.trim().is_empty()) {
-        let row = sqlx::query(sqlx::AssertSqlSafe(format!(
-            "{select_columns} WHERE auth_source = 'ldap'::authsource AND ldap_dn = $1 LIMIT 1 FOR UPDATE"
-        )))
-        .bind(ldap_dn)
-        .fetch_optional(&mut **tx)
-        .await
-        .map_postgres_err()?;
-        if let Some(row) = row.as_ref() {
-            return map_user_auth_row(row).map(Some);
-        }
-    }
-    if let Some(ldap_username) = ldap_username.filter(|value| !value.trim().is_empty()) {
-        let row = sqlx::query(sqlx::AssertSqlSafe(format!(
-            "{select_columns} WHERE auth_source = 'ldap'::authsource AND ldap_username = $1 LIMIT 1 FOR UPDATE"
-        )))
-        .bind(ldap_username)
-        .fetch_optional(&mut **tx)
-        .await
-        .map_postgres_err()?;
-        if let Some(row) = row.as_ref() {
-            return map_user_auth_row(row).map(Some);
-        }
-    }
-    let row = sqlx::query(sqlx::AssertSqlSafe(format!(
-        "{select_columns} WHERE email = $1 LIMIT 1 FOR UPDATE"
-    )))
-    .bind(email)
-    .fetch_optional(&mut **tx)
-    .await
-    .map_postgres_err()?;
-    row.as_ref().map(map_user_auth_row).transpose()
-}
-
 fn map_user_row(row: &sqlx::postgres::PgRow) -> Result<StoredUserSummary, DataLayerError> {
     StoredUserSummary::new(
         row.try_get("id").map_postgres_err()?,
@@ -3587,18 +3414,6 @@ FOR UPDATE OF users, user_sessions
             .await
     }
 
-    async fn get_or_create_ldap_auth_user(
-        &self,
-        email: String,
-        username: String,
-        ldap_dn: Option<String>,
-        ldap_username: Option<String>,
-        logged_in_at: chrono::DateTime<chrono::Utc>,
-    ) -> Result<Option<LdapAuthUserProvisioningOutcome>, DataLayerError> {
-        self.get_or_create_ldap_auth_user(email, username, ldap_dn, ldap_username, logged_in_at)
-            .await
-    }
-
     async fn touch_auth_user_last_login(
         &self,
         user_id: &str,
@@ -3893,35 +3708,8 @@ FOR UPDATE OF users, user_sessions
 mod admin_invariant_tests {
     use super::{
         POSTGRES_ANONYMIZE_USER_API_KEY_HISTORY_SQL, POSTGRES_ANONYMIZE_USER_HISTORY_SQL,
-        POSTGRES_DELETE_USER_DEPENDENTS_SQL, POSTGRES_LDAP_USER_FOR_UPDATE_SELECT_COLUMNS,
-        POSTGRES_LOCK_ACTIVE_ADMINS_SQL,
+        POSTGRES_DELETE_USER_DEPENDENTS_SQL, POSTGRES_LOCK_ACTIVE_ADMINS_SQL,
     };
-
-    #[test]
-    fn ldap_user_lock_selects_only_current_user_columns() {
-        let normalized = POSTGRES_LDAP_USER_FOR_UPDATE_SELECT_COLUMNS
-            .split_whitespace()
-            .collect::<Vec<_>>()
-            .join(" ");
-
-        for retired in [
-            "allowed_providers",
-            "allowed_providers_mode",
-            "allowed_api_formats",
-            "allowed_api_formats_mode",
-            "allowed_models",
-            "allowed_models_mode",
-            "rate_limit",
-            "rate_limit_mode",
-        ] {
-            assert!(
-                !normalized.contains(retired),
-                "LDAP user lock select must not read retired users.{retired}"
-            );
-        }
-        assert!(normalized.contains("security_version"));
-        assert!(normalized.contains("FROM users"));
-    }
 
     #[test]
     fn active_admin_mutations_use_a_deterministic_postgres_row_lock() {

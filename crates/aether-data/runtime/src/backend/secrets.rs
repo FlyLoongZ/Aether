@@ -39,7 +39,6 @@ pub const SECRET_SCAN_TARGETS: &[&str] = &[
     "provider_endpoints.proxy.username",
     "providers.ops_credential",
     "system_configs.value",
-    "ldap_configs.bind_password_encrypted",
     "proxy_nodes.proxy_password",
 ];
 
@@ -219,17 +218,6 @@ WHERE system_configs.key IN (
       )
   AND JSONB_TYPEOF(system_configs.value) = 'string'
   AND system_configs.value #>> '{}' <> ''
-"#,
-    ),
-    (
-        "ldap_configs.bind_password_encrypted",
-        r#"
-SELECT ldap_configs.singleton_key::text AS record_id,
-       NULL::text AS field,
-       ldap_configs.bind_password_encrypted AS value
-FROM ldap_configs
-WHERE ldap_configs.bind_password_encrypted IS NOT NULL
-  AND ldap_configs.bind_password_encrypted <> ''
 "#,
     ),
     (

@@ -9,7 +9,7 @@ publish = false
 
 [dependencies]
 aether-admin-api.workspace = true
-# `AuthHost`: the LDAP bind-password migration and the standalone-wallet provisioner.
+# `AuthHost`: the standalone-wallet provisioner.
 aether-admin-auth.workspace = true
 # The three global-model writes are `ModelHost` methods; this crate never builds
 # its own model records.

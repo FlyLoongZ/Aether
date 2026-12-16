@@ -23,7 +23,6 @@ const ADMIN_CONFIG_PURGE_TABLES: &[&str] = &[
     "global_models",
     "proxy_nodes",
     "user_oauth_links",
-    "ldap_configs",
     "oauth_providers",
     "auth_modules",
     "system_configs",

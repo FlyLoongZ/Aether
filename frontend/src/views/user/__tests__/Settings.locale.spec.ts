@@ -142,7 +142,7 @@ beforeEach(async () => {
   setI18nLocale('zh-CN')
   meApiMock.getProfile.mockResolvedValue({
     id: 'settings-user', username: 'User', role: 'user', is_active: true,
-    auth_source: 'ldap', feature_settings: {},
+    auth_source: 'local', feature_settings: {},
   })
   meApiMock.listSessions.mockResolvedValue([])
   meApiMock.getPreferences.mockResolvedValue(serverPreferences())

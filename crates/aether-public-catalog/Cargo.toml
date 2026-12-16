@@ -52,11 +52,11 @@ aether-gateway-control.workspace = true
 aether-gateway-data.workspace = true
 # `query_param_value` and `build_unhandled_public_support_response`.
 aether-gateway-handler-support.workspace = true
-# The three leaves the module status payloads read: `module_available_from_env`,
-# `system_config_bool`, `ldap_module_config_is_valid`. The config *reads* do not go
-# through this crate directly — they are `UsersHost::read_system_config_json_value`
-# — and the envelope stack is reached through `PublicAuthHost: SecretKeyRing`, so
-# this is a leaf dependency, not a port.
+# The two leaves the module status payloads read: `module_available_from_env` and
+# `system_config_bool`. The config *reads* do not go through this crate directly —
+# they are `UsersHost::read_system_config_json_value` — and the envelope stack is
+# reached through `PublicAuthHost: SecretKeyRing`, so this is a leaf dependency,
+# not a port.
 aether-system-config.workspace = true
 # The `important_notification` switch is a config key the notification crate owns;
 # the module switch names it rather than copying the literal, exactly as

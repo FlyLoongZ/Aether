@@ -12,8 +12,8 @@
 //! it to the current root key.
 //!
 //! Secrets stay in `aether-system-config` because the envelope stack (current and previous
-//! root keys, compare-and-set migration) is shared with LDAP, payment gateways, provider
-//! credentials and the backup path. The destination descriptors the transports build
+//! root keys, compare-and-set migration) is shared with payment gateways and provider
+//! credentials. The destination descriptors the transports build
 //! ([`smtp::SmtpPasswordBinding`], [`bark::BarkDeviceKeyBinding`]) are re-exported from there
 //! for the same reason: the purpose string is computed from those fields.
 //!

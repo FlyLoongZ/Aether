@@ -24,9 +24,6 @@
           <li v-if="importPreview.proxy_nodes?.length">
             {{ t('ui.proxyNodes') }} {{ importPreview.proxy_nodes.length }} {{ t('ui.items3a11681') }}
           </li>
-          <li v-if="importPreview.ldap_config">
-            {{ t('ui.ldapConfigurations1') }}
-          </li>
           <li v-if="importPreview.oauth_providers?.length">
             OAuth Providers: {{ importPreview.oauth_providers.length }} {{ t('ui.items3a11681') }}
           </li>
@@ -155,14 +152,6 @@
           </p>
           <p class="text-muted-foreground">
             {{ t('ui.created64aefde') }} {{ importResult.stats.models.created }}{{ t('ui.updated') }} {{ importResult.stats.models.updated }}{{ t('ui.skipped') }} {{ importResult.stats.models.skipped }}
-          </p>
-        </div>
-        <div v-if="importResult.stats.ldap">
-          <p class="font-medium">
-            {{ t('ui.ldapConfiguration') }}
-          </p>
-          <p class="text-muted-foreground">
-            {{ t('ui.created64aefde') }} {{ importResult.stats.ldap.created }}{{ t('ui.updated') }} {{ importResult.stats.ldap.updated }}{{ t('ui.skipped') }} {{ importResult.stats.ldap.skipped }}
           </p>
         </div>
         <div v-if="importResult.stats.oauth">

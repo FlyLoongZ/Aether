@@ -12,7 +12,6 @@
 //! it". The mode also decides whether operational `is_active` flags survive.
 
 use aether_admin_api::AdminAppState;
-use aether_admin_auth::host::AuthHost;
 use aether_contracts::{rfc3339_utc, rfc3339_utc_opt, ContractError};
 use aether_data_contracts::repository::global_models::{
     AdminGlobalModelListQuery, AdminProviderModelListQuery, StoredAdminGlobalModel,
@@ -27,8 +26,8 @@ use aether_domain_system::export::{
 use aether_domain_users::UsersHost;
 use aether_domain_values::system::{
     serialize_admin_system_users_export_wallet, AdminSystemConfigDocument, AdminSystemConfigEntry,
-    AdminSystemConfigGlobalModel, AdminSystemConfigLdap, AdminSystemConfigOAuthProvider,
-    AdminSystemConfigProxyNode, ADMIN_SYSTEM_CONFIG_EXPORT_VERSION,
+    AdminSystemConfigGlobalModel, AdminSystemConfigOAuthProvider, AdminSystemConfigProxyNode,
+    ADMIN_SYSTEM_CONFIG_EXPORT_VERSION,
 };
 use aether_notification::smtp::system_config_u16;
 use aether_system_config::{smtp_password_binding, system_config_bool, system_config_string};
@@ -251,30 +250,6 @@ pub async fn build_admin_system_config_export_payload<H: SystemTransferHost>(
     )
     .await?;
 
-    let ldap_config = state.get_ldap_module_config().await?;
-    let ldap_bind_password = if mode.credentials_are_exported() {
-        match ldap_config.as_ref() {
-            Some(config) => AuthHost::decrypt_or_migrate_ldap_bind_password(state, config).await?,
-            None => None,
-        }
-    } else {
-        None
-    };
-    let ldap_data = ldap_config.map(|config| AdminSystemConfigLdap {
-        server_url: config.server_url,
-        bind_dn: config.bind_dn,
-        bind_password: ldap_bind_password,
-        base_dn: config.base_dn,
-        user_search_filter: config.user_search_filter,
-        username_attr: config.username_attr,
-        email_attr: config.email_attr,
-        display_name_attr: config.display_name_attr,
-        is_enabled: mode.preserves_active_state() && config.is_enabled,
-        is_exclusive: mode.preserves_active_state() && config.is_exclusive,
-        use_starttls: config.use_starttls,
-        connect_timeout: config.connect_timeout,
-    });
-
     let system_configs = state.data_list_system_config_entries().await?;
     let smtp_password_binding = if mode.credentials_are_exported() {
         let host = state
@@ -426,7 +401,6 @@ pub async fn build_admin_system_config_export_payload<H: SystemTransferHost>(
         global_models: global_models_data,
         providers: providers_data,
         proxy_nodes: proxy_nodes_data,
-        ldap_config: ldap_data,
         oauth_providers: oauth_data,
         system_configs: system_configs_data,
     };

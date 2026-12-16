@@ -8,7 +8,6 @@
 //! loses that edge.
 
 use aether_data_contracts::repository::auth::StoredAuthApiKeyExportRecord;
-use aether_data_contracts::repository::auth_modules::StoredLdapModuleConfig;
 use aether_data_contracts::repository::oauth_providers::StoredOAuthProviderConfig;
 use aether_system_config::{BarkDeviceKeyBinding, SmtpPasswordBinding};
 
@@ -40,15 +39,6 @@ pub(crate) async fn decrypt_or_migrate_system_config_secret(
     stored_value: String,
 ) -> Result<String, GatewayError> {
     aether_system_config::decrypt_or_migrate_system_config_secret(state, key, stored_value)
-        .await
-        .map_err(GatewayError::from)
-}
-
-pub(crate) async fn decrypt_or_migrate_ldap_bind_password(
-    state: &AppState,
-    config: &StoredLdapModuleConfig,
-) -> Result<Option<String>, GatewayError> {
-    aether_system_config::decrypt_or_migrate_ldap_bind_password(state, config)
         .await
         .map_err(GatewayError::from)
 }

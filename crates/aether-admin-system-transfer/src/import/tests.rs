@@ -146,27 +146,6 @@ fn rollback_checkpoint_body_forces_overwrite_and_omits_local_proxy_nodes() {
 }
 
 #[test]
-fn rollback_checkpoint_can_skip_ldap_without_dropping_other_config_sections() {
-    let checkpoint = json!({
-        "version": "2.3",
-        "ldap_config": {
-            "server_url": "ldaps://checkpoint.example.test",
-            "bind_dn": "cn=admin,dc=example,dc=test",
-            "base_dn": "dc=example,dc=test"
-        },
-        "system_configs": [{"key": "module.example.enabled", "value": true}],
-    });
-    let body = super::build_aggregate_rollback_body_with_options(&checkpoint, true, true)
-        .expect("rollback body should serialize");
-    let parsed: serde_json::Value = serde_json::from_slice(&body).expect("body is JSON");
-
-    assert!(parsed.get("ldap_config").is_none());
-    assert_eq!(parsed["system_configs"], checkpoint["system_configs"]);
-    assert_eq!(parsed["merge_mode"], json!("overwrite"));
-    assert_eq!(parsed["proxy_nodes"], json!([]));
-}
-
-#[test]
 fn rollback_checkpoint_body_rejects_non_object() {
     let error = super::build_aggregate_rollback_body(&json!([1, 2, 3]), false)
         .expect_err("non-object checkpoint must be rejected");

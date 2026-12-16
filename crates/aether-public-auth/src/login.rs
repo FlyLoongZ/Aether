@@ -1,4 +1,4 @@
-//! `POST /api/auth/login`: the local and LDAP branches, and the dummy-hash
+//! `POST /api/auth/login`: the local branch and the dummy-hash
 //! timing guard that keeps "no such user" indistinguishable from "wrong password".
 //!
 //! [`build_auth_internal_error_response`] is the login family's 500: it logs the
@@ -11,10 +11,9 @@ use axum::http::{self, Response};
 use serde::Deserialize;
 
 use crate::auth_helpers::{
-    auth_now, build_auth_error_response, extract_client_device_id_header,
-    normalize_auth_login_identifier, validate_auth_login_password,
+    build_auth_error_response, extract_client_device_id_header, normalize_auth_login_identifier,
+    validate_auth_login_password,
 };
-use crate::auth_ldap::{authenticate_auth_ldap_user, local_password_login_allowed_for_user};
 use crate::auth_rate_limit::{
     enforce_auth_identity_rate_limit, enforce_auth_ip_rate_limit, AUTH_LOGIN_RATE_LIMIT,
 };
@@ -167,18 +166,7 @@ where
                         .as_deref()
                         .is_some_and(|hash| !hash.is_empty())
             });
-            let local_login_is_allowed =
-                match local_password_login_allowed_for_user(state, user.as_ref()).await {
-                    Ok(allowed) => allowed,
-                    Err(err) => {
-                        return build_auth_internal_error_response(
-                            "auth_login_settings_lookup_failed",
-                            err,
-                            false,
-                        )
-                    }
-                };
-            let user_is_eligible = basic_user_is_eligible && local_login_is_allowed;
+            let user_is_eligible = basic_user_is_eligible;
             let password_hash = user
                 .as_ref()
                 .filter(|_| user_is_eligible)
@@ -207,66 +195,6 @@ where
                 user.expect("eligible authenticated local user should exist"),
                 Some(password_hash),
             )
-        }
-        "ldap" => {
-            let ldap_user = match authenticate_auth_ldap_user(state, &identifier, &payload.password)
-                .await
-            {
-                Ok(Some(user)) => user,
-                Ok(None) => {
-                    return build_auth_error_response(
-                        http::StatusCode::UNAUTHORIZED,
-                        "邮箱或密码错误",
-                        false,
-                    )
-                }
-                Err(err) => {
-                    return build_auth_internal_error_response("auth_ldap_login_failed", err, false)
-                }
-            };
-            let _ = &ldap_user.display_name;
-            let initial_gift = match state
-                .read_system_config_json_value("default_user_initial_gift_usd")
-                .await
-            {
-                Ok(value) => system_config_f64(value.as_ref(), 10.0),
-                Err(err) => {
-                    return build_auth_internal_error_response(
-                        "auth_ldap_settings_lookup_failed",
-                        err,
-                        false,
-                    )
-                }
-            };
-            let user = match state
-                .get_or_create_ldap_auth_user(
-                    ldap_user.email,
-                    ldap_user.username,
-                    Some(ldap_user.ldap_dn),
-                    Some(ldap_user.ldap_username),
-                    auth_now(),
-                    initial_gift,
-                    false,
-                )
-                .await
-            {
-                Ok(Some(user)) => user,
-                Ok(None) => {
-                    return build_auth_error_response(
-                        http::StatusCode::UNAUTHORIZED,
-                        "邮箱或密码错误",
-                        false,
-                    )
-                }
-                Err(err) => {
-                    return build_auth_internal_error_response(
-                        "auth_ldap_user_sync_failed",
-                        err,
-                        false,
-                    )
-                }
-            };
-            (user, None)
         }
         _ => {
             return build_auth_error_response(

@@ -489,17 +489,6 @@ async fn hard_delete_preserves_last_admin_then_cleans_owned_memory_state() {
         .write()
         .expect("user repository lock")
         .insert(admin.id.clone(), serde_json::json!({"feature": true}));
-    repository
-        .ldap_dn_by_user_id
-        .write()
-        .expect("user repository lock")
-        .insert(admin.id.clone(), "uid=admin-delete,dc=example".to_string());
-    repository
-        .ldap_username_by_user_id
-        .write()
-        .expect("user repository lock")
-        .insert(admin.id.clone(), "admin-delete-ldap".to_string());
-
     let error = repository
         .delete_local_auth_user(&admin.id)
         .await
@@ -589,16 +578,6 @@ async fn hard_delete_preserves_last_admin_then_cleans_owned_memory_state() {
         .expect("user repository lock")
         .contains_key(&admin.id));
     assert!(!repository
-        .ldap_dn_by_user_id
-        .read()
-        .expect("user repository lock")
-        .contains_key(&admin.id));
-    assert!(!repository
-        .ldap_username_by_user_id
-        .read()
-        .expect("user repository lock")
-        .contains_key(&admin.id));
-    assert!(!repository
         .export_rows
         .read()
         .expect("user repository lock")
@@ -646,43 +625,6 @@ async fn creates_local_auth_users_in_memory() {
             .id,
         admin.id
     );
-}
-
-#[tokio::test]
-async fn provisions_ldap_auth_users_in_memory() {
-    let repository = InMemoryUserReadRepository::default();
-    let logged_in_at = chrono::Utc::now();
-
-    let created = repository
-        .get_or_create_ldap_auth_user(
-            "ldap@example.com".to_string(),
-            "ldap_user".to_string(),
-            Some("cn=ldap-user,dc=example".to_string()),
-            Some("ldap_user".to_string()),
-            logged_in_at,
-        )
-        .await
-        .expect("ldap create should succeed")
-        .expect("ldap create should return user");
-    assert!(created.created);
-    assert_eq!(created.user.auth_source, "ldap");
-    assert_eq!(created.user.email.as_deref(), Some("ldap@example.com"));
-    assert_eq!(created.user.username, "ldap_user");
-
-    let existing = repository
-        .get_or_create_ldap_auth_user(
-            "ldap2@example.com".to_string(),
-            "ignored".to_string(),
-            Some("cn=ldap-user,dc=example".to_string()),
-            Some("ldap_user".to_string()),
-            logged_in_at,
-        )
-        .await
-        .expect("ldap update should succeed")
-        .expect("ldap update should return user");
-    assert!(!existing.created);
-    assert_eq!(existing.user.id, created.user.id);
-    assert_eq!(existing.user.email.as_deref(), Some("ldap2@example.com"));
 }
 
 #[tokio::test]
@@ -1107,13 +1049,13 @@ async fn oauth_unbind_in_memory_only_counts_enabled_provider_links() {
 }
 
 #[tokio::test]
-async fn oauth_unbind_in_memory_respects_ldap_exclusive_local_login_policy() {
+async fn oauth_unbind_in_memory_denies_removing_last_login_method() {
     let valid_hash = "$2b$12$4qL4tdcsFwVaDTw5Ck3xzu8GpNdre56DiNR6Dnw7t6gCXaEnqAe7G".to_string();
     let user = StoredUserAuthRecord::new(
-        "ldap-exclusive-local".to_string(),
-        Some("ldap-exclusive-local@example.com".to_string()),
+        "local-last-login".to_string(),
+        Some("local-last-login@example.com".to_string()),
         true,
-        "ldap-exclusive-local".to_string(),
+        "local-last-login".to_string(),
         Some(valid_hash),
         "user".to_string(),
         "local".to_string(),

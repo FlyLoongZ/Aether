@@ -590,19 +590,6 @@ impl UserReadRepository for FailingUserListRepository {
             )
             .await
     }
-    async fn get_or_create_ldap_auth_user(
-        &self,
-        email: String,
-        username: String,
-        ldap_dn: Option<String>,
-        ldap_username: Option<String>,
-        logged_in_at: DateTime<Utc>,
-    ) -> Result<Option<LdapAuthUserProvisioningOutcome>, aether_data_contracts::DataLayerError>
-    {
-        self.inner
-            .get_or_create_ldap_auth_user(email, username, ldap_dn, ldap_username, logged_in_at)
-            .await
-    }
     async fn touch_auth_user_last_login(
         &self,
         user_id: &str,

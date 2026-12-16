@@ -76,11 +76,6 @@ const PERMISSION_GROUPS: &[PermissionGroup] = &[
         assignable: true,
     },
     PermissionGroup {
-        scope: "ldap",
-        label: "LDAP",
-        assignable: true,
-    },
-    PermissionGroup {
         scope: "management_tokens",
         label: "访问令牌",
         assignable: false,
@@ -504,7 +499,6 @@ fn access_for_route(method: &http::Method, decision: &GatewayControlDecision) ->
                 Some("admin:security"),
                 Some("blacklist_add" | "blacklist_remove" | "whitelist_add" | "whitelist_remove")
             )
-            | (Some("admin:ldap"), Some("set_config" | "test_connection"))
             | (Some("admin:modules"), Some("set_enabled"))
             | (
                 Some("admin:users"),
@@ -584,9 +578,6 @@ fn permission_key(scope: &str, access: &str) -> &'static str {
         ("gemini_files", "read") => "admin:gemini_files:read",
         ("gemini_files", "write") => "admin:gemini_files:write",
         ("gemini_files", "admin") => "admin:gemini_files:admin",
-        ("ldap", "read") => "admin:ldap:read",
-        ("ldap", "write") => "admin:ldap:write",
-        ("ldap", "admin") => "admin:ldap:admin",
         ("management_tokens", "read") => "admin:management_tokens:read",
         ("management_tokens", "write") => "admin:management_tokens:write",
         ("management_tokens", "admin") => "admin:management_tokens:admin",

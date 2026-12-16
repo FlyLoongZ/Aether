@@ -55,15 +55,8 @@ WITH affected_users AS (
 )
 SELECT COUNT(*)::bigint AS locked_count
 FROM affected_users
-WHERE (
-    auth_source = 'oauth'
-    AND other_enabled_count = 0
-  ) OR (
-    $2::boolean IS TRUE
-    AND auth_source = 'local'
-    AND role <> 'admin'
-    AND other_enabled_count = 0
-  )
+WHERE auth_source = 'oauth'
+  AND other_enabled_count = 0
 "#;
 
 const UPSERT_OAUTH_PROVIDER_CONFIG_SQL: &str = r#"
@@ -212,11 +205,9 @@ impl OAuthProviderReadRepository for SqlxOAuthProviderRepository {
     async fn count_locked_users_if_provider_disabled(
         &self,
         provider_type: &str,
-        ldap_exclusive: bool,
     ) -> Result<usize, DataLayerError> {
         let locked_count: i64 = sqlx::query_scalar(COUNT_LOCKED_USERS_IF_PROVIDER_DISABLED_SQL)
             .bind(provider_type)
-            .bind(ldap_exclusive)
             .fetch_one(&self.pool)
             .await
             .map_postgres_err()?;
@@ -233,7 +224,6 @@ impl OAuthProviderWriteRepository for SqlxOAuthProviderRepository {
     async fn upsert_oauth_provider_config_guarded(
         &self,
         record: &UpsertOAuthProviderConfigRecord,
-        ldap_exclusive: bool,
         force_disable: bool,
         _locked_users_snapshot: usize,
     ) -> Result<UpsertOAuthProviderConfigOutcome, DataLayerError> {
@@ -260,7 +250,6 @@ impl OAuthProviderWriteRepository for SqlxOAuthProviderRepository {
             let affected_count: i64 =
                 sqlx::query_scalar(COUNT_LOCKED_USERS_IF_PROVIDER_DISABLED_SQL)
                     .bind(&record.provider_type)
-                    .bind(ldap_exclusive)
                     .fetch_one(&mut *tx)
                     .await
                     .map_postgres_err()?;

@@ -9,9 +9,7 @@ use aether_data_contracts::repository::audit::AuditLogWriteRepository;
 use aether_data_contracts::repository::auth::{
     AuthApiKeyReadRepository, AuthApiKeyWriteRepository,
 };
-use aether_data_contracts::repository::auth_modules::{
-    AuthModuleReadRepository, AuthModuleWriteRepository,
-};
+use aether_data_contracts::repository::auth_modules::AuthModuleReadRepository;
 use aether_data_contracts::repository::background_tasks::{
     BackgroundTaskReadRepository, BackgroundTaskWriteRepository,
 };
@@ -55,6 +53,7 @@ use aether_data_postgres::PostgresPoolMemberScoreRepository;
 use aether_data_postgres::PostgresRoutingGroupRepository;
 use aether_data_postgres::SqlxAnnouncementReadRepository;
 use aether_data_postgres::SqlxAuthApiKeySnapshotReadRepository;
+use aether_data_postgres::SqlxAuthModuleReadRepository;
 use aether_data_postgres::SqlxBackgroundTaskRepository;
 use aether_data_postgres::SqlxBillingReadRepository;
 use aether_data_postgres::SqlxGeminiFileMappingRepository;
@@ -74,7 +73,6 @@ use aether_data_postgres::{PostgresAuditLogReadRepository, PostgresAuditLogWrite
 use aether_data_postgres::{
     PostgresPool, PostgresPoolConfig, PostgresPoolFactory, PostgresTransactionRunner,
 };
-use aether_data_postgres::{SqlxAuthModuleReadRepository, SqlxAuthModuleRepository};
 
 #[derive(Debug, Clone)]
 pub struct PostgresBackend {
@@ -128,10 +126,6 @@ impl PostgresBackend {
 
     pub fn auth_module_read_repository(&self) -> Arc<dyn AuthModuleReadRepository> {
         Arc::new(SqlxAuthModuleReadRepository::new(self.pool_clone()))
-    }
-
-    pub fn auth_module_write_repository(&self) -> Arc<dyn AuthModuleWriteRepository> {
-        Arc::new(SqlxAuthModuleRepository::new(self.pool_clone()))
     }
 
     pub fn billing_read_repository(&self) -> Arc<dyn BillingReadRepository> {

@@ -37,9 +37,19 @@ a default.
   re-entered manually before upgrading. A deployment that upgrades with
   `legacy-format` residue left will fail to read those provider credentials,
   payment gateway keys, OAuth client secrets and proxy node passwords.
-- System configuration secrets (`system_config`, SMTP, LDAP bind, Bark device
-  key) are now written as `aether-secret:v1`; plaintext legacy values continue
+- System configuration secrets (`system_config`, SMTP, Bark device key) are now
+  written as `aether-secret:v1`; plaintext legacy values continue
   to migrate on read.
+
+## LDAP
+
+- LDAP authentication and its configuration surface are removed. The
+  `/api/admin/ldap/*` routes, the `ldap_configs` table (dropped by migration
+  `20261216000000_remove_ldap`), the `users.ldap_dn` / `users.ldap_username`
+  columns, the config export/import `ldap_config` section, and the
+  `module.ldap.enabled` system-config key are gone. Login is local-password or
+  identity OAuth only; deployments that relied on LDAP must provision local
+  accounts instead.
 
 ## Deployment and control plane
 
