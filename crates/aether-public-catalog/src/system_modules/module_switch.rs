@@ -16,14 +16,6 @@ use aether_system_config::system_config_bool;
 
 use crate::CatalogHost;
 
-/// The referral module's enable switch, shared with the referral reward settings.
-///
-/// The literal is spelled here rather than imported: its other holders are
-/// `aether_domain_system::modules`' registry (which answers an
-/// `AdminAppState<'_, H>`) and the reward settings reader, neither of which a
-/// public read surface can reach.
-const REFERRAL_ENABLED_CONFIG_KEY: &str = "referral_enabled";
-
 /// The S3 backup module's enable switch.
 ///
 /// The backup subsystem owns this key (`aether_gateway_backup::S3_BACKUP_ENABLED_KEY`),
@@ -39,8 +31,6 @@ pub fn module_enabled_config_key(module_name: &str) -> String {
         }
         "important_notification" => IMPORTANT_NOTIFICATION_ENABLED_KEY.to_string(),
         "s3_backup" => S3_BACKUP_ENABLED_KEY.to_string(),
-        // 邀请返利入口与实际奖励共用系统设置，避免两个开关互相脱节。
-        "referral" => REFERRAL_ENABLED_CONFIG_KEY.to_string(),
         _ => format!("module.{module_name}.enabled"),
     }
 }

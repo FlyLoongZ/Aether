@@ -33,32 +33,6 @@ pub(in super::super) fn admin_wallet_id_from_suffix_path(
         .map(|value| value.trim().trim_matches('/').to_string())
         .filter(|value| !value.is_empty() && !value.contains('/'))
 }
-
-pub(in super::super) fn admin_wallet_refund_ids_from_suffix_path(
-    request_path: &str,
-    suffix: &str,
-) -> Option<(String, String)> {
-    let trimmed = request_path
-        .strip_prefix("/api/admin/wallets/")?
-        .strip_suffix(suffix)?
-        .trim()
-        .trim_matches('/');
-    let mut segments = trimmed.split('/');
-    let wallet_id = segments.next()?.trim();
-    let literal = segments.next()?.trim();
-    let refund_id = segments.next()?.trim();
-    if literal != "refunds"
-        || wallet_id.is_empty()
-        || refund_id.is_empty()
-        || wallet_id.contains('/')
-        || refund_id.contains('/')
-        || segments.next().is_some()
-    {
-        return None;
-    }
-    Some((wallet_id.to_string(), refund_id.to_string()))
-}
-
 pub(in super::super) fn parse_admin_wallets_limit(query: Option<&str>) -> Result<usize, String> {
     match query_param_value(query, "limit") {
         Some(value) => {

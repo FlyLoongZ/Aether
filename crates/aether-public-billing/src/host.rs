@@ -2,12 +2,12 @@
 //!
 //! `H` is a generic: the only implementor is the gateway's `AppState`, in an impl
 //! that lives in the app. Nothing reachable through `AdminDataAccess` (`state.data()`)
-//! or `runtime`, `PublicAuthHost`, `PublicWalletHost` or `PaymentDirectHost` is
+//! or `runtime`, `PublicAuthHost`, `PublicWalletHost` is
 //! redeclared here: this trait has no methods.
 //!
 //! [`PublicWalletHost`] is the single supertrait because every helper here is
 //! generic over it, and it already joins `PublicAuthHost`, `BillingHost` and
-//! `PaymentDirectHost`. The name `BillingSurfaceHost` avoids the second meaning
+//! The name `BillingSurfaceHost` avoids the second meaning
 //! of `BillingHost`, the admin host. Errors are `ContractError` from every port,
 //! plus the `String` details the handlers echo verbatim.
 

@@ -96,17 +96,6 @@ impl UsersHost for AppState {
         }
     }
 
-    fn count_user_pending_refunds<'a>(
-        &'a self,
-        user_id: &'a str,
-    ) -> impl Future<Output = Result<u64, ContractError>> + Send + 'a {
-        async move {
-            AppState::count_user_pending_refunds(self, user_id)
-                .await
-                .map_err(GatewayError::into_contract_error)
-        }
-    }
-
     fn count_user_pending_payment_orders<'a>(
         &'a self,
         user_id: &'a str,
@@ -462,6 +451,8 @@ impl UsersHost for AppState {
         }
     }
 
+    // --- API keys --------------------------------------------------------
+
     fn admin_credit_payment_order<'a>(
         &'a self,
         order_id: &'a str,
@@ -502,8 +493,6 @@ impl UsersHost for AppState {
             })
         }
     }
-
-    // --- API keys --------------------------------------------------------
 
     fn create_user_api_key<'a>(
         &'a self,

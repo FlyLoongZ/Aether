@@ -27,16 +27,12 @@ mod types;
 pub(crate) use self::admin_types::{
     AdminBillingCollectorRecord, AdminBillingCollectorWriteInput, AdminBillingPresetApplyResult,
     AdminBillingRuleRecord, AdminBillingRuleWriteInput, AdminSecurityBlacklistEntry,
-    AdminWalletPaymentOrderRecord, AdminWalletRefundRecord, AdminWalletTransactionRecord,
-    BillingPlanRecord, BillingPlanWriteInput, PaymentGatewayConfigRecord,
-    PaymentGatewaySecretCasUpdate, UserDailyQuotaAvailabilityRecord, UserPlanEntitlementRecord,
+    AdminWalletPaymentOrderRecord, AdminWalletTransactionRecord, BillingPlanRecord,
+    BillingPlanWriteInput, UserDailyQuotaAvailabilityRecord, UserPlanEntitlementRecord,
 };
 
-#[cfg(test)]
-pub(crate) use aether_data_contracts::repository::wallet::AdminPaymentCallbackRecord;
-
 pub use self::app::AppState;
-#[cfg(any(test, feature = "testkit"))]
+#[cfg(feature = "testkit")]
 pub(crate) use self::app::SyncPlanOverride;
 pub(crate) use self::app::{
     upstream_target_gate_auto_limit, upstream_target_gate_limit_from_env,
@@ -49,9 +45,8 @@ pub use self::cors::FrontdoorCorsConfig;
 pub(crate) use self::instance::resolve_gateway_instance_id;
 pub(crate) use self::oauth::{AgentIdentityAuthConfigFence, CodexRuntimeOAuthObservation};
 pub(crate) use self::types::{
-    AdminWalletMutationOutcome, GatewayAdminPaymentCallbackView, GatewayUserPreferenceView,
-    GatewayUserSessionView, LocalExecutionRuntimeMissDiagnostic, LocalMutationOutcome,
-    LocalProviderDeleteTaskState,
+    AdminWalletMutationOutcome, GatewayUserPreferenceView, GatewayUserSessionView,
+    LocalExecutionRuntimeMissDiagnostic, LocalMutationOutcome, LocalProviderDeleteTaskState,
 };
 pub(crate) use aether_contracts::unavailable_proxy_snapshot;
 #[cfg(test)]

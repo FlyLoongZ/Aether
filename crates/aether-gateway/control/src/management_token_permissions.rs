@@ -441,7 +441,6 @@ fn access_for_route(method: &http::Method, decision: &GatewayControlDecision) ->
                     | "purge_stats"
                     | "settings_set"
                     | "config_set"
-                    | "referral_settings_set"
                     | "config_delete"
             )
         ) | (
@@ -515,10 +514,6 @@ fn access_for_route(method: &http::Method, decision: &GatewayControlDecision) ->
             | (
                 Some("admin:oauth"),
                 Some("upsert_provider" | "delete_provider")
-            )
-            | (
-                Some("admin:payments"),
-                Some("update_epay_gateway" | "update_payment_gateway")
             )
             | (Some("admin:api_keys"), Some("create_api_key"))
             // A redeem-code batch creates balance: `amount_usd * total_count` is

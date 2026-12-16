@@ -1,8 +1,8 @@
 //! The admin billing handler family, below the gateway binary.
 //!
 //! Five route groups over one money vocabulary: preset / rule / collector
-//! configuration, billing plans, provider finance snapshots, payment
-//! administration and wallets. They share the request-shape helpers, the
+//! configuration, billing plans, provider finance snapshots, internal
+//! payment orders and wallets. They share the request-shape helpers, the
 //! [`AdminWalletMutationOutcome`] vocabulary and the audit events.
 //!
 //! Entry points take `&AdminAppState<'_, H>` with `H: BillingHost`; the handle derefs to
@@ -33,28 +33,18 @@ mod values;
 mod wallets;
 
 pub use self::host::BillingHost;
-/// The allowlisted projection of a stored payment-gateway response.
+/// The allowlisted projection of a stored internal payment-order response.
 ///
 /// Public because it is a *security* boundary and `aether-domain-users` renders the same
 /// field when it echoes a credited order; nothing else about it is a stable interface.
-pub use self::payments::shared::admin_payment_gateway_response_projection;
+pub use self::payments::shared::admin_payment_order_response_projection;
 /// The two values this family owns rather than borrows. The app re-exports both
 /// from `state::types`, so its own call sites still spell them at the crate root.
-pub use self::values::{AdminWalletMutationOutcome, GatewayAdminPaymentCallbackView};
+pub use self::values::AdminWalletMutationOutcome;
 
 // The family's shared response builders, value parsers and pagination rules,
 // re-exported so the `super::<name>` paths in the submodules still resolve.
 pub(crate) use self::responses::*;
-
-/// The refund-risk confirmation-token logic, exported for the one app-side test.
-///
-/// That test proves a forged, expired, re-used or re-targeted token is rejected,
-/// and it seals a real token through an `AppState`, so it cannot live here.
-pub mod referral_confirmation {
-    pub use crate::wallets::mutations::referral_preview::{
-        confirmation_matches, confirmation_purpose,
-    };
-}
 
 /// Dispatch one admin request into the billing family.
 ///

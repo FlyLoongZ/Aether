@@ -51,13 +51,6 @@ pub(crate) async fn build_admin_delete_user_response<H: UsersHost + ?Sized>(
         )
             .into_response());
     }
-    if state.count_user_pending_refunds(&user_id).await? > 0 {
-        return Ok((
-            http::StatusCode::BAD_REQUEST,
-            Json(json!({ "detail": "用户存在未完结退款，禁止删除" })),
-        )
-            .into_response());
-    }
     if state.count_user_pending_payment_orders(&user_id).await? > 0 {
         return Ok((
             http::StatusCode::BAD_REQUEST,

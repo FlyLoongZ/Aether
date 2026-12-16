@@ -41,8 +41,6 @@ pub const SECRET_SCAN_TARGETS: &[&str] = &[
     "system_configs.value",
     "ldap_configs.bind_password_encrypted",
     "proxy_nodes.proxy_password",
-    "payment_gateway_configs.merchant_key_encrypted",
-    "payment_orders.stripe_client_secret",
 ];
 
 impl PostgresBackend {
@@ -241,33 +239,6 @@ WHERE ldap_configs.bind_password_encrypted IS NOT NULL
 SELECT proxy_nodes.id AS record_id, NULL::text AS field, proxy_nodes.proxy_password AS value
 FROM proxy_nodes
 WHERE proxy_nodes.proxy_password IS NOT NULL AND proxy_nodes.proxy_password <> ''
-"#,
-    ),
-    (
-        "payment_gateway_configs.merchant_key_encrypted",
-        r#"
-SELECT payment_gateway_configs.provider AS record_id,
-       NULL::text AS field,
-       payment_gateway_configs.merchant_key_encrypted AS value
-FROM payment_gateway_configs
-WHERE payment_gateway_configs.merchant_key_encrypted IS NOT NULL
-  AND payment_gateway_configs.merchant_key_encrypted <> ''
-"#,
-    ),
-    (
-        // Terminal orders keep a dead Stripe client secret that the live-order
-        // migration refuses to touch; counting them would keep the rotation red
-        // forever with nothing safe to rewrite.
-        "payment_orders.stripe_client_secret",
-        r#"
-SELECT payment_orders.order_no AS record_id,
-       NULL::text AS field,
-       payment_orders.gateway_response #>> '{client_secret_encrypted}' AS value
-FROM payment_orders
-WHERE payment_orders.status = 'pending'
-  AND payment_orders.expires_at > NOW()
-  AND payment_orders.gateway_response #>> '{client_secret_encrypted}' IS NOT NULL
-  AND payment_orders.gateway_response #>> '{client_secret_encrypted}' <> ''
 "#,
     ),
 ];

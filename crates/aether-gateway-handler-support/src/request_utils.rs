@@ -187,23 +187,7 @@ pub fn public_support_local_requires_buffered_body(
                     Some("users_me"),
                     http::Method::POST,
                     Some("api_keys_create" | "management_tokens_create",),
-                ) | (
-                    Some("wallet"),
-                    http::Method::POST,
-                    Some("create_refund" | "create_recharge_order" | "redeem"),
-                ) | (Some("billing"), http::Method::POST, Some("plan_checkout"),)
-                    | (
-                        Some("payment_callback"),
-                        http::Method::POST,
-                        Some(
-                            "callback"
-                                | "epay_notify"
-                                | "epay_return"
-                                | "alipay_notify"
-                                | "wxpay_notify"
-                                | "stripe_webhook",
-                        ),
-                    )
+                ) | (Some("wallet"), http::Method::POST, Some("redeem"),)
             )
         })
 }

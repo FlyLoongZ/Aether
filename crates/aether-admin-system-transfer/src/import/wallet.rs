@@ -693,66 +693,6 @@ pub(crate) fn host_has_auth_user_overlay<H: SystemTransferHost>(state: &H) -> bo
     state.host_local_auth_users().is_some()
 }
 
-/// The referral keys the system-settings overlay owns. If this changes,
-/// `aether-domain-system::configs::is_referral_settings_key` must learn it too: a key on one side
-/// only would be written twice, through the referral and the config transaction.
-pub(crate) fn is_referral_settings_key(key: &str) -> bool {
-    matches!(
-        key,
-        "referral_enabled"
-            | "referral_reward_mode"
-            | "referral_recharge_percent"
-            | "referral_headcount_amount_usd"
-            | "referral_headcount_trigger"
-            | "require_email_verification"
-    )
-}
-
-/// Rejects a referral overlay that would leave onboarding rewards unreachable. The rule reads three
-/// keys that may or may not be in `values`, because an import can carry one of them while the
-/// others stay as stored. A `400`, not an `Internal`: it is the document's fault.
-pub(crate) async fn validate_referral_settings_overlay<H: SystemTransferHost>(
-    state: &H,
-    values: &serde_json::Map<String, Value>,
-) -> Result<(), ContractError> {
-    let mode = read_referral_overlay_value(state, values, "referral_reward_mode").await?;
-    let enabled = read_referral_overlay_value(state, values, "referral_enabled").await?;
-    let trigger = read_referral_overlay_value(state, values, "referral_headcount_trigger").await?;
-    let require = read_referral_overlay_value(state, values, "require_email_verification").await?;
-    let config_string = |value: Option<&Value>| {
-        value
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|value| !value.is_empty())
-            .map(str::to_string)
-    };
-    if aether_system_config::system_config_bool(enabled.as_ref(), false)
-        && matches!(
-            config_string(mode.as_ref()).as_deref(),
-            Some("headcount" | "both")
-        )
-        && config_string(trigger.as_ref()).as_deref() == Some("email_verified")
-        && !aether_system_config::system_config_bool(require.as_ref(), false)
-    {
-        return Err(ContractError::Client {
-            status: 400,
-            message: "邮箱验证返利必须同时启用注册邮箱验证".to_string(),
-        });
-    }
-    Ok(())
-}
-
-pub(crate) async fn read_referral_overlay_value<H: SystemTransferHost>(
-    state: &H,
-    values: &serde_json::Map<String, Value>,
-    key: &'static str,
-) -> Result<Option<Value>, ContractError> {
-    if let Some(value) = values.get(key) {
-        return Ok(Some(value.clone()));
-    }
-    aether_system_config::SystemConfigSource::read_system_config_value_strong(state, key).await
-}
-
 /// Seals one provider-catalogue key credential against its record.
 pub(crate) fn seal_provider_catalog_key_credential<H: SystemTransferHost>(
     state: &H,

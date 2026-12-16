@@ -22,11 +22,10 @@ use aether_data_contracts::repository::billing::{
 use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogProvider;
 use aether_data_contracts::repository::users::StoredUserAuthRecord;
 use aether_data_contracts::repository::wallet::{
-    AdminWalletPaymentOrderRecord, AdminWalletRefundRecord, AdminWalletTransactionRecord,
-    StoredAdminWalletRefund, StoredAdminWalletRefundRequestItem, StoredAdminWalletTransaction,
+    AdminWalletPaymentOrderRecord, AdminWalletTransactionRecord, StoredAdminWalletTransaction,
     StoredWalletSnapshot, WalletLookupKey,
 };
-use aether_domain_billing::{BillingHost, GatewayAdminPaymentCallbackView};
+use aether_domain_billing::BillingHost;
 use aether_gateway_data::LocalMutationOutcome;
 
 use crate::{AdminWalletMutationOutcome, AppState, GatewayError};
@@ -34,9 +33,6 @@ use crate::{AdminWalletMutationOutcome, AppState, GatewayError};
 // The values the rest of the app reaches through this path; the rest of the family's
 // exports are internal.
 pub(crate) use aether_domain_billing::maybe_build_local_admin_billing_routes_response;
-
-#[cfg(test)]
-mod tests;
 
 /// `AppState` is the billing host.
 impl BillingHost for AppState {
@@ -52,20 +48,6 @@ impl BillingHost for AppState {
                 .map_err(GatewayError::into_contract_error)
         }
     }
-
-    fn find_wallet_refund<'a>(
-        &'a self,
-        wallet_id: &'a str,
-        refund_id: &'a str,
-    ) -> impl Future<Output = Result<Option<StoredAdminWalletRefund>, ContractError>> + Send + 'a
-    {
-        async move {
-            AppState::find_wallet_refund(self, wallet_id, refund_id)
-                .await
-                .map_err(GatewayError::into_contract_error)
-        }
-    }
-
     fn find_user_auth_by_id<'a>(
         &'a self,
         user_id: &'a str,
@@ -103,36 +85,6 @@ impl BillingHost for AppState {
                 .map_err(GatewayError::into_contract_error)
         }
     }
-
-    fn list_admin_wallet_refunds<'a>(
-        &'a self,
-        wallet_id: &'a str,
-        limit: usize,
-        offset: usize,
-    ) -> impl Future<Output = Result<(Vec<AdminWalletRefundRecord>, u64), ContractError>> + Send + 'a
-    {
-        async move {
-            AppState::list_admin_wallet_refunds(self, wallet_id, limit, offset)
-                .await
-                .map_err(GatewayError::into_contract_error)
-        }
-    }
-
-    fn list_admin_wallet_refund_requests<'a>(
-        &'a self,
-        status: Option<&'a str>,
-        limit: usize,
-        offset: usize,
-    ) -> impl Future<Output = Result<(Vec<StoredAdminWalletRefundRequestItem>, u64), ContractError>>
-           + Send
-           + 'a {
-        async move {
-            AppState::list_admin_wallet_refund_requests(self, status, limit, offset)
-                .await
-                .map_err(GatewayError::into_contract_error)
-        }
-    }
-
     fn list_admin_payment_orders<'a>(
         &'a self,
         status: Option<&'a str>,
@@ -148,23 +100,6 @@ impl BillingHost for AppState {
                 .map_err(GatewayError::into_contract_error)
         }
     }
-
-    fn list_admin_payment_callbacks<'a>(
-        &'a self,
-        payment_method: Option<&'a str>,
-        limit: usize,
-        offset: usize,
-    ) -> impl Future<
-        Output = Result<Option<(Vec<GatewayAdminPaymentCallbackView>, u64)>, ContractError>,
-    > + Send
-           + 'a {
-        async move {
-            AppState::list_admin_payment_callbacks(self, payment_method, limit, offset)
-                .await
-                .map_err(GatewayError::into_contract_error)
-        }
-    }
-
     fn read_admin_payment_order<'a>(
         &'a self,
         order_id: &'a str,
@@ -178,71 +113,6 @@ impl BillingHost for AppState {
                 .map_err(GatewayError::into_contract_error)
         }
     }
-
-    fn admin_expire_payment_order<'a>(
-        &'a self,
-        order_id: &'a str,
-    ) -> impl Future<
-        Output = Result<
-            AdminWalletMutationOutcome<(AdminWalletPaymentOrderRecord, bool)>,
-            ContractError,
-        >,
-    > + Send
-           + 'a {
-        async move {
-            AppState::admin_expire_payment_order(self, order_id)
-                .await
-                .map_err(GatewayError::into_contract_error)
-        }
-    }
-
-    fn admin_fail_payment_order<'a>(
-        &'a self,
-        order_id: &'a str,
-    ) -> impl Future<
-        Output = Result<AdminWalletMutationOutcome<AdminWalletPaymentOrderRecord>, ContractError>,
-    > + Send
-           + 'a {
-        async move {
-            AppState::admin_fail_payment_order(self, order_id)
-                .await
-                .map_err(GatewayError::into_contract_error)
-        }
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn admin_credit_payment_order<'a>(
-        &'a self,
-        order_id: &'a str,
-        gateway_order_id: Option<&'a str>,
-        pay_amount: Option<f64>,
-        pay_currency: Option<&'a str>,
-        exchange_rate: Option<f64>,
-        gateway_response_patch: Option<serde_json::Value>,
-        operator_id: Option<&'a str>,
-    ) -> impl Future<
-        Output = Result<
-            AdminWalletMutationOutcome<(AdminWalletPaymentOrderRecord, bool)>,
-            ContractError,
-        >,
-    > + Send
-           + 'a {
-        async move {
-            AppState::admin_credit_payment_order(
-                self,
-                order_id,
-                gateway_order_id,
-                pay_amount,
-                pay_currency,
-                exchange_rate,
-                gateway_response_patch,
-                operator_id,
-            )
-            .await
-            .map_err(GatewayError::into_contract_error)
-        }
-    }
-
     #[allow(clippy::too_many_arguments)]
     fn admin_adjust_wallet_balance<'a>(
         &'a self,
@@ -273,79 +143,6 @@ impl BillingHost for AppState {
             .map_err(GatewayError::into_contract_error)
         }
     }
-
-    fn admin_complete_wallet_refund<'a>(
-        &'a self,
-        wallet_id: &'a str,
-        refund_id: &'a str,
-        gateway_refund_id: Option<&'a str>,
-        payout_reference: Option<&'a str>,
-        payout_proof: Option<serde_json::Value>,
-    ) -> impl Future<
-        Output = Result<AdminWalletMutationOutcome<AdminWalletRefundRecord>, ContractError>,
-    > + Send
-           + 'a {
-        async move {
-            AppState::admin_complete_wallet_refund(
-                self,
-                wallet_id,
-                refund_id,
-                gateway_refund_id,
-                payout_reference,
-                payout_proof,
-            )
-            .await
-            .map_err(GatewayError::into_contract_error)
-        }
-    }
-
-    fn admin_fail_wallet_refund<'a>(
-        &'a self,
-        wallet_id: &'a str,
-        refund_id: &'a str,
-        reason: &'a str,
-        operator_id: Option<&'a str>,
-    ) -> impl Future<
-        Output = Result<
-            AdminWalletMutationOutcome<(
-                StoredWalletSnapshot,
-                AdminWalletRefundRecord,
-                Option<AdminWalletTransactionRecord>,
-            )>,
-            ContractError,
-        >,
-    > + Send
-           + 'a {
-        async move {
-            AppState::admin_fail_wallet_refund(self, wallet_id, refund_id, reason, operator_id)
-                .await
-                .map_err(GatewayError::into_contract_error)
-        }
-    }
-
-    fn admin_process_wallet_refund<'a>(
-        &'a self,
-        wallet_id: &'a str,
-        refund_id: &'a str,
-        operator_id: Option<&'a str>,
-    ) -> impl Future<
-        Output = Result<
-            AdminWalletMutationOutcome<(
-                StoredWalletSnapshot,
-                AdminWalletRefundRecord,
-                AdminWalletTransactionRecord,
-            )>,
-            ContractError,
-        >,
-    > + Send
-           + 'a {
-        async move {
-            AppState::admin_process_wallet_refund(self, wallet_id, refund_id, operator_id)
-                .await
-                .map_err(GatewayError::into_contract_error)
-        }
-    }
-
     fn admin_create_manual_wallet_recharge<'a>(
         &'a self,
         wallet_id: &'a str,
@@ -579,15 +376,5 @@ impl BillingHost for AppState {
                 .await
                 .map_err(GatewayError::into_contract_error)
         }
-    }
-
-    fn has_referral_risk_data_backend(&self) -> bool {
-        // The `cfg(test)` escape has to stay here: inside the crate it would mean the
-        // crate's own test build, which the app's tests never enable, so the `503` would
-        // fire in the app's refund tests.
-        if cfg!(test) {
-            return true;
-        }
-        AppState::has_referral_risk_data_backend(self)
     }
 }

@@ -85,18 +85,6 @@ impl SystemHost for AppState {
                 .map_err(GatewayError::into_contract_error)
         }
     }
-
-    fn update_referral_settings(
-        &self,
-        values: serde_json::Map<String, Value>,
-    ) -> impl Future<Output = Result<(), ContractError>> + Send {
-        async move {
-            AppState::update_referral_settings(self, values)
-                .await
-                .map_err(GatewayError::into_contract_error)
-        }
-    }
-
     // --- provider catalog ------------------------------------------------
 
     fn list_provider_catalog_providers<'a>(

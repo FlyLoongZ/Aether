@@ -1,16 +1,14 @@
-//! Wallet family primitives shared by `reads` / `recharge` / `refunds` / `flow` /
-//! `redeem` and by the sibling [`crate::payment`] family. They live in a leaf module
-//! so the wallet family depends on one node that depends on nothing inside it.
+//! Wallet family primitives shared by `reads` / `flow` / `redeem`. They live in
+//! a leaf module so the wallet family depends on one node that depends on
+//! nothing inside it.
 //!
-//! Three are compositions the app's `AppState` wrappers performed:
-//! [`has_database_wallet_data_writer`], the gate in front of every in-process
-//! scaffold, and [`process_payment_callback`] / [`redeem_wallet_code`], which drop
-//! the auth-context cache when the repository reports `Applied` / `Redeemed`.
+//! [`redeem_wallet_code`] is the composition the app's `AppState` wrapper
+//! performed: it drops the auth-context cache when the repository reports
+//! `Redeemed`.
 
 use aether_contracts::ContractError;
 use aether_data_contracts::repository::wallet::{
-    ProcessPaymentCallbackInput, ProcessPaymentCallbackOutcome, RedeemWalletCodeInput,
-    RedeemWalletCodeOutcome, WalletLookupKey,
+    RedeemWalletCodeInput, RedeemWalletCodeOutcome, WalletLookupKey,
 };
 use aether_domain_billing::host::data_layer_error;
 use aether_domain_users::UsersHost;
@@ -19,47 +17,14 @@ use aether_public_auth::auth_session::{
     resolve_authenticated_local_user, AuthenticatedLocalUserContext,
 };
 use aether_public_auth::build_auth_error_response;
-use axum::{body::Body, http, response::Response};
+use axum::http;
 use chrono_tz::Tz;
+use serde_json::{json, Value};
 
 use crate::host::PublicWalletHost;
 use crate::GatewayPublicRequestContext;
 
-/// Whether this process can write wallet rows to a real database.
-/// `has_wallet_writer()` and `has_backends()` must agree: a writer without a reachable
-/// backend is the test scaffolding case, not a working store.
-pub(crate) fn has_database_wallet_data_writer<H>(state: &H) -> bool
-where
-    H: PublicWalletHost,
-{
-    state.data().has_wallet_writer() && state.data().has_backends()
-}
-
-/// Record one provider settlement and drop the auth-context cache when it moved a
-/// balance.
-/// The write is the data layer's; the drop is what makes the credited balance visible
-/// to a live session.
-pub(crate) async fn process_payment_callback<H>(
-    state: &H,
-    input: ProcessPaymentCallbackInput,
-) -> Result<Option<ProcessPaymentCallbackOutcome>, ContractError>
-where
-    H: PublicWalletHost,
-{
-    let outcome = state
-        .data()
-        .process_payment_callback(input)
-        .await
-        .map_err(data_layer_error)?;
-    if matches!(outcome, Some(ProcessPaymentCallbackOutcome::Applied { .. })) {
-        UsersHost::invalidate_auth_context_cache(state);
-    }
-    Ok(outcome)
-}
-
 /// Redeem one code and drop the auth-context cache when it credited a wallet.
-///
-/// Same shape and same reason as [`process_payment_callback`].
 pub(crate) async fn redeem_wallet_code<H>(
     state: &H,
     input: RedeemWalletCodeInput,
@@ -157,37 +122,6 @@ where
 {
     state.maintenance_timezone()
 }
-const WALLET_RECHARGE_STORAGE_UNAVAILABLE_DETAIL: &str = "钱包充值后端暂不可用";
-const WALLET_REFUND_STORAGE_UNAVAILABLE_DETAIL: &str = "钱包退款后端暂不可用";
-pub(crate) const WALLET_SAFE_GATEWAY_RESPONSE_KEYS: &[&str] = &[
-    "gateway",
-    "display_name",
-    "gateway_order_id",
-    "payment_url",
-    "payment_params",
-    "submit_method",
-    "qr_code",
-    "expires_at",
-    "pay_amount",
-    "base_pay_amount",
-    "fee_rate",
-    "fee_amount",
-    "pay_currency",
-    "payment_channel",
-    "code_url",
-    "h5_url",
-    "jsapi",
-    "publishable_key",
-    "intent_id",
-    "payment_method_types",
-    "provider_label",
-    "subject",
-    "instructions",
-    "callback_url",
-    "return_url",
-    "integration_status",
-    "manual_credit",
-];
 
 pub(crate) fn wallet_normalize_optional_string_field(
     value: Option<String>,
@@ -206,18 +140,27 @@ pub(crate) fn wallet_normalize_optional_string_field(
     Ok(Some(trimmed.to_string()))
 }
 
-pub(crate) fn build_wallet_recharge_storage_unavailable_response() -> Response<Body> {
-    build_auth_error_response(
-        http::StatusCode::SERVICE_UNAVAILABLE,
-        WALLET_RECHARGE_STORAGE_UNAVAILABLE_DETAIL,
-        false,
-    )
-}
-
-pub(crate) fn build_wallet_refund_storage_unavailable_response() -> Response<Body> {
-    build_auth_error_response(
-        http::StatusCode::SERVICE_UNAVAILABLE,
-        WALLET_REFUND_STORAGE_UNAVAILABLE_DETAIL,
-        false,
-    )
+/// Project the stored gateway metadata onto scalar public fields.
+///
+/// The payment gateways are gone; redeem-code orders keep whatever internal
+/// metadata the repository stored. Anything secret or structured is dropped so
+/// an admin write can never leak through this payload.
+pub(crate) fn sanitize_wallet_gateway_response(value: Option<Value>) -> Value {
+    let Some(value) = value else {
+        return json!({});
+    };
+    let Some(object) = value.as_object() else {
+        return json!({});
+    };
+    let mut sanitized = serde_json::Map::new();
+    for (key, item) in object {
+        if key == "client_secret" || key.contains("encrypted") {
+            continue;
+        }
+        if item.is_object() || item.is_array() {
+            continue;
+        }
+        sanitized.insert(key.clone(), item.clone());
+    }
+    Value::Object(sanitized)
 }

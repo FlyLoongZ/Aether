@@ -76,14 +76,10 @@ const POSTGRES_DELETE_USER_DEPENDENTS_SQL: &[&str] = &[
     "DELETE FROM user_oauth_links WHERE user_id = $1",
     "DELETE FROM user_group_members WHERE user_id = $1",
     "DELETE FROM user_preferences WHERE user_id = $1",
-    "DELETE FROM user_invite_codes WHERE user_id = $1",
     "DELETE FROM announcement_reads WHERE user_id = $1",
 ];
 
 const POSTGRES_PREPARE_USER_FACTS_FOR_DELETION_SQL: &[&str] = &[
-    "UPDATE referral_rewards SET status = CASE WHEN status IN ('pending', 'failed', 'applying') THEN 'voided' ELSE status END, failure_reason = NULL, admin_note = NULL, updated_at = NOW() WHERE $1 IN (inviter_user_id, invitee_user_id)",
-    "UPDATE referral_rewards SET failure_reason = NULL, admin_note = NULL, updated_at = NOW() WHERE admin_operator_id = $1",
-    "UPDATE user_referrals SET invite_code_snapshot = 'deleted-user', source_json = NULL, updated_at = NOW() WHERE $1 IN (inviter_user_id, invitee_user_id)",
     "UPDATE user_plan_entitlements SET status = CASE WHEN status = 'active' THEN 'revoked' ELSE status END, expires_at = LEAST(expires_at, NOW()), updated_at = NOW() WHERE user_id = $1",
     "UPDATE wallets SET status = 'disabled', updated_at = NOW() WHERE user_id = $1",
     "UPDATE wallets SET status = 'disabled', updated_at = NOW() WHERE api_key_id IN (SELECT id FROM api_keys WHERE user_id = $1)",
@@ -92,15 +88,8 @@ const POSTGRES_PREPARE_USER_FACTS_FOR_DELETION_SQL: &[&str] = &[
     "UPDATE wallet_transactions SET description = NULL WHERE wallet_id IN (SELECT id FROM wallets WHERE user_id = $1)",
     "UPDATE wallet_transactions SET description = NULL WHERE wallet_id IN (SELECT id FROM wallets WHERE api_key_id IN (SELECT id FROM api_keys WHERE user_id = $1))",
     "UPDATE wallet_transactions SET description = NULL WHERE operator_id = $1",
-    "UPDATE payment_callbacks SET payload = NULL, error_message = NULL WHERE EXISTS (SELECT 1 FROM payment_orders AS history_order WHERE history_order.user_id = $1 AND (history_order.id = payment_callbacks.payment_order_id OR (payment_callbacks.order_no IS NOT NULL AND history_order.order_no = payment_callbacks.order_no)))",
-    "UPDATE payment_callbacks SET payload = NULL, error_message = NULL WHERE EXISTS (SELECT 1 FROM payment_orders AS history_order JOIN wallets AS history_wallet ON history_wallet.id = history_order.wallet_id WHERE history_wallet.user_id = $1 AND (history_order.id = payment_callbacks.payment_order_id OR (payment_callbacks.order_no IS NOT NULL AND history_order.order_no = payment_callbacks.order_no)))",
-    "UPDATE payment_callbacks SET payload = NULL, error_message = NULL WHERE EXISTS (SELECT 1 FROM payment_orders AS history_order JOIN wallets AS history_wallet ON history_wallet.id = history_order.wallet_id WHERE history_wallet.api_key_id IN (SELECT id FROM api_keys WHERE user_id = $1) AND (history_order.id = payment_callbacks.payment_order_id OR (payment_callbacks.order_no IS NOT NULL AND history_order.order_no = payment_callbacks.order_no)))",
     "UPDATE payment_orders SET gateway_response = NULL WHERE user_id = $1",
     "UPDATE payment_orders SET gateway_response = NULL WHERE wallet_id IN (SELECT id FROM wallets WHERE api_key_id IN (SELECT id FROM api_keys WHERE user_id = $1))",
-    "UPDATE refund_requests SET reason = NULL, payout_reference = NULL, payout_proof = NULL, failure_reason = NULL WHERE user_id = $1",
-    "UPDATE refund_requests SET reason = NULL, payout_reference = NULL, payout_proof = NULL, failure_reason = NULL WHERE $1 IN (requested_by, approved_by, processed_by)",
-    "UPDATE refund_requests SET reason = NULL, payout_reference = NULL, payout_proof = NULL, failure_reason = NULL WHERE wallet_id IN (SELECT id FROM wallets WHERE user_id = $1)",
-    "UPDATE refund_requests SET reason = NULL, payout_reference = NULL, payout_proof = NULL, failure_reason = NULL WHERE wallet_id IN (SELECT id FROM wallets WHERE api_key_id IN (SELECT id FROM api_keys WHERE user_id = $1))",
     "UPDATE redeem_code_batches SET description = NULL WHERE created_by = $1",
 ];
 
@@ -3984,12 +3973,10 @@ mod admin_invariant_tests {
             assert!(statement.contains("username = NULL"));
             assert!(statement.ends_with("WHERE user_id = $1"));
         }
-        for table in ["request_candidates"] {
-            let statement = statements
-                .iter()
-                .find(|sql| sql.starts_with(&format!("UPDATE {table} ")))
-                .expect("identity snapshot table should be covered");
-            assert!(statement.contains("api_key_name = NULL"));
-        }
+        let statement = statements
+            .iter()
+            .find(|sql| sql.starts_with("UPDATE request_candidates "))
+            .expect("identity snapshot table should be covered");
+        assert!(statement.contains("api_key_name = NULL"));
     }
 }

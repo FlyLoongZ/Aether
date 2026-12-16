@@ -241,8 +241,8 @@ pub fn build_auth_error_response_with_code(
 ///
 /// `ContractError::Client` carries a `u16` because it crosses a crate boundary
 /// where `http::StatusCode` was not the app's vocabulary at the time. A status
-/// outside the valid range cannot be produced by this family (the referral
-/// projection only ever answers 400 and 409), so the fallback is a 500 rather
+/// outside the valid range cannot be produced by this family, so the fallback
+/// is a 500 rather
 /// than a panic.
 pub(crate) fn contract_error_status(status: u16) -> http::StatusCode {
     http::StatusCode::from_u16(status).unwrap_or(http::StatusCode::INTERNAL_SERVER_ERROR)

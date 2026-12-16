@@ -996,13 +996,6 @@ impl GatewayDataState {
             .await
     }
 
-    pub async fn count_user_pending_refunds(&self, user_id: &str) -> Result<u64, DataLayerError> {
-        let Some(repository) = self.wallet_reader.as_ref() else {
-            return Ok(0);
-        };
-        repository.count_pending_refunds_by_user_id(user_id).await
-    }
-
     pub async fn count_user_pending_payment_orders(
         &self,
         user_id: &str,
@@ -1179,6 +1172,19 @@ impl GatewayDataState {
         } else {
             self.delete_local_auth_user(user_id).await
         }
+    }
+
+    pub async fn record_user_privacy_policy_acceptance(
+        &self,
+        user_id: &str,
+        version: &str,
+    ) -> Result<bool, DataLayerError> {
+        let Some(backends) = self.backends.as_ref() else {
+            return Ok(false);
+        };
+        backends
+            .record_user_privacy_policy_acceptance(user_id, version)
+            .await
     }
 
     pub async fn register_local_auth_user_with_wallet_outcome(

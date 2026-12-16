@@ -86,9 +86,9 @@ pub use self::secrets_cli::{
 };
 pub use self::state::SecretRotationSummary;
 pub(crate) use self::state::{
-    AdminWalletMutationOutcome, AdminWalletPaymentOrderRecord, AdminWalletRefundRecord,
-    AdminWalletTransactionRecord, GatewayAdminPaymentCallbackView, GatewayUserPreferenceView,
-    GatewayUserSessionView, LocalExecutionRuntimeMissDiagnostic, LocalProviderDeleteTaskState,
+    AdminWalletMutationOutcome, AdminWalletPaymentOrderRecord, AdminWalletTransactionRecord,
+    GatewayUserPreferenceView, GatewayUserSessionView, LocalExecutionRuntimeMissDiagnostic,
+    LocalProviderDeleteTaskState,
 };
 pub use self::state::{AppState, FrontdoorCorsConfig};
 pub use aether_gateway_backup::{

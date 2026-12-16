@@ -25,8 +25,6 @@ use aether_system_config::{
 
 /// Payment gateway providers that store a merchant secret. Fixed in the product,
 /// so a lookup per provider beats a full table scan.
-const PAYMENT_GATEWAY_PROVIDERS: [&str; 4] = ["epay", "alipay", "wxpay", "stripe"];
-
 /// `system_configs` keys that carry a secret, with the writer that owns them.
 const SYSTEM_CONFIG_GENERIC_SECRET_KEYS: [&str; 4] = [
     "turnstile_secret_key",
@@ -114,7 +112,6 @@ impl AppState {
         self.rotate_system_config_secrets(&mut summary).await;
         self.rotate_ldap_bind_password(&mut summary).await;
         self.rotate_proxy_node_passwords(&mut summary).await;
-        self.rotate_payment_gateway_secrets(&mut summary).await;
         Ok(summary)
     }
 
@@ -347,17 +344,6 @@ impl AppState {
             match self.decrypt_proxy_node_password(&id).await {
                 Ok(_) => {}
                 Err(error) => summary.failed(TARGET, &id, error),
-            }
-        }
-    }
-
-    async fn rotate_payment_gateway_secrets(&self, summary: &mut SecretRotationSummary) {
-        const TARGET: &str = "payment_gateway_configs.merchant_key_encrypted";
-        for provider in PAYMENT_GATEWAY_PROVIDERS {
-            match self.find_payment_gateway_config(provider).await {
-                Ok(Some(_)) => {}
-                Ok(None) => {}
-                Err(error) => summary.failed(TARGET, provider, error),
             }
         }
     }

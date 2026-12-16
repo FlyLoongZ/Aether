@@ -1,3 +1,4 @@
+#![allow(clippy::items_after_test_module)]
 //! Operator-facing response bodies for the admin proxy lanes.
 //!
 //! These four builders are the whole of what an admin request sees when the

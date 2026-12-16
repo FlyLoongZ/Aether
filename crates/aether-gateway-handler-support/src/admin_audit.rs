@@ -1,3 +1,4 @@
+#![allow(clippy::items_after_test_module)]
 //! The process-wide admin audit sink.
 //!
 //! `emit_admin_audit` runs from the response finalizer, which has no access to

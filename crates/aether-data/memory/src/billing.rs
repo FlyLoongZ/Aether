@@ -5,10 +5,9 @@ use async_trait::async_trait;
 
 use aether_data_contracts::repository::billing::{
     provider_expense_memory_page, AdminBillingMutationOutcome, BillingPlanRecord,
-    BillingPlanWriteInput, BillingReadRepository, PaymentGatewayConfigCasWriteInput,
-    PaymentGatewayConfigRecord, PaymentGatewayConfigWriteInput, PaymentGatewaySecretCasUpdate,
-    ProviderExpenseInput, ProviderExpensePage, ProviderExpenseQuery, ProviderExpenseRecord,
-    StoredBillingModelContext, UserDailyQuotaAvailabilityRecord, UserPlanEntitlementRecord,
+    BillingPlanWriteInput, BillingReadRepository, ProviderExpenseInput, ProviderExpensePage,
+    ProviderExpenseQuery, ProviderExpenseRecord, StoredBillingModelContext,
+    UserDailyQuotaAvailabilityRecord, UserPlanEntitlementRecord,
 };
 use aether_data_contracts::DataLayerError;
 
@@ -19,7 +18,6 @@ type BillingContextMap = BTreeMap<BillingContextKey, StoredBillingModelContext>;
 pub struct InMemoryBillingReadRepository {
     provider_expenses: RwLock<BTreeMap<String, ProviderExpenseRecord>>,
     by_key: RwLock<BillingContextMap>,
-    gateway_configs_by_provider: RwLock<BTreeMap<String, PaymentGatewayConfigRecord>>,
     billing_plans_by_id: RwLock<BTreeMap<String, BillingPlanRecord>>,
     entitlements_by_id: RwLock<BTreeMap<String, UserPlanEntitlementRecord>>,
 }
@@ -57,7 +55,6 @@ impl InMemoryBillingReadRepository {
         Self {
             provider_expenses: RwLock::default(),
             by_key: RwLock::new(by_key),
-            gateway_configs_by_provider: RwLock::new(BTreeMap::new()),
             billing_plans_by_id: RwLock::new(BTreeMap::new()),
             entitlements_by_id: RwLock::new(BTreeMap::new()),
         }
@@ -200,126 +197,6 @@ impl BillingReadRepository for InMemoryBillingReadRepository {
             })
             .map(|(_, value)| value.clone()))
     }
-
-    async fn find_payment_gateway_config(
-        &self,
-        provider: &str,
-    ) -> Result<Option<PaymentGatewayConfigRecord>, DataLayerError> {
-        Ok(self
-            .gateway_configs_by_provider
-            .read()
-            .expect("billing repository lock")
-            .get(&provider.trim().to_ascii_lowercase())
-            .cloned())
-    }
-
-    async fn compare_and_swap_payment_gateway_secret(
-        &self,
-        update: &PaymentGatewaySecretCasUpdate,
-    ) -> Result<bool, DataLayerError> {
-        let provider = update.provider.trim().to_ascii_lowercase();
-        let mut configs = self
-            .gateway_configs_by_provider
-            .write()
-            .expect("billing repository lock");
-        let Some(record) = configs.get_mut(&provider) else {
-            return Ok(false);
-        };
-        if record.merchant_key_encrypted.as_deref()
-            != Some(update.expected_merchant_key_encrypted.as_str())
-        {
-            return Ok(false);
-        }
-        record.merchant_key_encrypted = Some(update.merchant_key_encrypted.clone());
-        Ok(true)
-    }
-
-    async fn compare_and_swap_payment_gateway_config(
-        &self,
-        mutation: &PaymentGatewayConfigCasWriteInput,
-    ) -> Result<AdminBillingMutationOutcome<PaymentGatewayConfigRecord>, DataLayerError> {
-        let input = &mutation.input;
-        let provider = input.provider.trim().to_ascii_lowercase();
-        let now = now();
-        let mut configs = self
-            .gateway_configs_by_provider
-            .write()
-            .expect("billing repository lock");
-        let existing = configs.get(&provider);
-        if mutation.expected_existing {
-            let Some(existing) = existing else {
-                return Ok(AdminBillingMutationOutcome::NotFound);
-            };
-            if existing.merchant_key_encrypted != mutation.expected_merchant_key_encrypted {
-                return Ok(AdminBillingMutationOutcome::NotFound);
-            }
-        } else if existing.is_some() {
-            return Ok(AdminBillingMutationOutcome::NotFound);
-        }
-
-        let created_at = existing.map(|value| value.created_at).unwrap_or(now);
-        let merchant_key_encrypted = if input.preserve_existing_secret {
-            existing.and_then(|value| value.merchant_key_encrypted.clone())
-        } else {
-            input.merchant_key_encrypted.clone()
-        };
-        let record = PaymentGatewayConfigRecord {
-            provider: provider.clone(),
-            enabled: input.enabled,
-            endpoint_url: input.endpoint_url.clone(),
-            callback_base_url: input.callback_base_url.clone(),
-            merchant_id: input.merchant_id.clone(),
-            merchant_key_encrypted,
-            pay_currency: input.pay_currency.clone(),
-            usd_exchange_rate: input.usd_exchange_rate,
-            min_recharge_usd: input.min_recharge_usd,
-            channels_json: input.channels_json.clone(),
-            created_at,
-            updated_at: now,
-        };
-        configs.insert(provider, record.clone());
-        Ok(AdminBillingMutationOutcome::Applied(record))
-    }
-
-    async fn upsert_payment_gateway_config(
-        &self,
-        input: &PaymentGatewayConfigWriteInput,
-    ) -> Result<AdminBillingMutationOutcome<PaymentGatewayConfigRecord>, DataLayerError> {
-        let provider = input.provider.trim().to_ascii_lowercase();
-        let now = now();
-        let mut configs = self
-            .gateway_configs_by_provider
-            .write()
-            .expect("billing repository lock");
-        let created_at = configs
-            .get(&provider)
-            .map(|value| value.created_at)
-            .unwrap_or(now);
-        let merchant_key_encrypted = if input.preserve_existing_secret {
-            configs
-                .get(&provider)
-                .and_then(|value| value.merchant_key_encrypted.clone())
-        } else {
-            input.merchant_key_encrypted.clone()
-        };
-        let record = PaymentGatewayConfigRecord {
-            provider: provider.clone(),
-            enabled: input.enabled,
-            endpoint_url: input.endpoint_url.clone(),
-            callback_base_url: input.callback_base_url.clone(),
-            merchant_id: input.merchant_id.clone(),
-            merchant_key_encrypted,
-            pay_currency: input.pay_currency.clone(),
-            usd_exchange_rate: input.usd_exchange_rate,
-            min_recharge_usd: input.min_recharge_usd,
-            channels_json: input.channels_json.clone(),
-            created_at,
-            updated_at: now,
-        };
-        configs.insert(provider, record.clone());
-        Ok(AdminBillingMutationOutcome::Applied(record))
-    }
-
     async fn list_provider_expenses(
         &self,
         query: &ProviderExpenseQuery,
@@ -626,8 +503,7 @@ mod tests {
 
     use super::InMemoryBillingReadRepository;
     use aether_data_contracts::repository::billing::{
-        AdminBillingMutationOutcome, BillingReadRepository, PaymentGatewayConfigCasWriteInput,
-        PaymentGatewayConfigWriteInput, PaymentGatewaySecretCasUpdate, StoredBillingModelContext,
+        BillingReadRepository, StoredBillingModelContext,
     };
 
     fn sample_context() -> StoredBillingModelContext {
@@ -813,107 +689,6 @@ mod tests {
             stored.model_provider_model_name.as_deref(),
             Some("gpt-5-upstream")
         );
-    }
-
-    fn gateway_input(secret: Option<&str>) -> PaymentGatewayConfigWriteInput {
-        PaymentGatewayConfigWriteInput {
-            provider: "stripe".to_string(),
-            enabled: true,
-            endpoint_url: "https://api.stripe.com".to_string(),
-            callback_base_url: Some("https://example.com".to_string()),
-            merchant_id: "merchant".to_string(),
-            merchant_key_encrypted: secret.map(ToOwned::to_owned),
-            preserve_existing_secret: false,
-            pay_currency: "USD".to_string(),
-            usd_exchange_rate: 1.0,
-            min_recharge_usd: 1.0,
-            channels_json: json!({"channels": []}),
-        }
-    }
-
-    #[tokio::test]
-    async fn payment_gateway_cas_prevents_create_overwrite_and_uses_exact_secret_fence() {
-        let repository = InMemoryBillingReadRepository::default();
-        let create = PaymentGatewayConfigCasWriteInput {
-            input: gateway_input(Some("ciphertext-a")),
-            expected_existing: false,
-            expected_merchant_key_encrypted: None,
-        };
-        assert!(matches!(
-            repository
-                .compare_and_swap_payment_gateway_config(&create)
-                .await
-                .expect("create should succeed"),
-            AdminBillingMutationOutcome::Applied(_)
-        ));
-
-        let mut competing_create = create.clone();
-        competing_create.input.merchant_id = "overwritten".to_string();
-        assert_eq!(
-            repository
-                .compare_and_swap_payment_gateway_config(&competing_create)
-                .await
-                .expect("conflicting create should be handled"),
-            AdminBillingMutationOutcome::NotFound
-        );
-
-        let mut stale_update = create.clone();
-        stale_update.expected_existing = true;
-        stale_update.expected_merchant_key_encrypted = Some("ciphertext-stale".to_string());
-        stale_update.input.merchant_id = "stale-update".to_string();
-        assert_eq!(
-            repository
-                .compare_and_swap_payment_gateway_config(&stale_update)
-                .await
-                .expect("stale update should be handled"),
-            AdminBillingMutationOutcome::NotFound
-        );
-        let stored = repository
-            .find_payment_gateway_config("stripe")
-            .await
-            .expect("lookup should succeed")
-            .expect("config should exist");
-        assert_eq!(stored.merchant_id, "merchant");
-    }
-
-    #[tokio::test]
-    async fn payment_gateway_secret_cas_changes_no_other_fields() {
-        let repository = InMemoryBillingReadRepository::default();
-        repository
-            .upsert_payment_gateway_config(&gateway_input(Some("legacy-ciphertext")))
-            .await
-            .expect("seed should succeed");
-        let before = repository
-            .find_payment_gateway_config("stripe")
-            .await
-            .expect("lookup should succeed")
-            .expect("config should exist");
-
-        assert!(!repository
-            .compare_and_swap_payment_gateway_secret(&PaymentGatewaySecretCasUpdate {
-                provider: "stripe".to_string(),
-                expected_merchant_key_encrypted: "wrong-ciphertext".to_string(),
-                merchant_key_encrypted: "v2-ciphertext".to_string(),
-            })
-            .await
-            .expect("stale secret CAS should be handled"));
-        assert!(repository
-            .compare_and_swap_payment_gateway_secret(&PaymentGatewaySecretCasUpdate {
-                provider: "stripe".to_string(),
-                expected_merchant_key_encrypted: "legacy-ciphertext".to_string(),
-                merchant_key_encrypted: "v2-ciphertext".to_string(),
-            })
-            .await
-            .expect("secret CAS should succeed"));
-
-        let mut expected = before.clone();
-        expected.merchant_key_encrypted = Some("v2-ciphertext".to_string());
-        let after = repository
-            .find_payment_gateway_config("stripe")
-            .await
-            .expect("lookup should succeed")
-            .expect("config should exist");
-        assert_eq!(after, expected);
     }
 }
 

@@ -555,9 +555,8 @@ fn stats_daily_api_key_identity_is_decoupled_for_historical_reaggregation() {
 }
 
 #[test]
-fn empty_database_snapshot_sql_includes_payment_gateway_and_plans() {
+fn empty_database_snapshot_sql_includes_payment_orders_and_plans() {
     assert!(EMPTY_DATABASE_SNAPSHOT_SQL.contains("payment_provider character varying(64)"));
-    assert!(EMPTY_DATABASE_SNAPSHOT_SQL.contains("CREATE TABLE public.payment_gateway_configs"));
     assert!(EMPTY_DATABASE_SNAPSHOT_SQL.contains("CREATE TABLE public.billing_plans"));
     assert!(EMPTY_DATABASE_SNAPSHOT_SQL
         .contains("purchase_limit_scope character varying(32) DEFAULT 'active_period'"));
@@ -892,16 +891,11 @@ fn deleted_user_history_schema_decoupling_does_not_rewrite_history() {
         "stats_daily_api_key_api_key_id_fkey",
         "audit_logs_user_id_fkey",
         "payment_orders_user_id_fkey",
-        "refund_requests_user_id_fkey",
         "wallet_transactions_operator_id_fkey",
         "wallets_user_id_fkey",
         "wallets_api_key_id_fkey",
         "user_plan_entitlements_user_id_fkey",
         "entitlement_usage_ledgers_user_id_fkey",
-        "user_referrals_inviter_user_id_fkey",
-        "user_referrals_invitee_user_id_fkey",
-        "referral_rewards_inviter_user_id_fkey",
-        "referral_rewards_invitee_user_id_fkey",
     ] {
         assert!(
             postgres_migration
@@ -1793,8 +1787,6 @@ async fn postgres_migrations_create_core_config_tables_when_url_is_set() {
         "wallet_transactions",
         "wallet_daily_usage_ledgers",
         "payment_orders",
-        "payment_callbacks",
-        "refund_requests",
         "redeem_code_batches",
         "redeem_codes",
     ] {

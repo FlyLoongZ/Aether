@@ -72,11 +72,8 @@ use aether_data_contracts::repository::auth::{
     CompareAndSwapAuthApiKeyCiphertext, StoredAuthApiKeyExportRecord,
 };
 use aether_data_contracts::repository::auth_modules::StoredLdapModuleConfig;
-use aether_data_contracts::repository::billing::PaymentGatewayConfigRecord;
 use aether_data_contracts::repository::oauth_providers::StoredOAuthProviderConfig;
 use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogKey;
-use aether_data_contracts::repository::wallet::StoredAdminPaymentOrder;
-use aether_gateway_handler_support::ports::PaymentDirectHost;
 use aether_system_config::{
     ApiKeySecretStore, BarkDeviceKeyBinding, LdapBindPasswordStore, OAuthProviderSecretStore,
     SecretKeyRing, SecretOpener, SmtpPasswordBinding, SystemConfigSource,
@@ -247,35 +244,6 @@ impl SecretOpener for AppState {
     ) -> impl Future<Output = Result<String, ContractError>> + Send {
         async move {
             aether_system_config::decrypt_or_migrate_system_config_secret(self, key, stored).await
-        }
-    }
-}
-
-/// The direct payment gateways' host port: two reads, plus the key ring above.
-///
-/// The payment paths discard the error message on purpose, but a checkout that fails
-/// to load its configuration still wants `into_contract_error`'s real reason.
-impl PaymentDirectHost for AppState {
-    fn find_payment_gateway_config(
-        &self,
-        provider: &str,
-    ) -> impl Future<Output = Result<Option<PaymentGatewayConfigRecord>, ContractError>> + Send
-    {
-        async move {
-            AppState::find_payment_gateway_config(self, provider)
-                .await
-                .map_err(GatewayError::into_contract_error)
-        }
-    }
-
-    fn find_payment_order_by_order_no(
-        &self,
-        order_no: &str,
-    ) -> impl Future<Output = Result<Option<StoredAdminPaymentOrder>, ContractError>> + Send {
-        async move {
-            AppState::find_payment_order_by_order_no(self, order_no)
-                .await
-                .map_err(GatewayError::into_contract_error)
         }
     }
 }

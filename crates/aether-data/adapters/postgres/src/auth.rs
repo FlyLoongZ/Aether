@@ -875,9 +875,7 @@ const POSTGRES_ANONYMIZE_API_KEY_HISTORY_SQL: &[&str] = &[
     "UPDATE stats_daily_api_key SET api_key_name = NULL WHERE api_key_id = $1",
     "UPDATE audit_logs SET description = 'deleted API key event', ip_address = NULL, user_agent = NULL, event_metadata = NULL, error_message = NULL WHERE api_key_id = $1",
     "UPDATE wallet_transactions SET description = NULL WHERE wallet_id IN (SELECT id FROM wallets WHERE api_key_id = $1)",
-    "UPDATE payment_callbacks SET payload = NULL, error_message = NULL WHERE EXISTS (SELECT 1 FROM payment_orders AS history_order JOIN wallets AS history_wallet ON history_wallet.id = history_order.wallet_id WHERE history_wallet.api_key_id = $1 AND (history_order.id = payment_callbacks.payment_order_id OR (payment_callbacks.order_no IS NOT NULL AND history_order.order_no = payment_callbacks.order_no)))",
     "UPDATE payment_orders SET gateway_response = NULL WHERE wallet_id IN (SELECT id FROM wallets WHERE api_key_id = $1)",
-    "UPDATE refund_requests SET reason = NULL, payout_reference = NULL, payout_proof = NULL, failure_reason = NULL WHERE wallet_id IN (SELECT id FROM wallets WHERE api_key_id = $1)",
 ];
 
 const POSTGRES_DELETE_API_KEY_DEPENDENTS_SQL: &[&str] =
@@ -2165,8 +2163,6 @@ mod tests {
             .iter()
             .any(|sql| sql
                 .starts_with("UPDATE audit_logs SET description = 'deleted API key event'")));
-        assert!(POSTGRES_ANONYMIZE_API_KEY_HISTORY_SQL.iter().any(|sql| sql
-            .starts_with("UPDATE payment_callbacks SET payload = NULL, error_message = NULL")));
         assert_eq!(
             POSTGRES_DELETE_API_KEY_DEPENDENTS_SQL,
             &["DELETE FROM api_key_provider_mappings WHERE api_key_id = $1"]

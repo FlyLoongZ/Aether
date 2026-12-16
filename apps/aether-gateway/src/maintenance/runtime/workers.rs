@@ -183,7 +183,7 @@ pub(crate) fn spawn_gemini_file_mapping_cleanup_worker(
 }
 
 pub(crate) fn spawn_pending_cleanup_worker(app: AppState) -> Option<tokio::task::JoinHandle<()>> {
-    if !app.data.has_usage_writer() && !app.data.has_referral_data_backend() {
+    if !app.data.has_usage_writer() {
         return None;
     }
 

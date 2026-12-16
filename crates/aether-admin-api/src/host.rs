@@ -18,8 +18,7 @@ use aether_data_contracts::repository::background_tasks::{
     StoredBackgroundTaskRun, StoredBackgroundTaskRunPage,
 };
 use aether_data_contracts::repository::billing::{
-    AdminBillingMutationOutcome, BillingPlanRecord, BillingPlanWriteInput,
-    PaymentGatewayConfigCasWriteInput, PaymentGatewayConfigRecord, ProviderExpenseInput,
+    AdminBillingMutationOutcome, BillingPlanRecord, BillingPlanWriteInput, ProviderExpenseInput,
     ProviderExpensePage, ProviderExpenseQuery, ProviderExpenseRecord, UserPlanEntitlementRecord,
 };
 use aether_data_contracts::repository::candidates::{
@@ -89,14 +88,10 @@ use aether_data_contracts::repository::wallet::{
     PrepareAdminUserWalletBalanceBatchInput, PrepareAdminUserWalletBalanceBatchOutcome,
     StoredAdminRedeemCode, StoredAdminRedeemCodeBatch, StoredAdminRedeemCodeBatchPage,
     StoredAdminRedeemCodePage, StoredAdminWalletLedgerPage, StoredAdminWalletListPage,
-    StoredAdminWalletRefund, StoredWalletSnapshot, UpdateAdminWalletRefundGatewayInput,
-    WalletMutationOutcome,
+    StoredWalletSnapshot, WalletMutationOutcome,
 };
 use aether_data_contracts::DataLayerError;
 use aether_gateway_data::auth::GatewayAuthApiKeySnapshot;
-use aether_gateway_data::state::{
-    ReferralRefundPreview, ReferralReversalSummary, ReferralRewardRecord,
-};
 use aether_gateway_data::LocalMutationOutcome;
 use aether_runtime_state::RuntimeState;
 use serde_json::Value;
@@ -724,31 +719,6 @@ pub trait AdminHostCore: Send + Sync {
     ) -> impl Future<Output = Result<Option<StoredPoolMemberScore>, DataLayerError>> + Send + 'a;
 
     // ---------------------------------------------------------------------
-    // referral rewards (`state/referrals.rs`)
-    // ---------------------------------------------------------------------
-    fn referral_order_reversal_summary<'a>(
-        &'a self,
-        order_id: &'a str,
-    ) -> impl Future<Output = Result<ReferralReversalSummary, DataLayerError>> + Send + 'a;
-
-    fn referral_refund_preview<'a>(
-        &'a self,
-        order_id: &'a str,
-        amount: f64,
-    ) -> impl Future<Output = Result<Vec<ReferralRefundPreview>, DataLayerError>> + Send + 'a;
-
-    fn reverse_referral_rewards_for_order<'a>(
-        &'a self,
-        order_id: &'a str,
-        amount_usd: f64,
-    ) -> impl Future<Output = Result<Vec<ReferralRewardRecord>, DataLayerError>> + Send + 'a;
-
-    fn settle_paid_order_referral_rewards<'a>(
-        &'a self,
-        order_id: &'a str,
-    ) -> impl Future<Output = Result<Vec<ReferralRewardRecord>, DataLayerError>> + Send + 'a;
-
-    // ---------------------------------------------------------------------
     // routing groups and bindings (`state/routing_profiles.rs`)
     // ---------------------------------------------------------------------
     fn create_routing_group_binding<'a>(
@@ -808,14 +778,6 @@ pub trait AdminHostCore: Send + Sync {
         &'a self,
         query: &'a UsageAuditAggregationQuery,
     ) -> impl Future<Output = Result<Vec<StoredUsageAuditAggregation>, DataLayerError>> + Send + 'a;
-
-    fn compare_and_swap_payment_gateway_config<'a>(
-        &'a self,
-        input: &'a PaymentGatewayConfigCasWriteInput,
-    ) -> impl Future<
-        Output = Result<AdminBillingMutationOutcome<PaymentGatewayConfigRecord>, DataLayerError>,
-    > + Send
-           + 'a;
 
     fn count_export_users<'a>(
         &'a self,
@@ -1157,15 +1119,6 @@ pub trait AdminHostCore: Send + Sync {
         &'a self,
         user_ids: &'a [String],
     ) -> impl Future<Output = Result<Vec<StoredUsageUserTotals>, DataLayerError>> + Send + 'a;
-
-    fn update_admin_wallet_refund_gateway<'a>(
-        &'a self,
-        input: UpdateAdminWalletRefundGatewayInput,
-    ) -> impl Future<
-        Output = Result<Option<WalletMutationOutcome<StoredAdminWalletRefund>>, DataLayerError>,
-    > + Send
-           + 'a;
-
     fn void_provider_expense<'a>(
         &'a self,
         id: &'a str,

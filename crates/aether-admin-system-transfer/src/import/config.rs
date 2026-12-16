@@ -1361,8 +1361,6 @@ pub(crate) async fn import_admin_system_config_with_mode<H: SystemTransferHost>(
         }
     }
 
-    let mut referral_settings = serde_json::Map::new();
-    let mut referral_config_changes = Vec::new();
     for imported_config_item in imported_system_configs {
         let (_, system_config) = imported_config_item.into_parts();
         let ImportedSystemConfig {
@@ -1399,13 +1397,6 @@ pub(crate) async fn import_admin_system_config_with_mode<H: SystemTransferHost>(
             }))
             .map_err(|err| ContractError::Internal(err.to_string()))?,
         );
-        if is_referral_settings_key(&normalized_key) {
-            let update = routed!(parse_admin_system_config_update(&key, &request_bytes));
-            referral_settings.insert(update.normalized_key, update.value);
-            referral_config_changes.push((normalized_key.clone(), exists));
-            existing_system_config_keys.insert(normalized_key);
-            continue;
-        }
         let update_result =
             apply_admin_system_config_update(&AdminAppState::new(state), &key, &request_bytes)
                 .await?;
@@ -1422,22 +1413,6 @@ pub(crate) async fn import_admin_system_config_with_mode<H: SystemTransferHost>(
                 }
             }
             Err((status, payload)) => return Ok(Err((status, payload))),
-        }
-    }
-
-    // A valid imported rule group must not depend on JSON field ordering.
-    // The same transaction and dependency check also apply during checkpoint restoration.
-    if !referral_settings.is_empty() {
-        state.update_referral_settings(referral_settings).await?;
-        for (key, exists) in referral_config_changes {
-            if exists {
-                stats.system_configs.updated += 1;
-            } else {
-                stats.system_configs.created += 1;
-                if let Some(journal) = mutation_journal.as_deref_mut() {
-                    journal.system_config_keys.insert(key);
-                }
-            }
         }
     }
 

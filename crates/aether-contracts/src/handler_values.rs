@@ -582,7 +582,7 @@ pub fn normalize_payment_currency(value: &str, field: &str) -> Result<String, St
 
 /// Return the exchange rate to persist and settle with.
 /// USD is the canonical accounting currency, so a configured conversion rate
-/// must never be applied to USD checkouts.
+/// must never be applied to USD-denominated values.
 pub fn effective_payment_exchange_rate(
     pay_currency: &str,
     configured_rate: f64,
@@ -596,115 +596,6 @@ pub fn effective_payment_exchange_rate(
     } else {
         configured_rate
     })
-}
-
-pub fn stripe_minor_unit_multiplier(currency: &str) -> f64 {
-    match currency.trim().to_ascii_lowercase().as_str() {
-        "bif" | "clp" | "djf" | "gnf" | "jpy" | "kmf" | "krw" | "mga" | "pyg" | "rwf" | "ugx"
-        | "vnd" | "vuv" | "xaf" | "xof" | "xpf" => 1.0,
-        "bhd" | "jod" | "kwd" | "omr" | "tnd" => 1_000.0,
-        _ => 100.0,
-    }
-}
-
-pub fn stripe_amount_to_minor(amount_major: f64, currency: &str) -> Option<i64> {
-    let amount_minor = (amount_major * stripe_minor_unit_multiplier(currency)).round();
-    if !amount_minor.is_finite() || amount_minor <= 0.0 || amount_minor >= i64::MAX as f64 {
-        return None;
-    }
-    Some(amount_minor as i64)
-}
-
-pub fn stripe_amount_to_major(amount_minor: i64, currency: &str) -> f64 {
-    amount_minor as f64 / stripe_minor_unit_multiplier(currency)
-}
-
-// ---------------------------------------------------------------------------
-// Payment-gateway config JSON projection
-// HTTPS-URL validators live in the app: they call
-// `aether_http::is_private_or_reserved_ip`.
-// ---------------------------------------------------------------------------
-
-const REFUND_ENABLED_KEY: &str = "refund_enabled";
-const ALLOW_USER_REFUND_KEY: &str = "allow_user_refund";
-
-fn json_bool(value: Option<&Value>) -> bool {
-    match value {
-        Some(Value::Bool(value)) => *value,
-        Some(Value::Number(value)) => value.as_u64().is_some_and(|value| value != 0),
-        Some(Value::String(value)) => matches!(
-            value.trim().to_ascii_lowercase().as_str(),
-            "1" | "true" | "yes" | "on"
-        ),
-        _ => false,
-    }
-}
-
-pub fn payment_gateway_channels_json(value: &Value) -> Value {
-    value
-        .as_object()
-        .and_then(|object| object.get("channels"))
-        .cloned()
-        .unwrap_or_else(|| value.clone())
-}
-
-pub fn payment_gateway_config_json(value: &Value) -> Value {
-    value
-        .as_object()
-        .and_then(|object| object.get("config"))
-        .cloned()
-        .unwrap_or_else(|| serde_json::json!({}))
-}
-
-pub fn payment_gateway_secret_keys_json(value: &Value) -> Value {
-    value
-        .as_object()
-        .and_then(|object| object.get("secret_keys"))
-        .cloned()
-        .unwrap_or_else(|| serde_json::json!([]))
-}
-
-pub fn payment_gateway_refund_enabled(value: &Value) -> bool {
-    json_bool(
-        value
-            .as_object()
-            .and_then(|object| object.get(REFUND_ENABLED_KEY)),
-    )
-}
-
-pub fn payment_gateway_allow_user_refund(value: &Value) -> bool {
-    payment_gateway_refund_enabled(value)
-        && json_bool(
-            value
-                .as_object()
-                .and_then(|object| object.get(ALLOW_USER_REFUND_KEY)),
-        )
-}
-
-pub fn payment_gateway_channels_config_json(
-    channels: Value,
-    config: Value,
-    secret_keys: Value,
-    refund_enabled: bool,
-    allow_user_refund: bool,
-) -> Value {
-    serde_json::json!({
-        "channels": channels,
-        "config": config,
-        "secret_keys": secret_keys,
-        "refund_enabled": refund_enabled,
-        "allow_user_refund": refund_enabled && allow_user_refund,
-    })
-}
-
-pub fn payment_gateway_provider_for_payment_method(payment_method: &str) -> Option<&'static str> {
-    match payment_method.trim().to_ascii_lowercase().as_str() {
-        "epay" => Some("epay"),
-        "alipay" => Some("alipay"),
-        "wxpay" => Some("wxpay"),
-        "stripe" => Some("stripe"),
-        _ => None,
-    }
 }
 
 // ---------------------------------------------------------------------------

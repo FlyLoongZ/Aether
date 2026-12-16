@@ -1,7 +1,5 @@
 use super::{
     build_admin_payments_data_unavailable_response,
-    callbacks::maybe_build_local_admin_payment_callbacks_response,
-    gateways::maybe_build_local_admin_payment_gateways_response,
     orders::maybe_build_local_admin_payment_orders_response,
     redeem_codes::maybe_build_local_admin_redeem_codes_response,
 };
@@ -32,29 +30,9 @@ pub(super) async fn maybe_build_local_admin_payments_response<H: BillingHost>(
     };
     let is_payments_route = (request_context.method() == http::Method::GET
         && path == "/api/admin/payments/orders")
-        || (matches!(
-            request_context.method(),
-            &http::Method::GET | &http::Method::PUT
-        ) && admin_payment_gateway_path_matches(path))
-        || (request_context.method() == http::Method::POST
-            && admin_payment_gateway_test_path_matches(path))
         || (request_context.method() == http::Method::GET
             && path.starts_with("/api/admin/payments/orders/")
             && path.matches('/').count() == 5)
-        || (request_context.method() == http::Method::POST
-            && path.starts_with("/api/admin/payments/orders/")
-            && path.ends_with("/expire")
-            && path.matches('/').count() == 6)
-        || (request_context.method() == http::Method::POST
-            && path.starts_with("/api/admin/payments/orders/")
-            && path.ends_with("/credit")
-            && path.matches('/').count() == 6)
-        || (request_context.method() == http::Method::POST
-            && path.starts_with("/api/admin/payments/orders/")
-            && path.ends_with("/fail")
-            && path.matches('/').count() == 6)
-        || (request_context.method() == http::Method::GET
-            && path == "/api/admin/payments/callbacks")
         || (request_context.method() == http::Method::GET
             && path == "/api/admin/payments/redeem-codes/batches")
         || (request_context.method() == http::Method::POST
@@ -84,16 +62,6 @@ pub(super) async fn maybe_build_local_admin_payments_response<H: BillingHost>(
     }
 
     let route_kind = decision.route_kind.as_deref();
-    if let Some(response) = maybe_build_local_admin_payment_gateways_response(
-        state,
-        request_context,
-        request_body,
-        route_kind,
-    )
-    .await?
-    {
-        return Ok(Some(response));
-    }
     if let Some(response) = maybe_build_local_admin_payment_orders_response(
         state,
         request_context,
@@ -101,12 +69,6 @@ pub(super) async fn maybe_build_local_admin_payments_response<H: BillingHost>(
         route_kind,
     )
     .await?
-    {
-        return Ok(Some(response));
-    }
-    if let Some(response) =
-        maybe_build_local_admin_payment_callbacks_response(state, request_context, route_kind)
-            .await?
     {
         return Ok(Some(response));
     }
@@ -122,21 +84,4 @@ pub(super) async fn maybe_build_local_admin_payments_response<H: BillingHost>(
     }
 
     Ok(Some(build_admin_payments_data_unavailable_response()))
-}
-
-fn admin_payment_gateway_path_matches(path: &str) -> bool {
-    let Some(provider) = path.strip_prefix("/api/admin/payments/gateways/") else {
-        return false;
-    };
-    !provider.is_empty() && !provider.contains('/')
-}
-
-fn admin_payment_gateway_test_path_matches(path: &str) -> bool {
-    let Some(provider) = path
-        .strip_prefix("/api/admin/payments/gateways/")
-        .and_then(|value| value.strip_suffix("/test"))
-    else {
-        return false;
-    };
-    !provider.is_empty() && !provider.contains('/')
 }

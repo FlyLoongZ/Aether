@@ -1,12 +1,10 @@
 use super::{
     AdminBillingCollectorRecord, AdminBillingCollectorWriteInput, AdminBillingPresetApplyResult,
     AdminBillingRuleRecord, AdminBillingRuleWriteInput, AppState, BillingPlanRecord,
-    BillingPlanWriteInput, GatewayError, LocalMutationOutcome, PaymentGatewayConfigRecord,
-    PaymentGatewaySecretCasUpdate, UserDailyQuotaAvailabilityRecord, UserPlanEntitlementRecord,
+    BillingPlanWriteInput, GatewayError, LocalMutationOutcome, UserDailyQuotaAvailabilityRecord,
+    UserPlanEntitlementRecord,
 };
 use aether_domain_billing::state_mapping::local_mutation_outcome;
-
-const PAYMENT_GATEWAY_SECRET_MIGRATION_MAX_ATTEMPTS: usize = 8;
 
 fn data_error(err: impl ToString) -> GatewayError {
     GatewayError::Internal(err.to_string())
@@ -433,70 +431,6 @@ impl AppState {
             .map(local_mutation_outcome)
             .map_err(data_error)?;
         Ok(self.finish_billing_model_context_mutation(outcome))
-    }
-
-    pub(crate) async fn find_payment_gateway_config(
-        &self,
-        provider: &str,
-    ) -> Result<Option<PaymentGatewayConfigRecord>, GatewayError> {
-        let provider = provider.trim().to_ascii_lowercase();
-        let mut record = self
-            .data
-            .find_payment_gateway_config(&provider)
-            .await
-            .map_err(data_error)?;
-        for _ in 0..PAYMENT_GATEWAY_SECRET_MIGRATION_MAX_ATTEMPTS {
-            let Some(mut current) = record else {
-                return Ok(None);
-            };
-            let Some(observed) = current.merchant_key_encrypted.as_deref() else {
-                return Ok(Some(current));
-            };
-            let projection = aether_system_config::open_payment_gateway_secret(
-                self,
-                &aether_system_config::PaymentGatewaySecretBinding::from_record(&current).map_err(
-                    |detail| {
-                        GatewayError::Internal(format!(
-                            "payment gateway secret binding is invalid for {}: {detail}",
-                            current.provider
-                        ))
-                    },
-                )?,
-                observed,
-            )
-            .map_err(|detail| {
-                GatewayError::Internal(format!(
-                    "payment gateway secret integrity check failed for {}: {detail}",
-                    current.provider
-                ))
-            })?;
-            if !projection.migration_required {
-                return Ok(Some(current));
-            }
-
-            let update = PaymentGatewaySecretCasUpdate {
-                provider: current.provider.clone(),
-                expected_merchant_key_encrypted: observed.to_string(),
-                merchant_key_encrypted: projection.protected.clone(),
-            };
-            if self
-                .data
-                .compare_and_swap_payment_gateway_secret(&update)
-                .await
-                .map_err(data_error)?
-            {
-                current.merchant_key_encrypted = Some(projection.protected);
-                return Ok(Some(current));
-            }
-            record = self
-                .data
-                .find_payment_gateway_config_strong(&provider)
-                .await
-                .map_err(data_error)?;
-        }
-        Err(GatewayError::Internal(format!(
-            "payment gateway secret migration did not converge for {provider}"
-        )))
     }
 
     pub(crate) async fn update_billing_plan(

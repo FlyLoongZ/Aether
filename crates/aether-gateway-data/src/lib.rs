@@ -13,8 +13,6 @@
 //! [`gemini_file_mapping`] is the same shape without a port: the request path's
 //! report effects and the admin upload both write the mapping through it.
 
-pub mod admin_views;
-pub use admin_views::GatewayAdminPaymentCallbackView;
 pub mod auth;
 pub mod candidate_queue;
 pub mod candidate_selection;

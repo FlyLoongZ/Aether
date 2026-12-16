@@ -390,65 +390,13 @@ impl GatewayDataState {
     {
         let wallet_reader: Arc<dyn WalletReadRepository> = wallet_repository.clone();
         let wallet_writer: Arc<dyn WalletWriteRepository> = wallet_repository;
-        let mut state = Self {
-            user_reader: Some(user_repository),
-            wallet_reader: Some(wallet_reader),
-            wallet_writer: Some(wallet_writer),
-            ..Self::default()
-        };
-        // The fixture carries no referral rows at all. Refund routes gate
-        // payment-order-linked refunds on the referral-risk read model before
-        // the wallet mutation; an in-memory user+wallet fixture must model an
-        // empty risk model (preview/reversal answer "no rewards") instead of an
-        // unavailable one, or those routes return 503 and never reach the
-        // wallet repository the scenario is about.
-        state.referral_risk_empty_fixture = true;
-        state
-    }
 
-    /// User+wallet fixture that also keeps a concrete wallet-repository handle.
-    ///
-    /// Refund scenarios install a user reader and a wallet repository, then
-    /// seed refund/payment-order rows. Those rows live inside the repository
-    /// instance, so the fixture has to retain it to seed after installation.
-    /// The empty referral-risk model matches [`Self::with_user_and_wallet_for_tests`].
-    pub fn with_user_wallet_and_referral_risk_for_tests(
-        user_repository: Arc<dyn UserReadRepository>,
-        wallet_repository: Arc<aether_data_memory::wallet::InMemoryWalletRepository>,
-    ) -> Self {
-        let wallet_reader: Arc<dyn WalletReadRepository> = wallet_repository.clone();
-        let wallet_writer: Arc<dyn WalletWriteRepository> = wallet_repository.clone();
         Self {
             user_reader: Some(user_repository),
             wallet_reader: Some(wallet_reader),
             wallet_writer: Some(wallet_writer),
-            wallet_fixture_repository: Some(wallet_repository),
-            referral_risk_empty_fixture: true,
             ..Self::default()
         }
-    }
-
-    /// Mark the fixture as carrying an empty referral-risk read model.
-    ///
-    /// See [`Self::with_user_and_wallet_for_tests`]; this setter exists for
-    /// fixtures composed from other repository permutations.
-    pub fn with_empty_referral_risk_backend_for_tests(mut self) -> Self {
-        self.referral_risk_empty_fixture = true;
-        self
-    }
-
-    /// Seed admin wallet-refund rows into the fixture's shared wallet repository.
-    ///
-    /// A state that does not retain a concrete in-memory wallet repository
-    /// (and therefore has no refund table to seed) is returned unchanged.
-    pub fn with_admin_wallet_refunds_for_tests<I>(self, refunds: I) -> Self
-    where
-        I: IntoIterator<Item = aether_data_contracts::repository::wallet::AdminWalletRefundRecord>,
-    {
-        if let Some(repository) = self.wallet_fixture_repository.as_ref() {
-            repository.seed_admin_wallet_refunds_for_tests(refunds);
-        }
-        self
     }
 
     /// Seed admin payment-order rows into the fixture's shared wallet repository.

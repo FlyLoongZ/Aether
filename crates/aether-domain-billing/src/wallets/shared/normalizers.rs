@@ -12,42 +12,6 @@ pub(in super::super) fn normalize_admin_wallet_description(
         }
     }
 }
-
-pub(in super::super) fn normalize_admin_wallet_required_text(
-    value: String,
-    field_name: &str,
-    max_len: usize,
-) -> Result<String, String> {
-    let trimmed = value.trim();
-    if trimmed.is_empty() {
-        return Err(format!("{field_name} 不能为空"));
-    }
-    if trimmed.chars().count() > max_len {
-        return Err(format!("{field_name} 长度不能超过 {max_len}"));
-    }
-    Ok(trimmed.to_string())
-}
-
-pub(in super::super) fn normalize_admin_wallet_optional_text(
-    value: Option<String>,
-    field_name: &str,
-    max_len: usize,
-) -> Result<Option<String>, String> {
-    match value {
-        None => Ok(None),
-        Some(value) => {
-            let trimmed = value.trim();
-            if trimmed.is_empty() {
-                return Ok(None);
-            }
-            if trimmed.chars().count() > max_len {
-                return Err(format!("{field_name} 长度不能超过 {max_len}"));
-            }
-            Ok(Some(trimmed.to_string()))
-        }
-    }
-}
-
 pub(in super::super) fn normalize_admin_wallet_payment_method(
     value: String,
 ) -> Result<String, String> {

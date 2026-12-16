@@ -17,9 +17,6 @@ pub mod bindings;
 mod encryption_key;
 mod identity_oauth_provider_secret;
 pub mod ldap_validation;
-mod payment_gateway_secret;
-mod payment_order_stripe_secret;
-mod payment_url;
 pub mod ports;
 mod provider_catalog_credential;
 mod provider_ops_architecture;
@@ -44,7 +41,6 @@ pub use ldap_validation::{
     normalize_ldap_transport_server_url, normalize_ldap_transport_server_url_for_tests,
     normalize_ldap_transport_server_url_strict,
 };
-pub use payment_url::normalize_payment_https_url;
 pub use ports::{
     ApiKeySecretStore, LdapBindPasswordStore, OAuthProviderSecretStore, SecretKeyRing,
     SecretOpener, SystemConfigSource,
@@ -57,15 +53,6 @@ pub use auth_api_key_secret::{
 pub use identity_oauth_provider_secret::{
     decrypt_or_migrate_identity_oauth_provider_client_secret,
     identity_oauth_provider_secret_binding_matches, seal_identity_oauth_provider_client_secret,
-};
-pub use payment_gateway_secret::{
-    open_payment_gateway_secret, payment_gateway_secret_is_legacy_unbound,
-    seal_payment_gateway_secret, PaymentGatewaySecretBinding, PaymentGatewaySecretProjection,
-};
-pub use payment_order_stripe_secret::{
-    normalize_stripe_client_secret, open_payment_order_stripe_client_secret,
-    seal_payment_order_stripe_client_secret, PaymentOrderStripeSecretBinding,
-    PaymentOrderStripeSecretProjection, STRIPE_CLIENT_SECRET_ENCRYPTED_KEY,
 };
 pub use provider_catalog_credential::{
     open_provider_catalog_credential, seal_provider_catalog_credential,

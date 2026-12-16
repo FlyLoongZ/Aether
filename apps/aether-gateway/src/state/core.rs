@@ -434,11 +434,7 @@ impl AppState {
             #[cfg(test)]
             admin_wallet_payment_order_store: Some(Arc::new(StdMutex::new(HashMap::new()))),
             #[cfg(test)]
-            admin_payment_callback_store: Some(Arc::new(StdMutex::new(HashMap::new()))),
-            #[cfg(test)]
             admin_wallet_transaction_store: Some(Arc::new(StdMutex::new(HashMap::new()))),
-            #[cfg(test)]
-            admin_wallet_refund_store: Some(Arc::new(StdMutex::new(HashMap::new()))),
             #[cfg(test)]
             admin_billing_rule_store: Some(Arc::new(StdMutex::new(HashMap::new()))),
             #[cfg(test)]

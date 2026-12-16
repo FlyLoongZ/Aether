@@ -29,14 +29,6 @@ pub use aether_public_catalog::models::filter_eligible_model_rows;
 /// the limit assertion cannot drift to a second literal.
 pub use aether_ai_formats::formats::openai::image::capabilities::openai_image_gateway_max_generation_count;
 
-/// Install or clear a deterministic payment-gateway refund failure for one
-/// refund number.
-///
-/// Re-exported from `aether-gateway-handler-support` so integration scenarios
-/// can drive the gateway-refund retry path across the crate boundary, where
-/// that crate's `cfg(test)` build is invisible.
-pub use aether_gateway_handler_support::payment_direct::set_refund_failure_stub_for_tests;
-
 /// `x-aether-execution-path` values asserted by integration scenarios.
 pub const EXECUTION_PATH_LOCAL_AI_PUBLIC: &str = crate::constants::EXECUTION_PATH_LOCAL_AI_PUBLIC;
 pub const EXECUTION_PATH_LOCAL_EXECUTION_RUNTIME_MISS: &str =

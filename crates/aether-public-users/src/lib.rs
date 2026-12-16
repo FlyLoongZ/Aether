@@ -1,10 +1,10 @@
 //! Public user surfaces: `/api/users/me` profile, API keys, sessions, usage,
-//! preferences and referral views.
+//! preferences and usage views.
 //!
 //! The `users_me` route family: the profile and password writes, sessions, the
 //! API-key CRUD with its provider, capability and routing-group sub-resources,
 //! management tokens, usage views, endpoint status, preferences, model
-//! capabilities, referrals and the client config. `GET /api/users/me` itself is the
+//! capabilities and the client config. `GET /api/users/me` itself is the
 //! auth crate's `handle_auth_me`, reused.
 //!
 //! Its only inbound edge is `support.rs` via
@@ -22,7 +22,6 @@ mod management_tokens;
 pub mod model_sanitize;
 mod preferences;
 mod profile;
-mod referral;
 mod routes;
 mod routing_groups;
 mod sessions;

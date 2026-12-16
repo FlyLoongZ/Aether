@@ -1,116 +1,8 @@
 #[cfg(test)]
-use super::wallet::admin_payment_gateway_response_map;
+use super::wallet::admin_payment_order_response_map;
 use crate::{AdminWalletMutationOutcome, AdminWalletPaymentOrderRecord, AppState, GatewayError};
 
 impl AppState {
-    pub(crate) async fn admin_expire_payment_order(
-        &self,
-        order_id: &str,
-    ) -> Result<AdminWalletMutationOutcome<(AdminWalletPaymentOrderRecord, bool)>, GatewayError>
-    {
-        #[cfg(test)]
-        if let Some(store) = self.admin_wallet_payment_order_store.as_ref() {
-            let mut guard = store
-                .lock()
-                .expect("admin wallet payment order store should lock");
-            let Some(order) = guard.get_mut(order_id) else {
-                return Ok(AdminWalletMutationOutcome::NotFound);
-            };
-            if order.status == "credited" {
-                return Ok(AdminWalletMutationOutcome::Invalid(
-                    "credited order cannot be expired".to_string(),
-                ));
-            }
-            if order.status == "expired" {
-                return Ok(AdminWalletMutationOutcome::Applied((order.clone(), false)));
-            }
-            if order.status != "pending" {
-                return Ok(AdminWalletMutationOutcome::Invalid(format!(
-                    "only pending order can be expired: {}",
-                    order.status
-                )));
-            }
-            let mut gateway_response =
-                admin_payment_gateway_response_map(order.gateway_response.take());
-            gateway_response.insert(
-                "expire_reason".to_string(),
-                serde_json::Value::String("admin_mark_expired".to_string()),
-            );
-            gateway_response.insert(
-                "expired_at".to_string(),
-                serde_json::Value::String(aether_contracts::rfc3339_utc(chrono::Utc::now())),
-            );
-            order.status = "expired".to_string();
-            order.gateway_response = Some(serde_json::Value::Object(gateway_response));
-            return Ok(AdminWalletMutationOutcome::Applied((order.clone(), true)));
-        }
-
-        match self.expire_admin_payment_order(order_id).await? {
-            Some(aether_data_contracts::repository::wallet::WalletMutationOutcome::Applied((
-                order,
-                changed,
-            ))) => Ok(AdminWalletMutationOutcome::Applied((
-                stored_admin_payment_order_to_gateway(order),
-                changed,
-            ))),
-            Some(aether_data_contracts::repository::wallet::WalletMutationOutcome::NotFound) => {
-                Ok(AdminWalletMutationOutcome::NotFound)
-            }
-            Some(aether_data_contracts::repository::wallet::WalletMutationOutcome::Invalid(
-                detail,
-            )) => Ok(AdminWalletMutationOutcome::Invalid(detail)),
-            None => Ok(AdminWalletMutationOutcome::Unavailable),
-        }
-    }
-
-    pub(crate) async fn admin_fail_payment_order(
-        &self,
-        order_id: &str,
-    ) -> Result<AdminWalletMutationOutcome<AdminWalletPaymentOrderRecord>, GatewayError> {
-        #[cfg(test)]
-        if let Some(store) = self.admin_wallet_payment_order_store.as_ref() {
-            let mut guard = store
-                .lock()
-                .expect("admin wallet payment order store should lock");
-            let Some(order) = guard.get_mut(order_id) else {
-                return Ok(AdminWalletMutationOutcome::NotFound);
-            };
-            if order.status == "credited" {
-                return Ok(AdminWalletMutationOutcome::Invalid(
-                    "credited order cannot be failed".to_string(),
-                ));
-            }
-            let mut gateway_response =
-                admin_payment_gateway_response_map(order.gateway_response.take());
-            gateway_response.insert(
-                "failure_reason".to_string(),
-                serde_json::Value::String("admin_mark_failed".to_string()),
-            );
-            gateway_response.insert(
-                "failed_at".to_string(),
-                serde_json::Value::String(aether_contracts::rfc3339_utc(chrono::Utc::now())),
-            );
-            order.status = "failed".to_string();
-            order.gateway_response = Some(serde_json::Value::Object(gateway_response));
-            return Ok(AdminWalletMutationOutcome::Applied(order.clone()));
-        }
-
-        match self.fail_admin_payment_order(order_id).await? {
-            Some(aether_data_contracts::repository::wallet::WalletMutationOutcome::Applied(
-                order,
-            )) => Ok(AdminWalletMutationOutcome::Applied(
-                stored_admin_payment_order_to_gateway(order),
-            )),
-            Some(aether_data_contracts::repository::wallet::WalletMutationOutcome::NotFound) => {
-                Ok(AdminWalletMutationOutcome::NotFound)
-            }
-            Some(aether_data_contracts::repository::wallet::WalletMutationOutcome::Invalid(
-                detail,
-            )) => Ok(AdminWalletMutationOutcome::Invalid(detail)),
-            None => Ok(AdminWalletMutationOutcome::Unavailable),
-        }
-    }
-
     #[allow(clippy::too_many_arguments)]
     pub(crate) async fn admin_credit_payment_order(
         &self,
@@ -166,7 +58,7 @@ impl AppState {
 
             let now = chrono::Utc::now();
             let mut gateway_response =
-                admin_payment_gateway_response_map(order.gateway_response.take());
+                admin_payment_order_response_map(order.gateway_response.take());
             if let Some(serde_json::Value::Object(map)) = gateway_response_patch {
                 gateway_response.extend(map);
             }

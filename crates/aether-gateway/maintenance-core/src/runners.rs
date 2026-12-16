@@ -445,44 +445,18 @@ pub fn run_pool_monitor_once(data: &GatewayDataState) {
 
 pub async fn run_pending_cleanup_once(data: &GatewayDataState) -> Result<(), DataLayerError> {
     let cleanup_result = cleanup_stale_pending_requests_once(data).await;
-    let referral_result = if data.has_referral_data_backend() {
-        Some(data.reconcile_referral_rewards_once(None).await)
-    } else {
-        None
-    };
     let summary = cleanup_result.as_ref().copied().unwrap_or_default();
-    let referral_summary = referral_result
-        .as_ref()
-        .and_then(|result| result.as_ref().ok().copied())
-        .unwrap_or_default();
-    if summary.failed > 0
-        || summary.recovered > 0
-        || cleanup_result.is_err()
-        || referral_result.as_ref().is_some_and(Result::is_err)
-        || referral_summary.order_attempted > 0
-        || referral_summary.reward_attempted > 0
-        || referral_summary.reversal_attempted > 0
-    {
+    if summary.failed > 0 || summary.recovered > 0 || cleanup_result.is_err() {
         info!(
             event_name = "pending_cleanup_completed",
             log_type = "ops",
             worker = "pending_cleanup",
             failed = summary.failed,
             recovered = summary.recovered,
-            referral_order_attempted = referral_summary.order_attempted,
-            referral_order_repaired = referral_summary.order_repaired,
-            referral_reward_attempted = referral_summary.reward_attempted,
-            referral_reward_applied = referral_summary.reward_applied,
-            referral_reversal_attempted = referral_summary.reversal_attempted,
-            referral_reversal_applied = referral_summary.reversal_applied,
-            referral_deferred = referral_summary.deferred,
             "gateway cleaned stale pending and streaming requests"
         );
     }
     cleanup_result?;
-    if let Some(Err(error)) = referral_result {
-        return Err(error);
-    }
     Ok(())
 }
 

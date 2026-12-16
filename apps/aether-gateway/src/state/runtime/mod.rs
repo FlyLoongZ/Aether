@@ -9,7 +9,6 @@ mod candidate_queries;
 mod gemini_files;
 mod monitoring;
 mod payments;
-mod referrals;
 mod security;
 mod usage_queries;
 mod user_preferences;
@@ -91,24 +90,6 @@ impl AppState {
 
         self.data
             .count_active_admin_users()
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
-    pub(crate) async fn count_user_pending_refunds(
-        &self,
-        user_id: &str,
-    ) -> Result<u64, GatewayError> {
-        #[cfg(test)]
-        {
-            let _ = user_id;
-            if self.auth_user_store.is_some() {
-                return Ok(0);
-            }
-        }
-
-        self.data
-            .count_user_pending_refunds(user_id)
             .await
             .map_err(|err| GatewayError::Internal(err.to_string()))
     }

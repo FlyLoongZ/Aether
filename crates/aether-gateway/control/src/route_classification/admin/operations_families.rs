@@ -5,77 +5,7 @@ pub(super) fn classify_admin_operations_family_route(
     normalized_path: &str,
     normalized_path_no_trailing: &str,
 ) -> Option<ClassifiedRoute> {
-    if method == http::Method::GET && normalized_path_no_trailing == "/api/admin/referrals/overview"
-    {
-        Some(classified(
-            "admin_proxy",
-            "referrals_manage",
-            "referrals_overview",
-            "admin:billing",
-            false,
-        ))
-    } else if method == http::Method::GET
-        && normalized_path_no_trailing.starts_with("/api/admin/referral-rewards/")
-        && normalized_path_no_trailing.matches('/').count() == 4
-    {
-        Some(classified(
-            "admin_proxy",
-            "referrals_manage",
-            "referral_reward_detail",
-            "admin:billing",
-            false,
-        ))
-    } else if method == http::Method::GET
-        && matches!(
-            normalized_path,
-            "/api/admin/referrals" | "/api/admin/referrals/"
-        )
-    {
-        Some(classified(
-            "admin_proxy",
-            "referrals_manage",
-            "list_referrals",
-            "admin:billing",
-            false,
-        ))
-    } else if method == http::Method::GET
-        && matches!(
-            normalized_path,
-            "/api/admin/referral-rewards" | "/api/admin/referral-rewards/"
-        )
-    {
-        Some(classified(
-            "admin_proxy",
-            "referrals_manage",
-            "list_referral_rewards",
-            "admin:billing",
-            false,
-        ))
-    } else if method == http::Method::POST
-        && normalized_path.starts_with("/api/admin/referral-rewards/")
-        && normalized_path.ends_with("/retry")
-        && normalized_path.matches('/').count() == 5
-    {
-        Some(classified(
-            "admin_proxy",
-            "referrals_manage",
-            "retry_referral_reward",
-            "admin:billing",
-            false,
-        ))
-    } else if method == http::Method::POST
-        && normalized_path.starts_with("/api/admin/referral-rewards/")
-        && normalized_path.ends_with("/void")
-        && normalized_path.matches('/').count() == 5
-    {
-        Some(classified(
-            "admin_proxy",
-            "referrals_manage",
-            "void_referral_reward",
-            "admin:billing",
-            false,
-        ))
-    } else if method == http::Method::GET
+    if method == http::Method::GET
         && matches!(
             normalized_path,
             "/api/admin/provider-ops/architectures" | "/api/admin/provider-ops/architectures/"
@@ -208,19 +138,6 @@ pub(super) fn classify_admin_operations_family_route(
             false,
         ))
     } else if method == http::Method::GET
-        && matches!(
-            normalized_path,
-            "/api/admin/wallets/refund-requests" | "/api/admin/wallets/refund-requests/"
-        )
-    {
-        Some(classified(
-            "admin_proxy",
-            "wallets_manage",
-            "list_refund_requests",
-            "admin:wallets",
-            false,
-        ))
-    } else if method == http::Method::GET
         && normalized_path.starts_with("/api/admin/wallets/")
         && normalized_path.ends_with("/transactions")
         && normalized_path.matches('/').count() == 5
@@ -234,20 +151,7 @@ pub(super) fn classify_admin_operations_family_route(
         ))
     } else if method == http::Method::GET
         && normalized_path.starts_with("/api/admin/wallets/")
-        && normalized_path.ends_with("/refunds")
-        && normalized_path.matches('/').count() == 5
-    {
-        Some(classified(
-            "admin_proxy",
-            "wallets_manage",
-            "list_wallet_refunds",
-            "admin:wallets",
-            false,
-        ))
-    } else if method == http::Method::GET
-        && normalized_path.starts_with("/api/admin/wallets/")
         && !normalized_path.ends_with("/transactions")
-        && !normalized_path.ends_with("/refunds")
         && normalized_path.matches('/').count() == 4
     {
         Some(classified(
@@ -260,32 +164,12 @@ pub(super) fn classify_admin_operations_family_route(
     } else if method == http::Method::GET
         && normalized_path_no_trailing.starts_with("/api/admin/wallets/")
         && normalized_path_no_trailing.matches('/').count() == 6
-        && matches!(
-            normalized_path_no_trailing.split('/').nth(5),
-            Some("refunds" | "transactions")
-        )
+        && normalized_path_no_trailing.ends_with("/transactions")
     {
         Some(classified(
             "admin_proxy",
             "wallets_manage",
-            if normalized_path_no_trailing.split('/').nth(5) == Some("refunds") {
-                "wallet_refund_detail"
-            } else {
-                "wallet_transaction_detail"
-            },
-            "admin:wallets",
-            false,
-        ))
-    } else if method == http::Method::GET
-        && normalized_path.starts_with("/api/admin/wallets/")
-        && normalized_path.contains("/refunds/")
-        && normalized_path.ends_with("/referral-preview")
-        && normalized_path.matches('/').count() == 7
-    {
-        Some(classified(
-            "admin_proxy",
-            "wallets_manage",
-            "referral_preview",
+            "wallet_transaction_detail",
             "admin:wallets",
             false,
         ))
@@ -310,45 +194,6 @@ pub(super) fn classify_admin_operations_family_route(
             "admin_proxy",
             "wallets_manage",
             "recharge_balance",
-            "admin:wallets",
-            false,
-        ))
-    } else if method == http::Method::POST
-        && normalized_path.starts_with("/api/admin/wallets/")
-        && normalized_path.contains("/refunds/")
-        && normalized_path.ends_with("/process")
-        && normalized_path.matches('/').count() == 7
-    {
-        Some(classified(
-            "admin_proxy",
-            "wallets_manage",
-            "process_refund",
-            "admin:wallets",
-            false,
-        ))
-    } else if method == http::Method::POST
-        && normalized_path.starts_with("/api/admin/wallets/")
-        && normalized_path.contains("/refunds/")
-        && normalized_path.ends_with("/complete")
-        && normalized_path.matches('/').count() == 7
-    {
-        Some(classified(
-            "admin_proxy",
-            "wallets_manage",
-            "complete_refund",
-            "admin:wallets",
-            false,
-        ))
-    } else if method == http::Method::POST
-        && normalized_path.starts_with("/api/admin/wallets/")
-        && normalized_path.contains("/refunds/")
-        && normalized_path.ends_with("/fail")
-        && normalized_path.matches('/').count() == 7
-    {
-        Some(classified(
-            "admin_proxy",
-            "wallets_manage",
-            "fail_refund",
             "admin:wallets",
             false,
         ))

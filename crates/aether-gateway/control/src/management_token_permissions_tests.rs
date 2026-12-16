@@ -748,38 +748,6 @@ fn redeem_code_batch_creation_requires_payments_admin_permission() {
 }
 
 #[test]
-fn payment_gateway_updates_require_payments_admin_permission() {
-    for route_kind in ["update_epay_gateway", "update_payment_gateway"] {
-        let decision = GatewayControlDecision::synthetic(
-            "/api/admin/payments/gateways/epay".to_string(),
-            Some("admin_proxy".to_string()),
-            Some("payments_manage".to_string()),
-            Some(route_kind.to_string()),
-            Some("admin:payments".to_string()),
-        );
-        let write_permissions = vec!["admin:payments:write".to_string()];
-        let admin_permissions = vec!["admin:payments:admin".to_string()];
-
-        assert_eq!(
-            management_token_required_permission(&http::Method::PUT, &decision).as_deref(),
-            Some("admin:payments:admin")
-        );
-        assert!(validate_management_token_admin_route_permission(
-            &http::Method::PUT,
-            &decision,
-            Some(&write_permissions),
-        )
-        .is_err());
-        assert!(validate_management_token_admin_route_permission(
-            &http::Method::PUT,
-            &decision,
-            Some(&admin_permissions),
-        )
-        .is_ok());
-    }
-}
-
-#[test]
 fn plaintext_credential_reads_require_admin_permission() {
     let read_only_permissions = read_only_management_token_permissions();
     let cases = [
@@ -1195,34 +1163,15 @@ fn extract_admin_route_scopes(source: &'static str) -> BTreeSet<&'static str> {
 }
 
 #[test]
-fn admin_referral_queries_and_wallet_links_require_only_read_permissions() {
+fn admin_wallet_links_require_only_read_permissions() {
     let permissions = read_only_management_token_permissions();
-    for (path, family, kind, signature) in [
-        (
-            "/api/admin/referrals/overview",
-            "referrals_manage",
-            "referrals_overview",
-            "admin:billing",
-        ),
-        (
-            "/api/admin/referral-rewards/reward-1",
-            "referrals_manage",
-            "referral_reward_detail",
-            "admin:billing",
-        ),
-        (
-            "/api/admin/wallets/wallet-1/refunds/refund-1",
-            "wallets_manage",
-            "wallet_refund_detail",
-            "admin:wallets",
-        ),
-        (
+    {
+        let (path, family, kind, signature) = (
             "/api/admin/wallets/wallet-1/transactions/tx-1",
             "wallets_manage",
             "wallet_transaction_detail",
             "admin:wallets",
-        ),
-    ] {
+        );
         let decision = GatewayControlDecision::synthetic(
             path,
             Some("admin_proxy".into()),

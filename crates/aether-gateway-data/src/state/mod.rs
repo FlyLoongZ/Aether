@@ -39,9 +39,8 @@ use aether_data_contracts::repository::background_tasks::{
 use aether_data_contracts::repository::billing::{
     AdminBillingCollectorRecord, AdminBillingCollectorWriteInput, AdminBillingMutationOutcome,
     AdminBillingPresetApplyResult, AdminBillingRuleRecord, AdminBillingRuleWriteInput,
-    BillingPlanRecord, BillingPlanWriteInput, BillingReadRepository,
-    PaymentGatewayConfigCasWriteInput, PaymentGatewayConfigRecord, PaymentGatewaySecretCasUpdate,
-    StoredBillingModelContext, UserDailyQuotaAvailabilityRecord, UserPlanEntitlementRecord,
+    BillingPlanRecord, BillingPlanWriteInput, BillingReadRepository, StoredBillingModelContext,
+    UserDailyQuotaAvailabilityRecord, UserPlanEntitlementRecord,
 };
 use aether_data_contracts::repository::candidate_selection::{
     MinimalCandidateSelectionReadRepository, StoredMinimalCandidateSelectionRow,
@@ -123,34 +122,19 @@ use aether_data_contracts::repository::wallet::{
     AdjustWalletBalanceInBatchInput, AdjustWalletBalanceInput, AdminPaymentOrderListQuery,
     AdminRedeemCodeBatchListQuery, AdminRedeemCodeListQuery,
     AdminUserWalletBalanceBatchUserOutcome, AdminWalletLedgerQuery, AdminWalletListQuery,
-    AdminWalletRefundRequestListQuery, CompareAndSwapPaymentOrderStripeClientSecretInput,
-    CompleteAdminWalletRefundInput, CreateAdminRedeemCodeBatchInput,
-    CreateAdminRedeemCodeBatchResult, CreateManualWalletRechargeInput,
-    CreatePlanPurchaseOrderInput, CreatePlanPurchaseOrderOutcome, CreateWalletRechargeOrderInput,
-    CreateWalletRechargeOrderOutcome, CreateWalletRefundRequestInput,
-    CreateWalletRefundRequestOutcome, CreditAdminPaymentOrderInput,
-    DeleteAdminRedeemCodeBatchInput, DisableAdminRedeemCodeBatchInput, DisableAdminRedeemCodeInput,
-    FailAdminWalletRefundInput, FailWalletRechargeCheckoutInput, InitializeAuthWalletOutcome,
+    CreateAdminRedeemCodeBatchInput, CreateAdminRedeemCodeBatchResult,
+    CreateManualWalletRechargeInput, CreatePlanPurchaseOrderInput, CreatePlanPurchaseOrderOutcome,
+    CreditAdminPaymentOrderInput, DeleteAdminRedeemCodeBatchInput,
+    DisableAdminRedeemCodeBatchInput, DisableAdminRedeemCodeInput, InitializeAuthWalletOutcome,
     PrepareAdminUserWalletBalanceBatchInput, PrepareAdminUserWalletBalanceBatchOutcome,
-    ProcessAdminWalletRefundInput, ProcessPaymentCallbackInput, ProcessPaymentCallbackOutcome,
-    ReclaimWalletRechargeCheckoutInput, RedeemWalletCodeInput, RedeemWalletCodeOutcome,
-    StoredAdminPaymentCallbackPage, StoredAdminPaymentOrder, StoredAdminPaymentOrderPage,
-    StoredAdminRedeemCodeBatch, StoredAdminRedeemCodeBatchPage, StoredAdminRedeemCodePage,
-    StoredAdminWalletLedgerPage, StoredAdminWalletListPage, StoredAdminWalletRefund,
-    StoredAdminWalletRefundPage, StoredAdminWalletRefundRequestPage, StoredAdminWalletTransaction,
-    StoredAdminWalletTransactionPage, StoredWalletDailyUsageLedger,
-    StoredWalletDailyUsageLedgerPage, StoredWalletSnapshot, UpdateAdminWalletRefundGatewayInput,
-    UpdateWalletRechargeCheckoutInput, WalletLookupKey, WalletMutationOutcome,
+    RedeemWalletCodeInput, RedeemWalletCodeOutcome, StoredAdminPaymentOrder,
+    StoredAdminPaymentOrderPage, StoredAdminRedeemCodeBatch, StoredAdminRedeemCodeBatchPage,
+    StoredAdminRedeemCodePage, StoredAdminWalletLedgerPage, StoredAdminWalletListPage,
+    StoredAdminWalletTransaction, StoredAdminWalletTransactionPage, StoredWalletDailyUsageLedger,
+    StoredWalletDailyUsageLedgerPage, StoredWalletSnapshot, WalletLookupKey, WalletMutationOutcome,
     WalletReadRepository, WalletWriteRepository,
 };
 use aether_runtime_state::RuntimeQueueStore;
-
-pub use self::referrals::{
-    LocalAuthRegistration, ReferralAdminStats, ReferralReconciliationSummary,
-    ReferralRefundPreview, ReferralRelationshipListQuery, ReferralRelationshipRecord,
-    ReferralReversalSummary, ReferralRewardConfig, ReferralRewardDetail, ReferralRewardListQuery,
-    ReferralRewardRecord, ReferralUserDashboard,
-};
 
 #[derive(Clone, Default)]
 pub struct GatewayDataState {
@@ -197,15 +181,9 @@ pub struct GatewayDataState {
     settlement_writer: Option<Arc<dyn SettlementWriteRepository>>,
     system_config_values: Option<Arc<RwLock<BTreeMap<String, StoredSystemConfigEntry>>>>,
     billing_model_context_cache: Arc<BillingModelContextCacheState>,
-    /// Testkit fixtures have no Postgres referral read model. This flag states
-    /// that the referral-risk surface is present but empty (no rewards for any
-    /// fixture order), which is the accurate fixture semantics; production
-    /// builds never compile the flag and keep the real backend probe.
-    #[cfg(any(test, feature = "testkit"))]
-    referral_risk_empty_fixture: bool,
     /// Concrete in-memory wallet repository behind the `Wallet*Repository`
     /// trait objects above. Fixture builders that keep a shared handle can seed
-    /// refund/order rows in place after installing the data state.
+    /// payment-order rows in place after installing the data state.
     #[cfg(any(test, feature = "testkit"))]
     wallet_fixture_repository: Option<Arc<aether_data_memory::wallet::InMemoryWalletRepository>>,
 }
@@ -473,7 +451,6 @@ mod integrations;
 mod models;
 mod pool_scores;
 mod provider_catalog_cache;
-mod referrals;
 mod request_candidate_cache;
 mod routing_group_cache;
 mod routing_profiles;

@@ -32,7 +32,7 @@ use aether_data_contracts::repository::management_tokens::{
 };
 use aether_data_contracts::repository::users::StoredUserAuthRecord;
 use aether_data_contracts::repository::wallet::{
-    AdminWalletPaymentOrderRecord, AdminWalletRefundRecord, AdminWalletTransactionRecord,
+    AdminWalletPaymentOrderRecord, AdminWalletTransactionRecord,
 };
 use aether_data_contracts::DataLayerError;
 use aether_data_memory::users::InMemoryUserReadRepository;
@@ -291,20 +291,12 @@ pub trait ControlAdminAppStateExt {
     fn with_auth_wallets_for_tests<I>(self, wallets: I) -> AppState
     where
         I: IntoIterator<Item = aether_data_contracts::repository::wallet::StoredWalletSnapshot>;
-    fn with_admin_wallet_refunds_for_tests<I>(self, refunds: I) -> AppState
-    where
-        I: IntoIterator<Item = AdminWalletRefundRecord>;
     fn with_admin_wallet_transactions_for_tests<I>(self, transactions: I) -> AppState
     where
         I: IntoIterator<Item = AdminWalletTransactionRecord>;
     fn with_admin_wallet_payment_orders_for_tests<I>(self, orders: I) -> AppState
     where
         I: IntoIterator<Item = AdminWalletPaymentOrderRecord>;
-    fn with_admin_payment_callbacks_for_tests<I>(self, callbacks: I) -> AppState
-    where
-        I: IntoIterator<
-            Item = aether_data_contracts::repository::wallet::AdminPaymentCallbackRecord,
-        >;
     fn fail_auth_wallet_batch_failure_record_for_tests(
         self,
         user_id: impl Into<String>,
@@ -366,26 +358,15 @@ impl ControlAdminAppStateExt for AppState {
             aether_data_memory::wallet::InMemoryWalletRepository::seed(wallets),
         );
         // Keep the concrete repository on the data state so the admin
-        // refund/payment-order seed helpers below can extend the same
-        // instance the routes read through.
-        self.with_data_state_for_testkit(
-            GatewayDataState::with_user_wallet_and_referral_risk_for_tests(
-                admin_user_repository(),
-                wallet_repository,
-            ),
-        )
+        // payment-order seed helpers below can extend the same instance the
+        // routes read through.
+        self.with_data_state_for_testkit(GatewayDataState::with_user_and_wallet_for_tests(
+            admin_user_repository(),
+            wallet_repository,
+        ))
     }
-
-    fn with_admin_wallet_refunds_for_tests<I>(self, refunds: I) -> AppState
-    where
-        I: IntoIterator<Item = AdminWalletRefundRecord>,
-    {
-        let data = (*self.data_state_for_testkit()).clone();
-        self.with_data_state_for_testkit(data.with_admin_wallet_refunds_for_tests(refunds))
-    }
-
-    // Ledger/callback rows still have no integration fixture on the public data
-    // state; accepted and ignored so migrated bodies compile.
+    // Ledger rows still have no integration fixture on the public data state;
+    // accepted and ignored so migrated bodies compile.
     fn with_admin_wallet_transactions_for_tests<I>(self, _transactions: I) -> AppState
     where
         I: IntoIterator<Item = AdminWalletTransactionRecord>,
@@ -400,16 +381,6 @@ impl ControlAdminAppStateExt for AppState {
         let data = (*self.data_state_for_testkit()).clone();
         self.with_data_state_for_testkit(data.with_admin_wallet_payment_orders_for_tests(orders))
     }
-
-    fn with_admin_payment_callbacks_for_tests<I>(self, _callbacks: I) -> AppState
-    where
-        I: IntoIterator<
-            Item = aether_data_contracts::repository::wallet::AdminPaymentCallbackRecord,
-        >,
-    {
-        self
-    }
-
     fn fail_auth_wallet_batch_failure_record_for_tests(
         self,
         _user_id: impl Into<String>,
@@ -454,18 +425,6 @@ impl ControlAdminAppStateExt for AppState {
     fn list_admin_monitoring_cache_affinity_entries_for_tests(&self) -> Vec<(String, String)> {
         self.list_admin_monitoring_cache_affinity_entries_for_testkit()
     }
-}
-
-/// Install or clear a deterministic payment-gateway refund failure.
-///
-/// Delegates to the handler-support testkit hook (re-exported by the gateway
-/// `testkit` module) so the wallet-refund retry path can be driven through the
-/// HTTP contract instead of the app's private `cfg(test)` state.
-pub fn set_refund_failure_stub_for_tests(
-    refund_no: &str,
-    failure_counter: Option<Arc<std::sync::atomic::AtomicUsize>>,
-) {
-    aether_gateway::testkit::set_refund_failure_stub_for_tests(refund_no, failure_counter);
 }
 
 /// Fixture state with both user and wallet capabilities, seeded with the fixed

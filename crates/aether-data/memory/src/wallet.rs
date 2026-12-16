@@ -4,50 +4,28 @@ use std::sync::{Mutex, RwLock};
 use async_trait::async_trait;
 use chrono::Utc;
 
-use aether_contracts::rfc3339_utc;
-use aether_contracts::unix_time::{current_unix_secs, instant_from_unix_secs};
-#[cfg(test)]
-use aether_data_contracts::repository::wallet::WalletReadSeed;
+use aether_contracts::unix_time::instant_from_unix_secs;
 use aether_data_contracts::repository::wallet::{
-    canonicalize_payment_method, canonicalize_wallet_refund_fields,
-    payment_order_refund_amounts_are_consistent,
-    payment_order_stripe_client_secret_cas_replacement, project_wallet_gateway_response,
-    project_wallet_recharge_gateway_response, redeem_code_payment_method,
+    canonicalize_payment_method, project_payment_order_response, redeem_code_payment_method,
     redeem_code_refundable_amount, validate_admin_redeem_code_batch_input,
     validate_manual_wallet_recharge, validate_payment_order_credit_amounts,
     validate_plan_purchase_order_input, validate_plan_wallet_credit_entitlements,
-    validate_redeem_wallet_credit, validate_wallet_recharge_order_input,
-    wallet_recharge_checkout_claim_response, wallet_recharge_checkout_claim_token,
-    wallet_recharge_checkout_failed_response, wallet_recharge_checkout_uncertain_response,
-    wallet_recharge_order_is_checkout_placeholder,
-    wallet_recharge_order_is_reclaimable_placeholder, wallet_recharge_replay_matches,
-    wallet_recharge_response_is_checkout_placeholder, wallet_refund_proof_is_success,
-    wallet_refund_release_guard, AdjustWalletBalanceInBatchInput, AdjustWalletBalanceInput,
-    AdminPaymentCallbackRecord, AdminPaymentOrderListQuery, AdminRedeemCodeBatchListQuery,
-    AdminRedeemCodeListQuery, AdminUserWalletBalanceBatchContext,
-    AdminUserWalletBalanceBatchUserOutcome, AdminWalletLedgerQuery, AdminWalletListQuery,
-    AdminWalletPaymentOrderRecord, AdminWalletRefundRecord, AdminWalletRefundRequestListQuery,
-    AdminWalletTransactionRecord, CompareAndSwapPaymentOrderStripeClientSecretInput,
-    CompleteAdminWalletRefundInput, CreateAdminRedeemCodeBatchInput,
+    validate_redeem_wallet_credit, AdjustWalletBalanceInBatchInput, AdjustWalletBalanceInput,
+    AdminPaymentOrderListQuery, AdminRedeemCodeBatchListQuery, AdminRedeemCodeListQuery,
+    AdminUserWalletBalanceBatchContext, AdminUserWalletBalanceBatchUserOutcome,
+    AdminWalletLedgerQuery, AdminWalletListQuery, AdminWalletPaymentOrderRecord,
+    AdminWalletTransactionRecord, CreateAdminRedeemCodeBatchInput,
     CreateAdminRedeemCodeBatchResult, CreateManualWalletRechargeInput,
-    CreatePlanPurchaseOrderInput, CreatePlanPurchaseOrderOutcome, CreateWalletRechargeOrderInput,
-    CreateWalletRechargeOrderOutcome, CreateWalletRefundRequestInput,
-    CreateWalletRefundRequestOutcome, CreatedAdminRedeemCodePlaintext,
+    CreatePlanPurchaseOrderInput, CreatePlanPurchaseOrderOutcome, CreatedAdminRedeemCodePlaintext,
     CreditAdminPaymentOrderInput, DeleteAdminRedeemCodeBatchInput,
-    DisableAdminRedeemCodeBatchInput, DisableAdminRedeemCodeInput, FailAdminWalletRefundInput,
-    FailWalletRechargeCheckoutInput, InitializeAuthWalletOutcome,
+    DisableAdminRedeemCodeBatchInput, DisableAdminRedeemCodeInput, InitializeAuthWalletOutcome,
     PrepareAdminUserWalletBalanceBatchInput, PrepareAdminUserWalletBalanceBatchOutcome,
-    ProcessAdminWalletRefundInput, ProcessPaymentCallbackInput, ProcessPaymentCallbackOutcome,
-    ReclaimWalletRechargeCheckoutInput, RedeemWalletCodeInput, RedeemWalletCodeOutcome,
-    StoredAdminPaymentCallback, StoredAdminPaymentCallbackPage, StoredAdminPaymentOrder,
+    RedeemWalletCodeInput, RedeemWalletCodeOutcome, StoredAdminPaymentOrder,
     StoredAdminPaymentOrderPage, StoredAdminRedeemCode, StoredAdminRedeemCodeBatch,
     StoredAdminRedeemCodeBatchPage, StoredAdminRedeemCodePage, StoredAdminUserWalletBalanceBatch,
     StoredAdminWalletLedgerPage, StoredAdminWalletListItem, StoredAdminWalletListPage,
-    StoredAdminWalletRefund, StoredAdminWalletRefundPage, StoredAdminWalletRefundRequestItem,
-    StoredAdminWalletRefundRequestPage, StoredAdminWalletTransaction,
-    StoredAdminWalletTransactionPage, StoredWalletDailyUsageLedger,
-    StoredWalletDailyUsageLedgerPage, StoredWalletSnapshot, UpdateAdminWalletRefundGatewayInput,
-    UpdateWalletRechargeCheckoutInput, WalletLookupKey, WalletMutationOutcome,
+    StoredAdminWalletTransaction, StoredAdminWalletTransactionPage, StoredWalletDailyUsageLedger,
+    StoredWalletDailyUsageLedgerPage, StoredWalletSnapshot, WalletLookupKey, WalletMutationOutcome,
     WalletReadRepository, WalletWriteRepository,
 };
 use aether_data_contracts::DataLayerError;
@@ -56,36 +34,19 @@ use aether_data_contracts::DataLayerError;
 pub struct InMemoryWalletRepository {
     wallets_by_id: RwLock<BTreeMap<String, StoredWalletSnapshot>>,
     payment_orders_by_id: RwLock<BTreeMap<String, StoredAdminPaymentOrder>>,
-    payment_callbacks_by_id: RwLock<BTreeMap<String, StoredAdminPaymentCallback>>,
     wallet_transactions_by_id: RwLock<BTreeMap<String, StoredAdminWalletTransaction>>,
-    refunds_by_id: RwLock<BTreeMap<String, StoredAdminWalletRefund>>,
     redeem_batches_by_id: RwLock<BTreeMap<String, StoredAdminRedeemCodeBatch>>,
     redeem_codes_by_id: RwLock<BTreeMap<String, StoredAdminRedeemCode>>,
     redeem_code_hash_to_id: RwLock<BTreeMap<String, String>>,
-    refund_idempotency_to_id: RwLock<BTreeMap<(String, String), String>>,
     /// Idempotent admin wallet-balance batches keyed by
     /// `(admin_user_id, idempotency_key)`, mirroring the SQL table.
     wallet_balance_batches_by_id:
         RwLock<BTreeMap<(String, String), StoredAdminUserWalletBalanceBatch>>,
-    refund_creation_lock: Mutex<()>,
     // Wallet creation, order attachment, and compensation cleanup must be
     // serialized together.  Separate map locks cannot make the
     // "check references, then delete" sequence atomic.
     wallet_lifecycle_lock: Mutex<()>,
 }
-
-fn wallet_recharge_metadata_value<'a>(
-    record: &'a StoredAdminPaymentOrder,
-    key: &str,
-) -> Option<&'a str> {
-    record
-        .gateway_response
-        .as_ref()
-        .and_then(serde_json::Value::as_object)
-        .and_then(|object| object.get(key))
-        .and_then(serde_json::Value::as_str)
-}
-
 /// A compensation path may remove only a freshly initialized wallet that has
 /// never carried funds or a financial reference.  Keep this predicate in one
 /// place so the initial check and the final compare use exactly the same
@@ -133,9 +94,9 @@ fn provisional_auth_wallet_transactions_match(
         && transaction.operator_id.is_none()
 }
 
-/// Testkit conversion: the gateway `AdminWalletPaymentOrderRecord` view drops
-/// the storage-only `order_kind`/`payment_provider` columns. Seeded orders are
-/// wallet recharges unless the gateway response itself names another kind.
+/// Testkit conversion: the `AdminWalletPaymentOrderRecord` view drops the
+/// storage-only `order_kind`/`payment_provider` columns. Seeded orders default
+/// to the order kind named by the stored response.
 fn stored_payment_order_from_admin_record(
     record: AdminWalletPaymentOrderRecord,
 ) -> StoredAdminPaymentOrder {
@@ -176,34 +137,6 @@ fn stored_payment_order_from_admin_record(
     }
 }
 
-fn stored_refund_from_admin_record(record: AdminWalletRefundRecord) -> StoredAdminWalletRefund {
-    StoredAdminWalletRefund {
-        id: record.id,
-        refund_no: record.refund_no,
-        wallet_id: record.wallet_id,
-        user_id: record.user_id,
-        payment_order_id: record.payment_order_id,
-        source_type: record.source_type,
-        source_id: record.source_id,
-        refund_mode: record.refund_mode,
-        amount_usd: record.amount_usd,
-        status: record.status,
-        reason: record.reason,
-        failure_reason: record.failure_reason,
-        gateway_refund_id: record.gateway_refund_id,
-        payout_method: record.payout_method,
-        payout_reference: record.payout_reference,
-        payout_proof: record.payout_proof,
-        requested_by: record.requested_by,
-        approved_by: record.approved_by,
-        processed_by: record.processed_by,
-        created_at: record.created_at,
-        updated_at: record.updated_at,
-        processed_at: record.processed_at,
-        completed_at: record.completed_at,
-    }
-}
-
 fn stored_transaction_from_admin_record(
     record: AdminWalletTransactionRecord,
 ) -> StoredAdminWalletTransaction {
@@ -226,26 +159,6 @@ fn stored_transaction_from_admin_record(
         operator_email: None,
         description: record.description,
         created_at: Some(record.created_at),
-    }
-}
-
-fn stored_payment_callback_from_admin_record(
-    record: AdminPaymentCallbackRecord,
-) -> StoredAdminPaymentCallback {
-    StoredAdminPaymentCallback {
-        id: record.id,
-        payment_order_id: record.payment_order_id,
-        payment_method: record.payment_method,
-        callback_key: record.callback_key,
-        order_no: record.order_no,
-        gateway_order_id: record.gateway_order_id,
-        payload_hash: record.payload_hash,
-        signature_valid: record.signature_valid,
-        status: record.status,
-        payload: record.payload,
-        error_message: record.error_message,
-        created_at: record.created_at,
-        processed_at: record.processed_at,
     }
 }
 
@@ -277,127 +190,6 @@ impl InMemoryWalletRepository {
         orders.insert(order.id.clone(), order);
         Ok(())
     }
-
-    fn insert_wallet_recharge_order_unique(
-        &self,
-        order: StoredAdminPaymentOrder,
-        now_unix_secs: u64,
-        input: &CreateWalletRechargeOrderInput,
-    ) -> Result<(Option<StoredAdminPaymentOrder>, bool), DataLayerError> {
-        let mut orders = self.payment_orders_by_id.write().expect("wallet repo lock");
-        if let Some(existing) = orders
-            .values()
-            .find(|existing| existing.order_no == order.order_no)
-        {
-            let existing_kind = existing
-                .gateway_response
-                .as_ref()
-                .and_then(serde_json::Value::as_object)
-                .and_then(|object| object.get("order_kind"))
-                .and_then(serde_json::Value::as_str);
-            if existing.user_id == order.user_id && existing_kind == Some("wallet_recharge") {
-                let existing_provider =
-                    wallet_recharge_metadata_value(existing, "payment_provider")
-                        .or_else(|| wallet_recharge_metadata_value(existing, "gateway"));
-                // A seeded legacy order can outlive a deleted/provisioning
-                // wallet. In that read-model-only case the incoming wallet
-                // id is provisional and cannot be treated as an immutable
-                // field; a real wallet remains strictly bound below.
-                let replay_wallet_id = if self
-                    .wallets_by_id
-                    .read()
-                    .expect("wallet repo lock")
-                    .contains_key(&existing.wallet_id)
-                {
-                    order.wallet_id.as_str()
-                } else {
-                    existing.wallet_id.as_str()
-                };
-                if !wallet_recharge_replay_matches(
-                    &existing.wallet_id,
-                    existing.amount_usd,
-                    existing.pay_amount,
-                    existing.pay_currency.as_deref(),
-                    existing.exchange_rate,
-                    &existing.payment_method,
-                    existing_provider,
-                    wallet_recharge_metadata_value(existing, "payment_channel"),
-                    replay_wallet_id,
-                    input,
-                ) {
-                    return Err(DataLayerError::InvalidInput(
-                        "wallet recharge replay changes immutable order fields".to_string(),
-                    ));
-                }
-                if wallet_recharge_order_is_reclaimable_placeholder(existing, now_unix_secs) {
-                    let Some(candidate_token) = order
-                        .gateway_response
-                        .as_ref()
-                        .and_then(wallet_recharge_checkout_claim_token)
-                    else {
-                        return Ok((Some(existing.clone()), false));
-                    };
-                    let claimed = wallet_recharge_checkout_claim_response(
-                        order.gateway_response.as_ref().expect("gateway response"),
-                        candidate_token,
-                        now_unix_secs,
-                    )
-                    .map_err(DataLayerError::InvalidInput)?;
-                    let existing_id = existing.id.clone();
-                    let existing = orders
-                        .get_mut(&existing_id)
-                        .expect("recharge order should remain present");
-                    existing.gateway_response = Some(claimed);
-                    existing.gateway_order_id = Some(existing.order_no.clone());
-                    existing.status = "pending".to_string();
-                    existing.expires_at = order.expires_at;
-                    return Ok((Some(existing.clone()), true));
-                }
-                return Ok((Some(existing.clone()), false));
-            }
-            return Err(DataLayerError::InvalidInput(
-                "payment order number already belongs to another user".to_string(),
-            ));
-        }
-        if let Some(gateway_order_id) = order.gateway_order_id.as_deref() {
-            if orders.values().any(|existing| {
-                existing.payment_method == order.payment_method
-                    && existing.gateway_order_id.as_deref() == Some(gateway_order_id)
-            }) {
-                return Err(DataLayerError::InvalidInput(
-                    "payment gateway order already belongs to another order".to_string(),
-                ));
-            }
-        }
-        orders.insert(order.id.clone(), order);
-        Ok((None, false))
-    }
-
-    fn remove_created_wallet_if_unreferenced(&self, wallet_id: &str) {
-        // The caller holds wallet_lifecycle_lock, as do all in-memory paths
-        // that attach a payment order.  The reference check and compensation
-        // delete are therefore atomic with respect to a new order attachment.
-        let wallet_is_referenced = self
-            .payment_orders_by_id
-            .read()
-            .expect("wallet repo lock")
-            .values()
-            .any(|existing| existing.wallet_id == wallet_id);
-        if !wallet_is_referenced {
-            let mut wallets = self.wallets_by_id.write().expect("wallet repo lock");
-            // A regular wallet snapshot update does not need the lifecycle
-            // lock. Re-check the complete pristine shape while holding the
-            // write lock so a concurrent credit cannot be deleted as part of
-            // compensation.
-            if wallets
-                .get(wallet_id)
-                .is_some_and(wallet_is_untouched_for_compensation)
-            {
-                wallets.remove(wallet_id);
-            }
-        }
-    }
-
     pub fn seed<I>(items: I) -> Self
     where
         I: IntoIterator<Item = StoredWalletSnapshot>,
@@ -409,67 +201,11 @@ impl InMemoryWalletRepository {
         Self {
             wallets_by_id: RwLock::new(wallets_by_id),
             payment_orders_by_id: RwLock::new(BTreeMap::new()),
-            payment_callbacks_by_id: RwLock::new(BTreeMap::new()),
             wallet_transactions_by_id: RwLock::new(BTreeMap::new()),
-            refunds_by_id: RwLock::new(BTreeMap::new()),
             redeem_batches_by_id: RwLock::new(BTreeMap::new()),
             redeem_codes_by_id: RwLock::new(BTreeMap::new()),
             redeem_code_hash_to_id: RwLock::new(BTreeMap::new()),
-            refund_idempotency_to_id: RwLock::new(BTreeMap::new()),
             wallet_balance_batches_by_id: RwLock::new(BTreeMap::new()),
-            refund_creation_lock: Mutex::new(()),
-            wallet_lifecycle_lock: Mutex::new(()),
-        }
-    }
-
-    #[cfg(test)]
-    pub(crate) fn seed_read_model(seed: WalletReadSeed) -> Self {
-        let mut wallets_by_id = BTreeMap::new();
-        for item in seed.wallets {
-            wallets_by_id.insert(item.id.clone(), item);
-        }
-        let mut payment_orders_by_id = BTreeMap::new();
-        for item in seed.payment_orders {
-            payment_orders_by_id.insert(item.id.clone(), item);
-        }
-        let mut payment_callbacks_by_id = BTreeMap::new();
-        for item in seed.payment_callbacks {
-            payment_callbacks_by_id.insert(item.id.clone(), item);
-        }
-        let mut wallet_transactions_by_id = BTreeMap::new();
-        for item in seed.wallet_transactions {
-            wallet_transactions_by_id.insert(item.id.clone(), item);
-        }
-        let mut refunds_by_id = BTreeMap::new();
-        for item in seed.refunds {
-            refunds_by_id.insert(item.id.clone(), item);
-        }
-        let refund_idempotency_to_id = seed
-            .refund_idempotency
-            .into_iter()
-            .map(|(user_id, idempotency_key, refund_id)| ((user_id, idempotency_key), refund_id))
-            .collect();
-        let mut redeem_batches_by_id = BTreeMap::new();
-        for item in seed.redeem_batches {
-            redeem_batches_by_id.insert(item.id.clone(), item);
-        }
-        let mut redeem_codes_by_id = BTreeMap::new();
-        for item in seed.redeem_codes {
-            redeem_codes_by_id.insert(item.id.clone(), item);
-        }
-
-        Self {
-            wallets_by_id: RwLock::new(wallets_by_id),
-            payment_orders_by_id: RwLock::new(payment_orders_by_id),
-            payment_callbacks_by_id: RwLock::new(payment_callbacks_by_id),
-            wallet_transactions_by_id: RwLock::new(wallet_transactions_by_id),
-            refunds_by_id: RwLock::new(refunds_by_id),
-            redeem_batches_by_id: RwLock::new(redeem_batches_by_id),
-            redeem_codes_by_id: RwLock::new(redeem_codes_by_id),
-            redeem_code_hash_to_id: RwLock::new(BTreeMap::new()),
-            refund_idempotency_to_id: RwLock::new(refund_idempotency_to_id),
-            wallet_balance_batches_by_id: RwLock::new(BTreeMap::new()),
-            refund_creation_lock: Mutex::new(()),
             wallet_lifecycle_lock: Mutex::new(()),
         }
     }
@@ -480,39 +216,6 @@ impl InMemoryWalletRepository {
     ) -> R {
         let mut wallets = self.wallets_by_id.write().expect("wallet repo lock");
         f(&mut wallets)
-    }
-
-    /// Testkit seed: insert admin wallet-refund rows the way the SQL
-    /// `refund_requests` table holds them.
-    ///
-    /// This is a fixture surface for integration tests, not a production write
-    /// path; the production refund write path is
-    /// [`WalletWriteRepository::create_wallet_refund_request`] plus the
-    /// process/complete/fail mutations.
-    #[doc(hidden)]
-    pub fn with_admin_wallet_refunds_for_tests<I>(self, refunds: I) -> Self
-    where
-        I: IntoIterator<Item = AdminWalletRefundRecord>,
-    {
-        self.seed_admin_wallet_refunds_for_tests(refunds);
-        self
-    }
-
-    /// Testkit seed into an already shared repository handle.
-    ///
-    /// Fixtures that install one repository on both the data state and a
-    /// builder slot cannot move it back out; seeding through `&self` keeps a
-    /// single instance authoritative instead of rebuilding split copies.
-    #[doc(hidden)]
-    pub fn seed_admin_wallet_refunds_for_tests<I>(&self, refunds: I)
-    where
-        I: IntoIterator<Item = AdminWalletRefundRecord>,
-    {
-        let mut guard = self.refunds_by_id.write().expect("wallet repo lock");
-        for refund in refunds {
-            let refund = stored_refund_from_admin_record(refund);
-            guard.insert(refund.id.clone(), refund);
-        }
     }
 
     /// Testkit seed: insert admin wallet-ledger rows.
@@ -565,24 +268,6 @@ impl InMemoryWalletRepository {
         let mut guard = self.payment_orders_by_id.write().expect("wallet repo lock");
         for order in orders {
             guard.insert(order.id.clone(), order);
-        }
-        drop(guard);
-        self
-    }
-
-    /// Testkit seed: insert admin payment-callback log rows.
-    #[doc(hidden)]
-    pub fn with_admin_payment_callbacks_for_tests<I>(self, callbacks: I) -> Self
-    where
-        I: IntoIterator<Item = AdminPaymentCallbackRecord>,
-    {
-        let mut guard = self
-            .payment_callbacks_by_id
-            .write()
-            .expect("wallet repo lock");
-        for callback in callbacks {
-            let callback = stored_payment_callback_from_admin_record(callback);
-            guard.insert(callback.id.clone(), callback);
         }
         drop(guard);
         self
@@ -1127,71 +812,6 @@ impl WalletReadRepository for InMemoryWalletRepository {
     ) -> Result<StoredAdminWalletLedgerPage, DataLayerError> {
         Ok(StoredAdminWalletLedgerPage::default())
     }
-
-    async fn list_admin_wallet_refund_requests(
-        &self,
-        query: &AdminWalletRefundRequestListQuery,
-    ) -> Result<StoredAdminWalletRefundRequestPage, DataLayerError> {
-        let wallets = self.wallets_by_id.read().expect("wallet repo lock").clone();
-        let mut items = self
-            .refunds_by_id
-            .read()
-            .expect("wallet repo lock")
-            .values()
-            .filter(|refund| {
-                query
-                    .status
-                    .as_deref()
-                    .is_none_or(|expected| refund.status == expected)
-            })
-            .filter_map(|refund| {
-                let wallet = wallets.get(&refund.wallet_id)?;
-                // The admin refund-request queue is user-only: the SQL query
-                // joins `wallets` with `w.user_id IS NOT NULL`, so API-key
-                // wallet refunds never appear in its rows or total.
-                wallet.user_id.as_ref()?;
-                Some(StoredAdminWalletRefundRequestItem {
-                    id: refund.id.clone(),
-                    refund_no: refund.refund_no.clone(),
-                    wallet_id: refund.wallet_id.clone(),
-                    user_id: refund.user_id.clone(),
-                    payment_order_id: refund.payment_order_id.clone(),
-                    source_type: refund.source_type.clone(),
-                    source_id: refund.source_id.clone(),
-                    refund_mode: refund.refund_mode.clone(),
-                    amount_usd: refund.amount_usd,
-                    status: refund.status.clone(),
-                    reason: refund.reason.clone(),
-                    failure_reason: refund.failure_reason.clone(),
-                    gateway_refund_id: refund.gateway_refund_id.clone(),
-                    payout_method: refund.payout_method.clone(),
-                    payout_reference: refund.payout_reference.clone(),
-                    payout_proof: refund.payout_proof.clone(),
-                    requested_by: refund.requested_by.clone(),
-                    approved_by: refund.approved_by.clone(),
-                    processed_by: refund.processed_by.clone(),
-                    wallet_user_id: wallet.user_id.clone(),
-                    wallet_user_name: None,
-                    wallet_api_key_id: wallet.api_key_id.clone(),
-                    api_key_name: None,
-                    wallet_status: wallet.status.clone(),
-                    created_at: Some(refund.created_at),
-                    updated_at: Some(refund.updated_at),
-                    processed_at: refund.processed_at,
-                    completed_at: refund.completed_at,
-                })
-            })
-            .collect::<Vec<_>>();
-        items.sort_by_key(|item| std::cmp::Reverse(item.created_at));
-        let total = items.len() as u64;
-        let items = items
-            .into_iter()
-            .skip(query.offset)
-            .take(query.limit)
-            .collect();
-        Ok(StoredAdminWalletRefundRequestPage { items, total })
-    }
-
     async fn find_admin_wallet_transaction(
         &self,
         wallet_id: &str,
@@ -1242,27 +862,6 @@ impl WalletReadRepository for InMemoryWalletRepository {
     ) -> Result<StoredWalletDailyUsageLedgerPage, DataLayerError> {
         Ok(StoredWalletDailyUsageLedgerPage::default())
     }
-
-    async fn list_admin_wallet_refunds(
-        &self,
-        wallet_id: &str,
-        limit: usize,
-        offset: usize,
-    ) -> Result<StoredAdminWalletRefundPage, DataLayerError> {
-        let mut items = self
-            .refunds_by_id
-            .read()
-            .expect("wallet repo lock")
-            .values()
-            .filter(|refund| refund.wallet_id == wallet_id)
-            .cloned()
-            .collect::<Vec<_>>();
-        items.sort_by_key(|item| std::cmp::Reverse(item.created_at));
-        let total = items.len() as u64;
-        let items = items.into_iter().skip(offset).take(limit).collect();
-        Ok(StoredAdminWalletRefundPage { items, total })
-    }
-
     async fn list_admin_payment_orders(
         &self,
         query: &AdminPaymentOrderListQuery,
@@ -1339,21 +938,6 @@ impl WalletReadRepository for InMemoryWalletRepository {
         let items = items.into_iter().skip(offset).take(limit).collect();
         Ok(StoredAdminPaymentOrderPage { items, total })
     }
-
-    async fn count_pending_refunds_by_user_id(&self, user_id: &str) -> Result<u64, DataLayerError> {
-        const PENDING_REFUND_STATUSES: &[&str] = &["pending_approval", "approved", "processing"];
-        Ok(self
-            .refunds_by_id
-            .read()
-            .expect("wallet repo lock")
-            .values()
-            .filter(|refund| {
-                refund.user_id.as_deref() == Some(user_id)
-                    && PENDING_REFUND_STATUSES.contains(&refund.status.as_str())
-            })
-            .count() as u64)
-    }
-
     async fn count_pending_payment_orders_by_user_id(
         &self,
         user_id: &str,
@@ -1392,31 +976,6 @@ impl WalletReadRepository for InMemoryWalletRepository {
             })
             .cloned())
     }
-
-    async fn find_wallet_recharge_order_by_order_no(
-        &self,
-        user_id: &str,
-        order_no: &str,
-    ) -> Result<Option<StoredAdminPaymentOrder>, DataLayerError> {
-        Ok(self
-            .payment_orders_by_id
-            .read()
-            .expect("wallet repo lock")
-            .values()
-            .find(|order| {
-                order.user_id.as_deref() == Some(user_id)
-                    && order.order_no == order_no
-                    && order
-                        .gateway_response
-                        .as_ref()
-                        .and_then(serde_json::Value::as_object)
-                        .and_then(|object| object.get("order_kind"))
-                        .and_then(serde_json::Value::as_str)
-                        == Some("wallet_recharge")
-            })
-            .cloned())
-    }
-
     async fn find_pending_plan_purchase_order_by_user_id(
         &self,
         user_id: &str,
@@ -1462,43 +1021,6 @@ impl WalletReadRepository for InMemoryWalletRepository {
             .find(|order| order.order_no == order_no)
             .cloned())
     }
-
-    async fn find_wallet_refund(
-        &self,
-        wallet_id: &str,
-        refund_id: &str,
-    ) -> Result<Option<StoredAdminWalletRefund>, DataLayerError> {
-        Ok(self
-            .refunds_by_id
-            .read()
-            .expect("wallet repo lock")
-            .get(refund_id)
-            .filter(|refund| refund.wallet_id == wallet_id)
-            .cloned())
-    }
-
-    async fn list_admin_payment_callbacks(
-        &self,
-        payment_method: Option<&str>,
-        limit: usize,
-        offset: usize,
-    ) -> Result<StoredAdminPaymentCallbackPage, DataLayerError> {
-        let mut items = self
-            .payment_callbacks_by_id
-            .read()
-            .expect("wallet repo lock")
-            .values()
-            .filter(|callback| {
-                payment_method.is_none_or(|expected| callback.payment_method == expected)
-            })
-            .cloned()
-            .collect::<Vec<_>>();
-        items.sort_by_key(|item| std::cmp::Reverse(item.created_at));
-        let total = items.len() as u64;
-        let items = items.into_iter().skip(offset).take(limit).collect();
-        Ok(StoredAdminPaymentCallbackPage { items, total })
-    }
-
     async fn list_admin_redeem_code_batches(
         &self,
         query: &AdminRedeemCodeBatchListQuery,
@@ -1572,12 +1094,6 @@ impl WalletReadRepository for InMemoryWalletRepository {
 /// Returning a business-shaped answer (`None`, `NotFound`, `Failed`) makes an
 /// unimplemented path indistinguishable from a real one, and tests then "prove"
 /// behaviour the production backend never runs.
-fn memory_backend_required(operation: &str) -> DataLayerError {
-    DataLayerError::InvalidConfiguration(format!(
-        "{operation} require the PostgreSQL backend; the in-memory wallet repository does not implement them"
-    ))
-}
-
 #[async_trait]
 impl WalletWriteRepository for InMemoryWalletRepository {
     async fn delete_wallet_if_unreferenced(
@@ -1636,12 +1152,6 @@ impl WalletWriteRepository for InMemoryWalletRepository {
             .expect("wallet repo lock")
             .values()
             .any(|order| order.wallet_id == wallet.id)
-            || self
-                .refunds_by_id
-                .read()
-                .expect("wallet repo lock")
-                .values()
-                .any(|refund| refund.wallet_id == wallet.id)
             || self
                 .wallet_transactions_by_id
                 .read()
@@ -1723,12 +1233,6 @@ impl WalletWriteRepository for InMemoryWalletRepository {
             .expect("wallet repo lock")
             .values()
             .any(|order| order.wallet_id == expected.id)
-            || self
-                .refunds_by_id
-                .read()
-                .expect("wallet repo lock")
-                .values()
-                .any(|refund| refund.wallet_id == expected.id)
             || self
                 .wallet_transactions_by_id
                 .read()
@@ -1864,12 +1368,6 @@ impl WalletWriteRepository for InMemoryWalletRepository {
             .values()
             .any(|order| order.wallet_id == wallet.id)
             || self
-                .refunds_by_id
-                .read()
-                .expect("wallet repo lock")
-                .values()
-                .any(|refund| refund.wallet_id == wallet.id)
-            || self
                 .redeem_codes_by_id
                 .read()
                 .expect("wallet repo lock")
@@ -1898,370 +1396,6 @@ impl WalletWriteRepository for InMemoryWalletRepository {
         transactions.retain(|_, transaction| transaction.wallet_id != wallet.id);
         Ok(wallets.remove(&wallet.id).is_some())
     }
-
-    async fn create_wallet_recharge_order(
-        &self,
-        mut input: CreateWalletRechargeOrderInput,
-    ) -> Result<CreateWalletRechargeOrderOutcome, DataLayerError> {
-        input.payment_method = canonicalize_payment_method(&input.payment_method)
-            .map_err(DataLayerError::InvalidInput)?;
-        validate_wallet_recharge_order_input(&input).map_err(DataLayerError::InvalidInput)?;
-        if !input.amount_usd.is_finite()
-            || input.amount_usd <= 0.0
-            || input
-                .pay_amount
-                .is_some_and(|value| !value.is_finite() || value <= 0.0)
-            || input
-                .exchange_rate
-                .is_some_and(|value| !value.is_finite() || value <= 0.0)
-        {
-            return Err(DataLayerError::InvalidInput(
-                "invalid wallet recharge numeric fields".to_string(),
-            ));
-        }
-        let mut gateway_response =
-            project_wallet_recharge_gateway_response(&input.gateway_response)
-                .map_err(DataLayerError::InvalidInput)?;
-        if !gateway_response.is_object() {
-            return Err(DataLayerError::InvalidInput(
-                "wallet recharge gateway response must be an object".to_string(),
-            ));
-        }
-        let gateway_object = gateway_response
-            .as_object_mut()
-            .expect("validated wallet recharge gateway response");
-        if let Some(provider) = input.payment_provider.as_deref() {
-            gateway_object.insert(
-                "payment_provider".to_string(),
-                serde_json::Value::String(provider.trim().to_ascii_lowercase()),
-            );
-        }
-        if let Some(channel) = input.payment_channel.as_deref() {
-            gateway_object.insert(
-                "payment_channel".to_string(),
-                serde_json::Value::String(channel.trim().to_ascii_lowercase()),
-            );
-        }
-        let _lifecycle_guard = self
-            .wallet_lifecycle_lock
-            .lock()
-            .expect("wallet lifecycle lock");
-        let now = Utc::now();
-        // Keep the wallet and payment-order locks in separate scopes.  The
-        // repository stores them in independent maps, and holding one while
-        // acquiring the other can deadlock with refund/order readers.
-        let (wallet_id, created_wallet) = {
-            let mut wallets = self.wallets_by_id.write().expect("wallet repo lock");
-            let existing_wallet = wallets
-                .values()
-                .find(|wallet| wallet.user_id.as_deref() == Some(input.user_id.as_str()))
-                .map(|wallet| (wallet.id.clone(), wallet.status.clone()));
-            if existing_wallet
-                .as_ref()
-                .is_some_and(|(_, status)| status != "active")
-            {
-                return Ok(CreateWalletRechargeOrderOutcome::WalletInactive);
-            }
-
-            match existing_wallet {
-                Some((wallet_id, _)) => (wallet_id, false),
-                None => {
-                    let wallet_id = input
-                        .preferred_wallet_id
-                        .clone()
-                        .unwrap_or_else(|| format!("wallet-{}", uuid::Uuid::new_v4()));
-                    if wallets.contains_key(&wallet_id) {
-                        return Err(DataLayerError::InvalidInput(
-                            "wallet identifier already belongs to another owner".to_string(),
-                        ));
-                    }
-                    let wallet = StoredWalletSnapshot::new(
-                        wallet_id.clone(),
-                        Some(input.user_id.clone()),
-                        None,
-                        0.0,
-                        0.0,
-                        "finite".to_string(),
-                        "USD".to_string(),
-                        "active".to_string(),
-                        0.0,
-                        0.0,
-                        0.0,
-                        0.0,
-                        now,
-                    )?;
-                    wallets.insert(wallet_id.clone(), wallet);
-                    (wallet_id, true)
-                }
-            }
-        };
-
-        let replay_input = input.clone();
-        let order = StoredAdminPaymentOrder {
-            id: format!("payment-order-{}", uuid::Uuid::new_v4()),
-            order_no: input.order_no,
-            wallet_id: wallet_id.clone(),
-            user_id: Some(input.user_id),
-            amount_usd: input.amount_usd,
-            pay_amount: input.pay_amount,
-            pay_currency: input.pay_currency,
-            exchange_rate: input.exchange_rate,
-            refunded_amount_usd: 0.0,
-            refundable_amount_usd: 0.0,
-            payment_method: input.payment_method,
-            payment_provider: input.payment_provider,
-            order_kind: "wallet_recharge".to_string(),
-            gateway_order_id: Some(input.gateway_order_id),
-            gateway_response: Some(gateway_response),
-            status: "pending".to_string(),
-            created_at: now,
-            paid_at: None,
-            credited_at: None,
-            expires_at: Some(input.expires_at),
-        };
-        match self.insert_wallet_recharge_order_unique(
-            order.clone(),
-            now.timestamp().max(0) as u64,
-            &replay_input,
-        ) {
-            Ok((Some(existing), true)) => {
-                if created_wallet {
-                    self.remove_created_wallet_if_unreferenced(&wallet_id);
-                }
-                return Ok(CreateWalletRechargeOrderOutcome::Created(existing));
-            }
-            Ok((Some(existing), false)) => {
-                if created_wallet {
-                    self.remove_created_wallet_if_unreferenced(&wallet_id);
-                }
-                return Ok(CreateWalletRechargeOrderOutcome::Existing(existing));
-            }
-            Ok((None, false)) => {}
-            Ok((None, true)) => {
-                if created_wallet {
-                    self.remove_created_wallet_if_unreferenced(&wallet_id);
-                }
-                return Err(DataLayerError::InvalidInput(
-                    "reclaimed recharge order disappeared".to_string(),
-                ));
-            }
-            Err(error) => {
-                if created_wallet {
-                    self.remove_created_wallet_if_unreferenced(&wallet_id);
-                }
-                return Err(error);
-            }
-        }
-        Ok(CreateWalletRechargeOrderOutcome::Created(order))
-    }
-
-    async fn update_wallet_recharge_checkout(
-        &self,
-        input: UpdateWalletRechargeCheckoutInput,
-    ) -> Result<WalletMutationOutcome<StoredAdminPaymentOrder>, DataLayerError> {
-        if input.order_id.trim().is_empty() || input.gateway_order_id.trim().is_empty() {
-            return Ok(WalletMutationOutcome::Invalid(
-                "wallet recharge checkout identifiers are required".to_string(),
-            ));
-        }
-        let gateway_response =
-            match project_wallet_recharge_gateway_response(&input.gateway_response) {
-                Ok(value) => value,
-                Err(error) => return Ok(WalletMutationOutcome::Invalid(error)),
-            };
-        let mut orders = self.payment_orders_by_id.write().expect("wallet repo lock");
-        let Some(current_order) = orders.get(&input.order_id) else {
-            return Ok(WalletMutationOutcome::NotFound);
-        };
-        let is_wallet_recharge = current_order
-            .gateway_response
-            .as_ref()
-            .and_then(serde_json::Value::as_object)
-            .and_then(|object| object.get("order_kind"))
-            .and_then(serde_json::Value::as_str)
-            == Some("wallet_recharge");
-        if !is_wallet_recharge {
-            return Ok(WalletMutationOutcome::Invalid(
-                "payment order is not a wallet recharge".to_string(),
-            ));
-        }
-        let current_is_checkout_placeholder =
-            wallet_recharge_order_is_checkout_placeholder(current_order);
-        let current_token = current_order
-            .gateway_response
-            .as_ref()
-            .and_then(wallet_recharge_checkout_claim_token);
-        let requested_token = wallet_recharge_checkout_claim_token(&gateway_response);
-        if current_token.is_some() && current_token != requested_token {
-            return Ok(WalletMutationOutcome::Invalid(
-                "wallet recharge checkout claim is no longer current".to_string(),
-            ));
-        }
-        if current_order.status != "pending" {
-            if current_order.gateway_order_id.as_deref() == Some(input.gateway_order_id.as_str()) {
-                return Ok(WalletMutationOutcome::Applied(current_order.clone()));
-            }
-            return Ok(WalletMutationOutcome::Invalid(
-                "wallet recharge order is no longer pending".to_string(),
-            ));
-        }
-        if current_order
-            .expires_at
-            .is_none_or(|expires_at| expires_at <= Utc::now())
-        {
-            return Ok(WalletMutationOutcome::Invalid(
-                "wallet recharge order is expired".to_string(),
-            ));
-        }
-        // The initial row stores the order number as a temporary gateway id.
-        // Once a provider checkout is persisted, a concurrent creator must
-        // not overwrite that evidence with a second provider checkout.
-        if current_order
-            .gateway_order_id
-            .as_deref()
-            .is_some_and(|existing| {
-                existing != input.gateway_order_id.as_str()
-                    && existing != current_order.order_no.as_str()
-                    && !current_is_checkout_placeholder
-            })
-        {
-            return Ok(WalletMutationOutcome::Invalid(
-                "wallet recharge checkout is already bound".to_string(),
-            ));
-        }
-        let payment_method = current_order.payment_method.clone();
-        if orders.values().any(|existing| {
-            existing.id != input.order_id
-                && existing.payment_method == payment_method
-                && existing.gateway_order_id.as_deref() == Some(input.gateway_order_id.as_str())
-        }) {
-            return Ok(WalletMutationOutcome::Invalid(
-                "payment gateway order already belongs to another order".to_string(),
-            ));
-        }
-        let order = orders
-            .get_mut(&input.order_id)
-            .expect("wallet recharge order disappeared while write lock held");
-        order.gateway_order_id = Some(input.gateway_order_id);
-        order.gateway_response = Some(gateway_response);
-        Ok(WalletMutationOutcome::Applied(order.clone()))
-    }
-
-    async fn compare_and_swap_payment_order_stripe_client_secret(
-        &self,
-        input: CompareAndSwapPaymentOrderStripeClientSecretInput,
-    ) -> Result<bool, DataLayerError> {
-        let mut orders = self.payment_orders_by_id.write().expect("wallet repo lock");
-        let Some(current) = orders.get(&input.order_id) else {
-            return Ok(false);
-        };
-        let Some(replacement) = payment_order_stripe_client_secret_cas_replacement(current, &input)
-            .map_err(DataLayerError::InvalidInput)?
-        else {
-            return Ok(false);
-        };
-        let current = orders
-            .get_mut(&input.order_id)
-            .expect("payment order disappeared while write lock held");
-        current.gateway_response = Some(replacement);
-        Ok(true)
-    }
-
-    async fn fail_wallet_recharge_checkout(
-        &self,
-        input: FailWalletRechargeCheckoutInput,
-    ) -> Result<WalletMutationOutcome<StoredAdminPaymentOrder>, DataLayerError> {
-        if input.order_id.trim().is_empty()
-            || input.claim_token.trim().is_empty()
-            || input.claim_token.len() > 128
-        {
-            return Ok(WalletMutationOutcome::Invalid(
-                "wallet recharge checkout failure identifiers are required".to_string(),
-            ));
-        }
-        let mut orders = self.payment_orders_by_id.write().expect("wallet repo lock");
-        let Some(order) = orders.get_mut(&input.order_id) else {
-            return Ok(WalletMutationOutcome::NotFound);
-        };
-        if !wallet_recharge_order_is_checkout_placeholder(order) {
-            return Ok(WalletMutationOutcome::Invalid(
-                "payment order is not a checkout placeholder".to_string(),
-            ));
-        }
-        let current_token = order
-            .gateway_response
-            .as_ref()
-            .and_then(wallet_recharge_checkout_claim_token);
-        if current_token != Some(input.claim_token.trim()) {
-            return Ok(WalletMutationOutcome::Invalid(
-                "wallet recharge checkout claim is no longer current".to_string(),
-            ));
-        }
-        if order.status != "pending" {
-            return Ok(WalletMutationOutcome::Applied(order.clone()));
-        }
-        let failed = if input.provider_request_may_have_succeeded {
-            wallet_recharge_checkout_uncertain_response(
-                order.gateway_response.as_ref(),
-                &input.reason,
-                current_unix_secs(),
-            )
-        } else {
-            wallet_recharge_checkout_failed_response(
-                order.gateway_response.as_ref(),
-                &input.reason,
-                current_unix_secs(),
-            )
-        };
-        order.gateway_response = Some(failed);
-        order.status = "failed".to_string();
-        Ok(WalletMutationOutcome::Applied(order.clone()))
-    }
-
-    async fn reclaim_wallet_recharge_checkout(
-        &self,
-        input: ReclaimWalletRechargeCheckoutInput,
-    ) -> Result<WalletMutationOutcome<StoredAdminPaymentOrder>, DataLayerError> {
-        if input.order_id.trim().is_empty()
-            || input.claim_token.trim().is_empty()
-            || input.claim_token.len() > 128
-            || input.expires_at <= Utc::now()
-        {
-            return Ok(WalletMutationOutcome::Invalid(
-                "wallet recharge checkout reclaim identifiers are invalid".to_string(),
-            ));
-        }
-        // Keep the in-memory backend aligned with SQL backends: a reclaim may
-        // only install a server-created placeholder, never provider checkout
-        // evidence supplied by an internal caller.
-        if !wallet_recharge_response_is_checkout_placeholder(&input.gateway_response) {
-            return Ok(WalletMutationOutcome::Invalid(
-                "wallet recharge reclaim response must be a placeholder".to_string(),
-            ));
-        }
-        let now_unix_secs = current_unix_secs();
-        let response = wallet_recharge_checkout_claim_response(
-            &input.gateway_response,
-            &input.claim_token,
-            now_unix_secs,
-        )
-        .map_err(DataLayerError::InvalidInput)?;
-        let mut orders = self.payment_orders_by_id.write().expect("wallet repo lock");
-        let Some(order) = orders.get_mut(&input.order_id) else {
-            return Ok(WalletMutationOutcome::NotFound);
-        };
-        if !wallet_recharge_order_is_reclaimable_placeholder(order, now_unix_secs) {
-            return Ok(WalletMutationOutcome::Invalid(
-                "wallet recharge checkout is still in progress or already completed".to_string(),
-            ));
-        }
-        order.gateway_response = Some(response);
-        order.gateway_order_id = Some(order.order_no.clone());
-        order.status = "pending".to_string();
-        order.expires_at = Some(input.expires_at);
-        Ok(WalletMutationOutcome::Applied(order.clone()))
-    }
-
     async fn create_plan_purchase_order(
         &self,
         mut input: CreatePlanPurchaseOrderInput,
@@ -2269,7 +1403,7 @@ impl WalletWriteRepository for InMemoryWalletRepository {
         input.payment_method = canonicalize_payment_method(&input.payment_method)
             .map_err(DataLayerError::InvalidInput)?;
         validate_plan_purchase_order_input(&input).map_err(DataLayerError::InvalidInput)?;
-        let projected_gateway_response = project_wallet_gateway_response(&input.gateway_response)
+        let projected_gateway_response = project_payment_order_response(&input.gateway_response)
             .map_err(DataLayerError::InvalidInput)?;
         let entitlements = input
             .product_snapshot
@@ -2385,216 +1519,6 @@ impl WalletWriteRepository for InMemoryWalletRepository {
         self.insert_payment_order_unique(order.clone())?;
         Ok(CreatePlanPurchaseOrderOutcome::Created(order))
     }
-
-    async fn create_wallet_refund_request(
-        &self,
-        input: CreateWalletRefundRequestInput,
-    ) -> Result<CreateWalletRefundRequestOutcome, DataLayerError> {
-        if !input.amount_usd.is_finite() || input.amount_usd <= 0.0 {
-            return Ok(CreateWalletRefundRequestOutcome::InvalidInput(
-                "refund amount must be finite and greater than zero".to_string(),
-            ));
-        }
-        if input
-            .idempotency_key
-            .as_deref()
-            .is_some_and(|key| key.trim().is_empty() || key.chars().count() > 128)
-        {
-            return Ok(CreateWalletRefundRequestOutcome::InvalidInput(
-                "refund idempotency key is invalid".to_string(),
-            ));
-        }
-        // SQL backends lock the wallet row while reserving a refund. Serialize
-        // the in-memory equivalent so concurrent requests cannot both spend
-        // the same available balance or race compensation cleanup. Keep both
-        // locks in this order everywhere: lifecycle first, reservation second.
-        let _lifecycle_guard = self
-            .wallet_lifecycle_lock
-            .lock()
-            .expect("wallet lifecycle lock");
-        let _reservation_guard = self
-            .refund_creation_lock
-            .lock()
-            .expect("wallet refund creation lock");
-        let wallet = {
-            let wallets = self.wallets_by_id.read().expect("wallet repo lock");
-            let Some(wallet) = wallets.get(&input.wallet_id) else {
-                return Ok(CreateWalletRefundRequestOutcome::WalletMissing);
-            };
-            if wallet.user_id.as_deref() != Some(input.user_id.as_str()) {
-                return Ok(CreateWalletRefundRequestOutcome::WalletMissing);
-            }
-            wallet.clone()
-        };
-        if !wallet.balance.is_finite() {
-            return Ok(CreateWalletRefundRequestOutcome::InvalidInput(
-                "wallet recharge balance is invalid".to_string(),
-            ));
-        }
-
-        if let Some(idempotency_key) = input.idempotency_key.as_deref() {
-            let key = (input.user_id.clone(), idempotency_key.to_string());
-            if let Some(refund_id) = self
-                .refund_idempotency_to_id
-                .read()
-                .expect("wallet repo lock")
-                .get(&key)
-                .cloned()
-            {
-                if let Some(refund) = self
-                    .refunds_by_id
-                    .read()
-                    .expect("wallet repo lock")
-                    .get(&refund_id)
-                    .cloned()
-                {
-                    return Ok(CreateWalletRefundRequestOutcome::Duplicate(refund));
-                }
-                return Ok(CreateWalletRefundRequestOutcome::DuplicateRejected);
-            }
-        }
-
-        let reserved_amount = self
-            .refunds_by_id
-            .read()
-            .expect("wallet repo lock")
-            .values()
-            .filter(|refund| {
-                refund.wallet_id == input.wallet_id
-                    && matches!(refund.status.as_str(), "pending_approval" | "approved")
-            })
-            .try_fold(0.0_f64, |total, refund| {
-                let amount = refund.amount_usd;
-                if !amount.is_finite() || amount <= 0.0 {
-                    return None;
-                }
-                let next = total + amount;
-                next.is_finite().then_some(next)
-            });
-        let Some(reserved_amount) = reserved_amount else {
-            return Ok(CreateWalletRefundRequestOutcome::InvalidInput(
-                "wallet refund reservation is invalid".to_string(),
-            ));
-        };
-        let available_balance = wallet.balance - reserved_amount;
-        if !available_balance.is_finite() || input.amount_usd > available_balance {
-            return Ok(CreateWalletRefundRequestOutcome::RefundAmountExceedsAvailableBalance);
-        }
-
-        let mut resolved_payment_method: Option<String> = None;
-        if let Some(order_id) = input.payment_order_id.as_deref() {
-            let order = {
-                let orders = self.payment_orders_by_id.read().expect("wallet repo lock");
-                let Some(order) = orders.get(order_id) else {
-                    return Ok(CreateWalletRefundRequestOutcome::PaymentOrderNotFound);
-                };
-                if order.wallet_id != input.wallet_id || order.status != "credited" {
-                    return Ok(CreateWalletRefundRequestOutcome::PaymentOrderNotRefundable);
-                }
-                order.clone()
-            };
-            let reserved_for_order = self
-                .refunds_by_id
-                .read()
-                .expect("wallet repo lock")
-                .values()
-                .filter(|refund| {
-                    refund.payment_order_id.as_deref() == Some(order_id)
-                        && matches!(refund.status.as_str(), "pending_approval" | "approved")
-                })
-                .try_fold(0.0_f64, |total, refund| {
-                    let amount = refund.amount_usd;
-                    if !amount.is_finite() || amount <= 0.0 {
-                        return None;
-                    }
-                    let next = total + amount;
-                    next.is_finite().then_some(next)
-                });
-            if !payment_order_refund_amounts_are_consistent(
-                order.amount_usd,
-                order.refunded_amount_usd,
-                order.refundable_amount_usd,
-            ) {
-                return Ok(CreateWalletRefundRequestOutcome::InvalidInput(
-                    "payment order refund amounts are invalid".to_string(),
-                ));
-            }
-            let Some(reserved_for_order) = reserved_for_order else {
-                return Ok(CreateWalletRefundRequestOutcome::InvalidInput(
-                    "payment order refund reservation is invalid".to_string(),
-                ));
-            };
-            let available_order_amount = order.refundable_amount_usd - reserved_for_order;
-            if !available_order_amount.is_finite() || input.amount_usd > available_order_amount {
-                return Ok(
-                    CreateWalletRefundRequestOutcome::RefundAmountExceedsAvailableOrderAmount,
-                );
-            }
-            resolved_payment_method = Some(order.payment_method.clone());
-        }
-
-        let canonical = canonicalize_wallet_refund_fields(
-            input.payment_order_id.as_deref(),
-            input.source_type.as_deref(),
-            input.source_id.as_deref(),
-            input.refund_mode.as_deref(),
-            resolved_payment_method.as_deref(),
-        )
-        .map_err(DataLayerError::InvalidInput)?;
-        let idempotency_key = input.idempotency_key.clone();
-        let user_id = input.user_id.clone();
-
-        let now = Utc::now();
-        let refund = StoredAdminWalletRefund {
-            id: format!("refund-{}", uuid::Uuid::new_v4()),
-            refund_no: input.refund_no,
-            wallet_id: input.wallet_id,
-            user_id: Some(input.user_id),
-            payment_order_id: input.payment_order_id.clone(),
-            source_type: canonical.source_type,
-            source_id: canonical.source_id,
-            refund_mode: canonical.refund_mode,
-            amount_usd: input.amount_usd,
-            status: "pending_approval".to_string(),
-            reason: input.reason,
-            failure_reason: None,
-            gateway_refund_id: None,
-            payout_method: None,
-            payout_reference: None,
-            payout_proof: None,
-            requested_by: None,
-            approved_by: None,
-            processed_by: None,
-            created_at: now,
-            updated_at: now,
-            processed_at: None,
-            completed_at: None,
-        };
-        self.refunds_by_id
-            .write()
-            .expect("wallet repo lock")
-            .insert(refund.id.clone(), refund.clone());
-        if let Some(idempotency_key) = idempotency_key {
-            self.refund_idempotency_to_id
-                .write()
-                .expect("wallet repo lock")
-                .insert((user_id, idempotency_key), refund.id.clone());
-        }
-        Ok(CreateWalletRefundRequestOutcome::Created(refund))
-    }
-
-    async fn process_payment_callback(
-        &self,
-        mut input: ProcessPaymentCallbackInput,
-    ) -> Result<ProcessPaymentCallbackOutcome, DataLayerError> {
-        input
-            .canonicalize_and_validate()
-            .map_err(DataLayerError::InvalidInput)?;
-        // Reporting `Failed` makes the caller treat this as a payment that was
-        // rejected; the truth is that this backend cannot settle payments at all.
-        Err(memory_backend_required("payment callbacks"))
-    }
-
     async fn adjust_wallet_balance(
         &self,
         input: AdjustWalletBalanceInput,
@@ -2992,531 +1916,6 @@ impl WalletWriteRepository for InMemoryWalletRepository {
             .insert(transaction.id.clone(), transaction);
         Ok(Some((updated_wallet, order)))
     }
-
-    async fn process_admin_wallet_refund(
-        &self,
-        input: ProcessAdminWalletRefundInput,
-    ) -> Result<
-        WalletMutationOutcome<(
-            StoredWalletSnapshot,
-            StoredAdminWalletRefund,
-            StoredAdminWalletTransaction,
-        )>,
-        DataLayerError,
-    > {
-        let _lifecycle_guard = self
-            .wallet_lifecycle_lock
-            .lock()
-            .expect("wallet lifecycle lock");
-        let now = Utc::now();
-        let (wallet, refund, transaction) = {
-            let mut refunds = self.refunds_by_id.write().expect("wallet repo lock");
-            let Some(current) = refunds.get_mut(&input.refund_id) else {
-                return Ok(WalletMutationOutcome::NotFound);
-            };
-            if current.wallet_id != input.wallet_id {
-                return Ok(WalletMutationOutcome::NotFound);
-            }
-            if !current.amount_usd.is_finite() || current.amount_usd <= 0.0 {
-                return Ok(WalletMutationOutcome::Invalid(
-                    "refund amount must be finite and greater than zero".to_string(),
-                ));
-            }
-            if !matches!(current.status.as_str(), "approved" | "pending_approval") {
-                return Ok(WalletMutationOutcome::Invalid(
-                    "refund status is not approvable".to_string(),
-                ));
-            }
-            let amount_usd = current.amount_usd;
-            let payment_order_id = current.payment_order_id.clone();
-
-            let mut wallets = self.wallets_by_id.write().expect("wallet repo lock");
-            let Some(wallet) = wallets.get_mut(&input.wallet_id) else {
-                return Ok(WalletMutationOutcome::Invalid(
-                    "wallet not found".to_string(),
-                ));
-            };
-            let before_recharge = wallet.balance;
-            let before_gift = wallet.gift_balance;
-            let before_total_refunded = wallet.total_refunded;
-            let before_total = before_recharge + before_gift;
-            let after_recharge = before_recharge - amount_usd;
-            let after_total = after_recharge + before_gift;
-            let after_total_refunded = before_total_refunded + amount_usd;
-            if !before_recharge.is_finite()
-                || before_recharge < 0.0
-                || !before_gift.is_finite()
-                || before_gift < 0.0
-                || !before_total_refunded.is_finite()
-                || before_total_refunded < 0.0
-                || !before_total.is_finite()
-                || !after_recharge.is_finite()
-                || !after_total.is_finite()
-                || !after_total_refunded.is_finite()
-            {
-                return Ok(WalletMutationOutcome::Invalid(
-                    "wallet balance is invalid".to_string(),
-                ));
-            }
-            if after_recharge < 0.0 {
-                return Ok(WalletMutationOutcome::Invalid(
-                    "refund amount exceeds refundable recharge balance".to_string(),
-                ));
-            }
-
-            if let Some(payment_order_id) = payment_order_id.as_deref() {
-                let mut orders = self.payment_orders_by_id.write().expect("wallet repo lock");
-                let Some(order) = orders.get_mut(payment_order_id) else {
-                    return Ok(WalletMutationOutcome::Invalid(
-                        "payment order not found".to_string(),
-                    ));
-                };
-                if order.wallet_id != input.wallet_id || order.status != "credited" {
-                    return Ok(WalletMutationOutcome::Invalid(
-                        "payment order is not refundable for this wallet".to_string(),
-                    ));
-                }
-                let order_amount = order.amount_usd;
-                let refunded_before = order.refunded_amount_usd;
-                let refundable_before = order.refundable_amount_usd;
-                let refunded_after = refunded_before + amount_usd;
-                let refundable_after = refundable_before - amount_usd;
-                if !payment_order_refund_amounts_are_consistent(
-                    order_amount,
-                    refunded_before,
-                    refundable_before,
-                ) || amount_usd > refundable_before
-                    || !refunded_after.is_finite()
-                    || refunded_after < 0.0
-                    || refunded_after > order_amount
-                    || !refundable_after.is_finite()
-                    || refundable_after < 0.0
-                    || refundable_after > order_amount
-                {
-                    return Ok(WalletMutationOutcome::Invalid(
-                        "payment order refund amounts are invalid".to_string(),
-                    ));
-                }
-                order.refunded_amount_usd = refunded_after;
-                order.refundable_amount_usd = refundable_after;
-            }
-
-            wallet.balance = after_recharge;
-            wallet.total_refunded = after_total_refunded;
-            wallet.updated_at = now;
-            let wallet = wallet.clone();
-
-            let refund = refunds
-                .get_mut(&input.refund_id)
-                .expect("refund should remain present under the lifecycle lock");
-            refund.status = "processing".to_string();
-            refund.approved_by = input.operator_id.clone();
-            refund.processed_by = input.operator_id.clone();
-            refund.processed_at = Some(now);
-            refund.updated_at = now;
-            let refund = refund.clone();
-
-            let transaction = StoredAdminWalletTransaction {
-                id: uuid::Uuid::new_v4().to_string(),
-                wallet_id: wallet.id.clone(),
-                category: "refund".to_string(),
-                reason_code: "refund_out".to_string(),
-                amount: -amount_usd,
-                balance_before: before_total,
-                balance_after: after_total,
-                recharge_balance_before: before_recharge,
-                recharge_balance_after: after_recharge,
-                gift_balance_before: before_gift,
-                gift_balance_after: before_gift,
-                link_type: Some("refund_request".to_string()),
-                link_id: Some(input.refund_id.clone()),
-                operator_id: input.operator_id.clone(),
-                operator_name: None,
-                operator_email: None,
-                description: Some("退款占款".to_string()),
-                created_at: Some(now),
-            };
-            (wallet, refund, transaction)
-        };
-        self.wallet_transactions_by_id
-            .write()
-            .expect("wallet repo lock")
-            .insert(transaction.id.clone(), transaction.clone());
-        Ok(WalletMutationOutcome::Applied((
-            wallet,
-            refund,
-            transaction,
-        )))
-    }
-
-    async fn update_admin_wallet_refund_gateway(
-        &self,
-        input: UpdateAdminWalletRefundGatewayInput,
-    ) -> Result<WalletMutationOutcome<StoredAdminWalletRefund>, DataLayerError> {
-        if input.gateway_refund_id.trim().is_empty() || input.gateway_refund_id.len() > 128 {
-            return Ok(WalletMutationOutcome::Invalid(
-                "gateway refund identifier is invalid".to_string(),
-            ));
-        }
-        if input
-            .payout_proof
-            .as_ref()
-            .is_some_and(|proof| !proof.is_object())
-        {
-            return Ok(WalletMutationOutcome::Invalid(
-                "gateway refund proof must be an object".to_string(),
-            ));
-        }
-        let mut refunds = self.refunds_by_id.write().expect("wallet repo lock");
-        let Some(refund) = refunds.get_mut(&input.refund_id) else {
-            return Ok(WalletMutationOutcome::NotFound);
-        };
-        if refund.wallet_id != input.wallet_id {
-            return Ok(WalletMutationOutcome::NotFound);
-        }
-        if !refund.amount_usd.is_finite() || refund.amount_usd <= 0.0 {
-            return Ok(WalletMutationOutcome::Invalid(
-                "refund amount must be finite and greater than zero".to_string(),
-            ));
-        }
-        if let Some(existing_id) = refund.gateway_refund_id.as_deref() {
-            if existing_id != input.gateway_refund_id {
-                return Ok(WalletMutationOutcome::Invalid(
-                    "gateway refund identifier conflicts with existing evidence".to_string(),
-                ));
-            }
-        }
-        if refund.status == "succeeded" {
-            return Ok(WalletMutationOutcome::Applied(refund.clone()));
-        }
-        if refund.status != "processing" {
-            return Ok(WalletMutationOutcome::Invalid(
-                "refund status must be processing before gateway update".to_string(),
-            ));
-        }
-        if refund.gateway_refund_id.is_none() {
-            refund.gateway_refund_id = Some(input.gateway_refund_id);
-        }
-        // Preserve a processing proof for ordinary replays, but allow an
-        // explicit successful gateway proof to upgrade it.
-        if refund.payout_proof.is_none()
-            || input
-                .payout_proof
-                .as_ref()
-                .is_some_and(wallet_refund_proof_is_success)
-        {
-            refund.payout_proof = input.payout_proof;
-        }
-        refund.updated_at = Utc::now();
-        Ok(WalletMutationOutcome::Applied(refund.clone()))
-    }
-
-    async fn complete_admin_wallet_refund(
-        &self,
-        input: CompleteAdminWalletRefundInput,
-    ) -> Result<WalletMutationOutcome<StoredAdminWalletRefund>, DataLayerError> {
-        let mut refunds = self.refunds_by_id.write().expect("wallet repo lock");
-        let Some(refund) = refunds.get_mut(&input.refund_id) else {
-            return Ok(WalletMutationOutcome::NotFound);
-        };
-        if refund.wallet_id != input.wallet_id {
-            return Ok(WalletMutationOutcome::NotFound);
-        }
-        if !refund.amount_usd.is_finite() || refund.amount_usd <= 0.0 {
-            return Ok(WalletMutationOutcome::Invalid(
-                "refund amount must be finite and greater than zero".to_string(),
-            ));
-        }
-        if let (Some(existing_id), Some(incoming_id)) = (
-            refund.gateway_refund_id.as_deref(),
-            input.gateway_refund_id.as_deref(),
-        ) {
-            if existing_id != incoming_id {
-                return Ok(WalletMutationOutcome::Invalid(
-                    "gateway refund identifier conflicts with existing evidence".to_string(),
-                ));
-            }
-        }
-        if refund.status == "succeeded" {
-            return Ok(WalletMutationOutcome::Applied(refund.clone()));
-        }
-        if refund.status != "processing" {
-            return Ok(WalletMutationOutcome::Invalid(
-                "refund status must be processing before completion".to_string(),
-            ));
-        }
-        // A processing proof is durable provider evidence. Preserve it for
-        // ordinary retries but let an explicit terminal success proof replace it.
-        let payout_proof = input
-            .payout_proof
-            .as_ref()
-            .filter(|proof| refund.payout_proof.is_none() || wallet_refund_proof_is_success(proof))
-            .cloned()
-            .or_else(|| refund.payout_proof.clone());
-        refund.status = "succeeded".to_string();
-        if input.gateway_refund_id.is_some() {
-            refund.gateway_refund_id = input.gateway_refund_id;
-        }
-        if input.payout_reference.is_some() {
-            refund.payout_reference = input.payout_reference;
-        }
-        refund.payout_proof = payout_proof;
-        refund.completed_at = Some(Utc::now());
-        refund.updated_at = Utc::now();
-        Ok(WalletMutationOutcome::Applied(refund.clone()))
-    }
-
-    async fn fail_admin_wallet_refund(
-        &self,
-        input: FailAdminWalletRefundInput,
-    ) -> Result<
-        WalletMutationOutcome<(
-            StoredWalletSnapshot,
-            StoredAdminWalletRefund,
-            Option<StoredAdminWalletTransaction>,
-        )>,
-        DataLayerError,
-    > {
-        let _lifecycle_guard = self
-            .wallet_lifecycle_lock
-            .lock()
-            .expect("wallet lifecycle lock");
-        let now = Utc::now();
-        let (wallet, refund, transaction) = {
-            let mut refunds = self.refunds_by_id.write().expect("wallet repo lock");
-            let Some(current) = refunds.get_mut(&input.refund_id) else {
-                return Ok(WalletMutationOutcome::NotFound);
-            };
-            if current.wallet_id != input.wallet_id {
-                return Ok(WalletMutationOutcome::NotFound);
-            }
-            if !current.amount_usd.is_finite() || current.amount_usd <= 0.0 {
-                return Ok(WalletMutationOutcome::Invalid(
-                    "refund amount must be finite and greater than zero".to_string(),
-                ));
-            }
-
-            // A refund that never reserved wallet funds (already failed before
-            // processing) can be marked failed without a ledger entry.
-            if matches!(current.status.as_str(), "pending_approval" | "approved") {
-                current.status = "failed".to_string();
-                current.failure_reason = Some(input.reason.clone());
-                current.updated_at = now;
-                let refund = current.clone();
-                drop(refunds);
-                let wallets = self.wallets_by_id.read().expect("wallet repo lock");
-                let Some(wallet) = wallets.get(&input.wallet_id) else {
-                    return Ok(WalletMutationOutcome::Invalid(
-                        "wallet not found".to_string(),
-                    ));
-                };
-                return Ok(WalletMutationOutcome::Applied((
-                    wallet.clone(),
-                    refund,
-                    None,
-                )));
-            }
-
-            // Only an explicitly offline payout with no gateway settlement
-            // evidence can be released back to the wallet. The data contract
-            // owns the admin-visible wording of both rejection messages.
-            if let Err(message) = wallet_refund_release_guard(
-                &current.status,
-                current.gateway_refund_id.as_deref(),
-                current.payout_proof.as_ref(),
-                &current.refund_mode,
-            ) {
-                return Ok(WalletMutationOutcome::Invalid(message));
-            }
-
-            let amount_usd = current.amount_usd;
-            let payment_order_id = current.payment_order_id.clone();
-            let mut wallets = self.wallets_by_id.write().expect("wallet repo lock");
-            let Some(wallet) = wallets.get_mut(&input.wallet_id) else {
-                return Ok(WalletMutationOutcome::Invalid(
-                    "wallet not found".to_string(),
-                ));
-            };
-            let before_recharge = wallet.balance;
-            let before_gift = wallet.gift_balance;
-            let before_total_refunded = wallet.total_refunded;
-            let before_total = before_recharge + before_gift;
-            let after_recharge = before_recharge + amount_usd;
-            let after_total = after_recharge + before_gift;
-            let after_total_refunded = before_total_refunded - amount_usd;
-            if !before_recharge.is_finite()
-                || before_recharge < 0.0
-                || !before_gift.is_finite()
-                || before_gift < 0.0
-                || !before_total_refunded.is_finite()
-                || before_total_refunded < 0.0
-                || before_total_refunded < amount_usd
-                || !before_total.is_finite()
-                || !after_recharge.is_finite()
-                || !after_total.is_finite()
-                || !after_total_refunded.is_finite()
-                || after_total_refunded < 0.0
-            {
-                return Ok(WalletMutationOutcome::Invalid(
-                    "wallet balance is invalid for refund recovery".to_string(),
-                ));
-            }
-
-            if let Some(payment_order_id) = payment_order_id.as_deref() {
-                let mut orders = self.payment_orders_by_id.write().expect("wallet repo lock");
-                let Some(order) = orders.get_mut(payment_order_id) else {
-                    return Ok(WalletMutationOutcome::Invalid(
-                        "payment order not found".to_string(),
-                    ));
-                };
-                if order.wallet_id != input.wallet_id || order.status != "credited" {
-                    return Ok(WalletMutationOutcome::Invalid(
-                        "payment order is not refundable for this wallet".to_string(),
-                    ));
-                }
-                let order_amount = order.amount_usd;
-                let refunded_before = order.refunded_amount_usd;
-                let refundable_before = order.refundable_amount_usd;
-                let refunded_after = refunded_before - amount_usd;
-                let refundable_after = refundable_before + amount_usd;
-                if !payment_order_refund_amounts_are_consistent(
-                    order_amount,
-                    refunded_before,
-                    refundable_before,
-                ) || refunded_before < amount_usd
-                    || !refunded_after.is_finite()
-                    || refunded_after < 0.0
-                    || !refundable_after.is_finite()
-                    || refundable_after < 0.0
-                    || refundable_after > order_amount
-                {
-                    return Ok(WalletMutationOutcome::Invalid(
-                        "payment order refund amounts are invalid".to_string(),
-                    ));
-                }
-                order.refunded_amount_usd = refunded_after;
-                order.refundable_amount_usd = refundable_after;
-            }
-
-            wallet.balance = after_recharge;
-            wallet.total_refunded = after_total_refunded;
-            wallet.updated_at = now;
-            let wallet = wallet.clone();
-
-            let refund = refunds
-                .get_mut(&input.refund_id)
-                .expect("refund should remain present under the lifecycle lock");
-            refund.status = "failed".to_string();
-            refund.failure_reason = Some(input.reason.clone());
-            refund.updated_at = now;
-            let refund = refund.clone();
-
-            let transaction = StoredAdminWalletTransaction {
-                id: uuid::Uuid::new_v4().to_string(),
-                wallet_id: wallet.id.clone(),
-                category: "refund".to_string(),
-                reason_code: "refund_revert".to_string(),
-                amount: amount_usd,
-                balance_before: before_total,
-                balance_after: after_total,
-                recharge_balance_before: before_recharge,
-                recharge_balance_after: after_recharge,
-                gift_balance_before: before_gift,
-                gift_balance_after: before_gift,
-                link_type: Some("refund_request".to_string()),
-                link_id: Some(input.refund_id.clone()),
-                operator_id: input.operator_id.clone(),
-                operator_name: None,
-                operator_email: None,
-                description: Some("退款失败回补".to_string()),
-                created_at: Some(now),
-            };
-            (wallet, refund, Some(transaction))
-        };
-        if let Some(transaction) = transaction.clone() {
-            self.wallet_transactions_by_id
-                .write()
-                .expect("wallet repo lock")
-                .insert(transaction.id.clone(), transaction);
-        }
-        Ok(WalletMutationOutcome::Applied((
-            wallet,
-            refund,
-            transaction,
-        )))
-    }
-
-    async fn expire_admin_payment_order(
-        &self,
-        order_id: &str,
-    ) -> Result<WalletMutationOutcome<(StoredAdminPaymentOrder, bool)>, DataLayerError> {
-        let mut orders = self.payment_orders_by_id.write().expect("wallet repo lock");
-        let Some(order) = orders.get_mut(order_id) else {
-            return Ok(WalletMutationOutcome::NotFound);
-        };
-        if order.status == "credited" {
-            return Ok(WalletMutationOutcome::Invalid(
-                "credited order cannot be expired".to_string(),
-            ));
-        }
-        if order.status == "expired" {
-            return Ok(WalletMutationOutcome::Applied((order.clone(), false)));
-        }
-        if order.status != "pending" {
-            return Ok(WalletMutationOutcome::Invalid(format!(
-                "only pending order can be expired: {}",
-                order.status
-            )));
-        }
-        let gateway_response = order.gateway_response.take();
-        let mut gateway_response = match gateway_response {
-            Some(serde_json::Value::Object(map)) => map,
-            _ => serde_json::Map::new(),
-        };
-        gateway_response.insert(
-            "expire_reason".to_string(),
-            serde_json::Value::String("admin_mark_expired".to_string()),
-        );
-        gateway_response.insert(
-            "expired_at".to_string(),
-            serde_json::Value::String(rfc3339_utc(Utc::now())),
-        );
-        order.status = "expired".to_string();
-        order.gateway_response = Some(serde_json::Value::Object(gateway_response));
-        Ok(WalletMutationOutcome::Applied((order.clone(), true)))
-    }
-
-    async fn fail_admin_payment_order(
-        &self,
-        order_id: &str,
-    ) -> Result<WalletMutationOutcome<StoredAdminPaymentOrder>, DataLayerError> {
-        let mut orders = self.payment_orders_by_id.write().expect("wallet repo lock");
-        let Some(order) = orders.get_mut(order_id) else {
-            return Ok(WalletMutationOutcome::NotFound);
-        };
-        if order.status == "credited" {
-            return Ok(WalletMutationOutcome::Invalid(
-                "credited order cannot be failed".to_string(),
-            ));
-        }
-        let gateway_response = order.gateway_response.take();
-        let mut gateway_response = match gateway_response {
-            Some(serde_json::Value::Object(map)) => map,
-            _ => serde_json::Map::new(),
-        };
-        gateway_response.insert(
-            "failure_reason".to_string(),
-            serde_json::Value::String("admin_mark_failed".to_string()),
-        );
-        gateway_response.insert(
-            "failed_at".to_string(),
-            serde_json::Value::String(rfc3339_utc(Utc::now())),
-        );
-        order.status = "failed".to_string();
-        order.gateway_response = Some(serde_json::Value::Object(gateway_response));
-        Ok(WalletMutationOutcome::Applied(order.clone()))
-    }
-
     async fn credit_admin_payment_order(
         &self,
         input: CreditAdminPaymentOrderInput,

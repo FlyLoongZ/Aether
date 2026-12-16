@@ -978,7 +978,6 @@ dependencies = [
 name = "aether-gateway-handler-support"
 version = "0.1.0"
 dependencies = [
- "aes-gcm",
  "aether-ai-formats",
  "aether-contracts",
  "aether-crypto",
@@ -1666,7 +1665,6 @@ dependencies = [
  "aether-contracts",
  "aether-crypto",
  "aether-data-contracts",
- "aether-http",
  "chrono",
  "futures-util",
  "hex",

@@ -30,7 +30,6 @@ use crate::preferences::{
 use crate::profile::{
     handle_users_me_client_config_get, handle_users_me_detail_put, handle_users_me_password_patch,
 };
-use crate::referral::handle_users_me_referral_get;
 use crate::routing_groups::handle_users_me_routing_groups_get;
 use crate::sessions::{
     handle_users_me_delete_other_sessions, handle_users_me_delete_session,
@@ -242,9 +241,6 @@ where
         }
         Some("preferences") if request_context.request_path == "/api/users/me/preferences" => {
             Some(handle_users_me_preferences_get(state, request_context, headers).await)
-        }
-        Some("referral") if request_context.request_path == "/api/users/me/referral" => {
-            Some(handle_users_me_referral_get(state, request_context, headers).await)
         }
         Some("available_models")
             if request_context.request_path == "/api/users/me/available-models" =>

@@ -1,20 +1,13 @@
-//! Public wallet and payment surfaces: balance and usage views, recharge, refunds,
-//! redeem codes and the provider callbacks.
+//! Public wallet surfaces: balance and usage views, the merged flow, transactions
+//! and redeem codes.
 //!
 //! The `/api/wallet/**` route kinds (balance, today's cost, transactions, the merged
-//! flow, recharge options and orders, refunds, redeem) and the `/api/payment/**`
-//! callbacks (EPay notify and return, Alipay, WeChat Pay, the Stripe webhook and the
-//! generic HMAC callback), plus the balance, checkout and EPay payload builders that
-//! `ccswitch`, `dashboard_filters` and `billing` read.
-//!
-//! The in-process scaffolds sit behind `#[cfg(any(test, feature = "testkit"))]`: the
-//! app's unit test build compiles this crate as a dependency, where `cfg(test)` is
-//! false, so the feature keeps its front-door wallet suite answering instead of 503.
+//! flow, redeem) and the balance payload builders that `ccswitch` and
+//! `dashboard_filters` read.
 
 #![recursion_limit = "256"]
 
 pub mod host;
-pub mod payment;
 pub mod wallet;
 
 pub use self::host::PublicWalletHost;

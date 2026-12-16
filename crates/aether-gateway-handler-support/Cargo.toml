@@ -36,7 +36,6 @@ tokio.workspace = true
 aether-provider-transport.workspace = true
 aether-scheduler-core.workspace = true
 aether-system-config.workspace = true
-aes-gcm.workspace = true
 axum.workspace = true
 base64.workspace = true
 chrono.workspace = true

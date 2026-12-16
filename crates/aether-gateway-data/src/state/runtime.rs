@@ -4,39 +4,31 @@ use super::{
     AdminBillingMutationOutcome, AdminBillingPresetApplyResult, AdminBillingRuleRecord,
     AdminBillingRuleWriteInput, AdminPaymentOrderListQuery, AdminRedeemCodeBatchListQuery,
     AdminRedeemCodeListQuery, AdminUserWalletBalanceBatchUserOutcome, AdminWalletLedgerQuery,
-    AdminWalletListQuery, AdminWalletRefundRequestListQuery, AnnouncementListQuery,
-    AuditLogListQuery, BackgroundTaskListQuery, BackgroundTaskSummary, BillingModelContextCacheKey,
-    BillingModelContextCacheValue, BillingPlanRecord, BillingPlanWriteInput,
-    CompareAndSwapPaymentOrderStripeClientSecretInput, CompleteAdminWalletRefundInput,
-    CreateAdminRedeemCodeBatchInput, CreateAdminRedeemCodeBatchResult, CreateAnnouncementRecord,
-    CreateManualWalletRechargeInput, CreatePlanPurchaseOrderInput, CreatePlanPurchaseOrderOutcome,
-    CreateWalletRechargeOrderInput, CreateWalletRechargeOrderOutcome,
-    CreateWalletRefundRequestInput, CreateWalletRefundRequestOutcome, CreditAdminPaymentOrderInput,
+    AdminWalletListQuery, AnnouncementListQuery, AuditLogListQuery, BackgroundTaskListQuery,
+    BackgroundTaskSummary, BillingModelContextCacheKey, BillingModelContextCacheValue,
+    BillingPlanRecord, BillingPlanWriteInput, CreateAdminRedeemCodeBatchInput,
+    CreateAdminRedeemCodeBatchResult, CreateAnnouncementRecord, CreateManualWalletRechargeInput,
+    CreatePlanPurchaseOrderInput, CreatePlanPurchaseOrderOutcome, CreditAdminPaymentOrderInput,
     DataLayerError, DatabaseMaintenanceSummary, DecisionTrace, DeleteAdminRedeemCodeBatchInput,
-    DisableAdminRedeemCodeBatchInput, DisableAdminRedeemCodeInput, FailAdminWalletRefundInput,
-    FailWalletRechargeCheckoutInput, GatewayDataState, PaymentGatewayConfigCasWriteInput,
-    PaymentGatewayConfigRecord, PaymentGatewaySecretCasUpdate,
+    DisableAdminRedeemCodeBatchInput, DisableAdminRedeemCodeInput, GatewayDataState,
     PrepareAdminUserWalletBalanceBatchInput, PrepareAdminUserWalletBalanceBatchOutcome,
-    ProcessAdminWalletRefundInput, ProcessPaymentCallbackInput, ProcessPaymentCallbackOutcome,
-    ReclaimWalletRechargeCheckoutInput, ReconcileUsagePolicyCostInput, RedeemWalletCodeInput,
-    RedeemWalletCodeOutcome, ReleaseUsagePolicyRequestAdmissionInput, RequestAuditBundle,
-    RequestCandidateTrace, ReserveUsagePolicyCostInput, ReserveUsagePolicyCostOutcome,
-    ReserveUsagePolicyRequestInput, ReserveUsagePolicyRequestOutcome, StoredAdminAuditLogPage,
-    StoredAdminPaymentCallbackPage, StoredAdminPaymentOrder, StoredAdminPaymentOrderPage,
-    StoredAdminRedeemCodeBatch, StoredAdminRedeemCodeBatchPage, StoredAdminRedeemCodePage,
-    StoredAdminWalletLedgerPage, StoredAdminWalletListPage, StoredAdminWalletRefund,
-    StoredAdminWalletRefundPage, StoredAdminWalletRefundRequestPage, StoredAdminWalletTransaction,
-    StoredAdminWalletTransactionPage, StoredAnnouncement, StoredAnnouncementPage,
-    StoredBackgroundTaskEvent, StoredBackgroundTaskRun, StoredBackgroundTaskRunPage,
-    StoredBillingModelContext, StoredProviderQuotaSnapshot, StoredProviderUsageSummary,
-    StoredRequestUsageAudit, StoredSuspiciousActivity, StoredUsagePolicyCostReservation,
-    StoredUsagePolicyRequestAdmission, StoredUsageSettlement, StoredUserAuditLogPage,
-    StoredUserAuthRecord, StoredUserExportRow, StoredUserSummary, StoredWalletDailyUsageLedger,
-    StoredWalletDailyUsageLedgerPage, StoredWalletSnapshot, UpdateAdminWalletRefundGatewayInput,
-    UpdateAnnouncementRecord, UpdateWalletRechargeCheckoutInput, UpsertBackgroundTaskEvent,
-    UpsertBackgroundTaskRun, UpsertUsageRecord, UsageSettlementInput,
-    UserDailyQuotaAvailabilityRecord, UserPlanEntitlementRecord, WalletDailyUsageAggregationInput,
-    WalletDailyUsageAggregationResult, WalletLookupKey, WalletMutationOutcome,
+    ReconcileUsagePolicyCostInput, RedeemWalletCodeInput, RedeemWalletCodeOutcome,
+    ReleaseUsagePolicyRequestAdmissionInput, RequestAuditBundle, RequestCandidateTrace,
+    ReserveUsagePolicyCostInput, ReserveUsagePolicyCostOutcome, ReserveUsagePolicyRequestInput,
+    ReserveUsagePolicyRequestOutcome, StoredAdminAuditLogPage, StoredAdminPaymentOrder,
+    StoredAdminPaymentOrderPage, StoredAdminRedeemCodeBatch, StoredAdminRedeemCodeBatchPage,
+    StoredAdminRedeemCodePage, StoredAdminWalletLedgerPage, StoredAdminWalletListPage,
+    StoredAdminWalletTransaction, StoredAdminWalletTransactionPage, StoredAnnouncement,
+    StoredAnnouncementPage, StoredBackgroundTaskEvent, StoredBackgroundTaskRun,
+    StoredBackgroundTaskRunPage, StoredBillingModelContext, StoredProviderQuotaSnapshot,
+    StoredProviderUsageSummary, StoredRequestUsageAudit, StoredSuspiciousActivity,
+    StoredUsagePolicyCostReservation, StoredUsagePolicyRequestAdmission, StoredUsageSettlement,
+    StoredUserAuditLogPage, StoredUserAuthRecord, StoredUserExportRow, StoredUserSummary,
+    StoredWalletDailyUsageLedger, StoredWalletDailyUsageLedgerPage, StoredWalletSnapshot,
+    UpdateAnnouncementRecord, UpsertBackgroundTaskEvent, UpsertBackgroundTaskRun,
+    UpsertUsageRecord, UsageSettlementInput, UserDailyQuotaAvailabilityRecord,
+    UserPlanEntitlementRecord, WalletDailyUsageAggregationInput, WalletDailyUsageAggregationResult,
+    WalletLookupKey, WalletMutationOutcome,
 };
 use aether_data_contracts::repository::background_tasks::UpdateBackgroundTaskRunProgress;
 use aether_data_contracts::repository::billing::{
@@ -523,17 +515,6 @@ impl GatewayDataState {
             None => Ok(StoredAdminWalletLedgerPage::default()),
         }
     }
-
-    pub async fn list_admin_wallet_refund_requests(
-        &self,
-        query: &AdminWalletRefundRequestListQuery,
-    ) -> Result<StoredAdminWalletRefundRequestPage, DataLayerError> {
-        match &self.wallet_reader {
-            Some(repository) => repository.list_admin_wallet_refund_requests(query).await,
-            None => Ok(StoredAdminWalletRefundRequestPage::default()),
-        }
-    }
-
     pub async fn find_admin_wallet_transaction(
         &self,
         wallet_id: &str,
@@ -595,23 +576,6 @@ impl GatewayDataState {
             None => Ok(StoredWalletDailyUsageLedgerPage::default()),
         }
     }
-
-    pub async fn list_admin_wallet_refunds(
-        &self,
-        wallet_id: &str,
-        limit: usize,
-        offset: usize,
-    ) -> Result<StoredAdminWalletRefundPage, DataLayerError> {
-        match &self.wallet_reader {
-            Some(repository) => {
-                repository
-                    .list_admin_wallet_refunds(wallet_id, limit, offset)
-                    .await
-            }
-            None => Ok(StoredAdminWalletRefundPage::default()),
-        }
-    }
-
     pub async fn list_admin_payment_orders(
         &self,
         query: &AdminPaymentOrderListQuery,
@@ -621,23 +585,6 @@ impl GatewayDataState {
             None => Ok(StoredAdminPaymentOrderPage::default()),
         }
     }
-
-    pub async fn list_admin_payment_callbacks(
-        &self,
-        payment_method: Option<&str>,
-        limit: usize,
-        offset: usize,
-    ) -> Result<StoredAdminPaymentCallbackPage, DataLayerError> {
-        match &self.wallet_reader {
-            Some(repository) => {
-                repository
-                    .list_admin_payment_callbacks(payment_method, limit, offset)
-                    .await
-            }
-            None => Ok(StoredAdminPaymentCallbackPage::default()),
-        }
-    }
-
     pub async fn list_admin_redeem_code_batches(
         &self,
         query: &AdminRedeemCodeBatchListQuery,
@@ -708,22 +655,6 @@ impl GatewayDataState {
             None => Ok(None),
         }
     }
-
-    pub async fn find_wallet_recharge_order_by_order_no(
-        &self,
-        user_id: &str,
-        order_no: &str,
-    ) -> Result<Option<StoredAdminPaymentOrder>, DataLayerError> {
-        match &self.wallet_reader {
-            Some(repository) => {
-                repository
-                    .find_wallet_recharge_order_by_order_no(user_id, order_no)
-                    .await
-            }
-            None => Ok(None),
-        }
-    }
-
     pub async fn find_pending_plan_purchase_order_by_user_id(
         &self,
         user_id: &str,
@@ -748,86 +679,6 @@ impl GatewayDataState {
             None => Ok(None),
         }
     }
-
-    pub async fn find_wallet_refund(
-        &self,
-        wallet_id: &str,
-        refund_id: &str,
-    ) -> Result<
-        Option<aether_data_contracts::repository::wallet::StoredAdminWalletRefund>,
-        DataLayerError,
-    > {
-        match &self.wallet_reader {
-            Some(repository) => repository.find_wallet_refund(wallet_id, refund_id).await,
-            None => Ok(None),
-        }
-    }
-
-    pub async fn create_wallet_recharge_order(
-        &self,
-        input: CreateWalletRechargeOrderInput,
-    ) -> Result<Option<CreateWalletRechargeOrderOutcome>, DataLayerError> {
-        match &self.wallet_writer {
-            Some(repository) => repository
-                .create_wallet_recharge_order(input)
-                .await
-                .map(Some),
-            None => Ok(None),
-        }
-    }
-
-    pub async fn update_wallet_recharge_checkout(
-        &self,
-        input: UpdateWalletRechargeCheckoutInput,
-    ) -> Result<Option<WalletMutationOutcome<StoredAdminPaymentOrder>>, DataLayerError> {
-        match &self.wallet_writer {
-            Some(repository) => repository
-                .update_wallet_recharge_checkout(input)
-                .await
-                .map(Some),
-            None => Ok(None),
-        }
-    }
-
-    pub async fn compare_and_swap_payment_order_stripe_client_secret(
-        &self,
-        input: CompareAndSwapPaymentOrderStripeClientSecretInput,
-    ) -> Result<Option<bool>, DataLayerError> {
-        match &self.wallet_writer {
-            Some(repository) => repository
-                .compare_and_swap_payment_order_stripe_client_secret(input)
-                .await
-                .map(Some),
-            None => Ok(None),
-        }
-    }
-
-    pub async fn fail_wallet_recharge_checkout(
-        &self,
-        input: FailWalletRechargeCheckoutInput,
-    ) -> Result<Option<WalletMutationOutcome<StoredAdminPaymentOrder>>, DataLayerError> {
-        match &self.wallet_writer {
-            Some(repository) => repository
-                .fail_wallet_recharge_checkout(input)
-                .await
-                .map(Some),
-            None => Ok(None),
-        }
-    }
-
-    pub async fn reclaim_wallet_recharge_checkout(
-        &self,
-        input: ReclaimWalletRechargeCheckoutInput,
-    ) -> Result<Option<WalletMutationOutcome<StoredAdminPaymentOrder>>, DataLayerError> {
-        match &self.wallet_writer {
-            Some(repository) => repository
-                .reclaim_wallet_recharge_checkout(input)
-                .await
-                .map(Some),
-            None => Ok(None),
-        }
-    }
-
     pub async fn create_plan_purchase_order(
         &self,
         input: CreatePlanPurchaseOrderInput,
@@ -837,30 +688,6 @@ impl GatewayDataState {
             None => Ok(None),
         }
     }
-
-    pub async fn create_wallet_refund_request(
-        &self,
-        input: CreateWalletRefundRequestInput,
-    ) -> Result<Option<CreateWalletRefundRequestOutcome>, DataLayerError> {
-        match &self.wallet_writer {
-            Some(repository) => repository
-                .create_wallet_refund_request(input)
-                .await
-                .map(Some),
-            None => Ok(None),
-        }
-    }
-
-    pub async fn process_payment_callback(
-        &self,
-        input: ProcessPaymentCallbackInput,
-    ) -> Result<Option<ProcessPaymentCallbackOutcome>, DataLayerError> {
-        match &self.wallet_writer {
-            Some(repository) => repository.process_payment_callback(input).await.map(Some),
-            None => Ok(None),
-        }
-    }
-
     pub async fn adjust_wallet_balance(
         &self,
         input: AdjustWalletBalanceInput,
@@ -948,101 +775,6 @@ impl GatewayDataState {
             None => Ok(None),
         }
     }
-
-    pub async fn process_admin_wallet_refund(
-        &self,
-        input: ProcessAdminWalletRefundInput,
-    ) -> Result<
-        Option<
-            WalletMutationOutcome<(
-                StoredWalletSnapshot,
-                StoredAdminWalletRefund,
-                StoredAdminWalletTransaction,
-            )>,
-        >,
-        DataLayerError,
-    > {
-        match &self.wallet_writer {
-            Some(repository) => repository
-                .process_admin_wallet_refund(input)
-                .await
-                .map(Some),
-            None => Ok(None),
-        }
-    }
-
-    pub async fn update_admin_wallet_refund_gateway(
-        &self,
-        input: UpdateAdminWalletRefundGatewayInput,
-    ) -> Result<Option<WalletMutationOutcome<StoredAdminWalletRefund>>, DataLayerError> {
-        match &self.wallet_writer {
-            Some(repository) => repository
-                .update_admin_wallet_refund_gateway(input)
-                .await
-                .map(Some),
-            None => Ok(None),
-        }
-    }
-
-    pub async fn complete_admin_wallet_refund(
-        &self,
-        input: CompleteAdminWalletRefundInput,
-    ) -> Result<Option<WalletMutationOutcome<StoredAdminWalletRefund>>, DataLayerError> {
-        match &self.wallet_writer {
-            Some(repository) => repository
-                .complete_admin_wallet_refund(input)
-                .await
-                .map(Some),
-            None => Ok(None),
-        }
-    }
-
-    pub async fn fail_admin_wallet_refund(
-        &self,
-        input: FailAdminWalletRefundInput,
-    ) -> Result<
-        Option<
-            WalletMutationOutcome<(
-                StoredWalletSnapshot,
-                StoredAdminWalletRefund,
-                Option<StoredAdminWalletTransaction>,
-            )>,
-        >,
-        DataLayerError,
-    > {
-        match &self.wallet_writer {
-            Some(repository) => repository.fail_admin_wallet_refund(input).await.map(Some),
-            None => Ok(None),
-        }
-    }
-
-    pub async fn expire_admin_payment_order(
-        &self,
-        order_id: &str,
-    ) -> Result<Option<WalletMutationOutcome<(StoredAdminPaymentOrder, bool)>>, DataLayerError>
-    {
-        match &self.wallet_writer {
-            Some(repository) => repository
-                .expire_admin_payment_order(order_id)
-                .await
-                .map(Some),
-            None => Ok(None),
-        }
-    }
-
-    pub async fn fail_admin_payment_order(
-        &self,
-        order_id: &str,
-    ) -> Result<Option<WalletMutationOutcome<StoredAdminPaymentOrder>>, DataLayerError> {
-        match &self.wallet_writer {
-            Some(repository) => repository
-                .fail_admin_payment_order(order_id)
-                .await
-                .map(Some),
-            None => Ok(None),
-        }
-    }
-
     pub async fn credit_admin_payment_order(
         &self,
         input: CreditAdminPaymentOrderInput,
@@ -2221,58 +1953,6 @@ impl GatewayDataState {
             self.clear_billing_model_context_cache();
         }
         result
-    }
-
-    pub async fn find_payment_gateway_config(
-        &self,
-        provider: &str,
-    ) -> Result<Option<PaymentGatewayConfigRecord>, DataLayerError> {
-        match &self.billing_reader {
-            Some(repository) => repository.find_payment_gateway_config(provider).await,
-            None => Ok(None),
-        }
-    }
-
-    pub async fn find_payment_gateway_config_strong(
-        &self,
-        provider: &str,
-    ) -> Result<Option<PaymentGatewayConfigRecord>, DataLayerError> {
-        match &self.billing_reader {
-            Some(repository) => {
-                repository
-                    .find_payment_gateway_config_strong(provider)
-                    .await
-            }
-            None => Ok(None),
-        }
-    }
-
-    pub async fn compare_and_swap_payment_gateway_secret(
-        &self,
-        update: &PaymentGatewaySecretCasUpdate,
-    ) -> Result<bool, DataLayerError> {
-        match &self.billing_reader {
-            Some(repository) => {
-                repository
-                    .compare_and_swap_payment_gateway_secret(update)
-                    .await
-            }
-            None => Ok(false),
-        }
-    }
-
-    pub async fn compare_and_swap_payment_gateway_config(
-        &self,
-        input: &PaymentGatewayConfigCasWriteInput,
-    ) -> Result<AdminBillingMutationOutcome<PaymentGatewayConfigRecord>, DataLayerError> {
-        match &self.billing_reader {
-            Some(repository) => {
-                repository
-                    .compare_and_swap_payment_gateway_config(input)
-                    .await
-            }
-            None => Ok(AdminBillingMutationOutcome::Unavailable),
-        }
     }
 
     pub async fn list_provider_expenses(

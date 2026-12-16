@@ -13,9 +13,6 @@ use axum::response::IntoResponse;
 use axum::Json;
 use serde_json::json;
 
-// Two of these are now `#[cfg(test)]`-only in everything but their `mod` line:
-// `support/payment.rs` (the `AppState` payment-callback tests) and
-// `support/dashboard.rs` (the unhandled-route envelope test). `support/wallet.rs`
 // keeps the `PublicWalletHost` impl. The other seven here still own app-side
 // code; the five that were pure re-export shims are gone
 // (`auth_cookie_policy`, `base_url`, `ccswitch`, `test_connection`,
@@ -36,8 +33,6 @@ mod support_models;
 mod support_monitoring;
 #[path = "support/oauth.rs"]
 mod support_oauth;
-#[path = "support/payment.rs"]
-mod support_payment;
 #[path = "support/user_me.rs"]
 mod support_user_me;
 #[path = "support/wallet.rs"]
@@ -68,7 +63,6 @@ use aether_public_catalog::dashboard::maybe_build_local_dashboard_response;
 use aether_public_auth::auth_cookie_policy as support_auth_cookie_policy;
 use aether_public_billing::ccswitch::maybe_build_local_ccswitch_response;
 use aether_public_support::test_connection::maybe_build_local_test_connection_response;
-use aether_public_wallet::payment::maybe_build_local_payment_callback_response;
 use aether_public_wallet::wallet::dispatch::maybe_build_local_wallet_response;
 
 use aether_gateway_handler_support::public_support::build_unhandled_public_support_response;
@@ -194,16 +188,6 @@ async fn build_local_public_support_response(
             request_context,
             headers,
             remote_addr,
-            request_body,
-        )
-        .await;
-    }
-
-    if decision.route_family.as_deref() == Some("payment_callback") {
-        return maybe_build_local_payment_callback_response(
-            state,
-            request_context,
-            headers,
             request_body,
         )
         .await;

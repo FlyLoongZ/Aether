@@ -20,7 +20,6 @@ mod provider_catalog;
 mod proxy_nodes;
 mod query;
 mod quota;
-mod referrals;
 mod routing_profiles;
 mod settlement;
 mod tx;

@@ -29,8 +29,8 @@ use super::super::rate_limit::FrontdoorUserRpmLimiter;
 use super::super::request_candidate_queue::RequestCandidateQueueRuntime;
 #[cfg(test)]
 pub(crate) use super::{
-    AdminBillingCollectorRecord, AdminBillingRuleRecord, AdminPaymentCallbackRecord,
-    AdminWalletPaymentOrderRecord, AdminWalletRefundRecord, AdminWalletTransactionRecord,
+    AdminBillingCollectorRecord, AdminBillingRuleRecord, AdminWalletPaymentOrderRecord,
+    AdminWalletTransactionRecord,
 };
 use super::{
     FrontdoorCorsConfig, LocalExecutionRuntimeMissDiagnostic, LocalProviderDeleteTaskState,
@@ -541,14 +541,8 @@ pub struct AppState {
     pub(crate) admin_wallet_payment_order_store:
         Option<Arc<StdMutex<HashMap<String, AdminWalletPaymentOrderRecord>>>>,
     #[cfg(test)]
-    pub(crate) admin_payment_callback_store:
-        Option<Arc<StdMutex<HashMap<String, AdminPaymentCallbackRecord>>>>,
-    #[cfg(test)]
     pub(crate) admin_wallet_transaction_store:
         Option<Arc<StdMutex<HashMap<String, AdminWalletTransactionRecord>>>>,
-    #[cfg(test)]
-    pub(crate) admin_wallet_refund_store:
-        Option<Arc<StdMutex<HashMap<String, AdminWalletRefundRecord>>>>,
     #[cfg(test)]
     pub(crate) admin_billing_rule_store:
         Option<Arc<StdMutex<HashMap<String, AdminBillingRuleRecord>>>>,

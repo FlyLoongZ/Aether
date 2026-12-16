@@ -867,7 +867,6 @@ pub(crate) async fn prevalidate_admin_system_config_import<H: SystemTransferHost
         oauth_provider_types.insert(provider_type);
     }
 
-    let mut referral_settings = serde_json::Map::new();
     for imported_config_item in imported_system_configs {
         let config = imported_config_item.value;
         let normalized_key = normalize_imported_system_config_key(&config.key);
@@ -893,9 +892,6 @@ pub(crate) async fn prevalidate_admin_system_config_import<H: SystemTransferHost
         }))
         .map_err(|err| ContractError::Internal(err.to_string()))?;
         let update = routed!(parse_admin_system_config_update(&config.key, &request_body));
-        if is_referral_settings_key(&normalized_key) {
-            referral_settings.insert(update.normalized_key.clone(), update.value.clone());
-        }
         if is_sensitive_admin_system_config_key(&update.normalized_key)
             && update.value.as_str().is_some_and(|raw| !raw.is_empty())
         {
@@ -916,9 +912,6 @@ pub(crate) async fn prevalidate_admin_system_config_import<H: SystemTransferHost
         existing_system_config_keys.insert(normalized_key);
     }
 
-    if !referral_settings.is_empty() {
-        validate_referral_settings_overlay(state, &referral_settings).await?;
-    }
     Ok(Ok(()))
 }
 

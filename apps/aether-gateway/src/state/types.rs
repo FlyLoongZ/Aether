@@ -324,17 +324,6 @@ impl From<GatewayUserPreferenceView> for aether_gateway_data::state::StoredUserP
     }
 }
 
-/// Re-exported from `aether-domain-billing`: one admin-visible row of the payment
-/// callback log.
-///
-/// The type moved with its hand-written `Debug` impl (which redacts
-/// `callback_key`, `payload_hash`, `payload` and `error_message`), its `pub`
-/// rather than `pub(crate)` fields, and its
-/// `From<StoredAdminPaymentCallback>` conversion — that impl has to live where the
-/// target type is local, so `state/runtime/billing/finance_queries.rs` keeps its
-/// `.map(Into::into)` call sites and the impl sits beside the type.
-pub(crate) use aether_domain_billing::GatewayAdminPaymentCallbackView;
-
 #[cfg(test)]
 mod gateway_user_session_view_tests {
     use super::GatewayUserSessionView;

@@ -714,14 +714,9 @@ const RAW_STATE_RECORD_MINTS: &[&str] = &[
     "StoredUserSessionRecord::new(",
     "StoredUserSessionRecord::hash_refresh_token(",
     "StoredUserPreferenceRecord::new(",
-    "AdminPaymentCallbackRecord::new(",
 ];
 
-const RAW_STATE_RECORDS: &[&str] = &[
-    "StoredUserSessionRecord",
-    "StoredUserPreferenceRecord",
-    "AdminPaymentCallbackRecord",
-];
+const RAW_STATE_RECORDS: &[&str] = &["StoredUserSessionRecord", "StoredUserPreferenceRecord"];
 
 /// A port adapter: it implements a leaf crate's `…Host` for `AppState`, converts a
 /// handler-facing view into the row a port signature demands, and delegates to an

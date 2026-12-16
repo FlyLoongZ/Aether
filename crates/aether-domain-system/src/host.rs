@@ -16,7 +16,6 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use aether_admin_api::AdminHostCore;
-use aether_domain_values::system::AdminSystemUpdateRelease;
 use aether_contracts::ContractError;
 use aether_data_contracts::repository::global_models::StoredAdminProviderModel;
 use aether_data_contracts::repository::provider_catalog::{
@@ -29,6 +28,7 @@ use aether_data_contracts::repository::proxy_nodes::{
 use aether_data_contracts::repository::system::StoredSystemConfigEntry;
 use aether_data_contracts::repository::usage::UsageCounterHealthSnapshot;
 use aether_data_contracts::repository::users::StoredUserAuthRecord;
+use aether_domain_values::system::AdminSystemUpdateRelease;
 use aether_runtime_state::{RuntimeLockLease, RuntimeState};
 use aether_system_config::{SecretKeyRing, SecretOpener, SystemConfigSource};
 use axum::http::StatusCode;
@@ -166,15 +166,6 @@ pub trait SystemHost: AdminHostCore + SystemConfigSource + SecretOpener + Secret
         &'a self,
         key: &'a str,
     ) -> impl Future<Output = Result<bool, ContractError>> + Send + 'a;
-
-    /// Write the referral/email-verification keys as one settings update.
-    ///
-    /// One method rather than N config writes: the app applies them through
-    /// `update_referral_settings`, which validates the combination before persisting.
-    fn update_referral_settings(
-        &self,
-        values: serde_json::Map<String, Value>,
-    ) -> impl Future<Output = Result<(), ContractError>> + Send;
 
     // ---------------------------------------------------------------------
     // 2. Provider catalog: credential-projecting reads, cache-dropping writes

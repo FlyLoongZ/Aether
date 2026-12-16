@@ -1,13 +1,8 @@
 use aether_data_contracts::repository::wallet::{
-    AdminPaymentOrderListQuery, AdminWalletRefundRequestListQuery, StoredAdminPaymentCallback,
-    StoredAdminPaymentOrder, StoredAdminWalletRefund, StoredAdminWalletRefundRequestItem,
-    StoredAdminWalletTransaction,
+    AdminPaymentOrderListQuery, StoredAdminPaymentOrder, StoredAdminWalletTransaction,
 };
 
-use crate::{
-    AdminWalletMutationOutcome, AdminWalletPaymentOrderRecord, AdminWalletRefundRecord, AppState,
-    GatewayAdminPaymentCallbackView, GatewayError,
-};
+use crate::{AdminWalletMutationOutcome, AdminWalletPaymentOrderRecord, AppState, GatewayError};
 
 impl AppState {
     pub(crate) async fn find_admin_wallet_transaction(
@@ -92,54 +87,6 @@ impl AppState {
             page.total,
         )))
     }
-
-    pub(crate) async fn list_admin_payment_callbacks(
-        &self,
-        payment_method: Option<&str>,
-        limit: usize,
-        offset: usize,
-    ) -> Result<Option<(Vec<GatewayAdminPaymentCallbackView>, u64)>, GatewayError> {
-        #[cfg(test)]
-        if let Some(store) = self.admin_payment_callback_store.as_ref() {
-            let mut items = store
-                .lock()
-                .expect("admin payment callback store should lock")
-                .values()
-                .filter(|callback| {
-                    payment_method.is_none_or(|expected| callback.payment_method == expected)
-                })
-                .cloned()
-                .collect::<Vec<_>>();
-            items.sort_by(|left, right| {
-                right
-                    .created_at
-                    .cmp(&left.created_at)
-                    .then_with(|| right.id.cmp(&left.id))
-            });
-            let total = items.len() as u64;
-            let items = items
-                .into_iter()
-                .skip(offset)
-                .take(limit)
-                .map(Into::into)
-                .collect::<Vec<_>>();
-            return Ok(Some((items, total)));
-        }
-
-        let page = self
-            .data
-            .list_admin_payment_callbacks(payment_method, limit, offset)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))?;
-        Ok(Some((
-            page.items
-                .into_iter()
-                .map(stored_admin_payment_callback_to_gateway)
-                .collect(),
-            page.total,
-        )))
-    }
-
     pub(crate) async fn list_admin_wallet_transactions(
         &self,
         wallet_id: &str,
@@ -197,139 +144,6 @@ impl AppState {
             .map_err(|err| GatewayError::Internal(err.to_string()))?;
         Ok((page.items, page.total))
     }
-
-    pub(crate) async fn list_admin_wallet_refunds(
-        &self,
-        wallet_id: &str,
-        limit: usize,
-        offset: usize,
-    ) -> Result<(Vec<AdminWalletRefundRecord>, u64), GatewayError> {
-        #[cfg(test)]
-        if let Some(store) = self.admin_wallet_refund_store.as_ref() {
-            let mut items = store
-                .lock()
-                .expect("admin wallet refund store should lock")
-                .values()
-                .filter(|refund| refund.wallet_id == wallet_id)
-                .cloned()
-                .collect::<Vec<_>>();
-            items.sort_by(|left, right| {
-                right
-                    .created_at
-                    .cmp(&left.created_at)
-                    .then_with(|| right.id.cmp(&left.id))
-            });
-            let total = items.len() as u64;
-            let items = items
-                .into_iter()
-                .skip(offset)
-                .take(limit)
-                .collect::<Vec<_>>();
-            return Ok((items, total));
-        }
-
-        let page = self
-            .data
-            .list_admin_wallet_refunds(wallet_id, limit, offset)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))?;
-        Ok((
-            page.items
-                .into_iter()
-                .map(stored_admin_wallet_refund_to_gateway)
-                .collect(),
-            page.total,
-        ))
-    }
-
-    pub(crate) async fn list_admin_wallet_refund_requests(
-        &self,
-        status: Option<&str>,
-        limit: usize,
-        offset: usize,
-    ) -> Result<(Vec<StoredAdminWalletRefundRequestItem>, u64), GatewayError> {
-        #[cfg(test)]
-        if let (Some(wallet_store), Some(refund_store)) = (
-            self.auth_wallet_store.as_ref(),
-            self.admin_wallet_refund_store.as_ref(),
-        ) {
-            let wallets = wallet_store
-                .lock()
-                .expect("auth wallet store should lock")
-                .clone();
-            let mut items = refund_store
-                .lock()
-                .expect("admin wallet refund store should lock")
-                .values()
-                .filter(|refund| status.is_none_or(|expected| refund.status == expected))
-                .filter(|refund| {
-                    wallets
-                        .get(&refund.wallet_id)
-                        .is_some_and(|wallet| wallet.user_id.is_some())
-                })
-                .cloned()
-                .collect::<Vec<_>>();
-            items.sort_by(|left, right| {
-                right
-                    .created_at
-                    .cmp(&left.created_at)
-                    .then_with(|| right.id.cmp(&left.id))
-            });
-            let total = items.len() as u64;
-            let items = items
-                .into_iter()
-                .skip(offset)
-                .take(limit)
-                .filter_map(|refund| {
-                    wallets.get(&refund.wallet_id).map(|wallet| {
-                        StoredAdminWalletRefundRequestItem {
-                            id: refund.id,
-                            refund_no: refund.refund_no,
-                            wallet_id: refund.wallet_id,
-                            user_id: refund.user_id,
-                            payment_order_id: refund.payment_order_id,
-                            source_type: refund.source_type,
-                            source_id: refund.source_id,
-                            refund_mode: refund.refund_mode,
-                            amount_usd: refund.amount_usd,
-                            status: refund.status,
-                            reason: refund.reason,
-                            failure_reason: refund.failure_reason,
-                            gateway_refund_id: refund.gateway_refund_id,
-                            payout_method: refund.payout_method,
-                            payout_reference: refund.payout_reference,
-                            payout_proof: refund.payout_proof,
-                            requested_by: refund.requested_by,
-                            approved_by: refund.approved_by,
-                            processed_by: refund.processed_by,
-                            wallet_user_id: wallet.user_id.clone(),
-                            wallet_user_name: None,
-                            wallet_api_key_id: wallet.api_key_id.clone(),
-                            api_key_name: None,
-                            wallet_status: wallet.status.clone(),
-                            created_at: Some(refund.created_at),
-                            updated_at: Some(refund.updated_at),
-                            processed_at: refund.processed_at,
-                            completed_at: refund.completed_at,
-                        }
-                    })
-                })
-                .collect::<Vec<_>>();
-            return Ok((items, total));
-        }
-
-        let page = self
-            .data
-            .list_admin_wallet_refund_requests(&AdminWalletRefundRequestListQuery {
-                status: status.map(ToOwned::to_owned),
-                limit,
-                offset,
-            })
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))?;
-        Ok((page.items, page.total))
-    }
-
     pub(crate) async fn read_admin_payment_order(
         &self,
         order_id: &str,
@@ -385,55 +199,5 @@ fn stored_admin_payment_order_to_gateway(
         paid_at: record.paid_at,
         credited_at: record.credited_at,
         expires_at: record.expires_at,
-    }
-}
-
-fn stored_admin_payment_callback_to_gateway(
-    record: StoredAdminPaymentCallback,
-) -> GatewayAdminPaymentCallbackView {
-    GatewayAdminPaymentCallbackView {
-        id: record.id,
-        payment_order_id: record.payment_order_id,
-        payment_method: record.payment_method,
-        callback_key: record.callback_key,
-        order_no: record.order_no,
-        gateway_order_id: record.gateway_order_id,
-        payload_hash: record.payload_hash,
-        signature_valid: record.signature_valid,
-        status: record.status,
-        payload: record.payload,
-        error_message: record.error_message,
-        created_at: record.created_at,
-        processed_at: record.processed_at,
-    }
-}
-
-fn stored_admin_wallet_refund_to_gateway(
-    record: StoredAdminWalletRefund,
-) -> AdminWalletRefundRecord {
-    AdminWalletRefundRecord {
-        id: record.id,
-        refund_no: record.refund_no,
-        wallet_id: record.wallet_id,
-        user_id: record.user_id,
-        payment_order_id: record.payment_order_id,
-        source_type: record.source_type,
-        source_id: record.source_id,
-        refund_mode: record.refund_mode,
-        amount_usd: record.amount_usd,
-        status: record.status,
-        reason: record.reason,
-        failure_reason: record.failure_reason,
-        gateway_refund_id: record.gateway_refund_id,
-        payout_method: record.payout_method,
-        payout_reference: record.payout_reference,
-        payout_proof: record.payout_proof,
-        requested_by: record.requested_by,
-        approved_by: record.approved_by,
-        processed_by: record.processed_by,
-        created_at: record.created_at,
-        updated_at: record.updated_at,
-        processed_at: record.processed_at,
-        completed_at: record.completed_at,
     }
 }

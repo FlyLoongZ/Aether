@@ -32,97 +32,10 @@ use http::StatusCode;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
-use aether_gateway_data::GatewayDataState;
 use crate::control_misc_support::*;
+use aether_gateway_data::GatewayDataState;
 
 static SYSTEM_UPDATE_TEST_MUTEX: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
-
-#[tokio::test]
-async fn referral_settings_validate_email_dependency_for_batch_single_and_module_writes() {
-    let state = admin_state().with_data_state_for_tests(
-        GatewayDataState::disabled().with_system_config_values_for_tests(vec![
-            ("referral_enabled".to_string(), json!(false)),
-            ("referral_reward_mode".to_string(), json!("headcount")),
-            (
-                "referral_headcount_trigger".to_string(),
-                json!("email_verified"),
-            ),
-            ("require_email_verification".to_string(), json!(false)),
-        ]),
-    );
-    let (gateway_url, handle) = start_server(build_router_with_state(state.clone())).await;
-    let client = reqwest::Client::new();
-    let put = |path: &'static str, body: serde_json::Value| {
-        let client = client.clone();
-        let url = format!("{gateway_url}{path}");
-        async move {
-            client
-                .put(url)
-                .bearer_auth(test_admin_access_token())
-                .header("x-client-device-id", TEST_ADMIN_DEVICE_ID)
-                .json(&body)
-                .send()
-                .await
-                .expect("request")
-        }
-    };
-    let response = put(
-        "/api/admin/system/configs/referral_enabled",
-        json!({"value":true}),
-    )
-    .await;
-    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
-    assert_eq!(
-        read_system_config_value(&state, "referral_enabled").await,
-        Some(json!(false))
-    );
-
-    let response = put(
-        "/api/admin/system/referral-settings",
-        json!({"referral_enabled":true,"require_email_verification":true}),
-    )
-    .await;
-    assert_eq!(response.status(), StatusCode::OK);
-    assert_eq!(
-        read_system_config_value(&state, "referral_enabled").await,
-        Some(json!(true))
-    );
-    let response = put(
-        "/api/admin/system/configs/require_email_verification",
-        json!({"value":false}),
-    )
-    .await;
-    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
-    assert_eq!(
-        read_system_config_value(&state, "require_email_verification").await,
-        Some(json!(true))
-    );
-
-    let response = put(
-        "/api/admin/system/referral-settings",
-        json!({"referral_enabled":false,"require_email_verification":false}),
-    )
-    .await;
-    assert_eq!(response.status(), StatusCode::OK);
-    let response = put(
-        "/api/admin/modules/status/referral/enabled",
-        json!({"enabled":true}),
-    )
-    .await;
-    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
-    let body: serde_json::Value = response.json().await.expect("response json");
-    assert!(
-        body["error"]["message"]
-            .as_str()
-            .is_some_and(|detail| detail.contains("注册邮箱验证")),
-        "{body}"
-    );
-    assert_eq!(
-        read_system_config_value(&state, "referral_enabled").await,
-        Some(json!(false))
-    );
-    handle.abort();
-}
 
 fn sha256_hex(value: &str) -> String {
     hex::encode(Sha256::digest(value.as_bytes()))
@@ -223,10 +136,8 @@ async fn gateway_handles_admin_system_check_update_locally_with_bearer_admin_ses
     );
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let (state, access_token) = admin_state_with_issued_access_token(
-        GatewayDataState::disabled(),
-        "device-admin-system",
-    );
+    let (state, access_token) =
+        admin_state_with_issued_access_token(GatewayDataState::disabled(), "device-admin-system");
     let gateway = build_router_with_state(state);
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
@@ -610,10 +521,7 @@ async fn gateway_handles_admin_system_stats_locally_with_trusted_admin_principal
         GatewayDataState::with_provider_catalog_reader_for_tests(provider_catalog_repository);
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let gateway = build_router_with_state(
-        admin_state()
-            .with_data_state_for_tests(data_state),
-    );
+    let gateway = build_router_with_state(admin_state().with_data_state_for_tests(data_state));
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
     let response = reqwest::Client::new()
@@ -668,10 +576,7 @@ async fn gateway_handles_admin_system_settings_locally_with_trusted_admin_princi
             )]);
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let gateway = build_router_with_state(
-        admin_state()
-            .with_data_state_for_tests(data_state),
-    );
+    let gateway = build_router_with_state(admin_state().with_data_state_for_tests(data_state));
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
     let response = reqwest::Client::new()
@@ -834,10 +739,7 @@ async fn gateway_handles_admin_system_config_export_locally_with_trusted_admin_p
             Some("http://proxy.local:8080".to_string()),
             Some("proxy-user".to_string()),
             // Stored the way production stores it; the plaintext fallback is gone.
-            Some(seal_proxy_node_password_for_testkit(
-                "node-1",
-                "proxy-pass",
-            )),
+            Some(seal_proxy_node_password_for_testkit("node-1", "proxy-pass")),
         )]));
 
     let data_state = GatewayDataState::disabled()
@@ -865,8 +767,7 @@ async fn gateway_handles_admin_system_config_export_locally_with_trusted_admin_p
             ("site_name".to_string(), json!("Aether Test")),
         ]);
 
-    let state = admin_state()
-        .with_data_state_for_tests(data_state);
+    let state = admin_state().with_data_state_for_tests(data_state);
     // The app suite called `AdminAppState::build_admin_system_config_export_payload`
     // directly for `RecoveryBackup` and `RollbackCheckpoint`. Those builders live in
     // `aether-admin-system-transfer`, which the integration package does not depend
@@ -1025,10 +926,9 @@ async fn gateway_handles_admin_system_users_export_locally_with_trusted_admin_pr
             Some(chrono::Utc::now()),
             None,
         )
-        .expect("user export row should build"),
-    ],
-    Vec::<StoredUserSessionRecord>::new(),
-);
+        .expect("user export row should build")],
+        Vec::<StoredUserSessionRecord>::new(),
+    );
     let user_group = user_repository
         .create_user_group(UpsertUserGroupRecord {
             name: "Restricted GPT".to_string(),
@@ -1148,8 +1048,7 @@ async fn gateway_handles_admin_system_users_export_locally_with_trusted_admin_pr
     .with_user_reader(user_repository)
     .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY);
 
-    let state = admin_state()
-        .with_data_state_for_tests(data_state);
+    let state = admin_state().with_data_state_for_tests(data_state);
     let migrated_keys = state
         .data_state_for_testkit()
         .list_auth_api_key_export_records_by_ids(&[
@@ -1446,10 +1345,7 @@ async fn gateway_handles_admin_system_email_templates_locally_with_trusted_admin
         ("smtp_from_name".to_string(), json!("Aether Mail")),
     ]);
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let gateway = build_router_with_state(
-        admin_state()
-            .with_data_state_for_tests(data_state),
-    );
+    let gateway = build_router_with_state(admin_state().with_data_state_for_tests(data_state));
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
     let client = reqwest::Client::new();
@@ -1664,10 +1560,7 @@ async fn gateway_handles_admin_system_configs_locally_with_trusted_admin_princip
         ),
     ]);
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let gateway = build_router_with_state(
-        admin_state()
-            .with_data_state_for_tests(data_state),
-    );
+    let gateway = build_router_with_state(admin_state().with_data_state_for_tests(data_state));
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
     let response = reqwest::Client::new()
@@ -1712,10 +1605,8 @@ async fn gateway_rejects_external_models_proxy_through_generic_system_config_rou
         "external_models_proxy_node_id".to_string(),
         json!("proxy-node-owned-by-models"),
     )]);
-    let gateway = build_router_with_state(
-        admin_state()
-            .with_data_state_for_tests(data_state.clone()),
-    );
+    let gateway =
+        build_router_with_state(admin_state().with_data_state_for_tests(data_state.clone()));
     let (gateway_url, gateway_handle) = start_server(gateway).await;
     let client = reqwest::Client::new();
     let config_url =
@@ -1895,10 +1786,7 @@ async fn gateway_validates_chat_pii_redaction_system_config_locally_with_trusted
         GatewayDataState::disabled()
             .with_system_config_values_for_tests(Vec::<(String, serde_json::Value)>::new());
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let gateway = build_router_with_state(
-        admin_state()
-            .with_data_state_for_tests(data_state),
-    );
+    let gateway = build_router_with_state(admin_state().with_data_state_for_tests(data_state));
     let (gateway_url, gateway_handle) = start_server(gateway).await;
     let client = reqwest::Client::new();
 
@@ -2106,10 +1994,8 @@ async fn gateway_handles_admin_system_config_locally_with_bearer_admin_session()
     );
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let (state, access_token) = admin_state_with_issued_access_token(
-        GatewayDataState::disabled(),
-        "device-admin-config",
-    );
+    let (state, access_token) =
+        admin_state_with_issued_access_token(GatewayDataState::disabled(), "device-admin-config");
     let gateway = build_router_with_state(state);
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
@@ -2147,10 +2033,8 @@ async fn gateway_rejects_removed_admin_system_provider_priority_mode_with_bearer
     );
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let (state, access_token) = admin_state_with_issued_access_token(
-        GatewayDataState::disabled(),
-        "device-admin-config",
-    );
+    let (state, access_token) =
+        admin_state_with_issued_access_token(GatewayDataState::disabled(), "device-admin-config");
     let gateway = build_router_with_state(state);
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
@@ -2193,10 +2077,7 @@ async fn gateway_sets_admin_system_config_locally_with_trusted_admin_principal()
             ("smtp_user".to_string(), json!("smtp-user")),
         ]);
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let gateway = build_router_with_state(
-        admin_state()
-            .with_data_state_for_tests(data_state),
-    );
+    let gateway = build_router_with_state(admin_state().with_data_state_for_tests(data_state));
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
     let client = reqwest::Client::new();
@@ -2258,10 +2139,7 @@ async fn gateway_deletes_admin_system_config_locally_with_trusted_admin_principa
     let data_state = GatewayDataState::disabled()
         .with_system_config_values_for_tests(vec![("custom_flag".to_string(), json!(true))]);
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let gateway = build_router_with_state(
-        admin_state()
-            .with_data_state_for_tests(data_state),
-    );
+    let gateway = build_router_with_state(admin_state().with_data_state_for_tests(data_state));
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
     let client = reqwest::Client::new();
@@ -2351,15 +2229,12 @@ async fn gateway_handles_admin_key_rpm_locally_with_trusted_admin_principal() {
     ]));
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let gateway = build_router_with_state(
-        admin_state()
-            .with_data_state_for_tests(
-                GatewayDataState::with_provider_catalog_and_request_candidate_reader_for_tests(
-                    provider_catalog_repository,
-                    request_candidate_repository,
-                ),
-            ),
-    );
+    let gateway = build_router_with_state(admin_state().with_data_state_for_tests(
+        GatewayDataState::with_provider_catalog_and_request_candidate_reader_for_tests(
+            provider_catalog_repository,
+            request_candidate_repository,
+        ),
+    ));
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
     let response = reqwest::Client::new()
@@ -2435,15 +2310,12 @@ async fn gateway_resets_admin_key_rpm_locally_with_trusted_admin_principal() {
     ]));
 
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
-    let gateway = build_router_with_state(
-        admin_state()
-            .with_data_state_for_tests(
-                GatewayDataState::with_provider_catalog_and_request_candidate_reader_for_tests(
-                    provider_catalog_repository,
-                    request_candidate_repository,
-                ),
-            ),
-    );
+    let gateway = build_router_with_state(admin_state().with_data_state_for_tests(
+        GatewayDataState::with_provider_catalog_and_request_candidate_reader_for_tests(
+            provider_catalog_repository,
+            request_candidate_repository,
+        ),
+    ));
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
     let client = reqwest::Client::new();

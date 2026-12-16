@@ -42,8 +42,7 @@ pub async fn cleanup_stale_pending_requests_once(
         return Ok(PendingCleanupSummary::default());
     }
     if !data.supports_usage_cleanup() {
-        // No retention semantics on this backend: nothing to reclaim, and the
-        // caller still runs its referral reconciliation.
+        // No retention semantics on this backend: nothing to reclaim.
         return Ok(PendingCleanupSummary::default());
     }
 

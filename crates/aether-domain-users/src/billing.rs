@@ -12,7 +12,7 @@ use aether_gateway_data::LocalMutationOutcome;
 use aether_gateway_handler_support::admin_audit::attach_admin_audit_response;
 
 use crate::host::{data_layer_error, AdminCreditPaymentOrderOutcome, UsersHost};
-use aether_domain_billing::admin_payment_gateway_response_projection;
+use aether_domain_billing::admin_payment_order_response_projection;
 use aether_domain_billing::plans::{
     billing_plan_payload, billing_plan_snapshot, plan_has_package_rights,
 };
@@ -105,7 +105,7 @@ fn admin_payment_order_payload(record: &AdminWalletPaymentOrderRecord) -> serde_
         "refundable_amount_usd": record.refundable_amount_usd,
         "payment_method": record.payment_method,
         "gateway_order_id": record.gateway_order_id,
-        "gateway_response": admin_payment_gateway_response_projection(record.gateway_response.as_ref()),
+        "gateway_response": admin_payment_order_response_projection(record.gateway_response.as_ref()),
         "has_gateway_response": record.gateway_response.is_some(),
         "status": record.status,
         "order_kind": "plan_purchase",

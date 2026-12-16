@@ -17,7 +17,5 @@ mod provider;
 mod state;
 mod system;
 
-pub(crate) use aether_admin_api::AdminRequestContext;
-
 pub(crate) use self::state::AdminRouteResult;
-pub(crate) use crate::admin_api::{AdminAppState, AdminRouteRequest};
+pub(crate) use crate::admin_api::AdminRouteRequest;

@@ -157,21 +157,6 @@ impl AppState {
         drop(guard);
         self
     }
-
-    pub(crate) fn with_admin_wallet_refunds_for_tests<I>(mut self, refunds: I) -> Self
-    where
-        I: IntoIterator<Item = crate::AdminWalletRefundRecord>,
-    {
-        let store = self
-            .admin_wallet_refund_store
-            .get_or_insert_with(|| Arc::new(StdMutex::new(HashMap::new())));
-        let mut guard = store.lock().expect("admin wallet refund store should lock");
-        for refund in refunds {
-            guard.insert(refund.id.clone(), refund);
-        }
-        drop(guard);
-        self
-    }
 }
 
 impl AppState {

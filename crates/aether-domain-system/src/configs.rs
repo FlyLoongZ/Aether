@@ -1,6 +1,9 @@
-//! `/api/admin/system/configs/**`: the system-config document and referral settings.
+//! `/api/admin/system/configs/**`: the system-config document.
 
 use aether_admin_api::AdminAppState;
+use aether_body_store::global as body_file_store_global;
+use aether_contracts::ContractError;
+use aether_data_contracts::repository::system::StoredSystemConfigEntry;
 use aether_domain_values::system::{
     admin_system_config_default_value, admin_system_config_delete_keys,
     build_admin_system_config_deleted_payload,
@@ -10,9 +13,6 @@ use aether_domain_values::system::{
     is_sensitive_admin_system_config_key as is_sensitive_admin_system_config_key_pure,
     normalize_admin_system_config_key, parse_admin_system_config_update,
 };
-use aether_body_store::global as body_file_store_global;
-use aether_contracts::ContractError;
-use aether_data_contracts::repository::system::StoredSystemConfigEntry;
 use aether_system_config::{
     bark_device_key_binding, encrypt_bark_device_key, encrypt_smtp_password,
     encrypt_system_config_secret, smtp_password_binding, system_config_bool, system_config_string,
@@ -33,57 +33,6 @@ use crate::host::SystemHost;
 const ADMIN_EXTERNAL_MODELS_PROXY_NODE_CONFIG_KEY: &str = "external_models_proxy_node_id";
 
 const ADMIN_EXTERNAL_MODELS_CONFIG_ROUTE: &str = "/api/admin/models/external/config";
-
-/// The referral / email-verification keys the settings endpoint owns.
-///
-/// Duplicated from `apps/aether-gateway/src/state/runtime/referrals.rs`. These six
-/// keys are persisted through `update_referral_settings`, which validates them as a
-/// group, so the crate has to know which keys belong to the group even though it
-/// cannot name the host method's policy.
-fn is_referral_settings_key(key: &str) -> bool {
-    matches!(
-        key,
-        "referral_enabled"
-            | "referral_reward_mode"
-            | "referral_recharge_percent"
-            | "referral_headcount_amount_usd"
-            | "referral_headcount_trigger"
-            | "require_email_verification"
-    )
-}
-
-pub async fn apply_admin_referral_settings_update<H: SystemHost>(
-    state: &AdminAppState<'_, H>,
-    body: &Bytes,
-) -> Result<Result<serde_json::Value, (http::StatusCode, serde_json::Value)>, ContractError> {
-    let Some(values) = serde_json::from_slice::<serde_json::Value>(body)
-        .ok()
-        .and_then(|value| value.as_object().cloned())
-        .filter(|values| !values.is_empty())
-    else {
-        return Ok(Err((
-            http::StatusCode::BAD_REQUEST,
-            json!({ "detail": "请提交需要修改的邀请返利或邮箱验证设置" }),
-        )));
-    };
-    let mut normalized = serde_json::Map::new();
-    for (key, value) in values {
-        if !is_referral_settings_key(&key) {
-            return Ok(Err((
-                http::StatusCode::BAD_REQUEST,
-                json!({ "detail": "请求包含不支持的邀请返利设置" }),
-            )));
-        }
-        let payload = Bytes::from(json!({ "value": value }).to_string());
-        let update = match parse_admin_system_config_update(&key, &payload) {
-            Ok(update) => update,
-            Err(error) => return Ok(Err(error)),
-        };
-        normalized.insert(update.normalized_key, update.value);
-    }
-    state.update_referral_settings(normalized.clone()).await?;
-    Ok(Ok(json!({ "values": normalized })))
-}
 
 fn is_external_models_proxy_node_config_key(key: &str) -> bool {
     key.trim()
@@ -189,22 +138,6 @@ pub async fn apply_admin_system_config_update<H: SystemHost>(
         )));
     }
 
-    if is_referral_settings_key(&normalized_key) {
-        state
-            .update_referral_settings(
-                [(normalized_key.clone(), value.clone())]
-                    .into_iter()
-                    .collect(),
-            )
-            .await?;
-        return Ok(Ok(build_admin_system_config_updated_payload(
-            normalized_key,
-            value,
-            description,
-            Some(chrono::Utc::now()),
-        )));
-    }
-
     if is_sensitive_admin_system_config_key(&normalized_key)
         && value.as_str().is_some_and(|raw| !raw.is_empty())
     {
@@ -296,12 +229,6 @@ pub async fn delete_admin_system_config<H: SystemHost>(
 ) -> Result<Result<serde_json::Value, (http::StatusCode, serde_json::Value)>, ContractError> {
     if let Some(error) = external_models_proxy_node_config_owner_error(requested_key) {
         return Ok(Err(error));
-    }
-    if is_referral_settings_key(&normalize_admin_system_config_key(requested_key)) {
-        return Ok(Err((
-            http::StatusCode::BAD_REQUEST,
-            json!({ "detail": "邀请返利与邮箱验证配置必须通过设置接口修改，不能单独删除" }),
-        )));
     }
     let delete_keys = admin_system_config_delete_keys(requested_key);
     let mut deleted = false;

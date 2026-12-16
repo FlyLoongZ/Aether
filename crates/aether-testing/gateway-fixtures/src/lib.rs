@@ -51,20 +51,6 @@ pub fn seal_catalog_auth_config(provider_id: &str, key_id: &str, plaintext: &str
     )
 }
 
-/// Seals a payment-gateway merchant secret the way the admin save path does.
-pub fn seal_payment_gateway_secret(
-    provider: &str,
-    endpoint_url: &str,
-    merchant_id: &str,
-    plaintext: &str,
-) -> String {
-    let binding =
-        aether_system_config::PaymentGatewaySecretBinding::new(provider, endpoint_url, merchant_id)
-            .expect("payment gateway secret binding should build");
-    aether_system_config::seal_payment_gateway_secret(&FixtureKeyRing, &binding, plaintext)
-        .expect("payment gateway secret should seal")
-}
-
 /// Seals every secret field of a provider-ops connector config.
 ///
 /// `config` is a whole provider config object with plaintext credentials; the

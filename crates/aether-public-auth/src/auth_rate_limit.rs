@@ -61,8 +61,7 @@ pub(crate) const AUTH_SEND_VERIFICATION_RATE_LIMIT: AuthRateLimitPolicy =
     AuthRateLimitPolicy::new("send-verification-code", 3_600, 20, 3);
 pub(crate) const AUTH_REGISTER_RATE_LIMIT: AuthRateLimitPolicy =
     AuthRateLimitPolicy::new("register", 3_600, 10, 5);
-pub(crate) const AUTH_INVITE_CODE_RATE_LIMIT: AuthRateLimitPolicy =
-    AuthRateLimitPolicy::new("invite-code", 60, 60, 60);
+
 pub(crate) const AUTH_VERIFY_EMAIL_RATE_LIMIT: AuthRateLimitPolicy =
     AuthRateLimitPolicy::new("verify-email", 300, 30, 10);
 pub(crate) const AUTH_VERIFICATION_STATUS_RATE_LIMIT: AuthRateLimitPolicy =

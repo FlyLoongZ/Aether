@@ -59,7 +59,6 @@ impl GatewayDataState {
                 system_config_values: None,
                 billing_model_context_cache: Default::default(),
                 #[cfg(any(test, feature = "testkit"))]
-                referral_risk_empty_fixture: false,
                 #[cfg(any(test, feature = "testkit"))]
                 wallet_fixture_repository: None,
             });
@@ -177,7 +176,6 @@ impl GatewayDataState {
             system_config_values: None,
             billing_model_context_cache: Default::default(),
             #[cfg(any(test, feature = "testkit"))]
-            referral_risk_empty_fixture: false,
             #[cfg(any(test, feature = "testkit"))]
             wallet_fixture_repository: None,
         })

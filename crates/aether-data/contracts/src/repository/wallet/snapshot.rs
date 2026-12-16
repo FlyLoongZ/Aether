@@ -4,13 +4,10 @@ use chrono::{DateTime, Utc};
 
 use super::{
     AdminPaymentOrderListQuery, AdminRedeemCodeBatchListQuery, AdminRedeemCodeListQuery,
-    AdminWalletLedgerQuery, AdminWalletListQuery, AdminWalletRefundRequestListQuery,
-    StoredAdminPaymentCallback, StoredAdminPaymentCallbackPage, StoredAdminPaymentOrder,
+    AdminWalletLedgerQuery, AdminWalletListQuery, StoredAdminPaymentOrder,
     StoredAdminPaymentOrderPage, StoredAdminRedeemCode, StoredAdminRedeemCodeBatch,
     StoredAdminRedeemCodeBatchPage, StoredAdminRedeemCodePage, StoredAdminWalletLedgerPage,
-    StoredAdminWalletListItem, StoredAdminWalletListPage, StoredAdminWalletRefund,
-    StoredAdminWalletRefundPage, StoredAdminWalletRefundRequestItem,
-    StoredAdminWalletRefundRequestPage, StoredAdminWalletTransaction,
+    StoredAdminWalletListItem, StoredAdminWalletListPage, StoredAdminWalletTransaction,
     StoredAdminWalletTransactionPage, StoredWalletSnapshot, WalletLookupKey,
 };
 
@@ -18,14 +15,7 @@ use super::{
 pub struct WalletReadSeed {
     pub wallets: Vec<StoredWalletSnapshot>,
     pub payment_orders: Vec<StoredAdminPaymentOrder>,
-    pub payment_callbacks: Vec<StoredAdminPaymentCallback>,
     pub wallet_transactions: Vec<StoredAdminWalletTransaction>,
-    pub refunds: Vec<StoredAdminWalletRefund>,
-    /// `(user_id, idempotency_key, refund_id)` entries for mutable in-memory
-    /// repositories. Refund read records intentionally do not expose their
-    /// idempotency keys, so callers must seed this private write index
-    /// explicitly when replay behavior matters.
-    pub refund_idempotency: Vec<(String, String, String)>,
     pub redeem_batches: Vec<StoredAdminRedeemCodeBatch>,
     pub redeem_codes: Vec<StoredAdminRedeemCode>,
 }
@@ -35,9 +25,7 @@ pub struct WalletReadSeed {
 pub struct WalletReadSnapshot {
     wallets: BTreeMap<String, StoredWalletSnapshot>,
     payment_orders: BTreeMap<String, StoredAdminPaymentOrder>,
-    payment_callbacks: BTreeMap<String, StoredAdminPaymentCallback>,
     wallet_transactions: BTreeMap<String, StoredAdminWalletTransaction>,
-    refunds: BTreeMap<String, StoredAdminWalletRefund>,
     redeem_batches: BTreeMap<String, StoredAdminRedeemCodeBatch>,
     redeem_codes: BTreeMap<String, StoredAdminRedeemCode>,
 }
@@ -47,9 +35,7 @@ impl WalletReadSnapshot {
         Self {
             wallets: by_id(seed.wallets, |item| &item.id),
             payment_orders: by_id(seed.payment_orders, |item| &item.id),
-            payment_callbacks: by_id(seed.payment_callbacks, |item| &item.id),
             wallet_transactions: by_id(seed.wallet_transactions, |item| &item.id),
-            refunds: by_id(seed.refunds, |item| &item.id),
             redeem_batches: by_id(seed.redeem_batches, |item| &item.id),
             redeem_codes: by_id(seed.redeem_codes, |item| &item.id),
         }
@@ -159,59 +145,6 @@ impl WalletReadSnapshot {
         StoredAdminWalletLedgerPage::default()
     }
 
-    pub fn list_admin_wallet_refund_requests(
-        &self,
-        query: &AdminWalletRefundRequestListQuery,
-    ) -> StoredAdminWalletRefundRequestPage {
-        let mut items = self
-            .refunds
-            .values()
-            .filter(|refund| {
-                query
-                    .status
-                    .as_deref()
-                    .is_none_or(|expected| refund.status == expected)
-            })
-            .filter_map(|refund| {
-                let wallet = self.wallets.get(&refund.wallet_id)?;
-                Some(StoredAdminWalletRefundRequestItem {
-                    id: refund.id.clone(),
-                    refund_no: refund.refund_no.clone(),
-                    wallet_id: refund.wallet_id.clone(),
-                    user_id: refund.user_id.clone(),
-                    payment_order_id: refund.payment_order_id.clone(),
-                    source_type: refund.source_type.clone(),
-                    source_id: refund.source_id.clone(),
-                    refund_mode: refund.refund_mode.clone(),
-                    amount_usd: refund.amount_usd,
-                    status: refund.status.clone(),
-                    reason: refund.reason.clone(),
-                    failure_reason: refund.failure_reason.clone(),
-                    gateway_refund_id: refund.gateway_refund_id.clone(),
-                    payout_method: refund.payout_method.clone(),
-                    payout_reference: refund.payout_reference.clone(),
-                    payout_proof: refund.payout_proof.clone(),
-                    requested_by: refund.requested_by.clone(),
-                    approved_by: refund.approved_by.clone(),
-                    processed_by: refund.processed_by.clone(),
-                    wallet_user_id: wallet.user_id.clone(),
-                    wallet_user_name: None,
-                    wallet_api_key_id: wallet.api_key_id.clone(),
-                    api_key_name: None,
-                    wallet_status: wallet.status.clone(),
-                    created_at: Some(refund.created_at),
-                    updated_at: Some(refund.updated_at),
-                    processed_at: refund.processed_at,
-                    completed_at: refund.completed_at,
-                })
-            })
-            .collect::<Vec<_>>();
-        items.sort_by_key(|item| std::cmp::Reverse(item.created_at));
-        page(items, query.offset, query.limit, |items, total| {
-            StoredAdminWalletRefundRequestPage { items, total }
-        })
-    }
-
     pub fn list_admin_wallet_transactions(
         &self,
         wallet_id: &str,
@@ -239,24 +172,6 @@ impl WalletReadSnapshot {
             .get(transaction_id)
             .filter(|tx| tx.wallet_id == wallet_id)
             .cloned()
-    }
-
-    pub fn list_admin_wallet_refunds(
-        &self,
-        wallet_id: &str,
-        limit: usize,
-        offset: usize,
-    ) -> StoredAdminWalletRefundPage {
-        let mut items = self
-            .refunds
-            .values()
-            .filter(|item| item.wallet_id == wallet_id)
-            .cloned()
-            .collect::<Vec<_>>();
-        items.sort_by_key(|item| std::cmp::Reverse(item.created_at));
-        page(items, offset, limit, |items, total| {
-            StoredAdminWalletRefundPage { items, total }
-        })
     }
 
     pub fn list_admin_payment_orders(
@@ -322,16 +237,6 @@ impl WalletReadSnapshot {
         })
     }
 
-    pub fn count_pending_refunds_by_user_id(&self, user_id: &str) -> u64 {
-        const STATUSES: &[&str] = &["pending_approval", "approved", "processing"];
-        self.refunds
-            .values()
-            .filter(|item| {
-                item.user_id.as_deref() == Some(user_id) && STATUSES.contains(&item.status.as_str())
-            })
-            .count() as u64
-    }
-
     pub fn count_pending_payment_orders_by_user_id(&self, user_id: &str) -> u64 {
         const STATUSES: &[&str] = &["pending", "paid"];
         self.payment_orders
@@ -388,35 +293,6 @@ impl WalletReadSnapshot {
             })
             .max_by_key(|order| order.created_at)
             .cloned()
-    }
-
-    pub fn find_wallet_refund(
-        &self,
-        wallet_id: &str,
-        refund_id: &str,
-    ) -> Option<StoredAdminWalletRefund> {
-        self.refunds
-            .get(refund_id)
-            .filter(|refund| refund.wallet_id == wallet_id)
-            .cloned()
-    }
-
-    pub fn list_admin_payment_callbacks(
-        &self,
-        payment_method: Option<&str>,
-        limit: usize,
-        offset: usize,
-    ) -> StoredAdminPaymentCallbackPage {
-        let mut items = self
-            .payment_callbacks
-            .values()
-            .filter(|item| payment_method.is_none_or(|value| item.payment_method == value))
-            .cloned()
-            .collect::<Vec<_>>();
-        items.sort_by_key(|item| std::cmp::Reverse(item.created_at));
-        page(items, offset, limit, |items, total| {
-            StoredAdminPaymentCallbackPage { items, total }
-        })
     }
 
     pub fn list_admin_redeem_code_batches(

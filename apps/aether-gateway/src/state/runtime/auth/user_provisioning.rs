@@ -194,17 +194,7 @@ impl AppState {
                             .values()
                             .any(|transaction| transaction.wallet_id == wallet.id)
                     });
-            let has_refund = self
-                .admin_wallet_refund_store
-                .as_ref()
-                .is_some_and(|refunds| {
-                    refunds
-                        .lock()
-                        .expect("admin wallet refund store should lock")
-                        .values()
-                        .any(|refund| refund.wallet_id == wallet.id)
-                });
-            if has_order || has_transaction || has_refund {
+            if has_order || has_transaction {
                 return Ok(false);
             }
             let mut wallets = store.lock().expect("auth wallet store should lock");
@@ -296,17 +286,7 @@ impl AppState {
                             .values()
                             .any(|transaction| transaction.wallet_id == expected.id)
                     });
-            let has_refund = self
-                .admin_wallet_refund_store
-                .as_ref()
-                .is_some_and(|refunds| {
-                    refunds
-                        .lock()
-                        .expect("admin wallet refund store should lock")
-                        .values()
-                        .any(|refund| refund.wallet_id == expected.id)
-                });
-            if has_order || has_transaction || has_refund {
+            if has_order || has_transaction {
                 return Ok(false);
             }
             let mut wallets = store.lock().expect("auth wallet store should lock");
@@ -521,17 +501,7 @@ impl AppState {
                                 && wallet_transactions[0].link_id.as_deref() == Some(user_id)
                                 && wallet_transactions[0].operator_id.is_none())
                         });
-                let has_refund = self
-                    .admin_wallet_refund_store
-                    .as_ref()
-                    .is_some_and(|refunds| {
-                        refunds
-                            .lock()
-                            .expect("admin wallet refund store should lock")
-                            .values()
-                            .any(|refund| refund.wallet_id == wallet_id)
-                    });
-                if has_order || has_transaction || has_refund {
+                if has_order || has_transaction {
                     return Err(GatewayError::Internal(format!(
                         "refusing to delete provisional auth user {user_id}: wallet has financial activity"
                     )));

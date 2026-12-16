@@ -1,4 +1,4 @@
-use super::recharge::sanitize_wallet_gateway_response;
+use super::primitives::sanitize_wallet_gateway_response;
 use super::{redeem_wallet_code, wallet_normalize_optional_string_field};
 use aether_contracts::{rfc3339_utc, rfc3339_utc_opt};
 use aether_public_auth::auth_session::{

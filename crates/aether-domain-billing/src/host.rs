@@ -7,8 +7,6 @@
 //! not cross a crate boundary; transactions that also touch process caches (the
 //! provider catalog re-seals stale credentials, a plan update drops the
 //! auth-context cache, quota availability joins the overage preference); and the
-//! referral-risk gate, whose `cfg(test)` escape belongs to the app's build.
-//! [`PaymentDirectHost`] is `Sized`, so this trait cannot be `?Sized`.
 
 use std::future::Future;
 
@@ -22,14 +20,12 @@ use aether_data_contracts::repository::billing::{
 use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogProvider;
 use aether_data_contracts::repository::users::StoredUserAuthRecord;
 use aether_data_contracts::repository::wallet::{
-    AdminWalletPaymentOrderRecord, AdminWalletRefundRecord, AdminWalletTransactionRecord,
-    StoredAdminWalletRefund, StoredAdminWalletRefundRequestItem, StoredAdminWalletTransaction,
+    AdminWalletPaymentOrderRecord, AdminWalletTransactionRecord, StoredAdminWalletTransaction,
     StoredWalletSnapshot, WalletLookupKey,
 };
 use aether_gateway_data::LocalMutationOutcome;
-use aether_gateway_handler_support::ports::PaymentDirectHost;
 
-use crate::values::{AdminWalletMutationOutcome, GatewayAdminPaymentCallbackView};
+use crate::values::AdminWalletMutationOutcome;
 
 /// A data-layer failure, in the contract's vocabulary.
 ///
@@ -39,9 +35,8 @@ pub use aether_admin_observability::host::data_layer_error;
 
 /// What a billing handler may ask of the process it runs in.
 ///
-/// [`AdminHostCore`] gives the data-layer forwards and `runtime()`; [`PaymentDirectHost`] gives
-/// `find_payment_gateway_config`, the stored-order read and the key ring.
-pub trait BillingHost: AdminHostCore + PaymentDirectHost {
+/// [`AdminHostCore`] gives the data-layer forwards and `runtime()`.
+pub trait BillingHost: AdminHostCore {
     // ---------------------------------------------------------------------
     // 1. Reads and writes the host answers with `cfg(test)` behaviour
     // ---------------------------------------------------------------------
@@ -50,13 +45,6 @@ pub trait BillingHost: AdminHostCore + PaymentDirectHost {
         &'a self,
         lookup: WalletLookupKey<'a>,
     ) -> impl Future<Output = Result<Option<StoredWalletSnapshot>, ContractError>> + Send + 'a;
-
-    fn find_wallet_refund<'a>(
-        &'a self,
-        wallet_id: &'a str,
-        refund_id: &'a str,
-    ) -> impl Future<Output = Result<Option<StoredAdminWalletRefund>, ContractError>> + Send + 'a;
-
     /// One user row. Used to render an operator or wallet owner's display name.
     ///
     /// Not `find_user_auth_by_id(..)`: a test build's users live in
@@ -78,23 +66,6 @@ pub trait BillingHost: AdminHostCore + PaymentDirectHost {
         limit: usize,
         offset: usize,
     ) -> impl Future<Output = Result<(Vec<StoredAdminWalletTransaction>, u64), ContractError>> + Send + 'a;
-
-    fn list_admin_wallet_refunds<'a>(
-        &'a self,
-        wallet_id: &'a str,
-        limit: usize,
-        offset: usize,
-    ) -> impl Future<Output = Result<(Vec<AdminWalletRefundRecord>, u64), ContractError>> + Send + 'a;
-
-    fn list_admin_wallet_refund_requests<'a>(
-        &'a self,
-        status: Option<&'a str>,
-        limit: usize,
-        offset: usize,
-    ) -> impl Future<Output = Result<(Vec<StoredAdminWalletRefundRequestItem>, u64), ContractError>>
-           + Send
-           + 'a;
-
     /// `None` means "no payment-order reader", which the list route renders as
     /// an empty page rather than a `503`.
     fn list_admin_payment_orders<'a>(
@@ -108,16 +79,6 @@ pub trait BillingHost: AdminHostCore + PaymentDirectHost {
            + 'a;
 
     /// `None` means "no cursor", which the list route renders as an empty page.
-    fn list_admin_payment_callbacks<'a>(
-        &'a self,
-        payment_method: Option<&'a str>,
-        limit: usize,
-        offset: usize,
-    ) -> impl Future<
-        Output = Result<Option<(Vec<GatewayAdminPaymentCallbackView>, u64)>, ContractError>,
-    > + Send
-           + 'a;
-
     fn read_admin_payment_order<'a>(
         &'a self,
         order_id: &'a str,
@@ -125,44 +86,6 @@ pub trait BillingHost: AdminHostCore + PaymentDirectHost {
         Output = Result<AdminWalletMutationOutcome<AdminWalletPaymentOrderRecord>, ContractError>,
     > + Send
            + 'a;
-
-    fn admin_expire_payment_order<'a>(
-        &'a self,
-        order_id: &'a str,
-    ) -> impl Future<
-        Output = Result<
-            AdminWalletMutationOutcome<(AdminWalletPaymentOrderRecord, bool)>,
-            ContractError,
-        >,
-    > + Send
-           + 'a;
-
-    fn admin_fail_payment_order<'a>(
-        &'a self,
-        order_id: &'a str,
-    ) -> impl Future<
-        Output = Result<AdminWalletMutationOutcome<AdminWalletPaymentOrderRecord>, ContractError>,
-    > + Send
-           + 'a;
-
-    #[allow(clippy::too_many_arguments)]
-    fn admin_credit_payment_order<'a>(
-        &'a self,
-        order_id: &'a str,
-        gateway_order_id: Option<&'a str>,
-        pay_amount: Option<f64>,
-        pay_currency: Option<&'a str>,
-        exchange_rate: Option<f64>,
-        gateway_response_patch: Option<serde_json::Value>,
-        operator_id: Option<&'a str>,
-    ) -> impl Future<
-        Output = Result<
-            AdminWalletMutationOutcome<(AdminWalletPaymentOrderRecord, bool)>,
-            ContractError,
-        >,
-    > + Send
-           + 'a;
-
     /// Adjust one wallet's balance and record the transaction.
     ///
     /// `None` is the app's "no writer or no wallet" answer; the handler turns it
@@ -183,54 +106,6 @@ pub trait BillingHost: AdminHostCore + PaymentDirectHost {
         >,
     > + Send
            + 'a;
-
-    fn admin_complete_wallet_refund<'a>(
-        &'a self,
-        wallet_id: &'a str,
-        refund_id: &'a str,
-        gateway_refund_id: Option<&'a str>,
-        payout_reference: Option<&'a str>,
-        payout_proof: Option<serde_json::Value>,
-    ) -> impl Future<
-        Output = Result<AdminWalletMutationOutcome<AdminWalletRefundRecord>, ContractError>,
-    > + Send
-           + 'a;
-
-    fn admin_fail_wallet_refund<'a>(
-        &'a self,
-        wallet_id: &'a str,
-        refund_id: &'a str,
-        reason: &'a str,
-        operator_id: Option<&'a str>,
-    ) -> impl Future<
-        Output = Result<
-            AdminWalletMutationOutcome<(
-                StoredWalletSnapshot,
-                AdminWalletRefundRecord,
-                Option<AdminWalletTransactionRecord>,
-            )>,
-            ContractError,
-        >,
-    > + Send
-           + 'a;
-
-    fn admin_process_wallet_refund<'a>(
-        &'a self,
-        wallet_id: &'a str,
-        refund_id: &'a str,
-        operator_id: Option<&'a str>,
-    ) -> impl Future<
-        Output = Result<
-            AdminWalletMutationOutcome<(
-                StoredWalletSnapshot,
-                AdminWalletRefundRecord,
-                AdminWalletTransactionRecord,
-            )>,
-            ContractError,
-        >,
-    > + Send
-           + 'a;
-
     fn admin_create_manual_wallet_recharge<'a>(
         &'a self,
         wallet_id: &'a str,
@@ -370,17 +245,4 @@ pub trait BillingHost: AdminHostCore + PaymentDirectHost {
     // ---------------------------------------------------------------------
     // 3. Synchronous capabilities
     // ---------------------------------------------------------------------
-
-    /// Whether the referral-reward data backend is present, for the refund-risk
-    /// preview's fail-closed gate.
-    /// ```ignore
-    /// if !state.app().has_referral_data_backend() {
-    ///     #[cfg(not(test))]
-    ///     return Err(GatewayError::Client { status: 503, .. });
-    /// }
-    /// ```
-    /// Not `has_referral_data_backend()`, because this gate's `cfg(test)` is the app's:
-    /// here the crate is an ordinary dependency, so `test` is false and the gate would fire. The
-    /// escape stays in the app's `impl` as `if cfg!(test) { return true; }`.
-    fn has_referral_risk_data_backend(&self) -> bool;
 }

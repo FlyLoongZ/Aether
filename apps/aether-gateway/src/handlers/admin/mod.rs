@@ -6,7 +6,6 @@ pub(crate) mod features;
 mod model;
 pub(crate) mod observability;
 pub(crate) mod provider;
-mod referrals;
 mod routing;
 pub(crate) mod system;
 mod users;

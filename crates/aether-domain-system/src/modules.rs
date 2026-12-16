@@ -8,8 +8,8 @@
 //! host.
 
 use aether_admin_api::{AdminAppState, AdminRequestContext};
-use aether_domain_values::system as admin_system_kernel;
 use aether_contracts::ContractError;
+use aether_domain_values::system as admin_system_kernel;
 use aether_system_config::{module_available_from_env, system_config_bool};
 use axum::body::Bytes;
 use axum::http;
@@ -25,14 +25,6 @@ use crate::host::SystemHost;
 /// maps a module name to its config key, so the key has to be nameable here. The backup
 /// subsystem is the owner and a rename has to reach both copies.
 const S3_BACKUP_ENABLED_KEY: &str = "backup_s3_enabled";
-
-/// The referral module's enable switch, shared with the referral reward settings.
-///
-/// Duplicated from `apps/aether-gateway/src/handlers/shared/module_status.rs`,
-/// which is gone: the public surface's copy of this map now lives in
-/// `aether-public-catalog`'s `system_modules::module_switch`, for the same
-/// reason. A rename has to reach all three.
-const REFERRAL_ENABLED_CONFIG_KEY: &str = "referral_enabled";
 
 pub struct AdminModuleDefinition {
     pub name: &'static str,
@@ -180,30 +172,6 @@ pub const ADMIN_MODULE_DEFINITIONS: &[AdminModuleDefinition] = &[
         admin_menu_group: Some("system"),
         admin_menu_order: 60,
     },
-    AdminModuleDefinition {
-        name: "payment_gateways",
-        display_name: "支付配置",
-        description: "配置易支付、支付宝官方、微信支付官方和 Stripe 等支付网关",
-        category: "integration",
-        env_key: "PAYMENT_GATEWAYS_AVAILABLE",
-        default_available: true,
-        admin_route: Some("/admin/payment-gateways"),
-        admin_menu_icon: Some("CreditCard"),
-        admin_menu_group: None,
-        admin_menu_order: 70,
-    },
-    AdminModuleDefinition {
-        name: "referral",
-        display_name: "邀请返利",
-        description: "管理用户邀请关系与返利记录，支持比例返利和人头返利",
-        category: "integration",
-        env_key: "REFERRAL_AVAILABLE",
-        default_available: true,
-        admin_route: Some("/admin/referrals"),
-        admin_menu_icon: Some("Gift"),
-        admin_menu_group: Some("management"),
-        admin_menu_order: 75,
-    },
 ];
 
 #[derive(Debug, Clone, serde::Deserialize)]
@@ -244,7 +212,7 @@ pub fn admin_module_name_from_enabled_path(request_path: &str) -> Option<String>
 /// The config key a module's enable switch lives under.
 ///
 /// Two of the five keys are literal copies (see the constants above) — the
-/// backup subsystem and the referral settings are app-owned, so neither side can
+/// backup subsystem is app-owned, so neither side can
 /// name the other's constant; `aether-public-catalog`'s `module_switch` carries
 /// the same two. The model-directives and notification keys come from their
 /// owning crates.
@@ -257,8 +225,6 @@ pub fn admin_module_enabled_config_key(module: &AdminModuleDefinition) -> String
             aether_notification::dispatch::IMPORTANT_NOTIFICATION_ENABLED_KEY.to_string()
         }
         "s3_backup" => S3_BACKUP_ENABLED_KEY.to_string(),
-        // 邀请返利入口与实际奖励共用系统设置，避免两个开关互相脱节。
-        "referral" => REFERRAL_ENABLED_CONFIG_KEY.to_string(),
         _ => format!("module.{}.enabled", module.name),
     }
 }
@@ -491,23 +457,13 @@ pub async fn set_admin_module_enabled<H: SystemHost>(
     }
 
     let enabled_config_key = admin_module_enabled_config_key(module);
-    if module.name == "referral" {
-        state
-            .update_referral_settings(
-                [(enabled_config_key.clone(), json!(payload.enabled))]
-                    .into_iter()
-                    .collect(),
-            )
-            .await?;
-    } else {
-        let _ = state
-            .upsert_system_config_json_value(
-                &enabled_config_key,
-                &json!(payload.enabled),
-                Some(&format!("模块 [{}] 启用状态", module.display_name)),
-            )
-            .await?;
-    }
+    let _ = state
+        .upsert_system_config_json_value(
+            &enabled_config_key,
+            &json!(payload.enabled),
+            Some(&format!("模块 [{}] 启用状态", module.display_name)),
+        )
+        .await?;
     let updated_runtime = build_admin_module_runtime_state(state).await?;
     Ok(Ok(build_admin_module_status_payload(
         state,

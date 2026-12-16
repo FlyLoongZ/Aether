@@ -9,7 +9,7 @@
 mod maintenance;
 mod postgres;
 mod read;
-mod referrals;
+mod registration_support;
 mod secrets;
 mod stats;
 mod system;
@@ -20,12 +20,6 @@ mod write;
 use crate::maintenance::DatabasePoolSummary;
 pub use postgres::PostgresBackend;
 pub use read::DataReadRepositories;
-pub use referrals::{
-    ReferralAdminOverviewStats, ReferralAdminStats, ReferralDataState, ReferralMutationStatus,
-    ReferralReconciliationSummary, ReferralRefundPreview, ReferralRelationshipListQuery,
-    ReferralRelationshipRecord, ReferralReversalSummary, ReferralRewardConfig,
-    ReferralRewardDetail, ReferralRewardListQuery, ReferralRewardRecord, ReferralUserDashboard,
-};
 pub use secrets::{StoredSecretCiphertext, SECRET_SCAN_TARGETS};
 pub use transactions::DataTransactionBackends;
 pub use write::DataWriteRepositories;

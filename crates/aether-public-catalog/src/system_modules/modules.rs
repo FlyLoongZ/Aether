@@ -44,10 +44,8 @@ const PUBLIC_AUTH_MODULE_DEFINITIONS: &[PublicAuthModuleDefinition] = &[
 ];
 
 // 只暴露用户页面需要的模块开关，不能复用含管理路由和配置的管理员响应。
-const PUBLIC_USER_MODULES: &[(&str, &str)] = &[
-    ("referral", "REFERRAL_AVAILABLE"),
-    ("management_tokens", "MANAGEMENT_TOKENS_AVAILABLE"),
-];
+const PUBLIC_USER_MODULES: &[(&str, &str)] =
+    &[("management_tokens", "MANAGEMENT_TOKENS_AVAILABLE")];
 
 /// A catalogue read the public page cannot answer becomes the same opaque `500`
 /// the app's `GatewayError::Internal` used to render.

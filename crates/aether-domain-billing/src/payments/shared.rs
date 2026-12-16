@@ -1,6 +1,4 @@
-use crate::GatewayAdminPaymentCallbackView;
 use aether_admin_api::AdminRequestContext;
-use aether_contracts::handler_values::normalize_payment_currency;
 use aether_contracts::handler_values::query_param_value;
 use aether_contracts::{rfc3339_utc, rfc3339_utc_opt};
 use axum::{
@@ -12,36 +10,6 @@ use axum::{
 use serde_json::{json, Value};
 
 const ADMIN_PAYMENTS_DATA_UNAVAILABLE_DETAIL: &str = "Admin payments data unavailable";
-
-#[derive(Default, serde::Deserialize)]
-pub(super) struct AdminPaymentOrderCreditRequest {
-    #[serde(default)]
-    pub(super) gateway_order_id: Option<String>,
-    #[serde(default)]
-    pub(super) pay_amount: Option<f64>,
-    #[serde(default)]
-    pub(super) pay_currency: Option<String>,
-    #[serde(default)]
-    pub(super) exchange_rate: Option<f64>,
-    #[serde(default)]
-    pub(super) gateway_response: Option<serde_json::Value>,
-}
-
-impl std::fmt::Debug for AdminPaymentOrderCreditRequest {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("AdminPaymentOrderCreditRequest")
-            .field("gateway_order_id", &self.gateway_order_id)
-            .field("pay_amount", &self.pay_amount)
-            .field("pay_currency", &self.pay_currency)
-            .field("exchange_rate", &self.exchange_rate)
-            .field(
-                "gateway_response",
-                &self.gateway_response.as_ref().map(|_| "[REDACTED]"),
-            )
-            .finish()
-    }
-}
 
 pub(super) fn build_admin_payments_data_unavailable_response() -> Response<Body> {
     (
@@ -131,64 +99,6 @@ pub(super) fn admin_payment_order_id_from_detail_path(request_path: &str) -> Opt
         .filter(|value| !value.contains('/'))
         .map(ToOwned::to_owned)
 }
-
-pub(super) fn admin_payment_order_id_from_suffix_path(
-    request_path: &str,
-    suffix: &str,
-) -> Option<String> {
-    request_path
-        .trim()
-        .trim_end_matches('/')
-        .strip_prefix("/api/admin/payments/orders/")?
-        .strip_suffix(suffix)
-        .map(|value| value.trim().trim_matches('/').to_string())
-        .filter(|value| !value.is_empty() && !value.contains('/'))
-}
-
-pub(super) fn normalize_admin_payment_optional_string(
-    value: Option<String>,
-    field_name: &str,
-    max_len: usize,
-) -> Result<Option<String>, String> {
-    match value {
-        None => Ok(None),
-        Some(value) => {
-            let trimmed = value.trim();
-            if trimmed.is_empty() {
-                return Ok(None);
-            }
-            if trimmed.chars().count() > max_len {
-                return Err(format!("{field_name} 长度不能超过 {max_len}"));
-            }
-            Ok(Some(trimmed.to_string()))
-        }
-    }
-}
-
-pub(super) fn normalize_admin_payment_currency(
-    value: Option<String>,
-) -> Result<Option<String>, String> {
-    let Some(value) = normalize_admin_payment_optional_string(value, "pay_currency", 3)? else {
-        return Ok(None);
-    };
-    normalize_payment_currency(&value, "pay_currency")
-        .map(Some)
-        .map_err(|_| "pay_currency 必须是 3 位 ASCII 货币代码".to_string())
-}
-
-pub(super) fn normalize_admin_payment_positive_number(
-    value: Option<f64>,
-    field_name: &str,
-) -> Result<Option<f64>, String> {
-    let Some(value) = value else {
-        return Ok(None);
-    };
-    if !value.is_finite() || value <= 0.0 {
-        return Err(format!("{field_name} 必须为大于 0 的有限数字"));
-    }
-    Ok(Some(value))
-}
-
 pub(super) fn admin_payment_operator_id(
     request_context: &AdminRequestContext<'_>,
 ) -> Option<String> {
@@ -225,7 +135,7 @@ fn admin_payment_identifier(value: &Value, max_chars: usize) -> Option<Value> {
     .then(|| Value::String(value.to_string()))
 }
 
-fn admin_payment_gateway_response_field(key: &str, value: &Value) -> Option<Value> {
+fn admin_payment_order_response_field(key: &str, value: &Value) -> Option<Value> {
     match key {
         "gateway" | "submit_method" | "payment_channel" => admin_payment_identifier(value, 64),
         "pay_currency" => admin_payment_identifier(value, 16),
@@ -251,18 +161,15 @@ fn admin_payment_gateway_response_field(key: &str, value: &Value) -> Option<Valu
     }
 }
 
-/// Project a stored gateway response down to the fields an operator may read.
+/// Project a stored payment-order response down to the fields an operator may read.
 ///
-/// The gateway response is provider JSON: it carries whatever the payment
-/// provider put there, including client secrets, payment URLs and callback
-/// tokens. Every admin view renders it through this allowlist, and so does the
-/// *storage* path — `prepare_admin_payment_gateway_response_for_storage` is this
-/// function applied to a write.
+/// The response is arbitrary JSON and may carry credentials or signed tokens.
+/// Every admin view renders it through this allowlist.
 ///
 /// Public because the allowlist is a security boundary that
 /// `aether-domain-users` also needs when it echoes a credited order; a second
 /// copy of it is a leak waiting to happen, not a cosmetic difference.
-pub fn admin_payment_gateway_response_projection(value: Option<&Value>) -> Value {
+pub fn admin_payment_order_response_projection(value: Option<&Value>) -> Value {
     let Some(object) = value.and_then(Value::as_object) else {
         return Value::Null;
     };
@@ -270,125 +177,11 @@ pub fn admin_payment_gateway_response_projection(value: Option<&Value>) -> Value
         object
             .iter()
             .filter_map(|(key, value)| {
-                admin_payment_gateway_response_field(key, value).map(|value| (key.clone(), value))
+                admin_payment_order_response_field(key, value).map(|value| (key.clone(), value))
             })
             .collect(),
     )
 }
-
-pub(super) fn prepare_admin_payment_gateway_response_for_storage(
-    value: Option<Value>,
-) -> Option<Value> {
-    value.map(|value| admin_payment_gateway_response_projection(Some(&value)))
-}
-
-#[derive(Default)]
-struct AdminPaymentJsonShape {
-    objects: u64,
-    arrays: u64,
-    strings: u64,
-    numbers: u64,
-    booleans: u64,
-    nulls: u64,
-    object_fields: u64,
-    array_items: u64,
-    max_depth: u64,
-}
-
-impl AdminPaymentJsonShape {
-    fn observe(&mut self, value: &Value, depth: u64) {
-        self.max_depth = self.max_depth.max(depth);
-        match value {
-            Value::Object(object) => {
-                self.objects = self.objects.saturating_add(1);
-                self.object_fields = self
-                    .object_fields
-                    .saturating_add(u64::try_from(object.len()).unwrap_or(u64::MAX));
-                for value in object.values() {
-                    self.observe(value, depth.saturating_add(1));
-                }
-            }
-            Value::Array(values) => {
-                self.arrays = self.arrays.saturating_add(1);
-                self.array_items = self
-                    .array_items
-                    .saturating_add(u64::try_from(values.len()).unwrap_or(u64::MAX));
-                for value in values {
-                    self.observe(value, depth.saturating_add(1));
-                }
-            }
-            Value::String(_) => self.strings = self.strings.saturating_add(1),
-            Value::Number(_) => self.numbers = self.numbers.saturating_add(1),
-            Value::Bool(_) => self.booleans = self.booleans.saturating_add(1),
-            Value::Null => self.nulls = self.nulls.saturating_add(1),
-        }
-    }
-}
-
-fn admin_payment_json_kind(value: &Value) -> &'static str {
-    match value {
-        Value::Null => "null",
-        Value::Bool(_) => "boolean",
-        Value::Number(_) => "number",
-        Value::String(_) => "string",
-        Value::Array(_) => "array",
-        Value::Object(_) => "object",
-    }
-}
-
-fn admin_payment_payload_summary(value: Option<&Value>) -> Value {
-    let Some(value) = value else {
-        return Value::Null;
-    };
-    let mut shape = AdminPaymentJsonShape::default();
-    shape.observe(value, 1);
-    json!({
-        "kind": admin_payment_json_kind(value),
-        "serialized_bytes": serde_json::to_vec(value).map_or(0, |encoded| encoded.len()),
-        "objects": shape.objects,
-        "arrays": shape.arrays,
-        "strings": shape.strings,
-        "numbers": shape.numbers,
-        "booleans": shape.booleans,
-        "nulls": shape.nulls,
-        "object_fields": shape.object_fields,
-        "array_items": shape.array_items,
-        "max_depth": shape.max_depth,
-    })
-}
-
-fn admin_payment_callback_error_projection(value: Option<&str>) -> Option<String> {
-    const SAFE_ERRORS: &[&str] = &[
-        "callback amount mismatch",
-        "callback key reused with different payment payload",
-        "invalid callback signature",
-        "invalid payment callback numeric or identity fields",
-        "payment channel mismatch",
-        "payment currency mismatch",
-        "payment gateway order belongs to another payment order",
-        "payment gateway order identifier mismatch",
-        "payment gateway order mismatch",
-        "payment method mismatch",
-        "payment order expired",
-        "payment order not found",
-        "payment order number mismatch",
-        "payment order user missing",
-        "payment provider mismatch",
-        "plan purchase limit reached",
-        "wallet is not active",
-        "wallet not found",
-    ];
-
-    let value = value?.trim();
-    if SAFE_ERRORS.contains(&value) {
-        return Some(value.to_string());
-    }
-    if value.starts_with("payment order is not creditable:") {
-        return Some("payment order is not creditable".to_string());
-    }
-    Some("payment callback processing failed".to_string())
-}
-
 pub(super) fn build_admin_payment_order_payload(
     record: &aether_data_contracts::repository::wallet::AdminWalletPaymentOrderRecord,
 ) -> serde_json::Value {
@@ -405,7 +198,7 @@ pub(super) fn build_admin_payment_order_payload(
         "refundable_amount_usd": record.refundable_amount_usd,
         "payment_method": record.payment_method,
         "gateway_order_id": record.gateway_order_id,
-        "gateway_response": admin_payment_gateway_response_projection(record.gateway_response.as_ref()),
+        "gateway_response": admin_payment_order_response_projection(record.gateway_response.as_ref()),
         "has_gateway_response": record.gateway_response.is_some(),
         "status": admin_payment_effective_status(&record.status, record.expires_at),
         "created_at": rfc3339_utc(record.created_at),
@@ -414,41 +207,13 @@ pub(super) fn build_admin_payment_order_payload(
         "expires_at": rfc3339_utc_opt(record.expires_at),
     })
 }
-
-pub(super) fn build_admin_payment_callback_payload_from_record(
-    record: &GatewayAdminPaymentCallbackView,
-) -> serde_json::Value {
-    json!({
-        "id": record.id,
-        "payment_order_id": record.payment_order_id,
-        "payment_method": record.payment_method,
-        "callback_key": record.callback_key,
-        "order_no": record.order_no,
-        "gateway_order_id": record.gateway_order_id,
-        "payload_hash": record.payload_hash,
-        "signature_valid": record.signature_valid,
-        "status": record.status,
-        "payload": Value::Null,
-        "has_payload": record.payload.is_some(),
-        "payload_summary": admin_payment_payload_summary(record.payload.as_ref()),
-        "error_message": admin_payment_callback_error_projection(record.error_message.as_deref()),
-        "has_error_message": record.error_message.is_some(),
-        "created_at": rfc3339_utc(record.created_at),
-        "processed_at": rfc3339_utc_opt(record.processed_at),
-    })
-}
-
 #[cfg(test)]
 mod tests {
     fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
         chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
     }
 
-    use super::{
-        build_admin_payment_callback_payload_from_record, build_admin_payment_order_payload,
-        prepare_admin_payment_gateway_response_for_storage,
-    };
-    use crate::GatewayAdminPaymentCallbackView;
+    use super::build_admin_payment_order_payload;
     use aether_data_contracts::repository::wallet::AdminWalletPaymentOrderRecord;
     use serde_json::json;
 
@@ -538,91 +303,5 @@ mod tests {
         assert!(!encoded.contains("secret-in-array"));
         assert!(!encoded.contains("nested"));
         assert!(!encoded.contains("secret-in-string"));
-    }
-
-    #[test]
-    fn admin_payment_gateway_response_is_projected_before_storage() {
-        let projected = prepare_admin_payment_gateway_response_for_storage(Some(json!({
-            "gateway": "stripe",
-            "intent_id": "pi_1",
-            "client_secret": "pi_1_secret_replayable",
-            "customer": {"email": "payer@example.com"},
-            "payment_params": {"authorization": "Bearer secret"},
-        })))
-        .expect("provided gateway response should remain present");
-
-        assert_eq!(projected, json!({"gateway": "stripe", "intent_id": "pi_1"}));
-        let encoded = projected.to_string();
-        for forbidden in [
-            "client_secret",
-            "replayable",
-            "customer",
-            "payer@example.com",
-            "authorization",
-            "Bearer secret",
-        ] {
-            assert!(!encoded.contains(forbidden), "persisted {forbidden}");
-        }
-    }
-
-    #[test]
-    fn admin_payment_callback_projection_does_not_return_raw_payload() {
-        let record = GatewayAdminPaymentCallbackView {
-            id: "callback-1".to_string(),
-            payment_order_id: Some("order-1".to_string()),
-            payment_method: "stripe".to_string(),
-            callback_key: "stripe:event-1".to_string(),
-            order_no: Some("merchant-order-1".to_string()),
-            gateway_order_id: Some("pi_1".to_string()),
-            payload_hash: Some("hash-1".to_string()),
-            signature_valid: true,
-            status: "processed".to_string(),
-            payload: Some(json!({
-                "data": {"object": {"client_secret": "secret", "customer_email": "payer@example.com"}}
-            })),
-            error_message: None,
-            created_at: ts(1),
-            processed_at: Some(ts(1)),
-        };
-
-        let payload = build_admin_payment_callback_payload_from_record(&record);
-        assert_eq!(payload["has_payload"], true);
-        assert!(payload["payload"].is_null());
-        assert_eq!(payload["payload_summary"]["kind"], "object");
-        assert_eq!(payload["payload_summary"]["objects"], 3);
-        assert_eq!(payload["payload_summary"]["strings"], 2);
-        assert_eq!(payload["payload_summary"]["max_depth"], 4);
-        let encoded = payload.to_string();
-        assert!(!encoded.contains("customer_email"));
-        assert!(!encoded.contains("payer@example.com"));
-        assert!(!encoded.contains("client_secret"));
-        assert!(!encoded.contains("secret"));
-    }
-
-    #[test]
-    fn admin_payment_callback_projection_does_not_return_unknown_historical_errors() {
-        let record = GatewayAdminPaymentCallbackView {
-            id: "callback-1".to_string(),
-            payment_order_id: None,
-            payment_method: "stripe".to_string(),
-            callback_key: "stripe:event-1".to_string(),
-            order_no: None,
-            gateway_order_id: None,
-            payload_hash: None,
-            signature_valid: false,
-            status: "failed".to_string(),
-            payload: None,
-            error_message: Some("upstream rejected sk_live_secret_value".to_string()),
-            created_at: ts(1),
-            processed_at: Some(ts(1)),
-        };
-
-        let payload = build_admin_payment_callback_payload_from_record(&record);
-        assert_eq!(payload["has_error_message"], true);
-        assert_eq!(
-            payload["error_message"],
-            "payment callback processing failed"
-        );
-        assert!(!payload.to_string().contains("sk_live_secret_value"));
     }
 }

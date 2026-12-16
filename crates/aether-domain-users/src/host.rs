@@ -99,11 +99,6 @@ pub trait UsersHost: AdminHostCore + aether_contracts::SystemConfigJsonReader {
         &'a self,
     ) -> impl Future<Output = Result<u64, ContractError>> + Send + 'a;
 
-    fn count_user_pending_refunds<'a>(
-        &'a self,
-        user_id: &'a str,
-    ) -> impl Future<Output = Result<u64, ContractError>> + Send + 'a;
-
     fn count_user_pending_payment_orders<'a>(
         &'a self,
         user_id: &'a str,

@@ -5,7 +5,7 @@
 //! `verification-status`, and the invite-code probe that lives in
 //! [`crate::dispatch`]. The shapes are the app's, byte for byte; what changed is
 //! the error type (`ContractError` instead of `GatewayError`) and the fact that
-//! the referral calls go through [`crate::referrals`] because the app's wrappers
+//! the registration-support calls go through [`crate::registration_support`] because the app's wrappers
 //! were `data()` forwards.
 
 use aether_contracts::error_redaction::redact_error_debug;
@@ -13,7 +13,6 @@ use aether_contracts::ContractError;
 use aether_system_config::{system_config_bool, system_config_string};
 use axum::body::Body;
 use axum::http::{self, Response};
-use axum::response::IntoResponse;
 use regex::Regex;
 use serde::Deserialize;
 use serde_json::json;
@@ -40,13 +39,9 @@ use crate::auth_rate_limit::{
 use crate::auth_turnstile::{verify_auth_turnstile, AuthTurnstileAction};
 use crate::host::PublicAuthHost;
 use crate::login::{system_config_f64, system_config_string_list};
-use crate::referrals::{
-    assign_default_group_to_self_registered_user, has_referral_data_backend,
-    record_user_privacy_policy_acceptance, referral_reward_config,
-    register_local_auth_user_with_referral, settle_registration_referral_reward,
-    validate_referral_invite_code,
+use crate::registration_support::{
+    assign_default_group_to_self_registered_user, record_user_privacy_policy_acceptance,
 };
-use aether_gateway_data::state::LocalAuthRegistration;
 
 const AUTH_REGISTRATION_STORAGE_UNAVAILABLE_DETAIL: &str = "注册数据存储暂不可用";
 const AUTH_REGISTRATION_UNAVAILABLE_DETAIL: &str = "注册暂不可用，请稍后重试";
@@ -68,7 +63,6 @@ struct AuthRegisterRequest {
     username: String,
     password: String,
     turnstile_token: Option<String>,
-    invite_code: Option<String>,
     privacy_policy_accepted: Option<bool>,
     privacy_policy_version: Option<String>,
     email_verification_token: Option<String>,
@@ -439,7 +433,7 @@ where
 /// `POST /api/auth/register`.
 pub async fn handle_auth_register<H>(
     state: &H,
-    headers: &http::HeaderMap,
+    _headers: &http::HeaderMap,
     client_ip: IpAddr,
     request_body: Option<&axum::body::Bytes>,
 ) -> Response<Body>
@@ -681,55 +675,6 @@ where
         }
     }
 
-    let invite_code = payload
-        .invite_code
-        .as_deref()
-        .map(str::trim)
-        .filter(|code| !code.is_empty());
-    let referral_config = match referral_reward_config(state).await {
-        Ok(config) => config,
-        Err(error) => {
-            return build_auth_internal_error_response(
-                "auth_registration_referral_config_failed",
-                &error,
-                AUTH_REGISTRATION_UNAVAILABLE_DETAIL,
-            )
-        }
-    };
-    if referral_config.is_some() && invite_code.is_some() {
-        if let Err(error) = validate_referral_invite_code(state, invite_code).await {
-            return match error {
-                ContractError::Client { status, message } => (
-                    contract_error_status(status),
-                    axum::Json(json!({"detail":message,"code":"INVITE_INVALID"})),
-                )
-                    .into_response(),
-                error => build_auth_internal_error_response(
-                    "auth_registration_invite_validation_failed",
-                    &error,
-                    AUTH_REGISTRATION_UNAVAILABLE_DETAIL,
-                ),
-            };
-        }
-    }
-    let atomic_registration = has_referral_data_backend(state);
-    let default_group_id = if atomic_registration {
-        match state.effective_default_user_group_id().await {
-            Ok(group_id) => group_id,
-            Err(error) => {
-                return build_auth_internal_error_response(
-                    "auth_registration_default_group_lookup_failed",
-                    &error,
-                    AUTH_REGISTRATION_UNAVAILABLE_DETAIL,
-                )
-            }
-        }
-    } else {
-        None
-    };
-    let referral_source = json!({ "channel": "registration", "ip": client_ip.to_string(),
-        "user_agent": headers.get(http::header::USER_AGENT).and_then(|value| value.to_str().ok()) });
-
     let password_hash = match bcrypt::hash(&payload.password, bcrypt::DEFAULT_COST) {
         Ok(value) => value,
         Err(_) => {
@@ -782,51 +727,20 @@ where
             }
         }
     }
-    let registration = if atomic_registration {
-        register_local_auth_user_with_referral(
-            state,
-            LocalAuthRegistration {
-                email: email.clone(),
-                email_verified: require_verification && email.is_some(),
-                username: username.clone(),
-                password_hash,
-                initial_gift_usd: initial_gift,
-                unlimited: false,
-                invite_code,
-                source: Some(referral_source),
-                config: referral_config.clone(),
-                privacy_version: privacy_policy
-                    .enabled
-                    .then_some(privacy_policy.version.as_str()),
-                default_group_id: default_group_id.as_deref(),
-            },
+    let registration = state
+        .register_local_auth_user_with_wallet_outcome(
+            email.clone(),
+            require_verification && email.is_some(),
+            username.clone(),
+            password_hash,
+            initial_gift,
+            false,
         )
-        .await
-    } else {
-        state
-            .register_local_auth_user_with_wallet_outcome(
-                email.clone(),
-                require_verification && email.is_some(),
-                username.clone(),
-                password_hash,
-                initial_gift,
-                false,
-            )
-            .await
-    };
+        .await;
     let Some((user, wallet, wallet_created)) = (match registration {
         Ok(value) => value,
         Err(ContractError::Client { status, message }) => {
-            return if matches!(message.as_str(), "邀请码无效" | "不能使用自己的邀请码注册")
-            {
-                (
-                    contract_error_status(status),
-                    axum::Json(json!({"detail":message,"code":"INVITE_INVALID"})),
-                )
-                    .into_response()
-            } else {
-                build_auth_error_response(contract_error_status(status), message, false)
-            };
+            return build_auth_error_response(contract_error_status(status), message, false);
         }
         Err(err) => {
             return build_auth_internal_error_response(
@@ -843,7 +757,7 @@ where
         );
     };
     let owned_wallet_id = wallet_created.then(|| wallet.id.clone());
-    if !atomic_registration {
+    {
         if let Err(err) = assign_default_group_to_self_registered_user(state, &user.id).await {
             let _ = state
                 .rollback_provisional_auth_user_with_wallet(&user.id, owned_wallet_id.as_deref())
@@ -888,14 +802,6 @@ where
             }
         }
     }
-    // 账户、邀请关系和奖励义务已同事务提交；入账失败只能重试，不能删除账户。
-    if atomic_registration && invite_code.is_some() {
-        if let Err(error) = settle_registration_referral_reward(state, &user.id).await {
-            tracing::warn!(event_name = "registration_referral_settlement_deferred", user_id = %user.id,
-                error = %redact_error_debug(&error), "registration referral reward will be recovered by maintenance");
-        }
-    }
-
     build_auth_json_response(
         http::StatusCode::OK,
         json!({

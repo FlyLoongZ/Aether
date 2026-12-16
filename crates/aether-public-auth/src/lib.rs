@@ -31,7 +31,7 @@ pub mod dispatch;
 pub mod host;
 mod login;
 pub mod oauth;
-pub mod referrals;
+pub mod registration_support;
 pub mod token;
 
 pub use self::auth_email::{auth_email_is_verified, consume_auth_email_registration_proof};

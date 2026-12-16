@@ -106,7 +106,6 @@ impl GatewayDataState {
             settlement_writer: None,
             system_config_values: None,
             billing_model_context_cache: Default::default(),
-            referral_risk_empty_fixture: false,
             wallet_fixture_repository: None,
         }
     }
