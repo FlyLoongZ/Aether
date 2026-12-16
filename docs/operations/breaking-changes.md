@@ -154,6 +154,26 @@ a default.
   `AETHER_GATEWAY_VIDEO_TASK_POLLER_BATCH_SIZE`, and
   `AETHER_GATEWAY_VIDEO_TASK_STORE_PATH` are removed together with their CLI flags.
 
+
+## Payments and referrals
+
+- The external payment gateways are gone: EPay, official Alipay, official
+  WeChat Pay, Stripe checkout/webhook, the recharge and refund endpoints, and
+  the admin payment gateway/order-write endpoints return `404 Route not found`.
+  `payment_gateway_configs`, `payment_callbacks` and `refund_requests` are dropped.
+- `payment_orders` remains as the internal ledger for manual wallet credits,
+  redeem-code redemptions and administrator-granted plans; it is not dropped.
+- Wallet pages keep the balance, ledger and redeem-code surfaces. Plan checkout
+  is removed; plans are read-only for users and granted by an administrator.
+- The referral programme is removed: invite codes, registration binding, reward
+  settlement/reversal/retry, the public and admin referral endpoints, the
+  `referral_*` system-config keys and the `REFERRAL_AVAILABLE` switch. The
+  `user_invite_codes`, `user_referrals` and `referral_rewards` tables are dropped.
+  Existing invitation links no longer resolve to a registration form field.
+- Management tokens keep `admin:payments` for redeem-code management; the removed
+  gateway route kinds are no longer classified. No separate referral permission
+  existed (`admin:billing` / `admin:system` were used).
+
 ## Backups
 
 - Backup restores accept only the v3 AES-256-GCM envelope with a key ID.
