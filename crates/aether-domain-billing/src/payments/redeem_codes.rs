@@ -66,16 +66,6 @@ fn normalize_optional_text(
     }
 }
 
-fn parse_batch_id_from_detail_path(path: &str) -> Option<String> {
-    path.trim_end_matches('/')
-        .strip_prefix("/api/admin/payments/redeem-codes/batches/")?
-        .split('/')
-        .next()
-        .map(str::trim)
-        .filter(|value| !value.is_empty() && !value.contains('/'))
-        .map(ToOwned::to_owned)
-}
-
 fn parse_batch_id_from_suffix_path(path: &str, suffix: &str) -> Option<String> {
     path.trim_end_matches('/')
         .strip_prefix("/api/admin/payments/redeem-codes/batches/")?
@@ -197,9 +187,6 @@ pub(super) async fn maybe_build_local_admin_redeem_codes_response<H: BillingHost
         Some("create_redeem_code_batch") => Ok(Some(
             build_admin_create_redeem_code_batch_response(state, request_context, request_body)
                 .await?,
-        )),
-        Some("get_redeem_code_batch") => Ok(Some(
-            build_admin_redeem_code_batch_detail_response(state, request_context).await?,
         )),
         Some("list_redeem_codes") => Ok(Some(
             build_admin_redeem_codes_response(state, request_context).await?,
@@ -331,31 +318,6 @@ async fn build_admin_create_redeem_code_batch_response<H: BillingHost>(
         "redeem_code_batch",
         &result.batch.id,
     ))
-}
-
-async fn build_admin_redeem_code_batch_detail_response<H: BillingHost>(
-    state: &AdminAppState<'_, H>,
-    request_context: &AdminRequestContext<'_>,
-) -> Result<Response<Body>, ContractError> {
-    let Some(batch_id) = parse_batch_id_from_detail_path(request_context.path()) else {
-        return Ok(build_admin_payment_order_not_found_response());
-    };
-    match read_admin_redeem_code_batch(state, &batch_id).await? {
-        crate::AdminWalletMutationOutcome::Applied(batch) => {
-            Ok(Json(json!({ "batch": build_batch_payload(&batch) })).into_response())
-        }
-        crate::AdminWalletMutationOutcome::NotFound => Ok(build_redeem_code_not_found_response(
-            "Redeem code batch not found",
-        )),
-        crate::AdminWalletMutationOutcome::Invalid(detail) => {
-            Ok(build_admin_payments_bad_request_response(detail))
-        }
-        crate::AdminWalletMutationOutcome::Unavailable => {
-            Ok(build_admin_payments_backend_unavailable_response(
-                "Redeem code batch backend unavailable",
-            ))
-        }
-    }
 }
 
 async fn build_admin_redeem_codes_response<H: BillingHost>(

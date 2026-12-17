@@ -413,17 +413,6 @@ pub(super) fn classify_admin_basic_family_route(
         ))
     } else if method == http::Method::GET
         && normalized_path_no_trailing.starts_with("/api/admin/payments/redeem-codes/batches/")
-        && normalized_path_no_trailing.matches('/').count() == 6
-    {
-        Some(classified(
-            "admin_proxy",
-            "payments_manage",
-            "get_redeem_code_batch",
-            "admin:payments",
-            false,
-        ))
-    } else if method == http::Method::GET
-        && normalized_path_no_trailing.starts_with("/api/admin/payments/redeem-codes/batches/")
         && normalized_path_no_trailing.ends_with("/codes")
         && normalized_path_no_trailing.matches('/').count() == 7
     {

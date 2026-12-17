@@ -38,12 +38,9 @@ pub enum AdminMonitoringRoute {
     CacheStats,
     CacheAffinity,
     CacheAffinities,
-    CacheUsersDelete,
     CacheAffinityDelete,
     CacheFlush,
-    CacheProviderDelete,
     CacheConfig,
-    CacheMetrics,
     CacheModelMappingStats,
     CacheModelMappingDelete,
     CacheModelMappingDeleteModel,
@@ -152,58 +149,6 @@ pub fn build_admin_monitoring_cache_affinity_delete_success_response(
         "affinity_key": affinity_key,
         "endpoint_id": endpoint_id,
         "model_id": model_id,
-    }))
-    .into_response()
-}
-
-pub fn build_admin_monitoring_cache_users_delete_api_key_success_response(
-    user_id: String,
-    username: Option<String>,
-    email: Option<String>,
-    api_key_id: String,
-    api_key_name: Option<String>,
-) -> Response<Body> {
-    let display_name = api_key_name.clone().unwrap_or_else(|| api_key_id.clone());
-    Json(json!({
-        "status": "ok",
-        "message": format!("已清除 API Key {display_name} 的缓存亲和性"),
-        "user_info": {
-            "user_id": Some(user_id),
-            "username": username,
-            "email": email,
-            "api_key_id": api_key_id,
-            "api_key_name": api_key_name,
-        },
-    }))
-    .into_response()
-}
-
-pub fn build_admin_monitoring_cache_users_delete_user_success_response(
-    user_id: String,
-    username: String,
-    email: Option<String>,
-) -> Response<Body> {
-    Json(json!({
-        "status": "ok",
-        "message": format!("已清除用户 {username} 的所有缓存亲和性"),
-        "user_info": {
-            "user_id": user_id,
-            "username": username,
-            "email": email,
-        },
-    }))
-    .into_response()
-}
-
-pub fn build_admin_monitoring_cache_provider_delete_success_response(
-    provider_id: String,
-    deleted_affinities: usize,
-) -> Response<Body> {
-    Json(json!({
-        "status": "ok",
-        "message": format!("已清除 provider {provider_id} 的缓存亲和性"),
-        "provider_id": provider_id,
-        "deleted_affinities": deleted_affinities,
     }))
     .into_response()
 }
@@ -993,7 +938,6 @@ pub fn match_admin_monitoring_route(
             "/api/admin/monitoring/cache/stats" => Some(AdminMonitoringRoute::CacheStats),
             "/api/admin/monitoring/cache/affinities" => Some(AdminMonitoringRoute::CacheAffinities),
             "/api/admin/monitoring/cache/config" => Some(AdminMonitoringRoute::CacheConfig),
-            "/api/admin/monitoring/cache/metrics" => Some(AdminMonitoringRoute::CacheMetrics),
             "/api/admin/monitoring/cache/model-mapping/stats" => {
                 Some(AdminMonitoringRoute::CacheModelMappingStats)
             }
@@ -1020,12 +964,6 @@ pub fn match_admin_monitoring_route(
             "/api/admin/monitoring/cache" => Some(AdminMonitoringRoute::CacheFlush),
             "/api/admin/monitoring/cache/model-mapping" => {
                 Some(AdminMonitoringRoute::CacheModelMappingDelete)
-            }
-            _ if matches_dynamic_segments(path, "/api/admin/monitoring/cache/users/", 1) => {
-                Some(AdminMonitoringRoute::CacheUsersDelete)
-            }
-            _ if matches_dynamic_segments(path, "/api/admin/monitoring/cache/providers/", 1) => {
-                Some(AdminMonitoringRoute::CacheProviderDelete)
             }
             _ if matches_dynamic_segments(
                 path,

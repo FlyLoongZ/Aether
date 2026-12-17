@@ -1579,10 +1579,6 @@ pub fn parse_admin_system_config_import_request(
     })
 }
 
-pub fn admin_system_config_delete_keys(requested_key: &str) -> Vec<String> {
-    vec![normalize_admin_system_config_key(requested_key)]
-}
-
 pub fn is_sensitive_admin_system_config_key(key: &str) -> bool {
     SENSITIVE_SYSTEM_CONFIG_KEYS
         .iter()
@@ -2347,12 +2343,6 @@ pub fn build_admin_system_config_updated_payload(
         "value": value,
         "description": description,
         "updated_at": aether_contracts::rfc3339_utc_opt(updated_at),
-    })
-}
-
-pub fn build_admin_system_config_deleted_payload(requested_key: &str) -> serde_json::Value {
-    json!({
-        "message": format!("配置项 '{}' 已删除", requested_key.trim()),
     })
 }
 

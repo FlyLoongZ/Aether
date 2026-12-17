@@ -18,4 +18,3 @@ pub use self::keys::{
     recover_all_admin_key_health,
 };
 pub use self::status::build_admin_endpoint_health_status_payload;
-pub use self::status::build_admin_health_summary_payload;

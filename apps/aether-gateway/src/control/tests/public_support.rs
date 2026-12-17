@@ -1,7 +1,6 @@
 use http::Uri;
 
-use super::{classify_control_route, headers, GatewayPublicRequestContext};
-use crate::handlers::shared::local_proxy_route_requires_buffered_body;
+use super::{classify_control_route, headers};
 
 #[test]
 fn classifies_models_list_as_public_support_route() {
@@ -172,25 +171,6 @@ fn classifies_admin_announcement_delete_as_admin_proxy_route() {
 }
 
 #[test]
-fn classifies_public_active_announcements_as_public_support_route() {
-    let headers = headers(&[]);
-    let uri: Uri = "/api/announcements/active"
-        .parse()
-        .expect("uri should parse");
-    let decision =
-        classify_control_route(&http::Method::GET, &uri, &headers).expect("route should classify");
-
-    assert_eq!(decision.route_class.as_deref(), Some("public_support"));
-    assert_eq!(decision.route_family.as_deref(), Some("announcements"));
-    assert_eq!(decision.route_kind.as_deref(), Some("active"));
-    assert_eq!(
-        decision.auth_endpoint_signature.as_deref(),
-        Some("public:announcements")
-    );
-    assert!(!decision.is_execution_runtime_candidate());
-}
-
-#[test]
 fn classifies_public_announcement_detail_as_public_support_route() {
     let headers = headers(&[]);
     let uri: Uri = "/api/announcements/announcement-1"
@@ -351,37 +331,6 @@ fn classifies_wallet_routes_as_public_support_route() {
         ),
         (http::Method::GET, "/api/wallet/flow?limit=20", "flow"),
         (http::Method::GET, "/api/wallet/today-cost", "today_cost"),
-        (
-            http::Method::GET,
-            "/api/wallet/recharge?limit=20",
-            "list_recharge_orders",
-        ),
-        (
-            http::Method::POST,
-            "/api/wallet/recharge",
-            "create_recharge_order",
-        ),
-        (
-            http::Method::GET,
-            "/api/wallet/recharge/order-1",
-            "recharge_detail",
-        ),
-        (
-            http::Method::GET,
-            "/api/wallet/refunds?limit=20",
-            "list_refunds",
-        ),
-        (
-            http::Method::GET,
-            "/api/wallet/refunds/eligible-providers",
-            "refund_eligible_providers",
-        ),
-        (http::Method::POST, "/api/wallet/refunds", "create_refund"),
-        (
-            http::Method::GET,
-            "/api/wallet/refunds/refund-1",
-            "refund_detail",
-        ),
     ] {
         let uri: Uri = uri.parse().expect("uri should parse");
         let decision =
@@ -549,25 +498,6 @@ fn classifies_billing_plan_routes_as_public_support_routes() {
         assert_eq!(decision.auth_endpoint_signature.as_deref(), Some(signature));
         assert!(!decision.is_execution_runtime_candidate());
     }
-}
-
-#[test]
-fn billing_plan_checkout_buffers_request_body() {
-    let headers = headers(&[]);
-    let uri: Uri = "/api/billing/plans/plan-1/checkout"
-        .parse()
-        .expect("uri should parse");
-    let decision =
-        classify_control_route(&http::Method::POST, &uri, &headers).expect("route should classify");
-    let context = GatewayPublicRequestContext::from_request_parts(
-        "trace-billing-checkout",
-        &http::Method::POST,
-        &uri,
-        &headers,
-        Some(decision),
-    );
-
-    assert!(local_proxy_route_requires_buffered_body(&context));
 }
 
 #[test]

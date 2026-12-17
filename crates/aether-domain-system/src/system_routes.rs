@@ -19,7 +19,7 @@ use url::form_urlencoded;
 use crate::cleanup::{ManualUsageCleanupMode, ManualUsageCleanupOptions};
 use crate::configs::{
     apply_admin_system_config_update, build_admin_system_config_detail_payload,
-    build_admin_system_configs_payload, delete_admin_system_config,
+    build_admin_system_configs_payload,
 };
 use crate::export::SystemExportMode;
 use crate::host::{ManualUsageCleanupStartError, SystemHost, SystemPurgeTaskKind};
@@ -36,8 +36,8 @@ use crate::settings::{
 };
 use crate::smtp::build_admin_smtp_test_payload;
 use crate::templates::{
-    apply_admin_email_template_update, build_admin_email_template_payload,
-    build_admin_email_templates_payload, preview_admin_email_template, reset_admin_email_template,
+    apply_admin_email_template_update, build_admin_email_templates_payload,
+    preview_admin_email_template, reset_admin_email_template,
 };
 use crate::update::{
     build_admin_system_update_capability_payload, prepare_admin_system_update_task,
@@ -558,31 +558,6 @@ pub async fn maybe_build_local_admin_core_system_response<H: SystemHost>(
         ));
     }
 
-    if decision.route_kind.as_deref() == Some("config_delete")
-        && request_method == http::Method::DELETE
-    {
-        let Some(config_key) = admin_system_config_key_from_path(request_path) else {
-            return Ok(Some(build_proxy_error_response(
-                http::StatusCode::NOT_FOUND,
-                "not_found",
-                "配置项不存在",
-                None,
-            )));
-        };
-        return Ok(Some(
-            match delete_admin_system_config(state, &config_key).await? {
-                Ok(payload) => attach_admin_audit_response(
-                    Json(payload).into_response(),
-                    "admin_system_config_deleted",
-                    "delete_system_config",
-                    "system_config",
-                    &config_key,
-                ),
-                Err((status, payload)) => (status, Json(payload)).into_response(),
-            },
-        ));
-    }
-
     if decision.route_kind.as_deref() == Some("api_formats")
         && request_method == http::Method::GET
         && request_path == "/api/admin/system/api-formats"
@@ -598,25 +573,6 @@ pub async fn maybe_build_local_admin_core_system_response<H: SystemHost>(
     {
         return Ok(Some(
             Json(build_admin_email_templates_payload(state).await?).into_response(),
-        ));
-    }
-
-    if decision.route_kind.as_deref() == Some("email_template_get")
-        && request_method == http::Method::GET
-    {
-        let Some(template_type) = admin_system_email_template_type_from_path(request_path) else {
-            return Ok(Some(build_proxy_error_response(
-                http::StatusCode::NOT_FOUND,
-                "not_found",
-                "模板类型不存在",
-                None,
-            )));
-        };
-        return Ok(Some(
-            match build_admin_email_template_payload(state, &template_type).await? {
-                Ok(payload) => Json(payload).into_response(),
-                Err((status, payload)) => (status, Json(payload)).into_response(),
-            },
         ));
     }
 

@@ -20,9 +20,8 @@ mod routes;
 mod rpm;
 
 pub use self::health_builders::{
-    build_admin_endpoint_health_status_payload, build_admin_health_summary_payload,
-    build_admin_key_health_payload, build_admin_key_rpm_payload, recover_admin_key_health,
-    recover_all_admin_key_health,
+    build_admin_endpoint_health_status_payload, build_admin_key_health_payload,
+    build_admin_key_rpm_payload, recover_admin_key_health, recover_all_admin_key_health,
 };
 pub use self::host::EndpointHost;
 pub use self::routes::maybe_build_local_admin_endpoints_response;

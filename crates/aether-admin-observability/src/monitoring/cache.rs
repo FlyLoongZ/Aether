@@ -13,7 +13,6 @@ use aether_admin_api::AdminAppState;
 use aether_contracts::ContractError;
 use axum::{
     body::Body,
-    http,
     response::{IntoResponse, Response},
     Json,
 };
@@ -64,114 +63,6 @@ pub async fn build_admin_monitoring_cache_stats_response<H: ObservabilityHost + 
         }
     }))
     .into_response())
-}
-
-pub async fn build_admin_monitoring_cache_metrics_response<H: ObservabilityHost + ?Sized>(
-    state: &AdminAppState<'_, H>,
-) -> Result<Response<Body>, ContractError> {
-    let snapshot = build_admin_monitoring_cache_snapshot(state).await?;
-    let metrics = [
-        (
-            "cache_scheduler_total_batches",
-            "Number of scheduling batches processed",
-            0.0,
-        ),
-        (
-            "cache_scheduler_last_batch_size",
-            "Size of the most recent scheduling batch",
-            0.0,
-        ),
-        (
-            "cache_scheduler_total_candidates",
-            "Total candidates seen during scheduling",
-            0.0,
-        ),
-        (
-            "cache_scheduler_last_candidate_count",
-            "Number of candidates in the most recent batch",
-            0.0,
-        ),
-        (
-            "cache_scheduler_cache_hits",
-            "Cache hits counted during scheduling",
-            snapshot.cache_hits as f64,
-        ),
-        (
-            "cache_scheduler_cache_misses",
-            "Cache misses counted during scheduling",
-            snapshot.cache_misses as f64,
-        ),
-        (
-            "cache_scheduler_cache_hit_rate",
-            "Cache hit rate during scheduling",
-            snapshot.cache_hit_rate,
-        ),
-        (
-            "cache_scheduler_concurrency_denied",
-            "Times candidate rejected due to concurrency limits",
-            0.0,
-        ),
-        (
-            "cache_scheduler_avg_candidates_per_batch",
-            "Average candidates per batch",
-            0.0,
-        ),
-        (
-            "cache_affinity_total",
-            "Total cache affinities stored",
-            snapshot.total_affinities as f64,
-        ),
-        (
-            "cache_affinity_hits",
-            "Affinity cache hits",
-            snapshot.cache_hits as f64,
-        ),
-        (
-            "cache_affinity_misses",
-            "Affinity cache misses",
-            snapshot.cache_misses as f64,
-        ),
-        (
-            "cache_affinity_hit_rate",
-            "Affinity cache hit rate",
-            snapshot.cache_hit_rate,
-        ),
-        (
-            "cache_affinity_invalidations",
-            "Affinity invalidations",
-            snapshot.cache_invalidations as f64,
-        ),
-        (
-            "cache_affinity_provider_switches",
-            "Affinity provider switches",
-            snapshot.provider_switches as f64,
-        ),
-        (
-            "cache_affinity_key_switches",
-            "Affinity key switches",
-            snapshot.key_switches as f64,
-        ),
-    ];
-
-    let mut lines = Vec::with_capacity(metrics.len() * 3 + 1);
-    for (name, help_text, value) in metrics {
-        lines.push(format!("# HELP {name} {help_text}"));
-        lines.push(format!("# TYPE {name} gauge"));
-        lines.push(format!("{name} {value}"));
-    }
-    lines.push(format!(
-        "cache_scheduler_info{{scheduler=\"{}\"}} 1",
-        snapshot.scheduler_name
-    ));
-
-    Ok((
-        [(
-            http::header::CONTENT_TYPE,
-            "text/plain; version=0.0.4; charset=utf-8",
-        )],
-        lines.join("\n") + "\n",
-    )
-        .into_response())
 }
 
 pub async fn build_admin_monitoring_cache_config_response() -> Result<Response<Body>, ContractError>

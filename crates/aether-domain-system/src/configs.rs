@@ -5,8 +5,7 @@ use aether_body_store::global as body_file_store_global;
 use aether_contracts::ContractError;
 use aether_data_contracts::repository::system::StoredSystemConfigEntry;
 use aether_domain_values::system::{
-    admin_system_config_default_value, admin_system_config_delete_keys,
-    build_admin_system_config_deleted_payload,
+    admin_system_config_default_value,
     build_admin_system_config_detail_payload as build_admin_system_config_detail_payload_pure,
     build_admin_system_config_updated_payload,
     build_admin_system_configs_payload as build_admin_system_configs_payload_pure,
@@ -221,25 +220,4 @@ pub async fn apply_admin_system_config_update<H: SystemHost>(
         updated.description,
         updated.updated_at,
     )))
-}
-
-pub async fn delete_admin_system_config<H: SystemHost>(
-    state: &AdminAppState<'_, H>,
-    requested_key: &str,
-) -> Result<Result<serde_json::Value, (http::StatusCode, serde_json::Value)>, ContractError> {
-    if let Some(error) = external_models_proxy_node_config_owner_error(requested_key) {
-        return Ok(Err(error));
-    }
-    let delete_keys = admin_system_config_delete_keys(requested_key);
-    let mut deleted = false;
-    for key in &delete_keys {
-        deleted |= state.delete_system_config_value(key).await?;
-    }
-    if !deleted {
-        return Ok(Err((
-            http::StatusCode::NOT_FOUND,
-            json!({ "detail": format!("配置项 '{requested_key}' 不存在") }),
-        )));
-    }
-    Ok(Ok(build_admin_system_config_deleted_payload(requested_key)))
 }

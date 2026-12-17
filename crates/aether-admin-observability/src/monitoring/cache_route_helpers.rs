@@ -38,22 +38,6 @@ pub(super) fn admin_monitoring_cache_affinity_user_identifier_from_path(
     )
 }
 
-pub(super) fn admin_monitoring_cache_users_user_identifier_from_path(
-    request_path: &str,
-) -> Option<String> {
-    admin_monitoring_cache_path_identifier_from_path(
-        request_path,
-        "/api/admin/monitoring/cache/users/",
-    )
-}
-
-pub(super) fn admin_monitoring_cache_provider_id_from_path(request_path: &str) -> Option<String> {
-    admin_monitoring_cache_path_identifier_from_path(
-        request_path,
-        "/api/admin/monitoring/cache/providers/",
-    )
-}
-
 pub(super) fn admin_monitoring_cache_model_name_from_path(request_path: &str) -> Option<String> {
     admin_monitoring_cache_path_identifier_from_path(
         request_path,
@@ -105,20 +89,6 @@ pub(super) fn admin_monitoring_cache_affinity_not_found_response(
         Json(json!({
             "detail": format!(
                 "无法识别的用户标识符: {user_identifier}。支持用户名、邮箱、User ID或API Key ID"
-            )
-        })),
-    )
-        .into_response()
-}
-
-pub(super) fn admin_monitoring_cache_users_not_found_response(
-    user_identifier: &str,
-) -> Response<Body> {
-    (
-        http::StatusCode::NOT_FOUND,
-        Json(json!({
-            "detail": format!(
-                "无法识别的标识符: {user_identifier}。支持用户名、邮箱、User ID或API Key ID"
             )
         })),
     )

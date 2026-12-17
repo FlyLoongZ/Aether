@@ -271,17 +271,6 @@ pub(super) fn classify_admin_system_family_route(
             "admin:system",
             false,
         ))
-    } else if method == http::Method::DELETE
-        && normalized_path.starts_with("/api/admin/system/configs/")
-        && normalized_path.matches('/').count() == 5
-    {
-        Some(classified(
-            "admin_proxy",
-            "system_manage",
-            "config_delete",
-            "admin:system",
-            false,
-        ))
     } else if method == http::Method::GET && normalized_path == "/api/admin/system/api-formats" {
         Some(classified(
             "admin_proxy",
@@ -300,17 +289,6 @@ pub(super) fn classify_admin_system_family_route(
             "admin_proxy",
             "system_manage",
             "email_templates_list",
-            "admin:system",
-            false,
-        ))
-    } else if method == http::Method::GET
-        && normalized_path.starts_with("/api/admin/system/email/templates/")
-        && normalized_path.matches('/').count() == 6
-    {
-        Some(classified(
-            "admin_proxy",
-            "system_manage",
-            "email_template_get",
             "admin:system",
             false,
         ))

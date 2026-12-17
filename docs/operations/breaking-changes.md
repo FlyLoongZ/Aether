@@ -434,3 +434,18 @@ a default.
   `GET /api/admin/provider-strategy/providers/{id}/stats` are removed
   (billing fields are written through `PATCH /api/admin/providers/{id}`).
   `DELETE /api/admin/provider-strategy/providers/{id}/quota` stays.
+
+## Removed unused one-off endpoints
+
+- `DELETE /api/admin/system/configs/{key}`, `GET
+  /api/admin/system/email/templates/{type}`,
+  `GET /api/admin/payments/redeem-codes/batches/{id}` and
+  `GET /api/admin/endpoints/health/summary` are removed; the console edits
+  configs, templates and batches through the list/update routes and reads the
+  endpoint health matrix instead.
+- `GET /api/announcements/active` is removed; the announcement list and the
+  unread-count endpoints carry the active filtering.
+- `GET /api/admin/monitoring/cache/metrics`,
+  `DELETE /api/admin/monitoring/cache/providers/{id}` and
+  `DELETE /api/admin/monitoring/cache/users/{id}` are removed; the cache
+  console uses the stats/config/affinity routes.

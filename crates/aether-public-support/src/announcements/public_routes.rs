@@ -1,5 +1,5 @@
 //! The anonymous announcement reads: `GET /api/announcements`,
-//! `GET /api/announcements/active` and `GET /api/announcements/{id}`.
+//! `GET /api/announcements/{id}`.
 
 use axum::{
     body::Body,
@@ -56,29 +56,6 @@ where
             // only visible through the authenticated admin surface.
             query.active_only = true;
             query.now_unix_secs = Some(chrono::Utc::now().timestamp().max(0) as u64);
-            let page = match state.data().list_announcements(&query).await {
-                Ok(value) => value,
-                Err(err) => {
-                    return Some(announcements_internal_error_response(
-                        announcements_internal_detail(data_layer_error(err)),
-                    ))
-                }
-            };
-            Some(Json(build_public_announcement_list_payload(page)).into_response())
-        }
-        Some("active")
-            if request_context.request_method == http::Method::GET
-                && matches!(
-                    request_context.request_path.as_str(),
-                    "/api/announcements/active" | "/api/announcements/active/"
-                ) =>
-        {
-            let query = aether_data_contracts::repository::announcements::AnnouncementListQuery {
-                active_only: true,
-                offset: 0,
-                limit: 10,
-                now_unix_secs: Some(chrono::Utc::now().timestamp().max(0) as u64),
-            };
             let page = match state.data().list_announcements(&query).await {
                 Ok(value) => value,
                 Err(err) => {

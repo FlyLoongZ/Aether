@@ -28,8 +28,8 @@ use aether_gateway_data::health_options::{
 use crate::{
     extractors::{admin_health_key_id, admin_recover_key_id},
     health_builders::{
-        build_admin_endpoint_health_status_payload, build_admin_health_summary_payload,
-        build_admin_key_health_payload, recover_admin_key_health, recover_all_admin_key_health,
+        build_admin_endpoint_health_status_payload, build_admin_key_health_payload,
+        recover_admin_key_health, recover_all_admin_key_health,
     },
     host::EndpointHost,
 };
@@ -71,19 +71,6 @@ pub(crate) async fn maybe_build_local_admin_endpoints_health_response<H: Endpoin
     let Some(decision) = request_context.decision() else {
         return Ok(None);
     };
-
-    if decision.route_family.as_deref() == Some("endpoints_health")
-        && decision.route_kind.as_deref() == Some("health_summary")
-        && request_context.path() == "/api/admin/endpoints/health/summary"
-    {
-        if !state.has_provider_catalog_reader() {
-            return Ok(Some(build_admin_endpoint_health_data_unavailable_response()));
-        }
-        let Some(payload) = build_admin_health_summary_payload(state).await else {
-            return Ok(Some(build_admin_endpoint_health_data_unavailable_response()));
-        };
-        return Ok(Some(Json(payload).into_response()));
-    }
 
     if decision.route_family.as_deref() == Some("endpoints_health")
         && decision.route_kind.as_deref() == Some("key_health")

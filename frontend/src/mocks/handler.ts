@@ -1644,11 +1644,6 @@ const mockHandlers: Record<string, (config: AxiosRequestConfig) => Promise<Axios
     return createMockResponse({ items: MOCK_ANNOUNCEMENTS, total: MOCK_ANNOUNCEMENTS.length, unread_count: 1 })
   },
 
-  'GET /api/announcements/active': async () => {
-    await delay()
-    return createMockResponse({ items: MOCK_ANNOUNCEMENTS.filter(a => a.is_active), total: MOCK_ANNOUNCEMENTS.filter(a => a.is_active).length, unread_count: 1 })
-  },
-
   'GET /api/announcements/users/me/unread-count': async () => {
     await delay()
     return createMockResponse({ unread_count: 1 })
@@ -1801,15 +1796,6 @@ const mockHandlers: Record<string, (config: AxiosRequestConfig) => Promise<Axios
     await delay()
     requireAdmin()
     return createMockResponse(MOCK_ENDPOINTS)
-  },
-
-  'GET /api/admin/endpoints/health/summary': async () => {
-    await delay()
-    requireAdmin()
-    return createMockResponse({
-      endpoints: { total: 6, active: 5, unhealthy: 1 },
-      keys: { total: 15, active: 12, unhealthy: 3 }
-    })
   },
 
   'GET /api/admin/endpoints/health/api-formats': async () => {
@@ -4906,7 +4892,6 @@ mockHandlers['GET /api/admin/monitoring/cache/stats'] = async () => {
     }
   })
 }
-
 
 mockHandlers['GET /_gateway/metrics'] = async () => {
   await delay(60)

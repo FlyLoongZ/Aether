@@ -68,7 +68,6 @@ pub fn classify_public_support_route(
         ))
     } else if method == http::Method::PUT
         && normalized_path.starts_with("/api/announcements/")
-        && normalized_path != "/api/announcements/active"
         && normalized_path != "/api/announcements/users/me/unread-count"
         && normalized_path != "/api/announcements/users/me/unread-count/"
         && !normalized_path.ends_with("/read-status")
@@ -82,7 +81,6 @@ pub fn classify_public_support_route(
         ))
     } else if method == http::Method::DELETE
         && normalized_path.starts_with("/api/announcements/")
-        && normalized_path != "/api/announcements/active"
         && normalized_path != "/api/announcements/users/me/unread-count"
         && normalized_path != "/api/announcements/users/me/unread-count/"
         && !normalized_path.ends_with("/read-status")
@@ -108,21 +106,7 @@ pub fn classify_public_support_route(
             false,
         ))
     } else if method == http::Method::GET
-        && matches!(
-            normalized_path,
-            "/api/announcements/active" | "/api/announcements/active/"
-        )
-    {
-        Some(classified(
-            "public_support",
-            "announcements",
-            "active",
-            "public:announcements",
-            false,
-        ))
-    } else if method == http::Method::GET
         && normalized_path.starts_with("/api/announcements/")
-        && normalized_path != "/api/announcements/active"
         && normalized_path != "/api/announcements/users/me/unread-count"
         && normalized_path != "/api/announcements/users/me/unread-count/"
         && !normalized_path.ends_with("/read-status")

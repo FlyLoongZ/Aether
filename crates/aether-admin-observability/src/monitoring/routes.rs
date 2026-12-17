@@ -3,8 +3,7 @@ use super::activity::{
     build_admin_monitoring_suspicious_activities_response,
 };
 use super::cache::{
-    build_admin_monitoring_cache_config_response, build_admin_monitoring_cache_metrics_response,
-    build_admin_monitoring_cache_stats_response,
+    build_admin_monitoring_cache_config_response, build_admin_monitoring_cache_stats_response,
 };
 use super::cache_affinity_reads::{
     build_admin_monitoring_cache_affinities_response,
@@ -14,8 +13,6 @@ use super::cache_model_mapping::build_admin_monitoring_model_mapping_stats_respo
 use super::cache_mutations::{
     build_admin_monitoring_cache_affinity_delete_response,
     build_admin_monitoring_cache_flush_response,
-    build_admin_monitoring_cache_provider_delete_response,
-    build_admin_monitoring_cache_users_delete_response,
     build_admin_monitoring_model_mapping_delete_model_response,
     build_admin_monitoring_model_mapping_delete_provider_response,
     build_admin_monitoring_model_mapping_delete_response,
@@ -84,17 +81,11 @@ pub async fn maybe_build_local_admin_monitoring_response<H: ObservabilityHost + 
             "cache_affinity",
             &admin_monitoring_audit_target_id(request_context),
         ))),
-        AdminMonitoringRoute::CacheUsersDelete => Ok(Some(
-            build_admin_monitoring_cache_users_delete_response(state, request_context).await?,
-        )),
         AdminMonitoringRoute::CacheAffinityDelete => Ok(Some(
             build_admin_monitoring_cache_affinity_delete_response(state, request_context).await?,
         )),
         AdminMonitoringRoute::CacheFlush => Ok(Some(
             build_admin_monitoring_cache_flush_response(state).await?,
-        )),
-        AdminMonitoringRoute::CacheProviderDelete => Ok(Some(
-            build_admin_monitoring_cache_provider_delete_response(state, request_context).await?,
         )),
         AdminMonitoringRoute::CacheModelMappingDelete => Ok(Some(
             build_admin_monitoring_model_mapping_delete_response(state).await?,
@@ -106,9 +97,6 @@ pub async fn maybe_build_local_admin_monitoring_response<H: ObservabilityHost + 
         AdminMonitoringRoute::CacheModelMappingDeleteProvider => Ok(Some(
             build_admin_monitoring_model_mapping_delete_provider_response(state, request_context)
                 .await?,
-        )),
-        AdminMonitoringRoute::CacheMetrics => Ok(Some(
-            build_admin_monitoring_cache_metrics_response(state).await?,
         )),
         AdminMonitoringRoute::CacheConfig => {
             Ok(Some(build_admin_monitoring_cache_config_response().await?))

@@ -44,16 +44,6 @@ pub async fn build_admin_email_templates_payload<H: SystemHost>(
     Ok(build_admin_email_templates_payload_value(templates))
 }
 
-pub async fn build_admin_email_template_payload<H: SystemHost>(
-    state: &AdminAppState<'_, H>,
-    template_type: &str,
-) -> Result<Result<serde_json::Value, (http::StatusCode, serde_json::Value)>, ContractError> {
-    let Some(payload) = read_admin_email_template_payload(state.app(), template_type).await? else {
-        return Ok(Err(admin_email_template_not_found_error(template_type)));
-    };
-    Ok(Ok(payload))
-}
-
 pub async fn apply_admin_email_template_update<H: SystemHost>(
     state: &AdminAppState<'_, H>,
     template_type: &str,

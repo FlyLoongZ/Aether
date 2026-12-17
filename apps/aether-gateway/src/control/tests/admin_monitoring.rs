@@ -98,25 +98,6 @@ fn classifies_admin_monitoring_cache_affinity_as_admin_proxy_route() {
 }
 
 #[test]
-fn classifies_admin_monitoring_cache_users_delete_as_admin_proxy_route() {
-    let headers = headers(&[]);
-    let uri: Uri = "/api/admin/monitoring/cache/users/user-1"
-        .parse()
-        .expect("uri should parse");
-    let decision = classify_control_route(&http::Method::DELETE, &uri, &headers)
-        .expect("route should classify");
-
-    assert_eq!(decision.route_class.as_deref(), Some("admin_proxy"));
-    assert_eq!(decision.route_family.as_deref(), Some("monitoring"));
-    assert_eq!(decision.route_kind.as_deref(), Some("monitoring_cache"));
-    assert_eq!(
-        decision.auth_endpoint_signature.as_deref(),
-        Some("admin:monitoring")
-    );
-    assert!(!decision.is_execution_runtime_candidate());
-}
-
-#[test]
 fn classifies_admin_monitoring_cache_affinity_delete_as_admin_proxy_route() {
     let headers = headers(&[]);
     let uri: Uri = "/api/admin/monitoring/cache/affinity/user-key-1/endpoint-1/model-alpha/openai"
@@ -143,44 +124,6 @@ fn classifies_admin_monitoring_cache_flush_as_admin_proxy_route() {
         .expect("uri should parse");
     let decision = classify_control_route(&http::Method::DELETE, &uri, &headers)
         .expect("route should classify");
-
-    assert_eq!(decision.route_class.as_deref(), Some("admin_proxy"));
-    assert_eq!(decision.route_family.as_deref(), Some("monitoring"));
-    assert_eq!(decision.route_kind.as_deref(), Some("monitoring_cache"));
-    assert_eq!(
-        decision.auth_endpoint_signature.as_deref(),
-        Some("admin:monitoring")
-    );
-    assert!(!decision.is_execution_runtime_candidate());
-}
-
-#[test]
-fn classifies_admin_monitoring_cache_provider_delete_as_admin_proxy_route() {
-    let headers = headers(&[]);
-    let uri: Uri = "/api/admin/monitoring/cache/providers/provider-1"
-        .parse()
-        .expect("uri should parse");
-    let decision = classify_control_route(&http::Method::DELETE, &uri, &headers)
-        .expect("route should classify");
-
-    assert_eq!(decision.route_class.as_deref(), Some("admin_proxy"));
-    assert_eq!(decision.route_family.as_deref(), Some("monitoring"));
-    assert_eq!(decision.route_kind.as_deref(), Some("monitoring_cache"));
-    assert_eq!(
-        decision.auth_endpoint_signature.as_deref(),
-        Some("admin:monitoring")
-    );
-    assert!(!decision.is_execution_runtime_candidate());
-}
-
-#[test]
-fn classifies_admin_monitoring_cache_metrics_as_admin_proxy_route() {
-    let headers = headers(&[]);
-    let uri: Uri = "/api/admin/monitoring/cache/metrics"
-        .parse()
-        .expect("uri should parse");
-    let decision =
-        classify_control_route(&http::Method::GET, &uri, &headers).expect("route should classify");
 
     assert_eq!(decision.route_class.as_deref(), Some("admin_proxy"));
     assert_eq!(decision.route_family.as_deref(), Some("monitoring"));
