@@ -489,32 +489,6 @@ pub(super) fn classify_admin_observability_family_route(
     } else if method == http::Method::GET
         && matches!(
             normalized_path,
-            "/api/admin/stats/providers/quota-usage" | "/api/admin/stats/providers/quota-usage/"
-        )
-    {
-        Some(classified(
-            "admin_proxy",
-            "stats_manage",
-            "provider_quota_usage",
-            "admin:stats",
-            false,
-        ))
-    } else if method == http::Method::GET
-        && matches!(
-            normalized_path,
-            "/api/admin/stats/comparison" | "/api/admin/stats/comparison/"
-        )
-    {
-        Some(classified(
-            "admin_proxy",
-            "stats_manage",
-            "comparison",
-            "admin:stats",
-            false,
-        ))
-    } else if method == http::Method::GET
-        && matches!(
-            normalized_path,
             "/api/admin/stats/errors/distribution" | "/api/admin/stats/errors/distribution/"
         )
     {
@@ -549,58 +523,6 @@ pub(super) fn classify_admin_observability_family_route(
             "admin_proxy",
             "stats_manage",
             "provider_performance",
-            "admin:stats",
-            false,
-        ))
-    } else if method == http::Method::GET
-        && matches!(
-            normalized_path,
-            "/api/admin/stats/cost/forecast" | "/api/admin/stats/cost/forecast/"
-        )
-    {
-        Some(classified(
-            "admin_proxy",
-            "stats_manage",
-            "cost_forecast",
-            "admin:stats",
-            false,
-        ))
-    } else if method == http::Method::GET
-        && matches!(
-            normalized_path,
-            "/api/admin/stats/cost/savings" | "/api/admin/stats/cost/savings/"
-        )
-    {
-        Some(classified(
-            "admin_proxy",
-            "stats_manage",
-            "cost_savings",
-            "admin:stats",
-            false,
-        ))
-    } else if method == http::Method::GET
-        && matches!(
-            normalized_path,
-            "/api/admin/stats/leaderboard/api-keys" | "/api/admin/stats/leaderboard/api-keys/"
-        )
-    {
-        Some(classified(
-            "admin_proxy",
-            "stats_manage",
-            "leaderboard_api_keys",
-            "admin:stats",
-            false,
-        ))
-    } else if method == http::Method::GET
-        && matches!(
-            normalized_path,
-            "/api/admin/stats/leaderboard/models" | "/api/admin/stats/leaderboard/models/"
-        )
-    {
-        Some(classified(
-            "admin_proxy",
-            "stats_manage",
-            "leaderboard_models",
             "admin:stats",
             false,
         ))

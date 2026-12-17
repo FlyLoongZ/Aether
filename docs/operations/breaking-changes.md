@@ -385,3 +385,15 @@ a default.
   writer. Deployments that stored formula rules or collector definitions there
   lose that configuration; no billing behaviour changes because it was never
   consulted.
+
+## Removed legacy stats endpoints
+
+- `/api/admin/stats/comparison`, `/api/admin/stats/cost/forecast`,
+  `/api/admin/stats/cost/savings`, `/api/admin/stats/providers/quota-usage`,
+  `/api/admin/stats/leaderboard/models` and
+  `/api/admin/stats/leaderboard/api-keys` are removed.
+- The admin console reads `/api/admin/overview/*` instead, which carries the
+  cost forecast, cache savings, provider performance and the per-model /
+  per-key breakdowns. `/api/admin/stats/time-series`, `errors/distribution`,
+  `performance/percentiles`, `performance/providers` and the `users` /
+  `user-groups` leaderboards stay.

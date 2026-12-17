@@ -1,7 +1,6 @@
 use super::super::resolve_usage_user_group_scope;
 use super::range::{
-    build_comparison_range, parse_bounded_u32, precise_admin_stats_time_range,
-    resolve_precise_time_bounds,
+    parse_bounded_u32, precise_admin_stats_time_range, resolve_precise_time_bounds,
 };
 use super::resolve_admin_usage_time_range;
 use crate::host::ObservabilityHost;
@@ -10,20 +9,18 @@ use aether_admin_api::{AdminAppState, AdminRequestContext};
 use aether_contracts::handler_values::{query_param_optional_bool, query_param_value};
 use aether_contracts::ContractError;
 use aether_data_contracts::repository::usage::{
-    UsageAuditSummaryQuery, UsageErrorDistributionQuery, UsagePerformancePercentilesQuery,
-    UsageProviderPerformanceQuery, UsageTimeSeriesGranularity, UsageTimeSeriesQuery,
+    UsageErrorDistributionQuery, UsagePerformancePercentilesQuery, UsageProviderPerformanceQuery,
+    UsageTimeSeriesGranularity, UsageTimeSeriesQuery,
 };
 use aether_domain_values::observability::stats::{
-    admin_stats_bad_request_response, admin_stats_comparison_empty_response,
-    admin_stats_error_distribution_empty_response,
+    admin_stats_bad_request_response, admin_stats_error_distribution_empty_response,
     admin_stats_performance_percentiles_empty_response,
     admin_stats_provider_performance_empty_response, admin_stats_time_series_empty_response,
-    build_admin_stats_comparison_response_from_aggregates,
     build_admin_stats_error_distribution_response_from_summaries,
     build_admin_stats_performance_percentiles_response_from_summaries,
     build_admin_stats_provider_performance_response,
-    build_admin_stats_time_series_response_from_summaries, AdminStatsAggregate,
-    AdminStatsComparisonType, AdminStatsGranularity, AdminStatsTimeRange, AdminStatsUsageFilter,
+    build_admin_stats_time_series_response_from_summaries, AdminStatsGranularity,
+    AdminStatsUsageFilter,
 };
 use axum::{body::Body, http, response::Response};
 
@@ -38,101 +35,10 @@ async fn build_usage_counter_health_payload<H: ObservabilityHost + ?Sized>(
     ))
 }
 
-fn usage_summary_to_admin_stats_aggregate(
-    summary: &aether_data_contracts::repository::usage::StoredUsageAuditSummary,
-) -> AdminStatsAggregate {
-    AdminStatsAggregate {
-        total_requests: summary.total_requests,
-        total_tokens: summary.recorded_total_tokens,
-        total_cost: summary.total_cost_usd,
-        actual_total_cost: summary.actual_total_cost_usd,
-        total_response_time_ms: summary.total_response_time_ms,
-        error_requests: summary.error_requests,
-    }
-}
-
 pub async fn maybe_build_local_admin_stats_analytics_response<H: ObservabilityHost + ?Sized>(
     state: &AdminAppState<'_, H>,
     request_context: &AdminRequestContext<'_>,
 ) -> Result<Option<Response<Body>>, ContractError> {
-    if request_context.route_kind() == Some("comparison")
-        && request_context.method() == http::Method::GET
-        && matches!(
-            request_context.path(),
-            "/api/admin/stats/comparison" | "/api/admin/stats/comparison/"
-        )
-    {
-        let current_range = match AdminStatsTimeRange::resolve_required(
-            request_context.query_string(),
-            "current_start",
-            "current_end",
-        ) {
-            Ok(value) => value,
-            Err(detail) => return Ok(Some(admin_stats_bad_request_response(detail))),
-        };
-        let comparison_type =
-            match query_param_value(request_context.query_string(), "comparison_type").as_deref() {
-                None | Some("period") => AdminStatsComparisonType::Period,
-                Some("year") => AdminStatsComparisonType::Year,
-                Some(_) => {
-                    return Ok(Some(admin_stats_bad_request_response(
-                        "comparison_type must be 'period' or 'year'".to_string(),
-                    )));
-                }
-            };
-
-        let comparison_range = match build_comparison_range(&current_range, comparison_type) {
-            Ok(value) => value,
-            Err(detail) => return Ok(Some(admin_stats_bad_request_response(detail))),
-        };
-        if !state.has_usage_reader() {
-            return Ok(Some(admin_stats_comparison_empty_response(
-                &current_range,
-                &comparison_range,
-            )));
-        }
-        let Some((current_from_unix_secs, current_until_unix_secs)) =
-            current_range.to_unix_bounds()
-        else {
-            return Ok(Some(admin_stats_comparison_empty_response(
-                &current_range,
-                &comparison_range,
-            )));
-        };
-        let Some((comparison_from_unix_secs, comparison_until_unix_secs)) =
-            comparison_range.to_unix_bounds()
-        else {
-            return Ok(Some(admin_stats_comparison_empty_response(
-                &current_range,
-                &comparison_range,
-            )));
-        };
-        let current_summary = state
-            .summarize_usage_audits(&UsageAuditSummaryQuery {
-                provider_names: None,
-                created_from_unix_secs: current_from_unix_secs,
-                created_until_unix_secs: current_until_unix_secs,
-                ..Default::default()
-            })
-            .await
-            .map_err(crate::data_layer_error)?;
-        let comparison_summary = state
-            .summarize_usage_audits(&UsageAuditSummaryQuery {
-                provider_names: None,
-                created_from_unix_secs: comparison_from_unix_secs,
-                created_until_unix_secs: comparison_until_unix_secs,
-                ..Default::default()
-            })
-            .await
-            .map_err(crate::data_layer_error)?;
-        return Ok(Some(build_admin_stats_comparison_response_from_aggregates(
-            &usage_summary_to_admin_stats_aggregate(&current_summary),
-            &usage_summary_to_admin_stats_aggregate(&comparison_summary),
-            &current_range,
-            &comparison_range,
-        )));
-    }
-
     if request_context.route_kind() == Some("error_distribution")
         && request_context.method() == http::Method::GET
         && matches!(

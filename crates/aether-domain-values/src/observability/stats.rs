@@ -1,14 +1,9 @@
 use crate::observability::usage::admin_usage_total_tokens;
 use aether_contracts::handler_values::query_param_value;
-use aether_contracts::rfc3339_utc_opt;
-use aether_data_contracts::repository::auth::StoredAuthApiKeySnapshot;
-use aether_data_contracts::repository::{
-    provider_catalog::StoredProviderCatalogProvider,
-    usage::{
-        StoredRequestUsageAudit, StoredUsageCostSavingsSummary, StoredUsageErrorDistributionRow,
-        StoredUsageLeaderboardSummary, StoredUsagePerformancePercentilesRow,
-        StoredUsageProviderPerformance, StoredUsageTimeSeriesBucket,
-    },
+use aether_data_contracts::repository::usage::{
+    StoredRequestUsageAudit, StoredUsageErrorDistributionRow, StoredUsageLeaderboardSummary,
+    StoredUsagePerformancePercentilesRow, StoredUsageProviderPerformance,
+    StoredUsageTimeSeriesBucket,
 };
 use axum::{
     body::Body,
@@ -20,12 +15,6 @@ use chrono::{DateTime, Datelike, Utc};
 use serde_json::json;
 
 pub const MIN_PERCENTILE_SAMPLES: usize = 10;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum AdminStatsComparisonType {
-    Period,
-    Year,
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AdminStatsGranularity {
@@ -57,12 +46,6 @@ pub struct AdminStatsAggregate {
     pub actual_total_cost: f64,
     pub total_response_time_ms: f64,
     pub error_requests: u64,
-}
-
-#[derive(Clone, Debug)]
-pub struct AdminStatsForecastPoint {
-    pub date: chrono::NaiveDate,
-    pub total_cost: f64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -245,42 +228,6 @@ pub fn build_time_range_from_days(
         end_date,
         tz_offset_minutes,
     })
-}
-
-pub fn build_comparison_range(
-    current: &AdminStatsTimeRange,
-    comparison_type: AdminStatsComparisonType,
-) -> Result<AdminStatsTimeRange, String> {
-    let comparison = match comparison_type {
-        AdminStatsComparisonType::Period => {
-            let days = (current.end_date - current.start_date).num_days() + 1;
-            let comparison_end = current
-                .start_date
-                .checked_sub_signed(chrono::Duration::days(1))
-                .ok_or_else(|| "comparison range underflow".to_string())?;
-            let comparison_start = comparison_end
-                .checked_sub_signed(chrono::Duration::days(days - 1))
-                .ok_or_else(|| "comparison range underflow".to_string())?;
-            (comparison_start, comparison_end)
-        }
-        AdminStatsComparisonType::Year => (
-            safe_year_shift(current.start_date),
-            safe_year_shift(current.end_date),
-        ),
-    };
-
-    Ok(AdminStatsTimeRange {
-        start_date: comparison.0,
-        end_date: comparison.1,
-        tz_offset_minutes: current.tz_offset_minutes,
-    })
-}
-
-fn safe_year_shift(value: chrono::NaiveDate) -> chrono::NaiveDate {
-    value
-        .with_year(value.year() - 1)
-        .or_else(|| chrono::NaiveDate::from_ymd_opt(value.year() - 1, value.month(), 28))
-        .unwrap_or(value)
 }
 
 impl AdminStatsAggregate {
@@ -583,62 +530,6 @@ fn success_rate(request_count: u64, success_count: u64) -> f64 {
     }
 }
 
-pub fn admin_stats_provider_quota_usage_empty_response() -> Response<Body> {
-    Json(json!({
-        "providers": [],
-        "data_source_available": false,
-    }))
-    .into_response()
-}
-
-pub fn admin_stats_cost_forecast_empty_response() -> Response<Body> {
-    Json(json!({
-        "history": [],
-        "forecast": [],
-        "slope": 0.0,
-        "intercept": 0.0,
-        "data_source_available": false,
-    }))
-    .into_response()
-}
-
-pub fn admin_stats_comparison_empty_response(
-    current_range: &AdminStatsTimeRange,
-    comparison_range: &AdminStatsTimeRange,
-) -> Response<Body> {
-    Json(json!({
-        "current": {
-            "total_requests": 0,
-            "total_tokens": 0,
-            "total_cost": 0.0,
-            "actual_total_cost": 0.0,
-            "avg_response_time_ms": 0.0,
-            "error_requests": 0,
-        },
-        "comparison": {
-            "total_requests": 0,
-            "total_tokens": 0,
-            "total_cost": 0.0,
-            "actual_total_cost": 0.0,
-            "avg_response_time_ms": 0.0,
-            "error_requests": 0,
-        },
-        "change_percent": {
-            "total_requests": serde_json::Value::Null,
-            "total_tokens": serde_json::Value::Null,
-            "total_cost": serde_json::Value::Null,
-            "actual_total_cost": serde_json::Value::Null,
-            "avg_response_time_ms": serde_json::Value::Null,
-            "error_requests": serde_json::Value::Null,
-        },
-        "current_start": current_range.start_date.to_string(),
-        "current_end": current_range.end_date.to_string(),
-        "comparison_start": comparison_range.start_date.to_string(),
-        "comparison_end": comparison_range.end_date.to_string(),
-    }))
-    .into_response()
-}
-
 pub fn admin_stats_error_distribution_empty_response() -> Response<Body> {
     Json(json!({
         "distribution": [],
@@ -669,17 +560,6 @@ pub fn admin_stats_provider_performance_empty_response(
     .into_response()
 }
 
-pub fn admin_stats_cost_savings_empty_response() -> Response<Body> {
-    Json(json!({
-        "cache_read_tokens": 0,
-        "cache_read_cost": 0.0,
-        "cache_creation_cost": 0.0,
-        "estimated_full_cost": 0.0,
-        "cache_savings": 0.0,
-    }))
-    .into_response()
-}
-
 pub fn admin_stats_leaderboard_empty_response(
     metric: AdminStatsLeaderboardMetric,
     time_range: Option<&AdminStatsTimeRange>,
@@ -704,83 +584,6 @@ pub fn admin_stats_bad_request_response(detail: String) -> Response<Body> {
         Json(json!({ "detail": detail })),
     )
         .into_response()
-}
-
-pub fn build_admin_stats_provider_quota_usage_response(
-    providers: &[StoredProviderCatalogProvider],
-    now: chrono::DateTime<Utc>,
-) -> Response<Body> {
-    let now_day = u64::from(now.day());
-    let mut payload: Vec<_> = providers
-        .iter()
-        .filter(|provider| {
-            provider.billing_type.as_deref() == Some("monthly_quota")
-                || provider.monthly_quota_usd.is_some()
-        })
-        .map(|provider| {
-            let quota = provider.monthly_quota_usd.unwrap_or(0.0);
-            let used = provider.monthly_used_usd.unwrap_or(0.0);
-            let remaining = (quota - used).max(0.0);
-            let usage_percent = if quota > 0.0 {
-                round_to((used / quota) * 100.0, 2)
-            } else {
-                0.0
-            };
-
-            let days_elapsed = provider
-                .quota_last_reset_at
-                .map(|reset_at| {
-                    u64::try_from(now.signed_duration_since(reset_at).num_days())
-                        .unwrap_or_default()
-                        .max(1)
-                })
-                .unwrap_or_else(|| now_day.saturating_sub(1).max(1));
-            let daily_rate = if used > 0.0 {
-                used / days_elapsed as f64
-            } else {
-                0.0
-            };
-            let estimated_exhaust_at = if daily_rate > 0.0 && remaining > 0.0 {
-                let exhaust_seconds = ((remaining / daily_rate) * 86_400.0).max(0.0) as i64;
-                let estimate = chrono::Duration::try_seconds(exhaust_seconds)
-                    .and_then(|offset| now.checked_add_signed(offset));
-                match (provider.quota_expires_at, estimate) {
-                    (Some(quota_expires_at), Some(estimate)) => {
-                        Some(quota_expires_at.min(estimate))
-                    }
-                    (Some(quota_expires_at), None) => Some(quota_expires_at),
-                    (None, estimate) => estimate,
-                }
-            } else {
-                provider.quota_expires_at
-            };
-
-            json!({
-                "id": provider.id,
-                "name": provider.name,
-                "quota_usd": quota,
-                "used_usd": used,
-                "remaining_usd": remaining,
-                "usage_percent": usage_percent,
-                "quota_expires_at": rfc3339_utc_opt(provider.quota_expires_at),
-                "estimated_exhaust_at": rfc3339_utc_opt(estimated_exhaust_at),
-            })
-        })
-        .collect();
-
-    payload.sort_by(|left, right| {
-        let left_value = left
-            .get("usage_percent")
-            .and_then(serde_json::Value::as_f64)
-            .unwrap_or(0.0);
-        let right_value = right
-            .get("usage_percent")
-            .and_then(serde_json::Value::as_f64)
-            .unwrap_or(0.0);
-        right_value.total_cmp(&left_value)
-    });
-
-    Json(json!({ "providers": payload })).into_response()
 }
 
 pub fn build_admin_stats_leaderboard_response(
@@ -873,45 +676,6 @@ pub fn build_admin_stats_user_group_leaderboard_response(
         "start_date": time_range.map(|value| value.start_date.to_string()),
         "end_date": time_range.map(|value| value.end_date.to_string()),
         "attribution": "current_membership",
-    }))
-    .into_response()
-}
-
-pub fn build_admin_stats_comparison_response_from_aggregates(
-    current: &AdminStatsAggregate,
-    comparison: &AdminStatsAggregate,
-    current_range: &AdminStatsTimeRange,
-    comparison_range: &AdminStatsTimeRange,
-) -> Response<Body> {
-    Json(json!({
-        "current": {
-            "total_requests": current.total_requests,
-            "total_tokens": current.total_tokens,
-            "total_cost": round_to(current.total_cost, 6),
-            "actual_total_cost": round_to(current.actual_total_cost, 6),
-            "avg_response_time_ms": round_to(current.avg_response_time_ms(), 2),
-            "error_requests": current.error_requests,
-        },
-        "comparison": {
-            "total_requests": comparison.total_requests,
-            "total_tokens": comparison.total_tokens,
-            "total_cost": round_to(comparison.total_cost, 6),
-            "actual_total_cost": round_to(comparison.actual_total_cost, 6),
-            "avg_response_time_ms": round_to(comparison.avg_response_time_ms(), 2),
-            "error_requests": comparison.error_requests,
-        },
-        "change_percent": {
-            "total_requests": pct_change_value(current.total_requests as f64, comparison.total_requests as f64),
-            "total_tokens": pct_change_value(current.total_tokens as f64, comparison.total_tokens as f64),
-            "total_cost": pct_change_value(current.total_cost, comparison.total_cost),
-            "actual_total_cost": pct_change_value(current.actual_total_cost, comparison.actual_total_cost),
-            "avg_response_time_ms": pct_change_value(current.avg_response_time_ms(), comparison.avg_response_time_ms()),
-            "error_requests": pct_change_value(current.error_requests as f64, comparison.error_requests as f64),
-        },
-        "current_start": current_range.start_date.to_string(),
-        "current_end": current_range.end_date.to_string(),
-        "comparison_start": comparison_range.start_date.to_string(),
-        "comparison_end": comparison_range.end_date.to_string(),
     }))
     .into_response()
 }
@@ -1237,98 +1001,6 @@ pub fn build_admin_stats_time_series_response_from_summaries(
     .into_response()
 }
 
-pub fn build_admin_stats_cost_forecast_response_from_summaries(
-    time_range: &AdminStatsTimeRange,
-    forecast_days: u32,
-    buckets: &[StoredUsageTimeSeriesBucket],
-) -> Response<Body> {
-    let history: Vec<AdminStatsForecastPoint> =
-        build_daily_time_series_buckets_from_summaries(time_range, buckets)
-            .into_iter()
-            .map(|(date, bucket)| AdminStatsForecastPoint {
-                date,
-                total_cost: bucket.total_cost,
-            })
-            .collect();
-    let values: Vec<f64> = history.iter().map(|item| item.total_cost).collect();
-    let (slope, intercept) = linear_regression(&values);
-    let last_date = history
-        .last()
-        .map(|item| item.date)
-        .unwrap_or(time_range.end_date);
-    let forecast: Vec<_> = (0..forecast_days)
-        .map(|index| {
-            let idx = values.len() + index as usize;
-            let predicted = (slope * idx as f64 + intercept).max(0.0);
-            json!({
-                "date": last_date
-                    .checked_add_signed(chrono::Duration::days(i64::from(index + 1)))
-                    .unwrap_or(last_date)
-                    .to_string(),
-                "total_cost": round_to(predicted, 4),
-            })
-        })
-        .collect();
-
-    Json(json!({
-        "history": history.into_iter().map(|item| json!({
-            "date": item.date.to_string(),
-            "total_cost": round_to(item.total_cost, 6),
-        })).collect::<Vec<_>>(),
-        "forecast": forecast,
-        "slope": round_to(slope, 6),
-        "intercept": round_to(intercept, 6),
-        "start_date": time_range.start_date.to_string(),
-        "end_date": time_range.end_date.to_string(),
-    }))
-    .into_response()
-}
-
-pub fn build_admin_stats_cost_savings_response_from_summary(
-    summary: &StoredUsageCostSavingsSummary,
-) -> Response<Body> {
-    let estimated_full_cost =
-        if summary.estimated_full_cost_usd <= 0.0 && summary.cache_read_cost_usd > 0.0 {
-            summary.cache_read_cost_usd * 10.0
-        } else {
-            summary.estimated_full_cost_usd
-        };
-    let cache_savings = estimated_full_cost - summary.cache_read_cost_usd;
-
-    Json(json!({
-        "cache_read_tokens": summary.cache_read_tokens,
-        "cache_read_cost": round_to(summary.cache_read_cost_usd, 6),
-        "cache_creation_cost": round_to(summary.cache_creation_cost_usd, 6),
-        "estimated_full_cost": round_to(estimated_full_cost, 6),
-        "cache_savings": round_to(cache_savings, 6),
-    }))
-    .into_response()
-}
-
-pub fn build_daily_time_series_buckets(
-    time_range: &AdminStatsTimeRange,
-    items: &[StoredRequestUsageAudit],
-) -> std::collections::BTreeMap<chrono::NaiveDate, AdminStatsTimeSeriesBucket> {
-    let mut buckets: std::collections::BTreeMap<chrono::NaiveDate, AdminStatsTimeSeriesBucket> =
-        time_range
-            .local_dates()
-            .into_iter()
-            .map(|date| (date, AdminStatsTimeSeriesBucket::default()))
-            .collect();
-
-    for item in items {
-        let Some(local_day) = time_range.local_date(item.created_at) else {
-            continue;
-        };
-        let Some(bucket) = buckets.get_mut(&local_day) else {
-            continue;
-        };
-        bucket.add_usage(item);
-    }
-
-    buckets
-}
-
 pub fn percentile_cont(values: &mut [u64], percentile: f64) -> Option<u64> {
     if values.len() < MIN_PERCENTILE_SAMPLES {
         return None;
@@ -1341,56 +1013,6 @@ pub fn percentile_cont(values: &mut [u64], percentile: f64) -> Option<u64> {
     let lower_value = values[lower] as f64;
     let upper_value = values[upper] as f64;
     Some((lower_value + (upper_value - lower_value) * (position - lower as f64)).trunc() as u64)
-}
-
-pub fn pct_change_value(current: f64, previous: f64) -> serde_json::Value {
-    if previous == 0.0 {
-        if current == 0.0 {
-            json!(0.0)
-        } else {
-            serde_json::Value::Null
-        }
-    } else {
-        json!(round_to((current - previous) / previous * 100.0, 2))
-    }
-}
-
-pub fn linear_regression(values: &[f64]) -> (f64, f64) {
-    let n = values.len();
-    if n <= 1 {
-        return (0.0, values.first().copied().unwrap_or(0.0));
-    }
-    let sum_x: f64 = (0..n).map(|value| value as f64).sum();
-    let sum_y: f64 = values.iter().sum();
-    let sum_x2: f64 = (0..n).map(|value| (value * value) as f64).sum();
-    let sum_xy: f64 = values
-        .iter()
-        .enumerate()
-        .map(|(index, value)| index as f64 * *value)
-        .sum();
-    let n = n as f64;
-    let denom = n * sum_x2 - sum_x * sum_x;
-    if denom == 0.0 {
-        return (0.0, values.last().copied().unwrap_or(0.0));
-    }
-    let slope = (n * sum_xy - sum_x * sum_y) / denom;
-    let intercept = (sum_y - slope * sum_x) / n;
-    (slope, intercept)
-}
-
-pub fn build_model_leaderboard_items_from_summaries(
-    items: &[StoredUsageLeaderboardSummary],
-) -> Vec<AdminStatsLeaderboardItem> {
-    items
-        .iter()
-        .map(|item| AdminStatsLeaderboardItem {
-            id: item.group_key.clone(),
-            name: item.group_key.clone(),
-            requests: item.request_count,
-            tokens: item.total_tokens,
-            cost: item.total_cost_usd,
-        })
-        .collect()
 }
 
 pub fn build_user_leaderboard_items(
@@ -1508,137 +1130,6 @@ pub fn build_user_leaderboard_items_from_summaries(
     grouped
 }
 
-pub fn build_api_key_leaderboard_items(
-    items: &[StoredRequestUsageAudit],
-    snapshots: Option<&[StoredAuthApiKeySnapshot]>,
-    api_key_names: &std::collections::BTreeMap<String, String>,
-    include_inactive: bool,
-    exclude_admin: bool,
-) -> Vec<AdminStatsLeaderboardItem> {
-    let snapshot_by_api_key_id: std::collections::BTreeMap<_, _> = snapshots
-        .unwrap_or(&[])
-        .iter()
-        .map(|snapshot| (snapshot.api_key_id.as_str(), snapshot))
-        .collect();
-    let mut grouped: std::collections::BTreeMap<String, AdminStatsLeaderboardItem> =
-        std::collections::BTreeMap::new();
-    let snapshots_available = snapshots.is_some();
-
-    for item in items {
-        if matches!(item.status.as_str(), "pending" | "streaming")
-            || matches!(item.provider_name.as_str(), "unknown" | "pending")
-        {
-            continue;
-        }
-        let Some(api_key_id) = item.api_key_id.as_deref() else {
-            continue;
-        };
-
-        let entry_name = if let Some(snapshot) = snapshot_by_api_key_id.get(api_key_id) {
-            if snapshot.user_is_deleted {
-                continue;
-            }
-            if !include_inactive && !snapshot.api_key_is_active {
-                continue;
-            }
-            if exclude_admin && snapshot.user_role.eq_ignore_ascii_case("admin") {
-                continue;
-            }
-            api_key_names
-                .get(api_key_id)
-                .cloned()
-                .unwrap_or_else(|| api_key_id.to_string())
-        } else {
-            if snapshots_available {
-                continue;
-            }
-            api_key_names
-                .get(api_key_id)
-                .cloned()
-                .or_else(|| item.api_key_name.clone())
-                .unwrap_or_else(|| api_key_id.to_string())
-        };
-
-        let entry =
-            grouped
-                .entry(api_key_id.to_string())
-                .or_insert_with(|| AdminStatsLeaderboardItem {
-                    id: api_key_id.to_string(),
-                    name: entry_name,
-                    requests: 0,
-                    tokens: 0,
-                    cost: 0.0,
-                });
-        entry.requests = entry.requests.saturating_add(1);
-        entry.tokens = entry.tokens.saturating_add(
-            item.input_tokens
-                .saturating_add(item.output_tokens)
-                .saturating_add(item.cache_creation_input_tokens)
-                .saturating_add(item.cache_read_input_tokens),
-        );
-        entry.cost += item.total_cost_usd;
-    }
-
-    grouped.into_values().collect()
-}
-
-pub fn build_api_key_leaderboard_items_from_summaries(
-    items: &[StoredUsageLeaderboardSummary],
-    snapshots: Option<&[StoredAuthApiKeySnapshot]>,
-    api_key_names: &std::collections::BTreeMap<String, String>,
-    include_inactive: bool,
-    exclude_admin: bool,
-) -> Vec<AdminStatsLeaderboardItem> {
-    let snapshot_by_api_key_id: std::collections::BTreeMap<_, _> = snapshots
-        .unwrap_or(&[])
-        .iter()
-        .map(|snapshot| (snapshot.api_key_id.as_str(), snapshot))
-        .collect();
-    let snapshots_available = snapshots.is_some();
-    let mut grouped = Vec::new();
-
-    for item in items {
-        let api_key_id = item.group_key.as_str();
-        let entry_name = if let Some(snapshot) = snapshot_by_api_key_id.get(api_key_id) {
-            if snapshot.user_is_deleted {
-                continue;
-            }
-            if !include_inactive && !snapshot.api_key_is_active {
-                continue;
-            }
-            if exclude_admin && snapshot.user_role.eq_ignore_ascii_case("admin") {
-                continue;
-            }
-            api_key_names
-                .get(api_key_id)
-                .cloned()
-                .unwrap_or_else(|| api_key_id.to_string())
-        } else {
-            // A missing snapshot represents an API key that may have been deleted. Only surface
-            // that historical identity when the caller explicitly includes inactive keys and is
-            // not asking us to prove that the key was non-admin.
-            if snapshots_available && (!include_inactive || exclude_admin) {
-                continue;
-            }
-            api_key_names
-                .get(api_key_id)
-                .cloned()
-                .or_else(|| item.legacy_name.clone())
-                .unwrap_or_else(|| api_key_id.to_string())
-        };
-
-        grouped.push(AdminStatsLeaderboardItem {
-            id: api_key_id.to_string(),
-            name: entry_name,
-            requests: item.request_count,
-            tokens: item.total_tokens,
-            cost: item.total_cost_usd,
-        });
-    }
-
-    grouped
-}
-
 pub fn compare_leaderboard_items(
     metric: AdminStatsLeaderboardMetric,
     order: AdminStatsSortOrder,
@@ -1699,14 +1190,8 @@ mod tests {
 
     use std::collections::BTreeMap;
 
-    use super::{
-        build_api_key_leaderboard_items, build_api_key_leaderboard_items_from_summaries,
-        build_user_leaderboard_items, AdminStatsUserMetadata,
-    };
-    use aether_data_contracts::repository::auth::StoredAuthApiKeySnapshot;
-    use aether_data_contracts::repository::usage::{
-        StoredRequestUsageAudit, StoredUsageLeaderboardSummary,
-    };
+    use super::{build_user_leaderboard_items, AdminStatsUserMetadata};
+    use aether_data_contracts::repository::usage::StoredRequestUsageAudit;
 
     fn sample_usage(api_key_name: Option<&str>) -> StoredRequestUsageAudit {
         StoredRequestUsageAudit::new(
@@ -1752,120 +1237,6 @@ mod tests {
 
     fn ts(secs: i64) -> DateTime<Utc> {
         DateTime::<Utc>::from_timestamp(secs, 0).expect("test instant should be representable")
-    }
-
-    fn sample_api_key_snapshot(api_key_name: Option<&str>) -> StoredAuthApiKeySnapshot {
-        StoredAuthApiKeySnapshot {
-            user_id: "user-1".to_string(),
-            username: "alice".to_string(),
-            email: Some("alice@example.com".to_string()),
-            user_role: "user".to_string(),
-            user_auth_source: "local".to_string(),
-            user_is_active: true,
-            user_is_deleted: false,
-            user_rate_limit: None,
-            user_allowed_providers: None,
-            user_allowed_api_formats: None,
-            user_allowed_models: None,
-            api_key_id: "key-1".to_string(),
-            api_key_name: api_key_name.map(str::to_string),
-            api_key_is_active: true,
-            api_key_is_locked: false,
-            api_key_is_standalone: false,
-            api_key_rate_limit: None,
-            api_key_concurrent_limit: None,
-            api_key_expires_at: None,
-            api_key_allowed_providers: None,
-            api_key_allowed_api_formats: None,
-            api_key_allowed_models: None,
-            api_key_ip_rules: None,
-        }
-    }
-
-    fn sample_api_key_summary(
-        api_key_id: &str,
-        legacy_name: Option<&str>,
-    ) -> StoredUsageLeaderboardSummary {
-        StoredUsageLeaderboardSummary {
-            group_key: api_key_id.to_string(),
-            legacy_name: legacy_name.map(str::to_string),
-            request_count: 3,
-            total_tokens: 60,
-            total_cost_usd: 0.6,
-        }
-    }
-
-    #[test]
-    fn api_key_leaderboard_prefers_resolved_names_over_legacy_usage_names_when_snapshots_exist() {
-        let leaderboard = build_api_key_leaderboard_items(
-            &[sample_usage(Some("legacy-default"))],
-            Some(&[sample_api_key_snapshot(None)]),
-            &BTreeMap::from([("key-1".to_string(), "fresh-default".to_string())]),
-            false,
-            false,
-        );
-
-        assert_eq!(leaderboard.len(), 1);
-        assert_eq!(leaderboard[0].id, "key-1");
-        assert_eq!(leaderboard[0].name, "fresh-default");
-    }
-
-    #[test]
-    fn api_key_leaderboard_keeps_legacy_usage_name_fallback_without_snapshot_reader() {
-        let leaderboard = build_api_key_leaderboard_items(
-            &[sample_usage(Some("legacy-default"))],
-            None,
-            &BTreeMap::new(),
-            false,
-            false,
-        );
-
-        assert_eq!(leaderboard.len(), 1);
-        assert_eq!(leaderboard[0].name, "legacy-default");
-    }
-
-    #[test]
-    fn api_key_summary_leaderboard_includes_missing_snapshots_for_historical_view() {
-        let summaries = [
-            sample_api_key_summary("named-key", Some("legacy-named")),
-            sample_api_key_summary("legacy-key", Some("legacy-default")),
-            sample_api_key_summary("id-key", None),
-        ];
-        let leaderboard = build_api_key_leaderboard_items_from_summaries(
-            &summaries,
-            Some(&[]),
-            &BTreeMap::from([("named-key".to_string(), "resolved-name".to_string())]),
-            true,
-            false,
-        );
-
-        assert_eq!(leaderboard.len(), 3);
-        assert_eq!(leaderboard[0].name, "resolved-name");
-        assert_eq!(leaderboard[1].name, "legacy-default");
-        assert_eq!(leaderboard[2].name, "id-key");
-        assert!(leaderboard.iter().all(|item| item.requests == 3));
-    }
-
-    #[test]
-    fn api_key_summary_leaderboard_conservatively_filters_missing_snapshots() {
-        let summaries = [sample_api_key_summary(
-            "deleted-key",
-            Some("historical-name"),
-        )];
-
-        for (include_inactive, exclude_admin) in [(false, false), (false, true), (true, true)] {
-            let leaderboard = build_api_key_leaderboard_items_from_summaries(
-                &summaries,
-                Some(&[]),
-                &BTreeMap::new(),
-                include_inactive,
-                exclude_admin,
-            );
-            assert!(
-                leaderboard.is_empty(),
-                "include_inactive={include_inactive} exclude_admin={exclude_admin}"
-            );
-        }
     }
 
     #[test]

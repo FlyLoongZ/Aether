@@ -1,8 +1,8 @@
 pub(crate) use aether_domain_values::observability::stats::parse_bounded_u32;
 use aether_domain_values::observability::stats::AdminStatsTimeRange;
 pub(super) use aether_domain_values::observability::stats::{
-    admin_usage_default_days, build_comparison_range, build_time_range_from_days,
-    parse_nonnegative_usize, parse_tz_offset_minutes,
+    admin_usage_default_days, build_time_range_from_days, parse_nonnegative_usize,
+    parse_tz_offset_minutes,
 };
 use chrono::{DateTime, Offset, TimeZone, Utc};
 
