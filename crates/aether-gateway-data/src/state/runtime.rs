@@ -1,15 +1,14 @@
 use super::{
     read_decision_trace, read_request_candidate_trace, AdjustWalletBalanceInBatchInput,
-    AdjustWalletBalanceInput, AdminBillingCollectorRecord, AdminBillingCollectorWriteInput,
-    AdminBillingMutationOutcome, AdminBillingPresetApplyResult, AdminBillingRuleRecord,
-    AdminBillingRuleWriteInput, AdminPaymentOrderListQuery, AdminRedeemCodeBatchListQuery,
-    AdminRedeemCodeListQuery, AdminUserWalletBalanceBatchUserOutcome, AdminWalletLedgerQuery,
-    AdminWalletListQuery, AnnouncementListQuery, AuditLogListQuery, BackgroundTaskListQuery,
-    BackgroundTaskSummary, BillingModelContextCacheKey, BillingModelContextCacheValue,
-    BillingPlanRecord, BillingPlanWriteInput, CreateAdminRedeemCodeBatchInput,
-    CreateAdminRedeemCodeBatchResult, CreateAnnouncementRecord, CreateManualWalletRechargeInput,
-    CreatePlanPurchaseOrderInput, CreatePlanPurchaseOrderOutcome, CreditAdminPaymentOrderInput,
-    DataLayerError, DatabaseMaintenanceSummary, DecisionTrace, DeleteAdminRedeemCodeBatchInput,
+    AdjustWalletBalanceInput, AdminBillingMutationOutcome, AdminPaymentOrderListQuery,
+    AdminRedeemCodeBatchListQuery, AdminRedeemCodeListQuery,
+    AdminUserWalletBalanceBatchUserOutcome, AdminWalletLedgerQuery, AdminWalletListQuery,
+    AnnouncementListQuery, AuditLogListQuery, BackgroundTaskListQuery, BackgroundTaskSummary,
+    BillingModelContextCacheKey, BillingModelContextCacheValue, BillingPlanRecord,
+    BillingPlanWriteInput, CreateAdminRedeemCodeBatchInput, CreateAdminRedeemCodeBatchResult,
+    CreateAnnouncementRecord, CreateManualWalletRechargeInput, CreatePlanPurchaseOrderInput,
+    CreatePlanPurchaseOrderOutcome, CreditAdminPaymentOrderInput, DataLayerError,
+    DatabaseMaintenanceSummary, DecisionTrace, DeleteAdminRedeemCodeBatchInput,
     DisableAdminRedeemCodeBatchInput, DisableAdminRedeemCodeInput, GatewayDataState,
     PrepareAdminUserWalletBalanceBatchInput, PrepareAdminUserWalletBalanceBatchOutcome,
     ReconcileUsagePolicyCostInput, RedeemWalletCodeInput, RedeemWalletCodeOutcome,
@@ -1786,173 +1785,6 @@ impl GatewayDataState {
     }
     pub(super) fn clear_billing_model_context_cache(&self) {
         self.billing_model_context_cache.invalidate_all();
-    }
-
-    pub async fn admin_billing_enabled_default_value_exists(
-        &self,
-        api_format: &str,
-        task_type: &str,
-        dimension_name: &str,
-        existing_id: Option<&str>,
-    ) -> Result<Option<bool>, DataLayerError> {
-        match &self.billing_reader {
-            Some(repository) => {
-                repository
-                    .admin_billing_enabled_default_value_exists(
-                        api_format,
-                        task_type,
-                        dimension_name,
-                        existing_id,
-                    )
-                    .await
-            }
-            None => Ok(None),
-        }
-    }
-
-    pub async fn create_admin_billing_rule(
-        &self,
-        input: &AdminBillingRuleWriteInput,
-    ) -> Result<AdminBillingMutationOutcome<AdminBillingRuleRecord>, DataLayerError> {
-        let result = match &self.billing_reader {
-            Some(repository) => repository.create_admin_billing_rule(input).await,
-            None => Ok(AdminBillingMutationOutcome::Unavailable),
-        };
-        if result.is_ok() {
-            self.clear_billing_model_context_cache();
-        }
-        result
-    }
-
-    pub async fn list_admin_billing_rules(
-        &self,
-        task_type: Option<&str>,
-        is_enabled: Option<bool>,
-        page: u32,
-        page_size: u32,
-    ) -> Result<Option<(Vec<AdminBillingRuleRecord>, u64)>, DataLayerError> {
-        match &self.billing_reader {
-            Some(repository) => {
-                repository
-                    .list_admin_billing_rules(task_type, is_enabled, page, page_size)
-                    .await
-            }
-            None => Ok(None),
-        }
-    }
-
-    pub async fn find_admin_billing_rule(
-        &self,
-        rule_id: &str,
-    ) -> Result<Option<AdminBillingRuleRecord>, DataLayerError> {
-        match &self.billing_reader {
-            Some(repository) => repository.find_admin_billing_rule(rule_id).await,
-            None => Ok(None),
-        }
-    }
-
-    pub async fn update_admin_billing_rule(
-        &self,
-        rule_id: &str,
-        input: &AdminBillingRuleWriteInput,
-    ) -> Result<AdminBillingMutationOutcome<AdminBillingRuleRecord>, DataLayerError> {
-        let result = match &self.billing_reader {
-            Some(repository) => repository.update_admin_billing_rule(rule_id, input).await,
-            None => Ok(AdminBillingMutationOutcome::Unavailable),
-        };
-        if result.is_ok() {
-            self.clear_billing_model_context_cache();
-        }
-        result
-    }
-
-    pub async fn create_admin_billing_collector(
-        &self,
-        input: &AdminBillingCollectorWriteInput,
-    ) -> Result<AdminBillingMutationOutcome<AdminBillingCollectorRecord>, DataLayerError> {
-        let result = match &self.billing_reader {
-            Some(repository) => repository.create_admin_billing_collector(input).await,
-            None => Ok(AdminBillingMutationOutcome::Unavailable),
-        };
-        if result.is_ok() {
-            self.clear_billing_model_context_cache();
-        }
-        result
-    }
-
-    pub async fn list_admin_billing_collectors(
-        &self,
-        api_format: Option<&str>,
-        task_type: Option<&str>,
-        dimension_name: Option<&str>,
-        is_enabled: Option<bool>,
-        page: u32,
-        page_size: u32,
-    ) -> Result<Option<(Vec<AdminBillingCollectorRecord>, u64)>, DataLayerError> {
-        match &self.billing_reader {
-            Some(repository) => {
-                repository
-                    .list_admin_billing_collectors(
-                        api_format,
-                        task_type,
-                        dimension_name,
-                        is_enabled,
-                        page,
-                        page_size,
-                    )
-                    .await
-            }
-            None => Ok(None),
-        }
-    }
-
-    pub async fn find_admin_billing_collector(
-        &self,
-        collector_id: &str,
-    ) -> Result<Option<AdminBillingCollectorRecord>, DataLayerError> {
-        match &self.billing_reader {
-            Some(repository) => repository.find_admin_billing_collector(collector_id).await,
-            None => Ok(None),
-        }
-    }
-
-    pub async fn update_admin_billing_collector(
-        &self,
-        collector_id: &str,
-        input: &AdminBillingCollectorWriteInput,
-    ) -> Result<AdminBillingMutationOutcome<AdminBillingCollectorRecord>, DataLayerError> {
-        let result = match &self.billing_reader {
-            Some(repository) => {
-                repository
-                    .update_admin_billing_collector(collector_id, input)
-                    .await
-            }
-            None => Ok(AdminBillingMutationOutcome::Unavailable),
-        };
-        if result.is_ok() {
-            self.clear_billing_model_context_cache();
-        }
-        result
-    }
-
-    pub async fn apply_admin_billing_preset(
-        &self,
-        preset: &str,
-        mode: &str,
-        collectors: &[AdminBillingCollectorWriteInput],
-    ) -> Result<AdminBillingMutationOutcome<AdminBillingPresetApplyResult>, DataLayerError> {
-        let result = match &self.billing_reader {
-            Some(repository) => {
-                repository
-                    .apply_admin_billing_preset(preset, mode, collectors)
-                    .await
-            }
-            None => Ok(AdminBillingMutationOutcome::Unavailable),
-        };
-        if result.is_ok() {
-            self.clear_billing_model_context_cache();
-        }
-        result
     }
 
     pub async fn list_provider_expenses(

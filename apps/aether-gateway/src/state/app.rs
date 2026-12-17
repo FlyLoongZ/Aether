@@ -28,10 +28,7 @@ use super::super::maintenance::UsageCounterFlushRuntimeMetrics;
 use super::super::rate_limit::FrontdoorUserRpmLimiter;
 use super::super::request_candidate_queue::RequestCandidateQueueRuntime;
 #[cfg(test)]
-pub(crate) use super::{
-    AdminBillingCollectorRecord, AdminBillingRuleRecord, AdminWalletPaymentOrderRecord,
-    AdminWalletTransactionRecord,
-};
+pub(crate) use super::{AdminWalletPaymentOrderRecord, AdminWalletTransactionRecord};
 use super::{
     FrontdoorCorsConfig, LocalExecutionRuntimeMissDiagnostic, LocalProviderDeleteTaskState,
     ProviderTransportSnapshotCache,
@@ -543,12 +540,6 @@ pub struct AppState {
     #[cfg(test)]
     pub(crate) admin_wallet_transaction_store:
         Option<Arc<StdMutex<HashMap<String, AdminWalletTransactionRecord>>>>,
-    #[cfg(test)]
-    pub(crate) admin_billing_rule_store:
-        Option<Arc<StdMutex<HashMap<String, AdminBillingRuleRecord>>>>,
-    #[cfg(test)]
-    pub(crate) admin_billing_collector_store:
-        Option<Arc<StdMutex<HashMap<String, AdminBillingCollectorRecord>>>>,
     #[cfg(any(test, feature = "testkit"))]
     pub(crate) admin_monitoring_cache_affinity_store:
         Option<Arc<StdMutex<HashMap<String, String>>>>,

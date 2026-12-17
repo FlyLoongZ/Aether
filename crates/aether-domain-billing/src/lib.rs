@@ -1,9 +1,8 @@
 //! The admin billing handler family, below the gateway binary.
 //!
-//! Five route groups over one money vocabulary: preset / rule / collector
-//! configuration, billing plans, provider finance snapshots, internal
-//! payment orders and wallets. They share the request-shape helpers, the
-//! [`AdminWalletMutationOutcome`] vocabulary and the audit events.
+//! Four route groups over one money vocabulary: billing plans, provider finance
+//! snapshots, internal payment orders and wallets. They share the request-shape
+//! helpers, the [`AdminWalletMutationOutcome`] vocabulary and the audit events.
 //!
 //! Entry points take `&AdminAppState<'_, H>` with `H: BillingHost`; the handle derefs to
 //! `H`, so `state.<method>()` resolves to the host's methods. Errors are
@@ -14,20 +13,12 @@ pub mod host;
 
 use aether_admin_api::{AdminRouteRequest, AdminRouteResult};
 
-/// 旧的 crate 内路径 `crate::api_error::ApiError`；类型已统一到 [`aether_admin_api::ApiError`]。
-mod api_error {
-    pub use aether_admin_api::ApiError;
-}
-
-mod collectors;
 mod payments;
 pub mod plans;
-mod presets;
 mod provider_accounts;
 mod provider_expenses;
 mod responses;
 mod routes;
-mod rules;
 pub mod state_mapping;
 mod values;
 mod wallets;

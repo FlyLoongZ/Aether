@@ -13,9 +13,7 @@ use std::future::Future;
 use aether_admin_api::AdminHostCore;
 use aether_contracts::ContractError;
 use aether_data_contracts::repository::billing::{
-    AdminBillingCollectorRecord, AdminBillingCollectorWriteInput, AdminBillingPresetApplyResult,
-    AdminBillingRuleRecord, AdminBillingRuleWriteInput, BillingPlanRecord, BillingPlanWriteInput,
-    UserDailyQuotaAvailabilityRecord,
+    BillingPlanRecord, BillingPlanWriteInput, UserDailyQuotaAvailabilityRecord,
 };
 use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogProvider;
 use aether_data_contracts::repository::users::StoredUserAuthRecord;
@@ -120,92 +118,6 @@ pub trait BillingHost: AdminHostCore {
         >,
     > + Send
            + 'a;
-
-    /// `None` means "no billing reader", which the list route renders as an
-    /// empty page.
-    fn list_admin_billing_rules<'a>(
-        &'a self,
-        task_type: Option<&'a str>,
-        is_enabled: Option<bool>,
-        page: u32,
-        page_size: u32,
-    ) -> impl Future<Output = Result<Option<(Vec<AdminBillingRuleRecord>, u64)>, ContractError>>
-           + Send
-           + 'a;
-
-    fn read_admin_billing_rule<'a>(
-        &'a self,
-        rule_id: &'a str,
-    ) -> impl Future<Output = Result<Option<AdminBillingRuleRecord>, ContractError>> + Send + 'a;
-
-    fn create_admin_billing_rule<'a>(
-        &'a self,
-        input: &'a AdminBillingRuleWriteInput,
-    ) -> impl Future<Output = Result<LocalMutationOutcome<AdminBillingRuleRecord>, ContractError>>
-           + Send
-           + 'a;
-
-    fn update_admin_billing_rule<'a>(
-        &'a self,
-        rule_id: &'a str,
-        input: &'a AdminBillingRuleWriteInput,
-    ) -> impl Future<Output = Result<LocalMutationOutcome<AdminBillingRuleRecord>, ContractError>>
-           + Send
-           + 'a;
-
-    /// `None` means "no billing reader", which the list route renders as an
-    /// empty page.
-    fn list_admin_billing_collectors<'a>(
-        &'a self,
-        api_format: Option<&'a str>,
-        task_type: Option<&'a str>,
-        dimension_name: Option<&'a str>,
-        is_enabled: Option<bool>,
-        page: u32,
-        page_size: u32,
-    ) -> impl Future<Output = Result<Option<(Vec<AdminBillingCollectorRecord>, u64)>, ContractError>>
-           + Send
-           + 'a;
-
-    fn read_admin_billing_collector<'a>(
-        &'a self,
-        collector_id: &'a str,
-    ) -> impl Future<Output = Result<Option<AdminBillingCollectorRecord>, ContractError>> + Send + 'a;
-
-    fn create_admin_billing_collector<'a>(
-        &'a self,
-        input: &'a AdminBillingCollectorWriteInput,
-    ) -> impl Future<Output = Result<LocalMutationOutcome<AdminBillingCollectorRecord>, ContractError>>
-           + Send
-           + 'a;
-
-    fn update_admin_billing_collector<'a>(
-        &'a self,
-        collector_id: &'a str,
-        input: &'a AdminBillingCollectorWriteInput,
-    ) -> impl Future<Output = Result<LocalMutationOutcome<AdminBillingCollectorRecord>, ContractError>>
-           + Send
-           + 'a;
-
-    fn apply_admin_billing_preset<'a>(
-        &'a self,
-        preset: &'a str,
-        mode: &'a str,
-        collectors: &'a [AdminBillingCollectorWriteInput],
-    ) -> impl Future<
-        Output = Result<LocalMutationOutcome<AdminBillingPresetApplyResult>, ContractError>,
-    > + Send
-           + 'a;
-
-    /// Whether an enabled collector already claims this
-    /// `(api_format, task_type, dimension_name)` as its default.
-    fn admin_billing_enabled_default_value_exists<'a>(
-        &'a self,
-        api_format: &'a str,
-        task_type: &'a str,
-        dimension_name: &'a str,
-        existing_id: Option<&'a str>,
-    ) -> impl Future<Output = Result<bool, ContractError>> + Send + 'a;
 
     // ---------------------------------------------------------------------
     // 2. Host transactions and process caches
