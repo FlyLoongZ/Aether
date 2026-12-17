@@ -245,7 +245,7 @@ pub fn set_test_env_var(key: &'static str, value: &str) -> TestEnvVarGuard {
     TestEnvVarGuard { key, previous }
 }
 
-/// The instant the ccswitch/wallet "today" assertions use (Asia/Shanghai noon).
+/// The instant the wallet "today" assertions use (Asia/Shanghai noon).
 pub fn wallet_today_usage_test_time() -> chrono::DateTime<chrono::Utc> {
     let offset =
         chrono::FixedOffset::east_opt(8 * 3600).expect("Asia/Shanghai test offset should be valid");
@@ -260,29 +260,7 @@ pub fn wallet_today_usage_test_time() -> chrono::DateTime<chrono::Utc> {
         .with_timezone(&Utc)
 }
 
-pub fn sample_standalone_auth_wallet(
-    api_key_id: &str,
-    now: chrono::DateTime<chrono::Utc>,
-) -> StoredWalletSnapshot {
-    StoredWalletSnapshot::new(
-        "wallet-standalone-1".to_string(),
-        None,
-        Some(api_key_id.to_string()),
-        2.0,
-        0.5,
-        "finite".to_string(),
-        "USD".to_string(),
-        "active".to_string(),
-        5.0,
-        2.5,
-        0.0,
-        0.0,
-        now,
-    )
-    .expect("standalone wallet should build")
-}
-
-/// Auth snapshot used by the ccswitch / users-me usage fixtures.
+/// Auth snapshot used by the users-me usage fixtures.
 pub fn sample_usage_auth_snapshot(
     api_key_id: &str,
     user_id: &str,
@@ -314,7 +292,7 @@ pub fn sample_usage_auth_snapshot(
     .expect("auth api key snapshot should build")
 }
 
-/// One stored usage audit row as the users-me/ccswitch routes read it.
+/// One stored usage audit row as the users-me routes read it.
 pub fn sample_user_usage_audit(
     id: &str,
     request_id: &str,

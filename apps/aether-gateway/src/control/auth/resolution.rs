@@ -11,9 +11,9 @@ use tracing::{debug, info, warn};
 
 use aether_gateway_control::control_pure::{
     allowed_provider_value_matches_requested_provider, allows_missing_data_backed_auth_context,
-    api_format_matches, api_key_is_expired, auth_gate_api_format, auth_gate_identity_only,
-    contains_api_format_or_alias, deny_refreshed_auth_context,
-    extract_local_admin_client_device_id, local_admin_user_agent, normalize_api_format_alias,
+    api_format_matches, api_key_is_expired, auth_gate_api_format, contains_api_format_or_alias,
+    deny_refreshed_auth_context, extract_local_admin_client_device_id, local_admin_user_agent,
+    normalize_api_format_alias,
 };
 
 use crate::wallet_runtime::{
@@ -890,9 +890,8 @@ async fn build_data_backed_auth_context(
         .map(|(provider, _)| provider)
         .unwrap_or(auth_endpoint_signature)
         .trim();
-    let identity_only = auth_gate_identity_only(auth_endpoint_signature);
-    let requested_provider_allowed = identity_only
-        || auth_snapshot_allows_requested_provider(state, &snapshot, auth_endpoint_signature).await;
+    let requested_provider_allowed =
+        auth_snapshot_allows_requested_provider(state, &snapshot, auth_endpoint_signature).await;
     let local_rejection = if invalid_api_key {
         Some(GatewayLocalAuthRejection::InvalidApiKey)
     } else if locked_api_key {
@@ -910,15 +909,14 @@ async fn build_data_backed_auth_context(
         Some(GatewayLocalAuthRejection::ProviderNotAllowed {
             provider: requested_provider.to_string(),
         })
-    } else if !identity_only
-        && snapshot
-            .effective_allowed_api_formats()
-            .is_some_and(|allowed| {
-                !contains_api_format_or_alias(
-                    allowed,
-                    auth_gate_api_format(auth_endpoint_signature).as_str(),
-                )
-            })
+    } else if snapshot
+        .effective_allowed_api_formats()
+        .is_some_and(|allowed| {
+            !contains_api_format_or_alias(
+                allowed,
+                auth_gate_api_format(auth_endpoint_signature).as_str(),
+            )
+        })
     {
         Some(GatewayLocalAuthRejection::ApiFormatNotAllowed {
             api_format: auth_endpoint_signature.to_string(),

@@ -1,6 +1,6 @@
 //! Public misc support scenarios migrated out of the gateway crate.
 //!
-//! These cover the deprecated test-connection alias, ccswitch usage, the
+//! These cover the deprecated test-connection alias, the
 //! users-me detail/preferences/usage surfaces, API-key CRUD, token
 //! revocation and concurrent refresh rotation.
 
@@ -20,7 +20,7 @@ use aether_gateway::{build_router, build_router_with_state, AppState};
 use aether_gateway_data::GatewayDataState;
 use aether_gateway_fixtures::{
     build_test_auth_token, sample_endpoint, sample_key, sample_provider, sample_request_candidate,
-    seal_auth_api_key, sha256_hex,
+    seal_auth_api_key,
 };
 use axum::body::{to_bytes, Body};
 use axum::extract::Request;
@@ -39,16 +39,10 @@ use frontdoor_support::{
     ensure_test_jwt_secret, sample_auth_session, sample_auth_user, sample_auth_wallet, ts,
 };
 use public_support_support::{
-    assert_local_route_not_found_response, sample_standalone_auth_wallet,
-    sample_usage_auth_snapshot, sample_user_usage_audit, set_test_env_var,
-    start_auth_gateway_with_builder, start_auth_gateway_with_preferences_state,
+    assert_local_route_not_found_response, sample_usage_auth_snapshot, sample_user_usage_audit,
+    set_test_env_var, start_auth_gateway_with_builder, start_auth_gateway_with_preferences_state,
     start_auth_gateway_with_state, start_auth_gateway_with_usage_state, start_server,
-    wallet_today_usage_test_time,
 };
-
-fn hash_api_key(value: &str) -> String {
-    sha256_hex(value)
-}
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_handles_test_connection_alias_without_proxying_upstream() {
@@ -204,145 +198,6 @@ async fn gateway_gemini_test_connection_does_not_force_low_max_output_tokens() {
     assert_eq!(payload["endpoint_id"], "endpoint-gemini");
     assert_eq!(payload["api_format"], "gemini:generate_content");
     assert_eq!(*provider_hits.lock().expect("mutex should lock"), 1);
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn gateway_handles_ccswitch_usage_with_api_key_without_proxying_upstream() {
-    ensure_test_jwt_secret();
-
-    let now = wallet_today_usage_test_time();
-    let user = sample_auth_user(now);
-    let usage_repository = Arc::new(InMemoryUsageReadRepository::seed(vec![
-        sample_user_usage_audit(
-            "usage-ccswitch-1",
-            "req-ccswitch-1",
-            "user-auth-1",
-            "gpt-5",
-            "Aether",
-            "completed",
-            now,
-        ),
-    ]));
-    let auth_repository = Arc::new(InMemoryAuthApiKeySnapshotRepository::seed(vec![(
-        Some(hash_api_key("sk-ccswitch-usage")),
-        sample_usage_auth_snapshot("api-key-user-1", "user-auth-1", "ccswitch"),
-    )]));
-    let (gateway_url, upstream_hits, _gateway_handle, _upstream_handle) =
-        start_auth_gateway_with_builder(|| {
-            let data_state = GatewayDataState::with_user_wallet_and_usage_for_tests(
-                Arc::new(InMemoryUserReadRepository::seed_auth_users(vec![
-                    user.clone()
-                ])),
-                Arc::new(InMemoryWalletRepository::seed(vec![sample_auth_wallet(
-                    "user-auth-1",
-                    now,
-                )])),
-                Arc::clone(&usage_repository),
-            )
-            .with_auth_api_key_reader(auth_repository);
-            AppState::new()
-                .expect("gateway should build")
-                .with_data_state_for_testkit(data_state)
-        })
-        .await;
-
-    let response = reqwest::Client::new()
-        .get(format!("{gateway_url}/api/ccswitch/usage"))
-        .header("authorization", "Bearer sk-ccswitch-usage")
-        .send()
-        .await
-        .expect("request should succeed");
-
-    assert_eq!(response.status(), StatusCode::OK);
-    let payload: serde_json::Value = response.json().await.expect("json body should parse");
-    assert_eq!(payload["is_valid"], true);
-    assert_eq!(payload["plan_name"], "Aether");
-    assert_eq!(payload["remaining"], 15.5);
-    assert_eq!(payload["used"], 1.25);
-    assert_eq!(payload["unit"], "USD");
-    assert_eq!(payload["wallet"]["wallet_balance"], 15.5);
-    assert_eq!(payload["today"]["total_requests"], 1);
-    assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn gateway_handles_ccswitch_usage_for_standalone_key_without_owner_usage() {
-    ensure_test_jwt_secret();
-
-    let now = wallet_today_usage_test_time();
-    let user = sample_auth_user(now);
-    let mut owner_usage = sample_user_usage_audit(
-        "usage-ccswitch-owner",
-        "req-ccswitch-owner",
-        "user-auth-1",
-        "gpt-5",
-        "Aether",
-        "completed",
-        now,
-    );
-    owner_usage.api_key_id = Some("api-key-user-1".to_string());
-    owner_usage.total_cost_usd = 1.25;
-    owner_usage.actual_total_cost_usd = 1.25;
-
-    let mut standalone_usage = sample_user_usage_audit(
-        "usage-ccswitch-standalone",
-        "req-ccswitch-standalone",
-        "user-auth-1",
-        "gpt-5",
-        "Aether",
-        "completed",
-        now,
-    );
-    standalone_usage.api_key_id = Some("api-key-standalone-1".to_string());
-    standalone_usage.api_key_name = Some("standalone".to_string());
-    standalone_usage.total_cost_usd = 0.5;
-    standalone_usage.actual_total_cost_usd = 0.5;
-
-    let usage_repository = Arc::new(InMemoryUsageReadRepository::seed(vec![
-        owner_usage,
-        standalone_usage,
-    ]));
-    let mut snapshot =
-        sample_usage_auth_snapshot("api-key-standalone-1", "user-auth-1", "standalone");
-    snapshot.api_key_is_standalone = true;
-    let auth_repository = Arc::new(InMemoryAuthApiKeySnapshotRepository::seed(vec![(
-        Some(hash_api_key("sk-ccswitch-standalone")),
-        snapshot,
-    )]));
-    let (gateway_url, upstream_hits, _gateway_handle, _upstream_handle) =
-        start_auth_gateway_with_builder(|| {
-            let data_state = GatewayDataState::with_user_wallet_and_usage_for_tests(
-                Arc::new(InMemoryUserReadRepository::seed_auth_users(vec![
-                    user.clone()
-                ])),
-                Arc::new(InMemoryWalletRepository::seed(vec![
-                    sample_auth_wallet("user-auth-1", now),
-                    sample_standalone_auth_wallet("api-key-standalone-1", now),
-                ])),
-                Arc::clone(&usage_repository),
-            )
-            .with_auth_api_key_reader(auth_repository);
-            AppState::new()
-                .expect("gateway should build")
-                .with_data_state_for_testkit(data_state)
-        })
-        .await;
-
-    let response = reqwest::Client::new()
-        .get(format!("{gateway_url}/api/ccswitch/usage"))
-        .header("authorization", "Bearer sk-ccswitch-standalone")
-        .send()
-        .await
-        .expect("request should succeed");
-
-    assert_eq!(response.status(), StatusCode::OK);
-    let payload: serde_json::Value = response.json().await.expect("json body should parse");
-    assert_eq!(payload["is_valid"], true);
-    assert_eq!(payload["remaining"], 2.5);
-    assert_eq!(payload["used"], 0.5);
-    assert_eq!(payload["wallet"]["wallet"]["id"], "wallet-standalone-1");
-    assert_eq!(payload["today"]["total_requests"], 1);
-    assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

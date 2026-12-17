@@ -2,8 +2,7 @@
 //! and redeem codes.
 //!
 //! The `/api/wallet/**` route kinds (balance, today's cost, transactions, the merged
-//! flow, redeem) and the balance payload builders that `ccswitch` and
-//! `dashboard_filters` read.
+//! flow, redeem) and the balance payload builders that `dashboard_filters` reads.
 
 #![recursion_limit = "256"]
 

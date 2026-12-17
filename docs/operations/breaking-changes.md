@@ -364,3 +364,12 @@ a default.
 - Admin monitoring responses no longer carry the `internal_gateway` object.
 - `AETHER_GATEWAY_DIRECT_H2C_*` and `AETHER_GATEWAY_DIRECT_PASSTHROUGH_*` are no
   longer read; the legacy direct passthrough stream path is removed.
+
+## Removed cc-switch usage query
+
+- `GET /api/ccswitch/usage` is removed, together with its
+  `aether:ccswitch_usage` auth signature and the identity-only auth gate that
+  existed solely for it. The generated `ccswitch://v1/import` deep link no
+  longer carries `usageEnabled` / `usageBaseUrl` / `usageApiKey` /
+  `usageAutoInterval` / `usageScript`; cc-switch imports only the provider
+  configuration and cannot poll Aether for usage.

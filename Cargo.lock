@@ -1359,7 +1359,6 @@ dependencies = [
  "aether-contracts",
  "aether-data-contracts",
  "aether-domain-billing",
- "aether-domain-values",
  "aether-gateway-control",
  "aether-gateway-data",
  "aether-gateway-handler-support",

@@ -8,7 +8,6 @@
 #![recursion_limit = "256"]
 
 pub mod billing;
-pub mod ccswitch;
 pub mod host;
 
 pub use self::host::BillingSurfaceHost;

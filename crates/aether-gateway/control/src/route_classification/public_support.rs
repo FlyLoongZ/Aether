@@ -382,19 +382,6 @@ pub fn classify_public_support_route(
     } else if method == http::Method::GET
         && matches!(
             normalized_path,
-            "/api/ccswitch/usage" | "/api/ccswitch/usage/"
-        )
-    {
-        Some(classified(
-            "public_support",
-            "ccswitch",
-            "usage",
-            "aether:ccswitch_usage",
-            false,
-        ))
-    } else if method == http::Method::GET
-        && matches!(
-            normalized_path,
             "/api/users/me"
                 | "/api/users/me/sessions"
                 | "/api/users/me/api-keys"

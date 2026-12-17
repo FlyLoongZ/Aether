@@ -21,7 +21,7 @@ pub(crate) use self::primitives::{
     wallet_timezone, WalletRequestScope,
 };
 
-// The four builders `ccswitch` and `dashboard_filters` read outside this family.
+// The four builders `dashboard_filters` reads outside this family.
 pub use self::reads::{
     build_wallet_balance_payload_for_auth_scope, build_wallet_balance_payload_for_user,
     build_wallet_live_today_usage_payload_for_api_key,

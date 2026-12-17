@@ -14,17 +14,13 @@ publish = false
 # `data_layer_error`: the `ContractError::Internal(err.to_string())` the app built
 # inside its one-line data-layer wrappers, reproduced once at each `data()` call.
 aether-domain-billing.workspace = true
-# `round_to`: the six-decimal rounding `ccswitch` renders its balance and usage
-# with.
-aether-domain-values.workspace = true
 # `rfc3339_utc` / `rfc3339_utc_opt` for every timestamp in the plan, order and
 # entitlement payloads.
 aether-contracts.workspace = true
 # The plan / payment-order / entitlement / gateway-config rows this family reads
 # and writes.
 aether-data-contracts.workspace = true
-# `PublicRequestContext` and `GatewayLocalAuthRejection`: the request context and
-# the auth refusal `ccswitch` maps to a status.
+# `PublicRequestContext`: the request context every billing handler takes.
 aether-gateway-control.workspace = true
 # `AdminDataAccess::data()`'s receiver type; the family only calls its inherent
 # methods, but the manifest keeps the crate that owns them explicit.
@@ -39,8 +35,8 @@ aether-gateway-handler-support.workspace = true
 aether-public-auth.workspace = true
 # `PublicWalletHost` — the join this family's host trait names — and the vocabulary
 # it shares with wallet recharge: the EPay config/checkout builders, the
-# stored-gateway-response projection, the payment-instruction builders, the direct
-# channel resolution and the balance/today-usage payloads `ccswitch` renders.
+# stored-gateway-response projection, the payment-instruction builders and the
+# direct channel resolution.
 aether-public-wallet.workspace = true
 axum.workspace = true
 # `Utc` and the 30-minute pending window.

@@ -40,38 +40,6 @@ export const CC_SWITCH_TARGET_OPTIONS: CcSwitchTargetOption[] = [
   { value: 'hermes', label: 'Hermes', icon: 'hermes' },
 ]
 
-const AETHER_USAGE_QUERY_SCRIPT = [
-  '({',
-  '  request: {',
-  '    url: "{{baseUrl}}/api/ccswitch/usage",',
-  '    method: "GET",',
-  '    headers: {',
-  '      "Authorization": "Bearer {{apiKey}}",',
-  '      "Accept": "application/json",',
-  '      "User-Agent": "cc-switch/1.0"',
-  '    }',
-  '  },',
-  '  extractor: function(response) {',
-  '    if (response && response.is_valid === false) {',
-  '      return {',
-  '        isValid: false,',
-  '        invalidMessage: response.invalid_message || "查询失败"',
-  '      };',
-  '    }',
-  '',
-  '    return {',
-  '      isValid: true,',
-  '      planName: response.plan_name || "Aether",',
-  '      remaining: response.remaining,',
-  '      used: response.used,',
-  '      total: response.total,',
-  '      unit: response.unit || "USD",',
-  '      extra: response.extra',
-  '    };',
-  '  }',
-  '})',
-].join('\n')
-
 export function base64UrlEncodeUtf8(text: string): string {
   const bytes = new TextEncoder().encode(text)
   let binary = ''
@@ -215,11 +183,6 @@ export function buildCcSwitchProviderImportUrl(input: BuildCcSwitchProviderImpor
   params.set('configFormat', 'json')
   params.set('config', base64UrlEncodeUtf8(JSON.stringify(buildCcSwitchConfig(input))))
   params.set('enabled', input.enabled === false ? 'false' : 'true')
-  params.set('usageEnabled', 'true')
-  params.set('usageBaseUrl', normalizedBaseUrl(input.baseUrl))
-  params.set('usageApiKey', input.apiKey)
-  params.set('usageAutoInterval', '30')
-  params.set('usageScript', base64UrlEncodeUtf8(AETHER_USAGE_QUERY_SCRIPT))
   if (icon) params.set('icon', icon)
 
   return `ccswitch://v1/import?${params.toString()}`

@@ -62,29 +62,17 @@ describe('ccswitchImport', () => {
     expect(params.get('icon')).toBe('claude')
     expect(params.get('enabled')).toBe('true')
     expect(params.get('configFormat')).toBe('json')
-    expect(params.get('usageEnabled')).toBe('true')
-    expect(params.get('usageBaseUrl')).toBe('https://aether.example.com')
-    expect(params.get('usageApiKey')).toBe('sk-user-live-1')
-    expect(params.get('usageAutoInterval')).toBe('30')
+    expect(params.get('usageEnabled')).toBeNull()
+    expect(params.get('usageBaseUrl')).toBeNull()
+    expect(params.get('usageApiKey')).toBeNull()
+    expect(params.get('usageAutoInterval')).toBeNull()
     expect(params.get('endpoint')).toBe('https://aether.example.com')
     expect(params.get('apiKey')).toBe('sk-user-live-1')
     expect(params.get('model')).toBe('gpt-5')
     expect(params.get('haikuModel')).toBe('gpt-5.4-mini')
     expect(params.get('sonnetModel')).toBe('gpt-5')
     expect(params.get('opusModel')).toBe('gpt-5.1-pro')
-    const usageScript = params.get('usageScript') || ''
-    expect(usageScript).not.toBe('')
-    expect(usageScript).not.toContain('(')
-    expect(usageScript).not.toContain('+')
-    expect(usageScript).not.toContain('/')
-    const paddedUsageScript = `${usageScript}${'='.repeat((4 - (usageScript.length % 4)) % 4)}`
-      .replace(/-/g, '+')
-      .replace(/_/g, '/')
-    const decodedUsageScript = new TextDecoder().decode(
-      Uint8Array.from(atob(paddedUsageScript), char => char.charCodeAt(0)),
-    )
-    expect(decodedUsageScript).toContain('/api/ccswitch/usage')
-    expect(decodedUsageScript).toContain('Authorization')
+    expect(params.get('usageScript')).toBeNull()
     expect(config).toEqual({
       env: {
         ANTHROPIC_AUTH_TOKEN: 'sk-user-live-1',

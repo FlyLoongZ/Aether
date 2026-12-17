@@ -223,7 +223,7 @@ fn apply_sensitive_route_cache_policy(
         match decision.route_family.as_deref() {
             Some(
                 "auth" | "dashboard" | "monitoring_user" | "announcement_user" | "wallet"
-                | "ccswitch" | "users_me" | "models" | "oauth" | "install",
+                | "users_me" | "models" | "oauth" | "install",
             ) => true,
             Some("billing") => decision.route_kind.as_deref() != Some("plans"),
             Some("system_catalog") => decision.route_kind.as_deref() == Some("test_connection"),
