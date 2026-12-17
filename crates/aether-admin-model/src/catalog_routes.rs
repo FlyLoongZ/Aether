@@ -1,4 +1,4 @@
-//! The `/api/admin/models/catalog` and `/api/admin/models/external*` routes.
+//! The `/api/admin/models/external*` routes.
 //!
 //! Six decision arms, one per `(route_family, route_kind, method, path)` tuple the
 //! control plane can hand here; everything else answers `Ok(None)` and the
@@ -14,27 +14,11 @@ use crate::external_cache::{
     apply_admin_external_models_config_update, build_admin_external_models_config_payload,
     clear_admin_external_models_cache, read_admin_external_models_cache,
 };
-use crate::global::build_admin_model_catalog_payload;
 use crate::host::ModelHost;
 use aether_admin_api::{AdminAppState, AdminRequestContext, AdminRouteResult};
 use aether_gateway_handler_support::admin_audit::attach_admin_audit_response;
-use axum::{
-    body::{Body, Bytes},
-    http,
-    response::{IntoResponse, Response},
-    Json,
-};
+use axum::{body::Bytes, http, response::IntoResponse, Json};
 use serde_json::json;
-
-const ADMIN_MODEL_CATALOG_DATA_UNAVAILABLE_DETAIL: &str = "Admin model catalog data unavailable";
-
-fn build_admin_model_catalog_data_unavailable_response() -> Response<Body> {
-    (
-        http::StatusCode::SERVICE_UNAVAILABLE,
-        Json(json!({ "detail": ADMIN_MODEL_CATALOG_DATA_UNAVAILABLE_DETAIL })),
-    )
-        .into_response()
-}
 
 pub async fn maybe_build_local_admin_model_catalog_response<H>(
     state: &AdminAppState<'_, H>,
@@ -47,20 +31,6 @@ where
     let Some(decision) = request_context.decision() else {
         return Ok(None);
     };
-
-    if decision.route_family.as_deref() == Some("model_catalog_manage")
-        && decision.route_kind.as_deref() == Some("catalog")
-        && request_context.method() == http::Method::GET
-        && request_context.path() == "/api/admin/models/catalog"
-    {
-        if !state.has_global_model_reader() || !state.has_provider_catalog_reader() {
-            return Ok(Some(build_admin_model_catalog_data_unavailable_response()));
-        }
-        let Some(payload) = build_admin_model_catalog_payload(state).await else {
-            return Ok(Some(build_admin_model_catalog_data_unavailable_response()));
-        };
-        return Ok(Some(Json(payload).into_response()));
-    }
 
     if decision.route_family.as_deref() == Some("model_external_manage")
         && decision.route_kind.as_deref() == Some("external")

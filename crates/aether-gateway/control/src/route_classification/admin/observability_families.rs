@@ -260,18 +260,6 @@ pub(super) fn classify_admin_observability_family_route(
             "admin:pool",
             false,
         ))
-    } else if method == http::Method::GET
-        && normalized_path_no_trailing.starts_with("/api/admin/pool/")
-        && normalized_path_no_trailing.ends_with("/scores")
-        && normalized_path_no_trailing.matches('/').count() == 5
-    {
-        Some(classified(
-            "admin_proxy",
-            "pool_manage",
-            "scores",
-            "admin:pool",
-            false,
-        ))
     } else if method == http::Method::POST
         && normalized_path_no_trailing.starts_with("/api/admin/pool/")
         && normalized_path_no_trailing.ends_with("/keys/batch-import")
@@ -580,19 +568,16 @@ pub(super) fn classify_admin_observability_family_route(
             false,
         ))
     } else if method == http::Method::GET
-        && (matches!(
+        && matches!(
             normalized_path,
-            "/api/admin/monitoring/system-status"
-                | "/api/admin/monitoring/system-status/"
-                | "/api/admin/monitoring/suspicious-activities"
+            "/api/admin/monitoring/suspicious-activities"
                 | "/api/admin/monitoring/suspicious-activities/"
-                | "/api/admin/monitoring/user-behavior"
-        ) || normalized_path.starts_with("/api/admin/monitoring/user-behavior/"))
+        )
     {
         Some(classified(
             "admin_proxy",
             "monitoring",
-            "user_behavior",
+            "suspicious_activities",
             "admin:monitoring",
             false,
         ))

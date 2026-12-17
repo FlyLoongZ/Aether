@@ -13,14 +13,6 @@ pub struct AdminSecurityBlacklistEntry {
     pub ttl_seconds: Option<i64>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, Default)]
-pub struct AdminSystemStats {
-    pub total_users: u64,
-    pub active_users: u64,
-    pub total_api_keys: u64,
-    pub total_requests: u64,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AdminSystemUsageAggregateImportMode {
     Skip,

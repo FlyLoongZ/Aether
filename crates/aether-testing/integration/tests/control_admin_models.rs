@@ -24,8 +24,6 @@ mod global {
     use aether_gateway_data::GatewayDataState;
 
     const ADMIN_GLOBAL_MODELS_DATA_UNAVAILABLE_DETAIL: &str = "Admin global model data unavailable";
-    const ADMIN_MODEL_CATALOG_DATA_UNAVAILABLE_DETAIL: &str =
-        "Admin model catalog data unavailable";
 
     #[tokio::test]
     async fn gateway_handles_admin_global_models_locally_with_trusted_admin_principal() {
@@ -353,93 +351,6 @@ mod global {
     }
 
     #[tokio::test]
-    async fn gateway_handles_admin_model_catalog_locally_with_trusted_admin_principal() {
-        let upstream_hits = Arc::new(Mutex::new(0usize));
-        let upstream_hits_clone = Arc::clone(&upstream_hits);
-        let upstream = Router::new().route(
-            "/api/admin/models/catalog",
-            any(move |_request: Request| {
-                let upstream_hits_inner = Arc::clone(&upstream_hits_clone);
-                async move {
-                    *upstream_hits_inner.lock().expect("mutex should lock") += 1;
-                    (StatusCode::OK, Body::from("unexpected upstream hit"))
-                }
-            }),
-        );
-
-        let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
-            vec![
-                sample_provider("provider-openai", "openai", 10),
-                sample_provider("provider-anthropic", "anthropic", 20),
-            ],
-            Vec::new(),
-            Vec::new(),
-        ));
-        let global_model_repository = Arc::new(
-            InMemoryGlobalModelReadRepository::seed(Vec::new())
-                .with_admin_global_models(vec![
-                    sample_admin_global_model("global-gpt-5", "gpt-5", "GPT 5"),
-                    sample_admin_global_model("global-claude-4", "claude-4", "Claude 4"),
-                ])
-                .with_admin_provider_models(vec![
-                    sample_admin_provider_model(
-                        "model-openai-gpt5",
-                        "provider-openai",
-                        "global-gpt-5",
-                        "gpt-5-upstream",
-                    ),
-                    sample_admin_provider_model(
-                        "model-anthropic-claude4",
-                        "provider-anthropic",
-                        "global-claude-4",
-                        "claude-4-upstream",
-                    ),
-                ]),
-        );
-
-        let (_upstream_url, upstream_handle) = start_server(upstream).await;
-        let gateway = build_router_with_state(
-            admin_state().with_data_state_for_tests(
-                GatewayDataState::with_provider_catalog_reader_for_tests(
-                    provider_catalog_repository,
-                )
-                .with_global_model_repository_for_tests(global_model_repository),
-            ),
-        );
-        let (gateway_url, gateway_handle) = start_server(gateway).await;
-
-        let response = reqwest::Client::new()
-            .get(format!("{gateway_url}/api/admin/models/catalog"))
-            .bearer_auth(test_admin_access_token())
-            .header("x-client-device-id", TEST_ADMIN_DEVICE_ID)
-            .send()
-            .await
-            .expect("request should succeed");
-
-        assert_eq!(response.status(), StatusCode::OK);
-        let payload: serde_json::Value = response.json().await.expect("json body should parse");
-        assert_eq!(payload["total"], 2);
-        assert_eq!(payload["models"].as_array().expect("models array").len(), 2);
-        assert_eq!(payload["models"][0]["global_model_name"], "claude-4");
-        assert_eq!(
-            payload["models"][0]["providers"][0]["provider_name"],
-            "anthropic"
-        );
-        assert_eq!(
-            payload["models"][0]["providers"][0]["target_model"],
-            "claude-4-upstream"
-        );
-        assert_eq!(
-            payload["models"][0]["capabilities"]["supports_function_calling"],
-            true
-        );
-        assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
-        gateway_handle.abort();
-        upstream_handle.abort();
-    }
-
-    #[tokio::test]
     async fn admin_global_models_include_embedding_capability() {
         let upstream_hits = Arc::new(Mutex::new(0usize));
         let upstream_hits_clone = Arc::clone(&upstream_hits);
@@ -528,27 +439,6 @@ mod global {
             list_payload["models"][0]["config"]["api_formats"],
             json!(["openai:embedding"])
         );
-
-        let catalog_response = client
-            .get(format!("{gateway_url}/api/admin/models/catalog"))
-            .bearer_auth(test_admin_access_token())
-            .header("x-client-device-id", TEST_ADMIN_DEVICE_ID)
-            .send()
-            .await
-            .expect("request should succeed");
-        assert_eq!(catalog_response.status(), StatusCode::OK);
-        let catalog_payload: serde_json::Value = catalog_response
-            .json()
-            .await
-            .expect("json body should parse");
-        assert_eq!(
-            catalog_payload["models"][0]["capabilities"]["supports_embedding"],
-            true
-        );
-        assert_eq!(
-            catalog_payload["models"][0]["providers"][0]["supports_embedding"],
-            true
-        );
         assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
 
         gateway_handle.abort();
@@ -599,45 +489,6 @@ mod global {
         assert_eq!(
             payload["detail"],
             ADMIN_GLOBAL_MODELS_DATA_UNAVAILABLE_DETAIL
-        );
-        assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
-
-        gateway_handle.abort();
-        upstream_handle.abort();
-    }
-
-    #[tokio::test]
-    async fn gateway_handles_admin_model_catalog_locally_with_local_503_when_readers_unavailable() {
-        let upstream_hits = Arc::new(Mutex::new(0usize));
-        let upstream_hits_clone = Arc::clone(&upstream_hits);
-        let upstream = Router::new().route(
-            "/api/admin/models/catalog",
-            any(move |_request: Request| {
-                let upstream_hits_inner = Arc::clone(&upstream_hits_clone);
-                async move {
-                    *upstream_hits_inner.lock().expect("mutex should lock") += 1;
-                    (StatusCode::OK, Body::from("unexpected upstream hit"))
-                }
-            }),
-        );
-
-        let (_upstream_url, upstream_handle) = start_server(upstream).await;
-        let gateway = build_router_with_state(admin_state());
-        let (gateway_url, gateway_handle) = start_server(gateway).await;
-
-        let response = reqwest::Client::new()
-            .get(format!("{gateway_url}/api/admin/models/catalog"))
-            .bearer_auth(test_admin_access_token())
-            .header("x-client-device-id", TEST_ADMIN_DEVICE_ID)
-            .send()
-            .await
-            .expect("request should succeed");
-
-        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
-        let payload: serde_json::Value = response.json().await.expect("json body should parse");
-        assert_eq!(
-            payload["detail"],
-            ADMIN_MODEL_CATALOG_DATA_UNAVAILABLE_DETAIL
         );
         assert_eq!(*upstream_hits.lock().expect("mutex should lock"), 0);
 

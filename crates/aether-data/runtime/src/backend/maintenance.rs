@@ -9,9 +9,9 @@ use crate::maintenance::{
 };
 use crate::DataLayerError;
 use aether_data_contracts::repository::system::{
-    AdminSystemPurgeSummary, AdminSystemPurgeTarget, AdminSystemStats,
-    AdminSystemUsageAggregateImportMode, AdminSystemUsageAggregateImportSummary,
-    AdminSystemUsageAggregateSnapshot, StoredSystemConfigEntry,
+    AdminSystemPurgeSummary, AdminSystemPurgeTarget, AdminSystemUsageAggregateImportMode,
+    AdminSystemUsageAggregateImportSummary, AdminSystemUsageAggregateSnapshot,
+    StoredSystemConfigEntry,
 };
 use sqlx::migrate::MigrateError;
 
@@ -274,13 +274,6 @@ impl DataBackends {
         }
     }
 
-    pub async fn read_admin_system_stats(&self) -> Result<AdminSystemStats, DataLayerError> {
-        match self.sql_backend() {
-            Some(backend) => backend.read_admin_system_stats().await,
-            None => Ok(AdminSystemStats::default()),
-        }
-    }
-
     pub async fn purge_admin_system_data(
         &self,
         target: AdminSystemPurgeTarget,
@@ -513,12 +506,6 @@ impl<'a> SqlBackendRef<'a> {
     async fn delete_system_config_value(self, key: &str) -> Result<bool, DataLayerError> {
         match self {
             Self::Postgres(postgres) => postgres.delete_system_config_value(key).await,
-        }
-    }
-
-    async fn read_admin_system_stats(self) -> Result<AdminSystemStats, DataLayerError> {
-        match self {
-            Self::Postgres(postgres) => postgres.read_admin_system_stats().await,
         }
     }
 

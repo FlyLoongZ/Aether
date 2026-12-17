@@ -418,3 +418,19 @@ a default.
 - `GET /api/auth/me` is removed; it was an alias for `GET /api/users/me`,
   which runs the same handler. Clients must read the current user from
   `/api/users/me`.
+
+## Removed catalog, monitoring and pool extras
+
+- `GET /api/admin/models/catalog` is removed; the model page composes
+  `/api/admin/models/global` and the per-provider model routes.
+- `GET /api/admin/monitoring/system-status` and
+  `GET /api/admin/monitoring/user-behavior/{user_id}` are removed;
+  `/api/admin/monitoring/suspicious-activities` and the resilience/cache/trace
+  routes stay.
+- `GET /api/admin/pool/{provider_id}/scores` is removed; the pool key list
+  already carries each key's score.
+- `GET /api/admin/provider-strategy/strategies`,
+  `PUT /api/admin/provider-strategy/providers/{id}/billing` and
+  `GET /api/admin/provider-strategy/providers/{id}/stats` are removed
+  (billing fields are written through `PATCH /api/admin/providers/{id}`).
+  `DELETE /api/admin/provider-strategy/providers/{id}/quota` stays.

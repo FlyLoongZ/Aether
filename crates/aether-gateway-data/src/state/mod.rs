@@ -102,7 +102,7 @@ use aether_data_contracts::repository::settlement::{
     ReserveUsagePolicyRequestOutcome, SettlementWriteRepository, StoredUsagePolicyCostReservation,
     StoredUsagePolicyRequestAdmission, StoredUsageSettlement, UsageSettlementInput,
 };
-pub use aether_data_contracts::repository::system::{AdminSystemStats, StoredSystemConfigEntry};
+pub use aether_data_contracts::repository::system::StoredSystemConfigEntry;
 use aether_data_contracts::repository::usage::{
     ApiKeyLastUsedDelta, ManagementTokenCounterDelta, ProxyNodeCounterDelta,
     StoredProviderUsageSummary, StoredRequestUsageAudit, UpsertUsageRecord, UsageReadRepository,

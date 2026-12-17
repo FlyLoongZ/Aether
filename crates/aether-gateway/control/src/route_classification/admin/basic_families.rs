@@ -287,41 +287,6 @@ pub(super) fn classify_admin_basic_family_route(
             "admin:adaptive",
             false,
         ))
-    } else if method == http::Method::GET
-        && matches!(
-            normalized_path,
-            "/api/admin/provider-strategy/strategies" | "/api/admin/provider-strategy/strategies/"
-        )
-    {
-        Some(classified(
-            "admin_proxy",
-            "provider_strategy_manage",
-            "list_strategies",
-            "admin:provider_strategy",
-            false,
-        ))
-    } else if method == http::Method::PUT
-        && normalized_path.starts_with("/api/admin/provider-strategy/providers/")
-        && normalized_path.ends_with("/billing")
-    {
-        Some(classified(
-            "admin_proxy",
-            "provider_strategy_manage",
-            "update_provider_billing",
-            "admin:provider_strategy",
-            false,
-        ))
-    } else if method == http::Method::GET
-        && normalized_path.starts_with("/api/admin/provider-strategy/providers/")
-        && normalized_path.ends_with("/stats")
-    {
-        Some(classified(
-            "admin_proxy",
-            "provider_strategy_manage",
-            "get_provider_stats",
-            "admin:provider_strategy",
-            false,
-        ))
     } else if method == http::Method::DELETE
         && normalized_path.starts_with("/api/admin/provider-strategy/providers/")
         && normalized_path.ends_with("/quota")

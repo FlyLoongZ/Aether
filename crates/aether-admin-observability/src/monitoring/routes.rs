@@ -1,7 +1,6 @@
 use super::activity::{
     build_admin_monitoring_audit_logs_response,
     build_admin_monitoring_suspicious_activities_response,
-    build_admin_monitoring_system_status_response, build_admin_monitoring_user_behavior_response,
 };
 use super::cache::{
     build_admin_monitoring_cache_config_response, build_admin_monitoring_cache_metrics_response,
@@ -117,21 +116,11 @@ pub async fn maybe_build_local_admin_monitoring_response<H: ObservabilityHost + 
         AdminMonitoringRoute::CacheModelMappingStats => Ok(Some(
             build_admin_monitoring_model_mapping_stats_response(state).await?,
         )),
-        AdminMonitoringRoute::SystemStatus => Ok(Some(
-            build_admin_monitoring_system_status_response(state).await?,
-        )),
         AdminMonitoringRoute::SuspiciousActivities => Ok(Some(attach_admin_audit_response(
             build_admin_monitoring_suspicious_activities_response(state, request_context).await?,
             "admin_monitoring_suspicious_activities_viewed",
             "view_suspicious_activities",
             "suspicious_activity",
-            &admin_monitoring_audit_target_id(request_context),
-        ))),
-        AdminMonitoringRoute::UserBehavior => Ok(Some(attach_admin_audit_response(
-            build_admin_monitoring_user_behavior_response(state, request_context).await?,
-            "admin_monitoring_user_behavior_viewed",
-            "view_user_behavior",
-            "user",
             &admin_monitoring_audit_target_id(request_context),
         ))),
         AdminMonitoringRoute::TraceRequest => Ok(Some(attach_admin_audit_response(

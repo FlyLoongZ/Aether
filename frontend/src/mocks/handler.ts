@@ -4765,32 +4765,6 @@ mockHandlers['GET /api/admin/stats/errors/distribution'] = async () => {
   })
 }
 
-mockHandlers['GET /api/admin/monitoring/system-status'] = async () => {
-  await delay()
-  requireAdmin()
-  return createMockResponse({
-    timestamp: new Date().toISOString(),
-    users: {
-      total: 124,
-      active: 111
-    },
-    providers: {
-      total: 18,
-      active: 15
-    },
-    api_keys: {
-      total: 263,
-      active: 241
-    },
-    today_stats: {
-      requests: 12483,
-      tokens: 48751234,
-      cost_usd: '$182.4631'
-    },
-    recent_errors: 9
-  })
-}
-
 mockHandlers['GET /api/admin/monitoring/resilience-status'] = async () => {
   await delay()
   requireAdmin()

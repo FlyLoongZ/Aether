@@ -29,9 +29,7 @@ pub struct AdminMonitoringKeyAccountDisplay {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AdminMonitoringRoute {
     AuditLogs,
-    SystemStatus,
     SuspiciousActivities,
-    UserBehavior,
     ResilienceStatus,
     ResilienceErrorStats,
     ResilienceCircuitHistory,
@@ -106,38 +104,6 @@ pub fn build_admin_monitoring_suspicious_activities_payload_response(
         "time_range_hours": hours,
     }))
     .into_response()
-}
-
-pub fn build_admin_monitoring_user_behavior_payload_response(
-    user_id: String,
-    days: i64,
-    event_counts: BTreeMap<String, u64>,
-    failed_requests: u64,
-    success_requests: u64,
-    suspicious_activities: u64,
-) -> Response<Body> {
-    let total_requests = success_requests.saturating_add(failed_requests);
-    let success_rate = if total_requests == 0 {
-        0.0
-    } else {
-        success_requests as f64 / total_requests as f64
-    };
-
-    Json(json!({
-        "user_id": user_id,
-        "period_days": days,
-        "event_counts": event_counts,
-        "failed_requests": failed_requests,
-        "success_requests": success_requests,
-        "success_rate": success_rate,
-        "suspicious_activities": suspicious_activities,
-        "analysis_time": rfc3339_utc(chrono::Utc::now()),
-    }))
-    .into_response()
-}
-
-pub fn admin_monitoring_user_behavior_user_id_from_path(request_path: &str) -> Option<String> {
-    path_identifier_from_path(request_path, "/api/admin/monitoring/user-behavior/")
 }
 
 pub fn admin_monitoring_trace_request_id_from_path(request_path: &str) -> Option<String> {
@@ -758,45 +724,6 @@ fn parse_admin_monitoring_proxy_timing_value(raw: &str) -> Option<Value> {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn build_admin_monitoring_system_status_payload_response(
-    timestamp: chrono::DateTime<chrono::Utc>,
-    total_users: u64,
-    active_users: u64,
-    total_providers: usize,
-    active_providers: usize,
-    total_api_keys: u64,
-    active_api_keys: u64,
-    today_requests: usize,
-    today_tokens: u64,
-    today_cost: f64,
-    recent_errors: usize,
-    usage_counter: Value,
-) -> Response<Body> {
-    Json(json!({
-        "timestamp": rfc3339_utc(timestamp),
-        "users": {
-            "total": total_users,
-            "active": active_users,
-        },
-        "providers": {
-            "total": total_providers,
-            "active": active_providers,
-        },
-        "api_keys": {
-            "total": total_api_keys,
-            "active": active_api_keys,
-        },
-        "today_stats": {
-            "requests": today_requests,
-            "tokens": today_tokens,
-            "cost_usd": format!("${today_cost:.4}"),
-        },
-        "recent_errors": recent_errors,
-        "usage_counter": usage_counter,
-    }))
-    .into_response()
-}
-
 pub fn build_admin_monitoring_resilience_status_payload_response(
     timestamp: chrono::DateTime<chrono::Utc>,
     health_score: i64,
@@ -1054,7 +981,6 @@ pub fn match_admin_monitoring_route(
     match *method {
         http::Method::GET => match path {
             "/api/admin/monitoring/audit-logs" => Some(AdminMonitoringRoute::AuditLogs),
-            "/api/admin/monitoring/system-status" => Some(AdminMonitoringRoute::SystemStatus),
             "/api/admin/monitoring/suspicious-activities" => {
                 Some(AdminMonitoringRoute::SuspiciousActivities)
             }
@@ -1070,9 +996,6 @@ pub fn match_admin_monitoring_route(
             "/api/admin/monitoring/cache/metrics" => Some(AdminMonitoringRoute::CacheMetrics),
             "/api/admin/monitoring/cache/model-mapping/stats" => {
                 Some(AdminMonitoringRoute::CacheModelMappingStats)
-            }
-            _ if matches_dynamic_segments(path, "/api/admin/monitoring/user-behavior/", 1) => {
-                Some(AdminMonitoringRoute::UserBehavior)
             }
             _ if matches_dynamic_segments(
                 path,

@@ -5,18 +5,11 @@ use super::route_filters::{
     parse_admin_monitoring_username_filter,
 };
 use crate::host::ObservabilityHost;
-use crate::usage_counter::build_admin_usage_counter_health_payload;
 use aether_admin_api::{AdminAppState, AdminRequestContext};
 use aether_contracts::ContractError;
-use aether_data_contracts::repository::usage::{
-    UsageAuditSummaryQuery, UsageMonitoringErrorCountQuery,
-};
 use aether_domain_values::observability::monitoring::{
-    admin_monitoring_bad_request_response, admin_monitoring_user_behavior_user_id_from_path,
-    build_admin_monitoring_audit_logs_payload_response,
+    admin_monitoring_bad_request_response, build_admin_monitoring_audit_logs_payload_response,
     build_admin_monitoring_suspicious_activities_payload_response,
-    build_admin_monitoring_system_status_payload_response,
-    build_admin_monitoring_user_behavior_payload_response,
 };
 use axum::{body::Body, response::Response};
 
@@ -77,146 +70,4 @@ pub async fn build_admin_monitoring_suspicious_activities_response<
     let activities = state.list_admin_suspicious_activities(cutoff_time).await?;
 
     Ok(build_admin_monitoring_suspicious_activities_payload_response(activities, hours))
-}
-
-pub async fn build_admin_monitoring_user_behavior_response<H: ObservabilityHost + ?Sized>(
-    state: &AdminAppState<'_, H>,
-    request_context: &AdminRequestContext<'_>,
-) -> Result<Response<Body>, ContractError> {
-    let Some(user_id) =
-        admin_monitoring_user_behavior_user_id_from_path(&request_context.request_path)
-    else {
-        return Ok(admin_monitoring_bad_request_response("缺少 user_id"));
-    };
-    let days = match parse_admin_monitoring_days(request_context.request_query_string.as_deref()) {
-        Ok(value) => value,
-        Err(detail) => return Ok(admin_monitoring_bad_request_response(detail)),
-    };
-
-    let cutoff_time = chrono::Utc::now() - chrono::Duration::days(days);
-
-    let event_counts = state
-        .read_admin_user_behavior_event_counts(
-            &user_id,
-            u64::try_from(cutoff_time.timestamp()).unwrap_or(0),
-        )
-        .await
-        .map_err(crate::data_layer_error)?;
-
-    let failed_requests = event_counts
-        .get("request_failed")
-        .copied()
-        .unwrap_or_default();
-    let success_requests = event_counts
-        .get("request_success")
-        .copied()
-        .unwrap_or_default();
-    let suspicious_activities = event_counts
-        .get("suspicious_activity")
-        .copied()
-        .unwrap_or_default()
-        .saturating_add(
-            event_counts
-                .get("unauthorized_access")
-                .copied()
-                .unwrap_or_default(),
-        );
-
-    Ok(build_admin_monitoring_user_behavior_payload_response(
-        user_id,
-        days,
-        event_counts,
-        failed_requests,
-        success_requests,
-        suspicious_activities,
-    ))
-}
-
-pub async fn build_admin_monitoring_system_status_response<H: ObservabilityHost + ?Sized>(
-    state: &AdminAppState<'_, H>,
-) -> Result<Response<Body>, ContractError> {
-    let now = chrono::Utc::now();
-    let today_start = now
-        .date_naive()
-        .and_hms_opt(0, 0, 0)
-        .expect("midnight should be valid")
-        .and_utc();
-    let recent_error_from = now - chrono::Duration::hours(1);
-    let now_unix_secs = now.timestamp().max(0) as u64;
-
-    let user_summary = state
-        .summarize_export_users()
-        .await
-        .map_err(crate::data_layer_error)?;
-    let total_users = user_summary.total;
-    let active_users = user_summary.active;
-
-    // The raw data-layer read, not the opening one: system status only needs
-    // counts, and `activity.rs` never touched a credential.
-    let providers = state
-        .data_list_provider_catalog_providers(false)
-        .await
-        .map_err(crate::data_layer_error)?;
-    let total_providers = providers.len();
-    let active_providers = providers.iter().filter(|item| item.is_active).count();
-
-    let user_api_key_summary = state
-        .summarize_auth_api_key_export_non_standalone_records(now_unix_secs)
-        .await
-        .map_err(crate::data_layer_error)?;
-    let standalone_api_key_summary = state
-        .summarize_auth_api_key_export_standalone_records(now_unix_secs)
-        .await
-        .map_err(crate::data_layer_error)?;
-    let total_api_keys = user_api_key_summary
-        .total
-        .saturating_add(standalone_api_key_summary.total);
-    let active_api_keys = user_api_key_summary
-        .active
-        .saturating_add(standalone_api_key_summary.active);
-
-    let today_usage = state
-        .summarize_usage_audits(&UsageAuditSummaryQuery {
-            provider_names: None,
-            created_from_unix_secs: today_start.timestamp().max(0) as u64,
-            created_until_unix_secs: now_unix_secs.saturating_add(1),
-            user_id: None,
-            user_ids: None,
-            provider_name: None,
-            model: None,
-        })
-        .await
-        .map_err(crate::data_layer_error)?;
-    let today_requests = usize::try_from(today_usage.total_requests).unwrap_or(usize::MAX);
-    let today_tokens = today_usage.recorded_total_tokens;
-    let today_cost = today_usage.total_cost_usd;
-
-    let recent_errors = usize::try_from(
-        state
-            .count_monitoring_usage_errors(&UsageMonitoringErrorCountQuery {
-                created_from_unix_secs: recent_error_from.timestamp().max(0) as u64,
-                created_until_unix_secs: now_unix_secs.saturating_add(1),
-            })
-            .await
-            .map_err(crate::data_layer_error)?,
-    )
-    .unwrap_or(usize::MAX);
-    let usage_counter_snapshot = state.read_cached_usage_counter_health().await?;
-    let usage_counter =
-        build_admin_usage_counter_health_payload(&usage_counter_snapshot, now_unix_secs);
-
-    Ok(build_admin_monitoring_system_status_payload_response(
-        now,
-        total_users,
-        active_users,
-        total_providers,
-        active_providers,
-        total_api_keys,
-        active_api_keys,
-        today_requests,
-        today_tokens,
-        today_cost,
-        recent_errors,
-        usage_counter,
-    ))
 }

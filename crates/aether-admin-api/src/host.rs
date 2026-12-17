@@ -53,7 +53,7 @@ use aether_data_contracts::repository::routing_profiles::{
     StoredRoutingGroupVersion, UpdateRoutingGroupBindingRecord,
 };
 use aether_data_contracts::repository::system::{
-    AdminSystemStats, AdminSystemUsageAggregateImportMode, AdminSystemUsageAggregateImportSummary,
+    AdminSystemUsageAggregateImportMode, AdminSystemUsageAggregateImportSummary,
     AdminSystemUsageAggregateSnapshot, StoredSystemConfigEntry,
 };
 use aether_data_contracts::repository::usage::{
@@ -613,10 +613,6 @@ pub trait AdminHostCore: Send + Sync {
         mode: AdminSystemUsageAggregateImportMode,
     ) -> impl Future<Output = Result<AdminSystemUsageAggregateImportSummary, DataLayerError>> + Send + 'a;
 
-    fn read_admin_system_stats<'a>(
-        &'a self,
-    ) -> impl Future<Output = Result<AdminSystemStats, DataLayerError>> + Send + 'a;
-
     // ---------------------------------------------------------------------
     // global and provider model rows (`state/models.rs`)
     // ---------------------------------------------------------------------
@@ -981,12 +977,6 @@ pub trait AdminHostCore: Send + Sync {
         &'a self,
         query: &'a UsageDashboardAnalyticsQuery,
     ) -> impl Future<Output = Result<StoredDashboardSummary, DataLayerError>> + Send + 'a;
-
-    fn read_admin_user_behavior_event_counts<'a>(
-        &'a self,
-        user_id: &'a str,
-        cutoff_unix_secs: u64,
-    ) -> impl Future<Output = Result<BTreeMap<String, u64>, DataLayerError>> + Send + 'a;
 
     fn read_decision_trace<'a>(
         &'a self,

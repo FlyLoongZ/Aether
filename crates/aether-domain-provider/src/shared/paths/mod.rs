@@ -46,7 +46,4 @@ pub use self::ops::{
     admin_provider_id_for_provider_ops_verify, admin_provider_ops_action_route_parts,
     admin_provider_ops_architecture_id_from_path, is_admin_provider_ops_architectures_root,
 };
-pub use self::strategy::{
-    admin_provider_id_for_provider_strategy_billing, admin_provider_id_for_provider_strategy_quota,
-    admin_provider_id_for_provider_strategy_stats, is_admin_provider_strategy_strategies_root,
-};
+pub use self::strategy::admin_provider_id_for_provider_strategy_quota;

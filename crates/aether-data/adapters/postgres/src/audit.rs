@@ -118,34 +118,6 @@ LIMIT 100
         Ok(items)
     }
 
-    async fn read_admin_user_behavior_event_counts(
-        &self,
-        user_id: &str,
-        cutoff_unix_secs: u64,
-    ) -> Result<std::collections::BTreeMap<String, u64>, DataLayerError> {
-        let cutoff_time = postgres_cutoff_time(cutoff_unix_secs);
-        let mut rows = sqlx::query(
-            r#"
-SELECT event_type, COUNT(*)::bigint AS count
-FROM audit_logs
-WHERE user_id = $1
-  AND created_at >= $2
-GROUP BY event_type
-"#,
-        )
-        .bind(user_id)
-        .bind(cutoff_time)
-        .fetch(&self.pool);
-
-        let mut counts = std::collections::BTreeMap::new();
-        while let Some(row) = rows.try_next().await.map_postgres_err()? {
-            if let Ok((event_type, count)) = event_count_from_postgres_row(&row) {
-                counts.insert(event_type, count);
-            }
-        }
-        Ok(counts)
-    }
-
     async fn list_user_audit_logs(
         &self,
         user_id: &str,
@@ -270,12 +242,6 @@ fn map_postgres_user_audit_log_row(row: &PgRow) -> Result<StoredUserAuditLog, Da
         status_code: row.try_get("status_code").map_postgres_err()?,
         created_at: row.try_get("created_at").map_postgres_err()?,
     })
-}
-
-fn event_count_from_postgres_row(row: &PgRow) -> Result<(String, u64), DataLayerError> {
-    let event_type = row.try_get("event_type").map_postgres_err()?;
-    let count = row.try_get::<i64, _>("count").map_postgres_err()?.max(0) as u64;
-    Ok((event_type, count))
 }
 
 #[derive(Debug, Clone)]

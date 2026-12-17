@@ -4,15 +4,7 @@ pub(super) fn classify_admin_model_provider_family_route(
     method: &http::Method,
     normalized_path: &str,
 ) -> Option<ClassifiedRoute> {
-    if method == http::Method::GET && normalized_path == "/api/admin/models/catalog" {
-        Some(classified(
-            "admin_proxy",
-            "model_catalog_manage",
-            "catalog",
-            "admin:models",
-            false,
-        ))
-    } else if method == http::Method::GET && normalized_path == "/api/admin/models/external" {
+    if method == http::Method::GET && normalized_path == "/api/admin/models/external" {
         Some(classified(
             "admin_proxy",
             "model_external_manage",

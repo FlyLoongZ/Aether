@@ -4,7 +4,7 @@ use sqlx::Row;
 use crate::error::SqlxResultExt;
 use crate::DataLayerError;
 use aether_data_contracts::repository::system::{
-    AdminSystemStats, AdminSystemStatsDailyAggregate, AdminSystemStatsDailyApiKeyAggregate,
+    AdminSystemStatsDailyAggregate, AdminSystemStatsDailyApiKeyAggregate,
     AdminSystemStatsUserDailyAggregate,
 };
 
@@ -64,14 +64,6 @@ RETURNING
 const DELETE_SYSTEM_CONFIG_VALUE_SQL: &str = r#"
 DELETE FROM system_configs
 WHERE key = $1
-"#;
-
-const READ_ADMIN_SYSTEM_STATS_SQL: &str = r#"
-SELECT
-    (SELECT COUNT(*) FROM users) AS total_users,
-    (SELECT COUNT(*) FROM users WHERE is_active IS TRUE) AS active_users,
-    (SELECT COUNT(*) FROM api_keys) AS total_api_keys,
-    (SELECT COUNT(*) FROM usage) AS total_requests
 "#;
 
 async fn export_postgres_admin_system_usage_aggregates(
@@ -1030,14 +1022,6 @@ impl PostgresBackend {
         Ok(result.rows_affected() > 0)
     }
 
-    pub async fn read_admin_system_stats(&self) -> Result<AdminSystemStats, DataLayerError> {
-        let row = sqlx::query(READ_ADMIN_SYSTEM_STATS_SQL)
-            .fetch_one(self.pool())
-            .await
-            .map_postgres_err()?;
-        map_admin_system_stats(row)
-    }
-
     pub async fn export_admin_system_usage_aggregates(
         &self,
     ) -> Result<AdminSystemUsageAggregateSnapshot, DataLayerError> {
@@ -1120,28 +1104,5 @@ pub(super) fn map_stats_daily_api_key_aggregate(
         ),
         cache_read_tokens: u64_from_i64(row.try_get("cache_read_tokens").map_postgres_err()?),
         total_cost: row.try_get("total_cost").map_postgres_err()?,
-    })
-}
-
-pub(super) fn map_admin_system_stats(
-    row: sqlx::postgres::PgRow,
-) -> Result<AdminSystemStats, DataLayerError> {
-    Ok(AdminSystemStats {
-        total_users: row
-            .try_get::<i64, _>("total_users")
-            .map_postgres_err()?
-            .max(0) as u64,
-        active_users: row
-            .try_get::<i64, _>("active_users")
-            .map_postgres_err()?
-            .max(0) as u64,
-        total_api_keys: row
-            .try_get::<i64, _>("total_api_keys")
-            .map_postgres_err()?
-            .max(0) as u64,
-        total_requests: row
-            .try_get::<i64, _>("total_requests")
-            .map_postgres_err()?
-            .max(0) as u64,
     })
 }

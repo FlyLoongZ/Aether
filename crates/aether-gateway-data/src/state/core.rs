@@ -611,13 +611,6 @@ impl GatewayDataState {
         Ok(deleted)
     }
 
-    pub async fn read_admin_system_stats(&self) -> Result<super::AdminSystemStats, DataLayerError> {
-        match self.backends.as_ref() {
-            Some(backends) => backends.read_admin_system_stats().await,
-            None => Ok(super::AdminSystemStats::default()),
-        }
-    }
-
     pub async fn purge_admin_system_data(
         &self,
         target: aether_data_contracts::repository::system::AdminSystemPurgeTarget,

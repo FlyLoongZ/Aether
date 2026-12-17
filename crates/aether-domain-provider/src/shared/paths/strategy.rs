@@ -1,18 +1,3 @@
-pub fn is_admin_provider_strategy_strategies_root(request_path: &str) -> bool {
-    matches!(
-        request_path,
-        "/api/admin/provider-strategy/strategies" | "/api/admin/provider-strategy/strategies/"
-    )
-}
-
-pub fn admin_provider_id_for_provider_strategy_billing(request_path: &str) -> Option<String> {
-    strategy_provider_id_for_suffix(request_path, "/billing")
-}
-
-pub fn admin_provider_id_for_provider_strategy_stats(request_path: &str) -> Option<String> {
-    strategy_provider_id_for_suffix(request_path, "/stats")
-}
-
 pub fn admin_provider_id_for_provider_strategy_quota(request_path: &str) -> Option<String> {
     strategy_provider_id_for_suffix(request_path, "/quota")
 }
