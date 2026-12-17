@@ -1072,10 +1072,10 @@ fn usable_credential_creation_requires_admin_permission() {
 #[test]
 fn ordinary_system_reads_still_require_read_permission() {
     let decision = GatewayControlDecision::synthetic(
-        "/api/admin/system/settings".to_string(),
+        "/api/admin/system/version".to_string(),
         Some("admin_proxy".to_string()),
         Some("system_manage".to_string()),
-        Some("settings_get".to_string()),
+        Some("version".to_string()),
         Some("admin:system".to_string()),
     );
 

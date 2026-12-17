@@ -2150,21 +2150,6 @@ const mockHandlers: Record<string, (config: AxiosRequestConfig) => Promise<Axios
     return createMockResponse(MOCK_API_FORMATS)
   },
 
-  'GET /api/admin/system/stats': async () => {
-    await delay()
-    requireAdmin()
-    return createMockResponse({
-      total_requests_today: 1234,
-      total_requests_month: 45678,
-      total_users: 156,
-      active_users_today: 28,
-      total_cost_today: 45.67,
-      total_cost_month: 1234.56,
-      uptime_hours: 720,
-      cache_hit_rate: 0.35
-    })
-  },
-
   // ========== 公开接口 ==========
   'GET /api/public/health': async () => {
     await delay(50)

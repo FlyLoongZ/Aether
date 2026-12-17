@@ -3,7 +3,6 @@
 
 use aether_gateway_handler_support::admin_audit::attach_admin_audit_response;
 use std::future::Future;
-use std::time::Instant;
 
 use aether_admin_api::{AdminAppState, AdminRequestContext};
 use aether_contracts::ContractError;
@@ -32,10 +31,8 @@ use crate::paths::{
 };
 use crate::proxy_error::build_proxy_error_response;
 use crate::settings::{
-    apply_admin_system_settings_update, build_admin_api_formats_payload,
-    build_admin_system_check_update_payload_from_release, build_admin_system_releases_list_payload,
-    build_admin_system_settings_payload, build_admin_system_stats_payload, current_aether_version,
-    resolve_update_target,
+    build_admin_api_formats_payload, build_admin_system_check_update_payload_from_release,
+    build_admin_system_releases_list_payload, current_aether_version, resolve_update_target,
 };
 use crate::smtp::build_admin_smtp_test_payload;
 use crate::templates::{
@@ -44,8 +41,7 @@ use crate::templates::{
 };
 use crate::update::{
     build_admin_system_update_capability_payload, prepare_admin_system_update_task,
-    read_update_history, read_update_task_status, start_admin_system_rollback_task,
-    start_admin_system_update_task,
+    read_update_task_status, start_admin_system_rollback_task, start_admin_system_update_task,
 };
 
 /// A handler failure that already built its response.
@@ -245,38 +241,12 @@ pub async fn maybe_build_local_admin_core_system_response<H: SystemHost>(
         ));
     }
 
-    if decision.route_kind.as_deref() == Some("update_history")
-        && request_method == http::Method::GET
-        && request_path == "/api/admin/system/update-history"
-    {
-        let entries = read_update_history();
-        return Ok(Some(Json(json!({ "entries": entries })).into_response()));
-    }
-
     if decision.route_kind.as_deref() == Some("aws_regions")
         && request_method == http::Method::GET
         && request_path == "/api/admin/system/aws-regions"
     {
         return Ok(Some(
             Json(json!({ "regions": ADMIN_AWS_REGIONS })).into_response(),
-        ));
-    }
-
-    if decision.route_kind.as_deref() == Some("stats")
-        && request_method == http::Method::GET
-        && request_path == "/api/admin/system/stats"
-    {
-        return Ok(Some(
-            Json(build_admin_system_stats_payload(state).await?).into_response(),
-        ));
-    }
-
-    if decision.route_kind.as_deref() == Some("settings_get")
-        && request_method == http::Method::GET
-        && request_path == "/api/admin/system/settings"
-    {
-        return Ok(Some(
-            Json(build_admin_system_settings_payload(state).await?).into_response(),
         ));
     }
 
@@ -481,16 +451,6 @@ pub async fn maybe_build_local_admin_core_system_response<H: SystemHost>(
         ));
     }
 
-    if decision.route_kind.as_deref() == Some("cleanup") && request_method == http::Method::POST {
-        return Ok(Some(attach_admin_audit_response(
-            Json(build_admin_system_cleanup_payload(state).await?).into_response(),
-            "admin_system_cleanup_completed",
-            "cleanup_system_data",
-            "system_cleanup",
-            "global",
-        )));
-    }
-
     if decision.route_kind.as_deref() == Some("cleanup_runs")
         && request_method == http::Method::GET
         && request_path == "/api/admin/system/cleanup/runs"
@@ -535,33 +495,6 @@ pub async fn maybe_build_local_admin_core_system_response<H: SystemHost>(
             object_type,
             object_id,
         )));
-    }
-
-    if decision.route_kind.as_deref() == Some("settings_set")
-        && request_method == http::Method::PUT
-        && request_path == "/api/admin/system/settings"
-    {
-        let Some(request_body) = request_body else {
-            return Ok(Some(
-                (
-                    http::StatusCode::BAD_REQUEST,
-                    Json(json!({ "detail": "请求数据验证失败" })),
-                )
-                    .into_response(),
-            ));
-        };
-        return Ok(Some(
-            match apply_admin_system_settings_update(state, request_body).await? {
-                Ok(payload) => attach_admin_audit_response(
-                    Json(payload).into_response(),
-                    "admin_system_settings_updated",
-                    "update_system_settings",
-                    "system_settings",
-                    "global",
-                ),
-                Err((status, payload)) => (status, Json(payload)).into_response(),
-            },
-        ));
     }
 
     if decision.route_kind.as_deref() == Some("configs_list")
@@ -804,31 +737,6 @@ fn admin_system_purge_task_for_route_kind(
         )),
         _ => None,
     }
-}
-
-async fn build_admin_system_cleanup_payload<H: SystemHost>(
-    state: &AdminAppState<'_, H>,
-) -> Result<serde_json::Value, ContractError> {
-    let started_at_unix_secs = chrono::Utc::now().timestamp().max(0) as u64;
-    let started_at = Instant::now();
-    let report = state.run_admin_system_cleanup().await?;
-    let cleaned = report.cleaned_payload();
-    let total = report.total();
-    let message = format!("系统清理已执行，影响 {total} 项");
-
-    state
-        .record_completed_system_cleanup(
-            cleaned.clone(),
-            message.clone(),
-            started_at_unix_secs,
-            started_at,
-        )
-        .await;
-
-    Ok(json!({
-        "message": message,
-        "cleaned": cleaned,
-    }))
 }
 
 async fn build_manual_usage_cleanup_response<H: SystemHost>(

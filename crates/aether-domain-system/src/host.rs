@@ -13,7 +13,6 @@
 
 use std::future::Future;
 use std::sync::Arc;
-use std::time::Instant;
 
 use aether_admin_api::AdminHostCore;
 use aether_contracts::ContractError;
@@ -51,50 +50,6 @@ pub use aether_admin_observability::host::data_layer_error;
 pub struct ProviderOpsCredentialSnapshot {
     pub provider: StoredProviderCatalogProvider,
     pub credentials: serde_json::Map<String, Value>,
-}
-
-/// One manual system-cleanup run, counted per target.
-///
-/// Field names follow the `cleaned` object the endpoint answers with, so the crate
-/// can build the payload and the host only has to run the sweep.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct SystemCleanupReport {
-    pub audit_logs_deleted: usize,
-    pub request_candidates_deleted: usize,
-    pub pending_failed: usize,
-    pub pending_recovered: usize,
-    pub usage_body_cleaned: usize,
-    pub usage_header_cleaned: usize,
-    pub usage_keys_cleaned: usize,
-    pub usage_records_deleted: usize,
-}
-
-impl SystemCleanupReport {
-    /// The `cleaned` object both the response and the run record carry.
-    pub fn cleaned_payload(self) -> Value {
-        serde_json::json!({
-            "audit_logs": self.audit_logs_deleted,
-            "request_candidates": self.request_candidates_deleted,
-            "pending_failed": self.pending_failed,
-            "pending_recovered": self.pending_recovered,
-            "usage_body_cleaned": self.usage_body_cleaned,
-            "usage_header_cleaned": self.usage_header_cleaned,
-            "usage_keys_cleaned": self.usage_keys_cleaned,
-            "usage_records_deleted": self.usage_records_deleted,
-        })
-    }
-
-    /// How many items the run touched, for the operator-facing message.
-    pub fn total(self) -> usize {
-        self.audit_logs_deleted
-            .saturating_add(self.request_candidates_deleted)
-            .saturating_add(self.pending_failed)
-            .saturating_add(self.pending_recovered)
-            .saturating_add(self.usage_body_cleaned)
-            .saturating_add(self.usage_header_cleaned)
-            .saturating_add(self.usage_keys_cleaned)
-            .saturating_add(self.usage_records_deleted)
-    }
 }
 
 /// Which purge a `purge_*` route starts.
@@ -312,23 +267,6 @@ pub trait SystemHost: AdminHostCore + SystemConfigSource + SecretOpener + Secret
     // ---------------------------------------------------------------------
     // 6. Maintenance tasks
     // ---------------------------------------------------------------------
-
-    /// Run one manual system cleanup and report what it touched.
-    fn run_admin_system_cleanup(
-        &self,
-    ) -> impl Future<Output = Result<SystemCleanupReport, ContractError>> + Send;
-
-    /// Append the completed run to the cleanup history.
-    ///
-    /// The record shape, the history key and the retention are the maintenance
-    /// subsystem's, so the crate hands over the payload it built.
-    fn record_completed_system_cleanup(
-        &self,
-        cleaned: Value,
-        message: String,
-        started_at_unix_secs: u64,
-        started_at: Instant,
-    ) -> impl Future<Output = ()> + Send;
 
     /// The cleanup run history, already serialized for the wire.
     fn list_admin_cleanup_run_records(

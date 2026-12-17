@@ -15,7 +15,7 @@ mod engine;
 pub use self::engine::{
     build_admin_system_update_capability_payload, current_self_update_blocker_for_release_build,
     current_update_strategy, get_prepared_version, is_release_build,
-    prepare_admin_system_update_task, read_update_history, read_update_task_status,
+    prepare_admin_system_update_task, read_update_task_status,
     self_update_supported_for_release_build, start_admin_system_rollback_task,
-    start_admin_system_update_task, SystemUpdateTaskStatus, UpdateHistoryEntry, UpdateStrategy,
+    start_admin_system_update_task, SystemUpdateTaskStatus, UpdateStrategy,
 };

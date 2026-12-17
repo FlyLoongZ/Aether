@@ -4,10 +4,9 @@ mod tests;
 
 pub(crate) use runtime::{
     list_admin_cleanup_run_records, maintenance_timezone, preview_manual_usage_cleanup,
-    record_completed_cleanup_run, spawn_account_self_check_worker, spawn_audit_cleanup_worker,
-    spawn_db_maintenance_worker, spawn_fixed_provider_reconciliation_task,
-    spawn_gemini_file_mapping_cleanup_worker, spawn_oauth_token_refresh_worker,
-    spawn_pending_cleanup_worker, spawn_pool_monitor_worker,
+    spawn_account_self_check_worker, spawn_audit_cleanup_worker, spawn_db_maintenance_worker,
+    spawn_fixed_provider_reconciliation_task, spawn_gemini_file_mapping_cleanup_worker,
+    spawn_oauth_token_refresh_worker, spawn_pending_cleanup_worker, spawn_pool_monitor_worker,
     spawn_pool_quota_probe_replenish_for_request, spawn_pool_quota_probe_worker,
     spawn_pool_score_rebuild_worker, spawn_provider_checkin_worker,
     spawn_provider_quota_alert_worker, spawn_request_candidate_cleanup_worker,

@@ -960,14 +960,6 @@ impl AppState {
         Ok(summary)
     }
 
-    pub(crate) async fn run_admin_system_cleanup_once(
-        &self,
-    ) -> Result<aether_gateway_maintenance_core::AdminSystemCleanupSummary, GatewayError> {
-        aether_gateway_maintenance_core::run_admin_system_cleanup_once(&self.data)
-            .await
-            .map_err(|err| GatewayError::Internal(err.to_string()))
-    }
-
     pub(crate) async fn find_proxy_node(
         &self,
         node_id: &str,

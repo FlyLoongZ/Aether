@@ -13,7 +13,6 @@
 
 use std::future::Future;
 use std::sync::Arc;
-use std::time::Instant;
 
 use aether_contracts::ContractError;
 use aether_data_contracts::repository::global_models::StoredAdminProviderModel;
@@ -30,8 +29,8 @@ use aether_data_contracts::repository::users::StoredUserAuthRecord;
 use aether_domain_system::export::SystemExportMode;
 use aether_domain_system::{
     data_layer_error, ManualUsageCleanupOptions, ManualUsageCleanupStartError,
-    ManualUsageCleanupStarted, ProviderOpsCredentialSnapshot, PurgeTaskStarted,
-    SystemCleanupReport, SystemHost, SystemPurgeTaskKind,
+    ManualUsageCleanupStarted, ProviderOpsCredentialSnapshot, PurgeTaskStarted, SystemHost,
+    SystemPurgeTaskKind,
 };
 use aether_domain_values::system::AdminSystemUpdateRelease;
 use aether_runtime_state::{RuntimeLockLease, RuntimeState};
@@ -372,47 +371,6 @@ impl SystemHost for AppState {
     }
 
     // --- maintenance -----------------------------------------------------
-
-    fn run_admin_system_cleanup(
-        &self,
-    ) -> impl Future<Output = Result<SystemCleanupReport, ContractError>> + Send {
-        async move {
-            let summary = AppState::run_admin_system_cleanup_once(self)
-                .await
-                .map_err(GatewayError::into_contract_error)?;
-            Ok(SystemCleanupReport {
-                audit_logs_deleted: summary.audit_logs_deleted,
-                request_candidates_deleted: summary.request_candidates_deleted,
-                pending_failed: summary.pending_failed,
-                pending_recovered: summary.pending_recovered,
-                usage_body_cleaned: summary.usage.body_cleaned,
-                usage_header_cleaned: summary.usage.header_cleaned,
-                usage_keys_cleaned: summary.usage.keys_cleaned,
-                usage_records_deleted: summary.usage.records_deleted,
-            })
-        }
-    }
-
-    fn record_completed_system_cleanup(
-        &self,
-        cleaned: Value,
-        message: String,
-        started_at_unix_secs: u64,
-        started_at: Instant,
-    ) -> impl Future<Output = ()> + Send {
-        async move {
-            crate::maintenance::record_completed_cleanup_run(
-                &self.data,
-                "system_cleanup",
-                "manual",
-                started_at_unix_secs,
-                started_at,
-                cleaned,
-                message,
-            )
-            .await;
-        }
-    }
 
     fn list_admin_cleanup_run_records(
         &self,

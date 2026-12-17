@@ -64,7 +64,6 @@ mod wallet_daily_usage;
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use aether_data_contracts::repository::usage::UsageCleanupSummary;
 use aether_gateway_data::GatewayDataState;
 use chrono::Weekday;
 
@@ -158,36 +157,10 @@ pub struct UsageCleanupSettings {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, serde::Serialize)]
-pub struct AdminSystemCleanupSummary {
-    pub audit_logs_deleted: usize,
-    pub request_candidates_deleted: usize,
-    pub pending_failed: usize,
-    pub pending_recovered: usize,
-    pub usage: UsageCleanupSummary,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Default, serde::Serialize)]
 pub struct AdminStatsRebuildSummary {
     pub hourly_buckets: usize,
     pub daily_buckets: usize,
     pub capped: bool,
-}
-
-pub async fn run_admin_system_cleanup_once(
-    data: &GatewayDataState,
-) -> Result<AdminSystemCleanupSummary, aether_data::DataLayerError> {
-    let audit_logs_deleted = cleanup_audit_logs_once(data).await?;
-    let request_candidates_deleted = cleanup_request_candidates_once(data).await?;
-    let pending = cleanup_stale_pending_requests_once(data).await?;
-    let usage = perform_usage_cleanup_once(data).await?;
-
-    Ok(AdminSystemCleanupSummary {
-        audit_logs_deleted,
-        request_candidates_deleted,
-        pending_failed: pending.failed,
-        pending_recovered: pending.recovered,
-        usage,
-    })
 }
 
 pub async fn rebuild_admin_stats_once(

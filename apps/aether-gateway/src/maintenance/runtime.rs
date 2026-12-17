@@ -34,8 +34,7 @@ pub(crate) use workers::*;
 /// ever needed the data state, so they now live in the crate.
 pub(crate) use aether_gateway_maintenance_core::{
     list_admin_cleanup_run_records, maintenance_timezone, preview_manual_usage_cleanup,
-    record_completed_cleanup_run, start_manual_usage_cleanup_task, ManualUsageCleanupError,
-    UsageCounterFlushRuntimeMetrics,
+    start_manual_usage_cleanup_task, ManualUsageCleanupError, UsageCounterFlushRuntimeMetrics,
 };
 #[cfg(test)]
 pub(crate) use aether_gateway_maintenance_core::{

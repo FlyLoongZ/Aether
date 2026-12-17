@@ -102,25 +102,6 @@ fn classifies_admin_system_version_as_admin_proxy_route() {
 }
 
 #[test]
-fn classifies_admin_system_settings_get_as_admin_proxy_route() {
-    let headers = headers(&[]);
-    let uri: Uri = "/api/admin/system/settings"
-        .parse()
-        .expect("uri should parse");
-    let decision =
-        classify_control_route(&http::Method::GET, &uri, &headers).expect("route should classify");
-
-    assert_eq!(decision.route_class.as_deref(), Some("admin_proxy"));
-    assert_eq!(decision.route_family.as_deref(), Some("system_manage"));
-    assert_eq!(decision.route_kind.as_deref(), Some("settings_get"));
-    assert_eq!(
-        decision.auth_endpoint_signature.as_deref(),
-        Some("admin:system")
-    );
-    assert!(!decision.is_execution_runtime_candidate());
-}
-
-#[test]
 fn classifies_admin_system_config_export_as_admin_proxy_route() {
     let headers = headers(&[]);
     let uri: Uri = "/api/admin/system/config/export"
@@ -193,7 +174,6 @@ fn classifies_admin_system_maintenance_write_routes_as_admin_proxy_route() {
             "/api/admin/system/cleanup/usage/manual",
             "cleanup_usage_manual",
         ),
-        ("/api/admin/system/cleanup", "cleanup"),
         ("/api/admin/system/purge/config", "purge_config"),
         ("/api/admin/system/purge/users", "purge_users"),
         ("/api/admin/system/purge/usage", "purge_usage"),
@@ -289,11 +269,6 @@ fn classifies_admin_system_update_routes_as_admin_proxy_routes() {
         (http::Method::GET, "/api/admin/system/releases", "releases"),
         (
             http::Method::GET,
-            "/api/admin/system/update-history",
-            "update_history",
-        ),
-        (
-            http::Method::GET,
             "/api/admin/system/update-status",
             "update_status",
         ),
@@ -349,23 +324,6 @@ fn classifies_admin_system_aws_regions_as_admin_proxy_route() {
 }
 
 #[test]
-fn classifies_admin_system_stats_as_admin_proxy_route() {
-    let headers = headers(&[]);
-    let uri: Uri = "/api/admin/system/stats".parse().expect("uri should parse");
-    let decision =
-        classify_control_route(&http::Method::GET, &uri, &headers).expect("route should classify");
-
-    assert_eq!(decision.route_class.as_deref(), Some("admin_proxy"));
-    assert_eq!(decision.route_family.as_deref(), Some("system_manage"));
-    assert_eq!(decision.route_kind.as_deref(), Some("stats"));
-    assert_eq!(
-        decision.auth_endpoint_signature.as_deref(),
-        Some("admin:system")
-    );
-    assert!(!decision.is_execution_runtime_candidate());
-}
-
-#[test]
 fn classifies_admin_system_cleanup_runs_as_admin_proxy_route() {
     let headers = headers(&[]);
     let uri: Uri = "/api/admin/system/cleanup/runs"
@@ -385,25 +343,6 @@ fn classifies_admin_system_cleanup_runs_as_admin_proxy_route() {
 }
 
 #[test]
-fn classifies_admin_system_settings_set_as_admin_proxy_route() {
-    let headers = headers(&[]);
-    let uri: Uri = "/api/admin/system/settings"
-        .parse()
-        .expect("uri should parse");
-    let decision =
-        classify_control_route(&http::Method::PUT, &uri, &headers).expect("route should classify");
-
-    assert_eq!(decision.route_class.as_deref(), Some("admin_proxy"));
-    assert_eq!(decision.route_family.as_deref(), Some("system_manage"));
-    assert_eq!(decision.route_kind.as_deref(), Some("settings_set"));
-    assert_eq!(
-        decision.auth_endpoint_signature.as_deref(),
-        Some("admin:system")
-    );
-    assert!(!decision.is_execution_runtime_candidate());
-}
-
-#[test]
 fn classifies_admin_system_email_templates_list_as_admin_proxy_route() {
     let headers = headers(&[]);
     let uri: Uri = "/api/admin/system/email/templates"
@@ -415,25 +354,6 @@ fn classifies_admin_system_email_templates_list_as_admin_proxy_route() {
     assert_eq!(decision.route_class.as_deref(), Some("admin_proxy"));
     assert_eq!(decision.route_family.as_deref(), Some("system_manage"));
     assert_eq!(decision.route_kind.as_deref(), Some("email_templates_list"));
-    assert_eq!(
-        decision.auth_endpoint_signature.as_deref(),
-        Some("admin:system")
-    );
-    assert!(!decision.is_execution_runtime_candidate());
-}
-
-#[test]
-fn classifies_admin_system_email_template_get_as_admin_proxy_route() {
-    let headers = headers(&[]);
-    let uri: Uri = "/api/admin/system/email/templates/verification"
-        .parse()
-        .expect("uri should parse");
-    let decision =
-        classify_control_route(&http::Method::GET, &uri, &headers).expect("route should classify");
-
-    assert_eq!(decision.route_class.as_deref(), Some("admin_proxy"));
-    assert_eq!(decision.route_family.as_deref(), Some("system_manage"));
-    assert_eq!(decision.route_kind.as_deref(), Some("email_template_get"));
     assert_eq!(
         decision.auth_endpoint_signature.as_deref(),
         Some("admin:system")
@@ -551,25 +471,6 @@ fn classifies_admin_system_config_set_as_admin_proxy_route() {
     assert_eq!(decision.route_class.as_deref(), Some("admin_proxy"));
     assert_eq!(decision.route_family.as_deref(), Some("system_manage"));
     assert_eq!(decision.route_kind.as_deref(), Some("config_set"));
-    assert_eq!(
-        decision.auth_endpoint_signature.as_deref(),
-        Some("admin:system")
-    );
-    assert!(!decision.is_execution_runtime_candidate());
-}
-
-#[test]
-fn classifies_admin_system_config_delete_as_admin_proxy_route() {
-    let headers = headers(&[]);
-    let uri: Uri = "/api/admin/system/configs/request_log_level"
-        .parse()
-        .expect("uri should parse");
-    let decision = classify_control_route(&http::Method::DELETE, &uri, &headers)
-        .expect("route should classify");
-
-    assert_eq!(decision.route_class.as_deref(), Some("admin_proxy"));
-    assert_eq!(decision.route_family.as_deref(), Some("system_manage"));
-    assert_eq!(decision.route_kind.as_deref(), Some("config_delete"));
     assert_eq!(
         decision.auth_endpoint_signature.as_deref(),
         Some("admin:system")

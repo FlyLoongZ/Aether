@@ -291,14 +291,7 @@ fn append_update_history_at_path(
     persist_update_history(path, &entries);
 }
 
-pub fn read_update_history() -> Vec<UpdateHistoryEntry> {
-    let path = update_history_path();
-    let _guard = update_history_lock()
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    read_update_history_at_path(&path)
-}
-
+#[cfg(test)]
 fn read_update_history_at_path(path: &Path) -> Vec<UpdateHistoryEntry> {
     let (entries, changed) = load_and_sanitize_update_history(path);
     if changed {

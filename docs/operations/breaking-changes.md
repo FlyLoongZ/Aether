@@ -397,3 +397,14 @@ a default.
   per-key breakdowns. `/api/admin/stats/time-series`, `errors/distribution`,
   `performance/percentiles`, `performance/providers` and the `users` /
   `user-groups` leaderboards stay.
+
+## Removed legacy system endpoints
+
+- `GET /api/admin/system/update-history`, `GET /api/admin/system/stats`,
+  `GET|PUT /api/admin/system/settings` and `POST /api/admin/system/cleanup`
+  are removed.
+- The console reads `/api/admin/system/configs` and
+  `/api/admin/overview/dashboard` instead. The cleanup run history
+  (`/api/admin/system/cleanup/runs`) and the granular purge routes stay.
+- `.aether-update-history.json` is still written by update and rollback as an
+  operator audit trail, but no HTTP surface reads it.
