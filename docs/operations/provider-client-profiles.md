@@ -66,7 +66,7 @@ Kiro 复用 OAuth 的 SDK 模板。
 cargo fmt --all -- --check
 cargo test -p aether-ai-formats --locked
 cargo test -p aether-provider-transport --locked
-cargo test -p aether-provider-pool --locked
+cargo test -p aether-provider-runtime --locked
 cargo test -p aether-model-fetch --locked
 cargo check -p aether-gateway --locked
 cargo test -p aether-gateway --lib client_profile --locked

@@ -1288,3 +1288,52 @@ fn rfc3339_output_uses_one_of_the_sanctioned_renderers() {
         offenders.join("\n")
     );
 }
+
+#[test]
+fn provider_key_pool_is_removed() {
+    for removed_path in [
+        "apps/aether-gateway/src/dispatch/pool_scheduler.rs",
+        "crates/aether-pool-core",
+        "crates/aether-domain-provider/src/pool",
+        "crates/aether-provider/pool",
+    ] {
+        assert!(
+            !workspace_file_exists(removed_path),
+            "removed provider key pool component {removed_path} must not reappear"
+        );
+    }
+
+    let workspace = read_workspace_file("Cargo.toml");
+    let lockfile = read_workspace_file("Cargo.lock");
+    for forbidden in [
+        "aether-pool-core",
+        "aether-provider-pool",
+        "aether-provider-pool-policy",
+    ] {
+        assert!(
+            !workspace.contains(forbidden) && !lockfile.contains(forbidden),
+            "workspace must not reference removed pool crate {forbidden}"
+        );
+    }
+
+    let forbidden = [
+        "pool_advanced",
+        "apply_local_execution_pool_scheduler",
+        "ProviderPoolService",
+        "LocalExecutionCandidateKind",
+    ];
+    let violations = ["apps/aether-gateway/src", "crates"]
+        .into_iter()
+        .flat_map(|root| source_files(&workspace_root().join(root)))
+        .filter(|(path, _)| !is_test_source(path))
+        .filter_map(|(path, source)| {
+            let hits = find_forbidden_patterns(&source, &forbidden);
+            (!hits.is_empty()).then(|| format!("{path} -> {}", hits.join(", ")))
+        })
+        .collect::<Vec<_>>();
+    assert!(
+        violations.is_empty(),
+        "removed provider key pool identifiers must not return to production code:\n{}",
+        violations.join("\n")
+    );
+}

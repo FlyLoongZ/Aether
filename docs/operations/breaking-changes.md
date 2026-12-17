@@ -449,3 +449,45 @@ a default.
   `DELETE /api/admin/monitoring/cache/providers/{id}` and
   `DELETE /api/admin/monitoring/cache/users/{id}` are removed; the cache
   console uses the stats/config/affinity routes.
+
+## Provider key pool
+
+- The provider key pool is removed: the per-provider scoring scheduler, its
+  cooldowns, probing workers, key leases, sticky sessions and the
+  `/api/admin/pool/**` console surface no longer exist. Providers now select
+  keys through the ordinary scheduler (health, priority, RPM and
+  circuit-breaker state) for every request.
+- `providers.config.pool_advanced` is removed from every provider row. The key
+  carried scheduling presets, probe settings, score weights, cooldowns and the
+  automatic-removal flags; no replacement key is read.
+- The removed admin routes return `404`: `/api/admin/pool/**`,
+  `GET /api/admin/providers/{id}/pool-status`,
+  `POST /api/admin/providers/{id}/pool/clear-cooldown/{key}` and
+  `POST /api/admin/providers/{id}/pool/reset-cost/{key}`.
+- Management-token scopes `admin:pool:read`, `admin:pool:write` and
+  `admin:pool:admin` are removed. The upgrade migration strips them from stored
+  tokens and disables any token that held only pool scopes; those tokens must be
+  reissued. The delegated-write elevation they carried is gone with them.
+- The `pool_member_scores` table is dropped by migration
+  `20261218000000_remove_provider_key_pool`, together with its indexes. Score,
+  probe and hard-state history is irrecoverable after the upgrade; export the
+  table first if that history matters. Because the drop runs when the new binary
+  starts, old instances must be stopped before the upgrade; this release does
+  not support a rolling upgrade across the migration.
+- Automatic removal of banned or quota-exhausted accounts is removed. Accounts
+  flagged banned or quota-exhausted are still skipped during candidate
+  selection; they are no longer deleted from the catalog in the background. Use
+  the provider key management surface for manual cleanup.
+- The `provider_pool_abnormal` notification item is removed; it had no
+  producer. The `provider_quota_alert` item keeps its key but its display name
+  changes from `号池额度不足` to `额度不足`.
+- Background tasks `pool.score.rebuild.worker`, `pool.quota.probe.worker` and
+  `account.self_check.worker` are retired with their history rows; the
+  `pool.monitor.worker` database-connection sampler is unrelated and stays.
+- Pool traces disappear from request diagnostics: `pool_selection`,
+  `pool_skip`, `pool_group_id`, `pool_ranking_vector`, `pool_expansion`,
+  `pool_key_index` and `pool_key_lease*` extra fields are no longer written.
+  Historical rows keep the fields they already carry.
+- The `pool_priority_overrides` and `pool_policy_overrides` routing-group
+  fields are removed; the upgrade migration strips them from live routing-group
+  configs. Historical routing-group versions keep their stored JSON.

@@ -159,8 +159,8 @@ traverse Aether after call creation, so Aether cannot observe or invent a
 separate audio-session usage record, token count, duration, or cost for it.
 
 Aether-relayed direct and sideband WebSocket connections are limited to 60
-minutes. The provider-pool and admission leases cover only the synchronous
-HTTP call-creation exchange and are released after its SDP response. Aether
+minutes. The per-key admission leases cover only the synchronous HTTP
+call-creation exchange and are released after its SDP response. Aether
 cannot infer media lifetime from the binding TTL or sideband lifetime, so a
 created call that never attaches a sideband is not held against provider
 concurrency after call creation.
