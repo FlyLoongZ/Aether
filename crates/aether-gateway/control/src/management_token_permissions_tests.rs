@@ -556,11 +556,10 @@ fn endpoint_actions_that_execute_stored_credentials_require_admin_permission() {
 
 #[test]
 fn stored_credential_egress_configuration_requires_admin_permission() {
-    for (method, signature, route_kind) in [
-        (http::Method::PATCH, "admin:providers", "update_provider"),
-        (http::Method::POST, "admin:pool", "batch_action_keys"),
-        (http::Method::PATCH, "admin:pool", "batch_update_keys"),
-    ] {
+    {
+        let method = http::Method::PATCH;
+        let signature = "admin:providers";
+        let route_kind = "update_provider";
         let scope = signature.trim_start_matches("admin:");
         let decision = GatewayControlDecision::synthetic(
             format!("/api/admin/{scope}/{route_kind}"),

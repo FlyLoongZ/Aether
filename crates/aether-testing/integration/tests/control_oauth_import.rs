@@ -1902,8 +1902,8 @@ async fn gateway_starts_admin_provider_oauth_kiro_batch_import_task_locally_with
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn gateway_prevents_pool_write_token_from_importing_agent_identity_via_batch_routes() {
-    let raw_token = "ae-provider-oauth-agent-identity-pool-write";
+async fn gateway_prevents_provider_write_token_from_importing_agent_identity_via_batch_routes() {
+    let raw_token = "ae-provider-oauth-agent-identity-provider-write";
     let state = admin_state();
     let now = chrono::Utc::now();
     let admin_user = sample_control_admin_user("user-admin", now);
@@ -1912,19 +1912,20 @@ async fn gateway_prevents_pool_write_token_from_importing_agent_identity_via_bat
         Vec::<StoredUserSessionRecord>::new(),
     );
     let mut management_token = sample_management_token(
-        "token-provider-oauth-agent-identity-pool",
+        "token-provider-oauth-agent-identity-provider",
         &admin_user.id,
-        "provider-oauth-agent-identity-pool",
+        "provider-oauth-agent-identity-provider",
         true,
     );
     management_token.token.allowed_ips = None;
-    management_token.token.permissions = Some(json!(["admin:pool:read", "admin:pool:write"]));
+    management_token.token.permissions =
+        Some(json!(["admin:providers:read", "admin:providers:write"]));
     let management_token_repository =
         Arc::new(InMemoryManagementTokenRepository::seed_with_hashes(
             vec![management_token],
             vec![(
                 hash_management_token(raw_token),
-                "token-provider-oauth-agent-identity-pool".to_string(),
+                "token-provider-oauth-agent-identity-provider".to_string(),
             )],
         ));
 

@@ -32,7 +32,6 @@ pub mod oauth;
 pub mod oauth_quota;
 pub mod ops;
 pub mod pool;
-pub mod pool_admin;
 mod pure;
 pub mod query;
 // The bodies the other families call, the three OAuth ephemeral stores and the family's

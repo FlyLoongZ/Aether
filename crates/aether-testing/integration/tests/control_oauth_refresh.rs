@@ -1751,7 +1751,7 @@ async fn gateway_manual_kiro_oauth_refresh_uses_disabled_fixed_endpoint_for_main
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn gateway_marks_manual_oauth_refresh_failures_as_invalid_in_pool_payload() {
+async fn gateway_marks_manual_oauth_refresh_failures_as_invalid_key_state() {
     let token_hits = Arc::new(Mutex::new(0usize));
     let token_hits_clone = Arc::clone(&token_hits);
     let token_server = Router::new().route(
@@ -1847,6 +1847,7 @@ async fn gateway_marks_manual_oauth_refresh_failures_as_invalid_in_pool_payload(
         vec![endpoint],
         vec![key],
     ));
+    let repository = Arc::clone(&provider_catalog_repository);
 
     let (token_url, token_handle) = start_server(token_server).await;
     let oauth_refresh =
@@ -1890,47 +1891,36 @@ async fn gateway_marks_manual_oauth_refresh_failures_as_invalid_in_pool_payload(
     );
     assert_eq!(*token_hits.lock().expect("mutex should lock"), 1);
 
-    let pool_response = client
-        .get(format!(
-            "{gateway_url}/api/admin/pool/provider-codex/keys?page=1&page_size=50&status=all"
-        ))
-        .bearer_auth(test_admin_access_token())
-        .header("x-client-device-id", TEST_ADMIN_DEVICE_ID)
-        .send()
+    let keys = repository
+        .list_keys_by_provider_ids(&["provider-codex".to_string()])
         .await
-        .expect("pool request should succeed");
-
-    assert_eq!(pool_response.status(), StatusCode::OK);
-    let pool_payload: serde_json::Value = pool_response
-        .json()
-        .await
-        .expect("pool payload should parse");
-    let keys = pool_payload["keys"]
-        .as_array()
-        .expect("keys should be array");
+        .expect("keys should read");
     assert_eq!(keys.len(), 1);
-    assert_eq!(
-        keys[0]["oauth_invalid_reason"],
-        json!("[REFRESH_FAILED] OAuth token refresh failed")
+    let invalid_reason = keys[0]
+        .oauth_invalid_reason
+        .as_deref()
+        .expect("invalid reason should persist");
+    assert!(
+        invalid_reason.starts_with("[REFRESH_FAILED]"),
+        "unexpected invalid reason: {invalid_reason}"
     );
-    assert_eq!(
-        keys[0]["status_snapshot"]["oauth"]["code"],
-        json!("reauth_required")
+    let snapshot = keys[0]
+        .status_snapshot
+        .as_ref()
+        .expect("status snapshot should exist");
+    assert_eq!(snapshot["oauth"]["code"], json!("reauth_required"));
+    assert!(
+        snapshot["oauth"]["reason"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("refresh_token"),
+        "unexpected oauth reason: {}",
+        snapshot["oauth"]["reason"]
     );
+    assert_eq!(snapshot["oauth"]["source"], json!("oauth_refresh"));
+    assert_eq!(snapshot["oauth"]["requires_reauth"], json!(true));
     assert_eq!(
-        keys[0]["status_snapshot"]["oauth"]["reason"],
-        json!("OAuth token refresh failed")
-    );
-    assert_eq!(
-        keys[0]["status_snapshot"]["oauth"]["source"],
-        json!("oauth_refresh")
-    );
-    assert_eq!(
-        keys[0]["status_snapshot"]["oauth"]["requires_reauth"],
-        json!(true)
-    );
-    assert_eq!(
-        keys[0]["status_snapshot"]["oauth"]["usable_until_expiry"],
+        snapshot["oauth"]["usable_until_expiry"],
         json!(true)
     );
 

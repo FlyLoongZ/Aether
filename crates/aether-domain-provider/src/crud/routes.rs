@@ -4,7 +4,7 @@
 //! module, not of the process. The app keeps an unreachable copy that delegates
 //! here; it still compiles and is never called.
 
-use crate::crud::{delete_task, pool, reads, writes};
+use crate::crud::{delete_task, reads, writes};
 use crate::host::ProviderHost;
 use aether_admin_api::AdminAppState;
 use aether_admin_api::AdminRequestContext;
@@ -54,12 +54,6 @@ pub async fn maybe_build_local_admin_providers_response<H: ProviderHost + ?Sized
         route_kind,
     )
     .await?
-    {
-        return Ok(Some(response));
-    }
-    if let Some(response) =
-        pool::maybe_build_local_admin_provider_pool_response(state, request_context, route_kind)
-            .await?
     {
         return Ok(Some(response));
     }

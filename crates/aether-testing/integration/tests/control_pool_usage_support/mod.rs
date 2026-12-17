@@ -201,16 +201,6 @@ async fn local_admin_response(
         .expect("buffered response should build")
 }
 
-/// App-facing name used by the migrated key-pool bodies.
-pub async fn local_admin_pool_response(
-    state: &AppState,
-    method: http::Method,
-    uri: &str,
-    body: Option<Value>,
-) -> axum::response::Response<Body> {
-    local_admin_response(state, method, uri, body).await
-}
-
 /// App-facing name used by the migrated usage bodies.
 pub async fn local_admin_usage_response(
     state: &AppState,

@@ -4,7 +4,7 @@
 //! and those families are only nameable from inside the app. The order is
 //! `management_tokens`, `auth::oauth` (app, `oauth_manage`), `modules`, the
 //! `system_manage` routes, `model::catalog` (app, `model_catalog_manage`),
-//! `adaptive`, `provider::pool` (app, `pool_manage`), then `proxy_nodes`.
+//! `adaptive`, then `proxy_nodes`.
 //!
 //! Each step returns `Ok(None)` when the route is not its own, so a changed
 //! interleaving would change which family wins a shared path prefix. That is why
@@ -69,18 +69,6 @@ pub(crate) async fn maybe_build_local_admin_system_response(
     if let Some(response) =
         adaptive::maybe_build_local_admin_adaptive_response(&state, &request_context, request_body)
             .await?
-    {
-        return Ok(Some(response));
-    }
-
-    // pool
-    if let Some(response) =
-        aether_domain_provider::pool_admin::maybe_build_local_admin_pool_response(
-            &state,
-            &request_context,
-            request_body,
-        )
-        .await?
     {
         return Ok(Some(response));
     }

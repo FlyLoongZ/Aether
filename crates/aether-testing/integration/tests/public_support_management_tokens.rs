@@ -369,7 +369,7 @@ async fn gateway_handles_users_me_management_token_writes_locally_without_proxyi
             "name": "writer-token-renamed",
             "description": null,
             "allowed_ips": ["10.0.0.1"],
-            "permissions": ["admin:usage:read", "admin:pool:write"],
+            "permissions": ["admin:usage:read", "admin:providers:write"],
             "expires_at": (now + chrono::Duration::days(2)).to_rfc3339(),
         }))
         .send()
@@ -388,7 +388,7 @@ async fn gateway_handles_users_me_management_token_writes_locally_without_proxyi
     );
     assert_eq!(
         update_payload["data"]["permissions"],
-        json!(["admin:pool:write", "admin:usage:read"])
+        json!(["admin:providers:write", "admin:usage:read"])
     );
 
     let toggle_response = client

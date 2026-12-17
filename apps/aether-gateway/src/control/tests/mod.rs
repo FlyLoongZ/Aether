@@ -78,7 +78,6 @@ mod admin_core;
 mod admin_endpoints;
 mod admin_monitoring;
 mod admin_oauth;
-mod admin_pool;
 mod admin_provider_ops;
 mod admin_provider_query;
 mod admin_provider_strategy;

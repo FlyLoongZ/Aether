@@ -1,16 +1,15 @@
-//! `GET /api/admin/providers` and its four per-provider view sub-routes.
+//! `GET /api/admin/providers` and its per-provider view sub-routes.
 //!
 //! Every one of them asks for an already-shaped payload and turns `None` into a
-//! `404` naming the provider. The shaping itself is not this module's: the four
-//! `summary/` views and `pool/`'s status view are plain calls into this crate
-//! (wave 2 landed them), while `mapping_preview` still belongs to
-//! `delete_task` and stays a [`ProviderHost`] call.
+//! `404` naming the provider. The shaping itself is not this module's: the
+//! `summary/` views are plain calls into this crate, while `mapping_preview`
+//! still belongs to `delete_task` and stays a [`ProviderHost`] call.
 
 use super::responses::build_admin_providers_data_unavailable_response;
 use crate::host::ProviderHost;
 use crate::shared::paths::{
     admin_provider_id_for_health_monitor, admin_provider_id_for_mapping_preview,
-    admin_provider_id_for_pool_status, admin_provider_id_for_summary, is_admin_providers_root,
+    admin_provider_id_for_summary, is_admin_providers_root,
 };
 use crate::shared::support::build_admin_provider_not_found_response;
 use aether_admin_api::AdminAppState;
@@ -19,7 +18,6 @@ use aether_contracts::handler_values::{query_param_optional_bool, query_param_va
 use aether_contracts::ContractError;
 use axum::{
     body::Body,
-    http,
     response::{IntoResponse, Response},
     Json,
 };
@@ -164,30 +162,6 @@ pub async fn maybe_build_local_admin_provider_reads_response<H: ProviderHost + ?
             match state
                 .build_admin_provider_mapping_preview_payload(&provider_id)
                 .await
-            {
-                Some(payload) => Json(payload).into_response(),
-                None => build_admin_provider_not_found_response(format!(
-                    "Provider {provider_id} 不存在"
-                )),
-            },
-        ));
-    }
-
-    if route_kind == Some("pool_status")
-        && request_context.method() == http::Method::GET
-        && request_context.path().ends_with("/pool-status")
-    {
-        let Some(provider_id) = admin_provider_id_for_pool_status(request_context.path()) else {
-            return Ok(Some(build_admin_provider_not_found_response(
-                "Provider 不存在",
-            )));
-        };
-        return Ok(Some(
-            match crate::pool::runtime::build_admin_provider_pool_status_payload(
-                state,
-                &provider_id,
-            )
-            .await
             {
                 Some(payload) => Json(payload).into_response(),
                 None => build_admin_provider_not_found_response(format!(

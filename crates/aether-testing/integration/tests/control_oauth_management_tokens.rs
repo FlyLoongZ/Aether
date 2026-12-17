@@ -254,7 +254,7 @@ async fn gateway_creates_updates_and_regenerates_admin_management_token_locally_
             "name": "admin-token",
             "description": "admin token",
             "allowed_ips": ["127.0.0.1"],
-            "permissions": ["admin:usage:read", "admin:pool:write"],
+            "permissions": ["admin:usage:read", "admin:providers:write"],
             "expires_at": "2099-01-01T00:00:00Z",
         }))
         .send()
@@ -274,7 +274,7 @@ async fn gateway_creates_updates_and_regenerates_admin_management_token_locally_
     assert_eq!(create_payload["data"]["user"]["id"], json!(admin_user.id));
     assert_eq!(
         create_payload["data"]["permissions"],
-        json!(["admin:pool:write", "admin:usage:read"])
+        json!(["admin:providers:write", "admin:usage:read"])
     );
     let created_secret = create_payload["token"].as_str().unwrap_or_default();
     assert!(created_secret.starts_with("ae-"));
@@ -350,8 +350,8 @@ async fn gateway_creates_updates_and_regenerates_admin_management_token_locally_
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn gateway_allows_management_token_with_pool_write_for_provider_oauth_batch_import() {
-    let raw_token = "ae-provider-oauth-batch-pool-write";
+async fn gateway_allows_management_token_with_provider_oauth_admin_for_batch_import() {
+    let raw_token = "ae-provider-oauth-batch-provider-oauth";
     let state = admin_state();
     let now = chrono::Utc::now();
     let admin_user = sample_control_admin_user("user-admin", now);
@@ -360,23 +360,19 @@ async fn gateway_allows_management_token_with_pool_write_for_provider_oauth_batc
         Vec::<StoredUserSessionRecord>::new(),
     );
     let mut management_token = sample_management_token(
-        "token-provider-oauth-batch-pool",
+        "token-provider-oauth-batch-admin",
         &admin_user.id,
-        "provider-oauth-pool",
+        "provider-oauth-admin",
         true,
     );
     management_token.token.allowed_ips = None;
-    management_token.token.permissions = Some(json!([
-        "admin:pool:read",
-        "admin:pool:write",
-        "admin:provider_oauth:admin"
-    ]));
+    management_token.token.permissions = Some(json!(["admin:provider_oauth:admin"]));
     let management_token_repository =
         Arc::new(InMemoryManagementTokenRepository::seed_with_hashes(
             vec![management_token],
             vec![(
                 hash_management_token(raw_token),
-                "token-provider-oauth-batch-pool".to_string(),
+                "token-provider-oauth-batch-admin".to_string(),
             )],
         ));
 
@@ -408,8 +404,8 @@ async fn gateway_allows_management_token_with_pool_write_for_provider_oauth_batc
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn gateway_rejects_management_token_without_pool_write_for_provider_oauth_batch_import() {
-    let raw_token = "ae-provider-oauth-batch-pool-denied";
+async fn gateway_rejects_management_token_without_provider_oauth_admin_for_batch_import() {
+    let raw_token = "ae-provider-oauth-batch-denied";
     let state = admin_state();
     let now = chrono::Utc::now();
     let admin_user = sample_control_admin_user("user-admin", now);

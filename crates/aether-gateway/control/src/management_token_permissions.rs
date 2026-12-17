@@ -106,11 +106,6 @@ const PERMISSION_GROUPS: &[PermissionGroup] = &[
         assignable: true,
     },
     PermissionGroup {
-        scope: "pool",
-        label: "号池",
-        assignable: true,
-    },
-    PermissionGroup {
         scope: "provider_ops",
         label: "Provider 运维",
         assignable: true,
@@ -518,10 +513,6 @@ fn access_for_route(method: &http::Method, decision: &GatewayControlDecision) ->
             )
             | (Some("admin:monitoring"), Some("trace_request"))
             | (Some("admin:tasks"), Some("detail" | "events"))
-            | (
-                Some("admin:pool"),
-                Some("batch_action_keys" | "batch_update_keys")
-            )
     ) || (*method == http::Method::GET
         && signature == Some("admin:api_keys")
         && route_kind == Some("api_key_detail")
@@ -593,9 +584,6 @@ fn permission_key(scope: &str, access: &str) -> &'static str {
         ("payments", "read") => "admin:payments:read",
         ("payments", "write") => "admin:payments:write",
         ("payments", "admin") => "admin:payments:admin",
-        ("pool", "read") => "admin:pool:read",
-        ("pool", "write") => "admin:pool:write",
-        ("pool", "admin") => "admin:pool:admin",
         ("provider_ops", "read") => "admin:provider_ops:read",
         ("provider_ops", "write") => "admin:provider_ops:write",
         ("provider_ops", "admin") => "admin:provider_ops:admin",

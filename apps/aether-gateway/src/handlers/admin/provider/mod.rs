@@ -46,12 +46,8 @@ use aether_domain_provider::oauth::session::{
 };
 use aether_domain_provider::oauth_quota::ProviderOAuthCredentialFence;
 use aether_domain_provider::shared::payloads::{
-    AdminImportProviderModelsRequest, AdminProviderCreateRequest,
-    AdminProviderKeyBatchUpdateRequest, AdminProviderModelCreateRequest,
+    AdminImportProviderModelsRequest, AdminProviderCreateRequest, AdminProviderModelCreateRequest,
     AdminProviderModelUpdatePatch, AdminProviderUpdatePatch,
-};
-use aether_domain_values::provider::pool::{
-    AdminPoolBatchActionRequest, AdminPoolBatchImportRequest,
 };
 use aether_model_fetch::{CodexManagementCatalog, ModelFetchRunSummary, ModelsFetchOutcome};
 use aether_provider_transport::{
@@ -670,68 +666,6 @@ impl ProviderHost for AppState {
         // `impl SecretKeyRing for AppState` is in `handlers/shared/mod.rs`; the
         // ring is the same one every sealed envelope in this process uses.
         self
-    }
-
-    // --- the pool batch mutations, whose bodies live in the crate ---------
-
-    fn build_admin_pool_batch_import_response<'a>(
-        &'a self,
-        provider_id: &'a str,
-        payload: AdminPoolBatchImportRequest,
-    ) -> impl Future<Output = Result<Response<Body>, ContractError>> + Send + 'a {
-        // The method stays because `pool_admin::batch_routes` names it; the body
-        // is `aether_domain_provider::request::tasks`.
-        async move {
-            aether_domain_provider::request::tasks::build_admin_pool_batch_import_response(
-                &AdminAppState::new(self),
-                provider_id,
-                payload,
-            )
-            .await
-        }
-    }
-
-    fn build_admin_pool_batch_action_response<'a>(
-        &'a self,
-        provider_id: &'a str,
-        payload: AdminPoolBatchActionRequest,
-    ) -> impl Future<Output = Result<Response<Body>, ContractError>> + Send + 'a {
-        async move {
-            aether_domain_provider::request::tasks::build_admin_pool_batch_action_response(
-                &AdminAppState::new(self),
-                provider_id,
-                payload,
-            )
-            .await
-        }
-    }
-
-    fn build_admin_pool_batch_update_response<'a>(
-        &'a self,
-        provider_id: &'a str,
-        payload: AdminProviderKeyBatchUpdateRequest,
-    ) -> impl Future<Output = Result<Response<Body>, ContractError>> + Send + 'a {
-        async move {
-            aether_domain_provider::request::tasks::build_admin_pool_batch_update_response(
-                &AdminAppState::new(self),
-                provider_id,
-                payload,
-            )
-            .await
-        }
-    }
-
-    fn build_admin_pool_cleanup_banned_keys_response<'a>(
-        &'a self,
-        provider_id: &'a str,
-    ) -> impl Future<Output = Result<Response<Body>, ContractError>> + Send + 'a {
-        async move {
-            aether_domain_provider::request::tasks::build_admin_pool_cleanup_banned_keys_response(
-                &AdminAppState::new(self),
-                provider_id,
-            )
-            .await
-        }
     }
 
     // ---------------------------------------------------------------------

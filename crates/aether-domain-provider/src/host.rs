@@ -30,9 +30,6 @@ use aether_data_contracts::repository::provider_catalog::{
     StoredProviderCatalogKey, StoredProviderCatalogKeyPage, StoredProviderCatalogProvider,
 };
 use aether_data_contracts::repository::quota::StoredProviderQuotaSnapshot;
-use aether_domain_values::provider::pool::{
-    AdminPoolBatchActionRequest, AdminPoolBatchImportRequest,
-};
 use aether_model_fetch::{CodexManagementCatalog, ModelFetchRunSummary, ModelsFetchOutcome};
 use aether_provider_transport::{
     CachedOAuthEntry, GatewayProviderTransportSnapshot, LocalOAuthRefreshError,
@@ -56,8 +53,7 @@ use crate::oauth::session::{
 };
 use crate::oauth_quota::ProviderOAuthCredentialFence;
 use crate::shared::payloads::{
-    AdminImportProviderModelsRequest, AdminProviderCreateRequest,
-    AdminProviderKeyBatchUpdateRequest, AdminProviderModelCreateRequest,
+    AdminImportProviderModelsRequest, AdminProviderCreateRequest, AdminProviderModelCreateRequest,
     AdminProviderModelUpdatePatch, AdminProviderUpdatePatch,
 };
 
@@ -463,44 +459,7 @@ pub trait ProviderHost: AdminHostCore {
     fn provider_ops_secret_key_ring(&self) -> &dyn SecretKeyRing;
 
     // ---------------------------------------------------------------------
-    // 9. The pool batch mutations whose bodies still live in the app
-    // ---------------------------------------------------------------------
-
-    /// Import a key batch: infer api formats, dedupe, seal, insert.
-    ///
-    /// The body lives in the app: the loop reads the endpoint list, the keys, their
-    /// decrypted API keys and the key ring, so the crate asks for the rendered response.
-    fn build_admin_pool_batch_import_response<'a>(
-        &'a self,
-        provider_id: &'a str,
-        payload: AdminPoolBatchImportRequest,
-    ) -> impl Future<Output = Result<Response<Body>, ContractError>> + Send + 'a;
-
-    /// Enable, disable, re-proxy, re-fingerprint, re-settings or delete one key set.
-    fn build_admin_pool_batch_action_response<'a>(
-        &'a self,
-        provider_id: &'a str,
-        payload: AdminPoolBatchActionRequest,
-    ) -> impl Future<Output = Result<Response<Body>, ContractError>> + Send + 'a;
-
-    /// Patch many keys, then re-seed pool scores and refetch models if needed.
-    ///
-    /// The heaviest of the four: the patch builder and the model-fetch decision live in the app,
-    /// so the crate asks for the rendered response rather than re-deriving them.
-    fn build_admin_pool_batch_update_response<'a>(
-        &'a self,
-        provider_id: &'a str,
-        payload: AdminProviderKeyBatchUpdateRequest,
-    ) -> impl Future<Output = Result<Response<Body>, ContractError>> + Send + 'a;
-
-    /// Delete every known-banned key, with the Codex credential CAS.
-    fn build_admin_pool_cleanup_banned_keys_response<'a>(
-        &'a self,
-        provider_id: &'a str,
-    ) -> impl Future<Output = Result<Response<Body>, ContractError>> + Send + 'a;
-
-    // ---------------------------------------------------------------------
-    // 9b. The provider-OAuth transport and its URL overrides
+    // 9. The provider-OAuth transport and its URL overrides
     // ---------------------------------------------------------------------
 
     /// The token URL one OAuth operation uses, with this process's override.
