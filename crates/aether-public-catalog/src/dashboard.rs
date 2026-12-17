@@ -12,8 +12,7 @@ use crate::{CatalogHost, GatewayPublicRequestContext};
 mod dashboard_helpers;
 
 use self::dashboard_helpers::{
-    decision_route_kind, handle_dashboard_daily_stats_get, handle_dashboard_provider_status_get,
-    handle_dashboard_recent_requests_get, handle_dashboard_stats_get,
+    decision_route_kind, handle_dashboard_daily_stats_get, handle_dashboard_stats_get,
 };
 
 pub async fn maybe_build_local_dashboard_response<H>(
@@ -30,18 +29,6 @@ where
                 && request_context.request_path == "/api/dashboard/stats" =>
         {
             handle_dashboard_stats_get(state, request_context, headers).await
-        }
-        Some("recent_requests")
-            if request_context.request_method == http::Method::GET
-                && request_context.request_path == "/api/dashboard/recent-requests" =>
-        {
-            handle_dashboard_recent_requests_get(state, request_context, headers).await
-        }
-        Some("provider_status")
-            if request_context.request_method == http::Method::GET
-                && request_context.request_path == "/api/dashboard/provider-status" =>
-        {
-            handle_dashboard_provider_status_get(state, request_context, headers).await
         }
         Some("daily_stats")
             if request_context.request_method == http::Method::GET

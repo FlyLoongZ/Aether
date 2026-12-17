@@ -4,7 +4,7 @@
  */
 
 import type { User, LoginResponse } from '@/api/auth'
-import type { DashboardStatsResponse, RecentRequest, ProviderStatus, DailyStatsResponse } from '@/api/dashboard'
+import type { DashboardStatsResponse, DailyStatsResponse } from '@/api/dashboard'
 import type { User as AdminUser } from '@/api/users'
 import type { AdminApiKeysResponse } from '@/api/admin'
 import type { Profile } from '@/api/me'
@@ -212,26 +212,6 @@ export const MOCK_DASHBOARD_STATS: DashboardStatsResponse = {
   // 普通用户专用字段
   monthly_cost: 45.67
 }
-
-export const MOCK_RECENT_REQUESTS: RecentRequest[] = [
-  { id: 'req-001', user: 'alice', model: 'claude-sonnet-4-5-20250929', tokens: 15234, time: '2 分钟前' },
-  { id: 'req-002', user: 'bob', model: 'gpt-5.1', tokens: 8765, time: '5 分钟前' },
-  { id: 'req-003', user: 'charlie', model: 'claude-opus-4-5-20251101', tokens: 32100, time: '8 分钟前' },
-  { id: 'req-004', user: 'diana', model: 'gemini-3-pro-preview', tokens: 4521, time: '12 分钟前' },
-  { id: 'req-005', user: 'eve', model: 'claude-sonnet-4-5-20250929', tokens: 9876, time: '15 分钟前' },
-  { id: 'req-006', user: 'frank', model: 'gpt-5.1-codex-mini', tokens: 2345, time: '18 分钟前' },
-  { id: 'req-007', user: 'grace', model: 'claude-haiku-4-5-20251001', tokens: 6789, time: '22 分钟前' },
-  { id: 'req-008', user: 'henry', model: 'gemini-3-pro-preview', tokens: 12345, time: '25 分钟前' }
-]
-
-export const MOCK_PROVIDER_STATUS: ProviderStatus[] = [
-  { name: 'Anthropic Official', status: 'active', requests: 456 },
-  { name: 'OpenAI Official', status: 'active', requests: 389 },
-  { name: 'Google AI', status: 'active', requests: 234 },
-  { name: 'AWS Bedrock', status: 'active', requests: 89 },
-  { name: 'Azure OpenAI', status: 'inactive', requests: 0 },
-  { name: 'Vertex AI', status: 'active', requests: 66 }
-]
 
 // 生成过去7天的每日统计数据
 function generateDailyStats(): DailyStatsResponse {

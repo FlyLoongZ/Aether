@@ -2259,7 +2259,7 @@ async fn gateway_rejects_access_and_refresh_tokens_from_a_stale_security_version
     let client = reqwest::Client::new();
 
     let me_response = client
-        .get(format!("{gateway_url}/api/auth/me"))
+        .get(format!("{gateway_url}/api/users/me"))
         .header("authorization", format!("Bearer {access_token}"))
         .header("x-client-device-id", "device-auth-stale")
         .header("user-agent", "AetherTest/1.0")

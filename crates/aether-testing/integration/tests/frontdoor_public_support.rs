@@ -126,7 +126,7 @@ async fn gateway_auth_refresh_cookie_roundtrip_adapts_to_http_and_https() {
             cookie = rotated;
             let payload: serde_json::Value = refreshed.json().await.unwrap();
             let current_user = client
-                .get(format!("{}/api/auth/me", gateway.base_url()))
+                .get(format!("{}/api/users/me", gateway.base_url()))
                 .bearer_auth(payload["access_token"].as_str().unwrap())
                 .send()
                 .await

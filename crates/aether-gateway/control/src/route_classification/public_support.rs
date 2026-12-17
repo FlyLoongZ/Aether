@@ -179,8 +179,8 @@ pub fn classify_public_support_route(
     // Authentication state-changing endpoints must never be dispatched for GET.
     // Besides violating HTTP method semantics, accepting GET here would allow
     // browser prefetches/cross-site requests to trigger login, refresh, logout,
-    // registration, or verification side effects. `/me` is the sole read route.
-    } else if (method == http::Method::POST
+    // registration, or verification side effects.
+    } else if method == http::Method::POST
         && matches!(
             normalized_path,
             "/api/auth/login"
@@ -190,14 +190,12 @@ pub fn classify_public_support_route(
                 | "/api/auth/send-verification-code"
                 | "/api/auth/verify-email"
                 | "/api/auth/verification-status"
-        ))
-        || (method == http::Method::GET && normalized_path == "/api/auth/me")
+        )
     {
         let route_kind = match normalized_path {
             "/api/auth/login" => "login",
             "/api/auth/refresh" => "refresh",
             "/api/auth/register" => "register",
-            "/api/auth/me" => "me",
             "/api/auth/logout" => "logout",
             "/api/auth/send-verification-code" => "send_verification_code",
             "/api/auth/verify-email" => "verify_email",
@@ -214,16 +212,11 @@ pub fn classify_public_support_route(
     } else if method == http::Method::GET
         && matches!(
             normalized_path,
-            "/api/dashboard/stats"
-                | "/api/dashboard/recent-requests"
-                | "/api/dashboard/provider-status"
-                | "/api/dashboard/daily-stats"
+            "/api/dashboard/stats" | "/api/dashboard/daily-stats"
         )
     {
         let route_kind = match normalized_path {
             "/api/dashboard/stats" => "stats",
-            "/api/dashboard/recent-requests" => "recent_requests",
-            "/api/dashboard/provider-status" => "provider_status",
             "/api/dashboard/daily-stats" => "daily_stats",
             _ => "stats",
         };

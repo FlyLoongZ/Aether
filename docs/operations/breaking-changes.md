@@ -408,3 +408,13 @@ a default.
   (`/api/admin/system/cleanup/runs`) and the granular purge routes stay.
 - `.aether-update-history.json` is still written by update and rollback as an
   operator audit trail, but no HTTP surface reads it.
+
+## Removed dashboard and auth aliases
+
+- `GET /api/dashboard/recent-requests` and `GET /api/dashboard/provider-status`
+  are removed. The dashboard reads `/api/admin/overview/dashboard*` and the
+  operations surfaces instead; `/api/dashboard/stats` and
+  `/api/dashboard/daily-stats` stay.
+- `GET /api/auth/me` is removed; it was an alias for `GET /api/users/me`,
+  which runs the same handler. Clients must read the current user from
+  `/api/users/me`.

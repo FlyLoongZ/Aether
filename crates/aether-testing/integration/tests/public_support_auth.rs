@@ -1178,7 +1178,7 @@ async fn gateway_handles_auth_login_locally_without_proxying_upstream() {
     assert_eq!(payload["role"], "user");
 
     let me_response = client
-        .get(format!("{gateway_url}/api/auth/me"))
+        .get(format!("{gateway_url}/api/users/me"))
         .header("authorization", format!("Bearer {access_token}"))
         .header("x-client-device-id", "device-auth-login")
         .header("user-agent", "AetherTest/1.0")
@@ -1336,7 +1336,7 @@ async fn gateway_handles_auth_register_locally_without_proxying_upstream() {
         .to_string();
 
     let me_response = client
-        .get(format!("{gateway_url}/api/auth/me"))
+        .get(format!("{gateway_url}/api/users/me"))
         .header("authorization", format!("Bearer {access_token}"))
         .header("x-client-device-id", "device-auth-register")
         .header("user-agent", "AetherTest/1.0")
@@ -2353,7 +2353,7 @@ async fn gateway_handles_auth_me_locally_without_proxying_upstream() {
         .await;
 
     let response = reqwest::Client::new()
-        .get(format!("{gateway_url}/api/auth/me"))
+        .get(format!("{gateway_url}/api/users/me"))
         .header("authorization", format!("Bearer {access_token}"))
         .header("x-client-device-id", "device-auth-1")
         .header("user-agent", "AetherTest/1.0")

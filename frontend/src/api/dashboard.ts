@@ -23,20 +23,6 @@ export interface DashboardStat {
   icon: string
 }
 
-export interface RecentRequest {
-  id: string // UUID
-  user: string
-  model: string
-  tokens: number
-  time: string
-}
-
-export interface ProviderStatus {
-  name: string
-  status: 'active' | 'inactive'
-  requests: number
-}
-
 // 系统健康指标（管理员专用）
 export interface SystemHealth {
   avg_response_time: number

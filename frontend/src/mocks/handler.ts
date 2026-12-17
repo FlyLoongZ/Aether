@@ -15,8 +15,6 @@ import {
   MOCK_ADMIN_PROFILE,
   MOCK_USER_PROFILE,
   MOCK_DASHBOARD_STATS,
-  MOCK_RECENT_REQUESTS,
-  MOCK_PROVIDER_STATUS,
   MOCK_DAILY_STATS,
   MOCK_ALL_USERS,
   MOCK_USER_API_KEYS,
@@ -1633,16 +1631,6 @@ const mockHandlers: Record<string, (config: AxiosRequestConfig) => Promise<Axios
   'GET /api/dashboard/stats': async () => {
     await delay()
     return createMockResponse(MOCK_DASHBOARD_STATS)
-  },
-
-  'GET /api/dashboard/recent-requests': async () => {
-    await delay()
-    return createMockResponse({ requests: MOCK_RECENT_REQUESTS })
-  },
-
-  'GET /api/dashboard/provider-status': async () => {
-    await delay()
-    return createMockResponse({ providers: MOCK_PROVIDER_STATUS })
   },
 
   'GET /api/dashboard/daily-stats': async () => {

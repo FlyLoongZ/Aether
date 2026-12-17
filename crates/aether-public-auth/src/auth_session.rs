@@ -71,7 +71,7 @@ pub(crate) fn auth_token_identity_matches_user(
     local_auth_token_identity_matches_user(payload, user)
 }
 
-/// The wallet block of `/api/auth/me` and of every wallet surface.
+/// The wallet block of `/api/users/me` and of every wallet surface.
 pub fn build_auth_wallet_summary_payload(
     wallet: Option<&aether_data_contracts::repository::wallet::StoredWalletSnapshot>,
 ) -> serde_json::Value {
@@ -286,7 +286,7 @@ where
     })
 }
 
-/// `GET /api/auth/me`.
+/// `GET /api/users/me`.
 pub async fn handle_auth_me<H>(
     state: &H,
     request_context: &PublicRequestContext<GatewayControlDecision>,

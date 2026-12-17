@@ -672,7 +672,6 @@ fn classifies_auth_routes_as_public_support_route() {
         (http::Method::POST, "/api/auth/login", "login"),
         (http::Method::POST, "/api/auth/refresh", "refresh"),
         (http::Method::POST, "/api/auth/register", "register"),
-        (http::Method::GET, "/api/auth/me", "me"),
         (http::Method::POST, "/api/auth/logout", "logout"),
         (
             http::Method::POST,
@@ -720,14 +719,6 @@ fn does_not_classify_state_changing_auth_routes_for_get() {
             "state-changing auth route {path} must not accept GET"
         );
     }
-
-    let headers = headers(&[]);
-    let uri: Uri = "/api/auth/me".parse().expect("uri should parse");
-    assert_eq!(
-        classify_control_route(&http::Method::GET, &uri, &headers)
-            .and_then(|decision| decision.route_kind),
-        Some("me".to_string())
-    );
 }
 
 #[test]

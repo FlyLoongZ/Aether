@@ -1,15 +1,13 @@
+use crate::{CatalogHost, GatewayPublicRequestContext};
 use aether_contracts::ContractError;
 use aether_data_contracts::repository::usage::{
     StoredUsageCostSavingsSummary, StoredUsageDashboardDailyBreakdownRow,
     StoredUsageDashboardStatsSummary, StoredUsageDashboardSummary, UsageAuditAggregationGroupBy,
-    UsageAuditAggregationQuery, UsageDashboardDailyBreakdownQuery,
-    UsageDashboardProviderCountsQuery, UsageDashboardSummaryQuery,
+    UsageAuditAggregationQuery, UsageDashboardDailyBreakdownQuery, UsageDashboardSummaryQuery,
 };
 use aether_domain_billing::host::data_layer_error;
 use aether_domain_billing::BillingHost;
-use aether_gateway_cache::{
-    DASHBOARD_DAILY_CACHE_TTL, DASHBOARD_PROVIDER_STATUS_CACHE_TTL, DASHBOARD_STATS_CACHE_TTL,
-};
+use aether_gateway_cache::{DASHBOARD_DAILY_CACHE_TTL, DASHBOARD_STATS_CACHE_TTL};
 use aether_gateway_handler_support::request_utils::query_param_value;
 use aether_public_auth::auth_session::resolve_authenticated_local_user;
 use aether_public_auth::build_auth_error_response;
@@ -23,9 +21,6 @@ use axum::{
 use bytes::Bytes;
 use chrono::Datelike;
 use serde_json::json;
-use std::collections::{BTreeMap, BTreeSet};
-
-use crate::{CatalogHost, GatewayPublicRequestContext};
 
 const DASHBOARD_SITE_RATE_WINDOW_SECS: u64 = 60;
 const DASHBOARD_ONLINE_USER_WINDOW_SECS: u64 = 300;
@@ -1372,243 +1367,6 @@ where
     dashboard_cached_json_response(state, cache_key, DASHBOARD_DAILY_CACHE_TTL, &payload)
 }
 
-pub(super) async fn handle_dashboard_recent_requests_get<H>(
-    state: &H,
-    request_context: &GatewayPublicRequestContext,
-    headers: &http::HeaderMap,
-) -> Response<Body>
-where
-    H: CatalogHost,
-{
-    if !state.data().has_usage_reader() {
-        return dashboard_backend_unavailable_response("Usage data backend unavailable");
-    }
-
-    let auth = match resolve_authenticated_local_user(state, request_context, headers).await {
-        Ok(value) => value,
-        Err(response) => return response.into(),
-    };
-    let query = request_context.request_query_string.as_deref();
-    let limit = match dashboard_parse_limit(query, "limit", 10, 1, 100) {
-        Ok(value) => value,
-        Err(detail) => return dashboard_bad_request_response(detail),
-    };
-
-    let is_admin = dashboard_role_is_admin(&auth.user.role);
-    let usage = match state
-        .data()
-        .list_recent_usage_audits((!is_admin).then_some(auth.user.id.as_str()), limit)
-        .await
-        .map_err(data_layer_error)
-    {
-        Ok(value) => value,
-        Err(err) => {
-            return build_auth_error_response(
-                http::StatusCode::INTERNAL_SERVER_ERROR,
-                format!("dashboard recent requests lookup failed: {err:?}"),
-                false,
-            );
-        }
-    };
-
-    let user_ids = usage
-        .iter()
-        .filter_map(|item| item.user_id.clone())
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-        .collect::<Vec<_>>();
-    let users_by_id: BTreeMap<String, aether_data_contracts::repository::users::StoredUserSummary> =
-        match state.resolve_auth_user_summaries_by_ids(&user_ids).await {
-            Ok(value) => value,
-            Err(err) => {
-                return build_auth_error_response(
-                    http::StatusCode::INTERNAL_SERVER_ERROR,
-                    format!("dashboard user lookup failed: {err:?}"),
-                    false,
-                );
-            }
-        };
-    let usernames_by_id: BTreeMap<String, String> = users_by_id
-        .iter()
-        .filter(|(_, user)| !user.username.trim().is_empty())
-        .map(|(user_id, user)| (user_id.clone(), user.username.clone()))
-        .collect();
-
-    let requests = usage
-        .into_iter()
-        .map(|item| {
-            let username = item
-                .user_id
-                .as_ref()
-                .and_then(|user_id| usernames_by_id.get(user_id))
-                .cloned()
-                .or_else(|| {
-                    (!state.has_auth_user_data_reader())
-                        .then(|| item.username.clone())
-                        .flatten()
-                })
-                .unwrap_or_else(|| "Unknown".to_string());
-            json!({
-                "id": item.id,
-                "user": username,
-                "model": dashboard_non_empty_value(&item.model, "N/A"),
-                "tokens": item.total_tokens,
-                "time": dashboard_format_time_hhmm(item.created_at),
-                "is_stream": item.is_stream,
-            })
-        })
-        .collect::<Vec<_>>();
-
-    Json(json!({ "requests": requests })).into_response()
-}
-
-pub(super) async fn handle_dashboard_provider_status_get<H>(
-    state: &H,
-    request_context: &GatewayPublicRequestContext,
-    headers: &http::HeaderMap,
-) -> Response<Body>
-where
-    H: CatalogHost,
-{
-    let auth = match resolve_authenticated_local_user(state, request_context, headers).await {
-        Ok(value) => value,
-        Err(response) => return response.into(),
-    };
-
-    if !dashboard_role_is_admin(&auth.user.role) {
-        return build_auth_error_response(
-            http::StatusCode::FORBIDDEN,
-            "仅管理员可查看供应商状态",
-            false,
-        );
-    }
-
-    if !state.data().has_usage_reader() {
-        return dashboard_backend_unavailable_response("Usage data backend unavailable");
-    }
-    if !state.data().has_provider_catalog_reader() {
-        return dashboard_backend_unavailable_response("Provider catalog backend unavailable");
-    }
-
-    let cache_identity = "admin";
-    let cache_key = format!("provider:{cache_identity}");
-
-    if let Some(cached) = state
-        .dashboard_response_cache()
-        .get(&cache_key, DASHBOARD_PROVIDER_STATUS_CACHE_TTL)
-    {
-        return Response::builder()
-            .status(http::StatusCode::OK)
-            .header(http::header::CONTENT_TYPE, "application/json")
-            .body(Body::from(cached))
-            .unwrap_or_else(|_| http::StatusCode::INTERNAL_SERVER_ERROR.into_response());
-    }
-
-    let providers = match BillingHost::list_provider_catalog_providers(state, true).await {
-        Ok(value) => value,
-        Err(err) => {
-            return build_auth_error_response(
-                http::StatusCode::INTERNAL_SERVER_ERROR,
-                format!("dashboard provider catalog lookup failed: {err:?}"),
-                false,
-            );
-        }
-    };
-    let since_unix_secs = u64::try_from(chrono::Utc::now().timestamp())
-        .unwrap_or_default()
-        .saturating_sub(24 * 3600);
-    let now_unix_secs = u64::try_from(chrono::Utc::now().timestamp()).unwrap_or_default();
-    let usage = match state
-        .data()
-        .summarize_dashboard_provider_counts(&UsageDashboardProviderCountsQuery {
-            created_from_unix_secs: since_unix_secs,
-            created_until_unix_secs: now_unix_secs,
-            user_id: None,
-        })
-        .await
-        .map_err(data_layer_error)
-    {
-        Ok(value) => value,
-        Err(err) => {
-            return build_auth_error_response(
-                http::StatusCode::INTERNAL_SERVER_ERROR,
-                format!("dashboard provider usage lookup failed: {err:?}"),
-                false,
-            );
-        }
-    };
-
-    let mut request_counts = BTreeMap::<String, u64>::new();
-    for item in usage {
-        *request_counts
-            .entry(item.provider_name.to_ascii_lowercase())
-            .or_default() += item.request_count;
-    }
-
-    let mut entries = providers
-        .into_iter()
-        .map(|provider| {
-            let request_count = request_counts
-                .get(&provider.name.to_ascii_lowercase())
-                .copied()
-                .unwrap_or(0);
-            json!({
-                "name": provider.name,
-                "status": if provider.is_active { "active" } else { "inactive" },
-                "requests": request_count,
-            })
-        })
-        .collect::<Vec<_>>();
-    entries.sort_by(|left, right| {
-        right["requests"]
-            .as_u64()
-            .unwrap_or(0)
-            .cmp(&left["requests"].as_u64().unwrap_or(0))
-            .then_with(|| {
-                left["name"]
-                    .as_str()
-                    .unwrap_or_default()
-                    .cmp(right["name"].as_str().unwrap_or_default())
-            })
-    });
-    let limit = 10;
-    if entries.len() > limit {
-        entries.truncate(limit);
-    }
-
-    let payload = json!({ "providers": entries });
-    dashboard_cached_json_response(
-        state,
-        cache_key,
-        DASHBOARD_PROVIDER_STATUS_CACHE_TTL,
-        &payload,
-    )
-}
-
-fn dashboard_parse_limit(
-    query: Option<&str>,
-    field: &str,
-    default: usize,
-    min: usize,
-    max: usize,
-) -> Result<usize, String> {
-    match query_param_value(query, field) {
-        Some(value) => {
-            let parsed = value
-                .parse::<usize>()
-                .map_err(|_| format!("{field} must be an integer between {min} and {max}"))?;
-            if (min..=max).contains(&parsed) {
-                Ok(parsed)
-            } else {
-                Err(format!(
-                    "{field} must be an integer between {min} and {max}"
-                ))
-            }
-        }
-        None => Ok(default),
-    }
-}
-
 fn dashboard_role_is_admin(role: &str) -> bool {
     role.eq_ignore_ascii_case("admin")
 }
@@ -1647,19 +1405,6 @@ fn dashboard_backend_unavailable_response(detail: &'static str) -> Response<Body
         Json(json!({ "detail": detail })),
     )
         .into_response()
-}
-
-fn dashboard_non_empty_value(value: &str, default: &str) -> String {
-    let trimmed = value.trim();
-    if trimmed.is_empty() {
-        default.to_string()
-    } else {
-        trimmed.to_string()
-    }
-}
-
-fn dashboard_format_time_hhmm(created_at: chrono::DateTime<chrono::Utc>) -> Option<String> {
-    Some(created_at.format("%H:%M").to_string())
 }
 
 #[cfg(test)]

@@ -19,7 +19,7 @@ use crate::auth_registration::{
     handle_auth_register, handle_auth_send_verification_code, handle_auth_verification_status,
     handle_auth_verify_email,
 };
-use crate::auth_session::{handle_auth_logout, handle_auth_me, handle_auth_refresh};
+use crate::auth_session::{handle_auth_logout, handle_auth_refresh};
 use crate::host::PublicAuthHost;
 use crate::login::handle_auth_login;
 
@@ -58,9 +58,6 @@ where
             if request_context.request_path == "/api/auth/verification-status" =>
         {
             Some(handle_auth_verification_status(state, client_ip, request_body).await)
-        }
-        Some("me") if request_context.request_path == "/api/auth/me" => {
-            Some(handle_auth_me(state, request_context, headers).await)
         }
         Some("refresh") if request_context.request_path == "/api/auth/refresh" => {
             Some(handle_auth_refresh(state, request_context, headers).await)

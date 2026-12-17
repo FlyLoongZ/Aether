@@ -123,7 +123,7 @@ pub trait PublicAuthHost:
     /// A user's feature settings, through the host's read-through cache.
     ///
     /// `data().read_user_feature_settings(..)` returns the same value without
-    /// the cache; `/api/auth/me` calls this on every render.
+    /// the cache; `/api/users/me` calls this on every render.
     fn read_user_feature_settings<'a>(
         &'a self,
         user_id: &'a str,
